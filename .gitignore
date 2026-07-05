@@ -22,3 +22,21 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Nix / direnv
+.direnv/
+
+# Project-local Postgres dev cluster (created by `pg-start`)
+.pg/
+
+# Environment files — commit only the *.example templates
+.env
+.env.*
+!.env.example
+
+# Rust build output (also covered by src-tauri/.gitignore for the tauri crate)
+/target
+
+# Note: `tauri android init` writes its own .gitignore inside src-tauri/gen/android
+# that ignores Gradle build outputs while keeping the generated project sources
+# tracked. Don't blanket-ignore src-tauri/gen here.
