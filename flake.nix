@@ -44,13 +44,36 @@
         # default. cmdline-tools & platform-tools are intentionally left at their
         # defaults (they track the nixpkgs pin and rarely need pinning).
         ndkVersion = "27.0.12077973";
+        # Emulator system image. x86_64 + API 34 runs KVM-accelerated on an
+        # x86_64 host — the fast path.
+        #
+        # ⚠ This needs /dev/kvm. Inside an Incus/LXC container it isn't present
+        #   by default and the x86_64 emulator refuses to boot. Two options:
+        #     1. Expose KVM from the host (fast path, keeps this config):
+        #          incus config device add <container> kvm unix-char source=/dev/kvm
+        #     2. KVM-free fallback — set systemImageAbi = "arm64-v8a" below; the
+        #        emulator then runs it under QEMU software translation (TCG). No
+        #        /dev/kvm needed, but boot is slow. (emu-start already uses
+        #        software GL, so no GPU passthrough is required either way.)
+        #   Or skip the emulator entirely and develop against the desktop target
+        #   (`pnpm tauri dev`, webkitgtk) — no KVM involved.
+        avdApi = "34";
+        systemImageType = "google_apis";
+        systemImageAbi = "x86_64";
         androidComposition = pkgs.androidenv.composeAndroidPackages {
-          platformVersions = [ "34" ];      # Tauri 2 targets API 34; min SDK is 24
-          buildToolsVersions = [ "34.0.0" ];
+          # 34 → the emulator system image (avdApi below); 36 → compileSdk/targetSdk
+          # that Tauri's generated gen/android project uses. BOTH platform SDKs must
+          # exist in the read-only store, else the Android Gradle Plugin tries to
+          # auto-install them and dies with "SDK directory is not writable".
+          platformVersions = [ "34" "36" ];
+          buildToolsVersions = [ "35.0.0" ];  # AGP 8.11's default build-tools version
           includeNDK = true;
           ndkVersions = [ ndkVersion ];
-          includeEmulator = false;
-          includeSystemImages = false;
+          # Local emulator instead of a physical device.
+          includeEmulator = true;
+          includeSystemImages = true;
+          systemImageTypes = [ systemImageType ];
+          abiVersions = [ systemImageAbi ];
         };
         androidSdk = androidComposition.androidsdk;
         androidSdkRoot = "${androidSdk}/libexec/android-sdk";
@@ -92,6 +115,51 @@
           rm -rf "$PGDATA"
           echo "wiped $PGDATA — run pg-start to reinitialize"
         '';
+
+        # ── Android emulator helpers ───────────────────────────────────────────
+        # AVDs live in ~/.android/avd (writable home, not the read-only store).
+        avdName = "akon";
+        avd-create = pkgs.writeShellScriptBin "avd-create" ''
+          set -euo pipefail
+          : "''${ANDROID_HOME:?run inside the nix devshell}"
+          name="''${1:-${avdName}}"
+          pkg="system-images;android-${avdApi};${systemImageType};${systemImageAbi}"
+          if avdmanager list avd 2>/dev/null | grep -q "Name: $name"; then
+            echo "avd '$name' already exists"
+          else
+            echo "no" | avdmanager create avd --name "$name" --package "$pkg"
+            echo "created avd '$name' ($pkg)"
+          fi
+        '';
+        emu-start = pkgs.writeShellScriptBin "emu-start" ''
+          set -euo pipefail
+          : "''${ANDROID_HOME:?run inside the nix devshell}"
+          name="''${1:-${avdName}}"; shift || true
+          # Refuse to start a second instance of the same AVD (that aborts with a
+          # confusing FATAL). Reuse the running one instead.
+          if adb devices 2>/dev/null | grep -q '^emulator-'; then
+            echo "an emulator is already running — reuse it (emu-view / tauri android dev):"
+            adb devices | grep '^emulator-'
+            echo "to restart it: adb -s <id> emu kill"
+            exit 0
+          fi
+          # Headless boot. The bundled emulator Qt has no wayland plugin, and the
+          # shared X :0 needs auth we don't have — so skip the host window entirely
+          # (-no-window) and view the screen with scrcpy (`emu-view`), which speaks
+          # wayland. swiftshader = software GL, so no GPU passthrough is needed.
+          echo "booting '$name' headless — run 'emu-view' once it's up to see the screen"
+          exec emulator -avd "$name" -no-window -gpu swiftshader_indirect "$@"
+        '';
+        emu-view = pkgs.writeShellScriptBin "emu-view" ''
+          set -euo pipefail
+          # Mirror + control the running device over adb.
+          # No GPU here, and scrcpy's SDL can't do a *software* framebuffer on
+          # wayland ("Window framebuffer support not available"). X11's software
+          # framebuffer works, so render over the shared X :0 instead.
+          # One-time host grant required (host owns :0):  xhost +local:
+          export SDL_VIDEODRIVER=x11
+          exec scrcpy --render-driver=software "$@"
+        '';
       in
       {
         devShells.default = pkgs.mkShell {
@@ -124,6 +192,11 @@
             pg-start
             pg-stop
             pg-reset
+
+            avd-create
+            emu-start
+            emu-view
+            pkgs.scrcpy
           ];
 
           shellHook = ''
@@ -134,7 +207,9 @@
             export JAVA_HOME="${pkgs.jdk17.home}"
             # Force Gradle to use the Nix-provided aapt2 instead of downloading an
             # incompatible prebuilt (a common Nix + Android Gradle failure).
-            export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdkRoot}/build-tools/34.0.0/aapt2"
+            export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdkRoot}/build-tools/35.0.0/aapt2"
+            # Put adb / emulator / avdmanager on PATH (they live under the SDK dir).
+            export PATH="${androidSdkRoot}/platform-tools:${androidSdkRoot}/emulator:${androidSdkRoot}/cmdline-tools/latest/bin:$PATH"
 
             # ── Project-local Postgres ──
             export PGDATA="$PWD/.pg/data"
@@ -146,6 +221,11 @@
             echo "  rust    $(rustc --version 2>/dev/null | cut -d' ' -f2)   node $(node --version)"
             echo "  postgres: pg-start / pg-stop / pg-reset   DATABASE_URL set"
             echo "  android : ANDROID_HOME + NDK_HOME set"
+            echo "  emulator: avd-create · emu-start (headless) · emu-view (scrcpy window)"
+            if [ ! -w /dev/kvm ]; then
+              echo "  ⚠ /dev/kvm not writable — emulator will be slow or fail."
+              echo "    add yourself to the 'kvm' group (or fix its perms) and re-log."
+            fi
           '';
         };
       });
