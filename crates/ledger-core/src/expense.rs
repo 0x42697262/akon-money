@@ -76,6 +76,37 @@ impl Expense {
     pub fn occurred_at(&self) -> DateTime<Utc> {
         self.occurred_at
     }
+
+    /// A deterministic byte encoding of this expense — the "payload" that will
+    /// be hashed into the ledger. It MUST produce identical bytes on every
+    /// machine and every run, or the hash chain won't verify.
+    ///
+    /// Two rules keep it unambiguous:
+    ///   * integers use fixed-width **big-endian** bytes (`to_be_bytes`), the
+    ///     same regardless of the CPU's native byte order.
+    ///   * variable-length data (each string) is **length-prefixed**, so
+    ///     `["ab","c"]` can't encode to the same bytes as `["a","bc"]`.
+    pub fn canonical_bytes(&self) -> Vec<u8> {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(&self.amount_minor.to_be_bytes()); // 8 bytes
+        buf.extend_from_slice(&self.currency.to_be_bytes()); // 2 bytes
+
+        // tags: the count first, then each tag length-prefixed.
+        buf.extend_from_slice(&(self.tags.len() as u64).to_be_bytes());
+        for tag in &self.tags {
+            buf.extend_from_slice(&(tag.len() as u64).to_be_bytes());
+            buf.extend_from_slice(tag.as_bytes());
+        }
+
+        // note: length-prefixed.
+        buf.extend_from_slice(&(self.note.len() as u64).to_be_bytes());
+        buf.extend_from_slice(self.note.as_bytes());
+
+        // occurred_at: milliseconds since the Unix epoch, fixed-width i64.
+        buf.extend_from_slice(&self.occurred_at.timestamp_millis().to_be_bytes());
+
+        buf
+    }
 }
 
 // `#[cfg(test)]` = compile this module only when running tests.
@@ -191,5 +222,21 @@ mod tests {
         let e = Expense::new(100, 840, vec![], "lunch", occurred_at).unwrap();
 
         assert_eq!(e.occurred_at(), occurred_at);
+    }
+
+    #[test]
+    fn canonical_bytes_are_deterministic() {
+        let t = now();
+        let a = Expense::new(1299, 840, vec!["food".to_string()], "lunch", t).unwrap();
+        let b = Expense::new(1299, 840, vec!["food".to_string()], "lunch", t).unwrap();
+        assert_eq!(a.canonical_bytes(), b.canonical_bytes());
+    }
+
+    #[test]
+    fn canonical_bytes_change_when_a_field_changes() {
+        let t = now();
+        let a = Expense::new(1299, 840, vec![], "lunch", t).unwrap();
+        let b = Expense::new(1300, 840, vec![], "lunch", t).unwrap(); // amount off by one
+        assert_ne!(a.canonical_bytes(), b.canonical_bytes());
     }
 }
