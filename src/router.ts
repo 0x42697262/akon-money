@@ -1,0 +1,20 @@
+import { createRouter, createWebHashHistory } from "vue-router";
+
+// Hash history: Tauri serves the app from a static bundle, so there's no server
+// to handle deep links — the hash keeps routing entirely client-side.
+export const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: "/", redirect: "/dashboard" },
+    { path: "/dashboard", component: () => import("./pages/Dashboard.vue") },
+    { path: "/add", component: () => import("./pages/AddExpense.vue") },
+    { path: "/history", component: () => import("./pages/History.vue") },
+    { path: "/tags", component: () => import("./pages/Tags.vue") },
+    { path: "/settings", component: () => import("./pages/Settings.vue") },
+    {
+      path: "/expense/:id/edit",
+      component: () => import("./pages/AddExpense.vue"),
+      props: true,
+    },
+  ],
+});

@@ -1,24 +1,28 @@
+<script setup lang="ts">
+import logoUrl from "./assets/logo.svg";
+</script>
+
 <template>
   <q-layout view="hHh lpR fFf">
-    <q-header elevated>
+    <q-header class="app-header text-white">
       <q-toolbar>
-        <q-toolbar-title>akon-money</q-toolbar-title>
+        <img :src="logoUrl" alt="akon" class="app-logo" />
+        <q-toolbar-title class="app-title">akon</q-toolbar-title>
       </q-toolbar>
     </q-header>
 
     <q-page-container>
-      <q-page class="column flex-center q-gutter-sm">
-        <q-icon name="savings" size="64px" color="primary" />
-        <div class="text-h5">Quasar is wired up</div>
-        <div class="text-subtitle2 text-grey">
-          Milestone 1 smoke test — replace this view with real pages in Milestone 4.
-        </div>
-      </q-page>
+      <router-view />
     </q-page-container>
+
+    <q-footer class="app-tabbar">
+      <q-tabs no-caps active-color="primary" indicator-color="transparent">
+        <q-route-tab to="/dashboard" icon="pie_chart" label="Dashboard" />
+        <q-route-tab to="/history" icon="receipt_long" label="History" />
+        <q-route-tab to="/add" icon="add_circle" label="Add" />
+        <q-route-tab to="/tags" icon="sell" label="Tags" />
+        <q-route-tab to="/settings" icon="settings" label="Settings" />
+      </q-tabs>
+    </q-footer>
   </q-layout>
 </template>
-
-<script setup lang="ts">
-// Placeholder smoke-test view. Its only job is to prove Quasar renders
-// (in the desktop webview and on the Android device). No app logic here yet.
-</script>

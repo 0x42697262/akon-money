@@ -1,16 +1,14 @@
 import { createApp } from "vue";
 import { Quasar } from "quasar";
 
-// Quasar styles + Material icon font.
-// We use the precompiled CSS (no Sass toolchain needed). Swap to
-// `quasar/src/css/index.sass` + a variables file if you want custom theming.
 import "@quasar/extras/material-icons/material-icons.css";
 import "quasar/dist/quasar.css";
+import "./styles.css";
 
 import App from "./App.vue";
+import { router } from "./router";
 
 createApp(App)
-  .use(Quasar, {
-    plugins: {}, // register Quasar plugins here later (Notify, Dialog, Loading, …)
-  })
+  .use(Quasar, { plugins: {} })
+  .use(router)
   .mount("#app");

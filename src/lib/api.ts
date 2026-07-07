@@ -1,0 +1,116 @@
+// Typed wrappers around the Rust Tauri commands. Field names are snake_case to
+// match the serde structs in crates/store.
+import { invoke } from "@tauri-apps/api/core";
+
+export interface Tag {
+  id: number;
+  name: string;
+  color: string;
+}
+
+export interface ExpenseRecord {
+  id: number;
+  amount_minor: number;
+  currency_code: string;
+  currency_exponent: number;
+  description: string;
+  merchant: string | null;
+  notes: string;
+  recurring: boolean;
+  spent_at: string;
+  created_at: string;
+  updated_at: string;
+  tags: Tag[];
+  amount_display: string;
+}
+
+export interface NewExpense {
+  amount_minor: number;
+  description: string;
+  merchant?: string | null;
+  notes?: string;
+  recurring?: boolean;
+  spent_at: string;
+  tag_ids?: number[];
+}
+
+export type Sort = "newest" | "oldest" | "highest_amount" | "lowest_amount";
+
+export interface ExpenseQuery {
+  search?: string | null;
+  tag_ids?: number[];
+  from?: string | null;
+  to?: string | null;
+  sort: Sort;
+  page: number;
+  page_size: number;
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface TagSpend {
+  id: number;
+  name: string;
+  color: string;
+  total_minor: number;
+}
+
+export interface DayAmount {
+  date: string;
+  total_minor: number;
+}
+
+export interface DashboardMetrics {
+  total_today: number;
+  total_week: number;
+  total_month: number;
+  month_to_date: number;
+  avg_daily: number;
+  avg_transaction: number;
+  highest_expense: number;
+  expense_count: number;
+  burn_rate: number;
+  projected_month: number;
+  projected_week: number;
+  top_tags: TagSpend[];
+  by_tag: TagSpend[];
+  daily_trend: DayAmount[];
+  recent: ExpenseRecord[];
+}
+
+export interface DbStats {
+  size_bytes: number;
+  expense_count: number;
+  tag_count: number;
+}
+
+export const api = {
+  createExpense: (expense: NewExpense) =>
+    invoke<ExpenseRecord>("create_expense", { expense }),
+  updateExpense: (id: number, expense: NewExpense) =>
+    invoke<ExpenseRecord>("update_expense", { id, expense }),
+  deleteExpense: (id: number) => invoke<void>("delete_expense", { id }),
+  getExpense: (id: number) => invoke<ExpenseRecord>("get_expense", { id }),
+  listExpenses: (query: ExpenseQuery) =>
+    invoke<Page<ExpenseRecord>>("list_expenses", { query }),
+
+  listTags: () => invoke<Tag[]>("list_tags"),
+  createTag: (name: string, color: string) =>
+    invoke<Tag>("create_tag", { name, color }),
+  updateTag: (id: number, name: string, color: string) =>
+    invoke<Tag>("update_tag", { id, name, color }),
+  deleteTag: (id: number) => invoke<void>("delete_tag", { id }),
+
+  dashboard: () => invoke<DashboardMetrics>("dashboard_metrics"),
+  dbStats: () => invoke<DbStats>("db_stats"),
+
+  exportCsv: (dest: string) => invoke<void>("export_csv", { dest }),
+  exportDb: (dest: string) => invoke<void>("export_db", { dest }),
+  validateImport: (src: string) => invoke<void>("validate_import", { src }),
+  importDb: (src: string) => invoke<void>("import_db", { src }),
+};
