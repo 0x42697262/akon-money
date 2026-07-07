@@ -22,3 +22,13 @@ export function pesoToMinor(input: string, exponent = 2): number {
   const frac = (fracPart + "0".repeat(exponent)).slice(0, exponent);
   return parseInt(intPart || "0", 10) * 10 ** exponent + parseInt(frac || "0", 10);
 }
+
+/** Minor units -> a plain decimal string for an input field (no symbol/grouping). */
+export function minorToInput(amountMinor: number, exponent = 2): string {
+  const divisor = 10 ** exponent;
+  const intPart = Math.floor(amountMinor / divisor);
+  const frac = amountMinor % divisor;
+  return exponent === 0
+    ? String(intPart)
+    : `${intPart}.${String(frac).padStart(exponent, "0")}`;
+}
