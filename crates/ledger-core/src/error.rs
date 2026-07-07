@@ -18,4 +18,7 @@ pub enum ValidationError {
 
     #[error("note exceeds the maximum length of {max} characters")]
     NoteTooLong { max: usize },
+
+    #[error("tags exceeds the maximum count of {max} characters")]
+    TagsTooLong { max: usize },
 }

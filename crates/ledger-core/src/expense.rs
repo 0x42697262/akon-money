@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 use crate::error::ValidationError;
 use crate::iso4217;
 
-/// Longest note we accept, in characters.
 const MAX_NOTE_LEN: usize = 64;
+const MAX_TAGS_COUNT: usize = 8;
 
 /// A validated expense.
 ///
@@ -41,6 +41,12 @@ impl Expense {
 
         if iso4217::lookup(currency).is_none() {
             return Err(ValidationError::InvalidCurrency { code: currency });
+        }
+
+        if tags.len() > MAX_TAGS_COUNT {
+            return Err(ValidationError::TagsTooLong {
+                max: MAX_TAGS_COUNT,
+            });
         }
 
         Ok(Self {
@@ -108,5 +114,82 @@ mod tests {
         assert_eq!(e.tags().len(), 1);
         assert_eq!(e.tags()[0].as_str(), "food");
         assert_eq!(e.note(), "lunch");
+    }
+
+    #[test]
+    fn accepts_note_at_max_length() {
+        let note = "a".repeat(MAX_NOTE_LEN);
+
+        let result = Expense::new(100, 840, vec![], &note, now());
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn accepts_minimum_positive_amount() {
+        let result = Expense::new(1, 840, vec![], "x", now());
+
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn rejects_unknown_but_three_digit_currency() {
+        let result = Expense::new(100, 996, vec![], "lunch", now());
+
+        assert_eq!(result, Err(ValidationError::InvalidCurrency { code: 996 }));
+    }
+
+    #[test]
+    fn preserves_tags() {
+        let e = Expense::new(
+            100,
+            840,
+            vec!["food".to_string(), "work".to_string()],
+            "lunch",
+            now(),
+        )
+        .unwrap();
+
+        assert_eq!(e.tags().len(), 2);
+        assert!(e.tags().contains(&"food".to_string()));
+        assert!(e.tags().contains(&"work".to_string()));
+    }
+
+    #[test]
+    fn accepts_empty_tags() {
+        let e = Expense::new(100, 840, Vec::new(), "lunch", now()).unwrap();
+
+        assert!(e.tags().is_empty());
+    }
+    #[test]
+    fn accepts_max_tags_count() {
+        let tags = (0..MAX_TAGS_COUNT).map(|i| format!("tag{i}")).collect();
+
+        let result = Expense::new(100, 840, tags, "lunch", now());
+
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn rejects_too_many_tags() {
+        let tags = (0..MAX_TAGS_COUNT + 1).map(|i| format!("tag{i}")).collect();
+        let result = Expense::new(100, 840, tags, "party", now());
+
+        assert!(matches!(result, Err(ValidationError::TagsTooLong { .. })));
+    }
+
+    #[test]
+    fn accepts_empty_note() {
+        let result = Expense::new(100, 840, vec![], "", now());
+
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn preserves_occurred_at() {
+        let occurred_at = now();
+
+        let e = Expense::new(100, 840, vec![], "lunch", occurred_at).unwrap();
+
+        assert_eq!(e.occurred_at(), occurred_at);
     }
 }
