@@ -1,0 +1,10 @@
+[package]
+name = "store"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+chrono = { workspace = true }
+serde = { workspace = true }
+ledger-core = { path = "../ledger-core" }

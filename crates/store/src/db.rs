@@ -1,0 +1,165 @@
+//! Local SQLite: schema, repeatable migrations, and seed data.
+//! Money is stored as integer `amount_minor`; never floats.
+
+use rusqlite::{Connection, Result};
+
+/// Bump when the schema changes; `migrate` applies everything up to here.
+const SCHEMA_VERSION: i64 = 1;
+
+/// Open (or create) the database at `path`, apply migrations, return the conn.
+pub fn open(path: &str) -> Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
+    migrate(&conn)?;
+    Ok(conn)
+}
+
+/// Apply migrations up to `SCHEMA_VERSION`. Idempotent — safe to run every start.
+pub fn migrate(conn: &Connection) -> Result<()> {
+    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if version < 1 {
+        conn.execute_batch(SCHEMA_V1)?;
+        seed_tags(conn)?;
+    }
+    conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    Ok(())
+}
+
+const SCHEMA_V1: &str = r#"
+CREATE TABLE expenses (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    amount_minor      INTEGER NOT NULL,
+    currency_code     TEXT    NOT NULL DEFAULT 'PHP',
+    currency_exponent INTEGER NOT NULL DEFAULT 2,
+    description       TEXT    NOT NULL DEFAULT '',
+    merchant          TEXT,
+    notes             TEXT    NOT NULL DEFAULT '',
+    recurring         INTEGER NOT NULL DEFAULT 0,
+    spent_at          TEXT    NOT NULL,
+    created_at        TEXT    NOT NULL,
+    updated_at        TEXT    NOT NULL
+);
+
+CREATE TABLE tags (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT    NOT NULL UNIQUE,
+    color      TEXT    NOT NULL DEFAULT '#8E8E93',
+    created_at TEXT    NOT NULL,
+    updated_at TEXT    NOT NULL
+);
+
+CREATE TABLE expense_tags (
+    expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+    tag_id     INTEGER NOT NULL REFERENCES tags(id)     ON DELETE CASCADE,
+    PRIMARY KEY (expense_id, tag_id)
+);
+
+CREATE INDEX idx_expenses_spent_at ON expenses(spent_at);
+CREATE INDEX idx_expense_tags_tag  ON expense_tags(tag_id);
+"#;
+
+/// Starter tags: (id, name, color). Colors grouped by category range.
+const SEED_TAGS: &[(i64, &str, &str)] = &[
+    (0, "Daily Food", "#FF9500"),
+    (1, "Grocery", "#FF9500"),
+    (2, "Snacks", "#FF9500"),
+    (3, "Eating Out", "#FF9500"),
+    (4, "Cats", "#FF9500"),
+    (10, "Rent", "#30B0C7"),
+    (11, "Water", "#30B0C7"),
+    (12, "Electricity", "#30B0C7"),
+    (13, "Laundry", "#30B0C7"),
+    (14, "Transport", "#30B0C7"),
+    (15, "Internet", "#30B0C7"),
+    (16, "Gas", "#30B0C7"),
+    (17, "Medicine", "#30B0C7"),
+    (18, "Hygiene", "#30B0C7"),
+    (19, "Miscellaneous", "#30B0C7"),
+    (20, "Shopping", "#AF52DE"),
+    (21, "Gifts", "#AF52DE"),
+    (22, "Personal", "#AF52DE"),
+    (23, "Gadgets", "#AF52DE"),
+    (24, "Clothes", "#AF52DE"),
+    (25, "Good Services", "#AF52DE"),
+    (26, "Fun", "#AF52DE"),
+    (27, "Date", "#AF52DE"),
+    (28, "Subscriptions", "#AF52DE"),
+    (29, "Appliances", "#AF52DE"),
+    (30, "Investment", "#34C759"),
+    (31, "Stocks", "#34C759"),
+    (50, "Health", "#FF3B30"),
+    (70, "Bank", "#5856D6"),
+    (71, "ATM Fees", "#5856D6"),
+    (72, "Savings", "#5856D6"),
+    (73, "CC Payment", "#5856D6"),
+    (79, "Bank Fee", "#5856D6"),
+    (90, "Give", "#A2845E"),
+    (91, "Debt", "#A2845E"),
+    (92, "Loan", "#A2845E"),
+    (93, "Lent", "#A2845E"),
+    (94, "Documents", "#A2845E"),
+    (100, "Loss", "#8E8E93"),
+    (101, "Untracked", "#8E8E93"),
+];
+
+fn seed_tags(conn: &Connection) -> Result<()> {
+    let now = chrono::Utc::now().to_rfc3339();
+    for (id, name, color) in SEED_TAGS {
+        conn.execute(
+            "INSERT INTO tags (id, name, color, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?4)",
+            rusqlite::params![id, name, color, now],
+        )?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mem() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        migrate(&conn).unwrap();
+        conn
+    }
+
+    #[test]
+    fn migrate_is_repeatable() {
+        let conn = mem();
+        migrate(&conn).unwrap(); // second run must not error or duplicate
+        let tags: i64 = conn
+            .query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tags, SEED_TAGS.len() as i64);
+    }
+
+    #[test]
+    fn seeds_starter_tags() {
+        let conn = mem();
+        let food: String = conn
+            .query_row("SELECT name FROM tags WHERE id = 0", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(food, "Daily Food");
+        let untracked: String = conn
+            .query_row("SELECT name FROM tags WHERE id = 101", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(untracked, "Untracked");
+    }
+
+    #[test]
+    fn core_tables_exist() {
+        let conn = mem();
+        for t in ["expenses", "tags", "expense_tags"] {
+            let n: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+                    [t],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(n, 1, "table {t} missing");
+        }
+    }
+}
