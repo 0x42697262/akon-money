@@ -1,0 +1,23 @@
+# Virtual workspace root. The root is not itself a crate — it just ties the
+# members together and shares dependency versions via [workspace.dependencies].
+#
+# Members:
+#   crates/ledger-core  — pure domain logic (no I/O), used by backend + Tauri
+#   src-tauri           — the Tauri app (desktop + Android)
+#   crates/backend      — added in M3 (Axum + Postgres)
+[workspace]
+resolver = "2"
+members = [
+    "crates/ledger-core",
+    "src-tauri",
+]
+
+# Shared dependency versions. A member opts in with `foo = { workspace = true }`,
+# which keeps versions/features consistent across the whole tree.
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+uuid = { version = "1", features = ["v7", "serde"] } # v7 = time-ordered, the entry_id idempotency key
+chrono = { version = "0.4", features = ["serde"] }
+sha2 = "0.10"
+thiserror = "2"
+rust_decimal = "1"
