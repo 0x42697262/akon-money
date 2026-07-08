@@ -13,6 +13,8 @@ import {
   LinearScale,
   Filler,
 } from "chart.js";
+// Pinch (touch) / wheel zoom + drag-pan for the dense daily-trend chart.
+import zoomPlugin from "chartjs-plugin-zoom";
 
 ChartJS.register(
   Title,
@@ -24,5 +26,6 @@ ChartJS.register(
   BarElement,
   CategoryScale,
   LinearScale,
-  Filler
+  Filler,
+  zoomPlugin
 );

@@ -4,10 +4,13 @@ import { useRoute } from "vue-router";
 
 const route = useRoute();
 
-// The add / edit expense screen is a focused "form" view: the bottom tab bar is
-// hidden so the form gets more room.
+// Focused views (forms, drill-down breakdowns) hide the bottom tab bar and get
+// a Back button in their own header instead.
 const isForm = computed(
-  () => route.path === "/add" || route.path.startsWith("/expense/")
+  () =>
+    route.path === "/add" ||
+    route.path.startsWith("/expense/") ||
+    route.path.startsWith("/insight/")
 );
 </script>
 

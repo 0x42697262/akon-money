@@ -96,6 +96,28 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+/** Local YYYY-MM-DD of an expense's spent_at. */
+export function localDateKey(iso: string): string {
+  const { y, m, d } = localDate(iso);
+  return `${y}-${pad(m)}-${pad(d)}`;
+}
+
+/**
+ * Clip records to an inclusive local-date range. Empty/undefined bounds are
+ * open-ended, so ("", "") is "All".
+ */
+export function filterByDateRange(
+  records: ExpenseRecord[],
+  from: string,
+  to: string
+): ExpenseRecord[] {
+  if (!from && !to) return records;
+  return records.filter((e) => {
+    const d = localDateKey(e.spent_at);
+    return (!from || d >= from) && (!to || d <= to);
+  });
+}
+
 /** One transaction per expense, at the FULL amount (primary tag for display). */
 export function normalize(records: ExpenseRecord[]): Txn[] {
   return records
@@ -364,30 +386,52 @@ function categoryTotals(
     .sort((a, b) => b.total - a.total);
 }
 
-/** monthly_totals[month][superCategory] = sum, for stacked bars. */
+/** monthly_totals[month][series] = sum, for stacked bars. */
 export interface StackedMonthly {
   months: string[];
-  superCategories: string[];
+  /** Series names, largest total first ("Other" always last when present). */
+  series: string[];
   colorOf: Record<string, string>;
-  matrix: Record<string, Record<string, number>>; // month -> super -> total
+  matrix: Record<string, Record<string, number>>; // month -> series -> total
 }
 
-function stackedMonthly(allocs: Alloc[], months: string[]): StackedMonthly {
+export const OTHER_SERIES = "Other";
+const OTHER_COLOR = "#8E8E93";
+/** Max distinct stacked series before the tail folds into "Other". */
+const MAX_STACK_SERIES = 8;
+
+function stackedMonthly(
+  allocs: Alloc[],
+  months: string[],
+  keyOf: (a: Alloc) => string
+): StackedMonthly {
   const colorOf: Record<string, string> = {};
   const matrix: Record<string, Record<string, number>> = {};
   for (const mth of months) matrix[mth] = {};
-  const superTotals = new Map<string, number>();
+  const totals = new Map<string, number>();
   for (const a of allocs) {
-    const s = a.superCategory;
+    const s = keyOf(a);
     colorOf[s] = colorOf[s] || a.color;
     const row = matrix[monthKey(a)];
     if (row) row[s] = (row[s] || 0) + a.amount;
-    superTotals.set(s, (superTotals.get(s) || 0) + a.amount);
+    totals.set(s, (totals.get(s) || 0) + a.amount);
   }
-  const superCategories = [...superTotals.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([s]) => s);
-  return { months, superCategories, colorOf, matrix };
+  let series = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s);
+  // Past MAX_STACK_SERIES distinct hues the chart stops being readable — fold
+  // the tail into a neutral "Other" instead of cycling colors.
+  if (series.length > MAX_STACK_SERIES) {
+    const keep = new Set(series.slice(0, MAX_STACK_SERIES - 1));
+    for (const row of Object.values(matrix)) {
+      for (const s of Object.keys(row)) {
+        if (keep.has(s)) continue;
+        row[OTHER_SERIES] = (row[OTHER_SERIES] || 0) + row[s];
+        delete row[s];
+      }
+    }
+    series = [...keep, OTHER_SERIES];
+    colorOf[OTHER_SERIES] = OTHER_COLOR;
+  }
+  return { months, series, colorOf, matrix };
 }
 
 // ── Tier 4: spending tiers (transaction-based) ──────────────────────────────
@@ -646,6 +690,40 @@ function dailySeries(txns: Txn[]): DailyPoint[] {
   }));
 }
 
+// ── Single-category drill-down ──────────────────────────────────────────────
+
+export interface CategorySeries {
+  months: string[]; // contiguous months spanning this category's activity
+  values: number[]; // allocated total per month
+  total: number; // allocated total across the range
+  txnCount: number; // transactions carrying the tag (full transactions)
+  presence_pct: number;
+  cv_all_months: number;
+  monthly_avg_active: number;
+}
+
+/** Monthly allocated series + summary stats for one detailed category (tag). */
+export function categorySeries(records: ExpenseRecord[], name: string): CategorySeries {
+  const allocs = allocate(records).filter((a) => a.category === name);
+  const months = monthUniverse(allocs);
+  const idx = new Map(months.map((m, i) => [m, i]));
+  const values = new Array(months.length).fill(0);
+  for (const a of allocs) {
+    const i = idx.get(monthKey(a));
+    if (i !== undefined) values[i] += a.amount;
+  }
+  const active = values.filter((v) => v > 0);
+  return {
+    months,
+    values,
+    total: sum(values),
+    txnCount: records.filter((e) => e.tags.some((t) => (t.name?.trim() || "") === name)).length,
+    presence_pct: months.length ? (active.length / months.length) * 100 : 0,
+    cv_all_months: cv(values),
+    monthly_avg_active: mean(active),
+  };
+}
+
 // ── Top-level report ────────────────────────────────────────────────────────
 
 export interface AnalyticsReport {
@@ -656,9 +734,10 @@ export interface AnalyticsReport {
   daily: Bucket[];
   dayOfWeek: Bucket[];
   monthChange: MonthChange;
-  categories: CategoryTotal[]; // detailed
+  categories: CategoryTotal[]; // detailed (per tag)
   superCategories: CategoryTotal[];
-  stacked: StackedMonthly;
+  stacked: StackedMonthly; // by super-category
+  stackedTags: StackedMonthly; // by tag, top series + "Other"
   tiers: TierBucket[];
   streaks: Streak[];
   gaps: Gap[];
@@ -706,7 +785,8 @@ export function analyze(records: ExpenseRecord[]): AnalyticsReport {
     monthChange: monthOverMonth(monthly),
     categories: categoryTotals(allocs, (a) => a.category, grand),
     superCategories: categoryTotals(allocs, (a) => a.superCategory, grand),
-    stacked: stackedMonthly(allocs, months),
+    stacked: stackedMonthly(allocs, months, (a) => a.superCategory),
+    stackedTags: stackedMonthly(allocs, months, (a) => a.category),
     tiers: spendingTiers(txns),
     streaks,
     gaps,

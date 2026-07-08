@@ -101,13 +101,31 @@ function goPage(p: number): void {
   load();
 }
 
-// Jump straight to a page number — the q-pagination "…" is not clickable, so
-// this covers the middle pages it collapses.
-const jumpPage = ref("");
-function jumpTo(): void {
-  const p = Math.round(Number(jumpPage.value));
-  if (Number.isFinite(p) && p >= 1) goPage(Math.min(pageCount.value, p));
-  jumpPage.value = "";
+// Tapping the current page number (or a "…" gap) opens a go-to-page prompt —
+// q-pagination has no built-in way to reach the pages its ellipsis collapses.
+function promptPage(): void {
+  $q.dialog({
+    title: "Go to page",
+    message: `Enter a page between 1 and ${pageCount.value}.`,
+    prompt: { model: String(page.value), type: "number" },
+    cancel: true,
+  }).onOk((v: string) => {
+    const p = Math.round(Number(v));
+    if (Number.isFinite(p) && p >= 1) goPage(Math.min(pageCount.value, p));
+  });
+}
+
+// q-pagination gives no per-button hooks, so catch clicks on the wrapper: the
+// active page button (its label equals the current page) and the "…" gap
+// buttons both open the prompt. Other numbers keep their normal behavior.
+function onPaginationClick(ev: Event): void {
+  const btn = (ev.target as HTMLElement).closest("button");
+  const label = btn?.textContent?.trim();
+  if (label === String(page.value) || label === "…") {
+    ev.preventDefault();
+    ev.stopPropagation();
+    promptPage();
+  }
 }
 
 function edit(e: ExpenseRecord): void {
@@ -225,7 +243,11 @@ onMounted(async () => {
       No expenses yet. Tap <q-icon name="add_circle" /> to add one.
     </div>
 
-    <div v-if="pageCount > 1" class="column items-center q-gutter-sm q-mt-md">
+    <div
+      v-if="pageCount > 1"
+      class="row justify-center q-mt-md history-pagination"
+      @click.capture="onPaginationClick"
+    >
       <q-pagination
         :model-value="page"
         :max="pageCount"
@@ -233,21 +255,6 @@ onMounted(async () => {
         boundary-numbers
         @update:model-value="goPage"
       />
-      <div v-if="pageCount > 7" class="row items-center q-gutter-xs">
-        <span class="text-caption text-grey-6">Go to page</span>
-        <q-input
-          v-model="jumpPage"
-          type="number"
-          inputmode="numeric"
-          dense
-          outlined
-          :placeholder="String(page)"
-          class="jump-input"
-          @keyup.enter="jumpTo"
-        />
-        <span class="text-caption text-grey-6">of {{ pageCount }}</span>
-        <q-btn dense flat color="primary" label="Go" :disable="!jumpPage" @click="jumpTo" />
-      </div>
     </div>
   </q-page>
 </template>
@@ -267,8 +274,11 @@ onMounted(async () => {
 .month-head-current {
   color: #2b6ff0;
 }
-.jump-input {
-  width: 76px;
+/* The "…" gap buttons ship disabled; re-enable pointer events so tapping one
+   reaches the wrapper's capture handler and opens the go-to-page prompt. */
+.history-pagination :deep(.q-btn.disabled) {
+  pointer-events: auto !important;
+  cursor: pointer;
 }
 .month-now {
   font-size: 10px;

@@ -11,6 +11,8 @@ export const router = createRouter({
     { path: "/history", component: () => import("./pages/History.vue") },
     { path: "/tags", component: () => import("./pages/Tags.vue") },
     { path: "/settings", component: () => import("./pages/Settings.vue") },
+    // Dashboard drill-downs (tier/days/transactions/category breakdowns).
+    { path: "/insight/:kind", component: () => import("./pages/Insight.vue") },
     {
       path: "/expense/:id/edit",
       component: () => import("./pages/AddExpense.vue"),
