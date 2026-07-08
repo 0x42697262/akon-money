@@ -344,6 +344,53 @@ fn default_csv_columns() -> Vec<store::csv::CsvColumnConfig> {
     store::csv::default_columns()
 }
 
+fn resolve_csv_import_tag_ids(all_tags: &[Tag], values: &[String]) -> Result<Vec<i64>, String> {
+    let mut tag_ids = Vec::new();
+    for value in values {
+        let value = value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        let id = if let Ok(id) = value.parse::<i64>() {
+            if all_tags.iter().any(|tag| tag.id == id) {
+                id
+            } else {
+                return Err(format!("unknown tag ID '{id}'"));
+            }
+        } else {
+            all_tags
+                .iter()
+                .find(|tag| tag.name.eq_ignore_ascii_case(value))
+                .map(|tag| tag.id)
+                .ok_or_else(|| format!("unknown tag '{value}'"))?
+        };
+        if !tag_ids.contains(&id) {
+            tag_ids.push(id);
+        }
+    }
+    Ok(tag_ids)
+}
+
+fn import_csv_rows(
+    conn: &Connection,
+    rows: Vec<store::csv::CsvImportExpense>,
+) -> Result<usize, String> {
+    let all_tags = store::tags::list_tags(conn).map_err(|e| e.to_string())?;
+    let mut imported = 0;
+    for row in rows {
+        let tag_ids = resolve_csv_import_tag_ids(&all_tags, &row.tags)?;
+        let expense = NewExpense {
+            amount_minor: row.amount_minor,
+            notes: row.notes,
+            spent_at: row.spent_at,
+            tag_ids,
+        };
+        store::expenses::create_expense(conn, &expense).map_err(|e| e.to_string())?;
+        imported += 1;
+    }
+    Ok(imported)
+}
+
 #[tauri::command]
 fn csv_export_columns() -> Vec<store::csv::CsvColumnConfig> {
     default_csv_columns()
@@ -397,6 +444,21 @@ fn export_csv(
     write_export_bytes(Some(&app), &dest, &bytes)?;
     state.log("csv.exported");
     Ok(())
+}
+
+#[tauri::command]
+fn import_csv_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<usize, String> {
+    if bytes.is_empty() {
+        return Err("CSV file is empty".into());
+    }
+    let text = String::from_utf8(bytes).map_err(|_| "CSV must be UTF-8".to_string())?;
+    let rows = store::csv::expenses_from_csv(&text)?;
+    let imported = {
+        let conn = state.conn()?;
+        import_csv_rows(&conn, rows)?
+    };
+    state.log("csv.imported");
+    Ok(imported)
 }
 
 #[tauri::command]
@@ -499,6 +561,7 @@ pub fn run() {
             export_csv_size,
             export_db_bytes,
             export_csv,
+            import_csv_bytes,
             export_db,
             export_log,
             validate_import,
@@ -598,18 +661,21 @@ mod tests {
                 header: "Date".into(),
                 tags_as_ids: false,
                 amount_minor_divided: false,
+                spent_at_date_only: false,
             },
             store::csv::CsvColumnConfig {
                 key: store::csv::CsvColumnKey::AmountDisplay,
                 header: "Amount".into(),
                 tags_as_ids: false,
                 amount_minor_divided: false,
+                spent_at_date_only: false,
             },
             store::csv::CsvColumnConfig {
                 key: store::csv::CsvColumnKey::Notes,
                 header: "Memo".into(),
                 tags_as_ids: false,
                 amount_minor_divided: false,
+                spent_at_date_only: false,
             },
         ];
 
@@ -620,6 +686,23 @@ mod tests {
 
         assert_eq!(lines[0], "Date,Amount,Memo");
         assert_eq!(lines[1], expected.as_str());
+    }
+
+    #[test]
+    fn import_csv_rows_accepts_required_columns_in_any_order() {
+        let conn = mem_conn();
+        let rows = store::csv::expenses_from_csv(
+            "tags,spent_at,notes,amount_minor\r\n\"0,3\",2026/07/07,Lunch,12.34\r\n",
+        )
+        .unwrap();
+
+        let imported = import_csv_rows(&conn, rows).unwrap();
+        let all = store::expenses::all(&conn).unwrap();
+
+        assert_eq!(imported, 1);
+        assert_eq!(all[0].amount_minor, 1234);
+        assert_eq!(all[0].spent_at, "2026-07-07");
+        assert_eq!(all[0].tags.iter().map(|tag| tag.id).collect::<Vec<_>>(), vec![0, 3]);
     }
 
     #[test]

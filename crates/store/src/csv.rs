@@ -1,6 +1,7 @@
-//! CSV export of rendered expenses (RFC 4180 quoting).
+//! CSV import/export of rendered expenses (RFC 4180 quoting).
 
-use crate::models::ExpenseRecord;
+use chrono::{DateTime, NaiveDate};
+use crate::models::{ExpenseRecord, CURRENCY_EXPONENT};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -24,6 +25,16 @@ pub struct CsvColumnConfig {
     pub tags_as_ids: bool,
     #[serde(default)]
     pub amount_minor_divided: bool,
+    #[serde(default)]
+    pub spent_at_date_only: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CsvImportExpense {
+    pub amount_minor: u64,
+    pub notes: String,
+    pub spent_at: String,
+    pub tags: Vec<String>,
 }
 
 impl CsvColumnKey {
@@ -51,6 +62,7 @@ impl CsvColumnKey {
             Self::CurrencyCode => e.currency_code.clone(),
             Self::CurrencyExponent => e.currency_exponent.to_string(),
             Self::Notes => e.notes.clone(),
+            Self::SpentAt if config.spent_at_date_only => spent_at_yyyy_mm_dd(&e.spent_at),
             Self::SpentAt => e.spent_at.clone(),
             Self::Tags if config.tags_as_ids => e
                 .tags
@@ -85,6 +97,7 @@ pub fn default_columns() -> Vec<CsvColumnConfig> {
         header: key.default_header().into(),
         tags_as_ids: false,
         amount_minor_divided: false,
+        spent_at_date_only: false,
     })
     .collect()
 }
@@ -101,6 +114,68 @@ fn divide_minor_by_exponent(amount_minor: u64, exponent: u32) -> String {
     }
     let split = digits.len() - scale;
     format!("{}.{}", &digits[..split], &digits[split..])
+}
+
+fn spent_at_yyyy_mm_dd(spent_at: &str) -> String {
+    if let Ok(dt) = DateTime::parse_from_rfc3339(spent_at) {
+        return dt.format("%Y/%m/%d").to_string();
+    }
+    if let Ok(date) = NaiveDate::parse_from_str(spent_at, "%Y-%m-%d") {
+        return date.format("%Y/%m/%d").to_string();
+    }
+    if NaiveDate::parse_from_str(spent_at, "%Y/%m/%d").is_ok() {
+        return spent_at.to_string();
+    }
+    spent_at.to_string()
+}
+
+fn normalize_spent_at_date(spent_at: &str) -> Result<String, String> {
+    let value = spent_at.trim();
+    if value.is_empty() {
+        return Err("spent_at is required".into());
+    }
+    if DateTime::parse_from_rfc3339(value).is_ok() {
+        return Ok(value.to_string());
+    }
+    for format in ["%Y-%m-%d", "%Y/%m/%d"] {
+        if let Ok(date) = NaiveDate::parse_from_str(value, format) {
+            return Ok(date.format("%Y-%m-%d").to_string());
+        }
+    }
+    Err("spent_at must be RFC3339, YYYY-MM-DD, or YYYY/MM/DD".into())
+}
+
+fn parse_amount_minor(raw: &str, exponent: u32) -> Result<u64, String> {
+    if exponent > 18 {
+        return Err("currency_exponent is too large".into());
+    }
+    let value = raw.trim().trim_start_matches('\u{FEFF}').trim_start_matches('₱').replace(',', "");
+    if value.is_empty() {
+        return Err("amount_minor is required".into());
+    }
+    if let Some((whole, fraction)) = value.split_once('.') {
+        if fraction.len() > exponent as usize {
+            return Err("amount_minor has too many decimal places".into());
+        }
+        let whole = whole.parse::<u64>().map_err(|_| "amount_minor is invalid".to_string())?;
+        let mut fraction = fraction.to_string();
+        while fraction.len() < exponent as usize {
+            fraction.push('0');
+        }
+        let fraction = if fraction.is_empty() {
+            0
+        } else {
+            fraction.parse::<u64>().map_err(|_| "amount_minor is invalid".to_string())?
+        };
+        let scale = 10_u64
+            .checked_pow(exponent)
+            .ok_or_else(|| "currency_exponent is too large".to_string())?;
+        return whole
+            .checked_mul(scale)
+            .and_then(|n| n.checked_add(fraction))
+            .ok_or_else(|| "amount_minor is too large".to_string());
+    }
+    value.parse::<u64>().map_err(|_| "amount_minor is invalid".into())
 }
 
 /// Quote a field if it contains a comma, quote, CR, or LF; internal quotes are
@@ -155,6 +230,116 @@ pub fn expenses_to_csv_with_columns(
     Ok(out)
 }
 
+pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, String> {
+    let rows = parse_csv(input)?;
+    let headers = rows.first().ok_or_else(|| "CSV is empty".to_string())?;
+    let amount_idx = header_index(headers, "amount_minor")?;
+    let spent_at_idx = header_index(headers, "spent_at")?;
+    let tags_idx = header_index(headers, "tags")?;
+    let notes_idx = optional_header_index(headers, "notes");
+    let exponent_idx = optional_header_index(headers, "currency_exponent");
+
+    let mut expenses = Vec::new();
+    for (row_index, row) in rows.iter().enumerate().skip(1) {
+        if row.iter().all(|field| field.trim().is_empty()) {
+            continue;
+        }
+        let line = row_index + 1;
+        let exponent = match field(row, exponent_idx).filter(|v| !v.trim().is_empty()) {
+            Some(raw) => raw
+                .trim()
+                .parse::<u32>()
+                .map_err(|_| format!("line {line}: currency_exponent is invalid"))?,
+            None => CURRENCY_EXPONENT,
+        };
+        let amount_minor = parse_amount_minor(field_required(row, amount_idx, "amount_minor", line)?, exponent)
+            .map_err(|e| format!("line {line}: {e}"))?;
+        let spent_at = normalize_spent_at_date(field_required(row, spent_at_idx, "spent_at", line)?)
+            .map_err(|e| format!("line {line}: {e}"))?;
+        let tags = field(row, Some(tags_idx))
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty())
+            .map(str::to_string)
+            .collect();
+        let notes = field(row, notes_idx).unwrap_or_default().trim().to_string();
+
+        expenses.push(CsvImportExpense {
+            amount_minor,
+            notes,
+            spent_at,
+            tags,
+        });
+    }
+    Ok(expenses)
+}
+
+fn header_index(headers: &[String], name: &str) -> Result<usize, String> {
+    optional_header_index(headers, name).ok_or_else(|| format!("CSV requires '{name}' column"))
+}
+
+fn optional_header_index(headers: &[String], name: &str) -> Option<usize> {
+    headers
+        .iter()
+        .position(|header| header.trim().trim_start_matches('\u{FEFF}').eq_ignore_ascii_case(name))
+}
+
+fn field(row: &[String], index: Option<usize>) -> Option<&str> {
+    index.and_then(|i| row.get(i).map(String::as_str))
+}
+
+fn field_required<'a>(row: &'a [String], index: usize, name: &str, line: usize) -> Result<&'a str, String> {
+    row.get(index)
+        .map(String::as_str)
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| format!("line {line}: {name} is required"))
+}
+
+fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, String> {
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut field = String::new();
+    let mut chars = input.chars().peekable();
+    let mut in_quotes = false;
+    let mut saw_any = false;
+
+    while let Some(ch) = chars.next() {
+        saw_any = true;
+        match ch {
+            '"' if in_quotes && chars.peek() == Some(&'"') => {
+                field.push('"');
+                chars.next();
+            }
+            '"' => in_quotes = !in_quotes,
+            ',' if !in_quotes => {
+                row.push(std::mem::take(&mut field));
+            }
+            '\r' if !in_quotes => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+            }
+            '\n' if !in_quotes => {
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+            }
+            _ => field.push(ch),
+        }
+    }
+
+    if in_quotes {
+        return Err("CSV has an unterminated quoted field".into());
+    }
+    if saw_any && (!field.is_empty() || !row.is_empty()) {
+        row.push(field);
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,6 +351,7 @@ mod tests {
             header: header.into(),
             tags_as_ids: false,
             amount_minor_divided: false,
+            spent_at_date_only: false,
         }
     }
 
@@ -290,6 +476,50 @@ mod tests {
 
         assert_eq!(lines[0], "amount");
         assert_eq!(lines[1], "0.05");
+    }
+
+    #[test]
+    fn renders_spent_at_as_yyyy_mm_dd_when_requested() {
+        let rec = ExpenseRecord {
+            id: 1,
+            amount_minor: 5,
+            currency_code: "PHP".into(),
+            currency_exponent: 2,
+            notes: String::new(),
+            spent_at: "2026-07-07T20:00:00+08:00".into(),
+            created_at: "2026-07-07T20:00:00+08:00".into(),
+            updated_at: "2026-07-07T20:00:00+08:00".into(),
+            tags: vec![],
+            amount_display: "₱0.05".into(),
+        };
+        let mut spent_at = col(CsvColumnKey::SpentAt, "spent_at");
+        spent_at.spent_at_date_only = true;
+
+        let csv = expenses_to_csv_with_columns(&[rec], &[spent_at]).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+
+        assert_eq!(lines[0], "spent_at");
+        assert_eq!(lines[1], "2026/07/07");
+    }
+
+    #[test]
+    fn imports_required_columns_in_any_order_and_ignores_missing_optional_columns() {
+        let csv = "tags,spent_at,amount_minor\r\n\"0,3\",2026/07/07,12.34\r\n";
+
+        let rows = expenses_from_csv(csv).unwrap();
+
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].amount_minor, 1234);
+        assert_eq!(rows[0].spent_at, "2026-07-07");
+        assert_eq!(rows[0].tags, vec!["0".to_string(), "3".to_string()]);
+        assert_eq!(rows[0].notes, "");
+    }
+
+    #[test]
+    fn import_rejects_missing_required_columns() {
+        let err = expenses_from_csv("spent_at,amount_minor\r\n2026/07/07,1234\r\n").unwrap_err();
+
+        assert_eq!(err, "CSV requires 'tags' column");
     }
 
     #[test]

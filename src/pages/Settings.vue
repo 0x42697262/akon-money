@@ -27,6 +27,7 @@ const showCsvOptions = ref(false);
 const csvColumns = ref<CsvColumnDraft[]>([]);
 const csvSizeBytes = ref<number | null>(null);
 const csvSizeLoading = ref(false);
+const draggedCsvColumnIndex = ref<number | null>(null);
 const selectedCsvColumnCount = computed(
   () => csvColumns.value.filter((c) => c.enabled).length
 );
@@ -99,15 +100,28 @@ function selectedCsvColumns(): CsvColumnConfig[] {
       header: column.header.trim() || column.defaultHeader,
       tags_as_ids: column.tags_as_ids,
       amount_minor_divided: column.amount_minor_divided,
+      spent_at_date_only: column.spent_at_date_only,
     }));
 }
 
-function moveCsvColumn(index: number, direction: -1 | 1): void {
-  const target = index + direction;
-  if (target < 0 || target >= csvColumns.value.length) return;
+function startCsvColumnDrag(index: number): void {
+  draggedCsvColumnIndex.value = index;
+}
+
+function dropCsvColumn(index: number): void {
+  const from = draggedCsvColumnIndex.value;
+  draggedCsvColumnIndex.value = null;
+  if (from === null || from === index) return;
   const columns = [...csvColumns.value];
-  [columns[index], columns[target]] = [columns[target], columns[index]];
+  const [moved] = columns.splice(from, 1);
+  if (!moved) return;
+  columns.splice(index, 0, moved);
   csvColumns.value = columns;
+  void refreshCsvSize();
+}
+
+function endCsvColumnDrag(): void {
+  draggedCsvColumnIndex.value = null;
 }
 
 async function refreshCsvSize(): Promise<void> {
@@ -137,6 +151,7 @@ async function exportCsv(): Promise<void> {
       ...column,
       tags_as_ids: column.tags_as_ids ?? false,
       amount_minor_divided: column.amount_minor_divided ?? false,
+      spent_at_date_only: column.spent_at_date_only ?? false,
       enabled: true,
       defaultHeader: column.header,
     }));
@@ -165,6 +180,22 @@ async function confirmCsvExport(): Promise<void> {
     const size =
       csvSizeBytes.value == null ? "" : ` (${formatBytes(csvSizeBytes.value)})`;
     $q.notify({ type: "positive", message: `CSV exported${size}` });
+  } catch (e) {
+    $q.notify({ type: "negative", message: String(e) });
+  }
+}
+
+async function importCsv(): Promise<void> {
+  const src = await open({
+    multiple: false,
+    filters: [{ name: "CSV", extensions: ["csv"] }],
+  });
+  if (!src || typeof src !== "string") return;
+
+  try {
+    const imported = await api.importCsvBytes(Array.from(await readFile(src)));
+    await loadStats();
+    $q.notify({ type: "positive", message: `Imported ${imported} expense(s)` });
   } catch (e) {
     $q.notify({ type: "negative", message: String(e) });
   }
@@ -286,6 +317,10 @@ onMounted(async () => {
         <q-item-section avatar><q-icon name="table_view" color="primary" /></q-item-section>
         <q-item-section>Export expenses (.csv)</q-item-section>
       </q-item>
+      <q-item clickable @click="importCsv">
+        <q-item-section avatar><q-icon name="playlist_add" color="primary" /></q-item-section>
+        <q-item-section>Import expenses (.csv)</q-item-section>
+      </q-item>
     </div>
 
     <div class="card q-mb-md">
@@ -328,26 +363,23 @@ onMounted(async () => {
 
         <q-card-section>
           <q-list bordered separator class="csv-column-list">
-            <q-item v-for="(column, index) in csvColumns" :key="column.key">
+            <q-item
+              v-for="(column, index) in csvColumns"
+              :key="column.key"
+              :class="{ 'csv-column-dragging': draggedCsvColumnIndex === index }"
+              @dragover.prevent
+              @drop="dropCsvColumn(index)"
+            >
               <q-item-section side top>
                 <q-checkbox v-model="column.enabled" @update:model-value="refreshCsvSize" />
               </q-item-section>
-              <q-item-section side top class="csv-order-buttons">
-                <q-btn
-                  flat
-                  round
-                  dense
-                  icon="keyboard_arrow_up"
-                  :disable="index === 0"
-                  @click="moveCsvColumn(index, -1)"
-                />
-                <q-btn
-                  flat
-                  round
-                  dense
-                  icon="keyboard_arrow_down"
-                  :disable="index === csvColumns.length - 1"
-                  @click="moveCsvColumn(index, 1)"
+              <q-item-section side top>
+                <q-icon
+                  name="drag_indicator"
+                  class="csv-drag-handle"
+                  draggable="true"
+                  @dragstart="startCsvColumnDrag(index)"
+                  @dragend="endCsvColumnDrag"
                 />
               </q-item-section>
               <q-item-section>
@@ -359,7 +391,10 @@ onMounted(async () => {
                   outlined
                   @update:model-value="refreshCsvSize"
                 />
-                <div v-if="column.key === 'tags' || column.key === 'amount_minor'" class="csv-column-options">
+                <div
+                  v-if="column.key === 'tags' || column.key === 'amount_minor' || column.key === 'spent_at'"
+                  class="csv-column-options"
+                >
                   <q-toggle
                     v-if="column.key === 'tags'"
                     v-model="column.tags_as_ids"
@@ -374,6 +409,14 @@ onMounted(async () => {
                     :disable="!column.enabled"
                     dense
                     label="Divide by exponent"
+                    @update:model-value="refreshCsvSize"
+                  />
+                  <q-toggle
+                    v-if="column.key === 'spent_at'"
+                    v-model="column.spent_at_date_only"
+                    :disable="!column.enabled"
+                    dense
+                    label="Use YYYY/MM/DD"
                     @update:model-value="refreshCsvSize"
                   />
                 </div>
@@ -432,10 +475,17 @@ onMounted(async () => {
   max-height: 55vh;
   overflow: auto;
 }
-.csv-order-buttons {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.csv-drag-handle {
+  color: #8e8e93;
+  cursor: grab;
+  font-size: 22px;
+  margin-top: 6px;
+}
+.csv-drag-handle:active {
+  cursor: grabbing;
+}
+.csv-column-dragging {
+  opacity: 0.55;
 }
 .csv-column-options {
   display: flex;

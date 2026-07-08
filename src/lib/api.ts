@@ -104,6 +104,7 @@ export interface CsvColumnConfig {
   header: string;
   tags_as_ids: boolean;
   amount_minor_divided: boolean;
+  spent_at_date_only: boolean;
 }
 
 export const api = {
@@ -148,6 +149,7 @@ export const api = {
   exportDbBytes: () => invoke<number[]>("export_db_bytes"),
   exportCsv: (dest: string, columns: CsvColumnConfig[]) =>
     invoke<void>("export_csv", { dest, columns }),
+  importCsvBytes: (bytes: number[]) => invoke<number>("import_csv_bytes", { bytes }),
   exportDb: (dest: string) => invoke<void>("export_db", { dest }),
   validateImport: (src: string) => invoke<void>("validate_import", { src }),
   validateImportBytes: (bytes: number[]) =>

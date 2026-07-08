@@ -82,8 +82,8 @@ async function load(): Promise<void> {
     const res = await api.listExpenses({
       search: search.value || null,
       tag_ids: tagFilter.value,
-      from: fromDate.value ? new Date(fromDate.value).toISOString() : null,
-      to: toDate.value ? new Date(toDate.value + "T23:59:59").toISOString() : null,
+      from: fromDate.value || null,
+      to: toDate.value || null,
       sort: sort.value,
       page: page.value - 1,
       page_size: pageSize,

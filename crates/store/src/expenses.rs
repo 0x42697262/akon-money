@@ -4,7 +4,7 @@
 //! rules (positive amount, valid currency, note length, tag count) are
 //! exactly the ones defined in the shared domain crate.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
 
 use crate::error::RepoError;
@@ -14,7 +14,7 @@ use crate::models::{
 use crate::tags;
 
 pub fn create_expense(conn: &Connection, new: &NewExpense) -> Result<ExpenseRecord, RepoError> {
-    validate(new)?;
+    let spent_at = validate(new)?;
     let now = Utc::now().to_rfc3339();
     conn.execute(
         "INSERT INTO expenses
@@ -24,7 +24,7 @@ pub fn create_expense(conn: &Connection, new: &NewExpense) -> Result<ExpenseReco
         params![
             new.amount_minor as i64,
             new.notes,
-            new.spent_at,
+            spent_at,
             now,
         ],
     )?;
@@ -38,7 +38,7 @@ pub fn update_expense(
     id: i64,
     new: &NewExpense,
 ) -> Result<ExpenseRecord, RepoError> {
-    validate(new)?;
+    let spent_at = validate(new)?;
     let now = Utc::now().to_rfc3339();
     let n = conn.execute(
         "UPDATE expenses SET
@@ -49,7 +49,7 @@ pub fn update_expense(
             id,
             new.amount_minor as i64,
             new.notes,
-            new.spent_at,
+            spent_at,
             now,
         ],
     )?;
@@ -101,11 +101,11 @@ pub fn list_expenses(
         }
     }
     if let Some(f) = &q.from {
-        clauses.push("spent_at >= ?".into());
+        clauses.push("date(spent_at) >= date(?)".into());
         args.push(Value::Text(f.clone()));
     }
     if let Some(t) = &q.to {
-        clauses.push("spent_at <= ?".into());
+        clauses.push("date(spent_at) <= date(?)".into());
         args.push(Value::Text(t.clone()));
     }
     if !q.tag_ids.is_empty() {
@@ -175,10 +175,8 @@ pub fn all(conn: &Connection) -> Result<Vec<ExpenseRecord>, RepoError> {
 const COLS: &str = "id, amount_minor, currency_code, currency_exponent, \
                     notes, spent_at, created_at, updated_at";
 
-fn validate(new: &NewExpense) -> Result<(), RepoError> {
-    let spent_at: DateTime<Utc> = DateTime::parse_from_rfc3339(&new.spent_at)
-        .map_err(|_| RepoError::Validation("invalid date".into()))?
-        .with_timezone(&Utc);
+fn validate(new: &NewExpense) -> Result<String, RepoError> {
+    let (spent_at, occurred_at) = normalize_spent_at(&new.spent_at)?;
     // Reuse the shared domain rules (positive amount, valid PHP currency,
     // note length, tag count). Tags-as-strings here is just for the
     // count/length checks; DB tag links are validated by the foreign key.
@@ -187,10 +185,27 @@ fn validate(new: &NewExpense) -> Result<(), RepoError> {
         CURRENCY_NUMERIC,
         Vec::new(),
         new.notes.trim(),
-        spent_at,
+        occurred_at,
     )
     .map_err(|e| RepoError::Validation(e.to_string()))?;
-    Ok(())
+    Ok(spent_at)
+}
+
+fn normalize_spent_at(value: &str) -> Result<(String, DateTime<Utc>), RepoError> {
+    let value = value.trim();
+    if let Ok(dt) = DateTime::parse_from_rfc3339(value) {
+        return Ok((value.to_string(), dt.with_timezone(&Utc)));
+    }
+    for format in ["%Y-%m-%d", "%Y/%m/%d"] {
+        if let Ok(date) = NaiveDate::parse_from_str(value, format) {
+            let occurred_at = date
+                .and_hms_opt(0, 0, 0)
+                .ok_or_else(|| RepoError::Validation("invalid date".into()))?
+                .and_utc();
+            return Ok((date.format("%Y-%m-%d").to_string(), occurred_at));
+        }
+    }
+    Err(RepoError::Validation("invalid date".into()))
 }
 
 fn set_tags(conn: &Connection, expense_id: i64, tag_ids: &[i64]) -> Result<(), RepoError> {
@@ -335,5 +350,27 @@ mod tests {
 
         q.search = Some("Daily Food".into()); // match by tag name
         assert_eq!(list_expenses(&conn, &q).unwrap().total, 1);
+    }
+
+    #[test]
+    fn accepts_and_filters_date_only_spent_at() {
+        let conn = mem();
+        let mut e = sample(100, vec![]);
+        e.spent_at = "2026/07/07".into();
+        let rec = create_expense(&conn, &e).unwrap();
+
+        let q = ExpenseQuery {
+            search: None,
+            tag_ids: vec![],
+            from: Some("2026-07-07".into()),
+            to: Some("2026-07-07".into()),
+            sort: Sort::Newest,
+            page: 0,
+            page_size: 20,
+        };
+        let page = list_expenses(&conn, &q).unwrap();
+
+        assert_eq!(rec.spent_at, "2026-07-07");
+        assert_eq!(page.total, 1);
     }
 }
