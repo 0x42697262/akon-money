@@ -187,7 +187,6 @@ mod tests {
                 &conn,
                 &NewExpense {
                     amount_minor: amt,
-                    description: "x".into(),
                     notes: String::new(),
                     spent_at: now.clone(),
                     tag_ids: tags,

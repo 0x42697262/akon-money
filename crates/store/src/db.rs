@@ -4,7 +4,7 @@
 use rusqlite::{Connection, Result};
 
 /// Bump when the schema changes; `migrate` applies everything up to here.
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 /// Open (or create) the database at `path`, apply migrations, return the conn.
 pub fn open(path: &str) -> Result<Connection> {
@@ -26,6 +26,9 @@ pub fn migrate(conn: &Connection) -> Result<()> {
     }
     if version < 3 {
         conn.execute_batch(MIGRATION_V3)?;
+    }
+    if version < 4 {
+        conn.execute_batch(MIGRATION_V4)?;
     }
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
@@ -82,6 +85,11 @@ UPDATE tags SET category='Other'      WHERE id BETWEEN 100 AND 199;
 const MIGRATION_V3: &str = r#"
 ALTER TABLE expenses DROP COLUMN merchant;
 ALTER TABLE expenses DROP COLUMN recurring;
+"#;
+
+/// v4: drop description — notes is the only transaction text field now.
+const MIGRATION_V4: &str = r#"
+ALTER TABLE expenses DROP COLUMN description;
 "#;
 
 /// Starter tags: (id, name, color). Colors grouped by category range.
@@ -196,5 +204,19 @@ mod tests {
                 .unwrap();
             assert_eq!(n, 1, "table {t} missing");
         }
+    }
+
+    #[test]
+    fn expenses_table_does_not_have_description_column() {
+        let conn = mem();
+        let has_description: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('expenses') WHERE name='description'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(has_description, 0);
     }
 }

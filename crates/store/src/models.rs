@@ -21,7 +21,6 @@ pub struct Tag {
 #[derive(Debug, Clone, Deserialize)]
 pub struct NewExpense {
     pub amount_minor: u64,
-    pub description: String,
     #[serde(default)]
     pub notes: String,
     /// RFC 3339 timestamp, e.g. "2026-07-07T12:00:00+08:00".
@@ -37,7 +36,6 @@ pub struct ExpenseRecord {
     pub amount_minor: u64,
     pub currency_code: String,
     pub currency_exponent: u32,
-    pub description: String,
     pub notes: String,
     pub spent_at: String,
     pub created_at: String,

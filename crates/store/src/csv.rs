@@ -11,7 +11,6 @@ pub enum CsvColumnKey {
     AmountMinor,
     CurrencyCode,
     CurrencyExponent,
-    Description,
     Notes,
     SpentAt,
     Tags,
@@ -21,6 +20,10 @@ pub enum CsvColumnKey {
 pub struct CsvColumnConfig {
     pub key: CsvColumnKey,
     pub header: String,
+    #[serde(default)]
+    pub tags_as_ids: bool,
+    #[serde(default)]
+    pub amount_minor_divided: bool,
 }
 
 impl CsvColumnKey {
@@ -31,23 +34,30 @@ impl CsvColumnKey {
             Self::AmountMinor => "amount_minor",
             Self::CurrencyCode => "currency_code",
             Self::CurrencyExponent => "currency_exponent",
-            Self::Description => "description",
             Self::Notes => "notes",
             Self::SpentAt => "spent_at",
             Self::Tags => "tags",
         }
     }
 
-    fn value(self, e: &ExpenseRecord) -> String {
+    fn value(self, e: &ExpenseRecord, config: &CsvColumnConfig) -> String {
         match self {
             Self::Id => e.id.to_string(),
             Self::AmountDisplay => e.amount_display.clone(),
+            Self::AmountMinor if config.amount_minor_divided => {
+                divide_minor_by_exponent(e.amount_minor, e.currency_exponent)
+            }
             Self::AmountMinor => e.amount_minor.to_string(),
             Self::CurrencyCode => e.currency_code.clone(),
             Self::CurrencyExponent => e.currency_exponent.to_string(),
-            Self::Description => e.description.clone(),
             Self::Notes => e.notes.clone(),
             Self::SpentAt => e.spent_at.clone(),
+            Self::Tags if config.tags_as_ids => e
+                .tags
+                .iter()
+                .map(|t| t.id.to_string())
+                .collect::<Vec<_>>()
+                .join(","),
             Self::Tags => e
                 .tags
                 .iter()
@@ -65,7 +75,6 @@ pub fn default_columns() -> Vec<CsvColumnConfig> {
         CsvColumnKey::AmountMinor,
         CsvColumnKey::CurrencyCode,
         CsvColumnKey::CurrencyExponent,
-        CsvColumnKey::Description,
         CsvColumnKey::Notes,
         CsvColumnKey::SpentAt,
         CsvColumnKey::Tags,
@@ -74,8 +83,24 @@ pub fn default_columns() -> Vec<CsvColumnConfig> {
     .map(|key| CsvColumnConfig {
         key,
         header: key.default_header().into(),
+        tags_as_ids: false,
+        amount_minor_divided: false,
     })
     .collect()
+}
+
+fn divide_minor_by_exponent(amount_minor: u64, exponent: u32) -> String {
+    let scale = exponent as usize;
+    if scale == 0 {
+        return amount_minor.to_string();
+    }
+
+    let mut digits = amount_minor.to_string();
+    if digits.len() <= scale {
+        digits = format!("{}{}", "0".repeat(scale + 1 - digits.len()), digits);
+    }
+    let split = digits.len() - scale;
+    format!("{}.{}", &digits[..split], &digits[split..])
 }
 
 /// Quote a field if it contains a comma, quote, CR, or LF; internal quotes are
@@ -121,7 +146,7 @@ pub fn expenses_to_csv_with_columns(
     for e in rows {
         let line = columns
             .iter()
-            .map(|c| escape_field(&c.key.value(e)))
+            .map(|c| escape_field(&c.key.value(e, c)))
             .collect::<Vec<_>>()
             .join(",");
         out.push_str(&line);
@@ -134,6 +159,15 @@ pub fn expenses_to_csv_with_columns(
 mod tests {
     use super::*;
     use crate::models::Tag;
+
+    fn col(key: CsvColumnKey, header: &str) -> CsvColumnConfig {
+        CsvColumnConfig {
+            key,
+            header: header.into(),
+            tags_as_ids: false,
+            amount_minor_divided: false,
+        }
+    }
 
     #[test]
     fn escapes_special_characters() {
@@ -156,7 +190,6 @@ mod tests {
             amount_minor: 123456,
             currency_code: "PHP".into(),
             currency_exponent: 2,
-            description: "Dinner, with friends".into(), // comma → quoted
             notes: "he said \"great\"".into(), // quote → escaped
             spent_at: "2026-07-07T20:00:00+08:00".into(),
             created_at: "2026-07-07T20:00:00+08:00".into(),
@@ -169,8 +202,7 @@ mod tests {
         };
         let csv = expenses_to_csv(&[rec]);
         let lines: Vec<&str> = csv.lines().collect();
-        assert_eq!(lines[0], "id,amount_display,amount_minor,currency_code,currency_exponent,description,notes,spent_at,tags");
-        assert!(lines[1].contains("\"Dinner, with friends\""));
+        assert_eq!(lines[0], "id,amount_display,amount_minor,currency_code,currency_exponent,notes,spent_at,tags");
         assert!(lines[1].contains("\"he said \"\"great\"\"\""));
         assert!(lines[1].contains("\"₱1,234.56\""));
         assert!(lines[1].contains("\"Eating Out, Date\"")); // tags joined + quoted
@@ -183,7 +215,6 @@ mod tests {
             amount_minor: 123456,
             currency_code: "PHP".into(),
             currency_exponent: 2,
-            description: "Dinner".into(),
             notes: "he said \"great\"".into(),
             spent_at: "2026-07-07T20:00:00+08:00".into(),
             created_at: "2026-07-07T20:00:00+08:00".into(),
@@ -195,18 +226,9 @@ mod tests {
         let csv = expenses_to_csv_with_columns(
             &[rec],
             &[
-                CsvColumnConfig {
-                    key: CsvColumnKey::SpentAt,
-                    header: "Date".into(),
-                },
-                CsvColumnConfig {
-                    key: CsvColumnKey::AmountDisplay,
-                    header: "Amount, PHP".into(),
-                },
-                CsvColumnConfig {
-                    key: CsvColumnKey::Notes,
-                    header: "Memo".into(),
-                },
+                col(CsvColumnKey::SpentAt, "Date"),
+                col(CsvColumnKey::AmountDisplay, "Amount, PHP"),
+                col(CsvColumnKey::Notes, "Memo"),
             ],
         )
         .unwrap();
@@ -217,6 +239,57 @@ mod tests {
             lines[1],
             "2026-07-07T20:00:00+08:00,\"₱1,234.56\",\"he said \"\"great\"\"\""
         );
+    }
+
+    #[test]
+    fn renders_tag_ids_when_requested() {
+        let rec = ExpenseRecord {
+            id: 1,
+            amount_minor: 123456,
+            currency_code: "PHP".into(),
+            currency_exponent: 2,
+            notes: String::new(),
+            spent_at: "2026-07-07T20:00:00+08:00".into(),
+            created_at: "2026-07-07T20:00:00+08:00".into(),
+            updated_at: "2026-07-07T20:00:00+08:00".into(),
+            tags: vec![
+                Tag { id: 3, name: "Eating Out".into(), color: "#FF9500".into(), category: "Food".into() },
+                Tag { id: 27, name: "Date".into(), color: "#AF52DE".into(), category: "Shopping".into() },
+            ],
+            amount_display: "₱1,234.56".into(),
+        };
+        let mut tags = col(CsvColumnKey::Tags, "tags");
+        tags.tags_as_ids = true;
+
+        let csv = expenses_to_csv_with_columns(&[rec], &[tags]).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+
+        assert_eq!(lines[0], "tags");
+        assert_eq!(lines[1], "\"3,27\"");
+    }
+
+    #[test]
+    fn renders_amount_minor_divided_by_currency_exponent_when_requested() {
+        let rec = ExpenseRecord {
+            id: 1,
+            amount_minor: 5,
+            currency_code: "PHP".into(),
+            currency_exponent: 2,
+            notes: String::new(),
+            spent_at: "2026-07-07T20:00:00+08:00".into(),
+            created_at: "2026-07-07T20:00:00+08:00".into(),
+            updated_at: "2026-07-07T20:00:00+08:00".into(),
+            tags: vec![],
+            amount_display: "₱0.05".into(),
+        };
+        let mut amount = col(CsvColumnKey::AmountMinor, "amount");
+        amount.amount_minor_divided = true;
+
+        let csv = expenses_to_csv_with_columns(&[rec], &[amount]).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+
+        assert_eq!(lines[0], "amount");
+        assert_eq!(lines[1], "0.05");
     }
 
     #[test]

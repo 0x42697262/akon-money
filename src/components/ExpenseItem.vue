@@ -18,10 +18,6 @@ const emit = defineEmits<{
 
 const expanded = ref(false);
 
-// Legacy rows may only have `description`; new rows use `notes`.
-function noteOf(e: ExpenseRecord): string {
-  return e.notes || e.description;
-}
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, {
     month: "short",
@@ -71,8 +67,8 @@ function formatDate(iso: string): string {
     </div>
     <div v-if="showId" class="exp-id">Transaction ID: {{ expense.id }}</div>
     <div class="exp-date">{{ formatDate(expense.spent_at) }}</div>
-    <div v-if="noteOf(expense)" class="exp-note" :class="{ clamp: !expanded }">
-      {{ noteOf(expense) }}
+    <div v-if="expense.notes" class="exp-note" :class="{ clamp: !expanded }">
+      {{ expense.notes }}
     </div>
   </div>
 </template>

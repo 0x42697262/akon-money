@@ -46,7 +46,6 @@ async function save(): Promise<void> {
   }
   const payload: NewExpense = {
     amount_minor: amountMinor,
-    description: "",
     notes: note.value.trim(),
     spent_at: buildSpentAt(),
     tag_ids: selectedTags.value,
@@ -75,7 +74,7 @@ onMounted(async () => {
     try {
       const e = await api.getExpense(editId.value);
       amount.value = minorToInput(e.amount_minor, e.currency_exponent);
-      note.value = e.notes || e.description;
+      note.value = e.notes;
       dateStr.value = localDateInput(new Date(e.spent_at));
       selectedTags.value = e.tags.map((t) => t.id);
     } catch (err) {

@@ -1,7 +1,7 @@
 //! Expense repository: create / edit / delete / get / list.
 //!
 //! Creation and edits validate through `ledger_core::Expense`, so the money
-//! rules (positive amount, valid currency, description length, tag count) are
+//! rules (positive amount, valid currency, note length, tag count) are
 //! exactly the ones defined in the shared domain crate.
 
 use chrono::{DateTime, Utc};
@@ -18,12 +18,11 @@ pub fn create_expense(conn: &Connection, new: &NewExpense) -> Result<ExpenseReco
     let now = Utc::now().to_rfc3339();
     conn.execute(
         "INSERT INTO expenses
-            (amount_minor, currency_code, currency_exponent, description,
-             notes, spent_at, created_at, updated_at)
-         VALUES (?1, 'PHP', 2, ?2, ?3, ?4, ?5, ?5)",
+            (amount_minor, currency_code, currency_exponent, notes,
+             spent_at, created_at, updated_at)
+         VALUES (?1, 'PHP', 2, ?2, ?3, ?4, ?4)",
         params![
             new.amount_minor as i64,
-            new.description.trim(),
             new.notes,
             new.spent_at,
             now,
@@ -43,13 +42,12 @@ pub fn update_expense(
     let now = Utc::now().to_rfc3339();
     let n = conn.execute(
         "UPDATE expenses SET
-            amount_minor = ?2, description = ?3, notes = ?4,
-            spent_at = ?5, updated_at = ?6
+            amount_minor = ?2, notes = ?3,
+            spent_at = ?4, updated_at = ?5
          WHERE id = ?1",
         params![
             id,
             new.amount_minor as i64,
-            new.description.trim(),
             new.notes,
             new.spent_at,
             now,
@@ -93,12 +91,12 @@ pub fn list_expenses(
     if let Some(s) = q.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let like = format!("%{s}%");
         clauses.push(
-            "(description LIKE ? OR notes LIKE ? \
+            "(notes LIKE ? \
              OR EXISTS (SELECT 1 FROM expense_tags et JOIN tags t ON t.id = et.tag_id \
              WHERE et.expense_id = expenses.id AND t.name LIKE ?))"
                 .into(),
         );
-        for _ in 0..3 {
+        for _ in 0..2 {
             args.push(Value::Text(like.clone()));
         }
     }
@@ -174,7 +172,7 @@ pub fn all(conn: &Connection) -> Result<Vec<ExpenseRecord>, RepoError> {
 
 // ── internals ──────────────────────────────────────────────────────────────
 
-const COLS: &str = "id, amount_minor, currency_code, currency_exponent, description, \
+const COLS: &str = "id, amount_minor, currency_code, currency_exponent, \
                     notes, spent_at, created_at, updated_at";
 
 fn validate(new: &NewExpense) -> Result<(), RepoError> {
@@ -182,13 +180,13 @@ fn validate(new: &NewExpense) -> Result<(), RepoError> {
         .map_err(|_| RepoError::Validation("invalid date".into()))?
         .with_timezone(&Utc);
     // Reuse the shared domain rules (positive amount, valid PHP currency,
-    // description length, tag count). Tags-as-strings here is just for the
+    // note length, tag count). Tags-as-strings here is just for the
     // count/length checks; DB tag links are validated by the foreign key.
     ledger_core::expense::Expense::new(
         new.amount_minor,
         CURRENCY_NUMERIC,
         Vec::new(),
-        new.description.trim(),
+        new.notes.trim(),
         spent_at,
     )
     .map_err(|e| RepoError::Validation(e.to_string()))?;
@@ -220,7 +218,6 @@ fn map_row(row: &rusqlite::Row) -> rusqlite::Result<ExpenseRecord> {
         amount_minor,
         currency_code: row.get("currency_code")?,
         currency_exponent: exponent,
-        description: row.get("description")?,
         notes: row.get("notes")?,
         spent_at: row.get("spent_at")?,
         created_at: row.get("created_at")?,
@@ -244,8 +241,7 @@ mod tests {
     fn sample(amount: u64, tag_ids: Vec<i64>) -> NewExpense {
         NewExpense {
             amount_minor: amount,
-            description: "Lunch".into(),
-            notes: String::new(),
+            notes: "Lunch".into(),
             spent_at: "2026-07-07T12:00:00+08:00".into(),
             tag_ids,
         }
@@ -261,7 +257,7 @@ mod tests {
         assert_eq!(rec.tags.len(), 2);
 
         let got = get_expense(&conn, rec.id).unwrap();
-        assert_eq!(got.description, "Lunch");
+        assert_eq!(got.notes, "Lunch");
     }
 
     #[test]
@@ -278,10 +274,10 @@ mod tests {
         let conn = mem();
         let rec = create_expense(&conn, &sample(100, vec![0])).unwrap();
         let mut edit = sample(500, vec![1, 2]);
-        edit.description = "Groceries".into();
+        edit.notes = "Groceries".into();
         let updated = update_expense(&conn, rec.id, &edit).unwrap();
         assert_eq!(updated.amount_minor, 500);
-        assert_eq!(updated.description, "Groceries");
+        assert_eq!(updated.notes, "Groceries");
         assert_eq!(updated.tags.len(), 2);
         assert!(updated.tags.iter().all(|t| t.id != 0)); // old tag gone
     }
@@ -319,10 +315,10 @@ mod tests {
     }
 
     #[test]
-    fn search_matches_description_and_tag_name() {
+    fn search_matches_note_and_tag_name() {
         let conn = mem();
         let mut e = sample(100, vec![0]); // tag 0 = "Daily Food"
-        e.description = "Sinigang".into();
+        e.notes = "Sinigang".into();
         create_expense(&conn, &e).unwrap();
         create_expense(&conn, &sample(100, vec![])).unwrap(); // "Lunch", no tags
 

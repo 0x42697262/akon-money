@@ -14,7 +14,6 @@ export interface ExpenseRecord {
   amount_minor: number;
   currency_code: string;
   currency_exponent: number;
-  description: string;
   notes: string;
   spent_at: string;
   created_at: string;
@@ -25,7 +24,6 @@ export interface ExpenseRecord {
 
 export interface NewExpense {
   amount_minor: number;
-  description: string;
   notes?: string;
   spent_at: string;
   tag_ids?: number[];
@@ -97,7 +95,6 @@ export type CsvColumnKey =
   | "amount_minor"
   | "currency_code"
   | "currency_exponent"
-  | "description"
   | "notes"
   | "spent_at"
   | "tags";
@@ -105,6 +102,8 @@ export type CsvColumnKey =
 export interface CsvColumnConfig {
   key: CsvColumnKey;
   header: string;
+  tags_as_ids: boolean;
+  amount_minor_divided: boolean;
 }
 
 export const api = {

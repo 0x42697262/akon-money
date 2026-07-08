@@ -97,7 +97,17 @@ function selectedCsvColumns(): CsvColumnConfig[] {
     .map((column) => ({
       key: column.key,
       header: column.header.trim() || column.defaultHeader,
+      tags_as_ids: column.tags_as_ids,
+      amount_minor_divided: column.amount_minor_divided,
     }));
+}
+
+function moveCsvColumn(index: number, direction: -1 | 1): void {
+  const target = index + direction;
+  if (target < 0 || target >= csvColumns.value.length) return;
+  const columns = [...csvColumns.value];
+  [columns[index], columns[target]] = [columns[target], columns[index]];
+  csvColumns.value = columns;
 }
 
 async function refreshCsvSize(): Promise<void> {
@@ -125,6 +135,8 @@ async function exportCsv(): Promise<void> {
     const columns = await api.csvExportColumns();
     csvColumns.value = columns.map((column) => ({
       ...column,
+      tags_as_ids: column.tags_as_ids ?? false,
+      amount_minor_divided: column.amount_minor_divided ?? false,
       enabled: true,
       defaultHeader: column.header,
     }));
@@ -316,9 +328,27 @@ onMounted(async () => {
 
         <q-card-section>
           <q-list bordered separator class="csv-column-list">
-            <q-item v-for="column in csvColumns" :key="column.key">
+            <q-item v-for="(column, index) in csvColumns" :key="column.key">
               <q-item-section side top>
                 <q-checkbox v-model="column.enabled" @update:model-value="refreshCsvSize" />
+              </q-item-section>
+              <q-item-section side top class="csv-order-buttons">
+                <q-btn
+                  flat
+                  round
+                  dense
+                  icon="keyboard_arrow_up"
+                  :disable="index === 0"
+                  @click="moveCsvColumn(index, -1)"
+                />
+                <q-btn
+                  flat
+                  round
+                  dense
+                  icon="keyboard_arrow_down"
+                  :disable="index === csvColumns.length - 1"
+                  @click="moveCsvColumn(index, 1)"
+                />
               </q-item-section>
               <q-item-section>
                 <q-input
@@ -329,6 +359,24 @@ onMounted(async () => {
                   outlined
                   @update:model-value="refreshCsvSize"
                 />
+                <div v-if="column.key === 'tags' || column.key === 'amount_minor'" class="csv-column-options">
+                  <q-toggle
+                    v-if="column.key === 'tags'"
+                    v-model="column.tags_as_ids"
+                    :disable="!column.enabled"
+                    dense
+                    label="Use tag IDs"
+                    @update:model-value="refreshCsvSize"
+                  />
+                  <q-toggle
+                    v-if="column.key === 'amount_minor'"
+                    v-model="column.amount_minor_divided"
+                    :disable="!column.enabled"
+                    dense
+                    label="Divide by exponent"
+                    @update:model-value="refreshCsvSize"
+                  />
+                </div>
               </q-item-section>
             </q-item>
           </q-list>
@@ -383,6 +431,17 @@ onMounted(async () => {
 .csv-column-list {
   max-height: 55vh;
   overflow: auto;
+}
+.csv-order-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.csv-column-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
 }
 .log-card {
   width: 100%;

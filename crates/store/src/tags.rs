@@ -274,7 +274,6 @@ mod tests {
             &conn,
             &crate::models::NewExpense {
                 amount_minor: 100,
-                description: "x".into(),
                 notes: String::new(),
                 spent_at: "2026-07-07T12:00:00+08:00".into(),
                 tag_ids: vec![250],
@@ -312,7 +311,6 @@ mod tests {
         let conn = mem();
         let mk = |tag_ids: Vec<i64>| crate::models::NewExpense {
             amount_minor: 100,
-            description: "x".into(),
             notes: String::new(),
             spent_at: "2026-07-07T12:00:00+08:00".into(),
             tag_ids,

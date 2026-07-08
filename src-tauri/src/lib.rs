@@ -542,7 +542,6 @@ mod tests {
             &conn,
             &store::models::NewExpense {
                 amount_minor: 1234,
-                description: String::new(),
                 notes: "Lunch".into(),
                 spent_at: "2026-07-07T12:00:00+08:00".into(),
                 tag_ids: vec![],
@@ -565,7 +564,6 @@ mod tests {
             &conn,
             &store::models::NewExpense {
                 amount_minor: 1234,
-                description: String::new(),
                 notes: "Lunch".into(),
                 spent_at: "2026-07-07T12:00:00+08:00".into(),
                 tag_ids: vec![],
@@ -588,7 +586,6 @@ mod tests {
             &conn,
             &store::models::NewExpense {
                 amount_minor: 1234,
-                description: String::new(),
                 notes: "Lunch".into(),
                 spent_at: "2026-07-07T12:00:00+08:00".into(),
                 tag_ids: vec![],
@@ -599,14 +596,20 @@ mod tests {
             store::csv::CsvColumnConfig {
                 key: store::csv::CsvColumnKey::SpentAt,
                 header: "Date".into(),
+                tags_as_ids: false,
+                amount_minor_divided: false,
             },
             store::csv::CsvColumnConfig {
                 key: store::csv::CsvColumnKey::AmountDisplay,
                 header: "Amount".into(),
+                tags_as_ids: false,
+                amount_minor_divided: false,
             },
             store::csv::CsvColumnConfig {
                 key: store::csv::CsvColumnKey::Notes,
                 header: "Memo".into(),
+                tags_as_ids: false,
+                amount_minor_divided: false,
             },
         ];
 
@@ -626,7 +629,6 @@ mod tests {
             &conn,
             &store::models::NewExpense {
                 amount_minor: 1234,
-                description: String::new(),
                 notes: "Lunch".into(),
                 spent_at: "2026-07-07T12:00:00+08:00".into(),
                 tag_ids: vec![],
