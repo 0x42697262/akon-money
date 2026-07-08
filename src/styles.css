@@ -42,7 +42,12 @@ body {
   letter-spacing: 0.4px;
 }
 
-/* Leave room above the bottom tab bar */
+/* Pad content clear of the Android status bar (top) and leave room above the
+   bottom tab bar. env(safe-area-inset-top) is the real status-bar height on an
+   edge-to-edge Android/iOS device and 0 on desktop, so this adds no extra gap
+   where there's no system bar. Overrides q-pa-md's top/bottom; left/right keep
+   the 16px from q-pa-md. */
 .q-page {
+  padding-top: calc(env(safe-area-inset-top) + 16px);
   padding-bottom: 96px;
 }

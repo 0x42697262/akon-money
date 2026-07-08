@@ -82,14 +82,53 @@ const barOptions: ChartOptions<"bar"> = {
 
 const hasData = computed(() => (m.value?.expense_count ?? 0) > 0);
 
-onMounted(async () => {
+// Dashboard cache (stale-while-revalidate). The metrics are recomputed by a
+// batch of SQL aggregations over the expenses DB on every visit; caching the
+// last result lets the screen paint instantly on cold start instead of waiting
+// on that round-trip. Stored in localStorage — a separate store from the
+// exportable expenses SQLite DB, so it never travels with a backup/export.
+const CACHE_KEY = "akon-money:dashboard:v1";
+
+function readCache(): DashboardMetrics | null {
   try {
-    m.value = await api.dashboard();
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DashboardMetrics;
+    // Guard against a shape change between app versions.
+    return typeof parsed?.expense_count === "number" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(data: DashboardMetrics): void {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+  } catch {
+    /* storage full or disabled — caching is best-effort */
+  }
+}
+
+async function refresh(): Promise<void> {
+  try {
+    const fresh = await api.dashboard();
+    m.value = fresh;
+    writeCache(fresh);
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    // Keep showing any cached view; only surface the error if we have nothing.
+    if (!m.value) $q.notify({ type: "negative", message: String(e) });
   } finally {
     loading.value = false;
   }
+}
+
+onMounted(() => {
+  const cached = readCache();
+  if (cached) {
+    m.value = cached; // instant paint from the last known metrics
+    loading.value = false;
+  }
+  void refresh(); // then revalidate in the background
 });
 </script>
 

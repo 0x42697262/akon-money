@@ -27,7 +27,6 @@ const showCsvOptions = ref(false);
 const csvColumns = ref<CsvColumnDraft[]>([]);
 const csvSizeBytes = ref<number | null>(null);
 const csvSizeLoading = ref(false);
-const draggedCsvColumnIndex = ref<number | null>(null);
 const selectedCsvColumnCount = computed(
   () => csvColumns.value.filter((c) => c.enabled).length
 );
@@ -104,24 +103,17 @@ function selectedCsvColumns(): CsvColumnConfig[] {
     }));
 }
 
-function startCsvColumnDrag(index: number): void {
-  draggedCsvColumnIndex.value = index;
-}
-
-function dropCsvColumn(index: number): void {
-  const from = draggedCsvColumnIndex.value;
-  draggedCsvColumnIndex.value = null;
-  if (from === null || from === index) return;
+// Reorder columns with up/down buttons instead of drag-and-drop: HTML5 DnD is
+// unreliable under touch on the Android WebView, so this is smoother and always
+// works. Column order doesn't change the file's byte size, so no size refresh.
+function moveCsvColumn(index: number, dir: -1 | 1): void {
+  const target = index + dir;
+  if (target < 0 || target >= csvColumns.value.length) return;
   const columns = [...csvColumns.value];
-  const [moved] = columns.splice(from, 1);
+  const [moved] = columns.splice(index, 1);
   if (!moved) return;
-  columns.splice(index, 0, moved);
+  columns.splice(target, 0, moved);
   csvColumns.value = columns;
-  void refreshCsvSize();
-}
-
-function endCsvColumnDrag(): void {
-  draggedCsvColumnIndex.value = null;
 }
 
 async function refreshCsvSize(): Promise<void> {
@@ -366,21 +358,33 @@ onMounted(async () => {
             <q-item
               v-for="(column, index) in csvColumns"
               :key="column.key"
-              :class="{ 'csv-column-dragging': draggedCsvColumnIndex === index }"
-              @dragover.prevent
-              @drop="dropCsvColumn(index)"
             >
               <q-item-section side top>
                 <q-checkbox v-model="column.enabled" @update:model-value="refreshCsvSize" />
               </q-item-section>
               <q-item-section side top>
-                <q-icon
-                  name="drag_indicator"
-                  class="csv-drag-handle"
-                  draggable="true"
-                  @dragstart="startCsvColumnDrag(index)"
-                  @dragend="endCsvColumnDrag"
-                />
+                <div class="csv-reorder">
+                  <q-btn
+                    flat
+                    dense
+                    round
+                    size="sm"
+                    icon="keyboard_arrow_up"
+                    :disable="index === 0"
+                    aria-label="Move column up"
+                    @click="moveCsvColumn(index, -1)"
+                  />
+                  <q-btn
+                    flat
+                    dense
+                    round
+                    size="sm"
+                    icon="keyboard_arrow_down"
+                    :disable="index === csvColumns.length - 1"
+                    aria-label="Move column down"
+                    @click="moveCsvColumn(index, 1)"
+                  />
+                </div>
               </q-item-section>
               <q-item-section>
                 <q-input
@@ -475,17 +479,10 @@ onMounted(async () => {
   max-height: 55vh;
   overflow: auto;
 }
-.csv-drag-handle {
-  color: #8e8e93;
-  cursor: grab;
-  font-size: 22px;
-  margin-top: 6px;
-}
-.csv-drag-handle:active {
-  cursor: grabbing;
-}
-.csv-column-dragging {
-  opacity: 0.55;
+.csv-reorder {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
 }
 .csv-column-options {
   display: flex;
