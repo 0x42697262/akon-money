@@ -2,7 +2,7 @@
 import { ref, onMounted } from "vue";
 import { useQuasar } from "quasar";
 import { save, open } from "@tauri-apps/plugin-dialog";
-import { readFile, writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { readFile } from "@tauri-apps/plugin-fs";
 import { getVersion } from "@tauri-apps/api/app";
 import { api, type DbStats, type LogInfo } from "../lib/api";
 import { modifiableTagIds, showTransactionIds } from "../lib/settings";
@@ -52,7 +52,7 @@ async function exportLog(): Promise<void> {
   });
   if (!dest) return;
   try {
-    await writeTextFile(dest, await api.logContent());
+    await api.exportLog(dest);
     $q.notify({ type: "positive", message: "Activity log exported" });
   } catch (e) {
     $q.notify({ type: "negative", message: String(e) });
@@ -66,8 +66,7 @@ async function exportDb(): Promise<void> {
   });
   if (!dest) return;
   try {
-    const bytes = await api.exportDbBytes();
-    await writeFile(dest, new Uint8Array(bytes));
+    await api.exportDb(dest);
     $q.notify({ type: "positive", message: "Database exported" });
   } catch (e) {
     $q.notify({ type: "negative", message: String(e) });
@@ -81,7 +80,7 @@ async function exportCsv(): Promise<void> {
   });
   if (!dest) return;
   try {
-    await writeTextFile(dest, await api.exportCsvData());
+    await api.exportCsv(dest);
     $q.notify({ type: "positive", message: "CSV exported" });
   } catch (e) {
     $q.notify({ type: "negative", message: String(e) });
@@ -112,6 +111,25 @@ async function importDb(): Promise<void> {
       await api.importDbBytes(bytes);
       await loadStats();
       $q.notify({ type: "positive", message: "Database imported" });
+    } catch (e) {
+      $q.notify({ type: "negative", message: String(e) });
+    }
+  });
+}
+
+async function clearLog(): Promise<void> {
+  $q.dialog({
+    title: "Clear activity log",
+    message: "Clear all activity log entries? This can't be undone.",
+    cancel: true,
+    ok: { label: "Clear", color: "negative" },
+  }).onOk(async () => {
+    try {
+      await api.clearLog();
+      logText.value = "No activity yet.";
+      showLog.value = false;
+      await loadLog();
+      $q.notify({ type: "positive", message: "Activity log cleared" });
     } catch (e) {
       $q.notify({ type: "negative", message: String(e) });
     }
@@ -204,10 +222,14 @@ onMounted(async () => {
         <q-item-section avatar><q-icon name="description" color="primary" /></q-item-section>
         <q-item-section>Export activity log</q-item-section>
       </q-item>
+      <q-item clickable @click="clearLog">
+        <q-item-section avatar><q-icon name="delete_sweep" color="negative" /></q-item-section>
+        <q-item-section>Clear activity log</q-item-section>
+      </q-item>
     </div>
 
     <div class="text-center text-grey-6 text-caption">
-      akon · v{{ version || "dev" }}
+      Akon Money · v{{ version || "dev" }}
     </div>
 
     <q-dialog v-model="showLog">

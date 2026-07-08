@@ -3,13 +3,16 @@
 //! (an expense was created/updated/deleted, a backup happened) — never the
 //! contents of any transaction.
 
-use std::fs::OpenOptions;
+use std::fs::OpenOptions as StdOpenOptions;
 use std::io::Write;
+use std::path::Path;
+use std::str::FromStr;
 use std::sync::Mutex;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, DatabaseName};
 use serde::Serialize;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_fs::{FilePath, FsExt, OpenOptions as FsOpenOptions};
 
 use store::backup::DbStats;
 use store::dashboard::DashboardMetrics;
@@ -29,7 +32,7 @@ impl AppState {
     /// Append a timestamped event to the activity log. No transaction contents;
     /// failures are ignored (logging must never break a user action).
     fn log(&self, event: &str) {
-        if let Ok(mut f) = OpenOptions::new()
+        if let Ok(mut f) = StdOpenOptions::new()
             .create(true)
             .append(true)
             .open(&self.log_path)
@@ -220,13 +223,28 @@ fn log_content(state: State<AppState>) -> String {
     std::fs::read_to_string(&state.log_path).unwrap_or_default()
 }
 
+fn clear_log_path(log_path: &str) -> Result<(), String> {
+    StdOpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(log_path)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn clear_log(state: State<AppState>) -> Result<(), String> {
+    clear_log_path(&state.log_path)
+}
+
 // ── export / import ────────────────────────────────────────────────────────────
 
 /// Make sure the chosen destination's parent directory exists before we write to
 /// it — a missing directory is the usual cause of "No such file or directory"
 /// (os error 2) when saving to a path the file dialog handed back.
-fn ensure_parent_dir(dest: &str) -> Result<(), String> {
-    if let Some(parent) = std::path::Path::new(dest).parent() {
+fn ensure_parent_dir(dest: &Path) -> Result<(), String> {
+    if let Some(parent) = dest.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
@@ -234,10 +252,35 @@ fn ensure_parent_dir(dest: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn checkpoint_db(state: &AppState) -> Result<(), String> {
-    let conn = state.conn()?;
-    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
-        .map_err(|e| e.to_string())
+fn write_export_bytes_to_path(dest: &Path, bytes: &[u8]) -> Result<(), String> {
+    ensure_parent_dir(dest)?;
+    std::fs::write(dest, bytes).map_err(|e| e.to_string())?;
+    let written = std::fs::metadata(dest).map_err(|e| e.to_string())?.len();
+    if written != bytes.len() as u64 {
+        Err(format!(
+            "export wrote {written} bytes, expected {}",
+            bytes.len()
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+fn write_export_bytes(app: Option<&AppHandle>, dest: &str, bytes: &[u8]) -> Result<(), String> {
+    let path = FilePath::from_str(dest).map_err(|_| "invalid export path".to_string())?;
+    match path {
+        FilePath::Path(path) => write_export_bytes_to_path(&path, bytes),
+        uri @ FilePath::Url(_) => {
+            let app = app.ok_or_else(|| "app handle is required for URI exports".to_string())?;
+            let mut options = FsOpenOptions::new();
+            options.write(true).create(true).truncate(true);
+            let mut file = app.fs().open(uri, options).map_err(|e| e.to_string())?;
+            file.write_all(bytes).map_err(|e| e.to_string())?;
+            file.flush().map_err(|e| e.to_string())?;
+            let _ = file.sync_all();
+            Ok(())
+        }
+    }
 }
 
 fn replace_db_from_path(state: &AppState, src: &str) -> Result<(), String> {
@@ -255,12 +298,47 @@ fn replace_db_from_path(state: &AppState, src: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn db_snapshot_bytes(state: &AppState) -> Result<Vec<u8>, String> {
+    let export_path = std::path::Path::new(&state.db_path).with_extension("export.db");
+    let _ = std::fs::remove_file(&export_path);
+
+    {
+        let conn = state.conn()?;
+        conn.backup(DatabaseName::Main, &export_path, None)
+            .map_err(|e| e.to_string())?;
+    }
+
+    let bytes = std::fs::read(&export_path).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&export_path);
+    if bytes.is_empty() {
+        Err("database export is empty".into())
+    } else {
+        Ok(bytes)
+    }
+}
+
+fn csv_export_data(conn: &Connection) -> Result<String, String> {
+    let rows = store::expenses::all(conn).map_err(|e| e.to_string())?;
+    Ok(store::csv::expenses_to_csv(&rows))
+}
+
+fn csv_export_bytes(conn: &Connection) -> Result<Vec<u8>, String> {
+    let csv = csv_export_data(conn)?;
+    let mut bytes = Vec::with_capacity(3 + csv.len());
+    bytes.extend_from_slice(b"\xEF\xBB\xBF");
+    bytes.extend_from_slice(csv.as_bytes());
+    if bytes.len() == 3 {
+        Err("CSV export is empty".into())
+    } else {
+        Ok(bytes)
+    }
+}
+
 #[tauri::command]
 fn export_csv_data(state: State<AppState>) -> Result<String, String> {
     let csv = {
         let conn = state.conn()?;
-        let rows = store::expenses::all(&conn).map_err(|e| e.to_string())?;
-        store::csv::expenses_to_csv(&rows)
+        csv_export_data(&conn)?
     };
     state.log("csv.exported");
     Ok(csv)
@@ -268,39 +346,34 @@ fn export_csv_data(state: State<AppState>) -> Result<String, String> {
 
 #[tauri::command]
 fn export_db_bytes(state: State<AppState>) -> Result<Vec<u8>, String> {
-    checkpoint_db(state.inner())?;
-    let bytes = std::fs::read(&state.db_path).map_err(|e| e.to_string())?;
+    let bytes = db_snapshot_bytes(state.inner())?;
     state.log("db.exported");
     Ok(bytes)
 }
 
 #[tauri::command]
-fn export_csv(state: State<AppState>, dest: String) -> Result<(), String> {
-    ensure_parent_dir(&dest)?;
-    {
+fn export_csv(app: AppHandle, state: State<AppState>, dest: String) -> Result<(), String> {
+    let bytes = {
         let conn = state.conn()?;
-        let rows = store::expenses::all(&conn).map_err(|e| e.to_string())?;
-        std::fs::write(&dest, store::csv::expenses_to_csv(&rows)).map_err(|e| e.to_string())?;
-    }
+        csv_export_bytes(&conn)?
+    };
+    write_export_bytes(Some(&app), &dest, &bytes)?;
     state.log("csv.exported");
     Ok(())
 }
 
 #[tauri::command]
-fn export_db(state: State<AppState>, dest: String) -> Result<(), String> {
-    ensure_parent_dir(&dest)?;
-    checkpoint_db(state.inner())?;
-    std::fs::copy(&state.db_path, &dest).map_err(|e| e.to_string())?;
+fn export_db(app: AppHandle, state: State<AppState>, dest: String) -> Result<(), String> {
+    let bytes = db_snapshot_bytes(state.inner())?;
+    write_export_bytes(Some(&app), &dest, &bytes)?;
     state.log("db.exported");
     Ok(())
 }
 
 #[tauri::command]
-fn export_log(state: State<AppState>, dest: String) -> Result<(), String> {
-    ensure_parent_dir(&dest)?;
-    std::fs::copy(&state.log_path, &dest)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+fn export_log(app: AppHandle, state: State<AppState>, dest: String) -> Result<(), String> {
+    let bytes = std::fs::read(&state.log_path).unwrap_or_default();
+    write_export_bytes(Some(&app), &dest, &bytes)
 }
 
 #[tauri::command]
@@ -383,6 +456,7 @@ pub fn run() {
             db_stats,
             log_info,
             log_content,
+            clear_log,
             export_csv_data,
             export_db_bytes,
             export_csv,
@@ -395,4 +469,147 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn tmp(name: &str) -> std::path::PathBuf {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "akon_money_{}_{}_{}",
+            std::process::id(),
+            stamp,
+            name
+        ))
+    }
+
+    fn mem_conn() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        store::db::migrate(&conn).unwrap();
+        conn
+    }
+
+    #[test]
+    fn csv_export_data_contains_header_and_rows() {
+        let conn = mem_conn();
+        store::expenses::create_expense(
+            &conn,
+            &store::models::NewExpense {
+                amount_minor: 1234,
+                description: String::new(),
+                notes: "Lunch".into(),
+                spent_at: "2026-07-07T12:00:00+08:00".into(),
+                tag_ids: vec![],
+            },
+        )
+        .unwrap();
+
+        let csv = csv_export_data(&conn).unwrap();
+
+        assert!(csv.starts_with("id,amount_display,amount_minor"));
+        assert!(csv.contains("Lunch"));
+        assert!(csv.len() > "id,amount_display,amount_minor\r\n".len());
+    }
+
+    #[test]
+    fn csv_export_bytes_are_utf8_bom_prefixed_and_non_empty() {
+        let conn = mem_conn();
+        store::expenses::create_expense(
+            &conn,
+            &store::models::NewExpense {
+                amount_minor: 1234,
+                description: String::new(),
+                notes: "Lunch".into(),
+                spent_at: "2026-07-07T12:00:00+08:00".into(),
+                tag_ids: vec![],
+            },
+        )
+        .unwrap();
+
+        let bytes = csv_export_bytes(&conn).unwrap();
+
+        assert!(bytes.starts_with(b"\xEF\xBB\xBFid,amount_display,amount_minor"));
+        assert!(bytes.windows(b"Lunch".len()).any(|window| window == b"Lunch"));
+        assert!(bytes.len() > 3);
+    }
+
+    #[test]
+    fn write_export_bytes_writes_full_csv_bytes_to_regular_path() {
+        let conn = mem_conn();
+        store::expenses::create_expense(
+            &conn,
+            &store::models::NewExpense {
+                amount_minor: 1234,
+                description: String::new(),
+                notes: "Lunch".into(),
+                spent_at: "2026-07-07T12:00:00+08:00".into(),
+                tag_ids: vec![],
+            },
+        )
+        .unwrap();
+        let bytes = csv_export_bytes(&conn).unwrap();
+        let dest = tmp("expenses.csv");
+        let dest_str = dest.to_string_lossy().into_owned();
+
+        write_export_bytes(None, &dest_str, &bytes).unwrap();
+
+        assert_eq!(std::fs::read(&dest).unwrap(), bytes);
+        let _ = std::fs::remove_file(dest);
+    }
+
+    #[test]
+    fn db_snapshot_bytes_returns_valid_non_empty_database() {
+        let db_path = tmp("snapshot.db");
+        let exported_path = tmp("snapshot-exported.db");
+        let log_path = tmp("snapshot.log");
+        let db_path_str = db_path.to_string_lossy().into_owned();
+        let log_path_str = log_path.to_string_lossy().into_owned();
+        let conn = store::db::open(&db_path_str).unwrap();
+        let state = AppState {
+            db_path: db_path_str.clone(),
+            log_path: log_path_str,
+            conn: Mutex::new(conn),
+        };
+
+        let bytes = db_snapshot_bytes(&state).unwrap();
+        std::fs::write(&exported_path, &bytes).unwrap();
+
+        assert!(!bytes.is_empty());
+        store::backup::validate_db_file(exported_path.to_str().unwrap()).unwrap();
+
+        drop(state);
+        let _ = std::fs::remove_file(db_path);
+        let _ = std::fs::remove_file(exported_path);
+        let _ = std::fs::remove_file(log_path);
+    }
+
+    #[test]
+    fn write_export_bytes_writes_all_bytes_to_regular_path() {
+        let dest = tmp("export.bin");
+        let dest_str = dest.to_string_lossy().into_owned();
+
+        write_export_bytes(None, &dest_str, b"not empty").unwrap();
+
+        assert_eq!(std::fs::read(&dest).unwrap(), b"not empty");
+        let _ = std::fs::remove_file(dest);
+    }
+
+    #[test]
+    fn clear_log_path_truncates_existing_log() {
+        let log_path = tmp("activity.log");
+        let log_path_str = log_path.to_string_lossy().into_owned();
+        std::fs::write(&log_path, "one\ntwo\n").unwrap();
+
+        clear_log_path(&log_path_str).unwrap();
+
+        assert_eq!(std::fs::read_to_string(&log_path).unwrap(), "");
+        let _ = std::fs::remove_file(log_path);
+    }
 }

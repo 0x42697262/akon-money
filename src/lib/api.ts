@@ -122,6 +122,7 @@ export const api = {
   dbStats: () => invoke<DbStats>("db_stats"),
   logInfo: () => invoke<LogInfo>("log_info"),
   logContent: () => invoke<string>("log_content"),
+  clearLog: () => invoke<void>("clear_log"),
   exportLog: (dest: string) => invoke<void>("export_log", { dest }),
 
   exportCsvData: () => invoke<string>("export_csv_data"),
