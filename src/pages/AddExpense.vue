@@ -17,6 +17,7 @@ const editId = ref<number | null>(null);
 const amount = ref("");
 const note = ref("");
 const dateStr = ref(localDateInput(new Date()));
+const timeStr = ref(localTimeInput(new Date()));
 const selectedTags = ref<number[]>([]);
 const saving = ref(false);
 
@@ -25,13 +26,17 @@ function localDateInput(d: Date): string {
     d.getDate()
   ).padStart(2, "0")}`;
 }
+function localTimeInput(d: Date): string {
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
 
-// Combine the chosen date with the current time, capped at "now" so the domain
-// rule "no future timestamps" is never violated.
+// Combine the chosen date + time (24h), capped at "now" so the domain rule
+// "no future timestamps" is never violated. Missing time falls back to now's.
 function buildSpentAt(): string {
   const now = new Date();
   const [y, m, d] = dateStr.value.split("-").map(Number);
-  const dt = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds());
+  const [hh, mm] = (timeStr.value || localTimeInput(now)).split(":").map(Number);
+  const dt = new Date(y, m - 1, d, hh, mm, 0);
   return (dt.getTime() > now.getTime() ? now : dt).toISOString();
 }
 
@@ -79,6 +84,7 @@ onMounted(async () => {
       amount.value = minorToInput(e.amount_minor, e.currency_exponent);
       note.value = e.notes;
       dateStr.value = localDateInput(new Date(e.spent_at));
+      timeStr.value = localTimeInput(new Date(e.spent_at));
       selectedTags.value = e.tags.map((t) => t.id);
     } catch (err) {
       notify($q,{ type: "negative", message: String(err) });
@@ -123,7 +129,10 @@ onMounted(async () => {
     </div>
 
     <div class="card q-pa-md q-mb-md">
-      <q-input v-model="dateStr" type="date" label="Date" outlined dense />
+      <div class="row q-col-gutter-sm">
+        <q-input v-model="dateStr" type="date" label="Date" outlined dense class="col" />
+        <q-input v-model="timeStr" type="time" label="Time" outlined dense class="col" />
+      </div>
     </div>
 
     <div class="card q-pa-md q-mb-md">

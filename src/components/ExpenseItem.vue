@@ -1,16 +1,26 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import type { ExpenseRecord } from "../lib/api";
+import { ref, computed } from "vue";
+import type { ExpenseRecord, Tag } from "../lib/api";
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     expense: ExpenseRecord;
     showMenu?: boolean;
     divided?: boolean;
     showId?: boolean;
+    // In a breakdown, show only the badge(s) for the focused category/tag
+    // instead of every tag on the expense.
+    focus?: { dim: "category" | "tag"; name: string } | null;
   }>(),
-  { showMenu: true, divided: false, showId: false }
+  { showMenu: true, divided: false, showId: false, focus: null }
 );
+
+// Badges to render: all tags, unless a breakdown asked to focus one.
+const shownTags = computed<Tag[]>(() => {
+  const f = props.focus;
+  if (!f) return props.expense.tags;
+  return props.expense.tags.filter((t) => (f.dim === "category" ? t.category : t.name) === f.name);
+});
 const emit = defineEmits<{
   (e: "edit", v: ExpenseRecord): void;
   (e: "delete", v: ExpenseRecord): void;
@@ -19,11 +29,14 @@ const emit = defineEmits<{
 const expanded = ref(false);
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
+  const dt = new Date(iso);
+  const date = dt.toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
+  const time = `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+  return `${date} · ${time}`;
 }
 </script>
 
@@ -31,9 +44,9 @@ function formatDate(iso: string): string {
   <div class="exp-item" :class="{ 'exp-sep': divided }" @click="expanded = !expanded">
     <div class="exp-main">
       <div class="exp-tags">
-        <template v-if="expense.tags.length">
+        <template v-if="shownTags.length">
           <q-badge
-            v-for="t in expense.tags"
+            v-for="t in shownTags"
             :key="t.id"
             :style="{ backgroundColor: t.color }"
             :label="t.name"

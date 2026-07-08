@@ -10,10 +10,12 @@
 //
 // An expense can carry several tags. Two representations keep the math honest:
 //   • Transaction level (`Txn`): one row per expense, FULL amount. Drives counts,
-//     percentiles, spending tiers, time totals, streaks and top transactions.
-//   • Allocation level (`Alloc`): one row per (expense, tag), the amount SPLIT
-//     across tags (see SPLIT_EVENLY). Drives every category rollup so category
-//     shares sum to 100% and stacked bars match the real monthly totals.
+//     percentiles, spending tiers, time totals, streaks, top transactions AND
+//     true-spending — everything that must sum to the real total.
+//   • Allocation level (`Alloc`): one row per (expense, tag). Tags are LABELS,
+//     never a way to carve up money, so each tag carries the expense's FULL
+//     amount (see SPLIT_EVENLY). Drives category rollups: a multi-tag expense
+//     is counted under each of its tags, so category shares can exceed 100%.
 // Untagged expenses become a single "Uncategorized" allocation: in totals, out
 // of category rollups, per the spec.
 
@@ -27,12 +29,15 @@ import type { ExpenseRecord } from "./api";
 export const UNCATEGORIZED = "Uncategorized";
 
 /**
- * Multi-tag attribution. `true` splits an expense's amount evenly across its
- * tags (a ₱1,000 expense with 2 tags → ₱500 each) so category shares stay
- * coherent. `false` counts the full amount under every tag ("exposure" view),
- * which makes category shares exceed 100%. Flip this to switch strategies.
+ * Multi-tag attribution. `false` (our model) treats tags purely as labels:
+ * every tag carries the expense's FULL amount, so a ₱1,000 expense with 2 tags
+ * counts ₱1,000 under each ("exposure" view) — category shares can exceed 100%.
+ * `true` instead splits the amount evenly across tags (₱500 each) so shares sum
+ * to 100%. Flip this to switch strategies. Either way, transaction-level metrics
+ * (totals, averages, percentiles, tiers, true spending) use the full amount ONCE
+ * per expense, so they never double-count.
  */
-const SPLIT_EVENLY = true;
+const SPLIT_EVENLY = false;
 
 /**
  * Spending tiers in MAJOR currency units (pesos), ascending. `max` is the
@@ -68,6 +73,8 @@ export interface Txn {
   /** Super-category (primary tag category) or "Uncategorized". */
   superCategory: string;
   color: string;
+  /** True spending unless the whole expense is a transfer (all tags transfer). */
+  isSpending: boolean;
 }
 
 interface Alloc {
@@ -130,6 +137,8 @@ export function normalize(records: ExpenseRecord[]): Txn[] {
         category: primary?.name?.trim() || UNCATEGORIZED,
         superCategory: primary?.category?.trim() || UNCATEGORIZED,
         color: primary?.color || "#8E8E93",
+        // Counted as spending unless every tag is a transfer (untagged counts).
+        isSpending: e.tags.length === 0 || e.tags.some((t) => !t.is_transfer),
       };
     })
     .sort((a, b) => a.dayIndex - b.dayIndex || a.id - b.id);
@@ -273,12 +282,12 @@ export interface Baseline {
   p95: number;
 }
 
-function baseline(txns: Txn[], allocs: Alloc[]): Baseline {
+function baseline(txns: Txn[]): Baseline {
   const amounts = txns.map((t) => t.amount);
   const total = sum(amounts);
-  // true spending is allocation-based: a mixed expense (e.g. Food + Savings)
-  // only counts its consumption tags.
-  const trueSpend = sum(allocs.filter((a) => a.isSpending).map((a) => a.amount));
+  // True spending is transaction-level (full amount, once): an expense counts
+  // unless it's wholly a transfer, so trueSpend can never exceed total_outflows.
+  const trueSpend = sum(txns.filter((t) => t.isSpending).map((t) => t.amount));
   const activeDays = new Set(txns.map((t) => t.date)).size;
   const rangeDays = txns.length === 0 ? 0 : txns[txns.length - 1].dayIndex - txns[0].dayIndex + 1;
   return {
@@ -612,15 +621,15 @@ export function lifestyleInflation(
   records: ExpenseRecord[],
   incomeMultiplier: number
 ): LifestyleInflation | null {
-  const allocs = allocate(records);
-  const months = monthUniverse(allocs);
+  const txns = normalize(records);
+  const months = monthUniverse(txns);
   if (months.length < MIN_MONTHS || incomeMultiplier <= 0) return null;
   const monthIdx = new Map(months.map((m, i) => [m, i]));
   const series = new Array(months.length).fill(0);
-  for (const a of allocs) {
-    if (!a.isSpending) continue; // true spending only
-    const i = monthIdx.get(monthKey(a));
-    if (i !== undefined) series[i] += a.amount;
+  for (const t of txns) {
+    if (!t.isSpending) continue; // true spending only, full amount once
+    const i = monthIdx.get(monthKey(t));
+    if (i !== undefined) series[i] += t.amount;
   }
   const { first, second } = halfAverages(series);
   if (first === 0) return null;
@@ -775,7 +784,7 @@ export function analyze(records: ExpenseRecord[]): AnalyticsReport {
   );
   const { streaks, gaps } = streaksAndGaps(txns);
   return {
-    baseline: baseline(txns, allocs),
+    baseline: baseline(txns),
     monthly,
     weekly: bucketBy(txns, isoWeekKey),
     quarterly: bucketBy(txns, quarterKey),

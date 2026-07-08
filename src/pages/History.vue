@@ -133,6 +133,11 @@ function edit(e: ExpenseRecord): void {
   router.push(`/expense/${e.id}/edit`);
 }
 
+// A month header drills into that month (weeks → days → transactions).
+function openMonth(key: string): void {
+  router.push(`/history/${key}`);
+}
+
 function confirmDelete(e: ExpenseRecord): void {
   $q.dialog({
     title: "Delete expense",
@@ -207,12 +212,18 @@ onMounted(async () => {
         emit-value
         map-options
         multiple
-        use-chips
         label="Filter by tags"
         dense
         outlined
+        options-dense
         class="q-mt-md"
-      />
+      >
+        <!-- Collapse the selection to a single "N selected" line so many tags
+             don't grow the filter card vertically. -->
+        <template #selected>
+          <span v-if="tagFilter.length" class="text-grey-8">{{ tagFilter.length }} tag(s) selected</span>
+        </template>
+      </q-select>
       <div class="row q-col-gutter-sm q-mt-xs">
         <q-input v-model="fromDate" type="date" label="From" dense outlined class="col" />
         <q-input v-model="toDate" type="date" label="To" dense outlined class="col" />
@@ -223,9 +234,17 @@ onMounted(async () => {
 
     <template v-if="items.length">
       <div v-for="g in groups" :key="g.key">
-        <div v-if="g.label" class="month-head" :class="{ 'month-head-current': g.isCurrent }">
+        <div
+          v-if="g.label"
+          class="month-head tappable"
+          :class="{ 'month-head-current': g.isCurrent }"
+          role="button"
+          @click="openMonth(g.key)"
+        >
           <span>{{ g.label }}</span>
           <span v-if="g.isCurrent" class="month-now">This month</span>
+          <q-space />
+          <q-icon name="chevron_right" size="16px" />
         </div>
         <div class="card q-mb-md">
           <ExpenseItem
@@ -275,6 +294,9 @@ onMounted(async () => {
 }
 .month-head-current {
   color: #2b6ff0;
+}
+.month-head.tappable {
+  cursor: pointer;
 }
 /* The "…" gap buttons ship disabled; re-enable pointer events so tapping one
    reaches the wrapper's capture handler and opens the go-to-page prompt. */

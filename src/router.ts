@@ -13,6 +13,8 @@ export const router = createRouter({
     { path: "/dashboard", component: () => import("./pages/Dashboard.vue") },
     { path: "/add", component: () => import("./pages/AddExpense.vue") },
     { path: "/history", component: () => import("./pages/History.vue") },
+    // Drill into one month: weeks → days → a day's transactions.
+    { path: "/history/:month", component: () => import("./pages/HistoryMonth.vue") },
     { path: "/tags", component: () => import("./pages/Tags.vue") },
     { path: "/settings", component: () => import("./pages/Settings.vue") },
     // Dashboard drill-downs (tier/days/transactions/category breakdowns).

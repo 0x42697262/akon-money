@@ -339,12 +339,18 @@ function openInsight(kind: string, extra: Record<string, string> = {}): void {
   });
 }
 // Donut slice → super-category breakdown (Category mode) or the tag (Tags mode).
+// The folded "Other" slice → a page listing every remaining category/tag.
 function openShare(r: DonutRow): void {
-  if (r.name === "Other") return;
+  if (r.name === "Other") {
+    openInsight("other", { dim: groupBy.value });
+    return;
+  }
   openInsight(groupBy.value === "category" ? "super" : "category", { name: r.name });
 }
-// Stacked-bar segment → the same breakdown as a donut slice, but clipped to the
-// month that was tapped (overrides the inherited from/to). "Other" isn't drillable.
+// Stacked-bar segment → the tapped month's full breakdown (all series in one
+// bar, the tapped one highlighted), clipped to that month (overrides the
+// inherited from/to). `dim` tells the page whether series are super-categories
+// or tags. "Other" isn't drillable.
 function openSegment(datasetIndex: number, monthIdx: number): void {
   const s = stackedSource.value;
   const name = s.series[datasetIndex];
@@ -353,8 +359,9 @@ function openSegment(datasetIndex: number, monthIdx: number): void {
   if (!monthKey) return;
   const [y, m] = monthKey.split("-").map(Number);
   const lastDay = new Date(y, m, 0).getDate();
-  openInsight(groupBy.value === "category" ? "super" : "category", {
+  openInsight("month", {
     name,
+    dim: groupBy.value,
     from: `${monthKey}-01`,
     to: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
   });
@@ -495,15 +502,14 @@ const INFLATION_COLOR: Record<string, string> = {
           <div
             v-for="r in donutRows"
             :key="r.name"
-            class="rank-row"
-            :class="{ tappable: r.name !== 'Other' }"
-            :role="r.name !== 'Other' ? 'button' : undefined"
+            class="rank-row tappable"
+            role="button"
             @click="openShare(r)"
           >
             <span class="rank-name"><span class="dot" :style="{ background: r.color }"></span>{{ r.name }}</span>
             <span class="rank-mid">{{ money(r.total) }}</span>
             <span class="rank-val">{{ pct(r.pct) }}</span>
-            <q-icon v-if="r.name !== 'Other'" name="chevron_right" size="16px" class="row-chevron" />
+            <q-icon name="chevron_right" size="16px" class="row-chevron" />
           </div>
         </div>
       </div>

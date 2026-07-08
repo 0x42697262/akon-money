@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Drill-down breakdowns behind the Dashboard cards. One page, four kinds:
+// Drill-down breakdowns behind the Dashboard cards. One page, several kinds:
 //   /insight/tier?label=Large      transactions inside one spending tier
 //   /insight/days                  spending days ranked, expandable to txns
 //   /insight/transactions          biggest individual transactions
 //   /insight/category?name=Rent    one tag: monthly chart + stats + txns
+//   /insight/month?dim=tag&name=X  one month's full breakdown, tap to switch
 // All kinds inherit the Dashboard's date range via ?from/&to.
 
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Bar } from "vue-chartjs";
 import type { ChartData, ChartOptions } from "chart.js";
@@ -17,11 +18,14 @@ import {
   filterByDateRange,
   localDateKey,
   SPENDING_TIERS,
+  UNCATEGORIZED,
+  type CategoryTotal,
 } from "../lib/analytics";
 import { records, ensureLoaded } from "../lib/expenses-store";
 import type { ExpenseRecord } from "../lib/api";
 import { notify } from "../lib/notify";
 import ExpenseItem from "../components/ExpenseItem.vue";
+import FilterBar from "../components/FilterBar.vue";
 import "../lib/charts";
 
 const route = useRoute();
@@ -51,6 +55,12 @@ const from = computed(() => String(route.query.from ?? ""));
 const to = computed(() => String(route.query.to ?? ""));
 const tierLabel = computed(() => String(route.query.label ?? ""));
 const categoryName = computed(() => String(route.query.name ?? ""));
+// `month` kind: whether the stacked series are super-categories or tags.
+const dim = computed(() => (String(route.query.dim ?? "tag") === "category" ? "category" : "tag"));
+// `month` kind: the highlighted series, mutable by tapping the bar/legend
+// (kept local so switching doesn't spam the browser history).
+const monthSel = ref(String(route.query.name ?? ""));
+watch(() => route.query.name, (n) => (monthSel.value = String(n ?? "")));
 
 function toInsight(k: string, extra: Record<string, string> = {}): void {
   router.push({ path: `/insight/${k}`, query: { from: from.value, to: to.value, ...extra } });
@@ -95,14 +105,16 @@ const title = computed(() => {
       return "Spending by day of week";
     case "months":
       return "Monthly spending";
+    case "month":
+      return monthTitle(from.value.slice(0, 7));
+    case "other":
+      return dim.value === "category" ? "All categories" : "All tags";
     default:
       return "Breakdown";
   }
 });
 
 const amountOf = (e: ExpenseRecord): number => e.amount_minor / 10 ** e.currency_exponent;
-/** Even split of an expense across its tags — matches the analytics engine. */
-const shareOf = (e: ExpenseRecord): number => amountOf(e) / (e.tags.length || 1);
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 function weekdayOf(dateKey: string): string {
@@ -164,28 +176,21 @@ const catColor = computed(
 const catGrowth = computed(
   () => report.value.growth.find((g) => g.name === categoryName.value) ?? null
 );
-const catData = computed<ChartData<"bar">>(() => ({
-  labels: catSeries.value.months.map((m) => {
-    const [y, mm] = m.split("-").map(Number);
-    const short = new Date(y, mm - 1, 1).toLocaleDateString(undefined, { month: "short" });
-    return mm === 1 ? `${short} '${String(y).slice(2)}` : short;
-  }),
-  datasets: [
-    {
-      label: categoryName.value,
-      data: catSeries.value.values,
-      backgroundColor: catColor.value,
-      borderRadius: 3,
-    },
-  ],
-}));
-const catOptions: ChartOptions<"bar"> = {
-  responsive: true,
-  maintainAspectRatio: false,
-  scales: { x: { grid: { display: false } } },
-  plugins: { legend: { display: false } },
-  animation: false,
-};
+// Monthly bar for this tag; tap a bar to filter the list to that month.
+const catMonthPick = ref<string | null>(null);
+const catBuckets = computed(() =>
+  catSeries.value.months.map((m, i) => ({
+    key: m,
+    label: monthShort(m),
+    total: catSeries.value.values[i],
+    color: catColor.value,
+  }))
+);
+const catFilteredTxns = computed<ExpenseRecord[]>(() =>
+  catMonthPick.value
+    ? catTxns.value.filter((e) => localDateKey(e.spent_at).slice(0, 7) === catMonthPick.value)
+    : catTxns.value
+);
 
 // ── super (a super-category from the donut) ────────────────────────────────
 interface MemberTag {
@@ -198,11 +203,11 @@ interface MemberTag {
 const memberTags = computed<MemberTag[]>(() => {
   const map = new Map<string, MemberTag>();
   for (const e of clipped.value) {
-    const share = shareOf(e);
+    const amt = amountOf(e); // tags are labels — full amount, no split
     for (const t of e.tags) {
       if (t.category !== categoryName.value) continue;
       const m = map.get(t.name) ?? { name: t.name, total: 0, count: 0, color: t.color, is_transfer: t.is_transfer };
-      m.total += share;
+      m.total += amt;
       m.count += 1;
       map.set(t.name, m);
     }
@@ -220,25 +225,112 @@ const superStats = computed(() => {
   return { total, share: grand ? (total / grand) * 100 : 0, txns: superTxns.value.length, tags: memberTags.value.length };
 });
 
-// ── dow (day of week) ──────────────────────────────────────────────────────
-const rankedWeekdays = computed(() =>
-  [...report.value.dayOfWeek].filter((b) => b.count > 0).sort((a, b) => b.total - a.total)
+// ── dow (day of week): bar of weekday totals; tap a bar to filter the list ──
+const dowPick = ref<string | null>(null);
+const dowBuckets = computed(() =>
+  report.value.dayOfWeek.map((b) => ({ key: b.key, label: b.key.slice(0, 3), total: b.total }))
 );
-function weekdayTxns(name: string): ExpenseRecord[] {
-  return clipped.value
-    .filter((e) => weekdayOf(localDateKey(e.spent_at)) === name)
-    .sort((a, b) => amountOf(b) - amountOf(a));
-}
+const dowFilteredTxns = computed<ExpenseRecord[]>(() => {
+  const base = dowPick.value
+    ? clipped.value.filter((e) => weekdayOf(localDateKey(e.spent_at)) === dowPick.value)
+    : clipped.value;
+  return [...base].sort((a, b) => b.spent_at.localeCompare(a.spent_at));
+});
 
-// ── months ─────────────────────────────────────────────────────────────────
-const rankedMonths = computed(() =>
-  [...report.value.monthly].sort((a, b) => b.key.localeCompare(a.key))
-);
-function monthTxns(key: string): ExpenseRecord[] {
-  return clipped.value
-    .filter((e) => localDateKey(e.spent_at).slice(0, 7) === key)
-    .sort((a, b) => amountOf(b) - amountOf(a));
+// ── months: bar of monthly totals; tap a bar to filter the list ─────────────
+const monthPick = ref<string | null>(null);
+function monthShort(key: string): string {
+  const [y, m] = key.split("-").map(Number);
+  const short = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short" });
+  return m === 1 ? `${short} '${String(y).slice(2)}` : short;
 }
+const monthBuckets = computed(() =>
+  report.value.monthly.map((b) => ({ key: b.key, label: monthShort(b.key), total: b.total }))
+);
+const monthFilteredTxns = computed<ExpenseRecord[]>(() => {
+  const base = monthPick.value
+    ? clipped.value.filter((e) => localDateKey(e.spent_at).slice(0, 7) === monthPick.value)
+    : clipped.value;
+  return [...base].sort((a, b) => b.spent_at.localeCompare(a.spent_at));
+});
+
+// ── month (one month's full breakdown, highlighted + switchable) ────────────
+// Every series in the clipped (single) month, largest first. In Category mode
+// series are super-categories; in Tags mode they're individual tags. Untagged
+// spend is folded back in as "Uncategorized" so this bar equals the whole
+// month bar the user tapped on the Dashboard (categoryTotals drops it).
+const monthSeries = computed<CategoryTotal[]>(() => {
+  const base = dim.value === "category" ? report.value.superCategories : report.value.categories;
+  const untagged = clipped.value.filter((e) => e.tags.length === 0);
+  if (untagged.length === 0) return base;
+  const total = untagged.reduce((s, e) => s + amountOf(e), 0);
+  const row: CategoryTotal = {
+    name: UNCATEGORIZED,
+    total,
+    count: untagged.length,
+    pct_of_total: 0,
+    avg_per_tx: total / untagged.length,
+    color: "#8E8E93",
+  };
+  return [...base, row].sort((a, b) => b.total - a.total);
+});
+const monthGrand = computed(() => monthSeries.value.reduce((s, r) => s + r.total, 0));
+const monthSelRow = computed(() => monthSeries.value.find((r) => r.name === monthSel.value) ?? null);
+
+/** Real color for the highlighted series, a faded wash for the rest. */
+function muted(hex: string): string {
+  return /^#[0-9a-fA-F]{6}$/.test(hex) ? `${hex}3D` : "rgba(142,142,147,0.24)";
+}
+// One stacked bar: each series is a dataset with a single value so tapping a
+// segment maps cleanly to datasetIndex → monthSeries[i].
+const monthBarData = computed<ChartData<"bar">>(() => ({
+  labels: [monthTitle(from.value.slice(0, 7))],
+  datasets: monthSeries.value.map((r) => ({
+    label: r.name,
+    data: [r.total],
+    backgroundColor: r.name === monthSel.value ? r.color : muted(r.color),
+    borderColor: "#ffffff",
+    borderWidth: 1,
+  })),
+}));
+function selectSeries(datasetIndex: number): void {
+  const name = monthSeries.value[datasetIndex]?.name;
+  if (name) monthSel.value = name;
+}
+const monthBarOptions: ChartOptions<"bar"> = {
+  responsive: true,
+  maintainAspectRatio: false,
+  animation: false,
+  scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true } },
+  plugins: { legend: { display: false } },
+  onClick(event, _elements, chart) {
+    if (!event.native) return;
+    const hit = chart.getElementsAtEventForMode(event.native, "nearest", { intersect: true }, false);
+    if (hit.length > 0) selectSeries(hit[0].datasetIndex);
+  },
+  onHover(event, _elements, chart) {
+    const native = event.native;
+    if (!(native?.target instanceof HTMLElement)) return;
+    const hit = chart.getElementsAtEventForMode(native, "nearest", { intersect: true }, false);
+    native.target.style.cursor = hit.length > 0 ? "pointer" : "default";
+  },
+};
+// ── other (every category/tag folded into the donut's "Other" slice) ────────
+const otherSeries = computed<CategoryTotal[]>(() =>
+  dim.value === "category" ? report.value.superCategories : report.value.categories
+);
+const otherGrand = computed(() => otherSeries.value.reduce((s, r) => s + r.total, 0));
+
+// Transactions for the highlighted series only.
+const monthSelTxns = computed<ExpenseRecord[]>(() =>
+  clipped.value
+    .filter((e) =>
+      monthSel.value === UNCATEGORIZED
+        ? e.tags.length === 0
+        : e.tags.some((t) => (dim.value === "category" ? t.category : t.name) === monthSel.value)
+    )
+    .sort((a, b) => b.spent_at.localeCompare(a.spent_at))
+);
 </script>
 
 <template>
@@ -375,6 +467,7 @@ function monthTxns(key: string): ExpenseRecord[] {
             :expense="e"
             :show-menu="false"
             :divided="i > 0"
+            :focus="{ dim: 'category', name: categoryName }"
           />
         </div>
         <div v-if="superTxns.length > LIST_CAP" class="text-caption text-grey-6 text-center q-mb-md">
@@ -383,75 +476,143 @@ function monthTxns(key: string): ExpenseRecord[] {
       </template>
     </template>
 
-    <!-- day of week -->
+    <!-- day of week: bar + list filtered by the tapped weekday -->
     <template v-else-if="kind === 'dow'">
-      <div v-if="rankedWeekdays.length === 0" class="card q-pa-lg text-center text-grey-6">
+      <div class="card q-pa-md q-mb-sm">
+        <FilterBar v-model="dowPick" :buckets="dowBuckets" />
+        <div class="text-caption text-grey-6 q-mt-xs">
+          {{ dowPick ? `Showing ${dowPick} · tap the bar again to clear` : "Tap a bar to filter by weekday" }}
+        </div>
+      </div>
+      <div v-if="dowFilteredTxns.length === 0" class="card q-pa-lg text-center text-grey-6">
         No spending in this range.
       </div>
-      <q-list v-else class="card q-mb-md" separator>
-        <q-expansion-item
-          v-for="(b, i) in rankedWeekdays"
-          :key="b.key"
-          :model-value="openKey === b.key"
-          @update:model-value="(v: boolean) => (openKey = v ? b.key : null)"
-        >
-          <template #header>
-            <q-item-section avatar>
-              <div class="day-rank">#{{ i + 1 }}</div>
-            </q-item-section>
-            <q-item-section>
-              <q-item-label>{{ b.key }}</q-item-label>
-              <q-item-label caption>{{ b.count }} txn(s) · avg {{ money(b.avg_per_tx) }}</q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <span class="day-total">{{ money(b.total) }}</span>
-            </q-item-section>
-          </template>
-          <div v-if="openKey === b.key" class="day-body">
-            <ExpenseItem
-              v-for="(e, j) in weekdayTxns(b.key).slice(0, LIST_CAP)"
-              :key="e.id"
-              :expense="e"
-              :show-menu="false"
-              :divided="j > 0"
-            />
-          </div>
-        </q-expansion-item>
-      </q-list>
+      <template v-else>
+        <div class="card q-mb-md">
+          <ExpenseItem
+            v-for="(e, i) in dowFilteredTxns.slice(0, LIST_CAP)"
+            :key="e.id"
+            :expense="e"
+            :show-menu="false"
+            :divided="i > 0"
+          />
+        </div>
+        <div v-if="dowFilteredTxns.length > LIST_CAP" class="text-caption text-grey-6 text-center q-mb-md">
+          Showing the {{ LIST_CAP }} most recent of {{ dowFilteredTxns.length }} transactions.
+        </div>
+      </template>
     </template>
 
-    <!-- monthly -->
+    <!-- monthly: bar + list filtered by the tapped month -->
     <template v-else-if="kind === 'months'">
-      <div v-if="rankedMonths.length === 0" class="card q-pa-lg text-center text-grey-6">
+      <div class="card q-pa-md q-mb-sm">
+        <FilterBar v-model="monthPick" :buckets="monthBuckets" />
+        <div class="text-caption text-grey-6 q-mt-xs">
+          {{ monthPick ? `Showing ${monthTitle(monthPick)} · tap the bar again to clear` : "Tap a bar to filter by month" }}
+        </div>
+      </div>
+      <div v-if="monthFilteredTxns.length === 0" class="card q-pa-lg text-center text-grey-6">
         No spending in this range.
       </div>
-      <q-list v-else class="card q-mb-md" separator>
-        <q-expansion-item
-          v-for="b in rankedMonths"
-          :key="b.key"
-          :model-value="openKey === b.key"
-          @update:model-value="(v: boolean) => (openKey = v ? b.key : null)"
-        >
-          <template #header>
-            <q-item-section>
-              <q-item-label>{{ monthTitle(b.key) }}</q-item-label>
-              <q-item-label caption>{{ b.count }} txn(s) · {{ b.active_days }} active day(s)</q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <span class="day-total">{{ money(b.total) }}</span>
-            </q-item-section>
-          </template>
-          <div v-if="openKey === b.key" class="day-body">
-            <ExpenseItem
-              v-for="(e, j) in monthTxns(b.key).slice(0, LIST_CAP)"
-              :key="e.id"
-              :expense="e"
-              :show-menu="false"
-              :divided="j > 0"
-            />
+      <template v-else>
+        <div class="card q-mb-md">
+          <ExpenseItem
+            v-for="(e, i) in monthFilteredTxns.slice(0, LIST_CAP)"
+            :key="e.id"
+            :expense="e"
+            :show-menu="false"
+            :divided="i > 0"
+          />
+        </div>
+        <div v-if="monthFilteredTxns.length > LIST_CAP" class="text-caption text-grey-6 text-center q-mb-md">
+          Showing the {{ LIST_CAP }} most recent of {{ monthFilteredTxns.length }} transactions.
+        </div>
+      </template>
+    </template>
+
+    <!-- month (full breakdown for one month, highlight + tap to switch) -->
+    <template v-else-if="kind === 'month'">
+      <div v-if="monthSeries.length === 0" class="card q-pa-lg text-center text-grey-6">
+        No spending in this month.
+      </div>
+      <template v-else>
+        <div class="card q-pa-md q-mb-sm">
+          <div class="metric-label q-mb-sm">Month total {{ money(monthGrand) }}</div>
+          <div class="chart-box"><Bar :data="monthBarData" :options="monthBarOptions" /></div>
+          <div class="text-caption text-grey-6 q-mt-xs">Tap a segment to switch {{ dim === "category" ? "category" : "tag" }}</div>
+          <div class="month-legend q-mt-sm">
+            <div
+              v-for="r in monthSeries"
+              :key="r.name"
+              class="rank-row tappable"
+              :class="{ 'sel-row': r.name === monthSel }"
+              role="button"
+              @click="monthSel = r.name"
+            >
+              <span class="rank-name"><span class="dot" :style="{ background: r.color }"></span>{{ r.name }}</span>
+              <span class="rank-mid">{{ monthGrand ? pct((r.total / monthGrand) * 100, 0) : "0%" }}</span>
+              <span class="rank-val">{{ money(r.total) }}</span>
+            </div>
           </div>
-        </q-expansion-item>
-      </q-list>
+        </div>
+
+        <div class="card q-pa-md q-mb-xs stat-row">
+          <div class="stat-cell">
+            <div class="metric-label">Selected</div>
+            <div class="stat-value ellipsis">{{ monthSel }}</div>
+          </div>
+          <div class="stat-cell">
+            <div class="metric-label">Total</div>
+            <div class="stat-value">{{ money(monthSelRow?.total ?? 0) }}</div>
+          </div>
+          <div class="stat-cell">
+            <div class="metric-label">Share</div>
+            <div class="stat-value">{{ monthGrand ? pct(((monthSelRow?.total ?? 0) / monthGrand) * 100, 0) : "0%" }}</div>
+          </div>
+          <div class="stat-cell">
+            <div class="metric-label">Txns</div>
+            <div class="stat-value">{{ monthSelTxns.length }}</div>
+          </div>
+        </div>
+
+        <div v-if="monthSelTxns.length === 0" class="card q-pa-lg text-center text-grey-6">
+          No transactions for this {{ dim === "category" ? "category" : "tag" }} this month.
+        </div>
+        <div v-else class="card q-mb-md">
+          <ExpenseItem
+            v-for="(e, i) in monthSelTxns.slice(0, LIST_CAP)"
+            :key="e.id"
+            :expense="e"
+            :show-menu="false"
+            :divided="i > 0"
+            :focus="{ dim, name: monthSel }"
+          />
+        </div>
+        <div v-if="monthSelTxns.length > LIST_CAP" class="text-caption text-grey-6 text-center q-mb-md">
+          Showing the {{ LIST_CAP }} most recent of {{ monthSelTxns.length }} transactions.
+        </div>
+      </template>
+    </template>
+
+    <!-- other (full category/tag list behind the donut's "Other" slice) -->
+    <template v-else-if="kind === 'other'">
+      <div v-if="otherSeries.length === 0" class="card q-pa-lg text-center text-grey-6">
+        No spending in this range.
+      </div>
+      <div v-else class="card q-pa-md q-mb-md">
+        <div
+          v-for="r in otherSeries"
+          :key="r.name"
+          class="rank-row tappable"
+          role="button"
+          @click="toInsight(dim === 'category' ? 'super' : 'category', { name: r.name })"
+        >
+          <span class="rank-name"><span class="dot" :style="{ background: r.color }"></span>{{ r.name }}</span>
+          <span class="rank-mid">{{ otherGrand ? pct((r.total / otherGrand) * 100, 0) : "0%" }}</span>
+          <span class="rank-val">{{ money(r.total) }}</span>
+          <q-icon name="chevron_right" size="16px" class="row-chevron" />
+        </div>
+      </div>
     </template>
 
     <!-- transactions -->
@@ -493,7 +654,10 @@ function monthTxns(key: string): ExpenseRecord[] {
 
       <div class="card q-pa-md q-mb-sm">
         <div class="metric-label q-mb-sm">Monthly spend</div>
-        <div class="chart-box"><Bar :data="catData" :options="catOptions" /></div>
+        <FilterBar v-model="catMonthPick" :buckets="catBuckets" :accent="catColor" />
+        <div class="text-caption text-grey-6 q-mt-xs">
+          {{ catMonthPick ? `Showing ${monthTitle(catMonthPick)} · tap the bar again to clear` : "Tap a bar to filter by month" }}
+        </div>
       </div>
 
       <div class="card q-pa-md q-mb-sm">
@@ -519,22 +683,23 @@ function monthTxns(key: string): ExpenseRecord[] {
         </div>
       </div>
 
-      <div v-if="catTxns.length === 0" class="card q-pa-lg text-center text-grey-6">
+      <div v-if="catFilteredTxns.length === 0" class="card q-pa-lg text-center text-grey-6">
         No transactions with this tag in the range.
       </div>
       <template v-else>
         <div class="metric-label q-mb-xs q-ml-xs">Transactions</div>
         <div class="card q-mb-md">
           <ExpenseItem
-            v-for="(e, i) in catTxns.slice(0, LIST_CAP)"
+            v-for="(e, i) in catFilteredTxns.slice(0, LIST_CAP)"
             :key="e.id"
             :expense="e"
             :show-menu="false"
             :divided="i > 0"
+            :focus="{ dim: 'tag', name: categoryName }"
           />
         </div>
-        <div v-if="catTxns.length > LIST_CAP" class="text-caption text-grey-6 text-center q-mb-md">
-          Showing the {{ LIST_CAP }} most recent of {{ catTxns.length }} transactions.
+        <div v-if="catFilteredTxns.length > LIST_CAP" class="text-caption text-grey-6 text-center q-mb-md">
+          Showing the {{ LIST_CAP }} most recent of {{ catFilteredTxns.length }} transactions.
         </div>
       </template>
     </template>
@@ -608,6 +773,14 @@ function monthTxns(key: string): ExpenseRecord[] {
 }
 .rank-row:first-of-type {
   border-top: none;
+}
+.sel-row {
+  background: rgba(43, 111, 240, 0.08);
+  border-radius: 6px;
+  font-weight: 600;
+}
+.sel-row .rank-name {
+  font-weight: 600;
 }
 .rank-name {
   display: flex;
