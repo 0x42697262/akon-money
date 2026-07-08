@@ -116,6 +116,20 @@ export const api = {
   getExpense: (id: number) => invoke<ExpenseRecord>("get_expense", { id }),
   listExpenses: (query: ExpenseQuery) =>
     invoke<Page<ExpenseRecord>>("list_expenses", { query }),
+  // Fetch the entire expense history for client-side analytics. The backend
+  // clamps page_size to 200, so page through until everything is collected.
+  allExpenses: async (): Promise<ExpenseRecord[]> => {
+    const page_size = 200;
+    const q = { tag_ids: [], sort: "oldest" as Sort, page: 0, page_size };
+    const first = await api.listExpenses(q);
+    const out = [...first.items];
+    const pages = Math.ceil(first.total / page_size);
+    for (let page = 1; page < pages; page++) {
+      const res = await api.listExpenses({ ...q, page });
+      out.push(...res.items);
+    }
+    return out;
+  },
 
   listTags: () => invoke<Tag[]>("list_tags"),
   createTag: (name: string, color: string, category: string) =>

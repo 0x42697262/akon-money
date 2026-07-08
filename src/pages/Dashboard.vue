@@ -1,122 +1,47 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { Line, Doughnut, Bar } from "vue-chartjs";
 import type { ChartData, ChartOptions } from "chart.js";
 import { useQuasar } from "quasar";
-import { api, type DashboardMetrics } from "../lib/api";
-import { renderPeso } from "../lib/money";
-import ExpenseItem from "../components/ExpenseItem.vue";
+import { api, type ExpenseRecord } from "../lib/api";
+import { analyze, normalize, lifestyleInflation } from "../lib/analytics";
 import "../lib/charts";
 
 const $q = useQuasar();
-const m = ref<DashboardMetrics | null>(null);
+
+// Raw expense history, cached in localStorage for instant cold-start paint
+// (stale-while-revalidate). This cache is a separate store from the exportable
+// expenses SQLite DB, so it never travels with a backup/export.
+const CACHE_KEY = "akon-money:expenses:v1";
+const records = ref<ExpenseRecord[]>([]);
 const loading = ref(true);
 
-const tiles = computed(() => {
-  const d = m.value;
-  if (!d) return [];
-  return [
-    { label: "Today", value: renderPeso(d.total_today) },
-    { label: "This Week", value: renderPeso(d.total_week) },
-    { label: "This Month", value: renderPeso(d.total_month) },
-    { label: "Proj. Month", value: renderPeso(d.projected_month) },
-    { label: "Avg / Day", value: renderPeso(d.avg_daily) },
-    { label: "Avg / Txn", value: renderPeso(d.avg_transaction) },
-    { label: "Highest", value: renderPeso(d.highest_expense) },
-    { label: "Burn / Day", value: renderPeso(d.burn_rate) },
-    { label: "Proj. Week", value: renderPeso(d.projected_week) },
-    { label: "Expenses", value: String(d.expense_count) },
-  ];
-});
-
-const peso = (minor: number) => minor / 100;
-
-const lineData = computed<ChartData<"line">>(() => ({
-  labels: m.value?.daily_trend.map((d) => d.date.slice(5)) ?? [],
-  datasets: [
-    {
-      label: "Daily spend",
-      data: m.value?.daily_trend.map((d) => peso(d.total_minor)) ?? [],
-      borderColor: "#2B6FF0",
-      backgroundColor: "rgba(43,111,240,0.12)",
-      fill: true,
-      tension: 0.3,
-      pointRadius: 2,
-    },
-  ],
-}));
-
-const donutData = computed<ChartData<"doughnut">>(() => {
-  const t = m.value?.by_tag.slice(0, 8) ?? [];
-  return {
-    labels: t.map((x) => x.name),
-    datasets: [{ data: t.map((x) => peso(x.total_minor)), backgroundColor: t.map((x) => x.color) }],
-  };
-});
-
-const barData = computed<ChartData<"bar">>(() => {
-  const t = m.value?.top_tags ?? [];
-  return {
-    labels: t.map((x) => x.name),
-    datasets: [{ label: "Spend", data: t.map((x) => peso(x.total_minor)), backgroundColor: t.map((x) => x.color) }],
-  };
-});
-
-const baseOptions: ChartOptions = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: { legend: { display: false } },
-};
-const lineOptions: ChartOptions<"line"> = { ...baseOptions } as ChartOptions<"line">;
-const donutOptions: ChartOptions<"doughnut"> = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: { legend: { position: "right" } },
-};
-const barOptions: ChartOptions<"bar"> = {
-  responsive: true,
-  maintainAspectRatio: false,
-  indexAxis: "y",
-  plugins: { legend: { display: false } },
-};
-
-const hasData = computed(() => (m.value?.expense_count ?? 0) > 0);
-
-// Dashboard cache (stale-while-revalidate). The metrics are recomputed by a
-// batch of SQL aggregations over the expenses DB on every visit; caching the
-// last result lets the screen paint instantly on cold start instead of waiting
-// on that round-trip. Stored in localStorage — a separate store from the
-// exportable expenses SQLite DB, so it never travels with a backup/export.
-const CACHE_KEY = "akon-money:dashboard:v1";
-
-function readCache(): DashboardMetrics | null {
+function readCache(): ExpenseRecord[] | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as DashboardMetrics;
-    // Guard against a shape change between app versions.
-    return typeof parsed?.expense_count === "number" ? parsed : null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
-
-function writeCache(data: DashboardMetrics): void {
+function writeCache(data: ExpenseRecord[]): void {
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(data));
   } catch {
-    /* storage full or disabled — caching is best-effort */
+    /* storage full or disabled — best-effort */
   }
 }
 
 async function refresh(): Promise<void> {
   try {
-    const fresh = await api.dashboard();
-    m.value = fresh;
+    const fresh = await api.allExpenses();
+    records.value = fresh;
     writeCache(fresh);
   } catch (e) {
-    // Keep showing any cached view; only surface the error if we have nothing.
-    if (!m.value) $q.notify({ type: "negative", message: String(e) });
+    if (records.value.length === 0)
+      $q.notify({ type: "negative", message: String(e) });
   } finally {
     loading.value = false;
   }
@@ -125,11 +50,173 @@ async function refresh(): Promise<void> {
 onMounted(() => {
   const cached = readCache();
   if (cached) {
-    m.value = cached; // instant paint from the last known metrics
+    records.value = cached;
     loading.value = false;
   }
-  void refresh(); // then revalidate in the background
+  void refresh();
 });
+
+// ── Derived analytics ────────────────────────────────────────────────────
+const report = computed(() => analyze(records.value));
+const txns = computed(() => normalize(records.value));
+const hasData = computed(() => report.value.baseline.num_transactions > 0);
+
+// ── Formatters ───────────────────────────────────────────────────────────
+const money = (n: number): string =>
+  `₱${Math.round(n).toLocaleString("en-US")}`;
+const pct = (n: number, digits = 1): string => `${n.toFixed(digits)}%`;
+const signedPct = (n: number): string => `${n >= 0 ? "+" : ""}${n.toFixed(1)}%`;
+
+function dayLabel(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
+function monthLabel(key: string): string {
+  const [y, m] = key.split("-").map(Number);
+  const short = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short" });
+  return m === 1 ? `${short} '${String(y).slice(2)}` : short;
+}
+
+// ── Tier 1 tiles ─────────────────────────────────────────────────────────
+const tiles = computed(() => {
+  const b = report.value.baseline;
+  return [
+    { label: "Total Outflows", value: money(b.total_outflows) },
+    { label: "True Spending", value: money(b.true_spending), sub: `${pct(b.true_spending_pct, 0)} of outflows` },
+    { label: "Transactions", value: String(b.num_transactions) },
+    { label: "Active Days", value: String(b.active_spending_days), sub: `of ${b.date_range_days} days` },
+    { label: "Spend Frequency", value: pct(b.spending_frequency_pct, 0) },
+    { label: "Avg / Txn", value: money(b.avg_per_transaction) },
+    { label: "Avg / Active Day", value: money(b.avg_per_active_day) },
+    { label: "Median Txn", value: money(b.median) },
+  ];
+});
+
+// ── Charts ───────────────────────────────────────────────────────────────
+const LAST_MONTHS = 12;
+
+const stackedData = computed<ChartData<"bar">>(() => {
+  const s = report.value.stacked;
+  const months = s.months.slice(-LAST_MONTHS);
+  return {
+    labels: months.map(monthLabel),
+    datasets: s.superCategories.map((sc) => ({
+      label: sc,
+      data: months.map((m) => s.matrix[m]?.[sc] ?? 0),
+      backgroundColor: s.colorOf[sc],
+      borderRadius: 3,
+    })),
+  };
+});
+const stackedOptions: ChartOptions<"bar"> = {
+  responsive: true,
+  maintainAspectRatio: false,
+  scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true } },
+  plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 10 } } } },
+};
+
+const rollingData = computed<ChartData<"line">>(() => {
+  const pts = report.value.dailyPoints;
+  return {
+    labels: pts.map((p) => p.date.slice(5)),
+    datasets: [
+      { label: "Daily", data: pts.map((p) => p.total), borderColor: "#D1D1D6", backgroundColor: "transparent", pointRadius: 0, borderWidth: 1 },
+      { label: "7-day avg", data: pts.map((p) => p.avg7), borderColor: "#2B6FF0", backgroundColor: "transparent", pointRadius: 0, borderWidth: 2, tension: 0.3 },
+      { label: "30-day avg", data: pts.map((p) => p.avg30), borderColor: "#FF9500", backgroundColor: "transparent", pointRadius: 0, borderWidth: 2, tension: 0.3 },
+    ],
+  };
+});
+const rollingOptions: ChartOptions<"line"> = {
+  responsive: true,
+  maintainAspectRatio: false,
+  scales: { x: { ticks: { maxTicksLimit: 6 }, grid: { display: false } } },
+  plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 10 } } } },
+};
+
+const donutData = computed<ChartData<"doughnut">>(() => {
+  const t = report.value.superCategories.slice(0, 8);
+  return {
+    labels: t.map((c) => c.name),
+    datasets: [{ data: t.map((c) => c.total), backgroundColor: t.map((c) => c.color) }],
+  };
+});
+const donutOptions: ChartOptions<"doughnut"> = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { position: "right", labels: { boxWidth: 12, font: { size: 10 } } } },
+};
+
+const dowData = computed<ChartData<"bar">>(() => {
+  const d = report.value.dayOfWeek;
+  return {
+    labels: d.map((b) => b.key.slice(0, 3)),
+    datasets: [{ label: "Spend", data: d.map((b) => b.total), backgroundColor: "#2B6FF0", borderRadius: 4 }],
+  };
+});
+const dowOptions: ChartOptions<"bar"> = {
+  responsive: true,
+  maintainAspectRatio: false,
+  scales: { x: { grid: { display: false } } },
+  plugins: { legend: { display: false } },
+};
+
+// ── Tier 4 tiers (with a proportional bar) ───────────────────────────────
+const TIER_COLORS = ["#34C759", "#30B0C7", "#2B6FF0", "#FF9500", "#FF3B30", "#AF52DE"];
+const tierRows = computed(() =>
+  report.value.tiers.map((t, i) => ({ ...t, color: TIER_COLORS[i % TIER_COLORS.length] }))
+);
+const maxTierPct = computed(() =>
+  Math.max(1, ...report.value.tiers.map((t) => t.pct_of_total))
+);
+
+// ── Tier 9 rankings & Tier 5 streaks/gaps ────────────────────────────────
+const topDays = computed(() => report.value.topDays);
+const topTxns = computed(() => report.value.topTransactions);
+const longestStreak = computed(() => report.value.streaks[0] ?? null);
+const biggestGaps = computed(() => report.value.gaps.slice(0, 3));
+
+// ── Tier 6 consistency & Tier 7 growth ───────────────────────────────────
+const mostConsistent = computed(() => report.value.consistency.slice(0, 5));
+const fastestGrowing = computed(() => report.value.growth.slice(0, 5));
+const coolingDown = computed(() =>
+  report.value.growth
+    .filter((g) => g.growth_pct !== null && g.growth_pct < 0)
+    .slice(-5)
+    .reverse()
+);
+
+// ── Tier 8 lifestyle inflation (user income input) ───────────────────────
+const INCOME_KEY = "akon-money:income:v1";
+const incomeBefore = ref("");
+const incomeNow = ref("");
+try {
+  const saved = JSON.parse(localStorage.getItem(INCOME_KEY) || "{}");
+  incomeBefore.value = saved.before ?? "";
+  incomeNow.value = saved.now ?? "";
+} catch {
+  /* ignore */
+}
+watch([incomeBefore, incomeNow], ([before, now]) => {
+  localStorage.setItem(INCOME_KEY, JSON.stringify({ before, now }));
+});
+const incomeMultiplier = computed(() => {
+  const before = parseFloat(incomeBefore.value);
+  const now = parseFloat(incomeNow.value);
+  return before > 0 && now > 0 ? now / before : 0;
+});
+const inflation = computed(() =>
+  incomeMultiplier.value > 0 ? lifestyleInflation(txns.value, incomeMultiplier.value) : null
+);
+const INFLATION_COLOR: Record<string, string> = {
+  Excellent: "#34C759",
+  Good: "#34C759",
+  Moderate: "#FF9500",
+  "High creep": "#FF9500",
+  Overshoot: "#FF3B30",
+};
 </script>
 
 <template>
@@ -137,51 +224,355 @@ onMounted(() => {
     <div class="text-h5 q-mb-md">Dashboard</div>
 
     <div v-if="!hasData && !loading" class="card q-pa-lg text-center text-grey-6">
-      No spending yet. Add an expense to see your metrics.
+      No spending yet. Add an expense to see your analytics.
     </div>
 
     <template v-else>
+      <!-- Tier 1: summary tiles -->
       <div class="row q-col-gutter-sm q-mb-sm">
         <div v-for="t in tiles" :key="t.label" class="col-6">
-          <div class="card q-pa-md">
+          <div class="card q-pa-md tile">
             <div class="metric-label">{{ t.label }}</div>
             <div class="metric-value">{{ t.value }}</div>
+            <div v-if="t.sub" class="tile-sub">{{ t.sub }}</div>
           </div>
         </div>
       </div>
 
-      <div class="card q-pa-md q-mb-sm">
-        <div class="metric-label q-mb-sm">Spending — last 30 days</div>
-        <div class="chart-box"><Line :data="lineData" :options="lineOptions" /></div>
+      <!-- Distribution spread -->
+      <div class="card q-pa-md q-mb-sm dist-row">
+        <div v-for="p in [['P25', report.baseline.p25], ['Median', report.baseline.median], ['P75', report.baseline.p75], ['P90', report.baseline.p90], ['P95', report.baseline.p95]]" :key="p[0] as string" class="dist-cell">
+          <div class="metric-label">{{ p[0] }}</div>
+          <div class="dist-value">{{ money(p[1] as number) }}</div>
+        </div>
       </div>
 
+      <!-- Tier 2/3: monthly stacked by super-category -->
       <div class="card q-pa-md q-mb-sm">
-        <div class="metric-label q-mb-sm">By category</div>
+        <div class="section-head">
+          <span class="metric-label">Monthly spending by category</span>
+          <span
+            v-if="report.monthChange.change_pct !== null"
+            class="mom-chip"
+            :class="report.monthChange.abs_change >= 0 ? 'mom-up' : 'mom-down'"
+          >
+            <q-icon :name="report.monthChange.abs_change >= 0 ? 'arrow_upward' : 'arrow_downward'" size="12px" />
+            {{ signedPct(report.monthChange.change_pct) }} MoM
+          </span>
+        </div>
+        <div class="chart-box"><Bar :data="stackedData" :options="stackedOptions" /></div>
+      </div>
+
+      <!-- Rolling averages -->
+      <div class="card q-pa-md q-mb-sm">
+        <div class="metric-label q-mb-sm">Daily spend · 7 &amp; 30-day average</div>
+        <div class="chart-box"><Line :data="rollingData" :options="rollingOptions" /></div>
+      </div>
+
+      <!-- Category donut + day of week -->
+      <div class="card q-pa-md q-mb-sm">
+        <div class="metric-label q-mb-sm">Share by category</div>
         <div class="chart-box"><Doughnut :data="donutData" :options="donutOptions" /></div>
       </div>
-
       <div class="card q-pa-md q-mb-sm">
-        <div class="metric-label q-mb-sm">Top tags</div>
-        <div class="chart-box"><Bar :data="barData" :options="barOptions" /></div>
+        <div class="metric-label q-mb-sm">Spending by day of week</div>
+        <div class="chart-box chart-sm"><Bar :data="dowData" :options="dowOptions" /></div>
       </div>
 
-      <div v-if="m" class="card q-pa-sm">
-        <div class="metric-label q-pa-sm">Recent</div>
-        <ExpenseItem
-          v-for="(e, i) in m.recent"
-          :key="e.id"
-          :expense="e"
-          :show-menu="false"
-          :divided="i > 0"
-        />
+      <!-- Tier 4: spending tiers -->
+      <div class="card q-pa-md q-mb-sm">
+        <div class="metric-label q-mb-sm">Spending tiers</div>
+        <div v-for="t in tierRows" :key="t.label" class="tier-row">
+          <div class="tier-label">{{ t.label }}</div>
+          <div class="tier-bar-track">
+            <div class="tier-bar" :style="{ width: (t.pct_of_total / maxTierPct) * 100 + '%', background: t.color }"></div>
+          </div>
+          <div class="tier-meta">{{ t.count }} · {{ pct(t.pct_of_total, 0) }}</div>
+        </div>
+      </div>
+
+      <!-- Tier 9: top days & transactions -->
+      <div class="row q-col-gutter-sm q-mb-sm">
+        <div class="col-12 col-sm-6">
+          <div class="card q-pa-md full-height">
+            <div class="metric-label q-mb-sm">Top spending days</div>
+            <div v-for="d in topDays" :key="d.date" class="rank-row">
+              <span class="rank-name">{{ dayLabel(d.date) }}</span>
+              <span class="rank-val">{{ money(d.total) }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-sm-6">
+          <div class="card q-pa-md full-height">
+            <div class="metric-label q-mb-sm">Biggest transactions</div>
+            <div v-for="t in topTxns" :key="t.id" class="rank-row">
+              <span class="rank-name">
+                <span class="dot" :style="{ background: t.color }"></span>{{ t.category }}
+              </span>
+              <span class="rank-val">{{ money(t.amount) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tier 5: streaks & gaps -->
+      <div class="row q-col-gutter-sm q-mb-sm">
+        <div class="col-6">
+          <div class="card q-pa-md full-height">
+            <div class="metric-label">Longest streak</div>
+            <div class="metric-value">{{ longestStreak ? longestStreak.length : 0 }}<span class="unit"> days</span></div>
+            <div v-if="longestStreak" class="tile-sub">
+              {{ dayLabel(longestStreak.start) }} – {{ dayLabel(longestStreak.end) }}
+            </div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="card q-pa-md full-height">
+            <div class="metric-label q-mb-xs">Biggest gaps</div>
+            <div v-if="biggestGaps.length === 0" class="tile-sub">No gaps — spent every day.</div>
+            <div v-for="g in biggestGaps" :key="g.from" class="rank-row">
+              <span class="rank-name">{{ dayLabel(g.from) }} → {{ dayLabel(g.to) }}</span>
+              <span class="rank-val">{{ g.days }}d</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Multi-month analytics (need ≥4 months of history) -->
+      <template v-if="report.hasEnoughHistory">
+        <!-- Tier 6: consistency -->
+        <div class="card q-pa-md q-mb-sm">
+          <div class="metric-label q-mb-sm">Most consistent categories</div>
+          <div class="rank-head">
+            <span>Category</span><span>Presence</span><span>Volatility</span>
+          </div>
+          <div v-for="c in mostConsistent" :key="c.name" class="rank-row">
+            <span class="rank-name"><span class="dot" :style="{ background: c.color }"></span>{{ c.name }}</span>
+            <span class="rank-mid">{{ pct(c.presence_pct, 0) }}</span>
+            <span class="rank-val">CV {{ c.cv_all_months.toFixed(2) }}</span>
+          </div>
+        </div>
+
+        <!-- Tier 7: growth -->
+        <div class="row q-col-gutter-sm q-mb-sm">
+          <div class="col-12 col-sm-6">
+            <div class="card q-pa-md full-height">
+              <div class="metric-label q-mb-sm">Fastest growing</div>
+              <div v-for="g in fastestGrowing" :key="g.name" class="rank-row">
+                <span class="rank-name"><span class="dot" :style="{ background: g.color }"></span>{{ g.name }}</span>
+                <span class="rank-val grow-up">{{ g.growth_pct === null ? "New" : signedPct(g.growth_pct) }}</span>
+              </div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6">
+            <div class="card q-pa-md full-height">
+              <div class="metric-label q-mb-sm">Cooling down</div>
+              <div v-if="coolingDown.length === 0" class="tile-sub">Nothing trending down.</div>
+              <div v-for="g in coolingDown" :key="g.name" class="rank-row">
+                <span class="rank-name"><span class="dot" :style="{ background: g.color }"></span>{{ g.name }}</span>
+                <span class="rank-val grow-down">{{ signedPct(g.growth_pct as number) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tier 8: lifestyle inflation -->
+        <div class="card q-pa-md q-mb-sm">
+          <div class="metric-label q-mb-sm">Lifestyle inflation</div>
+          <div class="text-caption text-grey-7 q-mb-sm">
+            Compare your spending growth to your income growth. Enter monthly income then vs. now.
+          </div>
+          <div class="row q-col-gutter-sm">
+            <q-input v-model="incomeBefore" class="col" type="number" inputmode="decimal" dense outlined label="Income before" prefix="₱" />
+            <q-input v-model="incomeNow" class="col" type="number" inputmode="decimal" dense outlined label="Income now" prefix="₱" />
+          </div>
+          <div v-if="inflation" class="inflation-result q-mt-md">
+            <div class="inflation-badge" :style="{ background: INFLATION_COLOR[inflation.tier] }">
+              {{ inflation.tier }}
+            </div>
+            <div class="inflation-stats">
+              <div>Spending ×{{ inflation.spending_multiplier.toFixed(2) }}</div>
+              <div>Income ×{{ inflation.income_multiplier.toFixed(2) }}</div>
+              <div>Ratio {{ inflation.inflation_ratio.toFixed(2) }}</div>
+            </div>
+          </div>
+          <div v-else-if="incomeMultiplier > 0" class="tile-sub q-mt-sm">
+            Not enough spending history in the first half to compare.
+          </div>
+        </div>
+      </template>
+
+      <div v-else class="card q-pa-md q-mb-sm text-grey-6 text-caption">
+        <q-icon name="hourglass_empty" size="16px" class="q-mr-xs" />
+        Consistency, growth and lifestyle-inflation analysis unlock after
+        {{ 4 - report.monthCount }} more month(s) of history.
       </div>
     </template>
   </q-page>
 </template>
 
 <style scoped>
+.tile {
+  height: 100%;
+}
+.tile-sub {
+  color: var(--ios-muted);
+  font-size: 0.72rem;
+  margin-top: 2px;
+}
+.unit {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ios-muted);
+}
+.full-height {
+  height: 100%;
+}
 .chart-box {
   position: relative;
-  height: 220px;
+  height: 240px;
+}
+.chart-sm {
+  height: 180px;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.mom-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.mom-up {
+  color: #b3261e;
+  background: rgba(255, 59, 48, 0.12);
+}
+.mom-down {
+  color: #1e8e3e;
+  background: rgba(52, 199, 89, 0.14);
+}
+.dist-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.dist-cell {
+  text-align: center;
+  flex: 1;
+}
+.dist-value {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.tier-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.tier-label {
+  width: 62px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.tier-bar-track {
+  flex: 1;
+  height: 8px;
+  background: #f0f0f3;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.tier-bar {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.tier-meta {
+  width: 74px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--ios-muted);
+}
+.rank-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--ios-muted);
+  margin-bottom: 4px;
+}
+.rank-head span:nth-child(2) {
+  margin-left: auto;
+  margin-right: 16px;
+}
+.rank-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+  font-size: 13px;
+}
+.rank-row:first-of-type {
+  border-top: none;
+}
+.rank-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #1c1c1e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rank-mid {
+  color: var(--ios-muted);
+  margin-left: auto;
+  margin-right: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.rank-val {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.grow-up {
+  color: #1e8e3e;
+}
+.grow-down {
+  color: #b3261e;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.inflation-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.inflation-badge {
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 6px 14px;
+  border-radius: 10px;
+}
+.inflation-stats {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: #1c1c1e;
+  font-variant-numeric: tabular-nums;
 }
 </style>
