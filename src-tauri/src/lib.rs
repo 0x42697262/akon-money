@@ -173,7 +173,10 @@ fn log_info(state: State<AppState>) -> LogInfo {
     let entries = std::fs::read_to_string(&state.log_path)
         .map(|s| s.lines().count() as u64)
         .unwrap_or(0);
-    LogInfo { size_bytes, entries }
+    LogInfo {
+        size_bytes,
+        entries,
+    }
 }
 
 /// The full activity-log text, for viewing inside the app.
@@ -196,6 +199,46 @@ fn ensure_parent_dir(dest: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn checkpoint_db(state: &AppState) -> Result<(), String> {
+    let conn = state.conn()?;
+    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+        .map_err(|e| e.to_string())
+}
+
+fn replace_db_from_path(state: &AppState, src: &str) -> Result<(), String> {
+    store::backup::validate_db_file(src).map_err(|e| e.to_string())?;
+    {
+        let mut guard = state.conn()?;
+        *guard = Connection::open_in_memory().map_err(|e| e.to_string())?;
+        for suffix in ["-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{}", state.db_path, suffix));
+        }
+        std::fs::copy(src, &state.db_path).map_err(|e| e.to_string())?;
+        *guard = store::db::open(&state.db_path).map_err(|e| e.to_string())?;
+    }
+    state.log("db.imported");
+    Ok(())
+}
+
+#[tauri::command]
+fn export_csv_data(state: State<AppState>) -> Result<String, String> {
+    let csv = {
+        let conn = state.conn()?;
+        let rows = store::expenses::all(&conn).map_err(|e| e.to_string())?;
+        store::csv::expenses_to_csv(&rows)
+    };
+    state.log("csv.exported");
+    Ok(csv)
+}
+
+#[tauri::command]
+fn export_db_bytes(state: State<AppState>) -> Result<Vec<u8>, String> {
+    checkpoint_db(state.inner())?;
+    let bytes = std::fs::read(&state.db_path).map_err(|e| e.to_string())?;
+    state.log("db.exported");
+    Ok(bytes)
+}
+
 #[tauri::command]
 fn export_csv(state: State<AppState>, dest: String) -> Result<(), String> {
     ensure_parent_dir(&dest)?;
@@ -211,11 +254,7 @@ fn export_csv(state: State<AppState>, dest: String) -> Result<(), String> {
 #[tauri::command]
 fn export_db(state: State<AppState>, dest: String) -> Result<(), String> {
     ensure_parent_dir(&dest)?;
-    {
-        let conn = state.conn()?;
-        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
-            .map_err(|e| e.to_string())?;
-    }
+    checkpoint_db(state.inner())?;
     std::fs::copy(&state.db_path, &dest).map_err(|e| e.to_string())?;
     state.log("db.exported");
     Ok(())
@@ -235,19 +274,38 @@ fn validate_import(src: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn import_db(state: State<AppState>, src: String) -> Result<(), String> {
-    store::backup::validate_db_file(&src).map_err(|e| e.to_string())?;
-    {
-        let mut guard = state.conn()?;
-        *guard = Connection::open_in_memory().map_err(|e| e.to_string())?;
-        for suffix in ["-wal", "-shm"] {
-            let _ = std::fs::remove_file(format!("{}{}", state.db_path, suffix));
-        }
-        std::fs::copy(&src, &state.db_path).map_err(|e| e.to_string())?;
-        *guard = store::db::open(&state.db_path).map_err(|e| e.to_string())?;
+fn validate_import_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<(), String> {
+    if bytes.is_empty() {
+        return Err("backup file is empty".into());
     }
-    state.log("db.imported");
-    Ok(())
+
+    let import_path = std::path::Path::new(&state.db_path).with_extension("validate.db");
+    std::fs::write(&import_path, bytes).map_err(|e| e.to_string())?;
+
+    let import_path = import_path.to_string_lossy().into_owned();
+    let result = store::backup::validate_db_file(&import_path).map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&import_path);
+    result
+}
+
+#[tauri::command]
+fn import_db(state: State<AppState>, src: String) -> Result<(), String> {
+    replace_db_from_path(state.inner(), &src)
+}
+
+#[tauri::command]
+fn import_db_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<(), String> {
+    if bytes.is_empty() {
+        return Err("backup file is empty".into());
+    }
+
+    let import_path = std::path::Path::new(&state.db_path).with_extension("import.db");
+    std::fs::write(&import_path, bytes).map_err(|e| e.to_string())?;
+
+    let import_path = import_path.to_string_lossy().into_owned();
+    let result = replace_db_from_path(state.inner(), &import_path);
+    let _ = std::fs::remove_file(&import_path);
+    result
 }
 
 // ── app entry ──────────────────────────────────────────────────────────────────
@@ -256,6 +314,7 @@ fn import_db(state: State<AppState>, src: String) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let dir = app.path().app_data_dir().expect("no app data dir");
@@ -287,11 +346,15 @@ pub fn run() {
             db_stats,
             log_info,
             log_content,
+            export_csv_data,
+            export_db_bytes,
             export_csv,
             export_db,
             export_log,
             validate_import,
+            validate_import_bytes,
             import_db,
+            import_db_bytes,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

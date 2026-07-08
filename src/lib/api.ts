@@ -115,8 +115,13 @@ export const api = {
   logContent: () => invoke<string>("log_content"),
   exportLog: (dest: string) => invoke<void>("export_log", { dest }),
 
+  exportCsvData: () => invoke<string>("export_csv_data"),
+  exportDbBytes: () => invoke<number[]>("export_db_bytes"),
   exportCsv: (dest: string) => invoke<void>("export_csv", { dest }),
   exportDb: (dest: string) => invoke<void>("export_db", { dest }),
   validateImport: (src: string) => invoke<void>("validate_import", { src }),
+  validateImportBytes: (bytes: number[]) =>
+    invoke<void>("validate_import_bytes", { bytes }),
   importDb: (src: string) => invoke<void>("import_db", { src }),
+  importDbBytes: (bytes: number[]) => invoke<void>("import_db_bytes", { bytes }),
 };

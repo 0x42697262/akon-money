@@ -22,11 +22,6 @@ body {
   margin-right: 10px;
   border-radius: 7px;
 }
-.app-title {
-  font-weight: 700;
-  letter-spacing: 0.2px;
-}
-
 .app-tabbar {
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);

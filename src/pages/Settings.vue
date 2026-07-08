@@ -2,6 +2,7 @@
 import { ref, onMounted } from "vue";
 import { useQuasar } from "quasar";
 import { save, open } from "@tauri-apps/plugin-dialog";
+import { readFile, writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { getVersion } from "@tauri-apps/api/app";
 import { api, type DbStats, type LogInfo } from "../lib/api";
 
@@ -50,7 +51,7 @@ async function exportLog(): Promise<void> {
   });
   if (!dest) return;
   try {
-    await api.exportLog(dest);
+    await writeTextFile(dest, await api.logContent());
     $q.notify({ type: "positive", message: "Activity log exported" });
   } catch (e) {
     $q.notify({ type: "negative", message: String(e) });
@@ -64,7 +65,8 @@ async function exportDb(): Promise<void> {
   });
   if (!dest) return;
   try {
-    await api.exportDb(dest);
+    const bytes = await api.exportDbBytes();
+    await writeFile(dest, new Uint8Array(bytes));
     $q.notify({ type: "positive", message: "Database exported" });
   } catch (e) {
     $q.notify({ type: "negative", message: String(e) });
@@ -78,7 +80,7 @@ async function exportCsv(): Promise<void> {
   });
   if (!dest) return;
   try {
-    await api.exportCsv(dest);
+    await writeTextFile(dest, await api.exportCsvData());
     $q.notify({ type: "positive", message: "CSV exported" });
   } catch (e) {
     $q.notify({ type: "negative", message: String(e) });
@@ -91,8 +93,10 @@ async function importDb(): Promise<void> {
     filters: [{ name: "SQLite", extensions: ["db"] }],
   });
   if (!src || typeof src !== "string") return;
+  let bytes: number[] = [];
   try {
-    await api.validateImport(src);
+    bytes = Array.from(await readFile(src));
+    await api.validateImportBytes(bytes);
   } catch (e) {
     $q.notify({ type: "negative", message: `Invalid backup: ${e}` });
     return;
@@ -104,7 +108,7 @@ async function importDb(): Promise<void> {
     ok: { label: "Import", color: "negative" },
   }).onOk(async () => {
     try {
-      await api.importDb(src);
+      await api.importDbBytes(bytes);
       await loadStats();
       $q.notify({ type: "positive", message: "Database imported" });
     } catch (e) {

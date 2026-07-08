@@ -33,7 +33,6 @@ function goBack(): void {
           @click="goBack"
         />
         <img v-else :src="logoUrl" alt="Akon Money" class="app-logo" />
-        <q-toolbar-title class="app-title">Akon Money</q-toolbar-title>
       </q-toolbar>
     </q-header>
 
