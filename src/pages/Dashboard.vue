@@ -8,6 +8,7 @@ import {
   analyze,
   filterByDateRange,
   lifestyleInflation,
+  OTHER_SERIES,
   type Gap,
 } from "../lib/analytics";
 import { records, loading, ensureLoaded } from "../lib/expenses-store";
@@ -201,6 +202,20 @@ const stackedOptions: ChartOptions<"bar"> = {
   animation: false,
   scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true } },
   plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 10 } } } },
+  // Tap a segment → that category/tag's breakdown, scoped to the month tapped.
+  onClick(event, _elements, chart) {
+    if (!event.native) return;
+    const hit = chart.getElementsAtEventForMode(event.native, "nearest", { intersect: true }, false);
+    if (hit.length === 0) return;
+    openSegment(hit[0].datasetIndex, hit[0].index);
+  },
+  onHover(event, _elements, chart) {
+    const native = event.native;
+    if (!(native?.target instanceof HTMLElement)) return;
+    const hit = chart.getElementsAtEventForMode(native, "nearest", { intersect: true }, false);
+    const overClickable = hit.length > 0 && stackedSource.value.series[hit[0].datasetIndex] !== OTHER_SERIES;
+    native.target.style.cursor = overClickable ? "pointer" : "default";
+  },
 };
 
 // vue-chartjs exposes the Chart.js instance on `.chart`; typed loosely because
@@ -328,6 +343,22 @@ function openShare(r: DonutRow): void {
   if (r.name === "Other") return;
   openInsight(groupBy.value === "category" ? "super" : "category", { name: r.name });
 }
+// Stacked-bar segment → the same breakdown as a donut slice, but clipped to the
+// month that was tapped (overrides the inherited from/to). "Other" isn't drillable.
+function openSegment(datasetIndex: number, monthIdx: number): void {
+  const s = stackedSource.value;
+  const name = s.series[datasetIndex];
+  if (!name || name === OTHER_SERIES) return;
+  const monthKey = s.months.slice(-LAST_MONTHS)[monthIdx];
+  if (!monthKey) return;
+  const [y, m] = monthKey.split("-").map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  openInsight(groupBy.value === "category" ? "super" : "category", {
+    name,
+    from: `${monthKey}-01`,
+    to: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
+  });
+}
 
 // ── Tier 8 lifestyle inflation (user income input) ─────────────────────────
 const INCOME_KEY = "akon-money:income:v1";
@@ -443,6 +474,7 @@ const INFLATION_COLOR: Record<string, string> = {
           </span>
         </div>
         <div class="chart-box"><Bar :data="stackedData" :options="stackedOptions" /></div>
+        <div class="text-caption text-grey-6 q-mt-xs">Tap a segment for that {{ groupNoun }}'s breakdown that month</div>
       </div>
 
       <!-- Rolling averages -->
