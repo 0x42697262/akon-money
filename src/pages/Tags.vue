@@ -5,6 +5,7 @@ import { api, type Tag } from "../lib/api";
 import { modifiableTagIds } from "../lib/settings";
 import { addCategory, removeCategory, orderedCategories } from "../lib/categories";
 import { notify } from "../lib/notify";
+import { invalidate } from "../lib/expenses-store";
 
 const $q = useQuasar();
 const tags = ref<Tag[]>([]);
@@ -14,6 +15,7 @@ const idInput = ref("");
 const nameInput = ref("");
 const colorInput = ref("#2B6FF0");
 const categoryInput = ref("Custom");
+const isTransferInput = ref(false);
 const showCategoryManager = ref(false);
 const newCategory = ref("");
 
@@ -53,6 +55,7 @@ function openNew(): void {
   nameInput.value = "";
   colorInput.value = "#2B6FF0";
   categoryInput.value = "Custom";
+  isTransferInput.value = false;
   showEditor.value = true;
 }
 function openEdit(t: Tag): void {
@@ -61,6 +64,7 @@ function openEdit(t: Tag): void {
   nameInput.value = t.name;
   colorInput.value = t.color;
   categoryInput.value = t.category;
+  isTransferInput.value = t.is_transfer;
   showEditor.value = true;
 }
 
@@ -94,17 +98,19 @@ async function save(): Promise<void> {
     }
   }
   try {
+    const transfer = isTransferInput.value;
     if (editing.value) {
       if (tagId !== null && tagId !== editing.value.id) {
-        await api.updateTagWithId(editing.value.id, tagId, name, colorInput.value, category);
+        await api.updateTagWithId(editing.value.id, tagId, name, colorInput.value, category, transfer);
       } else {
-        await api.updateTag(editing.value.id, name, colorInput.value, category);
+        await api.updateTag(editing.value.id, name, colorInput.value, category, transfer);
       }
     } else if (tagId !== null) {
-      await api.createTagWithId(tagId, name, colorInput.value, category);
+      await api.createTagWithId(tagId, name, colorInput.value, category, transfer);
     } else {
-      await api.createTag(name, colorInput.value, category);
+      await api.createTag(name, colorInput.value, category, transfer);
     }
+    invalidate(); // tag edits change how expenses roll up
     showEditor.value = false;
     load();
   } catch (e) {
@@ -132,9 +138,12 @@ function deleteCategory(cat: string): void {
     ok: { label: "Delete", color: "negative" },
   }).onOk(async () => {
     try {
-      for (const t of affected) await api.updateTag(t.id, t.name, t.color, "Custom");
+      for (const t of affected) await api.updateTag(t.id, t.name, t.color, "Custom", t.is_transfer);
       removeCategory(cat);
-      if (affected.length) await load();
+      if (affected.length) {
+        invalidate();
+        await load();
+      }
       notify($q,{ type: "positive", message: `Removed "${cat}"` });
     } catch (e) {
       notify($q,{ type: "negative", message: String(e) });
@@ -151,6 +160,7 @@ function confirmDelete(t: Tag): void {
   }).onOk(async () => {
     try {
       await api.deleteTag(t.id);
+      invalidate();
       load();
     } catch (e) {
       notify($q,{ type: "negative", message: String(e) });
@@ -180,7 +190,12 @@ onMounted(load);
             <div class="tag-dot" :style="{ backgroundColor: t.color }" />
           </q-item-section>
           <q-item-section>
-            <q-item-label>{{ t.name }}</q-item-label>
+            <q-item-label>
+              {{ t.name }}
+              <q-icon v-if="t.is_transfer" name="swap_horiz" size="15px" class="transfer-mark">
+                <q-tooltip>Transfer — excluded from spending</q-tooltip>
+              </q-icon>
+            </q-item-label>
             <q-item-label v-if="modifiableTagIds" caption>ID: {{ t.id }}</q-item-label>
           </q-item-section>
           <q-item-section side>
@@ -242,6 +257,18 @@ onMounted(load);
             </div>
           </div>
           <div class="text-caption text-grey-6 q-mt-xs">{{ colorInput }}</div>
+
+          <q-item tag="label" class="transfer-row q-mt-md q-px-none">
+            <q-item-section>
+              <q-item-label>Transfer (not an expense)</q-item-label>
+              <q-item-label caption>
+                Excludes tagged transactions from spending metrics — e.g. Savings, moving money to yourself.
+              </q-item-label>
+            </q-item-section>
+            <q-item-section side>
+              <q-toggle v-model="isTransferInput" />
+            </q-item-section>
+          </q-item>
         </q-card-section>
         <q-card-actions align="right">
           <q-btn v-close-popup flat label="Cancel" />
@@ -302,6 +329,11 @@ onMounted(load);
   width: 16px;
   height: 16px;
   border-radius: 50%;
+}
+.transfer-mark {
+  color: #5856d6;
+  vertical-align: middle;
+  margin-left: 2px;
 }
 .cat-list {
   max-height: 50vh;

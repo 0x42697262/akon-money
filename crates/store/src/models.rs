@@ -15,6 +15,10 @@ pub struct Tag {
     pub name: String,
     pub color: String,
     pub category: String,
+    /// When true this tag marks a transfer (e.g. Savings) — money moved to
+    /// yourself, not consumed — so tagged transactions are excluded from
+    /// spending metrics.
+    pub is_transfer: bool,
 }
 
 /// Input for creating/editing an expense (from the UI).

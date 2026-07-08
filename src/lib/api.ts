@@ -7,6 +7,8 @@ export interface Tag {
   name: string;
   color: string;
   category: string;
+  /** Transfer tag (e.g. Savings): tagged transactions are excluded from spending. */
+  is_transfer: boolean;
 }
 
 export interface ExpenseRecord {
@@ -132,19 +134,25 @@ export const api = {
   },
 
   listTags: () => invoke<Tag[]>("list_tags"),
-  createTag: (name: string, color: string, category: string) =>
-    invoke<Tag>("create_tag", { name, color, category }),
-  createTagWithId: (id: number, name: string, color: string, category: string) =>
-    invoke<Tag>("create_tag_with_id", { id, name, color, category }),
-  updateTag: (id: number, name: string, color: string, category: string) =>
-    invoke<Tag>("update_tag", { id, name, color, category }),
+  createTag: (name: string, color: string, category: string, isTransfer: boolean) =>
+    invoke<Tag>("create_tag", { name, color, category, isTransfer }),
+  createTagWithId: (
+    id: number,
+    name: string,
+    color: string,
+    category: string,
+    isTransfer: boolean
+  ) => invoke<Tag>("create_tag_with_id", { id, name, color, category, isTransfer }),
+  updateTag: (id: number, name: string, color: string, category: string, isTransfer: boolean) =>
+    invoke<Tag>("update_tag", { id, name, color, category, isTransfer }),
   updateTagWithId: (
     id: number,
     newId: number,
     name: string,
     color: string,
-    category: string
-  ) => invoke<Tag>("update_tag_with_id", { id, newId, name, color, category }),
+    category: string,
+    isTransfer: boolean
+  ) => invoke<Tag>("update_tag_with_id", { id, newId, name, color, category, isTransfer }),
   deleteTag: (id: number) => invoke<void>("delete_tag", { id }),
   mostUsedTags: (limit: number) => invoke<Tag[]>("most_used_tags", { limit }),
 

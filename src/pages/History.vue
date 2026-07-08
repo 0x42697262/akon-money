@@ -6,6 +6,7 @@ import { api, type ExpenseRecord, type Tag, type Sort } from "../lib/api";
 import { showTransactionIds } from "../lib/settings";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import { notify } from "../lib/notify";
+import { invalidate } from "../lib/expenses-store";
 
 const router = useRouter();
 const $q = useQuasar();
@@ -141,6 +142,7 @@ function confirmDelete(e: ExpenseRecord): void {
   }).onOk(async () => {
     try {
       await api.deleteExpense(e.id);
+      invalidate();
       notify($q,{ type: "positive", message: "Deleted" });
       if (items.value.length === 1 && page.value > 1) goPage(page.value - 1);
       else load();

@@ -101,10 +101,12 @@ fn create_tag(
     name: String,
     color: String,
     category: String,
+    is_transfer: bool,
 ) -> Result<Tag, String> {
     let tag = {
         let conn = state.conn()?;
-        store::tags::create_tag(&conn, &name, &color, &category).map_err(|e| e.to_string())?
+        store::tags::create_tag(&conn, &name, &color, &category, is_transfer)
+            .map_err(|e| e.to_string())?
     };
     state.log(&format!("tag.created: {name} [{category}]"));
     Ok(tag)
@@ -117,10 +119,11 @@ fn create_tag_with_id(
     name: String,
     color: String,
     category: String,
+    is_transfer: bool,
 ) -> Result<Tag, String> {
     let tag = {
         let conn = state.conn()?;
-        store::tags::create_tag_with_id(&conn, id, &name, &color, &category)
+        store::tags::create_tag_with_id(&conn, id, &name, &color, &category, is_transfer)
             .map_err(|e| e.to_string())?
     };
     state.log(&format!("tag.created: {name} [{category}] (id {id})"));
@@ -134,10 +137,12 @@ fn update_tag(
     name: String,
     color: String,
     category: String,
+    is_transfer: bool,
 ) -> Result<Tag, String> {
     let tag = {
         let conn = state.conn()?;
-        store::tags::update_tag(&conn, id, &name, &color, &category).map_err(|e| e.to_string())?
+        store::tags::update_tag(&conn, id, &name, &color, &category, is_transfer)
+            .map_err(|e| e.to_string())?
     };
     state.log(&format!("tag.updated: {name} [{category}]"));
     Ok(tag)
@@ -151,10 +156,11 @@ fn update_tag_with_id(
     name: String,
     color: String,
     category: String,
+    is_transfer: bool,
 ) -> Result<Tag, String> {
     let tag = {
         let conn = state.conn()?;
-        store::tags::update_tag_with_id(&conn, id, new_id, &name, &color, &category)
+        store::tags::update_tag_with_id(&conn, id, new_id, &name, &color, &category, is_transfer)
             .map_err(|e| e.to_string())?
     };
     state.log(&format!("tag.updated: {name} [{category}] (id {id}→{new_id})"));

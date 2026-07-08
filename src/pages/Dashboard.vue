@@ -198,6 +198,7 @@ const stackedData = computed<ChartData<"bar">>(() => {
 const stackedOptions: ChartOptions<"bar"> = {
   responsive: true,
   maintainAspectRatio: false,
+  animation: false,
   scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true } },
   plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 10 } } } },
 };
@@ -219,6 +220,7 @@ const rollingData = computed<ChartData<"line">>(() => {
 const rollingOptions: ChartOptions<"line"> = {
   responsive: true,
   maintainAspectRatio: false,
+  animation: false,
   scales: { x: { ticks: { maxTicksLimit: 6 }, grid: { display: false } } },
   plugins: {
     legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 10 } } },
@@ -271,6 +273,7 @@ const donutData = computed<ChartData<"doughnut">>(() => ({
 const donutOptions: ChartOptions<"doughnut"> = {
   responsive: true,
   maintainAspectRatio: false,
+  animation: false,
   plugins: { legend: { display: false } },
 };
 
@@ -284,6 +287,7 @@ const dowData = computed<ChartData<"bar">>(() => {
 const dowOptions: ChartOptions<"bar"> = {
   responsive: true,
   maintainAspectRatio: false,
+  animation: false,
   scales: { x: { grid: { display: false } } },
   plugins: { legend: { display: false } },
 };
@@ -318,6 +322,11 @@ function openInsight(kind: string, extra: Record<string, string> = {}): void {
     path: `/insight/${kind}`,
     query: { from: resolvedRange.value.from, to: resolvedRange.value.to, ...extra },
   });
+}
+// Donut slice → super-category breakdown (Category mode) or the tag (Tags mode).
+function openShare(r: DonutRow): void {
+  if (r.name === "Other") return;
+  openInsight(groupBy.value === "category" ? "super" : "category", { name: r.name });
 }
 
 // ── Tier 8 lifestyle inflation (user income input) ─────────────────────────
@@ -422,8 +431,8 @@ const INFLATION_COLOR: Record<string, string> = {
 
       <!-- Tier 2/3: monthly stacked -->
       <div class="card q-pa-md q-mb-sm">
-        <div class="section-head">
-          <span class="metric-label">Monthly spending by {{ groupNoun }}</span>
+        <div class="section-head tappable" role="button" @click="openInsight('months')">
+          <span class="metric-label">Monthly spending by {{ groupNoun }}<q-icon name="chevron_right" size="16px" class="row-chevron" /></span>
           <span
             v-if="report.monthChange.change_pct !== null"
             class="mom-chip"
@@ -451,17 +460,27 @@ const INFLATION_COLOR: Record<string, string> = {
         <div class="metric-label q-mb-sm">Share by {{ groupNoun }}</div>
         <div class="chart-box chart-sm"><Doughnut :data="donutData" :options="donutOptions" /></div>
         <div class="donut-legend q-mt-sm">
-          <div v-for="r in donutRows" :key="r.name" class="rank-row">
+          <div
+            v-for="r in donutRows"
+            :key="r.name"
+            class="rank-row"
+            :class="{ tappable: r.name !== 'Other' }"
+            :role="r.name !== 'Other' ? 'button' : undefined"
+            @click="openShare(r)"
+          >
             <span class="rank-name"><span class="dot" :style="{ background: r.color }"></span>{{ r.name }}</span>
             <span class="rank-mid">{{ money(r.total) }}</span>
             <span class="rank-val">{{ pct(r.pct) }}</span>
+            <q-icon v-if="r.name !== 'Other'" name="chevron_right" size="16px" class="row-chevron" />
           </div>
         </div>
       </div>
 
       <!-- Day of week -->
       <div class="card q-pa-md q-mb-sm">
-        <div class="metric-label">Spending by day of week</div>
+        <div class="section-head tappable" role="button" @click="openInsight('dow')">
+          <span class="metric-label">Spending by day of week<q-icon name="chevron_right" size="16px" class="row-chevron" /></span>
+        </div>
         <div class="text-caption text-grey-6 q-mb-sm">Totals over {{ rangeLabel }}</div>
         <div class="chart-box chart-sm"><Bar :data="dowData" :options="dowOptions" /></div>
       </div>

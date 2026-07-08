@@ -7,6 +7,7 @@ import { pesoToMinor, minorToInput } from "../lib/money";
 import { showTransactionIds } from "../lib/settings";
 import TagPicker from "../components/TagPicker.vue";
 import { notify } from "../lib/notify";
+import { invalidate } from "../lib/expenses-store";
 
 const route = useRoute();
 const router = useRouter();
@@ -60,6 +61,7 @@ async function save(): Promise<void> {
       await api.createExpense(payload);
       notify($q,{ type: "positive", message: "Expense saved" });
     }
+    invalidate();
     router.push("/history");
   } catch (e) {
     notify($q,{ type: "negative", message: String(e) });

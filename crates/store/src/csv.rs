@@ -381,8 +381,8 @@ mod tests {
             created_at: "2026-07-07T20:00:00+08:00".into(),
             updated_at: "2026-07-07T20:00:00+08:00".into(),
             tags: vec![
-                Tag { id: 3, name: "Eating Out".into(), color: "#FF9500".into(), category: "Food".into() },
-                Tag { id: 27, name: "Date".into(), color: "#AF52DE".into(), category: "Shopping".into() },
+                Tag { id: 3, name: "Eating Out".into(), color: "#FF9500".into(), category: "Food".into(), is_transfer: false },
+                Tag { id: 27, name: "Date".into(), color: "#AF52DE".into(), category: "Shopping".into(), is_transfer: false },
             ],
             amount_display: "₱1,234.56".into(),
         };
@@ -439,8 +439,8 @@ mod tests {
             created_at: "2026-07-07T20:00:00+08:00".into(),
             updated_at: "2026-07-07T20:00:00+08:00".into(),
             tags: vec![
-                Tag { id: 3, name: "Eating Out".into(), color: "#FF9500".into(), category: "Food".into() },
-                Tag { id: 27, name: "Date".into(), color: "#AF52DE".into(), category: "Shopping".into() },
+                Tag { id: 3, name: "Eating Out".into(), color: "#FF9500".into(), category: "Food".into(), is_transfer: false },
+                Tag { id: 27, name: "Date".into(), color: "#AF52DE".into(), category: "Shopping".into(), is_transfer: false },
             ],
             amount_display: "₱1,234.56".into(),
         };

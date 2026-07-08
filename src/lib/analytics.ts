@@ -21,10 +21,8 @@ import type { ExpenseRecord } from "./api";
 
 // ── Configuration ──────────────────────────────────────────────────────────
 
-/** Super-categories (tag.category) that are transfers, not consumption. */
-export const NON_SPENDING_SUPER = new Set(["Banking", "Giving"]);
-/** Detailed categories (tag.name) that are transfers/non-consumption. */
-export const NON_SPENDING_NAMES = new Set(["Loss", "Untracked", "Savings"]);
+// Whether a tagged amount counts as spending is now a per-tag flag
+// (`tag.is_transfer`), editable in the Tags screen — see `allocate`.
 
 export const UNCATEGORIZED = "Uncategorized";
 
@@ -160,7 +158,8 @@ function allocate(records: ExpenseRecord[]): Alloc[] {
         category,
         superCategory,
         color: tag.color || "#8E8E93",
-        isSpending: !NON_SPENDING_SUPER.has(superCategory) && !NON_SPENDING_NAMES.has(category),
+        // A transfer tag (Savings, moving money to yourself) is not spending.
+        isSpending: !tag.is_transfer,
       });
     }
   }

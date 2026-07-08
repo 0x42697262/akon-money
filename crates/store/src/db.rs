@@ -4,7 +4,7 @@
 use rusqlite::{Connection, Result};
 
 /// Bump when the schema changes; `migrate` applies everything up to here.
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 
 /// Open (or create) the database at `path`, apply migrations, return the conn.
 pub fn open(path: &str) -> Result<Connection> {
@@ -29,6 +29,9 @@ pub fn migrate(conn: &Connection) -> Result<()> {
     }
     if version < 4 {
         conn.execute_batch(MIGRATION_V4)?;
+    }
+    if version < 5 {
+        conn.execute_batch(MIGRATION_V5)?;
     }
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
@@ -90,6 +93,15 @@ ALTER TABLE expenses DROP COLUMN recurring;
 /// v4: drop description — notes is the only transaction text field now.
 const MIGRATION_V4: &str = r#"
 ALTER TABLE expenses DROP COLUMN description;
+"#;
+
+/// v5: mark tags as transfers (money moved to yourself, not spent). Backfill the
+/// seed tags that were previously hardcoded as non-spending so metrics are
+/// unchanged after upgrade; users can now toggle this per tag.
+const MIGRATION_V5: &str = r#"
+ALTER TABLE tags ADD COLUMN is_transfer INTEGER NOT NULL DEFAULT 0;
+UPDATE tags SET is_transfer = 1
+WHERE category IN ('Banking','Giving') OR name IN ('Loss','Untracked','Savings');
 "#;
 
 /// Starter tags: (id, name, color). Colors grouped by category range.

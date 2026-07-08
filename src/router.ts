@@ -4,6 +4,10 @@ import { createRouter, createWebHashHistory } from "vue-router";
 // to handle deep links — the hash keeps routing entirely client-side.
 export const router = createRouter({
   history: createWebHashHistory(),
+  // New screens open at the top; Back restores where you were.
+  scrollBehavior(_to, _from, savedPosition) {
+    return savedPosition ?? { top: 0 };
+  },
   routes: [
     { path: "/", redirect: "/dashboard" },
     { path: "/dashboard", component: () => import("./pages/Dashboard.vue") },

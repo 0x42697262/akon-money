@@ -12,6 +12,7 @@ import {
 } from "../lib/api";
 import { modifiableTagIds, showTransactionIds } from "../lib/settings";
 import { notify } from "../lib/notify";
+import { invalidate } from "../lib/expenses-store";
 
 interface CsvColumnDraft extends CsvColumnConfig {
   enabled: boolean;
@@ -187,6 +188,7 @@ async function importCsv(): Promise<void> {
 
   try {
     const imported = await api.importCsvBytes(Array.from(await readFile(src)));
+    invalidate();
     await loadStats();
     notify($q,{ type: "positive", message: `Imported ${imported} expense(s)` });
   } catch (e) {
@@ -216,6 +218,7 @@ async function importDb(): Promise<void> {
   }).onOk(async () => {
     try {
       await api.importDbBytes(bytes);
+      invalidate();
       await loadStats();
       notify($q,{ type: "positive", message: "Database imported" });
     } catch (e) {
