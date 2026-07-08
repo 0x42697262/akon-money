@@ -317,13 +317,19 @@ fn db_snapshot_bytes(state: &AppState) -> Result<Vec<u8>, String> {
     }
 }
 
-fn csv_export_data(conn: &Connection) -> Result<String, String> {
+fn csv_export_data(
+    conn: &Connection,
+    columns: &[store::csv::CsvColumnConfig],
+) -> Result<String, String> {
     let rows = store::expenses::all(conn).map_err(|e| e.to_string())?;
-    Ok(store::csv::expenses_to_csv(&rows))
+    store::csv::expenses_to_csv_with_columns(&rows, columns)
 }
 
-fn csv_export_bytes(conn: &Connection) -> Result<Vec<u8>, String> {
-    let csv = csv_export_data(conn)?;
+fn csv_export_bytes(
+    conn: &Connection,
+    columns: &[store::csv::CsvColumnConfig],
+) -> Result<Vec<u8>, String> {
+    let csv = csv_export_data(conn, columns)?;
     let mut bytes = Vec::with_capacity(3 + csv.len());
     bytes.extend_from_slice(b"\xEF\xBB\xBF");
     bytes.extend_from_slice(csv.as_bytes());
@@ -334,14 +340,39 @@ fn csv_export_bytes(conn: &Connection) -> Result<Vec<u8>, String> {
     }
 }
 
+fn default_csv_columns() -> Vec<store::csv::CsvColumnConfig> {
+    store::csv::default_columns()
+}
+
 #[tauri::command]
-fn export_csv_data(state: State<AppState>) -> Result<String, String> {
+fn csv_export_columns() -> Vec<store::csv::CsvColumnConfig> {
+    default_csv_columns()
+}
+
+#[tauri::command]
+fn export_csv_data(
+    state: State<AppState>,
+    columns: Option<Vec<store::csv::CsvColumnConfig>>,
+) -> Result<String, String> {
+    let columns = columns.unwrap_or_else(default_csv_columns);
     let csv = {
         let conn = state.conn()?;
-        csv_export_data(&conn)?
+        csv_export_data(&conn, &columns)?
     };
     state.log("csv.exported");
     Ok(csv)
+}
+
+#[tauri::command]
+fn export_csv_size(
+    state: State<AppState>,
+    columns: Vec<store::csv::CsvColumnConfig>,
+) -> Result<usize, String> {
+    let bytes = {
+        let conn = state.conn()?;
+        csv_export_bytes(&conn, &columns)?
+    };
+    Ok(bytes.len())
 }
 
 #[tauri::command]
@@ -352,10 +383,16 @@ fn export_db_bytes(state: State<AppState>) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command]
-fn export_csv(app: AppHandle, state: State<AppState>, dest: String) -> Result<(), String> {
+fn export_csv(
+    app: AppHandle,
+    state: State<AppState>,
+    dest: String,
+    columns: Option<Vec<store::csv::CsvColumnConfig>>,
+) -> Result<(), String> {
+    let columns = columns.unwrap_or_else(default_csv_columns);
     let bytes = {
         let conn = state.conn()?;
-        csv_export_bytes(&conn)?
+        csv_export_bytes(&conn, &columns)?
     };
     write_export_bytes(Some(&app), &dest, &bytes)?;
     state.log("csv.exported");
@@ -457,7 +494,9 @@ pub fn run() {
             log_info,
             log_content,
             clear_log,
+            csv_export_columns,
             export_csv_data,
+            export_csv_size,
             export_db_bytes,
             export_csv,
             export_db,
@@ -511,7 +550,8 @@ mod tests {
         )
         .unwrap();
 
-        let csv = csv_export_data(&conn).unwrap();
+        let columns = default_csv_columns();
+        let csv = csv_export_data(&conn, &columns).unwrap();
 
         assert!(csv.starts_with("id,amount_display,amount_minor"));
         assert!(csv.contains("Lunch"));
@@ -533,11 +573,50 @@ mod tests {
         )
         .unwrap();
 
-        let bytes = csv_export_bytes(&conn).unwrap();
+        let columns = default_csv_columns();
+        let bytes = csv_export_bytes(&conn, &columns).unwrap();
 
         assert!(bytes.starts_with(b"\xEF\xBB\xBFid,amount_display,amount_minor"));
         assert!(bytes.windows(b"Lunch".len()).any(|window| window == b"Lunch"));
         assert!(bytes.len() > 3);
+    }
+
+    #[test]
+    fn csv_export_bytes_use_selected_columns_and_custom_headers() {
+        let conn = mem_conn();
+        store::expenses::create_expense(
+            &conn,
+            &store::models::NewExpense {
+                amount_minor: 1234,
+                description: String::new(),
+                notes: "Lunch".into(),
+                spent_at: "2026-07-07T12:00:00+08:00".into(),
+                tag_ids: vec![],
+            },
+        )
+        .unwrap();
+        let columns = vec![
+            store::csv::CsvColumnConfig {
+                key: store::csv::CsvColumnKey::SpentAt,
+                header: "Date".into(),
+            },
+            store::csv::CsvColumnConfig {
+                key: store::csv::CsvColumnKey::AmountDisplay,
+                header: "Amount".into(),
+            },
+            store::csv::CsvColumnConfig {
+                key: store::csv::CsvColumnKey::Notes,
+                header: "Memo".into(),
+            },
+        ];
+
+        let bytes = csv_export_bytes(&conn, &columns).unwrap();
+        let csv = std::str::from_utf8(&bytes[3..]).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+        let expected = format!("2026-07-07T12:00:00+08:00,{}12.34,Lunch", "\u{20B1}");
+
+        assert_eq!(lines[0], "Date,Amount,Memo");
+        assert_eq!(lines[1], expected.as_str());
     }
 
     #[test]
@@ -554,7 +633,8 @@ mod tests {
             },
         )
         .unwrap();
-        let bytes = csv_export_bytes(&conn).unwrap();
+        let columns = default_csv_columns();
+        let bytes = csv_export_bytes(&conn, &columns).unwrap();
         let dest = tmp("expenses.csv");
         let dest_str = dest.to_string_lossy().into_owned();
 

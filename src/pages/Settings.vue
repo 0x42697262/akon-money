@@ -1,11 +1,21 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { computed, ref, onMounted } from "vue";
 import { useQuasar } from "quasar";
 import { save, open } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { getVersion } from "@tauri-apps/api/app";
-import { api, type DbStats, type LogInfo } from "../lib/api";
+import {
+  api,
+  type CsvColumnConfig,
+  type DbStats,
+  type LogInfo,
+} from "../lib/api";
 import { modifiableTagIds, showTransactionIds } from "../lib/settings";
+
+interface CsvColumnDraft extends CsvColumnConfig {
+  enabled: boolean;
+  defaultHeader: string;
+}
 
 const $q = useQuasar();
 const stats = ref<DbStats | null>(null);
@@ -13,6 +23,14 @@ const logInfo = ref<LogInfo | null>(null);
 const version = ref("");
 const showLog = ref(false);
 const logText = ref("");
+const showCsvOptions = ref(false);
+const csvColumns = ref<CsvColumnDraft[]>([]);
+const csvSizeBytes = ref<number | null>(null);
+const csvSizeLoading = ref(false);
+const selectedCsvColumnCount = computed(
+  () => csvColumns.value.filter((c) => c.enabled).length
+);
+let csvSizeRequestId = 0;
 
 async function loadStats(): Promise<void> {
   try {
@@ -73,15 +91,68 @@ async function exportDb(): Promise<void> {
   }
 }
 
+function selectedCsvColumns(): CsvColumnConfig[] {
+  return csvColumns.value
+    .filter((column) => column.enabled)
+    .map((column) => ({
+      key: column.key,
+      header: column.header.trim() || column.defaultHeader,
+    }));
+}
+
+async function refreshCsvSize(): Promise<void> {
+  const requestId = ++csvSizeRequestId;
+  const columns = selectedCsvColumns();
+  if (columns.length === 0) {
+    csvSizeBytes.value = 0;
+    csvSizeLoading.value = false;
+    return;
+  }
+
+  csvSizeLoading.value = true;
+  try {
+    const size = await api.exportCsvSize(columns);
+    if (requestId === csvSizeRequestId) csvSizeBytes.value = size;
+  } catch {
+    if (requestId === csvSizeRequestId) csvSizeBytes.value = null;
+  } finally {
+    if (requestId === csvSizeRequestId) csvSizeLoading.value = false;
+  }
+}
+
 async function exportCsv(): Promise<void> {
+  try {
+    const columns = await api.csvExportColumns();
+    csvColumns.value = columns.map((column) => ({
+      ...column,
+      enabled: true,
+      defaultHeader: column.header,
+    }));
+    showCsvOptions.value = true;
+    await refreshCsvSize();
+  } catch (e) {
+    $q.notify({ type: "negative", message: String(e) });
+  }
+}
+
+async function confirmCsvExport(): Promise<void> {
+  const columns = selectedCsvColumns();
+  if (columns.length === 0) {
+    $q.notify({ type: "negative", message: "Select at least one CSV column" });
+    return;
+  }
+
   const dest = await save({
     defaultPath: "expenses.csv",
     filters: [{ name: "CSV", extensions: ["csv"] }],
   });
   if (!dest) return;
   try {
-    await api.exportCsv(dest);
-    $q.notify({ type: "positive", message: "CSV exported" });
+    await api.exportCsv(dest, columns);
+    showCsvOptions.value = false;
+    const size =
+      csvSizeBytes.value == null ? "" : ` (${formatBytes(csvSizeBytes.value)})`;
+    $q.notify({ type: "positive", message: `CSV exported${size}` });
   } catch (e) {
     $q.notify({ type: "negative", message: String(e) });
   }
@@ -232,6 +303,63 @@ onMounted(async () => {
       Akon Money · v{{ version || "dev" }}
     </div>
 
+    <q-dialog v-model="showCsvOptions">
+      <q-card class="csv-card">
+        <q-card-section class="row items-center q-pb-none">
+          <div>
+            <div class="text-h6">CSV export</div>
+            <div class="text-caption text-grey-7">Choose columns and edit header names before saving.</div>
+          </div>
+          <q-space />
+          <q-btn v-close-popup flat round dense icon="close" />
+        </q-card-section>
+
+        <q-card-section>
+          <q-list bordered separator class="csv-column-list">
+            <q-item v-for="column in csvColumns" :key="column.key">
+              <q-item-section side top>
+                <q-checkbox v-model="column.enabled" @update:model-value="refreshCsvSize" />
+              </q-item-section>
+              <q-item-section>
+                <q-input
+                  v-model="column.header"
+                  :disable="!column.enabled"
+                  :label="column.defaultHeader"
+                  dense
+                  outlined
+                  @update:model-value="refreshCsvSize"
+                />
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </q-card-section>
+
+        <q-card-section class="row items-center q-pt-none">
+          <div>
+            <div class="text-subtitle2">Export file size</div>
+            <div class="text-caption text-grey-7">
+              {{ selectedCsvColumnCount }} column{{ selectedCsvColumnCount === 1 ? "" : "s" }} selected
+            </div>
+          </div>
+          <q-space />
+          <q-spinner v-if="csvSizeLoading" color="primary" size="20px" />
+          <div v-else class="text-weight-medium">
+            {{ csvSizeBytes == null ? "Unavailable" : formatBytes(csvSizeBytes) }}
+          </div>
+        </q-card-section>
+
+        <q-card-actions align="right">
+          <q-btn v-close-popup flat label="Cancel" />
+          <q-btn
+            color="primary"
+            label="Export CSV"
+            :disable="selectedCsvColumnCount === 0"
+            @click="confirmCsvExport"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
     <q-dialog v-model="showLog">
       <q-card class="log-card">
         <q-card-section class="row items-center q-pb-none">
@@ -248,6 +376,14 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.csv-card {
+  width: 100%;
+  max-width: 640px;
+}
+.csv-column-list {
+  max-height: 55vh;
+  overflow: auto;
+}
 .log-card {
   width: 100%;
   max-width: 560px;

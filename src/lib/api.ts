@@ -91,6 +91,22 @@ export interface LogInfo {
   entries: number;
 }
 
+export type CsvColumnKey =
+  | "id"
+  | "amount_display"
+  | "amount_minor"
+  | "currency_code"
+  | "currency_exponent"
+  | "description"
+  | "notes"
+  | "spent_at"
+  | "tags";
+
+export interface CsvColumnConfig {
+  key: CsvColumnKey;
+  header: string;
+}
+
 export const api = {
   createExpense: (expense: NewExpense) =>
     invoke<ExpenseRecord>("create_expense", { expense }),
@@ -125,9 +141,14 @@ export const api = {
   clearLog: () => invoke<void>("clear_log"),
   exportLog: (dest: string) => invoke<void>("export_log", { dest }),
 
-  exportCsvData: () => invoke<string>("export_csv_data"),
+  csvExportColumns: () => invoke<CsvColumnConfig[]>("csv_export_columns"),
+  exportCsvData: (columns?: CsvColumnConfig[]) =>
+    invoke<string>("export_csv_data", { columns }),
+  exportCsvSize: (columns: CsvColumnConfig[]) =>
+    invoke<number>("export_csv_size", { columns }),
   exportDbBytes: () => invoke<number[]>("export_db_bytes"),
-  exportCsv: (dest: string) => invoke<void>("export_csv", { dest }),
+  exportCsv: (dest: string, columns: CsvColumnConfig[]) =>
+    invoke<void>("export_csv", { dest, columns }),
   exportDb: (dest: string) => invoke<void>("export_db", { dest }),
   validateImport: (src: string) => invoke<void>("validate_import", { src }),
   validateImportBytes: (bytes: number[]) =>
