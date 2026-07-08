@@ -188,9 +188,7 @@ mod tests {
                 &NewExpense {
                     amount_minor: amt,
                     description: "x".into(),
-                    merchant: None,
                     notes: String::new(),
-                    recurring: false,
                     spent_at: now.clone(),
                     tag_ids: tags,
                 },

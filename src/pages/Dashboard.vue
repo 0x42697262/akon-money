@@ -5,6 +5,7 @@ import type { ChartData, ChartOptions } from "chart.js";
 import { useQuasar } from "quasar";
 import { api, type DashboardMetrics } from "../lib/api";
 import { renderPeso } from "../lib/money";
+import ExpenseItem from "../components/ExpenseItem.vue";
 import "../lib/charts";
 
 const $q = useQuasar();
@@ -127,17 +128,13 @@ onMounted(async () => {
 
       <div v-if="m" class="card q-pa-sm">
         <div class="metric-label q-pa-sm">Recent</div>
-        <q-list separator>
-          <q-item v-for="e in m.recent" :key="e.id">
-            <q-item-section>
-              <q-item-label>{{ e.description || "(no description)" }}</q-item-label>
-              <q-item-label caption>{{ new Date(e.spent_at).toLocaleDateString() }}</q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <span class="text-weight-bold">{{ e.amount_display }}</span>
-            </q-item-section>
-          </q-item>
-        </q-list>
+        <ExpenseItem
+          v-for="(e, i) in m.recent"
+          :key="e.id"
+          :expense="e"
+          :show-menu="false"
+          :divided="i > 0"
+        />
       </div>
     </template>
   </q-page>

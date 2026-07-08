@@ -6,6 +6,7 @@ export interface Tag {
   id: number;
   name: string;
   color: string;
+  category: string;
 }
 
 export interface ExpenseRecord {
@@ -14,9 +15,7 @@ export interface ExpenseRecord {
   currency_code: string;
   currency_exponent: number;
   description: string;
-  merchant: string | null;
   notes: string;
-  recurring: boolean;
   spent_at: string;
   created_at: string;
   updated_at: string;
@@ -27,9 +26,7 @@ export interface ExpenseRecord {
 export interface NewExpense {
   amount_minor: number;
   description: string;
-  merchant?: string | null;
   notes?: string;
-  recurring?: boolean;
   spent_at: string;
   tag_ids?: number[];
 }
@@ -89,6 +86,11 @@ export interface DbStats {
   tag_count: number;
 }
 
+export interface LogInfo {
+  size_bytes: number;
+  entries: number;
+}
+
 export const api = {
   createExpense: (expense: NewExpense) =>
     invoke<ExpenseRecord>("create_expense", { expense }),
@@ -100,14 +102,18 @@ export const api = {
     invoke<Page<ExpenseRecord>>("list_expenses", { query }),
 
   listTags: () => invoke<Tag[]>("list_tags"),
-  createTag: (name: string, color: string) =>
-    invoke<Tag>("create_tag", { name, color }),
-  updateTag: (id: number, name: string, color: string) =>
-    invoke<Tag>("update_tag", { id, name, color }),
+  createTag: (name: string, color: string, category: string) =>
+    invoke<Tag>("create_tag", { name, color, category }),
+  updateTag: (id: number, name: string, color: string, category: string) =>
+    invoke<Tag>("update_tag", { id, name, color, category }),
   deleteTag: (id: number) => invoke<void>("delete_tag", { id }),
+  mostUsedTags: (limit: number) => invoke<Tag[]>("most_used_tags", { limit }),
 
   dashboard: () => invoke<DashboardMetrics>("dashboard_metrics"),
   dbStats: () => invoke<DbStats>("db_stats"),
+  logInfo: () => invoke<LogInfo>("log_info"),
+  logContent: () => invoke<string>("log_content"),
+  exportLog: (dest: string) => invoke<void>("export_log", { dest }),
 
   exportCsv: (dest: string) => invoke<void>("export_csv", { dest }),
   exportDb: (dest: string) => invoke<void>("export_db", { dest }),

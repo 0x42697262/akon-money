@@ -8,7 +8,15 @@ import "./styles.css";
 import App from "./App.vue";
 import { router } from "./router";
 
-createApp(App)
-  .use(Quasar, { plugins: { Notify, Dialog } })
-  .use(router)
-  .mount("#app");
+const app = createApp(App);
+app.use(Quasar, { plugins: { Notify, Dialog } });
+app.use(router);
+
+// Toasts auto-dismiss and carry a close button so a tap clears them.
+Notify.setDefaults({
+  position: "top",
+  timeout: 2500,
+  actions: [{ icon: "close", color: "white", round: true, dense: true }],
+});
+
+app.mount("#app");

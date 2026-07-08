@@ -18,15 +18,13 @@ pub fn create_expense(conn: &Connection, new: &NewExpense) -> Result<ExpenseReco
     let now = Utc::now().to_rfc3339();
     conn.execute(
         "INSERT INTO expenses
-            (amount_minor, currency_code, currency_exponent, description, merchant,
-             notes, recurring, spent_at, created_at, updated_at)
-         VALUES (?1, 'PHP', 2, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+            (amount_minor, currency_code, currency_exponent, description,
+             notes, spent_at, created_at, updated_at)
+         VALUES (?1, 'PHP', 2, ?2, ?3, ?4, ?5, ?5)",
         params![
             new.amount_minor as i64,
             new.description.trim(),
-            new.merchant,
             new.notes,
-            new.recurring as i64,
             new.spent_at,
             now,
         ],
@@ -45,16 +43,14 @@ pub fn update_expense(
     let now = Utc::now().to_rfc3339();
     let n = conn.execute(
         "UPDATE expenses SET
-            amount_minor = ?2, description = ?3, merchant = ?4, notes = ?5,
-            recurring = ?6, spent_at = ?7, updated_at = ?8
+            amount_minor = ?2, description = ?3, notes = ?4,
+            spent_at = ?5, updated_at = ?6
          WHERE id = ?1",
         params![
             id,
             new.amount_minor as i64,
             new.description.trim(),
-            new.merchant,
             new.notes,
-            new.recurring as i64,
             new.spent_at,
             now,
         ],
@@ -97,12 +93,12 @@ pub fn list_expenses(
     if let Some(s) = q.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let like = format!("%{s}%");
         clauses.push(
-            "(description LIKE ? OR IFNULL(merchant,'') LIKE ? OR notes LIKE ? \
+            "(description LIKE ? OR notes LIKE ? \
              OR EXISTS (SELECT 1 FROM expense_tags et JOIN tags t ON t.id = et.tag_id \
              WHERE et.expense_id = expenses.id AND t.name LIKE ?))"
                 .into(),
         );
-        for _ in 0..4 {
+        for _ in 0..3 {
             args.push(Value::Text(like.clone()));
         }
     }
@@ -179,7 +175,7 @@ pub fn all(conn: &Connection) -> Result<Vec<ExpenseRecord>, RepoError> {
 // ── internals ──────────────────────────────────────────────────────────────
 
 const COLS: &str = "id, amount_minor, currency_code, currency_exponent, description, \
-                    merchant, notes, recurring, spent_at, created_at, updated_at";
+                    notes, spent_at, created_at, updated_at";
 
 fn validate(new: &NewExpense) -> Result<(), RepoError> {
     let spent_at: DateTime<Utc> = DateTime::parse_from_rfc3339(&new.spent_at)
@@ -225,9 +221,7 @@ fn map_row(row: &rusqlite::Row) -> rusqlite::Result<ExpenseRecord> {
         currency_code: row.get("currency_code")?,
         currency_exponent: exponent,
         description: row.get("description")?,
-        merchant: row.get("merchant")?,
         notes: row.get("notes")?,
-        recurring: row.get::<_, i64>("recurring")? != 0,
         spent_at: row.get("spent_at")?,
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
@@ -251,9 +245,7 @@ mod tests {
         NewExpense {
             amount_minor: amount,
             description: "Lunch".into(),
-            merchant: Some("Jollibee".into()),
             notes: String::new(),
-            recurring: false,
             spent_at: "2026-07-07T12:00:00+08:00".into(),
             tag_ids,
         }
@@ -270,7 +262,6 @@ mod tests {
 
         let got = get_expense(&conn, rec.id).unwrap();
         assert_eq!(got.description, "Lunch");
-        assert_eq!(got.merchant.as_deref(), Some("Jollibee"));
     }
 
     #[test]

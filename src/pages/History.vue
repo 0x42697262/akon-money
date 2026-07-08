@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useQuasar } from "quasar";
 import { api, type ExpenseRecord, type Tag, type Sort } from "../lib/api";
+import ExpenseItem from "../components/ExpenseItem.vue";
 
 const router = useRouter();
 const $q = useQuasar();
@@ -19,7 +20,6 @@ const pageSize = 20;
 const total = ref(0);
 const items = ref<ExpenseRecord[]>([]);
 const allTags = ref<Tag[]>([]);
-const loading = ref(false);
 
 const sortOptions = [
   { label: "Newest", value: "newest" },
@@ -33,10 +33,50 @@ const tagOptions = computed(() =>
   allTags.value.map((t) => ({ label: t.name, value: t.id }))
 );
 
+// The list is grouped into month sections only when it's in chronological order
+// (Newest/Oldest); amount sorts stay a single flat list so months don't fragment.
+const isChrono = computed(() => sort.value === "newest" || sort.value === "oldest");
+
+function monthKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+const currentMonthKey = monthKey(new Date());
+
+interface MonthGroup {
+  key: string;
+  label: string;
+  isCurrent: boolean;
+  items: ExpenseRecord[];
+}
+
+const groups = computed<MonthGroup[]>(() => {
+  if (!isChrono.value) {
+    return items.value.length
+      ? [{ key: "all", label: "", isCurrent: false, items: items.value }]
+      : [];
+  }
+  const out: MonthGroup[] = [];
+  for (const e of items.value) {
+    const d = new Date(e.spent_at);
+    const key = monthKey(d);
+    let g = out[out.length - 1];
+    if (!g || g.key !== key) {
+      g = {
+        key,
+        label: d.toLocaleDateString(undefined, { month: "long", year: "numeric" }),
+        isCurrent: key === currentMonthKey,
+        items: [],
+      };
+      out.push(g);
+    }
+    g.items.push(e);
+  }
+  return out;
+});
+
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 async function load(): Promise<void> {
-  loading.value = true;
   try {
     const res = await api.listExpenses({
       search: search.value || null,
@@ -51,22 +91,12 @@ async function load(): Promise<void> {
     total.value = res.total;
   } catch (e) {
     $q.notify({ type: "negative", message: String(e) });
-  } finally {
-    loading.value = false;
   }
 }
 
 function goPage(p: number): void {
   page.value = p;
   load();
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
 }
 
 function edit(e: ExpenseRecord): void {
@@ -76,7 +106,7 @@ function edit(e: ExpenseRecord): void {
 function confirmDelete(e: ExpenseRecord): void {
   $q.dialog({
     title: "Delete expense",
-    message: `Delete "${e.description || e.amount_display}"? This can't be undone.`,
+    message: `Delete this ${e.amount_display} expense? This can't be undone.`,
     cancel: true,
     ok: { label: "Delete", color: "negative" },
   }).onOk(async () => {
@@ -132,22 +162,14 @@ onMounted(async () => {
       dense
       outlined
       clearable
-      placeholder="Search description, merchant, notes, tag…"
+      placeholder="Search note, tag…"
       class="q-mb-sm"
     >
       <template #prepend><q-icon name="search" /></template>
     </q-input>
 
     <div v-if="showFilters" class="card q-pa-md q-mb-sm">
-      <q-select
-        v-model="sort"
-        :options="sortOptions"
-        emit-value
-        map-options
-        label="Sort by"
-        dense
-        outlined
-      />
+      <q-select v-model="sort" :options="sortOptions" emit-value map-options label="Sort by" dense outlined />
       <q-select
         v-model="tagFilter"
         :options="tagOptions"
@@ -168,44 +190,24 @@ onMounted(async () => {
 
     <div class="text-caption text-grey-6 q-mb-xs">{{ total }} expense(s)</div>
 
-    <q-list v-if="items.length" class="card" separator>
-      <q-item
-        v-for="e in items"
-        :key="e.id"
-        clickable
-        @click="edit(e)"
-      >
-        <q-item-section>
-          <q-item-label class="text-weight-medium">
-            {{ e.description || "(no description)" }}
-          </q-item-label>
-          <q-item-label caption>{{ formatDate(e.spent_at) }}</q-item-label>
-          <div v-if="e.tags.length" class="row q-gutter-xs q-mt-xs">
-            <q-badge
-              v-for="t in e.tags"
-              :key="t.id"
-              :style="{ backgroundColor: t.color }"
-              :label="t.name"
-            />
-          </div>
-        </q-item-section>
-        <q-item-section side top>
-          <div class="text-weight-bold text-body1">{{ e.amount_display }}</div>
-          <q-btn flat round dense icon="more_vert" @click.stop>
-            <q-menu>
-              <q-list style="min-width: 120px">
-                <q-item v-close-popup clickable @click="edit(e)">
-                  <q-item-section>Edit</q-item-section>
-                </q-item>
-                <q-item v-close-popup clickable @click="confirmDelete(e)">
-                  <q-item-section class="text-negative">Delete</q-item-section>
-                </q-item>
-              </q-list>
-            </q-menu>
-          </q-btn>
-        </q-item-section>
-      </q-item>
-    </q-list>
+    <template v-if="items.length">
+      <div v-for="g in groups" :key="g.key">
+        <div v-if="g.label" class="month-head" :class="{ 'month-head-current': g.isCurrent }">
+          <span>{{ g.label }}</span>
+          <span v-if="g.isCurrent" class="month-now">This month</span>
+        </div>
+        <div class="card q-mb-md">
+          <ExpenseItem
+            v-for="(e, i) in g.items"
+            :key="e.id"
+            :expense="e"
+            :divided="i > 0"
+            @edit="edit"
+            @delete="confirmDelete"
+          />
+        </div>
+      </div>
+    </template>
 
     <div v-else class="card q-pa-lg text-center text-grey-6">
       No expenses yet. Tap <q-icon name="add_circle" /> to add one.
@@ -222,3 +224,29 @@ onMounted(async () => {
     </div>
   </q-page>
 </template>
+
+<style scoped>
+.month-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #8e8e93;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 4px 2px 6px;
+}
+.month-head-current {
+  color: #2b6ff0;
+}
+.month-now {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: #2b6ff0;
+  border-radius: 999px;
+  padding: 2px 8px;
+  letter-spacing: 0.3px;
+}
+</style>

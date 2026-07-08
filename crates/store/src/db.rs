@@ -4,7 +4,7 @@
 use rusqlite::{Connection, Result};
 
 /// Bump when the schema changes; `migrate` applies everything up to here.
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 3;
 
 /// Open (or create) the database at `path`, apply migrations, return the conn.
 pub fn open(path: &str) -> Result<Connection> {
@@ -20,6 +20,12 @@ pub fn migrate(conn: &Connection) -> Result<()> {
     if version < 1 {
         conn.execute_batch(SCHEMA_V1)?;
         seed_tags(conn)?;
+    }
+    if version < 2 {
+        conn.execute_batch(MIGRATION_V2)?;
+    }
+    if version < 3 {
+        conn.execute_batch(MIGRATION_V3)?;
     }
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
@@ -56,6 +62,26 @@ CREATE TABLE expense_tags (
 
 CREATE INDEX idx_expenses_spent_at ON expenses(spent_at);
 CREATE INDEX idx_expense_tags_tag  ON expense_tags(tag_id);
+"#;
+
+/// v2: group tags into UI categories, backfilled from the seed id ranges.
+const MIGRATION_V2: &str = r#"
+ALTER TABLE tags ADD COLUMN category TEXT NOT NULL DEFAULT 'Custom';
+UPDATE tags SET category='Food'       WHERE id BETWEEN 0 AND 9;
+UPDATE tags SET category='Bills'      WHERE id BETWEEN 10 AND 19;
+UPDATE tags SET category='Shopping'   WHERE id BETWEEN 20 AND 29;
+UPDATE tags SET category='Investment' WHERE id BETWEEN 30 AND 39;
+UPDATE tags SET category='Health'     WHERE id BETWEEN 40 AND 69;
+UPDATE tags SET category='Banking'    WHERE id BETWEEN 70 AND 89;
+UPDATE tags SET category='Giving'     WHERE id BETWEEN 90 AND 99;
+UPDATE tags SET category='Other'      WHERE id BETWEEN 100 AND 199;
+"#;
+
+/// v3: drop the merchant and recurring columns — the MVP tracks neither.
+/// (SQLite ≥ 3.35 supports ALTER TABLE … DROP COLUMN; rusqlite bundles a newer one.)
+const MIGRATION_V3: &str = r#"
+ALTER TABLE expenses DROP COLUMN merchant;
+ALTER TABLE expenses DROP COLUMN recurring;
 "#;
 
 /// Starter tags: (id, name, color). Colors grouped by category range.
@@ -146,6 +172,15 @@ mod tests {
             .query_row("SELECT name FROM tags WHERE id = 101", [], |r| r.get(0))
             .unwrap();
         assert_eq!(untracked, "Untracked");
+    }
+
+    #[test]
+    fn backfills_tag_categories() {
+        let conn = mem();
+        let cat: String = conn
+            .query_row("SELECT category FROM tags WHERE id = 0", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(cat, "Food");
     }
 
     #[test]

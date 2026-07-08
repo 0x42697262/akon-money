@@ -14,6 +14,7 @@ pub struct Tag {
     pub id: i64,
     pub name: String,
     pub color: String,
+    pub category: String,
 }
 
 /// Input for creating/editing an expense (from the UI).
@@ -22,11 +23,7 @@ pub struct NewExpense {
     pub amount_minor: u64,
     pub description: String,
     #[serde(default)]
-    pub merchant: Option<String>,
-    #[serde(default)]
     pub notes: String,
-    #[serde(default)]
-    pub recurring: bool,
     /// RFC 3339 timestamp, e.g. "2026-07-07T12:00:00+08:00".
     pub spent_at: String,
     #[serde(default)]
@@ -41,9 +38,7 @@ pub struct ExpenseRecord {
     pub currency_code: String,
     pub currency_exponent: u32,
     pub description: String,
-    pub merchant: Option<String>,
     pub notes: String,
-    pub recurring: bool,
     pub spent_at: String,
     pub created_at: String,
     pub updated_at: String,

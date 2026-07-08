@@ -9,7 +9,6 @@ const HEADERS: &[&str] = &[
     "currency_code",
     "currency_exponent",
     "description",
-    "merchant",
     "notes",
     "spent_at",
     "tags",
@@ -44,7 +43,6 @@ pub fn expenses_to_csv(rows: &[ExpenseRecord]) -> String {
             e.currency_code.clone(),
             e.currency_exponent.to_string(),
             e.description.clone(),
-            e.merchant.clone().unwrap_or_default(),
             e.notes.clone(),
             e.spent_at.clone(),
             tags,
@@ -87,21 +85,19 @@ mod tests {
             currency_code: "PHP".into(),
             currency_exponent: 2,
             description: "Dinner, with friends".into(), // comma → quoted
-            merchant: Some("Max's".into()),
             notes: "he said \"great\"".into(), // quote → escaped
-            recurring: false,
             spent_at: "2026-07-07T20:00:00+08:00".into(),
             created_at: "2026-07-07T20:00:00+08:00".into(),
             updated_at: "2026-07-07T20:00:00+08:00".into(),
             tags: vec![
-                Tag { id: 3, name: "Eating Out".into(), color: "#FF9500".into() },
-                Tag { id: 27, name: "Date".into(), color: "#AF52DE".into() },
+                Tag { id: 3, name: "Eating Out".into(), color: "#FF9500".into(), category: "Food".into() },
+                Tag { id: 27, name: "Date".into(), color: "#AF52DE".into(), category: "Shopping".into() },
             ],
             amount_display: "₱1,234.56".into(),
         };
         let csv = expenses_to_csv(&[rec]);
         let lines: Vec<&str> = csv.lines().collect();
-        assert_eq!(lines[0], "id,amount_display,amount_minor,currency_code,currency_exponent,description,merchant,notes,spent_at,tags");
+        assert_eq!(lines[0], "id,amount_display,amount_minor,currency_code,currency_exponent,description,notes,spent_at,tags");
         assert!(lines[1].contains("\"Dinner, with friends\""));
         assert!(lines[1].contains("\"he said \"\"great\"\"\""));
         assert!(lines[1].contains("\"₱1,234.56\""));

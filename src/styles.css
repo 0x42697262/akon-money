@@ -13,6 +13,8 @@ body {
 
 .app-header {
   background: linear-gradient(135deg, #34c7c9, #2b6ff0);
+  /* keep header content below the Android status bar */
+  padding-top: env(safe-area-inset-top);
 }
 .app-logo {
   height: 26px;
@@ -26,10 +28,12 @@ body {
 }
 
 .app-tabbar {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
   border-top: 1px solid rgba(0, 0, 0, 0.06);
   color: #1c1c1e;
+  /* clear the Android gesture/nav bar */
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 /* Reusable iOS-style card */
@@ -56,5 +60,5 @@ body {
 
 /* Leave room above the bottom tab bar */
 .q-page {
-  padding-bottom: 84px;
+  padding-bottom: 96px;
 }
