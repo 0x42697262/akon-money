@@ -3,8 +3,13 @@ import { ref } from "vue";
 import type { ExpenseRecord } from "../lib/api";
 
 withDefaults(
-  defineProps<{ expense: ExpenseRecord; showMenu?: boolean; divided?: boolean }>(),
-  { showMenu: true, divided: false }
+  defineProps<{
+    expense: ExpenseRecord;
+    showMenu?: boolean;
+    divided?: boolean;
+    showId?: boolean;
+  }>(),
+  { showMenu: true, divided: false, showId: false }
 );
 const emit = defineEmits<{
   (e: "edit", v: ExpenseRecord): void;
@@ -64,6 +69,7 @@ function formatDate(iso: string): string {
         </q-menu>
       </q-btn>
     </div>
+    <div v-if="showId" class="exp-id">Transaction ID: {{ expense.id }}</div>
     <div class="exp-date">{{ formatDate(expense.spent_at) }}</div>
     <div v-if="noteOf(expense)" class="exp-note" :class="{ clamp: !expanded }">
       {{ noteOf(expense) }}
@@ -105,6 +111,12 @@ function formatDate(iso: string): string {
   font-size: 11px;
   color: #8e8e93;
   margin-top: 2px;
+}
+.exp-id {
+  font-size: 11px;
+  color: #8e8e93;
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .exp-note {
   font-size: 12px;

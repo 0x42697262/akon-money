@@ -33,6 +33,29 @@ pub fn create_tag(
     get_by_id(conn, conn.last_insert_rowid())
 }
 
+pub fn create_tag_with_id(
+    conn: &Connection,
+    id: i64,
+    name: &str,
+    color: &str,
+    category: &str,
+) -> Result<Tag, RepoError> {
+    validate_tag_id(id)?;
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(RepoError::Validation("tag name is required".into()));
+    }
+    let category = normalize_category(category);
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO tags (id, name, color, category, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+        params![id, name, color, category, now],
+    )
+    .map_err(|e| duplicate_or(e, "a tag with that ID or name already exists"))?;
+    get_by_id(conn, id)
+}
+
 pub fn update_tag(
     conn: &Connection,
     id: i64,
@@ -58,6 +81,59 @@ pub fn update_tag(
     get_by_id(conn, id)
 }
 
+pub fn update_tag_with_id(
+    conn: &Connection,
+    id: i64,
+    new_id: i64,
+    name: &str,
+    color: &str,
+    category: &str,
+) -> Result<Tag, RepoError> {
+    validate_tag_id(new_id)?;
+    if id == new_id {
+        return update_tag(conn, id, name, color, category);
+    }
+
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(RepoError::Validation("tag name is required".into()));
+    }
+    let category = normalize_category(category);
+    let now = Utc::now().to_rfc3339();
+
+    conn.execute_batch("BEGIN IMMEDIATE; PRAGMA defer_foreign_keys = ON;")?;
+    let result = (|| -> Result<(), RepoError> {
+        let n = conn
+            .execute(
+                "UPDATE tags SET id = ?2, name = ?3, color = ?4, category = ?5, updated_at = ?6 WHERE id = ?1",
+                params![id, new_id, name, color, category, now],
+            )
+            .map_err(|e| duplicate_or(e, "a tag with that ID or name already exists"))?;
+        if n == 0 {
+            return Err(RepoError::NotFound);
+        }
+        conn.execute(
+            "UPDATE expense_tags SET tag_id = ?2 WHERE tag_id = ?1",
+            params![id, new_id],
+        )?;
+        Ok(())
+    })();
+
+    match result {
+        Ok(()) => {
+            if let Err(e) = conn.execute_batch("COMMIT") {
+                let _ = conn.execute_batch("ROLLBACK");
+                return Err(RepoError::Db(e));
+            }
+            get_by_id(conn, new_id)
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK");
+            Err(e)
+        }
+    }
+}
+
 /// Blank category falls back to "Custom" so a tag is never left ungrouped.
 fn normalize_category(category: &str) -> String {
     let c = category.trim();
@@ -65,6 +141,16 @@ fn normalize_category(category: &str) -> String {
         "Custom".to_string()
     } else {
         c.to_string()
+    }
+}
+
+fn validate_tag_id(id: i64) -> Result<(), RepoError> {
+    if id < 0 {
+        Err(RepoError::Validation(
+            "tag ID must be a non-negative integer".into(),
+        ))
+    } else {
+        Ok(())
     }
 }
 
@@ -161,7 +247,47 @@ mod tests {
         assert_eq!(edited.color, "#000000");
 
         delete_tag(&conn, tag.id).unwrap();
-        assert!(matches!(delete_tag(&conn, tag.id), Err(RepoError::NotFound)));
+        assert!(matches!(
+            delete_tag(&conn, tag.id),
+            Err(RepoError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn creates_tag_with_custom_id() {
+        let conn = mem();
+        let tag = create_tag_with_id(&conn, 250, "Travel", "#FF2D55", "Shopping").unwrap();
+
+        assert_eq!(tag.id, 250);
+        assert_eq!(tag.name, "Travel");
+        assert!(matches!(
+            create_tag_with_id(&conn, 250, "Other", "#000000", "Custom"),
+            Err(RepoError::Validation(_))
+        ));
+    }
+
+    #[test]
+    fn updates_tag_id_and_keeps_expense_links() {
+        let conn = mem();
+        create_tag_with_id(&conn, 250, "Travel", "#FF2D55", "Shopping").unwrap();
+        let expense = crate::expenses::create_expense(
+            &conn,
+            &crate::models::NewExpense {
+                amount_minor: 100,
+                description: "x".into(),
+                notes: String::new(),
+                spent_at: "2026-07-07T12:00:00+08:00".into(),
+                tag_ids: vec![250],
+            },
+        )
+        .unwrap();
+
+        let edited = update_tag_with_id(&conn, 250, 251, "Travel", "#000000", "Food").unwrap();
+        let expense_tags = tags_for_expense(&conn, expense.id).unwrap();
+
+        assert_eq!(edited.id, 251);
+        assert_eq!(expense_tags[0].id, 251);
+        assert!(matches!(get_by_id(&conn, 250), Err(RepoError::NotFound)));
     }
 
     #[test]

@@ -104,8 +104,17 @@ export const api = {
   listTags: () => invoke<Tag[]>("list_tags"),
   createTag: (name: string, color: string, category: string) =>
     invoke<Tag>("create_tag", { name, color, category }),
+  createTagWithId: (id: number, name: string, color: string, category: string) =>
+    invoke<Tag>("create_tag_with_id", { id, name, color, category }),
   updateTag: (id: number, name: string, color: string, category: string) =>
     invoke<Tag>("update_tag", { id, name, color, category }),
+  updateTagWithId: (
+    id: number,
+    newId: number,
+    name: string,
+    color: string,
+    category: string
+  ) => invoke<Tag>("update_tag_with_id", { id, newId, name, color, category }),
   deleteTag: (id: number) => invoke<void>("delete_tag", { id }),
   mostUsedTags: (limit: number) => invoke<Tag[]>("most_used_tags", { limit }),
 

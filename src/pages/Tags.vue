@@ -2,11 +2,13 @@
 import { ref, computed, onMounted } from "vue";
 import { useQuasar } from "quasar";
 import { api, type Tag } from "../lib/api";
+import { modifiableTagIds } from "../lib/settings";
 
 const $q = useQuasar();
 const tags = ref<Tag[]>([]);
 const showEditor = ref(false);
 const editing = ref<Tag | null>(null);
+const idInput = ref("");
 const nameInput = ref("");
 const colorInput = ref("#2B6FF0");
 const categoryInput = ref("Custom");
@@ -58,6 +60,7 @@ async function load(): Promise<void> {
 
 function openNew(): void {
   editing.value = null;
+  idInput.value = "";
   nameInput.value = "";
   colorInput.value = "#2B6FF0";
   categoryInput.value = "Custom";
@@ -65,10 +68,24 @@ function openNew(): void {
 }
 function openEdit(t: Tag): void {
   editing.value = t;
+  idInput.value = String(t.id);
   nameInput.value = t.name;
   colorInput.value = t.color;
   categoryInput.value = t.category;
   showEditor.value = true;
+}
+
+function readTagId(required: boolean): number | null {
+  const raw = idInput.value.trim();
+  if (!raw) {
+    if (required) throw new Error("ID is required");
+    return null;
+  }
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id < 0) {
+    throw new Error("ID must be a non-negative whole number");
+  }
+  return id;
 }
 
 async function save(): Promise<void> {
@@ -78,9 +95,24 @@ async function save(): Promise<void> {
     return;
   }
   const category = (categoryInput.value || "Custom").trim() || "Custom";
+  let tagId: number | null = null;
+  if (modifiableTagIds.value) {
+    try {
+      tagId = readTagId(Boolean(editing.value));
+    } catch (e) {
+      $q.notify({ type: "negative", message: String(e) });
+      return;
+    }
+  }
   try {
     if (editing.value) {
-      await api.updateTag(editing.value.id, name, colorInput.value, category);
+      if (tagId !== null && tagId !== editing.value.id) {
+        await api.updateTagWithId(editing.value.id, tagId, name, colorInput.value, category);
+      } else {
+        await api.updateTag(editing.value.id, name, colorInput.value, category);
+      }
+    } else if (tagId !== null) {
+      await api.createTagWithId(tagId, name, colorInput.value, category);
     } else {
       await api.createTag(name, colorInput.value, category);
     }
@@ -125,7 +157,10 @@ onMounted(load);
           <q-item-section avatar>
             <div class="tag-dot" :style="{ backgroundColor: t.color }" />
           </q-item-section>
-          <q-item-section>{{ t.name }}</q-item-section>
+          <q-item-section>
+            <q-item-label>{{ t.name }}</q-item-label>
+            <q-item-label v-if="modifiableTagIds" caption>ID: {{ t.id }}</q-item-label>
+          </q-item-section>
           <q-item-section side>
             <div class="row items-center">
               <q-btn flat round dense icon="edit" @click="openEdit(t)" />
@@ -140,6 +175,17 @@ onMounted(load);
       <q-card style="min-width: 320px">
         <q-card-section class="text-h6">{{ editing ? "Edit Tag" : "New Tag" }}</q-card-section>
         <q-card-section class="q-pt-none">
+          <q-input
+            v-if="modifiableTagIds"
+            v-model="idInput"
+            label="ID"
+            type="number"
+            inputmode="numeric"
+            outlined
+            dense
+            class="q-mb-md"
+          />
+
           <q-input v-model="nameInput" label="Name" outlined dense autofocus @keyup.enter="save" />
 
           <q-select

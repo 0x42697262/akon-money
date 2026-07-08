@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
 import { api, type NewExpense } from "../lib/api";
 import { pesoToMinor, minorToInput } from "../lib/money";
+import { showTransactionIds } from "../lib/settings";
 import TagPicker from "../components/TagPicker.vue";
 
 const route = useRoute();
@@ -30,6 +31,11 @@ function buildSpentAt(): string {
   const [y, m, d] = dateStr.value.split("-").map(Number);
   const dt = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds());
   return (dt.getTime() > now.getTime() ? now : dt).toISOString();
+}
+
+function goBack(): void {
+  if (window.history.length > 1) router.back();
+  else router.push("/history");
 }
 
 async function save(): Promise<void> {
@@ -81,8 +87,23 @@ onMounted(async () => {
 
 <template>
   <q-page class="q-pa-md">
-    <div class="text-h5 q-mb-md">
-      {{ editId === null ? "Add Expense" : "Edit Expense" }}
+    <div class="row items-center q-mb-md">
+      <q-btn
+        flat
+        round
+        dense
+        icon="arrow_back"
+        aria-label="Back"
+        class="q-mr-sm"
+        @click="goBack"
+      />
+      <div class="text-h5">
+        {{ editId === null ? "Add Expense" : "Edit Expense" }}
+      </div>
+    </div>
+
+    <div v-if="showTransactionIds" class="transaction-id q-mb-md">
+      Transaction ID: {{ editId === null ? "Not assigned yet" : editId }}
     </div>
 
     <div class="card q-pa-md q-mb-md">
@@ -129,5 +150,10 @@ onMounted(async () => {
 .amount-input :deep(input) {
   font-size: 2rem;
   font-weight: 700;
+}
+.transaction-id {
+  color: #8e8e93;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 </style>

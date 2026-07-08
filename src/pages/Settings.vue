@@ -5,6 +5,7 @@ import { save, open } from "@tauri-apps/plugin-dialog";
 import { readFile, writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { getVersion } from "@tauri-apps/api/app";
 import { api, type DbStats, type LogInfo } from "../lib/api";
+import { modifiableTagIds, showTransactionIds } from "../lib/settings";
 
 const $q = useQuasar();
 const stats = ref<DbStats | null>(null);
@@ -131,6 +132,28 @@ onMounted(async () => {
 <template>
   <q-page class="q-pa-md">
     <div class="text-h5 q-mb-md">Settings</div>
+
+    <div class="card q-mb-md">
+      <q-item-label header>Display</q-item-label>
+      <q-item tag="label">
+        <q-item-section>
+          <q-item-label>Show transaction IDs</q-item-label>
+          <q-item-label caption>Show IDs in history and expense forms</q-item-label>
+        </q-item-section>
+        <q-item-section side>
+          <q-checkbox v-model="showTransactionIds" />
+        </q-item-section>
+      </q-item>
+      <q-item tag="label">
+        <q-item-section>
+          <q-item-label>Modifiable tag IDs</q-item-label>
+          <q-item-label caption>Allow editing tag IDs in the Tags screen</q-item-label>
+        </q-item-section>
+        <q-item-section side>
+          <q-checkbox v-model="modifiableTagIds" />
+        </q-item-section>
+      </q-item>
+    </div>
 
     <div class="card q-mb-md">
       <q-item-label header>Database</q-item-label>

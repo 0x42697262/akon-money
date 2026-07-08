@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useQuasar } from "quasar";
 import { api, type ExpenseRecord, type Tag, type Sort } from "../lib/api";
+import { showTransactionIds } from "../lib/settings";
 import ExpenseItem from "../components/ExpenseItem.vue";
 
 const router = useRouter();
@@ -202,6 +203,7 @@ onMounted(async () => {
             :key="e.id"
             :expense="e"
             :divided="i > 0"
+            :show-id="showTransactionIds"
             @edit="edit"
             @delete="confirmDelete"
           />

@@ -120,6 +120,23 @@ fn create_tag(
 }
 
 #[tauri::command]
+fn create_tag_with_id(
+    state: State<AppState>,
+    id: i64,
+    name: String,
+    color: String,
+    category: String,
+) -> Result<Tag, String> {
+    let tag = {
+        let conn = state.conn()?;
+        store::tags::create_tag_with_id(&conn, id, &name, &color, &category)
+            .map_err(|e| e.to_string())?
+    };
+    state.log("tag.created");
+    Ok(tag)
+}
+
+#[tauri::command]
 fn update_tag(
     state: State<AppState>,
     id: i64,
@@ -130,6 +147,24 @@ fn update_tag(
     let tag = {
         let conn = state.conn()?;
         store::tags::update_tag(&conn, id, &name, &color, &category).map_err(|e| e.to_string())?
+    };
+    state.log("tag.updated");
+    Ok(tag)
+}
+
+#[tauri::command]
+fn update_tag_with_id(
+    state: State<AppState>,
+    id: i64,
+    new_id: i64,
+    name: String,
+    color: String,
+    category: String,
+) -> Result<Tag, String> {
+    let tag = {
+        let conn = state.conn()?;
+        store::tags::update_tag_with_id(&conn, id, new_id, &name, &color, &category)
+            .map_err(|e| e.to_string())?
     };
     state.log("tag.updated");
     Ok(tag)
@@ -339,7 +374,9 @@ pub fn run() {
             list_expenses,
             list_tags,
             create_tag,
+            create_tag_with_id,
             update_tag,
+            update_tag_with_id,
             delete_tag,
             most_used_tags,
             dashboard_metrics,
