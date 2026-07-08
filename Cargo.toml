@@ -22,3 +22,18 @@ chrono = { version = "0.4", features = ["serde"] }
 sha2 = "0.10"
 thiserror = "2"
 rust_decimal = "1"
+
+# Optimized release profile for production builds (desktop bundle + Android
+# .so). Cargo only honors [profile.*] in the workspace ROOT, so it lives here,
+# not in src-tauri. Tuned for a small mobile binary:
+#   opt-level = "s"   optimize for size (use "z" for smaller, 3 for max speed)
+#   lto = true        cross-crate link-time optimization (smaller + faster)
+#   codegen-units = 1 one unit → best optimization, slower compile
+#   panic = "abort"   drop unwinding tables (smaller; fine for this app)
+#   strip = true      strip debug symbols from the final artifact
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
