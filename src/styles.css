@@ -20,6 +20,12 @@ body {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* Toasts render at the very top (teleported to <body>), so push the top stack
+   below the Android status bar — same edge-to-edge clearance as the pages. */
+.q-notifications__list--top {
+  padding-top: env(safe-area-inset-top);
+}
+
 /* Reusable iOS-style card */
 .card {
   background: var(--ios-card);

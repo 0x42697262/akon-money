@@ -4,7 +4,8 @@ import { Line, Doughnut, Bar } from "vue-chartjs";
 import type { ChartData, ChartOptions } from "chart.js";
 import { useQuasar } from "quasar";
 import { api, type ExpenseRecord } from "../lib/api";
-import { analyze, normalize, lifestyleInflation } from "../lib/analytics";
+import { analyze, lifestyleInflation } from "../lib/analytics";
+import { notify } from "../lib/notify";
 import "../lib/charts";
 
 const $q = useQuasar();
@@ -41,7 +42,7 @@ async function refresh(): Promise<void> {
     writeCache(fresh);
   } catch (e) {
     if (records.value.length === 0)
-      $q.notify({ type: "negative", message: String(e) });
+      notify($q,{ type: "negative", message: String(e) });
   } finally {
     loading.value = false;
   }
@@ -58,7 +59,6 @@ onMounted(() => {
 
 // ── Derived analytics ────────────────────────────────────────────────────
 const report = computed(() => analyze(records.value));
-const txns = computed(() => normalize(records.value));
 const hasData = computed(() => report.value.baseline.num_transactions > 0);
 
 // ── Formatters ───────────────────────────────────────────────────────────
@@ -208,7 +208,7 @@ const incomeMultiplier = computed(() => {
   return before > 0 && now > 0 ? now / before : 0;
 });
 const inflation = computed(() =>
-  incomeMultiplier.value > 0 ? lifestyleInflation(txns.value, incomeMultiplier.value) : null
+  incomeMultiplier.value > 0 ? lifestyleInflation(records.value, incomeMultiplier.value) : null
 );
 const INFLATION_COLOR: Record<string, string> = {
   Excellent: "#34C759",
@@ -529,17 +529,24 @@ const INFLATION_COLOR: Record<string, string> = {
   align-items: center;
   gap: 6px;
   color: #1c1c1e;
+  /* flex-shrink + min-width:0 lets a long range ellipsize instead of
+     overlapping the value on its right. */
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .rank-mid {
   color: var(--ios-muted);
+  flex: 0 0 auto;
   margin-left: auto;
   margin-right: 16px;
   font-variant-numeric: tabular-nums;
 }
 .rank-val {
+  flex: 0 0 auto;
+  padding-left: 8px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

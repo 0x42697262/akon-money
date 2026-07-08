@@ -1,17 +1,21 @@
 // Personal spending analytics engine.
 //
-// Pure functions over a normalized transaction list — no I/O, no framework — so
-// the math can be unit-tested on its own. Implements the tiers from the metrics
-// spec, mapped onto this app's data model:
+// Pure functions over normalized data — no I/O, no framework — so the math can
+// be unit-tested on its own. Implements the tiers from the metrics spec, mapped
+// onto this app's data model:
 //
 //   spec "super-category"    -> tag.category  (Food, Bills, Banking, Giving, …)
 //   spec "detailed category" -> tag.name      (Grocery, Rent, ATM Fees, …)
 //   spec "amount"            -> expense amount in MAJOR units (pesos), float
 //
-// An expense can carry several tags; for single-category rollups (percent-of-
-// total, stacked bars) we attribute the whole amount to its PRIMARY tag (the
-// first one listed). Untagged expenses are "Uncategorized": counted in totals
-// but excluded from category rollups, per the spec.
+// An expense can carry several tags. Two representations keep the math honest:
+//   • Transaction level (`Txn`): one row per expense, FULL amount. Drives counts,
+//     percentiles, spending tiers, time totals, streaks and top transactions.
+//   • Allocation level (`Alloc`): one row per (expense, tag), the amount SPLIT
+//     across tags (see SPLIT_EVENLY). Drives every category rollup so category
+//     shares sum to 100% and stacked bars match the real monthly totals.
+// Untagged expenses become a single "Uncategorized" allocation: in totals, out
+// of category rollups, per the spec.
 
 import type { ExpenseRecord } from "./api";
 
@@ -25,11 +29,18 @@ export const NON_SPENDING_NAMES = new Set(["Loss", "Untracked", "Savings"]);
 export const UNCATEGORIZED = "Uncategorized";
 
 /**
+ * Multi-tag attribution. `true` splits an expense's amount evenly across its
+ * tags (a ₱1,000 expense with 2 tags → ₱500 each) so category shares stay
+ * coherent. `false` counts the full amount under every tag ("exposure" view),
+ * which makes category shares exceed 100%. Flip this to switch strategies.
+ */
+const SPLIT_EVENLY = true;
+
+/**
  * Spending tiers in MAJOR currency units (pesos), ascending. `max` is the
  * inclusive upper bound; each tier's lower bound is the previous tier's `max`
  * (exclusive). Bounds are contiguous so every amount — including fractional
- * ones like 20.50 — lands in exactly one bucket (the spec's "21–100" style
- * ranges leave gaps once amounts aren't whole numbers).
+ * ones like 20.50 — lands in exactly one bucket.
  */
 export interface SpendingTier {
   label: string;
@@ -44,7 +55,7 @@ export const SPENDING_TIERS: SpendingTier[] = [
   { label: "Massive", max: Infinity },
 ];
 
-// ── Normalized transaction ─────────────────────────────────────────────────
+// ── Normalized rows ─────────────────────────────────────────────────────────
 
 export interface Txn {
   id: number;
@@ -52,15 +63,22 @@ export interface Txn {
   date: string;
   /** Days since the Unix epoch (UTC-based, DST-safe) for the local date. */
   dayIndex: number;
-  /** Amount in major units (pesos), float. */
+  /** Amount in major units (pesos), float — the FULL expense amount. */
   amount: number;
   /** Detailed category (primary tag name) or "Uncategorized". */
   category: string;
   /** Super-category (primary tag category) or "Uncategorized". */
   superCategory: string;
-  /** Primary tag color, for chart tinting. */
   color: string;
-  /** False when the primary category is a transfer (non-spending). */
+}
+
+interface Alloc {
+  date: string;
+  dayIndex: number;
+  amount: number; // this tag's share of the expense
+  category: string;
+  superCategory: string;
+  color: string;
   isSpending: boolean;
 }
 
@@ -78,28 +96,53 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-/** Map raw expense records into normalized transactions (chronological order). */
+/** One transaction per expense, at the FULL amount (primary tag for display). */
 export function normalize(records: ExpenseRecord[]): Txn[] {
   return records
     .map((e) => {
       const { y, m, d } = localDate(e.spent_at);
       const primary = e.tags[0];
-      const superCategory = primary?.category?.trim() || UNCATEGORIZED;
-      const category = primary?.name?.trim() || UNCATEGORIZED;
-      const isSpending =
-        !NON_SPENDING_SUPER.has(superCategory) && !NON_SPENDING_NAMES.has(category);
       return {
         id: e.id,
         date: `${y}-${pad(m)}-${pad(d)}`,
         dayIndex: dayIndexOf(y, m, d),
         amount: e.amount_minor / 10 ** e.currency_exponent,
-        category,
-        superCategory,
+        category: primary?.name?.trim() || UNCATEGORIZED,
+        superCategory: primary?.category?.trim() || UNCATEGORIZED,
         color: primary?.color || "#8E8E93",
-        isSpending,
       };
     })
     .sort((a, b) => a.dayIndex - b.dayIndex || a.id - b.id);
+}
+
+/** One allocation per (expense, tag), amount split per SPLIT_EVENLY. */
+function allocate(records: ExpenseRecord[]): Alloc[] {
+  const out: Alloc[] = [];
+  for (const e of records) {
+    const { y, m, d } = localDate(e.spent_at);
+    const date = `${y}-${pad(m)}-${pad(d)}`;
+    const dayIndex = dayIndexOf(y, m, d);
+    const full = e.amount_minor / 10 ** e.currency_exponent;
+    if (e.tags.length === 0) {
+      out.push({ date, dayIndex, amount: full, category: UNCATEGORIZED, superCategory: UNCATEGORIZED, color: "#8E8E93", isSpending: true });
+      continue;
+    }
+    const share = SPLIT_EVENLY ? full / e.tags.length : full;
+    for (const tag of e.tags) {
+      const superCategory = tag.category?.trim() || UNCATEGORIZED;
+      const category = tag.name?.trim() || UNCATEGORIZED;
+      out.push({
+        date,
+        dayIndex,
+        amount: share,
+        category,
+        superCategory,
+        color: tag.color || "#8E8E93",
+        isSpending: !NON_SPENDING_SUPER.has(superCategory) && !NON_SPENDING_NAMES.has(category),
+      });
+    }
+  }
+  return out.sort((a, b) => a.dayIndex - b.dayIndex);
 }
 
 // ── Small stats helpers ─────────────────────────────────────────────────────
@@ -147,18 +190,19 @@ function slope(y: number[]): number {
   return den === 0 ? 0 : num / den;
 }
 
-// ── Time-key helpers ────────────────────────────────────────────────────────
+// ── Time-key helpers (operate on anything with a YYYY-MM-DD `date`) ──────────
 
-const monthKey = (t: Txn): string => t.date.slice(0, 7); // YYYY-MM
+type Dated = { date: string };
+const monthKey = (x: Dated): string => x.date.slice(0, 7); // YYYY-MM
 
-function quarterKey(t: Txn): string {
-  const [y, m] = t.date.split("-").map(Number);
+function quarterKey(x: Dated): string {
+  const [y, m] = x.date.split("-").map(Number);
   return `${y}-Q${Math.floor((m - 1) / 3) + 1}`;
 }
 
 /** ISO-8601 week key, YYYY-Www. */
-function isoWeekKey(t: Txn): string {
-  const [y, m, d] = t.date.split("-").map(Number);
+function isoWeekKey(x: Dated): string {
+  const [y, m, d] = x.date.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
   const dayNum = (date.getUTCDay() + 6) % 7; // Mon = 0
   date.setUTCDate(date.getUTCDate() - dayNum + 3); // move to Thursday of this week
@@ -171,16 +215,16 @@ function isoWeekKey(t: Txn): string {
 }
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const weekdayKey = (t: Txn): string => {
-  const [y, m, d] = t.date.split("-").map(Number);
+const weekdayKey = (x: Dated): string => {
+  const [y, m, d] = x.date.split("-").map(Number);
   return WEEKDAYS[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7];
 };
 
-/** Contiguous list of YYYY-MM keys from the first to the last transaction month. */
-function monthUniverse(txns: Txn[]): string[] {
-  if (txns.length === 0) return [];
-  const [fy, fm] = txns[0].date.split("-").map(Number);
-  const last = txns[txns.length - 1].date.split("-").map(Number);
+/** Contiguous list of YYYY-MM keys from the first to the last row's month. */
+function monthUniverse(rows: readonly Dated[]): string[] {
+  if (rows.length === 0) return [];
+  const [fy, fm] = rows[0].date.split("-").map(Number);
+  const last = rows[rows.length - 1].date.split("-").map(Number);
   const start = fy * 12 + (fm - 1);
   const end = last[0] * 12 + (last[1] - 1);
   const out: string[] = [];
@@ -208,15 +252,14 @@ export interface Baseline {
   p95: number;
 }
 
-function baseline(txns: Txn[]): Baseline {
+function baseline(txns: Txn[], allocs: Alloc[]): Baseline {
   const amounts = txns.map((t) => t.amount);
   const total = sum(amounts);
-  const trueSpend = sum(txns.filter((t) => t.isSpending).map((t) => t.amount));
+  // true spending is allocation-based: a mixed expense (e.g. Food + Savings)
+  // only counts its consumption tags.
+  const trueSpend = sum(allocs.filter((a) => a.isSpending).map((a) => a.amount));
   const activeDays = new Set(txns.map((t) => t.date)).size;
-  const rangeDays =
-    txns.length === 0
-      ? 0
-      : txns[txns.length - 1].dayIndex - txns[0].dayIndex + 1;
+  const rangeDays = txns.length === 0 ? 0 : txns[txns.length - 1].dayIndex - txns[0].dayIndex + 1;
   return {
     total_outflows: total,
     true_spending: trueSpend,
@@ -247,7 +290,7 @@ export interface Bucket {
   avg_per_day: number;
 }
 
-function bucketBy(txns: Txn[], keyOf: (t: Txn) => string): Bucket[] {
+function bucketBy(txns: readonly Txn[], keyOf: (t: Txn) => string): Bucket[] {
   const map = new Map<string, { total: number; count: number; days: Set<string> }>();
   for (const t of txns) {
     const k = keyOf(t);
@@ -284,7 +327,7 @@ function monthOverMonth(monthly: Bucket[]): MonthChange {
   };
 }
 
-// ── Tier 3: category analytics ──────────────────────────────────────────────
+// ── Tier 3: category analytics (allocation-based) ───────────────────────────
 
 export interface CategoryTotal {
   name: string;
@@ -295,15 +338,18 @@ export interface CategoryTotal {
   color: string;
 }
 
-function categoryTotals(txns: Txn[], keyOf: (t: Txn) => string): CategoryTotal[] {
-  const grand = sum(txns.map((t) => t.amount));
+function categoryTotals(
+  allocs: Alloc[],
+  keyOf: (a: Alloc) => string,
+  grandTotal: number
+): CategoryTotal[] {
   const map = new Map<string, { total: number; count: number; color: string }>();
-  for (const t of txns) {
-    const k = keyOf(t);
+  for (const a of allocs) {
+    const k = keyOf(a);
     if (k === UNCATEGORIZED) continue; // excluded from category rollups
     let c = map.get(k);
-    if (!c) map.set(k, (c = { total: 0, count: 0, color: t.color }));
-    c.total += t.amount;
+    if (!c) map.set(k, (c = { total: 0, count: 0, color: a.color }));
+    c.total += a.amount;
     c.count += 1;
   }
   return [...map.entries()]
@@ -311,7 +357,7 @@ function categoryTotals(txns: Txn[], keyOf: (t: Txn) => string): CategoryTotal[]
       name,
       total: c.total,
       count: c.count,
-      pct_of_total: grand === 0 ? 0 : (c.total / grand) * 100,
+      pct_of_total: grandTotal === 0 ? 0 : (c.total / grandTotal) * 100,
       avg_per_tx: c.count ? c.total / c.count : 0,
       color: c.color,
     }))
@@ -326,18 +372,17 @@ export interface StackedMonthly {
   matrix: Record<string, Record<string, number>>; // month -> super -> total
 }
 
-function stackedMonthly(txns: Txn[]): StackedMonthly {
-  const months = monthUniverse(txns);
+function stackedMonthly(allocs: Alloc[], months: string[]): StackedMonthly {
   const colorOf: Record<string, string> = {};
   const matrix: Record<string, Record<string, number>> = {};
   for (const mth of months) matrix[mth] = {};
   const superTotals = new Map<string, number>();
-  for (const t of txns) {
-    const s = t.superCategory;
-    colorOf[s] = colorOf[s] || t.color;
-    const row = matrix[monthKey(t)];
-    if (row) row[s] = (row[s] || 0) + t.amount;
-    superTotals.set(s, (superTotals.get(s) || 0) + t.amount);
+  for (const a of allocs) {
+    const s = a.superCategory;
+    colorOf[s] = colorOf[s] || a.color;
+    const row = matrix[monthKey(a)];
+    if (row) row[s] = (row[s] || 0) + a.amount;
+    superTotals.set(s, (superTotals.get(s) || 0) + a.amount);
   }
   const superCategories = [...superTotals.entries()]
     .sort((a, b) => b[1] - a[1])
@@ -345,7 +390,7 @@ function stackedMonthly(txns: Txn[]): StackedMonthly {
   return { months, superCategories, colorOf, matrix };
 }
 
-// ── Tier 4: spending tiers ──────────────────────────────────────────────────
+// ── Tier 4: spending tiers (transaction-based) ──────────────────────────────
 
 export interface TierBucket {
   label: string;
@@ -358,8 +403,6 @@ function spendingTiers(txns: Txn[]): TierBucket[] {
   const grand = sum(txns.map((t) => t.amount));
   const buckets = SPENDING_TIERS.map((tier) => ({ label: tier.label, total: 0, count: 0 }));
   for (const t of txns) {
-    // First tier (ascending) whose upper bound the amount doesn't exceed. The
-    // last tier's max is Infinity, so this always matches.
     let idx = SPENDING_TIERS.findIndex((tier) => t.amount <= tier.max);
     if (idx === -1) idx = SPENDING_TIERS.length - 1;
     buckets[idx].total += t.amount;
@@ -413,7 +456,7 @@ function streaksAndGaps(txns: Txn[]): { streaks: Streak[]; gaps: Gap[] } {
   return { streaks, gaps };
 }
 
-// ── Tier 6: consistency (per category) ──────────────────────────────────────
+// ── Tier 6: consistency (per category, allocation-based) ────────────────────
 
 export interface Consistency {
   name: string;
@@ -426,23 +469,28 @@ export interface Consistency {
   color: string;
 }
 
-const MIN_MONTHS = 4; // spec: category needs ≥4 months of activity to be meaningful
+const MIN_MONTHS = 4; // spec: a category needs ≥4 months of activity to be meaningful
 
-function consistency(txns: Txn[]): Consistency[] {
-  const months = monthUniverse(txns);
-  if (months.length === 0) return [];
+function seriesByCategory(
+  allocs: Alloc[],
+  months: string[]
+): Map<string, { series: number[]; color: string }> {
   const monthIdx = new Map(months.map((m, i) => [m, i]));
-  // category -> per-month totals over the contiguous month universe
   const byCat = new Map<string, { series: number[]; color: string }>();
-  for (const t of txns) {
-    if (t.category === UNCATEGORIZED) continue;
-    let c = byCat.get(t.category);
-    if (!c) byCat.set(t.category, (c = { series: new Array(months.length).fill(0), color: t.color }));
-    const i = monthIdx.get(monthKey(t));
-    if (i !== undefined) c.series[i] += t.amount;
+  for (const a of allocs) {
+    if (a.category === UNCATEGORIZED) continue;
+    let c = byCat.get(a.category);
+    if (!c) byCat.set(a.category, (c = { series: new Array(months.length).fill(0), color: a.color }));
+    const i = monthIdx.get(monthKey(a));
+    if (i !== undefined) c.series[i] += a.amount;
   }
+  return byCat;
+}
+
+function consistency(allocs: Alloc[], months: string[]): Consistency[] {
+  if (months.length === 0) return [];
   const out: Consistency[] = [];
-  for (const [name, { series, color }] of byCat) {
+  for (const [name, { series, color }] of seriesByCategory(allocs, months)) {
     const active = series.filter((v) => v > 0);
     if (active.length < MIN_MONTHS) continue;
     out.push({
@@ -460,7 +508,7 @@ function consistency(txns: Txn[]): Consistency[] {
   return out.sort((a, b) => b.presence_pct - a.presence_pct || a.cv_all_months - b.cv_all_months);
 }
 
-// ── Tier 7: growth / inflation ──────────────────────────────────────────────
+// ── Tier 7: growth / inflation (allocation-based) ───────────────────────────
 
 export interface Growth {
   name: string;
@@ -478,20 +526,10 @@ function halfAverages(series: number[]): { first: number; second: number } {
   return { first: mean(series.slice(0, mid)), second: mean(series.slice(mid)) };
 }
 
-function growth(txns: Txn[]): Growth[] {
-  const months = monthUniverse(txns);
+function growth(allocs: Alloc[], months: string[]): Growth[] {
   if (months.length < MIN_MONTHS) return [];
-  const monthIdx = new Map(months.map((m, i) => [m, i]));
-  const byCat = new Map<string, { series: number[]; active: number; color: string }>();
-  for (const t of txns) {
-    if (t.category === UNCATEGORIZED) continue;
-    let c = byCat.get(t.category);
-    if (!c) byCat.set(t.category, (c = { series: new Array(months.length).fill(0), active: 0, color: t.color }));
-    const i = monthIdx.get(monthKey(t));
-    if (i !== undefined) c.series[i] += t.amount;
-  }
   const out: Growth[] = [];
-  for (const [name, { series, color }] of byCat) {
+  for (const [name, { series, color }] of seriesByCategory(allocs, months)) {
     if (series.filter((v) => v > 0).length < MIN_MONTHS) continue;
     const { first, second } = halfAverages(series);
     const s = slope(series);
@@ -507,7 +545,6 @@ function growth(txns: Txn[]): Growth[] {
       color,
     });
   }
-  // New categories (null growth) sort to the top as "∞" growth, then by pct desc.
   return out.sort((a, b) => {
     if (a.growth_pct === null && b.growth_pct === null) return b.second_half_avg - a.second_half_avg;
     if (a.growth_pct === null) return -1;
@@ -529,17 +566,18 @@ export interface LifestyleInflation {
 
 /** Compare true-spending growth against a user-supplied income multiplier. */
 export function lifestyleInflation(
-  txns: Txn[],
+  records: ExpenseRecord[],
   incomeMultiplier: number
 ): LifestyleInflation | null {
-  const months = monthUniverse(txns);
+  const allocs = allocate(records);
+  const months = monthUniverse(allocs);
   if (months.length < MIN_MONTHS || incomeMultiplier <= 0) return null;
   const monthIdx = new Map(months.map((m, i) => [m, i]));
   const series = new Array(months.length).fill(0);
-  for (const t of txns) {
-    if (!t.isSpending) continue; // true spending only
-    const i = monthIdx.get(monthKey(t));
-    if (i !== undefined) series[i] += t.amount;
+  for (const a of allocs) {
+    if (!a.isSpending) continue; // true spending only
+    const i = monthIdx.get(monthKey(a));
+    if (i !== undefined) series[i] += a.amount;
   }
   const { first, second } = halfAverages(series);
   if (first === 0) return null;
@@ -551,12 +589,7 @@ export function lifestyleInflation(
   else if (ratio < 0.8) tier = "Moderate";
   else if (ratio <= 1) tier = "High creep";
   else tier = "Overshoot";
-  return {
-    spending_multiplier: spendingMult,
-    income_multiplier: incomeMultiplier,
-    inflation_ratio: ratio,
-    tier,
-  };
+  return { spending_multiplier: spendingMult, income_multiplier: incomeMultiplier, inflation_ratio: ratio, tier };
 }
 
 // ── Tier 9: top-N rankings ──────────────────────────────────────────────────
@@ -604,10 +637,7 @@ function dailySeries(txns: Txn[]): DailyPoint[] {
   const end = txns[txns.length - 1].dayIndex;
   const totals = new Array(end - start + 1).fill(0);
   for (const t of txns) totals[t.dayIndex - start] += t.amount;
-  const rolling = (i: number, w: number) => {
-    const from = Math.max(0, i - w + 1);
-    return mean(totals.slice(from, i + 1));
-  };
+  const rolling = (i: number, w: number) => mean(totals.slice(Math.max(0, i - w + 1), i + 1));
   return totals.map((total, i) => ({
     date: isoFromDayIndex(start + i),
     total,
@@ -646,6 +676,10 @@ export const MIN_MONTHS_REQUIRED = MIN_MONTHS;
 /** Compute the full analytics report from raw expense records. */
 export function analyze(records: ExpenseRecord[]): AnalyticsReport {
   const txns = normalize(records);
+  const allocs = allocate(records);
+  const months = monthUniverse(txns);
+  const grand = sum(txns.map((t) => t.amount));
+
   const monthly = bucketBy(txns, monthKey);
   const daily = bucketBy(txns, (t) => t.date);
   const dayOfWeekRaw = bucketBy(txns, weekdayKey);
@@ -662,27 +696,26 @@ export function analyze(records: ExpenseRecord[]): AnalyticsReport {
       }
   );
   const { streaks, gaps } = streaksAndGaps(txns);
-  const monthCount = monthUniverse(txns).length;
   return {
-    baseline: baseline(txns),
+    baseline: baseline(txns, allocs),
     monthly,
     weekly: bucketBy(txns, isoWeekKey),
     quarterly: bucketBy(txns, quarterKey),
     daily,
     dayOfWeek,
     monthChange: monthOverMonth(monthly),
-    categories: categoryTotals(txns, (t) => t.category),
-    superCategories: categoryTotals(txns, (t) => t.superCategory),
-    stacked: stackedMonthly(txns),
+    categories: categoryTotals(allocs, (a) => a.category, grand),
+    superCategories: categoryTotals(allocs, (a) => a.superCategory, grand),
+    stacked: stackedMonthly(allocs, months),
     tiers: spendingTiers(txns),
     streaks,
     gaps,
-    consistency: consistency(txns),
-    growth: growth(txns),
+    consistency: consistency(allocs, months),
+    growth: growth(allocs, months),
     topDays: topSpendingDays(daily, 5),
     topTransactions: topTransactions(txns, 5),
     dailyPoints: dailySeries(txns),
-    monthCount,
-    hasEnoughHistory: monthCount >= MIN_MONTHS,
+    monthCount: months.length,
+    hasEnoughHistory: months.length >= MIN_MONTHS,
   };
 }

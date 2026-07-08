@@ -3,6 +3,8 @@ import { ref, computed, onMounted } from "vue";
 import { useQuasar } from "quasar";
 import { api, type Tag } from "../lib/api";
 import { modifiableTagIds } from "../lib/settings";
+import { addCategory, removeCategory, orderedCategories } from "../lib/categories";
+import { notify } from "../lib/notify";
 
 const $q = useQuasar();
 const tags = ref<Tag[]>([]);
@@ -12,40 +14,27 @@ const idInput = ref("");
 const nameInput = ref("");
 const colorInput = ref("#2B6FF0");
 const categoryInput = ref("Custom");
-const categoryOptions = ref<string[]>([]);
+const showCategoryManager = ref(false);
+const newCategory = ref("");
 
 const palette = [
   "#FF9500", "#30B0C7", "#AF52DE", "#34C759", "#FF3B30",
   "#5856D6", "#A2845E", "#FF2D55", "#8E8E93", "#2B6FF0",
 ];
 
-// The categories the seed data ships with; users can also type their own.
-const CATEGORY_ORDER = [
-  "Food", "Bills", "Shopping", "Investment", "Health", "Banking", "Giving", "Other", "Custom",
-];
-
-function allCategories(): string[] {
-  const set = new Set<string>(CATEGORY_ORDER);
-  for (const t of tags.value) set.add(t.category);
-  return [...set];
-}
-
-function filterCategories(val: string, update: (fn: () => void) => void): void {
-  update(() => {
-    const needle = val.toLowerCase();
-    categoryOptions.value = allCategories().filter((c) =>
-      c.toLowerCase().includes(needle)
-    );
-  });
-}
+// Categories the user manages (localStorage), unioned with any already on a tag.
+const availableCategories = computed(() =>
+  orderedCategories(tags.value.map((t) => t.category))
+);
 
 // Tags grouped under their category header, ordered like the tag picker.
 const grouped = computed<[string, Tag[]][]>(() => {
+  const order = availableCategories.value;
   const groups: Record<string, Tag[]> = {};
   for (const t of tags.value) (groups[t.category] ??= []).push(t);
   return Object.entries(groups).sort((a, b) => {
-    const ia = CATEGORY_ORDER.indexOf(a[0]);
-    const ib = CATEGORY_ORDER.indexOf(b[0]);
+    const ia = order.indexOf(a[0]);
+    const ib = order.indexOf(b[0]);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
   });
 });
@@ -54,7 +43,7 @@ async function load(): Promise<void> {
   try {
     tags.value = await api.listTags();
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: String(e) });
   }
 }
 
@@ -91,7 +80,7 @@ function readTagId(required: boolean): number | null {
 async function save(): Promise<void> {
   const name = nameInput.value.trim();
   if (!name) {
-    $q.notify({ type: "negative", message: "Name is required" });
+    notify($q,{ type: "negative", message: "Name is required" });
     return;
   }
   const category = (categoryInput.value || "Custom").trim() || "Custom";
@@ -100,7 +89,7 @@ async function save(): Promise<void> {
     try {
       tagId = readTagId(Boolean(editing.value));
     } catch (e) {
-      $q.notify({ type: "negative", message: String(e) });
+      notify($q,{ type: "negative", message: String(e) });
       return;
     }
   }
@@ -119,8 +108,38 @@ async function save(): Promise<void> {
     showEditor.value = false;
     load();
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: String(e) });
   }
+}
+
+function addNewCategory(): void {
+  if (addCategory(newCategory.value)) {
+    newCategory.value = "";
+  } else if (newCategory.value.trim()) {
+    notify($q,{ type: "warning", message: "Category already exists" });
+  }
+}
+
+// Deleting a category moves its tags to "Custom" so none are orphaned.
+function deleteCategory(cat: string): void {
+  const affected = tags.value.filter((t) => t.category === cat);
+  $q.dialog({
+    title: "Delete category",
+    message: affected.length
+      ? `Move ${affected.length} tag(s) from "${cat}" to "Custom", then remove the category?`
+      : `Remove the "${cat}" category?`,
+    cancel: true,
+    ok: { label: "Delete", color: "negative" },
+  }).onOk(async () => {
+    try {
+      for (const t of affected) await api.updateTag(t.id, t.name, t.color, "Custom");
+      removeCategory(cat);
+      if (affected.length) await load();
+      notify($q,{ type: "positive", message: `Removed "${cat}"` });
+    } catch (e) {
+      notify($q,{ type: "negative", message: String(e) });
+    }
+  });
 }
 
 function confirmDelete(t: Tag): void {
@@ -134,7 +153,7 @@ function confirmDelete(t: Tag): void {
       await api.deleteTag(t.id);
       load();
     } catch (e) {
-      $q.notify({ type: "negative", message: String(e) });
+      notify($q,{ type: "negative", message: String(e) });
     }
   });
 }
@@ -147,7 +166,10 @@ onMounted(load);
     <div class="row items-center q-mb-md">
       <div class="text-h5">Tags</div>
       <q-space />
-      <q-btn round color="primary" icon="add" @click="openNew" />
+      <q-btn flat round icon="category" aria-label="Manage categories" @click="showCategoryManager = true">
+        <q-tooltip>Manage categories</q-tooltip>
+      </q-btn>
+      <q-btn round color="primary" icon="add" class="q-ml-sm" @click="openNew" />
     </div>
 
     <div v-for="[cat, catTags] in grouped" :key="cat" class="q-mb-md">
@@ -190,18 +212,18 @@ onMounted(load);
 
           <q-select
             v-model="categoryInput"
-            :options="categoryOptions"
+            :options="availableCategories"
             label="Category"
             outlined
             dense
             class="q-mt-md"
-            use-input
-            fill-input
-            hide-selected
-            input-debounce="0"
-            new-value-mode="add-unique"
-            @filter="filterCategories"
-          />
+            behavior="menu"
+            :popup-content-style="{ maxHeight: '40vh' }"
+          >
+            <template #after>
+              <q-btn flat dense round icon="add" aria-label="Add category" @click="showCategoryManager = true" />
+            </template>
+          </q-select>
 
           <div class="metric-label q-mt-md q-mb-sm">Color</div>
           <div class="row items-center q-gutter-sm">
@@ -227,6 +249,43 @@ onMounted(load);
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <q-dialog v-model="showCategoryManager">
+      <q-card style="min-width: 320px">
+        <q-card-section class="row items-center q-pb-none">
+          <div class="text-h6">Categories</div>
+          <q-space />
+          <q-btn v-close-popup flat round dense icon="close" />
+        </q-card-section>
+        <q-card-section>
+          <div class="row q-gutter-sm items-center q-mb-sm">
+            <q-input
+              v-model="newCategory"
+              class="col"
+              dense
+              outlined
+              label="New category"
+              @keyup.enter="addNewCategory"
+            />
+            <q-btn
+              unelevated
+              color="primary"
+              icon="add"
+              :disable="!newCategory.trim()"
+              @click="addNewCategory"
+            />
+          </div>
+          <q-list bordered separator class="cat-list">
+            <q-item v-for="cat in availableCategories" :key="cat">
+              <q-item-section>{{ cat }}</q-item-section>
+              <q-item-section side>
+                <q-btn flat round dense icon="delete" color="negative" @click="deleteCategory(cat)" />
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </q-card-section>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
@@ -243,6 +302,10 @@ onMounted(load);
   width: 16px;
   height: 16px;
   border-radius: 50%;
+}
+.cat-list {
+  max-height: 50vh;
+  overflow: auto;
 }
 .color-swatch {
   width: 30px;

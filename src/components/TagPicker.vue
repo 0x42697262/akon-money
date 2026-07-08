@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
 import { api, type Tag } from "../lib/api";
+import { orderedCategories } from "../lib/categories";
 
 const props = defineProps<{ modelValue: number[] }>();
 const emit = defineEmits<{ (e: "update:modelValue", v: number[]): void }>();
@@ -8,16 +9,13 @@ const emit = defineEmits<{ (e: "update:modelValue", v: number[]): void }>();
 const allTags = ref<Tag[]>([]);
 const mostUsed = ref<Tag[]>([]);
 
-const CATEGORY_ORDER = [
-  "Food", "Bills", "Shopping", "Investment", "Health", "Banking", "Giving", "Other", "Custom",
-];
-
 const grouped = computed<[string, Tag[]][]>(() => {
+  const order = orderedCategories(allTags.value.map((t) => t.category));
   const groups: Record<string, Tag[]> = {};
   for (const t of allTags.value) (groups[t.category] ??= []).push(t);
   return Object.entries(groups).sort((a, b) => {
-    const ia = CATEGORY_ORDER.indexOf(a[0]);
-    const ib = CATEGORY_ORDER.indexOf(b[0]);
+    const ia = order.indexOf(a[0]);
+    const ib = order.indexOf(b[0]);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
   });
 });

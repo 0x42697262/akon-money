@@ -153,6 +153,7 @@ export const api = {
   logInfo: () => invoke<LogInfo>("log_info"),
   logContent: () => invoke<string>("log_content"),
   clearLog: () => invoke<void>("clear_log"),
+  logEvent: (message: string) => invoke<void>("log_event", { message }),
   exportLog: (dest: string) => invoke<void>("export_log", { dest }),
 
   csvExportColumns: () => invoke<CsvColumnConfig[]>("csv_export_columns"),

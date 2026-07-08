@@ -1,7 +1,7 @@
 //! Tauri command layer over the `store` crate + a lightweight app activity log.
 //! The log is a plain text file separate from the SQLite DB and records *events*
-//! (an expense was created/updated/deleted, a backup happened) — never the
-//! contents of any transaction.
+//! — tag edits (with their names), imports/exports (with sizes/counts), app and
+//! frontend UI events — but never per-transaction amounts, which would bloat it.
 
 use std::fs::OpenOptions as StdOpenOptions;
 use std::io::Write;
@@ -52,12 +52,8 @@ struct LogInfo {
 
 #[tauri::command]
 fn create_expense(state: State<AppState>, expense: NewExpense) -> Result<ExpenseRecord, String> {
-    let rec = {
-        let conn = state.conn()?;
-        store::expenses::create_expense(&conn, &expense).map_err(|e| e.to_string())?
-    };
-    state.log("expense.created");
-    Ok(rec)
+    let conn = state.conn()?;
+    store::expenses::create_expense(&conn, &expense).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -66,22 +62,14 @@ fn update_expense(
     id: i64,
     expense: NewExpense,
 ) -> Result<ExpenseRecord, String> {
-    let rec = {
-        let conn = state.conn()?;
-        store::expenses::update_expense(&conn, id, &expense).map_err(|e| e.to_string())?
-    };
-    state.log("expense.updated");
-    Ok(rec)
+    let conn = state.conn()?;
+    store::expenses::update_expense(&conn, id, &expense).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn delete_expense(state: State<AppState>, id: i64) -> Result<(), String> {
-    {
-        let conn = state.conn()?;
-        store::expenses::delete_expense(&conn, id).map_err(|e| e.to_string())?;
-    }
-    state.log("expense.deleted");
-    Ok(())
+    let conn = state.conn()?;
+    store::expenses::delete_expense(&conn, id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -118,7 +106,7 @@ fn create_tag(
         let conn = state.conn()?;
         store::tags::create_tag(&conn, &name, &color, &category).map_err(|e| e.to_string())?
     };
-    state.log("tag.created");
+    state.log(&format!("tag.created: {name} [{category}]"));
     Ok(tag)
 }
 
@@ -135,7 +123,7 @@ fn create_tag_with_id(
         store::tags::create_tag_with_id(&conn, id, &name, &color, &category)
             .map_err(|e| e.to_string())?
     };
-    state.log("tag.created");
+    state.log(&format!("tag.created: {name} [{category}] (id {id})"));
     Ok(tag)
 }
 
@@ -151,7 +139,7 @@ fn update_tag(
         let conn = state.conn()?;
         store::tags::update_tag(&conn, id, &name, &color, &category).map_err(|e| e.to_string())?
     };
-    state.log("tag.updated");
+    state.log(&format!("tag.updated: {name} [{category}]"));
     Ok(tag)
 }
 
@@ -169,17 +157,21 @@ fn update_tag_with_id(
         store::tags::update_tag_with_id(&conn, id, new_id, &name, &color, &category)
             .map_err(|e| e.to_string())?
     };
-    state.log("tag.updated");
+    state.log(&format!("tag.updated: {name} [{category}] (id {id}→{new_id})"));
     Ok(tag)
 }
 
 #[tauri::command]
 fn delete_tag(state: State<AppState>, id: i64) -> Result<(), String> {
-    {
+    let name = {
         let conn = state.conn()?;
+        let name: String = conn
+            .query_row("SELECT name FROM tags WHERE id = ?1", [id], |r| r.get(0))
+            .unwrap_or_else(|_| format!("#{id}"));
         store::tags::delete_tag(&conn, id).map_err(|e| e.to_string())?;
-    }
-    state.log("tag.deleted");
+        name
+    };
+    state.log(&format!("tag.deleted: {name}"));
     Ok(())
 }
 
@@ -238,6 +230,19 @@ fn clear_log(state: State<AppState>) -> Result<(), String> {
     clear_log_path(&state.log_path)
 }
 
+/// Append a frontend-supplied event (errors, notifications, UI actions). Newlines
+/// are flattened and the text is capped so one event stays one bounded line.
+#[tauri::command]
+fn log_event(state: State<AppState>, message: String) {
+    let cleaned = message.replace(['\n', '\r'], " ");
+    let cleaned = cleaned.trim();
+    if cleaned.is_empty() {
+        return;
+    }
+    let truncated: String = cleaned.chars().take(300).collect();
+    state.log(&truncated);
+}
+
 // ── export / import ────────────────────────────────────────────────────────────
 
 /// Make sure the chosen destination's parent directory exists before we write to
@@ -294,7 +299,8 @@ fn replace_db_from_path(state: &AppState, src: &str) -> Result<(), String> {
         std::fs::copy(src, &state.db_path).map_err(|e| e.to_string())?;
         *guard = store::db::open(&state.db_path).map_err(|e| e.to_string())?;
     }
-    state.log("db.imported");
+    let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
+    state.log(&format!("db.imported: {size} bytes"));
     Ok(())
 }
 
@@ -406,7 +412,7 @@ fn export_csv_data(
         let conn = state.conn()?;
         csv_export_data(&conn, &columns)?
     };
-    state.log("csv.exported");
+    state.log(&format!("csv.exported: {} column(s)", columns.len()));
     Ok(csv)
 }
 
@@ -425,7 +431,7 @@ fn export_csv_size(
 #[tauri::command]
 fn export_db_bytes(state: State<AppState>) -> Result<Vec<u8>, String> {
     let bytes = db_snapshot_bytes(state.inner())?;
-    state.log("db.exported");
+    state.log(&format!("db.exported: {} bytes", bytes.len()));
     Ok(bytes)
 }
 
@@ -442,7 +448,7 @@ fn export_csv(
         csv_export_bytes(&conn, &columns)?
     };
     write_export_bytes(Some(&app), &dest, &bytes)?;
-    state.log("csv.exported");
+    state.log(&format!("csv.exported: {} column(s), {} bytes", columns.len(), bytes.len()));
     Ok(())
 }
 
@@ -457,7 +463,7 @@ fn import_csv_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<usize, Str
         let conn = state.conn()?;
         import_csv_rows(&conn, rows)?
     };
-    state.log("csv.imported");
+    state.log(&format!("csv.imported: {imported} row(s)"));
     Ok(imported)
 }
 
@@ -465,14 +471,16 @@ fn import_csv_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<usize, Str
 fn export_db(app: AppHandle, state: State<AppState>, dest: String) -> Result<(), String> {
     let bytes = db_snapshot_bytes(state.inner())?;
     write_export_bytes(Some(&app), &dest, &bytes)?;
-    state.log("db.exported");
+    state.log(&format!("db.exported: {} bytes", bytes.len()));
     Ok(())
 }
 
 #[tauri::command]
 fn export_log(app: AppHandle, state: State<AppState>, dest: String) -> Result<(), String> {
     let bytes = std::fs::read(&state.log_path).unwrap_or_default();
-    write_export_bytes(Some(&app), &dest, &bytes)
+    write_export_bytes(Some(&app), &dest, &bytes)?;
+    state.log("log.exported");
+    Ok(())
 }
 
 #[tauri::command]
@@ -556,6 +564,7 @@ pub fn run() {
             log_info,
             log_content,
             clear_log,
+            log_event,
             csv_export_columns,
             export_csv_data,
             export_csv_size,

@@ -11,6 +11,7 @@ import {
   type LogInfo,
 } from "../lib/api";
 import { modifiableTagIds, showTransactionIds } from "../lib/settings";
+import { notify } from "../lib/notify";
 
 interface CsvColumnDraft extends CsvColumnConfig {
   enabled: boolean;
@@ -36,7 +37,7 @@ async function loadStats(): Promise<void> {
   try {
     stats.value = await api.dbStats();
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: String(e) });
   }
 }
 
@@ -59,7 +60,7 @@ async function viewLog(): Promise<void> {
     logText.value = (await api.logContent()).trim() || "No activity yet.";
     showLog.value = true;
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: String(e) });
   }
 }
 
@@ -71,9 +72,9 @@ async function exportLog(): Promise<void> {
   if (!dest) return;
   try {
     await api.exportLog(dest);
-    $q.notify({ type: "positive", message: "Activity log exported" });
+    notify($q,{ type: "positive", message: "Activity log exported" });
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: String(e) });
   }
 }
 
@@ -85,9 +86,9 @@ async function exportDb(): Promise<void> {
   if (!dest) return;
   try {
     await api.exportDb(dest);
-    $q.notify({ type: "positive", message: "Database exported" });
+    notify($q,{ type: "positive", message: "Database exported" });
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: String(e) });
   }
 }
 
@@ -150,14 +151,14 @@ async function exportCsv(): Promise<void> {
     showCsvOptions.value = true;
     await refreshCsvSize();
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: String(e) });
   }
 }
 
 async function confirmCsvExport(): Promise<void> {
   const columns = selectedCsvColumns();
   if (columns.length === 0) {
-    $q.notify({ type: "negative", message: "Select at least one CSV column" });
+    notify($q,{ type: "negative", message: "Select at least one CSV column" });
     return;
   }
 
@@ -171,9 +172,9 @@ async function confirmCsvExport(): Promise<void> {
     showCsvOptions.value = false;
     const size =
       csvSizeBytes.value == null ? "" : ` (${formatBytes(csvSizeBytes.value)})`;
-    $q.notify({ type: "positive", message: `CSV exported${size}` });
+    notify($q,{ type: "positive", message: `CSV exported${size}` });
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: String(e) });
   }
 }
 
@@ -187,9 +188,9 @@ async function importCsv(): Promise<void> {
   try {
     const imported = await api.importCsvBytes(Array.from(await readFile(src)));
     await loadStats();
-    $q.notify({ type: "positive", message: `Imported ${imported} expense(s)` });
+    notify($q,{ type: "positive", message: `Imported ${imported} expense(s)` });
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: String(e) });
   }
 }
 
@@ -204,7 +205,7 @@ async function importDb(): Promise<void> {
     bytes = Array.from(await readFile(src));
     await api.validateImportBytes(bytes);
   } catch (e) {
-    $q.notify({ type: "negative", message: `Invalid backup: ${e}` });
+    notify($q,{ type: "negative", message: `Invalid backup: ${e}` });
     return;
   }
   $q.dialog({
@@ -216,9 +217,9 @@ async function importDb(): Promise<void> {
     try {
       await api.importDbBytes(bytes);
       await loadStats();
-      $q.notify({ type: "positive", message: "Database imported" });
+      notify($q,{ type: "positive", message: "Database imported" });
     } catch (e) {
-      $q.notify({ type: "negative", message: String(e) });
+      notify($q,{ type: "negative", message: String(e) });
     }
   });
 }
@@ -235,9 +236,9 @@ async function clearLog(): Promise<void> {
       logText.value = "No activity yet.";
       showLog.value = false;
       await loadLog();
-      $q.notify({ type: "positive", message: "Activity log cleared" });
+      notify($q,{ type: "positive", message: "Activity log cleared" });
     } catch (e) {
-      $q.notify({ type: "negative", message: String(e) });
+      notify($q,{ type: "negative", message: String(e) });
     }
   });
 }

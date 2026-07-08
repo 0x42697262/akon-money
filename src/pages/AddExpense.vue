@@ -6,6 +6,7 @@ import { api, type NewExpense } from "../lib/api";
 import { pesoToMinor, minorToInput } from "../lib/money";
 import { showTransactionIds } from "../lib/settings";
 import TagPicker from "../components/TagPicker.vue";
+import { notify } from "../lib/notify";
 
 const route = useRoute();
 const router = useRouter();
@@ -41,7 +42,7 @@ function goBack(): void {
 async function save(): Promise<void> {
   const amountMinor = pesoToMinor(amount.value);
   if (amountMinor <= 0) {
-    $q.notify({ type: "negative", message: "Enter an amount greater than zero" });
+    notify($q,{ type: "negative", message: "Enter an amount greater than zero" });
     return;
   }
   const payload: NewExpense = {
@@ -54,14 +55,14 @@ async function save(): Promise<void> {
   try {
     if (editId.value !== null) {
       await api.updateExpense(editId.value, payload);
-      $q.notify({ type: "positive", message: "Expense updated" });
+      notify($q,{ type: "positive", message: "Expense updated" });
     } else {
       await api.createExpense(payload);
-      $q.notify({ type: "positive", message: "Expense saved" });
+      notify($q,{ type: "positive", message: "Expense saved" });
     }
     router.push("/history");
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: String(e) });
   } finally {
     saving.value = false;
   }
@@ -78,7 +79,7 @@ onMounted(async () => {
       dateStr.value = localDateInput(new Date(e.spent_at));
       selectedTags.value = e.tags.map((t) => t.id);
     } catch (err) {
-      $q.notify({ type: "negative", message: String(err) });
+      notify($q,{ type: "negative", message: String(err) });
     }
   }
 });

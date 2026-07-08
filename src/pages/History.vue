@@ -5,6 +5,7 @@ import { useQuasar } from "quasar";
 import { api, type ExpenseRecord, type Tag, type Sort } from "../lib/api";
 import { showTransactionIds } from "../lib/settings";
 import ExpenseItem from "../components/ExpenseItem.vue";
+import { notify } from "../lib/notify";
 
 const router = useRouter();
 const $q = useQuasar();
@@ -91,13 +92,22 @@ async function load(): Promise<void> {
     items.value = res.items;
     total.value = res.total;
   } catch (e) {
-    $q.notify({ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: String(e) });
   }
 }
 
 function goPage(p: number): void {
   page.value = p;
   load();
+}
+
+// Jump straight to a page number — the q-pagination "…" is not clickable, so
+// this covers the middle pages it collapses.
+const jumpPage = ref("");
+function jumpTo(): void {
+  const p = Math.round(Number(jumpPage.value));
+  if (Number.isFinite(p) && p >= 1) goPage(Math.min(pageCount.value, p));
+  jumpPage.value = "";
 }
 
 function edit(e: ExpenseRecord): void {
@@ -113,11 +123,11 @@ function confirmDelete(e: ExpenseRecord): void {
   }).onOk(async () => {
     try {
       await api.deleteExpense(e.id);
-      $q.notify({ type: "positive", message: "Deleted" });
+      notify($q,{ type: "positive", message: "Deleted" });
       if (items.value.length === 1 && page.value > 1) goPage(page.value - 1);
       else load();
     } catch (err) {
-      $q.notify({ type: "negative", message: String(err) });
+      notify($q,{ type: "negative", message: String(err) });
     }
   });
 }
@@ -215,7 +225,7 @@ onMounted(async () => {
       No expenses yet. Tap <q-icon name="add_circle" /> to add one.
     </div>
 
-    <div v-if="pageCount > 1" class="row justify-center q-mt-md">
+    <div v-if="pageCount > 1" class="column items-center q-gutter-sm q-mt-md">
       <q-pagination
         :model-value="page"
         :max="pageCount"
@@ -223,6 +233,21 @@ onMounted(async () => {
         boundary-numbers
         @update:model-value="goPage"
       />
+      <div v-if="pageCount > 7" class="row items-center q-gutter-xs">
+        <span class="text-caption text-grey-6">Go to page</span>
+        <q-input
+          v-model="jumpPage"
+          type="number"
+          inputmode="numeric"
+          dense
+          outlined
+          :placeholder="String(page)"
+          class="jump-input"
+          @keyup.enter="jumpTo"
+        />
+        <span class="text-caption text-grey-6">of {{ pageCount }}</span>
+        <q-btn dense flat color="primary" label="Go" :disable="!jumpPage" @click="jumpTo" />
+      </div>
     </div>
   </q-page>
 </template>
@@ -241,6 +266,9 @@ onMounted(async () => {
 }
 .month-head-current {
   color: #2b6ff0;
+}
+.jump-input {
+  width: 76px;
 }
 .month-now {
   font-size: 10px;
