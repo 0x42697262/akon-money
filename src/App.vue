@@ -1,41 +1,18 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import logoUrl from "./assets/logo.svg";
+import { useRoute } from "vue-router";
 
 const route = useRoute();
-const router = useRouter();
 
 // The add / edit expense screen is a focused "form" view: the bottom tab bar is
-// hidden and the header shows a Back button instead of the logo.
+// hidden so the form gets more room.
 const isForm = computed(
   () => route.path === "/add" || route.path.startsWith("/expense/")
 );
-
-function goBack(): void {
-  if (window.history.length > 1) router.back();
-  else router.push("/history");
-}
 </script>
 
 <template>
   <q-layout view="hHh lpR fFf">
-    <q-header class="app-header text-white">
-      <q-toolbar>
-        <q-btn
-          v-if="isForm"
-          flat
-          round
-          dense
-          icon="arrow_back"
-          aria-label="Back"
-          class="q-mr-sm"
-          @click="goBack"
-        />
-        <img v-else :src="logoUrl" alt="Akon Money" class="app-logo" />
-      </q-toolbar>
-    </q-header>
-
     <q-page-container>
       <!-- key on path forces a fresh component between /add and /expense/:id/edit,
            so editing then tapping Add never leaves you stuck in Update mode. -->

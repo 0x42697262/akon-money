@@ -11,17 +11,6 @@ body {
     Arial, sans-serif;
 }
 
-.app-header {
-  background: linear-gradient(135deg, #34c7c9, #2b6ff0);
-  /* keep header content below the Android status bar */
-  padding-top: env(safe-area-inset-top);
-}
-.app-logo {
-  height: 26px;
-  width: 26px;
-  margin-right: 10px;
-  border-radius: 7px;
-}
 .app-tabbar {
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
