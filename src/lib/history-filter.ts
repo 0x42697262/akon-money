@@ -1,13 +1,47 @@
 // History's filter/search/sort/page state, hoisted to module scope so it
 // survives navigating away from and back to the History screen (the component
 // unmounts on route change; these refs live for the app's lifetime).
-import { ref } from "vue";
-import type { Sort } from "./api";
+import { computed, ref } from "vue";
+import type { ExpenseRecord, Sort } from "./api";
+import { localDateKey } from "./analytics";
 
-export const search = ref("");
-export const sort = ref<Sort>("newest");
-export const tagFilter = ref<number[]>([]);
+const defaultSort: Sort = "newest";
+
+export const search = ref<string | null>("");
+export const sort = ref<Sort>(defaultSort);
+export const tagFilter = ref<number[] | null>([]);
 export const fromDate = ref("");
 export const toDate = ref("");
 export const showFilters = ref(false);
 export const page = ref(1); // q-pagination is 1-based
+
+export const selectedTagIds = computed(() => tagFilter.value ?? []);
+
+export function resetHistoryFilters(): void {
+  search.value = "";
+  sort.value = defaultSort;
+  tagFilter.value = [];
+  fromDate.value = "";
+  toDate.value = "";
+  page.value = 1;
+}
+
+export function matchesHistoryFilters(expense: ExpenseRecord): boolean {
+  const query = (search.value ?? "").trim().toLowerCase();
+  if (query) {
+    const matchesNote = expense.notes.toLowerCase().includes(query);
+    const matchesTag = expense.tags.some((tag) =>
+      tag.name.toLowerCase().includes(query)
+    );
+    if (!matchesNote && !matchesTag) return false;
+  }
+
+  const tags = selectedTagIds.value;
+  if (tags.length && !expense.tags.some((tag) => tags.includes(tag.id))) return false;
+
+  const date = localDateKey(expense.spent_at);
+  return (
+    (!fromDate.value || date >= fromDate.value) &&
+    (!toDate.value || date <= toDate.value)
+  );
+}

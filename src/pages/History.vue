@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from "vue";
+import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { useRouter } from "vue-router";
 import { useQuasar } from "quasar";
 import { api, type ExpenseRecord, type Tag } from "../lib/api";
@@ -10,7 +10,17 @@ import { notify } from "../lib/notify";
 import { invalidate } from "../lib/expenses-store";
 // Filter/search/sort/page state lives at module scope so it persists when you
 // leave History and come back.
-import { search, sort, tagFilter, fromDate, toDate, showFilters, page } from "../lib/history-filter";
+import {
+  search,
+  sort,
+  tagFilter,
+  fromDate,
+  toDate,
+  showFilters,
+  page,
+  selectedTagIds,
+  resetHistoryFilters,
+} from "../lib/history-filter";
 
 const router = useRouter();
 const $q = useQuasar();
@@ -74,12 +84,13 @@ const groups = computed<MonthGroup[]>(() => {
 });
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
+let resettingFilters = false;
 
 async function load(): Promise<void> {
   try {
     const res = await api.listExpenses({
-      search: search.value || null,
-      tag_ids: tagFilter.value,
+      search: (search.value ?? "").trim() || null,
+      tag_ids: selectedTagIds.value,
       from: fromDate.value || null,
       to: toDate.value || null,
       sort: sort.value,
@@ -137,6 +148,19 @@ function openMonth(key: string): void {
   router.push(`/history/${key}`);
 }
 
+function toggleFilters(): void {
+  showFilters.value = !showFilters.value;
+  if (showFilters.value) return;
+
+  resettingFilters = true;
+  clearTimeout(searchTimer);
+  resetHistoryFilters();
+  void nextTick(() => {
+    resettingFilters = false;
+    load();
+  });
+}
+
 function confirmDelete(e: ExpenseRecord): void {
   $q.dialog({
     title: "Delete expense",
@@ -157,11 +181,13 @@ function confirmDelete(e: ExpenseRecord): void {
 }
 
 watch([sort, tagFilter, fromDate, toDate], () => {
+  if (resettingFilters) return;
   page.value = 1;
   load();
 });
 watch(search, () => {
   clearTimeout(searchTimer);
+  if (resettingFilters) return;
   searchTimer = setTimeout(() => {
     page.value = 1;
     load();
@@ -188,7 +214,7 @@ onMounted(async () => {
         round
         dense
         :icon="showFilters ? 'filter_list_off' : 'filter_list'"
-        @click="showFilters = !showFilters"
+        @click="toggleFilters"
       />
     </div>
 
@@ -224,7 +250,9 @@ onMounted(async () => {
              don't grow the filter card vertically. behavior=menu + capped popup
              keeps the dropdown from going fullscreen (and closes on outside tap). -->
         <template #selected>
-          <span v-if="tagFilter.length" class="text-grey-8">{{ tagFilter.length }} tag(s) selected</span>
+          <span v-if="selectedTagIds.length" class="text-grey-8">
+            {{ selectedTagIds.length }} tag(s) selected
+          </span>
         </template>
         <template #option="scope">
           <q-item v-bind="scope.itemProps">

@@ -35,7 +35,7 @@ export type Sort = "newest" | "oldest" | "highest_amount" | "lowest_amount";
 
 export interface ExpenseQuery {
   search?: string | null;
-  tag_ids?: number[];
+  tag_ids?: number[] | null;
   from?: string | null;
   to?: string | null;
   sort: Sort;
@@ -122,7 +122,9 @@ export const api = {
   deleteExpense: (id: number) => invoke<void>("delete_expense", { id }),
   getExpense: (id: number) => invoke<ExpenseRecord>("get_expense", { id }),
   listExpenses: (query: ExpenseQuery) =>
-    invoke<Page<ExpenseRecord>>("list_expenses", { query }),
+    invoke<Page<ExpenseRecord>>("list_expenses", {
+      query: { ...query, tag_ids: query.tag_ids ?? [] },
+    }),
   // Fetch the entire expense history for client-side analytics. The backend
   // clamps page_size to 200, so page through until everything is collected.
   allExpenses: async (): Promise<ExpenseRecord[]> => {

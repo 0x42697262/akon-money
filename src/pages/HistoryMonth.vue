@@ -11,6 +11,7 @@ import { localDateKey } from "../lib/analytics";
 import { showTransactionIds } from "../lib/settings";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import { notify } from "../lib/notify";
+import { matchesHistoryFilters } from "../lib/history-filter";
 
 const route = useRoute();
 const router = useRouter();
@@ -57,6 +58,7 @@ const monthTitle = computed(() => fmt(`${monthParam.value}-01`, { month: "long",
 // The month's expenses, newest first.
 const monthExpenses = computed<ExpenseRecord[]>(() =>
   records.value
+    .filter(matchesHistoryFilters)
     .filter((e) => localDateKey(e.spent_at).slice(0, 7) === monthParam.value)
     .sort((a, b) => b.spent_at.localeCompare(a.spent_at))
 );
