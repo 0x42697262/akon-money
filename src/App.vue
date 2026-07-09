@@ -15,6 +15,10 @@ const isForm = computed(
     route.path.startsWith("/metrics/") ||
     route.path.startsWith("/history/")
 );
+
+// Keep the extended-metric page mounted while switching its internal tabs; the
+// horizontal tab strip then preserves its scroll position instead of jumping.
+const routeViewKey = computed(() => (route.path.startsWith("/metrics/") ? "/metrics" : route.path));
 </script>
 
 <template>
@@ -22,7 +26,7 @@ const isForm = computed(
     <q-page-container>
       <!-- key on path forces a fresh component between /add and /expense/:id/edit,
            so editing then tapping Add never leaves you stuck in Update mode. -->
-      <router-view :key="$route.path" />
+      <router-view :key="routeViewKey" />
     </q-page-container>
 
     <q-footer v-if="!isForm" class="app-tabbar">

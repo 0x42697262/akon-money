@@ -123,6 +123,8 @@ const impulseCategories = ref<string[]>([]);
 const projectionMethod = ref<ProjectionMethod>("weighted");
 const savedProjections = ref<StoredProjection[]>([]);
 const savedScenarios = ref<SavedScenario[]>([]);
+const anomalyFeedExpanded = ref(false);
+const rollingFeedExpanded = ref(false);
 
 try {
   const threshold = Number(localStorage.getItem(IMPULSE_THRESHOLD_KEY));
@@ -192,6 +194,7 @@ const anomalyRateOptions: ChartOptions<"line"> = {
 
 const selectedAnomalyId = ref<number | null>(null);
 const selectedAnomaly = computed(() => report.value.zScore.anomalies.find((a) => a.id === selectedAnomalyId.value) ?? null);
+const visibleAnomalies = computed(() => report.value.zScore.anomalies.slice(0, anomalyFeedExpanded.value ? 60 : 8));
 const anomalyHistogram = computed<ChartData<"bar", number[], string>>(() => {
   const a = selectedAnomaly.value;
   if (!a) return { labels: [], datasets: [] };
@@ -253,6 +256,13 @@ const comparisonAnomalies = computed(() => {
     .sort((a, b) => b.dayIndex - a.dayIndex || b.id - a.id)
     .slice(0, 60);
   return rows.map((t) => ({ txn: t, rolling: rollingIds.has(t.id), historical: zIds.has(t.id) }));
+});
+const visibleComparisonAnomalies = computed(() => comparisonAnomalies.value.slice(0, rollingFeedExpanded.value ? 60 : 8));
+
+const impulseTrendIcon = computed(() => {
+  if (report.value.impulse.trend === "up") return "trending_up";
+  if (report.value.impulse.trend === "down") return "trending_down";
+  return "trending_flat";
 });
 
 const rollingData = computed<ChartData<"line", (number | null)[], string>>(() => {
@@ -560,7 +570,7 @@ function loadScenario(s: SavedScenario): void {
           </div>
           <div v-if="report.zScore.anomalies.length === 0" class="empty-line">No z-score anomalies in this range.</div>
           <div
-            v-for="a in report.zScore.anomalies.slice(0, 60)"
+            v-for="a in visibleAnomalies"
             :key="a.id"
             class="feed-row tappable"
             role="button"
@@ -572,6 +582,16 @@ function loadScenario(s: SavedScenario): void {
               <div class="text-caption text-grey-6">{{ anomalyCopy(a) }}</div>
             </div>
             <q-badge :color="a.badge === 'Extreme' ? 'negative' : a.badge === 'Anomaly' ? 'orange' : 'primary'" :label="a.badge" />
+          </div>
+          <div v-if="report.zScore.anomalies.length > 8" class="feed-actions">
+            <q-btn
+              flat
+              dense
+              no-caps
+              color="primary"
+              :label="anomalyFeedExpanded ? 'Show less' : `Show ${Math.min(report.zScore.anomalies.length, 60)} rows`"
+              @click="anomalyFeedExpanded = !anomalyFeedExpanded"
+            />
           </div>
         </div>
 
@@ -624,7 +644,7 @@ function loadScenario(s: SavedScenario): void {
             />
           </div>
           <div v-if="comparisonAnomalies.length === 0" class="empty-line">No matching contextual anomalies.</div>
-          <div v-for="r in comparisonAnomalies" :key="r.txn.id" class="feed-row">
+          <div v-for="r in visibleComparisonAnomalies" :key="r.txn.id" class="feed-row">
             <span class="dot" :style="{ background: r.txn.color }"></span>
             <div class="feed-main">
               <div><strong>{{ money(r.txn.amount) }}</strong> on {{ fullDate(r.txn.date) }} - {{ r.txn.category }}</div>
@@ -634,6 +654,16 @@ function loadScenario(s: SavedScenario): void {
               </div>
             </div>
             <q-badge v-if="r.rolling && r.historical" color="negative" label="rare" />
+          </div>
+          <div v-if="comparisonAnomalies.length > 8" class="feed-actions">
+            <q-btn
+              flat
+              dense
+              no-caps
+              color="primary"
+              :label="rollingFeedExpanded ? 'Show less' : `Show ${Math.min(comparisonAnomalies.length, 60)} rows`"
+              @click="rollingFeedExpanded = !rollingFeedExpanded"
+            />
           </div>
         </div>
 
@@ -681,7 +711,10 @@ function loadScenario(s: SavedScenario): void {
             </div>
             <div>
               <div class="metric-label">Trend</div>
-              <div class="metric-value trend" :class="report.impulse.trend">{{ report.impulse.trend }}</div>
+              <div class="metric-value trend trend-value" :class="report.impulse.trend">
+                <q-icon :name="impulseTrendIcon" size="24px" />
+                <span>{{ report.impulse.trend }}</span>
+              </div>
             </div>
           </div>
           <div class="tile-sub q-mt-sm">
@@ -692,7 +725,7 @@ function loadScenario(s: SavedScenario): void {
 
         <div class="card q-pa-md q-mb-sm">
           <div class="metric-label q-mb-sm">Impulse threshold</div>
-          <q-slider v-model="impulseThreshold" :min="50" :max="2000" :step="50" label label-always color="primary" />
+          <q-slider v-model="impulseThreshold" :min="50" :max="2000" :step="50" label color="primary" />
           <q-select v-model="impulseCategories" :options="impulseCategoryOptions" emit-value map-options multiple use-chips dense outlined label="Included discretionary categories" class="q-mt-md" />
         </div>
 
@@ -1016,6 +1049,12 @@ function loadScenario(s: SavedScenario): void {
 .rank-line:first-of-type {
   border-top: none;
 }
+.feed-actions {
+  display: flex;
+  justify-content: center;
+  padding-top: 6px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
 .feed-main,
 .rank-name {
   min-width: 0;
@@ -1127,6 +1166,12 @@ function loadScenario(s: SavedScenario): void {
 }
 .trend.flat {
   color: #6b6b70;
+}
+.trend-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-transform: capitalize;
 }
 .event-strip {
   display: grid;
