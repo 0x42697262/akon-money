@@ -55,12 +55,16 @@ const weekSpan = (mk: string): string =>
 
 const monthTitle = computed(() => fmt(`${monthParam.value}-01`, { month: "long", year: "numeric" }));
 
-// The month's expenses, newest first.
+function compareByDateThenIdDesc(a: ExpenseRecord, b: ExpenseRecord): number {
+  return localDateKey(b.spent_at).localeCompare(localDateKey(a.spent_at)) || b.id - a.id;
+}
+
+// The month's expenses, newest date first; same-day rows use transaction ID descending.
 const monthExpenses = computed<ExpenseRecord[]>(() =>
   records.value
     .filter(matchesHistoryFilters)
     .filter((e) => localDateKey(e.spent_at).slice(0, 7) === monthParam.value)
-    .sort((a, b) => b.spent_at.localeCompare(a.spent_at))
+    .sort(compareByDateThenIdDesc)
 );
 
 interface Group {

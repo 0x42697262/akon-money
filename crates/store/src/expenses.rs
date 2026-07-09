@@ -130,8 +130,8 @@ pub fn list_expenses(
     )?;
 
     let order = match q.sort {
-        Sort::Newest => "spent_at DESC, id DESC",
-        Sort::Oldest => "spent_at ASC, id ASC",
+        Sort::Newest => "date(spent_at,'localtime') DESC, id DESC",
+        Sort::Oldest => "date(spent_at,'localtime') ASC, id DESC",
         Sort::HighestAmount => "amount_minor DESC, id DESC",
         Sort::LowestAmount => "amount_minor ASC, id DESC",
     };
@@ -159,8 +159,9 @@ pub fn list_expenses(
 
 /// Every expense (no pagination), newest first — used for CSV export.
 pub fn all(conn: &Connection) -> Result<Vec<ExpenseRecord>, RepoError> {
-    let mut stmt =
-        conn.prepare(&format!("SELECT {COLS} FROM expenses ORDER BY spent_at DESC, id DESC"))?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {COLS} FROM expenses ORDER BY date(spent_at,'localtime') DESC, id DESC"
+    ))?;
     let mut items: Vec<ExpenseRecord> = stmt
         .query_map([], map_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;

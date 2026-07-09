@@ -40,6 +40,22 @@ export function addCategory(name: string): boolean {
   return true;
 }
 
+export function renameCategory(oldName: string, newName: string): boolean {
+  const old = oldName.trim();
+  const n = newName.trim();
+  if (!old || !n) return false;
+  if (categories.value.some((c) => c !== old && c.toLowerCase() === n.toLowerCase())) return false;
+
+  let renamed = false;
+  const next = categories.value.map((c) => {
+    if (c !== old) return c;
+    renamed = true;
+    return n;
+  });
+  categories.value = renamed ? next : [...categories.value, n];
+  return true;
+}
+
 export function removeCategory(name: string): void {
   categories.value = categories.value.filter((c) => c !== name);
 }

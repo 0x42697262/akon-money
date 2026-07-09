@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from "vue";
 import { useQuasar } from "quasar";
 import { api, type Tag } from "../lib/api";
 import { modifiableTagIds } from "../lib/settings";
-import { addCategory, removeCategory, orderedCategories } from "../lib/categories";
+import { addCategory, removeCategory, renameCategory as renameStoredCategory, orderedCategories } from "../lib/categories";
 import { notify } from "../lib/notify";
 import { invalidate } from "../lib/expenses-store";
 
@@ -123,6 +123,50 @@ function addNewCategory(): void {
     newCategory.value = "";
   } else if (newCategory.value.trim()) {
     notify($q,{ type: "warning", message: "Category already exists" });
+  }
+}
+
+function categoryNameExists(name: string, except: string): boolean {
+  const lower = name.toLowerCase();
+  return availableCategories.value.some((c) => c !== except && c.toLowerCase() === lower);
+}
+
+function promptRenameCategory(cat: string): void {
+  $q.dialog({
+    title: "Rename category",
+    message: `Rename "${cat}" and move its tags to the new category name.`,
+    prompt: { model: cat, type: "text" },
+    cancel: true,
+    ok: { label: "Rename", color: "primary" },
+  }).onOk((value: string) => {
+    void applyCategoryRename(cat, value);
+  });
+}
+
+async function applyCategoryRename(cat: string, raw: string): Promise<void> {
+  const next = String(raw ?? "").trim();
+  if (!next) {
+    notify($q,{ type: "negative", message: "Category name is required" });
+    return;
+  }
+  if (next === cat) return;
+  if (categoryNameExists(next, cat)) {
+    notify($q,{ type: "warning", message: "Category already exists" });
+    return;
+  }
+
+  const affected = tags.value.filter((t) => t.category === cat);
+  try {
+    for (const t of affected) await api.updateTag(t.id, t.name, t.color, next, t.is_transfer);
+    if (!renameStoredCategory(cat, next)) {
+      throw new Error("Category already exists");
+    }
+    if (categoryInput.value === cat) categoryInput.value = next;
+    if (affected.length) invalidate();
+    await load();
+    notify($q,{ type: "positive", message: `Renamed "${cat}" to "${next}"` });
+  } catch (e) {
+    notify($q,{ type: "negative", message: String(e) });
   }
 }
 
@@ -306,7 +350,10 @@ onMounted(load);
             <q-item v-for="cat in availableCategories" :key="cat">
               <q-item-section>{{ cat }}</q-item-section>
               <q-item-section side>
-                <q-btn flat round dense icon="delete" color="negative" @click="deleteCategory(cat)" />
+                <div class="row items-center">
+                  <q-btn flat round dense icon="edit" aria-label="Rename category" @click="promptRenameCategory(cat)" />
+                  <q-btn flat round dense icon="delete" color="negative" aria-label="Delete category" @click="deleteCategory(cat)" />
+                </div>
               </q-item-section>
             </q-item>
           </q-list>
