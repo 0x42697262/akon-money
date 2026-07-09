@@ -3,12 +3,13 @@ import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { useRouter, onBeforeRouteLeave } from "vue-router";
 import { useQuasar } from "quasar";
 import { api, type ExpenseRecord, type Tag } from "../lib/api";
+import { isSpendingExpense } from "../lib/analytics";
 import { showTransactionIds } from "../lib/settings";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import DateRangeField from "../components/DateRangeField.vue";
 import TagPicker from "../components/TagPicker.vue";
 import { notify } from "../lib/notify";
-import { invalidate } from "../lib/expenses-store";
+import { invalidate, records, ensureLoaded } from "../lib/expenses-store";
 import { applyTagEdit, needsTagEdit } from "../lib/tag-edit";
 // Filter/search/sort/page/scroll state lives at module scope so it persists when
 // you leave History and come back.
@@ -23,6 +24,7 @@ import {
   scrollY,
   selectedTagIds,
   resetHistoryFilters,
+  matchesHistoryFilters,
 } from "../lib/history-filter";
 
 const router = useRouter();
@@ -53,6 +55,23 @@ function monthKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 const currentMonthKey = monthKey(new Date());
+
+const money = (n: number): string => `₱${Math.round(n).toLocaleString("en-US")}`;
+
+// True per-month *spending* totals under the active filters, keyed YYYY-MM.
+// Computed from the shared full history (not just the current page) so a month
+// header shows the whole month's spend — matching the drill-down it opens.
+// Ignored expenses (transfer-only, e.g. Savings) are excluded, consistent with
+// the app's spending totals elsewhere.
+const monthTotals = computed<Map<string, number>>(() => {
+  const map = new Map<string, number>();
+  for (const e of records.value) {
+    if (!matchesHistoryFilters(e) || !isSpendingExpense(e)) continue;
+    const key = monthKey(new Date(e.spent_at));
+    map.set(key, (map.get(key) ?? 0) + e.amount_minor / 10 ** e.currency_exponent);
+  }
+  return map;
+});
 
 interface MonthGroup {
   key: string;
@@ -181,6 +200,9 @@ async function load(): Promise<void> {
     total.value = res.total;
     // The visible set changed — drop selections that no longer apply.
     clearSelection();
+    // Keep the shared history (used for the month-header totals) fresh; a no-op
+    // when recently loaded, a refetch after a mutation invalidated it.
+    void ensureLoaded().catch(() => {});
   } catch (e) {
     notify($q,{ type: "negative", message: String(e) });
   }
@@ -429,6 +451,7 @@ onMounted(async () => {
           <span>{{ g.label }}</span>
           <span v-if="g.isCurrent" class="month-now">This month</span>
           <q-space />
+          <span v-if="records.length" class="month-total">{{ money(monthTotals.get(g.key) ?? 0) }}</span>
           <q-icon name="chevron_right" size="16px" />
         </div>
         <div class="card q-mb-md">
@@ -527,6 +550,12 @@ onMounted(async () => {
   border-radius: 999px;
   padding: 2px 8px;
   letter-spacing: 0.3px;
+}
+/* Month total, sitting just left of the drill-in chevron (inherits the header's
+   grey, or blue on the current month). */
+.month-total {
+  font-variant-numeric: tabular-nums;
+  margin-right: 2px;
 }
 .select-bar {
   border: 1px solid rgba(43, 111, 240, 0.25);

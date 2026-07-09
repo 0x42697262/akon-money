@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   analyze,
   filterByDateRange,
+  isSpendingExpense,
   localDateKey,
   normalize,
   percentile,
@@ -74,6 +75,30 @@ describe("normalize", () => {
       ])
     );
     expect(out.map((t) => t.id)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("isSpendingExpense", () => {
+  it("counts untagged expenses as spending", () => {
+    expect(isSpendingExpense(expense({ amount: 10, date: "2026-01-01" }))).toBe(true);
+  });
+
+  it("counts an expense with any non-transfer tag as spending", () => {
+    const grocery = tag({ name: "Grocery" });
+    const savings = tag({ name: "Savings", is_transfer: true });
+    expect(isSpendingExpense(expense({ amount: 10, date: "2026-01-01", tags: [grocery] }))).toBe(true);
+    // Mixed: one real tag is enough to count.
+    expect(
+      isSpendingExpense(expense({ amount: 10, date: "2026-01-01", tags: [savings, grocery] }))
+    ).toBe(true);
+  });
+
+  it("ignores an expense whose every tag is a transfer tag", () => {
+    const savings = tag({ name: "Savings", is_transfer: true });
+    const loss = tag({ name: "Loss", is_transfer: true });
+    expect(
+      isSpendingExpense(expense({ amount: 10, date: "2026-01-01", tags: [savings, loss] }))
+    ).toBe(false);
   });
 });
 

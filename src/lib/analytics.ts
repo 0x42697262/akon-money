@@ -133,6 +133,16 @@ export function filterByDateRange(
   });
 }
 
+/**
+ * Whether an expense counts as spending. An expense is ignored only when it has
+ * tags and EVERY tag is a transfer/ignore tag (`is_transfer`, e.g. Savings);
+ * untagged expenses and any expense with at least one real tag count. This is the
+ * single source of truth for the "ignore" rule used across the app.
+ */
+export function isSpendingExpense(e: ExpenseRecord): boolean {
+  return e.tags.length === 0 || e.tags.some((t) => !t.is_transfer);
+}
+
 /** One transaction per expense, at the FULL amount (primary tag for display). */
 export function normalize(records: ExpenseRecord[]): Txn[] {
   return records
@@ -148,7 +158,7 @@ export function normalize(records: ExpenseRecord[]): Txn[] {
         superCategory: primary?.category?.trim() || UNCATEGORIZED,
         color: primary?.color || "#8E8E93",
         // Counted as spending unless every tag is a transfer (untagged counts).
-        isSpending: e.tags.length === 0 || e.tags.some((t) => !t.is_transfer),
+        isSpending: isSpendingExpense(e),
       };
     })
     .sort((a, b) => a.dayIndex - b.dayIndex || a.id - b.id);
