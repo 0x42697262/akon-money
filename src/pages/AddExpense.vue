@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
 import { api, type NewExpense } from "../lib/api";
@@ -29,6 +29,15 @@ function localDateInput(d: Date): string {
 function localTimeInput(d: Date): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
+const dateDisplay = computed(() => {
+  const [y, m, d] = dateStr.value.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+});
 
 // Combine the chosen date + time (24h), capped at "now" so the domain rule
 // "no future timestamps" is never violated. Missing time falls back to now's.
@@ -130,7 +139,16 @@ onMounted(async () => {
 
     <div class="card q-pa-md q-mb-md">
       <div class="row q-col-gutter-sm">
-        <q-input v-model="dateStr" type="date" label="Date" outlined dense class="col" />
+        <q-input :model-value="dateDisplay" label="Date" readonly outlined dense class="col">
+          <template #prepend><q-icon name="event" /></template>
+          <q-menu anchor="bottom left" self="top left">
+            <q-date v-model="dateStr" mask="YYYY-MM-DD" today-btn minimal>
+              <div class="row justify-end">
+                <q-btn v-close-popup label="Done" flat color="primary" dense />
+              </div>
+            </q-date>
+          </q-menu>
+        </q-input>
         <q-input v-model="timeStr" type="time" label="Time" outlined dense class="col" />
       </div>
     </div>

@@ -5,6 +5,7 @@ import { useQuasar } from "quasar";
 import { api, type ExpenseRecord, type Tag } from "../lib/api";
 import { showTransactionIds } from "../lib/settings";
 import ExpenseItem from "../components/ExpenseItem.vue";
+import DateRangeField from "../components/DateRangeField.vue";
 import { notify } from "../lib/notify";
 import { invalidate } from "../lib/expenses-store";
 // Filter/search/sort/page state lives at module scope so it persists when you
@@ -214,18 +215,32 @@ onMounted(async () => {
         dense
         outlined
         options-dense
+        clearable
         class="q-mt-md"
+        behavior="menu"
+        popup-content-style="max-height: 45vh"
       >
         <!-- Collapse the selection to a single "N selected" line so many tags
-             don't grow the filter card vertically. -->
+             don't grow the filter card vertically. behavior=menu + capped popup
+             keeps the dropdown from going fullscreen (and closes on outside tap). -->
         <template #selected>
           <span v-if="tagFilter.length" class="text-grey-8">{{ tagFilter.length }} tag(s) selected</span>
         </template>
+        <template #option="scope">
+          <q-item v-bind="scope.itemProps">
+            <q-item-section side>
+              <q-checkbox :model-value="scope.selected" @update:model-value="scope.toggleOption(scope.opt)" dense />
+            </q-item-section>
+            <q-item-section>{{ scope.opt.label }}</q-item-section>
+          </q-item>
+        </template>
       </q-select>
-      <div class="row q-col-gutter-sm q-mt-xs">
-        <q-input v-model="fromDate" type="date" label="From" dense outlined class="col" />
-        <q-input v-model="toDate" type="date" label="To" dense outlined class="col" />
-      </div>
+      <DateRangeField
+        v-model:from="fromDate"
+        v-model:to="toDate"
+        label="Date range"
+        class="q-mt-md"
+      />
     </div>
 
     <div class="text-caption text-grey-6 q-mb-xs">{{ total }} expense(s)</div>

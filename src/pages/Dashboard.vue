@@ -13,6 +13,7 @@ import {
 } from "../lib/analytics";
 import { records, loading, ensureLoaded } from "../lib/expenses-store";
 import { notify } from "../lib/notify";
+import DateRangeField from "../components/DateRangeField.vue";
 import "../lib/charts";
 
 const $q = useQuasar();
@@ -433,10 +434,13 @@ const INFLATION_COLOR: Record<string, string> = {
           />
         </div>
       </div>
-      <div v-if="rangePreset === 'custom'" class="row q-col-gutter-sm q-mt-xs">
-        <q-input v-model="customFrom" type="date" label="From" dense outlined class="col" />
-        <q-input v-model="customTo" type="date" label="To" dense outlined class="col" />
-      </div>
+      <DateRangeField
+        v-if="rangePreset === 'custom'"
+        v-model:from="customFrom"
+        v-model:to="customTo"
+        label="Custom range"
+        class="q-mt-xs"
+      />
     </div>
     <div class="text-caption text-grey-6 q-mb-sm">
       {{ rangeLabel }}
