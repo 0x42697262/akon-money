@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
 import { filterByDateRange } from "../lib/analytics";
+import { debugLog } from "../lib/debug-log";
 import { extendedMetrics, type MetricLinkInsight } from "../lib/extended-metrics";
-import { records, ensureLoaded } from "../lib/expenses-store";
+import { records, loading, ensureLoaded } from "../lib/expenses-store";
 import { notify } from "../lib/notify";
 
 const route = useRoute();
@@ -23,6 +24,7 @@ const clipped = computed(() => filterByDateRange(records.value, from.value, to.v
 const report = computed(() => extendedMetrics(clipped.value));
 const insights = computed(() => report.value.insights);
 const hasData = computed(() => report.value.transactions.length > 0);
+const lastInsightLogSignature = ref("");
 
 function goBack(): void {
   if (window.history.length > 1) router.back();
@@ -30,6 +32,7 @@ function goBack(): void {
 }
 
 function openMetric(kind: MetricLinkInsight["metric"]): void {
+  debugLog("INFO", "insights", `smart insight opened metric=${kind} range=${from.value || "all"}..${to.value || "all"}`);
   router.push({ path: `/metrics/${kind}`, query: { from: from.value, to: to.value } });
 }
 
@@ -57,6 +60,37 @@ const iconForMetric: Record<MetricLinkInsight["metric"], string> = {
   "year-end": "flag",
   scenarios: "science",
 };
+
+const insightLogSignature = computed(() => {
+  const txns = report.value.transactions;
+  const first = txns[0]?.id ?? 0;
+  const last = txns[txns.length - 1]?.id ?? 0;
+  const metrics = insights.value.map((i) => i.metric).join(",");
+  return `${from.value}|${to.value}|${txns.length}|${first}|${last}|${metrics}`;
+});
+
+watch(
+  () => [insightLogSignature.value, loading.value] as const,
+  ([signature]) => {
+    if (loading.value && records.value.length === 0) return;
+    if (signature === lastInsightLogSignature.value) return;
+    lastInsightLogSignature.value = signature;
+
+    const txns = report.value.transactions;
+    const range = `${from.value || "all"}..${to.value || "all"}`;
+    if (txns.length === 0) {
+      debugLog("INFO", "insights", `smart insights empty range=${range} txns=0`);
+      return;
+    }
+    if (insights.value.length === 0) {
+      debugLog("INFO", "insights", `smart insights no strong findings range=${range} txns=${txns.length}`);
+      return;
+    }
+    const metrics = [...new Set(insights.value.map((i) => i.metric))].join(",");
+    debugLog("INFO", "insights", `smart insights generated range=${range} txns=${txns.length} insights=${insights.value.length} metrics=${metrics}`);
+  },
+  { immediate: true }
+);
 </script>
 
 <template>

@@ -11,6 +11,7 @@ import {
   OTHER_SERIES,
   type Gap,
 } from "../lib/analytics";
+import { debugLog } from "../lib/debug-log";
 import { records, loading, ensureLoaded } from "../lib/expenses-store";
 import { notify } from "../lib/notify";
 import DateRangeField from "../components/DateRangeField.vue";
@@ -350,6 +351,11 @@ function openInsight(kind: string, extra: Record<string, string> = {}): void {
   });
 }
 function openSmartInsights(): void {
+  debugLog(
+    "INFO",
+    "insights",
+    `smart insights opened from dashboard preset=${rangePreset.value} range=${resolvedRange.value.from || "all"}..${resolvedRange.value.to || "all"}`
+  );
   router.push({
     path: "/smart-insights",
     query: { from: resolvedRange.value.from, to: resolvedRange.value.to },
