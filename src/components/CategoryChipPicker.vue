@@ -37,7 +37,8 @@ const selectedValues = computed(() =>
 );
 const selected = computed(() => props.options.filter((o) => selectedValues.value.has(o.value)));
 const filtered = computed(() => {
-  const q = search.value.trim().toLowerCase();
+  // q-input `clearable` sets the model to null on X — coalesce so .trim() is safe.
+  const q = (search.value ?? "").trim().toLowerCase();
   if (!q) return props.options;
   return props.options.filter(
     (o) =>

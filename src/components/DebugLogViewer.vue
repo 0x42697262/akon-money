@@ -69,7 +69,8 @@ const levels = computed(() =>
 );
 
 const filtered = computed(() => {
-  const q = search.value.trim().toLowerCase();
+  // q-input `clearable` sets the model to null on X — coalesce so .trim() is safe.
+  const q = (search.value ?? "").trim().toLowerCase();
   const svc = new Set(selectedServices.value);
   const lvl = new Set(selectedLevels.value);
   const rows = entries.value.filter((e) => {
@@ -90,7 +91,7 @@ const hasFilters = computed(
     !!to.value ||
     selectedServices.value.length > 0 ||
     selectedLevels.value.length > 0 ||
-    !!search.value.trim()
+    !!(search.value ?? "").trim()
 );
 
 function clearFilters(): void {

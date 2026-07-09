@@ -16,7 +16,8 @@ const selected = computed<Tag[]>(() =>
 );
 
 const filtered = computed<Tag[]>(() => {
-  const q = search.value.trim().toLowerCase();
+  // q-input `clearable` sets the model to null on X — coalesce so .trim() is safe.
+  const q = (search.value ?? "").trim().toLowerCase();
   if (!q) return allTags.value;
   return allTags.value.filter(
     (t) => t.name.toLowerCase().includes(q) || t.category.toLowerCase().includes(q)
