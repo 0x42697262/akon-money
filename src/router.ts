@@ -17,6 +17,7 @@ export const router = createRouter({
     { path: "/history/:month", component: () => import("./pages/HistoryMonth.vue") },
     { path: "/tags", component: () => import("./pages/Tags.vue") },
     { path: "/settings", component: () => import("./pages/Settings.vue") },
+    { path: "/smart-insights", component: () => import("./pages/SmartInsights.vue") },
     // Dashboard drill-downs (tier/days/transactions/category breakdowns).
     { path: "/insight/:kind", component: () => import("./pages/Insight.vue") },
     // Extended metric pages: anomaly feeds, forecasts, scenarios, and drilldowns.

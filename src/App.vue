@@ -10,6 +10,7 @@ const isForm = computed(
   () =>
     route.path === "/add" ||
     route.path.startsWith("/expense/") ||
+    route.path === "/smart-insights" ||
     route.path.startsWith("/insight/") ||
     route.path.startsWith("/metrics/") ||
     route.path.startsWith("/history/")
