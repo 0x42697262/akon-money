@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// A single-series bar chart whose bars act as a filter. Tapping a bar selects
-// it (others fade); tapping the selected bar clears the selection. The parent
-// binds v-model to the selected bucket key (null = nothing selected) and uses
-// it to filter the transaction list it renders below.
+// A single-series bar chart whose bars act as a filter. Tapping a bar toggles
+// it in/out of the selection (others fade); an empty selection means "all".
+// Supports selecting several bars at once. The parent binds v-model to the
+// array of selected bucket keys and filters its transaction list accordingly.
 import { computed } from "vue";
 import { Bar } from "vue-chartjs";
 import type { ChartData, ChartOptions } from "chart.js";
@@ -17,32 +17,36 @@ interface Bucket {
 const props = withDefaults(
   defineProps<{
     buckets: Bucket[];
-    modelValue: string | null;
+    modelValue: string[];
     accent?: string;
   }>(),
   { accent: "#2B6FF0" }
 );
-const emit = defineEmits<{ (e: "update:modelValue", v: string | null): void }>();
+const emit = defineEmits<{ (e: "update:modelValue", v: string[]): void }>();
 
-/** Full color for the selected bar (or all bars when nothing is selected); a
+/** Full color for selected bars (or all bars when nothing is selected); a
  *  faded wash for the rest. */
 function shade(hex: string, on: boolean): string {
   if (on) return hex;
   return /^#[0-9a-fA-F]{6}$/.test(hex) ? `${hex}3D` : "rgba(142,142,147,0.24)";
 }
-const data = computed<ChartData<"bar">>(() => ({
-  labels: props.buckets.map((b) => b.label),
-  datasets: [
-    {
-      label: "Spend",
-      data: props.buckets.map((b) => b.total),
-      backgroundColor: props.buckets.map((b) =>
-        shade(b.color || props.accent, props.modelValue === null || props.modelValue === b.key)
-      ),
-      borderRadius: 4,
-    },
-  ],
-}));
+const data = computed<ChartData<"bar">>(() => {
+  const sel = new Set(props.modelValue);
+  const showAll = sel.size === 0;
+  return {
+    labels: props.buckets.map((b) => b.label),
+    datasets: [
+      {
+        label: "Spend",
+        data: props.buckets.map((b) => b.total),
+        backgroundColor: props.buckets.map((b) =>
+          shade(b.color || props.accent, showAll || sel.has(b.key))
+        ),
+        borderRadius: 4,
+      },
+    ],
+  };
+});
 const options: ChartOptions<"bar"> = {
   responsive: true,
   maintainAspectRatio: false,
@@ -55,7 +59,10 @@ const options: ChartOptions<"bar"> = {
     if (hit.length === 0) return;
     const key = props.buckets[hit[0].index]?.key;
     if (key == null) return;
-    emit("update:modelValue", props.modelValue === key ? null : key);
+    const sel = new Set(props.modelValue);
+    if (sel.has(key)) sel.delete(key);
+    else sel.add(key);
+    emit("update:modelValue", [...sel]);
   },
   onHover(event, _elements, chart) {
     const native = event.native;

@@ -2,23 +2,18 @@
 import { ref, computed, watch, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useQuasar } from "quasar";
-import { api, type ExpenseRecord, type Tag, type Sort } from "../lib/api";
+import { api, type ExpenseRecord, type Tag } from "../lib/api";
 import { showTransactionIds } from "../lib/settings";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import { notify } from "../lib/notify";
 import { invalidate } from "../lib/expenses-store";
+// Filter/search/sort/page state lives at module scope so it persists when you
+// leave History and come back.
+import { search, sort, tagFilter, fromDate, toDate, showFilters, page } from "../lib/history-filter";
 
 const router = useRouter();
 const $q = useQuasar();
 
-const search = ref("");
-const sort = ref<Sort>("newest");
-const tagFilter = ref<number[]>([]);
-const fromDate = ref("");
-const toDate = ref("");
-const showFilters = ref(false);
-
-const page = ref(1); // q-pagination is 1-based; backend is 0-based
 const pageSize = 20;
 const total = ref(0);
 const items = ref<ExpenseRecord[]>([]);
@@ -99,6 +94,9 @@ async function load(): Promise<void> {
 
 function goPage(p: number): void {
   page.value = p;
+  // Pagination is in-page (no route change), so scrollBehavior doesn't fire —
+  // jump back to the top so the new page starts at the first row.
+  window.scrollTo({ top: 0 });
   load();
 }
 

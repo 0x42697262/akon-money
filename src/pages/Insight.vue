@@ -176,8 +176,8 @@ const catColor = computed(
 const catGrowth = computed(
   () => report.value.growth.find((g) => g.name === categoryName.value) ?? null
 );
-// Monthly bar for this tag; tap a bar to filter the list to that month.
-const catMonthPick = ref<string | null>(null);
+// Monthly bar for this tag; tap bars to filter the list to those months.
+const catMonthPick = ref<string[]>([]);
 const catBuckets = computed(() =>
   catSeries.value.months.map((m, i) => ({
     key: m,
@@ -186,11 +186,12 @@ const catBuckets = computed(() =>
     color: catColor.value,
   }))
 );
-const catFilteredTxns = computed<ExpenseRecord[]>(() =>
-  catMonthPick.value
-    ? catTxns.value.filter((e) => localDateKey(e.spent_at).slice(0, 7) === catMonthPick.value)
-    : catTxns.value
-);
+const catFilteredTxns = computed<ExpenseRecord[]>(() => {
+  const sel = new Set(catMonthPick.value);
+  return sel.size
+    ? catTxns.value.filter((e) => sel.has(localDateKey(e.spent_at).slice(0, 7)))
+    : catTxns.value;
+});
 
 // ── super (a super-category from the donut) ────────────────────────────────
 interface MemberTag {
@@ -225,20 +226,21 @@ const superStats = computed(() => {
   return { total, share: grand ? (total / grand) * 100 : 0, txns: superTxns.value.length, tags: memberTags.value.length };
 });
 
-// ── dow (day of week): bar of weekday totals; tap a bar to filter the list ──
-const dowPick = ref<string | null>(null);
+// ── dow (day of week): bar of weekday totals; tap bars to filter the list ───
+const dowPick = ref<string[]>([]);
 const dowBuckets = computed(() =>
   report.value.dayOfWeek.map((b) => ({ key: b.key, label: b.key.slice(0, 3), total: b.total }))
 );
 const dowFilteredTxns = computed<ExpenseRecord[]>(() => {
-  const base = dowPick.value
-    ? clipped.value.filter((e) => weekdayOf(localDateKey(e.spent_at)) === dowPick.value)
+  const sel = new Set(dowPick.value);
+  const base = sel.size
+    ? clipped.value.filter((e) => sel.has(weekdayOf(localDateKey(e.spent_at))))
     : clipped.value;
   return [...base].sort((a, b) => b.spent_at.localeCompare(a.spent_at));
 });
 
-// ── months: bar of monthly totals; tap a bar to filter the list ─────────────
-const monthPick = ref<string | null>(null);
+// ── months: bar of monthly totals; tap bars to filter the list ──────────────
+const monthPick = ref<string[]>([]);
 function monthShort(key: string): string {
   const [y, m] = key.split("-").map(Number);
   const short = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short" });
@@ -248,8 +250,9 @@ const monthBuckets = computed(() =>
   report.value.monthly.map((b) => ({ key: b.key, label: monthShort(b.key), total: b.total }))
 );
 const monthFilteredTxns = computed<ExpenseRecord[]>(() => {
-  const base = monthPick.value
-    ? clipped.value.filter((e) => localDateKey(e.spent_at).slice(0, 7) === monthPick.value)
+  const sel = new Set(monthPick.value);
+  const base = sel.size
+    ? clipped.value.filter((e) => sel.has(localDateKey(e.spent_at).slice(0, 7)))
     : clipped.value;
   return [...base].sort((a, b) => b.spent_at.localeCompare(a.spent_at));
 });
@@ -481,7 +484,7 @@ const monthSelTxns = computed<ExpenseRecord[]>(() =>
       <div class="card q-pa-md q-mb-sm">
         <FilterBar v-model="dowPick" :buckets="dowBuckets" />
         <div class="text-caption text-grey-6 q-mt-xs">
-          {{ dowPick ? `Showing ${dowPick} · tap the bar again to clear` : "Tap a bar to filter by weekday" }}
+          {{ dowPick.length ? `${dowPick.length} weekday(s) selected · tap to toggle` : "Tap bars to filter by weekday (multiple allowed)" }}
         </div>
       </div>
       <div v-if="dowFilteredTxns.length === 0" class="card q-pa-lg text-center text-grey-6">
@@ -508,7 +511,7 @@ const monthSelTxns = computed<ExpenseRecord[]>(() =>
       <div class="card q-pa-md q-mb-sm">
         <FilterBar v-model="monthPick" :buckets="monthBuckets" />
         <div class="text-caption text-grey-6 q-mt-xs">
-          {{ monthPick ? `Showing ${monthTitle(monthPick)} · tap the bar again to clear` : "Tap a bar to filter by month" }}
+          {{ monthPick.length ? `${monthPick.length} month(s) selected · tap to toggle` : "Tap bars to filter by month (multiple allowed)" }}
         </div>
       </div>
       <div v-if="monthFilteredTxns.length === 0" class="card q-pa-lg text-center text-grey-6">
@@ -656,7 +659,7 @@ const monthSelTxns = computed<ExpenseRecord[]>(() =>
         <div class="metric-label q-mb-sm">Monthly spend</div>
         <FilterBar v-model="catMonthPick" :buckets="catBuckets" :accent="catColor" />
         <div class="text-caption text-grey-6 q-mt-xs">
-          {{ catMonthPick ? `Showing ${monthTitle(catMonthPick)} · tap the bar again to clear` : "Tap a bar to filter by month" }}
+          {{ catMonthPick.length ? `${catMonthPick.length} month(s) selected · tap to toggle` : "Tap bars to filter by month (multiple allowed)" }}
         </div>
       </div>
 
