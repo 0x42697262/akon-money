@@ -3,15 +3,15 @@
 // History. Levels 0 (weeks) and 1 (days) are the SAME grouped-header render
 // driven by one generic `group()`; only the leaf (a day) lists transactions.
 import { computed, ref, onMounted } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
 import { useQuasar } from "quasar";
-import { records, ensureLoaded } from "../lib/expenses-store";
-import type { ExpenseRecord } from "../lib/api";
-import { localDateKey } from "../lib/analytics";
+import { records, ensureLoaded, invalidate } from "../lib/expenses-store";
+import { api, type ExpenseRecord } from "../lib/api";
+import { isSpendingExpense, localDateKey } from "../lib/analytics";
 import { showTransactionIds } from "../lib/settings";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import { notify } from "../lib/notify";
-import { matchesHistoryFilters } from "../lib/history-filter";
+import { matchesHistoryFilters, historyMonthDrill } from "../lib/history-filter";
 
 const route = useRoute();
 const router = useRouter();
@@ -19,19 +19,35 @@ const $q = useQuasar();
 
 const monthParam = computed(() => String(route.params.month ?? "")); // YYYY-MM
 
+// Drill state: pick a week, then a day within it.
+const selWeek = ref<string | null>(null); // Monday key, YYYY-MM-DD
+const selDay = ref<string | null>(null); // YYYY-MM-DD
+
 onMounted(() => {
+  // Restore the drill position only when returning to the same month after an
+  // edit (see onBeforeRouteLeave); a fresh open starts at the weeks overview.
+  if (historyMonthDrill.value.month === monthParam.value) {
+    selWeek.value = historyMonthDrill.value.week;
+    selDay.value = historyMonthDrill.value.day;
+  }
   void ensureLoaded().catch((e) => {
     if (records.value.length === 0) notify($q, { type: "negative", message: String(e) });
   });
 });
 
-// Drill state: pick a week, then a day within it.
-const selWeek = ref<string | null>(null); // Monday key, YYYY-MM-DD
-const selDay = ref<string | null>(null); // YYYY-MM-DD
+// Stash the drill only when leaving to the expense editor; clear it otherwise.
+onBeforeRouteLeave((to) => {
+  historyMonthDrill.value = to.path.startsWith("/expense/")
+    ? { month: monthParam.value, week: selWeek.value, day: selDay.value }
+    : { month: "", week: null, day: null };
+});
 
 const amountOf = (e: ExpenseRecord): number => e.amount_minor / 10 ** e.currency_exponent;
 const money = (n: number): string => `₱${Math.round(n).toLocaleString("en-US")}`;
 const pad = (n: number): string => String(n).padStart(2, "0");
+// Spending total for a set of expenses, ignoring transfer-only ones.
+const spendingTotal = (exps: ExpenseRecord[]): number =>
+  exps.reduce((s, e) => (isSpendingExpense(e) ? s + amountOf(e) : s), 0);
 
 function fmt(dateKey: string, opts: Intl.DateTimeFormatOptions): string {
   const [y, m, d] = dateKey.split("-").map(Number);
@@ -74,12 +90,14 @@ interface Group {
   count: number;
 }
 // Group expenses by a date-derived key, newest key first, with a header label.
+// `total` is spending only (ignored transfer-only expenses don't count), while
+// `count` is every transaction — matching the History screen's month totals.
 function group(exps: ExpenseRecord[], keyOf: (dk: string) => string, labelOf: (k: string) => string): Group[] {
   const map = new Map<string, { total: number; count: number }>();
   for (const e of exps) {
     const k = keyOf(localDateKey(e.spent_at));
     const g = map.get(k) ?? { total: 0, count: 0 };
-    g.total += amountOf(e);
+    if (isSpendingExpense(e)) g.total += amountOf(e);
     g.count += 1;
     map.set(k, g);
   }
@@ -107,11 +125,44 @@ function pickGroup(key: string): void {
   else if (level.value === 1) selDay.value = key;
 }
 
+// Total + count for whatever level is on screen: month → week → day.
+const currentExpenses = computed<ExpenseRecord[]>(() =>
+  level.value === 2 ? dayExpenses.value : level.value === 1 ? weekExpenses.value : monthExpenses.value
+);
+const currentTotal = computed(() => spendingTotal(currentExpenses.value));
+const totalLabel = computed(() => (level.value === 2 ? "Day total" : level.value === 1 ? "Week total" : "Month total"));
+
 function goBack(): void {
   if (selDay.value) selDay.value = null;
   else if (selWeek.value) selWeek.value = null;
   else if (window.history.length > 1) router.back();
   else router.push("/history");
+}
+
+function edit(e: ExpenseRecord): void {
+  // returnTo=history makes the editor's Save go back here rather than to /history.
+  router.push({ path: `/expense/${e.id}/edit`, query: { returnTo: "history" } });
+}
+
+function confirmDelete(e: ExpenseRecord): void {
+  $q.dialog({
+    title: "Delete expense",
+    message: `Delete this ${e.amount_display} expense? This can't be undone.`,
+    cancel: true,
+    ok: { label: "Delete", color: "negative" },
+  }).onOk(async () => {
+    try {
+      await api.deleteExpense(e.id);
+      invalidate();
+      await ensureLoaded();
+      notify($q, { type: "positive", message: "Deleted" });
+      // Drop back up a level if the day/week we're viewing is now empty.
+      if (selDay.value && dayExpenses.value.length === 0) selDay.value = null;
+      if (selWeek.value && weekExpenses.value.length === 0) selWeek.value = null;
+    } catch (err) {
+      notify($q, { type: "negative", message: String(err) });
+    }
+  });
 }
 </script>
 
@@ -133,6 +184,14 @@ function goBack(): void {
         <span class="sep">›</span>
         <span>{{ fmt(selDay, { weekday: "short", month: "short", day: "numeric" }) }}</span>
       </template>
+    </div>
+
+    <div v-if="monthExpenses.length" class="card q-pa-md q-mb-sm month-summary">
+      <div>
+        <div class="metric-label">{{ totalLabel }}</div>
+        <div class="summary-value">{{ money(currentTotal) }}</div>
+      </div>
+      <div class="text-caption text-grey-6">{{ currentExpenses.length }} transaction(s)</div>
     </div>
 
     <div v-if="monthExpenses.length === 0" class="card q-pa-lg text-center text-grey-6">
@@ -164,15 +223,27 @@ function goBack(): void {
         v-for="(e, i) in dayExpenses"
         :key="e.id"
         :expense="e"
-        :show-menu="false"
         :show-id="showTransactionIds"
         :divided="i > 0"
+        @edit="edit"
+        @delete="confirmDelete"
       />
     </div>
   </q-page>
 </template>
 
 <style scoped>
+.month-summary {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.summary-value {
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 .breadcrumb .crumb {
   color: #2b6ff0;
   cursor: pointer;

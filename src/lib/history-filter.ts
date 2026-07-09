@@ -20,6 +20,15 @@ export const page = ref(1); // q-pagination is 1-based
 // route change, so a component-local value would always be reset to 0.
 export const scrollY = ref(0);
 
+// HistoryMonth drill position (which week/day), stashed only when leaving to edit
+// a transaction so returning lands back on the same day. Cleared on any other
+// exit, so freshly opening a month always starts at the weeks overview.
+export const historyMonthDrill = ref<{ month: string; week: string | null; day: string | null }>({
+  month: "",
+  week: null,
+  day: null,
+});
+
 export const selectedTagIds = computed(() => tagFilter.value ?? []);
 
 export function resetHistoryFilters(): void {
