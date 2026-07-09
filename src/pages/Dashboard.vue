@@ -11,6 +11,7 @@ import {
   OTHER_SERIES,
   type Gap,
 } from "../lib/analytics";
+import { extendedMetrics, type MetricLinkInsight } from "../lib/extended-metrics";
 import { records, loading, ensureLoaded } from "../lib/expenses-store";
 import { notify } from "../lib/notify";
 import DateRangeField from "../components/DateRangeField.vue";
@@ -110,6 +111,8 @@ const clipped = computed(() =>
 
 // ── Derived analytics (over the selected range only) ──────────────────────
 const report = computed(() => analyze(clipped.value));
+const extendedReport = computed(() => extendedMetrics(clipped.value));
+const smartInsights = computed(() => extendedReport.value.insights);
 const hasData = computed(() => report.value.baseline.num_transactions > 0);
 
 /** First/last analyzed dates, always with the year — kills "which year is this?". */
@@ -339,6 +342,12 @@ function openInsight(kind: string, extra: Record<string, string> = {}): void {
     query: { from: resolvedRange.value.from, to: resolvedRange.value.to, ...extra },
   });
 }
+function openMetric(kind: MetricLinkInsight["metric"]): void {
+  router.push({
+    path: `/metrics/${kind}`,
+    query: { from: resolvedRange.value.from, to: resolvedRange.value.to },
+  });
+}
 // Donut slice → super-category breakdown (Category mode) or the tag (Tags mode).
 // The folded "Other" slice → a page listing every remaining category/tag.
 function openShare(r: DonutRow): void {
@@ -452,6 +461,22 @@ const INFLATION_COLOR: Record<string, string> = {
     </div>
 
     <template v-else>
+      <!-- Cross-metric punch lines: compact takeaways that open the deeper metric page. -->
+      <div v-if="smartInsights.length" class="card q-pa-md q-mb-sm">
+        <div class="metric-label q-mb-sm">Smart insights</div>
+        <div
+          v-for="i in smartInsights"
+          :key="i.text"
+          class="smart-row tappable"
+          role="button"
+          @click="openMetric(i.metric)"
+        >
+          <q-icon name="insights" size="18px" class="smart-icon" />
+          <span>{{ i.text }}</span>
+          <q-icon name="chevron_right" size="16px" class="row-chevron" />
+        </div>
+      </div>
+
       <!-- Tier 1: summary tiles -->
       <div class="row q-col-gutter-sm q-mb-sm">
         <div v-for="t in tiles" :key="t.label" class="col-6">
@@ -760,6 +785,26 @@ const INFLATION_COLOR: Record<string, string> = {
 .row-chevron {
   color: var(--ios-muted);
   flex: none;
+}
+.smart-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.smart-row:first-of-type {
+  border-top: none;
+}
+.smart-row span {
+  flex: 1;
+}
+.smart-icon {
+  color: #2b6ff0;
+  flex: none;
+  margin-top: 1px;
 }
 .mom-chip {
   display: inline-flex;
