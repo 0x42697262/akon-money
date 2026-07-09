@@ -39,11 +39,10 @@ struct AppState {
     conn: Mutex<Connection>,
 }
 
-/// Timestamp for a log line: `YYYY-MM-DD HH:MM:SS.mmm`, no timezone suffix.
-/// (UTC underneath — reliable everywhere including Android, which has no
-/// `/etc/localtime` — but the offset is intentionally not printed.)
+/// Timestamp for a log line: `YYYY-MM-DD HH:MM:SS.mmm`, in the system's local
+/// time with no timezone suffix.
 fn now_stamp() -> String {
-    chrono::Utc::now()
+    chrono::Local::now()
         .format("%Y-%m-%d %H:%M:%S%.3f")
         .to_string()
 }
@@ -1023,8 +1022,13 @@ mod tests {
     }
 
     #[test]
-    fn format_log_line_is_aligned_and_untimezoned() {
-        let line = format_log_line("2026-07-09 14:23:01.123", "INFO", "expense", "create_expense → ok");
+    fn format_log_line_is_aligned_and_has_no_timezone_suffix() {
+        let line = format_log_line(
+            "2026-07-09 14:23:01.123",
+            "INFO",
+            "expense",
+            "create_expense → ok",
+        );
         assert_eq!(
             line,
             "2026-07-09 14:23:01.123  INFO   expense    create_expense → ok"
@@ -1034,7 +1038,7 @@ mod tests {
     }
 
     #[test]
-    fn now_stamp_has_no_timezone() {
+    fn now_stamp_has_local_datetime_shape() {
         let stamp = now_stamp();
         // "YYYY-MM-DD HH:MM:SS.mmm" — 23 chars, no offset/Z.
         assert_eq!(stamp.len(), 23, "unexpected stamp: {stamp}");

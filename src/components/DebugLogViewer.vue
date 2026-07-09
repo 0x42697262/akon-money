@@ -114,6 +114,12 @@ function levelColor(level: string): string {
   return "grey-6";
 }
 
+function displayStamp(entry: LogEntry): string {
+  return entry.date && entry.time
+    ? `${entry.date} ${entry.time}`
+    : entry.time || entry.date;
+}
+
 async function load(): Promise<void> {
   loading.value = true;
   try {
@@ -221,7 +227,7 @@ watch(
         </div>
         <div v-for="(e, i) in filtered" v-else :key="i" class="log-row">
           <div class="log-meta">
-            <span class="log-time">{{ e.time || e.date }}</span>
+            <span class="log-time">{{ displayStamp(e) }}</span>
             <q-badge :color="levelColor(e.level)" :label="e.level" class="log-level" />
             <span class="log-service">{{ e.service }}</span>
           </div>
