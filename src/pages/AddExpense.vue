@@ -60,6 +60,8 @@ async function save(): Promise<void> {
     notify($q,{ type: "negative", message: "Enter an amount greater than zero" });
     return;
   }
+  const editingId = editId.value;
+  const isEditing = editingId !== null;
   const payload: NewExpense = {
     amount_minor: amountMinor,
     notes: note.value.trim(),
@@ -68,15 +70,16 @@ async function save(): Promise<void> {
   };
   saving.value = true;
   try {
-    if (editId.value !== null) {
-      await api.updateExpense(editId.value, payload);
+    if (isEditing) {
+      await api.updateExpense(editingId, payload);
       notify($q,{ type: "positive", message: "Expense updated" });
     } else {
       await api.createExpense(payload);
       notify($q,{ type: "positive", message: "Expense saved" });
     }
     invalidate();
-    router.push("/history");
+    if (isEditing && route.query.returnTo === "history" && window.history.length > 1) router.back();
+    else router.push("/history");
   } catch (e) {
     notify($q,{ type: "negative", message: String(e) });
   } finally {
@@ -104,7 +107,7 @@ onMounted(async () => {
 
 <template>
   <q-page class="q-pa-md">
-    <div class="row items-center q-mb-md">
+    <div class="form-head q-mb-md">
       <q-btn
         flat
         round
@@ -114,9 +117,21 @@ onMounted(async () => {
         class="q-mr-sm"
         @click="goBack"
       />
-      <div class="text-h5">
+      <div class="text-h5 form-title">
         {{ editId === null ? "Add Expense" : "Edit Expense" }}
       </div>
+      <q-space />
+      <q-btn
+        flat
+        round
+        dense
+        color="primary"
+        icon="check"
+        :loading="saving"
+        :disable="saving"
+        :aria-label="editId === null ? 'Save expense' : 'Update expense'"
+        @click="save"
+      />
     </div>
 
     <div v-if="showTransactionIds" class="transaction-id q-mb-md">
@@ -132,7 +147,6 @@ onMounted(async () => {
         inputmode="decimal"
         placeholder="0.00"
         borderless
-        autofocus
         class="amount-input"
       />
     </div>
@@ -161,21 +175,29 @@ onMounted(async () => {
     <div class="card q-pa-md q-mb-md">
       <q-input v-model="note" label="Note" type="textarea" autogrow outlined dense />
     </div>
-
-    <q-btn
-      :loading="saving"
-      :label="editId === null ? 'Save Expense' : 'Update Expense'"
-      color="primary"
-      class="full-width"
-      size="lg"
-      unelevated
-      rounded
-      @click="save"
-    />
   </q-page>
 </template>
 
 <style scoped>
+.form-head {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 8px);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: -8px -8px 16px;
+  padding: 8px;
+  border-radius: 0 0 14px 14px;
+  background: rgba(242, 242, 247, 0.94);
+  backdrop-filter: blur(12px);
+}
+.form-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .amount-input :deep(input) {
   font-size: 2rem;
   font-weight: 700;

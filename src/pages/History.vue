@@ -85,6 +85,7 @@ const groups = computed<MonthGroup[]>(() => {
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let resettingFilters = false;
+let restoreScrollY: number | null = null;
 
 async function load(): Promise<void> {
   try {
@@ -140,7 +141,8 @@ function onPaginationClick(ev: Event): void {
 }
 
 function edit(e: ExpenseRecord): void {
-  router.push(`/expense/${e.id}/edit`);
+  restoreScrollY = window.scrollY;
+  router.push({ path: `/expense/${e.id}/edit`, query: { returnTo: "history" } });
 }
 
 // A month header drills into that month (weeks → days → transactions).
@@ -200,7 +202,13 @@ onMounted(async () => {
   } catch {
     /* non-fatal */
   }
-  load();
+  await load();
+  if (restoreScrollY !== null) {
+    const y = restoreScrollY;
+    restoreScrollY = null;
+    await nextTick();
+    window.requestAnimationFrame(() => window.scrollTo({ top: y }));
+  }
 });
 </script>
 
