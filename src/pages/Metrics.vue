@@ -4,7 +4,6 @@ import { useRoute, useRouter } from "vue-router";
 import { Bar, Line } from "vue-chartjs";
 import type { ChartData, ChartOptions } from "chart.js";
 import { useQuasar } from "quasar";
-import { filterByDateRange } from "../lib/analytics";
 import { records, ensureLoaded } from "../lib/expenses-store";
 import { notify } from "../lib/notify";
 import CategoryChipPicker from "../components/CategoryChipPicker.vue";
@@ -86,7 +85,6 @@ const kind = computed<MetricKind>(() => {
 });
 const from = computed(() => String(route.query.from ?? ""));
 const to = computed(() => String(route.query.to ?? ""));
-const clipped = computed(() => filterByDateRange(records.value, from.value, to.value));
 
 function navigateMetric(next: MetricKind): void {
   router.replace({ path: `/metrics/${next}`, query: { from: from.value, to: to.value } });
@@ -151,12 +149,19 @@ try {
   /* corrupted local metric settings; fall back to defaults */
 }
 
-const defaultReport = computed(() => extendedMetrics(clipped.value, { impulseThreshold: impulseThreshold.value, projectionMethod: projectionMethod.value }));
-const report = computed(() => extendedMetrics(clipped.value, {
-  impulseThreshold: impulseThreshold.value,
-  impulseCategories: impulseCategories.value,
-  projectionMethod: projectionMethod.value,
-}));
+// One engine pass. The previous second "default" pass existed only to read
+// `impulse.availableCategories`, which is independent of the active selection —
+// so it was pure redundant work on every reactive tick.
+const report = computed(() =>
+  extendedMetrics(records.value, {
+    from: from.value,
+    to: to.value,
+    impulseThreshold: impulseThreshold.value,
+    impulseCategories: impulseCategories.value,
+    projectionMethod: projectionMethod.value,
+  })
+);
+const availableImpulseCategories = computed(() => report.value.impulse.availableCategories);
 const hasData = computed(() => report.value.transactions.length > 0);
 const yearEnd = computed(() => report.value.yearEnd);
 const rangeSub = computed(() => {
@@ -171,7 +176,7 @@ watch(projectionMethod, (v) => localStorage.setItem(PROJECTION_METHOD_KEY, v));
 watch(savedProjections, (v) => localStorage.setItem(PROJECTION_STORE_KEY, JSON.stringify(v)), { deep: true });
 watch(savedScenarios, (v) => localStorage.setItem(SAVED_SCENARIOS_KEY, JSON.stringify(v)), { deep: true });
 watch(
-  () => defaultReport.value.impulse.availableCategories,
+  availableImpulseCategories,
   (cats) => {
     if (impulseCategories.value.length === 0) impulseCategories.value = cats.filter((c) => c.defaultIncluded).map((c) => c.category);
   },
@@ -179,7 +184,7 @@ watch(
 );
 
 const impulseCategoryOptions = computed<CategoryChipOption[]>(() =>
-  defaultReport.value.impulse.availableCategories.map((c) => ({
+  availableImpulseCategories.value.map((c) => ({
     label: c.category,
     value: c.category,
     color: c.color,
@@ -187,7 +192,7 @@ const impulseCategoryOptions = computed<CategoryChipOption[]>(() =>
   }))
 );
 const defaultImpulseCategories = computed(() =>
-  defaultReport.value.impulse.availableCategories.filter((c) => c.defaultIncluded).map((c) => c.category)
+  availableImpulseCategories.value.filter((c) => c.defaultIncluded).map((c) => c.category)
 );
 const impulseCategoryModel = computed<string | string[]>({
   get: () => impulseCategories.value,

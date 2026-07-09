@@ -2,7 +2,6 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
-import { filterByDateRange } from "../lib/analytics";
 import { debugLog } from "../lib/debug-log";
 import { extendedMetrics, type MetricLinkInsight } from "../lib/extended-metrics";
 import { records, loading, ensureLoaded } from "../lib/expenses-store";
@@ -20,8 +19,7 @@ onMounted(() => {
 
 const from = computed(() => String(route.query.from ?? ""));
 const to = computed(() => String(route.query.to ?? ""));
-const clipped = computed(() => filterByDateRange(records.value, from.value, to.value));
-const report = computed(() => extendedMetrics(clipped.value));
+const report = computed(() => extendedMetrics(records.value, { from: from.value, to: to.value }));
 const insights = computed(() => report.value.insights);
 const hasData = computed(() => report.value.transactions.length > 0);
 const lastInsightLogSignature = ref("");

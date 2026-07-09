@@ -1,7 +1,26 @@
 import type { ExpenseRecord } from "./api";
-import { normalize, percentile, type Txn } from "./analytics";
+import { filterByDateRange, normalize, type Txn } from "./analytics";
+import {
+  WEEKDAYS,
+  addMonths,
+  dayIndexOf,
+  dayOfYear,
+  daysInYear,
+  isoFromDayIndex,
+  linearSlope,
+  mean,
+  median,
+  monthEndDay,
+  monthOf,
+  monthRange,
+  pad,
+  percentile,
+  stdPop,
+  sum,
+  weekdayOf,
+  weightedAverage,
+} from "./stats";
 
-const DAY_MS = 86_400_000;
 const ANOMALY_BASELINE_PCT = 5;
 const MOMENTUM_LARGE_FLOOR = 2_000;
 const COMPOUND_RATE = 0.06;
@@ -19,6 +38,13 @@ export interface ExtendedMetricsOptions {
   impulseThreshold?: number;
   impulseCategories?: string[];
   projectionMethod?: ProjectionMethod;
+  /**
+   * Inclusive local-date window (YYYY-MM-DD) applied to the range-scoped
+   * metrics (anomalies, rolling, impulse, momentum, projection). Empty/omitted
+   * means "all". Year-end and scenarios ignore this and always use full history.
+   */
+  from?: string;
+  to?: string;
 }
 
 export interface ZScoreAnomaly {
@@ -319,82 +345,10 @@ function trueSpendingTxns(records: ExpenseRecord[]): Txn[] {
   return normalize(records).filter((t) => t.isSpending);
 }
 
-function sum(xs: readonly number[]): number {
-  return xs.reduce((a, b) => a + b, 0);
-}
-
-function mean(xs: readonly number[]): number {
-  return xs.length ? sum(xs) / xs.length : 0;
-}
-
-function stdPop(xs: readonly number[]): number {
-  if (xs.length === 0) return 0;
-  const mu = mean(xs);
-  return Math.sqrt(mean(xs.map((x) => (x - mu) ** 2)));
-}
-
-function median(xs: readonly number[]): number {
-  return percentile([...xs], 50);
-}
-
-function pad(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
-function monthKey(t: Txn): string {
-  return t.date.slice(0, 7);
-}
-
-function monthIndex(key: string): number {
-  const [y, m] = key.split("-").map(Number);
-  return y * 12 + (m - 1);
-}
-
-function monthFromIndex(idx: number): string {
-  return `${Math.floor(idx / 12)}-${pad((idx % 12) + 1)}`;
-}
-
-function addMonths(key: string, n: number): string {
-  return monthFromIndex(monthIndex(key) + n);
-}
-
+/** Contiguous YYYY-MM keys spanning the first to the last transaction's month. */
 function monthUniverse(txns: readonly Txn[]): string[] {
   if (txns.length === 0) return [];
-  const start = monthIndex(monthKey(txns[0]));
-  const end = monthIndex(monthKey(txns[txns.length - 1]));
-  const out: string[] = [];
-  for (let i = start; i <= end; i++) out.push(monthFromIndex(i));
-  return out;
-}
-
-function isoFromDayIndex(idx: number): string {
-  const dt = new Date(idx * DAY_MS);
-  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
-}
-
-function dayIndexOf(date: string): number {
-  const [y, m, d] = date.split("-").map(Number);
-  return Math.floor(Date.UTC(y, m - 1, d) / DAY_MS);
-}
-
-function weekdayOf(date: string): string {
-  const [y, m, d] = date.split("-").map(Number);
-  return WEEKDAYS[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7];
-}
-
-function daysInYear(year: number): number {
-  const start = new Date(Date.UTC(year, 0, 1)).getTime();
-  const end = new Date(Date.UTC(year + 1, 0, 1)).getTime();
-  return end - start === 366 * DAY_MS ? 366 : 365;
-}
-
-function dayOfYear(date: string): number {
-  const [y, m, d] = date.split("-").map(Number);
-  return Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / DAY_MS) + 1;
-}
-
-function monthEndDay(year: number, month: number): number {
-  return new Date(year, month, 0).getDate();
+  return monthRange(monthOf(txns[0].date), monthOf(txns[txns.length - 1].date));
 }
 
 function badgeForZ(z: number): AnomalyBadge {
@@ -451,7 +405,7 @@ function zScoreReport(txns: readonly Txn[]): ZScoreReport {
 
   const months = monthUniverse(txns);
   const totalByMonth = new Map<string, number>();
-  for (const t of txns) totalByMonth.set(monthKey(t), (totalByMonth.get(monthKey(t)) ?? 0) + 1);
+  for (const t of txns) totalByMonth.set(monthOf(t.date), (totalByMonth.get(monthOf(t.date)) ?? 0) + 1);
   const flaggedByMonth = new Map<string, number>();
   const heatCounts = new Map<string, number>();
   const categoryCounts = new Map<string, number>();
@@ -552,7 +506,6 @@ function rollingReport(txns: readonly Txn[]): RollingReport {
   return { anomalies, categories, seriesByCategory, reactivations, minDay, maxDay };
 }
 
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const PERIODS = ["Night", "Morning", "Afternoon", "Evening"];
 
 function periodOfHour(hour: number): string {
@@ -596,7 +549,7 @@ function impulseReport(records: readonly ExpenseRecord[], txns: readonly Txn[], 
   const impulseIds = new Set(impulseTxns.map((t) => t.id));
 
   const monthly = months.map((month) => {
-    const all = txns.filter((t) => monthKey(t) === month);
+    const all = txns.filter((t) => monthOf(t.date) === month);
     const impulses = all.filter((t) => impulseIds.has(t.id));
     const impulseTotal = sum(impulses.map((t) => t.amount));
     return { month, impulseCount: impulses.length, totalCount: all.length, impulseTotal, rate: all.length ? (impulses.length / all.length) * 100 : 0 };
@@ -607,7 +560,7 @@ function impulseReport(records: readonly ExpenseRecord[], txns: readonly Txn[], 
   const trend = Math.abs(trendDeltaPct) < 1 ? "flat" : trendDeltaPct > 0 ? "up" : "down";
 
   const byCat = new Map<string, ImpulseCategory>();
-  const currentImpulseTxns = impulseTxns.filter((t) => monthKey(t) === currentMonth);
+  const currentImpulseTxns = impulseTxns.filter((t) => monthOf(t.date) === currentMonth);
   for (const t of currentImpulseTxns) {
     const row = byCat.get(t.category) ?? { category: t.category, color: t.color, count: 0, total: 0, defaultIncluded: isDefaultDiscretionary(t.category) };
     row.count += 1;
@@ -737,7 +690,7 @@ function momentumReport(txns: readonly Txn[]): MomentumReport {
 function monthlyTotals(txns: readonly Txn[]): MonthlyTotal[] {
   const months = monthUniverse(txns);
   const map = new Map(months.map((m) => [m, 0]));
-  for (const t of txns) map.set(monthKey(t), (map.get(monthKey(t)) ?? 0) + t.amount);
+  for (const t of txns) map.set(monthOf(t.date), (map.get(monthOf(t.date)) ?? 0) + t.amount);
   return months.map((month) => ({ month, total: map.get(month) ?? 0 }));
 }
 
@@ -761,31 +714,6 @@ function projectValues(values: readonly number[], method: ProjectionMethod, hori
   return out;
 }
 
-function weightedAverage(values: readonly number[]): number {
-  let num = 0;
-  let den = 0;
-  for (let i = 0; i < values.length; i++) {
-    const w = i + 1;
-    num += values[i] * w;
-    den += w;
-  }
-  return den ? num / den : 0;
-}
-
-function linearSlope(values: readonly number[]): number {
-  const n = values.length;
-  if (n < 2) return 0;
-  const xbar = (n - 1) / 2;
-  const ybar = mean(values);
-  let num = 0;
-  let den = 0;
-  for (let i = 0; i < n; i++) {
-    num += (i - xbar) * (values[i] - ybar);
-    den += (i - xbar) ** 2;
-  }
-  return den ? num / den : 0;
-}
-
 function projectionReport(txns: readonly Txn[], method: ProjectionMethod): ProjectionReport {
   const actual = monthlyTotals(txns);
   if (actual.length === 0) {
@@ -802,7 +730,7 @@ function projectionReport(txns: readonly Txn[], method: ProjectionMethod): Proje
   for (const [category, rows] of byCat) {
     const values = new Array(months.length).fill(0);
     for (const t of rows) {
-      const i = monthPos.get(monthKey(t));
+      const i = monthPos.get(monthOf(t.date));
       if (i !== undefined) values[i] += t.amount;
     }
     const projected = projectValues(values, method, 1)[0]?.central ?? 0;
@@ -912,7 +840,7 @@ function scenarioCategories(txns: readonly Txn[], projection: ProjectionReport):
   const out: ScenarioCategory[] = [];
   for (const c of projection.byCategory) {
     const rows = byCat.get(c.category) ?? [];
-    const monthTotalsByCat = months.map((m) => sum(rows.filter((t) => monthKey(t) === m).map((t) => t.amount)));
+    const monthTotalsByCat = months.map((m) => sum(rows.filter((t) => monthOf(t.date) === m).map((t) => t.amount)));
     const active = monthTotalsByCat.filter((v) => v > 0);
     const priorAnnual = sum(rows.filter((t) => Number(t.date.slice(0, 4)) === Number(txns[txns.length - 1]?.date.slice(0, 4)) - 1).map((t) => t.amount));
     out.push({
@@ -1059,15 +987,27 @@ function dashboardInsights(report: Omit<ExtendedMetricsReport, "insights">): Met
 }
 
 export function extendedMetrics(records: ExpenseRecord[], options: ExtendedMetricsOptions = {}): ExtendedMetricsReport {
-  const txns = trueSpendingTxns(records);
   const projectionMethod = options.projectionMethod ?? "weighted";
-  const zScore = zScoreReport(txns);
-  const rolling = rollingReport(txns);
-  const impulse = impulseReport(records, txns, options);
-  const momentum = momentumReport(txns);
-  const projection = projectionReport(txns, projectionMethod);
-  const yearEnd = yearEndReport(txns);
-  const scenarios = scenarioReport(txns, projection);
-  const base = { transactions: txns, zScore, rolling, impulse, momentum, projection, yearEnd, scenarios };
+
+  // Range-scoped metrics (anomalies, rolling, impulse, momentum, projection)
+  // honour the caller's date window.
+  const scopedRecords = filterByDateRange(records, options.from ?? "", options.to ?? "");
+  const scoped = trueSpendingTxns(scopedRecords);
+  // Year-end and what-if scenarios are annual, prior-year-relative views:
+  // clipping their input would erase the prior year and turn a partial window
+  // into a bogus "annual" projection, so they always run over full history.
+  // When there's no active filter, scoped === full — reuse it to skip the work.
+  const unfiltered = scopedRecords === records;
+  const full = unfiltered ? scoped : trueSpendingTxns(records);
+
+  const zScore = zScoreReport(scoped);
+  const rolling = rollingReport(scoped);
+  const impulse = impulseReport(scopedRecords, scoped, options);
+  const momentum = momentumReport(scoped);
+  const projection = projectionReport(scoped, projectionMethod);
+  const fullProjection = unfiltered ? projection : projectionReport(full, projectionMethod);
+  const yearEnd = yearEndReport(full);
+  const scenarios = scenarioReport(full, fullProjection);
+  const base = { transactions: scoped, zScore, rolling, impulse, momentum, projection, yearEnd, scenarios };
   return { ...base, insights: dashboardInsights(base) };
 }

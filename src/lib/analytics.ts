@@ -20,6 +20,20 @@
 // of category rollups, per the spec.
 
 import type { ExpenseRecord } from "./api";
+import {
+  cv,
+  isoFromDayIndex,
+  linearSlope,
+  mean,
+  monthRange,
+  pad,
+  percentile,
+  sum,
+  WEEKDAYS,
+} from "./stats";
+
+// Re-exported so existing importers of `percentile` from this module keep working.
+export { percentile };
 
 // ── Configuration ──────────────────────────────────────────────────────────
 
@@ -97,10 +111,6 @@ function dayIndexOf(y: number, m: number, d: number): number {
   return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
 }
 
-function pad(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
 /** Local YYYY-MM-DD of an expense's spent_at. */
 export function localDateKey(iso: string): string {
   const { y, m, d } = localDate(iso);
@@ -175,50 +185,8 @@ function allocate(records: ExpenseRecord[]): Alloc[] {
   return out.sort((a, b) => a.dayIndex - b.dayIndex);
 }
 
-// ── Small stats helpers ─────────────────────────────────────────────────────
-
-const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
-const mean = (xs: number[]): number => (xs.length ? sum(xs) / xs.length : 0);
-
-/** Population standard deviation (ddof = 0), matching numpy's default. */
-function stdPop(xs: number[]): number {
-  if (xs.length === 0) return 0;
-  const mu = mean(xs);
-  return Math.sqrt(mean(xs.map((x) => (x - mu) ** 2)));
-}
-
-/** Coefficient of variation = std / mean. 0 when mean is 0. */
-function cv(xs: number[]): number {
-  const mu = mean(xs);
-  return mu === 0 ? 0 : stdPop(xs) / mu;
-}
-
-/** Percentile with linear interpolation (numpy "linear" method). p in [0,100]. */
-export function percentile(values: number[], p: number): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  if (sorted.length === 1) return sorted[0];
-  const rank = (p / 100) * (sorted.length - 1);
-  const lo = Math.floor(rank);
-  const hi = Math.ceil(rank);
-  if (lo === hi) return sorted[lo];
-  return sorted[lo] * (hi - rank) + sorted[hi] * (rank - lo);
-}
-
-/** Least-squares slope of y over x = 0..n-1. */
-function slope(y: number[]): number {
-  const n = y.length;
-  if (n < 2) return 0;
-  const xbar = (n - 1) / 2;
-  const ybar = mean(y);
-  let num = 0;
-  let den = 0;
-  for (let i = 0; i < n; i++) {
-    num += (i - xbar) * (y[i] - ybar);
-    den += (i - xbar) ** 2;
-  }
-  return den === 0 ? 0 : num / den;
-}
+// Small numeric helpers (sum, mean, stdPop, cv, percentile, linearSlope) live in
+// ./stats and are shared with extended-metrics.ts.
 
 // ── Time-key helpers (operate on anything with a YYYY-MM-DD `date`) ──────────
 
@@ -244,7 +212,6 @@ function isoWeekKey(x: Dated): string {
   return `${date.getUTCFullYear()}-W${pad(week)}`;
 }
 
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const weekdayKey = (x: Dated): string => {
   const [y, m, d] = x.date.split("-").map(Number);
   return WEEKDAYS[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7];
@@ -253,13 +220,7 @@ const weekdayKey = (x: Dated): string => {
 /** Contiguous list of YYYY-MM keys from the first to the last row's month. */
 function monthUniverse(rows: readonly Dated[]): string[] {
   if (rows.length === 0) return [];
-  const [fy, fm] = rows[0].date.split("-").map(Number);
-  const last = rows[rows.length - 1].date.split("-").map(Number);
-  const start = fy * 12 + (fm - 1);
-  const end = last[0] * 12 + (last[1] - 1);
-  const out: string[] = [];
-  for (let i = start; i <= end; i++) out.push(`${Math.floor(i / 12)}-${pad((i % 12) + 1)}`);
-  return out;
+  return monthRange(monthKey(rows[0]), monthKey(rows[rows.length - 1]));
 }
 
 // ── Tier 1: baseline summary ────────────────────────────────────────────────
@@ -479,11 +440,6 @@ export interface Gap {
   to: string;
 }
 
-function isoFromDayIndex(idx: number): string {
-  const dt = new Date(idx * 86_400_000);
-  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
-}
-
 function streaksAndGaps(txns: Txn[]): { streaks: Streak[]; gaps: Gap[] } {
   const days = [...new Set(txns.map((t) => t.dayIndex))].sort((a, b) => a - b);
   const streaks: Streak[] = [];
@@ -584,7 +540,7 @@ function growth(allocs: Alloc[], months: string[]): Growth[] {
   for (const [name, { series, color }] of seriesByCategory(allocs, months)) {
     if (series.filter((v) => v > 0).length < MIN_MONTHS) continue;
     const { first, second } = halfAverages(series);
-    const s = slope(series);
+    const s = linearSlope(series);
     const mu = mean(series);
     out.push({
       name,
