@@ -1,13 +1,25 @@
-//! Tauri command layer over the `store` crate + a lightweight app activity log.
-//! The log is a plain text file separate from the SQLite DB and records *events*
-//! — tag edits (with their names), imports/exports (with sizes/counts), app and
-//! frontend UI events — but never per-transaction amounts, which would bloat it.
+//! Tauri command layer over the `store` crate plus an opt-in **debug log**.
+//!
+//! The debug log is a plain-text file, separate from the SQLite DB, aimed at
+//! power users and developers who need to trace what the app did. When enabled
+//! it records every backend command call — the arguments, the outcome (ok/err),
+//! and how long it took. It is **disabled by default** (an absent/empty log
+//! costs nothing) and is toggled from Settings; the on/off choice is persisted
+//! in a small marker file so it survives restarts.
+//!
+//! One bounded line per event, no timezone in the stamp:
+//! ```text
+//! 2026-07-09 14:23:01.123  INFO   expense    create_expense amount=1234 → ok (1.2ms)
+//! └─────── stamp ────────┘  └lvl┘  └service┘  └──────────────── message ─────────────┘
+//! ```
 
 use std::fs::OpenOptions as StdOpenOptions;
 use std::io::Write;
 use std::path::Path;
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::Instant;
 
 use rusqlite::{Connection, DatabaseName};
 use serde::Serialize;
@@ -21,7 +33,33 @@ use store::models::{ExpenseQuery, ExpenseRecord, NewExpense, Page, Tag};
 struct AppState {
     db_path: String,
     log_path: String,
+    /// Marker file whose presence means "debug logging is on".
+    debug_flag_path: String,
+    debug_enabled: AtomicBool,
     conn: Mutex<Connection>,
+}
+
+/// Timestamp for a log line: `YYYY-MM-DD HH:MM:SS.mmm`, no timezone suffix.
+/// (UTC underneath — reliable everywhere including Android, which has no
+/// `/etc/localtime` — but the offset is intentionally not printed.)
+fn now_stamp() -> String {
+    chrono::Utc::now()
+        .format("%Y-%m-%d %H:%M:%S%.3f")
+        .to_string()
+}
+
+/// One aligned, greppable line: `STAMP  LEVEL  SERVICE  MESSAGE`.
+fn format_log_line(stamp: &str, level: &str, service: &str, message: &str) -> String {
+    format!("{stamp}  {level:<5}  {service:<9}  {message}")
+}
+
+/// Just the file name of a path, for tidy log lines (full paths can be long and
+/// leak directory structure).
+fn base_name(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_string())
 }
 
 impl AppState {
@@ -29,16 +67,95 @@ impl AppState {
         self.conn.lock().map_err(|e| e.to_string())
     }
 
-    /// Append a timestamped event to the activity log. No transaction contents;
+    fn debug_enabled(&self) -> bool {
+        self.debug_enabled.load(Ordering::Relaxed)
+    }
+
+    /// Enable/disable debug logging and persist the choice. When turning **off**
+    /// we record the transition before flipping the flag (so the line still
+    /// lands); when turning **on** we flip first so the "enabled" line is kept.
+    fn set_debug_enabled(&self, on: bool) -> Result<(), String> {
+        if on {
+            std::fs::write(&self.debug_flag_path, b"1").map_err(|e| e.to_string())?;
+            self.debug_enabled.store(true, Ordering::Relaxed);
+            self.record("INFO", "log", "debug logging enabled");
+        } else {
+            self.record("INFO", "log", "debug logging disabled");
+            self.debug_enabled.store(false, Ordering::Relaxed);
+            if let Err(e) = std::fs::remove_file(&self.debug_flag_path) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err(e.to_string());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Append one formatted line. A no-op unless debug logging is enabled; write
     /// failures are ignored (logging must never break a user action).
-    fn log(&self, event: &str) {
+    fn record(&self, level: &str, service: &str, message: &str) {
+        if !self.debug_enabled() {
+            return;
+        }
+        let line = format_log_line(&now_stamp(), level, service, message);
         if let Ok(mut f) = StdOpenOptions::new()
             .create(true)
             .append(true)
             .open(&self.log_path)
         {
-            let _ = writeln!(f, "{}  {}", chrono::Utc::now().to_rfc3339(), event);
+            let _ = writeln!(f, "{line}");
         }
+    }
+
+    /// Run a backend command closure, recording the call, its outcome and how
+    /// long it took as a single trace line. All the timing/formatting work is
+    /// skipped when debug logging is off (the common case).
+    fn traced<T, F>(&self, service: &str, call: &str, args: &str, f: F) -> Result<T, String>
+    where
+        F: FnOnce() -> Result<T, String>,
+    {
+        self.traced_detail(service, call, args, f, |_| String::new())
+    }
+
+    /// Like [`traced`], but `detail` turns a successful value into extra context
+    /// (row/byte counts, etc.) appended after `ok`.
+    fn traced_detail<T, F, D>(
+        &self,
+        service: &str,
+        call: &str,
+        args: &str,
+        f: F,
+        detail: D,
+    ) -> Result<T, String>
+    where
+        F: FnOnce() -> Result<T, String>,
+        D: FnOnce(&T) -> String,
+    {
+        if !self.debug_enabled() {
+            return f();
+        }
+        let start = Instant::now();
+        let result = f();
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        let (level, outcome) = match &result {
+            Ok(value) => {
+                let extra = detail(value);
+                let outcome = if extra.is_empty() {
+                    "ok".to_string()
+                } else {
+                    format!("ok {extra}")
+                };
+                ("INFO", outcome)
+            }
+            Err(e) => ("ERROR", format!("err: {e}")),
+        };
+        let space = if args.is_empty() { "" } else { " " };
+        self.record(
+            level,
+            service,
+            &format!("{call}{space}{args} → {outcome} ({ms:.1}ms)"),
+        );
+        result
     }
 }
 
@@ -46,14 +163,23 @@ impl AppState {
 struct LogInfo {
     size_bytes: u64,
     entries: u64,
+    enabled: bool,
 }
 
 // ── expenses ──────────────────────────────────────────────────────────────────
 
 #[tauri::command]
 fn create_expense(state: State<AppState>, expense: NewExpense) -> Result<ExpenseRecord, String> {
-    let conn = state.conn()?;
-    store::expenses::create_expense(&conn, &expense).map_err(|e| e.to_string())
+    let args = format!(
+        "amount={} tags={:?} notes_len={}",
+        expense.amount_minor,
+        expense.tag_ids,
+        expense.notes.len()
+    );
+    state.traced("expense", "create_expense", &args, || {
+        let conn = state.conn()?;
+        store::expenses::create_expense(&conn, &expense).map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
@@ -62,20 +188,27 @@ fn update_expense(
     id: i64,
     expense: NewExpense,
 ) -> Result<ExpenseRecord, String> {
-    let conn = state.conn()?;
-    store::expenses::update_expense(&conn, id, &expense).map_err(|e| e.to_string())
+    let args = format!("id={id} amount={} tags={:?}", expense.amount_minor, expense.tag_ids);
+    state.traced("expense", "update_expense", &args, || {
+        let conn = state.conn()?;
+        store::expenses::update_expense(&conn, id, &expense).map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
 fn delete_expense(state: State<AppState>, id: i64) -> Result<(), String> {
-    let conn = state.conn()?;
-    store::expenses::delete_expense(&conn, id).map_err(|e| e.to_string())
+    state.traced("expense", "delete_expense", &format!("id={id}"), || {
+        let conn = state.conn()?;
+        store::expenses::delete_expense(&conn, id).map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
 fn get_expense(state: State<AppState>, id: i64) -> Result<ExpenseRecord, String> {
-    let conn = state.conn()?;
-    store::expenses::get_expense(&conn, id).map_err(|e| e.to_string())
+    state.traced("expense", "get_expense", &format!("id={id}"), || {
+        let conn = state.conn()?;
+        store::expenses::get_expense(&conn, id).map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
@@ -83,16 +216,36 @@ fn list_expenses(
     state: State<AppState>,
     query: ExpenseQuery,
 ) -> Result<Page<ExpenseRecord>, String> {
-    let conn = state.conn()?;
-    store::expenses::list_expenses(&conn, &query).map_err(|e| e.to_string())
+    let args = format!(
+        "page={} size={} sort={:?} search={:?} tags={:?}",
+        query.page, query.page_size, query.sort, query.search, query.tag_ids
+    );
+    state.traced_detail(
+        "expense",
+        "list_expenses",
+        &args,
+        || {
+            let conn = state.conn()?;
+            store::expenses::list_expenses(&conn, &query).map_err(|e| e.to_string())
+        },
+        |page| format!("{}/{} rows", page.items.len(), page.total),
+    )
 }
 
 // ── tags ──────────────────────────────────────────────────────────────────────
 
 #[tauri::command]
 fn list_tags(state: State<AppState>) -> Result<Vec<Tag>, String> {
-    let conn = state.conn()?;
-    store::tags::list_tags(&conn).map_err(|e| e.to_string())
+    state.traced_detail(
+        "tag",
+        "list_tags",
+        "",
+        || {
+            let conn = state.conn()?;
+            store::tags::list_tags(&conn).map_err(|e| e.to_string())
+        },
+        |tags| format!("{} tags", tags.len()),
+    )
 }
 
 #[tauri::command]
@@ -103,13 +256,12 @@ fn create_tag(
     category: String,
     is_transfer: bool,
 ) -> Result<Tag, String> {
-    let tag = {
+    let args = format!("name={name:?} category={category:?} transfer={is_transfer}");
+    state.traced("tag", "create_tag", &args, || {
         let conn = state.conn()?;
         store::tags::create_tag(&conn, &name, &color, &category, is_transfer)
-            .map_err(|e| e.to_string())?
-    };
-    state.log(&format!("tag.created: {name} [{category}]"));
-    Ok(tag)
+            .map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
@@ -121,13 +273,12 @@ fn create_tag_with_id(
     category: String,
     is_transfer: bool,
 ) -> Result<Tag, String> {
-    let tag = {
+    let args = format!("id={id} name={name:?} category={category:?} transfer={is_transfer}");
+    state.traced("tag", "create_tag_with_id", &args, || {
         let conn = state.conn()?;
         store::tags::create_tag_with_id(&conn, id, &name, &color, &category, is_transfer)
-            .map_err(|e| e.to_string())?
-    };
-    state.log(&format!("tag.created: {name} [{category}] (id {id})"));
-    Ok(tag)
+            .map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
@@ -139,13 +290,12 @@ fn update_tag(
     category: String,
     is_transfer: bool,
 ) -> Result<Tag, String> {
-    let tag = {
+    let args = format!("id={id} name={name:?} category={category:?} transfer={is_transfer}");
+    state.traced("tag", "update_tag", &args, || {
         let conn = state.conn()?;
         store::tags::update_tag(&conn, id, &name, &color, &category, is_transfer)
-            .map_err(|e| e.to_string())?
-    };
-    state.log(&format!("tag.updated: {name} [{category}]"));
-    Ok(tag)
+            .map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
@@ -158,49 +308,52 @@ fn update_tag_with_id(
     category: String,
     is_transfer: bool,
 ) -> Result<Tag, String> {
-    let tag = {
+    let args = format!("id={id}→{new_id} name={name:?} category={category:?} transfer={is_transfer}");
+    state.traced("tag", "update_tag_with_id", &args, || {
         let conn = state.conn()?;
         store::tags::update_tag_with_id(&conn, id, new_id, &name, &color, &category, is_transfer)
-            .map_err(|e| e.to_string())?
-    };
-    state.log(&format!("tag.updated: {name} [{category}] (id {id}→{new_id})"));
-    Ok(tag)
+            .map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
 fn delete_tag(state: State<AppState>, id: i64) -> Result<(), String> {
-    let name = {
+    state.traced("tag", "delete_tag", &format!("id={id}"), || {
         let conn = state.conn()?;
-        let name: String = conn
-            .query_row("SELECT name FROM tags WHERE id = ?1", [id], |r| r.get(0))
-            .unwrap_or_else(|_| format!("#{id}"));
-        store::tags::delete_tag(&conn, id).map_err(|e| e.to_string())?;
-        name
-    };
-    state.log(&format!("tag.deleted: {name}"));
-    Ok(())
+        store::tags::delete_tag(&conn, id).map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
 fn most_used_tags(state: State<AppState>, limit: u32) -> Result<Vec<Tag>, String> {
-    let conn = state.conn()?;
-    store::tags::most_used(&conn, limit).map_err(|e| e.to_string())
+    state.traced("tag", "most_used_tags", &format!("limit={limit}"), || {
+        let conn = state.conn()?;
+        store::tags::most_used(&conn, limit).map_err(|e| e.to_string())
+    })
 }
 
 // ── dashboard + settings ───────────────────────────────────────────────────────
 
 #[tauri::command]
 fn dashboard_metrics(state: State<AppState>) -> Result<DashboardMetrics, String> {
-    let conn = state.conn()?;
-    store::dashboard::metrics(&conn).map_err(|e| e.to_string())
+    state.traced("dashboard", "dashboard_metrics", "", || {
+        let conn = state.conn()?;
+        store::dashboard::metrics(&conn).map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
 fn db_stats(state: State<AppState>) -> Result<DbStats, String> {
-    let conn = state.conn()?;
-    store::backup::stats(&conn, &state.db_path).map_err(|e| e.to_string())
+    state.traced("db", "db_stats", "", || {
+        let conn = state.conn()?;
+        store::backup::stats(&conn, &state.db_path).map_err(|e| e.to_string())
+    })
 }
 
+// ── debug log ──────────────────────────────────────────────────────────────────
+
+/// Size + entry count of the debug log, and whether logging is currently on.
+/// Drives the storage-usage readout in Settings.
 #[tauri::command]
 fn log_info(state: State<AppState>) -> LogInfo {
     let size_bytes = std::fs::metadata(&state.log_path)
@@ -212,10 +365,21 @@ fn log_info(state: State<AppState>) -> LogInfo {
     LogInfo {
         size_bytes,
         entries,
+        enabled: state.debug_enabled(),
     }
 }
 
-/// The full activity-log text, for viewing inside the app.
+#[tauri::command]
+fn debug_logging_enabled(state: State<AppState>) -> bool {
+    state.debug_enabled()
+}
+
+#[tauri::command]
+fn set_debug_logging(state: State<AppState>, enabled: bool) -> Result<(), String> {
+    state.set_debug_enabled(enabled)
+}
+
+/// The full debug-log text, for viewing inside the app.
 #[tauri::command]
 fn log_content(state: State<AppState>) -> String {
     std::fs::read_to_string(&state.log_path).unwrap_or_default()
@@ -236,17 +400,28 @@ fn clear_log(state: State<AppState>) -> Result<(), String> {
     clear_log_path(&state.log_path)
 }
 
-/// Append a frontend-supplied event (errors, notifications, UI actions). Newlines
-/// are flattened and the text is capped so one event stays one bounded line.
+/// Append a frontend-supplied event (a notification, error or UI action) as a
+/// trace line. Newlines are flattened and the text capped so one event stays a
+/// single bounded line. A no-op when debug logging is off (`record` gates it).
 #[tauri::command]
-fn log_event(state: State<AppState>, message: String) {
+fn log_event(state: State<AppState>, level: String, service: String, message: String) {
     let cleaned = message.replace(['\n', '\r'], " ");
     let cleaned = cleaned.trim();
     if cleaned.is_empty() {
         return;
     }
-    let truncated: String = cleaned.chars().take(300).collect();
-    state.log(&truncated);
+    let message: String = cleaned.chars().take(300).collect();
+    let level = match level.to_ascii_uppercase().as_str() {
+        "ERROR" => "ERROR",
+        "WARN" => "WARN",
+        _ => "INFO",
+    };
+    let service = if service.trim().is_empty() {
+        "ui"
+    } else {
+        service.trim()
+    };
+    state.record(level, service, &message);
 }
 
 // ── export / import ────────────────────────────────────────────────────────────
@@ -305,8 +480,6 @@ fn replace_db_from_path(state: &AppState, src: &str) -> Result<(), String> {
         std::fs::copy(src, &state.db_path).map_err(|e| e.to_string())?;
         *guard = store::db::open(&state.db_path).map_err(|e| e.to_string())?;
     }
-    let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
-    state.log(&format!("db.imported: {size} bytes"));
     Ok(())
 }
 
@@ -414,12 +587,16 @@ fn export_csv_data(
     columns: Option<Vec<store::csv::CsvColumnConfig>>,
 ) -> Result<String, String> {
     let columns = columns.unwrap_or_else(default_csv_columns);
-    let csv = {
-        let conn = state.conn()?;
-        csv_export_data(&conn, &columns)?
-    };
-    state.log(&format!("csv.exported: {} column(s)", columns.len()));
-    Ok(csv)
+    state.traced_detail(
+        "backup",
+        "export_csv_data",
+        &format!("columns={}", columns.len()),
+        || {
+            let conn = state.conn()?;
+            csv_export_data(&conn, &columns)
+        },
+        |csv| format!("{} chars", csv.len()),
+    )
 }
 
 #[tauri::command]
@@ -427,18 +604,27 @@ fn export_csv_size(
     state: State<AppState>,
     columns: Vec<store::csv::CsvColumnConfig>,
 ) -> Result<usize, String> {
-    let bytes = {
-        let conn = state.conn()?;
-        csv_export_bytes(&conn, &columns)?
-    };
-    Ok(bytes.len())
+    state.traced_detail(
+        "backup",
+        "export_csv_size",
+        &format!("columns={}", columns.len()),
+        || {
+            let conn = state.conn()?;
+            Ok(csv_export_bytes(&conn, &columns)?.len())
+        },
+        |n| format!("{n} bytes"),
+    )
 }
 
 #[tauri::command]
 fn export_db_bytes(state: State<AppState>) -> Result<Vec<u8>, String> {
-    let bytes = db_snapshot_bytes(state.inner())?;
-    state.log(&format!("db.exported: {} bytes", bytes.len()));
-    Ok(bytes)
+    state.traced_detail(
+        "backup",
+        "export_db_bytes",
+        "",
+        || db_snapshot_bytes(state.inner()),
+        |bytes| format!("{} bytes", bytes.len()),
+    )
 }
 
 #[tauri::command]
@@ -449,84 +635,97 @@ fn export_csv(
     columns: Option<Vec<store::csv::CsvColumnConfig>>,
 ) -> Result<(), String> {
     let columns = columns.unwrap_or_else(default_csv_columns);
-    let bytes = {
-        let conn = state.conn()?;
-        csv_export_bytes(&conn, &columns)?
-    };
-    write_export_bytes(Some(&app), &dest, &bytes)?;
-    state.log(&format!("csv.exported: {} column(s), {} bytes", columns.len(), bytes.len()));
-    Ok(())
+    let args = format!("dest={:?} columns={}", base_name(&dest), columns.len());
+    state.traced("backup", "export_csv", &args, || {
+        let bytes = {
+            let conn = state.conn()?;
+            csv_export_bytes(&conn, &columns)?
+        };
+        write_export_bytes(Some(&app), &dest, &bytes)
+    })
 }
 
 #[tauri::command]
 fn import_csv_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<usize, String> {
-    if bytes.is_empty() {
-        return Err("CSV file is empty".into());
-    }
-    let text = String::from_utf8(bytes).map_err(|_| "CSV must be UTF-8".to_string())?;
-    let rows = store::csv::expenses_from_csv(&text)?;
-    let imported = {
-        let conn = state.conn()?;
-        import_csv_rows(&conn, rows)?
-    };
-    state.log(&format!("csv.imported: {imported} row(s)"));
-    Ok(imported)
+    state.traced_detail(
+        "backup",
+        "import_csv_bytes",
+        &format!("bytes={}", bytes.len()),
+        || {
+            if bytes.is_empty() {
+                return Err("CSV file is empty".into());
+            }
+            let text = String::from_utf8(bytes).map_err(|_| "CSV must be UTF-8".to_string())?;
+            let rows = store::csv::expenses_from_csv(&text)?;
+            let conn = state.conn()?;
+            import_csv_rows(&conn, rows)
+        },
+        |imported| format!("{imported} rows"),
+    )
 }
 
 #[tauri::command]
 fn export_db(app: AppHandle, state: State<AppState>, dest: String) -> Result<(), String> {
-    let bytes = db_snapshot_bytes(state.inner())?;
-    write_export_bytes(Some(&app), &dest, &bytes)?;
-    state.log(&format!("db.exported: {} bytes", bytes.len()));
-    Ok(())
+    state.traced("backup", "export_db", &format!("dest={:?}", base_name(&dest)), || {
+        let bytes = db_snapshot_bytes(state.inner())?;
+        write_export_bytes(Some(&app), &dest, &bytes)
+    })
 }
 
 #[tauri::command]
 fn export_log(app: AppHandle, state: State<AppState>, dest: String) -> Result<(), String> {
+    // Not traced: exporting the log shouldn't append a line to the very file
+    // being exported.
     let bytes = std::fs::read(&state.log_path).unwrap_or_default();
-    write_export_bytes(Some(&app), &dest, &bytes)?;
-    state.log("log.exported");
-    Ok(())
+    write_export_bytes(Some(&app), &dest, &bytes)
 }
 
 #[tauri::command]
-fn validate_import(src: String) -> Result<(), String> {
-    store::backup::validate_db_file(&src).map_err(|e| e.to_string())
+fn validate_import(state: State<AppState>, src: String) -> Result<(), String> {
+    state.traced("backup", "validate_import", &format!("src={:?}", base_name(&src)), || {
+        store::backup::validate_db_file(&src).map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
 fn validate_import_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<(), String> {
-    if bytes.is_empty() {
-        return Err("backup file is empty".into());
-    }
+    state.traced("backup", "validate_import_bytes", &format!("bytes={}", bytes.len()), || {
+        if bytes.is_empty() {
+            return Err("backup file is empty".into());
+        }
 
-    let import_path = std::path::Path::new(&state.db_path).with_extension("validate.db");
-    std::fs::write(&import_path, bytes).map_err(|e| e.to_string())?;
+        let import_path = std::path::Path::new(&state.db_path).with_extension("validate.db");
+        std::fs::write(&import_path, bytes).map_err(|e| e.to_string())?;
 
-    let import_path = import_path.to_string_lossy().into_owned();
-    let result = store::backup::validate_db_file(&import_path).map_err(|e| e.to_string());
-    let _ = std::fs::remove_file(&import_path);
-    result
+        let import_path = import_path.to_string_lossy().into_owned();
+        let result = store::backup::validate_db_file(&import_path).map_err(|e| e.to_string());
+        let _ = std::fs::remove_file(&import_path);
+        result
+    })
 }
 
 #[tauri::command]
 fn import_db(state: State<AppState>, src: String) -> Result<(), String> {
-    replace_db_from_path(state.inner(), &src)
+    state.traced("backup", "import_db", &format!("src={:?}", base_name(&src)), || {
+        replace_db_from_path(state.inner(), &src)
+    })
 }
 
 #[tauri::command]
 fn import_db_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<(), String> {
-    if bytes.is_empty() {
-        return Err("backup file is empty".into());
-    }
+    state.traced("backup", "import_db_bytes", &format!("bytes={}", bytes.len()), || {
+        if bytes.is_empty() {
+            return Err("backup file is empty".into());
+        }
 
-    let import_path = std::path::Path::new(&state.db_path).with_extension("import.db");
-    std::fs::write(&import_path, bytes).map_err(|e| e.to_string())?;
+        let import_path = std::path::Path::new(&state.db_path).with_extension("import.db");
+        std::fs::write(&import_path, bytes).map_err(|e| e.to_string())?;
 
-    let import_path = import_path.to_string_lossy().into_owned();
-    let result = replace_db_from_path(state.inner(), &import_path);
-    let _ = std::fs::remove_file(&import_path);
-    result
+        let import_path = import_path.to_string_lossy().into_owned();
+        let result = replace_db_from_path(state.inner(), &import_path);
+        let _ = std::fs::remove_file(&import_path);
+        result
+    })
 }
 
 // ── app entry ──────────────────────────────────────────────────────────────────
@@ -542,13 +741,24 @@ pub fn run() {
             std::fs::create_dir_all(&dir).ok();
             let db_path = dir.join("akon-money.db").to_string_lossy().into_owned();
             let log_path = dir.join("akon-money.log").to_string_lossy().into_owned();
+            let debug_flag_path = dir.join("akon-money.debug.on").to_string_lossy().into_owned();
             let conn = store::db::open(&db_path).expect("failed to open database");
+            let debug_enabled = Path::new(&debug_flag_path).exists();
             let state = AppState {
                 db_path,
                 log_path,
+                debug_flag_path,
+                debug_enabled: AtomicBool::new(debug_enabled),
                 conn: Mutex::new(conn),
             };
-            state.log("app.started");
+            state.record(
+                "INFO",
+                "app",
+                &format!(
+                    "app started (debug logging {})",
+                    if debug_enabled { "on" } else { "off" }
+                ),
+            );
             app.manage(state);
             Ok(())
         })
@@ -568,6 +778,8 @@ pub fn run() {
             dashboard_metrics,
             db_stats,
             log_info,
+            debug_logging_enabled,
+            set_debug_logging,
             log_content,
             clear_log,
             log_event,
@@ -755,6 +967,8 @@ mod tests {
         let state = AppState {
             db_path: db_path_str.clone(),
             log_path: log_path_str,
+            debug_flag_path: tmp("snapshot.debug.on").to_string_lossy().into_owned(),
+            debug_enabled: AtomicBool::new(false),
             conn: Mutex::new(conn),
         };
 
@@ -791,5 +1005,101 @@ mod tests {
 
         assert_eq!(std::fs::read_to_string(&log_path).unwrap(), "");
         let _ = std::fs::remove_file(log_path);
+    }
+
+    /// An `AppState` backed by temp files, with no real DB connection (tests here
+    /// only exercise the debug-log machinery, never the connection).
+    fn log_state(enabled: bool) -> (AppState, std::path::PathBuf, std::path::PathBuf) {
+        let log_path = tmp("debug.log");
+        let flag_path = tmp("debug.on");
+        let state = AppState {
+            db_path: tmp("unused.db").to_string_lossy().into_owned(),
+            log_path: log_path.to_string_lossy().into_owned(),
+            debug_flag_path: flag_path.to_string_lossy().into_owned(),
+            debug_enabled: AtomicBool::new(enabled),
+            conn: Mutex::new(Connection::open_in_memory().unwrap()),
+        };
+        (state, log_path, flag_path)
+    }
+
+    #[test]
+    fn format_log_line_is_aligned_and_untimezoned() {
+        let line = format_log_line("2026-07-09 14:23:01.123", "INFO", "expense", "create_expense → ok");
+        assert_eq!(
+            line,
+            "2026-07-09 14:23:01.123  INFO   expense    create_expense → ok"
+        );
+        assert!(!line.contains('+'), "no timezone offset in the stamp");
+        assert!(!line.contains('Z'), "no zulu marker in the stamp");
+    }
+
+    #[test]
+    fn now_stamp_has_no_timezone() {
+        let stamp = now_stamp();
+        // "YYYY-MM-DD HH:MM:SS.mmm" — 23 chars, no offset/Z.
+        assert_eq!(stamp.len(), 23, "unexpected stamp: {stamp}");
+        assert!(!stamp.contains('+') && !stamp.ends_with('Z'));
+    }
+
+    #[test]
+    fn record_writes_nothing_when_disabled() {
+        let (state, log_path, flag_path) = log_state(false);
+        state.record("INFO", "test", "should not appear");
+        assert!(
+            std::fs::read_to_string(&log_path).unwrap_or_default().is_empty(),
+            "disabled logging must not write"
+        );
+        let _ = std::fs::remove_file(log_path);
+        let _ = std::fs::remove_file(flag_path);
+    }
+
+    #[test]
+    fn record_appends_formatted_line_when_enabled() {
+        let (state, log_path, flag_path) = log_state(true);
+        state.record("WARN", "test", "hello world");
+        let contents = std::fs::read_to_string(&log_path).unwrap();
+        assert!(contents.contains("WARN"));
+        assert!(contents.contains("test"));
+        assert!(contents.trim_end().ends_with("hello world"));
+        assert_eq!(contents.lines().count(), 1);
+        let _ = std::fs::remove_file(log_path);
+        let _ = std::fs::remove_file(flag_path);
+    }
+
+    #[test]
+    fn traced_records_outcome_and_is_transparent_to_result() {
+        let (state, log_path, flag_path) = log_state(true);
+        let ok: Result<i32, String> = state.traced("test", "do_thing", "n=1", || Ok(42));
+        assert_eq!(ok.unwrap(), 42);
+        let err: Result<i32, String> = state.traced("test", "do_thing", "", || Err("boom".into()));
+        assert_eq!(err.unwrap_err(), "boom");
+
+        let contents = std::fs::read_to_string(&log_path).unwrap();
+        assert!(contents.contains("do_thing n=1 → ok"));
+        assert!(contents.contains("do_thing → err: boom"));
+        assert!(contents.contains("ERROR"));
+        let _ = std::fs::remove_file(log_path);
+        let _ = std::fs::remove_file(flag_path);
+    }
+
+    #[test]
+    fn set_debug_enabled_persists_and_toggles_the_marker() {
+        let (state, log_path, flag_path) = log_state(false);
+        assert!(!state.debug_enabled());
+
+        state.set_debug_enabled(true).unwrap();
+        assert!(state.debug_enabled());
+        assert!(flag_path.exists(), "marker file created when enabled");
+
+        state.set_debug_enabled(false).unwrap();
+        assert!(!state.debug_enabled());
+        assert!(!flag_path.exists(), "marker file removed when disabled");
+        // Turning off is itself recorded (before the flag flips).
+        assert!(std::fs::read_to_string(&log_path)
+            .unwrap()
+            .contains("debug logging disabled"));
+
+        let _ = std::fs::remove_file(log_path);
+        let _ = std::fs::remove_file(flag_path);
     }
 }

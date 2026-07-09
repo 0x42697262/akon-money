@@ -13,6 +13,7 @@ import {
 import { modifiableTagIds, showTransactionIds } from "../lib/settings";
 import { notify } from "../lib/notify";
 import { invalidate } from "../lib/expenses-store";
+import DebugLogViewer from "../components/DebugLogViewer.vue";
 
 interface CsvColumnDraft extends CsvColumnConfig {
   enabled: boolean;
@@ -24,7 +25,8 @@ const stats = ref<DbStats | null>(null);
 const logInfo = ref<LogInfo | null>(null);
 const version = ref("");
 const showLog = ref(false);
-const logText = ref("");
+const debugEnabled = ref(false);
+const debugBusy = ref(false);
 const showCsvOptions = ref(false);
 const csvColumns = ref<CsvColumnDraft[]>([]);
 const csvSizeBytes = ref<number | null>(null);
@@ -50,30 +52,44 @@ function formatBytes(n: number): string {
 
 async function loadLog(): Promise<void> {
   try {
-    logInfo.value = await api.logInfo();
+    const info = await api.logInfo();
+    logInfo.value = info;
+    debugEnabled.value = info.enabled;
   } catch {
     /* non-fatal */
   }
 }
 
-async function viewLog(): Promise<void> {
+async function toggleDebugLogging(value: boolean): Promise<void> {
+  debugBusy.value = true;
   try {
-    logText.value = (await api.logContent()).trim() || "No activity yet.";
-    showLog.value = true;
+    await api.setDebugLogging(value);
+    await loadLog();
+    notify($q, {
+      type: "positive",
+      message: value ? "Debug logging enabled" : "Debug logging disabled",
+    });
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    debugEnabled.value = !value; // revert the toggle
+    notify($q, { type: "negative", message: String(e) });
+  } finally {
+    debugBusy.value = false;
   }
+}
+
+function viewLog(): void {
+  showLog.value = true;
 }
 
 async function exportLog(): Promise<void> {
   const dest = await save({
-    defaultPath: "akon-money-activity.log",
+    defaultPath: "akon-money-debug.log",
     filters: [{ name: "Log", extensions: ["log", "txt"] }],
   });
   if (!dest) return;
   try {
     await api.exportLog(dest);
-    notify($q,{ type: "positive", message: "Activity log exported" });
+    notify($q,{ type: "positive", message: "Debug log exported" });
   } catch (e) {
     notify($q,{ type: "negative", message: String(e) });
   }
@@ -229,17 +245,16 @@ async function importDb(): Promise<void> {
 
 async function clearLog(): Promise<void> {
   $q.dialog({
-    title: "Clear activity log",
-    message: "Clear all activity log entries? This can't be undone.",
+    title: "Clear debug log",
+    message: "Clear all debug log entries? This can't be undone.",
     cancel: true,
     ok: { label: "Clear", color: "negative" },
   }).onOk(async () => {
     try {
       await api.clearLog();
-      logText.value = "No activity yet.";
       showLog.value = false;
       await loadLog();
-      notify($q,{ type: "positive", message: "Activity log cleared" });
+      notify($q,{ type: "positive", message: "Debug log cleared" });
     } catch (e) {
       notify($q,{ type: "negative", message: String(e) });
     }
@@ -320,25 +335,42 @@ onMounted(async () => {
     </div>
 
     <div class="card q-mb-md">
-      <q-item-label header>Activity log</q-item-label>
+      <q-item-label header>Debug log</q-item-label>
+      <q-item tag="label">
+        <q-item-section>
+          <q-item-label>Enable debug logging</q-item-label>
+          <q-item-label caption>
+            Records backend calls for troubleshooting. For power users &amp; developers.
+          </q-item-label>
+        </q-item-section>
+        <q-item-section side>
+          <q-toggle
+            v-model="debugEnabled"
+            :disable="debugBusy"
+            @update:model-value="toggleDebugLogging"
+          />
+        </q-item-section>
+      </q-item>
       <q-item>
         <q-item-section>
-          <q-item-label>Events logged</q-item-label>
-          <q-item-label caption>Stored separately from your data (no transaction details)</q-item-label>
+          <q-item-label>Storage used</q-item-label>
+          <q-item-label caption>{{ logInfo?.entries ?? "…" }} entries logged</q-item-label>
         </q-item-section>
-        <q-item-section side>{{ logInfo?.entries ?? "…" }}</q-item-section>
+        <q-item-section side>
+          {{ logInfo ? formatBytes(logInfo.size_bytes) : "…" }}
+        </q-item-section>
       </q-item>
       <q-item clickable @click="viewLog">
         <q-item-section avatar><q-icon name="visibility" color="primary" /></q-item-section>
-        <q-item-section>View activity log</q-item-section>
+        <q-item-section>View debug log</q-item-section>
       </q-item>
       <q-item clickable @click="exportLog">
         <q-item-section avatar><q-icon name="description" color="primary" /></q-item-section>
-        <q-item-section>Export activity log</q-item-section>
+        <q-item-section>Export debug log</q-item-section>
       </q-item>
       <q-item clickable @click="clearLog">
         <q-item-section avatar><q-icon name="delete_sweep" color="negative" /></q-item-section>
-        <q-item-section>Clear activity log</q-item-section>
+        <q-item-section>Clear debug log</q-item-section>
       </q-item>
     </div>
 
@@ -459,18 +491,7 @@ onMounted(async () => {
       </q-card>
     </q-dialog>
 
-    <q-dialog v-model="showLog">
-      <q-card class="log-card">
-        <q-card-section class="row items-center q-pb-none">
-          <div class="text-h6">Activity log</div>
-          <q-space />
-          <q-btn v-close-popup flat round dense icon="close" />
-        </q-card-section>
-        <q-card-section>
-          <pre class="log-text">{{ logText }}</pre>
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+    <DebugLogViewer v-model="showLog" />
   </q-page>
 </template>
 
@@ -493,23 +514,5 @@ onMounted(async () => {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 6px;
-}
-.log-card {
-  width: 100%;
-  max-width: 560px;
-}
-.log-text {
-  margin: 0;
-  max-height: 60vh;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.5;
-  color: #1c1c1e;
-  background: #f2f2f7;
-  border-radius: 10px;
-  padding: 12px;
 }
 </style>

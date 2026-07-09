@@ -89,7 +89,12 @@ export interface DbStats {
 export interface LogInfo {
   size_bytes: number;
   entries: number;
+  /** Whether debug logging is currently on. */
+  enabled: boolean;
 }
+
+/** Severity levels used in the debug log. */
+export type LogLevel = "INFO" | "WARN" | "ERROR";
 
 export type CsvColumnKey =
   | "id"
@@ -159,9 +164,13 @@ export const api = {
   dashboard: () => invoke<DashboardMetrics>("dashboard_metrics"),
   dbStats: () => invoke<DbStats>("db_stats"),
   logInfo: () => invoke<LogInfo>("log_info"),
+  debugLoggingEnabled: () => invoke<boolean>("debug_logging_enabled"),
+  setDebugLogging: (enabled: boolean) =>
+    invoke<void>("set_debug_logging", { enabled }),
   logContent: () => invoke<string>("log_content"),
   clearLog: () => invoke<void>("clear_log"),
-  logEvent: (message: string) => invoke<void>("log_event", { message }),
+  logEvent: (level: LogLevel, service: string, message: string) =>
+    invoke<void>("log_event", { level, service, message }),
   exportLog: (dest: string) => invoke<void>("export_log", { dest }),
 
   csvExportColumns: () => invoke<CsvColumnConfig[]>("csv_export_columns"),
