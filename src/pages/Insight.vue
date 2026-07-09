@@ -21,6 +21,7 @@ import {
   UNCATEGORIZED,
   type CategoryTotal,
 } from "../lib/analytics";
+import { cv, linearSlope, mean, sum } from "../lib/stats";
 import { records, ensureLoaded } from "../lib/expenses-store";
 import type { ExpenseRecord } from "../lib/api";
 import { notify } from "../lib/notify";
@@ -173,9 +174,6 @@ const catColor = computed(
   () =>
     catTxns.value[0]?.tags.find((t) => t.name === categoryName.value)?.color ?? "#2B6FF0"
 );
-const catGrowth = computed(
-  () => report.value.growth.find((g) => g.name === categoryName.value) ?? null
-);
 // Monthly bar for this tag; tap bars to filter the list to those months.
 const catMonthPick = ref<string[]>([]);
 const catBuckets = computed(() =>
@@ -191,6 +189,42 @@ const catFilteredTxns = computed<ExpenseRecord[]>(() => {
   return sel.size
     ? catTxns.value.filter((e) => sel.has(localDateKey(e.spent_at).slice(0, 7)))
     : catTxns.value;
+});
+
+// The monthly series restricted to the tapped bars (all months when none are
+// picked). Every summary below is derived from this so the stats track the bar
+// selection exactly like the transaction list does.
+const catViewMonths = computed<{ months: string[]; values: number[] }>(() => {
+  const sel = new Set(catMonthPick.value);
+  if (sel.size === 0) return { months: catSeries.value.months, values: catSeries.value.values };
+  const months: string[] = [];
+  const values: number[] = [];
+  catSeries.value.months.forEach((m, i) => {
+    if (sel.has(m)) {
+      months.push(m);
+      values.push(catSeries.value.values[i]);
+    }
+  });
+  return { months, values };
+});
+const catSummary = computed(() => {
+  const { months, values } = catViewMonths.value;
+  const active = values.filter((v) => v > 0);
+  const mid = Math.floor(values.length / 2);
+  const firstHalf = mean(values.slice(0, mid));
+  const secondHalf = mean(values.slice(mid));
+  return {
+    total: sum(values),
+    txnCount: catFilteredTxns.value.length,
+    presence_pct: months.length ? (active.length / months.length) * 100 : 0,
+    cv_all_months: cv(values),
+    monthly_avg_active: mean(active),
+    first_half_avg: firstHalf,
+    second_half_avg: secondHalf,
+    growth_pct: firstHalf === 0 ? null : ((secondHalf - firstHalf) / firstHalf) * 100,
+    slope_per_month: linearSlope(values),
+    monthCount: months.length,
+  };
 });
 
 // ── super (a super-category from the donut) ────────────────────────────────
@@ -238,6 +272,17 @@ const dowFilteredTxns = computed<ExpenseRecord[]>(() => {
     : clipped.value;
   return [...base].sort((a, b) => b.spent_at.localeCompare(a.spent_at));
 });
+const dowStats = computed(() => {
+  const txns = dowFilteredTxns.value;
+  const total = txns.reduce((s, e) => s + amountOf(e), 0);
+  const days = new Set(txns.map((e) => localDateKey(e.spent_at))).size;
+  return {
+    total,
+    count: txns.length,
+    avg: txns.length ? total / txns.length : 0,
+    perDay: days ? total / days : 0,
+  };
+});
 
 // ── months: bar of monthly totals; tap bars to filter the list ──────────────
 const monthPick = ref<string[]>([]);
@@ -255,6 +300,17 @@ const monthFilteredTxns = computed<ExpenseRecord[]>(() => {
     ? clipped.value.filter((e) => sel.has(localDateKey(e.spent_at).slice(0, 7)))
     : clipped.value;
   return [...base].sort((a, b) => b.spent_at.localeCompare(a.spent_at));
+});
+const monthStats = computed(() => {
+  const txns = monthFilteredTxns.value;
+  const total = txns.reduce((s, e) => s + amountOf(e), 0);
+  const months = new Set(txns.map((e) => localDateKey(e.spent_at).slice(0, 7))).size;
+  return {
+    total,
+    count: txns.length,
+    avg: txns.length ? total / txns.length : 0,
+    perMonth: months ? total / months : 0,
+  };
 });
 
 // ── month (one month's full breakdown, highlighted + switchable) ────────────
@@ -487,6 +543,24 @@ const monthSelTxns = computed<ExpenseRecord[]>(() =>
           {{ dowPick.length ? `${dowPick.length} weekday(s) selected · tap to toggle` : "Tap bars to filter by weekday (multiple allowed)" }}
         </div>
       </div>
+      <div class="card q-pa-md q-mb-sm stat-row">
+        <div class="stat-cell">
+          <div class="metric-label">Total</div>
+          <div class="stat-value">{{ money(dowStats.total) }}</div>
+        </div>
+        <div class="stat-cell">
+          <div class="metric-label">Txns</div>
+          <div class="stat-value">{{ dowStats.count }}</div>
+        </div>
+        <div class="stat-cell">
+          <div class="metric-label">Avg/txn</div>
+          <div class="stat-value">{{ money(dowStats.avg) }}</div>
+        </div>
+        <div class="stat-cell">
+          <div class="metric-label">Per day</div>
+          <div class="stat-value">{{ money(dowStats.perDay) }}</div>
+        </div>
+      </div>
       <div v-if="dowFilteredTxns.length === 0" class="card q-pa-lg text-center text-grey-6">
         No spending in this range.
       </div>
@@ -512,6 +586,24 @@ const monthSelTxns = computed<ExpenseRecord[]>(() =>
         <FilterBar v-model="monthPick" :buckets="monthBuckets" />
         <div class="text-caption text-grey-6 q-mt-xs">
           {{ monthPick.length ? `${monthPick.length} month(s) selected · tap to toggle` : "Tap bars to filter by month (multiple allowed)" }}
+        </div>
+      </div>
+      <div class="card q-pa-md q-mb-sm stat-row">
+        <div class="stat-cell">
+          <div class="metric-label">Total</div>
+          <div class="stat-value">{{ money(monthStats.total) }}</div>
+        </div>
+        <div class="stat-cell">
+          <div class="metric-label">Txns</div>
+          <div class="stat-value">{{ monthStats.count }}</div>
+        </div>
+        <div class="stat-cell">
+          <div class="metric-label">Avg/txn</div>
+          <div class="stat-value">{{ money(monthStats.avg) }}</div>
+        </div>
+        <div class="stat-cell">
+          <div class="metric-label">Per month</div>
+          <div class="stat-value">{{ money(monthStats.perMonth) }}</div>
         </div>
       </div>
       <div v-if="monthFilteredTxns.length === 0" class="card q-pa-lg text-center text-grey-6">
@@ -639,19 +731,19 @@ const monthSelTxns = computed<ExpenseRecord[]>(() =>
       <div class="card q-pa-md q-mb-sm stat-row">
         <div class="stat-cell">
           <div class="metric-label">Total</div>
-          <div class="stat-value">{{ money(catSeries.total) }}</div>
+          <div class="stat-value">{{ money(catSummary.total) }}</div>
         </div>
         <div class="stat-cell">
           <div class="metric-label">Txns</div>
-          <div class="stat-value">{{ catSeries.txnCount }}</div>
+          <div class="stat-value">{{ catSummary.txnCount }}</div>
         </div>
         <div class="stat-cell">
           <div class="metric-label">Presence</div>
-          <div class="stat-value">{{ pct(catSeries.presence_pct, 0) }}</div>
+          <div class="stat-value">{{ pct(catSummary.presence_pct, 0) }}</div>
         </div>
         <div class="stat-cell">
           <div class="metric-label">Volatility</div>
-          <div class="stat-value">CV {{ catSeries.cv_all_months.toFixed(2) }}</div>
+          <div class="stat-value">CV {{ catSummary.cv_all_months.toFixed(2) }}</div>
         </div>
       </div>
 
@@ -666,23 +758,23 @@ const monthSelTxns = computed<ExpenseRecord[]>(() =>
       <div class="card q-pa-md q-mb-sm">
         <div class="rank-line">
           <span>Avg per active month</span>
-          <span class="rank-strong">{{ money(catSeries.monthly_avg_active) }}</span>
+          <span class="rank-strong">{{ money(catSummary.monthly_avg_active) }}</span>
         </div>
-        <div v-if="catGrowth" class="rank-line">
+        <div v-if="catSummary.monthCount >= 2" class="rank-line">
           <span>First-half vs second-half</span>
           <span class="rank-strong">
-            {{ money(catGrowth.first_half_avg) }} → {{ money(catGrowth.second_half_avg) }}
+            {{ money(catSummary.first_half_avg) }} → {{ money(catSummary.second_half_avg) }}
           </span>
         </div>
-        <div v-if="catGrowth" class="rank-line">
+        <div v-if="catSummary.monthCount >= 2" class="rank-line">
           <span>Growth</span>
           <span class="rank-strong">
-            {{ catGrowth.growth_pct === null ? "New" : `${catGrowth.growth_pct >= 0 ? "+" : ""}${catGrowth.growth_pct.toFixed(1)}%` }}
+            {{ catSummary.growth_pct === null ? "New" : `${catSummary.growth_pct >= 0 ? "+" : ""}${catSummary.growth_pct.toFixed(1)}%` }}
           </span>
         </div>
-        <div v-if="catGrowth" class="rank-line">
+        <div v-if="catSummary.monthCount >= 2" class="rank-line">
           <span>Trend per month</span>
-          <span class="rank-strong">{{ money(catGrowth.slope_per_month) }}/mo</span>
+          <span class="rank-strong">{{ money(catSummary.slope_per_month) }}/mo</span>
         </div>
       </div>
 
