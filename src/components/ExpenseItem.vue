@@ -11,8 +11,12 @@ const props = withDefaults(
     // In a breakdown, show only the badge(s) for the focused category/tag
     // instead of every tag on the expense.
     focus?: { dim: "category" | "tag"; name: string } | null;
+    // Selection mode (History bulk edit): show a checkbox and make a row tap
+    // toggle selection instead of expanding the note.
+    selectable?: boolean;
+    selected?: boolean;
   }>(),
-  { showMenu: true, divided: false, showId: false, focus: null }
+  { showMenu: true, divided: false, showId: false, focus: null, selectable: false, selected: false }
 );
 
 // Badges to render: all tags, unless a breakdown asked to focus one.
@@ -24,9 +28,15 @@ const shownTags = computed<Tag[]>(() => {
 const emit = defineEmits<{
   (e: "edit", v: ExpenseRecord): void;
   (e: "delete", v: ExpenseRecord): void;
+  (e: "toggle-select", v: ExpenseRecord): void;
 }>();
 
 const expanded = ref(false);
+
+function onRowClick(): void {
+  if (props.selectable) emit("toggle-select", props.expense);
+  else expanded.value = !expanded.value;
+}
 
 function formatDate(iso: string): string {
   const dt = new Date(iso);
@@ -41,8 +51,20 @@ function formatDate(iso: string): string {
 </script>
 
 <template>
-  <div class="exp-item" :class="{ 'exp-sep': divided }" @click="expanded = !expanded">
+  <div
+    class="exp-item"
+    :class="{ 'exp-sep': divided, 'exp-selected': selectable && selected }"
+    @click="onRowClick"
+  >
     <div class="exp-main">
+      <q-checkbox
+        v-if="selectable"
+        :model-value="selected"
+        dense
+        class="exp-check"
+        @click.stop
+        @update:model-value="emit('toggle-select', expense)"
+      />
       <div class="exp-tags">
         <template v-if="shownTags.length">
           <q-badge
@@ -57,7 +79,7 @@ function formatDate(iso: string): string {
       </div>
       <div class="exp-amount">{{ expense.amount_display }}</div>
       <q-btn
-        v-if="showMenu"
+        v-if="showMenu && !selectable"
         flat
         round
         dense
@@ -93,6 +115,12 @@ function formatDate(iso: string): string {
 }
 .exp-sep {
   border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+.exp-selected {
+  background: rgba(43, 111, 240, 0.08);
+}
+.exp-check {
+  margin: -4px 0;
 }
 .exp-main {
   display: flex;

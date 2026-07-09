@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from "vue";
-import { useRouter } from "vue-router";
+import { useRouter, onBeforeRouteLeave } from "vue-router";
 import { useQuasar } from "quasar";
 import { api, type ExpenseRecord, type Tag } from "../lib/api";
 import { showTransactionIds } from "../lib/settings";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import DateRangeField from "../components/DateRangeField.vue";
+import TagPicker from "../components/TagPicker.vue";
 import { notify } from "../lib/notify";
 import { invalidate } from "../lib/expenses-store";
-// Filter/search/sort/page state lives at module scope so it persists when you
-// leave History and come back.
+import { applyTagEdit, needsTagEdit } from "../lib/tag-edit";
+// Filter/search/sort/page/scroll state lives at module scope so it persists when
+// you leave History and come back.
 import {
   search,
   sort,
@@ -18,6 +20,7 @@ import {
   toDate,
   showFilters,
   page,
+  scrollY,
   selectedTagIds,
   resetHistoryFilters,
 } from "../lib/history-filter";
@@ -85,7 +88,83 @@ const groups = computed<MonthGroup[]>(() => {
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let resettingFilters = false;
-let restoreScrollY: number | null = null;
+
+// ── Multi-select bulk tag edit ──────────────────────────────────────────────
+const selectMode = ref(false);
+const selectedIds = ref<Set<number>>(new Set());
+const bulkDialog = ref<null | "add" | "remove">(null);
+const bulkTagIds = ref<number[]>([]);
+const applying = ref(false);
+
+const selectedCount = computed(() => selectedIds.value.size);
+const allSelected = computed(
+  () => items.value.length > 0 && items.value.every((e) => selectedIds.value.has(e.id))
+);
+
+function toggleSelectMode(): void {
+  selectMode.value = !selectMode.value;
+  if (!selectMode.value) selectedIds.value = new Set();
+}
+function toggleSelect(e: ExpenseRecord): void {
+  const next = new Set(selectedIds.value);
+  if (next.has(e.id)) next.delete(e.id);
+  else next.add(e.id);
+  selectedIds.value = next;
+}
+function selectAllVisible(): void {
+  selectedIds.value = new Set(items.value.map((e) => e.id));
+}
+function clearSelection(): void {
+  selectedIds.value = new Set();
+}
+function openBulk(mode: "add" | "remove"): void {
+  if (selectedCount.value === 0) return;
+  bulkTagIds.value = [];
+  bulkDialog.value = mode;
+}
+
+// Apply the picked tags to every selected (and still-visible) expense. `update_expense`
+// replaces the whole tag set, so we recompute each row's tag_ids: union for add,
+// difference for remove. Both are idempotent, and rows already in the target state
+// are skipped so we don't rewrite untouched transactions.
+async function applyBulk(): Promise<void> {
+  const mode = bulkDialog.value;
+  const picked = bulkTagIds.value;
+  if (!mode || picked.length === 0) return;
+  const targets = items.value.filter((e) => selectedIds.value.has(e.id));
+  applying.value = true;
+  let changed = 0;
+  try {
+    for (const e of targets) {
+      const existing = e.tags.map((t) => t.id);
+      if (!needsTagEdit(existing, picked, mode)) continue;
+      const tag_ids = applyTagEdit(existing, picked, mode);
+      await api.updateExpense(e.id, {
+        amount_minor: e.amount_minor,
+        notes: e.notes,
+        spent_at: e.spent_at,
+        tag_ids,
+      });
+      changed += 1;
+    }
+    notify($q, {
+      type: "positive",
+      message: changed
+        ? `${mode === "add" ? "Added tags to" : "Removed tags from"} ${changed} transaction(s)`
+        : "No transactions needed changing",
+    });
+  } catch (err) {
+    // Some rows may already be updated; the finally block reloads so the list
+    // reflects whatever actually persisted.
+    notify($q, { type: "negative", message: String(err) });
+  } finally {
+    if (changed > 0) invalidate();
+    bulkDialog.value = null;
+    selectMode.value = false;
+    applying.value = false;
+    await load();
+  }
+}
 
 async function load(): Promise<void> {
   try {
@@ -100,6 +179,8 @@ async function load(): Promise<void> {
     });
     items.value = res.items;
     total.value = res.total;
+    // The visible set changed — drop selections that no longer apply.
+    clearSelection();
   } catch (e) {
     notify($q,{ type: "negative", message: String(e) });
   }
@@ -141,7 +222,6 @@ function onPaginationClick(ev: Event): void {
 }
 
 function edit(e: ExpenseRecord): void {
-  restoreScrollY = window.scrollY;
   router.push({ path: `/expense/${e.id}/edit`, query: { returnTo: "history" } });
 }
 
@@ -196,6 +276,12 @@ watch(search, () => {
   }, 250);
 });
 
+// Save the scroll offset whenever we navigate away (edit, drill-in, or a tab
+// switch) so returning to History lands where you left off.
+onBeforeRouteLeave(() => {
+  scrollY.value = window.scrollY;
+});
+
 onMounted(async () => {
   try {
     allTags.value = await api.listTags();
@@ -203,12 +289,11 @@ onMounted(async () => {
     /* non-fatal */
   }
   await load();
-  if (restoreScrollY !== null) {
-    const y = restoreScrollY;
-    restoreScrollY = null;
-    await nextTick();
-    window.requestAnimationFrame(() => window.scrollTo({ top: y }));
-  }
+  // The list loads asynchronously, so the router's own scroll restoration runs
+  // before the rows exist. Restore after the DOM has the full height.
+  const y = scrollY.value;
+  await nextTick();
+  window.requestAnimationFrame(() => window.scrollTo({ top: y }));
 });
 </script>
 
@@ -221,9 +306,60 @@ onMounted(async () => {
         flat
         round
         dense
+        :icon="selectMode ? 'close' : 'checklist'"
+        :color="selectMode ? 'primary' : undefined"
+        aria-label="Select transactions"
+        @click="toggleSelectMode"
+      />
+      <q-btn
+        v-if="!selectMode"
+        flat
+        round
+        dense
         :icon="showFilters ? 'filter_list_off' : 'filter_list'"
         @click="toggleFilters"
       />
+    </div>
+
+    <div v-if="selectMode" class="card q-pa-sm q-mb-sm select-bar">
+      <div class="row items-center">
+        <div class="text-weight-medium">{{ selectedCount }} selected</div>
+        <q-space />
+        <q-btn
+          flat
+          dense
+          no-caps
+          size="sm"
+          color="primary"
+          :label="allSelected ? 'Clear' : 'Select all'"
+          :disable="items.length === 0"
+          @click="allSelected ? clearSelection() : selectAllVisible()"
+        />
+      </div>
+      <div class="row q-gutter-sm q-mt-xs">
+        <q-btn
+          unelevated
+          no-caps
+          dense
+          color="primary"
+          icon="sell"
+          label="Add tags"
+          class="col"
+          :disable="selectedCount === 0"
+          @click="openBulk('add')"
+        />
+        <q-btn
+          outline
+          no-caps
+          dense
+          color="primary"
+          icon="backspace"
+          label="Remove tags"
+          class="col"
+          :disable="selectedCount === 0"
+          @click="openBulk('remove')"
+        />
+      </div>
     </div>
 
     <q-input
@@ -302,8 +438,11 @@ onMounted(async () => {
             :expense="e"
             :divided="i > 0"
             :show-id="showTransactionIds"
+            :selectable="selectMode"
+            :selected="selectedIds.has(e.id)"
             @edit="edit"
             @delete="confirmDelete"
+            @toggle-select="toggleSelect"
           />
         </div>
       </div>
@@ -326,6 +465,33 @@ onMounted(async () => {
         @update:model-value="goPage"
       />
     </div>
+
+    <q-dialog :model-value="bulkDialog !== null" @update:model-value="bulkDialog = null">
+      <q-card class="bulk-card">
+        <q-card-section class="q-pb-none">
+          <div class="text-h6">{{ bulkDialog === "add" ? "Add tags" : "Remove tags" }}</div>
+          <div class="text-caption text-grey-6">
+            {{ bulkDialog === "add" ? "Add these tags to" : "Remove these tags from" }}
+            {{ selectedCount }} transaction(s).
+          </div>
+        </q-card-section>
+        <q-card-section>
+          <TagPicker v-model="bulkTagIds" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" :disable="applying" @click="bulkDialog = null" />
+          <q-btn
+            unelevated
+            no-caps
+            color="primary"
+            :label="bulkDialog === 'add' ? 'Add' : 'Remove'"
+            :loading="applying"
+            :disable="bulkTagIds.length === 0"
+            @click="applyBulk"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
@@ -361,5 +527,12 @@ onMounted(async () => {
   border-radius: 999px;
   padding: 2px 8px;
   letter-spacing: 0.3px;
+}
+.select-bar {
+  border: 1px solid rgba(43, 111, 240, 0.25);
+}
+.bulk-card {
+  width: 100%;
+  max-width: 460px;
 }
 </style>

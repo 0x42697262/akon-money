@@ -107,7 +107,7 @@ onMounted(async () => {
 
 <template>
   <q-page class="q-pa-md">
-    <div class="form-head q-mb-md">
+    <div class="row items-center q-mb-md">
       <q-btn
         flat
         round
@@ -122,14 +122,13 @@ onMounted(async () => {
       </div>
       <q-space />
       <q-btn
-        flat
-        round
-        dense
+        unelevated
+        rounded
+        no-caps
         color="primary"
-        icon="check"
+        :label="editId === null ? 'Save' : 'Update'"
         :loading="saving"
         :disable="saving"
-        :aria-label="editId === null ? 'Save expense' : 'Update expense'"
         @click="save"
       />
     </div>
@@ -179,19 +178,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.form-head {
-  position: sticky;
-  top: calc(env(safe-area-inset-top) + 8px);
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: -8px -8px 16px;
-  padding: 8px;
-  border-radius: 0 0 14px 14px;
-  background: rgba(242, 242, 247, 0.94);
-  backdrop-filter: blur(12px);
-}
 .form-title {
   min-width: 0;
   overflow: hidden;

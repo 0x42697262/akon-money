@@ -15,6 +15,11 @@ export const toDate = ref("");
 export const showFilters = ref(false);
 export const page = ref(1); // q-pagination is 1-based
 
+// Last window scroll offset on History, saved on leave and restored after the
+// list reloads on return. Module-scoped because the component unmounts on every
+// route change, so a component-local value would always be reset to 0.
+export const scrollY = ref(0);
+
 export const selectedTagIds = computed(() => tagFilter.value ?? []);
 
 export function resetHistoryFilters(): void {
