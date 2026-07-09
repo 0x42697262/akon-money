@@ -7,6 +7,7 @@ import { useQuasar } from "quasar";
 import { filterByDateRange } from "../lib/analytics";
 import { records, ensureLoaded } from "../lib/expenses-store";
 import { notify } from "../lib/notify";
+import CategoryChipPicker from "../components/CategoryChipPicker.vue";
 import {
   applyScenario,
   extendedMetrics,
@@ -20,6 +21,15 @@ import "../lib/charts";
 
 type MetricKind = MetricLinkInsight["metric"];
 type RuleInputType = "multiplier" | "cap-monthly" | "zero-months";
+
+interface CategoryChipOption {
+  label: string;
+  value: string;
+  color?: string;
+  count?: number;
+  meta?: string;
+  hint?: string;
+}
 
 interface StoredProjection {
   targetMonth: string;
@@ -168,9 +178,23 @@ watch(
   { immediate: true }
 );
 
-const impulseCategoryOptions = computed(() =>
-  defaultReport.value.impulse.availableCategories.map((c) => ({ label: `${c.category} (${c.count})`, value: c.category }))
+const impulseCategoryOptions = computed<CategoryChipOption[]>(() =>
+  defaultReport.value.impulse.availableCategories.map((c) => ({
+    label: c.category,
+    value: c.category,
+    color: c.color,
+    count: c.count,
+  }))
 );
+const defaultImpulseCategories = computed(() =>
+  defaultReport.value.impulse.availableCategories.filter((c) => c.defaultIncluded).map((c) => c.category)
+);
+const impulseCategoryModel = computed<string | string[]>({
+  get: () => impulseCategories.value,
+  set: (v) => {
+    impulseCategories.value = Array.isArray(v) ? v : v ? [v] : [];
+  },
+});
 
 function anomalyCopy(a: ZScoreAnomaly): string {
   const ratio = a.multipleOfMedian ? `${a.multipleOfMedian.toFixed(1)}x larger than your typical ${a.category} transaction` : `larger than usual for ${a.category}`;
@@ -234,6 +258,21 @@ const selectedRollingCategory = ref("");
 const rollingCategory = computed(() => selectedRollingCategory.value && report.value.rolling.seriesByCategory[selectedRollingCategory.value]
   ? selectedRollingCategory.value
   : report.value.rolling.categories[0] ?? "");
+const rollingCategoryOptions = computed<CategoryChipOption[]>(() => {
+  const colorOf = new Map(report.value.transactions.map((t) => [t.category, t.color]));
+  return report.value.rolling.categories.map((category) => ({
+    label: category,
+    value: category,
+    color: colorOf.get(category) ?? "#2B6FF0",
+    count: report.value.rolling.seriesByCategory[category]?.length ?? 0,
+  }));
+});
+const rollingCategoryModel = computed<string | string[]>({
+  get: () => selectedRollingCategory.value,
+  set: (v) => {
+    selectedRollingCategory.value = Array.isArray(v) ? v[0] ?? "" : v;
+  },
+});
 watch(
   () => report.value.rolling.categories,
   (cats) => {
@@ -444,7 +483,19 @@ const ruleTypeOptions: { label: string; value: RuleInputType }[] = [
   { label: "Monthly cap", value: "cap-monthly" },
   { label: "Zero months", value: "zero-months" },
 ];
-const scenarioCategoryOptions = computed(() => report.value.scenarios.categories.map((c) => ({ label: c.category, value: c.category })));
+const scenarioCategoryOptions = computed<CategoryChipOption[]>(() => report.value.scenarios.categories.map((c) => ({
+  label: c.category,
+  value: c.category,
+  color: c.color,
+  meta: `${money(c.baselineMonthly)}/mo`,
+  hint: `${Math.round(c.baselineMonthly)} projected monthly`,
+})));
+const ruleCategoryModel = computed<string | string[]>({
+  get: () => ruleCategory.value,
+  set: (v) => {
+    ruleCategory.value = Array.isArray(v) ? v[0] ?? "" : v;
+  },
+});
 watch(scenarioCategoryOptions, (opts) => {
   if (!ruleCategory.value && opts[0]) ruleCategory.value = opts[0].value;
 }, { immediate: true });
@@ -668,7 +719,14 @@ function loadScenario(s: SavedScenario): void {
         </div>
 
         <div class="card q-pa-md q-mb-sm">
-          <q-select v-model="selectedRollingCategory" :options="report.rolling.categories" dense outlined label="Category" class="q-mb-sm" />
+          <CategoryChipPicker
+            v-model="rollingCategoryModel"
+            :options="rollingCategoryOptions"
+            label="Choose category"
+            placeholder="Search categories..."
+            :clearable="false"
+            class="q-mb-sm"
+          />
           <div class="metric-label q-mb-sm">Rolling median vs transactions</div>
           <div class="chart-box"><Line :data="rollingData" :options="rollingOptions" /></div>
           <div class="text-caption text-grey-6 q-mt-xs">Red dots are transactions that exceed the recent baseline or reactivate after 30+ quiet days.</div>
@@ -726,7 +784,15 @@ function loadScenario(s: SavedScenario): void {
         <div class="card q-pa-md q-mb-sm">
           <div class="metric-label q-mb-sm">Impulse threshold</div>
           <q-slider v-model="impulseThreshold" :min="50" :max="2000" :step="50" label color="primary" />
-          <q-select v-model="impulseCategories" :options="impulseCategoryOptions" emit-value map-options multiple use-chips dense outlined label="Included discretionary categories" class="q-mt-md" />
+          <CategoryChipPicker
+            v-model="impulseCategoryModel"
+            :options="impulseCategoryOptions"
+            multiple
+            label="Included discretionary categories"
+            placeholder="Search discretionary categories..."
+            :default-values="defaultImpulseCategories"
+            class="q-mt-md"
+          />
         </div>
 
         <div class="card q-pa-md q-mb-sm">
@@ -908,7 +974,16 @@ function loadScenario(s: SavedScenario): void {
             <span v-if="scenarioRules.length === 0" class="text-caption text-grey-6">Apply a preset or add rules below.</span>
           </div>
           <div class="row q-col-gutter-sm">
-            <q-select v-model="ruleCategory" class="col-12 col-sm-4" :options="scenarioCategoryOptions" emit-value map-options dense outlined label="Category" />
+            <div class="col-12 col-sm-4">
+              <CategoryChipPicker
+                v-model="ruleCategoryModel"
+                :options="scenarioCategoryOptions"
+                label="Category"
+                placeholder="Search categories..."
+                :clearable="false"
+                class="scenario-cat-picker"
+              />
+            </div>
             <q-select v-model="ruleType" class="col-12 col-sm-4" :options="ruleTypeOptions" emit-value map-options dense outlined label="Rule" />
             <q-input v-model.number="ruleValue" class="col-8 col-sm-3" type="number" dense outlined :label="ruleType === 'multiplier' ? 'Percent' : ruleType === 'cap-monthly' ? 'Amount' : 'Months'" />
             <div class="col-4 col-sm-1"><q-btn color="primary" dense label="Add" class="full-width" @click="addRule" /></div>
