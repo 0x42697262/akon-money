@@ -228,5 +228,17 @@
             fi
           '';
         };
+
+        # Lean shell for CI test/lint jobs: Rust (cargo tests) + node/pnpm
+        # (frontend). No Android SDK, emulator, JDK or Postgres -- the Android
+        # release job uses the full default shell, which already sets up the
+        # SDK/NDK/JDK env in its shellHook.
+        devShells.ci = pkgs.mkShell {
+          packages = [
+            rustToolchain
+            pkgs.nodejs_22
+            pkgs.pnpm
+          ];
+        };
       });
 }
