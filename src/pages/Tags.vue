@@ -5,6 +5,7 @@ import { api, type Tag } from "../lib/api";
 import { modifiableTagIds } from "../lib/settings";
 import { addCategory, removeCategory, renameCategory as renameStoredCategory, orderedCategories } from "../lib/categories";
 import { notify } from "../lib/notify";
+import { errorMessage } from "../lib/errors";
 import { invalidate } from "../lib/expenses-store";
 
 const $q = useQuasar();
@@ -45,7 +46,7 @@ async function load(): Promise<void> {
   try {
     tags.value = await api.listTags();
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: errorMessage(e) });
   }
 }
 
@@ -93,28 +94,28 @@ async function save(): Promise<void> {
     try {
       tagId = readTagId(Boolean(editing.value));
     } catch (e) {
-      notify($q,{ type: "negative", message: String(e) });
+      notify($q,{ type: "negative", message: errorMessage(e) });
       return;
     }
   }
   try {
-    const transfer = isTransferInput.value;
+    const payload = {
+      id: tagId,
+      name,
+      color: colorInput.value,
+      category,
+      is_transfer: isTransferInput.value,
+    };
     if (editing.value) {
-      if (tagId !== null && tagId !== editing.value.id) {
-        await api.updateTagWithId(editing.value.id, tagId, name, colorInput.value, category, transfer);
-      } else {
-        await api.updateTag(editing.value.id, name, colorInput.value, category, transfer);
-      }
-    } else if (tagId !== null) {
-      await api.createTagWithId(tagId, name, colorInput.value, category, transfer);
+      await api.updateTag(editing.value.id, payload);
     } else {
-      await api.createTag(name, colorInput.value, category, transfer);
+      await api.createTag(payload);
     }
     invalidate(); // tag edits change how expenses roll up
     showEditor.value = false;
     load();
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: errorMessage(e) });
   }
 }
 
@@ -157,7 +158,7 @@ async function applyCategoryRename(cat: string, raw: string): Promise<void> {
 
   const affected = tags.value.filter((t) => t.category === cat);
   try {
-    for (const t of affected) await api.updateTag(t.id, t.name, t.color, next, t.is_transfer);
+    for (const t of affected) await api.updateTag(t.id, { ...t, category: next });
     if (!renameStoredCategory(cat, next)) {
       throw new Error("Category already exists");
     }
@@ -166,7 +167,7 @@ async function applyCategoryRename(cat: string, raw: string): Promise<void> {
     await load();
     notify($q,{ type: "positive", message: `Renamed "${cat}" to "${next}"` });
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: errorMessage(e) });
   }
 }
 
@@ -182,7 +183,7 @@ function deleteCategory(cat: string): void {
     ok: { label: "Delete", color: "negative" },
   }).onOk(async () => {
     try {
-      for (const t of affected) await api.updateTag(t.id, t.name, t.color, "Custom", t.is_transfer);
+      for (const t of affected) await api.updateTag(t.id, { ...t, category: "Custom" });
       removeCategory(cat);
       if (affected.length) {
         invalidate();
@@ -190,7 +191,7 @@ function deleteCategory(cat: string): void {
       }
       notify($q,{ type: "positive", message: `Removed "${cat}"` });
     } catch (e) {
-      notify($q,{ type: "negative", message: String(e) });
+      notify($q,{ type: "negative", message: errorMessage(e) });
     }
   });
 }
@@ -207,7 +208,7 @@ function confirmDelete(t: Tag): void {
       invalidate();
       load();
     } catch (e) {
-      notify($q,{ type: "negative", message: String(e) });
+      notify($q,{ type: "negative", message: errorMessage(e) });
     }
   });
 }

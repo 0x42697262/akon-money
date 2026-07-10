@@ -6,6 +6,7 @@ import type { ChartData, ChartOptions } from "chart.js";
 import { useQuasar } from "quasar";
 import { records, ensureLoaded } from "../lib/expenses-store";
 import { notify } from "../lib/notify";
+import { errorMessage } from "../lib/errors";
 import CategoryChipPicker from "../components/CategoryChipPicker.vue";
 import {
   applyScenario,
@@ -70,7 +71,7 @@ const metricTitle: Record<MetricKind, string> = {
 
 onMounted(() => {
   void ensureLoaded().catch((e) => {
-    if (records.value.length === 0) notify($q, { type: "negative", message: String(e) });
+    if (records.value.length === 0) notify($q, { type: "negative", message: errorMessage(e) });
   });
 });
 

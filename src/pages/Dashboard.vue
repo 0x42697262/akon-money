@@ -14,6 +14,7 @@ import {
 import { debugLog } from "../lib/debug-log";
 import { records, loading, ensureLoaded } from "../lib/expenses-store";
 import { notify } from "../lib/notify";
+import { errorMessage } from "../lib/errors";
 import DateRangeField from "../components/DateRangeField.vue";
 import "../lib/charts";
 
@@ -23,7 +24,7 @@ const router = useRouter();
 onMounted(() => {
   void ensureLoaded().catch((e) => {
     if (records.value.length === 0)
-      notify($q, { type: "negative", message: String(e) });
+      notify($q, { type: "negative", message: errorMessage(e) });
   });
 });
 

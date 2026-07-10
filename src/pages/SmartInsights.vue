@@ -6,6 +6,7 @@ import { debugLog } from "../lib/debug-log";
 import { extendedMetrics, type MetricLinkInsight } from "../lib/extended-metrics";
 import { records, loading, ensureLoaded } from "../lib/expenses-store";
 import { notify } from "../lib/notify";
+import { errorMessage } from "../lib/errors";
 
 const route = useRoute();
 const router = useRouter();
@@ -13,7 +14,7 @@ const $q = useQuasar();
 
 onMounted(() => {
   void ensureLoaded().catch((e) => {
-    if (records.value.length === 0) notify($q, { type: "negative", message: String(e) });
+    if (records.value.length === 0) notify($q, { type: "negative", message: errorMessage(e) });
   });
 });
 

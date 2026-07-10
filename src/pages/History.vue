@@ -9,6 +9,7 @@ import ExpenseItem from "../components/ExpenseItem.vue";
 import DateRangeField from "../components/DateRangeField.vue";
 import TagPicker from "../components/TagPicker.vue";
 import { notify } from "../lib/notify";
+import { errorMessage } from "../lib/errors";
 import { invalidate, records, ensureLoaded } from "../lib/expenses-store";
 import { applyTagEdit, needsTagEdit } from "../lib/tag-edit";
 // Filter/search/sort/page/scroll state lives at module scope so it persists when
@@ -204,7 +205,7 @@ async function load(): Promise<void> {
     // when recently loaded, a refetch after a mutation invalidated it.
     void ensureLoaded().catch(() => {});
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: errorMessage(e) });
   }
 }
 

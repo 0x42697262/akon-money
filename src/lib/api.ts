@@ -11,6 +11,18 @@ export interface Tag {
   is_transfer: boolean;
 }
 
+/**
+ * Tag payload for create/update. On create, `id` requests a specific id
+ * (omit for auto-assign); on update, `id` renumbers the tag (omit to keep).
+ */
+export interface NewTag {
+  id?: number | null;
+  name: string;
+  color: string;
+  category: string;
+  is_transfer: boolean;
+}
+
 export interface ExpenseRecord {
   id: number;
   amount_minor: number;
@@ -111,25 +123,8 @@ export const api = {
   },
 
   listTags: () => invoke<Tag[]>("list_tags"),
-  createTag: (name: string, color: string, category: string, isTransfer: boolean) =>
-    invoke<Tag>("create_tag", { name, color, category, isTransfer }),
-  createTagWithId: (
-    id: number,
-    name: string,
-    color: string,
-    category: string,
-    isTransfer: boolean
-  ) => invoke<Tag>("create_tag_with_id", { id, name, color, category, isTransfer }),
-  updateTag: (id: number, name: string, color: string, category: string, isTransfer: boolean) =>
-    invoke<Tag>("update_tag", { id, name, color, category, isTransfer }),
-  updateTagWithId: (
-    id: number,
-    newId: number,
-    name: string,
-    color: string,
-    category: string,
-    isTransfer: boolean
-  ) => invoke<Tag>("update_tag_with_id", { id, newId, name, color, category, isTransfer }),
+  createTag: (tag: NewTag) => invoke<Tag>("create_tag", { tag }),
+  updateTag: (id: number, tag: NewTag) => invoke<Tag>("update_tag", { id, tag }),
   deleteTag: (id: number) => invoke<void>("delete_tag", { id }),
   mostUsedTags: (limit: number) => invoke<Tag[]>("most_used_tags", { limit }),
 

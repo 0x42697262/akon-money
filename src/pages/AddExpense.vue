@@ -7,6 +7,7 @@ import { pesoToMinor, minorToInput } from "../lib/money";
 import { showTransactionIds } from "../lib/settings";
 import TagPicker from "../components/TagPicker.vue";
 import { notify } from "../lib/notify";
+import { errorMessage } from "../lib/errors";
 import { invalidate } from "../lib/expenses-store";
 
 const route = useRoute();
@@ -81,7 +82,7 @@ async function save(): Promise<void> {
     if (isEditing && route.query.returnTo === "history" && window.history.length > 1) router.back();
     else router.push("/history");
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: errorMessage(e) });
   } finally {
     saving.value = false;
   }

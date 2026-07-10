@@ -25,6 +25,7 @@ import { cv, linearSlope, mean, sum } from "../lib/stats";
 import { records, ensureLoaded } from "../lib/expenses-store";
 import type { ExpenseRecord } from "../lib/api";
 import { notify } from "../lib/notify";
+import { errorMessage } from "../lib/errors";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import FilterBar from "../components/FilterBar.vue";
 import "../lib/charts";
@@ -38,7 +39,7 @@ const LIST_CAP = 200;
 onMounted(() => {
   void ensureLoaded().catch((e) => {
     if (records.value.length === 0)
-      notify($q, { type: "negative", message: String(e) });
+      notify($q, { type: "negative", message: errorMessage(e) });
   });
 });
 

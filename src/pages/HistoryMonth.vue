@@ -11,6 +11,7 @@ import { isSpendingExpense, localDateKey } from "../lib/analytics";
 import { showTransactionIds } from "../lib/settings";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import { notify } from "../lib/notify";
+import { errorMessage } from "../lib/errors";
 import { matchesHistoryFilters, historyMonthDrill } from "../lib/history-filter";
 
 const route = useRoute();
@@ -31,7 +32,7 @@ onMounted(() => {
     selDay.value = historyMonthDrill.value.day;
   }
   void ensureLoaded().catch((e) => {
-    if (records.value.length === 0) notify($q, { type: "negative", message: String(e) });
+    if (records.value.length === 0) notify($q, { type: "negative", message: errorMessage(e) });
   });
 });
 

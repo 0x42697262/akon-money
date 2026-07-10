@@ -12,6 +12,7 @@ import {
 } from "../lib/api";
 import { modifiableTagIds, showTransactionIds } from "../lib/settings";
 import { notify } from "../lib/notify";
+import { errorMessage } from "../lib/errors";
 import { invalidate } from "../lib/expenses-store";
 import DebugLogViewer from "../components/DebugLogViewer.vue";
 
@@ -40,7 +41,7 @@ async function loadStats(): Promise<void> {
   try {
     stats.value = await api.dbStats();
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: errorMessage(e) });
   }
 }
 
@@ -71,7 +72,7 @@ async function toggleDebugLogging(value: boolean): Promise<void> {
     });
   } catch (e) {
     debugEnabled.value = !value; // revert the toggle
-    notify($q, { type: "negative", message: String(e) });
+    notify($q, { type: "negative", message: errorMessage(e) });
   } finally {
     debugBusy.value = false;
   }
@@ -91,7 +92,7 @@ async function exportLog(): Promise<void> {
     await api.exportLog(dest);
     notify($q,{ type: "positive", message: "Debug log exported" });
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: errorMessage(e) });
   }
 }
 
@@ -105,7 +106,7 @@ async function exportDb(): Promise<void> {
     await api.exportDb(dest);
     notify($q,{ type: "positive", message: "Database exported" });
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: errorMessage(e) });
   }
 }
 
@@ -168,7 +169,7 @@ async function exportCsv(): Promise<void> {
     showCsvOptions.value = true;
     await refreshCsvSize();
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: errorMessage(e) });
   }
 }
 
@@ -191,7 +192,7 @@ async function confirmCsvExport(): Promise<void> {
       csvSizeBytes.value == null ? "" : ` (${formatBytes(csvSizeBytes.value)})`;
     notify($q,{ type: "positive", message: `CSV exported${size}` });
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: errorMessage(e) });
   }
 }
 
@@ -208,7 +209,7 @@ async function importCsv(): Promise<void> {
     await loadStats();
     notify($q,{ type: "positive", message: `Imported ${imported} expense(s)` });
   } catch (e) {
-    notify($q,{ type: "negative", message: String(e) });
+    notify($q,{ type: "negative", message: errorMessage(e) });
   }
 }
 
@@ -223,7 +224,7 @@ async function importDb(): Promise<void> {
     bytes = Array.from(await readFile(src));
     await api.validateImportBytes(bytes);
   } catch (e) {
-    notify($q,{ type: "negative", message: `Invalid backup: ${e}` });
+    notify($q,{ type: "negative", message: `Invalid backup: ${errorMessage(e)}` });
     return;
   }
   $q.dialog({
@@ -238,7 +239,7 @@ async function importDb(): Promise<void> {
       await loadStats();
       notify($q,{ type: "positive", message: "Database imported" });
     } catch (e) {
-      notify($q,{ type: "negative", message: String(e) });
+      notify($q,{ type: "negative", message: errorMessage(e) });
     }
   });
 }
@@ -256,7 +257,7 @@ async function clearLog(): Promise<void> {
       await loadLog();
       notify($q,{ type: "positive", message: "Debug log cleared" });
     } catch (e) {
-      notify($q,{ type: "negative", message: String(e) });
+      notify($q,{ type: "negative", message: errorMessage(e) });
     }
   });
 }
