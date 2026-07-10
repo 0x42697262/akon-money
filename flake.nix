@@ -202,12 +202,8 @@
           : "''${GITLAB_TOKEN:?set GITLAB_TOKEN (a project access token with api + write_repository)}"
           export GITLAB_URL="''${GITLAB_URL:-https://seggs.wineff.net}"
           pnpm install --frozen-lockfile
-          pnpm dlx \
-            --package semantic-release \
-            --package @semantic-release/exec \
-            --package @semantic-release/git \
-            --package @semantic-release/gitlab \
-            semantic-release --no-ci "$@"
+   	  pnpm exec semantic-release --no-ci "$@"
+
         '';
       in
       {

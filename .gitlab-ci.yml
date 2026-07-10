@@ -51,9 +51,5 @@ release:
     - nix develop --command pnpm install --frozen-lockfile
     - >
       nix develop --command
-      pnpm dlx
-      --package semantic-release
-      --package @semantic-release/exec
-      --package @semantic-release/git
-      --package @semantic-release/gitlab
-      semantic-release
+      pnpm exec semantic-release --no-ci "$@"
+
