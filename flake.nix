@@ -160,6 +160,55 @@
           export SDL_VIDEODRIVER=x11
           exec scrcpy --render-driver=software "$@"
         '';
+
+        # ── Android release signing ────────────────────────────────────────────
+        # keytool (from the JDK) generates the keystore at RUNTIME into a
+        # gitignored file. We deliberately do NOT produce it as a nix build output
+        # -- a private signing key must never land in the world-readable store.
+        # Generates once and refuses to clobber: regenerating changes the app
+        # signature and breaks updates for anyone who installed the old build.
+        android-keygen = pkgs.writeShellScriptBin "android-keygen" ''
+          set -euo pipefail
+          ks="src-tauri/gen/android/release.keystore"
+          props="src-tauri/gen/android/keystore.properties"
+          alias="''${1:-akon}"
+          if [ -f "$ks" ]; then
+            echo "keystore already exists at $ks — refusing to overwrite"
+            exit 0
+          fi
+          read -rsp "keystore password: " pw; echo
+          ${pkgs.jdk17}/bin/keytool -genkeypair -v \
+            -keystore "$ks" -storepass "$pw" -keypass "$pw" \
+            -alias "$alias" -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=akon-money"
+          umask 077
+          {
+            echo "storeFile=release.keystore"
+            echo "storePassword=$pw"
+            echo "keyAlias=$alias"
+            echo "keyPassword=$pw"
+          } > "$props"
+          chmod 600 "$ks" "$props"
+          echo "wrote $ks and $props (both gitignored)"
+        '';
+
+        # ── One-command local release ──────────────────────────────────────────
+        # Runs the same steps CI would: build the signed arm64 APK and cut a
+        # release via semantic-release (--no-ci lets it run outside a pipeline).
+        # Needs GITLAB_TOKEN in the env and a keystore from `android-keygen`.
+        # Pass --dry-run to preview the next version without pushing anything.
+        release = pkgs.writeShellScriptBin "release" ''
+          set -euo pipefail
+          : "''${GITLAB_TOKEN:?set GITLAB_TOKEN (a project access token with api + write_repository)}"
+          export GITLAB_URL="''${GITLAB_URL:-https://seggs.wineff.net}"
+          pnpm install --frozen-lockfile
+          pnpm dlx \
+            --package semantic-release \
+            --package @semantic-release/exec \
+            --package @semantic-release/git \
+            --package @semantic-release/gitlab \
+            semantic-release --no-ci "$@"
+        '';
       in
       {
         devShells.default = pkgs.mkShell {
@@ -197,6 +246,9 @@
             emu-start
             emu-view
             pkgs.scrcpy
+
+            android-keygen
+            release
           ];
 
           shellHook = ''
@@ -222,6 +274,7 @@
             echo "  postgres: pg-start / pg-stop / pg-reset   DATABASE_URL set"
             echo "  android : ANDROID_HOME + NDK_HOME set"
             echo "  emulator: avd-create · emu-start (headless) · emu-view (scrcpy window)"
+            echo "  release : android-keygen (once) · release (build signed APK + cut release)"
             if [ ! -w /dev/kvm ]; then
               echo "  ⚠ /dev/kvm not writable — emulator will be slow or fail."
               echo "    add yourself to the 'kvm' group (or fix its perms) and re-log."
