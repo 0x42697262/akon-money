@@ -1,5 +1,5 @@
 {
-  description = "akon-money — offline-first, multi-currency, tamper-evident expense tracker";
+  description = "Akon Money — offline-first, multi-currency, tamper-evident expense tracker";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
