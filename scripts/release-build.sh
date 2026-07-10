@@ -11,6 +11,12 @@ set -euo pipefail
 
 version="${1:-$(node -p "require('./package.json').version")}"
 
+# Keep the Rust crate version in sync with the release. semantic-release only
+# bumps package.json by default; without this, src-tauri/Cargo.toml (and thus
+# env!("CARGO_PKG_VERSION") / the compile line) stays stuck at 0.1.0. Only the
+# first `version = "..."` line is the [package] version (deps use inline forms).
+sed -i "0,/^version = \".*\"/s//version = \"$version\"/" src-tauri/Cargo.toml
+
 # Materialize the release keystore + signing props from CI secrets. Without them
 # the gradle config falls back to unsigned (see gen/android/app/build.gradle.kts).
 # storeFile is resolved relative to gen/android (rootProject).
