@@ -25,10 +25,12 @@ import {
   isoFromDayIndex,
   linearSlope,
   mean,
-  monthRange,
+  monthOf,
+  monthUniverse,
   pad,
   percentile,
   sum,
+  weekdayOf,
   WEEKDAYS,
 } from "./stats";
 
@@ -201,7 +203,7 @@ function allocate(records: ExpenseRecord[]): Alloc[] {
 // ── Time-key helpers (operate on anything with a YYYY-MM-DD `date`) ──────────
 
 type Dated = { date: string };
-const monthKey = (x: Dated): string => x.date.slice(0, 7); // YYYY-MM
+const monthKey = (x: Dated): string => monthOf(x.date); // YYYY-MM
 
 function quarterKey(x: Dated): string {
   const [y, m] = x.date.split("-").map(Number);
@@ -222,16 +224,7 @@ function isoWeekKey(x: Dated): string {
   return `${date.getUTCFullYear()}-W${pad(week)}`;
 }
 
-const weekdayKey = (x: Dated): string => {
-  const [y, m, d] = x.date.split("-").map(Number);
-  return WEEKDAYS[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7];
-};
-
-/** Contiguous list of YYYY-MM keys from the first to the last row's month. */
-function monthUniverse(rows: readonly Dated[]): string[] {
-  if (rows.length === 0) return [];
-  return monthRange(monthKey(rows[0]), monthKey(rows[rows.length - 1]));
-}
+const weekdayKey = (x: Dated): string => weekdayOf(x.date);
 
 // ── Tier 1: baseline summary ────────────────────────────────────────────────
 

@@ -11,15 +11,20 @@ import {
   OTHER_SERIES,
   type Gap,
 } from "../lib/analytics";
+import { storeToRefs } from "pinia";
 import { debugLog } from "../lib/debug-log";
-import { records, loading, ensureLoaded } from "../lib/expenses-store";
+import { asLocal, fullDate, isoDay, money, monthShort as monthLabel, pct, signedPct } from "../lib/format";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
+import { useExpensesStore } from "../stores/expenses";
 import DateRangeField from "../components/DateRangeField.vue";
 import "../lib/charts";
 
 const $q = useQuasar();
 const router = useRouter();
+const expensesStore = useExpensesStore();
+const { records, loading } = storeToRefs(expensesStore);
+const { ensureLoaded } = expensesStore;
 
 onMounted(() => {
   void ensureLoaded().catch((e) => {
@@ -80,10 +85,6 @@ watch([rangePreset, customFrom, customTo, groupBy], () => {
   );
 });
 
-function isoDay(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 /** Resolve the preset to inclusive YYYY-MM-DD bounds ("" = open-ended). */
 const resolvedRange = computed<{ from: string; to: string }>(() => {
   const now = new Date();
@@ -135,19 +136,7 @@ const spansYears = computed(() => {
   return pts.length > 0 && pts[0].date.slice(0, 4) !== pts[pts.length - 1].date.slice(0, 4);
 });
 
-// ── Formatters ─────────────────────────────────────────────────────────────
-const money = (n: number): string => `₱${Math.round(n).toLocaleString("en-US")}`;
-const pct = (n: number, digits = 1): string => `${n.toFixed(digits)}%`;
-const signedPct = (n: number): string => `${n >= 0 ? "+" : ""}${n.toFixed(1)}%`;
-
-function asLocal(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-/** "Jan 5, 2026" — used where the year must be explicit. */
-function fullDate(iso: string): string {
-  return asLocal(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
+// ── Page-specific formatters (shared ones come from lib/format) ────────────
 /** "Jan 5", plus the year when the analyzed range spans several. */
 function dayLabel(iso: string): string {
   return asLocal(iso).toLocaleDateString(undefined, {
@@ -165,12 +154,6 @@ function longDate(iso: string): string {
     year: "numeric",
   });
 }
-function monthLabel(key: string): string {
-  const [y, m] = key.split("-").map(Number);
-  const short = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short" });
-  return m === 1 ? `${short} '${String(y).slice(2)}` : short;
-}
-
 // ── Tier 1 tiles ───────────────────────────────────────────────────────────
 const tiles = computed(() => {
   const b = report.value.baseline;

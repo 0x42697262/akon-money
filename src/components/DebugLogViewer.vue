@@ -5,6 +5,7 @@
 // how much storage the log is using so you can decide when to clear it.
 import { computed, ref, watch } from "vue";
 import { api } from "../lib/api";
+import { formatBytes } from "../lib/format";
 import DateRangeField from "./DateRangeField.vue";
 
 const props = defineProps<{ modelValue: boolean }>();
@@ -100,12 +101,6 @@ function clearFilters(): void {
   selectedServices.value = [];
   selectedLevels.value = [];
   search.value = "";
-}
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function levelColor(level: string): string {

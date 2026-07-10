@@ -2,15 +2,20 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
+import { storeToRefs } from "pinia";
 import { debugLog } from "../lib/debug-log";
 import { extendedMetrics, type MetricLinkInsight } from "../lib/extended-metrics";
-import { records, loading, ensureLoaded } from "../lib/expenses-store";
+import { fullDate } from "../lib/format";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
+import { useExpensesStore } from "../stores/expenses";
 
 const route = useRoute();
 const router = useRouter();
 const $q = useQuasar();
+const expensesStore = useExpensesStore();
+const { records, loading } = storeToRefs(expensesStore);
+const { ensureLoaded } = expensesStore;
 
 onMounted(() => {
   void ensureLoaded().catch((e) => {
@@ -33,15 +38,6 @@ function goBack(): void {
 function openMetric(kind: MetricLinkInsight["metric"]): void {
   debugLog("INFO", "insights", `smart insight opened metric=${kind} range=${from.value || "all"}..${to.value || "all"}`);
   router.push({ path: `/metrics/${kind}`, query: { from: from.value, to: to.value } });
-}
-
-function asLocal(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-function fullDate(iso: string): string {
-  return asLocal(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
 const rangeSub = computed(() => {

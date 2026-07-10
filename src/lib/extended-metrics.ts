@@ -6,13 +6,14 @@ import {
   dayIndexOf,
   dayOfYear,
   daysInYear,
+  groupBy,
   isoFromDayIndex,
   linearSlope,
   mean,
   median,
   monthEndDay,
   monthOf,
-  monthRange,
+  monthUniverse,
   pad,
   percentile,
   stdPop,
@@ -345,12 +346,6 @@ function trueSpendingTxns(records: ExpenseRecord[]): Txn[] {
   return normalize(records).filter((t) => t.isSpending);
 }
 
-/** Contiguous YYYY-MM keys spanning the first to the last transaction's month. */
-function monthUniverse(txns: readonly Txn[]): string[] {
-  if (txns.length === 0) return [];
-  return monthRange(monthOf(txns[0].date), monthOf(txns[txns.length - 1].date));
-}
-
 function badgeForZ(z: number): AnomalyBadge {
   if (z >= 5) return "Extreme";
   if (z >= 3) return "Anomaly";
@@ -363,15 +358,8 @@ function colorByCategory(txns: readonly Txn[]): Record<string, string> {
   return out;
 }
 
-function groupTxnsByCategory(txns: readonly Txn[]): Map<string, Txn[]> {
-  const byCat = new Map<string, Txn[]>();
-  for (const t of txns) {
-    const list = byCat.get(t.category) ?? [];
-    list.push(t);
-    byCat.set(t.category, list);
-  }
-  return byCat;
-}
+const groupTxnsByCategory = (txns: readonly Txn[]): Map<string, Txn[]> =>
+  groupBy(txns, (t) => t.category);
 
 function zScoreReport(txns: readonly Txn[]): ZScoreReport {
   const byCat = groupTxnsByCategory(txns);

@@ -10,10 +10,12 @@ import {
   type DbStats,
   type LogInfo,
 } from "../lib/api";
-import { modifiableTagIds, showTransactionIds } from "../lib/settings";
+import { storeToRefs } from "pinia";
+import { formatBytes } from "../lib/format";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
-import { invalidate } from "../lib/expenses-store";
+import { useExpensesStore } from "../stores/expenses";
+import { useSettingsStore } from "../stores/settings";
 import DebugLogViewer from "../components/DebugLogViewer.vue";
 
 interface CsvColumnDraft extends CsvColumnConfig {
@@ -22,6 +24,8 @@ interface CsvColumnDraft extends CsvColumnConfig {
 }
 
 const $q = useQuasar();
+const { invalidate } = useExpensesStore();
+const { modifiableTagIds, showTransactionIds } = storeToRefs(useSettingsStore());
 const stats = ref<DbStats | null>(null);
 const logInfo = ref<LogInfo | null>(null);
 const version = ref("");
@@ -43,12 +47,6 @@ async function loadStats(): Promise<void> {
   } catch (e) {
     notify($q,{ type: "negative", message: errorMessage(e) });
   }
-}
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 async function loadLog(): Promise<void> {

@@ -125,6 +125,27 @@ export function monthRange(firstKey: string, lastKey: string): string[] {
   return out;
 }
 
+/**
+ * Contiguous YYYY-MM keys spanning the first to the last row's month.
+ * Rows must be date-sorted (both engines' normalized rows are).
+ */
+export function monthUniverse(rows: readonly { date: string }[]): string[] {
+  if (rows.length === 0) return [];
+  return monthRange(monthOf(rows[0].date), monthOf(rows[rows.length - 1].date));
+}
+
+/** Group rows by a string key, preserving first-seen key order. */
+export function groupBy<T>(rows: readonly T[], keyOf: (row: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const list = out.get(key);
+    if (list) list.push(row);
+    else out.set(key, [row]);
+  }
+  return out;
+}
+
 // ── Year helpers ─────────────────────────────────────────────────────────────
 
 export function daysInYear(year: number): number {

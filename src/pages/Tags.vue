@@ -1,14 +1,24 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
 import { useQuasar } from "quasar";
+import { storeToRefs } from "pinia";
 import { api, type Tag } from "../lib/api";
-import { modifiableTagIds } from "../lib/settings";
-import { addCategory, removeCategory, renameCategory as renameStoredCategory, orderedCategories } from "../lib/categories";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
-import { invalidate } from "../lib/expenses-store";
+import { useCategoriesStore } from "../stores/categories";
+import { useExpensesStore } from "../stores/expenses";
+import { useSettingsStore } from "../stores/settings";
 
 const $q = useQuasar();
+const { invalidate } = useExpensesStore();
+const { modifiableTagIds } = storeToRefs(useSettingsStore());
+const categoriesStore = useCategoriesStore();
+const {
+  add: addCategory,
+  remove: removeCategory,
+  rename: renameStoredCategory,
+  ordered: orderedCategories,
+} = categoriesStore;
 const tags = ref<Tag[]>([]);
 const showEditor = ref(false);
 const editing = ref<Tag | null>(null);

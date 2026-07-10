@@ -5,18 +5,28 @@
 import { computed, ref, onMounted } from "vue";
 import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
 import { useQuasar } from "quasar";
-import { records, ensureLoaded, invalidate } from "../lib/expenses-store";
+import { storeToRefs } from "pinia";
 import { api, type ExpenseRecord } from "../lib/api";
 import { isSpendingExpense, localDateKey } from "../lib/analytics";
-import { showTransactionIds } from "../lib/settings";
+import { money } from "../lib/format";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
-import { matchesHistoryFilters, historyMonthDrill } from "../lib/history-filter";
+import { useExpensesStore } from "../stores/expenses";
+import { useHistoryFilterStore } from "../stores/history-filter";
+import { useSettingsStore } from "../stores/settings";
 
 const route = useRoute();
 const router = useRouter();
 const $q = useQuasar();
+
+const expensesStore = useExpensesStore();
+const { records } = storeToRefs(expensesStore);
+const { ensureLoaded, invalidate } = expensesStore;
+const { showTransactionIds } = storeToRefs(useSettingsStore());
+const historyFilter = useHistoryFilterStore();
+const { historyMonthDrill } = storeToRefs(historyFilter);
+const { matches: matchesHistoryFilters } = historyFilter;
 
 const monthParam = computed(() => String(route.params.month ?? "")); // YYYY-MM
 
@@ -44,7 +54,6 @@ onBeforeRouteLeave((to) => {
 });
 
 const amountOf = (e: ExpenseRecord): number => e.amount_minor / 10 ** e.currency_exponent;
-const money = (n: number): string => `₱${Math.round(n).toLocaleString("en-US")}`;
 const pad = (n: number): string => String(n).padStart(2, "0");
 // Spending total for a set of expenses, ignoring transfer-only ones.
 const spendingTotal = (exps: ExpenseRecord[]): number =>

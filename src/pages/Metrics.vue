@@ -4,9 +4,12 @@ import { useRoute, useRouter } from "vue-router";
 import { Bar, Line } from "vue-chartjs";
 import type { ChartData, ChartOptions } from "chart.js";
 import { useQuasar } from "quasar";
-import { records, ensureLoaded } from "../lib/expenses-store";
+import { storeToRefs } from "pinia";
+import { fullDate, isoDay, money, monthShort, pct, signedPct } from "../lib/format";
+import { addMonths } from "../lib/stats";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
+import { useExpensesStore } from "../stores/expenses";
 import CategoryChipPicker from "../components/CategoryChipPicker.vue";
 import {
   applyScenario,
@@ -48,6 +51,9 @@ interface SavedScenario {
 const route = useRoute();
 const router = useRouter();
 const $q = useQuasar();
+const expensesStore = useExpensesStore();
+const { records } = storeToRefs(expensesStore);
+const { ensureLoaded } = expensesStore;
 
 const METRICS: { kind: MetricKind; label: string; icon: string }[] = [
   { kind: "anomalies", label: "Z-score", icon: "warning" },
@@ -91,35 +97,7 @@ function navigateMetric(next: MetricKind): void {
   router.replace({ path: `/metrics/${next}`, query: { from: from.value, to: to.value } });
 }
 
-function isoToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function asLocal(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-function fullDate(iso: string): string {
-  return asLocal(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
-
-function monthShort(key: string): string {
-  const [y, m] = key.split("-").map(Number);
-  const label = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short" });
-  return m === 1 ? `${label} '${String(y).slice(2)}` : label;
-}
-
-function addMonths(key: string, n: number): string {
-  const [y, m] = key.split("-").map(Number);
-  const idx = y * 12 + (m - 1) + n;
-  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
-}
-
-const money = (n: number): string => `₱${Math.round(n).toLocaleString("en-US")}`;
-const pct = (n: number, digits = 0): string => `${n.toFixed(digits)}%`;
-const signedPct = (n: number): string => `${n >= 0 ? "+" : ""}${n.toFixed(1)}%`;
+const isoToday = (): string => isoDay(new Date());
 
 const IMPULSE_THRESHOLD_KEY = "akon-money:metrics:impulse-threshold:v1";
 const IMPULSE_CATS_KEY = "akon-money:metrics:impulse-cats:v1";
@@ -767,7 +745,7 @@ function loadScenario(s: SavedScenario): void {
           <div class="impulse-grid">
             <div>
               <div class="metric-label">Impulse rate</div>
-              <div class="metric-value">{{ pct(report.impulse.rate) }}</div>
+              <div class="metric-value">{{ pct(report.impulse.rate, 0) }}</div>
             </div>
             <div>
               <div class="metric-label">Impulse total</div>
@@ -925,7 +903,7 @@ function loadScenario(s: SavedScenario): void {
             <div>
               <div class="metric-label">Year-end forecast</div>
               <div class="metric-value">{{ money(yearEnd.projectedAnnual) }}</div>
-              <div class="tile-sub">At current pace, you'll end {{ yearEnd.year }} here. {{ pct(yearEnd.spentPctOfProjection) }} of projected annual has been spent (day {{ yearEnd.asOfDay }} of {{ yearEnd.daysInYear }}).</div>
+              <div class="tile-sub">At current pace, you'll end {{ yearEnd.year }} here. {{ pct(yearEnd.spentPctOfProjection, 0) }} of projected annual has been spent (day {{ yearEnd.asOfDay }} of {{ yearEnd.daysInYear }}).</div>
             </div>
             <q-badge :color="yearEnd.traffic === 'green' ? 'positive' : yearEnd.traffic === 'amber' ? 'orange' : 'negative'" :label="yearEnd.traffic" />
           </div>
@@ -936,7 +914,7 @@ function loadScenario(s: SavedScenario): void {
           <q-input v-model="budgetTarget" type="number" inputmode="decimal" dense outlined label="Annual spending target" prefix="₱" />
           <div v-if="budgetPlan" class="tile-sub q-mt-sm">
             Required monthly cap: <strong>{{ money(budgetPlan.monthlyCap) }}</strong>.
-            <template v-if="budgetPlan.over">You'd need to cut spending {{ pct(budgetPlan.reductionPct) }} for the rest of the year.</template>
+            <template v-if="budgetPlan.over">You'd need to cut spending {{ pct(budgetPlan.reductionPct, 0) }} for the rest of the year.</template>
           </div>
         </div>
 

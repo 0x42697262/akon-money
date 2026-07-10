@@ -21,11 +21,13 @@ import {
   UNCATEGORIZED,
   type CategoryTotal,
 } from "../lib/analytics";
-import { cv, linearSlope, mean, sum } from "../lib/stats";
-import { records, ensureLoaded } from "../lib/expenses-store";
+import { storeToRefs } from "pinia";
+import { cv, linearSlope, mean, sum, weekdayOf } from "../lib/stats";
+import { money, monthShort, pct } from "../lib/format";
 import type { ExpenseRecord } from "../lib/api";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
+import { useExpensesStore } from "../stores/expenses";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import FilterBar from "../components/FilterBar.vue";
 import "../lib/charts";
@@ -33,6 +35,9 @@ import "../lib/charts";
 const route = useRoute();
 const router = useRouter();
 const $q = useQuasar();
+const expensesStore = useExpensesStore();
+const { records } = storeToRefs(expensesStore);
+const { ensureLoaded } = expensesStore;
 
 const LIST_CAP = 200;
 
@@ -71,10 +76,8 @@ function toInsight(k: string, extra: Record<string, string> = {}): void {
 const clipped = computed(() => filterByDateRange(records.value, from.value, to.value));
 const report = computed(() => analyze(clipped.value));
 
-// ── Formatting ─────────────────────────────────────────────────────────────
-const money = (n: number): string => `₱${Math.round(n).toLocaleString("en-US")}`;
-const pct = (n: number, digits = 1): string => `${n.toFixed(digits)}%`;
-
+// ── Formatting (money/pct/monthShort come from lib/format) ─────────────────
+/** "Mon, Jan 5, 2026" — with the weekday, unlike lib/format's fullDate. */
 function fullDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, {
@@ -118,11 +121,6 @@ const title = computed(() => {
 
 const amountOf = (e: ExpenseRecord): number => e.amount_minor / 10 ** e.currency_exponent;
 
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-function weekdayOf(dateKey: string): string {
-  const [y, m, d] = dateKey.split("-").map(Number);
-  return WEEKDAYS[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7];
-}
 function monthTitle(key: string): string {
   const [y, m] = key.split("-").map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
@@ -287,11 +285,6 @@ const dowStats = computed(() => {
 
 // ── months: bar of monthly totals; tap bars to filter the list ──────────────
 const monthPick = ref<string[]>([]);
-function monthShort(key: string): string {
-  const [y, m] = key.split("-").map(Number);
-  const short = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short" });
-  return m === 1 ? `${short} '${String(y).slice(2)}` : short;
-}
 const monthBuckets = computed(() =>
   report.value.monthly.map((b) => ({ key: b.key, label: monthShort(b.key), total: b.total }))
 );

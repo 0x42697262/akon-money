@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
 import { api, type Tag } from "../lib/api";
-import { orderedCategories } from "../lib/categories";
+import { useCategoriesStore } from "../stores/categories";
+
+const { ordered: orderedCategories } = useCategoriesStore();
 
 const props = defineProps<{ modelValue: number[] }>();
 const emit = defineEmits<{ (e: "update:modelValue", v: number[]): void }>();

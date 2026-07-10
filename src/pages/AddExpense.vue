@@ -2,17 +2,20 @@
 import { ref, computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
+import { storeToRefs } from "pinia";
 import { api, type NewExpense } from "../lib/api";
-import { pesoToMinor, minorToInput } from "../lib/money";
-import { showTransactionIds } from "../lib/settings";
+import { pesoToMinor, minorToInput } from "../lib/format";
 import TagPicker from "../components/TagPicker.vue";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
-import { invalidate } from "../lib/expenses-store";
+import { useExpensesStore } from "../stores/expenses";
+import { useSettingsStore } from "../stores/settings";
 
 const route = useRoute();
 const router = useRouter();
 const $q = useQuasar();
+const { invalidate } = useExpensesStore();
+const { showTransactionIds } = storeToRefs(useSettingsStore());
 
 const editId = ref<number | null>(null);
 const amount = ref("");

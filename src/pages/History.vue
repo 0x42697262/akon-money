@@ -2,34 +2,33 @@
 import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { useRouter, onBeforeRouteLeave } from "vue-router";
 import { useQuasar } from "quasar";
+import { storeToRefs } from "pinia";
 import { api, type ExpenseRecord, type Tag } from "../lib/api";
 import { isSpendingExpense } from "../lib/analytics";
-import { showTransactionIds } from "../lib/settings";
+import { money } from "../lib/format";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import DateRangeField from "../components/DateRangeField.vue";
 import TagPicker from "../components/TagPicker.vue";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
-import { invalidate, records, ensureLoaded } from "../lib/expenses-store";
-import { applyTagEdit, needsTagEdit } from "../lib/tag-edit";
-// Filter/search/sort/page/scroll state lives at module scope so it persists when
+import { useExpensesStore } from "../stores/expenses";
+import { useSettingsStore } from "../stores/settings";
+// Filter/search/sort/page/scroll state lives in a store so it persists when
 // you leave History and come back.
-import {
-  search,
-  sort,
-  tagFilter,
-  fromDate,
-  toDate,
-  showFilters,
-  page,
-  scrollY,
-  selectedTagIds,
-  resetHistoryFilters,
-  matchesHistoryFilters,
-} from "../lib/history-filter";
+import { useHistoryFilterStore } from "../stores/history-filter";
+import { applyTagEdit, needsTagEdit } from "../lib/tag-edit";
 
 const router = useRouter();
 const $q = useQuasar();
+
+const expensesStore = useExpensesStore();
+const { records } = storeToRefs(expensesStore);
+const { ensureLoaded, invalidate } = expensesStore;
+const { showTransactionIds } = storeToRefs(useSettingsStore());
+const historyFilter = useHistoryFilterStore();
+const { search, sort, tagFilter, fromDate, toDate, showFilters, page, scrollY, selectedTagIds } =
+  storeToRefs(historyFilter);
+const { reset: resetHistoryFilters, matches: matchesHistoryFilters } = historyFilter;
 
 const pageSize = 20;
 const total = ref(0);
@@ -56,8 +55,6 @@ function monthKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 const currentMonthKey = monthKey(new Date());
-
-const money = (n: number): string => `₱${Math.round(n).toLocaleString("en-US")}`;
 
 // True per-month *spending* totals under the active filters, keyed YYYY-MM.
 // Computed from the shared full history (not just the current page) so a month
