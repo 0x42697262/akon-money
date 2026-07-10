@@ -3,7 +3,6 @@
 use serde::{Deserialize, Serialize};
 
 /// The only currency this MVP supports.
-pub const CURRENCY_CODE: &str = "PHP";
 pub const CURRENCY_NUMERIC: u16 = 608; // ISO 4217 numeric for PHP
 pub const CURRENCY_EXPONENT: u32 = 2;
 pub const CURRENCY_SYMBOL: &str = "₱";

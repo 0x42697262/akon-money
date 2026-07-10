@@ -724,7 +724,6 @@ export interface AnalyticsReport {
   hasEnoughHistory: boolean; // ≥ MIN_MONTHS of data
 }
 
-export const MIN_MONTHS_REQUIRED = MIN_MONTHS;
 
 /** Compute the full analytics report from raw expense records. */
 export function analyze(records: ExpenseRecord[]): AnalyticsReport {

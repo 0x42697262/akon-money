@@ -50,36 +50,6 @@ export interface Page<T> {
   page_size: number;
 }
 
-export interface TagSpend {
-  id: number;
-  name: string;
-  color: string;
-  total_minor: number;
-}
-
-export interface DayAmount {
-  date: string;
-  total_minor: number;
-}
-
-export interface DashboardMetrics {
-  total_today: number;
-  total_week: number;
-  total_month: number;
-  month_to_date: number;
-  avg_daily: number;
-  avg_transaction: number;
-  highest_expense: number;
-  expense_count: number;
-  burn_rate: number;
-  projected_month: number;
-  projected_week: number;
-  top_tags: TagSpend[];
-  by_tag: TagSpend[];
-  daily_trend: DayAmount[];
-  recent: ExpenseRecord[];
-}
-
 export interface DbStats {
   size_bytes: number;
   expense_count: number;
@@ -163,10 +133,8 @@ export const api = {
   deleteTag: (id: number) => invoke<void>("delete_tag", { id }),
   mostUsedTags: (limit: number) => invoke<Tag[]>("most_used_tags", { limit }),
 
-  dashboard: () => invoke<DashboardMetrics>("dashboard_metrics"),
   dbStats: () => invoke<DbStats>("db_stats"),
   logInfo: () => invoke<LogInfo>("log_info"),
-  debugLoggingEnabled: () => invoke<boolean>("debug_logging_enabled"),
   setDebugLogging: (enabled: boolean) =>
     invoke<void>("set_debug_logging", { enabled }),
   logContent: () => invoke<string>("log_content"),
@@ -176,18 +144,13 @@ export const api = {
   exportLog: (dest: string) => invoke<void>("export_log", { dest }),
 
   csvExportColumns: () => invoke<CsvColumnConfig[]>("csv_export_columns"),
-  exportCsvData: (columns?: CsvColumnConfig[]) =>
-    invoke<string>("export_csv_data", { columns }),
   exportCsvSize: (columns: CsvColumnConfig[]) =>
     invoke<number>("export_csv_size", { columns }),
-  exportDbBytes: () => invoke<number[]>("export_db_bytes"),
   exportCsv: (dest: string, columns: CsvColumnConfig[]) =>
     invoke<void>("export_csv", { dest, columns }),
   importCsvBytes: (bytes: number[]) => invoke<number>("import_csv_bytes", { bytes }),
   exportDb: (dest: string) => invoke<void>("export_db", { dest }),
-  validateImport: (src: string) => invoke<void>("validate_import", { src }),
   validateImportBytes: (bytes: number[]) =>
     invoke<void>("validate_import_bytes", { bytes }),
-  importDb: (src: string) => invoke<void>("import_db", { src }),
   importDbBytes: (bytes: number[]) => invoke<void>("import_db_bytes", { bytes }),
 };

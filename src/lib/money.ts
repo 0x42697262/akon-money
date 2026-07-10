@@ -1,18 +1,5 @@
-// Peso rendering/parsing on the JS side. Mirrors crates/store/src/money.rs.
+// Peso parsing/formatting for amount input fields on the JS side.
 // Money is always integer minor units; never floats in storage.
-
-export const CURRENCY_SYMBOL = "₱";
-
-/** (12345, 2) -> "₱123.45", (100, 0) -> "₱100". */
-export function renderPeso(amountMinor: number, exponent = 2): string {
-  const divisor = 10 ** exponent;
-  const intPart = Math.floor(amountMinor / divisor);
-  const frac = amountMinor % divisor;
-  const grouped = intPart.toLocaleString("en-US");
-  return exponent === 0
-    ? `${CURRENCY_SYMBOL}${grouped}`
-    : `${CURRENCY_SYMBOL}${grouped}.${String(frac).padStart(exponent, "0")}`;
-}
 
 /** Parse a user-typed decimal peso string into integer minor units. */
 export function pesoToMinor(input: string, exponent = 2): number {

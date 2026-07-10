@@ -27,7 +27,6 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions as FsOpenOptions};
 
 use store::backup::DbStats;
-use store::dashboard::DashboardMetrics;
 use store::models::{ExpenseQuery, ExpenseRecord, NewExpense, Page, Tag};
 
 struct AppState {
@@ -331,15 +330,7 @@ fn most_used_tags(state: State<AppState>, limit: u32) -> Result<Vec<Tag>, String
     })
 }
 
-// ── dashboard + settings ───────────────────────────────────────────────────────
-
-#[tauri::command]
-fn dashboard_metrics(state: State<AppState>) -> Result<DashboardMetrics, String> {
-    state.traced("dashboard", "dashboard_metrics", "", || {
-        let conn = state.conn()?;
-        store::dashboard::metrics(&conn).map_err(|e| e.to_string())
-    })
-}
+// ── db stats ───────────────────────────────────────────────────────────────────
 
 #[tauri::command]
 fn db_stats(state: State<AppState>) -> Result<DbStats, String> {
@@ -366,11 +357,6 @@ fn log_info(state: State<AppState>) -> LogInfo {
         entries,
         enabled: state.debug_enabled(),
     }
-}
-
-#[tauri::command]
-fn debug_logging_enabled(state: State<AppState>) -> bool {
-    state.debug_enabled()
 }
 
 #[tauri::command]
@@ -581,24 +567,6 @@ fn csv_export_columns() -> Vec<store::csv::CsvColumnConfig> {
 }
 
 #[tauri::command]
-fn export_csv_data(
-    state: State<AppState>,
-    columns: Option<Vec<store::csv::CsvColumnConfig>>,
-) -> Result<String, String> {
-    let columns = columns.unwrap_or_else(default_csv_columns);
-    state.traced_detail(
-        "backup",
-        "export_csv_data",
-        &format!("columns={}", columns.len()),
-        || {
-            let conn = state.conn()?;
-            csv_export_data(&conn, &columns)
-        },
-        |csv| format!("{} chars", csv.len()),
-    )
-}
-
-#[tauri::command]
 fn export_csv_size(
     state: State<AppState>,
     columns: Vec<store::csv::CsvColumnConfig>,
@@ -612,17 +580,6 @@ fn export_csv_size(
             Ok(csv_export_bytes(&conn, &columns)?.len())
         },
         |n| format!("{n} bytes"),
-    )
-}
-
-#[tauri::command]
-fn export_db_bytes(state: State<AppState>) -> Result<Vec<u8>, String> {
-    state.traced_detail(
-        "backup",
-        "export_db_bytes",
-        "",
-        || db_snapshot_bytes(state.inner()),
-        |bytes| format!("{} bytes", bytes.len()),
     )
 }
 
@@ -680,13 +637,6 @@ fn export_log(app: AppHandle, state: State<AppState>, dest: String) -> Result<()
 }
 
 #[tauri::command]
-fn validate_import(state: State<AppState>, src: String) -> Result<(), String> {
-    state.traced("backup", "validate_import", &format!("src={:?}", base_name(&src)), || {
-        store::backup::validate_db_file(&src).map_err(|e| e.to_string())
-    })
-}
-
-#[tauri::command]
 fn validate_import_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<(), String> {
     state.traced("backup", "validate_import_bytes", &format!("bytes={}", bytes.len()), || {
         if bytes.is_empty() {
@@ -700,13 +650,6 @@ fn validate_import_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<(), S
         let result = store::backup::validate_db_file(&import_path).map_err(|e| e.to_string());
         let _ = std::fs::remove_file(&import_path);
         result
-    })
-}
-
-#[tauri::command]
-fn import_db(state: State<AppState>, src: String) -> Result<(), String> {
-    state.traced("backup", "import_db", &format!("src={:?}", base_name(&src)), || {
-        replace_db_from_path(state.inner(), &src)
     })
 }
 
@@ -732,7 +675,6 @@ fn import_db_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<(), String>
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -774,25 +716,19 @@ pub fn run() {
             update_tag_with_id,
             delete_tag,
             most_used_tags,
-            dashboard_metrics,
             db_stats,
             log_info,
-            debug_logging_enabled,
             set_debug_logging,
             log_content,
             clear_log,
             log_event,
             csv_export_columns,
-            export_csv_data,
             export_csv_size,
-            export_db_bytes,
             export_csv,
             import_csv_bytes,
             export_db,
             export_log,
-            validate_import,
             validate_import_bytes,
-            import_db,
             import_db_bytes,
         ])
         .run(tauri::generate_context!())

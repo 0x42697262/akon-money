@@ -188,11 +188,6 @@ pub fn escape_field(s: &str) -> String {
     }
 }
 
-/// Render expenses as a CSV document (header row + one row per expense).
-pub fn expenses_to_csv(rows: &[ExpenseRecord]) -> String {
-    expenses_to_csv_with_columns(rows, &default_columns()).expect("default CSV columns are valid")
-}
-
 /// Render expenses as a CSV document with caller-selected columns and headers.
 pub fn expenses_to_csv_with_columns(
     rows: &[ExpenseRecord],
@@ -386,7 +381,7 @@ mod tests {
             ],
             amount_display: "₱1,234.56".into(),
         };
-        let csv = expenses_to_csv(&[rec]);
+        let csv = expenses_to_csv_with_columns(&[rec], &default_columns()).unwrap();
         let lines: Vec<&str> = csv.lines().collect();
         assert_eq!(lines[0], "id,amount_display,amount_minor,currency_code,currency_exponent,notes,spent_at,tags");
         assert!(lines[1].contains("\"he said \"\"great\"\"\""));
