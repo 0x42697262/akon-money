@@ -203,6 +203,33 @@ mod tests {
     }
 
     #[test]
+    fn update_rolls_back_when_a_tag_link_fails() {
+        let mut conn = mem();
+        let rec = create(&mut conn, &sample(100, vec![0])).unwrap();
+
+        // The row UPDATE succeeds, then the bogus tag link fails — the whole
+        // edit (fields AND tags) must roll back.
+        let mut edit = sample(999, vec![9999]);
+        edit.notes = "should not stick".into();
+        assert!(update(&mut conn, rec.id, &edit).is_err());
+
+        let unchanged = read::expenses::get(&conn, rec.id).unwrap();
+        assert_eq!(unchanged.amount_minor, 100);
+        assert_eq!(unchanged.notes, "Lunch");
+        assert_eq!(unchanged.tags.iter().map(|t| t.id).collect::<Vec<_>>(), vec![0]);
+    }
+
+    #[test]
+    fn rejects_unparseable_spent_at() {
+        let mut conn = mem();
+        let mut e = sample(100, vec![]);
+        e.spent_at = "next tuesday".into();
+        let err = create(&mut conn, &e).unwrap_err();
+        assert!(matches!(err, StoreError::Validation(_)));
+        assert_eq!(err.to_string(), "invalid date");
+    }
+
+    #[test]
     fn delete_removes_expense() {
         let mut conn = mem();
         let rec = create(&mut conn, &sample(100, vec![])).unwrap();

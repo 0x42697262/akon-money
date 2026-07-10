@@ -36,6 +36,7 @@ dependencies = [
  "chrono",
  "rusqlite",
  "serde",
+ "serde_json",
  "store",
  "tauri",
  "tauri-build",

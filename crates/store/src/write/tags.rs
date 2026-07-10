@@ -201,6 +201,21 @@ mod tests {
     }
 
     #[test]
+    fn update_with_same_explicit_id_edits_in_place() {
+        let mut conn = mem();
+        // The frontend often sends the payload with `id` set to the CURRENT id
+        // (e.g. `{ ...tag, category }` spreads) — that must take the in-place
+        // path, not the renumber path.
+        let t = create(&mut conn, &tag(Some(250), "Travel", "#FF2D55", "Shopping", false)).unwrap();
+        let edited = update(&mut conn, t.id, &tag(Some(250), "Travel", "#000000", "Food", true)).unwrap();
+
+        assert_eq!(edited.id, 250);
+        assert_eq!(edited.category, "Food");
+        assert_eq!(edited.color, "#000000");
+        assert!(edited.is_transfer);
+    }
+
+    #[test]
     fn blank_category_falls_back_to_custom() {
         let mut conn = mem();
         let t = create(&mut conn, &tag(None, "Loose", "#000000", "  ", false)).unwrap();

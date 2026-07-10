@@ -299,6 +299,34 @@ mod tests {
     }
 
     #[test]
+    fn import_rows_resolves_tag_names_case_insensitively_and_dedupes() {
+        let mut conn = mem();
+        // "daily food" (name, wrong case) and "0" (its id) refer to the same
+        // tag — the link must be stored once.
+        let rows = expenses_from_csv(
+            "tags,spent_at,amount_minor\r\n\"daily food, 0, Grocery\",2026/07/07,10.00\r\n",
+        )
+        .unwrap();
+
+        let imported = import_rows(&mut conn, rows).unwrap();
+        let all = crate::read::expenses::all(&conn).unwrap();
+
+        assert_eq!(imported, 1);
+        assert_eq!(all[0].tags.iter().map(|t| t.id).collect::<Vec<_>>(), vec![0, 1]);
+    }
+
+    #[test]
+    fn import_rows_rejects_unknown_tag_names() {
+        let mut conn = mem();
+        let rows =
+            expenses_from_csv("tags,spent_at,amount_minor\r\nNoSuchTag,2026/07/07,10.00\r\n")
+                .unwrap();
+
+        let err = import_rows(&mut conn, rows).unwrap_err();
+        assert_eq!(err.to_string(), "unknown tag 'NoSuchTag'");
+    }
+
+    #[test]
     fn import_rows_is_all_or_nothing() {
         let mut conn = mem();
         // Second row references a tag that doesn't exist → the whole import
