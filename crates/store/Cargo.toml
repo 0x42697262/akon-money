@@ -7,4 +7,4 @@ edition = "2021"
 rusqlite = { version = "0.32", features = ["bundled"] }
 chrono = { workspace = true }
 serde = { workspace = true }
-ledger-core = { path = "../ledger-core" }
+thiserror = { workspace = true }

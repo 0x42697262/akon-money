@@ -1,0 +1,9 @@
+//! Command side: every mutation of the database.
+//!
+//! Write functions take `&mut Connection` and run inside a [`rusqlite::Transaction`],
+//! so a multi-statement mutation (expense row + its tag links, a whole CSV
+//! import) either fully lands or fully rolls back.
+
+pub mod csv_import;
+pub mod expenses;
+pub mod tags;

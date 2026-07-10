@@ -18,7 +18,7 @@ pub fn open(path: &str) -> Result<Connection> {
 pub fn migrate(conn: &Connection) -> Result<()> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     if version < 1 {
-        conn.execute_batch(SCHEMA_V1)?;
+        conn.execute_batch(MIGRATION_V1)?;
         seed_tags(conn)?;
     }
     if version < 2 {
@@ -37,7 +37,7 @@ pub fn migrate(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-const SCHEMA_V1: &str = r#"
+const MIGRATION_V1: &str = r#"
 CREATE TABLE expenses (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
     amount_minor      INTEGER NOT NULL,

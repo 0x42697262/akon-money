@@ -3,19 +3,12 @@
 use std::fs;
 
 use rusqlite::Connection;
-use serde::Serialize;
 
-use crate::error::RepoError;
-
-#[derive(Debug, Clone, Serialize)]
-pub struct DbStats {
-    pub size_bytes: u64,
-    pub expense_count: u64,
-    pub tag_count: u64,
-}
+use crate::error::StoreError;
+use crate::models::DbStats;
 
 /// Size of the on-disk DB file + row counts.
-pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, RepoError> {
+pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
     let size_bytes = fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
     let expense_count: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))?;
     let tag_count: i64 = conn.query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))?;
@@ -29,7 +22,7 @@ pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, RepoError> {
 /// Validate a candidate SQLite file before it replaces the live DB. Rejects
 /// non-SQLite files and databases missing our tables — so import never
 /// silently destroys data with a bad file.
-pub fn validate_db_file(path: &str) -> Result<(), RepoError> {
+pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
     let conn = Connection::open(path)?;
     for table in ["expenses", "tags", "expense_tags"] {
         let n: i64 = conn
@@ -38,9 +31,9 @@ pub fn validate_db_file(path: &str) -> Result<(), RepoError> {
                 [table],
                 |r| r.get(0),
             )
-            .map_err(|_| RepoError::Validation("not a valid akon-money database".into()))?;
+            .map_err(|_| StoreError::Validation("not a valid akon-money database".into()))?;
         if n != 1 {
-            return Err(RepoError::Validation(format!(
+            return Err(StoreError::Validation(format!(
                 "invalid backup: missing '{table}' table"
             )));
         }
@@ -75,7 +68,7 @@ mod tests {
         fs::write(&path, b"definitely not sqlite").unwrap();
         assert!(matches!(
             validate_db_file(path.to_str().unwrap()),
-            Err(RepoError::Validation(_))
+            Err(StoreError::Validation(_))
         ));
         let _ = fs::remove_file(&path);
     }

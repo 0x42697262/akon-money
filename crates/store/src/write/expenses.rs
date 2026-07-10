@@ -1,0 +1,224 @@
+//! Expense commands: create / update / delete.
+
+use chrono::{DateTime, NaiveDate, Utc};
+use rusqlite::{params, Connection};
+
+use crate::error::StoreError;
+use crate::models::{ExpenseRecord, NewExpense};
+use crate::read;
+
+/// Maximum note length in characters (not bytes).
+const MAX_NOTE_LEN: usize = 64;
+
+pub fn create(conn: &mut Connection, new: &NewExpense) -> Result<ExpenseRecord, StoreError> {
+    let tx = conn.transaction()?;
+    let rec = create_in(&tx, new)?;
+    tx.commit()?;
+    Ok(rec)
+}
+
+/// Create inside an existing transaction — shared by [`create`] and the CSV
+/// import (which wraps many creates in one transaction).
+pub(crate) fn create_in(conn: &Connection, new: &NewExpense) -> Result<ExpenseRecord, StoreError> {
+    let spent_at = validate(new)?;
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO expenses
+            (amount_minor, currency_code, currency_exponent, notes,
+             spent_at, created_at, updated_at)
+         VALUES (?1, 'PHP', 2, ?2, ?3, ?4, ?4)",
+        params![new.amount_minor as i64, new.notes, spent_at, now],
+    )?;
+    let id = conn.last_insert_rowid();
+    set_tags(conn, id, &new.tag_ids)?;
+    read::expenses::get(conn, id)
+}
+
+pub fn update(
+    conn: &mut Connection,
+    id: i64,
+    new: &NewExpense,
+) -> Result<ExpenseRecord, StoreError> {
+    let spent_at = validate(new)?;
+    let now = Utc::now().to_rfc3339();
+    let tx = conn.transaction()?;
+    let n = tx.execute(
+        "UPDATE expenses SET
+            amount_minor = ?2, notes = ?3,
+            spent_at = ?4, updated_at = ?5
+         WHERE id = ?1",
+        params![id, new.amount_minor as i64, new.notes, spent_at, now],
+    )?;
+    if n == 0 {
+        return Err(StoreError::NotFound);
+    }
+    set_tags(&tx, id, &new.tag_ids)?;
+    let rec = read::expenses::get(&tx, id)?;
+    tx.commit()?;
+    Ok(rec)
+}
+
+pub fn delete(conn: &mut Connection, id: i64) -> Result<(), StoreError> {
+    let n = conn.execute("DELETE FROM expenses WHERE id = ?1", params![id])?;
+    if n == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
+// ── internals ──────────────────────────────────────────────────────────────
+
+fn validate(new: &NewExpense) -> Result<String, StoreError> {
+    if new.amount_minor == 0 {
+        return Err(StoreError::Validation("amount must be positive".into()));
+    }
+    if new.notes.trim().chars().count() > MAX_NOTE_LEN {
+        return Err(StoreError::Validation(format!(
+            "note exceeds the maximum length of {MAX_NOTE_LEN} characters"
+        )));
+    }
+    normalize_spent_at(&new.spent_at)
+}
+
+/// Accept an RFC 3339 timestamp (kept as-is) or a bare `YYYY-MM-DD` /
+/// `YYYY/MM/DD` date (normalized to `YYYY-MM-DD`).
+pub(crate) fn normalize_spent_at(value: &str) -> Result<String, StoreError> {
+    let value = value.trim();
+    if DateTime::parse_from_rfc3339(value).is_ok() {
+        return Ok(value.to_string());
+    }
+    for format in ["%Y-%m-%d", "%Y/%m/%d"] {
+        if let Ok(date) = NaiveDate::parse_from_str(value, format) {
+            return Ok(date.format("%Y-%m-%d").to_string());
+        }
+    }
+    Err(StoreError::Validation("invalid date".into()))
+}
+
+/// Replace an expense's tag links (deduplicated, order preserved).
+fn set_tags(conn: &Connection, expense_id: i64, tag_ids: &[i64]) -> Result<(), StoreError> {
+    conn.execute(
+        "DELETE FROM expense_tags WHERE expense_id = ?1",
+        params![expense_id],
+    )?;
+    let mut seen = std::collections::HashSet::new();
+    for tid in tag_ids {
+        if seen.insert(*tid) {
+            conn.execute(
+                "INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, ?2)",
+                params![expense_id, tid],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::read;
+
+    fn mem() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        crate::db::migrate(&conn).unwrap();
+        conn
+    }
+
+    fn sample(amount: u64, tag_ids: Vec<i64>) -> NewExpense {
+        NewExpense {
+            amount_minor: amount,
+            notes: "Lunch".into(),
+            spent_at: "2026-07-07T12:00:00+08:00".into(),
+            tag_ids,
+        }
+    }
+
+    #[test]
+    fn creates_and_reads_back_with_tags() {
+        let mut conn = mem();
+        let rec = create(&mut conn, &sample(12345, vec![0, 3])).unwrap();
+        assert_eq!(rec.amount_minor, 12345);
+        assert_eq!(rec.amount_display, "₱123.45");
+        assert_eq!(rec.currency_code, "PHP");
+        assert_eq!(rec.tags.len(), 2);
+
+        let got = read::expenses::get(&conn, rec.id).unwrap();
+        assert_eq!(got.notes, "Lunch");
+    }
+
+    #[test]
+    fn rejects_zero_amount() {
+        let mut conn = mem();
+        assert!(matches!(
+            create(&mut conn, &sample(0, vec![])),
+            Err(StoreError::Validation(_))
+        ));
+    }
+
+    #[test]
+    fn rejects_overlong_note() {
+        let mut conn = mem();
+        let mut e = sample(100, vec![]);
+        e.notes = "a".repeat(MAX_NOTE_LEN + 1);
+        let err = create(&mut conn, &e).unwrap_err();
+        assert!(matches!(err, StoreError::Validation(_)));
+        assert_eq!(
+            err.to_string(),
+            "note exceeds the maximum length of 64 characters"
+        );
+    }
+
+    #[test]
+    fn accepts_note_at_max_length() {
+        let mut conn = mem();
+        let mut e = sample(100, vec![]);
+        e.notes = "a".repeat(MAX_NOTE_LEN);
+        assert!(create(&mut conn, &e).is_ok());
+    }
+
+    #[test]
+    fn edit_replaces_fields_and_tags() {
+        let mut conn = mem();
+        let rec = create(&mut conn, &sample(100, vec![0])).unwrap();
+        let mut edit = sample(500, vec![1, 2]);
+        edit.notes = "Groceries".into();
+        let updated = update(&mut conn, rec.id, &edit).unwrap();
+        assert_eq!(updated.amount_minor, 500);
+        assert_eq!(updated.notes, "Groceries");
+        assert_eq!(updated.tags.len(), 2);
+        assert!(updated.tags.iter().all(|t| t.id != 0)); // old tag gone
+    }
+
+    #[test]
+    fn create_rolls_back_when_a_tag_link_fails() {
+        let mut conn = mem();
+        // Tag 9999 doesn't exist → the FK on expense_tags fails after the
+        // expense row was inserted; the transaction must roll it back.
+        assert!(create(&mut conn, &sample(100, vec![9999])).is_err());
+        let n: i64 = conn
+            .query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 0);
+    }
+
+    #[test]
+    fn delete_removes_expense() {
+        let mut conn = mem();
+        let rec = create(&mut conn, &sample(100, vec![])).unwrap();
+        delete(&mut conn, rec.id).unwrap();
+        assert!(matches!(
+            read::expenses::get(&conn, rec.id),
+            Err(StoreError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn accepts_and_normalizes_date_only_spent_at() {
+        let mut conn = mem();
+        let mut e = sample(100, vec![]);
+        e.spent_at = "2026/07/07".into();
+        let rec = create(&mut conn, &e).unwrap();
+        assert_eq!(rec.spent_at, "2026-07-07");
+    }
+}

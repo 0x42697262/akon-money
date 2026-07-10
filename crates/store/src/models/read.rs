@@ -1,11 +1,6 @@
-//! Shared data shapes exchanged with the UI (serde-serialized across Tauri).
+//! Query-side (read) models: results serialized to the UI.
 
 use serde::{Deserialize, Serialize};
-
-/// The only currency this MVP supports.
-pub const CURRENCY_NUMERIC: u16 = 608; // ISO 4217 numeric for PHP
-pub const CURRENCY_EXPONENT: u32 = 2;
-pub const CURRENCY_SYMBOL: &str = "₱";
 
 /// A tag, as shown in the UI.
 #[derive(Debug, Clone, Serialize)]
@@ -18,18 +13,6 @@ pub struct Tag {
     /// yourself, not consumed — so tagged transactions are excluded from
     /// spending metrics.
     pub is_transfer: bool,
-}
-
-/// Input for creating/editing an expense (from the UI).
-#[derive(Debug, Clone, Deserialize)]
-pub struct NewExpense {
-    pub amount_minor: u64,
-    #[serde(default)]
-    pub notes: String,
-    /// RFC 3339 timestamp, e.g. "2026-07-07T12:00:00+08:00".
-    pub spent_at: String,
-    #[serde(default)]
-    pub tag_ids: Vec<i64>,
 }
 
 /// A stored expense plus its tags and a rendered peso string, for the UI.
@@ -81,4 +64,40 @@ pub struct Page<T> {
     pub total: u32,
     pub page: u32,
     pub page_size: u32,
+}
+
+/// Size of the on-disk DB file + row counts, for the Settings screen.
+#[derive(Debug, Clone, Serialize)]
+pub struct DbStats {
+    pub size_bytes: u64,
+    pub expense_count: u64,
+    pub tag_count: u64,
+}
+
+/// A CSV export column choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CsvColumnKey {
+    Id,
+    AmountDisplay,
+    AmountMinor,
+    CurrencyCode,
+    CurrencyExponent,
+    Notes,
+    SpentAt,
+    Tags,
+}
+
+/// One configured CSV export column: which field, under what header, and any
+/// per-column formatting toggles.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CsvColumnConfig {
+    pub key: CsvColumnKey,
+    pub header: String,
+    #[serde(default)]
+    pub tags_as_ids: bool,
+    #[serde(default)]
+    pub amount_minor_divided: bool,
+    #[serde(default)]
+    pub spent_at_date_only: bool,
 }

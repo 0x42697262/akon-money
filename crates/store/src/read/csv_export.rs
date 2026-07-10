@@ -1,0 +1,314 @@
+//! CSV export of rendered expenses (RFC 4180 quoting), with caller-configured
+//! columns.
+
+use chrono::{DateTime, NaiveDate};
+use rusqlite::Connection;
+
+use crate::error::StoreError;
+use crate::models::{CsvColumnConfig, CsvColumnKey, ExpenseRecord};
+use crate::read;
+
+impl CsvColumnKey {
+    pub(crate) fn default_header(self) -> &'static str {
+        match self {
+            Self::Id => "id",
+            Self::AmountDisplay => "amount_display",
+            Self::AmountMinor => "amount_minor",
+            Self::CurrencyCode => "currency_code",
+            Self::CurrencyExponent => "currency_exponent",
+            Self::Notes => "notes",
+            Self::SpentAt => "spent_at",
+            Self::Tags => "tags",
+        }
+    }
+
+    fn value(self, e: &ExpenseRecord, config: &CsvColumnConfig) -> String {
+        match self {
+            Self::Id => e.id.to_string(),
+            Self::AmountDisplay => e.amount_display.clone(),
+            Self::AmountMinor if config.amount_minor_divided => {
+                divide_minor_by_exponent(e.amount_minor, e.currency_exponent)
+            }
+            Self::AmountMinor => e.amount_minor.to_string(),
+            Self::CurrencyCode => e.currency_code.clone(),
+            Self::CurrencyExponent => e.currency_exponent.to_string(),
+            Self::Notes => e.notes.clone(),
+            Self::SpentAt if config.spent_at_date_only => spent_at_yyyy_mm_dd(&e.spent_at),
+            Self::SpentAt => e.spent_at.clone(),
+            Self::Tags if config.tags_as_ids => e
+                .tags
+                .iter()
+                .map(|t| t.id.to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+            Self::Tags => e
+                .tags
+                .iter()
+                .map(|t| t.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        }
+    }
+}
+
+/// The full column set in default order, with default headers.
+pub fn default_columns() -> Vec<CsvColumnConfig> {
+    [
+        CsvColumnKey::Id,
+        CsvColumnKey::AmountDisplay,
+        CsvColumnKey::AmountMinor,
+        CsvColumnKey::CurrencyCode,
+        CsvColumnKey::CurrencyExponent,
+        CsvColumnKey::Notes,
+        CsvColumnKey::SpentAt,
+        CsvColumnKey::Tags,
+    ]
+    .into_iter()
+    .map(|key| CsvColumnConfig {
+        key,
+        header: key.default_header().into(),
+        tags_as_ids: false,
+        amount_minor_divided: false,
+        spent_at_date_only: false,
+    })
+    .collect()
+}
+
+/// Export every expense as UTF-8-BOM-prefixed CSV bytes, ready to write to a
+/// file (the BOM keeps Excel happy with the ₱ symbol).
+pub fn csv_bytes(conn: &Connection, columns: &[CsvColumnConfig]) -> Result<Vec<u8>, StoreError> {
+    let rows = read::expenses::all(conn)?;
+    let csv = expenses_to_csv_with_columns(&rows, columns)?;
+    let mut bytes = Vec::with_capacity(3 + csv.len());
+    bytes.extend_from_slice(b"\xEF\xBB\xBF");
+    bytes.extend_from_slice(csv.as_bytes());
+    if bytes.len() == 3 {
+        Err(StoreError::Validation("CSV export is empty".into()))
+    } else {
+        Ok(bytes)
+    }
+}
+
+/// Render expenses as a CSV document with caller-selected columns and headers.
+pub fn expenses_to_csv_with_columns(
+    rows: &[ExpenseRecord],
+    columns: &[CsvColumnConfig],
+) -> Result<String, StoreError> {
+    if columns.is_empty() {
+        return Err(StoreError::Validation("select at least one CSV column".into()));
+    }
+
+    let mut out = String::new();
+    out.push_str(
+        &columns
+            .iter()
+            .map(|c| {
+                let header = c.header.trim();
+                escape_field(if header.is_empty() {
+                    c.key.default_header()
+                } else {
+                    header
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+    );
+    out.push_str("\r\n");
+    for e in rows {
+        let line = columns
+            .iter()
+            .map(|c| escape_field(&c.key.value(e, c)))
+            .collect::<Vec<_>>()
+            .join(",");
+        out.push_str(&line);
+        out.push_str("\r\n");
+    }
+    Ok(out)
+}
+
+/// Quote a field if it contains a comma, quote, CR, or LF; internal quotes are
+/// doubled (`"` → `""`), per RFC 4180.
+pub fn escape_field(s: &str) -> String {
+    if s.contains(['"', ',', '\n', '\r']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
+fn divide_minor_by_exponent(amount_minor: u64, exponent: u32) -> String {
+    let scale = exponent as usize;
+    if scale == 0 {
+        return amount_minor.to_string();
+    }
+
+    let mut digits = amount_minor.to_string();
+    if digits.len() <= scale {
+        digits = format!("{}{}", "0".repeat(scale + 1 - digits.len()), digits);
+    }
+    let split = digits.len() - scale;
+    format!("{}.{}", &digits[..split], &digits[split..])
+}
+
+fn spent_at_yyyy_mm_dd(spent_at: &str) -> String {
+    if let Ok(dt) = DateTime::parse_from_rfc3339(spent_at) {
+        return dt.format("%Y/%m/%d").to_string();
+    }
+    if let Ok(date) = NaiveDate::parse_from_str(spent_at, "%Y-%m-%d") {
+        return date.format("%Y/%m/%d").to_string();
+    }
+    if NaiveDate::parse_from_str(spent_at, "%Y/%m/%d").is_ok() {
+        return spent_at.to_string();
+    }
+    spent_at.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{NewExpense, Tag};
+
+    fn col(key: CsvColumnKey, header: &str) -> CsvColumnConfig {
+        CsvColumnConfig {
+            key,
+            header: header.into(),
+            tags_as_ids: false,
+            amount_minor_divided: false,
+            spent_at_date_only: false,
+        }
+    }
+
+    fn rec(amount_minor: u64, notes: &str, tags: Vec<Tag>) -> ExpenseRecord {
+        ExpenseRecord {
+            id: 1,
+            amount_minor,
+            currency_code: "PHP".into(),
+            currency_exponent: 2,
+            notes: notes.into(),
+            spent_at: "2026-07-07T20:00:00+08:00".into(),
+            created_at: "2026-07-07T20:00:00+08:00".into(),
+            updated_at: "2026-07-07T20:00:00+08:00".into(),
+            tags,
+            amount_display: crate::money::render_with_symbol(amount_minor, 2, "₱"),
+        }
+    }
+
+    fn two_tags() -> Vec<Tag> {
+        vec![
+            Tag { id: 3, name: "Eating Out".into(), color: "#FF9500".into(), category: "Food".into(), is_transfer: false },
+            Tag { id: 27, name: "Date".into(), color: "#AF52DE".into(), category: "Shopping".into(), is_transfer: false },
+        ]
+    }
+
+    #[test]
+    fn escapes_special_characters() {
+        assert_eq!(escape_field("plain"), "plain");
+        assert_eq!(escape_field("a,b"), "\"a,b\"");
+        assert_eq!(escape_field("she said \"hi\""), "\"she said \"\"hi\"\"\"");
+        assert_eq!(escape_field("line1\nline2"), "\"line1\nline2\"");
+    }
+
+    #[test]
+    fn grouped_amount_is_quoted() {
+        // "₱1,234.56" contains a comma → must be quoted.
+        assert_eq!(escape_field("₱1,234.56"), "\"₱1,234.56\"");
+    }
+
+    #[test]
+    fn renders_row_with_headers_and_tags() {
+        let csv = expenses_to_csv_with_columns(
+            &[rec(123456, "he said \"great\"", two_tags())],
+            &default_columns(),
+        )
+        .unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+        assert_eq!(lines[0], "id,amount_display,amount_minor,currency_code,currency_exponent,notes,spent_at,tags");
+        assert!(lines[1].contains("\"he said \"\"great\"\"\""));
+        assert!(lines[1].contains("\"₱1,234.56\""));
+        assert!(lines[1].contains("\"Eating Out, Date\"")); // tags joined + quoted
+    }
+
+    #[test]
+    fn renders_selected_columns_with_custom_headers() {
+        let csv = expenses_to_csv_with_columns(
+            &[rec(123456, "he said \"great\"", vec![])],
+            &[
+                col(CsvColumnKey::SpentAt, "Date"),
+                col(CsvColumnKey::AmountDisplay, "Amount, PHP"),
+                col(CsvColumnKey::Notes, "Memo"),
+            ],
+        )
+        .unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+
+        assert_eq!(lines[0], "Date,\"Amount, PHP\",Memo");
+        assert_eq!(
+            lines[1],
+            "2026-07-07T20:00:00+08:00,\"₱1,234.56\",\"he said \"\"great\"\"\""
+        );
+    }
+
+    #[test]
+    fn renders_tag_ids_when_requested() {
+        let mut tags = col(CsvColumnKey::Tags, "tags");
+        tags.tags_as_ids = true;
+
+        let csv = expenses_to_csv_with_columns(&[rec(123456, "", two_tags())], &[tags]).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+
+        assert_eq!(lines[0], "tags");
+        assert_eq!(lines[1], "\"3,27\"");
+    }
+
+    #[test]
+    fn renders_amount_minor_divided_by_currency_exponent_when_requested() {
+        let mut amount = col(CsvColumnKey::AmountMinor, "amount");
+        amount.amount_minor_divided = true;
+
+        let csv = expenses_to_csv_with_columns(&[rec(5, "", vec![])], &[amount]).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+
+        assert_eq!(lines[0], "amount");
+        assert_eq!(lines[1], "0.05");
+    }
+
+    #[test]
+    fn renders_spent_at_as_yyyy_mm_dd_when_requested() {
+        let mut spent_at = col(CsvColumnKey::SpentAt, "spent_at");
+        spent_at.spent_at_date_only = true;
+
+        let csv = expenses_to_csv_with_columns(&[rec(5, "", vec![])], &[spent_at]).unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+
+        assert_eq!(lines[0], "spent_at");
+        assert_eq!(lines[1], "2026/07/07");
+    }
+
+    #[test]
+    fn rejects_no_selected_columns() {
+        let err = expenses_to_csv_with_columns(&[], &[]).unwrap_err();
+        assert_eq!(err.to_string(), "select at least one CSV column");
+    }
+
+    #[test]
+    fn csv_bytes_are_bom_prefixed_and_include_rows() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        crate::db::migrate(&conn).unwrap();
+        crate::write::expenses::create(
+            &mut conn,
+            &NewExpense {
+                amount_minor: 1234,
+                notes: "Lunch".into(),
+                spent_at: "2026-07-07T12:00:00+08:00".into(),
+                tag_ids: vec![],
+            },
+        )
+        .unwrap();
+
+        let bytes = csv_bytes(&conn, &default_columns()).unwrap();
+
+        assert!(bytes.starts_with(b"\xEF\xBB\xBFid,amount_display,amount_minor"));
+        assert!(bytes.windows(b"Lunch".len()).any(|window| window == b"Lunch"));
+    }
+}

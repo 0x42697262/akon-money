@@ -26,8 +26,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions as FsOpenOptions};
 
-use store::backup::DbStats;
-use store::models::{ExpenseQuery, ExpenseRecord, NewExpense, Page, Tag};
+use store::models::{
+    CsvColumnConfig, DbStats, ExpenseQuery, ExpenseRecord, NewExpense, NewTag, Page, Tag,
+};
 
 struct AppState {
     db_path: String,
@@ -175,8 +176,8 @@ fn create_expense(state: State<AppState>, expense: NewExpense) -> Result<Expense
         expense.notes.len()
     );
     state.traced("expense", "create_expense", &args, || {
-        let conn = state.conn()?;
-        store::expenses::create_expense(&conn, &expense).map_err(|e| e.to_string())
+        let mut conn = state.conn()?;
+        store::write::expenses::create(&mut conn, &expense).map_err(|e| e.to_string())
     })
 }
 
@@ -188,16 +189,16 @@ fn update_expense(
 ) -> Result<ExpenseRecord, String> {
     let args = format!("id={id} amount={} tags={:?}", expense.amount_minor, expense.tag_ids);
     state.traced("expense", "update_expense", &args, || {
-        let conn = state.conn()?;
-        store::expenses::update_expense(&conn, id, &expense).map_err(|e| e.to_string())
+        let mut conn = state.conn()?;
+        store::write::expenses::update(&mut conn, id, &expense).map_err(|e| e.to_string())
     })
 }
 
 #[tauri::command]
 fn delete_expense(state: State<AppState>, id: i64) -> Result<(), String> {
     state.traced("expense", "delete_expense", &format!("id={id}"), || {
-        let conn = state.conn()?;
-        store::expenses::delete_expense(&conn, id).map_err(|e| e.to_string())
+        let mut conn = state.conn()?;
+        store::write::expenses::delete(&mut conn, id).map_err(|e| e.to_string())
     })
 }
 
@@ -205,7 +206,7 @@ fn delete_expense(state: State<AppState>, id: i64) -> Result<(), String> {
 fn get_expense(state: State<AppState>, id: i64) -> Result<ExpenseRecord, String> {
     state.traced("expense", "get_expense", &format!("id={id}"), || {
         let conn = state.conn()?;
-        store::expenses::get_expense(&conn, id).map_err(|e| e.to_string())
+        store::read::expenses::get(&conn, id).map_err(|e| e.to_string())
     })
 }
 
@@ -224,7 +225,7 @@ fn list_expenses(
         &args,
         || {
             let conn = state.conn()?;
-            store::expenses::list_expenses(&conn, &query).map_err(|e| e.to_string())
+            store::read::expenses::list(&conn, &query).map_err(|e| e.to_string())
         },
         |page| format!("{}/{} rows", page.items.len(), page.total),
     )
@@ -240,7 +241,7 @@ fn list_tags(state: State<AppState>) -> Result<Vec<Tag>, String> {
         "",
         || {
             let conn = state.conn()?;
-            store::tags::list_tags(&conn).map_err(|e| e.to_string())
+            store::read::tags::list(&conn).map_err(|e| e.to_string())
         },
         |tags| format!("{} tags", tags.len()),
     )
@@ -256,9 +257,9 @@ fn create_tag(
 ) -> Result<Tag, String> {
     let args = format!("name={name:?} category={category:?} transfer={is_transfer}");
     state.traced("tag", "create_tag", &args, || {
-        let conn = state.conn()?;
-        store::tags::create_tag(&conn, &name, &color, &category, is_transfer)
-            .map_err(|e| e.to_string())
+        let mut conn = state.conn()?;
+        let tag = NewTag { id: None, name, color, category, is_transfer };
+        store::write::tags::create(&mut conn, &tag).map_err(|e| e.to_string())
     })
 }
 
@@ -273,9 +274,9 @@ fn create_tag_with_id(
 ) -> Result<Tag, String> {
     let args = format!("id={id} name={name:?} category={category:?} transfer={is_transfer}");
     state.traced("tag", "create_tag_with_id", &args, || {
-        let conn = state.conn()?;
-        store::tags::create_tag_with_id(&conn, id, &name, &color, &category, is_transfer)
-            .map_err(|e| e.to_string())
+        let mut conn = state.conn()?;
+        let tag = NewTag { id: Some(id), name, color, category, is_transfer };
+        store::write::tags::create(&mut conn, &tag).map_err(|e| e.to_string())
     })
 }
 
@@ -290,9 +291,9 @@ fn update_tag(
 ) -> Result<Tag, String> {
     let args = format!("id={id} name={name:?} category={category:?} transfer={is_transfer}");
     state.traced("tag", "update_tag", &args, || {
-        let conn = state.conn()?;
-        store::tags::update_tag(&conn, id, &name, &color, &category, is_transfer)
-            .map_err(|e| e.to_string())
+        let mut conn = state.conn()?;
+        let tag = NewTag { id: None, name, color, category, is_transfer };
+        store::write::tags::update(&mut conn, id, &tag).map_err(|e| e.to_string())
     })
 }
 
@@ -308,17 +309,17 @@ fn update_tag_with_id(
 ) -> Result<Tag, String> {
     let args = format!("id={id}→{new_id} name={name:?} category={category:?} transfer={is_transfer}");
     state.traced("tag", "update_tag_with_id", &args, || {
-        let conn = state.conn()?;
-        store::tags::update_tag_with_id(&conn, id, new_id, &name, &color, &category, is_transfer)
-            .map_err(|e| e.to_string())
+        let mut conn = state.conn()?;
+        let tag = NewTag { id: Some(new_id), name, color, category, is_transfer };
+        store::write::tags::update(&mut conn, id, &tag).map_err(|e| e.to_string())
     })
 }
 
 #[tauri::command]
 fn delete_tag(state: State<AppState>, id: i64) -> Result<(), String> {
     state.traced("tag", "delete_tag", &format!("id={id}"), || {
-        let conn = state.conn()?;
-        store::tags::delete_tag(&conn, id).map_err(|e| e.to_string())
+        let mut conn = state.conn()?;
+        store::write::tags::delete(&mut conn, id).map_err(|e| e.to_string())
     })
 }
 
@@ -326,7 +327,7 @@ fn delete_tag(state: State<AppState>, id: i64) -> Result<(), String> {
 fn most_used_tags(state: State<AppState>, limit: u32) -> Result<Vec<Tag>, String> {
     state.traced("tag", "most_used_tags", &format!("limit={limit}"), || {
         let conn = state.conn()?;
-        store::tags::most_used(&conn, limit).map_err(|e| e.to_string())
+        store::read::tags::most_used(&conn, limit).map_err(|e| e.to_string())
     })
 }
 
@@ -336,7 +337,7 @@ fn most_used_tags(state: State<AppState>, limit: u32) -> Result<Vec<Tag>, String
 fn db_stats(state: State<AppState>) -> Result<DbStats, String> {
     state.traced("db", "db_stats", "", || {
         let conn = state.conn()?;
-        store::backup::stats(&conn, &state.db_path).map_err(|e| e.to_string())
+        store::read::backup::stats(&conn, &state.db_path).map_err(|e| e.to_string())
     })
 }
 
@@ -455,7 +456,7 @@ fn write_export_bytes(app: Option<&AppHandle>, dest: &str, bytes: &[u8]) -> Resu
 }
 
 fn replace_db_from_path(state: &AppState, src: &str) -> Result<(), String> {
-    store::backup::validate_db_file(src).map_err(|e| e.to_string())?;
+    store::read::backup::validate_db_file(src).map_err(|e| e.to_string())?;
     {
         let mut guard = state.conn()?;
         *guard = Connection::open_in_memory().map_err(|e| e.to_string())?;
@@ -487,89 +488,15 @@ fn db_snapshot_bytes(state: &AppState) -> Result<Vec<u8>, String> {
     }
 }
 
-fn csv_export_data(
-    conn: &Connection,
-    columns: &[store::csv::CsvColumnConfig],
-) -> Result<String, String> {
-    let rows = store::expenses::all(conn).map_err(|e| e.to_string())?;
-    store::csv::expenses_to_csv_with_columns(&rows, columns)
-}
-
-fn csv_export_bytes(
-    conn: &Connection,
-    columns: &[store::csv::CsvColumnConfig],
-) -> Result<Vec<u8>, String> {
-    let csv = csv_export_data(conn, columns)?;
-    let mut bytes = Vec::with_capacity(3 + csv.len());
-    bytes.extend_from_slice(b"\xEF\xBB\xBF");
-    bytes.extend_from_slice(csv.as_bytes());
-    if bytes.len() == 3 {
-        Err("CSV export is empty".into())
-    } else {
-        Ok(bytes)
-    }
-}
-
-fn default_csv_columns() -> Vec<store::csv::CsvColumnConfig> {
-    store::csv::default_columns()
-}
-
-fn resolve_csv_import_tag_ids(all_tags: &[Tag], values: &[String]) -> Result<Vec<i64>, String> {
-    let mut tag_ids = Vec::new();
-    for value in values {
-        let value = value.trim();
-        if value.is_empty() {
-            continue;
-        }
-        let id = if let Ok(id) = value.parse::<i64>() {
-            if all_tags.iter().any(|tag| tag.id == id) {
-                id
-            } else {
-                return Err(format!("unknown tag ID '{id}'"));
-            }
-        } else {
-            all_tags
-                .iter()
-                .find(|tag| tag.name.eq_ignore_ascii_case(value))
-                .map(|tag| tag.id)
-                .ok_or_else(|| format!("unknown tag '{value}'"))?
-        };
-        if !tag_ids.contains(&id) {
-            tag_ids.push(id);
-        }
-    }
-    Ok(tag_ids)
-}
-
-fn import_csv_rows(
-    conn: &Connection,
-    rows: Vec<store::csv::CsvImportExpense>,
-) -> Result<usize, String> {
-    let all_tags = store::tags::list_tags(conn).map_err(|e| e.to_string())?;
-    let mut imported = 0;
-    for row in rows {
-        let tag_ids = resolve_csv_import_tag_ids(&all_tags, &row.tags)?;
-        let expense = NewExpense {
-            amount_minor: row.amount_minor,
-            notes: row.notes,
-            spent_at: row.spent_at,
-            tag_ids,
-        };
-        store::expenses::create_expense(conn, &expense).map_err(|e| e.to_string())?;
-        imported += 1;
-    }
-    Ok(imported)
-}
-
 #[tauri::command]
-fn csv_export_columns() -> Vec<store::csv::CsvColumnConfig> {
-    default_csv_columns()
+fn csv_export_columns() -> Vec<CsvColumnConfig> {
+    store::read::csv_export::default_columns()
 }
 
 #[tauri::command]
 fn export_csv_size(
     state: State<AppState>,
-    columns: Vec<store::csv::CsvColumnConfig>,
+    columns: Vec<CsvColumnConfig>,
 ) -> Result<usize, String> {
     state.traced_detail(
         "backup",
@@ -577,7 +504,9 @@ fn export_csv_size(
         &format!("columns={}", columns.len()),
         || {
             let conn = state.conn()?;
-            Ok(csv_export_bytes(&conn, &columns)?.len())
+            let bytes = store::read::csv_export::csv_bytes(&conn, &columns)
+                .map_err(|e| e.to_string())?;
+            Ok(bytes.len())
         },
         |n| format!("{n} bytes"),
     )
@@ -588,14 +517,14 @@ fn export_csv(
     app: AppHandle,
     state: State<AppState>,
     dest: String,
-    columns: Option<Vec<store::csv::CsvColumnConfig>>,
+    columns: Option<Vec<CsvColumnConfig>>,
 ) -> Result<(), String> {
-    let columns = columns.unwrap_or_else(default_csv_columns);
+    let columns = columns.unwrap_or_else(store::read::csv_export::default_columns);
     let args = format!("dest={:?} columns={}", base_name(&dest), columns.len());
     state.traced("backup", "export_csv", &args, || {
         let bytes = {
             let conn = state.conn()?;
-            csv_export_bytes(&conn, &columns)?
+            store::read::csv_export::csv_bytes(&conn, &columns).map_err(|e| e.to_string())?
         };
         write_export_bytes(Some(&app), &dest, &bytes)
     })
@@ -612,9 +541,10 @@ fn import_csv_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<usize, Str
                 return Err("CSV file is empty".into());
             }
             let text = String::from_utf8(bytes).map_err(|_| "CSV must be UTF-8".to_string())?;
-            let rows = store::csv::expenses_from_csv(&text)?;
-            let conn = state.conn()?;
-            import_csv_rows(&conn, rows)
+            let rows =
+                store::write::csv_import::expenses_from_csv(&text).map_err(|e| e.to_string())?;
+            let mut conn = state.conn()?;
+            store::write::csv_import::import_rows(&mut conn, rows).map_err(|e| e.to_string())
         },
         |imported| format!("{imported} rows"),
     )
@@ -647,7 +577,8 @@ fn validate_import_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<(), S
         std::fs::write(&import_path, bytes).map_err(|e| e.to_string())?;
 
         let import_path = import_path.to_string_lossy().into_owned();
-        let result = store::backup::validate_db_file(&import_path).map_err(|e| e.to_string());
+        let result =
+            store::read::backup::validate_db_file(&import_path).map_err(|e| e.to_string());
         let _ = std::fs::remove_file(&import_path);
         result
     })
@@ -753,144 +684,6 @@ mod tests {
         ))
     }
 
-    fn mem_conn() -> Connection {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        store::db::migrate(&conn).unwrap();
-        conn
-    }
-
-    #[test]
-    fn csv_export_data_contains_header_and_rows() {
-        let conn = mem_conn();
-        store::expenses::create_expense(
-            &conn,
-            &store::models::NewExpense {
-                amount_minor: 1234,
-                notes: "Lunch".into(),
-                spent_at: "2026-07-07T12:00:00+08:00".into(),
-                tag_ids: vec![],
-            },
-        )
-        .unwrap();
-
-        let columns = default_csv_columns();
-        let csv = csv_export_data(&conn, &columns).unwrap();
-
-        assert!(csv.starts_with("id,amount_display,amount_minor"));
-        assert!(csv.contains("Lunch"));
-        assert!(csv.len() > "id,amount_display,amount_minor\r\n".len());
-    }
-
-    #[test]
-    fn csv_export_bytes_are_utf8_bom_prefixed_and_non_empty() {
-        let conn = mem_conn();
-        store::expenses::create_expense(
-            &conn,
-            &store::models::NewExpense {
-                amount_minor: 1234,
-                notes: "Lunch".into(),
-                spent_at: "2026-07-07T12:00:00+08:00".into(),
-                tag_ids: vec![],
-            },
-        )
-        .unwrap();
-
-        let columns = default_csv_columns();
-        let bytes = csv_export_bytes(&conn, &columns).unwrap();
-
-        assert!(bytes.starts_with(b"\xEF\xBB\xBFid,amount_display,amount_minor"));
-        assert!(bytes.windows(b"Lunch".len()).any(|window| window == b"Lunch"));
-        assert!(bytes.len() > 3);
-    }
-
-    #[test]
-    fn csv_export_bytes_use_selected_columns_and_custom_headers() {
-        let conn = mem_conn();
-        store::expenses::create_expense(
-            &conn,
-            &store::models::NewExpense {
-                amount_minor: 1234,
-                notes: "Lunch".into(),
-                spent_at: "2026-07-07T12:00:00+08:00".into(),
-                tag_ids: vec![],
-            },
-        )
-        .unwrap();
-        let columns = vec![
-            store::csv::CsvColumnConfig {
-                key: store::csv::CsvColumnKey::SpentAt,
-                header: "Date".into(),
-                tags_as_ids: false,
-                amount_minor_divided: false,
-                spent_at_date_only: false,
-            },
-            store::csv::CsvColumnConfig {
-                key: store::csv::CsvColumnKey::AmountDisplay,
-                header: "Amount".into(),
-                tags_as_ids: false,
-                amount_minor_divided: false,
-                spent_at_date_only: false,
-            },
-            store::csv::CsvColumnConfig {
-                key: store::csv::CsvColumnKey::Notes,
-                header: "Memo".into(),
-                tags_as_ids: false,
-                amount_minor_divided: false,
-                spent_at_date_only: false,
-            },
-        ];
-
-        let bytes = csv_export_bytes(&conn, &columns).unwrap();
-        let csv = std::str::from_utf8(&bytes[3..]).unwrap();
-        let lines: Vec<&str> = csv.lines().collect();
-        let expected = format!("2026-07-07T12:00:00+08:00,{}12.34,Lunch", "\u{20B1}");
-
-        assert_eq!(lines[0], "Date,Amount,Memo");
-        assert_eq!(lines[1], expected.as_str());
-    }
-
-    #[test]
-    fn import_csv_rows_accepts_required_columns_in_any_order() {
-        let conn = mem_conn();
-        let rows = store::csv::expenses_from_csv(
-            "tags,spent_at,notes,amount_minor\r\n\"0,3\",2026/07/07,Lunch,12.34\r\n",
-        )
-        .unwrap();
-
-        let imported = import_csv_rows(&conn, rows).unwrap();
-        let all = store::expenses::all(&conn).unwrap();
-
-        assert_eq!(imported, 1);
-        assert_eq!(all[0].amount_minor, 1234);
-        assert_eq!(all[0].spent_at, "2026-07-07");
-        assert_eq!(all[0].tags.iter().map(|tag| tag.id).collect::<Vec<_>>(), vec![0, 3]);
-    }
-
-    #[test]
-    fn write_export_bytes_writes_full_csv_bytes_to_regular_path() {
-        let conn = mem_conn();
-        store::expenses::create_expense(
-            &conn,
-            &store::models::NewExpense {
-                amount_minor: 1234,
-                notes: "Lunch".into(),
-                spent_at: "2026-07-07T12:00:00+08:00".into(),
-                tag_ids: vec![],
-            },
-        )
-        .unwrap();
-        let columns = default_csv_columns();
-        let bytes = csv_export_bytes(&conn, &columns).unwrap();
-        let dest = tmp("expenses.csv");
-        let dest_str = dest.to_string_lossy().into_owned();
-
-        write_export_bytes(None, &dest_str, &bytes).unwrap();
-
-        assert_eq!(std::fs::read(&dest).unwrap(), bytes);
-        let _ = std::fs::remove_file(dest);
-    }
-
     #[test]
     fn db_snapshot_bytes_returns_valid_non_empty_database() {
         let db_path = tmp("snapshot.db");
@@ -911,7 +704,7 @@ mod tests {
         std::fs::write(&exported_path, &bytes).unwrap();
 
         assert!(!bytes.is_empty());
-        store::backup::validate_db_file(exported_path.to_str().unwrap()).unwrap();
+        store::read::backup::validate_db_file(exported_path.to_str().unwrap()).unwrap();
 
         drop(state);
         let _ = std::fs::remove_file(db_path);

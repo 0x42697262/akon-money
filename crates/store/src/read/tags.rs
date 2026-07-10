@@ -1,0 +1,92 @@
+//! Tag queries: list / per-expense / most-used / by id.
+
+use rusqlite::{params, Connection, OptionalExtension};
+
+use crate::error::StoreError;
+use crate::models::Tag;
+
+pub fn list(conn: &Connection) -> Result<Vec<Tag>, StoreError> {
+    let mut stmt =
+        conn.prepare("SELECT id, name, color, category, is_transfer FROM tags ORDER BY name")?;
+    let rows = stmt.query_map([], row_to_tag)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// The tags attached to one expense.
+pub fn for_expense(conn: &Connection, expense_id: i64) -> Result<Vec<Tag>, StoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT t.id, t.name, t.color, t.category, t.is_transfer
+         FROM tags t JOIN expense_tags et ON et.tag_id = t.id
+         WHERE et.expense_id = ?1 ORDER BY et.rowid",
+    )?;
+    let rows = stmt.query_map(params![expense_id], row_to_tag)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// Tags ordered by how often they appear on expenses (most-used first).
+pub fn most_used(conn: &Connection, limit: u32) -> Result<Vec<Tag>, StoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT t.id, t.name, t.color, t.category, t.is_transfer, COUNT(et.expense_id) AS uses
+         FROM tags t JOIN expense_tags et ON et.tag_id = t.id
+         GROUP BY t.id ORDER BY uses DESC, t.name LIMIT ?1",
+    )?;
+    let rows = stmt.query_map(params![limit], row_to_tag)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+pub fn get(conn: &Connection, id: i64) -> Result<Tag, StoreError> {
+    conn.query_row(
+        "SELECT id, name, color, category, is_transfer FROM tags WHERE id = ?1",
+        params![id],
+        row_to_tag,
+    )
+    .optional()?
+    .ok_or(StoreError::NotFound)
+}
+
+fn row_to_tag(row: &rusqlite::Row) -> rusqlite::Result<Tag> {
+    Ok(Tag {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        color: row.get(2)?,
+        category: row.get(3)?,
+        is_transfer: row.get(4)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::NewExpense;
+    use crate::write;
+
+    fn mem() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        crate::db::migrate(&conn).unwrap();
+        conn
+    }
+
+    #[test]
+    fn lists_seeded_tags_with_categories() {
+        let conn = mem();
+        let tags = list(&conn).unwrap();
+        let food = tags.iter().find(|t| t.name == "Daily Food").unwrap();
+        assert_eq!(food.category, "Food");
+    }
+
+    #[test]
+    fn most_used_orders_by_frequency() {
+        let mut conn = mem();
+        let mk = |tag_ids: Vec<i64>| NewExpense {
+            amount_minor: 100,
+            notes: String::new(),
+            spent_at: "2026-07-07T12:00:00+08:00".into(),
+            tag_ids,
+        };
+        write::expenses::create(&mut conn, &mk(vec![0, 1])).unwrap();
+        write::expenses::create(&mut conn, &mk(vec![0])).unwrap();
+        let top = most_used(&conn, 5).unwrap();
+        assert_eq!(top.first().unwrap().id, 0); // tag 0 used twice
+    }
+}

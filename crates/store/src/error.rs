@@ -1,31 +1,17 @@
-//! Repository error type. Converts to a plain string at the Tauri boundary.
+//! Store error type. The Tauri layer converts it into its serializable
+//! `AppError` at the command boundary.
 
-use std::fmt;
+use thiserror::Error;
 
-#[derive(Debug)]
-pub enum RepoError {
-    /// Input failed a domain rule (reused from `ledger_core::Expense`).
+#[derive(Debug, Error)]
+pub enum StoreError {
+    /// Input failed a domain rule; the message is user-facing.
+    #[error("{0}")]
     Validation(String),
     /// No row matched.
+    #[error("not found")]
     NotFound,
     /// Underlying SQLite error.
-    Db(rusqlite::Error),
-}
-
-impl fmt::Display for RepoError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            RepoError::Validation(m) => write!(f, "{m}"),
-            RepoError::NotFound => write!(f, "not found"),
-            RepoError::Db(e) => write!(f, "database error: {e}"),
-        }
-    }
-}
-
-impl std::error::Error for RepoError {}
-
-impl From<rusqlite::Error> for RepoError {
-    fn from(e: rusqlite::Error) -> Self {
-        RepoError::Db(e)
-    }
+    #[error("database error: {0}")]
+    Db(#[from] rusqlite::Error),
 }

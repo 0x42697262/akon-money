@@ -1648,17 +1648,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ledger-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "serde",
- "sha2",
- "thiserror 2.0.18",
- "uuid",
-]
-
-[[package]]
 name = "libappindicator"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2899,9 +2888,9 @@ name = "store"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "ledger-core",
  "rusqlite",
  "serde",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
