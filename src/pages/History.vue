@@ -11,6 +11,7 @@ import DateRangeField from "../components/DateRangeField.vue";
 import TagPicker from "../components/TagPicker.vue";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
+import { useConfirmDelete } from "../composables/useConfirmDelete";
 import { useExpensesStore } from "../stores/expenses";
 import { useSettingsStore } from "../stores/settings";
 // Filter/search/sort/page/scroll state lives in a store so it persists when
@@ -173,7 +174,7 @@ async function applyBulk(): Promise<void> {
   } catch (err) {
     // Some rows may already be updated; the finally block reloads so the list
     // reflects whatever actually persisted.
-    notify($q, { type: "negative", message: String(err) });
+    notify($q, { type: "negative", message: errorMessage(err) });
   } finally {
     if (changed > 0) invalidate();
     bulkDialog.value = null;
@@ -263,24 +264,10 @@ function toggleFilters(): void {
   });
 }
 
-function confirmDelete(e: ExpenseRecord): void {
-  $q.dialog({
-    title: "Delete expense",
-    message: `Delete this ${e.amount_display} expense? This can't be undone.`,
-    cancel: true,
-    ok: { label: "Delete", color: "negative" },
-  }).onOk(async () => {
-    try {
-      await api.deleteExpense(e.id);
-      invalidate();
-      notify($q,{ type: "positive", message: "Deleted" });
-      if (items.value.length === 1 && page.value > 1) goPage(page.value - 1);
-      else load();
-    } catch (err) {
-      notify($q,{ type: "negative", message: String(err) });
-    }
-  });
-}
+const confirmDelete = useConfirmDelete(() => {
+  if (items.value.length === 1 && page.value > 1) goPage(page.value - 1);
+  else load();
+});
 
 watch([sort, tagFilter, fromDate, toDate], () => {
   if (resettingFilters) return;

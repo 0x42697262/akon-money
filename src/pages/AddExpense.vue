@@ -103,7 +103,7 @@ onMounted(async () => {
       timeStr.value = localTimeInput(new Date(e.spent_at));
       selectedTags.value = e.tags.map((t) => t.id);
     } catch (err) {
-      notify($q,{ type: "negative", message: String(err) });
+      notify($q,{ type: "negative", message: errorMessage(err) });
     }
   }
 });

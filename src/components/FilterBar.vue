@@ -6,6 +6,7 @@
 import { computed } from "vue";
 import { Bar } from "vue-chartjs";
 import type { ChartData, ChartOptions } from "chart.js";
+import { hoverPointer } from "../lib/chart-options";
 import "../lib/charts";
 
 interface Bucket {
@@ -64,12 +65,7 @@ const options: ChartOptions<"bar"> = {
     else sel.add(key);
     emit("update:modelValue", [...sel]);
   },
-  onHover(event, _elements, chart) {
-    const native = event.native;
-    if (!(native?.target instanceof HTMLElement)) return;
-    const hit = chart.getElementsAtEventForMode(native, "nearest", { intersect: true }, false);
-    native.target.style.cursor = hit.length > 0 ? "pointer" : "default";
-  },
+  onHover: hoverPointer,
 };
 </script>
 

@@ -6,12 +6,13 @@ import { computed, ref, onMounted } from "vue";
 import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
 import { useQuasar } from "quasar";
 import { storeToRefs } from "pinia";
-import { api, type ExpenseRecord } from "../lib/api";
+import type { ExpenseRecord } from "../lib/api";
 import { isSpendingExpense, localDateKey } from "../lib/analytics";
 import { money } from "../lib/format";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
+import { useConfirmDelete } from "../composables/useConfirmDelete";
 import { useExpensesStore } from "../stores/expenses";
 import { useHistoryFilterStore } from "../stores/history-filter";
 import { useSettingsStore } from "../stores/settings";
@@ -22,7 +23,7 @@ const $q = useQuasar();
 
 const expensesStore = useExpensesStore();
 const { records } = storeToRefs(expensesStore);
-const { ensureLoaded, invalidate } = expensesStore;
+const { ensureLoaded } = expensesStore;
 const { showTransactionIds } = storeToRefs(useSettingsStore());
 const historyFilter = useHistoryFilterStore();
 const { historyMonthDrill } = storeToRefs(historyFilter);
@@ -154,26 +155,12 @@ function edit(e: ExpenseRecord): void {
   router.push({ path: `/expense/${e.id}/edit`, query: { returnTo: "history" } });
 }
 
-function confirmDelete(e: ExpenseRecord): void {
-  $q.dialog({
-    title: "Delete expense",
-    message: `Delete this ${e.amount_display} expense? This can't be undone.`,
-    cancel: true,
-    ok: { label: "Delete", color: "negative" },
-  }).onOk(async () => {
-    try {
-      await api.deleteExpense(e.id);
-      invalidate();
-      await ensureLoaded();
-      notify($q, { type: "positive", message: "Deleted" });
-      // Drop back up a level if the day/week we're viewing is now empty.
-      if (selDay.value && dayExpenses.value.length === 0) selDay.value = null;
-      if (selWeek.value && weekExpenses.value.length === 0) selWeek.value = null;
-    } catch (err) {
-      notify($q, { type: "negative", message: String(err) });
-    }
-  });
-}
+const confirmDelete = useConfirmDelete(async () => {
+  await ensureLoaded();
+  // Drop back up a level if the day/week we're viewing is now empty.
+  if (selDay.value && dayExpenses.value.length === 0) selDay.value = null;
+  if (selWeek.value && weekExpenses.value.length === 0) selWeek.value = null;
+});
 </script>
 
 <template>
