@@ -58,6 +58,13 @@ android {
             }
         }
         getByName("release") {
+            // arm64-only releases. Scoped to `release` (NOT defaultConfig) so
+            // debug builds keep x86_64 for the emulator. We don't ship x86_64 or
+            // armv7 phone builds.
+            ndk {
+                abiFilters.clear()
+                abiFilters += "arm64-v8a"
+            }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

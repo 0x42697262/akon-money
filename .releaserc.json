@@ -4,7 +4,7 @@
     "@semantic-release/commit-analyzer",
     "@semantic-release/release-notes-generator",
     ["@semantic-release/npm", { "npmPublish": false }],
-    ["@semantic-release/exec", { "prepareCmd": "bash scripts/release-build.sh" }],
+    ["@semantic-release/exec", { "prepareCmd": "bash scripts/release-build.sh ${nextRelease.version}" }],
     [
       "@semantic-release/git",
       {
@@ -16,7 +16,7 @@
       "@semantic-release/gitlab",
       {
         "assets": [
-          { "path": "src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk", "label": "Android arm64 APK" }
+          { "path": "dist/akon-money-*-android-arm64-release*.apk", "label": "akon-money ${nextRelease.version} — Android arm64 APK" }
         ]
       }
     ]
