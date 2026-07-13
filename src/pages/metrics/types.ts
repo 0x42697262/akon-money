@@ -2,7 +2,9 @@
 
 import type { MetricLinkInsight, ProjectionMethod, ScenarioRule } from "../../lib/extended-metrics";
 
-export type MetricKind = MetricLinkInsight["metric"];
+// The insight-linkable metrics plus "compare", which is a tab only (never an
+// insight target), so it isn't part of MetricLinkInsight.
+export type MetricKind = MetricLinkInsight["metric"] | "compare";
 
 /** A recorded forecast, compared against the actual once the month lands. */
 export interface StoredProjection {

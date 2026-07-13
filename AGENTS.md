@@ -76,7 +76,7 @@ src/
 └── pages/
     ├── Dashboard.vue / History.vue / HistoryMonth.vue / AddExpense.vue / Tags.vue /
     │   Settings.vue / SmartInsights.vue
-    ├── metrics/         MetricsPage.vue shell + one component per tab (7)
+    ├── metrics/         MetricsPage.vue shell + one component per tab (8, incl. Compare)
     └── insight/         InsightPage.vue shell + one component per kind (9) + TxnListCard
 ```
 

@@ -1,12 +1,14 @@
 <script setup lang="ts">
-// A single-series bar chart whose bars act as a filter. Tapping a bar toggles
-// it in/out of the selection (others fade); an empty selection means "all".
-// Supports selecting several bars at once. The parent binds v-model to the
-// array of selected bucket keys and filters its transaction list accordingly.
+// A single-series bar chart whose bars act as a tri-state filter. Tapping a bar
+// cycles it off → include → exclude → off (see lib/tri-filter): included bars
+// stay full color, excluded bars get a red wash + border, and the rest fade when
+// any include is active. The parent binds v-model to a TriFilter of bucket keys
+// and filters its transaction list with triMatchesKey.
 import { computed } from "vue";
 import { Bar } from "vue-chartjs";
 import type { ChartData, ChartOptions } from "chart.js";
 import { hoverPointer } from "../lib/chart-options";
+import { cycleTri, triStateOf, type TriFilter } from "../lib/tri-filter";
 import "../lib/charts";
 
 interface Bucket {
@@ -18,30 +20,41 @@ interface Bucket {
 const props = withDefaults(
   defineProps<{
     buckets: Bucket[];
-    modelValue: string[];
+    modelValue: TriFilter<string>;
     accent?: string;
   }>(),
   { accent: "#2B6FF0" }
 );
-const emit = defineEmits<{ (e: "update:modelValue", v: string[]): void }>();
+const emit = defineEmits<{ (e: "update:modelValue", v: TriFilter<string>): void }>();
 
-/** Full color for selected bars (or all bars when nothing is selected); a
- *  faded wash for the rest. */
+const EXCLUDE_FILL = "rgba(255,59,48,0.30)";
+const EXCLUDE_BORDER = "#FF3B30";
+
+/** Full color for on bars; a faded wash for off. */
 function shade(hex: string, on: boolean): string {
   if (on) return hex;
   return /^#[0-9a-fA-F]{6}$/.test(hex) ? `${hex}3D` : "rgba(142,142,147,0.24)";
 }
 const data = computed<ChartData<"bar">>(() => {
-  const sel = new Set(props.modelValue);
-  const showAll = sel.size === 0;
+  const f = props.modelValue;
+  const anyInclude = f.include.length > 0;
   return {
     labels: props.buckets.map((b) => b.label),
     datasets: [
       {
         label: "Spend",
         data: props.buckets.map((b) => b.total),
-        backgroundColor: props.buckets.map((b) =>
-          shade(b.color || props.accent, showAll || sel.has(b.key))
+        backgroundColor: props.buckets.map((b) => {
+          const st = triStateOf(f, b.key);
+          if (st === "exclude") return EXCLUDE_FILL;
+          // Full when explicitly included, or when no include is active (show all).
+          return shade(b.color || props.accent, st === "include" || !anyInclude);
+        }),
+        borderColor: props.buckets.map((b) =>
+          triStateOf(f, b.key) === "exclude" ? EXCLUDE_BORDER : "transparent"
+        ),
+        borderWidth: props.buckets.map((b) =>
+          triStateOf(f, b.key) === "exclude" ? 1.5 : 0
         ),
         borderRadius: 4,
       },
@@ -60,10 +73,7 @@ const options: ChartOptions<"bar"> = {
     if (hit.length === 0) return;
     const key = props.buckets[hit[0].index]?.key;
     if (key == null) return;
-    const sel = new Set(props.modelValue);
-    if (sel.has(key)) sel.delete(key);
-    else sel.add(key);
-    emit("update:modelValue", [...sel]);
+    emit("update:modelValue", cycleTri(props.modelValue, key));
   },
   onHover: hoverPointer,
 };

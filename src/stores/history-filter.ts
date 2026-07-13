@@ -6,13 +6,17 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import type { ExpenseRecord, Sort } from "../lib/api";
 import { localDateKey } from "../lib/analytics";
+import { emptyTri, triMatches, type TriFilter } from "../lib/tri-filter";
 
 const defaultSort: Sort = "newest";
 
 export const useHistoryFilterStore = defineStore("history-filter", () => {
   const search = ref<string | null>("");
   const sort = ref<Sort>(defaultSort);
-  const tagFilter = ref<number[] | null>([]);
+  // Tri-state tag filter: include-listed tags narrow the list, exclude-listed
+  // tags drop any row carrying them (see lib/tri-filter). cycleTri always
+  // reassigns this ref, so watchers on it fire.
+  const tagTri = ref<TriFilter<number>>(emptyTri());
   const fromDate = ref("");
   const toDate = ref("");
   const showFilters = ref(false);
@@ -31,12 +35,13 @@ export const useHistoryFilterStore = defineStore("history-filter", () => {
     day: null,
   });
 
-  const selectedTagIds = computed(() => tagFilter.value ?? []);
+  const selectedTagIds = computed(() => tagTri.value.include);
+  const excludedTagIds = computed(() => tagTri.value.exclude);
 
   function reset(): void {
     search.value = "";
     sort.value = defaultSort;
-    tagFilter.value = [];
+    tagTri.value = emptyTri();
     fromDate.value = "";
     toDate.value = "";
     page.value = 1;
@@ -52,8 +57,7 @@ export const useHistoryFilterStore = defineStore("history-filter", () => {
       if (!matchesNote && !matchesTag) return false;
     }
 
-    const tags = selectedTagIds.value;
-    if (tags.length && !expense.tags.some((tag) => tags.includes(tag.id))) return false;
+    if (!triMatches(tagTri.value, expense.tags.map((tag) => tag.id))) return false;
 
     const date = localDateKey(expense.spent_at);
     return (
@@ -65,7 +69,7 @@ export const useHistoryFilterStore = defineStore("history-filter", () => {
   return {
     search,
     sort,
-    tagFilter,
+    tagTri,
     fromDate,
     toDate,
     showFilters,
@@ -73,6 +77,7 @@ export const useHistoryFilterStore = defineStore("history-filter", () => {
     scrollY,
     historyMonthDrill,
     selectedTagIds,
+    excludedTagIds,
     reset,
     matches,
   };

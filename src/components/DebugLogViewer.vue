@@ -6,6 +6,7 @@
 import { computed, ref, watch } from "vue";
 import { api } from "../lib/api";
 import { formatBytes } from "../lib/format";
+import { cycleTri, emptyTri, triActive, triMatchesKey, triStateOf, type TriFilter } from "../lib/tri-filter";
 import DateRangeField from "./DateRangeField.vue";
 
 const props = defineProps<{ modelValue: boolean }>();
@@ -55,11 +56,11 @@ const sizeBytes = ref(0);
 const enabled = ref(false);
 const loading = ref(false);
 
-// filters
+// filters — services/levels are tri-state (tap: include → exclude → off).
 const from = ref("");
 const to = ref("");
-const selectedServices = ref<string[]>([]);
-const selectedLevels = ref<string[]>([]);
+const serviceFilter = ref<TriFilter<string>>(emptyTri());
+const levelFilter = ref<TriFilter<string>>(emptyTri());
 const search = ref("");
 
 const services = computed(() =>
@@ -72,13 +73,11 @@ const levels = computed(() =>
 const filtered = computed(() => {
   // q-input `clearable` sets the model to null on X — coalesce so .trim() is safe.
   const q = (search.value ?? "").trim().toLowerCase();
-  const svc = new Set(selectedServices.value);
-  const lvl = new Set(selectedLevels.value);
   const rows = entries.value.filter((e) => {
     if (from.value && (!e.date || e.date < from.value)) return false;
     if (to.value && (!e.date || e.date > to.value)) return false;
-    if (svc.size && !svc.has(e.service)) return false;
-    if (lvl.size && !lvl.has(e.level)) return false;
+    if (!triMatchesKey(serviceFilter.value, e.service)) return false;
+    if (!triMatchesKey(levelFilter.value, e.level)) return false;
     if (q && !e.raw.toLowerCase().includes(q)) return false;
     return true;
   });
@@ -90,16 +89,16 @@ const hasFilters = computed(
   () =>
     !!from.value ||
     !!to.value ||
-    selectedServices.value.length > 0 ||
-    selectedLevels.value.length > 0 ||
+    triActive(serviceFilter.value) ||
+    triActive(levelFilter.value) ||
     !!(search.value ?? "").trim()
 );
 
 function clearFilters(): void {
   from.value = "";
   to.value = "";
-  selectedServices.value = [];
-  selectedLevels.value = [];
+  serviceFilter.value = emptyTri();
+  levelFilter.value = emptyTri();
   search.value = "";
 }
 
@@ -108,6 +107,23 @@ function levelColor(level: string): string {
   if (level === "WARN") return "warning";
   if (level === "INFO") return "primary";
   return "grey-6";
+}
+
+const LEVEL_HEX: Record<string, string> = {
+  ERROR: "#FF3B30",
+  WARN: "#FF9500",
+  INFO: "#2B6FF0",
+};
+function levelHex(level: string): string {
+  return LEVEL_HEX[level] ?? "#8E8E93";
+}
+
+// Tri-state chip appearance: filled accent when included, red outline when
+// excluded, plain outline when off.
+function chipStyle(accent: string, state: "off" | "include" | "exclude"): Record<string, string> {
+  if (state === "include") return { backgroundColor: accent, borderColor: accent, color: "#fff" };
+  if (state === "exclude") return { borderColor: "#FF3B30", color: "#FF3B30" };
+  return { borderColor: accent, color: accent };
 }
 
 function displayStamp(entry: LogEntry): string {
@@ -158,35 +174,43 @@ watch(
 
       <q-card-section class="q-py-sm log-filters">
         <DateRangeField v-model:from="from" v-model:to="to" label="Filter by date" />
-        <div class="row q-col-gutter-sm q-mt-xs">
-          <div class="col-6">
-            <q-select
-              v-model="selectedServices"
-              :options="services"
-              label="Services"
-              multiple
-              dense
-              outlined
-              options-dense
-              behavior="menu"
-              popup-content-style="max-height: 40vh"
-              :display-value="selectedServices.length ? `${selectedServices.length} selected` : 'All'"
-            />
+        <div class="q-mt-sm">
+          <div class="metric-label q-mb-xs">Services · tap to cycle include → exclude → off</div>
+          <div v-if="services.length" class="log-chip-row">
+            <button
+              v-for="s in services"
+              :key="s"
+              type="button"
+              class="log-chip"
+              :class="triStateOf(serviceFilter, s)"
+              :style="chipStyle('#2B6FF0', triStateOf(serviceFilter, s))"
+              @click="serviceFilter = cycleTri(serviceFilter, s)"
+            >
+              <q-icon v-if="triStateOf(serviceFilter, s) === 'include'" name="check" size="13px" class="q-mr-xs" />
+              <q-icon v-else-if="triStateOf(serviceFilter, s) === 'exclude'" name="block" size="13px" class="q-mr-xs" />
+              {{ s }}
+            </button>
           </div>
-          <div class="col-6">
-            <q-select
-              v-model="selectedLevels"
-              :options="levels"
-              label="Levels"
-              multiple
-              dense
-              outlined
-              options-dense
-              behavior="menu"
-              popup-content-style="max-height: 40vh"
-              :display-value="selectedLevels.length ? `${selectedLevels.length} selected` : 'All'"
-            />
+          <div v-else class="text-caption text-grey-6">No services logged yet.</div>
+        </div>
+        <div class="q-mt-sm">
+          <div class="metric-label q-mb-xs">Levels</div>
+          <div v-if="levels.length" class="log-chip-row">
+            <button
+              v-for="l in levels"
+              :key="l"
+              type="button"
+              class="log-chip"
+              :class="triStateOf(levelFilter, l)"
+              :style="chipStyle(levelHex(l), triStateOf(levelFilter, l))"
+              @click="levelFilter = cycleTri(levelFilter, l)"
+            >
+              <q-icon v-if="triStateOf(levelFilter, l) === 'include'" name="check" size="13px" class="q-mr-xs" />
+              <q-icon v-else-if="triStateOf(levelFilter, l) === 'exclude'" name="block" size="13px" class="q-mr-xs" />
+              {{ l }}
+            </button>
           </div>
+          <div v-else class="text-caption text-grey-6">—</div>
         </div>
         <q-input
           v-model="search"
@@ -240,7 +264,9 @@ watch(
   max-width: 640px;
   display: flex;
   flex-direction: column;
-  max-height: 92vh;
+  /* Fill the vertical space (not just grow to content) so the log list is a tall,
+     scrollable panel even when only a few entries match. */
+  height: 92vh;
 }
 .log-off-banner {
   background: #f2f2f7;
@@ -249,6 +275,28 @@ watch(
 }
 .log-filters {
   flex: 0 0 auto;
+}
+.log-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.log-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  background: transparent;
+  border: 1.5px solid;
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+}
+.log-chip.exclude {
+  text-decoration: line-through;
+  background: rgba(255, 59, 48, 0.1);
 }
 .log-list {
   flex: 1 1 auto;

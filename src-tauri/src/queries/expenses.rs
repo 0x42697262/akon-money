@@ -29,8 +29,13 @@ pub fn list_expenses(
         "list_expenses",
         || {
             format!(
-                "page={} size={} sort={:?} search={:?} tags={:?}",
-                query.page, query.page_size, query.sort, query.search, query.tag_ids
+                "page={} size={} sort={:?} search={:?} tags={:?} excl={:?}",
+                query.page,
+                query.page_size,
+                query.sort,
+                query.search,
+                query.tag_ids,
+                query.exclude_tag_ids
             )
         },
         || {

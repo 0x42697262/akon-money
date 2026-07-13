@@ -48,6 +48,9 @@ pub struct ExpenseQuery {
     pub search: Option<String>,
     #[serde(default)]
     pub tag_ids: Vec<i64>,
+    /// Tags to exclude: rows carrying ANY of these are dropped (tri-state filter).
+    #[serde(default)]
+    pub exclude_tag_ids: Vec<i64>,
     #[serde(default)]
     pub from: Option<String>,
     #[serde(default)]

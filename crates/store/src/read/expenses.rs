@@ -55,6 +55,20 @@ pub fn list(conn: &Connection, q: &ExpenseQuery) -> Result<Page<ExpenseRecord>, 
             args.push(Value::Integer(*id));
         }
     }
+    if !q.exclude_tag_ids.is_empty() {
+        let ph = q
+            .exclude_tag_ids
+            .iter()
+            .map(|_| "?")
+            .collect::<Vec<_>>()
+            .join(",");
+        clauses.push(format!(
+            "NOT EXISTS (SELECT 1 FROM expense_tags et WHERE et.expense_id = expenses.id AND et.tag_id IN ({ph}))"
+        ));
+        for id in &q.exclude_tag_ids {
+            args.push(Value::Integer(*id));
+        }
+    }
     let where_sql = if clauses.is_empty() {
         String::new()
     } else {
@@ -67,9 +81,12 @@ pub fn list(conn: &Connection, q: &ExpenseQuery) -> Result<Page<ExpenseRecord>, 
         |r| r.get(0),
     )?;
 
+    // Newest/Oldest sort by the full local timestamp (date AND time of day), so
+    // same-day rows order by when they happened; id is only a final tiebreak for
+    // identical (or date-only) timestamps.
     let order = match q.sort {
-        Sort::Newest => "date(spent_at,'localtime') DESC, id DESC",
-        Sort::Oldest => "date(spent_at,'localtime') ASC, id DESC",
+        Sort::Newest => "datetime(spent_at,'localtime') DESC, id DESC",
+        Sort::Oldest => "datetime(spent_at,'localtime') ASC, id DESC",
         Sort::HighestAmount => "amount_minor DESC, id DESC",
         Sort::LowestAmount => "amount_minor ASC, id DESC",
     };
@@ -98,7 +115,7 @@ pub fn list(conn: &Connection, q: &ExpenseQuery) -> Result<Page<ExpenseRecord>, 
 /// Every expense (no pagination), newest first — used for CSV export.
 pub fn all(conn: &Connection) -> Result<Vec<ExpenseRecord>, StoreError> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT {COLS} FROM expenses ORDER BY date(spent_at,'localtime') DESC, id DESC"
+        "SELECT {COLS} FROM expenses ORDER BY datetime(spent_at,'localtime') DESC, id DESC"
     ))?;
     let mut items: Vec<ExpenseRecord> = stmt
         .query_map([], map_row)?
@@ -159,6 +176,7 @@ mod tests {
         let q = ExpenseQuery {
             search: None,
             tag_ids: vec![],
+            exclude_tag_ids: vec![],
             from: None,
             to: None,
             sort: Sort::HighestAmount,
@@ -173,6 +191,53 @@ mod tests {
     }
 
     #[test]
+    fn newest_sort_orders_same_day_rows_by_time() {
+        let mut conn = mem();
+        // Same calendar day, inserted out of time order. Newest must return them
+        // by time of day (latest first), not merely by insertion id.
+        for (amt, hm) in [(100, "08:00"), (300, "20:00"), (200, "13:00")] {
+            let mut e = sample(amt, vec![]);
+            e.spent_at = format!("2026-07-07T{hm}:00+08:00");
+            write::expenses::create(&mut conn, &e).unwrap();
+        }
+        let q = ExpenseQuery {
+            search: None,
+            tag_ids: vec![],
+            exclude_tag_ids: vec![],
+            from: None,
+            to: None,
+            sort: Sort::Newest,
+            page: 0,
+            page_size: 20,
+        };
+        let page = list(&conn, &q).unwrap();
+        assert_eq!(
+            page.items.iter().map(|e| e.amount_minor).collect::<Vec<_>>(),
+            vec![300, 200, 100] // 20:00, 13:00, 08:00
+        );
+    }
+
+    #[test]
+    fn exclude_tag_ids_drops_rows_with_that_tag() {
+        let mut conn = mem();
+        write::expenses::create(&mut conn, &sample(100, vec![0])).unwrap(); // tag 0
+        write::expenses::create(&mut conn, &sample(200, vec![])).unwrap(); // untagged
+        let q = ExpenseQuery {
+            search: None,
+            tag_ids: vec![],
+            exclude_tag_ids: vec![0],
+            from: None,
+            to: None,
+            sort: Sort::Newest,
+            page: 0,
+            page_size: 20,
+        };
+        let page = list(&conn, &q).unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(page.items[0].amount_minor, 200); // the tagged row is excluded
+    }
+
+    #[test]
     fn search_matches_note_and_tag_name() {
         let mut conn = mem();
         let mut e = sample(100, vec![0]); // tag 0 = "Daily Food"
@@ -183,6 +248,7 @@ mod tests {
         let mut q = ExpenseQuery {
             search: Some("sinigang".into()),
             tag_ids: vec![],
+            exclude_tag_ids: vec![],
             from: None,
             to: None,
             sort: Sort::Newest,
@@ -205,6 +271,7 @@ mod tests {
         let q = ExpenseQuery {
             search: None,
             tag_ids: vec![],
+            exclude_tag_ids: vec![],
             from: Some("2026-07-07".into()),
             to: Some("2026-07-07".into()),
             sort: Sort::Newest,

@@ -19,6 +19,9 @@ const props = withDefaults(
     placeholder?: string;
     defaultValues?: string[];
     clearable?: boolean;
+    // When set, a search term that matches no option offers an "Add …" chip that
+    // emits `create` — so a new value can be added inline instead of via a dialog.
+    creatable?: boolean;
   }>(),
   {
     multiple: false,
@@ -26,11 +29,32 @@ const props = withDefaults(
     placeholder: "Search categories...",
     defaultValues: () => [],
     clearable: true,
+    creatable: false,
   }
 );
 
-const emit = defineEmits<{ (e: "update:modelValue", v: string | string[]): void }>();
+const emit = defineEmits<{
+  (e: "update:modelValue", v: string | string[]): void;
+  (e: "create", v: string): void;
+}>();
 const search = ref("");
+const trimmedSearch = computed(() => (search.value ?? "").trim());
+
+// Offer to create only when the typed term matches no existing option (by label
+// or value, case-insensitively).
+const canCreate = computed(() => {
+  const lower = trimmedSearch.value.toLowerCase();
+  if (!props.creatable || !lower) return false;
+  return !props.options.some(
+    (o) => o.label.toLowerCase() === lower || o.value.toLowerCase() === lower
+  );
+});
+
+function create(): void {
+  if (!canCreate.value) return;
+  emit("create", trimmedSearch.value);
+  search.value = "";
+}
 
 const selectedValues = computed(() =>
   new Set(Array.isArray(props.modelValue) ? props.modelValue : props.modelValue ? [props.modelValue] : [])
@@ -114,12 +138,22 @@ function resetDefault(): void {
       debounce="0"
       :placeholder="placeholder"
       class="cat-search"
+      @keyup.enter="create"
     >
       <template #prepend><q-icon name="search" /></template>
     </q-input>
 
     <div class="cat-scroll">
       <div class="chip-row">
+        <button
+          v-if="canCreate"
+          type="button"
+          class="cat-chip create-chip"
+          @click="create"
+        >
+          <q-icon name="add" size="14px" class="q-mr-xs" />
+          <span>Add “{{ trimmedSearch }}”</span>
+        </button>
         <button
           v-for="o in filtered"
           :key="o.value"
@@ -137,7 +171,7 @@ function resetDefault(): void {
         </button>
       </div>
 
-      <div v-if="filtered.length === 0" class="text-grey-6 text-caption q-pa-sm text-center">
+      <div v-if="filtered.length === 0 && !canCreate" class="text-grey-6 text-caption q-pa-sm text-center">
         No categories match "{{ search }}".
       </div>
     </div>
@@ -202,6 +236,12 @@ function resetDefault(): void {
 }
 .cat-chip:active {
   transform: scale(0.94);
+}
+/* Inline "create" affordance — dashed so it reads as an action, not a value. */
+.create-chip {
+  color: #2b6ff0;
+  border-color: #2b6ff0;
+  border-style: dashed;
 }
 .chip-count {
   opacity: 0.78;

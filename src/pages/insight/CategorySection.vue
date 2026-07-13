@@ -8,6 +8,7 @@ import { cv, linearSlope, mean, sum } from "../../lib/stats";
 import { money, monthShort, pct } from "../../lib/format";
 import StatRow from "../../components/StatRow.vue";
 import FilterBar from "../../components/FilterBar.vue";
+import { emptyTri, triActive, triCount, triMatchesKey, type TriFilter } from "../../lib/tri-filter";
 import TxnListCard from "./TxnListCard.vue";
 
 const props = defineProps<{ clipped: ExpenseRecord[]; report: AnalyticsReport; name: string }>();
@@ -21,8 +22,8 @@ const catTxns = computed(() =>
 const catColor = computed(
   () => catTxns.value[0]?.tags.find((t) => t.name === props.name)?.color ?? "#2B6FF0"
 );
-// Monthly bar for this tag; tap bars to filter the list to those months.
-const catMonthPick = ref<string[]>([]);
+// Monthly bar for this tag; tap bars to include/exclude those months.
+const catMonthPick = ref<TriFilter<string>>(emptyTri());
 const catBuckets = computed(() =>
   catSeries.value.months.map((m, i) => ({
     key: m,
@@ -31,23 +32,18 @@ const catBuckets = computed(() =>
     color: catColor.value,
   }))
 );
-const catFilteredTxns = computed<ExpenseRecord[]>(() => {
-  const sel = new Set(catMonthPick.value);
-  return sel.size
-    ? catTxns.value.filter((e) => sel.has(localDateKey(e.spent_at).slice(0, 7)))
-    : catTxns.value;
-});
+const catFilteredTxns = computed<ExpenseRecord[]>(() =>
+  catTxns.value.filter((e) => triMatchesKey(catMonthPick.value, localDateKey(e.spent_at).slice(0, 7)))
+);
 
-// The monthly series restricted to the tapped bars (all months when none are
-// picked). Every summary below is derived from this so the stats track the bar
-// selection exactly like the transaction list does.
+// The monthly series restricted to the bar selection (all months when nothing
+// is included/excluded). Every summary below is derived from this so the stats
+// track the bar selection exactly like the transaction list does.
 const catViewMonths = computed<{ months: string[]; values: number[] }>(() => {
-  const sel = new Set(catMonthPick.value);
-  if (sel.size === 0) return { months: catSeries.value.months, values: catSeries.value.values };
   const months: string[] = [];
   const values: number[] = [];
   catSeries.value.months.forEach((m, i) => {
-    if (sel.has(m)) {
+    if (triMatchesKey(catMonthPick.value, m)) {
       months.push(m);
       values.push(catSeries.value.values[i]);
     }
@@ -88,7 +84,7 @@ const catStats = computed(() => [
     <div class="metric-label q-mb-sm">Monthly spend</div>
     <FilterBar v-model="catMonthPick" :buckets="catBuckets" :accent="catColor" />
     <div class="text-caption text-grey-6 q-mt-xs">
-      {{ catMonthPick.length ? `${catMonthPick.length} month(s) selected · tap to toggle` : "Tap bars to filter by month (multiple allowed)" }}
+      {{ triActive(catMonthPick) ? `${triCount(catMonthPick)} month(s) filtered · tap to cycle include/exclude` : "Tap bars to filter by month (tap again to exclude)" }}
     </div>
   </div>
 

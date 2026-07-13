@@ -8,6 +8,7 @@ import { useQuasar } from "quasar";
 import { storeToRefs } from "pinia";
 import { useLocalStorageRef, type StorageCodec } from "../../composables/useLocalStorageRef";
 import { extendedMetrics, type ProjectionMethod } from "../../lib/extended-metrics";
+import { filterByDateRange } from "../../lib/analytics";
 import { fullDate } from "../../lib/format";
 import { notify } from "../../lib/notify";
 import { errorMessage } from "../../lib/errors";
@@ -20,6 +21,7 @@ import MomentumTab from "./MomentumTab.vue";
 import ProjectionTab from "./ProjectionTab.vue";
 import YearEndTab from "./YearEndTab.vue";
 import ScenariosTab from "./ScenariosTab.vue";
+import CompareTab from "./CompareTab.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -36,6 +38,7 @@ const METRICS: { kind: MetricKind; label: string; icon: string }[] = [
   { kind: "projection", label: "Next month", icon: "query_stats" },
   { kind: "year-end", label: "Year end", icon: "flag" },
   { kind: "scenarios", label: "What-if", icon: "science" },
+  { kind: "compare", label: "Compare", icon: "compare_arrows" },
 ];
 
 const metricTitle: Record<MetricKind, string> = {
@@ -46,6 +49,7 @@ const metricTitle: Record<MetricKind, string> = {
   projection: "Next-month projection",
   "year-end": "End-of-year projection",
   scenarios: "What-if scenarios",
+  compare: "Compare tags",
 };
 
 onMounted(() => {
@@ -102,6 +106,11 @@ const savedScenarios = useLocalStorageRef<SavedScenario[]>(
   [],
   { validate: (v) => Array.isArray(v) }
 );
+const compareTagIds = useLocalStorageRef<number[]>(
+  "akon-money:metrics:compare-tags:v1",
+  [],
+  { validate: (v) => Array.isArray(v) && v.every((x) => typeof x === "number") }
+);
 
 // One engine pass shared by every tab.
 const report = computed(() =>
@@ -113,6 +122,9 @@ const report = computed(() =>
     projectionMethod: projectionMethod.value,
   })
 );
+// Range-clipped records (all of them) for the Compare tab, which counts tag
+// exposure rather than true-spending transactions.
+const clipped = computed(() => filterByDateRange(records.value, from.value, to.value));
 const hasData = computed(() => report.value.transactions.length > 0);
 const rangeSub = computed(() => {
   const txns = report.value.transactions;
@@ -176,6 +188,7 @@ watch(
       />
       <YearEndTab v-else-if="kind === 'year-end'" :report="report" />
       <ScenariosTab v-else-if="kind === 'scenarios'" :report="report" v-model:saved="savedScenarios" />
+      <CompareTab v-else-if="kind === 'compare'" :clipped="clipped" v-model:tags="compareTagIds" />
     </template>
   </q-page>
 </template>

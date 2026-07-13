@@ -37,10 +37,25 @@ describe("matches", () => {
     const tagged = expense({ amount: 10, date: "2026-07-01", tags: [food()] });
     const untagged = expense({ amount: 10, date: "2026-07-01" });
 
-    store.tagFilter = [1, 99];
+    store.tagTri = { include: [1, 99], exclude: [] };
     expect(store.matches(tagged)).toBe(true);
     expect(store.matches(untagged)).toBe(false);
     expect(store.matches(expense({ amount: 5, date: "2026-07-01", tags: [rent()] }))).toBe(false);
+  });
+
+  it("excludes rows carrying an excluded tag", () => {
+    const store = useHistoryFilterStore();
+    store.tagTri = { include: [], exclude: [1] };
+    expect(store.matches(expense({ amount: 10, date: "2026-07-01", tags: [food()] }))).toBe(false);
+    expect(store.matches(expense({ amount: 10, date: "2026-07-01", tags: [rent()] }))).toBe(true);
+    expect(store.matches(expense({ amount: 10, date: "2026-07-01" }))).toBe(true);
+  });
+
+  it("lets exclude win over include on the same expense", () => {
+    const store = useHistoryFilterStore();
+    store.tagTri = { include: [1], exclude: [2] };
+    const both = expense({ amount: 10, date: "2026-07-01", tags: [food(), rent()] });
+    expect(store.matches(both)).toBe(false);
   });
 
   it("filters by inclusive date range", () => {
@@ -57,7 +72,7 @@ describe("matches", () => {
   it("combines search, tags and range with AND", () => {
     const store = useHistoryFilterStore();
     store.search = "sinigang";
-    store.tagFilter = [1];
+    store.tagTri = { include: [1], exclude: [] };
     store.fromDate = "2026-07-01";
 
     const hit = expense({ amount: 10, date: "2026-07-02", notes: "Sinigang", tags: [food()] });
@@ -72,7 +87,7 @@ describe("reset", () => {
     const store = useHistoryFilterStore();
     store.search = "x";
     store.sort = "highest_amount";
-    store.tagFilter = [1];
+    store.tagTri = { include: [1], exclude: [] };
     store.fromDate = "2026-07-01";
     store.toDate = "2026-07-31";
     store.page = 4;

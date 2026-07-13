@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   analyze,
+  compareTags,
   filterByDateRange,
   isSpendingExpense,
   localDateKey,
@@ -55,7 +56,7 @@ describe("normalize", () => {
     expect(t.isSpending).toBe(true);
   });
 
-  it("is spending unless every tag is a transfer", () => {
+  it("is not spending as soon as any tag is a transfer", () => {
     const savings = tag({ name: "Savings", is_transfer: true });
     const grocery = tag({ name: "Grocery" });
     const allTransfer = normalize([expense({ amount: 100, date: "2026-01-01", tags: [savings] })]);
@@ -63,7 +64,8 @@ describe("normalize", () => {
       expense({ amount: 100, date: "2026-01-02", tags: [savings, grocery] }),
     ]);
     expect(allTransfer[0].isSpending).toBe(false);
-    expect(mixed[0].isSpending).toBe(true);
+    // A transfer tag excludes the transaction even alongside an ordinary tag.
+    expect(mixed[0].isSpending).toBe(false);
   });
 
   it("sorts by day then id", () => {
@@ -83,14 +85,18 @@ describe("isSpendingExpense", () => {
     expect(isSpendingExpense(expense({ amount: 10, date: "2026-01-01" }))).toBe(true);
   });
 
-  it("counts an expense with any non-transfer tag as spending", () => {
+  it("counts an expense whose tags are all ordinary as spending", () => {
+    const grocery = tag({ name: "Grocery" });
+    expect(isSpendingExpense(expense({ amount: 10, date: "2026-01-01", tags: [grocery] }))).toBe(true);
+  });
+
+  it("ignores an expense as soon as one tag is a transfer", () => {
     const grocery = tag({ name: "Grocery" });
     const savings = tag({ name: "Savings", is_transfer: true });
-    expect(isSpendingExpense(expense({ amount: 10, date: "2026-01-01", tags: [grocery] }))).toBe(true);
-    // Mixed: one real tag is enough to count.
+    // A single transfer tag excludes the transaction, even mixed with real tags.
     expect(
       isSpendingExpense(expense({ amount: 10, date: "2026-01-01", tags: [savings, grocery] }))
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("ignores an expense whose every tag is a transfer tag", () => {
@@ -99,6 +105,61 @@ describe("isSpendingExpense", () => {
     expect(
       isSpendingExpense(expense({ amount: 10, date: "2026-01-01", tags: [savings, loss] }))
     ).toBe(false);
+  });
+});
+
+describe("compareTags", () => {
+  const food = tag({ name: "Grocery", color: "#f00", id: 1 });
+  const coffee = tag({ name: "Coffee", color: "#0f0", id: 2 });
+  const records = [
+    expense({ amount: 100, date: "2026-01-05", tags: [food] }),
+    expense({ amount: 300, date: "2026-02-10", tags: [food, coffee] }), // counts under both
+    expense({ amount: 50, date: "2026-02-20", tags: [coffee] }),
+    expense({ amount: 20, date: "2026-02-25" }), // untagged
+  ];
+
+  it("totals each tag by full expense amount (exposure) and counts txns", () => {
+    const { rows } = compareTags(records, [
+      { id: 1, name: "Grocery", color: "#f00" },
+      { id: 2, name: "Coffee", color: "#0f0" },
+    ]);
+    const [grocery, coffeeRow] = rows;
+    expect(grocery.total).toBe(400); // 100 + 300 (the shared expense counts fully)
+    expect(grocery.count).toBe(2);
+    expect(grocery.avg).toBe(200);
+    expect(coffeeRow.total).toBe(350); // 300 + 50
+    expect(coffeeRow.count).toBe(2);
+  });
+
+  it("computes share against total outflows (each expense counted once)", () => {
+    const { rows, grandTotal } = compareTags(records, [{ id: 1, name: "Grocery", color: "#f00" }]);
+    expect(grandTotal).toBe(470); // 100 + 300 + 50 + 20
+    expect(rows[0].share).toBeCloseTo((400 / 470) * 100, 10);
+  });
+
+  it("aligns monthly series to a shared contiguous month axis", () => {
+    const { months, rows } = compareTags(records, [
+      { id: 1, name: "Grocery", color: "#f00" },
+      { id: 2, name: "Coffee", color: "#0f0" },
+    ]);
+    expect(months).toEqual(["2026-01", "2026-02"]);
+    expect(rows[0].values).toEqual([100, 300]); // grocery: Jan 100, Feb 300
+    expect(rows[1].values).toEqual([0, 350]); // coffee: none in Jan, 350 in Feb
+  });
+
+  it("returns zeroed rows for a tag with no matching expenses", () => {
+    const { rows } = compareTags(records, [{ id: 99, name: "Unused", color: "#00f" }]);
+    expect(rows[0].total).toBe(0);
+    expect(rows[0].count).toBe(0);
+    expect(rows[0].avg).toBe(0);
+    expect(rows[0].share).toBe(0);
+  });
+
+  it("handles no records", () => {
+    const c = compareTags([], [{ id: 1, name: "Grocery", color: "#f00" }]);
+    expect(c.months).toEqual([]);
+    expect(c.grandTotal).toBe(0);
+    expect(c.rows[0].total).toBe(0);
   });
 });
 

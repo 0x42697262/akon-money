@@ -5,6 +5,7 @@ import { storeToRefs } from "pinia";
 import { api, type Tag } from "../lib/api";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
+import ChipPicker from "../components/ChipPicker.vue";
 import { useCategoriesStore } from "../stores/categories";
 import { useExpensesStore } from "../stores/expenses";
 import { useSettingsStore } from "../stores/settings";
@@ -39,6 +40,31 @@ const palette = [
 const availableCategories = computed(() =>
   orderedCategories(tags.value.map((t) => t.category))
 );
+
+// Chip options for the tag editor's category picker.
+const categoryOptions = computed(() =>
+  availableCategories.value.map((c) => ({ label: c, value: c }))
+);
+
+// ChipPicker's model is `string | string[]`; the category is always a single
+// string, so reconcile through a computed (mirrors the metrics tabs' pattern).
+const categoryModel = computed<string | string[]>({
+  get: () => categoryInput.value,
+  set: (v) => {
+    categoryInput.value = Array.isArray(v) ? v[0] ?? "Custom" : v;
+  },
+});
+
+// Create-and-select a category from the editor without leaving the tag dialog.
+// `addCategory` no-ops if it already exists; either way we select the canonical
+// (existing-cased) name.
+function pickOrCreateCategory(name: string): void {
+  const n = name.trim();
+  if (!n) return;
+  addCategory(n);
+  categoryInput.value =
+    availableCategories.value.find((c) => c.toLowerCase() === n.toLowerCase()) ?? n;
+}
 
 // Tags grouped under their category header, ordered like the tag picker.
 const grouped = computed<[string, Tag[]][]>(() => {
@@ -280,20 +306,17 @@ onMounted(load);
 
           <q-input v-model="nameInput" label="Name" outlined dense autofocus @keyup.enter="save" />
 
-          <q-select
-            v-model="categoryInput"
-            :options="availableCategories"
-            label="Category"
-            outlined
-            dense
-            class="q-mt-md"
-            behavior="menu"
-            :popup-content-style="{ maxHeight: '40vh' }"
-          >
-            <template #after>
-              <q-btn flat dense round icon="add" aria-label="Add category" @click="showCategoryManager = true" />
-            </template>
-          </q-select>
+          <div class="q-mt-md">
+            <ChipPicker
+              v-model="categoryModel"
+              :options="categoryOptions"
+              label="Category"
+              placeholder="Search or add a category…"
+              :clearable="false"
+              creatable
+              @create="pickOrCreateCategory"
+            />
+          </div>
 
           <div class="metric-label q-mt-md q-mb-sm">Color</div>
           <div class="row items-center q-gutter-sm">

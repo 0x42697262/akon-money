@@ -89,7 +89,7 @@ export interface Txn {
   /** Super-category (primary tag category) or "Uncategorized". */
   superCategory: string;
   color: string;
-  /** True spending unless the whole expense is a transfer (all tags transfer). */
+  /** True spending unless any of the expense's tags is a transfer. */
   isSpending: boolean;
 }
 
@@ -136,13 +136,14 @@ export function filterByDateRange(
 }
 
 /**
- * Whether an expense counts as spending. An expense is ignored only when it has
- * tags and EVERY tag is a transfer/ignore tag (`is_transfer`, e.g. Savings);
- * untagged expenses and any expense with at least one real tag count. This is the
- * single source of truth for the "ignore" rule used across the app.
+ * Whether an expense counts as spending. An expense is ignored as soon as ANY of
+ * its tags is a transfer/ignore tag (`is_transfer`, e.g. Savings) — a transfer
+ * tag excludes the whole transaction even when combined with ordinary tags.
+ * Untagged expenses, and expenses whose tags are all ordinary, count as spending.
+ * This is the single source of truth for the "ignore" rule used across the app.
  */
 export function isSpendingExpense(e: ExpenseRecord): boolean {
-  return e.tags.length === 0 || e.tags.some((t) => !t.is_transfer);
+  return e.tags.every((t) => !t.is_transfer);
 }
 
 /** One transaction per expense, at the FULL amount (primary tag for display). */
@@ -159,7 +160,7 @@ export function normalize(records: ExpenseRecord[]): Txn[] {
         category: primary?.name?.trim() || UNCATEGORIZED,
         superCategory: primary?.category?.trim() || UNCATEGORIZED,
         color: primary?.color || "#8E8E93",
-        // Counted as spending unless every tag is a transfer (untagged counts).
+        // Counted as spending unless any tag is a transfer (untagged counts).
         isSpending: isSpendingExpense(e),
       };
     })
@@ -689,6 +690,73 @@ export function categorySeries(records: ExpenseRecord[], name: string): Category
     cv_all_months: cv(values),
     monthly_avg_active: mean(active),
   };
+}
+
+// ── Multi-tag comparison ─────────────────────────────────────────────────────
+
+/** A tag to compare, with the display metadata the engine echoes back. */
+export interface CompareTag {
+  id: number;
+  name: string;
+  color: string;
+}
+
+export interface TagComparisonRow {
+  id: number;
+  name: string;
+  color: string;
+  total: number; // full amount of every expense carrying this tag (exposure)
+  count: number; // transactions carrying the tag
+  avg: number; // total / count
+  share: number; // % of total outflows in range (each expense counted once)
+  values: number[]; // monthly totals aligned to `months`
+}
+
+export interface TagComparison {
+  months: string[]; // shared, contiguous month axis across the range
+  rows: TagComparisonRow[];
+  grandTotal: number; // total outflows in range (each expense counted once)
+}
+
+/**
+ * Compare several tags side by side over `records` (already clipped to the
+ * chosen range). Each tag carries the FULL amount of every expense it's on
+ * (exposure view, matching the category rollups — a multi-tag expense counts
+ * under each of its tags), so per-tag shares can collectively exceed 100%.
+ * Transfer tags are compared like any other; the caller decides the record set.
+ */
+export function compareTags(records: ExpenseRecord[], tags: CompareTag[]): TagComparison {
+  const months = monthUniverse(records.map((e) => ({ date: localDateKey(e.spent_at) })));
+  const monthIdx = new Map(months.map((m, i) => [m, i]));
+  const prepared = records.map((e) => ({
+    amount: e.amount_minor / 10 ** e.currency_exponent,
+    month: monthOf(localDateKey(e.spent_at)),
+    ids: new Set(e.tags.map((t) => t.id)),
+  }));
+  const grandTotal = sum(prepared.map((p) => p.amount));
+  const rows = tags.map((tag) => {
+    const values = new Array(months.length).fill(0);
+    let total = 0;
+    let count = 0;
+    for (const p of prepared) {
+      if (!p.ids.has(tag.id)) continue;
+      total += p.amount;
+      count += 1;
+      const i = monthIdx.get(p.month);
+      if (i !== undefined) values[i] += p.amount;
+    }
+    return {
+      id: tag.id,
+      name: tag.name,
+      color: tag.color,
+      total,
+      count,
+      avg: count ? total / count : 0,
+      share: grandTotal ? (total / grandTotal) * 100 : 0,
+      values,
+    };
+  });
+  return { months, rows, grandTotal };
 }
 
 // ── Top-level report ────────────────────────────────────────────────────────

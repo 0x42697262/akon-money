@@ -18,6 +18,7 @@ import { useSettingsStore } from "../stores/settings";
 // you leave History and come back.
 import { useHistoryFilterStore } from "../stores/history-filter";
 import { applyTagEdit, needsTagEdit } from "../lib/tag-edit";
+import { cycleTri, emptyTri, triActive, triStateOf } from "../lib/tri-filter";
 
 const router = useRouter();
 const $q = useQuasar();
@@ -27,7 +28,7 @@ const { records } = storeToRefs(expensesStore);
 const { ensureLoaded, invalidate } = expensesStore;
 const { showTransactionIds } = storeToRefs(useSettingsStore());
 const historyFilter = useHistoryFilterStore();
-const { search, sort, tagFilter, fromDate, toDate, showFilters, page, scrollY, selectedTagIds } =
+const { search, sort, tagTri, fromDate, toDate, showFilters, page, scrollY, selectedTagIds, excludedTagIds } =
   storeToRefs(historyFilter);
 const { reset: resetHistoryFilters, matches: matchesHistoryFilters } = historyFilter;
 
@@ -44,9 +45,32 @@ const sortOptions = [
 ];
 
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
-const tagOptions = computed(() =>
-  allTags.value.map((t) => ({ label: t.name, value: t.id }))
-);
+
+// Tri-state tag filter: tap a tag to cycle include → exclude → off.
+function tagState(id: number): "off" | "include" | "exclude" {
+  return triStateOf(tagTri.value, id);
+}
+function cycleTag(id: number): void {
+  tagTri.value = cycleTri(tagTri.value, id);
+}
+function clearTagFilter(): void {
+  tagTri.value = emptyTri();
+}
+function tagChipStyle(t: Tag): Record<string, string> {
+  const st = tagState(t.id);
+  if (st === "include") return { backgroundColor: t.color, borderColor: t.color, color: "#fff" };
+  if (st === "exclude") return { borderColor: "#FF3B30", color: "#FF3B30" };
+  return { borderColor: t.color, color: t.color };
+}
+const tagFilterSummary = computed(() => {
+  const inc = selectedTagIds.value.length;
+  const exc = excludedTagIds.value.length;
+  if (!inc && !exc) return "All tags";
+  const parts: string[] = [];
+  if (inc) parts.push(`${inc} included`);
+  if (exc) parts.push(`${exc} excluded`);
+  return parts.join(" · ");
+});
 
 // The list is grouped into month sections only when it's in chronological order
 // (Newest/Oldest); amount sorts stay a single flat list so months don't fragment.
@@ -109,31 +133,38 @@ let resettingFilters = false;
 
 // ── Multi-select bulk tag edit ──────────────────────────────────────────────
 const selectMode = ref(false);
-const selectedIds = ref<Set<number>>(new Set());
+// Selected rows keyed by id, holding the full record so a bulk edit can span
+// pages — the rows you picked on other pages are no longer in `items`, so we
+// can't reconstruct them from the current page alone.
+const selected = ref<Map<number, ExpenseRecord>>(new Map());
 const bulkDialog = ref<null | "add" | "remove">(null);
 const bulkTagIds = ref<number[]>([]);
 const applying = ref(false);
 
-const selectedCount = computed(() => selectedIds.value.size);
+const selectedCount = computed(() => selected.value.size);
 const allSelected = computed(
-  () => items.value.length > 0 && items.value.every((e) => selectedIds.value.has(e.id))
+  () => items.value.length > 0 && items.value.every((e) => selected.value.has(e.id))
 );
 
 function toggleSelectMode(): void {
   selectMode.value = !selectMode.value;
-  if (!selectMode.value) selectedIds.value = new Set();
+  if (!selectMode.value) clearSelection();
 }
 function toggleSelect(e: ExpenseRecord): void {
-  const next = new Set(selectedIds.value);
+  const next = new Map(selected.value);
   if (next.has(e.id)) next.delete(e.id);
-  else next.add(e.id);
-  selectedIds.value = next;
+  else next.set(e.id, e);
+  selected.value = next;
 }
+// "Select all" adds the whole current page to the selection, keeping rows
+// already picked on other pages.
 function selectAllVisible(): void {
-  selectedIds.value = new Set(items.value.map((e) => e.id));
+  const next = new Map(selected.value);
+  for (const e of items.value) next.set(e.id, e);
+  selected.value = next;
 }
 function clearSelection(): void {
-  selectedIds.value = new Set();
+  selected.value = new Map();
 }
 function openBulk(mode: "add" | "remove"): void {
   if (selectedCount.value === 0) return;
@@ -141,7 +172,7 @@ function openBulk(mode: "add" | "remove"): void {
   bulkDialog.value = mode;
 }
 
-// Apply the picked tags to every selected (and still-visible) expense. `update_expense`
+// Apply the picked tags to every selected expense (across all pages). `update_expense`
 // replaces the whole tag set, so we recompute each row's tag_ids: union for add,
 // difference for remove. Both are idempotent, and rows already in the target state
 // are skipped so we don't rewrite untouched transactions.
@@ -149,7 +180,7 @@ async function applyBulk(): Promise<void> {
   const mode = bulkDialog.value;
   const picked = bulkTagIds.value;
   if (!mode || picked.length === 0) return;
-  const targets = items.value.filter((e) => selectedIds.value.has(e.id));
+  const targets = [...selected.value.values()];
   applying.value = true;
   let changed = 0;
   try {
@@ -180,6 +211,7 @@ async function applyBulk(): Promise<void> {
     bulkDialog.value = null;
     selectMode.value = false;
     applying.value = false;
+    clearSelection();
     await load();
   }
 }
@@ -189,6 +221,7 @@ async function load(): Promise<void> {
     const res = await api.listExpenses({
       search: (search.value ?? "").trim() || null,
       tag_ids: selectedTagIds.value,
+      exclude_tag_ids: excludedTagIds.value,
       from: fromDate.value || null,
       to: toDate.value || null,
       sort: sort.value,
@@ -197,8 +230,6 @@ async function load(): Promise<void> {
     });
     items.value = res.items;
     total.value = res.total;
-    // The visible set changed — drop selections that no longer apply.
-    clearSelection();
     // Keep the shared history (used for the month-header totals) fresh; a no-op
     // when recently loaded, a refetch after a mutation invalidated it.
     void ensureLoaded().catch(() => {});
@@ -258,6 +289,7 @@ function toggleFilters(): void {
   resettingFilters = true;
   clearTimeout(searchTimer);
   resetHistoryFilters();
+  clearSelection();
   void nextTick(() => {
     resettingFilters = false;
     load();
@@ -269,9 +301,12 @@ const confirmDelete = useConfirmDelete(() => {
   else load();
 });
 
-watch([sort, tagFilter, fromDate, toDate], () => {
+// Changing the filter set (not just paginating) redefines the result, so drop
+// the current selection; pagination via goPage keeps it.
+watch([sort, tagTri, fromDate, toDate], () => {
   if (resettingFilters) return;
   page.value = 1;
+  clearSelection();
   load();
 });
 watch(search, () => {
@@ -279,6 +314,7 @@ watch(search, () => {
   if (resettingFilters) return;
   searchTimer = setTimeout(() => {
     page.value = 1;
+    clearSelection();
     load();
   }, 250);
 });
@@ -382,38 +418,52 @@ onMounted(async () => {
 
     <div v-if="showFilters" class="card q-pa-md q-mb-sm">
       <q-select v-model="sort" :options="sortOptions" emit-value map-options label="Sort by" dense outlined />
-      <q-select
-        v-model="tagFilter"
-        :options="tagOptions"
-        emit-value
-        map-options
-        multiple
-        label="Filter by tags"
-        dense
-        outlined
-        options-dense
-        clearable
-        class="q-mt-md"
-        behavior="menu"
-        popup-content-style="max-height: 45vh"
-      >
-        <!-- Collapse the selection to a single "N selected" line so many tags
-             don't grow the filter card vertically. behavior=menu + capped popup
-             keeps the dropdown from going fullscreen (and closes on outside tap). -->
-        <template #selected>
-          <span v-if="selectedTagIds.length" class="text-grey-8">
-            {{ selectedTagIds.length }} tag(s) selected
-          </span>
-        </template>
-        <template #option="scope">
-          <q-item v-bind="scope.itemProps">
-            <q-item-section side>
-              <q-checkbox :model-value="scope.selected" @update:model-value="scope.toggleOption(scope.opt)" dense />
-            </q-item-section>
-            <q-item-section>{{ scope.opt.label }}</q-item-section>
-          </q-item>
-        </template>
-      </q-select>
+      <!-- Tri-state tag filter: tap a tag to cycle include → exclude → off. A
+           button + capped menu keeps the filter card compact even with many tags. -->
+      <div class="q-mt-md">
+        <div class="metric-label q-mb-xs">Filter by tags</div>
+        <q-btn outline no-caps class="tag-tri-field full-width" color="grey-8">
+          <div class="row items-center full-width no-wrap">
+            <span :class="triActive(tagTri) ? 'text-grey-9' : 'text-grey-6'">{{ tagFilterSummary }}</span>
+            <q-space />
+            <q-icon name="arrow_drop_down" />
+          </div>
+          <q-menu fit anchor="bottom left" self="top left" max-height="50vh">
+            <div class="tag-tri-menu">
+              <div class="row items-center q-mb-sm">
+                <div class="text-caption text-grey-6">Tap to cycle: include → exclude → off</div>
+                <q-space />
+                <q-btn
+                  v-if="triActive(tagTri)"
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  color="primary"
+                  label="Clear"
+                  @click="clearTagFilter"
+                />
+              </div>
+              <div v-if="allTags.length" class="tag-tri-chips">
+                <button
+                  v-for="t in allTags"
+                  :key="t.id"
+                  type="button"
+                  class="tag-tri-chip"
+                  :class="tagState(t.id)"
+                  :style="tagChipStyle(t)"
+                  @click="cycleTag(t.id)"
+                >
+                  <q-icon v-if="tagState(t.id) === 'include'" name="check" size="14px" class="q-mr-xs" />
+                  <q-icon v-else-if="tagState(t.id) === 'exclude'" name="block" size="14px" class="q-mr-xs" />
+                  {{ t.name }}
+                </button>
+              </div>
+              <div v-else class="text-caption text-grey-6 q-pa-sm text-center">No tags yet.</div>
+            </div>
+          </q-menu>
+        </q-btn>
+      </div>
       <DateRangeField
         v-model:from="fromDate"
         v-model:to="toDate"
@@ -447,7 +497,7 @@ onMounted(async () => {
             :divided="i > 0"
             :show-id="showTransactionIds"
             :selectable="selectMode"
-            :selected="selectedIds.has(e.id)"
+            :selected="selected.has(e.id)"
             @edit="edit"
             @delete="confirmDelete"
             @toggle-select="toggleSelect"
@@ -544,6 +594,42 @@ onMounted(async () => {
 }
 .select-bar {
   border: 1px solid rgba(43, 111, 240, 0.25);
+}
+/* Tri-state tag filter (History) */
+.tag-tri-field {
+  justify-content: flex-start;
+  font-weight: 400;
+}
+.tag-tri-menu {
+  padding: 10px 12px;
+  width: 340px;
+  max-width: 88vw;
+}
+.tag-tri-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tag-tri-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  background: transparent;
+  border: 1.5px solid;
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.08s ease;
+}
+.tag-tri-chip:active {
+  transform: scale(0.94);
+}
+.tag-tri-chip.exclude {
+  text-decoration: line-through;
+  background: rgba(255, 59, 48, 0.1);
 }
 .bulk-card {
   width: 100%;
