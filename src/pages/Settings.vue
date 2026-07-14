@@ -14,6 +14,7 @@ import { storeToRefs } from "pinia";
 import { formatBytes } from "../lib/format";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
+import { debugErrorKind, debugLog } from "../lib/debug-log";
 import { useExpensesStore } from "../stores/expenses";
 import { useSettingsStore } from "../stores/settings";
 import DebugLogViewer from "../components/DebugLogViewer.vue";
@@ -85,6 +86,10 @@ async function exportLog(): Promise<void> {
     defaultPath: "akon-money-debug.log",
     filters: [{ name: "Log", extensions: ["log", "txt"] }],
   });
+  debugLog("DEBUG", "file", "file_dialog_completed", {
+    operation: "log_export",
+    outcome: dest ? "selected" : "cancelled",
+  });
   if (!dest) return;
   try {
     await api.exportLog(dest);
@@ -98,6 +103,10 @@ async function exportDb(): Promise<void> {
   const dest = await save({
     defaultPath: "akon-money-backup.db",
     filters: [{ name: "SQLite", extensions: ["db"] }],
+  });
+  debugLog("DEBUG", "file", "file_dialog_completed", {
+    operation: "db_export",
+    outcome: dest ? "selected" : "cancelled",
   });
   if (!dest) return;
   try {
@@ -174,6 +183,7 @@ async function exportCsv(): Promise<void> {
 async function confirmCsvExport(): Promise<void> {
   const columns = selectedCsvColumns();
   if (columns.length === 0) {
+    debugLog("WARN", "validation", "csv_export_rejected", { reason: "no_columns" });
     notify($q,{ type: "negative", message: "Select at least one CSV column" });
     return;
   }
@@ -181,6 +191,10 @@ async function confirmCsvExport(): Promise<void> {
   const dest = await save({
     defaultPath: "expenses.csv",
     filters: [{ name: "CSV", extensions: ["csv"] }],
+  });
+  debugLog("DEBUG", "file", "file_dialog_completed", {
+    operation: "csv_export",
+    outcome: dest ? "selected" : "cancelled",
   });
   if (!dest) return;
   try {
@@ -199,10 +213,30 @@ async function importCsv(): Promise<void> {
     multiple: false,
     filters: [{ name: "CSV", extensions: ["csv"] }],
   });
-  if (!src || typeof src !== "string") return;
+  const selected = typeof src === "string";
+  debugLog("DEBUG", "file", "file_dialog_completed", {
+    operation: "csv_import",
+    outcome: selected ? "selected" : "cancelled",
+  });
+  if (typeof src !== "string") return;
 
+  let bytes: number[];
   try {
-    const imported = await api.importCsvBytes(Array.from(await readFile(src)));
+    bytes = Array.from(await readFile(src));
+    debugLog("DEBUG", "file", "file_read_completed", {
+      operation: "csv_import",
+      bytes: bytes.length,
+    });
+  } catch (e) {
+    debugLog("ERROR", "file", "file_read_failed", {
+      operation: "csv_import",
+      error_kind: debugErrorKind(e),
+    });
+    notify($q,{ type: "negative", message: errorMessage(e) });
+    return;
+  }
+  try {
+    const imported = await api.importCsvBytes(bytes);
     invalidate();
     await loadStats();
     notify($q,{ type: "positive", message: `Imported ${imported} expense(s)` });
@@ -216,10 +250,28 @@ async function importDb(): Promise<void> {
     multiple: false,
     filters: [{ name: "SQLite", extensions: ["db"] }],
   });
-  if (!src || typeof src !== "string") return;
-  let bytes: number[] = [];
+  const selected = typeof src === "string";
+  debugLog("DEBUG", "file", "file_dialog_completed", {
+    operation: "db_import",
+    outcome: selected ? "selected" : "cancelled",
+  });
+  if (typeof src !== "string") return;
+  let bytes: number[];
   try {
     bytes = Array.from(await readFile(src));
+    debugLog("DEBUG", "file", "file_read_completed", {
+      operation: "db_import",
+      bytes: bytes.length,
+    });
+  } catch (e) {
+    debugLog("ERROR", "file", "file_read_failed", {
+      operation: "db_import",
+      error_kind: debugErrorKind(e),
+    });
+    notify($q,{ type: "negative", message: `Invalid backup: ${errorMessage(e)}` });
+    return;
+  }
+  try {
     await api.validateImportBytes(bytes);
   } catch (e) {
     notify($q,{ type: "negative", message: `Invalid backup: ${errorMessage(e)}` });
@@ -260,6 +312,10 @@ async function clearLog(): Promise<void> {
   });
 }
 
+function logPreference(setting: string, enabled: boolean): void {
+  debugLog("INFO", "settings", "preference_changed", { setting, enabled });
+}
+
 onMounted(async () => {
   loadStats();
   loadLog();
@@ -283,7 +339,10 @@ onMounted(async () => {
           <q-item-label caption>Show IDs in history and expense forms</q-item-label>
         </q-item-section>
         <q-item-section side>
-          <q-checkbox v-model="showTransactionIds" />
+          <q-checkbox
+            v-model="showTransactionIds"
+            @update:model-value="logPreference('show_transaction_ids', Boolean($event))"
+          />
         </q-item-section>
       </q-item>
       <q-item tag="label">
@@ -292,7 +351,10 @@ onMounted(async () => {
           <q-item-label caption>Allow editing tag IDs in the Tags screen</q-item-label>
         </q-item-section>
         <q-item-section side>
-          <q-checkbox v-model="modifiableTagIds" />
+          <q-checkbox
+            v-model="modifiableTagIds"
+            @update:model-value="logPreference('modifiable_tag_ids', Boolean($event))"
+          />
         </q-item-section>
       </q-item>
     </div>

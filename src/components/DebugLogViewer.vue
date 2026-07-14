@@ -21,7 +21,7 @@ interface LogEntry {
   raw: string;
   date: string; // YYYY-MM-DD ("" if unparseable)
   time: string; // HH:MM:SS.mmm
-  level: string; // INFO / WARN / ERROR / —
+  level: string; // DEBUG / INFO / WARN / ERROR / —
   service: string;
   message: string;
 }
@@ -106,6 +106,7 @@ function levelColor(level: string): string {
   if (level === "ERROR") return "negative";
   if (level === "WARN") return "warning";
   if (level === "INFO") return "primary";
+  if (level === "DEBUG") return "grey-8";
   return "grey-6";
 }
 
@@ -113,6 +114,7 @@ const LEVEL_HEX: Record<string, string> = {
   ERROR: "#FF3B30",
   WARN: "#FF9500",
   INFO: "#2B6FF0",
+  DEBUG: "#636366",
 };
 function levelHex(level: string): string {
   return LEVEL_HEX[level] ?? "#8E8E93";

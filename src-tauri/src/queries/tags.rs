@@ -9,6 +9,7 @@ use crate::state::AppState;
 #[tauri::command]
 pub fn list_tags(state: State<AppState>) -> Result<Vec<Tag>, AppError> {
     state.log.traced_detail(
+        "DEBUG",
         "tag",
         "list_tags",
         String::new,
@@ -22,7 +23,8 @@ pub fn list_tags(state: State<AppState>) -> Result<Vec<Tag>, AppError> {
 
 #[tauri::command]
 pub fn most_used_tags(state: State<AppState>, limit: u32) -> Result<Vec<Tag>, AppError> {
-    state.log.traced(
+    state.log.traced_detail(
+        "DEBUG",
         "tag",
         "most_used_tags",
         || format!("limit={limit}"),
@@ -30,5 +32,6 @@ pub fn most_used_tags(state: State<AppState>, limit: u32) -> Result<Vec<Tag>, Ap
             let conn = state.conn()?;
             Ok(store::read::tags::most_used(&conn, limit)?)
         },
+        |tags| format!("{} tags", tags.len()),
     )
 }

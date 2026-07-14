@@ -30,13 +30,16 @@ const insights = computed(() => report.value.insights);
 const hasData = computed(() => report.value.transactions.length > 0);
 const lastInsightLogSignature = ref("");
 
+function logDate(value: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : value ? "invalid" : "all";
+}
+
 function goBack(): void {
   if (window.history.length > 1) router.back();
   else router.push("/dashboard");
 }
 
 function openMetric(kind: MetricLinkInsight["metric"]): void {
-  debugLog("INFO", "insights", `smart insight opened metric=${kind} range=${from.value || "all"}..${to.value || "all"}`);
   router.push({ path: `/metrics/${kind}`, query: { from: from.value, to: to.value } });
 }
 
@@ -72,17 +75,31 @@ watch(
     lastInsightLogSignature.value = signature;
 
     const txns = report.value.transactions;
-    const range = `${from.value || "all"}..${to.value || "all"}`;
+    const range = { from: logDate(from.value), to: logDate(to.value) };
     if (txns.length === 0) {
-      debugLog("INFO", "insights", `smart insights empty range=${range} txns=0`);
+      debugLog("DEBUG", "insights", "smart_insights_ready", {
+        outcome: "empty",
+        txns: 0,
+        ...range,
+      });
       return;
     }
     if (insights.value.length === 0) {
-      debugLog("INFO", "insights", `smart insights no strong findings range=${range} txns=${txns.length}`);
+      debugLog("DEBUG", "insights", "smart_insights_ready", {
+        outcome: "no_findings",
+        txns: txns.length,
+        ...range,
+      });
       return;
     }
     const metrics = [...new Set(insights.value.map((i) => i.metric))].join(",");
-    debugLog("INFO", "insights", `smart insights generated range=${range} txns=${txns.length} insights=${insights.value.length} metrics=${metrics}`);
+    debugLog("DEBUG", "insights", "smart_insights_ready", {
+      outcome: "generated",
+      txns: txns.length,
+      insight_count: insights.value.length,
+      metric_kinds: metrics,
+      ...range,
+    });
   },
   { immediate: true }
 );

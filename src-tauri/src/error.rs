@@ -29,6 +29,24 @@ impl fmt::Display for AppError {
     }
 }
 
+impl AppError {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Validation(_) => "validation",
+            Self::NotFound => "not_found",
+            Self::Storage(_) => "storage",
+            Self::Io(_) => "io",
+        }
+    }
+
+    pub fn log_level(&self) -> &'static str {
+        match self {
+            Self::Validation(_) | Self::NotFound => "WARN",
+            Self::Storage(_) | Self::Io(_) => "ERROR",
+        }
+    }
+}
+
 impl From<StoreError> for AppError {
     fn from(e: StoreError) -> Self {
         match e {
@@ -90,5 +108,14 @@ mod tests {
         // The store's Display prefix for SQLite errors is baked into the message.
         let db: AppError = StoreError::Db(rusqlite::Error::InvalidQuery).into();
         assert!(matches!(&db, AppError::Storage(m) if m.starts_with("database error: ")));
+    }
+
+    #[test]
+    fn exposes_safe_log_kind_and_semantic_level() {
+        assert_eq!(AppError::Validation("private".into()).kind(), "validation");
+        assert_eq!(AppError::Validation("private".into()).log_level(), "WARN");
+        assert_eq!(AppError::NotFound.log_level(), "WARN");
+        assert_eq!(AppError::Storage("private".into()).log_level(), "ERROR");
+        assert_eq!(AppError::Io("private".into()).kind(), "io");
     }
 }

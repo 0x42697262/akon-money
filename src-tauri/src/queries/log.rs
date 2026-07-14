@@ -3,6 +3,7 @@
 use serde::Serialize;
 use tauri::State;
 
+use crate::error::AppError;
 use crate::state::AppState;
 
 #[derive(Serialize)]
@@ -15,22 +16,19 @@ pub struct LogInfo {
 /// Size + entry count of the debug log, and whether logging is currently on.
 /// Drives the storage-usage readout in Settings.
 #[tauri::command]
-pub fn log_info(state: State<AppState>) -> LogInfo {
-    let size_bytes = std::fs::metadata(state.log.path())
-        .map(|m| m.len())
-        .unwrap_or(0);
-    let entries = std::fs::read_to_string(state.log.path())
-        .map(|s| s.lines().count() as u64)
-        .unwrap_or(0);
-    LogInfo {
-        size_bytes,
-        entries,
+pub fn log_info(state: State<AppState>) -> Result<LogInfo, AppError> {
+    // Deliberately untraced: reading log statistics must not change them.
+    let text = state.log.read_string()?;
+    Ok(LogInfo {
+        size_bytes: text.len() as u64,
+        entries: text.lines().count() as u64,
         enabled: state.log.enabled(),
-    }
+    })
 }
 
 /// The full debug-log text, for viewing inside the app.
 #[tauri::command]
-pub fn log_content(state: State<AppState>) -> String {
-    std::fs::read_to_string(state.log.path()).unwrap_or_default()
+pub fn log_content(state: State<AppState>) -> Result<String, AppError> {
+    // Deliberately untraced: opening or refreshing the viewer must not append.
+    state.log.read_string()
 }

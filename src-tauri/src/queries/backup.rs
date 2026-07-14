@@ -11,15 +11,34 @@ use crate::state::AppState;
 
 #[tauri::command]
 pub fn db_stats(state: State<AppState>) -> Result<DbStats, AppError> {
-    state.log.traced("db", "db_stats", String::new, || {
-        let conn = state.conn()?;
-        Ok(store::read::backup::stats(&conn, &state.db_path)?)
-    })
+    state.log.traced_detail(
+        "DEBUG",
+        "db",
+        "db_stats",
+        String::new,
+        || {
+            let conn = state.conn()?;
+            Ok(store::read::backup::stats(&conn, &state.db_path)?)
+        },
+        |stats| {
+            format!(
+                "expenses={} tags={} bytes={}",
+                stats.expense_count, stats.tag_count, stats.size_bytes
+            )
+        },
+    )
 }
 
 #[tauri::command]
-pub fn csv_export_columns() -> Vec<CsvColumnConfig> {
-    store::read::csv_export::default_columns()
+pub fn csv_export_columns(state: State<AppState>) -> Result<Vec<CsvColumnConfig>, AppError> {
+    state.log.traced_detail(
+        "DEBUG",
+        "backup",
+        "csv_export_columns",
+        String::new,
+        || Ok(store::read::csv_export::default_columns()),
+        |columns| format!("{} columns", columns.len()),
+    )
 }
 
 #[tauri::command]
@@ -29,6 +48,7 @@ pub fn export_csv_size(
 ) -> Result<usize, AppError> {
     let column_count = columns.len();
     state.log.traced_detail(
+        "DEBUG",
         "backup",
         "export_csv_size",
         || format!("columns={column_count}"),
@@ -46,6 +66,7 @@ pub fn export_csv_size(
 pub fn validate_import_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<(), AppError> {
     let byte_len = bytes.len();
     state.log.traced(
+        "DEBUG",
         "backup",
         "validate_import_bytes",
         || format!("bytes={byte_len}"),

@@ -78,7 +78,7 @@ export interface LogInfo {
 }
 
 /** Severity levels used in the debug log. */
-export type LogLevel = "INFO" | "WARN" | "ERROR";
+export type LogLevel = "DEBUG" | "INFO" | "WARN" | "ERROR";
 
 export type CsvColumnKey =
   | "id"

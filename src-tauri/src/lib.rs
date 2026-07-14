@@ -28,14 +28,22 @@ pub fn run() {
             let db_path = dir.join("akon-money.db").to_string_lossy().into_owned();
             let log_path = dir.join("akon-money.log").to_string_lossy().into_owned();
             let flag_path = dir.join("akon-money.debug.on").to_string_lossy().into_owned();
-            let conn = store::db::open(&db_path).expect("failed to open database");
             let log = DebugLog::new(log_path, flag_path);
+            let conn = log
+                .traced(
+                    "INFO",
+                    "db",
+                    "open_database",
+                    || "file=akon-money.db migrate=true".into(),
+                    || Ok(store::db::open(&db_path)?),
+                )
+                .expect("failed to open database");
             log.record(
                 "INFO",
                 "app",
                 &format!(
-                    "app started (debug logging {})",
-                    if log.enabled() { "on" } else { "off" }
+                    "app_started debug_logging={}",
+                    log.enabled()
                 ),
             );
             app.manage(AppState::new(db_path, conn, log));

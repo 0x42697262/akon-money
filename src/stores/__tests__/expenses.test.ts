@@ -18,7 +18,8 @@ interface ListQuery {
 
 /** Serve list_expenses pages from an in-memory dataset. */
 function primeBackend(records: ExpenseRecord[]): void {
-  invokeMock.mockImplementation(async (_cmd, args) => {
+  invokeMock.mockImplementation(async (cmd, args) => {
+    if (cmd === "log_event") return;
     const q = (args as { query: ListQuery }).query;
     const start = q.page * q.page_size;
     const page: Page<ExpenseRecord> = {
@@ -29,6 +30,10 @@ function primeBackend(records: ExpenseRecord[]): void {
     };
     return page;
   });
+}
+
+function listExpenseCalls(): number {
+  return invokeMock.mock.calls.filter(([command]) => command === "list_expenses").length;
 }
 
 function deferred<T>() {
@@ -66,7 +71,7 @@ describe("refresh", () => {
     expect(store.records).toHaveLength(250);
     expect(store.records[0].id).toBe(rows[0].id);
     expect(store.records[249].id).toBe(rows[249].id);
-    expect(invokeMock).toHaveBeenCalledTimes(2); // 200 + 50
+    expect(listExpenseCalls()).toBe(2); // 200 + 50
     expect(store.loading).toBe(false);
   });
 
@@ -110,7 +115,7 @@ describe("ensureLoaded (stale-while-revalidate)", () => {
 
     gate.resolve({ items: dataset(1), total: 1, page: 0, page_size: 200 });
     await Promise.all([p1, p2]);
-    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(listExpenseCalls()).toBe(1);
   });
 
   it("skips the refetch while the in-memory copy is fresh", async () => {
@@ -118,9 +123,19 @@ describe("ensureLoaded (stale-while-revalidate)", () => {
     const store = useExpensesStore();
 
     await store.ensureLoaded();
-    const calls = invokeMock.mock.calls.length;
+    const calls = listExpenseCalls();
     await store.ensureLoaded();
-    expect(invokeMock.mock.calls.length).toBe(calls); // freshness guard hit
+    expect(listExpenseCalls()).toBe(calls); // freshness guard hit
+  });
+
+  it("treats a fetched empty history as fresh", async () => {
+    primeBackend([]);
+    const store = useExpensesStore();
+
+    await store.ensureLoaded();
+    await store.ensureLoaded();
+
+    expect(listExpenseCalls()).toBe(1);
   });
 
   it("refetches after invalidate()", async () => {
@@ -128,10 +143,10 @@ describe("ensureLoaded (stale-while-revalidate)", () => {
     const store = useExpensesStore();
 
     await store.ensureLoaded();
-    const calls = invokeMock.mock.calls.length;
+    const calls = listExpenseCalls();
     store.invalidate();
     await store.ensureLoaded();
-    expect(invokeMock.mock.calls.length).toBeGreaterThan(calls);
+    expect(listExpenseCalls()).toBeGreaterThan(calls);
   });
 
   it("keeps showing stale records when the refetch fails", async () => {

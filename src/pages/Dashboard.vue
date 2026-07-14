@@ -12,7 +12,6 @@ import {
   type Gap,
 } from "../lib/analytics";
 import { storeToRefs } from "pinia";
-import { debugLog } from "../lib/debug-log";
 import { asLocal, fullDate, isoDay, money, monthShort as monthLabel, pct, signedPct } from "../lib/format";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
@@ -336,11 +335,6 @@ function openInsight(kind: string, extra: Record<string, string> = {}): void {
   });
 }
 function openSmartInsights(): void {
-  debugLog(
-    "INFO",
-    "insights",
-    `smart insights opened from dashboard preset=${rangePreset.value} range=${resolvedRange.value.from || "all"}..${resolvedRange.value.to || "all"}`
-  );
   router.push({
     path: "/smart-insights",
     query: { from: resolvedRange.value.from, to: resolvedRange.value.to },

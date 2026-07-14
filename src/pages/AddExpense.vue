@@ -9,6 +9,7 @@ import TagPicker from "../components/TagPicker.vue";
 import BottomSheet from "../components/BottomSheet.vue";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
+import { debugLog } from "../lib/debug-log";
 import { useExpensesStore } from "../stores/expenses";
 import { useSettingsStore } from "../stores/settings";
 
@@ -63,6 +64,10 @@ function goBack(): void {
 async function save(): Promise<void> {
   const amountMinor = pesoToMinor(amount.value);
   if (amountMinor <= 0) {
+    debugLog("WARN", "validation", "expense_form_rejected", {
+      reason: "amount_nonpositive",
+      editing: editId.value !== null,
+    });
     notify($q,{ type: "negative", message: "Enter an amount greater than zero" });
     return;
   }

@@ -8,15 +8,15 @@
 //!
 //! One bounded line per event, no timezone in the stamp:
 //! ```text
-//! 2026-07-09 14:23:01.123  INFO   expense    create_expense amount=1234 → ok (1.2ms)
+//! 2026-07-09 14:23:01.123  INFO   expense    create_expense tag_count=2 → ok id=42 (1.2ms)
 //! └─────── stamp ────────┘  └lvl┘  └service┘  └──────────────── message ─────────────┘
 //! ```
 
-use std::fmt;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::Instant;
 
 use crate::error::AppError;
@@ -26,6 +26,22 @@ pub struct DebugLog {
     /// Marker file whose presence means "debug logging is on".
     flag_path: String,
     enabled: AtomicBool,
+    write_lock: Mutex<()>,
+}
+
+pub fn safe_date(value: Option<&str>) -> String {
+    match value {
+        None => "all".into(),
+        Some(value) => chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d")
+            .map(|date| date.format("%Y-%m-%d").to_string())
+            .unwrap_or_else(|_| "invalid".into()),
+    }
+}
+
+pub fn safe_timestamp(value: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(value)
+        .map(|date| date.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+        .unwrap_or_else(|_| "invalid".into())
 }
 
 impl DebugLog {
@@ -36,40 +52,50 @@ impl DebugLog {
             log_path,
             flag_path,
             enabled: AtomicBool::new(enabled),
+            write_lock: Mutex::new(()),
         }
-    }
-
-    /// The log file's location, for size/content/export reads.
-    pub fn path(&self) -> &str {
-        &self.log_path
     }
 
     pub fn enabled(&self) -> bool {
         self.enabled.load(Ordering::Relaxed)
     }
 
-    /// Enable/disable logging and persist the choice. When turning **off** we
-    /// record the transition before flipping the flag (so the line still
-    /// lands); when turning **on** we flip first so the "enabled" line is kept.
+    /// Enable/disable logging and persist the choice. State changes only after
+    /// its marker-file operation succeeds, so memory and disk cannot disagree.
     pub fn set_enabled(&self, on: bool) -> Result<(), AppError> {
+        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
         if on {
             std::fs::write(&self.flag_path, b"1")?;
             self.enabled.store(true, Ordering::Relaxed);
-            self.record("INFO", "log", "debug logging enabled");
+            self.write_line("INFO", "log", "set_debug_logging enabled=true outcome=ok");
         } else {
-            self.record("INFO", "log", "debug logging disabled");
-            self.enabled.store(false, Ordering::Relaxed);
             if let Err(e) = std::fs::remove_file(&self.flag_path) {
                 if e.kind() != std::io::ErrorKind::NotFound {
+                    if self.enabled() {
+                        self.write_line(
+                            "ERROR",
+                            "log",
+                            "set_debug_logging enabled=false outcome=err kind=io",
+                        );
+                    }
                     return Err(e.into());
                 }
             }
+            if self.enabled() {
+                self.write_line(
+                    "INFO",
+                    "log",
+                    "set_debug_logging enabled=false outcome=ok",
+                );
+            }
+            self.enabled.store(false, Ordering::Relaxed);
         }
         Ok(())
     }
 
     /// Truncate the log file.
     pub fn clear(&self) -> Result<(), AppError> {
+        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
         OpenOptions::new()
             .create(true)
             .write(true)
@@ -78,13 +104,54 @@ impl DebugLog {
         Ok(())
     }
 
+    pub fn read_bytes(&self) -> Result<Vec<u8>, AppError> {
+        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
+        match std::fs::read(&self.log_path) {
+            Ok(bytes) => Ok(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub fn read_string(&self) -> Result<String, AppError> {
+        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
+        match std::fs::read_to_string(&self.log_path) {
+            Ok(text) => Ok(text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     /// Append one formatted line. A no-op unless logging is enabled; write
     /// failures are ignored (logging must never break a user action).
     pub fn record(&self, level: &str, service: &str, message: &str) {
+        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
         if !self.enabled() {
             return;
         }
-        let line = format_log_line(&now_stamp(), level, service, message);
+        self.write_line(level, service, message);
+    }
+
+    fn write_line(&self, level: &str, service: &str, message: &str) {
+        let level = normalize_level(level);
+        let service: String = service
+            .trim()
+            .chars()
+            .take(24)
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-') {
+                    c.to_ascii_lowercase()
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let service = if service.is_empty() { "unknown" } else { &service };
+        let message = sanitize(message, 2_048);
+        if message.is_empty() {
+            return;
+        }
+        let line = format_log_line(&now_stamp(), level, service, &message);
         if let Ok(mut f) = OpenOptions::new()
             .create(true)
             .append(true)
@@ -97,30 +164,36 @@ impl DebugLog {
     /// Run a backend command closure, recording the call, its outcome and how
     /// long it took as a single trace line. `args` is lazy — when logging is
     /// off (the common case) neither it nor any timing/formatting work runs.
-    pub fn traced<T, E, F, A>(&self, service: &str, call: &str, args: A, f: F) -> Result<T, E>
+    pub fn traced<T, F, A>(
+        &self,
+        success_level: &str,
+        service: &str,
+        call: &str,
+        args: A,
+        f: F,
+    ) -> Result<T, AppError>
     where
-        F: FnOnce() -> Result<T, E>,
+        F: FnOnce() -> Result<T, AppError>,
         A: FnOnce() -> String,
-        E: fmt::Display,
     {
-        self.traced_detail(service, call, args, f, |_| String::new())
+        self.traced_detail(success_level, service, call, args, f, |_| String::new())
     }
 
     /// Like [`Self::traced`], but `detail` turns a successful value into extra
     /// context (row/byte counts, etc.) appended after `ok`.
-    pub fn traced_detail<T, E, F, A, D>(
+    pub fn traced_detail<T, F, A, D>(
         &self,
+        success_level: &str,
         service: &str,
         call: &str,
         args: A,
         f: F,
         detail: D,
-    ) -> Result<T, E>
+    ) -> Result<T, AppError>
     where
-        F: FnOnce() -> Result<T, E>,
+        F: FnOnce() -> Result<T, AppError>,
         A: FnOnce() -> String,
         D: FnOnce(&T) -> String,
-        E: fmt::Display,
     {
         if !self.enabled() {
             return f();
@@ -136,9 +209,9 @@ impl DebugLog {
                 } else {
                     format!("ok {extra}")
                 };
-                ("INFO", outcome)
+                (success_level, outcome)
             }
-            Err(e) => ("ERROR", format!("err: {e}")),
+            Err(e) => (e.log_level(), format!("err kind={}", e.kind())),
         };
         let args = args();
         let space = if args.is_empty() { "" } else { " " };
@@ -149,6 +222,24 @@ impl DebugLog {
         );
         result
     }
+}
+
+fn normalize_level(level: &str) -> &'static str {
+    match level.trim().to_ascii_uppercase().as_str() {
+        "DEBUG" => "DEBUG",
+        "WARN" => "WARN",
+        "ERROR" => "ERROR",
+        _ => "INFO",
+    }
+}
+
+fn sanitize(value: &str, max_chars: usize) -> String {
+    value
+        .trim()
+        .chars()
+        .take(max_chars)
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
 }
 
 /// Timestamp for a log line: `YYYY-MM-DD HH:MM:SS.mmm`, in the system's local
@@ -162,15 +253,6 @@ fn now_stamp() -> String {
 /// One aligned, greppable line: `STAMP  LEVEL  SERVICE  MESSAGE`.
 fn format_log_line(stamp: &str, level: &str, service: &str, message: &str) -> String {
     format!("{stamp}  {level:<5}  {service:<9}  {message}")
-}
-
-/// Just the file name of a path, for tidy log lines (full paths can be long
-/// and leak directory structure).
-pub fn base_name(path: &str) -> String {
-    Path::new(path)
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.to_string())
 }
 
 #[cfg(test)]
@@ -234,6 +316,18 @@ mod tests {
     }
 
     #[test]
+    fn date_metadata_is_normalized_without_copying_invalid_input() {
+        assert_eq!(safe_date(None), "all");
+        assert_eq!(safe_date(Some("2026-07-15")), "2026-07-15");
+        assert_eq!(safe_date(Some("private search text")), "invalid");
+        assert_eq!(
+            safe_timestamp("2026-07-15T10:30:00+08:00"),
+            "2026-07-15T10:30:00+08:00"
+        );
+        assert_eq!(safe_timestamp("private note"), "invalid");
+    }
+
+    #[test]
     fn record_writes_nothing_when_disabled() {
         let (log, log_path, flag_path) = log(false);
         log.record("INFO", "test", "should not appear");
@@ -259,23 +353,31 @@ mod tests {
     #[test]
     fn traced_records_outcome_and_is_transparent_to_result() {
         let (log, log_path, flag_path) = log(true);
-        let ok: Result<i32, String> = log.traced("test", "do_thing", || "n=1".into(), || Ok(42));
+        let ok = log.traced("DEBUG", "test", "do_thing", || "n=1".into(), || Ok(42));
         assert_eq!(ok.unwrap(), 42);
-        let err: Result<i32, String> =
-            log.traced("test", "do_thing", String::new, || Err("boom".into()));
-        assert_eq!(err.unwrap_err(), "boom");
+        let err: Result<i32, AppError> = log.traced(
+            "DEBUG",
+            "test",
+            "do_thing",
+            String::new,
+            || Err(AppError::Validation("private value".into())),
+        );
+        assert!(matches!(err, Err(AppError::Validation(_))));
 
         let contents = std::fs::read_to_string(&log_path).unwrap();
         assert!(contents.contains("do_thing n=1 → ok"));
-        assert!(contents.contains("do_thing → err: boom"));
-        assert!(contents.contains("ERROR"));
+        assert!(contents.contains("DEBUG"));
+        assert!(contents.contains("do_thing → err kind=validation"));
+        assert!(contents.contains("WARN"));
+        assert!(!contents.contains("private value"));
         cleanup(log_path, flag_path);
     }
 
     #[test]
     fn traced_skips_arg_formatting_when_disabled() {
         let (log, log_path, flag_path) = log(false);
-        let ok: Result<i32, String> = log.traced(
+        let ok = log.traced(
+            "DEBUG",
             "test",
             "do_thing",
             || panic!("args must not be built when logging is off"),
@@ -300,7 +402,7 @@ mod tests {
         // Turning off is itself recorded (before the flag flips).
         assert!(std::fs::read_to_string(&log_path)
             .unwrap()
-            .contains("debug logging disabled"));
+            .contains("set_debug_logging enabled=false outcome=ok"));
 
         cleanup(log_path, flag_path);
     }
@@ -313,6 +415,40 @@ mod tests {
         log.clear().unwrap();
 
         assert_eq!(std::fs::read_to_string(&log_path).unwrap(), "");
+        cleanup(log_path, flag_path);
+    }
+
+    #[test]
+    fn record_normalizes_level_and_keeps_fields_on_one_bounded_line() {
+        let (log, log_path, flag_path) = log(true);
+        let long = "x".repeat(3_000);
+
+        log.record("debug", "ui\nforged", &format!("event\r\n{long}"));
+
+        let contents = std::fs::read_to_string(&log_path).unwrap();
+        assert_eq!(contents.lines().count(), 1);
+        assert!(contents.contains("DEBUG"));
+        assert!(contents.contains("ui_forged"));
+        assert!(contents.len() < 2_200);
+        cleanup(log_path, flag_path);
+    }
+
+    #[test]
+    fn traced_detail_is_lazy_and_adds_success_metadata() {
+        let (log, log_path, flag_path) = log(true);
+
+        let result = log.traced_detail(
+            "INFO",
+            "test",
+            "load_rows",
+            String::new,
+            || Ok(vec![1, 2, 3]),
+            |rows| format!("{} rows", rows.len()),
+        );
+
+        assert_eq!(result.unwrap(), vec![1, 2, 3]);
+        let contents = std::fs::read_to_string(&log_path).unwrap();
+        assert!(contents.contains("load_rows → ok 3 rows"));
         cleanup(log_path, flag_path);
     }
 }

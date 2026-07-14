@@ -6,6 +6,7 @@ import { Bar, Line } from "vue-chartjs";
 import type { ChartData } from "chart.js";
 import { barOptions, projectionLineOptions } from "../../lib/chart-options";
 import { isoDay, money, monthShort, signedPct } from "../../lib/format";
+import { debugLog } from "../../lib/debug-log";
 import type { ExtendedMetricsReport, ProjectionMethod } from "../../lib/extended-metrics";
 import type { StoredProjection } from "./types";
 import "../../lib/charts";
@@ -58,8 +59,15 @@ const accuracyData = computed<ChartData<"bar", number[], string>>(() => ({
 function recordProjection(): void {
   const next = report.value.projection.nextMonth;
   if (!next) return;
+  const replaced = saved.value.some((p) => p.targetMonth === next.month && p.method === method.value);
   const rest = saved.value.filter((p) => !(p.targetMonth === next.month && p.method === method.value));
   saved.value = [...rest, { targetMonth: next.month, method: method.value, central: next.central, low: next.low, high: next.high, savedAt: isoDay(new Date()) }];
+  debugLog("INFO", "metrics", "projection_recorded", {
+    target_month: next.month,
+    method: method.value,
+    replaced,
+    saved_count: saved.value.length,
+  });
 }
 </script>
 

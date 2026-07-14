@@ -2,7 +2,7 @@
 
 use tauri::{AppHandle, State};
 
-use crate::commands::backup::write_export_bytes;
+use crate::commands::backup::{destination_kind, write_export_bytes};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -13,37 +13,52 @@ pub fn set_debug_logging(state: State<AppState>, enabled: bool) -> Result<(), Ap
 
 #[tauri::command]
 pub fn clear_log(state: State<AppState>) -> Result<(), AppError> {
-    state.log.clear()
+    // A successful clear must leave the file empty. Only a failure gets a
+    // best-effort event, which will usually fail for the same I/O reason.
+    match state.log.clear() {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            state.log.record(
+                error.log_level(),
+                "log",
+                &format!("clear_log outcome=err kind={}", error.kind()),
+            );
+            Err(error)
+        }
+    }
 }
 
-/// Append a frontend-supplied event (a notification, error or UI action) as a
-/// trace line. Newlines are flattened and the text capped so one event stays a
-/// single bounded line. A no-op when debug logging is off (`record` gates it).
+/// Append a structured frontend event. `record` centrally normalizes level,
+/// service and line bounds, and gates the write when logging is disabled.
 #[tauri::command]
-pub fn log_event(state: State<AppState>, level: String, service: String, message: String) {
-    let cleaned = message.replace(['\n', '\r'], " ");
-    let cleaned = cleaned.trim();
-    if cleaned.is_empty() {
-        return;
-    }
-    let message: String = cleaned.chars().take(300).collect();
-    let level = match level.to_ascii_uppercase().as_str() {
-        "ERROR" => "ERROR",
-        "WARN" => "WARN",
-        _ => "INFO",
-    };
-    let service = if service.trim().is_empty() {
-        "ui"
-    } else {
-        service.trim()
-    };
-    state.log.record(level, service, &message);
+pub fn log_event(
+    state: State<AppState>,
+    level: String,
+    service: String,
+    message: String,
+) -> Result<(), AppError> {
+    state.log.record(&level, &service, &message);
+    Ok(())
 }
 
 #[tauri::command]
 pub fn export_log(app: AppHandle, state: State<AppState>, dest: String) -> Result<(), AppError> {
-    // Not traced: exporting the log shouldn't append a line to the very file
-    // being exported.
-    let bytes = std::fs::read(state.log.path()).unwrap_or_default();
-    write_export_bytes(Some(&app), &dest, &bytes)
+    // The file is read inside the closure before the trace is appended, so the
+    // exported snapshot never contains its own export event.
+    state
+        .log
+        .traced_detail(
+            "INFO",
+            "log",
+            "export_log",
+            || format!("dest_kind={}", destination_kind(&dest)),
+            || {
+                let bytes = state.log.read_bytes()?;
+                let byte_len = bytes.len();
+                write_export_bytes(Some(&app), &dest, &bytes)?;
+                Ok(byte_len)
+            },
+            |bytes| format!("{bytes} bytes"),
+        )
+        .map(|_| ())
 }

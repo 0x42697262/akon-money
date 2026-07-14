@@ -12,13 +12,13 @@ use tauri::{AppHandle, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions as FsOpenOptions};
 
 use crate::error::AppError;
-use crate::logging::base_name;
 use crate::state::AppState;
 
 #[tauri::command]
 pub fn import_csv_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<usize, AppError> {
     let byte_len = bytes.len();
     state.log.traced_detail(
+        "INFO",
         "backup",
         "import_csv_bytes",
         || format!("bytes={byte_len}"),
@@ -40,6 +40,7 @@ pub fn import_csv_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<usize,
 pub fn import_db_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<(), AppError> {
     let byte_len = bytes.len();
     state.log.traced(
+        "INFO",
         "backup",
         "import_db_bytes",
         || format!("bytes={byte_len}"),
@@ -73,34 +74,68 @@ pub fn export_csv(
     columns: Option<Vec<CsvColumnConfig>>,
 ) -> Result<(), AppError> {
     let columns = columns.unwrap_or_else(store::read::csv_export::default_columns);
-    state.log.traced(
+    state.log.traced_detail(
+        "INFO",
         "backup",
         "export_csv",
-        || format!("dest={:?} columns={}", base_name(&dest), columns.len()),
+        || {
+            let configured = columns
+                .iter()
+                .map(|c| {
+                    format!(
+                        "{:?}:tag_ids={}:minor_divided={}:date_only={}",
+                        c.key, c.tags_as_ids, c.amount_minor_divided, c.spent_at_date_only
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            format!(
+                "dest_kind={} columns={} config=[{configured}]",
+                destination_kind(&dest),
+                columns.len()
+            )
+        },
         || {
             let bytes = {
                 let conn = state.conn()?;
                 store::read::csv_export::csv_bytes(&conn, &columns)?
             };
-            write_export_bytes(Some(&app), &dest, &bytes)
+            let byte_len = bytes.len();
+            write_export_bytes(Some(&app), &dest, &bytes)?;
+            Ok(byte_len)
         },
+        |bytes| format!("{bytes} bytes"),
     )
+    .map(|_| ())
 }
 
 #[tauri::command]
 pub fn export_db(app: AppHandle, state: State<AppState>, dest: String) -> Result<(), AppError> {
-    state.log.traced(
+    state.log.traced_detail(
+        "INFO",
         "backup",
         "export_db",
-        || format!("dest={:?}", base_name(&dest)),
+        || format!("dest_kind={}", destination_kind(&dest)),
         || {
             let bytes = db_snapshot_bytes(&state)?;
-            write_export_bytes(Some(&app), &dest, &bytes)
+            let byte_len = bytes.len();
+            write_export_bytes(Some(&app), &dest, &bytes)?;
+            Ok(byte_len)
         },
+        |bytes| format!("{bytes} bytes"),
     )
+    .map(|_| ())
 }
 
 // ── shared file plumbing ────────────────────────────────────────────────────
+
+pub(crate) fn destination_kind(dest: &str) -> &'static str {
+    match FilePath::from_str(dest) {
+        Ok(FilePath::Path(_)) => "path",
+        Ok(FilePath::Url(_)) => "uri",
+        Err(_) => "invalid",
+    }
+}
 
 fn remove_db_files(path: &Path) {
     let _ = std::fs::remove_file(path);

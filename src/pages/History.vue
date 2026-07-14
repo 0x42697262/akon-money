@@ -13,6 +13,7 @@ import SelectSheet from "../components/SelectSheet.vue";
 import BottomSheet from "../components/BottomSheet.vue";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
+import { debugErrorKind, debugLog } from "../lib/debug-log";
 import { useConfirmDelete } from "../composables/useConfirmDelete";
 import { useExpensesStore } from "../stores/expenses";
 import { useSettingsStore } from "../stores/settings";
@@ -220,10 +221,23 @@ async function applyBulk(): Promise<void> {
         ? `${mode === "add" ? "Added tags to" : "Removed tags from"} ${changed} transaction(s)`
         : "No transactions needed changing",
     });
+    debugLog("INFO", "history", "bulk_tag_edit_completed", {
+      mode,
+      selected: targets.length,
+      picked_tags: picked.length,
+      changed,
+    });
   } catch (err) {
     // Some rows may already be updated; the finally block reloads so the list
     // reflects whatever actually persisted.
     notify($q, { type: "negative", message: errorMessage(err) });
+    debugLog("ERROR", "history", "bulk_tag_edit_partial", {
+      mode,
+      selected: targets.length,
+      picked_tags: picked.length,
+      changed,
+      error_kind: debugErrorKind(err),
+    });
   } finally {
     if (changed > 0) invalidate();
     bulkDialog.value = null;

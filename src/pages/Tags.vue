@@ -5,6 +5,7 @@ import { storeToRefs } from "pinia";
 import { api, type Tag } from "../lib/api";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
+import { debugErrorKind, debugLog } from "../lib/debug-log";
 import ChipPicker from "../components/ChipPicker.vue";
 import BottomSheet from "../components/BottomSheet.vue";
 import { useCategoriesStore } from "../stores/categories";
@@ -123,6 +124,7 @@ function readTagId(required: boolean): number | null {
 async function save(): Promise<void> {
   const name = nameInput.value.trim();
   if (!name) {
+    debugLog("WARN", "validation", "tag_form_rejected", { reason: "name_missing" });
     notify($q,{ type: "negative", message: "Name is required" });
     return;
   }
@@ -132,6 +134,7 @@ async function save(): Promise<void> {
     try {
       tagId = readTagId(Boolean(editing.value));
     } catch (e) {
+      debugLog("WARN", "validation", "tag_form_rejected", { reason: "id_invalid" });
       notify($q,{ type: "negative", message: errorMessage(e) });
       return;
     }
@@ -160,7 +163,11 @@ async function save(): Promise<void> {
 function addNewCategory(): void {
   if (addCategory(newCategory.value)) {
     newCategory.value = "";
+    debugLog("INFO", "tags", "category_created", {
+      category_count: availableCategories.value.length,
+    });
   } else if (newCategory.value.trim()) {
+    debugLog("WARN", "validation", "category_create_rejected", { reason: "duplicate" });
     notify($q,{ type: "warning", message: "Category already exists" });
   }
 }
@@ -185,18 +192,24 @@ function promptRenameCategory(cat: string): void {
 async function applyCategoryRename(cat: string, raw: string): Promise<void> {
   const next = String(raw ?? "").trim();
   if (!next) {
+    debugLog("WARN", "validation", "category_rename_rejected", { reason: "name_missing" });
     notify($q,{ type: "negative", message: "Category name is required" });
     return;
   }
   if (next === cat) return;
   if (categoryNameExists(next, cat)) {
+    debugLog("WARN", "validation", "category_rename_rejected", { reason: "duplicate" });
     notify($q,{ type: "warning", message: "Category already exists" });
     return;
   }
 
   const affected = tags.value.filter((t) => t.category === cat);
+  let updated = 0;
   try {
-    for (const t of affected) await api.updateTag(t.id, { ...t, category: next });
+    for (const t of affected) {
+      await api.updateTag(t.id, { ...t, category: next });
+      updated += 1;
+    }
     if (!renameStoredCategory(cat, next)) {
       throw new Error("Category already exists");
     }
@@ -204,8 +217,17 @@ async function applyCategoryRename(cat: string, raw: string): Promise<void> {
     if (affected.length) invalidate();
     await load();
     notify($q,{ type: "positive", message: `Renamed "${cat}" to "${next}"` });
+    debugLog("INFO", "tags", "category_rename_completed", {
+      affected_tags: affected.length,
+      updated_tags: updated,
+    });
   } catch (e) {
     notify($q,{ type: "negative", message: errorMessage(e) });
+    debugLog("ERROR", "tags", "category_rename_partial", {
+      affected_tags: affected.length,
+      updated_tags: updated,
+      error_kind: debugErrorKind(e),
+    });
   }
 }
 
@@ -220,16 +242,29 @@ function deleteCategory(cat: string): void {
     cancel: true,
     ok: { label: "Delete", color: "negative" },
   }).onOk(async () => {
+    let updated = 0;
     try {
-      for (const t of affected) await api.updateTag(t.id, { ...t, category: "Custom" });
+      for (const t of affected) {
+        await api.updateTag(t.id, { ...t, category: "Custom" });
+        updated += 1;
+      }
       removeCategory(cat);
       if (affected.length) {
         invalidate();
         await load();
       }
       notify($q,{ type: "positive", message: `Removed "${cat}"` });
+      debugLog("INFO", "tags", "category_remove_completed", {
+        affected_tags: affected.length,
+        updated_tags: updated,
+      });
     } catch (e) {
       notify($q,{ type: "negative", message: errorMessage(e) });
+      debugLog("ERROR", "tags", "category_remove_partial", {
+        affected_tags: affected.length,
+        updated_tags: updated,
+        error_kind: debugErrorKind(e),
+      });
     }
   });
 }

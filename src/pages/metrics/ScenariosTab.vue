@@ -7,6 +7,7 @@ import { Bar, Line } from "vue-chartjs";
 import type { ChartData } from "chart.js";
 import { barOptions, horizontalBarOptions, projectionLineOptions } from "../../lib/chart-options";
 import { money, monthShort } from "../../lib/format";
+import { debugLog } from "../../lib/debug-log";
 import { addMonths } from "../../lib/stats";
 import {
   applyScenario,
@@ -131,7 +132,13 @@ function removeRule(idx: number): void {
 function saveScenario(): void {
   const name = scenarioName.value.trim();
   if (!name || scenarioRules.value.length === 0) return;
+  const replaced = saved.value.some((s) => s.name === name);
   saved.value = [...saved.value.filter((s) => s.name !== name), { name, rules: scenarioRules.value.map((r) => ({ ...r })) }];
+  debugLog("INFO", "metrics", "scenario_saved", {
+    rule_count: scenarioRules.value.length,
+    replaced,
+    saved_count: saved.value.length,
+  });
   scenarioName.value = "";
 }
 

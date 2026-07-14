@@ -9,43 +9,54 @@ use crate::state::AppState;
 
 #[tauri::command]
 pub fn create_tag(state: State<AppState>, tag: NewTag) -> Result<Tag, AppError> {
-    state.log.traced(
+    state.log.traced_detail(
+        "INFO",
         "tag",
         "create_tag",
         || {
             format!(
-                "id={:?} name={:?} category={:?} transfer={}",
-                tag.id, tag.name, tag.category, tag.is_transfer
+                "requested_id={:?} name_chars={} category_chars={} transfer={}",
+                tag.id,
+                tag.name.chars().count(),
+                tag.category.chars().count(),
+                tag.is_transfer
             )
         },
         || {
             let mut conn = state.conn()?;
             Ok(store::write::tags::create(&mut conn, &tag)?)
         },
+        |tag| format!("id={}", tag.id),
     )
 }
 
 #[tauri::command]
 pub fn update_tag(state: State<AppState>, id: i64, tag: NewTag) -> Result<Tag, AppError> {
-    state.log.traced(
+    state.log.traced_detail(
+        "INFO",
         "tag",
         "update_tag",
         || {
             format!(
-                "id={id}→{:?} name={:?} category={:?} transfer={}",
-                tag.id, tag.name, tag.category, tag.is_transfer
+                "id={id} requested_id={:?} name_chars={} category_chars={} transfer={}",
+                tag.id,
+                tag.name.chars().count(),
+                tag.category.chars().count(),
+                tag.is_transfer
             )
         },
         || {
             let mut conn = state.conn()?;
             Ok(store::write::tags::update(&mut conn, id, &tag)?)
         },
+        |tag| format!("id={}", tag.id),
     )
 }
 
 #[tauri::command]
 pub fn delete_tag(state: State<AppState>, id: i64) -> Result<(), AppError> {
     state.log.traced(
+        "INFO",
         "tag",
         "delete_tag",
         || format!("id={id}"),
