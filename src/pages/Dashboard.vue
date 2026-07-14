@@ -18,6 +18,7 @@ import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
 import { useExpensesStore } from "../stores/expenses";
 import DateRangeField from "../components/DateRangeField.vue";
+import SelectSheet from "../components/SelectSheet.vue";
 import "../lib/charts";
 
 const $q = useQuasar();
@@ -424,16 +425,7 @@ const INFLATION_COLOR: Record<string, string> = {
     <div class="card q-pa-sm q-mb-xs">
       <div class="row items-center q-col-gutter-sm">
         <div class="col">
-          <q-select
-            v-model="rangePreset"
-            :options="rangeOptions"
-            emit-value
-            map-options
-            dense
-            outlined
-            label="Date range"
-            behavior="menu"
-          />
+          <SelectSheet v-model="rangePreset" :options="rangeOptions" label="Date range" dense />
         </div>
         <div class="col-auto">
           <q-btn-toggle

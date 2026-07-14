@@ -6,6 +6,7 @@ import { storeToRefs } from "pinia";
 import { api, type NewExpense } from "../lib/api";
 import { pesoToMinor, minorToInput } from "../lib/format";
 import TagPicker from "../components/TagPicker.vue";
+import BottomSheet from "../components/BottomSheet.vue";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
 import { useExpensesStore } from "../stores/expenses";
@@ -22,6 +23,7 @@ const amount = ref("");
 const note = ref("");
 const dateStr = ref(localDateInput(new Date()));
 const timeStr = ref(localTimeInput(new Date()));
+const dateSheet = ref(false);
 const selectedTags = ref<number[]>([]);
 const saving = ref(false);
 
@@ -156,16 +158,25 @@ onMounted(async () => {
 
     <div class="card q-pa-md q-mb-md">
       <div class="row q-col-gutter-sm">
-        <q-input :model-value="dateDisplay" label="Date" readonly outlined dense class="col">
+        <q-input
+          :model-value="dateDisplay"
+          label="Date"
+          readonly
+          outlined
+          dense
+          class="col date-field"
+          @click="dateSheet = true"
+        >
           <template #prepend><q-icon name="event" /></template>
-          <q-menu anchor="bottom left" self="top left">
-            <q-date v-model="dateStr" mask="YYYY-MM-DD" today-btn minimal>
-              <div class="row justify-end">
-                <q-btn v-close-popup label="Done" flat color="primary" dense />
-              </div>
-            </q-date>
-          </q-menu>
         </q-input>
+        <BottomSheet v-model="dateSheet" title="Select date">
+          <div class="date-sheet">
+            <q-date v-model="dateStr" mask="YYYY-MM-DD" today-btn minimal class="date-cal" />
+            <div class="row justify-end q-mt-sm q-px-sm">
+              <q-btn unelevated no-caps color="primary" label="Done" @click="dateSheet = false" />
+            </div>
+          </div>
+        </BottomSheet>
         <q-input v-model="timeStr" type="time" label="Time" outlined dense class="col" />
       </div>
     </div>
@@ -196,5 +207,18 @@ onMounted(async () => {
   color: #8e8e93;
   font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.date-field {
+  cursor: pointer;
+}
+.date-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.date-cal {
+  box-shadow: none;
+  width: 100%;
+  max-width: 340px;
 }
 </style>

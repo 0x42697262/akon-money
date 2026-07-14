@@ -15,6 +15,7 @@ import {
   type ScenarioRuleType,
 } from "../../lib/extended-metrics";
 import ChipPicker from "../../components/ChipPicker.vue";
+import SelectSheet from "../../components/SelectSheet.vue";
 import type { SavedScenario } from "./types";
 import "../../lib/charts";
 
@@ -173,7 +174,7 @@ function loadScenario(s: SavedScenario): void {
           class="scenario-cat-picker"
         />
       </div>
-      <q-select v-model="ruleType" class="col-12 col-sm-4" :options="ruleTypeOptions" emit-value map-options dense outlined label="Rule" />
+      <SelectSheet v-model="ruleType" class="col-12 col-sm-4" :options="ruleTypeOptions" label="Rule" dense />
       <q-input v-model.number="ruleValue" class="col-8 col-sm-3" type="number" dense outlined :label="ruleType === 'multiplier' ? 'Percent' : ruleType === 'cap-monthly' ? 'Amount' : 'Months'" />
       <div class="col-4 col-sm-1"><q-btn color="primary" dense label="Add" class="full-width" @click="addRule" /></div>
     </div>

@@ -3,12 +3,14 @@ import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { useRouter, onBeforeRouteLeave } from "vue-router";
 import { useQuasar } from "quasar";
 import { storeToRefs } from "pinia";
-import { api, type ExpenseRecord, type Tag } from "../lib/api";
+import { api, type ExpenseRecord, type Sort, type Tag } from "../lib/api";
 import { isSpendingExpense } from "../lib/analytics";
 import { money } from "../lib/format";
 import ExpenseItem from "../components/ExpenseItem.vue";
 import DateRangeField from "../components/DateRangeField.vue";
 import TagPicker from "../components/TagPicker.vue";
+import SelectSheet from "../components/SelectSheet.vue";
+import BottomSheet from "../components/BottomSheet.vue";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
 import { useConfirmDelete } from "../composables/useConfirmDelete";
@@ -37,7 +39,7 @@ const total = ref(0);
 const items = ref<ExpenseRecord[]>([]);
 const allTags = ref<Tag[]>([]);
 
-const sortOptions = [
+const sortOptions: { label: string; value: Sort }[] = [
   { label: "Newest", value: "newest" },
   { label: "Oldest", value: "oldest" },
   { label: "Highest amount", value: "highest_amount" },
@@ -140,6 +142,7 @@ const selected = ref<Map<number, ExpenseRecord>>(new Map());
 const bulkDialog = ref<null | "add" | "remove">(null);
 const bulkTagIds = ref<number[]>([]);
 const applying = ref(false);
+const tagSheet = ref(false); // tag tri-state filter bottom sheet
 
 const selectedCount = computed(() => selected.value.size);
 const allSelected = computed(
@@ -417,51 +420,17 @@ onMounted(async () => {
     </q-input>
 
     <div v-if="showFilters" class="card q-pa-md q-mb-sm">
-      <q-select v-model="sort" :options="sortOptions" emit-value map-options label="Sort by" dense outlined />
-      <!-- Tri-state tag filter: tap a tag to cycle include → exclude → off. A
-           button + capped menu keeps the filter card compact even with many tags. -->
+      <SelectSheet v-model="sort" :options="sortOptions" label="Sort by" dense />
+      <!-- Tri-state tag filter: tap a tag to cycle include → exclude → off. The
+           button opens a bottom sheet, so the picker feels native on touch. -->
       <div class="q-mt-md">
         <div class="metric-label q-mb-xs">Filter by tags</div>
-        <q-btn outline no-caps class="tag-tri-field full-width" color="grey-8">
+        <q-btn outline no-caps class="tag-tri-field full-width" color="grey-8" @click="tagSheet = true">
           <div class="row items-center full-width no-wrap">
             <span :class="triActive(tagTri) ? 'text-grey-9' : 'text-grey-6'">{{ tagFilterSummary }}</span>
             <q-space />
-            <q-icon name="arrow_drop_down" />
+            <q-icon name="expand_more" />
           </div>
-          <q-menu fit anchor="bottom left" self="top left" max-height="50vh">
-            <div class="tag-tri-menu">
-              <div class="row items-center q-mb-sm">
-                <div class="text-caption text-grey-6">Tap to cycle: include → exclude → off</div>
-                <q-space />
-                <q-btn
-                  v-if="triActive(tagTri)"
-                  flat
-                  dense
-                  no-caps
-                  size="sm"
-                  color="primary"
-                  label="Clear"
-                  @click="clearTagFilter"
-                />
-              </div>
-              <div v-if="allTags.length" class="tag-tri-chips">
-                <button
-                  v-for="t in allTags"
-                  :key="t.id"
-                  type="button"
-                  class="tag-tri-chip"
-                  :class="tagState(t.id)"
-                  :style="tagChipStyle(t)"
-                  @click="cycleTag(t.id)"
-                >
-                  <q-icon v-if="tagState(t.id) === 'include'" name="check" size="14px" class="q-mr-xs" />
-                  <q-icon v-else-if="tagState(t.id) === 'exclude'" name="block" size="14px" class="q-mr-xs" />
-                  {{ t.name }}
-                </button>
-              </div>
-              <div v-else class="text-caption text-grey-6 q-pa-sm text-center">No tags yet.</div>
-            </div>
-          </q-menu>
         </q-btn>
       </div>
       <DateRangeField
@@ -523,6 +492,41 @@ onMounted(async () => {
         @update:model-value="goPage"
       />
     </div>
+
+    <BottomSheet v-model="tagSheet" title="Filter by tags">
+      <div class="tag-tri-menu">
+        <div class="row items-center q-mb-sm">
+          <div class="text-caption text-grey-6">Tap to cycle: include → exclude → off</div>
+          <q-space />
+          <q-btn
+            v-if="triActive(tagTri)"
+            flat
+            dense
+            no-caps
+            size="sm"
+            color="primary"
+            label="Clear"
+            @click="clearTagFilter"
+          />
+        </div>
+        <div v-if="allTags.length" class="tag-tri-chips">
+          <button
+            v-for="t in allTags"
+            :key="t.id"
+            type="button"
+            class="tag-tri-chip"
+            :class="tagState(t.id)"
+            :style="tagChipStyle(t)"
+            @click="cycleTag(t.id)"
+          >
+            <q-icon v-if="tagState(t.id) === 'include'" name="check" size="14px" class="q-mr-xs" />
+            <q-icon v-else-if="tagState(t.id) === 'exclude'" name="block" size="14px" class="q-mr-xs" />
+            {{ t.name }}
+          </button>
+        </div>
+        <div v-else class="text-caption text-grey-6 q-pa-sm text-center">No tags yet.</div>
+      </div>
+    </BottomSheet>
 
     <q-dialog :model-value="bulkDialog !== null" @update:model-value="bulkDialog = null">
       <q-card class="bulk-card">
@@ -601,9 +605,7 @@ onMounted(async () => {
   font-weight: 400;
 }
 .tag-tri-menu {
-  padding: 10px 12px;
-  width: 340px;
-  max-width: 88vw;
+  padding: 4px 6px 8px;
 }
 .tag-tri-chips {
   display: flex;

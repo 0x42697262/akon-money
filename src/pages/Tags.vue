@@ -6,6 +6,7 @@ import { api, type Tag } from "../lib/api";
 import { notify } from "../lib/notify";
 import { errorMessage } from "../lib/errors";
 import ChipPicker from "../components/ChipPicker.vue";
+import BottomSheet from "../components/BottomSheet.vue";
 import { useCategoriesStore } from "../stores/categories";
 import { useExpensesStore } from "../stores/expenses";
 import { useSettingsStore } from "../stores/settings";
@@ -30,6 +31,7 @@ const categoryInput = ref("Custom");
 const isTransferInput = ref(false);
 const showCategoryManager = ref(false);
 const newCategory = ref("");
+const colorSheet = ref(false);
 
 const palette = [
   "#FF9500", "#30B0C7", "#AF52DE", "#34C759", "#FF3B30",
@@ -327,14 +329,24 @@ onMounted(load);
               :style="{ backgroundColor: c, outline: colorInput.toUpperCase() === c ? '2px solid #1c1c1e' : 'none' }"
               @click="colorInput = c"
             />
-            <div class="color-swatch color-custom" :style="{ backgroundColor: colorInput }">
+            <div
+              class="color-swatch color-custom"
+              :style="{ backgroundColor: colorInput }"
+              @click="colorSheet = true"
+            >
               <q-icon name="colorize" size="16px" color="white" />
-              <q-popup-proxy>
-                <q-color v-model="colorInput" format-model="hex" no-header default-view="spectrum" />
-              </q-popup-proxy>
             </div>
           </div>
           <div class="text-caption text-grey-6 q-mt-xs">{{ colorInput }}</div>
+
+          <BottomSheet v-model="colorSheet" title="Custom color">
+            <div class="color-sheet">
+              <q-color v-model="colorInput" format-model="hex" no-header default-view="spectrum" class="color-picker" />
+              <div class="row justify-end q-mt-sm q-px-sm">
+                <q-btn unelevated no-caps color="primary" label="Done" @click="colorSheet = false" />
+              </div>
+            </div>
+          </BottomSheet>
 
           <q-item tag="label" class="transfer-row q-mt-md q-px-none">
             <q-item-section>
@@ -433,5 +445,15 @@ onMounted(load);
   justify-content: center;
   border: 2px dashed rgba(255, 255, 255, 0.7);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+.color-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.color-picker {
+  width: 100%;
+  max-width: 340px;
+  box-shadow: none;
 }
 </style>

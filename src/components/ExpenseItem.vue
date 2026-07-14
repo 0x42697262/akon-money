@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import type { ExpenseRecord, Tag } from "../lib/api";
+import BottomSheet from "./BottomSheet.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -32,6 +33,7 @@ const emit = defineEmits<{
 }>();
 
 const expanded = ref(false);
+const showActions = ref(false);
 
 function onRowClick(): void {
   if (props.selectable) emit("toggle-select", props.expense);
@@ -86,25 +88,27 @@ function formatDate(iso: string): string {
         size="sm"
         icon="more_vert"
         class="exp-menu"
-        @click.stop
-      >
-        <q-menu>
-          <q-list style="min-width: 120px">
-            <q-item v-close-popup clickable @click="emit('edit', expense)">
-              <q-item-section>Edit</q-item-section>
-            </q-item>
-            <q-item v-close-popup clickable @click="emit('delete', expense)">
-              <q-item-section class="text-negative">Delete</q-item-section>
-            </q-item>
-          </q-list>
-        </q-menu>
-      </q-btn>
+        @click.stop="showActions = true"
+      />
     </div>
     <div v-if="showId" class="exp-id">Transaction ID: {{ expense.id }}</div>
     <div class="exp-date">{{ formatDate(expense.spent_at) }}</div>
     <div v-if="expense.notes" class="exp-note" :class="{ clamp: !expanded }">
       {{ expense.notes }}
     </div>
+
+    <BottomSheet v-model="showActions">
+      <q-list>
+        <q-item v-close-popup clickable class="sheet-action" @click="emit('edit', expense)">
+          <q-item-section avatar><q-icon name="edit" /></q-item-section>
+          <q-item-section>Edit</q-item-section>
+        </q-item>
+        <q-item v-close-popup clickable class="sheet-action" @click="emit('delete', expense)">
+          <q-item-section avatar><q-icon name="delete" color="negative" /></q-item-section>
+          <q-item-section class="text-negative">Delete</q-item-section>
+        </q-item>
+      </q-list>
+    </BottomSheet>
   </div>
 </template>
 
