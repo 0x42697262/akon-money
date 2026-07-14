@@ -35,10 +35,11 @@ function choose(v: T): void {
 </script>
 
 <template>
-  <div class="select-sheet-root">
-    <!-- q-input (not q-field) forwards the native click reliably, matching the
-         date field's tap-to-open behaviour. It's readonly display only; the value
-         is committed by `choose` from the sheet. -->
+  <!-- The click lives on the wrapper so the WHOLE field — text, label, and the
+       chevron in the append slot — opens the sheet (an @click on q-input itself
+       doesn't fire for taps on the append icon). The input is readonly display
+       only; the value is committed by `choose` from the sheet. -->
+  <div class="select-sheet-root" @click="open = true">
     <q-input
       :model-value="selectedLabel"
       :label="label"
@@ -47,7 +48,6 @@ function choose(v: T): void {
       outlined
       :dense="dense"
       class="select-sheet"
-      @click="open = true"
     >
       <template #append><q-icon name="expand_more" /></template>
     </q-input>
