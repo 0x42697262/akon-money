@@ -36,22 +36,21 @@ function choose(v: T): void {
 
 <template>
   <div class="select-sheet-root">
-    <q-field
+    <!-- q-input (not q-field) forwards the native click reliably, matching the
+         date field's tap-to-open behaviour. It's readonly display only; the value
+         is committed by `choose` from the sheet. -->
+    <q-input
+      :model-value="selectedLabel"
       :label="label"
+      :placeholder="placeholder"
+      readonly
       outlined
       :dense="dense"
-      stack-label
-      readonly
       class="select-sheet"
       @click="open = true"
     >
-      <template #control>
-        <div class="self-center full-width no-outline select-sheet-value" :class="{ 'text-grey-6': !selectedLabel }">
-          {{ selectedLabel || placeholder }}
-        </div>
-      </template>
       <template #append><q-icon name="expand_more" /></template>
-    </q-field>
+    </q-input>
 
     <BottomSheet v-model="open" :title="label">
       <q-list>
@@ -76,9 +75,6 @@ function choose(v: T): void {
 <style scoped>
 .select-sheet {
   cursor: pointer;
-}
-.select-sheet-value {
-  font-size: 14px;
 }
 .select-sheet-active {
   color: var(--q-primary);

@@ -16,6 +16,7 @@ import { errorMessage } from "../lib/errors";
 import { useConfirmDelete } from "../composables/useConfirmDelete";
 import { useExpensesStore } from "../stores/expenses";
 import { useSettingsStore } from "../stores/settings";
+import { useCategoriesStore } from "../stores/categories";
 // Filter/search/sort/page/scroll state lives in a store so it persists when
 // you leave History and come back.
 import { useHistoryFilterStore } from "../stores/history-filter";
@@ -33,6 +34,7 @@ const historyFilter = useHistoryFilterStore();
 const { search, sort, tagTri, fromDate, toDate, showFilters, page, scrollY, selectedTagIds, excludedTagIds } =
   storeToRefs(historyFilter);
 const { reset: resetHistoryFilters, matches: matchesHistoryFilters } = historyFilter;
+const { ordered: orderedCategories } = useCategoriesStore();
 
 const pageSize = 20;
 const total = ref(0);
@@ -47,6 +49,19 @@ const sortOptions: { label: string; value: Sort }[] = [
 ];
 
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
+
+// Tags grouped under their category header, ordered like the tag picker, for the
+// filter bottom sheet.
+const groupedTags = computed<[string, Tag[]][]>(() => {
+  const order = orderedCategories(allTags.value.map((t) => t.category));
+  const groups: Record<string, Tag[]> = {};
+  for (const t of allTags.value) (groups[t.category] ??= []).push(t);
+  return Object.entries(groups).sort((a, b) => {
+    const ia = order.indexOf(a[0]);
+    const ib = order.indexOf(b[0]);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+});
 
 // Tri-state tag filter: tap a tag to cycle include → exclude → off.
 function tagState(id: number): "off" | "include" | "exclude" {
@@ -509,21 +524,26 @@ onMounted(async () => {
             @click="clearTagFilter"
           />
         </div>
-        <div v-if="allTags.length" class="tag-tri-chips">
-          <button
-            v-for="t in allTags"
-            :key="t.id"
-            type="button"
-            class="tag-tri-chip"
-            :class="tagState(t.id)"
-            :style="tagChipStyle(t)"
-            @click="cycleTag(t.id)"
-          >
-            <q-icon v-if="tagState(t.id) === 'include'" name="check" size="14px" class="q-mr-xs" />
-            <q-icon v-else-if="tagState(t.id) === 'exclude'" name="block" size="14px" class="q-mr-xs" />
-            {{ t.name }}
-          </button>
-        </div>
+        <template v-if="allTags.length">
+          <div v-for="[cat, catTags] in groupedTags" :key="cat" class="tag-tri-group">
+            <div class="tag-cat-label">{{ cat }}</div>
+            <div class="tag-tri-chips">
+              <button
+                v-for="t in catTags"
+                :key="t.id"
+                type="button"
+                class="tag-tri-chip"
+                :class="tagState(t.id)"
+                :style="tagChipStyle(t)"
+                @click="cycleTag(t.id)"
+              >
+                <q-icon v-if="tagState(t.id) === 'include'" name="check" size="14px" class="q-mr-xs" />
+                <q-icon v-else-if="tagState(t.id) === 'exclude'" name="block" size="14px" class="q-mr-xs" />
+                {{ t.name }}
+              </button>
+            </div>
+          </div>
+        </template>
         <div v-else class="text-caption text-grey-6 q-pa-sm text-center">No tags yet.</div>
       </div>
     </BottomSheet>
@@ -606,6 +626,14 @@ onMounted(async () => {
 }
 .tag-tri-menu {
   padding: 4px 6px 8px;
+}
+.tag-cat-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #8e8e93;
+  margin: 10px 0 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
 }
 .tag-tri-chips {
   display: flex;
