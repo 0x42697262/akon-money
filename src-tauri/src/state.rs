@@ -11,7 +11,7 @@ use crate::logging::DebugLog;
 pub struct AppState {
     pub db_path: String,
     /// Single-user local app: every command serializes on this one connection.
-    /// `import_db_bytes` swaps the connection in place behind the guard.
+    /// Database imports copy into it transactionally behind the guard.
     pub conn: Mutex<Connection>,
     pub log: DebugLog,
 }

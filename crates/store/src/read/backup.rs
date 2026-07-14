@@ -2,8 +2,9 @@
 
 use std::fs;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
+use crate::db::SCHEMA_VERSION;
 use crate::error::StoreError;
 use crate::models::DbStats;
 
@@ -19,11 +20,18 @@ pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
     })
 }
 
-/// Validate a candidate SQLite file before it replaces the live DB. Rejects
-/// non-SQLite files and databases missing our tables — so import never
-/// silently destroys data with a bad file.
+/// Validate an unmigrated candidate without changing it. Older supported
+/// versions are accepted here and migrated on the command side before import.
 pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
-    let conn = Connection::open(path)?;
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(invalid_backup)?;
+    let version = validate_health(&conn)?;
+    if !(1..=SCHEMA_VERSION).contains(&version) {
+        return Err(StoreError::Validation(format!(
+            "invalid backup: unsupported schema version {version}"
+        )));
+    }
+
     for table in ["expenses", "tags", "expense_tags"] {
         let n: i64 = conn
             .query_row(
@@ -31,7 +39,7 @@ pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
                 [table],
                 |r| r.get(0),
             )
-            .map_err(|_| StoreError::Validation("not a valid akon-money database".into()))?;
+            .map_err(invalid_backup)?;
         if n != 1 {
             return Err(StoreError::Validation(format!(
                 "invalid backup: missing '{table}' table"
@@ -39,6 +47,63 @@ pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
         }
     }
     Ok(())
+}
+
+/// Validate a candidate after migrations have brought it to the current
+/// schema. Preparing these reads verifies every column used by the app.
+pub fn validate_current_db(conn: &Connection) -> Result<(), StoreError> {
+    let version = validate_health(conn)?;
+    if version != SCHEMA_VERSION {
+        return Err(StoreError::Validation(format!(
+            "invalid backup: expected schema version {SCHEMA_VERSION}, found {version}"
+        )));
+    }
+
+    for sql in [
+        "SELECT id, amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at FROM expenses LIMIT 0",
+        "SELECT id, name, color, category, is_transfer, created_at, updated_at FROM tags LIMIT 0",
+        "SELECT expense_id, tag_id FROM expense_tags LIMIT 0",
+    ] {
+        conn.prepare(sql).map_err(invalid_backup)?;
+    }
+    Ok(())
+}
+
+fn validate_health(conn: &Connection) -> Result<i64, StoreError> {
+    let mut quick_check = conn.prepare("PRAGMA quick_check").map_err(invalid_backup)?;
+    let mut rows = quick_check.query([]).map_err(invalid_backup)?;
+    let mut checked = false;
+    while let Some(row) = rows.next().map_err(invalid_backup)? {
+        checked = true;
+        let result: String = row.get(0).map_err(invalid_backup)?;
+        if result != "ok" {
+            return Err(StoreError::Validation(format!(
+                "invalid backup: integrity check failed: {result}"
+            )));
+        }
+    }
+    if !checked {
+        return Err(StoreError::Validation(
+            "invalid backup: integrity check returned no result".into(),
+        ));
+    }
+
+    let mut foreign_key_check = conn
+        .prepare("PRAGMA foreign_key_check")
+        .map_err(invalid_backup)?;
+    let mut rows = foreign_key_check.query([]).map_err(invalid_backup)?;
+    if rows.next().map_err(invalid_backup)?.is_some() {
+        return Err(StoreError::Validation(
+            "invalid backup: foreign key check failed".into(),
+        ));
+    }
+
+    conn.pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(invalid_backup)
+}
+
+fn invalid_backup(error: rusqlite::Error) -> StoreError {
+    StoreError::Validation(format!("invalid backup: {error}"))
 }
 
 #[cfg(test)]
@@ -71,5 +136,55 @@ mod tests {
             Err(StoreError::Validation(_))
         ));
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn validation_rejects_a_future_schema_version() {
+        let path = tmp("future.db");
+        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+            .unwrap();
+        drop(conn);
+
+        assert!(matches!(
+            validate_db_file(path.to_str().unwrap()),
+            Err(StoreError::Validation(message)) if message.contains("unsupported schema version")
+        ));
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn validation_rejects_foreign_key_violations() {
+        let path = tmp("bad-foreign-key.db");
+        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        conn.execute_batch(
+            "PRAGMA foreign_keys=OFF;
+             INSERT INTO expense_tags (expense_id, tag_id) VALUES (999999, 999999);",
+        )
+        .unwrap();
+        drop(conn);
+
+        assert!(matches!(
+            validate_db_file(path.to_str().unwrap()),
+            Err(StoreError::Validation(message)) if message.contains("foreign key check failed")
+        ));
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn current_validation_rejects_missing_columns() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(&format!(
+            "CREATE TABLE expenses (id INTEGER PRIMARY KEY);
+             CREATE TABLE tags (id INTEGER PRIMARY KEY);
+             CREATE TABLE expense_tags (expense_id INTEGER, tag_id INTEGER);
+             PRAGMA user_version={SCHEMA_VERSION};"
+        ))
+        .unwrap();
+
+        assert!(matches!(
+            validate_current_db(&conn),
+            Err(StoreError::Validation(_))
+        ));
     }
 }

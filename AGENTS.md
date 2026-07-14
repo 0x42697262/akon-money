@@ -47,8 +47,9 @@ Conventions:
 - Every command returns `Result<T, AppError>`; `From<StoreError>` + `?` — never
   `.map_err(|e| e.to_string())`.
 - Commands are synchronous; everything serializes on the one
-  `Mutex<Connection>`. `import_db_bytes` swaps the connection in place behind
-  the guard — that logic stays in `commands/backup.rs`, never in store.
+  `Mutex<Connection>`. `import_db_bytes` uses SQLite's backup API to copy a
+  validated staging database into the live connection transactionally; that
+  logic stays in `commands/backup.rs`, never in store.
 - Tracing args are **lazy closures** (`|| format!(...)`) so they cost nothing
   when debug logging is off.
 

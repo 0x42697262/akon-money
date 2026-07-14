@@ -4,8 +4,9 @@
 use std::io::Write;
 use std::path::Path;
 use std::str::FromStr;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rusqlite::{Connection, DatabaseName};
+use rusqlite::{backup::Backup, DatabaseName};
 use store::models::CsvColumnConfig;
 use tauri::{AppHandle, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions as FsOpenOptions};
@@ -47,12 +48,18 @@ pub fn import_db_bytes(state: State<AppState>, bytes: Vec<u8>) -> Result<(), App
                 return Err(AppError::Validation("backup file is empty".into()));
             }
 
-            let import_path = Path::new(&state.db_path).with_extension("import.db");
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos();
+            let import_path = Path::new(&state.db_path).with_extension(format!(
+                "import-{}-{nonce}.db",
+                std::process::id()
+            ));
             std::fs::write(&import_path, &bytes)?;
 
-            let import_path = import_path.to_string_lossy().into_owned();
-            let result = replace_db_from_path(&state, &import_path);
-            let _ = std::fs::remove_file(&import_path);
+            let result = replace_db_from_path(&state, &import_path.to_string_lossy());
+            remove_db_files(&import_path);
             result
         },
     )
@@ -94,6 +101,13 @@ pub fn export_db(app: AppHandle, state: State<AppState>, dest: String) -> Result
 }
 
 // ── shared file plumbing ────────────────────────────────────────────────────
+
+fn remove_db_files(path: &Path) {
+    let _ = std::fs::remove_file(path);
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+    }
+}
 
 /// Make sure the chosen destination's parent directory exists before we write
 /// to it — a missing directory is the usual cause of "No such file or
@@ -149,20 +163,18 @@ pub(crate) fn write_export_bytes(
     }
 }
 
-/// Validate `src`, then swap the live connection to it: point the guard at an
-/// in-memory DB while the file is replaced, then reopen. This is the only
-/// place the connection behind the mutex is replaced.
+/// Migrate and validate `src`, then transactionally copy it into the live
+/// connection. SQLite rolls back the destination if the backup is interrupted.
 fn replace_db_from_path(state: &AppState, src: &str) -> Result<(), AppError> {
     store::read::backup::validate_db_file(src)?;
-    {
-        let mut guard = state.conn()?;
-        *guard = Connection::open_in_memory().map_err(store::error::StoreError::Db)?;
-        for suffix in ["-wal", "-shm"] {
-            let _ = std::fs::remove_file(format!("{}{}", state.db_path, suffix));
-        }
-        std::fs::copy(src, &state.db_path)?;
-        *guard = store::db::open(&state.db_path).map_err(store::error::StoreError::Db)?;
-    }
+    let candidate = store::db::open(src)?;
+    store::read::backup::validate_current_db(&candidate)?;
+
+    let mut guard = state.conn()?;
+    let backup = Backup::new(&candidate, &mut guard).map_err(store::error::StoreError::Db)?;
+    backup
+        .run_to_completion(128, Duration::from_millis(10), None)
+        .map_err(store::error::StoreError::Db)?;
     Ok(())
 }
 
@@ -204,6 +216,30 @@ mod tests {
         ))
     }
 
+    fn insert_expense(conn: &rusqlite::Connection, notes: &str) {
+        conn.execute(
+            "INSERT INTO expenses (
+                amount_minor, currency_code, currency_exponent, notes,
+                spent_at, created_at, updated_at
+             ) VALUES (100, 'PHP', 2, ?1, '2026-01-01', '2026-01-01', '2026-01-01')",
+            [notes],
+        )
+        .unwrap();
+    }
+
+    fn expense_notes(state: &AppState) -> Vec<String> {
+        let conn = state.conn().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT notes FROM expenses ORDER BY id")
+            .unwrap();
+        let notes = stmt
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        notes
+    }
+
     #[test]
     fn db_snapshot_bytes_returns_valid_non_empty_database() {
         let db_path = tmp("snapshot.db");
@@ -228,6 +264,124 @@ mod tests {
         drop(state);
         let _ = std::fs::remove_file(db_path);
         let _ = std::fs::remove_file(exported_path);
+    }
+
+    #[test]
+    fn replace_db_migrates_an_older_backup_before_import() {
+        let live_path = tmp("replace-live.db");
+        let candidate_path = tmp("replace-v4.db");
+        let live_path_str = live_path.to_string_lossy().into_owned();
+        let candidate_path_str = candidate_path.to_string_lossy().into_owned();
+
+        let live = store::db::open(&live_path_str).unwrap();
+        insert_expense(&live, "live data");
+        let state = AppState::new(
+            live_path_str,
+            live,
+            DebugLog::new(
+                tmp("replace.log").to_string_lossy().into_owned(),
+                tmp("replace.debug.on").to_string_lossy().into_owned(),
+            ),
+        );
+
+        let candidate = store::db::open(&candidate_path_str).unwrap();
+        insert_expense(&candidate, "imported data");
+        candidate
+            .execute_batch("ALTER TABLE tags DROP COLUMN is_transfer; PRAGMA user_version=4;")
+            .unwrap();
+        drop(candidate);
+
+        replace_db_from_path(&state, &candidate_path_str).unwrap();
+
+        assert_eq!(expense_notes(&state), vec!["imported data"]);
+        let conn = state.conn().unwrap();
+        let transfer_column: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('tags') WHERE name='is_transfer'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(transfer_column, 1);
+        drop(conn);
+
+        drop(state);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
+    }
+
+    #[test]
+    fn invalid_candidate_does_not_change_live_data() {
+        let live_path = tmp("invalid-live.db");
+        let candidate_path = tmp("invalid-candidate.db");
+        let live_path_str = live_path.to_string_lossy().into_owned();
+        let candidate_path_str = candidate_path.to_string_lossy().into_owned();
+
+        let live = store::db::open(&live_path_str).unwrap();
+        insert_expense(&live, "must survive");
+        let state = AppState::new(
+            live_path_str,
+            live,
+            DebugLog::new(
+                tmp("invalid.log").to_string_lossy().into_owned(),
+                tmp("invalid.debug.on").to_string_lossy().into_owned(),
+            ),
+        );
+
+        let candidate = rusqlite::Connection::open(&candidate_path).unwrap();
+        candidate
+            .execute_batch(
+                "CREATE TABLE expenses (id INTEGER PRIMARY KEY);
+                 CREATE TABLE tags (id INTEGER PRIMARY KEY);
+                 CREATE TABLE expense_tags (expense_id INTEGER, tag_id INTEGER);
+                 PRAGMA user_version=5;",
+            )
+            .unwrap();
+        drop(candidate);
+
+        assert!(matches!(
+            replace_db_from_path(&state, &candidate_path_str),
+            Err(AppError::Validation(_))
+        ));
+        assert_eq!(expense_notes(&state), vec!["must survive"]);
+
+        drop(state);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
+    }
+
+    #[test]
+    fn failed_backup_copy_rolls_back_live_data() {
+        let live_path = tmp("rollback-live.db");
+        let candidate_path = tmp("rollback-candidate.db");
+        let live_path_str = live_path.to_string_lossy().into_owned();
+        let candidate_path_str = candidate_path.to_string_lossy().into_owned();
+
+        let live = store::db::open(&live_path_str).unwrap();
+        insert_expense(&live, "must survive");
+        let state = AppState::new(
+            live_path_str,
+            live,
+            DebugLog::new(
+                tmp("rollback.log").to_string_lossy().into_owned(),
+                tmp("rollback.debug.on").to_string_lossy().into_owned(),
+            ),
+        );
+
+        // SQLite rejects backup into a WAL database when page sizes differ.
+        let candidate = rusqlite::Connection::open(&candidate_path).unwrap();
+        candidate.pragma_update(None, "page_size", 8192).unwrap();
+        candidate.execute_batch("VACUUM; PRAGMA foreign_keys=ON;").unwrap();
+        store::db::migrate(&candidate).unwrap();
+        insert_expense(&candidate, "should not import");
+        drop(candidate);
+
+        assert!(replace_db_from_path(&state, &candidate_path_str).is_err());
+        assert_eq!(expense_notes(&state), vec!["must survive"]);
+
+        drop(state);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
     }
 
     #[test]

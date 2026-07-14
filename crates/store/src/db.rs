@@ -1,13 +1,15 @@
 //! Local SQLite: schema, repeatable migrations, and seed data.
 //! Money is stored as integer `amount_minor`; never floats.
 
-use rusqlite::{Connection, Result};
+use rusqlite::Connection;
+
+use crate::error::StoreError;
 
 /// Bump when the schema changes; `migrate` applies everything up to here.
-const SCHEMA_VERSION: i64 = 5;
+pub(crate) const SCHEMA_VERSION: i64 = 5;
 
 /// Open (or create) the database at `path`, apply migrations, return the conn.
-pub fn open(path: &str) -> Result<Connection> {
+pub fn open(path: &str) -> Result<Connection, StoreError> {
     let conn = Connection::open(path)?;
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
     migrate(&conn)?;
@@ -15,8 +17,13 @@ pub fn open(path: &str) -> Result<Connection> {
 }
 
 /// Apply migrations up to `SCHEMA_VERSION`. Idempotent — safe to run every start.
-pub fn migrate(conn: &Connection) -> Result<()> {
+pub fn migrate(conn: &Connection) -> Result<(), StoreError> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if version > SCHEMA_VERSION {
+        return Err(StoreError::Validation(format!(
+            "database schema version {version} is newer than supported version {SCHEMA_VERSION}"
+        )));
+    }
     if version < 1 {
         conn.execute_batch(MIGRATION_V1)?;
         seed_tags(conn)?;
@@ -148,7 +155,7 @@ const SEED_TAGS: &[(i64, &str, &str)] = &[
     (101, "Untracked", "#8E8E93"),
 ];
 
-fn seed_tags(conn: &Connection) -> Result<()> {
+fn seed_tags(conn: &Connection) -> Result<(), StoreError> {
     let now = chrono::Utc::now().to_rfc3339();
     for (id, name, color) in SEED_TAGS {
         conn.execute(
@@ -179,6 +186,19 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))
             .unwrap();
         assert_eq!(tags, SEED_TAGS.len() as i64);
+    }
+
+    #[test]
+    fn migrate_rejects_and_preserves_a_future_schema_version() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+            .unwrap();
+
+        assert!(matches!(migrate(&conn), Err(StoreError::Validation(_))));
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION + 1);
     }
 
     #[test]
