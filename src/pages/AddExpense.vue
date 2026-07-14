@@ -118,7 +118,7 @@ onMounted(async () => {
 
 <template>
   <q-page class="q-pa-md">
-    <div class="row items-center q-mb-md">
+    <div class="form-header row items-center q-mb-md">
       <q-btn
         flat
         round
@@ -198,6 +198,19 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.form-header {
+  position: sticky;
+  top: env(safe-area-inset-top);
+  z-index: 20;
+  margin-right: -16px;
+  margin-left: -16px;
+  padding: 8px 16px;
+  background: rgba(242, 242, 247, 0.94);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 12px rgba(28, 28, 30, 0.05);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
 .form-title {
   min-width: 0;
   overflow: hidden;
