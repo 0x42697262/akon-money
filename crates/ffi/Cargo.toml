@@ -1,0 +1,16 @@
+[package]
+name = "ffi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "akon_ffi"
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+store = { path = "../store" }
+analytics = { path = "../analytics" }
+rusqlite = { version = "0.32", features = ["bundled"] }
+thiserror = { workspace = true }
+uniffi = { workspace = true }
