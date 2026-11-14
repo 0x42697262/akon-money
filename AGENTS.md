@@ -34,6 +34,8 @@ crates/store/            persistence + domain logic (fully unit-testable, no GUI
     ├── csv_export.rs    column-configurable CSV, csv_bytes (BOM-prefixed)
     └── backup.rs        db stats, import-file validation
 
+crates/fixtures/         dev tool: deterministic synthetic dataset → tests/fixtures/ (DBs v5/v6, JSON)
+
 src-tauri/               the Tauri shell
 ├── lib.rs               module decls + run() (plugins, setup, invoke_handler)
 ├── state.rs             AppState { db_path, conn: Mutex<Connection>, log: DebugLog }
@@ -113,14 +115,18 @@ Conventions:
 
 ```sh
 # Rust (works in the nix devshell; direnv loads it)
-cargo test -p store -p akon-money   # 89 tests
+cargo test -p store -p akon-money -p fixtures   # 96 tests
 cargo check --workspace             # includes src-tauri (needs the webkit devshell)
 
 # Frontend
-pnpm test        # vitest, 147 tests (engines, stores, composables)
-pnpm build       # vue-tsc --noEmit (strict) + vite build — the type gate
+pnpm test        # vitest, 163 tests (engines, stores, composables, analytics goldens)
+pnpm build       # vue-tsc on app code (no Node types) + on tests (tsconfig.test.json) + vite build
 pnpm tauri dev   # desktop smoke test
 pnpm tauri android dev   # Android (user usually runs this; emulator via flake's emu-start/emu-view)
+
+# Fixtures (synthetic data only; see tests/fixtures/README.md)
+cargo run -p fixtures   # regenerate tests/fixtures/synthetic-* (byte-reproducible)
+pnpm goldens            # regenerate tests/fixtures/goldens/ — only for an intended engine change
 ```
 
 Every change should leave all four green. Engines (`analytics`,
