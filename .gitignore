@@ -43,3 +43,6 @@ dist-ssr
 
 # Local planning notes (decisions, interviews, mockups) — never committed
 docs/planning/
+
+# Fixture generator scratch file (left behind only if generation fails)
+tests/fixtures/.synthetic-build.db*
