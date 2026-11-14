@@ -1,0 +1,1510 @@
+{
+ "projection": {
+  "method": "trailing",
+  "actual": [
+   {
+    "month": "2024-11",
+    "total": 39049.56000000001
+   },
+   {
+    "month": "2024-12",
+    "total": 69913.79999999999
+   },
+   {
+    "month": "2025-01",
+    "total": 38747.23000000001
+   },
+   {
+    "month": "2025-02",
+    "total": 42084.91999999999
+   },
+   {
+    "month": "2025-03",
+    "total": 79782.20999999999
+   },
+   {
+    "month": "2025-04",
+    "total": 35322.88
+   },
+   {
+    "month": "2025-05",
+    "total": 46635.19
+   },
+   {
+    "month": "2025-06",
+    "total": 42029.17999999999
+   },
+   {
+    "month": "2025-07",
+    "total": 42616.07
+   },
+   {
+    "month": "2025-08",
+    "total": 48521.15
+   },
+   {
+    "month": "2025-09",
+    "total": 65456.33000000001
+   },
+   {
+    "month": "2025-10",
+    "total": 39422.59000000001
+   },
+   {
+    "month": "2025-11",
+    "total": 45450.249999999985
+   },
+   {
+    "month": "2025-12",
+    "total": 65840.94
+   },
+   {
+    "month": "2026-01",
+    "total": 49521.02
+   },
+   {
+    "month": "2026-02",
+    "total": 42097.05999999999
+   },
+   {
+    "month": "2026-03",
+    "total": 44225.46
+   },
+   {
+    "month": "2026-04",
+    "total": 46790.600000000006
+   },
+   {
+    "month": "2026-05",
+    "total": 44853.98
+   },
+   {
+    "month": "2026-06",
+    "total": 77871
+   },
+   {
+    "month": "2026-07",
+    "total": 48210.560000000005
+   },
+   {
+    "month": "2026-08",
+    "total": 49537.04
+   },
+   {
+    "month": "2026-09",
+    "total": 42447.049999999996
+   },
+   {
+    "month": "2026-10",
+    "total": 46129.780000000006
+   },
+   {
+    "month": "2026-11",
+    "total": 31560.64
+   }
+  ],
+  "forecast": [
+   {
+    "month": "2026-12",
+    "central": 40045.823333333334,
+    "low": 25967.217231669223,
+    "high": 54124.429434997444
+   },
+   {
+    "month": "2027-01",
+    "central": 40045.823333333334,
+    "low": 20135.66764505134,
+    "high": 59955.97902161533
+   },
+   {
+    "month": "2027-02",
+    "central": 40045.823333333334,
+    "low": 15660.962265501894,
+    "high": 64430.68440116478
+   }
+  ],
+  "nextMonth": {
+   "month": "2026-12",
+   "central": 40045.823333333334,
+   "low": 25967.217231669223,
+   "high": 54124.429434997444
+  },
+  "threeMonthAverage": 40045.823333333334,
+  "directionPct": 0,
+  "byCategory": [
+   {
+    "category": "Rent",
+    "color": "#30B0C7",
+    "recent": [
+     12000,
+     12000,
+     12000,
+     12000,
+     12000,
+     12000
+    ],
+    "projected": 12000,
+    "recentMax": 12000,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Grocery",
+    "color": "#FF9500",
+    "recent": [
+     7155,
+     9094.56,
+     14496.35,
+     6919,
+     12881,
+     5992.93
+    ],
+    "projected": 8597.643333333333,
+    "recentMax": 14496.35,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "recent": [
+     5081.35,
+     8039.339999999998,
+     6609.69,
+     7058.87,
+     6721.470000000001,
+     3195.71
+    ],
+    "projected": 5658.683333333333,
+    "recentMax": 8039.339999999998,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Transport",
+    "color": "#30B0C7",
+    "recent": [
+     2755,
+     3415,
+     2655,
+     2321,
+     2477,
+     1664
+    ],
+    "projected": 2154,
+    "recentMax": 3415,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "recent": [
+     2211,
+     2431,
+     2526,
+     2053,
+     2377,
+     1900
+    ],
+    "projected": 2110,
+    "recentMax": 2526,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Eating Out",
+    "color": "#FF9500",
+    "recent": [
+     680,
+     4527,
+     2248,
+     1859.04,
+     2157,
+     1223
+    ],
+    "projected": 1746.3466666666666,
+    "recentMax": 4527,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Internet",
+    "color": "#30B0C7",
+    "recent": [
+     1699,
+     1699,
+     1699,
+     1699,
+     1699,
+     1699
+    ],
+    "projected": 1699,
+    "recentMax": 1699,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Clothes",
+    "color": "#AF52DE",
+    "recent": [
+     4245.8,
+     2831,
+     879,
+     2319.69,
+     2599,
+     0
+    ],
+    "projected": 1639.5633333333335,
+    "recentMax": 4245.8,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Fun",
+    "color": "#AF52DE",
+    "recent": [
+     719,
+     0,
+     0,
+     3616,
+     0,
+     1115
+    ],
+    "projected": 1577,
+    "recentMax": 3616,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Coffee",
+    "color": "#A2845E",
+    "recent": [
+     2099,
+     2136,
+     1779,
+     1350,
+     1509,
+     1199
+    ],
+    "projected": 1352.6666666666667,
+    "recentMax": 2136,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Water",
+    "color": "#30B0C7",
+    "recent": [
+     322,
+     548.63,
+     579,
+     307,
+     475,
+     486
+    ],
+    "projected": 422.6666666666667,
+    "recentMax": 579,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Snacks",
+    "color": "#FF9500",
+    "recent": [
+     195.85,
+     565.03,
+     274,
+     395.45,
+     456.31,
+     288
+    ],
+    "projected": 379.92,
+    "recentMax": 565.03,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Subscriptions",
+    "color": "#AF52DE",
+    "recent": [
+     549,
+     549,
+     549,
+     549,
+     549,
+     0
+    ],
+    "projected": 366,
+    "recentMax": 549,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Medicine",
+    "color": "#30B0C7",
+    "recent": [
+     2599,
+     375,
+     738,
+     0,
+     229,
+     798
+    ],
+    "projected": 342.3333333333333,
+    "recentMax": 2599,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Uncategorized",
+    "color": "#8E8E93",
+    "recent": [
+     681,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "projected": 0,
+    "recentMax": 681,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Gifts",
+    "color": "#AF52DE",
+    "recent": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "projected": 0,
+    "recentMax": 0,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Health",
+    "color": "#FF3B30",
+    "recent": [
+     0,
+     0,
+     2505,
+     0,
+     0,
+     0
+    ],
+    "projected": 0,
+    "recentMax": 2505,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Gadgets",
+    "color": "#AF52DE",
+    "recent": [
+     34879,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "projected": 0,
+    "recentMax": 34879,
+    "exceedsRecentMax": false
+   }
+  ]
+ },
+ "scenarios": {
+  "categories": [
+   {
+    "category": "Rent",
+    "color": "#30B0C7",
+    "baselineMonthly": 12000,
+    "baselineAnnual": 144000,
+    "medianMonthly": 12000,
+    "priorAnnual": 144000
+   },
+   {
+    "category": "Grocery",
+    "color": "#FF9500",
+    "baselineMonthly": 8597.643333333333,
+    "baselineAnnual": 103171.72,
+    "medianMonthly": 8119.3,
+    "priorAnnual": 95930.42
+   },
+   {
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "baselineMonthly": 5658.683333333333,
+    "baselineAnnual": 67904.2,
+    "medianMonthly": 6609.69,
+    "priorAnnual": 75945.67999999996
+   },
+   {
+    "category": "Transport",
+    "color": "#30B0C7",
+    "baselineMonthly": 2154,
+    "baselineAnnual": 25848,
+    "medianMonthly": 2655,
+    "priorAnnual": 33193
+   },
+   {
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "baselineMonthly": 2110,
+    "baselineAnnual": 25320,
+    "medianMonthly": 2145.1,
+    "priorAnnual": 30132.94
+   },
+   {
+    "category": "Eating Out",
+    "color": "#FF9500",
+    "baselineMonthly": 1746.3466666666666,
+    "baselineAnnual": 20956.16,
+    "medianMonthly": 2248,
+    "priorAnnual": 34997.33
+   },
+   {
+    "category": "Internet",
+    "color": "#30B0C7",
+    "baselineMonthly": 1699,
+    "baselineAnnual": 20388,
+    "medianMonthly": 1699,
+    "priorAnnual": 20388
+   },
+   {
+    "category": "Clothes",
+    "color": "#AF52DE",
+    "baselineMonthly": 1639.5633333333335,
+    "baselineAnnual": 19674.760000000002,
+    "medianMonthly": 2599,
+    "priorAnnual": 21202.07
+   },
+   {
+    "category": "Fun",
+    "color": "#AF52DE",
+    "baselineMonthly": 1577,
+    "baselineAnnual": 18924,
+    "medianMonthly": 1409,
+    "priorAnnual": 9661
+   },
+   {
+    "category": "Coffee",
+    "color": "#A2845E",
+    "baselineMonthly": 1352.6666666666667,
+    "baselineAnnual": 16232,
+    "medianMonthly": 1435,
+    "priorAnnual": 16853
+   },
+   {
+    "category": "Water",
+    "color": "#30B0C7",
+    "baselineMonthly": 422.6666666666667,
+    "baselineAnnual": 5072,
+    "medianMonthly": 415,
+    "priorAnnual": 4988.62
+   },
+   {
+    "category": "Snacks",
+    "color": "#FF9500",
+    "baselineMonthly": 379.92,
+    "baselineAnnual": 4559.04,
+    "medianMonthly": 427.96,
+    "priorAnnual": 5738.639999999999
+   },
+   {
+    "category": "Subscriptions",
+    "color": "#AF52DE",
+    "baselineMonthly": 366,
+    "baselineAnnual": 4392,
+    "medianMonthly": 549,
+    "priorAnnual": 6588
+   },
+   {
+    "category": "Medicine",
+    "color": "#30B0C7",
+    "baselineMonthly": 342.3333333333333,
+    "baselineAnnual": 4108,
+    "medianMonthly": 958.205,
+    "priorAnnual": 7504.24
+   },
+   {
+    "category": "Uncategorized",
+    "color": "#8E8E93",
+    "baselineMonthly": 0,
+    "baselineAnnual": 0,
+    "medianMonthly": 117,
+    "priorAnnual": 90
+   },
+   {
+    "category": "Gifts",
+    "color": "#AF52DE",
+    "baselineMonthly": 0,
+    "baselineAnnual": 0,
+    "medianMonthly": 20246.955,
+    "priorAnnual": 16847
+   },
+   {
+    "category": "Health",
+    "color": "#FF3B30",
+    "baselineMonthly": 0,
+    "baselineAnnual": 0,
+    "medianMonthly": 2614,
+    "priorAnnual": 5718
+   },
+   {
+    "category": "Gadgets",
+    "color": "#AF52DE",
+    "baselineMonthly": 0,
+    "baselineAnnual": 0,
+    "medianMonthly": 34879,
+    "priorAnnual": 62131
+   }
+  ],
+  "baselineAnnual": 480549.87999999995,
+  "priorAnnual": 591908.94,
+  "presets": [
+   {
+    "name": "Trim the top 3",
+    "description": "Cut the three largest discretionary categories by 50%.",
+    "rules": [
+     {
+      "category": "Grocery",
+      "type": "multiplier",
+      "value": 0.5
+     },
+     {
+      "category": "Daily Food",
+      "type": "multiplier",
+      "value": 0.5
+     },
+     {
+      "category": "Transport",
+      "type": "multiplier",
+      "value": 0.5
+     }
+    ],
+    "impact": {
+     "baselineAnnual": 480549.87999999995,
+     "scenarioAnnual": 382087.9199999999,
+     "savings": 98461.96000000002,
+     "categories": [
+      {
+       "category": "Grocery",
+       "color": "#FF9500",
+       "baselineAnnual": 103171.72,
+       "scenarioAnnual": 51585.86,
+       "savings": 51585.86
+      },
+      {
+       "category": "Daily Food",
+       "color": "#FF9500",
+       "baselineAnnual": 67904.2,
+       "scenarioAnnual": 33952.1,
+       "savings": 33952.1
+      },
+      {
+       "category": "Transport",
+       "color": "#30B0C7",
+       "baselineAnnual": 25848,
+       "scenarioAnnual": 12924,
+       "savings": 12924
+      },
+      {
+       "category": "Rent",
+       "color": "#30B0C7",
+       "baselineAnnual": 144000,
+       "scenarioAnnual": 144000,
+       "savings": 0
+      },
+      {
+       "category": "Electricity",
+       "color": "#30B0C7",
+       "baselineAnnual": 25320,
+       "scenarioAnnual": 25320,
+       "savings": 0
+      },
+      {
+       "category": "Eating Out",
+       "color": "#FF9500",
+       "baselineAnnual": 20956.16,
+       "scenarioAnnual": 20956.16,
+       "savings": 0
+      },
+      {
+       "category": "Internet",
+       "color": "#30B0C7",
+       "baselineAnnual": 20388,
+       "scenarioAnnual": 20388,
+       "savings": 0
+      },
+      {
+       "category": "Clothes",
+       "color": "#AF52DE",
+       "baselineAnnual": 19674.760000000002,
+       "scenarioAnnual": 19674.760000000002,
+       "savings": 0
+      },
+      {
+       "category": "Fun",
+       "color": "#AF52DE",
+       "baselineAnnual": 18924,
+       "scenarioAnnual": 18924,
+       "savings": 0
+      },
+      {
+       "category": "Coffee",
+       "color": "#A2845E",
+       "baselineAnnual": 16232,
+       "scenarioAnnual": 16232,
+       "savings": 0
+      },
+      {
+       "category": "Water",
+       "color": "#30B0C7",
+       "baselineAnnual": 5072,
+       "scenarioAnnual": 5072,
+       "savings": 0
+      },
+      {
+       "category": "Snacks",
+       "color": "#FF9500",
+       "baselineAnnual": 4559.04,
+       "scenarioAnnual": 4559.04,
+       "savings": 0
+      },
+      {
+       "category": "Subscriptions",
+       "color": "#AF52DE",
+       "baselineAnnual": 4392,
+       "scenarioAnnual": 4392,
+       "savings": 0
+      },
+      {
+       "category": "Medicine",
+       "color": "#30B0C7",
+       "baselineAnnual": 4108,
+       "scenarioAnnual": 4108,
+       "savings": 0
+      },
+      {
+       "category": "Uncategorized",
+       "color": "#8E8E93",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Gifts",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Health",
+       "color": "#FF3B30",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Gadgets",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      }
+     ],
+     "compound": [
+      {
+       "year": 1,
+       "value": 98461.96000000002
+      },
+      {
+       "year": 5,
+       "value": 555039.2215438022
+      },
+      {
+       "year": 10,
+       "value": 1297806.9043849118
+      },
+      {
+       "year": 20,
+       "value": 3621981.4096600437
+      }
+     ]
+    }
+   },
+   {
+    "name": "Cap the spikes",
+    "description": "Cap every category at its own median active month.",
+    "rules": [
+     {
+      "category": "Rent",
+      "type": "cap-monthly",
+      "value": 12000
+     },
+     {
+      "category": "Grocery",
+      "type": "cap-monthly",
+      "value": 8119.3
+     },
+     {
+      "category": "Daily Food",
+      "type": "cap-monthly",
+      "value": 6609.69
+     },
+     {
+      "category": "Transport",
+      "type": "cap-monthly",
+      "value": 2655
+     },
+     {
+      "category": "Electricity",
+      "type": "cap-monthly",
+      "value": 2145.1
+     },
+     {
+      "category": "Eating Out",
+      "type": "cap-monthly",
+      "value": 2248
+     },
+     {
+      "category": "Internet",
+      "type": "cap-monthly",
+      "value": 1699
+     },
+     {
+      "category": "Clothes",
+      "type": "cap-monthly",
+      "value": 2599
+     },
+     {
+      "category": "Fun",
+      "type": "cap-monthly",
+      "value": 1409
+     },
+     {
+      "category": "Coffee",
+      "type": "cap-monthly",
+      "value": 1435
+     },
+     {
+      "category": "Water",
+      "type": "cap-monthly",
+      "value": 415
+     },
+     {
+      "category": "Snacks",
+      "type": "cap-monthly",
+      "value": 427.96
+     },
+     {
+      "category": "Subscriptions",
+      "type": "cap-monthly",
+      "value": 549
+     },
+     {
+      "category": "Medicine",
+      "type": "cap-monthly",
+      "value": 958.205
+     },
+     {
+      "category": "Uncategorized",
+      "type": "cap-monthly",
+      "value": 117
+     },
+     {
+      "category": "Gifts",
+      "type": "cap-monthly",
+      "value": 20246.955
+     },
+     {
+      "category": "Health",
+      "type": "cap-monthly",
+      "value": 2614
+     },
+     {
+      "category": "Gadgets",
+      "type": "cap-monthly",
+      "value": 34879
+     }
+    ],
+    "impact": {
+     "baselineAnnual": 480549.87999999995,
+     "scenarioAnnual": 472701.75999999995,
+     "savings": 7848.119999999995,
+     "categories": [
+      {
+       "category": "Grocery",
+       "color": "#FF9500",
+       "baselineAnnual": 103171.72,
+       "scenarioAnnual": 97431.6,
+       "savings": 5740.119999999995
+      },
+      {
+       "category": "Fun",
+       "color": "#AF52DE",
+       "baselineAnnual": 18924,
+       "scenarioAnnual": 16908,
+       "savings": 2016
+      },
+      {
+       "category": "Water",
+       "color": "#30B0C7",
+       "baselineAnnual": 5072,
+       "scenarioAnnual": 4980,
+       "savings": 92
+      },
+      {
+       "category": "Rent",
+       "color": "#30B0C7",
+       "baselineAnnual": 144000,
+       "scenarioAnnual": 144000,
+       "savings": 0
+      },
+      {
+       "category": "Daily Food",
+       "color": "#FF9500",
+       "baselineAnnual": 67904.2,
+       "scenarioAnnual": 67904.2,
+       "savings": 0
+      },
+      {
+       "category": "Transport",
+       "color": "#30B0C7",
+       "baselineAnnual": 25848,
+       "scenarioAnnual": 25848,
+       "savings": 0
+      },
+      {
+       "category": "Electricity",
+       "color": "#30B0C7",
+       "baselineAnnual": 25320,
+       "scenarioAnnual": 25320,
+       "savings": 0
+      },
+      {
+       "category": "Eating Out",
+       "color": "#FF9500",
+       "baselineAnnual": 20956.16,
+       "scenarioAnnual": 20956.16,
+       "savings": 0
+      },
+      {
+       "category": "Internet",
+       "color": "#30B0C7",
+       "baselineAnnual": 20388,
+       "scenarioAnnual": 20388,
+       "savings": 0
+      },
+      {
+       "category": "Clothes",
+       "color": "#AF52DE",
+       "baselineAnnual": 19674.760000000002,
+       "scenarioAnnual": 19674.760000000002,
+       "savings": 0
+      },
+      {
+       "category": "Coffee",
+       "color": "#A2845E",
+       "baselineAnnual": 16232,
+       "scenarioAnnual": 16232,
+       "savings": 0
+      },
+      {
+       "category": "Snacks",
+       "color": "#FF9500",
+       "baselineAnnual": 4559.04,
+       "scenarioAnnual": 4559.04,
+       "savings": 0
+      },
+      {
+       "category": "Subscriptions",
+       "color": "#AF52DE",
+       "baselineAnnual": 4392,
+       "scenarioAnnual": 4392,
+       "savings": 0
+      },
+      {
+       "category": "Medicine",
+       "color": "#30B0C7",
+       "baselineAnnual": 4108,
+       "scenarioAnnual": 4108,
+       "savings": 0
+      },
+      {
+       "category": "Uncategorized",
+       "color": "#8E8E93",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Gifts",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Health",
+       "color": "#FF3B30",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Gadgets",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      }
+     ],
+     "compound": [
+      {
+       "year": 1,
+       "value": 7848.119999999995
+      },
+      {
+       "year": 5,
+       "value": 44240.58200123521
+      },
+      {
+       "year": 10,
+       "value": 103444.4604031984
+      },
+      {
+       "year": 20,
+       "value": 288697.7340363848
+      }
+     ]
+    }
+   },
+   {
+    "name": "Match last year",
+    "description": "Scale this year's projected pace down to last year's level.",
+    "rules": [],
+    "impact": {
+     "baselineAnnual": 480549.87999999995,
+     "scenarioAnnual": 480549.87999999995,
+     "savings": 0,
+     "categories": [
+      {
+       "category": "Rent",
+       "color": "#30B0C7",
+       "baselineAnnual": 144000,
+       "scenarioAnnual": 144000,
+       "savings": 0
+      },
+      {
+       "category": "Grocery",
+       "color": "#FF9500",
+       "baselineAnnual": 103171.72,
+       "scenarioAnnual": 103171.72,
+       "savings": 0
+      },
+      {
+       "category": "Daily Food",
+       "color": "#FF9500",
+       "baselineAnnual": 67904.2,
+       "scenarioAnnual": 67904.2,
+       "savings": 0
+      },
+      {
+       "category": "Transport",
+       "color": "#30B0C7",
+       "baselineAnnual": 25848,
+       "scenarioAnnual": 25848,
+       "savings": 0
+      },
+      {
+       "category": "Electricity",
+       "color": "#30B0C7",
+       "baselineAnnual": 25320,
+       "scenarioAnnual": 25320,
+       "savings": 0
+      },
+      {
+       "category": "Eating Out",
+       "color": "#FF9500",
+       "baselineAnnual": 20956.16,
+       "scenarioAnnual": 20956.16,
+       "savings": 0
+      },
+      {
+       "category": "Internet",
+       "color": "#30B0C7",
+       "baselineAnnual": 20388,
+       "scenarioAnnual": 20388,
+       "savings": 0
+      },
+      {
+       "category": "Clothes",
+       "color": "#AF52DE",
+       "baselineAnnual": 19674.760000000002,
+       "scenarioAnnual": 19674.760000000002,
+       "savings": 0
+      },
+      {
+       "category": "Fun",
+       "color": "#AF52DE",
+       "baselineAnnual": 18924,
+       "scenarioAnnual": 18924,
+       "savings": 0
+      },
+      {
+       "category": "Coffee",
+       "color": "#A2845E",
+       "baselineAnnual": 16232,
+       "scenarioAnnual": 16232,
+       "savings": 0
+      },
+      {
+       "category": "Water",
+       "color": "#30B0C7",
+       "baselineAnnual": 5072,
+       "scenarioAnnual": 5072,
+       "savings": 0
+      },
+      {
+       "category": "Snacks",
+       "color": "#FF9500",
+       "baselineAnnual": 4559.04,
+       "scenarioAnnual": 4559.04,
+       "savings": 0
+      },
+      {
+       "category": "Subscriptions",
+       "color": "#AF52DE",
+       "baselineAnnual": 4392,
+       "scenarioAnnual": 4392,
+       "savings": 0
+      },
+      {
+       "category": "Medicine",
+       "color": "#30B0C7",
+       "baselineAnnual": 4108,
+       "scenarioAnnual": 4108,
+       "savings": 0
+      },
+      {
+       "category": "Uncategorized",
+       "color": "#8E8E93",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Gifts",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Health",
+       "color": "#FF3B30",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Gadgets",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      }
+     ],
+     "compound": [
+      {
+       "year": 1,
+       "value": 0
+      },
+      {
+       "year": 5,
+       "value": 0
+      },
+      {
+       "year": 10,
+       "value": 0
+      },
+      {
+       "year": 20,
+       "value": 0
+      }
+     ]
+    }
+   },
+   {
+    "name": "Zero shopping challenge",
+    "description": "Grocery goes to zero for 3 months.",
+    "rules": [
+     {
+      "category": "Grocery",
+      "type": "zero-months",
+      "value": 3
+     }
+    ],
+    "impact": {
+     "baselineAnnual": 480549.87999999995,
+     "scenarioAnnual": 454756.94999999995,
+     "savings": 25792.929999999993,
+     "categories": [
+      {
+       "category": "Grocery",
+       "color": "#FF9500",
+       "baselineAnnual": 103171.72,
+       "scenarioAnnual": 77378.79000000001,
+       "savings": 25792.929999999993
+      },
+      {
+       "category": "Rent",
+       "color": "#30B0C7",
+       "baselineAnnual": 144000,
+       "scenarioAnnual": 144000,
+       "savings": 0
+      },
+      {
+       "category": "Daily Food",
+       "color": "#FF9500",
+       "baselineAnnual": 67904.2,
+       "scenarioAnnual": 67904.2,
+       "savings": 0
+      },
+      {
+       "category": "Transport",
+       "color": "#30B0C7",
+       "baselineAnnual": 25848,
+       "scenarioAnnual": 25848,
+       "savings": 0
+      },
+      {
+       "category": "Electricity",
+       "color": "#30B0C7",
+       "baselineAnnual": 25320,
+       "scenarioAnnual": 25320,
+       "savings": 0
+      },
+      {
+       "category": "Eating Out",
+       "color": "#FF9500",
+       "baselineAnnual": 20956.16,
+       "scenarioAnnual": 20956.16,
+       "savings": 0
+      },
+      {
+       "category": "Internet",
+       "color": "#30B0C7",
+       "baselineAnnual": 20388,
+       "scenarioAnnual": 20388,
+       "savings": 0
+      },
+      {
+       "category": "Clothes",
+       "color": "#AF52DE",
+       "baselineAnnual": 19674.760000000002,
+       "scenarioAnnual": 19674.760000000002,
+       "savings": 0
+      },
+      {
+       "category": "Fun",
+       "color": "#AF52DE",
+       "baselineAnnual": 18924,
+       "scenarioAnnual": 18924,
+       "savings": 0
+      },
+      {
+       "category": "Coffee",
+       "color": "#A2845E",
+       "baselineAnnual": 16232,
+       "scenarioAnnual": 16232,
+       "savings": 0
+      },
+      {
+       "category": "Water",
+       "color": "#30B0C7",
+       "baselineAnnual": 5072,
+       "scenarioAnnual": 5072,
+       "savings": 0
+      },
+      {
+       "category": "Snacks",
+       "color": "#FF9500",
+       "baselineAnnual": 4559.04,
+       "scenarioAnnual": 4559.04,
+       "savings": 0
+      },
+      {
+       "category": "Subscriptions",
+       "color": "#AF52DE",
+       "baselineAnnual": 4392,
+       "scenarioAnnual": 4392,
+       "savings": 0
+      },
+      {
+       "category": "Medicine",
+       "color": "#30B0C7",
+       "baselineAnnual": 4108,
+       "scenarioAnnual": 4108,
+       "savings": 0
+      },
+      {
+       "category": "Uncategorized",
+       "color": "#8E8E93",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Gifts",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Health",
+       "color": "#FF3B30",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Gadgets",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      }
+     ],
+     "compound": [
+      {
+       "year": 1,
+       "value": 25792.929999999993
+      },
+      {
+       "year": 5,
+       "value": 145397.1441207729
+      },
+      {
+       "year": 10,
+       "value": 339971.32129318477
+      },
+      {
+       "year": 20,
+       "value": 948808.1789217154
+      }
+     ]
+    }
+   },
+   {
+    "name": "Bank every large purchase",
+    "description": "Redirect the annualized value of transactions over 2k.",
+    "rules": [
+     {
+      "category": "Rent",
+      "type": "cap-monthly",
+      "value": 0
+     },
+     {
+      "category": "Grocery",
+      "type": "cap-monthly",
+      "value": 2559.1860304659504
+     },
+     {
+      "category": "Electricity",
+      "type": "cap-monthly",
+      "value": 0
+     },
+     {
+      "category": "Clothes",
+      "type": "cap-monthly",
+      "value": 644.0814336917564
+     },
+     {
+      "category": "Gifts",
+      "type": "cap-monthly",
+      "value": 0
+     },
+     {
+      "category": "Health",
+      "type": "cap-monthly",
+      "value": 0
+     },
+     {
+      "category": "Gadgets",
+      "type": "cap-monthly",
+      "value": 0
+     }
+    ],
+    "impact": {
+     "baselineAnnual": 480549.87999999995,
+     "scenarioAnnual": 226822.6095698925,
+     "savings": 253727.27043010746,
+     "categories": [
+      {
+       "category": "Rent",
+       "color": "#30B0C7",
+       "baselineAnnual": 144000,
+       "scenarioAnnual": 0,
+       "savings": 144000
+      },
+      {
+       "category": "Grocery",
+       "color": "#FF9500",
+       "baselineAnnual": 103171.72,
+       "scenarioAnnual": 30710.232365591404,
+       "savings": 72461.4876344086
+      },
+      {
+       "category": "Electricity",
+       "color": "#30B0C7",
+       "baselineAnnual": 25320,
+       "scenarioAnnual": 0,
+       "savings": 25320
+      },
+      {
+       "category": "Clothes",
+       "color": "#AF52DE",
+       "baselineAnnual": 19674.760000000002,
+       "scenarioAnnual": 7728.977204301076,
+       "savings": 11945.782795698926
+      },
+      {
+       "category": "Daily Food",
+       "color": "#FF9500",
+       "baselineAnnual": 67904.2,
+       "scenarioAnnual": 67904.2,
+       "savings": 0
+      },
+      {
+       "category": "Transport",
+       "color": "#30B0C7",
+       "baselineAnnual": 25848,
+       "scenarioAnnual": 25848,
+       "savings": 0
+      },
+      {
+       "category": "Eating Out",
+       "color": "#FF9500",
+       "baselineAnnual": 20956.16,
+       "scenarioAnnual": 20956.16,
+       "savings": 0
+      },
+      {
+       "category": "Internet",
+       "color": "#30B0C7",
+       "baselineAnnual": 20388,
+       "scenarioAnnual": 20388,
+       "savings": 0
+      },
+      {
+       "category": "Fun",
+       "color": "#AF52DE",
+       "baselineAnnual": 18924,
+       "scenarioAnnual": 18924,
+       "savings": 0
+      },
+      {
+       "category": "Coffee",
+       "color": "#A2845E",
+       "baselineAnnual": 16232,
+       "scenarioAnnual": 16232,
+       "savings": 0
+      },
+      {
+       "category": "Water",
+       "color": "#30B0C7",
+       "baselineAnnual": 5072,
+       "scenarioAnnual": 5072,
+       "savings": 0
+      },
+      {
+       "category": "Snacks",
+       "color": "#FF9500",
+       "baselineAnnual": 4559.04,
+       "scenarioAnnual": 4559.04,
+       "savings": 0
+      },
+      {
+       "category": "Subscriptions",
+       "color": "#AF52DE",
+       "baselineAnnual": 4392,
+       "scenarioAnnual": 4392,
+       "savings": 0
+      },
+      {
+       "category": "Medicine",
+       "color": "#30B0C7",
+       "baselineAnnual": 4108,
+       "scenarioAnnual": 4108,
+       "savings": 0
+      },
+      {
+       "category": "Uncategorized",
+       "color": "#8E8E93",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Gifts",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Health",
+       "color": "#FF3B30",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      },
+      {
+       "category": "Gadgets",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      }
+     ],
+     "compound": [
+      {
+       "year": 1,
+       "value": 253727.27043010746
+      },
+      {
+       "year": 5,
+       "value": 1430284.2099015762
+      },
+      {
+       "year": 10,
+       "value": 3344327.122829274
+      },
+      {
+       "year": 20,
+       "value": 9333507.64723387
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "insights": [
+  {
+   "metric": "momentum",
+   "text": "1 of your last 5 large purchases triggered high spending momentum. Gifts has the highest category ratio at 1.2x."
+  },
+  {
+   "metric": "anomalies",
+   "text": "You flagged 4 anomalies this month, up from 2 last month. Most were in Daily Food and Coffee."
+  },
+  {
+   "metric": "impulse",
+   "text": "Your impulse rate moved from 33% to 41% over the past 3 months, mostly driven by Daily Food."
+  },
+  {
+   "metric": "year-end",
+   "text": "At current pace, your Uncategorized spending will exceed last year's total by day 33."
+  },
+  {
+   "metric": "scenarios",
+   "text": "If you applied \"Trim the top 3\" for a year, projected savings would be 98,462."
+  }
+ ]
+}

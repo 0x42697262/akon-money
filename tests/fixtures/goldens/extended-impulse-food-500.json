@@ -1,0 +1,575 @@
+{
+ "impulse": {
+  "defaultThreshold": 150,
+  "threshold": 500,
+  "availableCategories": [
+   {
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "count": 963,
+    "total": 160751.08999999988,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Transport",
+    "color": "#30B0C7",
+    "count": 375,
+    "total": 68692,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Coffee",
+    "color": "#A2845E",
+    "count": 211,
+    "total": 36361,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Snacks",
+    "color": "#FF9500",
+    "count": 152,
+    "total": 11412.010000000004,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Grocery",
+    "color": "#FF9500",
+    "count": 99,
+    "total": 214805.48999999996,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Eating Out",
+    "color": "#FF9500",
+    "count": 50,
+    "total": 68373.01999999999,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Medicine",
+    "color": "#30B0C7",
+    "count": 36,
+    "total": 15641.24,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Clothes",
+    "color": "#AF52DE",
+    "count": 27,
+    "total": 44945.950000000004,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Gifts",
+    "color": "#AF52DE",
+    "count": 27,
+    "total": 40493.909999999996,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Fun",
+    "color": "#AF52DE",
+    "count": 26,
+    "total": 24921,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Rent",
+    "color": "#30B0C7",
+    "count": 25,
+    "total": 300000,
+    "defaultIncluded": false
+   },
+   {
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "count": 25,
+    "total": 61761.94,
+    "defaultIncluded": false
+   },
+   {
+    "category": "Internet",
+    "color": "#30B0C7",
+    "count": 25,
+    "total": 42475,
+    "defaultIncluded": false
+   },
+   {
+    "category": "Water",
+    "color": "#30B0C7",
+    "count": 25,
+    "total": 10914.839999999998,
+    "defaultIncluded": false
+   },
+   {
+    "category": "Subscriptions",
+    "color": "#AF52DE",
+    "count": 24,
+    "total": 13176,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Uncategorized",
+    "color": "#8E8E93",
+    "count": 7,
+    "total": 1800,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Health",
+    "color": "#FF3B30",
+    "count": 4,
+    "total": 10582,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Gadgets",
+    "color": "#AF52DE",
+    "count": 3,
+    "total": 97010,
+    "defaultIncluded": true
+   }
+  ],
+  "activeCategories": [
+   "Daily Food",
+   "Coffee",
+   "Snacks"
+  ],
+  "currentMonth": "2026-11",
+  "rate": 61.224489795918366,
+  "total": 4682.710000000001,
+  "count": 30,
+  "average": 156.09033333333338,
+  "trend": "down",
+  "trendDeltaPct": -1.128451380552221,
+  "topCategories": [
+   {
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "count": 19,
+    "total": 3195.71,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Snacks",
+    "color": "#FF9500",
+    "count": 6,
+    "total": 288,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Coffee",
+    "color": "#A2845E",
+    "count": 5,
+    "total": 1199,
+    "defaultIncluded": true
+   }
+  ],
+  "monthly": [
+   {
+    "month": "2024-11",
+    "impulseCount": 50,
+    "totalCount": 80,
+    "impulseTotal": 6941.94,
+    "rate": 62.5
+   },
+   {
+    "month": "2024-12",
+    "impulseCount": 55,
+    "totalCount": 103,
+    "impulseTotal": 8390.41,
+    "rate": 53.398058252427184
+   },
+   {
+    "month": "2025-01",
+    "impulseCount": 63,
+    "totalCount": 87,
+    "impulseTotal": 9326.230000000001,
+    "rate": 72.41379310344827
+   },
+   {
+    "month": "2025-02",
+    "impulseCount": 52,
+    "totalCount": 78,
+    "impulseTotal": 7383.04,
+    "rate": 66.66666666666666
+   },
+   {
+    "month": "2025-03",
+    "impulseCount": 52,
+    "totalCount": 88,
+    "impulseTotal": 8488.100000000002,
+    "rate": 59.09090909090909
+   },
+   {
+    "month": "2025-04",
+    "impulseCount": 41,
+    "totalCount": 64,
+    "impulseTotal": 6272.26,
+    "rate": 64.0625
+   },
+   {
+    "month": "2025-05",
+    "impulseCount": 53,
+    "totalCount": 87,
+    "impulseTotal": 7877.91,
+    "rate": 60.91954022988506
+   },
+   {
+    "month": "2025-06",
+    "impulseCount": 55,
+    "totalCount": 84,
+    "impulseTotal": 8944.3,
+    "rate": 65.47619047619048
+   },
+   {
+    "month": "2025-07",
+    "impulseCount": 56,
+    "totalCount": 85,
+    "impulseTotal": 8430.419999999998,
+    "rate": 65.88235294117646
+   },
+   {
+    "month": "2025-08",
+    "impulseCount": 50,
+    "totalCount": 84,
+    "impulseTotal": 7999.4000000000015,
+    "rate": 59.523809523809526
+   },
+   {
+    "month": "2025-09",
+    "impulseCount": 54,
+    "totalCount": 82,
+    "impulseTotal": 8148.69,
+    "rate": 65.85365853658537
+   },
+   {
+    "month": "2025-10",
+    "impulseCount": 58,
+    "totalCount": 87,
+    "impulseTotal": 9092.240000000002,
+    "rate": 66.66666666666666
+   },
+   {
+    "month": "2025-11",
+    "impulseCount": 58,
+    "totalCount": 89,
+    "impulseTotal": 8581.36,
+    "rate": 65.1685393258427
+   },
+   {
+    "month": "2025-12",
+    "impulseCount": 52,
+    "totalCount": 97,
+    "impulseTotal": 7993.370000000001,
+    "rate": 53.608247422680414
+   },
+   {
+    "month": "2026-01",
+    "impulseCount": 55,
+    "totalCount": 88,
+    "impulseTotal": 9749.249999999998,
+    "rate": 62.5
+   },
+   {
+    "month": "2026-02",
+    "impulseCount": 47,
+    "totalCount": 75,
+    "impulseTotal": 8293.170000000002,
+    "rate": 62.66666666666667
+   },
+   {
+    "month": "2026-03",
+    "impulseCount": 60,
+    "totalCount": 91,
+    "impulseTotal": 9045.66,
+    "rate": 65.93406593406593
+   },
+   {
+    "month": "2026-04",
+    "impulseCount": 60,
+    "totalCount": 93,
+    "impulseTotal": 9006.599999999999,
+    "rate": 64.51612903225806
+   },
+   {
+    "month": "2026-05",
+    "impulseCount": 56,
+    "totalCount": 82,
+    "impulseTotal": 9606.68,
+    "rate": 68.29268292682927
+   },
+   {
+    "month": "2026-06",
+    "impulseCount": 48,
+    "totalCount": 83,
+    "impulseTotal": 7376.2,
+    "rate": 57.831325301204814
+   },
+   {
+    "month": "2026-07",
+    "impulseCount": 64,
+    "totalCount": 98,
+    "impulseTotal": 10740.369999999999,
+    "rate": 65.3061224489796
+   },
+   {
+    "month": "2026-08",
+    "impulseCount": 51,
+    "totalCount": 85,
+    "impulseTotal": 8662.689999999999,
+    "rate": 60
+   },
+   {
+    "month": "2026-09",
+    "impulseCount": 53,
+    "totalCount": 80,
+    "impulseTotal": 8804.32,
+    "rate": 66.25
+   },
+   {
+    "month": "2026-10",
+    "impulseCount": 53,
+    "totalCount": 85,
+    "impulseTotal": 8686.78,
+    "rate": 62.35294117647059
+   },
+   {
+    "month": "2026-11",
+    "impulseCount": 30,
+    "totalCount": 49,
+    "impulseTotal": 4682.710000000001,
+    "rate": 61.224489795918366
+   }
+  ],
+  "weekday": [
+   {
+    "weekday": "Monday",
+    "count": 198,
+    "total": 30741.679999999997
+   },
+   {
+    "weekday": "Tuesday",
+    "count": 194,
+    "total": 31484.249999999996
+   },
+   {
+    "weekday": "Wednesday",
+    "count": 203,
+    "total": 32538.509999999995
+   },
+   {
+    "weekday": "Thursday",
+    "count": 198,
+    "total": 31466.15
+   },
+   {
+    "weekday": "Friday",
+    "count": 197,
+    "total": 30335.290000000008
+   },
+   {
+    "weekday": "Saturday",
+    "count": 168,
+    "total": 25748.989999999998
+   },
+   {
+    "weekday": "Sunday",
+    "count": 168,
+    "total": 26209.230000000007
+   }
+  ],
+  "dayTime": [
+   {
+    "weekday": "Monday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Monday",
+    "period": "Morning",
+    "count": 106,
+    "total": 17572.92
+   },
+   {
+    "weekday": "Monday",
+    "period": "Afternoon",
+    "count": 43,
+    "total": 5010.179999999999
+   },
+   {
+    "weekday": "Monday",
+    "period": "Evening",
+    "count": 49,
+    "total": 8158.58
+   },
+   {
+    "weekday": "Tuesday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Tuesday",
+    "period": "Morning",
+    "count": 106,
+    "total": 17309.03
+   },
+   {
+    "weekday": "Tuesday",
+    "period": "Afternoon",
+    "count": 42,
+    "total": 5163.640000000001
+   },
+   {
+    "weekday": "Tuesday",
+    "period": "Evening",
+    "count": 46,
+    "total": 9011.58
+   },
+   {
+    "weekday": "Wednesday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Wednesday",
+    "period": "Morning",
+    "count": 119,
+    "total": 18944.709999999995
+   },
+   {
+    "weekday": "Wednesday",
+    "period": "Afternoon",
+    "count": 40,
+    "total": 5091.929999999999
+   },
+   {
+    "weekday": "Wednesday",
+    "period": "Evening",
+    "count": 44,
+    "total": 8501.87
+   },
+   {
+    "weekday": "Thursday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Thursday",
+    "period": "Morning",
+    "count": 110,
+    "total": 17435.289999999997
+   },
+   {
+    "weekday": "Thursday",
+    "period": "Afternoon",
+    "count": 43,
+    "total": 4904
+   },
+   {
+    "weekday": "Thursday",
+    "period": "Evening",
+    "count": 45,
+    "total": 9126.859999999999
+   },
+   {
+    "weekday": "Friday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Friday",
+    "period": "Morning",
+    "count": 109,
+    "total": 17659.82
+   },
+   {
+    "weekday": "Friday",
+    "period": "Afternoon",
+    "count": 44,
+    "total": 5072.9
+   },
+   {
+    "weekday": "Friday",
+    "period": "Evening",
+    "count": 44,
+    "total": 7602.57
+   },
+   {
+    "weekday": "Saturday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Saturday",
+    "period": "Morning",
+    "count": 78,
+    "total": 11508.13
+   },
+   {
+    "weekday": "Saturday",
+    "period": "Afternoon",
+    "count": 43,
+    "total": 4887.91
+   },
+   {
+    "weekday": "Saturday",
+    "period": "Evening",
+    "count": 47,
+    "total": 9352.95
+   },
+   {
+    "weekday": "Sunday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Sunday",
+    "period": "Morning",
+    "count": 72,
+    "total": 10226.850000000002
+   },
+   {
+    "weekday": "Sunday",
+    "period": "Afternoon",
+    "count": 41,
+    "total": 4954.64
+   },
+   {
+    "weekday": "Sunday",
+    "period": "Evening",
+    "count": 55,
+    "total": 11027.740000000002
+   }
+  ]
+ },
+ "insights": [
+  {
+   "metric": "momentum",
+   "text": "1 of your last 5 large purchases triggered high spending momentum. Gifts has the highest category ratio at 1.2x."
+  },
+  {
+   "metric": "anomalies",
+   "text": "You flagged 4 anomalies this month, up from 2 last month. Most were in Daily Food and Coffee."
+  },
+  {
+   "metric": "impulse",
+   "text": "Your impulse rate moved from 66% to 61% over the past 3 months, mostly driven by Daily Food."
+  },
+  {
+   "metric": "year-end",
+   "text": "At current pace, your Uncategorized spending will exceed last year's total by day 33."
+  },
+  {
+   "metric": "scenarios",
+   "text": "If you applied \"Trim the top 3\" for a year, projected savings would be 105,166."
+  }
+ ]
+}

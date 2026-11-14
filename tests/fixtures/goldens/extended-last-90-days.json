@@ -1,0 +1,8876 @@
+{
+ "transactions": [
+  {
+   "id": 1911,
+   "date": "2026-08-17",
+   "dayIndex": 20682,
+   "amount": 273,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1912,
+   "date": "2026-08-17",
+   "dayIndex": 20682,
+   "amount": 184,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 1913,
+   "date": "2026-08-17",
+   "dayIndex": 20682,
+   "amount": 230,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1914,
+   "date": "2026-08-18",
+   "dayIndex": 20683,
+   "amount": 259,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 1915,
+   "date": "2026-08-18",
+   "dayIndex": 20683,
+   "amount": 259,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1916,
+   "date": "2026-08-18",
+   "dayIndex": 20683,
+   "amount": 173.06,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1917,
+   "date": "2026-08-18",
+   "dayIndex": 20683,
+   "amount": 174,
+   "category": "Medicine",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1918,
+   "date": "2026-08-18",
+   "dayIndex": 20683,
+   "amount": 246,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1919,
+   "date": "2026-08-19",
+   "dayIndex": 20684,
+   "amount": 165,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1920,
+   "date": "2026-08-19",
+   "dayIndex": 20684,
+   "amount": 57,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1921,
+   "date": "2026-08-20",
+   "dayIndex": 20685,
+   "amount": 87,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1922,
+   "date": "2026-08-20",
+   "dayIndex": 20685,
+   "amount": 102,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1923,
+   "date": "2026-08-20",
+   "dayIndex": 20685,
+   "amount": 2505,
+   "category": "Health",
+   "superCategory": "Health",
+   "color": "#FF3B30",
+   "isSpending": true
+  },
+  {
+   "id": 1924,
+   "date": "2026-08-20",
+   "dayIndex": 20685,
+   "amount": 63,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1925,
+   "date": "2026-08-20",
+   "dayIndex": 20685,
+   "amount": 268,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1926,
+   "date": "2026-08-21",
+   "dayIndex": 20686,
+   "amount": 245.86,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1927,
+   "date": "2026-08-21",
+   "dayIndex": 20686,
+   "amount": 275,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1928,
+   "date": "2026-08-21",
+   "dayIndex": 20686,
+   "amount": 607,
+   "category": "Eating Out",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1929,
+   "date": "2026-08-22",
+   "dayIndex": 20687,
+   "amount": 190,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1930,
+   "date": "2026-08-22",
+   "dayIndex": 20687,
+   "amount": 1387,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1931,
+   "date": "2026-08-23",
+   "dayIndex": 20688,
+   "amount": 183,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1932,
+   "date": "2026-08-24",
+   "dayIndex": 20689,
+   "amount": 71.55,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1933,
+   "date": "2026-08-24",
+   "dayIndex": 20689,
+   "amount": 220,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1934,
+   "date": "2026-08-25",
+   "dayIndex": 20690,
+   "amount": 61,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1935,
+   "date": "2026-08-25",
+   "dayIndex": 20690,
+   "amount": 167,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1937,
+   "date": "2026-08-26",
+   "dayIndex": 20691,
+   "amount": 277,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 1938,
+   "date": "2026-08-26",
+   "dayIndex": 20691,
+   "amount": 97,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1939,
+   "date": "2026-08-26",
+   "dayIndex": 20691,
+   "amount": 115,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1940,
+   "date": "2026-08-26",
+   "dayIndex": 20691,
+   "amount": 227,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1941,
+   "date": "2026-08-27",
+   "dayIndex": 20692,
+   "amount": 109,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1942,
+   "date": "2026-08-27",
+   "dayIndex": 20692,
+   "amount": 52,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1943,
+   "date": "2026-08-28",
+   "dayIndex": 20693,
+   "amount": 267,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 1944,
+   "date": "2026-08-28",
+   "dayIndex": 20693,
+   "amount": 93,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1945,
+   "date": "2026-08-29",
+   "dayIndex": 20694,
+   "amount": 198.83,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1946,
+   "date": "2026-08-29",
+   "dayIndex": 20694,
+   "amount": 3480.35,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1947,
+   "date": "2026-08-29",
+   "dayIndex": 20694,
+   "amount": 126,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1948,
+   "date": "2026-08-30",
+   "dayIndex": 20695,
+   "amount": 126,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1949,
+   "date": "2026-08-31",
+   "dayIndex": 20696,
+   "amount": 92,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1950,
+   "date": "2026-08-31",
+   "dayIndex": 20696,
+   "amount": 166,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1951,
+   "date": "2026-08-31",
+   "dayIndex": 20696,
+   "amount": 228,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 1952,
+   "date": "2026-09-01",
+   "dayIndex": 20697,
+   "amount": 119.36,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1953,
+   "date": "2026-09-01",
+   "dayIndex": 20697,
+   "amount": 12000,
+   "category": "Rent",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1954,
+   "date": "2026-09-02",
+   "dayIndex": 20698,
+   "amount": 107,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1955,
+   "date": "2026-09-03",
+   "dayIndex": 20699,
+   "amount": 85,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1956,
+   "date": "2026-09-03",
+   "dayIndex": 20699,
+   "amount": 73,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1957,
+   "date": "2026-09-03",
+   "dayIndex": 20699,
+   "amount": 92,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1958,
+   "date": "2026-09-04",
+   "dayIndex": 20700,
+   "amount": 186,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1959,
+   "date": "2026-09-04",
+   "dayIndex": 20700,
+   "amount": 220.22,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1960,
+   "date": "2026-09-04",
+   "dayIndex": 20700,
+   "amount": 97.75,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1961,
+   "date": "2026-09-04",
+   "dayIndex": 20700,
+   "amount": 1859.04,
+   "category": "Eating Out",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1962,
+   "date": "2026-09-04",
+   "dayIndex": 20700,
+   "amount": 139,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1963,
+   "date": "2026-09-05",
+   "dayIndex": 20701,
+   "amount": 2053,
+   "category": "Electricity",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1964,
+   "date": "2026-09-05",
+   "dayIndex": 20701,
+   "amount": 2920,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1965,
+   "date": "2026-09-05",
+   "dayIndex": 20701,
+   "amount": 224,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1966,
+   "date": "2026-09-05",
+   "dayIndex": 20701,
+   "amount": 907,
+   "category": "Fun",
+   "superCategory": "Shopping",
+   "color": "#AF52DE",
+   "isSpending": true
+  },
+  {
+   "id": 1967,
+   "date": "2026-09-06",
+   "dayIndex": 20702,
+   "amount": 125,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1968,
+   "date": "2026-09-06",
+   "dayIndex": 20702,
+   "amount": 81,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1969,
+   "date": "2026-09-07",
+   "dayIndex": 20703,
+   "amount": 121,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1970,
+   "date": "2026-09-07",
+   "dayIndex": 20703,
+   "amount": 255,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 1971,
+   "date": "2026-09-07",
+   "dayIndex": 20703,
+   "amount": 307,
+   "category": "Water",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1972,
+   "date": "2026-09-07",
+   "dayIndex": 20703,
+   "amount": 154,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1973,
+   "date": "2026-09-07",
+   "dayIndex": 20703,
+   "amount": 98,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1974,
+   "date": "2026-09-08",
+   "dayIndex": 20704,
+   "amount": 167,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1975,
+   "date": "2026-09-08",
+   "dayIndex": 20704,
+   "amount": 255,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 1976,
+   "date": "2026-09-08",
+   "dayIndex": 20704,
+   "amount": 276,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1977,
+   "date": "2026-09-09",
+   "dayIndex": 20705,
+   "amount": 82,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1978,
+   "date": "2026-09-09",
+   "dayIndex": 20705,
+   "amount": 138,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1979,
+   "date": "2026-09-09",
+   "dayIndex": 20705,
+   "amount": 200,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1980,
+   "date": "2026-09-10",
+   "dayIndex": 20706,
+   "amount": 1699,
+   "category": "Internet",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1981,
+   "date": "2026-09-10",
+   "dayIndex": 20706,
+   "amount": 298,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1982,
+   "date": "2026-09-11",
+   "dayIndex": 20707,
+   "amount": 69,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1983,
+   "date": "2026-09-11",
+   "dayIndex": 20707,
+   "amount": 120,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1984,
+   "date": "2026-09-11",
+   "dayIndex": 20707,
+   "amount": 251.23,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1985,
+   "date": "2026-09-12",
+   "dayIndex": 20708,
+   "amount": 219,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1986,
+   "date": "2026-09-13",
+   "dayIndex": 20709,
+   "amount": 111,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1987,
+   "date": "2026-09-14",
+   "dayIndex": 20710,
+   "amount": 173,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1988,
+   "date": "2026-09-14",
+   "dayIndex": 20710,
+   "amount": 180,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1989,
+   "date": "2026-09-14",
+   "dayIndex": 20710,
+   "amount": 32,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1990,
+   "date": "2026-09-15",
+   "dayIndex": 20711,
+   "amount": 549,
+   "category": "Subscriptions",
+   "superCategory": "Shopping",
+   "color": "#AF52DE",
+   "isSpending": true
+  },
+  {
+   "id": 1991,
+   "date": "2026-09-15",
+   "dayIndex": 20711,
+   "amount": 142,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1992,
+   "date": "2026-09-15",
+   "dayIndex": 20711,
+   "amount": 194,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 1993,
+   "date": "2026-09-15",
+   "dayIndex": 20711,
+   "amount": 165,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1994,
+   "date": "2026-09-16",
+   "dayIndex": 20712,
+   "amount": 202,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 1995,
+   "date": "2026-09-16",
+   "dayIndex": 20712,
+   "amount": 174,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1996,
+   "date": "2026-09-17",
+   "dayIndex": 20713,
+   "amount": 88,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1997,
+   "date": "2026-09-18",
+   "dayIndex": 20714,
+   "amount": 248,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 1998,
+   "date": "2026-09-18",
+   "dayIndex": 20714,
+   "amount": 195.82,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 1999,
+   "date": "2026-09-18",
+   "dayIndex": 20714,
+   "amount": 2319.69,
+   "category": "Clothes",
+   "superCategory": "Shopping",
+   "color": "#AF52DE",
+   "isSpending": true
+  },
+  {
+   "id": 2000,
+   "date": "2026-09-19",
+   "dayIndex": 20715,
+   "amount": 66,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2001,
+   "date": "2026-09-19",
+   "dayIndex": 20715,
+   "amount": 2028,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2002,
+   "date": "2026-09-19",
+   "dayIndex": 20715,
+   "amount": 277,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2003,
+   "date": "2026-09-19",
+   "dayIndex": 20715,
+   "amount": 1358,
+   "category": "Fun",
+   "superCategory": "Shopping",
+   "color": "#AF52DE",
+   "isSpending": true
+  },
+  {
+   "id": 2004,
+   "date": "2026-09-20",
+   "dayIndex": 20716,
+   "amount": 154,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2005,
+   "date": "2026-09-21",
+   "dayIndex": 20717,
+   "amount": 290,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2006,
+   "date": "2026-09-21",
+   "dayIndex": 20717,
+   "amount": 162,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2007,
+   "date": "2026-09-21",
+   "dayIndex": 20717,
+   "amount": 178,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2008,
+   "date": "2026-09-22",
+   "dayIndex": 20718,
+   "amount": 144,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2009,
+   "date": "2026-09-22",
+   "dayIndex": 20718,
+   "amount": 230,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2010,
+   "date": "2026-09-23",
+   "dayIndex": 20719,
+   "amount": 297,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2011,
+   "date": "2026-09-23",
+   "dayIndex": 20719,
+   "amount": 154.21,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2012,
+   "date": "2026-09-23",
+   "dayIndex": 20719,
+   "amount": 159.24,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2013,
+   "date": "2026-09-24",
+   "dayIndex": 20720,
+   "amount": 95,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2014,
+   "date": "2026-09-25",
+   "dayIndex": 20721,
+   "amount": 259,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2015,
+   "date": "2026-09-25",
+   "dayIndex": 20721,
+   "amount": 154,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2016,
+   "date": "2026-09-25",
+   "dayIndex": 20721,
+   "amount": 239,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2018,
+   "date": "2026-09-25",
+   "dayIndex": 20721,
+   "amount": 76.7,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2019,
+   "date": "2026-09-25",
+   "dayIndex": 20721,
+   "amount": 170,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2020,
+   "date": "2026-09-26",
+   "dayIndex": 20722,
+   "amount": 110,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2021,
+   "date": "2026-09-26",
+   "dayIndex": 20722,
+   "amount": 1971,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2022,
+   "date": "2026-09-26",
+   "dayIndex": 20722,
+   "amount": 259,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2023,
+   "date": "2026-09-26",
+   "dayIndex": 20722,
+   "amount": 1351,
+   "category": "Fun",
+   "superCategory": "Shopping",
+   "color": "#AF52DE",
+   "isSpending": true
+  },
+  {
+   "id": 2024,
+   "date": "2026-09-27",
+   "dayIndex": 20723,
+   "amount": 176.79,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2025,
+   "date": "2026-09-27",
+   "dayIndex": 20723,
+   "amount": 279,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2026,
+   "date": "2026-09-28",
+   "dayIndex": 20724,
+   "amount": 179,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2027,
+   "date": "2026-09-28",
+   "dayIndex": 20724,
+   "amount": 157,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2028,
+   "date": "2026-09-28",
+   "dayIndex": 20724,
+   "amount": 91,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2029,
+   "date": "2026-09-28",
+   "dayIndex": 20724,
+   "amount": 157,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2030,
+   "date": "2026-09-29",
+   "dayIndex": 20725,
+   "amount": 64,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2031,
+   "date": "2026-09-29",
+   "dayIndex": 20725,
+   "amount": 186,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2032,
+   "date": "2026-09-29",
+   "dayIndex": 20725,
+   "amount": 204,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2033,
+   "date": "2026-10-01",
+   "dayIndex": 20727,
+   "amount": 12000,
+   "category": "Rent",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2034,
+   "date": "2026-10-01",
+   "dayIndex": 20727,
+   "amount": 72,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2035,
+   "date": "2026-10-01",
+   "dayIndex": 20727,
+   "amount": 122.12,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2036,
+   "date": "2026-10-01",
+   "dayIndex": 20727,
+   "amount": 284,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2037,
+   "date": "2026-10-02",
+   "dayIndex": 20728,
+   "amount": 202,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2038,
+   "date": "2026-10-03",
+   "dayIndex": 20729,
+   "amount": 244,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2039,
+   "date": "2026-10-03",
+   "dayIndex": 20729,
+   "amount": 3166,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2040,
+   "date": "2026-10-04",
+   "dayIndex": 20730,
+   "amount": 88,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2041,
+   "date": "2026-10-04",
+   "dayIndex": 20730,
+   "amount": 229,
+   "category": "Medicine",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2042,
+   "date": "2026-10-05",
+   "dayIndex": 20731,
+   "amount": 110,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2043,
+   "date": "2026-10-05",
+   "dayIndex": 20731,
+   "amount": 2377,
+   "category": "Electricity",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2044,
+   "date": "2026-10-05",
+   "dayIndex": 20731,
+   "amount": 235,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2045,
+   "date": "2026-10-05",
+   "dayIndex": 20731,
+   "amount": 113.45,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2046,
+   "date": "2026-10-05",
+   "dayIndex": 20731,
+   "amount": 210,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2047,
+   "date": "2026-10-06",
+   "dayIndex": 20732,
+   "amount": 256,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2048,
+   "date": "2026-10-06",
+   "dayIndex": 20732,
+   "amount": 151,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2049,
+   "date": "2026-10-06",
+   "dayIndex": 20732,
+   "amount": 83,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2050,
+   "date": "2026-10-06",
+   "dayIndex": 20732,
+   "amount": 259,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2051,
+   "date": "2026-10-07",
+   "dayIndex": 20733,
+   "amount": 90,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2052,
+   "date": "2026-10-07",
+   "dayIndex": 20733,
+   "amount": 475,
+   "category": "Water",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2053,
+   "date": "2026-10-07",
+   "dayIndex": 20733,
+   "amount": 65.23,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2054,
+   "date": "2026-10-08",
+   "dayIndex": 20734,
+   "amount": 119,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2055,
+   "date": "2026-10-08",
+   "dayIndex": 20734,
+   "amount": 166,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2056,
+   "date": "2026-10-08",
+   "dayIndex": 20734,
+   "amount": 177,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2057,
+   "date": "2026-10-09",
+   "dayIndex": 20735,
+   "amount": 147,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2058,
+   "date": "2026-10-09",
+   "dayIndex": 20735,
+   "amount": 250,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2059,
+   "date": "2026-10-09",
+   "dayIndex": 20735,
+   "amount": 68.86,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2060,
+   "date": "2026-10-10",
+   "dayIndex": 20736,
+   "amount": 80,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2061,
+   "date": "2026-10-10",
+   "dayIndex": 20736,
+   "amount": 1699,
+   "category": "Internet",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2062,
+   "date": "2026-10-10",
+   "dayIndex": 20736,
+   "amount": 3130,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2063,
+   "date": "2026-10-12",
+   "dayIndex": 20738,
+   "amount": 288,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2064,
+   "date": "2026-10-12",
+   "dayIndex": 20738,
+   "amount": 201,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2066,
+   "date": "2026-10-13",
+   "dayIndex": 20739,
+   "amount": 163,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2067,
+   "date": "2026-10-13",
+   "dayIndex": 20739,
+   "amount": 107,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2068,
+   "date": "2026-10-13",
+   "dayIndex": 20739,
+   "amount": 238,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2069,
+   "date": "2026-10-14",
+   "dayIndex": 20740,
+   "amount": 138,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2070,
+   "date": "2026-10-14",
+   "dayIndex": 20740,
+   "amount": 181,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2071,
+   "date": "2026-10-14",
+   "dayIndex": 20740,
+   "amount": 62,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2072,
+   "date": "2026-10-14",
+   "dayIndex": 20740,
+   "amount": 95,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2073,
+   "date": "2026-10-15",
+   "dayIndex": 20741,
+   "amount": 549,
+   "category": "Subscriptions",
+   "superCategory": "Shopping",
+   "color": "#AF52DE",
+   "isSpending": true
+  },
+  {
+   "id": 2074,
+   "date": "2026-10-15",
+   "dayIndex": 20741,
+   "amount": 190,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2075,
+   "date": "2026-10-15",
+   "dayIndex": 20741,
+   "amount": 74,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2076,
+   "date": "2026-10-15",
+   "dayIndex": 20741,
+   "amount": 231,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2077,
+   "date": "2026-10-15",
+   "dayIndex": 20741,
+   "amount": 111,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2078,
+   "date": "2026-10-15",
+   "dayIndex": 20741,
+   "amount": 1703,
+   "category": "Clothes",
+   "superCategory": "Shopping",
+   "color": "#AF52DE",
+   "isSpending": true
+  },
+  {
+   "id": 2079,
+   "date": "2026-10-16",
+   "dayIndex": 20742,
+   "amount": 70,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2080,
+   "date": "2026-10-16",
+   "dayIndex": 20742,
+   "amount": 182,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2081,
+   "date": "2026-10-16",
+   "dayIndex": 20742,
+   "amount": 65,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2082,
+   "date": "2026-10-16",
+   "dayIndex": 20742,
+   "amount": 944,
+   "category": "Eating Out",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2083,
+   "date": "2026-10-17",
+   "dayIndex": 20743,
+   "amount": 151,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2084,
+   "date": "2026-10-17",
+   "dayIndex": 20743,
+   "amount": 1356,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2085,
+   "date": "2026-10-17",
+   "dayIndex": 20743,
+   "amount": 896,
+   "category": "Clothes",
+   "superCategory": "Shopping",
+   "color": "#AF52DE",
+   "isSpending": true
+  },
+  {
+   "id": 2086,
+   "date": "2026-10-18",
+   "dayIndex": 20744,
+   "amount": 128,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2087,
+   "date": "2026-10-19",
+   "dayIndex": 20745,
+   "amount": 149,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2088,
+   "date": "2026-10-19",
+   "dayIndex": 20745,
+   "amount": 234,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2089,
+   "date": "2026-10-19",
+   "dayIndex": 20745,
+   "amount": 95,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2090,
+   "date": "2026-10-19",
+   "dayIndex": 20745,
+   "amount": 226,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2091,
+   "date": "2026-10-20",
+   "dayIndex": 20746,
+   "amount": 126.31,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2092,
+   "date": "2026-10-20",
+   "dayIndex": 20746,
+   "amount": 152,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2093,
+   "date": "2026-10-21",
+   "dayIndex": 20747,
+   "amount": 148,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2094,
+   "date": "2026-10-21",
+   "dayIndex": 20747,
+   "amount": 197,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2095,
+   "date": "2026-10-21",
+   "dayIndex": 20747,
+   "amount": 187,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2096,
+   "date": "2026-10-22",
+   "dayIndex": 20748,
+   "amount": 231,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2097,
+   "date": "2026-10-22",
+   "dayIndex": 20748,
+   "amount": 191,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2098,
+   "date": "2026-10-23",
+   "dayIndex": 20749,
+   "amount": 255,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2099,
+   "date": "2026-10-23",
+   "dayIndex": 20749,
+   "amount": 191.18,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2100,
+   "date": "2026-10-23",
+   "dayIndex": 20749,
+   "amount": 1213,
+   "category": "Eating Out",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2101,
+   "date": "2026-10-24",
+   "dayIndex": 20750,
+   "amount": 1734,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2102,
+   "date": "2026-10-24",
+   "dayIndex": 20750,
+   "amount": 109,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2104,
+   "date": "2026-10-25",
+   "dayIndex": 20751,
+   "amount": 201.47,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2105,
+   "date": "2026-10-25",
+   "dayIndex": 20751,
+   "amount": 98,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2106,
+   "date": "2026-10-26",
+   "dayIndex": 20752,
+   "amount": 71,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2107,
+   "date": "2026-10-26",
+   "dayIndex": 20752,
+   "amount": 205,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2108,
+   "date": "2026-10-26",
+   "dayIndex": 20752,
+   "amount": 227,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2109,
+   "date": "2026-10-27",
+   "dayIndex": 20753,
+   "amount": 242.6,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2110,
+   "date": "2026-10-27",
+   "dayIndex": 20753,
+   "amount": 108.51,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2111,
+   "date": "2026-10-28",
+   "dayIndex": 20754,
+   "amount": 60,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2112,
+   "date": "2026-10-28",
+   "dayIndex": 20754,
+   "amount": 273,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2113,
+   "date": "2026-10-28",
+   "dayIndex": 20754,
+   "amount": 224,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2114,
+   "date": "2026-10-28",
+   "dayIndex": 20754,
+   "amount": 89,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2115,
+   "date": "2026-10-29",
+   "dayIndex": 20755,
+   "amount": 198.05,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2117,
+   "date": "2026-10-30",
+   "dayIndex": 20756,
+   "amount": 173,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2118,
+   "date": "2026-10-31",
+   "dayIndex": 20757,
+   "amount": 91,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2119,
+   "date": "2026-10-31",
+   "dayIndex": 20757,
+   "amount": 3495,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2120,
+   "date": "2026-10-31",
+   "dayIndex": 20757,
+   "amount": 143,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2121,
+   "date": "2026-11-01",
+   "dayIndex": 20758,
+   "amount": 12000,
+   "category": "Rent",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2122,
+   "date": "2026-11-01",
+   "dayIndex": 20758,
+   "amount": 292,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2123,
+   "date": "2026-11-02",
+   "dayIndex": 20759,
+   "amount": 158,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2124,
+   "date": "2026-11-02",
+   "dayIndex": 20759,
+   "amount": 257,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2125,
+   "date": "2026-11-02",
+   "dayIndex": 20759,
+   "amount": 134,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2126,
+   "date": "2026-11-02",
+   "dayIndex": 20759,
+   "amount": 63,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2127,
+   "date": "2026-11-02",
+   "dayIndex": 20759,
+   "amount": 81,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2128,
+   "date": "2026-11-03",
+   "dayIndex": 20760,
+   "amount": 99,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2129,
+   "date": "2026-11-03",
+   "dayIndex": 20760,
+   "amount": 146.68,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2130,
+   "date": "2026-11-03",
+   "dayIndex": 20760,
+   "amount": 40,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2131,
+   "date": "2026-11-04",
+   "dayIndex": 20761,
+   "amount": 214,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2132,
+   "date": "2026-11-04",
+   "dayIndex": 20761,
+   "amount": 268,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2133,
+   "date": "2026-11-04",
+   "dayIndex": 20761,
+   "amount": 194.66,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2134,
+   "date": "2026-11-04",
+   "dayIndex": 20761,
+   "amount": 49,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2135,
+   "date": "2026-11-04",
+   "dayIndex": 20761,
+   "amount": 162,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2136,
+   "date": "2026-11-05",
+   "dayIndex": 20762,
+   "amount": 282,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2137,
+   "date": "2026-11-05",
+   "dayIndex": 20762,
+   "amount": 1900,
+   "category": "Electricity",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2138,
+   "date": "2026-11-05",
+   "dayIndex": 20762,
+   "amount": 114,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2139,
+   "date": "2026-11-05",
+   "dayIndex": 20762,
+   "amount": 542,
+   "category": "Medicine",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2140,
+   "date": "2026-11-05",
+   "dayIndex": 20762,
+   "amount": 282.47,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2141,
+   "date": "2026-11-06",
+   "dayIndex": 20763,
+   "amount": 98,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2142,
+   "date": "2026-11-06",
+   "dayIndex": 20763,
+   "amount": 175.98,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2143,
+   "date": "2026-11-06",
+   "dayIndex": 20763,
+   "amount": 36,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2144,
+   "date": "2026-11-06",
+   "dayIndex": 20763,
+   "amount": 292,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2145,
+   "date": "2026-11-07",
+   "dayIndex": 20764,
+   "amount": 486,
+   "category": "Water",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2146,
+   "date": "2026-11-07",
+   "dayIndex": 20764,
+   "amount": 256,
+   "category": "Medicine",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2147,
+   "date": "2026-11-07",
+   "dayIndex": 20764,
+   "amount": 3130,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2148,
+   "date": "2026-11-07",
+   "dayIndex": 20764,
+   "amount": 1115,
+   "category": "Fun",
+   "superCategory": "Shopping",
+   "color": "#AF52DE",
+   "isSpending": true
+  },
+  {
+   "id": 2149,
+   "date": "2026-11-08",
+   "dayIndex": 20765,
+   "amount": 138,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2150,
+   "date": "2026-11-09",
+   "dayIndex": 20766,
+   "amount": 204,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2151,
+   "date": "2026-11-09",
+   "dayIndex": 20766,
+   "amount": 190,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2152,
+   "date": "2026-11-09",
+   "dayIndex": 20766,
+   "amount": 264,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2153,
+   "date": "2026-11-09",
+   "dayIndex": 20766,
+   "amount": 211,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2154,
+   "date": "2026-11-10",
+   "dayIndex": 20767,
+   "amount": 301,
+   "category": "Coffee",
+   "superCategory": "Food",
+   "color": "#A2845E",
+   "isSpending": true
+  },
+  {
+   "id": 2155,
+   "date": "2026-11-10",
+   "dayIndex": 20767,
+   "amount": 1699,
+   "category": "Internet",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2156,
+   "date": "2026-11-10",
+   "dayIndex": 20767,
+   "amount": 232,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2157,
+   "date": "2026-11-11",
+   "dayIndex": 20768,
+   "amount": 130.92,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2158,
+   "date": "2026-11-11",
+   "dayIndex": 20768,
+   "amount": 115,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2159,
+   "date": "2026-11-11",
+   "dayIndex": 20768,
+   "amount": 37,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2160,
+   "date": "2026-11-11",
+   "dayIndex": 20768,
+   "amount": 107,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2161,
+   "date": "2026-11-12",
+   "dayIndex": 20769,
+   "amount": 105,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2162,
+   "date": "2026-11-12",
+   "dayIndex": 20769,
+   "amount": 252,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2163,
+   "date": "2026-11-13",
+   "dayIndex": 20770,
+   "amount": 212,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2164,
+   "date": "2026-11-13",
+   "dayIndex": 20770,
+   "amount": 133,
+   "category": "Transport",
+   "superCategory": "Bills",
+   "color": "#30B0C7",
+   "isSpending": true
+  },
+  {
+   "id": 2165,
+   "date": "2026-11-13",
+   "dayIndex": 20770,
+   "amount": 63,
+   "category": "Snacks",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2166,
+   "date": "2026-11-13",
+   "dayIndex": 20770,
+   "amount": 1223,
+   "category": "Eating Out",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2167,
+   "date": "2026-11-13",
+   "dayIndex": 20770,
+   "amount": 142,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2168,
+   "date": "2026-11-14",
+   "dayIndex": 20771,
+   "amount": 71,
+   "category": "Daily Food",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  },
+  {
+   "id": 2169,
+   "date": "2026-11-14",
+   "dayIndex": 20771,
+   "amount": 2862.93,
+   "category": "Grocery",
+   "superCategory": "Food",
+   "color": "#FF9500",
+   "isSpending": true
+  }
+ ],
+ "zScore": {
+  "anomalies": [
+   {
+    "id": 2144,
+    "date": "2026-11-06",
+    "dayIndex": 20763,
+    "amount": 292,
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "z": 2.049065412461277,
+    "badge": "Notable",
+    "mean": 167.25291666666666,
+    "median": 165,
+    "std": 60.87999073855374,
+    "multipleOfMedian": 1.7696969696969698
+   },
+   {
+    "id": 2122,
+    "date": "2026-11-01",
+    "dayIndex": 20758,
+    "amount": 292,
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "z": 2.049065412461277,
+    "badge": "Notable",
+    "mean": 167.25291666666666,
+    "median": 165,
+    "std": 60.87999073855374,
+    "multipleOfMedian": 1.7696969696969698
+   },
+   {
+    "id": 1981,
+    "date": "2026-09-10",
+    "dayIndex": 20706,
+    "amount": 298,
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "z": 2.1476199609625524,
+    "badge": "Notable",
+    "mean": 167.25291666666666,
+    "median": 165,
+    "std": 60.87999073855374,
+    "multipleOfMedian": 1.8060606060606061
+   }
+  ],
+  "monthlyRates": [
+   {
+    "month": "2026-08",
+    "flagged": 0,
+    "total": 40,
+    "rate": 0
+   },
+   {
+    "month": "2026-09",
+    "flagged": 1,
+    "total": 80,
+    "rate": 1.25
+   },
+   {
+    "month": "2026-10",
+    "flagged": 0,
+    "total": 85,
+    "rate": 0
+   },
+   {
+    "month": "2026-11",
+    "flagged": 2,
+    "total": 49,
+    "rate": 4.081632653061225
+   }
+  ],
+  "heatmapMonths": [
+   "2026-08",
+   "2026-09",
+   "2026-10",
+   "2026-11"
+  ],
+  "heatmapCategories": [
+   "Daily Food"
+  ],
+  "heatmap": [
+   {
+    "category": "Daily Food",
+    "month": "2026-08",
+    "count": 0
+   },
+   {
+    "category": "Daily Food",
+    "month": "2026-09",
+    "count": 1
+   },
+   {
+    "category": "Daily Food",
+    "month": "2026-10",
+    "count": 0
+   },
+   {
+    "category": "Daily Food",
+    "month": "2026-11",
+    "count": 2
+   }
+  ],
+  "baselinePct": 5
+ },
+ "rolling": {
+  "anomalies": [
+   {
+    "id": 2155,
+    "date": "2026-11-10",
+    "dayIndex": 20767,
+    "amount": 1699,
+    "category": "Internet",
+    "color": "#30B0C7",
+    "rollingMedian": 1699,
+    "last30Max": 0,
+    "gapDays": 31,
+    "ratioToMedian": 1,
+    "ratioToMax": null,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2148,
+    "date": "2026-11-07",
+    "dayIndex": 20764,
+    "amount": 1115,
+    "category": "Fun",
+    "color": "#AF52DE",
+    "rollingMedian": 1351,
+    "last30Max": 0,
+    "gapDays": 42,
+    "ratioToMedian": 0.8253145817912657,
+    "ratioToMax": null,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2145,
+    "date": "2026-11-07",
+    "dayIndex": 20764,
+    "amount": 486,
+    "category": "Water",
+    "color": "#30B0C7",
+    "rollingMedian": 391,
+    "last30Max": 0,
+    "gapDays": 31,
+    "ratioToMedian": 1.2429667519181586,
+    "ratioToMax": null,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2139,
+    "date": "2026-11-05",
+    "dayIndex": 20762,
+    "amount": 542,
+    "category": "Medicine",
+    "color": "#30B0C7",
+    "rollingMedian": 201.5,
+    "last30Max": 0,
+    "gapDays": 32,
+    "ratioToMedian": 2.6898263027295286,
+    "ratioToMax": null,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2137,
+    "date": "2026-11-05",
+    "dayIndex": 20762,
+    "amount": 1900,
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "rollingMedian": 2215,
+    "last30Max": 0,
+    "gapDays": 31,
+    "ratioToMedian": 0.8577878103837472,
+    "ratioToMax": null,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2121,
+    "date": "2026-11-01",
+    "dayIndex": 20758,
+    "amount": 12000,
+    "category": "Rent",
+    "color": "#30B0C7",
+    "rollingMedian": 12000,
+    "last30Max": 0,
+    "gapDays": 31,
+    "ratioToMedian": 1,
+    "ratioToMax": null,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2082,
+    "date": "2026-10-16",
+    "dayIndex": 20742,
+    "amount": 944,
+    "category": "Eating Out",
+    "color": "#FF9500",
+    "rollingMedian": 1233.02,
+    "last30Max": 0,
+    "gapDays": 42,
+    "ratioToMedian": 0.7655999091661125,
+    "ratioToMax": null,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2073,
+    "date": "2026-10-15",
+    "dayIndex": 20741,
+    "amount": 549,
+    "category": "Subscriptions",
+    "color": "#AF52DE",
+    "rollingMedian": 549,
+    "last30Max": 549,
+    "gapDays": 30,
+    "ratioToMedian": 1,
+    "ratioToMax": 1,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2061,
+    "date": "2026-10-10",
+    "dayIndex": 20736,
+    "amount": 1699,
+    "category": "Internet",
+    "color": "#30B0C7",
+    "rollingMedian": 1699,
+    "last30Max": 1699,
+    "gapDays": 30,
+    "ratioToMedian": 1,
+    "ratioToMax": 1,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2052,
+    "date": "2026-10-07",
+    "dayIndex": 20733,
+    "amount": 475,
+    "category": "Water",
+    "color": "#30B0C7",
+    "rollingMedian": 307,
+    "last30Max": 307,
+    "gapDays": 30,
+    "ratioToMedian": 1.5472312703583062,
+    "ratioToMax": 1.5472312703583062,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2043,
+    "date": "2026-10-05",
+    "dayIndex": 20731,
+    "amount": 2377,
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "rollingMedian": 2053,
+    "last30Max": 2053,
+    "gapDays": 30,
+    "ratioToMedian": 1.1578178275694107,
+    "ratioToMax": 1.1578178275694107,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2041,
+    "date": "2026-10-04",
+    "dayIndex": 20730,
+    "amount": 229,
+    "category": "Medicine",
+    "color": "#30B0C7",
+    "rollingMedian": 174,
+    "last30Max": 0,
+    "gapDays": 47,
+    "ratioToMedian": 1.3160919540229885,
+    "ratioToMax": null,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 2033,
+    "date": "2026-10-01",
+    "dayIndex": 20727,
+    "amount": 12000,
+    "category": "Rent",
+    "color": "#30B0C7",
+    "rollingMedian": 12000,
+    "last30Max": 12000,
+    "gapDays": 30,
+    "ratioToMedian": 1,
+    "ratioToMax": 1,
+    "flagsBoth": false,
+    "label": "Fresh return"
+   },
+   {
+    "id": 1961,
+    "date": "2026-09-04",
+    "dayIndex": 20700,
+    "amount": 1859.04,
+    "category": "Eating Out",
+    "color": "#FF9500",
+    "rollingMedian": 607,
+    "last30Max": 607,
+    "gapDays": 14,
+    "ratioToMedian": 3.062668863261944,
+    "ratioToMax": 3.062668863261944,
+    "flagsBoth": false,
+    "label": "Spike"
+   }
+  ],
+  "categories": [
+   "Daily Food",
+   "Transport",
+   "Coffee",
+   "Snacks",
+   "Grocery",
+   "Eating Out",
+   "Medicine",
+   "Fun",
+   "Rent",
+   "Electricity",
+   "Water",
+   "Internet",
+   "Clothes",
+   "Subscriptions",
+   "Health"
+  ],
+  "seriesByCategory": {
+   "Transport": [
+    {
+     "id": 1911,
+     "date": "2026-08-17",
+     "dayIndex": 20682,
+     "amount": 273,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 1915,
+     "date": "2026-08-18",
+     "dayIndex": 20683,
+     "amount": 259,
+     "rollingMedian": 273,
+     "last30Max": 273,
+     "isFlagged": false
+    },
+    {
+     "id": 1922,
+     "date": "2026-08-20",
+     "dayIndex": 20685,
+     "amount": 102,
+     "rollingMedian": 266,
+     "last30Max": 273,
+     "isFlagged": false
+    },
+    {
+     "id": 1927,
+     "date": "2026-08-21",
+     "dayIndex": 20686,
+     "amount": 275,
+     "rollingMedian": 259,
+     "last30Max": 273,
+     "isFlagged": false
+    },
+    {
+     "id": 1933,
+     "date": "2026-08-24",
+     "dayIndex": 20689,
+     "amount": 220,
+     "rollingMedian": 266,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1934,
+     "date": "2026-08-25",
+     "dayIndex": 20690,
+     "amount": 61,
+     "rollingMedian": 259,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1938,
+     "date": "2026-08-26",
+     "dayIndex": 20691,
+     "amount": 97,
+     "rollingMedian": 239.5,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1942,
+     "date": "2026-08-27",
+     "dayIndex": 20692,
+     "amount": 52,
+     "rollingMedian": 220,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1944,
+     "date": "2026-08-28",
+     "dayIndex": 20693,
+     "amount": 93,
+     "rollingMedian": 161,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1949,
+     "date": "2026-08-31",
+     "dayIndex": 20696,
+     "amount": 92,
+     "rollingMedian": 102,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1956,
+     "date": "2026-09-03",
+     "dayIndex": 20699,
+     "amount": 73,
+     "rollingMedian": 99.5,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1958,
+     "date": "2026-09-04",
+     "dayIndex": 20700,
+     "amount": 186,
+     "rollingMedian": 97,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1969,
+     "date": "2026-09-07",
+     "dayIndex": 20703,
+     "amount": 121,
+     "rollingMedian": 99.5,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1977,
+     "date": "2026-09-09",
+     "dayIndex": 20705,
+     "amount": 82,
+     "rollingMedian": 102,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1982,
+     "date": "2026-09-11",
+     "dayIndex": 20707,
+     "amount": 69,
+     "rollingMedian": 99.5,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1987,
+     "date": "2026-09-14",
+     "dayIndex": 20710,
+     "amount": 173,
+     "rollingMedian": 97,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1991,
+     "date": "2026-09-15",
+     "dayIndex": 20711,
+     "amount": 142,
+     "rollingMedian": 99.5,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 1997,
+     "date": "2026-09-18",
+     "dayIndex": 20714,
+     "amount": 248,
+     "rollingMedian": 97,
+     "last30Max": 275,
+     "isFlagged": false
+    },
+    {
+     "id": 2006,
+     "date": "2026-09-21",
+     "dayIndex": 20717,
+     "amount": 162,
+     "rollingMedian": 95,
+     "last30Max": 248,
+     "isFlagged": false
+    },
+    {
+     "id": 2008,
+     "date": "2026-09-22",
+     "dayIndex": 20718,
+     "amount": 144,
+     "rollingMedian": 97,
+     "last30Max": 248,
+     "isFlagged": false
+    },
+    {
+     "id": 2010,
+     "date": "2026-09-23",
+     "dayIndex": 20719,
+     "amount": 297,
+     "rollingMedian": 109,
+     "last30Max": 248,
+     "isFlagged": false
+    },
+    {
+     "id": 2014,
+     "date": "2026-09-25",
+     "dayIndex": 20721,
+     "amount": 259,
+     "rollingMedian": 121,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2026,
+     "date": "2026-09-28",
+     "dayIndex": 20724,
+     "amount": 179,
+     "rollingMedian": 144,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2031,
+     "date": "2026-09-29",
+     "dayIndex": 20725,
+     "amount": 186,
+     "rollingMedian": 153,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2034,
+     "date": "2026-10-01",
+     "dayIndex": 20727,
+     "amount": 72,
+     "rollingMedian": 167.5,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2042,
+     "date": "2026-10-05",
+     "dayIndex": 20731,
+     "amount": 110,
+     "rollingMedian": 162,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2048,
+     "date": "2026-10-06",
+     "dayIndex": 20732,
+     "amount": 151,
+     "rollingMedian": 153,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2051,
+     "date": "2026-10-07",
+     "dayIndex": 20733,
+     "amount": 90,
+     "rollingMedian": 151,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2055,
+     "date": "2026-10-08",
+     "dayIndex": 20734,
+     "amount": 166,
+     "rollingMedian": 151,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2058,
+     "date": "2026-10-09",
+     "dayIndex": 20735,
+     "amount": 250,
+     "rollingMedian": 156.5,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2063,
+     "date": "2026-10-12",
+     "dayIndex": 20738,
+     "amount": 288,
+     "rollingMedian": 166,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2066,
+     "date": "2026-10-13",
+     "dayIndex": 20739,
+     "amount": 163,
+     "rollingMedian": 169.5,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2071,
+     "date": "2026-10-14",
+     "dayIndex": 20740,
+     "amount": 62,
+     "rollingMedian": 166,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2075,
+     "date": "2026-10-15",
+     "dayIndex": 20741,
+     "amount": 74,
+     "rollingMedian": 163,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2080,
+     "date": "2026-10-16",
+     "dayIndex": 20742,
+     "amount": 182,
+     "rollingMedian": 163,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2089,
+     "date": "2026-10-19",
+     "dayIndex": 20745,
+     "amount": 95,
+     "rollingMedian": 163,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2094,
+     "date": "2026-10-21",
+     "dayIndex": 20747,
+     "amount": 197,
+     "rollingMedian": 162.5,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2097,
+     "date": "2026-10-22",
+     "dayIndex": 20748,
+     "amount": 191,
+     "rollingMedian": 164.5,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2098,
+     "date": "2026-10-23",
+     "dayIndex": 20749,
+     "amount": 255,
+     "rollingMedian": 172.5,
+     "last30Max": 297,
+     "isFlagged": false
+    },
+    {
+     "id": 2106,
+     "date": "2026-10-26",
+     "dayIndex": 20752,
+     "amount": 71,
+     "rollingMedian": 166,
+     "last30Max": 288,
+     "isFlagged": false
+    },
+    {
+     "id": 2111,
+     "date": "2026-10-28",
+     "dayIndex": 20754,
+     "amount": 60,
+     "rollingMedian": 164.5,
+     "last30Max": 288,
+     "isFlagged": false
+    },
+    {
+     "id": 2124,
+     "date": "2026-11-02",
+     "dayIndex": 20759,
+     "amount": 257,
+     "rollingMedian": 157,
+     "last30Max": 288,
+     "isFlagged": false
+    },
+    {
+     "id": 2128,
+     "date": "2026-11-03",
+     "dayIndex": 20760,
+     "amount": 99,
+     "rollingMedian": 163,
+     "last30Max": 288,
+     "isFlagged": false
+    },
+    {
+     "id": 2131,
+     "date": "2026-11-04",
+     "dayIndex": 20761,
+     "amount": 214,
+     "rollingMedian": 157,
+     "last30Max": 288,
+     "isFlagged": false
+    },
+    {
+     "id": 2141,
+     "date": "2026-11-06",
+     "dayIndex": 20763,
+     "amount": 98,
+     "rollingMedian": 166,
+     "last30Max": 288,
+     "isFlagged": false
+    },
+    {
+     "id": 2152,
+     "date": "2026-11-09",
+     "dayIndex": 20766,
+     "amount": 264,
+     "rollingMedian": 163,
+     "last30Max": 288,
+     "isFlagged": false
+    },
+    {
+     "id": 2156,
+     "date": "2026-11-10",
+     "dayIndex": 20767,
+     "amount": 232,
+     "rollingMedian": 172.5,
+     "last30Max": 288,
+     "isFlagged": false
+    },
+    {
+     "id": 2158,
+     "date": "2026-11-11",
+     "dayIndex": 20768,
+     "amount": 115,
+     "rollingMedian": 182,
+     "last30Max": 288,
+     "isFlagged": false
+    },
+    {
+     "id": 2162,
+     "date": "2026-11-12",
+     "dayIndex": 20769,
+     "amount": 252,
+     "rollingMedian": 163,
+     "last30Max": 264,
+     "isFlagged": false
+    },
+    {
+     "id": 2164,
+     "date": "2026-11-13",
+     "dayIndex": 20770,
+     "amount": 133,
+     "rollingMedian": 182,
+     "last30Max": 264,
+     "isFlagged": false
+    }
+   ],
+   "Coffee": [
+    {
+     "id": 1912,
+     "date": "2026-08-17",
+     "dayIndex": 20682,
+     "amount": 184,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 1914,
+     "date": "2026-08-18",
+     "dayIndex": 20683,
+     "amount": 259,
+     "rollingMedian": 184,
+     "last30Max": 184,
+     "isFlagged": false
+    },
+    {
+     "id": 1937,
+     "date": "2026-08-26",
+     "dayIndex": 20691,
+     "amount": 277,
+     "rollingMedian": 221.5,
+     "last30Max": 259,
+     "isFlagged": false
+    },
+    {
+     "id": 1943,
+     "date": "2026-08-28",
+     "dayIndex": 20693,
+     "amount": 267,
+     "rollingMedian": 259,
+     "last30Max": 277,
+     "isFlagged": false
+    },
+    {
+     "id": 1951,
+     "date": "2026-08-31",
+     "dayIndex": 20696,
+     "amount": 228,
+     "rollingMedian": 263,
+     "last30Max": 277,
+     "isFlagged": false
+    },
+    {
+     "id": 1970,
+     "date": "2026-09-07",
+     "dayIndex": 20703,
+     "amount": 255,
+     "rollingMedian": 259,
+     "last30Max": 277,
+     "isFlagged": false
+    },
+    {
+     "id": 1975,
+     "date": "2026-09-08",
+     "dayIndex": 20704,
+     "amount": 255,
+     "rollingMedian": 257,
+     "last30Max": 277,
+     "isFlagged": false
+    },
+    {
+     "id": 1992,
+     "date": "2026-09-15",
+     "dayIndex": 20711,
+     "amount": 194,
+     "rollingMedian": 255,
+     "last30Max": 277,
+     "isFlagged": false
+    },
+    {
+     "id": 1994,
+     "date": "2026-09-16",
+     "dayIndex": 20712,
+     "amount": 202,
+     "rollingMedian": 255,
+     "last30Max": 277,
+     "isFlagged": false
+    },
+    {
+     "id": 2005,
+     "date": "2026-09-21",
+     "dayIndex": 20717,
+     "amount": 290,
+     "rollingMedian": 255,
+     "last30Max": 277,
+     "isFlagged": false
+    },
+    {
+     "id": 2015,
+     "date": "2026-09-25",
+     "dayIndex": 20721,
+     "amount": 154,
+     "rollingMedian": 255,
+     "last30Max": 290,
+     "isFlagged": false
+    },
+    {
+     "id": 2047,
+     "date": "2026-10-06",
+     "dayIndex": 20732,
+     "amount": 256,
+     "rollingMedian": 228.5,
+     "last30Max": 290,
+     "isFlagged": false
+    },
+    {
+     "id": 2069,
+     "date": "2026-10-14",
+     "dayIndex": 20740,
+     "amount": 138,
+     "rollingMedian": 202,
+     "last30Max": 290,
+     "isFlagged": false
+    },
+    {
+     "id": 2074,
+     "date": "2026-10-15",
+     "dayIndex": 20741,
+     "amount": 190,
+     "rollingMedian": 198,
+     "last30Max": 290,
+     "isFlagged": false
+    },
+    {
+     "id": 2088,
+     "date": "2026-10-19",
+     "dayIndex": 20745,
+     "amount": 234,
+     "rollingMedian": 190,
+     "last30Max": 290,
+     "isFlagged": false
+    },
+    {
+     "id": 2095,
+     "date": "2026-10-21",
+     "dayIndex": 20747,
+     "amount": 187,
+     "rollingMedian": 212,
+     "last30Max": 290,
+     "isFlagged": false
+    },
+    {
+     "id": 2096,
+     "date": "2026-10-22",
+     "dayIndex": 20748,
+     "amount": 231,
+     "rollingMedian": 188.5,
+     "last30Max": 256,
+     "isFlagged": false
+    },
+    {
+     "id": 2112,
+     "date": "2026-10-28",
+     "dayIndex": 20754,
+     "amount": 273,
+     "rollingMedian": 210.5,
+     "last30Max": 256,
+     "isFlagged": false
+    },
+    {
+     "id": 2123,
+     "date": "2026-11-02",
+     "dayIndex": 20759,
+     "amount": 158,
+     "rollingMedian": 231,
+     "last30Max": 273,
+     "isFlagged": false
+    },
+    {
+     "id": 2132,
+     "date": "2026-11-04",
+     "dayIndex": 20761,
+     "amount": 268,
+     "rollingMedian": 210.5,
+     "last30Max": 273,
+     "isFlagged": false
+    },
+    {
+     "id": 2136,
+     "date": "2026-11-05",
+     "dayIndex": 20762,
+     "amount": 282,
+     "rollingMedian": 231,
+     "last30Max": 273,
+     "isFlagged": false
+    },
+    {
+     "id": 2151,
+     "date": "2026-11-09",
+     "dayIndex": 20766,
+     "amount": 190,
+     "rollingMedian": 231,
+     "last30Max": 282,
+     "isFlagged": false
+    },
+    {
+     "id": 2154,
+     "date": "2026-11-10",
+     "dayIndex": 20767,
+     "amount": 301,
+     "rollingMedian": 210.5,
+     "last30Max": 282,
+     "isFlagged": false
+    }
+   ],
+   "Daily Food": [
+    {
+     "id": 1913,
+     "date": "2026-08-17",
+     "dayIndex": 20682,
+     "amount": 230,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 1916,
+     "date": "2026-08-18",
+     "dayIndex": 20683,
+     "amount": 173.06,
+     "rollingMedian": 230,
+     "last30Max": 230,
+     "isFlagged": false
+    },
+    {
+     "id": 1918,
+     "date": "2026-08-18",
+     "dayIndex": 20683,
+     "amount": 246,
+     "rollingMedian": 201.53,
+     "last30Max": 230,
+     "isFlagged": false
+    },
+    {
+     "id": 1919,
+     "date": "2026-08-19",
+     "dayIndex": 20684,
+     "amount": 165,
+     "rollingMedian": 230,
+     "last30Max": 246,
+     "isFlagged": false
+    },
+    {
+     "id": 1921,
+     "date": "2026-08-20",
+     "dayIndex": 20685,
+     "amount": 87,
+     "rollingMedian": 201.53,
+     "last30Max": 246,
+     "isFlagged": false
+    },
+    {
+     "id": 1925,
+     "date": "2026-08-20",
+     "dayIndex": 20685,
+     "amount": 268,
+     "rollingMedian": 173.06,
+     "last30Max": 246,
+     "isFlagged": false
+    },
+    {
+     "id": 1926,
+     "date": "2026-08-21",
+     "dayIndex": 20686,
+     "amount": 245.86,
+     "rollingMedian": 201.53,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1929,
+     "date": "2026-08-22",
+     "dayIndex": 20687,
+     "amount": 190,
+     "rollingMedian": 230,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1931,
+     "date": "2026-08-23",
+     "dayIndex": 20688,
+     "amount": 183,
+     "rollingMedian": 210,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1932,
+     "date": "2026-08-24",
+     "dayIndex": 20689,
+     "amount": 71.55,
+     "rollingMedian": 190,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1935,
+     "date": "2026-08-25",
+     "dayIndex": 20690,
+     "amount": 167,
+     "rollingMedian": 186.5,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1939,
+     "date": "2026-08-26",
+     "dayIndex": 20691,
+     "amount": 115,
+     "rollingMedian": 183,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1940,
+     "date": "2026-08-26",
+     "dayIndex": 20691,
+     "amount": 227,
+     "rollingMedian": 178.03,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1941,
+     "date": "2026-08-27",
+     "dayIndex": 20692,
+     "amount": 109,
+     "rollingMedian": 183,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1945,
+     "date": "2026-08-29",
+     "dayIndex": 20694,
+     "amount": 198.83,
+     "rollingMedian": 178.03,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1947,
+     "date": "2026-08-29",
+     "dayIndex": 20694,
+     "amount": 126,
+     "rollingMedian": 183,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1948,
+     "date": "2026-08-30",
+     "dayIndex": 20695,
+     "amount": 126,
+     "rollingMedian": 178.03,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1950,
+     "date": "2026-08-31",
+     "dayIndex": 20696,
+     "amount": 166,
+     "rollingMedian": 173.06,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1952,
+     "date": "2026-09-01",
+     "dayIndex": 20697,
+     "amount": 119.36,
+     "rollingMedian": 170.03,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1954,
+     "date": "2026-09-02",
+     "dayIndex": 20698,
+     "amount": 107,
+     "rollingMedian": 167,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1955,
+     "date": "2026-09-03",
+     "dayIndex": 20699,
+     "amount": 85,
+     "rollingMedian": 166.5,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1957,
+     "date": "2026-09-03",
+     "dayIndex": 20699,
+     "amount": 92,
+     "rollingMedian": 166,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1959,
+     "date": "2026-09-04",
+     "dayIndex": 20700,
+     "amount": 220.22,
+     "rollingMedian": 165.5,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1962,
+     "date": "2026-09-04",
+     "dayIndex": 20700,
+     "amount": 139,
+     "rollingMedian": 166,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1965,
+     "date": "2026-09-05",
+     "dayIndex": 20701,
+     "amount": 224,
+     "rollingMedian": 165.5,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1967,
+     "date": "2026-09-06",
+     "dayIndex": 20702,
+     "amount": 125,
+     "rollingMedian": 166,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1968,
+     "date": "2026-09-06",
+     "dayIndex": 20702,
+     "amount": 81,
+     "rollingMedian": 165.5,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1972,
+     "date": "2026-09-07",
+     "dayIndex": 20703,
+     "amount": 154,
+     "rollingMedian": 165,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1974,
+     "date": "2026-09-08",
+     "dayIndex": 20704,
+     "amount": 167,
+     "rollingMedian": 159.5,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1976,
+     "date": "2026-09-08",
+     "dayIndex": 20704,
+     "amount": 276,
+     "rollingMedian": 165,
+     "last30Max": 268,
+     "isFlagged": false
+    },
+    {
+     "id": 1978,
+     "date": "2026-09-09",
+     "dayIndex": 20705,
+     "amount": 138,
+     "rollingMedian": 165.5,
+     "last30Max": 276,
+     "isFlagged": false
+    },
+    {
+     "id": 1979,
+     "date": "2026-09-09",
+     "dayIndex": 20705,
+     "amount": 200,
+     "rollingMedian": 165,
+     "last30Max": 276,
+     "isFlagged": false
+    },
+    {
+     "id": 1981,
+     "date": "2026-09-10",
+     "dayIndex": 20706,
+     "amount": 298,
+     "rollingMedian": 165.5,
+     "last30Max": 276,
+     "isFlagged": false
+    },
+    {
+     "id": 1983,
+     "date": "2026-09-11",
+     "dayIndex": 20707,
+     "amount": 120,
+     "rollingMedian": 166,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 1984,
+     "date": "2026-09-11",
+     "dayIndex": 20707,
+     "amount": 251.23,
+     "rollingMedian": 165.5,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 1985,
+     "date": "2026-09-12",
+     "dayIndex": 20708,
+     "amount": 219,
+     "rollingMedian": 166,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 1986,
+     "date": "2026-09-13",
+     "dayIndex": 20709,
+     "amount": 111,
+     "rollingMedian": 166.5,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 1988,
+     "date": "2026-09-14",
+     "dayIndex": 20710,
+     "amount": 180,
+     "rollingMedian": 166,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 1993,
+     "date": "2026-09-15",
+     "dayIndex": 20711,
+     "amount": 165,
+     "rollingMedian": 166.5,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 1995,
+     "date": "2026-09-16",
+     "dayIndex": 20712,
+     "amount": 174,
+     "rollingMedian": 166,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 1996,
+     "date": "2026-09-17",
+     "dayIndex": 20713,
+     "amount": 88,
+     "rollingMedian": 166,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 1998,
+     "date": "2026-09-18",
+     "dayIndex": 20714,
+     "amount": 195.82,
+     "rollingMedian": 165,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2000,
+     "date": "2026-09-19",
+     "dayIndex": 20715,
+     "amount": 66,
+     "rollingMedian": 165.5,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2002,
+     "date": "2026-09-19",
+     "dayIndex": 20715,
+     "amount": 277,
+     "rollingMedian": 165,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2004,
+     "date": "2026-09-20",
+     "dayIndex": 20716,
+     "amount": 154,
+     "rollingMedian": 165.5,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2007,
+     "date": "2026-09-21",
+     "dayIndex": 20717,
+     "amount": 178,
+     "rollingMedian": 159.5,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2009,
+     "date": "2026-09-22",
+     "dayIndex": 20718,
+     "amount": 230,
+     "rollingMedian": 159.5,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2011,
+     "date": "2026-09-23",
+     "dayIndex": 20719,
+     "amount": 154.21,
+     "rollingMedian": 159.5,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2012,
+     "date": "2026-09-23",
+     "dayIndex": 20719,
+     "amount": 159.24,
+     "rollingMedian": 154.21,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2013,
+     "date": "2026-09-24",
+     "dayIndex": 20720,
+     "amount": 95,
+     "rollingMedian": 159.24,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2016,
+     "date": "2026-09-25",
+     "dayIndex": 20721,
+     "amount": 239,
+     "rollingMedian": 154.21,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2019,
+     "date": "2026-09-25",
+     "dayIndex": 20721,
+     "amount": 170,
+     "rollingMedian": 156.72500000000002,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2020,
+     "date": "2026-09-26",
+     "dayIndex": 20722,
+     "amount": 110,
+     "rollingMedian": 159.24,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2022,
+     "date": "2026-09-26",
+     "dayIndex": 20722,
+     "amount": 259,
+     "rollingMedian": 156.72500000000002,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2024,
+     "date": "2026-09-27",
+     "dayIndex": 20723,
+     "amount": 176.79,
+     "rollingMedian": 162.12,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2025,
+     "date": "2026-09-27",
+     "dayIndex": 20723,
+     "amount": 279,
+     "rollingMedian": 165,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2027,
+     "date": "2026-09-28",
+     "dayIndex": 20724,
+     "amount": 157,
+     "rollingMedian": 165.5,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2029,
+     "date": "2026-09-28",
+     "dayIndex": 20724,
+     "amount": 157,
+     "rollingMedian": 165,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2030,
+     "date": "2026-09-29",
+     "dayIndex": 20725,
+     "amount": 64,
+     "rollingMedian": 162.12,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2032,
+     "date": "2026-09-29",
+     "dayIndex": 20725,
+     "amount": 204,
+     "rollingMedian": 159.24,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2035,
+     "date": "2026-10-01",
+     "dayIndex": 20727,
+     "amount": 122.12,
+     "rollingMedian": 162.12,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2036,
+     "date": "2026-10-01",
+     "dayIndex": 20727,
+     "amount": 284,
+     "rollingMedian": 159.24,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2037,
+     "date": "2026-10-02",
+     "dayIndex": 20728,
+     "amount": 202,
+     "rollingMedian": 165,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2038,
+     "date": "2026-10-03",
+     "dayIndex": 20729,
+     "amount": 244,
+     "rollingMedian": 167,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2040,
+     "date": "2026-10-04",
+     "dayIndex": 20730,
+     "amount": 88,
+     "rollingMedian": 172,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2044,
+     "date": "2026-10-05",
+     "dayIndex": 20731,
+     "amount": 235,
+     "rollingMedian": 170,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2046,
+     "date": "2026-10-05",
+     "dayIndex": 20731,
+     "amount": 210,
+     "rollingMedian": 172,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2049,
+     "date": "2026-10-06",
+     "dayIndex": 20732,
+     "amount": 83,
+     "rollingMedian": 172,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2050,
+     "date": "2026-10-06",
+     "dayIndex": 20732,
+     "amount": 259,
+     "rollingMedian": 170,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2053,
+     "date": "2026-10-07",
+     "dayIndex": 20733,
+     "amount": 65.23,
+     "rollingMedian": 175.39499999999998,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2054,
+     "date": "2026-10-08",
+     "dayIndex": 20734,
+     "amount": 119,
+     "rollingMedian": 175.39499999999998,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2056,
+     "date": "2026-10-08",
+     "dayIndex": 20734,
+     "amount": 177,
+     "rollingMedian": 174,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2057,
+     "date": "2026-10-09",
+     "dayIndex": 20735,
+     "amount": 147,
+     "rollingMedian": 175.39499999999998,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2060,
+     "date": "2026-10-10",
+     "dayIndex": 20736,
+     "amount": 80,
+     "rollingMedian": 174,
+     "last30Max": 298,
+     "isFlagged": false
+    },
+    {
+     "id": 2064,
+     "date": "2026-10-12",
+     "dayIndex": 20738,
+     "amount": 201,
+     "rollingMedian": 170,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2067,
+     "date": "2026-10-13",
+     "dayIndex": 20739,
+     "amount": 107,
+     "rollingMedian": 170,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2068,
+     "date": "2026-10-13",
+     "dayIndex": 20739,
+     "amount": 238,
+     "rollingMedian": 167.5,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2070,
+     "date": "2026-10-14",
+     "dayIndex": 20740,
+     "amount": 181,
+     "rollingMedian": 172,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2072,
+     "date": "2026-10-14",
+     "dayIndex": 20740,
+     "amount": 95,
+     "rollingMedian": 174,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2076,
+     "date": "2026-10-15",
+     "dayIndex": 20741,
+     "amount": 231,
+     "rollingMedian": 170,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2079,
+     "date": "2026-10-16",
+     "dayIndex": 20742,
+     "amount": 70,
+     "rollingMedian": 174,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2083,
+     "date": "2026-10-17",
+     "dayIndex": 20743,
+     "amount": 151,
+     "rollingMedian": 170,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2086,
+     "date": "2026-10-18",
+     "dayIndex": 20744,
+     "amount": 128,
+     "rollingMedian": 170,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2087,
+     "date": "2026-10-19",
+     "dayIndex": 20745,
+     "amount": 149,
+     "rollingMedian": 159.24,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2090,
+     "date": "2026-10-19",
+     "dayIndex": 20745,
+     "amount": 226,
+     "rollingMedian": 158.12,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2091,
+     "date": "2026-10-20",
+     "dayIndex": 20746,
+     "amount": 126.31,
+     "rollingMedian": 159.24,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2092,
+     "date": "2026-10-20",
+     "dayIndex": 20746,
+     "amount": 152,
+     "rollingMedian": 158.12,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2093,
+     "date": "2026-10-21",
+     "dayIndex": 20747,
+     "amount": 148,
+     "rollingMedian": 158.12,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2099,
+     "date": "2026-10-23",
+     "dayIndex": 20749,
+     "amount": 191.18,
+     "rollingMedian": 157,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2102,
+     "date": "2026-10-24",
+     "dayIndex": 20750,
+     "amount": 109,
+     "rollingMedian": 157,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2104,
+     "date": "2026-10-25",
+     "dayIndex": 20751,
+     "amount": 201.47,
+     "rollingMedian": 157,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2107,
+     "date": "2026-10-26",
+     "dayIndex": 20752,
+     "amount": 205,
+     "rollingMedian": 157,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2108,
+     "date": "2026-10-26",
+     "dayIndex": 20752,
+     "amount": 227,
+     "rollingMedian": 157,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2109,
+     "date": "2026-10-27",
+     "dayIndex": 20753,
+     "amount": 242.6,
+     "rollingMedian": 157,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2110,
+     "date": "2026-10-27",
+     "dayIndex": 20753,
+     "amount": 108.51,
+     "rollingMedian": 166.89499999999998,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2113,
+     "date": "2026-10-28",
+     "dayIndex": 20754,
+     "amount": 224,
+     "rollingMedian": 157,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2114,
+     "date": "2026-10-28",
+     "dayIndex": 20754,
+     "amount": 89,
+     "rollingMedian": 157,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2115,
+     "date": "2026-10-29",
+     "dayIndex": 20755,
+     "amount": 198.05,
+     "rollingMedian": 152,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2117,
+     "date": "2026-10-30",
+     "dayIndex": 20756,
+     "amount": 173,
+     "rollingMedian": 164.5,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2118,
+     "date": "2026-10-31",
+     "dayIndex": 20757,
+     "amount": 91,
+     "rollingMedian": 173,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2120,
+     "date": "2026-10-31",
+     "dayIndex": 20757,
+     "amount": 143,
+     "rollingMedian": 162.5,
+     "last30Max": 284,
+     "isFlagged": false
+    },
+    {
+     "id": 2122,
+     "date": "2026-11-01",
+     "dayIndex": 20758,
+     "amount": 292,
+     "rollingMedian": 152,
+     "last30Max": 259,
+     "isFlagged": false
+    },
+    {
+     "id": 2125,
+     "date": "2026-11-02",
+     "dayIndex": 20759,
+     "amount": 134,
+     "rollingMedian": 152,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2127,
+     "date": "2026-11-02",
+     "dayIndex": 20759,
+     "amount": 81,
+     "rollingMedian": 151.5,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2129,
+     "date": "2026-11-03",
+     "dayIndex": 20760,
+     "amount": 146.68,
+     "rollingMedian": 150,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2133,
+     "date": "2026-11-04",
+     "dayIndex": 20761,
+     "amount": 194.66,
+     "rollingMedian": 150,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2135,
+     "date": "2026-11-04",
+     "dayIndex": 20761,
+     "amount": 162,
+     "rollingMedian": 151,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2138,
+     "date": "2026-11-05",
+     "dayIndex": 20762,
+     "amount": 114,
+     "rollingMedian": 150,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2140,
+     "date": "2026-11-05",
+     "dayIndex": 20762,
+     "amount": 282.47,
+     "rollingMedian": 149,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2142,
+     "date": "2026-11-06",
+     "dayIndex": 20763,
+     "amount": 175.98,
+     "rollingMedian": 150,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2144,
+     "date": "2026-11-06",
+     "dayIndex": 20763,
+     "amount": 292,
+     "rollingMedian": 151,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2149,
+     "date": "2026-11-08",
+     "dayIndex": 20765,
+     "amount": 138,
+     "rollingMedian": 152,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2150,
+     "date": "2026-11-09",
+     "dayIndex": 20766,
+     "amount": 204,
+     "rollingMedian": 152,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2153,
+     "date": "2026-11-09",
+     "dayIndex": 20766,
+     "amount": 211,
+     "rollingMedian": 157,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2157,
+     "date": "2026-11-11",
+     "dayIndex": 20768,
+     "amount": 130.92,
+     "rollingMedian": 167.5,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2160,
+     "date": "2026-11-11",
+     "dayIndex": 20768,
+     "amount": 107,
+     "rollingMedian": 162,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2161,
+     "date": "2026-11-12",
+     "dayIndex": 20769,
+     "amount": 105,
+     "rollingMedian": 152,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2163,
+     "date": "2026-11-13",
+     "dayIndex": 20770,
+     "amount": 212,
+     "rollingMedian": 151.5,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2167,
+     "date": "2026-11-13",
+     "dayIndex": 20770,
+     "amount": 142,
+     "rollingMedian": 152,
+     "last30Max": 292,
+     "isFlagged": false
+    },
+    {
+     "id": 2168,
+     "date": "2026-11-14",
+     "dayIndex": 20771,
+     "amount": 71,
+     "rollingMedian": 151.5,
+     "last30Max": 292,
+     "isFlagged": false
+    }
+   ],
+   "Medicine": [
+    {
+     "id": 1917,
+     "date": "2026-08-18",
+     "dayIndex": 20683,
+     "amount": 174,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 2041,
+     "date": "2026-10-04",
+     "dayIndex": 20730,
+     "amount": 229,
+     "rollingMedian": 174,
+     "last30Max": 0,
+     "isFlagged": true
+    },
+    {
+     "id": 2139,
+     "date": "2026-11-05",
+     "dayIndex": 20762,
+     "amount": 542,
+     "rollingMedian": 201.5,
+     "last30Max": 0,
+     "isFlagged": true
+    },
+    {
+     "id": 2146,
+     "date": "2026-11-07",
+     "dayIndex": 20764,
+     "amount": 256,
+     "rollingMedian": 542,
+     "last30Max": 542,
+     "isFlagged": false
+    }
+   ],
+   "Snacks": [
+    {
+     "id": 1920,
+     "date": "2026-08-19",
+     "dayIndex": 20684,
+     "amount": 57,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 1924,
+     "date": "2026-08-20",
+     "dayIndex": 20685,
+     "amount": 63,
+     "rollingMedian": 57,
+     "last30Max": 57,
+     "isFlagged": false
+    },
+    {
+     "id": 1960,
+     "date": "2026-09-04",
+     "dayIndex": 20700,
+     "amount": 97.75,
+     "rollingMedian": 60,
+     "last30Max": 63,
+     "isFlagged": false
+    },
+    {
+     "id": 1973,
+     "date": "2026-09-07",
+     "dayIndex": 20703,
+     "amount": 98,
+     "rollingMedian": 63,
+     "last30Max": 97.75,
+     "isFlagged": false
+    },
+    {
+     "id": 1989,
+     "date": "2026-09-14",
+     "dayIndex": 20710,
+     "amount": 32,
+     "rollingMedian": 80.375,
+     "last30Max": 98,
+     "isFlagged": false
+    },
+    {
+     "id": 2018,
+     "date": "2026-09-25",
+     "dayIndex": 20721,
+     "amount": 76.7,
+     "rollingMedian": 97.75,
+     "last30Max": 98,
+     "isFlagged": false
+    },
+    {
+     "id": 2028,
+     "date": "2026-09-28",
+     "dayIndex": 20724,
+     "amount": 91,
+     "rollingMedian": 87.225,
+     "last30Max": 98,
+     "isFlagged": false
+    },
+    {
+     "id": 2045,
+     "date": "2026-10-05",
+     "dayIndex": 20731,
+     "amount": 113.45,
+     "rollingMedian": 83.85,
+     "last30Max": 98,
+     "isFlagged": false
+    },
+    {
+     "id": 2059,
+     "date": "2026-10-09",
+     "dayIndex": 20735,
+     "amount": 68.86,
+     "rollingMedian": 83.85,
+     "last30Max": 113.45,
+     "isFlagged": false
+    },
+    {
+     "id": 2077,
+     "date": "2026-10-15",
+     "dayIndex": 20741,
+     "amount": 111,
+     "rollingMedian": 83.85,
+     "last30Max": 113.45,
+     "isFlagged": false
+    },
+    {
+     "id": 2081,
+     "date": "2026-10-16",
+     "dayIndex": 20742,
+     "amount": 65,
+     "rollingMedian": 91,
+     "last30Max": 113.45,
+     "isFlagged": false
+    },
+    {
+     "id": 2105,
+     "date": "2026-10-25",
+     "dayIndex": 20751,
+     "amount": 98,
+     "rollingMedian": 83.85,
+     "last30Max": 113.45,
+     "isFlagged": false
+    },
+    {
+     "id": 2126,
+     "date": "2026-11-02",
+     "dayIndex": 20759,
+     "amount": 63,
+     "rollingMedian": 98,
+     "last30Max": 113.45,
+     "isFlagged": false
+    },
+    {
+     "id": 2130,
+     "date": "2026-11-03",
+     "dayIndex": 20760,
+     "amount": 40,
+     "rollingMedian": 83.43,
+     "last30Max": 113.45,
+     "isFlagged": false
+    },
+    {
+     "id": 2134,
+     "date": "2026-11-04",
+     "dayIndex": 20761,
+     "amount": 49,
+     "rollingMedian": 68.86,
+     "last30Max": 113.45,
+     "isFlagged": false
+    },
+    {
+     "id": 2143,
+     "date": "2026-11-06",
+     "dayIndex": 20763,
+     "amount": 36,
+     "rollingMedian": 65,
+     "last30Max": 111,
+     "isFlagged": false
+    },
+    {
+     "id": 2159,
+     "date": "2026-11-11",
+     "dayIndex": 20768,
+     "amount": 37,
+     "rollingMedian": 63,
+     "last30Max": 111,
+     "isFlagged": false
+    },
+    {
+     "id": 2165,
+     "date": "2026-11-13",
+     "dayIndex": 20770,
+     "amount": 63,
+     "rollingMedian": 56,
+     "last30Max": 111,
+     "isFlagged": false
+    }
+   ],
+   "Health": [
+    {
+     "id": 1923,
+     "date": "2026-08-20",
+     "dayIndex": 20685,
+     "amount": 2505,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    }
+   ],
+   "Eating Out": [
+    {
+     "id": 1928,
+     "date": "2026-08-21",
+     "dayIndex": 20686,
+     "amount": 607,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 1961,
+     "date": "2026-09-04",
+     "dayIndex": 20700,
+     "amount": 1859.04,
+     "rollingMedian": 607,
+     "last30Max": 607,
+     "isFlagged": true
+    },
+    {
+     "id": 2082,
+     "date": "2026-10-16",
+     "dayIndex": 20742,
+     "amount": 944,
+     "rollingMedian": 1233.02,
+     "last30Max": 0,
+     "isFlagged": true
+    },
+    {
+     "id": 2100,
+     "date": "2026-10-23",
+     "dayIndex": 20749,
+     "amount": 1213,
+     "rollingMedian": 944,
+     "last30Max": 944,
+     "isFlagged": false
+    },
+    {
+     "id": 2166,
+     "date": "2026-11-13",
+     "dayIndex": 20770,
+     "amount": 1223,
+     "rollingMedian": 1078.5,
+     "last30Max": 1213,
+     "isFlagged": false
+    }
+   ],
+   "Grocery": [
+    {
+     "id": 1930,
+     "date": "2026-08-22",
+     "dayIndex": 20687,
+     "amount": 1387,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 1946,
+     "date": "2026-08-29",
+     "dayIndex": 20694,
+     "amount": 3480.35,
+     "rollingMedian": 1387,
+     "last30Max": 1387,
+     "isFlagged": false
+    },
+    {
+     "id": 1964,
+     "date": "2026-09-05",
+     "dayIndex": 20701,
+     "amount": 2920,
+     "rollingMedian": 2433.675,
+     "last30Max": 3480.35,
+     "isFlagged": false
+    },
+    {
+     "id": 2001,
+     "date": "2026-09-19",
+     "dayIndex": 20715,
+     "amount": 2028,
+     "rollingMedian": 2920,
+     "last30Max": 3480.35,
+     "isFlagged": false
+    },
+    {
+     "id": 2021,
+     "date": "2026-09-26",
+     "dayIndex": 20722,
+     "amount": 1971,
+     "rollingMedian": 2920,
+     "last30Max": 3480.35,
+     "isFlagged": false
+    },
+    {
+     "id": 2039,
+     "date": "2026-10-03",
+     "dayIndex": 20729,
+     "amount": 3166,
+     "rollingMedian": 2028,
+     "last30Max": 2920,
+     "isFlagged": false
+    },
+    {
+     "id": 2062,
+     "date": "2026-10-10",
+     "dayIndex": 20736,
+     "amount": 3130,
+     "rollingMedian": 2028,
+     "last30Max": 3166,
+     "isFlagged": false
+    },
+    {
+     "id": 2084,
+     "date": "2026-10-17",
+     "dayIndex": 20743,
+     "amount": 1356,
+     "rollingMedian": 2579,
+     "last30Max": 3166,
+     "isFlagged": false
+    },
+    {
+     "id": 2101,
+     "date": "2026-10-24",
+     "dayIndex": 20750,
+     "amount": 1734,
+     "rollingMedian": 2550.5,
+     "last30Max": 3166,
+     "isFlagged": false
+    },
+    {
+     "id": 2119,
+     "date": "2026-10-31",
+     "dayIndex": 20757,
+     "amount": 3495,
+     "rollingMedian": 2432,
+     "last30Max": 3166,
+     "isFlagged": false
+    },
+    {
+     "id": 2147,
+     "date": "2026-11-07",
+     "dayIndex": 20764,
+     "amount": 3130,
+     "rollingMedian": 2432,
+     "last30Max": 3495,
+     "isFlagged": false
+    },
+    {
+     "id": 2169,
+     "date": "2026-11-14",
+     "dayIndex": 20771,
+     "amount": 2862.93,
+     "rollingMedian": 2432,
+     "last30Max": 3495,
+     "isFlagged": false
+    }
+   ],
+   "Rent": [
+    {
+     "id": 1953,
+     "date": "2026-09-01",
+     "dayIndex": 20697,
+     "amount": 12000,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 2033,
+     "date": "2026-10-01",
+     "dayIndex": 20727,
+     "amount": 12000,
+     "rollingMedian": 12000,
+     "last30Max": 12000,
+     "isFlagged": true
+    },
+    {
+     "id": 2121,
+     "date": "2026-11-01",
+     "dayIndex": 20758,
+     "amount": 12000,
+     "rollingMedian": 12000,
+     "last30Max": 0,
+     "isFlagged": true
+    }
+   ],
+   "Electricity": [
+    {
+     "id": 1963,
+     "date": "2026-09-05",
+     "dayIndex": 20701,
+     "amount": 2053,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 2043,
+     "date": "2026-10-05",
+     "dayIndex": 20731,
+     "amount": 2377,
+     "rollingMedian": 2053,
+     "last30Max": 2053,
+     "isFlagged": true
+    },
+    {
+     "id": 2137,
+     "date": "2026-11-05",
+     "dayIndex": 20762,
+     "amount": 1900,
+     "rollingMedian": 2215,
+     "last30Max": 0,
+     "isFlagged": true
+    }
+   ],
+   "Fun": [
+    {
+     "id": 1966,
+     "date": "2026-09-05",
+     "dayIndex": 20701,
+     "amount": 907,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 2003,
+     "date": "2026-09-19",
+     "dayIndex": 20715,
+     "amount": 1358,
+     "rollingMedian": 907,
+     "last30Max": 907,
+     "isFlagged": false
+    },
+    {
+     "id": 2023,
+     "date": "2026-09-26",
+     "dayIndex": 20722,
+     "amount": 1351,
+     "rollingMedian": 1132.5,
+     "last30Max": 1358,
+     "isFlagged": false
+    },
+    {
+     "id": 2148,
+     "date": "2026-11-07",
+     "dayIndex": 20764,
+     "amount": 1115,
+     "rollingMedian": 1351,
+     "last30Max": 0,
+     "isFlagged": true
+    }
+   ],
+   "Water": [
+    {
+     "id": 1971,
+     "date": "2026-09-07",
+     "dayIndex": 20703,
+     "amount": 307,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 2052,
+     "date": "2026-10-07",
+     "dayIndex": 20733,
+     "amount": 475,
+     "rollingMedian": 307,
+     "last30Max": 307,
+     "isFlagged": true
+    },
+    {
+     "id": 2145,
+     "date": "2026-11-07",
+     "dayIndex": 20764,
+     "amount": 486,
+     "rollingMedian": 391,
+     "last30Max": 0,
+     "isFlagged": true
+    }
+   ],
+   "Internet": [
+    {
+     "id": 1980,
+     "date": "2026-09-10",
+     "dayIndex": 20706,
+     "amount": 1699,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 2061,
+     "date": "2026-10-10",
+     "dayIndex": 20736,
+     "amount": 1699,
+     "rollingMedian": 1699,
+     "last30Max": 1699,
+     "isFlagged": true
+    },
+    {
+     "id": 2155,
+     "date": "2026-11-10",
+     "dayIndex": 20767,
+     "amount": 1699,
+     "rollingMedian": 1699,
+     "last30Max": 0,
+     "isFlagged": true
+    }
+   ],
+   "Subscriptions": [
+    {
+     "id": 1990,
+     "date": "2026-09-15",
+     "dayIndex": 20711,
+     "amount": 549,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 2073,
+     "date": "2026-10-15",
+     "dayIndex": 20741,
+     "amount": 549,
+     "rollingMedian": 549,
+     "last30Max": 549,
+     "isFlagged": true
+    }
+   ],
+   "Clothes": [
+    {
+     "id": 1999,
+     "date": "2026-09-18",
+     "dayIndex": 20714,
+     "amount": 2319.69,
+     "rollingMedian": 0,
+     "last30Max": 0,
+     "isFlagged": false
+    },
+    {
+     "id": 2078,
+     "date": "2026-10-15",
+     "dayIndex": 20741,
+     "amount": 1703,
+     "rollingMedian": 2319.69,
+     "last30Max": 2319.69,
+     "isFlagged": false
+    },
+    {
+     "id": 2085,
+     "date": "2026-10-17",
+     "dayIndex": 20743,
+     "amount": 896,
+     "rollingMedian": 2011.345,
+     "last30Max": 2319.69,
+     "isFlagged": false
+    }
+   ]
+  },
+  "reactivations": [
+   {
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "periods": [
+     {
+      "start": "2026-09-05",
+      "end": "2026-09-05",
+      "startDay": 20701,
+      "endDay": 20701
+     },
+     {
+      "start": "2026-10-05",
+      "end": "2026-10-05",
+      "startDay": 20731,
+      "endDay": 20731
+     },
+     {
+      "start": "2026-11-05",
+      "end": "2026-11-05",
+      "startDay": 20762,
+      "endDay": 20762
+     }
+    ],
+    "marks": [
+     {
+      "date": "2026-10-05",
+      "dayIndex": 20731,
+      "gapDays": 30
+     },
+     {
+      "date": "2026-11-05",
+      "dayIndex": 20762,
+      "gapDays": 31
+     }
+    ]
+   },
+   {
+    "category": "Internet",
+    "color": "#30B0C7",
+    "periods": [
+     {
+      "start": "2026-09-10",
+      "end": "2026-09-10",
+      "startDay": 20706,
+      "endDay": 20706
+     },
+     {
+      "start": "2026-10-10",
+      "end": "2026-10-10",
+      "startDay": 20736,
+      "endDay": 20736
+     },
+     {
+      "start": "2026-11-10",
+      "end": "2026-11-10",
+      "startDay": 20767,
+      "endDay": 20767
+     }
+    ],
+    "marks": [
+     {
+      "date": "2026-10-10",
+      "dayIndex": 20736,
+      "gapDays": 30
+     },
+     {
+      "date": "2026-11-10",
+      "dayIndex": 20767,
+      "gapDays": 31
+     }
+    ]
+   },
+   {
+    "category": "Medicine",
+    "color": "#30B0C7",
+    "periods": [
+     {
+      "start": "2026-08-18",
+      "end": "2026-08-18",
+      "startDay": 20683,
+      "endDay": 20683
+     },
+     {
+      "start": "2026-10-04",
+      "end": "2026-10-04",
+      "startDay": 20730,
+      "endDay": 20730
+     },
+     {
+      "start": "2026-11-05",
+      "end": "2026-11-07",
+      "startDay": 20762,
+      "endDay": 20764
+     }
+    ],
+    "marks": [
+     {
+      "date": "2026-10-04",
+      "dayIndex": 20730,
+      "gapDays": 47
+     },
+     {
+      "date": "2026-11-05",
+      "dayIndex": 20762,
+      "gapDays": 32
+     }
+    ]
+   },
+   {
+    "category": "Rent",
+    "color": "#30B0C7",
+    "periods": [
+     {
+      "start": "2026-09-01",
+      "end": "2026-09-01",
+      "startDay": 20697,
+      "endDay": 20697
+     },
+     {
+      "start": "2026-10-01",
+      "end": "2026-10-01",
+      "startDay": 20727,
+      "endDay": 20727
+     },
+     {
+      "start": "2026-11-01",
+      "end": "2026-11-01",
+      "startDay": 20758,
+      "endDay": 20758
+     }
+    ],
+    "marks": [
+     {
+      "date": "2026-10-01",
+      "dayIndex": 20727,
+      "gapDays": 30
+     },
+     {
+      "date": "2026-11-01",
+      "dayIndex": 20758,
+      "gapDays": 31
+     }
+    ]
+   },
+   {
+    "category": "Water",
+    "color": "#30B0C7",
+    "periods": [
+     {
+      "start": "2026-09-07",
+      "end": "2026-09-07",
+      "startDay": 20703,
+      "endDay": 20703
+     },
+     {
+      "start": "2026-10-07",
+      "end": "2026-10-07",
+      "startDay": 20733,
+      "endDay": 20733
+     },
+     {
+      "start": "2026-11-07",
+      "end": "2026-11-07",
+      "startDay": 20764,
+      "endDay": 20764
+     }
+    ],
+    "marks": [
+     {
+      "date": "2026-10-07",
+      "dayIndex": 20733,
+      "gapDays": 30
+     },
+     {
+      "date": "2026-11-07",
+      "dayIndex": 20764,
+      "gapDays": 31
+     }
+    ]
+   },
+   {
+    "category": "Eating Out",
+    "color": "#FF9500",
+    "periods": [
+     {
+      "start": "2026-08-21",
+      "end": "2026-09-04",
+      "startDay": 20686,
+      "endDay": 20700
+     },
+     {
+      "start": "2026-10-16",
+      "end": "2026-11-13",
+      "startDay": 20742,
+      "endDay": 20770
+     }
+    ],
+    "marks": [
+     {
+      "date": "2026-10-16",
+      "dayIndex": 20742,
+      "gapDays": 42
+     }
+    ]
+   },
+   {
+    "category": "Fun",
+    "color": "#AF52DE",
+    "periods": [
+     {
+      "start": "2026-09-05",
+      "end": "2026-09-26",
+      "startDay": 20701,
+      "endDay": 20722
+     },
+     {
+      "start": "2026-11-07",
+      "end": "2026-11-07",
+      "startDay": 20764,
+      "endDay": 20764
+     }
+    ],
+    "marks": [
+     {
+      "date": "2026-11-07",
+      "dayIndex": 20764,
+      "gapDays": 42
+     }
+    ]
+   },
+   {
+    "category": "Subscriptions",
+    "color": "#AF52DE",
+    "periods": [
+     {
+      "start": "2026-09-15",
+      "end": "2026-09-15",
+      "startDay": 20711,
+      "endDay": 20711
+     },
+     {
+      "start": "2026-10-15",
+      "end": "2026-10-15",
+      "startDay": 20741,
+      "endDay": 20741
+     }
+    ],
+    "marks": [
+     {
+      "date": "2026-10-15",
+      "dayIndex": 20741,
+      "gapDays": 30
+     }
+    ]
+   }
+  ],
+  "minDay": 20682,
+  "maxDay": 20771
+ },
+ "impulse": {
+  "defaultThreshold": 150,
+  "threshold": 150,
+  "availableCategories": [
+   {
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "count": 120,
+    "total": 20070.35,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Transport",
+    "color": "#30B0C7",
+    "count": 50,
+    "total": 7986,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Coffee",
+    "color": "#A2845E",
+    "count": 23,
+    "total": 5273,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Snacks",
+    "color": "#FF9500",
+    "count": 18,
+    "total": 1259.7600000000002,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Grocery",
+    "color": "#FF9500",
+    "count": 12,
+    "total": 30660.28,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Eating Out",
+    "color": "#FF9500",
+    "count": 5,
+    "total": 5846.04,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Fun",
+    "color": "#AF52DE",
+    "count": 4,
+    "total": 4731,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Medicine",
+    "color": "#30B0C7",
+    "count": 4,
+    "total": 1201,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Rent",
+    "color": "#30B0C7",
+    "count": 3,
+    "total": 36000,
+    "defaultIncluded": false
+   },
+   {
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "count": 3,
+    "total": 6330,
+    "defaultIncluded": false
+   },
+   {
+    "category": "Internet",
+    "color": "#30B0C7",
+    "count": 3,
+    "total": 5097,
+    "defaultIncluded": false
+   },
+   {
+    "category": "Clothes",
+    "color": "#AF52DE",
+    "count": 3,
+    "total": 4918.6900000000005,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Water",
+    "color": "#30B0C7",
+    "count": 3,
+    "total": 1268,
+    "defaultIncluded": false
+   },
+   {
+    "category": "Subscriptions",
+    "color": "#AF52DE",
+    "count": 2,
+    "total": 1098,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Health",
+    "color": "#FF3B30",
+    "count": 1,
+    "total": 2505,
+    "defaultIncluded": true
+   }
+  ],
+  "activeCategories": [
+   "Daily Food",
+   "Transport",
+   "Coffee",
+   "Snacks",
+   "Grocery",
+   "Eating Out",
+   "Fun",
+   "Medicine",
+   "Clothes",
+   "Subscriptions",
+   "Health"
+  ],
+  "currentMonth": "2026-11",
+  "rate": 40.816326530612244,
+  "total": 1902.6000000000001,
+  "count": 20,
+  "average": 95.13000000000001,
+  "trend": "up",
+  "trendDeltaPct": 1.992797118847534,
+  "topCategories": [
+   {
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "count": 10,
+    "total": 1169.6,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Snacks",
+    "color": "#FF9500",
+    "count": 6,
+    "total": 288,
+    "defaultIncluded": true
+   },
+   {
+    "category": "Transport",
+    "color": "#30B0C7",
+    "count": 4,
+    "total": 445,
+    "defaultIncluded": true
+   }
+  ],
+  "monthly": [
+   {
+    "month": "2026-08",
+    "impulseCount": 14,
+    "totalCount": 40,
+    "impulseTotal": 1251.55,
+    "rate": 35
+   },
+   {
+    "month": "2026-09",
+    "impulseCount": 26,
+    "totalCount": 80,
+    "impulseTotal": 2566.81,
+    "rate": 32.5
+   },
+   {
+    "month": "2026-10",
+    "impulseCount": 33,
+    "totalCount": 85,
+    "impulseTotal": 3296.48,
+    "rate": 38.82352941176471
+   },
+   {
+    "month": "2026-11",
+    "impulseCount": 20,
+    "totalCount": 49,
+    "impulseTotal": 1902.6000000000001,
+    "rate": 40.816326530612244
+   }
+  ],
+  "weekday": [
+   {
+    "weekday": "Monday",
+    "count": 14,
+    "total": 1322
+   },
+   {
+    "weekday": "Tuesday",
+    "count": 12,
+    "total": 1240.8600000000001
+   },
+   {
+    "weekday": "Wednesday",
+    "count": 19,
+    "total": 1782.15
+   },
+   {
+    "weekday": "Thursday",
+    "count": 17,
+    "total": 1563.12
+   },
+   {
+    "weekday": "Friday",
+    "count": 15,
+    "total": 1418.31
+   },
+   {
+    "weekday": "Saturday",
+    "count": 8,
+    "total": 796
+   },
+   {
+    "weekday": "Sunday",
+    "count": 8,
+    "total": 895
+   }
+  ],
+  "dayTime": [
+   {
+    "weekday": "Monday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Monday",
+    "period": "Morning",
+    "count": 8,
+    "total": 843.55
+   },
+   {
+    "weekday": "Monday",
+    "period": "Afternoon",
+    "count": 5,
+    "total": 397.45
+   },
+   {
+    "weekday": "Monday",
+    "period": "Evening",
+    "count": 1,
+    "total": 81
+   },
+   {
+    "weekday": "Tuesday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Tuesday",
+    "period": "Morning",
+    "count": 8,
+    "total": 819.36
+   },
+   {
+    "weekday": "Tuesday",
+    "period": "Afternoon",
+    "count": 3,
+    "total": 312.99
+   },
+   {
+    "weekday": "Tuesday",
+    "period": "Evening",
+    "count": 1,
+    "total": 108.51
+   },
+   {
+    "weekday": "Wednesday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Wednesday",
+    "period": "Morning",
+    "count": 11,
+    "total": 1103.15
+   },
+   {
+    "weekday": "Wednesday",
+    "period": "Afternoon",
+    "count": 4,
+    "total": 281
+   },
+   {
+    "weekday": "Wednesday",
+    "period": "Evening",
+    "count": 4,
+    "total": 398
+   },
+   {
+    "weekday": "Thursday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Thursday",
+    "period": "Morning",
+    "count": 13,
+    "total": 1183.12
+   },
+   {
+    "weekday": "Thursday",
+    "period": "Afternoon",
+    "count": 3,
+    "total": 288
+   },
+   {
+    "weekday": "Thursday",
+    "period": "Evening",
+    "count": 1,
+    "total": 92
+   },
+   {
+    "weekday": "Friday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Friday",
+    "period": "Morning",
+    "count": 7,
+    "total": 730
+   },
+   {
+    "weekday": "Friday",
+    "period": "Afternoon",
+    "count": 6,
+    "total": 407.31
+   },
+   {
+    "weekday": "Friday",
+    "period": "Evening",
+    "count": 2,
+    "total": 281
+   },
+   {
+    "weekday": "Saturday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Saturday",
+    "period": "Morning",
+    "count": 6,
+    "total": 561
+   },
+   {
+    "weekday": "Saturday",
+    "period": "Afternoon",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Saturday",
+    "period": "Evening",
+    "count": 2,
+    "total": 235
+   },
+   {
+    "weekday": "Sunday",
+    "period": "Night",
+    "count": 0,
+    "total": 0
+   },
+   {
+    "weekday": "Sunday",
+    "period": "Morning",
+    "count": 6,
+    "total": 716
+   },
+   {
+    "weekday": "Sunday",
+    "period": "Afternoon",
+    "count": 1,
+    "total": 98
+   },
+   {
+    "weekday": "Sunday",
+    "period": "Evening",
+    "count": 1,
+    "total": 81
+   }
+  ]
+ },
+ "momentum": {
+  "label": "neutral spender",
+  "averageRatio": 0.8742556258170352,
+  "changePct": -12.57443741829648,
+  "largeThreshold": 2000,
+  "normalWeek": 10441.209333333332,
+  "events": [
+   {
+    "id": 2169,
+    "date": "2026-11-14",
+    "dayIndex": 20771,
+    "amount": 2862.93,
+    "category": "Grocery",
+    "color": "#FF9500",
+    "preTotal": 10745.92,
+    "postTotal": 0,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 0,
+    "preBars": [
+     {
+      "date": "2026-11-07",
+      "total": 4987
+     },
+     {
+      "date": "2026-11-08",
+      "total": 138
+     },
+     {
+      "date": "2026-11-09",
+      "total": 869
+     },
+     {
+      "date": "2026-11-10",
+      "total": 2232
+     },
+     {
+      "date": "2026-11-11",
+      "total": 389.91999999999996
+     },
+     {
+      "date": "2026-11-12",
+      "total": 357
+     },
+     {
+      "date": "2026-11-13",
+      "total": 1773
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-11-15",
+      "total": 0
+     },
+     {
+      "date": "2026-11-16",
+      "total": 0
+     },
+     {
+      "date": "2026-11-17",
+      "total": 0
+     },
+     {
+      "date": "2026-11-18",
+      "total": 0
+     },
+     {
+      "date": "2026-11-19",
+      "total": 0
+     },
+     {
+      "date": "2026-11-20",
+      "total": 0
+     },
+     {
+      "date": "2026-11-21",
+      "total": 0
+     }
+    ]
+   },
+   {
+    "id": 2147,
+    "date": "2026-11-07",
+    "dayIndex": 20764,
+    "amount": 3130,
+    "category": "Grocery",
+    "color": "#FF9500",
+    "preTotal": 21609.79,
+    "postTotal": 8692.85,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 0.8325520274982197,
+    "preBars": [
+     {
+      "date": "2026-10-31",
+      "total": 3729
+     },
+     {
+      "date": "2026-11-01",
+      "total": 12292
+     },
+     {
+      "date": "2026-11-02",
+      "total": 693
+     },
+     {
+      "date": "2026-11-03",
+      "total": 285.68
+     },
+     {
+      "date": "2026-11-04",
+      "total": 887.66
+     },
+     {
+      "date": "2026-11-05",
+      "total": 3120.4700000000003
+     },
+     {
+      "date": "2026-11-06",
+      "total": 601.98
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-11-08",
+      "total": 138
+     },
+     {
+      "date": "2026-11-09",
+      "total": 869
+     },
+     {
+      "date": "2026-11-10",
+      "total": 2232
+     },
+     {
+      "date": "2026-11-11",
+      "total": 389.91999999999996
+     },
+     {
+      "date": "2026-11-12",
+      "total": 357
+     },
+     {
+      "date": "2026-11-13",
+      "total": 1773
+     },
+     {
+      "date": "2026-11-14",
+      "total": 2933.93
+     }
+    ]
+   },
+   {
+    "id": 2121,
+    "date": "2026-11-01",
+    "dayIndex": 20758,
+    "amount": 12000,
+    "category": "Rent",
+    "color": "#30B0C7",
+    "preTotal": 5899.63,
+    "postTotal": 10713.79,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 1.0261062352036618,
+    "preBars": [
+     {
+      "date": "2026-10-25",
+      "total": 299.47
+     },
+     {
+      "date": "2026-10-26",
+      "total": 503
+     },
+     {
+      "date": "2026-10-27",
+      "total": 351.11
+     },
+     {
+      "date": "2026-10-28",
+      "total": 646
+     },
+     {
+      "date": "2026-10-29",
+      "total": 198.05
+     },
+     {
+      "date": "2026-10-30",
+      "total": 173
+     },
+     {
+      "date": "2026-10-31",
+      "total": 3729
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-11-02",
+      "total": 693
+     },
+     {
+      "date": "2026-11-03",
+      "total": 285.68
+     },
+     {
+      "date": "2026-11-04",
+      "total": 887.66
+     },
+     {
+      "date": "2026-11-05",
+      "total": 3120.4700000000003
+     },
+     {
+      "date": "2026-11-06",
+      "total": 601.98
+     },
+     {
+      "date": "2026-11-07",
+      "total": 4987
+     },
+     {
+      "date": "2026-11-08",
+      "total": 138
+     }
+    ]
+   },
+   {
+    "id": 2119,
+    "date": "2026-10-31",
+    "dayIndex": 20757,
+    "amount": 3495,
+    "category": "Grocery",
+    "color": "#FF9500",
+    "preTotal": 4013.6300000000006,
+    "postTotal": 22867.79,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 2.1901476419015067,
+    "preBars": [
+     {
+      "date": "2026-10-24",
+      "total": 1843
+     },
+     {
+      "date": "2026-10-25",
+      "total": 299.47
+     },
+     {
+      "date": "2026-10-26",
+      "total": 503
+     },
+     {
+      "date": "2026-10-27",
+      "total": 351.11
+     },
+     {
+      "date": "2026-10-28",
+      "total": 646
+     },
+     {
+      "date": "2026-10-29",
+      "total": 198.05
+     },
+     {
+      "date": "2026-10-30",
+      "total": 173
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-11-01",
+      "total": 12292
+     },
+     {
+      "date": "2026-11-02",
+      "total": 693
+     },
+     {
+      "date": "2026-11-03",
+      "total": 285.68
+     },
+     {
+      "date": "2026-11-04",
+      "total": 887.66
+     },
+     {
+      "date": "2026-11-05",
+      "total": 3120.4700000000003
+     },
+     {
+      "date": "2026-11-06",
+      "total": 601.98
+     },
+     {
+      "date": "2026-11-07",
+      "total": 4987
+     }
+    ]
+   },
+   {
+    "id": 2062,
+    "date": "2026-10-10",
+    "dayIndex": 20736,
+    "amount": 3130,
+    "category": "Grocery",
+    "color": "#FF9500",
+    "preTotal": 9079.54,
+    "postTotal": 7995,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 0.7657158998312712,
+    "preBars": [
+     {
+      "date": "2026-10-03",
+      "total": 3410
+     },
+     {
+      "date": "2026-10-04",
+      "total": 317
+     },
+     {
+      "date": "2026-10-05",
+      "total": 3045.45
+     },
+     {
+      "date": "2026-10-06",
+      "total": 749
+     },
+     {
+      "date": "2026-10-07",
+      "total": 630.23
+     },
+     {
+      "date": "2026-10-08",
+      "total": 462
+     },
+     {
+      "date": "2026-10-09",
+      "total": 465.86
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-10-11",
+      "total": 0
+     },
+     {
+      "date": "2026-10-12",
+      "total": 489
+     },
+     {
+      "date": "2026-10-13",
+      "total": 508
+     },
+     {
+      "date": "2026-10-14",
+      "total": 476
+     },
+     {
+      "date": "2026-10-15",
+      "total": 2858
+     },
+     {
+      "date": "2026-10-16",
+      "total": 1261
+     },
+     {
+      "date": "2026-10-17",
+      "total": 2403
+     }
+    ]
+   },
+   {
+    "id": 2043,
+    "date": "2026-10-05",
+    "dayIndex": 20731,
+    "amount": 2377,
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "preTotal": 17445.120000000003,
+    "postTotal": 7705.09,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 0.7379499590532745,
+    "preBars": [
+     {
+      "date": "2026-09-28",
+      "total": 584
+     },
+     {
+      "date": "2026-09-29",
+      "total": 454
+     },
+     {
+      "date": "2026-09-30",
+      "total": 0
+     },
+     {
+      "date": "2026-10-01",
+      "total": 12478.12
+     },
+     {
+      "date": "2026-10-02",
+      "total": 202
+     },
+     {
+      "date": "2026-10-03",
+      "total": 3410
+     },
+     {
+      "date": "2026-10-04",
+      "total": 317
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-10-06",
+      "total": 749
+     },
+     {
+      "date": "2026-10-07",
+      "total": 630.23
+     },
+     {
+      "date": "2026-10-08",
+      "total": 462
+     },
+     {
+      "date": "2026-10-09",
+      "total": 465.86
+     },
+     {
+      "date": "2026-10-10",
+      "total": 4909
+     },
+     {
+      "date": "2026-10-11",
+      "total": 0
+     },
+     {
+      "date": "2026-10-12",
+      "total": 489
+     }
+    ]
+   },
+   {
+    "id": 2039,
+    "date": "2026-10-03",
+    "dayIndex": 20729,
+    "amount": 3166,
+    "category": "Grocery",
+    "color": "#FF9500",
+    "preTotal": 17864.91,
+    "postTotal": 10578.54,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 1.0131527548469164,
+    "preBars": [
+     {
+      "date": "2026-09-26",
+      "total": 3691
+     },
+     {
+      "date": "2026-09-27",
+      "total": 455.78999999999996
+     },
+     {
+      "date": "2026-09-28",
+      "total": 584
+     },
+     {
+      "date": "2026-09-29",
+      "total": 454
+     },
+     {
+      "date": "2026-09-30",
+      "total": 0
+     },
+     {
+      "date": "2026-10-01",
+      "total": 12478.12
+     },
+     {
+      "date": "2026-10-02",
+      "total": 202
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-10-04",
+      "total": 317
+     },
+     {
+      "date": "2026-10-05",
+      "total": 3045.45
+     },
+     {
+      "date": "2026-10-06",
+      "total": 749
+     },
+     {
+      "date": "2026-10-07",
+      "total": 630.23
+     },
+     {
+      "date": "2026-10-08",
+      "total": 462
+     },
+     {
+      "date": "2026-10-09",
+      "total": 465.86
+     },
+     {
+      "date": "2026-10-10",
+      "total": 4909
+     }
+    ]
+   },
+   {
+    "id": 2033,
+    "date": "2026-10-01",
+    "dayIndex": 20727,
+    "amount": 12000,
+    "category": "Rent",
+    "color": "#30B0C7",
+    "preTotal": 6178.49,
+    "postTotal": 8815.68,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 0.8443159904721127,
+    "preBars": [
+     {
+      "date": "2026-09-24",
+      "total": 95
+     },
+     {
+      "date": "2026-09-25",
+      "total": 898.7
+     },
+     {
+      "date": "2026-09-26",
+      "total": 3691
+     },
+     {
+      "date": "2026-09-27",
+      "total": 455.78999999999996
+     },
+     {
+      "date": "2026-09-28",
+      "total": 584
+     },
+     {
+      "date": "2026-09-29",
+      "total": 454
+     },
+     {
+      "date": "2026-09-30",
+      "total": 0
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-10-02",
+      "total": 202
+     },
+     {
+      "date": "2026-10-03",
+      "total": 3410
+     },
+     {
+      "date": "2026-10-04",
+      "total": 317
+     },
+     {
+      "date": "2026-10-05",
+      "total": 3045.45
+     },
+     {
+      "date": "2026-10-06",
+      "total": 749
+     },
+     {
+      "date": "2026-10-07",
+      "total": 630.23
+     },
+     {
+      "date": "2026-10-08",
+      "total": 462
+     }
+    ]
+   },
+   {
+    "id": 2001,
+    "date": "2026-09-19",
+    "dayIndex": 20715,
+    "amount": 2028,
+    "category": "Grocery",
+    "color": "#FF9500",
+    "preTotal": 4992.51,
+    "postTotal": 6453.15,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 0.6180462237643737,
+    "preBars": [
+     {
+      "date": "2026-09-12",
+      "total": 219
+     },
+     {
+      "date": "2026-09-13",
+      "total": 111
+     },
+     {
+      "date": "2026-09-14",
+      "total": 385
+     },
+     {
+      "date": "2026-09-15",
+      "total": 1050
+     },
+     {
+      "date": "2026-09-16",
+      "total": 376
+     },
+     {
+      "date": "2026-09-17",
+      "total": 88
+     },
+     {
+      "date": "2026-09-18",
+      "total": 2763.51
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-09-20",
+      "total": 154
+     },
+     {
+      "date": "2026-09-21",
+      "total": 630
+     },
+     {
+      "date": "2026-09-22",
+      "total": 374
+     },
+     {
+      "date": "2026-09-23",
+      "total": 610.45
+     },
+     {
+      "date": "2026-09-24",
+      "total": 95
+     },
+     {
+      "date": "2026-09-25",
+      "total": 898.7
+     },
+     {
+      "date": "2026-09-26",
+      "total": 3691
+     }
+    ]
+   },
+   {
+    "id": 1999,
+    "date": "2026-09-18",
+    "dayIndex": 20714,
+    "amount": 2319.69,
+    "category": "Clothes",
+    "color": "#AF52DE",
+    "preTotal": 2669.23,
+    "postTotal": 6491.15,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 0.6216856489293003,
+    "preBars": [
+     {
+      "date": "2026-09-11",
+      "total": 440.23
+     },
+     {
+      "date": "2026-09-12",
+      "total": 219
+     },
+     {
+      "date": "2026-09-13",
+      "total": 111
+     },
+     {
+      "date": "2026-09-14",
+      "total": 385
+     },
+     {
+      "date": "2026-09-15",
+      "total": 1050
+     },
+     {
+      "date": "2026-09-16",
+      "total": 376
+     },
+     {
+      "date": "2026-09-17",
+      "total": 88
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-09-19",
+      "total": 3729
+     },
+     {
+      "date": "2026-09-20",
+      "total": 154
+     },
+     {
+      "date": "2026-09-21",
+      "total": 630
+     },
+     {
+      "date": "2026-09-22",
+      "total": 374
+     },
+     {
+      "date": "2026-09-23",
+      "total": 610.45
+     },
+     {
+      "date": "2026-09-24",
+      "total": 95
+     },
+     {
+      "date": "2026-09-25",
+      "total": 898.7
+     }
+    ]
+   },
+   {
+    "id": 1964,
+    "date": "2026-09-05",
+    "dayIndex": 20701,
+    "amount": 2920,
+    "category": "Grocery",
+    "color": "#FF9500",
+    "preTotal": 19395.550000000003,
+    "postTotal": 4915.23,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 0.47075294087900676,
+    "preBars": [
+     {
+      "date": "2026-08-29",
+      "total": 3805.18
+     },
+     {
+      "date": "2026-08-30",
+      "total": 126
+     },
+     {
+      "date": "2026-08-31",
+      "total": 486
+     },
+     {
+      "date": "2026-09-01",
+      "total": 12119.36
+     },
+     {
+      "date": "2026-09-02",
+      "total": 107
+     },
+     {
+      "date": "2026-09-03",
+      "total": 250
+     },
+     {
+      "date": "2026-09-04",
+      "total": 2502.01
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-09-06",
+      "total": 206
+     },
+     {
+      "date": "2026-09-07",
+      "total": 935
+     },
+     {
+      "date": "2026-09-08",
+      "total": 698
+     },
+     {
+      "date": "2026-09-09",
+      "total": 420
+     },
+     {
+      "date": "2026-09-10",
+      "total": 1997
+     },
+     {
+      "date": "2026-09-11",
+      "total": 440.23
+     },
+     {
+      "date": "2026-09-12",
+      "total": 219
+     }
+    ]
+   },
+   {
+    "id": 1963,
+    "date": "2026-09-05",
+    "dayIndex": 20701,
+    "amount": 2053,
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "preTotal": 19395.550000000003,
+    "postTotal": 4915.23,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 0.47075294087900676,
+    "preBars": [
+     {
+      "date": "2026-08-29",
+      "total": 3805.18
+     },
+     {
+      "date": "2026-08-30",
+      "total": 126
+     },
+     {
+      "date": "2026-08-31",
+      "total": 486
+     },
+     {
+      "date": "2026-09-01",
+      "total": 12119.36
+     },
+     {
+      "date": "2026-09-02",
+      "total": 107
+     },
+     {
+      "date": "2026-09-03",
+      "total": 250
+     },
+     {
+      "date": "2026-09-04",
+      "total": 2502.01
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-09-06",
+      "total": 206
+     },
+     {
+      "date": "2026-09-07",
+      "total": 935
+     },
+     {
+      "date": "2026-09-08",
+      "total": 698
+     },
+     {
+      "date": "2026-09-09",
+      "total": 420
+     },
+     {
+      "date": "2026-09-10",
+      "total": 1997
+     },
+     {
+      "date": "2026-09-11",
+      "total": 440.23
+     },
+     {
+      "date": "2026-09-12",
+      "total": 219
+     }
+    ]
+   },
+   {
+    "id": 1953,
+    "date": "2026-09-01",
+    "dayIndex": 20697,
+    "amount": 12000,
+    "category": "Rent",
+    "color": "#30B0C7",
+    "preTotal": 5882.18,
+    "postTotal": 10802.01,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 1.0345554480470782,
+    "preBars": [
+     {
+      "date": "2026-08-25",
+      "total": 228
+     },
+     {
+      "date": "2026-08-26",
+      "total": 716
+     },
+     {
+      "date": "2026-08-27",
+      "total": 161
+     },
+     {
+      "date": "2026-08-28",
+      "total": 360
+     },
+     {
+      "date": "2026-08-29",
+      "total": 3805.18
+     },
+     {
+      "date": "2026-08-30",
+      "total": 126
+     },
+     {
+      "date": "2026-08-31",
+      "total": 486
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-09-02",
+      "total": 107
+     },
+     {
+      "date": "2026-09-03",
+      "total": 250
+     },
+     {
+      "date": "2026-09-04",
+      "total": 2502.01
+     },
+     {
+      "date": "2026-09-05",
+      "total": 6104
+     },
+     {
+      "date": "2026-09-06",
+      "total": 206
+     },
+     {
+      "date": "2026-09-07",
+      "total": 935
+     },
+     {
+      "date": "2026-09-08",
+      "total": 698
+     }
+    ]
+   },
+   {
+    "id": 1946,
+    "date": "2026-08-29",
+    "dayIndex": 20694,
+    "amount": 3480.35,
+    "category": "Grocery",
+    "color": "#FF9500",
+    "preTotal": 3516.55,
+    "postTotal": 21694.370000000003,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 2.077764108295502,
+    "preBars": [
+     {
+      "date": "2026-08-22",
+      "total": 1577
+     },
+     {
+      "date": "2026-08-23",
+      "total": 183
+     },
+     {
+      "date": "2026-08-24",
+      "total": 291.55
+     },
+     {
+      "date": "2026-08-25",
+      "total": 228
+     },
+     {
+      "date": "2026-08-26",
+      "total": 716
+     },
+     {
+      "date": "2026-08-27",
+      "total": 161
+     },
+     {
+      "date": "2026-08-28",
+      "total": 360
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-08-30",
+      "total": 126
+     },
+     {
+      "date": "2026-08-31",
+      "total": 486
+     },
+     {
+      "date": "2026-09-01",
+      "total": 12119.36
+     },
+     {
+      "date": "2026-09-02",
+      "total": 107
+     },
+     {
+      "date": "2026-09-03",
+      "total": 250
+     },
+     {
+      "date": "2026-09-04",
+      "total": 2502.01
+     },
+     {
+      "date": "2026-09-05",
+      "total": 6104
+     }
+    ]
+   },
+   {
+    "id": 1923,
+    "date": "2026-08-20",
+    "dayIndex": 20685,
+    "amount": 2505,
+    "category": "Health",
+    "color": "#FF3B30",
+    "preTotal": 2020.06,
+    "postTotal": 4284.41,
+    "baselineWeek": 10441.209333333332,
+    "ratio": 0.410336567654296,
+    "preBars": [
+     {
+      "date": "2026-08-13",
+      "total": 0
+     },
+     {
+      "date": "2026-08-14",
+      "total": 0
+     },
+     {
+      "date": "2026-08-15",
+      "total": 0
+     },
+     {
+      "date": "2026-08-16",
+      "total": 0
+     },
+     {
+      "date": "2026-08-17",
+      "total": 687
+     },
+     {
+      "date": "2026-08-18",
+      "total": 1111.06
+     },
+     {
+      "date": "2026-08-19",
+      "total": 222
+     }
+    ],
+    "postBars": [
+     {
+      "date": "2026-08-21",
+      "total": 1127.8600000000001
+     },
+     {
+      "date": "2026-08-22",
+      "total": 1577
+     },
+     {
+      "date": "2026-08-23",
+      "total": 183
+     },
+     {
+      "date": "2026-08-24",
+      "total": 291.55
+     },
+     {
+      "date": "2026-08-25",
+      "total": 228
+     },
+     {
+      "date": "2026-08-26",
+      "total": 716
+     },
+     {
+      "date": "2026-08-27",
+      "total": 161
+     }
+    ]
+   }
+  ],
+  "ratioBins": [
+   {
+    "label": "<0.5x",
+    "count": 4
+   },
+   {
+    "label": "0.5-0.8x",
+    "count": 4
+   },
+   {
+    "label": "0.8-1.0x",
+    "count": 2
+   },
+   {
+    "label": "1.0-1.5x",
+    "count": 3
+   },
+   {
+    "label": "1.5-2.0x",
+    "count": 0
+   },
+   {
+    "label": ">2.0x",
+    "count": 2
+   }
+  ],
+  "byCategory": [
+   {
+    "category": "Grocery",
+    "color": "#FF9500",
+    "count": 8,
+    "averageRatio": 0.9960164496270996
+   },
+   {
+    "category": "Rent",
+    "color": "#30B0C7",
+    "count": 3,
+    "averageRatio": 0.9683258912409509
+   },
+   {
+    "category": "Clothes",
+    "color": "#AF52DE",
+    "count": 1,
+    "averageRatio": 0.6216856489293003
+   },
+   {
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "count": 2,
+    "averageRatio": 0.6043514499661407
+   },
+   {
+    "category": "Health",
+    "color": "#FF3B30",
+    "count": 1,
+    "averageRatio": 0.410336567654296
+   }
+  ]
+ },
+ "projection": {
+  "method": "weighted",
+  "actual": [
+   {
+    "month": "2026-08",
+    "total": 14106.65
+   },
+   {
+    "month": "2026-09",
+    "total": 42447.049999999996
+   },
+   {
+    "month": "2026-10",
+    "total": 46129.780000000006
+   },
+   {
+    "month": "2026-11",
+    "total": 31560.64
+   }
+  ],
+  "forecast": [
+   {
+    "month": "2026-12",
+    "central": 36363.265,
+    "low": 23919.297693113906,
+    "high": 48807.23230688609
+   },
+   {
+    "month": "2027-01",
+    "central": 36363.265,
+    "low": 18764.83766487428,
+    "high": 53961.692335125714
+   },
+   {
+    "month": "2027-02",
+    "central": 36363.265,
+    "low": 14809.68137674723,
+    "high": 57916.848623252765
+   }
+  ],
+  "nextMonth": {
+   "month": "2026-12",
+   "central": 36363.265,
+   "low": 23919.297693113906,
+   "high": 48807.23230688609
+  },
+  "threeMonthAverage": 40045.823333333334,
+  "directionPct": -9.195861207997808,
+  "byCategory": [
+   {
+    "category": "Rent",
+    "color": "#30B0C7",
+    "recent": [
+     0,
+     12000,
+     12000,
+     12000
+    ],
+    "projected": 10800,
+    "recentMax": 12000,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Grocery",
+    "color": "#FF9500",
+    "recent": [
+     4867.35,
+     6919,
+     12881,
+     5992.93
+    ],
+    "projected": 8132.0070000000005,
+    "recentMax": 12881,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "recent": [
+     3094.3,
+     7058.87,
+     6721.470000000001,
+     3195.71
+    ],
+    "projected": 5015.929000000001,
+    "recentMax": 7058.87,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Transport",
+    "color": "#30B0C7",
+    "recent": [
+     1524,
+     2321,
+     2477,
+     1664
+    ],
+    "projected": 2025.3,
+    "recentMax": 2477,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "recent": [
+     0,
+     2053,
+     2377,
+     1900
+    ],
+    "projected": 1883.7,
+    "recentMax": 2377,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Eating Out",
+    "color": "#FF9500",
+    "recent": [
+     607,
+     1859.04,
+     2157,
+     1223
+    ],
+    "projected": 1568.808,
+    "recentMax": 2157,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Internet",
+    "color": "#30B0C7",
+    "recent": [
+     0,
+     1699,
+     1699,
+     1699
+    ],
+    "projected": 1529.1,
+    "recentMax": 1699,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Coffee",
+    "color": "#A2845E",
+    "recent": [
+     1215,
+     1350,
+     1509,
+     1199
+    ],
+    "projected": 1323.8,
+    "recentMax": 1509,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Clothes",
+    "color": "#AF52DE",
+    "recent": [
+     0,
+     2319.69,
+     2599,
+     0
+    ],
+    "projected": 1243.6380000000001,
+    "recentMax": 2599,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Fun",
+    "color": "#AF52DE",
+    "recent": [
+     0,
+     3616,
+     0,
+     1115
+    ],
+    "projected": 1169.2,
+    "recentMax": 3616,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Medicine",
+    "color": "#30B0C7",
+    "recent": [
+     174,
+     0,
+     229,
+     798
+    ],
+    "projected": 405.3,
+    "recentMax": 798,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Water",
+    "color": "#30B0C7",
+    "recent": [
+     0,
+     307,
+     475,
+     486
+    ],
+    "projected": 398.3,
+    "recentMax": 486,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Snacks",
+    "color": "#FF9500",
+    "recent": [
+     120,
+     395.45,
+     456.31,
+     288
+    ],
+    "projected": 343.183,
+    "recentMax": 456.31,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Subscriptions",
+    "color": "#AF52DE",
+    "recent": [
+     0,
+     549,
+     549,
+     0
+    ],
+    "projected": 274.5,
+    "recentMax": 549,
+    "exceedsRecentMax": false
+   },
+   {
+    "category": "Health",
+    "color": "#FF3B30",
+    "recent": [
+     2505,
+     0,
+     0,
+     0
+    ],
+    "projected": 250.5,
+    "recentMax": 2505,
+    "exceedsRecentMax": false
+   }
+  ]
+ },
+ "yearEnd": {
+  "year": 2026,
+  "asOfDate": "2026-11-14",
+  "asOfDay": 318,
+  "daysInYear": 365,
+  "ytd": 523244.1899999996,
+  "projectedAnnual": 600579.0231132071,
+  "spentPctOfProjection": 87.12328767123287,
+  "priorYearAnnual": 591908.9400000002,
+  "traffic": "amber",
+  "dailyRunRate": 1645.4219811320743,
+  "monthlyRunRate": 50082.531550707514,
+  "pace": [
+   {
+    "label": "1",
+    "current": 12376,
+    "prior": 12230,
+    "projection": null
+   },
+   {
+    "label": "8",
+    "current": 21569.59,
+    "prior": 21886.69,
+    "projection": null
+   },
+   {
+    "label": "15",
+    "current": 32417.16,
+    "prior": 29813.49,
+    "projection": null
+   },
+   {
+    "label": "22",
+    "current": 39102.32,
+    "prior": 34016.73,
+    "projection": null
+   },
+   {
+    "label": "29",
+    "current": 45250.25,
+    "prior": 37157.00000000001,
+    "projection": null
+   },
+   {
+    "label": "36",
+    "current": 63990.02,
+    "prior": 57120.960000000014,
+    "projection": null
+   },
+   {
+    "label": "43",
+    "current": 71224.75,
+    "prior": 63135.87000000002,
+    "projection": null
+   },
+   {
+    "label": "50",
+    "current": 78976.44000000002,
+    "prior": 70805.99,
+    "projection": null
+   },
+   {
+    "label": "57",
+    "current": 87784.08000000003,
+    "prior": 78447.27000000002,
+    "projection": null
+   },
+   {
+    "label": "64",
+    "current": 109949.56000000003,
+    "prior": 98379.41000000002,
+    "projection": null
+   },
+   {
+    "label": "71",
+    "current": 118110.51000000004,
+    "prior": 141706.09000000003,
+    "projection": null
+   },
+   {
+    "label": "78",
+    "current": 123589.51000000004,
+    "prior": 151165.91000000003,
+    "projection": null
+   },
+   {
+    "label": "85",
+    "current": 128748.54000000004,
+    "prior": 156375.61000000007,
+    "projection": null
+   },
+   {
+    "label": "92",
+    "current": 149101.44000000003,
+    "prior": 173454.36000000007,
+    "projection": null
+   },
+   {
+    "label": "99",
+    "current": 160007.53000000003,
+    "prior": 182088.42000000007,
+    "projection": null
+   },
+   {
+    "label": "106",
+    "current": 170537.95000000004,
+    "prior": 190098.9700000001,
+    "projection": null
+   },
+   {
+    "label": "113",
+    "current": 175886.14000000004,
+    "prior": 191470.9700000001,
+    "projection": null
+   },
+   {
+    "label": "120",
+    "current": 182634.14000000004,
+    "prior": 195937.24000000008,
+    "projection": null
+   },
+   {
+    "label": "127",
+    "current": 205173.14000000004,
+    "prior": 219937.06000000006,
+    "projection": null
+   },
+   {
+    "label": "134",
+    "current": 209815.48000000004,
+    "prior": 225142.21000000002,
+    "projection": null
+   },
+   {
+    "label": "141",
+    "current": 215808.74000000005,
+    "prior": 231243.74000000002,
+    "projection": null
+   },
+   {
+    "label": "148",
+    "current": 221015.62000000002,
+    "prior": 237086.43000000002,
+    "projection": null
+   },
+   {
+    "label": "155",
+    "current": 241361.49000000002,
+    "prior": 255392.43000000002,
+    "projection": null
+   },
+   {
+    "label": "162",
+    "current": 250026.49000000002,
+    "prior": 263401.48000000004,
+    "projection": null
+   },
+   {
+    "label": "169",
+    "current": 292006.49,
+    "prior": 271155.7100000001,
+    "projection": null
+   },
+   {
+    "label": "176",
+    "current": 297029.26999999996,
+    "prior": 277097.8700000001,
+    "projection": null
+   },
+   {
+    "label": "183",
+    "current": 318299.5399999999,
+    "prior": 297482.61000000016,
+    "projection": null
+   },
+   {
+    "label": "190",
+    "current": 330305.2699999999,
+    "prior": 306670.61000000016,
+    "projection": null
+   },
+   {
+    "label": "197",
+    "current": 337711.4999999999,
+    "prior": 313922.4500000002,
+    "projection": null
+   },
+   {
+    "label": "204",
+    "current": 344637.07999999984,
+    "prior": 319141.93000000017,
+    "projection": null
+   },
+   {
+    "label": "211",
+    "current": 351989.6799999998,
+    "prior": 326952.8600000002,
+    "projection": null
+   },
+   {
+    "label": "218",
+    "current": 372644.4899999998,
+    "prior": 346925.08000000025,
+    "projection": null
+   },
+   {
+    "label": "225",
+    "current": 381921.06999999983,
+    "prior": 354172.84000000026,
+    "projection": null
+   },
+   {
+    "label": "232",
+    "current": 394045.12999999983,
+    "prior": 365583.7300000003,
+    "projection": null
+   },
+   {
+    "label": "239",
+    "current": 398329.5399999998,
+    "prior": 370635.8300000003,
+    "projection": null
+   },
+   {
+    "label": "246",
+    "current": 415583.0799999998,
+    "prior": 388774.97000000026,
+    "projection": null
+   },
+   {
+    "label": "253",
+    "current": 428445.0899999998,
+    "prior": 399635.3300000003,
+    "projection": null
+   },
+   {
+    "label": "260",
+    "current": 431114.3199999998,
+    "prior": 404186.4400000003,
+    "projection": null
+   },
+   {
+    "label": "267",
+    "current": 439470.2799999998,
+    "prior": 437247.3900000003,
+    "projection": null
+   },
+   {
+    "label": "274",
+    "current": 458031.8899999998,
+    "prior": 454202.5500000003,
+    "projection": null
+   },
+   {
+    "label": "281",
+    "current": 466847.5699999998,
+    "prior": 461500.9400000003,
+    "projection": null
+   },
+   {
+    "label": "288",
+    "current": 476553.42999999976,
+    "prior": 470931.1900000003,
+    "projection": null
+   },
+   {
+    "label": "295",
+    "current": 482281.73999999976,
+    "prior": 477367.1200000003,
+    "projection": null
+   },
+   {
+    "label": "302",
+    "current": 487781.5499999997,
+    "prior": 479917.1200000003,
+    "projection": null
+   },
+   {
+    "label": "309",
+    "current": 508962.35999999964,
+    "prior": 499562.91000000027,
+    "projection": null
+   },
+   {
+    "label": "316",
+    "current": 518537.2599999996,
+    "prior": 508008.35000000027,
+    "projection": null
+   },
+   {
+    "label": "323",
+    "current": null,
+    "prior": 516769.8700000003,
+    "projection": 531471.29990566
+   },
+   {
+    "label": "330",
+    "current": null,
+    "prior": 521614.4100000003,
+    "projection": 542989.2537735845
+   },
+   {
+    "label": "337",
+    "current": null,
+    "prior": 539965.2700000004,
+    "projection": 554507.207641509
+   },
+   {
+    "label": "344",
+    "current": null,
+    "prior": 557814.2500000003,
+    "projection": 566025.1615094335
+   },
+   {
+    "label": "351",
+    "current": null,
+    "prior": 566547.6400000004,
+    "projection": 577543.115377358
+   },
+   {
+    "label": "358",
+    "current": null,
+    "prior": 578184.7500000003,
+    "projection": 589061.0692452826
+   },
+   {
+    "label": "365",
+    "current": null,
+    "prior": 591908.9400000004,
+    "projection": 600579.0231132071
+   }
+  ],
+  "categories": [
+   {
+    "category": "Uncategorized",
+    "color": "#8E8E93",
+    "projectedAnnual": 999.7327044025157,
+    "priorAnnual": 90,
+    "growthPct": 1010.8141160027951,
+    "beatPrior": true
+   },
+   {
+    "category": "Fun",
+    "color": "#AF52DE",
+    "projectedAnnual": 15847.657232704403,
+    "priorAnnual": 9661,
+    "growthPct": 64.03744159718873,
+    "beatPrior": true
+   },
+   {
+    "category": "Medicine",
+    "color": "#30B0C7",
+    "projectedAnnual": 9339.638364779874,
+    "priorAnnual": 7504.24,
+    "growthPct": 24.458151188926184,
+    "beatPrior": true
+   },
+   {
+    "category": "Grocery",
+    "color": "#FF9500",
+    "projectedAnnual": 117986.83537735847,
+    "priorAnnual": 95930.42,
+    "growthPct": 22.992097165172915,
+    "beatPrior": true
+   },
+   {
+    "category": "Coffee",
+    "color": "#A2845E",
+    "projectedAnnual": 19917.751572327044,
+    "priorAnnual": 16853,
+    "growthPct": 18.185198910146823,
+    "beatPrior": true
+   },
+   {
+    "category": "Water",
+    "color": "#30B0C7",
+    "projectedAnnual": 5845.991509433963,
+    "priorAnnual": 4988.62,
+    "growthPct": 17.186546769125794,
+    "beatPrior": true
+   },
+   {
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "projectedAnnual": 83399.1254716981,
+    "priorAnnual": 75945.67999999996,
+    "growthPct": 9.814179650110638,
+    "beatPrior": true
+   },
+   {
+    "category": "Rent",
+    "color": "#30B0C7",
+    "projectedAnnual": 151509.43396226416,
+    "priorAnnual": 144000,
+    "growthPct": 5.2148846960167745,
+    "beatPrior": true
+   },
+   {
+    "category": "Internet",
+    "color": "#30B0C7",
+    "projectedAnnual": 21451.210691823897,
+    "priorAnnual": 20388,
+    "growthPct": 5.214884696016759,
+    "beatPrior": true
+   },
+   {
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "projectedAnnual": 31383.11320754717,
+    "priorAnnual": 30132.94,
+    "growthPct": 4.148859047763577,
+    "beatPrior": true
+   },
+   {
+    "category": "Transport",
+    "color": "#30B0C7",
+    "projectedAnnual": 33640.833333333336,
+    "priorAnnual": 33193,
+    "growthPct": 1.3491800480020961,
+    "beatPrior": true
+   },
+   {
+    "category": "Clothes",
+    "color": "#AF52DE",
+    "projectedAnnual": 21016.757389937105,
+    "priorAnnual": 21202.07,
+    "growthPct": -0.8740307435212422,
+    "beatPrior": false
+   },
+   {
+    "category": "Health",
+    "color": "#FF3B30",
+    "projectedAnnual": 5582.893081761006,
+    "priorAnnual": 5718,
+    "growthPct": -2.3628352262853056,
+    "beatPrior": false
+   },
+   {
+    "category": "Subscriptions",
+    "color": "#AF52DE",
+    "projectedAnnual": 6301.4150943396235,
+    "priorAnnual": 6588,
+    "growthPct": -4.350104821802923,
+    "beatPrior": false
+   },
+   {
+    "category": "Snacks",
+    "color": "#FF9500",
+    "projectedAnnual": 5327.358647798742,
+    "priorAnnual": 5738.639999999999,
+    "growthPct": -7.166878427663306,
+    "beatPrior": false
+   },
+   {
+    "category": "Eating Out",
+    "color": "#FF9500",
+    "projectedAnnual": 30995.203144654086,
+    "priorAnnual": 34997.33,
+    "growthPct": -11.435520524982664,
+    "beatPrior": false
+   },
+   {
+    "category": "Gadgets",
+    "color": "#AF52DE",
+    "projectedAnnual": 40034.07232704403,
+    "priorAnnual": 62131,
+    "growthPct": -35.565060393291546,
+    "beatPrior": false
+   }
+  ],
+  "remainingMonths": [
+   {
+    "month": "2026-01",
+    "actual": 49521.02,
+    "projected": null
+   },
+   {
+    "month": "2026-02",
+    "actual": 42097.05999999999,
+    "projected": null
+   },
+   {
+    "month": "2026-03",
+    "actual": 44225.46,
+    "projected": null
+   },
+   {
+    "month": "2026-04",
+    "actual": 46790.600000000006,
+    "projected": null
+   },
+   {
+    "month": "2026-05",
+    "actual": 44853.98,
+    "projected": null
+   },
+   {
+    "month": "2026-06",
+    "actual": 77871,
+    "projected": null
+   },
+   {
+    "month": "2026-07",
+    "actual": 48210.560000000005,
+    "projected": null
+   },
+   {
+    "month": "2026-08",
+    "actual": 49537.04,
+    "projected": null
+   },
+   {
+    "month": "2026-09",
+    "actual": 42447.049999999996,
+    "projected": null
+   },
+   {
+    "month": "2026-10",
+    "actual": 46129.780000000006,
+    "projected": null
+   },
+   {
+    "month": "2026-11",
+    "actual": 31560.64,
+    "projected": null
+   },
+   {
+    "month": "2026-12",
+    "actual": null,
+    "projected": 51008.081415094304
+   }
+  ]
+ },
+ "scenarios": {
+  "categories": [
+   {
+    "category": "Rent",
+    "color": "#30B0C7",
+    "baselineMonthly": 12000,
+    "baselineAnnual": 144000,
+    "medianMonthly": 12000,
+    "priorAnnual": 144000
+   },
+   {
+    "category": "Grocery",
+    "color": "#FF9500",
+    "baselineMonthly": 9374.845238095239,
+    "baselineAnnual": 112498.14285714287,
+    "medianMonthly": 8119.3,
+    "priorAnnual": 95930.42
+   },
+   {
+    "category": "Daily Food",
+    "color": "#FF9500",
+    "baselineMonthly": 5809.818571428572,
+    "baselineAnnual": 69717.82285714286,
+    "medianMonthly": 6609.69,
+    "priorAnnual": 75945.67999999996
+   },
+   {
+    "category": "Transport",
+    "color": "#30B0C7",
+    "baselineMonthly": 2343,
+    "baselineAnnual": 28116,
+    "medianMonthly": 2655,
+    "priorAnnual": 33193
+   },
+   {
+    "category": "Electricity",
+    "color": "#30B0C7",
+    "baselineMonthly": 2197.5238095238096,
+    "baselineAnnual": 26370.285714285717,
+    "medianMonthly": 2145.1,
+    "priorAnnual": 30132.94
+   },
+   {
+    "category": "Eating Out",
+    "color": "#FF9500",
+    "baselineMonthly": 2001.769523809524,
+    "baselineAnnual": 24021.234285714287,
+    "medianMonthly": 2248,
+    "priorAnnual": 34997.33
+   },
+   {
+    "category": "Internet",
+    "color": "#30B0C7",
+    "baselineMonthly": 1699,
+    "baselineAnnual": 20388,
+    "medianMonthly": 1699,
+    "priorAnnual": 20388
+   },
+   {
+    "category": "Gadgets",
+    "color": "#AF52DE",
+    "baselineMonthly": 1660.904761904762,
+    "baselineAnnual": 19930.857142857145,
+    "medianMonthly": 34879,
+    "priorAnnual": 62131
+   },
+   {
+    "category": "Clothes",
+    "color": "#AF52DE",
+    "baselineMonthly": 1658.0266666666666,
+    "baselineAnnual": 19896.32,
+    "medianMonthly": 2599,
+    "priorAnnual": 21202.07
+   },
+   {
+    "category": "Coffee",
+    "color": "#A2845E",
+    "baselineMonthly": 1516.5238095238096,
+    "baselineAnnual": 18198.285714285717,
+    "medianMonthly": 1435,
+    "priorAnnual": 16853
+   },
+   {
+    "category": "Fun",
+    "color": "#AF52DE",
+    "baselineMonthly": 1041.5714285714287,
+    "baselineAnnual": 12498.857142857145,
+    "medianMonthly": 1409,
+    "priorAnnual": 9661
+   },
+   {
+    "category": "Medicine",
+    "color": "#30B0C7",
+    "baselineMonthly": 547.4285714285714,
+    "baselineAnnual": 6569.142857142857,
+    "medianMonthly": 958.205,
+    "priorAnnual": 7504.24
+   },
+   {
+    "category": "Water",
+    "color": "#30B0C7",
+    "baselineMonthly": 460.7266666666667,
+    "baselineAnnual": 5528.72,
+    "medianMonthly": 415,
+    "priorAnnual": 4988.62
+   },
+   {
+    "category": "Subscriptions",
+    "color": "#AF52DE",
+    "baselineMonthly": 392.14285714285717,
+    "baselineAnnual": 4705.714285714286,
+    "medianMonthly": 549,
+    "priorAnnual": 6588
+   },
+   {
+    "category": "Snacks",
+    "color": "#FF9500",
+    "baselineMonthly": 368.5361904761905,
+    "baselineAnnual": 4422.434285714286,
+    "medianMonthly": 427.96,
+    "priorAnnual": 5738.639999999999
+   },
+   {
+    "category": "Health",
+    "color": "#FF3B30",
+    "baselineMonthly": 357.85714285714283,
+    "baselineAnnual": 4294.285714285714,
+    "medianMonthly": 2614,
+    "priorAnnual": 5718
+   },
+   {
+    "category": "Uncategorized",
+    "color": "#8E8E93",
+    "baselineMonthly": 32.42857142857143,
+    "baselineAnnual": 389.14285714285717,
+    "medianMonthly": 117,
+    "priorAnnual": 90
+   },
+   {
+    "category": "Gifts",
+    "color": "#AF52DE",
+    "baselineMonthly": 0,
+    "baselineAnnual": 0,
+    "medianMonthly": 20246.955,
+    "priorAnnual": 16847
+   }
+  ],
+  "baselineAnnual": 521545.24571428576,
+  "priorAnnual": 591908.94,
+  "presets": [
+   {
+    "name": "Trim the top 3",
+    "description": "Cut the three largest discretionary categories by 50%.",
+    "rules": [
+     {
+      "category": "Grocery",
+      "type": "multiplier",
+      "value": 0.5
+     },
+     {
+      "category": "Daily Food",
+      "type": "multiplier",
+      "value": 0.5
+     },
+     {
+      "category": "Transport",
+      "type": "multiplier",
+      "value": 0.5
+     }
+    ],
+    "impact": {
+     "baselineAnnual": 521545.24571428576,
+     "scenarioAnnual": 416379.2628571429,
+     "savings": 105165.98285714287,
+     "categories": [
+      {
+       "category": "Grocery",
+       "color": "#FF9500",
+       "baselineAnnual": 112498.14285714287,
+       "scenarioAnnual": 56249.071428571435,
+       "savings": 56249.071428571435
+      },
+      {
+       "category": "Daily Food",
+       "color": "#FF9500",
+       "baselineAnnual": 69717.82285714286,
+       "scenarioAnnual": 34858.91142857143,
+       "savings": 34858.91142857143
+      },
+      {
+       "category": "Transport",
+       "color": "#30B0C7",
+       "baselineAnnual": 28116,
+       "scenarioAnnual": 14058,
+       "savings": 14058
+      },
+      {
+       "category": "Rent",
+       "color": "#30B0C7",
+       "baselineAnnual": 144000,
+       "scenarioAnnual": 144000,
+       "savings": 0
+      },
+      {
+       "category": "Electricity",
+       "color": "#30B0C7",
+       "baselineAnnual": 26370.285714285717,
+       "scenarioAnnual": 26370.285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Eating Out",
+       "color": "#FF9500",
+       "baselineAnnual": 24021.234285714287,
+       "scenarioAnnual": 24021.234285714287,
+       "savings": 0
+      },
+      {
+       "category": "Internet",
+       "color": "#30B0C7",
+       "baselineAnnual": 20388,
+       "scenarioAnnual": 20388,
+       "savings": 0
+      },
+      {
+       "category": "Gadgets",
+       "color": "#AF52DE",
+       "baselineAnnual": 19930.857142857145,
+       "scenarioAnnual": 19930.857142857145,
+       "savings": 0
+      },
+      {
+       "category": "Clothes",
+       "color": "#AF52DE",
+       "baselineAnnual": 19896.32,
+       "scenarioAnnual": 19896.32,
+       "savings": 0
+      },
+      {
+       "category": "Coffee",
+       "color": "#A2845E",
+       "baselineAnnual": 18198.285714285717,
+       "scenarioAnnual": 18198.285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Fun",
+       "color": "#AF52DE",
+       "baselineAnnual": 12498.857142857145,
+       "scenarioAnnual": 12498.857142857145,
+       "savings": 0
+      },
+      {
+       "category": "Medicine",
+       "color": "#30B0C7",
+       "baselineAnnual": 6569.142857142857,
+       "scenarioAnnual": 6569.142857142857,
+       "savings": 0
+      },
+      {
+       "category": "Water",
+       "color": "#30B0C7",
+       "baselineAnnual": 5528.72,
+       "scenarioAnnual": 5528.72,
+       "savings": 0
+      },
+      {
+       "category": "Subscriptions",
+       "color": "#AF52DE",
+       "baselineAnnual": 4705.714285714286,
+       "scenarioAnnual": 4705.714285714286,
+       "savings": 0
+      },
+      {
+       "category": "Snacks",
+       "color": "#FF9500",
+       "baselineAnnual": 4422.434285714286,
+       "scenarioAnnual": 4422.434285714286,
+       "savings": 0
+      },
+      {
+       "category": "Health",
+       "color": "#FF3B30",
+       "baselineAnnual": 4294.285714285714,
+       "scenarioAnnual": 4294.285714285714,
+       "savings": 0
+      },
+      {
+       "category": "Uncategorized",
+       "color": "#8E8E93",
+       "baselineAnnual": 389.14285714285717,
+       "scenarioAnnual": 389.14285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Gifts",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      }
+     ],
+     "compound": [
+      {
+       "year": 1,
+       "value": 105165.98285714287
+      },
+      {
+       "year": 5,
+       "value": 592830.4215954812
+      },
+      {
+       "year": 10,
+       "value": 1386171.2549539462
+      },
+      {
+       "year": 20,
+       "value": 3868592.8539021383
+      }
+     ]
+    }
+   },
+   {
+    "name": "Cap the spikes",
+    "description": "Cap every category at its own median active month.",
+    "rules": [
+     {
+      "category": "Rent",
+      "type": "cap-monthly",
+      "value": 12000
+     },
+     {
+      "category": "Grocery",
+      "type": "cap-monthly",
+      "value": 8119.3
+     },
+     {
+      "category": "Daily Food",
+      "type": "cap-monthly",
+      "value": 6609.69
+     },
+     {
+      "category": "Transport",
+      "type": "cap-monthly",
+      "value": 2655
+     },
+     {
+      "category": "Electricity",
+      "type": "cap-monthly",
+      "value": 2145.1
+     },
+     {
+      "category": "Eating Out",
+      "type": "cap-monthly",
+      "value": 2248
+     },
+     {
+      "category": "Internet",
+      "type": "cap-monthly",
+      "value": 1699
+     },
+     {
+      "category": "Gadgets",
+      "type": "cap-monthly",
+      "value": 34879
+     },
+     {
+      "category": "Clothes",
+      "type": "cap-monthly",
+      "value": 2599
+     },
+     {
+      "category": "Coffee",
+      "type": "cap-monthly",
+      "value": 1435
+     },
+     {
+      "category": "Fun",
+      "type": "cap-monthly",
+      "value": 1409
+     },
+     {
+      "category": "Medicine",
+      "type": "cap-monthly",
+      "value": 958.205
+     },
+     {
+      "category": "Water",
+      "type": "cap-monthly",
+      "value": 415
+     },
+     {
+      "category": "Subscriptions",
+      "type": "cap-monthly",
+      "value": 549
+     },
+     {
+      "category": "Snacks",
+      "type": "cap-monthly",
+      "value": 427.96
+     },
+     {
+      "category": "Health",
+      "type": "cap-monthly",
+      "value": 2614
+     },
+     {
+      "category": "Uncategorized",
+      "type": "cap-monthly",
+      "value": 117
+     },
+     {
+      "category": "Gifts",
+      "type": "cap-monthly",
+      "value": 20246.955
+     }
+    ],
+    "impact": {
+     "baselineAnnual": 521545.24571428576,
+     "scenarioAnnual": 504322.61142857146,
+     "savings": 17222.634285714303,
+     "categories": [
+      {
+       "category": "Grocery",
+       "color": "#FF9500",
+       "baselineAnnual": 112498.14285714287,
+       "scenarioAnnual": 97431.6,
+       "savings": 15066.542857142864
+      },
+      {
+       "category": "Coffee",
+       "color": "#A2845E",
+       "baselineAnnual": 18198.285714285717,
+       "scenarioAnnual": 17220,
+       "savings": 978.2857142857174
+      },
+      {
+       "category": "Electricity",
+       "color": "#30B0C7",
+       "baselineAnnual": 26370.285714285717,
+       "scenarioAnnual": 25741.199999999997,
+       "savings": 629.0857142857203
+      },
+      {
+       "category": "Water",
+       "color": "#30B0C7",
+       "baselineAnnual": 5528.72,
+       "scenarioAnnual": 4980,
+       "savings": 548.7200000000003
+      },
+      {
+       "category": "Rent",
+       "color": "#30B0C7",
+       "baselineAnnual": 144000,
+       "scenarioAnnual": 144000,
+       "savings": 0
+      },
+      {
+       "category": "Daily Food",
+       "color": "#FF9500",
+       "baselineAnnual": 69717.82285714286,
+       "scenarioAnnual": 69717.82285714286,
+       "savings": 0
+      },
+      {
+       "category": "Transport",
+       "color": "#30B0C7",
+       "baselineAnnual": 28116,
+       "scenarioAnnual": 28116,
+       "savings": 0
+      },
+      {
+       "category": "Eating Out",
+       "color": "#FF9500",
+       "baselineAnnual": 24021.234285714287,
+       "scenarioAnnual": 24021.234285714287,
+       "savings": 0
+      },
+      {
+       "category": "Internet",
+       "color": "#30B0C7",
+       "baselineAnnual": 20388,
+       "scenarioAnnual": 20388,
+       "savings": 0
+      },
+      {
+       "category": "Gadgets",
+       "color": "#AF52DE",
+       "baselineAnnual": 19930.857142857145,
+       "scenarioAnnual": 19930.857142857145,
+       "savings": 0
+      },
+      {
+       "category": "Clothes",
+       "color": "#AF52DE",
+       "baselineAnnual": 19896.32,
+       "scenarioAnnual": 19896.32,
+       "savings": 0
+      },
+      {
+       "category": "Fun",
+       "color": "#AF52DE",
+       "baselineAnnual": 12498.857142857145,
+       "scenarioAnnual": 12498.857142857145,
+       "savings": 0
+      },
+      {
+       "category": "Medicine",
+       "color": "#30B0C7",
+       "baselineAnnual": 6569.142857142857,
+       "scenarioAnnual": 6569.142857142857,
+       "savings": 0
+      },
+      {
+       "category": "Subscriptions",
+       "color": "#AF52DE",
+       "baselineAnnual": 4705.714285714286,
+       "scenarioAnnual": 4705.714285714286,
+       "savings": 0
+      },
+      {
+       "category": "Snacks",
+       "color": "#FF9500",
+       "baselineAnnual": 4422.434285714286,
+       "scenarioAnnual": 4422.434285714286,
+       "savings": 0
+      },
+      {
+       "category": "Health",
+       "color": "#FF3B30",
+       "baselineAnnual": 4294.285714285714,
+       "scenarioAnnual": 4294.285714285714,
+       "savings": 0
+      },
+      {
+       "category": "Uncategorized",
+       "color": "#8E8E93",
+       "baselineAnnual": 389.14285714285717,
+       "scenarioAnnual": 389.14285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Gifts",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      }
+     ],
+     "compound": [
+      {
+       "year": 1,
+       "value": 17222.634285714303
+      },
+      {
+       "year": 5,
+       "value": 97085.59048465481
+      },
+      {
+       "year": 10,
+       "value": 227008.01088761914
+      },
+      {
+       "year": 20,
+       "value": 633544.7842824871
+      }
+     ]
+    }
+   },
+   {
+    "name": "Match last year",
+    "description": "Scale this year's projected pace down to last year's level.",
+    "rules": [],
+    "impact": {
+     "baselineAnnual": 521545.24571428576,
+     "scenarioAnnual": 521545.24571428576,
+     "savings": 0,
+     "categories": [
+      {
+       "category": "Rent",
+       "color": "#30B0C7",
+       "baselineAnnual": 144000,
+       "scenarioAnnual": 144000,
+       "savings": 0
+      },
+      {
+       "category": "Grocery",
+       "color": "#FF9500",
+       "baselineAnnual": 112498.14285714287,
+       "scenarioAnnual": 112498.14285714287,
+       "savings": 0
+      },
+      {
+       "category": "Daily Food",
+       "color": "#FF9500",
+       "baselineAnnual": 69717.82285714286,
+       "scenarioAnnual": 69717.82285714286,
+       "savings": 0
+      },
+      {
+       "category": "Transport",
+       "color": "#30B0C7",
+       "baselineAnnual": 28116,
+       "scenarioAnnual": 28116,
+       "savings": 0
+      },
+      {
+       "category": "Electricity",
+       "color": "#30B0C7",
+       "baselineAnnual": 26370.285714285717,
+       "scenarioAnnual": 26370.285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Eating Out",
+       "color": "#FF9500",
+       "baselineAnnual": 24021.234285714287,
+       "scenarioAnnual": 24021.234285714287,
+       "savings": 0
+      },
+      {
+       "category": "Internet",
+       "color": "#30B0C7",
+       "baselineAnnual": 20388,
+       "scenarioAnnual": 20388,
+       "savings": 0
+      },
+      {
+       "category": "Gadgets",
+       "color": "#AF52DE",
+       "baselineAnnual": 19930.857142857145,
+       "scenarioAnnual": 19930.857142857145,
+       "savings": 0
+      },
+      {
+       "category": "Clothes",
+       "color": "#AF52DE",
+       "baselineAnnual": 19896.32,
+       "scenarioAnnual": 19896.32,
+       "savings": 0
+      },
+      {
+       "category": "Coffee",
+       "color": "#A2845E",
+       "baselineAnnual": 18198.285714285717,
+       "scenarioAnnual": 18198.285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Fun",
+       "color": "#AF52DE",
+       "baselineAnnual": 12498.857142857145,
+       "scenarioAnnual": 12498.857142857145,
+       "savings": 0
+      },
+      {
+       "category": "Medicine",
+       "color": "#30B0C7",
+       "baselineAnnual": 6569.142857142857,
+       "scenarioAnnual": 6569.142857142857,
+       "savings": 0
+      },
+      {
+       "category": "Water",
+       "color": "#30B0C7",
+       "baselineAnnual": 5528.72,
+       "scenarioAnnual": 5528.72,
+       "savings": 0
+      },
+      {
+       "category": "Subscriptions",
+       "color": "#AF52DE",
+       "baselineAnnual": 4705.714285714286,
+       "scenarioAnnual": 4705.714285714286,
+       "savings": 0
+      },
+      {
+       "category": "Snacks",
+       "color": "#FF9500",
+       "baselineAnnual": 4422.434285714286,
+       "scenarioAnnual": 4422.434285714286,
+       "savings": 0
+      },
+      {
+       "category": "Health",
+       "color": "#FF3B30",
+       "baselineAnnual": 4294.285714285714,
+       "scenarioAnnual": 4294.285714285714,
+       "savings": 0
+      },
+      {
+       "category": "Uncategorized",
+       "color": "#8E8E93",
+       "baselineAnnual": 389.14285714285717,
+       "scenarioAnnual": 389.14285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Gifts",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      }
+     ],
+     "compound": [
+      {
+       "year": 1,
+       "value": 0
+      },
+      {
+       "year": 5,
+       "value": 0
+      },
+      {
+       "year": 10,
+       "value": 0
+      },
+      {
+       "year": 20,
+       "value": 0
+      }
+     ]
+    }
+   },
+   {
+    "name": "Zero shopping challenge",
+    "description": "Grocery goes to zero for 3 months.",
+    "rules": [
+     {
+      "category": "Grocery",
+      "type": "zero-months",
+      "value": 3
+     }
+    ],
+    "impact": {
+     "baselineAnnual": 521545.24571428576,
+     "scenarioAnnual": 493420.7100000001,
+     "savings": 28124.53571428568,
+     "categories": [
+      {
+       "category": "Grocery",
+       "color": "#FF9500",
+       "baselineAnnual": 112498.14285714287,
+       "scenarioAnnual": 84373.60714285714,
+       "savings": 28124.535714285725
+      },
+      {
+       "category": "Rent",
+       "color": "#30B0C7",
+       "baselineAnnual": 144000,
+       "scenarioAnnual": 144000,
+       "savings": 0
+      },
+      {
+       "category": "Daily Food",
+       "color": "#FF9500",
+       "baselineAnnual": 69717.82285714286,
+       "scenarioAnnual": 69717.82285714286,
+       "savings": 0
+      },
+      {
+       "category": "Transport",
+       "color": "#30B0C7",
+       "baselineAnnual": 28116,
+       "scenarioAnnual": 28116,
+       "savings": 0
+      },
+      {
+       "category": "Electricity",
+       "color": "#30B0C7",
+       "baselineAnnual": 26370.285714285717,
+       "scenarioAnnual": 26370.285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Eating Out",
+       "color": "#FF9500",
+       "baselineAnnual": 24021.234285714287,
+       "scenarioAnnual": 24021.234285714287,
+       "savings": 0
+      },
+      {
+       "category": "Internet",
+       "color": "#30B0C7",
+       "baselineAnnual": 20388,
+       "scenarioAnnual": 20388,
+       "savings": 0
+      },
+      {
+       "category": "Gadgets",
+       "color": "#AF52DE",
+       "baselineAnnual": 19930.857142857145,
+       "scenarioAnnual": 19930.857142857145,
+       "savings": 0
+      },
+      {
+       "category": "Clothes",
+       "color": "#AF52DE",
+       "baselineAnnual": 19896.32,
+       "scenarioAnnual": 19896.32,
+       "savings": 0
+      },
+      {
+       "category": "Coffee",
+       "color": "#A2845E",
+       "baselineAnnual": 18198.285714285717,
+       "scenarioAnnual": 18198.285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Fun",
+       "color": "#AF52DE",
+       "baselineAnnual": 12498.857142857145,
+       "scenarioAnnual": 12498.857142857145,
+       "savings": 0
+      },
+      {
+       "category": "Medicine",
+       "color": "#30B0C7",
+       "baselineAnnual": 6569.142857142857,
+       "scenarioAnnual": 6569.142857142857,
+       "savings": 0
+      },
+      {
+       "category": "Water",
+       "color": "#30B0C7",
+       "baselineAnnual": 5528.72,
+       "scenarioAnnual": 5528.72,
+       "savings": 0
+      },
+      {
+       "category": "Subscriptions",
+       "color": "#AF52DE",
+       "baselineAnnual": 4705.714285714286,
+       "scenarioAnnual": 4705.714285714286,
+       "savings": 0
+      },
+      {
+       "category": "Snacks",
+       "color": "#FF9500",
+       "baselineAnnual": 4422.434285714286,
+       "scenarioAnnual": 4422.434285714286,
+       "savings": 0
+      },
+      {
+       "category": "Health",
+       "color": "#FF3B30",
+       "baselineAnnual": 4294.285714285714,
+       "scenarioAnnual": 4294.285714285714,
+       "savings": 0
+      },
+      {
+       "category": "Uncategorized",
+       "color": "#8E8E93",
+       "baselineAnnual": 389.14285714285717,
+       "scenarioAnnual": 389.14285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Gifts",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      }
+     ],
+     "compound": [
+      {
+       "year": 1,
+       "value": 28124.53571428568
+      },
+      {
+       "year": 5,
+       "value": 158540.6222782685
+      },
+      {
+       "year": 10,
+       "value": 370703.738099668
+      },
+      {
+       "year": 20,
+       "value": 1034577.673575284
+      }
+     ]
+    }
+   },
+   {
+    "name": "Bank every large purchase",
+    "description": "Redirect the annualized value of transactions over 2k.",
+    "rules": [
+     {
+      "category": "Rent",
+      "type": "cap-monthly",
+      "value": 0
+     },
+     {
+      "category": "Grocery",
+      "type": "cap-monthly",
+      "value": 3336.3879352278555
+     },
+     {
+      "category": "Electricity",
+      "type": "cap-monthly",
+      "value": 0
+     },
+     {
+      "category": "Gadgets",
+      "type": "cap-monthly",
+      "value": 0
+     },
+     {
+      "category": "Clothes",
+      "type": "cap-monthly",
+      "value": 662.5447670250895
+     },
+     {
+      "category": "Health",
+      "type": "cap-monthly",
+      "value": 0
+     },
+     {
+      "category": "Gifts",
+      "type": "cap-monthly",
+      "value": 0
+     }
+    ],
+    "impact": {
+     "baselineAnnual": 521545.24571428576,
+     "scenarioAnnual": 242542.54671274964,
+     "savings": 279002.6990015361,
+     "categories": [
+      {
+       "category": "Rent",
+       "color": "#30B0C7",
+       "baselineAnnual": 144000,
+       "scenarioAnnual": 0,
+       "savings": 144000
+      },
+      {
+       "category": "Grocery",
+       "color": "#FF9500",
+       "baselineAnnual": 112498.14285714287,
+       "scenarioAnnual": 40036.65522273426,
+       "savings": 72461.48763440861
+      },
+      {
+       "category": "Electricity",
+       "color": "#30B0C7",
+       "baselineAnnual": 26370.285714285717,
+       "scenarioAnnual": 0,
+       "savings": 26370.285714285717
+      },
+      {
+       "category": "Gadgets",
+       "color": "#AF52DE",
+       "baselineAnnual": 19930.857142857145,
+       "scenarioAnnual": 0,
+       "savings": 19930.857142857145
+      },
+      {
+       "category": "Clothes",
+       "color": "#AF52DE",
+       "baselineAnnual": 19896.32,
+       "scenarioAnnual": 7950.537204301074,
+       "savings": 11945.782795698926
+      },
+      {
+       "category": "Health",
+       "color": "#FF3B30",
+       "baselineAnnual": 4294.285714285714,
+       "scenarioAnnual": 0,
+       "savings": 4294.285714285714
+      },
+      {
+       "category": "Daily Food",
+       "color": "#FF9500",
+       "baselineAnnual": 69717.82285714286,
+       "scenarioAnnual": 69717.82285714286,
+       "savings": 0
+      },
+      {
+       "category": "Transport",
+       "color": "#30B0C7",
+       "baselineAnnual": 28116,
+       "scenarioAnnual": 28116,
+       "savings": 0
+      },
+      {
+       "category": "Eating Out",
+       "color": "#FF9500",
+       "baselineAnnual": 24021.234285714287,
+       "scenarioAnnual": 24021.234285714287,
+       "savings": 0
+      },
+      {
+       "category": "Internet",
+       "color": "#30B0C7",
+       "baselineAnnual": 20388,
+       "scenarioAnnual": 20388,
+       "savings": 0
+      },
+      {
+       "category": "Coffee",
+       "color": "#A2845E",
+       "baselineAnnual": 18198.285714285717,
+       "scenarioAnnual": 18198.285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Fun",
+       "color": "#AF52DE",
+       "baselineAnnual": 12498.857142857145,
+       "scenarioAnnual": 12498.857142857145,
+       "savings": 0
+      },
+      {
+       "category": "Medicine",
+       "color": "#30B0C7",
+       "baselineAnnual": 6569.142857142857,
+       "scenarioAnnual": 6569.142857142857,
+       "savings": 0
+      },
+      {
+       "category": "Water",
+       "color": "#30B0C7",
+       "baselineAnnual": 5528.72,
+       "scenarioAnnual": 5528.72,
+       "savings": 0
+      },
+      {
+       "category": "Subscriptions",
+       "color": "#AF52DE",
+       "baselineAnnual": 4705.714285714286,
+       "scenarioAnnual": 4705.714285714286,
+       "savings": 0
+      },
+      {
+       "category": "Snacks",
+       "color": "#FF9500",
+       "baselineAnnual": 4422.434285714286,
+       "scenarioAnnual": 4422.434285714286,
+       "savings": 0
+      },
+      {
+       "category": "Uncategorized",
+       "color": "#8E8E93",
+       "baselineAnnual": 389.14285714285717,
+       "scenarioAnnual": 389.14285714285717,
+       "savings": 0
+      },
+      {
+       "category": "Gifts",
+       "color": "#AF52DE",
+       "baselineAnnual": 0,
+       "scenarioAnnual": 0,
+       "savings": 0
+      }
+     ],
+     "compound": [
+      {
+       "year": 1,
+       "value": 279002.6990015361
+      },
+      {
+       "year": 5,
+       "value": 1572764.1503625596
+      },
+      {
+       "year": 10,
+       "value": 3677477.3639100706
+      },
+      {
+       "year": 20,
+       "value": 10263279.23015691
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "insights": [
+  {
+   "metric": "momentum",
+   "text": "1 of your last 5 large purchases triggered high spending momentum. Grocery has the highest category ratio at 1.0x."
+  },
+  {
+   "metric": "anomalies",
+   "text": "You flagged 2 anomalies this month, up from 0 last month. Most were in Daily Food."
+  },
+  {
+   "metric": "impulse",
+   "text": "Your impulse rate moved from 33% to 41% over the past 3 months, mostly driven by Daily Food."
+  },
+  {
+   "metric": "year-end",
+   "text": "At current pace, your Uncategorized spending will exceed last year's total by day 33."
+  },
+  {
+   "metric": "scenarios",
+   "text": "If you applied \"Trim the top 3\" for a year, projected savings would be 105,166."
+  }
+ ]
+}

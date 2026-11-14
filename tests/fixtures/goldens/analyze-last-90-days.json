@@ -1,0 +1,2098 @@
+{
+ "baseline": {
+  "total_outflows": 149444.12,
+  "true_spending": 134244.12,
+  "true_spending_pct": 89.82897420119306,
+  "num_transactions": 259,
+  "date_range_days": 90,
+  "active_spending_days": 88,
+  "spending_frequency_pct": 97.77777777777777,
+  "avg_per_transaction": 577.0043243243243,
+  "avg_per_active_day": 1698.2286363636363,
+  "avg_daily_over_range": 1660.4902222222222,
+  "median": 183,
+  "p25": 112.225,
+  "p75": 259,
+  "p90": 1449.400000000005,
+  "p95": 2540.792999999998
+ },
+ "monthly": [
+  {
+   "key": "2026-08",
+   "total": 19106.649999999998,
+   "count": 41,
+   "active_days": 15,
+   "avg_per_tx": 466.0158536585365,
+   "avg_per_day": 1273.7766666666664
+  },
+  {
+   "key": "2026-09",
+   "total": 47447.049999999996,
+   "count": 81,
+   "active_days": 29,
+   "avg_per_tx": 585.766049382716,
+   "avg_per_day": 1636.1051724137928
+  },
+  {
+   "key": "2026-10",
+   "total": 51329.780000000006,
+   "count": 88,
+   "active_days": 30,
+   "avg_per_tx": 583.2929545454546,
+   "avg_per_day": 1710.9926666666668
+  },
+  {
+   "key": "2026-11",
+   "total": 31560.64,
+   "count": 49,
+   "active_days": 14,
+   "avg_per_tx": 644.094693877551,
+   "avg_per_day": 2254.3314285714287
+  }
+ ],
+ "weekly": [
+  {
+   "key": "2026-W34",
+   "total": 7932.919999999999,
+   "count": 21,
+   "active_days": 7,
+   "avg_per_tx": 377.7580952380952,
+   "avg_per_day": 1133.2742857142855
+  },
+  {
+   "key": "2026-W35",
+   "total": 10687.73,
+   "count": 17,
+   "active_days": 7,
+   "avg_per_tx": 628.6899999999999,
+   "avg_per_day": 1526.8185714285714
+  },
+  {
+   "key": "2026-W36",
+   "total": 21774.37,
+   "count": 20,
+   "active_days": 7,
+   "avg_per_tx": 1088.7185,
+   "avg_per_day": 3110.6242857142856
+  },
+  {
+   "key": "2026-W37",
+   "total": 4820.23,
+   "count": 18,
+   "active_days": 7,
+   "avg_per_tx": 267.79055555555556,
+   "avg_per_day": 688.6042857142857
+  },
+  {
+   "key": "2026-W38",
+   "total": 8545.51,
+   "count": 18,
+   "active_days": 7,
+   "avg_per_tx": 474.7505555555556,
+   "avg_per_day": 1220.787142857143
+  },
+  {
+   "key": "2026-W39",
+   "total": 11754.94,
+   "count": 21,
+   "active_days": 7,
+   "avg_per_tx": 559.7590476190477,
+   "avg_per_day": 1679.277142857143
+  },
+  {
+   "key": "2026-W40",
+   "total": 17445.120000000003,
+   "count": 16,
+   "active_days": 6,
+   "avg_per_tx": 1090.3200000000002,
+   "avg_per_day": 2907.5200000000004
+  },
+  {
+   "key": "2026-W41",
+   "total": 10261.539999999999,
+   "count": 21,
+   "active_days": 6,
+   "avg_per_tx": 488.6447619047619,
+   "avg_per_day": 1710.2566666666664
+  },
+  {
+   "key": "2026-W42",
+   "total": 8305,
+   "count": 24,
+   "active_days": 7,
+   "avg_per_tx": 346.0416666666667,
+   "avg_per_day": 1186.4285714285713
+  },
+  {
+   "key": "2026-W43",
+   "total": 10737.96,
+   "count": 19,
+   "active_days": 7,
+   "avg_per_tx": 565.1557894736842,
+   "avg_per_day": 1533.9942857142855
+  },
+  {
+   "key": "2026-W44",
+   "total": 17910.16,
+   "count": 17,
+   "active_days": 7,
+   "avg_per_tx": 1053.5388235294117,
+   "avg_per_day": 2558.594285714286
+  },
+  {
+   "key": "2026-W45",
+   "total": 10713.79,
+   "count": 27,
+   "active_days": 7,
+   "avg_per_tx": 396.80703703703705,
+   "avg_per_day": 1530.5414285714287
+  },
+  {
+   "key": "2026-W46",
+   "total": 8554.85,
+   "count": 20,
+   "active_days": 6,
+   "avg_per_tx": 427.7425,
+   "avg_per_day": 1425.8083333333334
+  }
+ ],
+ "quarterly": [
+  {
+   "key": "2026-Q3",
+   "total": 66553.7,
+   "count": 122,
+   "active_days": 44,
+   "avg_per_tx": 545.5221311475409,
+   "avg_per_day": 1512.584090909091
+  },
+  {
+   "key": "2026-Q4",
+   "total": 82890.42,
+   "count": 137,
+   "active_days": 44,
+   "avg_per_tx": 605.0395620437956,
+   "avg_per_day": 1883.8731818181818
+  }
+ ],
+ "daily": [
+  {
+   "key": "2026-08-17",
+   "total": 687,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 229,
+   "avg_per_day": 687
+  },
+  {
+   "key": "2026-08-18",
+   "total": 1111.06,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 222.212,
+   "avg_per_day": 1111.06
+  },
+  {
+   "key": "2026-08-19",
+   "total": 222,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 111,
+   "avg_per_day": 222
+  },
+  {
+   "key": "2026-08-20",
+   "total": 3025,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 605,
+   "avg_per_day": 3025
+  },
+  {
+   "key": "2026-08-21",
+   "total": 1127.8600000000001,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 375.9533333333334,
+   "avg_per_day": 1127.8600000000001
+  },
+  {
+   "key": "2026-08-22",
+   "total": 1577,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 788.5,
+   "avg_per_day": 1577
+  },
+  {
+   "key": "2026-08-23",
+   "total": 183,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 183,
+   "avg_per_day": 183
+  },
+  {
+   "key": "2026-08-24",
+   "total": 291.55,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 145.775,
+   "avg_per_day": 291.55
+  },
+  {
+   "key": "2026-08-25",
+   "total": 5228,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 1742.6666666666667,
+   "avg_per_day": 5228
+  },
+  {
+   "key": "2026-08-26",
+   "total": 716,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 179,
+   "avg_per_day": 716
+  },
+  {
+   "key": "2026-08-27",
+   "total": 161,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 80.5,
+   "avg_per_day": 161
+  },
+  {
+   "key": "2026-08-28",
+   "total": 360,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 180,
+   "avg_per_day": 360
+  },
+  {
+   "key": "2026-08-29",
+   "total": 3805.18,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 1268.3933333333332,
+   "avg_per_day": 3805.18
+  },
+  {
+   "key": "2026-08-30",
+   "total": 126,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 126,
+   "avg_per_day": 126
+  },
+  {
+   "key": "2026-08-31",
+   "total": 486,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 162,
+   "avg_per_day": 486
+  },
+  {
+   "key": "2026-09-01",
+   "total": 12119.36,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 6059.68,
+   "avg_per_day": 12119.36
+  },
+  {
+   "key": "2026-09-02",
+   "total": 107,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 107,
+   "avg_per_day": 107
+  },
+  {
+   "key": "2026-09-03",
+   "total": 250,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 83.33333333333333,
+   "avg_per_day": 250
+  },
+  {
+   "key": "2026-09-04",
+   "total": 2502.01,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 500.40200000000004,
+   "avg_per_day": 2502.01
+  },
+  {
+   "key": "2026-09-05",
+   "total": 6104,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 1526,
+   "avg_per_day": 6104
+  },
+  {
+   "key": "2026-09-06",
+   "total": 206,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 103,
+   "avg_per_day": 206
+  },
+  {
+   "key": "2026-09-07",
+   "total": 935,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 187,
+   "avg_per_day": 935
+  },
+  {
+   "key": "2026-09-08",
+   "total": 698,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 232.66666666666666,
+   "avg_per_day": 698
+  },
+  {
+   "key": "2026-09-09",
+   "total": 420,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 140,
+   "avg_per_day": 420
+  },
+  {
+   "key": "2026-09-10",
+   "total": 1997,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 998.5,
+   "avg_per_day": 1997
+  },
+  {
+   "key": "2026-09-11",
+   "total": 440.23,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 146.74333333333334,
+   "avg_per_day": 440.23
+  },
+  {
+   "key": "2026-09-12",
+   "total": 219,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 219,
+   "avg_per_day": 219
+  },
+  {
+   "key": "2026-09-13",
+   "total": 111,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 111,
+   "avg_per_day": 111
+  },
+  {
+   "key": "2026-09-14",
+   "total": 385,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 128.33333333333334,
+   "avg_per_day": 385
+  },
+  {
+   "key": "2026-09-15",
+   "total": 1050,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 262.5,
+   "avg_per_day": 1050
+  },
+  {
+   "key": "2026-09-16",
+   "total": 376,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 188,
+   "avg_per_day": 376
+  },
+  {
+   "key": "2026-09-17",
+   "total": 88,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 88,
+   "avg_per_day": 88
+  },
+  {
+   "key": "2026-09-18",
+   "total": 2763.51,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 921.1700000000001,
+   "avg_per_day": 2763.51
+  },
+  {
+   "key": "2026-09-19",
+   "total": 3729,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 932.25,
+   "avg_per_day": 3729
+  },
+  {
+   "key": "2026-09-20",
+   "total": 154,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 154,
+   "avg_per_day": 154
+  },
+  {
+   "key": "2026-09-21",
+   "total": 630,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 210,
+   "avg_per_day": 630
+  },
+  {
+   "key": "2026-09-22",
+   "total": 374,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 187,
+   "avg_per_day": 374
+  },
+  {
+   "key": "2026-09-23",
+   "total": 610.45,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 203.48333333333335,
+   "avg_per_day": 610.45
+  },
+  {
+   "key": "2026-09-24",
+   "total": 95,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 95,
+   "avg_per_day": 95
+  },
+  {
+   "key": "2026-09-25",
+   "total": 5898.7,
+   "count": 6,
+   "active_days": 1,
+   "avg_per_tx": 983.1166666666667,
+   "avg_per_day": 5898.7
+  },
+  {
+   "key": "2026-09-26",
+   "total": 3691,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 922.75,
+   "avg_per_day": 3691
+  },
+  {
+   "key": "2026-09-27",
+   "total": 455.78999999999996,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 227.89499999999998,
+   "avg_per_day": 455.78999999999996
+  },
+  {
+   "key": "2026-09-28",
+   "total": 584,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 146,
+   "avg_per_day": 584
+  },
+  {
+   "key": "2026-09-29",
+   "total": 454,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 151.33333333333334,
+   "avg_per_day": 454
+  },
+  {
+   "key": "2026-10-01",
+   "total": 12478.12,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 3119.53,
+   "avg_per_day": 12478.12
+  },
+  {
+   "key": "2026-10-02",
+   "total": 202,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 202,
+   "avg_per_day": 202
+  },
+  {
+   "key": "2026-10-03",
+   "total": 3410,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 1705,
+   "avg_per_day": 3410
+  },
+  {
+   "key": "2026-10-04",
+   "total": 317,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 158.5,
+   "avg_per_day": 317
+  },
+  {
+   "key": "2026-10-05",
+   "total": 3045.45,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 609.0899999999999,
+   "avg_per_day": 3045.45
+  },
+  {
+   "key": "2026-10-06",
+   "total": 749,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 187.25,
+   "avg_per_day": 749
+  },
+  {
+   "key": "2026-10-07",
+   "total": 630.23,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 210.07666666666668,
+   "avg_per_day": 630.23
+  },
+  {
+   "key": "2026-10-08",
+   "total": 462,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 154,
+   "avg_per_day": 462
+  },
+  {
+   "key": "2026-10-09",
+   "total": 465.86,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 155.28666666666666,
+   "avg_per_day": 465.86
+  },
+  {
+   "key": "2026-10-10",
+   "total": 4909,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 1636.3333333333333,
+   "avg_per_day": 4909
+  },
+  {
+   "key": "2026-10-12",
+   "total": 671,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 223.66666666666666,
+   "avg_per_day": 671
+  },
+  {
+   "key": "2026-10-13",
+   "total": 508,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 169.33333333333334,
+   "avg_per_day": 508
+  },
+  {
+   "key": "2026-10-14",
+   "total": 476,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 119,
+   "avg_per_day": 476
+  },
+  {
+   "key": "2026-10-15",
+   "total": 2858,
+   "count": 6,
+   "active_days": 1,
+   "avg_per_tx": 476.3333333333333,
+   "avg_per_day": 2858
+  },
+  {
+   "key": "2026-10-16",
+   "total": 1261,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 315.25,
+   "avg_per_day": 1261
+  },
+  {
+   "key": "2026-10-17",
+   "total": 2403,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 801,
+   "avg_per_day": 2403
+  },
+  {
+   "key": "2026-10-18",
+   "total": 128,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 128,
+   "avg_per_day": 128
+  },
+  {
+   "key": "2026-10-19",
+   "total": 704,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 176,
+   "avg_per_day": 704
+  },
+  {
+   "key": "2026-10-20",
+   "total": 278.31,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 139.155,
+   "avg_per_day": 278.31
+  },
+  {
+   "key": "2026-10-21",
+   "total": 532,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 177.33333333333334,
+   "avg_per_day": 532
+  },
+  {
+   "key": "2026-10-22",
+   "total": 422,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 211,
+   "avg_per_day": 422
+  },
+  {
+   "key": "2026-10-23",
+   "total": 1659.18,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 553.0600000000001,
+   "avg_per_day": 1659.18
+  },
+  {
+   "key": "2026-10-24",
+   "total": 1843,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 921.5,
+   "avg_per_day": 1843
+  },
+  {
+   "key": "2026-10-25",
+   "total": 5299.47,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 1766.49,
+   "avg_per_day": 5299.47
+  },
+  {
+   "key": "2026-10-26",
+   "total": 503,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 167.66666666666666,
+   "avg_per_day": 503
+  },
+  {
+   "key": "2026-10-27",
+   "total": 351.11,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 175.555,
+   "avg_per_day": 351.11
+  },
+  {
+   "key": "2026-10-28",
+   "total": 646,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 161.5,
+   "avg_per_day": 646
+  },
+  {
+   "key": "2026-10-29",
+   "total": 216.05,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 108.025,
+   "avg_per_day": 216.05
+  },
+  {
+   "key": "2026-10-30",
+   "total": 173,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 173,
+   "avg_per_day": 173
+  },
+  {
+   "key": "2026-10-31",
+   "total": 3729,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 1243,
+   "avg_per_day": 3729
+  },
+  {
+   "key": "2026-11-01",
+   "total": 12292,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 6146,
+   "avg_per_day": 12292
+  },
+  {
+   "key": "2026-11-02",
+   "total": 693,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 138.6,
+   "avg_per_day": 693
+  },
+  {
+   "key": "2026-11-03",
+   "total": 285.68,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 95.22666666666667,
+   "avg_per_day": 285.68
+  },
+  {
+   "key": "2026-11-04",
+   "total": 887.66,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 177.53199999999998,
+   "avg_per_day": 887.66
+  },
+  {
+   "key": "2026-11-05",
+   "total": 3120.4700000000003,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 624.094,
+   "avg_per_day": 3120.4700000000003
+  },
+  {
+   "key": "2026-11-06",
+   "total": 601.98,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 150.495,
+   "avg_per_day": 601.98
+  },
+  {
+   "key": "2026-11-07",
+   "total": 4987,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 1246.75,
+   "avg_per_day": 4987
+  },
+  {
+   "key": "2026-11-08",
+   "total": 138,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 138,
+   "avg_per_day": 138
+  },
+  {
+   "key": "2026-11-09",
+   "total": 869,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 217.25,
+   "avg_per_day": 869
+  },
+  {
+   "key": "2026-11-10",
+   "total": 2232,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 744,
+   "avg_per_day": 2232
+  },
+  {
+   "key": "2026-11-11",
+   "total": 389.91999999999996,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 97.47999999999999,
+   "avg_per_day": 389.91999999999996
+  },
+  {
+   "key": "2026-11-12",
+   "total": 357,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 178.5,
+   "avg_per_day": 357
+  },
+  {
+   "key": "2026-11-13",
+   "total": 1773,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 354.6,
+   "avg_per_day": 1773
+  },
+  {
+   "key": "2026-11-14",
+   "total": 2933.93,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 1466.965,
+   "avg_per_day": 2933.93
+  }
+ ],
+ "dayOfWeek": [
+  {
+   "key": "Monday",
+   "total": 10484,
+   "count": 47,
+   "active_days": 13,
+   "avg_per_tx": 223.06382978723406,
+   "avg_per_day": 806.4615384615385
+  },
+  {
+   "key": "Tuesday",
+   "total": 25438.519999999997,
+   "count": 39,
+   "active_days": 13,
+   "avg_per_tx": 652.2697435897435,
+   "avg_per_day": 1956.8092307692305
+  },
+  {
+   "key": "Wednesday",
+   "total": 6013.26,
+   "count": 38,
+   "active_days": 12,
+   "avg_per_tx": 158.2436842105263,
+   "avg_per_day": 501.105
+  },
+  {
+   "key": "Thursday",
+   "total": 25529.64,
+   "count": 38,
+   "active_days": 13,
+   "avg_per_tx": 671.8326315789474,
+   "avg_per_day": 1963.8184615384614
+  },
+  {
+   "key": "Friday",
+   "total": 19228.329999999998,
+   "count": 43,
+   "active_days": 13,
+   "avg_per_tx": 447.17046511627905,
+   "avg_per_day": 1479.1023076923075
+  },
+  {
+   "key": "Saturday",
+   "total": 43340.11,
+   "count": 37,
+   "active_days": 13,
+   "avg_per_tx": 1171.3543243243244,
+   "avg_per_day": 3333.8546153846155
+  },
+  {
+   "key": "Sunday",
+   "total": 19410.260000000002,
+   "count": 17,
+   "active_days": 11,
+   "avg_per_tx": 1141.7800000000002,
+   "avg_per_day": 1764.569090909091
+  }
+ ],
+ "monthChange": {
+  "abs_change": -19769.140000000007,
+  "change_pct": -38.513977655855925
+ },
+ "categories": [
+  {
+   "name": "Rent",
+   "total": 36000,
+   "count": 3,
+   "pct_of_total": 24.089271628753277,
+   "avg_per_tx": 12000,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Grocery",
+   "total": 30660.28,
+   "count": 12,
+   "pct_of_total": 20.516217031489763,
+   "avg_per_tx": 2555.023333333333,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Daily Food",
+   "total": 20252.35,
+   "count": 121,
+   "pct_of_total": 13.551787785293929,
+   "avg_per_tx": 167.37479338842974,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Savings",
+   "total": 15000,
+   "count": 3,
+   "pct_of_total": 10.037196511980532,
+   "avg_per_tx": 5000,
+   "color": "#5856D6"
+  },
+  {
+   "name": "Transport",
+   "total": 7986,
+   "count": 50,
+   "pct_of_total": 5.343803422978436,
+   "avg_per_tx": 159.72,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Electricity",
+   "total": 6330,
+   "count": 3,
+   "pct_of_total": 4.235696928055784,
+   "avg_per_tx": 2110,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Eating Out",
+   "total": 5846.04,
+   "count": 5,
+   "pct_of_total": 3.9118568197932446,
+   "avg_per_tx": 1169.208,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Date",
+   "total": 5846.04,
+   "count": 5,
+   "pct_of_total": 3.9118568197932446,
+   "avg_per_tx": 1169.208,
+   "color": "#AF52DE"
+  },
+  {
+   "name": "Coffee",
+   "total": 5273,
+   "count": 23,
+   "pct_of_total": 3.528409147178223,
+   "avg_per_tx": 229.2608695652174,
+   "color": "#A2845E"
+  },
+  {
+   "name": "Internet",
+   "total": 5097,
+   "count": 3,
+   "pct_of_total": 3.4106393747709842,
+   "avg_per_tx": 1699,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Clothes",
+   "total": 4918.6900000000005,
+   "count": 3,
+   "pct_of_total": 3.2913238741009017,
+   "avg_per_tx": 1639.5633333333335,
+   "color": "#AF52DE"
+  },
+  {
+   "name": "Fun",
+   "total": 4731,
+   "count": 4,
+   "pct_of_total": 3.1657317798786595,
+   "avg_per_tx": 1182.75,
+   "color": "#AF52DE"
+  },
+  {
+   "name": "Health",
+   "total": 2505,
+   "count": 1,
+   "pct_of_total": 1.6762118175007488,
+   "avg_per_tx": 2505,
+   "color": "#FF3B30"
+  },
+  {
+   "name": "Water",
+   "total": 1268,
+   "count": 3,
+   "pct_of_total": 0.848477678479421,
+   "avg_per_tx": 422.6666666666667,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Snacks",
+   "total": 1259.7600000000002,
+   "count": 18,
+   "pct_of_total": 0.8429639118621731,
+   "avg_per_tx": 69.98666666666668,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Medicine",
+   "total": 1201,
+   "count": 4,
+   "pct_of_total": 0.8036448673925747,
+   "avg_per_tx": 300.25,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Subscriptions",
+   "total": 1098,
+   "count": 2,
+   "pct_of_total": 0.7347227846769749,
+   "avg_per_tx": 549,
+   "color": "#AF52DE"
+  },
+  {
+   "name": "Lent",
+   "total": 182,
+   "count": 1,
+   "pct_of_total": 0.12178465101203045,
+   "avg_per_tx": 182,
+   "color": "#A2845E"
+  },
+  {
+   "name": "Bank Fee",
+   "total": 18,
+   "count": 1,
+   "pct_of_total": 0.012044635814376639,
+   "avg_per_tx": 18,
+   "color": "#5856D6"
+  }
+ ],
+ "superCategories": [
+  {
+   "name": "Food",
+   "total": 63291.430000000015,
+   "count": 179,
+   "pct_of_total": 42.35123469561734,
+   "avg_per_tx": 353.5834078212291,
+   "color": "#A2845E"
+  },
+  {
+   "name": "Bills",
+   "total": 57882,
+   "count": 66,
+   "pct_of_total": 38.73153390043048,
+   "avg_per_tx": 877,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Shopping",
+   "total": 16593.73,
+   "count": 14,
+   "pct_of_total": 11.10363525844978,
+   "avg_per_tx": 1185.2664285714286,
+   "color": "#AF52DE"
+  },
+  {
+   "name": "Banking",
+   "total": 15018,
+   "count": 4,
+   "pct_of_total": 10.049241147794909,
+   "avg_per_tx": 3754.5,
+   "color": "#5856D6"
+  },
+  {
+   "name": "Health",
+   "total": 2505,
+   "count": 1,
+   "pct_of_total": 1.6762118175007488,
+   "avg_per_tx": 2505,
+   "color": "#FF3B30"
+  },
+  {
+   "name": "Giving",
+   "total": 182,
+   "count": 1,
+   "pct_of_total": 0.12178465101203045,
+   "avg_per_tx": 182,
+   "color": "#A2845E"
+  }
+ ],
+ "stacked": {
+  "months": [
+   "2026-08",
+   "2026-09",
+   "2026-10",
+   "2026-11"
+  ],
+  "series": [
+   "Food",
+   "Bills",
+   "Shopping",
+   "Banking",
+   "Health",
+   "Giving"
+  ],
+  "colorOf": {
+   "Bills": "#30B0C7",
+   "Food": "#A2845E",
+   "Health": "#FF3B30",
+   "Shopping": "#AF52DE",
+   "Banking": "#5856D6",
+   "Giving": "#A2845E"
+  },
+  "matrix": {
+   "2026-08": {
+    "Bills": 1698,
+    "Food": 9903.65,
+    "Health": 2505,
+    "Shopping": 607,
+    "Banking": 5000
+   },
+   "2026-09": {
+    "Food": 17582.36,
+    "Bills": 18380,
+    "Shopping": 8343.73,
+    "Banking": 5000
+   },
+   "2026-10": {
+    "Bills": 19257,
+    "Food": 23906.78,
+    "Giving": 182,
+    "Shopping": 5305,
+    "Banking": 5018
+   },
+   "2026-11": {
+    "Bills": 18547,
+    "Food": 11898.640000000001,
+    "Shopping": 2338
+   }
+  }
+ },
+ "stackedTags": {
+  "months": [
+   "2026-08",
+   "2026-09",
+   "2026-10",
+   "2026-11"
+  ],
+  "series": [
+   "Rent",
+   "Grocery",
+   "Daily Food",
+   "Savings",
+   "Transport",
+   "Electricity",
+   "Eating Out",
+   "Other"
+  ],
+  "colorOf": {
+   "Transport": "#30B0C7",
+   "Coffee": "#A2845E",
+   "Daily Food": "#FF9500",
+   "Medicine": "#30B0C7",
+   "Snacks": "#FF9500",
+   "Health": "#FF3B30",
+   "Eating Out": "#FF9500",
+   "Date": "#AF52DE",
+   "Grocery": "#FF9500",
+   "Savings": "#5856D6",
+   "Rent": "#30B0C7",
+   "Fun": "#AF52DE",
+   "Electricity": "#30B0C7",
+   "Water": "#30B0C7",
+   "Internet": "#30B0C7",
+   "Subscriptions": "#AF52DE",
+   "Clothes": "#AF52DE",
+   "Lent": "#A2845E",
+   "Bank Fee": "#5856D6",
+   "Other": "#8E8E93"
+  },
+  "matrix": {
+   "2026-08": {
+    "Transport": 1524,
+    "Daily Food": 3094.3,
+    "Eating Out": 607,
+    "Grocery": 4867.35,
+    "Savings": 5000,
+    "Other": 4621
+   },
+   "2026-09": {
+    "Daily Food": 7058.87,
+    "Rent": 12000,
+    "Transport": 2321,
+    "Eating Out": 1859.04,
+    "Electricity": 2053,
+    "Grocery": 6919,
+    "Savings": 5000,
+    "Other": 12095.18
+   },
+   "2026-10": {
+    "Rent": 12000,
+    "Transport": 2477,
+    "Daily Food": 6903.470000000002,
+    "Grocery": 12881,
+    "Electricity": 2377,
+    "Eating Out": 2157,
+    "Savings": 5000,
+    "Other": 9873.31
+   },
+   "2026-11": {
+    "Rent": 12000,
+    "Daily Food": 3195.71,
+    "Transport": 1664,
+    "Electricity": 1900,
+    "Grocery": 5992.93,
+    "Eating Out": 1223,
+    "Other": 6808
+   }
+  }
+ },
+ "tiers": [
+  {
+   "label": "Micro",
+   "total": 18,
+   "count": 1,
+   "pct_of_total": 0.012044635814376639
+  },
+  {
+   "label": "Small",
+   "total": 3918.09,
+   "count": 52,
+   "pct_of_total": 2.621775952108387
+  },
+  {
+   "label": "Medium",
+   "total": 32780.02,
+   "count": 166,
+   "pct_of_total": 21.934633493776804
+  },
+  {
+   "label": "Large",
+   "total": 4994,
+   "count": 7,
+   "pct_of_total": 3.3417172920553853
+  },
+  {
+   "label": "Major",
+   "total": 71734.01,
+   "count": 30,
+   "pct_of_total": 48.00055699749176
+  },
+  {
+   "label": "Massive",
+   "total": 36000,
+   "count": 3,
+   "pct_of_total": 24.089271628753277
+  }
+ ],
+ "streaks": [
+  {
+   "length": 44,
+   "start": "2026-08-17",
+   "end": "2026-09-29"
+  },
+  {
+   "length": 34,
+   "start": "2026-10-12",
+   "end": "2026-11-14"
+  },
+  {
+   "length": 10,
+   "start": "2026-10-01",
+   "end": "2026-10-10"
+  }
+ ],
+ "gaps": [
+  {
+   "days": 2,
+   "from": "2026-09-29",
+   "to": "2026-10-01"
+  },
+  {
+   "days": 2,
+   "from": "2026-10-10",
+   "to": "2026-10-12"
+  }
+ ],
+ "consistency": [
+  {
+   "name": "Coffee",
+   "presence_pct": 100,
+   "monthly_avg_all": 1318.25,
+   "monthly_avg_active": 1318.25,
+   "cv_all_months": 0.0946516568808707,
+   "cv_active_only": 0.0946516568808707,
+   "total": 5273,
+   "color": "#A2845E"
+  },
+  {
+   "name": "Transport",
+   "presence_pct": 100,
+   "monthly_avg_all": 1996.5,
+   "monthly_avg_active": 1996.5,
+   "cv_all_months": 0.20499148541084997,
+   "cv_active_only": 0.20499148541084997,
+   "total": 7986,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Daily Food",
+   "presence_pct": 100,
+   "monthly_avg_all": 5063.087500000001,
+   "monthly_avg_active": 5063.087500000001,
+   "cv_all_months": 0.37905806748777776,
+   "cv_active_only": 0.37905806748777776,
+   "total": 20252.350000000002,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Grocery",
+   "presence_pct": 100,
+   "monthly_avg_all": 7665.07,
+   "monthly_avg_active": 7665.07,
+   "cv_all_months": 0.4041470177327014,
+   "cv_active_only": 0.4041470177327014,
+   "total": 30660.28,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Snacks",
+   "presence_pct": 100,
+   "monthly_avg_all": 314.94,
+   "monthly_avg_active": 314.94,
+   "cv_all_months": 0.40536695324310246,
+   "cv_active_only": 0.40536695324310246,
+   "total": 1259.76,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Eating Out",
+   "presence_pct": 100,
+   "monthly_avg_all": 1461.51,
+   "monthly_avg_active": 1461.51,
+   "cv_all_months": 0.4089362173009016,
+   "cv_active_only": 0.4089362173009016,
+   "total": 5846.04,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Date",
+   "presence_pct": 100,
+   "monthly_avg_all": 1461.51,
+   "monthly_avg_active": 1461.51,
+   "cv_all_months": 0.4089362173009016,
+   "cv_active_only": 0.4089362173009016,
+   "total": 5846.04,
+   "color": "#AF52DE"
+  }
+ ],
+ "growth": [
+  {
+   "name": "Grocery",
+   "first_half_avg": 5893.175,
+   "second_half_avg": 9436.965,
+   "growth_pct": 60.13379884357752,
+   "slope_per_month": 933.874,
+   "slope_pct_of_mean": 12.18350256422968,
+   "total": 30660.28,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Snacks",
+   "first_half_avg": 257.725,
+   "second_half_avg": 372.155,
+   "growth_pct": 44.4000388010476,
+   "slope_per_month": 56.48599999999999,
+   "slope_pct_of_mean": 17.935479773925188,
+   "total": 1259.76,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Eating Out",
+   "first_half_avg": 1233.02,
+   "second_half_avg": 1690,
+   "growth_pct": 37.06184814520446,
+   "slope_per_month": 214.596,
+   "slope_pct_of_mean": 14.683170145944949,
+   "total": 5846.04,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Date",
+   "first_half_avg": 1233.02,
+   "second_half_avg": 1690,
+   "growth_pct": 37.06184814520446,
+   "slope_per_month": 214.596,
+   "slope_pct_of_mean": 14.683170145944949,
+   "total": 5846.04,
+   "color": "#AF52DE"
+  },
+  {
+   "name": "Transport",
+   "first_half_avg": 1922.5,
+   "second_half_avg": 2070.5,
+   "growth_pct": 7.698309492847855,
+   "slope_per_month": 57.6,
+   "slope_pct_of_mean": 2.8850488354620585,
+   "total": 7986,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Coffee",
+   "first_half_avg": 1282.5,
+   "second_half_avg": 1354,
+   "growth_pct": 5.575048732943469,
+   "slope_per_month": 11.1,
+   "slope_pct_of_mean": 0.8420254124786648,
+   "total": 5273,
+   "color": "#A2845E"
+  },
+  {
+   "name": "Daily Food",
+   "first_half_avg": 5076.585,
+   "second_half_avg": 5049.590000000001,
+   "growth_pct": -0.5317551070256675,
+   "slope_per_month": 14.883000000000175,
+   "slope_pct_of_mean": 0.29395107234469425,
+   "total": 20252.350000000002,
+   "color": "#FF9500"
+  }
+ ],
+ "topDays": [
+  {
+   "date": "2026-10-01",
+   "total": 12478.12,
+   "count": 4
+  },
+  {
+   "date": "2026-11-01",
+   "total": 12292,
+   "count": 2
+  },
+  {
+   "date": "2026-09-01",
+   "total": 12119.36,
+   "count": 2
+  },
+  {
+   "date": "2026-09-05",
+   "total": 6104,
+   "count": 4
+  },
+  {
+   "date": "2026-09-25",
+   "total": 5898.7,
+   "count": 6
+  }
+ ],
+ "topTransactions": [
+  {
+   "id": 1953,
+   "date": "2026-09-01",
+   "amount": 12000,
+   "category": "Rent",
+   "color": "#30B0C7"
+  },
+  {
+   "id": 2033,
+   "date": "2026-10-01",
+   "amount": 12000,
+   "category": "Rent",
+   "color": "#30B0C7"
+  },
+  {
+   "id": 2121,
+   "date": "2026-11-01",
+   "amount": 12000,
+   "category": "Rent",
+   "color": "#30B0C7"
+  },
+  {
+   "id": 1936,
+   "date": "2026-08-25",
+   "amount": 5000,
+   "category": "Savings",
+   "color": "#5856D6"
+  },
+  {
+   "id": 2017,
+   "date": "2026-09-25",
+   "amount": 5000,
+   "category": "Savings",
+   "color": "#5856D6"
+  }
+ ],
+ "dailyPoints": [
+  {
+   "date": "2026-08-17",
+   "total": 687,
+   "avg7": 687,
+   "avg30": 687
+  },
+  {
+   "date": "2026-08-18",
+   "total": 1111.06,
+   "avg7": 899.03,
+   "avg30": 899.03
+  },
+  {
+   "date": "2026-08-19",
+   "total": 222,
+   "avg7": 673.3533333333334,
+   "avg30": 673.3533333333334
+  },
+  {
+   "date": "2026-08-20",
+   "total": 3025,
+   "avg7": 1261.2649999999999,
+   "avg30": 1261.2649999999999
+  },
+  {
+   "date": "2026-08-21",
+   "total": 1127.8600000000001,
+   "avg7": 1234.584,
+   "avg30": 1234.584
+  },
+  {
+   "date": "2026-08-22",
+   "total": 1577,
+   "avg7": 1291.6533333333334,
+   "avg30": 1291.6533333333334
+  },
+  {
+   "date": "2026-08-23",
+   "total": 183,
+   "avg7": 1133.2742857142857,
+   "avg30": 1133.2742857142857
+  },
+  {
+   "date": "2026-08-24",
+   "total": 291.55,
+   "avg7": 1076.7814285714287,
+   "avg30": 1028.05875
+  },
+  {
+   "date": "2026-08-25",
+   "total": 5228,
+   "avg7": 1664.9157142857143,
+   "avg30": 1494.7188888888888
+  },
+  {
+   "date": "2026-08-26",
+   "total": 716,
+   "avg7": 1735.4871428571428,
+   "avg30": 1416.847
+  },
+  {
+   "date": "2026-08-27",
+   "total": 161,
+   "avg7": 1326.3442857142857,
+   "avg30": 1302.6790909090907
+  },
+  {
+   "date": "2026-08-28",
+   "total": 360,
+   "avg7": 1216.6499999999999,
+   "avg30": 1224.1225
+  },
+  {
+   "date": "2026-08-29",
+   "total": 3805.18,
+   "avg7": 1534.9614285714285,
+   "avg30": 1422.6653846153845
+  },
+  {
+   "date": "2026-08-30",
+   "total": 126,
+   "avg7": 1526.8185714285714,
+   "avg30": 1330.0464285714284
+  },
+  {
+   "date": "2026-08-31",
+   "total": 486,
+   "avg7": 1554.597142857143,
+   "avg30": 1273.7766666666664
+  },
+  {
+   "date": "2026-09-01",
+   "total": 12119.36,
+   "avg7": 2539.077142857143,
+   "avg30": 1951.625625
+  },
+  {
+   "date": "2026-09-02",
+   "total": 107,
+   "avg7": 2452.077142857143,
+   "avg30": 1843.1182352941175
+  },
+  {
+   "date": "2026-09-03",
+   "total": 250,
+   "avg7": 2464.7914285714287,
+   "avg30": 1754.6116666666667
+  },
+  {
+   "date": "2026-09-04",
+   "total": 2502.01,
+   "avg7": 2770.7928571428574,
+   "avg30": 1793.9484210526314
+  },
+  {
+   "date": "2026-09-05",
+   "total": 6104,
+   "avg7": 3099.1957142857145,
+   "avg30": 2009.4509999999998
+  },
+  {
+   "date": "2026-09-06",
+   "total": 206,
+   "avg7": 3110.624285714286,
+   "avg30": 1923.5723809523809
+  },
+  {
+   "date": "2026-09-07",
+   "total": 935,
+   "avg7": 3174.7671428571434,
+   "avg30": 1878.6372727272726
+  },
+  {
+   "date": "2026-09-08",
+   "total": 698,
+   "avg7": 1543.1442857142858,
+   "avg30": 1827.3052173913043
+  },
+  {
+   "date": "2026-09-09",
+   "total": 420,
+   "avg7": 1587.8585714285714,
+   "avg30": 1768.6674999999998
+  },
+  {
+   "date": "2026-09-10",
+   "total": 1997,
+   "avg7": 1837.43,
+   "avg30": 1777.8008
+  },
+  {
+   "date": "2026-09-11",
+   "total": 440.23,
+   "avg7": 1542.8899999999999,
+   "avg30": 1726.3557692307693
+  },
+  {
+   "date": "2026-09-12",
+   "total": 219,
+   "avg7": 702.1757142857142,
+   "avg30": 1670.5277777777778
+  },
+  {
+   "date": "2026-09-13",
+   "total": 111,
+   "avg7": 688.6042857142857,
+   "avg30": 1614.830357142857
+  },
+  {
+   "date": "2026-09-14",
+   "total": 385,
+   "avg7": 610.0328571428571,
+   "avg30": 1572.4224137931035
+  },
+  {
+   "date": "2026-09-15",
+   "total": 1050,
+   "avg7": 660.3185714285713,
+   "avg30": 1555.0083333333334
+  },
+  {
+   "date": "2026-09-16",
+   "total": 376,
+   "avg7": 654.0328571428571,
+   "avg30": 1544.6416666666669
+  },
+  {
+   "date": "2026-09-17",
+   "total": 88,
+   "avg7": 381.31857142857143,
+   "avg30": 1510.5396666666668
+  },
+  {
+   "date": "2026-09-18",
+   "total": 2763.51,
+   "avg7": 713.2157142857143,
+   "avg30": 1595.256666666667
+  },
+  {
+   "date": "2026-09-19",
+   "total": 3729,
+   "avg7": 1214.6442857142858,
+   "avg30": 1618.7233333333336
+  },
+  {
+   "date": "2026-09-20",
+   "total": 154,
+   "avg7": 1220.787142857143,
+   "avg30": 1586.2613333333334
+  },
+  {
+   "date": "2026-09-21",
+   "total": 630,
+   "avg7": 1255.787142857143,
+   "avg30": 1554.6946666666668
+  },
+  {
+   "date": "2026-09-22",
+   "total": 374,
+   "avg7": 1159.2157142857143,
+   "avg30": 1561.0613333333336
+  },
+  {
+   "date": "2026-09-23",
+   "total": 610.45,
+   "avg7": 1192.7085714285715,
+   "avg30": 1571.6913333333334
+  },
+  {
+   "date": "2026-09-24",
+   "total": 95,
+   "avg7": 1193.7085714285715,
+   "avg30": 1400.5913333333333
+  },
+  {
+   "date": "2026-09-25",
+   "total": 5898.7,
+   "avg7": 1641.5928571428572,
+   "avg30": 1573.3479999999997
+  },
+  {
+   "date": "2026-09-26",
+   "total": 3691,
+   "avg7": 1636.1642857142856,
+   "avg30": 1691.0146666666665
+  },
+  {
+   "date": "2026-09-27",
+   "total": 455.78999999999996,
+   "avg7": 1679.2771428571427,
+   "avg30": 1694.2076666666665
+  },
+  {
+   "date": "2026-09-28",
+   "total": 584,
+   "avg7": 1672.705714285714,
+   "avg30": 1586.8349999999998
+  },
+  {
+   "date": "2026-09-29",
+   "total": 454,
+   "avg7": 1684.1342857142856,
+   "avg30": 1597.7683333333332
+  },
+  {
+   "date": "2026-09-30",
+   "total": 0,
+   "avg7": 1596.927142857143,
+   "avg30": 1581.5683333333332
+  },
+  {
+   "date": "2026-10-01",
+   "total": 12478.12,
+   "avg7": 3365.944285714286,
+   "avg30": 1593.5270000000003
+  },
+  {
+   "date": "2026-10-02",
+   "total": 202,
+   "avg7": 2552.13,
+   "avg30": 1596.6936666666668
+  },
+  {
+   "date": "2026-10-03",
+   "total": 3410,
+   "avg7": 2511.9871428571428,
+   "avg30": 1702.0270000000003
+  },
+  {
+   "date": "2026-10-04",
+   "total": 317,
+   "avg7": 2492.1600000000003,
+   "avg30": 1629.1933333333334
+  },
+  {
+   "date": "2026-10-05",
+   "total": 3045.45,
+   "avg7": 2843.795714285715,
+   "avg30": 1527.2416666666666
+  },
+  {
+   "date": "2026-10-06",
+   "total": 749,
+   "avg7": 2885.938571428572,
+   "avg30": 1545.3416666666667
+  },
+  {
+   "date": "2026-10-07",
+   "total": 630.23,
+   "avg7": 2975.971428571429,
+   "avg30": 1535.1826666666668
+  },
+  {
+   "date": "2026-10-08",
+   "total": 462,
+   "avg7": 1259.3828571428571,
+   "avg30": 1527.316
+  },
+  {
+   "date": "2026-10-09",
+   "total": 465.86,
+   "avg7": 1297.077142857143,
+   "avg30": 1528.8446666666669
+  },
+  {
+   "date": "2026-10-10",
+   "total": 4909,
+   "avg7": 1511.22,
+   "avg30": 1625.9113333333335
+  },
+  {
+   "date": "2026-10-11",
+   "total": 0,
+   "avg7": 1465.9342857142858,
+   "avg30": 1611.237
+  },
+  {
+   "date": "2026-10-12",
+   "total": 671,
+   "avg7": 1126.7271428571428,
+   "avg30": 1626.3036666666667
+  },
+  {
+   "date": "2026-10-13",
+   "total": 508,
+   "avg7": 1092.2985714285714,
+   "avg30": 1639.537
+  },
+  {
+   "date": "2026-10-14",
+   "total": 476,
+   "avg7": 1070.2657142857142,
+   "avg30": 1642.5703333333333
+  },
+  {
+   "date": "2026-10-15",
+   "total": 2858,
+   "avg7": 1412.5514285714287,
+   "avg30": 1702.837
+  },
+  {
+   "date": "2026-10-16",
+   "total": 1261,
+   "avg7": 1526.142857142857,
+   "avg30": 1732.337
+  },
+  {
+   "date": "2026-10-17",
+   "total": 2403,
+   "avg7": 1168.142857142857,
+   "avg30": 1809.5036666666667
+  },
+  {
+   "date": "2026-10-18",
+   "total": 128,
+   "avg7": 1186.4285714285713,
+   "avg30": 1721.6533333333332
+  },
+  {
+   "date": "2026-10-19",
+   "total": 704,
+   "avg7": 1191.142857142857,
+   "avg30": 1620.82
+  },
+  {
+   "date": "2026-10-20",
+   "total": 278.31,
+   "avg7": 1158.3300000000002,
+   "avg30": 1624.9636666666665
+  },
+  {
+   "date": "2026-10-21",
+   "total": 532,
+   "avg7": 1166.3300000000002,
+   "avg30": 1621.697
+  },
+  {
+   "date": "2026-10-22",
+   "total": 422,
+   "avg7": 818.33,
+   "avg30": 1623.2969999999998
+  },
+  {
+   "date": "2026-10-23",
+   "total": 1659.18,
+   "avg7": 875.2128571428572,
+   "avg30": 1658.2546666666667
+  },
+  {
+   "date": "2026-10-24",
+   "total": 1843,
+   "avg7": 795.2128571428572,
+   "avg30": 1716.5213333333334
+  },
+  {
+   "date": "2026-10-25",
+   "total": 5299.47,
+   "avg7": 1533.9942857142855,
+   "avg30": 1696.5469999999998
+  },
+  {
+   "date": "2026-10-26",
+   "total": 503,
+   "avg7": 1505.28,
+   "avg30": 1590.2803333333331
+  },
+  {
+   "date": "2026-10-27",
+   "total": 351.11,
+   "avg7": 1515.6800000000003,
+   "avg30": 1586.7910000000002
+  },
+  {
+   "date": "2026-10-28",
+   "total": 646,
+   "avg7": 1531.9657142857145,
+   "avg30": 1588.8576666666668
+  },
+  {
+   "date": "2026-10-29",
+   "total": 216.05,
+   "avg7": 1502.544285714286,
+   "avg30": 1580.9260000000002
+  },
+  {
+   "date": "2026-10-30",
+   "total": 173,
+   "avg7": 1290.232857142857,
+   "avg30": 1586.6926666666668
+  },
+  {
+   "date": "2026-10-31",
+   "total": 3729,
+   "avg7": 1559.6614285714288,
+   "avg30": 1295.0553333333335
+  },
+  {
+   "date": "2026-11-01",
+   "total": 12292,
+   "avg7": 2558.594285714286,
+   "avg30": 1698.0553333333335
+  },
+  {
+   "date": "2026-11-02",
+   "total": 693,
+   "avg7": 2585.7371428571428,
+   "avg30": 1607.4886666666669
+  },
+  {
+   "date": "2026-11-03",
+   "total": 285.68,
+   "avg7": 2576.39,
+   "avg30": 1606.4446666666668
+  },
+  {
+   "date": "2026-11-04",
+   "total": 887.66,
+   "avg7": 2610.912857142857,
+   "avg30": 1534.5183333333337
+  },
+  {
+   "date": "2026-11-05",
+   "total": 3120.4700000000003,
+   "avg7": 3025.8300000000004,
+   "avg30": 1613.5673333333336
+  },
+  {
+   "date": "2026-11-06",
+   "total": 601.98,
+   "avg7": 3087.112857142857,
+   "avg30": 1612.6256666666668
+  },
+  {
+   "date": "2026-11-07",
+   "total": 4987,
+   "avg7": 3266.827142857143,
+   "avg30": 1763.459
+  },
+  {
+   "date": "2026-11-08",
+   "total": 138,
+   "avg7": 1530.5414285714287,
+   "avg30": 1752.5303333333334
+  },
+  {
+   "date": "2026-11-09",
+   "total": 869,
+   "avg7": 1555.6842857142858,
+   "avg30": 1617.8636666666669
+  },
+  {
+   "date": "2026-11-10",
+   "total": 2232,
+   "avg7": 1833.73,
+   "avg30": 1692.2636666666667
+  },
+  {
+   "date": "2026-11-11",
+   "total": 389.91999999999996,
+   "avg7": 1762.6242857142859,
+   "avg30": 1682.8943333333334
+  },
+  {
+   "date": "2026-11-12",
+   "total": 357,
+   "avg7": 1367.8428571428572,
+   "avg30": 1677.8610000000003
+  },
+  {
+   "date": "2026-11-13",
+   "total": 1773,
+   "avg7": 1535.1314285714286,
+   "avg30": 1721.0943333333337
+  },
+  {
+   "date": "2026-11-14",
+   "total": 2933.93,
+   "avg7": 1241.8357142857144,
+   "avg30": 1723.6253333333336
+  }
+ ],
+ "monthCount": 4,
+ "hasEnoughHistory": true
+}

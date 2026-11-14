@@ -1,0 +1,638 @@
+{
+ "baseline": {
+  "total_outflows": 31560.64,
+  "true_spending": 31560.64,
+  "true_spending_pct": 100,
+  "num_transactions": 49,
+  "date_range_days": 14,
+  "active_spending_days": 14,
+  "spending_frequency_pct": 100,
+  "avg_per_transaction": 644.094693877551,
+  "avg_per_active_day": 2254.3314285714287,
+  "avg_daily_over_range": 2254.3314285714287,
+  "median": 194.66,
+  "p25": 114,
+  "p75": 282.47,
+  "p90": 1318.2000000000014,
+  "p95": 2477.7579999999944
+ },
+ "monthly": [
+  {
+   "key": "2026-11",
+   "total": 31560.64,
+   "count": 49,
+   "active_days": 14,
+   "avg_per_tx": 644.094693877551,
+   "avg_per_day": 2254.3314285714287
+  }
+ ],
+ "weekly": [
+  {
+   "key": "2026-W44",
+   "total": 12292,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 6146,
+   "avg_per_day": 12292
+  },
+  {
+   "key": "2026-W45",
+   "total": 10713.79,
+   "count": 27,
+   "active_days": 7,
+   "avg_per_tx": 396.80703703703705,
+   "avg_per_day": 1530.5414285714287
+  },
+  {
+   "key": "2026-W46",
+   "total": 8554.85,
+   "count": 20,
+   "active_days": 6,
+   "avg_per_tx": 427.7425,
+   "avg_per_day": 1425.8083333333334
+  }
+ ],
+ "quarterly": [
+  {
+   "key": "2026-Q4",
+   "total": 31560.64,
+   "count": 49,
+   "active_days": 14,
+   "avg_per_tx": 644.094693877551,
+   "avg_per_day": 2254.3314285714287
+  }
+ ],
+ "daily": [
+  {
+   "key": "2026-11-01",
+   "total": 12292,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 6146,
+   "avg_per_day": 12292
+  },
+  {
+   "key": "2026-11-02",
+   "total": 693,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 138.6,
+   "avg_per_day": 693
+  },
+  {
+   "key": "2026-11-03",
+   "total": 285.68,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 95.22666666666667,
+   "avg_per_day": 285.68
+  },
+  {
+   "key": "2026-11-04",
+   "total": 887.66,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 177.53199999999998,
+   "avg_per_day": 887.66
+  },
+  {
+   "key": "2026-11-05",
+   "total": 3120.4700000000003,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 624.094,
+   "avg_per_day": 3120.4700000000003
+  },
+  {
+   "key": "2026-11-06",
+   "total": 601.98,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 150.495,
+   "avg_per_day": 601.98
+  },
+  {
+   "key": "2026-11-07",
+   "total": 4987,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 1246.75,
+   "avg_per_day": 4987
+  },
+  {
+   "key": "2026-11-08",
+   "total": 138,
+   "count": 1,
+   "active_days": 1,
+   "avg_per_tx": 138,
+   "avg_per_day": 138
+  },
+  {
+   "key": "2026-11-09",
+   "total": 869,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 217.25,
+   "avg_per_day": 869
+  },
+  {
+   "key": "2026-11-10",
+   "total": 2232,
+   "count": 3,
+   "active_days": 1,
+   "avg_per_tx": 744,
+   "avg_per_day": 2232
+  },
+  {
+   "key": "2026-11-11",
+   "total": 389.91999999999996,
+   "count": 4,
+   "active_days": 1,
+   "avg_per_tx": 97.47999999999999,
+   "avg_per_day": 389.91999999999996
+  },
+  {
+   "key": "2026-11-12",
+   "total": 357,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 178.5,
+   "avg_per_day": 357
+  },
+  {
+   "key": "2026-11-13",
+   "total": 1773,
+   "count": 5,
+   "active_days": 1,
+   "avg_per_tx": 354.6,
+   "avg_per_day": 1773
+  },
+  {
+   "key": "2026-11-14",
+   "total": 2933.93,
+   "count": 2,
+   "active_days": 1,
+   "avg_per_tx": 1466.965,
+   "avg_per_day": 2933.93
+  }
+ ],
+ "dayOfWeek": [
+  {
+   "key": "Monday",
+   "total": 1562,
+   "count": 9,
+   "active_days": 2,
+   "avg_per_tx": 173.55555555555554,
+   "avg_per_day": 781
+  },
+  {
+   "key": "Tuesday",
+   "total": 2517.6800000000003,
+   "count": 6,
+   "active_days": 2,
+   "avg_per_tx": 419.6133333333334,
+   "avg_per_day": 1258.8400000000001
+  },
+  {
+   "key": "Wednesday",
+   "total": 1277.58,
+   "count": 9,
+   "active_days": 2,
+   "avg_per_tx": 141.95333333333332,
+   "avg_per_day": 638.79
+  },
+  {
+   "key": "Thursday",
+   "total": 3477.4700000000003,
+   "count": 7,
+   "active_days": 2,
+   "avg_per_tx": 496.7814285714286,
+   "avg_per_day": 1738.7350000000001
+  },
+  {
+   "key": "Friday",
+   "total": 2374.98,
+   "count": 9,
+   "active_days": 2,
+   "avg_per_tx": 263.88666666666666,
+   "avg_per_day": 1187.49
+  },
+  {
+   "key": "Saturday",
+   "total": 7920.93,
+   "count": 6,
+   "active_days": 2,
+   "avg_per_tx": 1320.155,
+   "avg_per_day": 3960.465
+  },
+  {
+   "key": "Sunday",
+   "total": 12430,
+   "count": 3,
+   "active_days": 2,
+   "avg_per_tx": 4143.333333333333,
+   "avg_per_day": 6215
+  }
+ ],
+ "monthChange": {
+  "abs_change": 0,
+  "change_pct": null
+ },
+ "categories": [
+  {
+   "name": "Rent",
+   "total": 12000,
+   "count": 1,
+   "pct_of_total": 38.02204264552303,
+   "avg_per_tx": 12000,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Grocery",
+   "total": 5992.93,
+   "count": 2,
+   "pct_of_total": 18.988620002636196,
+   "avg_per_tx": 2996.465,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Daily Food",
+   "total": 3195.71,
+   "count": 19,
+   "pct_of_total": 10.1256184918937,
+   "avg_per_tx": 168.19526315789474,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Electricity",
+   "total": 1900,
+   "count": 1,
+   "pct_of_total": 6.020156752207813,
+   "avg_per_tx": 1900,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Internet",
+   "total": 1699,
+   "count": 1,
+   "pct_of_total": 5.383287537895303,
+   "avg_per_tx": 1699,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Transport",
+   "total": 1664,
+   "count": 9,
+   "pct_of_total": 5.272389913512527,
+   "avg_per_tx": 184.88888888888889,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Eating Out",
+   "total": 1223,
+   "count": 1,
+   "pct_of_total": 3.8750798462895557,
+   "avg_per_tx": 1223,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Date",
+   "total": 1223,
+   "count": 1,
+   "pct_of_total": 3.8750798462895557,
+   "avg_per_tx": 1223,
+   "color": "#AF52DE"
+  },
+  {
+   "name": "Coffee",
+   "total": 1199,
+   "count": 5,
+   "pct_of_total": 3.7990357609985095,
+   "avg_per_tx": 239.8,
+   "color": "#A2845E"
+  },
+  {
+   "name": "Fun",
+   "total": 1115,
+   "count": 1,
+   "pct_of_total": 3.5328814624798484,
+   "avg_per_tx": 1115,
+   "color": "#AF52DE"
+  },
+  {
+   "name": "Medicine",
+   "total": 798,
+   "count": 2,
+   "pct_of_total": 2.528465835927282,
+   "avg_per_tx": 399,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Water",
+   "total": 486,
+   "count": 1,
+   "pct_of_total": 1.5398927271436829,
+   "avg_per_tx": 486,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Snacks",
+   "total": 288,
+   "count": 6,
+   "pct_of_total": 0.9125290234925528,
+   "avg_per_tx": 48,
+   "color": "#FF9500"
+  }
+ ],
+ "superCategories": [
+  {
+   "name": "Bills",
+   "total": 18547,
+   "count": 15,
+   "pct_of_total": 58.766235412209646,
+   "avg_per_tx": 1236.4666666666667,
+   "color": "#30B0C7"
+  },
+  {
+   "name": "Food",
+   "total": 11898.640000000001,
+   "count": 33,
+   "pct_of_total": 37.70088312531052,
+   "avg_per_tx": 360.56484848484854,
+   "color": "#FF9500"
+  },
+  {
+   "name": "Shopping",
+   "total": 2338,
+   "count": 2,
+   "pct_of_total": 7.407961308769403,
+   "avg_per_tx": 1169,
+   "color": "#AF52DE"
+  }
+ ],
+ "stacked": {
+  "months": [
+   "2026-11"
+  ],
+  "series": [
+   "Bills",
+   "Food",
+   "Shopping"
+  ],
+  "colorOf": {
+   "Bills": "#30B0C7",
+   "Food": "#FF9500",
+   "Shopping": "#AF52DE"
+  },
+  "matrix": {
+   "2026-11": {
+    "Bills": 18547,
+    "Food": 11898.640000000001,
+    "Shopping": 2338
+   }
+  }
+ },
+ "stackedTags": {
+  "months": [
+   "2026-11"
+  ],
+  "series": [
+   "Rent",
+   "Grocery",
+   "Daily Food",
+   "Electricity",
+   "Internet",
+   "Transport",
+   "Eating Out",
+   "Other"
+  ],
+  "colorOf": {
+   "Rent": "#30B0C7",
+   "Daily Food": "#FF9500",
+   "Coffee": "#A2845E",
+   "Transport": "#30B0C7",
+   "Snacks": "#FF9500",
+   "Electricity": "#30B0C7",
+   "Medicine": "#30B0C7",
+   "Water": "#30B0C7",
+   "Grocery": "#FF9500",
+   "Fun": "#AF52DE",
+   "Internet": "#30B0C7",
+   "Eating Out": "#FF9500",
+   "Date": "#AF52DE",
+   "Other": "#8E8E93"
+  },
+  "matrix": {
+   "2026-11": {
+    "Rent": 12000,
+    "Daily Food": 3195.71,
+    "Transport": 1664,
+    "Electricity": 1900,
+    "Grocery": 5992.93,
+    "Internet": 1699,
+    "Eating Out": 1223,
+    "Other": 5109
+   }
+  }
+ },
+ "tiers": [
+  {
+   "label": "Micro",
+   "total": 0,
+   "count": 0,
+   "pct_of_total": 0
+  },
+  {
+   "label": "Small",
+   "total": 637,
+   "count": 10,
+   "pct_of_total": 2.018336763766514
+  },
+  {
+   "label": "Medium",
+   "total": 6451.710000000001,
+   "count": 31,
+   "pct_of_total": 20.44226606304562
+  },
+  {
+   "label": "Large",
+   "total": 542,
+   "count": 1,
+   "pct_of_total": 1.7173289261561235
+  },
+  {
+   "label": "Major",
+   "total": 11929.93,
+   "count": 6,
+   "pct_of_total": 37.80002560150872
+  },
+  {
+   "label": "Massive",
+   "total": 12000,
+   "count": 1,
+   "pct_of_total": 38.02204264552303
+  }
+ ],
+ "streaks": [
+  {
+   "length": 14,
+   "start": "2026-11-01",
+   "end": "2026-11-14"
+  }
+ ],
+ "gaps": [],
+ "consistency": [],
+ "growth": [],
+ "topDays": [
+  {
+   "date": "2026-11-01",
+   "total": 12292,
+   "count": 2
+  },
+  {
+   "date": "2026-11-07",
+   "total": 4987,
+   "count": 4
+  },
+  {
+   "date": "2026-11-05",
+   "total": 3120.4700000000003,
+   "count": 5
+  },
+  {
+   "date": "2026-11-14",
+   "total": 2933.93,
+   "count": 2
+  },
+  {
+   "date": "2026-11-10",
+   "total": 2232,
+   "count": 3
+  }
+ ],
+ "topTransactions": [
+  {
+   "id": 2121,
+   "date": "2026-11-01",
+   "amount": 12000,
+   "category": "Rent",
+   "color": "#30B0C7"
+  },
+  {
+   "id": 2147,
+   "date": "2026-11-07",
+   "amount": 3130,
+   "category": "Grocery",
+   "color": "#FF9500"
+  },
+  {
+   "id": 2169,
+   "date": "2026-11-14",
+   "amount": 2862.93,
+   "category": "Grocery",
+   "color": "#FF9500"
+  },
+  {
+   "id": 2137,
+   "date": "2026-11-05",
+   "amount": 1900,
+   "category": "Electricity",
+   "color": "#30B0C7"
+  },
+  {
+   "id": 2155,
+   "date": "2026-11-10",
+   "amount": 1699,
+   "category": "Internet",
+   "color": "#30B0C7"
+  }
+ ],
+ "dailyPoints": [
+  {
+   "date": "2026-11-01",
+   "total": 12292,
+   "avg7": 12292,
+   "avg30": 12292
+  },
+  {
+   "date": "2026-11-02",
+   "total": 693,
+   "avg7": 6492.5,
+   "avg30": 6492.5
+  },
+  {
+   "date": "2026-11-03",
+   "total": 285.68,
+   "avg7": 4423.56,
+   "avg30": 4423.56
+  },
+  {
+   "date": "2026-11-04",
+   "total": 887.66,
+   "avg7": 3539.585,
+   "avg30": 3539.585
+  },
+  {
+   "date": "2026-11-05",
+   "total": 3120.4700000000003,
+   "avg7": 3455.762,
+   "avg30": 3455.762
+  },
+  {
+   "date": "2026-11-06",
+   "total": 601.98,
+   "avg7": 2980.1316666666667,
+   "avg30": 2980.1316666666667
+  },
+  {
+   "date": "2026-11-07",
+   "total": 4987,
+   "avg7": 3266.827142857143,
+   "avg30": 3266.827142857143
+  },
+  {
+   "date": "2026-11-08",
+   "total": 138,
+   "avg7": 1530.5414285714287,
+   "avg30": 2875.72375
+  },
+  {
+   "date": "2026-11-09",
+   "total": 869,
+   "avg7": 1555.6842857142858,
+   "avg30": 2652.7544444444447
+  },
+  {
+   "date": "2026-11-10",
+   "total": 2232,
+   "avg7": 1833.73,
+   "avg30": 2610.679
+  },
+  {
+   "date": "2026-11-11",
+   "total": 389.91999999999996,
+   "avg7": 1762.6242857142859,
+   "avg30": 2408.791818181818
+  },
+  {
+   "date": "2026-11-12",
+   "total": 357,
+   "avg7": 1367.8428571428572,
+   "avg30": 2237.8091666666664
+  },
+  {
+   "date": "2026-11-13",
+   "total": 1773,
+   "avg7": 1535.1314285714286,
+   "avg30": 2202.0546153846153
+  },
+  {
+   "date": "2026-11-14",
+   "total": 2933.93,
+   "avg7": 1241.8357142857144,
+   "avg30": 2254.3314285714287
+  }
+ ],
+ "monthCount": 1,
+ "hasEnoughHistory": false
+}
