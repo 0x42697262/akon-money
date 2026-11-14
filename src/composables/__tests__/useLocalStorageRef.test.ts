@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import { nextTick } from "vue";
 import {
   installLocalStorage,
@@ -6,8 +7,13 @@ import {
 } from "../../stores/__tests__/local-storage-mock";
 import { boolCodec, useLocalStorageRef } from "../useLocalStorageRef";
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+const invokeMock = vi.mocked(invoke);
+
 let storage: LocalStorageMock;
 beforeEach(() => {
+  invokeMock.mockReset();
+  invokeMock.mockResolvedValue(undefined);
   storage = installLocalStorage();
 });
 
@@ -73,5 +79,24 @@ describe("useLocalStorageRef (custom codecs)", () => {
       },
     });
     expect(v.value).toBe("a");
+  });
+});
+
+describe("useLocalStorageRef mirrors to the database app_state table", () => {
+  it("sends each written string for akon-money keys", async () => {
+    const v = useLocalStorageRef("akon-money.showTransactionIds", false, { codec: boolCodec });
+    v.value = true;
+    await nextTick();
+    expect(invokeMock).toHaveBeenCalledWith("put_app_state", {
+      key: "akon-money.showTransactionIds",
+      value: "1",
+    });
+  });
+
+  it("does not mirror keys outside the app namespace", async () => {
+    const v = useLocalStorageRef("k", 1);
+    v.value = 2;
+    await nextTick();
+    expect(invokeMock).not.toHaveBeenCalledWith("put_app_state", expect.anything());
   });
 });

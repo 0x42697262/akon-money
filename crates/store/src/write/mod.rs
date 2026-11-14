@@ -4,6 +4,7 @@
 //! so a multi-statement mutation (expense row + its tag links, a whole CSV
 //! import) either fully lands or fully rolls back.
 
+pub mod app_state;
 pub mod csv_import;
 pub mod expenses;
 pub mod tags;

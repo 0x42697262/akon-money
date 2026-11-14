@@ -301,6 +301,48 @@ mod tests {
         let _ = std::fs::remove_file(exported_path);
     }
 
+    fn state_at(name: &str) -> (AppState, std::path::PathBuf) {
+        let path = tmp(name);
+        let path_str = path.to_string_lossy().into_owned();
+        let conn = store::db::open(&path_str).unwrap();
+        let state = AppState::new(
+            path_str,
+            conn,
+            DebugLog::new(
+                tmp(&format!("{name}.log")).to_string_lossy().into_owned(),
+                tmp(&format!("{name}.debug.on")).to_string_lossy().into_owned(),
+            ),
+        );
+        (state, path)
+    }
+
+    #[test]
+    fn backup_round_trip_carries_app_state() {
+        let (source, source_path) = state_at("app-state-source.db");
+        {
+            let mut conn = source.conn().unwrap();
+            store::write::app_state::put(&mut conn, "akon-money:income:v1", r#"{"before":"1","now":"2"}"#)
+                .unwrap();
+            store::write::app_state::put(&mut conn, "akon-money.categories", r#"["Food"]"#).unwrap();
+        }
+        let backup_path = tmp("app-state-backup.db");
+        std::fs::write(&backup_path, db_snapshot_bytes(&source).unwrap()).unwrap();
+
+        let (target, target_path) = state_at("app-state-target.db");
+        replace_db_from_path(&target, backup_path.to_str().unwrap()).unwrap();
+
+        let restored = store::read::app_state::list(&target.conn().unwrap()).unwrap();
+        let expected = store::read::app_state::list(&source.conn().unwrap()).unwrap();
+        assert_eq!(restored, expected);
+        assert_eq!(restored.len(), 2);
+
+        drop(source);
+        drop(target);
+        remove_db_files(&source_path);
+        remove_db_files(&target_path);
+        remove_db_files(&backup_path);
+    }
+
     #[test]
     fn replace_db_migrates_an_older_backup_before_import() {
         let live_path = tmp("replace-live.db");

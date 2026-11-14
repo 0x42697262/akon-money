@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use crate::error::StoreError;
 
 /// Bump when the schema changes; `migrate` applies everything up to here.
-pub(crate) const SCHEMA_VERSION: i64 = 5;
+pub(crate) const SCHEMA_VERSION: i64 = 6;
 
 /// Open (or create) the database at `path`, apply migrations, return the conn.
 pub fn open(path: &str) -> Result<Connection, StoreError> {
@@ -39,6 +39,9 @@ pub fn migrate(conn: &Connection) -> Result<(), StoreError> {
     }
     if version < 5 {
         conn.execute_batch(MIGRATION_V5)?;
+    }
+    if version < 6 {
+        conn.execute_batch(MIGRATION_V6)?;
     }
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
@@ -109,6 +112,15 @@ const MIGRATION_V5: &str = r#"
 ALTER TABLE tags ADD COLUMN is_transfer INTEGER NOT NULL DEFAULT 0;
 UPDATE tags SET is_transfer = 1
 WHERE category IN ('Banking','Giving') OR name IN ('Loss','Untracked','Savings');
+"#;
+
+const MIGRATION_V6: &str = r#"
+CREATE TABLE IF NOT EXISTS app_state (
+    key        TEXT    PRIMARY KEY NOT NULL,
+    version    INTEGER NOT NULL,
+    value      TEXT    NOT NULL,
+    updated_at TEXT    NOT NULL
+);
 "#;
 
 /// Starter tags: (id, name, color). Colors grouped by category range.
@@ -236,6 +248,48 @@ mod tests {
                 .unwrap();
             assert_eq!(n, 1, "table {t} missing");
         }
+    }
+
+    fn v5_database() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        for migration in [MIGRATION_V1, MIGRATION_V2, MIGRATION_V3, MIGRATION_V4, MIGRATION_V5] {
+            conn.execute_batch(migration).unwrap();
+        }
+        conn.execute(
+            "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at)
+             VALUES (12345, 'jeepney', '2026-11-14', '2026-11-14T00:00:00Z', '2026-11-14T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 5).unwrap();
+        conn
+    }
+
+    #[test]
+    fn v5_database_upgrades_to_v6_with_an_empty_app_state_and_keeps_expenses() {
+        let conn = v5_database();
+        migrate(&conn).unwrap();
+
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, 6);
+        let rows: i64 = conn
+            .query_row("SELECT COUNT(*) FROM app_state", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 0);
+        let notes: String = conn
+            .query_row("SELECT notes FROM expenses", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(notes, "jeepney");
+    }
+
+    #[test]
+    fn app_state_table_has_the_v6_columns() {
+        let conn = mem();
+        conn.prepare("SELECT key, version, value, updated_at FROM app_state LIMIT 0")
+            .unwrap();
     }
 
     #[test]

@@ -8,10 +8,11 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { api, type ExpenseRecord } from "../lib/api";
+import { EXPENSES_CACHE_KEY } from "../lib/app-state";
 import { debugErrorKind, debugLog } from "../lib/debug-log";
 
 // v2: tags gained is_transfer; drop older cache so stale rows never mispaint.
-const CACHE_KEY = "akon-money:expenses:v2";
+const CACHE_KEY = EXPENSES_CACHE_KEY;
 
 // Freshness guard: the full history is expensive to page in (dozens of IPC
 // calls for 10k+ rows) and rebuild. Skip refetching if we loaded recently —

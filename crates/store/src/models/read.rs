@@ -104,3 +104,11 @@ pub struct CsvColumnConfig {
     #[serde(default)]
     pub spent_at_date_only: bool,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AppStateEntry {
+    pub key: String,
+    pub version: i64,
+    pub value: String,
+    pub updated_at: String,
+}

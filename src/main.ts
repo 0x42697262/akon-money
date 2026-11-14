@@ -7,6 +7,7 @@ import "quasar/dist/quasar.css";
 import "./styles.css";
 
 import App from "./App.vue";
+import { mirrorAllToAppState } from "./lib/app-state";
 import { debugErrorKind, debugLog } from "./lib/debug-log";
 import { isHandledRouterError, router } from "./router";
 
@@ -36,5 +37,7 @@ Notify.setDefaults({
   timeout: 2500,
   actions: [{ icon: "close", color: "white", round: true, dense: true }],
 });
+
+mirrorAllToAppState();
 
 app.mount("#app");

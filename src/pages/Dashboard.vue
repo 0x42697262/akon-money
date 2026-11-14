@@ -14,6 +14,7 @@ import {
 import { storeToRefs } from "pinia";
 import { asLocal, fullDate, isoDay, money, monthShort as monthLabel, pct, signedPct } from "../lib/format";
 import { notify } from "../lib/notify";
+import { writeStoredItem } from "../lib/app-state";
 import { errorMessage } from "../lib/errors";
 import { useExpensesStore } from "../stores/expenses";
 import DateRangeField from "../components/DateRangeField.vue";
@@ -74,7 +75,7 @@ try {
   /* corrupted filter state — fall back to defaults */
 }
 watch([rangePreset, customFrom, customTo, groupBy], () => {
-  localStorage.setItem(
+  writeStoredItem(
     FILTER_KEY,
     JSON.stringify({
       preset: rangePreset.value,
@@ -381,7 +382,7 @@ try {
   /* ignore */
 }
 watch([incomeBefore, incomeNow], ([before, now]) => {
-  localStorage.setItem(INCOME_KEY, JSON.stringify({ before, now }));
+  writeStoredItem(INCOME_KEY, JSON.stringify({ before, now }));
 });
 const incomeMultiplier = computed(() => {
   const before = parseFloat(incomeBefore.value);

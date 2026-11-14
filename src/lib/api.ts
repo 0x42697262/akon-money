@@ -78,6 +78,13 @@ export interface LogInfo {
 }
 
 /** Severity levels used in the debug log. */
+export interface AppStateEntry {
+  key: string;
+  version: number;
+  value: string;
+  updated_at: string;
+}
+
 export type LogLevel = "DEBUG" | "INFO" | "WARN" | "ERROR";
 
 export type CsvColumnKey =
@@ -135,6 +142,9 @@ export const api = {
   mostUsedTags: (limit: number) => invoke<Tag[]>("most_used_tags", { limit }),
 
   dbStats: () => invoke<DbStats>("db_stats"),
+  putAppState: (key: string, value: string) =>
+    invoke<AppStateEntry>("put_app_state", { key, value }),
+  listAppState: () => invoke<AppStateEntry[]>("list_app_state"),
   logInfo: () => invoke<LogInfo>("log_info"),
   setDebugLogging: (enabled: boolean) =>
     invoke<void>("set_debug_logging", { enabled }),

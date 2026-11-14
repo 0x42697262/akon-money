@@ -63,6 +63,7 @@ pub fn validate_current_db(conn: &Connection) -> Result<(), StoreError> {
         "SELECT id, amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at FROM expenses LIMIT 0",
         "SELECT id, name, color, category, is_transfer, created_at, updated_at FROM tags LIMIT 0",
         "SELECT expense_id, tag_id FROM expense_tags LIMIT 0",
+        "SELECT key, version, value, updated_at FROM app_state LIMIT 0",
     ] {
         conn.prepare(sql).map_err(invalid_backup)?;
     }
@@ -168,6 +169,31 @@ mod tests {
             validate_db_file(path.to_str().unwrap()),
             Err(StoreError::Validation(message)) if message.contains("foreign key check failed")
         ));
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn current_validation_rejects_a_database_without_app_state() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::migrate(&conn).unwrap();
+        validate_current_db(&conn).unwrap();
+        conn.execute_batch("DROP TABLE app_state;").unwrap();
+
+        assert!(matches!(
+            validate_current_db(&conn),
+            Err(StoreError::Validation(_))
+        ));
+    }
+
+    #[test]
+    fn validation_accepts_a_v5_backup_for_migration() {
+        let path = tmp("v5.db");
+        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        conn.execute_batch("DROP TABLE app_state; PRAGMA user_version=5;")
+            .unwrap();
+        drop(conn);
+
+        validate_db_file(path.to_str().unwrap()).unwrap();
         let _ = fs::remove_file(&path);
     }
 

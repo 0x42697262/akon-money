@@ -1,6 +1,7 @@
 //! Query side: read-only views over the database. Every function takes
 //! `&Connection` and never mutates state.
 
+pub mod app_state;
 pub mod backup;
 pub mod csv_export;
 pub mod expenses;

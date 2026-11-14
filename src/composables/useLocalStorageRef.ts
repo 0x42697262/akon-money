@@ -1,7 +1,8 @@
 // A ref persisted to localStorage: read once at creation, written on every
-// change. Replaces the hand-rolled try/catch-load + watch-save pairs.
+// change (and mirrored into the database app_state table). Replaces the hand-rolled try/catch-load + watch-save pairs.
 
 import { ref, watch, type Ref } from "vue";
+import { writeStoredItem } from "../lib/app-state";
 
 export interface StorageCodec<T> {
   /** Parse the raw stored string; return undefined to fall back to the default. */
@@ -56,13 +57,7 @@ export function useLocalStorageRef<T>(
   const value = ref(initial) as Ref<T>;
   watch(
     value,
-    (v) => {
-      try {
-        localStorage.setItem(key, codec.write(v));
-      } catch {
-        /* storage full or disabled — best-effort */
-      }
-    },
+    (v) => writeStoredItem(key, codec.write(v)),
     { deep: true }
   );
   return value;

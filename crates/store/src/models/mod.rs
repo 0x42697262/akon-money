@@ -13,3 +13,4 @@ pub use write::*;
 /// The only currency this MVP supports (PHP).
 pub const CURRENCY_EXPONENT: u32 = 2;
 pub const CURRENCY_SYMBOL: &str = "₱";
+pub const APP_STATE_ROW_VERSION: i64 = 1;

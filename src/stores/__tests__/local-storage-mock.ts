@@ -7,6 +7,8 @@ export interface LocalStorageMock {
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
   clear(): void;
+  key(index: number): string | null;
+  readonly length: number;
   /** Test hook: raw view of what's stored. */
   dump(): Record<string, string>;
   /** Test hook: make every setItem throw (quota / disabled storage). */
@@ -24,6 +26,10 @@ export function installLocalStorage(): LocalStorageMock {
     },
     removeItem: (key) => void map.delete(key),
     clear: () => map.clear(),
+    key: (index) => [...map.keys()][index] ?? null,
+    get length() {
+      return map.size;
+    },
     dump: () => Object.fromEntries(map),
   };
   (globalThis as { localStorage?: unknown }).localStorage = mock;
