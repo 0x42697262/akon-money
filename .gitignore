@@ -40,3 +40,6 @@ dist-ssr
 # Note: `tauri android init` writes its own .gitignore inside src-tauri/gen/android
 # that ignores Gradle build outputs while keeping the generated project sources
 # tracked. Don't blanket-ignore src-tauri/gen here.
+
+# Local planning notes (decisions, interviews, mockups) — never committed
+docs/planning/
