@@ -12,5 +12,6 @@ crate-type = ["cdylib", "lib"]
 store = { path = "../store" }
 analytics = { path = "../analytics" }
 rusqlite = { version = "0.32", features = ["bundled"] }
+chrono = { workspace = true }
 thiserror = { workspace = true }
 uniffi = { workspace = true }

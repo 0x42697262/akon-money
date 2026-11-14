@@ -2,21 +2,21 @@ use store::error::StoreError;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum FfiError {
-    #[error("{message}")]
-    Validation { message: String },
-    #[error("{message}")]
-    NotFound { message: String },
-    #[error("{message}")]
-    Storage { message: String },
+    #[error("{detail}")]
+    Validation { detail: String },
+    #[error("{detail}")]
+    NotFound { detail: String },
+    #[error("{detail}")]
+    Storage { detail: String },
 }
 
 impl From<StoreError> for FfiError {
     fn from(error: StoreError) -> Self {
         let message = error.to_string();
         match error {
-            StoreError::Validation(_) => FfiError::Validation { message },
-            StoreError::NotFound => FfiError::NotFound { message },
-            StoreError::Db(_) => FfiError::Storage { message },
+            StoreError::Validation(_) => FfiError::Validation { detail: message },
+            StoreError::NotFound => FfiError::NotFound { detail: message },
+            StoreError::Db(_) | StoreError::Io(_) => FfiError::Storage { detail: message },
         }
     }
 }
@@ -30,7 +30,7 @@ mod tests {
     #[test]
     fn validation_keeps_the_user_facing_text() {
         let mapped = FfiError::from(StoreError::Validation("amount must be positive".into()));
-        assert!(matches!(mapped, FfiError::Validation { ref message } if message == "amount must be positive"));
+        assert!(matches!(mapped, FfiError::Validation { ref detail } if detail == "amount must be positive"));
     }
 
     #[test]

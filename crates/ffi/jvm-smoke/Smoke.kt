@@ -1,0 +1,44 @@
+import com.wineff.akonmoney.ffi.FfiException
+import com.wineff.akonmoney.ffi.NewExpenseInput
+import com.wineff.akonmoney.ffi.SortInput
+import com.wineff.akonmoney.ffi.ExpenseQueryInput
+import com.wineff.akonmoney.ffi.Store
+import java.io.File
+
+fun main(args: Array<String>) {
+    val dbPath = File.createTempFile("akon-smoke", ".db").absolutePath
+    File(dbPath).delete()
+    val store = Store.open(dbPath)
+    check(store.schemaVersion() == 6L) { "schema version" }
+
+    val created = store.createExpense(
+        NewExpenseInput(amountMinor = 18_900, notes = "Jollibee", spentAt = "2026-11-14T12:20:00+08:00", tagIds = listOf(0))
+    )
+    check(created.amountDisplay == "₱189.00") { created.amountDisplay }
+
+    val page = store.listExpenses(
+        ExpenseQueryInput(
+            search = null, tagIds = listOf(), excludeTagIds = listOf(), from = null, to = null,
+            sort = SortInput.OLDEST, page = 0, pageSize = 20
+        )
+    )
+    check(page.total == 1L) { page.total }
+
+    try {
+        store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf()))
+        error("expected validation error")
+    } catch (validation: FfiException.Validation) {
+        check(validation.detail == "amount must be positive") { validation.detail }
+    }
+
+    val report = store.analyze("", "", 480)
+    check(report.monthCount == 1L) { report.monthCount }
+    val pace = store.monthPace("2026-11-14", 480)
+    check(pace.month == "2026-11") { pace.month }
+    val overview = store.overview("2026-11-01", "2026-11-30", "2026-11-14", 480)
+    check(overview.total == 189.0) { overview.total }
+
+    store.close()
+    File(dbPath).delete()
+    println("jvm smoke ok")
+}

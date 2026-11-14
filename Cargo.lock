@@ -929,6 +929,7 @@ name = "ffi"
 version = "0.1.0"
 dependencies = [
  "analytics",
+ "chrono",
  "rusqlite",
  "store",
  "thiserror 2.0.18",

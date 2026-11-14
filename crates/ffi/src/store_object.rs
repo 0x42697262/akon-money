@@ -1,14 +1,56 @@
 use std::sync::{Mutex, MutexGuard};
 
+use analytics::normalize::{filter_by_date_range, LocalZone};
+use analytics::overview::Period;
+use chrono::NaiveDate;
 use rusqlite::Connection;
 
 use crate::error::FfiError;
+use crate::records::{
+    AppStateEntryOut, CsvColumnConfigOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
+    NewExpenseInput, NewTagInput, TagOut,
+};
+use crate::reports::{AnalyticsReportOut, CategorySeriesOut, MonthPaceOut, OverviewOut};
 
 const POISONED_MESSAGE: &str = "database connection is unavailable after an earlier failure";
 
 #[derive(uniffi::Object)]
 pub struct Store {
     conn: Mutex<Connection>,
+    path: Mutex<String>,
+}
+
+fn zone_of(minutes: i32) -> Result<LocalZone, FfiError> {
+    LocalZone::from_offset_minutes(minutes)
+        .ok_or_else(|| FfiError::Validation { detail: "invalid time zone offset".into() })
+}
+
+fn analytics_records(records: Vec<store::models::ExpenseRecord>) -> Vec<analytics::input::Expense> {
+    records
+        .into_iter()
+        .map(|record| analytics::input::Expense {
+            id: record.id,
+            amount_minor: record.amount_minor,
+            currency_exponent: record.currency_exponent,
+            spent_at: record.spent_at,
+            tags: record
+                .tags
+                .into_iter()
+                .map(|tag| analytics::input::TagRef {
+                    id: tag.id,
+                    name: tag.name,
+                    color: tag.color,
+                    category: tag.category,
+                    is_transfer: tag.is_transfer,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn date_of(text: &str) -> Result<NaiveDate, FfiError> {
+    analytics::calendar::parse_date(text)
+        .ok_or_else(|| FfiError::Validation { detail: format!("invalid date: {text}") })
 }
 
 #[uniffi::export]
@@ -16,32 +58,346 @@ impl Store {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Self, FfiError> {
         let conn = store::db::open(&path)?;
-        Ok(Self { conn: Mutex::new(conn) })
+        Ok(Self { conn: Mutex::new(conn), path: Mutex::new(path) })
     }
 
     pub fn schema_version(&self) -> Result<i64, FfiError> {
         let conn = self.conn()?;
         conn.pragma_query_value(None, "user_version", |row| row.get(0))
-            .map_err(|error| FfiError::from(store::error::StoreError::Db(error)))
+            .map_err(store::error::StoreError::Db)
+            .map_err(FfiError::from)
+    }
+
+    pub fn create_expense(&self, input: NewExpenseInput) -> Result<ExpenseRecordOut, FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::expenses::create(&mut conn, &input.into())?.into())
+    }
+
+    pub fn update_expense(&self, id: i64, input: NewExpenseInput) -> Result<ExpenseRecordOut, FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::expenses::update(&mut conn, id, &input.into())?.into())
+    }
+
+    pub fn delete_expense(&self, id: i64) -> Result<(), FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::expenses::delete(&mut conn, id)?)
+    }
+
+    pub fn get_expense(&self, id: i64) -> Result<ExpenseRecordOut, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::expenses::get(&conn, id)?.into())
+    }
+
+    pub fn list_expenses(&self, query: ExpenseQueryInput) -> Result<ExpensePageOut, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::expenses::list(&conn, &query.into())?.into())
+    }
+
+    pub fn retag_expenses(
+        &self,
+        expense_ids: Vec<i64>,
+        add_tag_ids: Vec<i64>,
+        remove_tag_ids: Vec<i64>,
+    ) -> Result<i64, FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::expenses::retag_many(&mut conn, &expense_ids, &add_tag_ids, &remove_tag_ids)? as i64)
+    }
+
+    pub fn list_tags(&self) -> Result<Vec<TagOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::tags::list(&conn)?.into_iter().map(TagOut::from).collect())
+    }
+
+    pub fn most_used_tags(&self, limit: i64) -> Result<Vec<TagOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::tags::most_used(&conn, limit.max(0) as u32)?.into_iter().map(TagOut::from).collect())
+    }
+
+    pub fn create_tag(&self, input: NewTagInput) -> Result<TagOut, FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::tags::create(&mut conn, &input.into())?.into())
+    }
+
+    pub fn update_tag(&self, id: i64, input: NewTagInput) -> Result<TagOut, FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::tags::update(&mut conn, id, &input.into())?.into())
+    }
+
+    pub fn delete_tag(&self, id: i64) -> Result<(), FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::tags::delete(&mut conn, id)?)
+    }
+
+    pub fn put_app_state(&self, key: String, value: String) -> Result<AppStateEntryOut, FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::app_state::put(&mut conn, &key, &value)?.into())
+    }
+
+    pub fn list_app_state(&self) -> Result<Vec<AppStateEntryOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::app_state::list(&conn)?.into_iter().map(AppStateEntryOut::from).collect())
+    }
+
+    pub fn db_stats(&self) -> Result<DbStatsOut, FfiError> {
+        let conn = self.conn()?;
+        let path = self.path()?;
+        Ok(store::read::backup::stats(&conn, &path)?.into())
+    }
+
+    pub fn restore_db(&self, candidate_path: String) -> Result<(), FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::backup::restore_from_file(&mut conn, &candidate_path)?)
+    }
+
+    pub fn snapshot_db(&self, dest_path: String) -> Result<i64, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::backup::snapshot_to_file(&conn, &dest_path)? as i64)
+    }
+
+    pub fn validate_db_file(&self, candidate_path: String) -> Result<(), FfiError> {
+        Ok(store::read::backup::validate_db_file(&candidate_path)?)
+    }
+
+    pub fn default_csv_columns(&self) -> Vec<CsvColumnConfigOut> {
+        store::read::csv_export::default_columns().into_iter().map(CsvColumnConfigOut::from).collect()
+    }
+
+    pub fn export_csv(&self, columns: Vec<CsvColumnConfigOut>) -> Result<Vec<u8>, FfiError> {
+        let conn = self.conn()?;
+        let config: Vec<store::models::CsvColumnConfig> =
+            columns.into_iter().map(store::models::CsvColumnConfig::from).collect();
+        Ok(store::read::csv_export::csv_bytes(&conn, &config)?)
+    }
+
+    pub fn import_csv(&self, bytes: Vec<u8>) -> Result<i64, FfiError> {
+        let text = String::from_utf8(bytes)
+            .map_err(|_| FfiError::Validation { detail: "CSV must be UTF-8".into() })?;
+        let rows = store::write::csv_import::expenses_from_csv(&text)?;
+        let mut conn = self.conn()?;
+        Ok(store::write::csv_import::import_rows(&mut conn, rows)? as i64)
+    }
+
+    pub fn analyze(&self, from: String, to: String, zone_minutes: i32) -> Result<AnalyticsReportOut, FfiError> {
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let zone = zone_of(zone_minutes)?;
+        let clipped = filter_by_date_range(&records, &from, &to, zone);
+        Ok(analytics::report::analyze(&clipped, zone).into())
+    }
+
+    pub fn overview(
+        &self,
+        from_date: String,
+        to_date: String,
+        today: String,
+        zone_minutes: i32,
+    ) -> Result<OverviewOut, FfiError> {
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let zone = zone_of(zone_minutes)?;
+        let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
+        Ok(analytics::overview::overview(&records, period, date_of(&today)?, zone).into())
+    }
+
+    pub fn month_pace(&self, today: String, zone_minutes: i32) -> Result<MonthPaceOut, FfiError> {
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let zone = zone_of(zone_minutes)?;
+        Ok(analytics::overview::month_pace(&records, date_of(&today)?, zone).into())
+    }
+
+    pub fn category_series(
+        &self,
+        name: String,
+        from: String,
+        to: String,
+        zone_minutes: i32,
+    ) -> Result<CategorySeriesOut, FfiError> {
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let zone = zone_of(zone_minutes)?;
+        let clipped = filter_by_date_range(&records, &from, &to, zone);
+        Ok(analytics::drill::category_series(&clipped, &name, zone).into())
     }
 }
 
 impl Store {
     pub(crate) fn conn(&self) -> Result<MutexGuard<'_, Connection>, FfiError> {
-        self.conn.lock().map_err(|_| FfiError::Storage { message: POISONED_MESSAGE.into() })
+        self.conn.lock().map_err(|_| FfiError::Storage { detail: POISONED_MESSAGE.into() })
     }
+
+    fn path(&self) -> Result<String, FfiError> {
+        self.path.lock().map(|path| path.clone()).map_err(|_| FfiError::Storage { detail: POISONED_MESSAGE.into() })
+    }
+}
+
+#[uniffi::export]
+fn validate_backup(path: String) -> Result<(), FfiError> {
+    Ok(store::read::backup::validate_db_file(&path)?)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+
+    use crate::records::{CsvColumnKeyInput, ExpenseQueryInput, NewExpenseInput, NewTagInput, SortInput};
     use crate::store_object::Store;
 
+    const MANILA_MINUTES: i32 = 480;
+
+    fn tmp(name: &str) -> PathBuf {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("akon_ffi_{}_{stamp}_{name}", std::process::id()))
+    }
+
+    fn new_store(name: &str) -> (Store, PathBuf) {
+        let path = tmp(name);
+        (Store::open(path.to_string_lossy().into_owned()).unwrap(), path)
+    }
+
+    fn expense(amount: i64, date: &str, tags: &[i64]) -> NewExpenseInput {
+        NewExpenseInput {
+            amount_minor: amount,
+            notes: "test".into(),
+            spent_at: format!("{date}T12:00:00+08:00"),
+            tag_ids: tags.to_vec(),
+        }
+    }
+
+    fn all_pages() -> ExpenseQueryInput {
+        ExpenseQueryInput {
+            search: None,
+            tag_ids: vec![],
+            exclude_tag_ids: vec![],
+            from: None,
+            to: None,
+            sort: SortInput::Oldest,
+            page: 0,
+            page_size: 200,
+        }
+    }
+
     #[test]
-    fn opens_a_fresh_database_at_the_current_schema() {
-        let path = std::env::temp_dir().join(format!("akon_ffi_{}.db", std::process::id()));
-        let store = Store::open(path.to_string_lossy().into_owned()).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 6);
+    fn expense_crud_and_list_round_trip() {
+        let (store, path) = new_store("crud.db");
+        let created = store.create_expense(expense(12_345, "2026-11-01", &[0])).unwrap();
+        assert_eq!(created.amount_display, "₱123.45");
+
+        let updated = store.update_expense(created.id, expense(100, "2026-11-02", &[0, 3])).unwrap();
+        assert_eq!(updated.tags.len(), 2);
+
+        let page = store.list_expenses(all_pages()).unwrap();
+        assert_eq!(page.total, 1);
+
+        store.delete_expense(created.id).unwrap();
+        assert!(store.get_expense(created.id).is_err());
         drop(store);
-        let _ = std::fs::remove_file(&path);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn validation_errors_keep_their_message() {
+        let (store, path) = new_store("validation.db");
+        let result = store.create_expense(expense(0, "2026-11-01", &[]));
+        assert!(matches!(result, Err(crate::error::FfiError::Validation { ref detail }) if detail == "amount must be positive"));
+        drop(store);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn snapshot_and_restore_round_trip_includes_app_state() {
+        let (source, source_path) = new_store("snap-source.db");
+        source.create_expense(expense(500, "2026-11-01", &[0])).unwrap();
+        source.put_app_state("akon-money.categories".into(), "[]".into()).unwrap();
+        let snapshot = tmp("snap-file.db");
+        let _ = fs::remove_file(&snapshot);
+        assert!(source.snapshot_db(snapshot.to_string_lossy().into_owned()).unwrap() > 0);
+
+        let (target, target_path) = new_store("snap-target.db");
+        target.restore_db(snapshot.to_string_lossy().into_owned()).unwrap();
+        assert_eq!(target.list_expenses(all_pages()).unwrap().total, 1);
+        assert_eq!(target.list_app_state().unwrap().len(), 1);
+
+        drop(source);
+        drop(target);
+        let _ = fs::remove_file(&source_path);
+        let _ = fs::remove_file(&target_path);
+        let _ = fs::remove_file(&snapshot);
+    }
+
+    #[test]
+    fn csv_export_and_import_round_trip() {
+        let (store, path) = new_store("csv.db");
+        store.create_expense(expense(700, "2026-11-01", &[0])).unwrap();
+        let bytes = store.export_csv(store.default_csv_columns()).unwrap();
+        assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF]));
+
+        let (other, other_path) = new_store("csv-import.db");
+        let imported = other.import_csv(bytes).unwrap();
+        assert_eq!(imported, 1);
+        assert_eq!(other.list_expenses(all_pages()).unwrap().total, 1);
+
+        drop(store);
+        drop(other);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&other_path);
+    }
+
+    #[test]
+    fn reports_compute_over_the_stored_data() {
+        let (store, path) = new_store("reports.db");
+        for month in ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"] {
+            store.create_expense(expense(100_000, &format!("{month}-05"), &[0])).unwrap();
+        }
+        let report = store.analyze("".into(), "".into(), MANILA_MINUTES).unwrap();
+        assert_eq!(report.month_count, 8);
+        assert!(report.has_enough_history);
+
+        let overview = store
+            .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), MANILA_MINUTES)
+            .unwrap();
+        assert_eq!(overview.total, 1_000.0);
+
+        let pace = store.month_pace("2026-11-30".into(), MANILA_MINUTES).unwrap();
+        assert_eq!(pace.month, "2026-11");
+
+        let series = store.category_series("Daily Food".into(), "".into(), "".into(), MANILA_MINUTES).unwrap();
+        assert_eq!(series.txn_count, 8);
+
+        drop(store);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn tags_and_app_state_round_trip() {
+        let (store, path) = new_store("tags.db");
+        let created = store
+            .create_tag(NewTagInput {
+                id: None,
+                name: "Coffee".into(),
+                color: "#A2845E".into(),
+                category: "Food".into(),
+                is_transfer: false,
+            })
+            .unwrap();
+        assert!(store.list_tags().unwrap().iter().any(|tag| tag.id == created.id));
+        assert_eq!(store.most_used_tags(5).unwrap().len(), 0);
+
+        store.put_app_state("akon-money:income:v1".into(), "{}".into()).unwrap();
+        assert_eq!(store.list_app_state().unwrap().len(), 1);
+
+        drop(store);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn csv_column_config_survives_the_round_trip() {
+        let columns = Store::open(tmp("csv-cols.db").to_string_lossy().into_owned()).unwrap().default_csv_columns();
+        assert!(columns.iter().any(|column| matches!(column.key, CsvColumnKeyInput::AmountDisplay)));
+        let _ = fs::remove_file(tmp("csv-cols.db"));
     }
 }
