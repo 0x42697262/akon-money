@@ -5,5 +5,6 @@ pub mod inflation;
 pub mod input;
 pub mod normalize;
 pub mod ordered;
+pub mod overview;
 pub mod report;
 pub mod stats;

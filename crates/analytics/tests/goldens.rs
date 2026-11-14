@@ -5,6 +5,7 @@ use analytics::drill::{category_series, compare_tags, CompareTag};
 use analytics::inflation::lifestyle_inflation;
 use analytics::input::{Expense, TagRef};
 use analytics::normalize::{filter_by_date_range, LocalZone};
+use analytics::overview::{month_pace, overview, Period};
 use analytics::report::analyze;
 use serde::Serialize;
 use serde_json::Value;
@@ -158,4 +159,28 @@ fn compare_tags_2025() {
 fn tolerance_still_catches_real_differences() {
     assert!(!numbers_match(100.0, 100.01));
     assert!(numbers_match(0.1 + 0.2, 0.3));
+}
+
+fn day(text: &str) -> chrono::NaiveDate {
+    analytics::calendar::parse_date(text).unwrap()
+}
+
+#[test]
+fn overview_of_the_fixture_month_has_history_and_highlights() {
+    let period = Period { from: day(THIS_MONTH_FROM), to: day("2026-11-30") };
+    let result = overview(&expenses(), period, day(LAST_DAY), zone());
+
+    assert_eq!(result.days, 14);
+    assert!(result.total > 0.0);
+    assert!(result.categories.iter().all(|category| category.baseline.is_some()));
+    assert!(!result.highlights.is_empty());
+}
+
+#[test]
+fn month_pace_of_the_fixture_compares_with_october() {
+    let pace = month_pace(&expenses(), day(LAST_DAY), zone());
+
+    assert_eq!(pace.month, "2026-11");
+    assert!(pace.previous_total.is_some_and(|total| total > pace.spent));
+    assert!(pace.change_vs_previous_pct.is_some());
 }

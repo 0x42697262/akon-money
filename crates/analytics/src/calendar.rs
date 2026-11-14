@@ -11,7 +11,7 @@ pub const WEEKDAYS: [&str; 7] = [
 ];
 pub const MONTHS_PER_YEAR: i32 = 12;
 const DATE_FORMAT: &str = "%Y-%m-%d";
-const MONTH_KEY_LENGTH: usize = 7;
+pub const MONTH_KEY_LENGTH: usize = 7;
 const LEAP_YEAR_DAYS: u32 = 366;
 const COMMON_YEAR_DAYS: u32 = 365;
 

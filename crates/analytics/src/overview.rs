@@ -1,0 +1,414 @@
+use std::collections::HashSet;
+
+use chrono::{Datelike, Months, NaiveDate};
+use serde::Serialize;
+
+use crate::calendar::{format_date, month_end_day, MONTH_KEY_LENGTH};
+use crate::constants::{
+    BASELINE_MONTHS, HIGHLIGHT_MIN_CHANGE_PCT, HIGHLIGHT_MIN_PERIOD_TOTAL, MAX_HIGHLIGHTS, PERCENT,
+    UNCATEGORIZED,
+};
+use crate::input::Expense;
+use crate::normalize::{is_spending_expense, major_amount, LocalZone};
+use crate::ordered::OrderedMap;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Period {
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CategoryComparison {
+    pub name: String,
+    pub color: String,
+    pub total: f64,
+    pub share_pct: f64,
+    pub baseline: Option<f64>,
+    pub change_pct: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Highlight {
+    CategoryAbove { name: String, change_pct: f64, total: f64 },
+    CategoryBelow { name: String, change_pct: f64, total: f64 },
+    NewCategory { name: String, total: f64 },
+    BiggestDay { date: String, total: f64, count: usize },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Overview {
+    pub from: String,
+    pub to: String,
+    pub days: i64,
+    pub total: f64,
+    pub count: usize,
+    pub categories: Vec<CategoryComparison>,
+    pub highlights: Vec<Highlight>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MonthPace {
+    pub month: String,
+    pub day_of_month: u32,
+    pub days_in_month: u32,
+    pub spent: f64,
+    pub previous_same_day: Option<f64>,
+    pub previous_total: Option<f64>,
+    pub change_vs_previous_pct: Option<f64>,
+    pub projected_total: f64,
+}
+
+struct Spend {
+    date: NaiveDate,
+    amount: f64,
+    categories: Vec<(String, String)>,
+}
+
+fn spending(records: &[Expense], zone: LocalZone) -> Vec<Spend> {
+    records
+        .iter()
+        .filter(|expense| is_spending_expense(expense))
+        .filter_map(|expense| {
+            let date = zone.local_date(&expense.spent_at)?;
+            let mut seen = HashSet::new();
+            let mut categories = Vec::new();
+            for tag in &expense.tags {
+                let name = match tag.category.trim() {
+                    "" => UNCATEGORIZED.to_string(),
+                    trimmed => trimmed.to_string(),
+                };
+                if seen.insert(name.clone()) {
+                    categories.push((name, tag.color.clone()));
+                }
+            }
+            if categories.is_empty() {
+                categories.push((UNCATEGORIZED.to_string(), String::new()));
+            }
+            Some(Spend { date, amount: major_amount(expense), categories })
+        })
+        .collect()
+}
+
+fn first_of_month(date: NaiveDate) -> NaiveDate {
+    date.with_day(1).unwrap_or(date)
+}
+
+fn inclusive_days(from: NaiveDate, to: NaiveDate) -> i64 {
+    ((to - from).num_days() + 1).max(0)
+}
+
+fn change_pct(current: f64, reference: f64) -> Option<f64> {
+    (reference > 0.0).then(|| (current / reference - 1.0) * PERCENT)
+}
+
+struct Baseline {
+    from: NaiveDate,
+    to: NaiveDate,
+    days: i64,
+}
+
+fn baseline_window(spends: &[Spend], period_start: NaiveDate) -> Option<Baseline> {
+    let month_start = first_of_month(period_start);
+    let window_start = month_start.checked_sub_months(Months::new(BASELINE_MONTHS as u32))?;
+    let earliest = spends.iter().map(|spend| spend.date).min()?;
+    let from = window_start.max(first_of_month(earliest));
+    let to = month_start.pred_opt()?;
+    (from <= to).then(|| Baseline { from, to, days: inclusive_days(from, to) })
+}
+
+struct CategoryTotals {
+    color: String,
+    period: f64,
+    baseline: f64,
+}
+
+pub fn overview(records: &[Expense], period: Period, today: NaiveDate, zone: LocalZone) -> Overview {
+    let spends = spending(records, zone);
+    let effective_to = period.to.min(today);
+    let days = inclusive_days(period.from, effective_to);
+    let in_period = |date: NaiveDate| period.from <= date && date <= effective_to;
+    let baseline = baseline_window(&spends, period.from);
+
+    let mut by_category: OrderedMap<String, CategoryTotals> = OrderedMap::new();
+    let mut by_day: OrderedMap<NaiveDate, (f64, usize)> = OrderedMap::new();
+    let mut total = 0.0;
+    let mut count = 0;
+    for spend in &spends {
+        let counted_in_period = in_period(spend.date);
+        let counted_in_baseline =
+            baseline.as_ref().is_some_and(|window| window.from <= spend.date && spend.date <= window.to);
+        if counted_in_period {
+            total += spend.amount;
+            count += 1;
+            let day = by_day.entry_or_insert_with(spend.date, || (0.0, 0));
+            day.0 += spend.amount;
+            day.1 += 1;
+        }
+        if !counted_in_period && !counted_in_baseline {
+            continue;
+        }
+        for (name, color) in &spend.categories {
+            let entry = by_category.entry_or_insert_with(name.clone(), || CategoryTotals {
+                color: color.clone(),
+                period: 0.0,
+                baseline: 0.0,
+            });
+            if counted_in_period {
+                entry.period += spend.amount;
+            } else {
+                entry.baseline += spend.amount;
+            }
+        }
+    }
+
+    let mut categories: Vec<CategoryComparison> = by_category
+        .into_entries()
+        .into_iter()
+        .map(|(name, totals)| {
+            let prorated = baseline.as_ref().map(|window| totals.baseline / window.days as f64 * days as f64);
+            CategoryComparison {
+                name,
+                color: totals.color,
+                total: totals.period,
+                share_pct: if total == 0.0 { 0.0 } else { totals.period / total * PERCENT },
+                baseline: prorated,
+                change_pct: prorated.and_then(|reference| change_pct(totals.period, reference)),
+            }
+        })
+        .collect();
+    categories.sort_by(|left, right| {
+        right
+            .total
+            .total_cmp(&left.total)
+            .then_with(|| right.baseline.unwrap_or(0.0).total_cmp(&left.baseline.unwrap_or(0.0)))
+    });
+
+    let biggest_day = by_day
+        .into_entries()
+        .into_iter()
+        .max_by(|left, right| left.1 .0.total_cmp(&right.1 .0).then(right.0.cmp(&left.0)));
+    Overview {
+        from: format_date(period.from),
+        to: format_date(effective_to),
+        days,
+        total,
+        count,
+        highlights: highlights(&categories, biggest_day),
+        categories,
+    }
+}
+
+fn highlights(categories: &[CategoryComparison], biggest_day: Option<(NaiveDate, (f64, usize))>) -> Vec<Highlight> {
+    let above = categories
+        .iter()
+        .filter(|category| category.total >= HIGHLIGHT_MIN_PERIOD_TOTAL)
+        .filter_map(|category| category.change_pct.map(|change| (category, change)))
+        .filter(|(_, change)| *change >= HIGHLIGHT_MIN_CHANGE_PCT)
+        .max_by(|left, right| left.1.total_cmp(&right.1))
+        .map(|(category, change)| Highlight::CategoryAbove {
+            name: category.name.clone(),
+            change_pct: change,
+            total: category.total,
+        });
+    let new_category = categories
+        .iter()
+        .find(|category| category.baseline == Some(0.0) && category.total >= HIGHLIGHT_MIN_PERIOD_TOTAL)
+        .map(|category| Highlight::NewCategory { name: category.name.clone(), total: category.total });
+    let biggest = biggest_day.map(|(date, (total, count))| Highlight::BiggestDay { date: format_date(date), total, count });
+    let below = categories
+        .iter()
+        .filter(|category| category.baseline.unwrap_or(0.0) >= HIGHLIGHT_MIN_PERIOD_TOTAL)
+        .filter_map(|category| category.change_pct.map(|change| (category, change)))
+        .filter(|(_, change)| *change <= -HIGHLIGHT_MIN_CHANGE_PCT)
+        .min_by(|left, right| left.1.total_cmp(&right.1))
+        .map(|(category, change)| Highlight::CategoryBelow {
+            name: category.name.clone(),
+            change_pct: change,
+            total: category.total,
+        });
+    [above, new_category, biggest, below].into_iter().flatten().take(MAX_HIGHLIGHTS).collect()
+}
+
+pub fn month_pace(records: &[Expense], today: NaiveDate, zone: LocalZone) -> MonthPace {
+    let spends = spending(records, zone);
+    let month_start = first_of_month(today);
+    let days_in_month = month_end_day(today.year(), today.month());
+    let spent: f64 = spends
+        .iter()
+        .filter(|spend| month_start <= spend.date && spend.date <= today)
+        .map(|spend| spend.amount)
+        .sum();
+
+    let previous = month_start.checked_sub_months(Months::new(1)).map(|previous_start| {
+        let previous_end = month_start.pred_opt().unwrap_or(previous_start);
+        let previous_days = month_end_day(previous_start.year(), previous_start.month());
+        let same_day = previous_start
+            .with_day(today.day().min(previous_days))
+            .unwrap_or(previous_end);
+        let in_previous: Vec<&Spend> = spends
+            .iter()
+            .filter(|spend| previous_start <= spend.date && spend.date <= previous_end)
+            .collect();
+        let to_same_day: f64 = in_previous.iter().filter(|spend| spend.date <= same_day).map(|spend| spend.amount).sum();
+        let total: f64 = in_previous.iter().map(|spend| spend.amount).sum();
+        (!in_previous.is_empty()).then_some((to_same_day, total))
+    });
+    let previous = previous.flatten();
+
+    MonthPace {
+        month: format_date(month_start)[..MONTH_KEY_LENGTH].to_string(),
+        day_of_month: today.day(),
+        days_in_month,
+        spent,
+        previous_same_day: previous.map(|(same_day, _)| same_day),
+        previous_total: previous.map(|(_, total)| total),
+        change_vs_previous_pct: previous.and_then(|(same_day, _)| change_pct(spent, same_day)),
+        projected_total: spent / f64::from(today.day()) * f64::from(days_in_month),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::NaiveDate;
+
+    use crate::input::{Expense, TagRef};
+    use crate::normalize::LocalZone;
+    use crate::overview::{month_pace, overview, Highlight, Period};
+
+    const MANILA_MINUTES: i32 = 480;
+    const FOOD: i64 = 0;
+    const BILLS: i64 = 10;
+    const SAVINGS: i64 = 72;
+    const TRAVEL: i64 = 200;
+
+    fn zone() -> LocalZone {
+        LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap()
+    }
+
+    fn day(text: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    }
+
+    fn tag(id: i64) -> TagRef {
+        let (name, category, is_transfer) = match id {
+            FOOD => ("Daily Food", "Food", false),
+            BILLS => ("Rent", "Bills", false),
+            SAVINGS => ("Savings", "Banking", true),
+            _ => ("Flight", "Travel", false),
+        };
+        TagRef { id, name: name.into(), color: "#000000".into(), category: category.into(), is_transfer }
+    }
+
+    fn expense(id: i64, date: &str, pesos: u64, tags: &[i64]) -> Expense {
+        Expense {
+            id,
+            amount_minor: pesos * 100,
+            currency_exponent: 2,
+            spent_at: format!("{date}T12:00:00+08:00"),
+            tags: tags.iter().copied().map(tag).collect(),
+        }
+    }
+
+    fn history() -> Vec<Expense> {
+        let mut records = Vec::new();
+        let mut id = 1;
+        for month in ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"] {
+            records.push(expense(id, &format!("{month}-05"), 3_000, &[FOOD]));
+            records.push(expense(id + 1, &format!("{month}-01"), 10_000, &[BILLS]));
+            records.push(expense(id + 2, &format!("{month}-25"), 5_000, &[SAVINGS]));
+            id += 3;
+        }
+        records
+    }
+
+    fn october() -> Period {
+        Period { from: day("2026-10-01"), to: day("2026-10-31") }
+    }
+
+    #[test]
+    fn categories_compare_against_the_prorated_six_month_average_and_skip_transfers() {
+        let mut records = history();
+        records.push(expense(100, "2026-10-03", 3_000, &[FOOD]));
+        records.push(expense(101, "2026-10-04", 1_500, &[FOOD]));
+        records.push(expense(102, "2026-10-01", 10_000, &[BILLS]));
+        records.push(expense(103, "2026-10-25", 5_000, &[SAVINGS]));
+
+        let result = overview(&records, october(), day("2026-10-31"), zone());
+
+        assert_eq!(result.total, 14_500.0);
+        assert_eq!(result.count, 3);
+        assert!(result.categories.iter().all(|category| category.name != "Banking"));
+        let food = result.categories.iter().find(|category| category.name == "Food").unwrap();
+        let expected_baseline = 18_000.0 / 183.0 * 31.0;
+        assert!((food.baseline.unwrap() - expected_baseline).abs() < 1e-9);
+        assert!((food.change_pct.unwrap() - (4_500.0 / expected_baseline - 1.0) * 100.0).abs() < 1e-9);
+        assert_eq!(result.categories[0].name, "Bills");
+    }
+
+    #[test]
+    fn a_partial_period_is_prorated_to_the_days_elapsed() {
+        let mut records = history();
+        records.push(expense(100, "2026-10-03", 1_000, &[FOOD]));
+        let result = overview(&records, october(), day("2026-10-10"), zone());
+
+        assert_eq!(result.days, 10);
+        let food = result.categories.iter().find(|category| category.name == "Food").unwrap();
+        assert!((food.baseline.unwrap() - 18_000.0 / 183.0 * 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn highlights_name_big_moves_new_categories_and_the_biggest_day() {
+        let mut records = history();
+        records.push(expense(100, "2026-10-03", 6_000, &[FOOD]));
+        records.push(expense(101, "2026-10-01", 4_000, &[BILLS]));
+        records.push(expense(102, "2026-10-12", 9_000, &[TRAVEL]));
+
+        let result = overview(&records, october(), day("2026-10-31"), zone());
+
+        assert!(result.highlights.iter().any(|highlight| matches!(highlight, Highlight::CategoryAbove { name, .. } if name == "Food")));
+        assert!(result.highlights.iter().any(|highlight| matches!(highlight, Highlight::NewCategory { name, .. } if name == "Travel")));
+        assert!(result.highlights.iter().any(|highlight| matches!(highlight, Highlight::BiggestDay { date, .. } if date == "2026-10-12")));
+        assert!(result.highlights.len() <= 3);
+    }
+
+    #[test]
+    fn no_history_means_no_baseline_and_no_category_highlights() {
+        let records = vec![expense(1, "2026-10-03", 900, &[FOOD])];
+        let result = overview(&records, october(), day("2026-10-31"), zone());
+
+        assert_eq!(result.categories[0].baseline, None);
+        assert_eq!(result.categories[0].change_pct, None);
+        assert!(result.highlights.iter().all(|highlight| matches!(highlight, Highlight::BiggestDay { .. })));
+    }
+
+    #[test]
+    fn month_pace_compares_with_the_same_day_last_month_and_projects_the_month() {
+        let records = vec![
+            expense(1, "2026-09-02", 1_000, &[FOOD]),
+            expense(2, "2026-09-20", 2_000, &[FOOD]),
+            expense(3, "2026-09-25", 5_000, &[SAVINGS]),
+            expense(4, "2026-10-01", 600, &[FOOD]),
+            expense(5, "2026-10-09", 900, &[FOOD]),
+            expense(6, "2026-10-11", 5_000, &[FOOD]),
+        ];
+        let pace = month_pace(&records, day("2026-10-10"), zone());
+
+        assert_eq!(pace.month, "2026-10");
+        assert_eq!((pace.day_of_month, pace.days_in_month), (10, 31));
+        assert_eq!(pace.spent, 1_500.0);
+        assert_eq!(pace.previous_same_day, Some(1_000.0));
+        assert_eq!(pace.previous_total, Some(3_000.0));
+        assert_eq!(pace.change_vs_previous_pct, Some(50.0));
+        assert!((pace.projected_total - 1_500.0 / 10.0 * 31.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn month_pace_without_last_month_has_no_comparison() {
+        let records = vec![expense(1, "2026-10-01", 600, &[FOOD])];
+        let pace = month_pace(&records, day("2026-10-10"), zone());
+        assert_eq!(pace.previous_total, None);
+        assert_eq!(pace.change_vs_previous_pct, None);
+    }
+}
