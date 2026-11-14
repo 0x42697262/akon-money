@@ -1,0 +1,594 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use chrono::Datelike;
+use serde::Serialize;
+
+use crate::calendar::{date_from_day_index, format_date, month_universe, parse_date, weekday_of, WEEKDAYS};
+use crate::constants::{
+    LONG_ROLLING_DAYS, MAX_STACK_SERIES, MIN_MONTHS, MONTHS_PER_QUARTER, OTHER_COLOR, OTHER_SERIES, P25,
+    P50, P75, P90, P95, PERCENT, SHORT_ROLLING_DAYS, SPENDING_TIERS, TOP_DAYS, TOP_TRANSACTIONS,
+    UNCATEGORIZED,
+};
+use crate::input::Expense;
+use crate::normalize::{allocate, normalize, Alloc, LocalZone, Txn};
+use crate::ordered::OrderedMap;
+use crate::stats::{cv, linear_slope, mean, percentile, sum};
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Baseline {
+    pub total_outflows: f64,
+    pub true_spending: f64,
+    pub true_spending_pct: f64,
+    pub num_transactions: usize,
+    pub date_range_days: i64,
+    pub active_spending_days: usize,
+    pub spending_frequency_pct: f64,
+    pub avg_per_transaction: f64,
+    pub avg_per_active_day: f64,
+    pub avg_daily_over_range: f64,
+    pub median: f64,
+    pub p25: f64,
+    pub p75: f64,
+    pub p90: f64,
+    pub p95: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Bucket {
+    pub key: String,
+    pub total: f64,
+    pub count: usize,
+    pub active_days: usize,
+    pub avg_per_tx: f64,
+    pub avg_per_day: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MonthChange {
+    pub abs_change: f64,
+    pub change_pct: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CategoryTotal {
+    pub name: String,
+    pub total: f64,
+    pub count: usize,
+    pub pct_of_total: f64,
+    pub avg_per_tx: f64,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StackedMonthly {
+    pub months: Vec<String>,
+    pub series: Vec<String>,
+    pub color_of: BTreeMap<String, String>,
+    pub matrix: BTreeMap<String, BTreeMap<String, f64>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TierBucket {
+    pub label: String,
+    pub total: f64,
+    pub count: usize,
+    pub pct_of_total: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Streak {
+    pub length: i64,
+    pub start: String,
+    pub end: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Gap {
+    pub days: i64,
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Consistency {
+    pub name: String,
+    pub presence_pct: f64,
+    pub monthly_avg_all: f64,
+    pub monthly_avg_active: f64,
+    pub cv_all_months: f64,
+    pub cv_active_only: f64,
+    pub total: f64,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Growth {
+    pub name: String,
+    pub first_half_avg: f64,
+    pub second_half_avg: f64,
+    pub growth_pct: Option<f64>,
+    pub slope_per_month: f64,
+    pub slope_pct_of_mean: f64,
+    pub total: f64,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DayTotal {
+    pub date: String,
+    pub total: f64,
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TopTxn {
+    pub id: i64,
+    pub date: String,
+    pub amount: f64,
+    pub category: String,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DailyPoint {
+    pub date: String,
+    pub total: f64,
+    pub avg7: f64,
+    pub avg30: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyticsReport {
+    pub baseline: Baseline,
+    pub monthly: Vec<Bucket>,
+    pub weekly: Vec<Bucket>,
+    pub quarterly: Vec<Bucket>,
+    pub daily: Vec<Bucket>,
+    pub day_of_week: Vec<Bucket>,
+    pub month_change: MonthChange,
+    pub categories: Vec<CategoryTotal>,
+    pub super_categories: Vec<CategoryTotal>,
+    pub stacked: StackedMonthly,
+    pub stacked_tags: StackedMonthly,
+    pub tiers: Vec<TierBucket>,
+    pub streaks: Vec<Streak>,
+    pub gaps: Vec<Gap>,
+    pub consistency: Vec<Consistency>,
+    pub growth: Vec<Growth>,
+    pub top_days: Vec<DayTotal>,
+    pub top_transactions: Vec<TopTxn>,
+    pub daily_points: Vec<DailyPoint>,
+    pub month_count: usize,
+    pub has_enough_history: bool,
+}
+
+pub fn analyze(records: &[Expense], zone: LocalZone) -> AnalyticsReport {
+    let txns = normalize(records, zone);
+    let allocs = allocate(records, zone);
+    let months = month_universe(txns.iter().map(|txn| txn.date.as_str()));
+    let grand = sum(&amounts(&txns));
+
+    let monthly = bucket_by(&txns, |txn| txn.month().to_string());
+    let daily = bucket_by(&txns, |txn| txn.date.clone());
+    let weekday_buckets = bucket_by(&txns, weekday_key);
+    let day_of_week = WEEKDAYS
+        .iter()
+        .map(|weekday| {
+            weekday_buckets
+                .iter()
+                .find(|bucket| bucket.key == *weekday)
+                .cloned()
+                .unwrap_or_else(|| empty_bucket(weekday))
+        })
+        .collect();
+    let (streaks, gaps) = streaks_and_gaps(&txns);
+
+    AnalyticsReport {
+        baseline: baseline(&txns),
+        month_change: month_over_month(&monthly),
+        weekly: bucket_by(&txns, iso_week_key),
+        quarterly: bucket_by(&txns, quarter_key),
+        categories: category_totals(&allocs, |alloc| &alloc.category, grand),
+        super_categories: category_totals(&allocs, |alloc| &alloc.super_category, grand),
+        stacked: stacked_monthly(&allocs, &months, |alloc| &alloc.super_category),
+        stacked_tags: stacked_monthly(&allocs, &months, |alloc| &alloc.category),
+        tiers: spending_tiers(&txns),
+        streaks,
+        gaps,
+        consistency: consistency(&allocs, &months),
+        growth: growth(&allocs, &months),
+        top_days: top_spending_days(&daily, TOP_DAYS),
+        top_transactions: top_transactions(&txns, TOP_TRANSACTIONS),
+        daily_points: daily_series(&txns),
+        month_count: months.len(),
+        has_enough_history: months.len() >= MIN_MONTHS,
+        monthly,
+        daily,
+        day_of_week,
+    }
+}
+
+fn amounts(txns: &[Txn]) -> Vec<f64> {
+    txns.iter().map(|txn| txn.amount).collect()
+}
+
+fn ratio_pct(part: f64, whole: f64) -> f64 {
+    if whole == 0.0 {
+        0.0
+    } else {
+        part / whole * PERCENT
+    }
+}
+
+fn divide_or_zero(numerator: f64, denominator: f64) -> f64 {
+    if denominator == 0.0 {
+        0.0
+    } else {
+        numerator / denominator
+    }
+}
+
+fn descending(left: f64, right: f64) -> std::cmp::Ordering {
+    right.partial_cmp(&left).unwrap_or(std::cmp::Ordering::Equal)
+}
+
+fn weekday_key(txn: &Txn) -> String {
+    parse_date(&txn.date).map(weekday_of).unwrap_or_default().to_string()
+}
+
+fn quarter_key(txn: &Txn) -> String {
+    let Some(date) = parse_date(&txn.date) else {
+        return String::new();
+    };
+    format!("{}-Q{}", date.year(), date.month0() / MONTHS_PER_QUARTER + 1)
+}
+
+fn iso_week_key(txn: &Txn) -> String {
+    let Some(date) = parse_date(&txn.date) else {
+        return String::new();
+    };
+    let week = date.iso_week();
+    format!("{}-W{:02}", week.year(), week.week())
+}
+
+fn baseline(txns: &[Txn]) -> Baseline {
+    let values = amounts(txns);
+    let total = sum(&values);
+    let spending: Vec<f64> = txns.iter().filter(|txn| txn.is_spending).map(|txn| txn.amount).collect();
+    let true_spending = sum(&spending);
+    let active_days = txns.iter().map(|txn| txn.date.as_str()).collect::<HashSet<_>>().len();
+    let range_days = match (txns.first(), txns.last()) {
+        (Some(first), Some(last)) => last.day_index - first.day_index + 1,
+        _ => 0,
+    };
+    Baseline {
+        total_outflows: total,
+        true_spending,
+        true_spending_pct: ratio_pct(true_spending, total),
+        num_transactions: txns.len(),
+        date_range_days: range_days,
+        active_spending_days: active_days,
+        spending_frequency_pct: ratio_pct(active_days as f64, range_days as f64),
+        avg_per_transaction: divide_or_zero(total, txns.len() as f64),
+        avg_per_active_day: divide_or_zero(total, active_days as f64),
+        avg_daily_over_range: divide_or_zero(total, range_days as f64),
+        median: percentile(&values, P50),
+        p25: percentile(&values, P25),
+        p75: percentile(&values, P75),
+        p90: percentile(&values, P90),
+        p95: percentile(&values, P95),
+    }
+}
+
+struct BucketTotals {
+    total: f64,
+    count: usize,
+    days: HashSet<String>,
+}
+
+fn bucket_by(txns: &[Txn], key_of: impl Fn(&Txn) -> String) -> Vec<Bucket> {
+    let mut buckets: OrderedMap<String, BucketTotals> = OrderedMap::new();
+    for txn in txns {
+        let bucket = buckets.entry_or_insert_with(key_of(txn), || BucketTotals {
+            total: 0.0,
+            count: 0,
+            days: HashSet::new(),
+        });
+        bucket.total += txn.amount;
+        bucket.count += 1;
+        bucket.days.insert(txn.date.clone());
+    }
+    let mut out: Vec<Bucket> = buckets
+        .into_entries()
+        .into_iter()
+        .map(|(key, totals)| Bucket {
+            key,
+            total: totals.total,
+            count: totals.count,
+            active_days: totals.days.len(),
+            avg_per_tx: divide_or_zero(totals.total, totals.count as f64),
+            avg_per_day: divide_or_zero(totals.total, totals.days.len() as f64),
+        })
+        .collect();
+    out.sort_by(|left, right| left.key.cmp(&right.key));
+    out
+}
+
+fn empty_bucket(key: &str) -> Bucket {
+    Bucket { key: key.to_string(), total: 0.0, count: 0, active_days: 0, avg_per_tx: 0.0, avg_per_day: 0.0 }
+}
+
+fn month_over_month(monthly: &[Bucket]) -> MonthChange {
+    let [.., previous, current] = monthly else {
+        return MonthChange { abs_change: 0.0, change_pct: None };
+    };
+    let change = current.total - previous.total;
+    MonthChange {
+        abs_change: change,
+        change_pct: (previous.total != 0.0).then(|| change / previous.total * PERCENT),
+    }
+}
+
+struct CategoryAccumulator {
+    total: f64,
+    count: usize,
+    color: String,
+}
+
+fn category_totals(allocs: &[Alloc], key_of: impl Fn(&Alloc) -> &String, grand_total: f64) -> Vec<CategoryTotal> {
+    let mut totals: OrderedMap<String, CategoryAccumulator> = OrderedMap::new();
+    for alloc in allocs {
+        let key = key_of(alloc);
+        if key == UNCATEGORIZED {
+            continue;
+        }
+        let entry = totals.entry_or_insert_with(key.clone(), || CategoryAccumulator {
+            total: 0.0,
+            count: 0,
+            color: alloc.color.clone(),
+        });
+        entry.total += alloc.amount;
+        entry.count += 1;
+    }
+    let mut out: Vec<CategoryTotal> = totals
+        .into_entries()
+        .into_iter()
+        .map(|(name, entry)| CategoryTotal {
+            name,
+            total: entry.total,
+            count: entry.count,
+            pct_of_total: ratio_pct(entry.total, grand_total),
+            avg_per_tx: divide_or_zero(entry.total, entry.count as f64),
+            color: entry.color,
+        })
+        .collect();
+    out.sort_by(|left, right| descending(left.total, right.total));
+    out
+}
+
+fn stacked_monthly(allocs: &[Alloc], months: &[String], key_of: impl Fn(&Alloc) -> &String) -> StackedMonthly {
+    let mut color_of: BTreeMap<String, String> = BTreeMap::new();
+    let mut matrix: BTreeMap<String, BTreeMap<String, f64>> =
+        months.iter().map(|month| (month.clone(), BTreeMap::new())).collect();
+    let mut totals: OrderedMap<String, f64> = OrderedMap::new();
+    for alloc in allocs {
+        let series = key_of(alloc);
+        color_of.entry(series.clone()).or_insert_with(|| alloc.color.clone());
+        if let Some(row) = matrix.get_mut(alloc.month()) {
+            *row.entry(series.clone()).or_insert(0.0) += alloc.amount;
+        }
+        *totals.entry_or_insert_with(series.clone(), || 0.0) += alloc.amount;
+    }
+    let mut ranked = totals.into_entries();
+    ranked.sort_by(|left, right| descending(left.1, right.1));
+    let mut series: Vec<String> = ranked.into_iter().map(|(name, _)| name).collect();
+    if series.len() > MAX_STACK_SERIES {
+        let keep: HashSet<String> = series.iter().take(MAX_STACK_SERIES - 1).cloned().collect();
+        for row in matrix.values_mut() {
+            let folded: Vec<String> = row.keys().filter(|name| !keep.contains(*name)).cloned().collect();
+            for name in folded {
+                if let Some(value) = row.remove(&name) {
+                    *row.entry(OTHER_SERIES.to_string()).or_insert(0.0) += value;
+                }
+            }
+        }
+        series.truncate(MAX_STACK_SERIES - 1);
+        series.push(OTHER_SERIES.to_string());
+        color_of.insert(OTHER_SERIES.to_string(), OTHER_COLOR.to_string());
+    }
+    StackedMonthly { months: months.to_vec(), series, color_of, matrix }
+}
+
+fn spending_tiers(txns: &[Txn]) -> Vec<TierBucket> {
+    let grand = sum(&amounts(txns));
+    let mut buckets: Vec<TierBucket> = SPENDING_TIERS
+        .iter()
+        .map(|tier| TierBucket { label: tier.label.to_string(), total: 0.0, count: 0, pct_of_total: 0.0 })
+        .collect();
+    for txn in txns {
+        let index = SPENDING_TIERS
+            .iter()
+            .position(|tier| txn.amount <= tier.max)
+            .unwrap_or(SPENDING_TIERS.len() - 1);
+        buckets[index].total += txn.amount;
+        buckets[index].count += 1;
+    }
+    for bucket in &mut buckets {
+        bucket.pct_of_total = ratio_pct(bucket.total, grand);
+    }
+    buckets
+}
+
+fn iso_from_day_index(index: i64) -> String {
+    format_date(date_from_day_index(index))
+}
+
+fn streaks_and_gaps(txns: &[Txn]) -> (Vec<Streak>, Vec<Gap>) {
+    let mut days: Vec<i64> = txns.iter().map(|txn| txn.day_index).collect::<HashSet<_>>().into_iter().collect();
+    days.sort_unstable();
+    let mut streaks = Vec::new();
+    let mut gaps = Vec::new();
+    let Some(&first) = days.first() else {
+        return (streaks, gaps);
+    };
+    let streak = |start: i64, end: i64| Streak {
+        length: end - start + 1,
+        start: iso_from_day_index(start),
+        end: iso_from_day_index(end),
+    };
+    let mut run_start = first;
+    let mut previous = first;
+    for &day in &days[1..] {
+        let difference = day - previous;
+        if difference > 1 {
+            streaks.push(streak(run_start, previous));
+            gaps.push(Gap { days: difference, from: iso_from_day_index(previous), to: iso_from_day_index(day) });
+            run_start = day;
+        }
+        previous = day;
+    }
+    streaks.push(streak(run_start, previous));
+    streaks.sort_by_key(|streak| std::cmp::Reverse(streak.length));
+    gaps.sort_by_key(|gap| std::cmp::Reverse(gap.days));
+    (streaks, gaps)
+}
+
+pub(crate) struct CategorySeriesRow {
+    pub series: Vec<f64>,
+    pub color: String,
+}
+
+pub(crate) fn series_by_category(allocs: &[Alloc], months: &[String]) -> Vec<(String, CategorySeriesRow)> {
+    let month_slot: HashMap<&str, usize> =
+        months.iter().enumerate().map(|(index, month)| (month.as_str(), index)).collect();
+    let mut by_category: OrderedMap<String, CategorySeriesRow> = OrderedMap::new();
+    for alloc in allocs {
+        if alloc.category == UNCATEGORIZED {
+            continue;
+        }
+        let row = by_category.entry_or_insert_with(alloc.category.clone(), || CategorySeriesRow {
+            series: vec![0.0; months.len()],
+            color: alloc.color.clone(),
+        });
+        if let Some(slot) = month_slot.get(alloc.month()) {
+            row.series[*slot] += alloc.amount;
+        }
+    }
+    by_category.into_entries()
+}
+
+fn positive(values: &[f64]) -> Vec<f64> {
+    values.iter().copied().filter(|value| *value > 0.0).collect()
+}
+
+fn consistency(allocs: &[Alloc], months: &[String]) -> Vec<Consistency> {
+    if months.is_empty() {
+        return Vec::new();
+    }
+    let mut out: Vec<Consistency> = series_by_category(allocs, months)
+        .into_iter()
+        .filter_map(|(name, row)| {
+            let active = positive(&row.series);
+            if active.len() < MIN_MONTHS {
+                return None;
+            }
+            Some(Consistency {
+                name,
+                presence_pct: active.len() as f64 / months.len() as f64 * PERCENT,
+                monthly_avg_all: mean(&row.series),
+                monthly_avg_active: mean(&active),
+                cv_all_months: cv(&row.series),
+                cv_active_only: cv(&active),
+                total: sum(&row.series),
+                color: row.color,
+            })
+        })
+        .collect();
+    out.sort_by(|left, right| {
+        descending(left.presence_pct, right.presence_pct).then_with(|| descending(right.cv_all_months, left.cv_all_months))
+    });
+    out
+}
+
+pub(crate) fn half_averages(series: &[f64]) -> (f64, f64) {
+    let middle = series.len() / 2;
+    (mean(&series[..middle]), mean(&series[middle..]))
+}
+
+fn growth(allocs: &[Alloc], months: &[String]) -> Vec<Growth> {
+    if months.len() < MIN_MONTHS {
+        return Vec::new();
+    }
+    let mut out: Vec<Growth> = series_by_category(allocs, months)
+        .into_iter()
+        .filter_map(|(name, row)| {
+            if positive(&row.series).len() < MIN_MONTHS {
+                return None;
+            }
+            let (first, second) = half_averages(&row.series);
+            let slope = linear_slope(&row.series);
+            let average = mean(&row.series);
+            Some(Growth {
+                name,
+                first_half_avg: first,
+                second_half_avg: second,
+                growth_pct: (first != 0.0).then(|| (second - first) / first * PERCENT),
+                slope_per_month: slope,
+                slope_pct_of_mean: ratio_pct(slope, average),
+                total: sum(&row.series),
+                color: row.color,
+            })
+        })
+        .collect();
+    out.sort_by(|left, right| match (left.growth_pct, right.growth_pct) {
+        (None, None) => descending(left.second_half_avg, right.second_half_avg),
+        (None, Some(_)) => std::cmp::Ordering::Less,
+        (Some(_), None) => std::cmp::Ordering::Greater,
+        (Some(left_pct), Some(right_pct)) => descending(left_pct, right_pct),
+    });
+    out
+}
+
+fn top_spending_days(daily: &[Bucket], limit: usize) -> Vec<DayTotal> {
+    let mut ranked = daily.to_vec();
+    ranked.sort_by(|left, right| descending(left.total, right.total));
+    ranked
+        .into_iter()
+        .take(limit)
+        .map(|bucket| DayTotal { date: bucket.key, total: bucket.total, count: bucket.count })
+        .collect()
+}
+
+fn top_transactions(txns: &[Txn], limit: usize) -> Vec<TopTxn> {
+    let mut ranked = txns.to_vec();
+    ranked.sort_by(|left, right| descending(left.amount, right.amount));
+    ranked
+        .into_iter()
+        .take(limit)
+        .map(|txn| TopTxn { id: txn.id, date: txn.date, amount: txn.amount, category: txn.category, color: txn.color })
+        .collect()
+}
+
+fn daily_series(txns: &[Txn]) -> Vec<DailyPoint> {
+    let (Some(first), Some(last)) = (txns.first(), txns.last()) else {
+        return Vec::new();
+    };
+    let start = first.day_index;
+    let mut totals = vec![0.0; (last.day_index - start + 1) as usize];
+    for txn in txns {
+        totals[(txn.day_index - start) as usize] += txn.amount;
+    }
+    let rolling = |position: usize, window: usize| mean(&totals[(position + 1).saturating_sub(window)..=position]);
+    totals
+        .iter()
+        .enumerate()
+        .map(|(position, total)| DailyPoint {
+            date: iso_from_day_index(start + position as i64),
+            total: *total,
+            avg7: rolling(position, SHORT_ROLLING_DAYS),
+            avg30: rolling(position, LONG_ROLLING_DAYS),
+        })
+        .collect()
+}
