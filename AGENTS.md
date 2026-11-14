@@ -26,13 +26,14 @@ crates/store/            persistence + domain logic (fully unit-testable, no GUI
 │   ├── expenses.rs      create/update/delete (+ validation: amount≠0, note ≤ 64 chars)
 │   ├── tags.rs          create/update/delete via NewTag (optional id = custom-id/renumber)
 │   ├── app_state.rs     put (upsert one localStorage mirror row)
-│   └── csv_import.rs    parser + import_rows (all-or-nothing, one transaction)
+│   ├── csv_import.rs    parser + import_rows (all-or-nothing, one transaction)
+│   └── backup.rs        restore_from_file (validate, migrate, backup-API copy)
 └── read/                queries — take &Connection, never mutate
     ├── expenses.rs      get / list (paged, clamp 200) / all
     ├── tags.rs          list / most_used / for_expense / get
     ├── app_state.rs     list / get (localStorage mirror rows)
     ├── csv_export.rs    column-configurable CSV, csv_bytes (BOM-prefixed)
-    └── backup.rs        db stats, import-file validation
+    └── backup.rs        db stats, import-file validation, snapshot_to_file
 
 crates/fixtures/         dev tool: deterministic synthetic dataset → tests/fixtures/ (DBs v5/v6, JSON)
 
@@ -51,9 +52,9 @@ Conventions:
 - Every command returns `Result<T, AppError>`; `From<StoreError>` + `?` — never
   `.map_err(|e| e.to_string())`.
 - Commands are synchronous; everything serializes on the one
-  `Mutex<Connection>`. `import_db_bytes` uses SQLite's backup API to copy a
-  validated staging database into the live connection transactionally; that
-  logic stays in `commands/backup.rs`, never in store.
+  `Mutex<Connection>`. Restore and snapshot live in `store::write::backup` /
+  `store::read::backup` (validate → migrate candidate → SQLite backup copy);
+  the Tauri layer only owns file placement (temp paths, content URIs).
 - Tracing args are **lazy closures** (`|| format!(...)`) so they cost nothing
   when debug logging is off.
 

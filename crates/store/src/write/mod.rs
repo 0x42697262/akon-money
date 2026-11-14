@@ -5,6 +5,7 @@
 //! import) either fully lands or fully rolls back.
 
 pub mod app_state;
+pub mod backup;
 pub mod csv_import;
 pub mod expenses;
 pub mod tags;

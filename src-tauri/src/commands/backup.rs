@@ -4,9 +4,8 @@
 use std::io::Write;
 use std::path::Path;
 use std::str::FromStr;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{backup::Backup, DatabaseName};
 use store::models::CsvColumnConfig;
 use tauri::{AppHandle, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions as FsOpenOptions};
@@ -201,16 +200,8 @@ pub(crate) fn write_export_bytes(
 /// Migrate and validate `src`, then transactionally copy it into the live
 /// connection. SQLite rolls back the destination if the backup is interrupted.
 fn replace_db_from_path(state: &AppState, src: &str) -> Result<(), AppError> {
-    store::read::backup::validate_db_file(src)?;
-    let candidate = store::db::open(src)?;
-    store::read::backup::validate_current_db(&candidate)?;
-
-    let mut guard = state.conn()?;
-    let backup = Backup::new(&candidate, &mut guard).map_err(store::error::StoreError::Db)?;
-    backup
-        .run_to_completion(128, Duration::from_millis(10), None)
-        .map_err(store::error::StoreError::Db)?;
-    Ok(())
+    let mut conn = state.conn()?;
+    Ok(store::write::backup::restore_from_file(&mut conn, src)?)
 }
 
 /// A consistent snapshot of the live database, via SQLite's online backup API.
@@ -220,8 +211,9 @@ pub(crate) fn db_snapshot_bytes(state: &AppState) -> Result<Vec<u8>, AppError> {
 
     {
         let conn = state.conn()?;
-        conn.backup(DatabaseName::Main, &export_path, None)
-            .map_err(store::error::StoreError::Db)?;
+        store::read::backup::snapshot_to_file(&conn, export_path.to_str().ok_or_else(|| {
+            AppError::Io("database path is not valid UTF-8".into())
+        })?)?;
     }
 
     let bytes = std::fs::read(&export_path)?;

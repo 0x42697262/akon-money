@@ -14,4 +14,7 @@ pub enum StoreError {
     /// Underlying SQLite error.
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
+    /// Filesystem failure while reading or writing a backup file.
+    #[error("file error: {0}")]
+    Io(#[from] std::io::Error),
 }

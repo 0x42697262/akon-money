@@ -1,0 +1,143 @@
+use std::time::Duration;
+
+use rusqlite::backup::Backup;
+use rusqlite::Connection;
+
+use crate::error::StoreError;
+
+const BACKUP_PAGES_PER_STEP: i32 = 128;
+const BACKUP_PAUSE_MILLIS: u64 = 10;
+
+pub fn restore_from_file(live: &mut Connection, candidate_path: &str) -> Result<(), StoreError> {
+    crate::read::backup::validate_db_file(candidate_path)?;
+    let candidate = crate::db::open(candidate_path)?;
+    crate::read::backup::validate_current_db(&candidate)?;
+
+    let backup = Backup::new(&candidate, live)?;
+    backup.run_to_completion(BACKUP_PAGES_PER_STEP, Duration::from_millis(BACKUP_PAUSE_MILLIS), None)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use rusqlite::Connection;
+
+    use crate::error::StoreError;
+    use crate::write::backup::restore_from_file;
+
+    fn tmp(name: &str) -> PathBuf {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("akon_store_{}_{stamp}_{name}", std::process::id()))
+    }
+
+    fn remove_db_files(path: &Path) {
+        let _ = fs::remove_file(path);
+        for suffix in ["-wal", "-shm"] {
+            let _ = fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+
+    fn insert_expense(conn: &Connection, notes: &str) {
+        conn.execute(
+            "INSERT INTO expenses (amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at)
+             VALUES (100, 'PHP', 2, ?1, '2026-01-01', '2026-01-01', '2026-01-01')",
+            [notes],
+        )
+        .unwrap();
+    }
+
+    fn notes(conn: &Connection) -> Vec<String> {
+        let mut statement = conn.prepare("SELECT notes FROM expenses ORDER BY id").unwrap();
+        let rows = statement.query_map([], |row| row.get(0)).unwrap();
+        rows.collect::<Result<Vec<_>, _>>().unwrap()
+    }
+
+    fn live(name: &str, note: &str) -> (Connection, PathBuf) {
+        let path = tmp(name);
+        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        insert_expense(&conn, note);
+        (conn, path)
+    }
+
+    #[test]
+    fn restores_a_v4_backup_after_migrating_it() {
+        let (mut live, live_path) = live("live-v4.db", "live data");
+        let candidate_path = tmp("candidate-v4.db");
+        let candidate = crate::db::open(candidate_path.to_str().unwrap()).unwrap();
+        insert_expense(&candidate, "imported data");
+        candidate
+            .execute_batch("DROP TABLE app_state; ALTER TABLE tags DROP COLUMN is_transfer; PRAGMA user_version=4;")
+            .unwrap();
+        drop(candidate);
+
+        restore_from_file(&mut live, candidate_path.to_str().unwrap()).unwrap();
+
+        assert_eq!(notes(&live), ["imported data"]);
+        let version: i64 = live.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        assert_eq!(version, 6);
+        crate::read::app_state::list(&live).unwrap();
+        drop(live);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
+    }
+
+    #[test]
+    fn an_invalid_candidate_leaves_live_data_untouched() {
+        let (mut live, live_path) = live("live-invalid.db", "must survive");
+        let candidate_path = tmp("candidate-invalid.db");
+        let candidate = Connection::open(&candidate_path).unwrap();
+        candidate
+            .execute_batch(
+                "CREATE TABLE expenses (id INTEGER PRIMARY KEY);
+                 CREATE TABLE tags (id INTEGER PRIMARY KEY);
+                 CREATE TABLE expense_tags (expense_id INTEGER, tag_id INTEGER);
+                 PRAGMA user_version=5;",
+            )
+            .unwrap();
+        drop(candidate);
+
+        assert!(matches!(
+            restore_from_file(&mut live, candidate_path.to_str().unwrap()),
+            Err(StoreError::Validation(_))
+        ));
+        assert_eq!(notes(&live), ["must survive"]);
+        drop(live);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
+    }
+
+    #[test]
+    fn a_failed_copy_rolls_back_live_data() {
+        let (mut live, live_path) = live("live-rollback.db", "must survive");
+        let candidate_path = tmp("candidate-rollback.db");
+        let candidate = Connection::open(&candidate_path).unwrap();
+        candidate.pragma_update(None, "page_size", 8192).unwrap();
+        candidate.execute_batch("VACUUM; PRAGMA foreign_keys=ON;").unwrap();
+        crate::db::migrate(&candidate).unwrap();
+        insert_expense(&candidate, "should not import");
+        drop(candidate);
+
+        assert!(restore_from_file(&mut live, candidate_path.to_str().unwrap()).is_err());
+        assert_eq!(notes(&live), ["must survive"]);
+        drop(live);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
+    }
+
+    #[test]
+    fn a_missing_file_is_a_validation_error() {
+        let (mut live, live_path) = live("live-missing.db", "must survive");
+        assert!(matches!(
+            restore_from_file(&mut live, tmp("does-not-exist.db").to_str().unwrap()),
+            Err(StoreError::Validation(_))
+        ));
+        drop(live);
+        remove_db_files(&live_path);
+    }
+}

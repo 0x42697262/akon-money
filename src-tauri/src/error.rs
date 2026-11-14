@@ -54,6 +54,7 @@ impl From<StoreError> for AppError {
             StoreError::NotFound => AppError::NotFound,
             // Keep the store's Display prefix so logs and toasts stay familiar.
             StoreError::Db(e) => AppError::Storage(format!("database error: {e}")),
+            StoreError::Io(e) => AppError::Io(e.to_string()),
         }
     }
 }

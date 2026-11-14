@@ -34,6 +34,42 @@ pub(crate) fn create_in(conn: &Connection, new: &NewExpense) -> Result<ExpenseRe
     read::expenses::get(conn, id)
 }
 
+pub fn retag_many(
+    conn: &mut Connection,
+    expense_ids: &[i64],
+    add_tag_ids: &[i64],
+    remove_tag_ids: &[i64],
+) -> Result<usize, StoreError> {
+    if expense_ids.is_empty() {
+        return Ok(0);
+    }
+    for tag_id in add_tag_ids.iter().chain(remove_tag_ids) {
+        read::tags::get(conn, *tag_id)?;
+    }
+    let now = Utc::now().to_rfc3339();
+    let tx = conn.transaction()?;
+    for expense_id in expense_ids {
+        let n = tx.execute("UPDATE expenses SET updated_at = ?2 WHERE id = ?1", params![expense_id, now])?;
+        if n == 0 {
+            return Err(StoreError::NotFound);
+        }
+        for tag_id in add_tag_ids {
+            tx.execute(
+                "INSERT OR IGNORE INTO expense_tags (expense_id, tag_id) VALUES (?1, ?2)",
+                params![expense_id, tag_id],
+            )?;
+        }
+        for tag_id in remove_tag_ids {
+            tx.execute(
+                "DELETE FROM expense_tags WHERE expense_id = ?1 AND tag_id = ?2",
+                params![expense_id, tag_id],
+            )?;
+        }
+    }
+    tx.commit()?;
+    Ok(expense_ids.len())
+}
+
 pub fn update(
     conn: &mut Connection,
     id: i64,
@@ -132,6 +168,46 @@ mod tests {
             spent_at: "2026-07-07T12:00:00+08:00".into(),
             tag_ids,
         }
+    }
+
+    fn tag_ids(conn: &Connection, id: i64) -> Vec<i64> {
+        read::expenses::get(conn, id).unwrap().tags.iter().map(|tag| tag.id).collect()
+    }
+
+    #[test]
+    fn retag_many_adds_and_removes_keeping_existing_order() {
+        let mut conn = mem();
+        let first = create(&mut conn, &sample(100, vec![3, 0])).unwrap().id;
+        let second = create(&mut conn, &sample(200, vec![14])).unwrap().id;
+
+        let changed = retag_many(&mut conn, &[first, second], &[72, 0], &[3]).unwrap();
+
+        assert_eq!(changed, 2);
+        assert_eq!(tag_ids(&conn, first), [0, 72]);
+        assert_eq!(tag_ids(&conn, second), [14, 72, 0]);
+    }
+
+    #[test]
+    fn retag_many_is_all_or_nothing() {
+        let mut conn = mem();
+        let first = create(&mut conn, &sample(100, vec![0])).unwrap().id;
+
+        assert!(matches!(
+            retag_many(&mut conn, &[first, 999_999], &[72], &[]),
+            Err(StoreError::NotFound)
+        ));
+        assert_eq!(tag_ids(&conn, first), [0]);
+        assert!(retag_many(&mut conn, &[first], &[888_888], &[]).is_err());
+        assert_eq!(tag_ids(&conn, first), [0]);
+    }
+
+    #[test]
+    fn retag_many_with_nothing_to_do_changes_nothing() {
+        let mut conn = mem();
+        let first = create(&mut conn, &sample(100, vec![0])).unwrap().id;
+        assert_eq!(retag_many(&mut conn, &[], &[72], &[]).unwrap(), 0);
+        assert_eq!(retag_many(&mut conn, &[first], &[], &[]).unwrap(), 1);
+        assert_eq!(tag_ids(&conn, first), [0]);
     }
 
     #[test]

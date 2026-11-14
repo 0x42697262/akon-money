@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, DatabaseName, OpenFlags};
 
 use crate::db::SCHEMA_VERSION;
 use crate::error::StoreError;
@@ -18,6 +18,12 @@ pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
         expense_count: expense_count as u64,
         tag_count: tag_count as u64,
     })
+}
+
+pub fn snapshot_to_file(conn: &Connection, dest_path: &str) -> Result<u64, StoreError> {
+    let _ = fs::remove_file(dest_path);
+    conn.backup(DatabaseName::Main, dest_path, None)?;
+    Ok(fs::metadata(dest_path)?.len())
 }
 
 /// Validate an unmigrated candidate without changing it. Older supported
@@ -126,6 +132,40 @@ mod tests {
         validate_db_file(p).unwrap();
         drop(conn);
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn snapshot_writes_a_valid_copy_including_app_state() {
+        let path = tmp("snapshot-live.db");
+        let dest = tmp("snapshot-copy.db");
+        let mut conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}").unwrap();
+        let _ = fs::remove_file(&dest);
+
+        let size = snapshot_to_file(&conn, dest.to_str().unwrap()).unwrap();
+
+        assert_eq!(size, fs::metadata(&dest).unwrap().len());
+        validate_db_file(dest.to_str().unwrap()).unwrap();
+        let copy = Connection::open(&dest).unwrap();
+        assert_eq!(crate::read::app_state::list(&copy).unwrap().len(), 1);
+        drop(conn);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&dest);
+    }
+
+    #[test]
+    fn snapshot_replaces_an_existing_destination() {
+        let path = tmp("snapshot-replace-live.db");
+        let dest = tmp("snapshot-replace-copy.db");
+        fs::write(&dest, b"old contents").unwrap();
+        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+
+        snapshot_to_file(&conn, dest.to_str().unwrap()).unwrap();
+
+        validate_db_file(dest.to_str().unwrap()).unwrap();
+        drop(conn);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&dest);
     }
 
     #[test]
