@@ -21,14 +21,16 @@ crates/store/            persistence + domain logic (fully unit-testable, no GUI
 ├── db.rs                schema, sequential idempotent migrations (user_version), seed tags
 ├── error.rs             StoreError (thiserror): Validation | NotFound | Db
 ├── models/write.rs      command inputs:  NewExpense, NewTag
-├── models/read.rs       query outputs:   ExpenseRecord, Tag, Page, ExpenseQuery, DbStats, Csv*
+├── models/read.rs       query outputs:   ExpenseRecord, Tag, Page, ExpenseQuery, DbStats, Csv*, AppStateEntry
 ├── write/               mutations — take &mut Connection, run in a Transaction
 │   ├── expenses.rs      create/update/delete (+ validation: amount≠0, note ≤ 64 chars)
 │   ├── tags.rs          create/update/delete via NewTag (optional id = custom-id/renumber)
+│   ├── app_state.rs     put (upsert one localStorage mirror row)
 │   └── csv_import.rs    parser + import_rows (all-or-nothing, one transaction)
 └── read/                queries — take &Connection, never mutate
     ├── expenses.rs      get / list (paged, clamp 200) / all
     ├── tags.rs          list / most_used / for_expense / get
+    ├── app_state.rs     list / get (localStorage mirror rows)
     ├── csv_export.rs    column-configurable CSV, csv_bytes (BOM-prefixed)
     └── backup.rs        db stats, import-file validation
 
@@ -59,6 +61,7 @@ Conventions:
 src/
 ├── lib/                 pure modules — no Vue state
 │   ├── api.ts           typed invoke() wrappers (snake_case fields = serde structs)
+│   ├── app-state.ts     writeStoredItem / mirrorAllToAppState: localStorage → DB app_state mirror
 │   ├── errors.ts        AppError type + errorMessage(e) — use for EVERY caught IPC error
 │   ├── format.ts        money/pct/dates/bytes + pesoToMinor/minorToInput — never re-implement in pages
 │   ├── stats.ts         numeric + calendar primitives (leaf module)
@@ -87,12 +90,15 @@ Conventions:
   and page-persisted state via `defineModel`.
 - Money is **integer minor units** end-to-end; `amount_display` is rendered by
   the backend. Frontend major-unit math goes through `format.amountOf`.
-- localStorage persistence goes through `useLocalStorageRef` — don't hand-roll
-  load/watch pairs.
+- localStorage persistence goes through `useLocalStorageRef` (or `writeStoredItem`
+  for one-off writes) — don't hand-roll load/watch pairs or call `setItem`
+  directly. Both mirror every `akon-money*` key except the expense cache into
+  the DB `app_state` table (exact string), so backups carry them; `main.ts`
+  copies all keys once at start. localStorage stays the source of truth.
 
 ## Hard constraints (user data on a real device)
 
-1. **SQLite schema**: currently `SCHEMA_VERSION = 5`. Only ever ADD forward,
+1. **SQLite schema**: currently `SCHEMA_VERSION = 6` (v6 = `app_state`). Only ever ADD forward,
    idempotent migrations in `crates/store/src/db.rs`; never edit or reorder
    applied ones.
 2. **localStorage keys** (and their on-disk formats) must stay byte-compatible.
@@ -107,11 +113,11 @@ Conventions:
 
 ```sh
 # Rust (works in the nix devshell; direnv loads it)
-cargo test -p store -p akon-money   # 56 tests
+cargo test -p store -p akon-money   # 89 tests
 cargo check --workspace             # includes src-tauri (needs the webkit devshell)
 
 # Frontend
-pnpm test        # vitest, 62 tests (pure engines + stats)
+pnpm test        # vitest, 147 tests (engines, stores, composables)
 pnpm build       # vue-tsc --noEmit (strict) + vite build — the type gate
 pnpm tauri dev   # desktop smoke test
 pnpm tauri android dev   # Android (user usually runs this; emulator via flake's emu-start/emu-view)
