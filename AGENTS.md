@@ -92,7 +92,9 @@ Conventions:
   tab/section components receive `report`/`clipped` via props (`toRef(props, "report")`)
   and page-persisted state via `defineModel`.
 - Money is **integer minor units** end-to-end; `amount_display` is rendered by
-  the backend. Frontend major-unit math goes through `format.amountOf`.
+  the backend. Each expense keeps its own currency and an exact main-currency
+  amount computed by `store::expression::convert`; analytics read the main amount.
+  Main currency = `app_state` key `akon-money:main-currency:v1` (default PHP). Frontend major-unit math goes through `format.amountOf`.
 - localStorage persistence goes through `useLocalStorageRef` (or `writeStoredItem`
   for one-off writes) — don't hand-roll load/watch pairs or call `setItem`
   directly. Both mirror every `akon-money*` key except the expense cache into
@@ -101,7 +103,7 @@ Conventions:
 
 ## Hard constraints (user data on a real device)
 
-1. **SQLite schema**: currently `SCHEMA_VERSION = 6` (v6 = `app_state`). Only ever ADD forward,
+1. **SQLite schema**: currently `SCHEMA_VERSION = 7` (v6 = `app_state`; v7 = multi-currency: `main_amount_minor`, `main_currency_code`, `exchange_rate`, `rate_source`, `rate_date`, table `exchange_rates`). Only ever ADD forward,
    idempotent migrations in `crates/store/src/db.rs`; never edit or reorder
    applied ones.
 2. **localStorage keys** (and their on-disk formats) must stay byte-compatible.
@@ -116,7 +118,7 @@ Conventions:
 
 ```sh
 # Rust (works in the nix devshell; direnv loads it)
-cargo test -p store -p akon-money -p fixtures   # 96 tests
+cargo test --workspace   # 174 tests
 cargo check --workspace             # includes src-tauri (needs the webkit devshell)
 
 # Frontend
