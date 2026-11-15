@@ -8,7 +8,8 @@ use rusqlite::Connection;
 use crate::error::FfiError;
 use crate::records::{
     AppStateEntryOut, CsvColumnConfigOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
-    GroupByInput, NewExpenseInput, NewTagInput, TagOut,
+    CurrencyOut, CurrencyRateInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
+    StoredRateOut, TagOut,
 };
 use crate::reports::{AnalyticsReportOut, CategorySeriesOut, MonthPaceOut, OverviewOut};
 
@@ -33,6 +34,8 @@ fn analytics_records(records: Vec<store::models::ExpenseRecord>) -> Vec<analytic
             amount_minor: record.amount_minor,
             currency_exponent: record.currency_exponent,
             spent_at: record.spent_at,
+            main_amount_minor: Some(record.main_amount_minor),
+            main_currency_exponent: Some(record.main_currency_exponent),
             tags: record
                 .tags
                 .into_iter()
@@ -101,6 +104,56 @@ impl Store {
     ) -> Result<i64, FfiError> {
         let mut conn = self.conn()?;
         Ok(store::write::expenses::retag_many(&mut conn, &expense_ids, &add_tag_ids, &remove_tag_ids)? as i64)
+    }
+
+    pub fn main_currency(&self) -> Result<CurrencyOut, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::write::currency::main_currency(&conn)?.into())
+    }
+
+    pub fn remember_rate(&self, from_code: String, to_code: String, rate: RateInputRecord) -> Result<(), FfiError> {
+        let conn = self.conn()?;
+        Ok(store::write::currency::remember_rate(&conn, &from_code, &to_code, &rate.into())?)
+    }
+
+    pub fn stored_rate(&self, from_code: String, to_code: String, rate_date: String) -> Result<Option<StoredRateOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::currency::rate(&conn, &from_code, &to_code, &rate_date)?.map(StoredRateOut::from))
+    }
+
+    pub fn latest_rate(&self, from_code: String, to_code: String) -> Result<Option<StoredRateOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::currency::latest_rate(&conn, &from_code, &to_code)?.map(StoredRateOut::from))
+    }
+
+    pub fn provisional_rate_needs(&self) -> Result<Vec<RateNeedOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::currency::provisional_needs(&conn)?.into_iter().map(RateNeedOut::from).collect())
+    }
+
+    pub fn apply_rate(&self, from_code: String, rate: RateInputRecord) -> Result<i64, FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::currency::apply_rate(&mut conn, &from_code, &rate.into())? as i64)
+    }
+
+    pub fn rebase_rate_needs(&self, new_main_code: String, zone_minutes: i32) -> Result<Vec<RateNeedOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::currency::rebase_needs(&conn, &new_main_code, zone_minutes)?
+            .into_iter()
+            .map(RateNeedOut::from)
+            .collect())
+    }
+
+    pub fn rebase_main_currency(
+        &self,
+        new_main_code: String,
+        rates: Vec<CurrencyRateInput>,
+        zone_minutes: i32,
+    ) -> Result<i64, FfiError> {
+        let mut conn = self.conn()?;
+        let pairs: Vec<(String, store::models::RateInput)> =
+            rates.into_iter().map(|entry| (entry.from_code, entry.rate.into())).collect();
+        Ok(store::write::currency::rebase_main_currency(&mut conn, &new_main_code, &pairs, zone_minutes)? as i64)
     }
 
     pub fn list_tags(&self) -> Result<Vec<TagOut>, FfiError> {
@@ -237,6 +290,18 @@ fn validate_backup(path: String) -> Result<(), FfiError> {
     Ok(store::read::backup::validate_db_file(&path)?)
 }
 
+#[uniffi::export]
+fn currencies() -> Vec<CurrencyOut> {
+    store::currency::CURRENCIES.iter().map(CurrencyOut::from).collect()
+}
+
+#[uniffi::export]
+fn evaluate_amount(expression: String, currency_code: String) -> Result<i64, FfiError> {
+    let currency = store::currency::lookup(&currency_code)
+        .ok_or_else(|| FfiError::Validation { detail: format!("unknown currency: {currency_code}") })?;
+    Ok(store::expression::evaluate_amount(&expression, currency.exponent)? as i64)
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -266,6 +331,8 @@ mod tests {
             notes: "test".into(),
             spent_at: format!("{date}T12:00:00+08:00"),
             tag_ids: tags.to_vec(),
+            currency_code: None,
+            rate: None,
         }
     }
 
@@ -391,6 +458,26 @@ mod tests {
         store.put_app_state("akon-money:income:v1".into(), "{}".into()).unwrap();
         assert_eq!(store.list_app_state().unwrap().len(), 1);
 
+        drop(store);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn foreign_expenses_and_arithmetic_cross_the_boundary() {
+        use crate::records::{RateInputRecord, RateSourceInput};
+        let (store, path) = new_store("currency.db");
+        assert_eq!(store.main_currency().unwrap().code, "PHP");
+        assert_eq!(crate::store_object::evaluate_amount("120+35*2".into(), "PHP".into()).unwrap(), 19_000);
+        assert!(crate::store_object::currencies().iter().any(|currency| currency.code == "JPY" && currency.exponent == 0));
+
+        let mut input = expense(2_000, "2026-11-14", &[0]);
+        input.currency_code = Some("USD".into());
+        input.rate = Some(RateInputRecord { rate: "63.813".into(), source: RateSourceInput::Ecb, date: "2026-11-13".into() });
+        let created = store.create_expense(input).unwrap();
+        assert_eq!((created.amount_display.as_str(), created.main_amount_minor), ("$20.00", 127_626));
+
+        let report = store.analyze("".into(), "".into(), MANILA_MINUTES).unwrap();
+        assert_eq!(report.baseline.total_outflows, 1_276.26);
         drop(store);
         let _ = fs::remove_file(&path);
     }

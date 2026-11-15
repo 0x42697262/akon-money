@@ -7,5 +7,6 @@
 pub mod app_state;
 pub mod backup;
 pub mod csv_import;
+pub mod currency;
 pub mod expenses;
 pub mod tags;

@@ -70,6 +70,8 @@ pub fn validate_current_db(conn: &Connection) -> Result<(), StoreError> {
         "SELECT id, name, color, category, is_transfer, created_at, updated_at FROM tags LIMIT 0",
         "SELECT expense_id, tag_id FROM expense_tags LIMIT 0",
         "SELECT key, version, value, updated_at FROM app_state LIMIT 0",
+        "SELECT main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date FROM expenses LIMIT 0",
+        "SELECT from_code, to_code, rate_date, rate, source, fetched_at FROM exchange_rates LIMIT 0",
     ] {
         conn.prepare(sql).map_err(invalid_backup)?;
     }

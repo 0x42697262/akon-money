@@ -328,6 +328,8 @@ mod tests {
             currency_exponent: 2,
             spent_at: format!("{date}T12:00:00+08:00"),
             tags: tags.iter().copied().map(tag).collect(),
+            main_amount_minor: None,
+            main_currency_exponent: None,
         }
     }
 

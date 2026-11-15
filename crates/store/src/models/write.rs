@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 /// Input for creating/editing an expense.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct NewExpense {
     pub amount_minor: u64,
     #[serde(default)]
@@ -12,6 +12,43 @@ pub struct NewExpense {
     pub spent_at: String,
     #[serde(default)]
     pub tag_ids: Vec<i64>,
+    #[serde(default)]
+    pub currency_code: Option<String>,
+    #[serde(default)]
+    pub rate: Option<RateInput>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RateSource {
+    Same,
+    Ecb,
+    EcbProvisional,
+    Manual,
+}
+
+impl RateSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RateSource::Same => "same",
+            RateSource::Ecb => "ecb",
+            RateSource::EcbProvisional => "ecb_provisional",
+            RateSource::Manual => "manual",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        [RateSource::Same, RateSource::Ecb, RateSource::EcbProvisional, RateSource::Manual]
+            .into_iter()
+            .find(|source| source.as_str() == text)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RateInput {
+    pub rate: String,
+    pub source: RateSource,
+    pub date: String,
 }
 
 /// Input for creating/editing a tag.

@@ -33,6 +33,12 @@ pub struct ExpenseRecordOut {
     pub updated_at: String,
     pub tags: Vec<TagOut>,
     pub amount_display: String,
+    pub main_amount_minor: i64,
+    pub main_currency_code: String,
+    pub main_amount_display: String,
+    pub exchange_rate: String,
+    pub rate_source: String,
+    pub rate_date: String,
 }
 
 impl From<models::ExpenseRecord> for ExpenseRecordOut {
@@ -48,6 +54,12 @@ impl From<models::ExpenseRecord> for ExpenseRecordOut {
             updated_at: record.updated_at,
             tags: record.tags.into_iter().map(TagOut::from).collect(),
             amount_display: record.amount_display,
+            main_amount_minor: record.main_amount_minor as i64,
+            main_currency_code: record.main_currency_code,
+            main_amount_display: record.main_amount_display,
+            exchange_rate: record.exchange_rate,
+            rate_source: record.rate_source,
+            rate_date: record.rate_date,
         }
     }
 }
@@ -58,6 +70,92 @@ pub struct NewExpenseInput {
     pub notes: String,
     pub spent_at: String,
     pub tag_ids: Vec<i64>,
+    pub currency_code: Option<String>,
+    pub rate: Option<RateInputRecord>,
+}
+
+#[derive(uniffi::Enum, Clone, Copy)]
+pub enum RateSourceInput {
+    Same,
+    Ecb,
+    EcbProvisional,
+    Manual,
+}
+
+impl From<RateSourceInput> for models::RateSource {
+    fn from(input: RateSourceInput) -> Self {
+        match input {
+            RateSourceInput::Same => models::RateSource::Same,
+            RateSourceInput::Ecb => models::RateSource::Ecb,
+            RateSourceInput::EcbProvisional => models::RateSource::EcbProvisional,
+            RateSourceInput::Manual => models::RateSource::Manual,
+        }
+    }
+}
+
+#[derive(uniffi::Record, Clone)]
+pub struct RateInputRecord {
+    pub rate: String,
+    pub source: RateSourceInput,
+    pub date: String,
+}
+
+impl From<RateInputRecord> for models::RateInput {
+    fn from(input: RateInputRecord) -> Self {
+        Self { rate: input.rate, source: input.source.into(), date: input.date }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct CurrencyOut {
+    pub code: String,
+    pub symbol: String,
+    pub exponent: i64,
+    pub online_rates: bool,
+}
+
+impl From<&store::currency::Currency> for CurrencyOut {
+    fn from(currency: &store::currency::Currency) -> Self {
+        Self {
+            code: currency.code.into(),
+            symbol: currency.symbol.into(),
+            exponent: i64::from(currency.exponent),
+            online_rates: currency.online_rates,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct RateNeedOut {
+    pub from_code: String,
+    pub rate_date: String,
+}
+
+impl From<models::RateNeed> for RateNeedOut {
+    fn from(need: models::RateNeed) -> Self {
+        Self { from_code: need.from_code, rate_date: need.rate_date }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct StoredRateOut {
+    pub from_code: String,
+    pub to_code: String,
+    pub rate_date: String,
+    pub rate: String,
+    pub source: String,
+}
+
+impl From<models::StoredRate> for StoredRateOut {
+    fn from(rate: models::StoredRate) -> Self {
+        Self { from_code: rate.from_code, to_code: rate.to_code, rate_date: rate.rate_date, rate: rate.rate, source: rate.source }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct CurrencyRateInput {
+    pub from_code: String,
+    pub rate: RateInputRecord,
 }
 
 impl From<NewExpenseInput> for models::NewExpense {
@@ -67,6 +165,8 @@ impl From<NewExpenseInput> for models::NewExpense {
             notes: input.notes,
             spent_at: input.spent_at,
             tag_ids: input.tag_ids,
+            currency_code: input.currency_code,
+            rate: input.rate.map(models::RateInput::from),
         }
     }
 }

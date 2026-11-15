@@ -6,6 +6,10 @@ use crate::models::{AppStateEntry, APP_STATE_ROW_VERSION};
 use crate::read;
 
 pub fn put(conn: &mut Connection, key: &str, value: &str) -> Result<AppStateEntry, StoreError> {
+    put_in(conn, key, value)
+}
+
+pub(crate) fn put_in(conn: &Connection, key: &str, value: &str) -> Result<AppStateEntry, StoreError> {
     if key.trim().is_empty() {
         return Err(StoreError::Validation("app state key must not be blank".into()));
     }

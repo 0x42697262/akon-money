@@ -7,6 +7,7 @@ use crate::models::{ExpenseQuery, ExpenseRecord, Page, Sort, CURRENCY_SYMBOL};
 use crate::read::tags;
 
 const COLS: &str = "id, amount_minor, currency_code, currency_exponent, \
+    main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date, \
                     notes, spent_at, created_at, updated_at";
 
 pub fn get(conn: &Connection, id: i64) -> Result<ExpenseRecord, StoreError> {
@@ -126,20 +127,43 @@ pub fn all(conn: &Connection) -> Result<Vec<ExpenseRecord>, StoreError> {
     Ok(items)
 }
 
+fn symbol_of(code: &str) -> &'static str {
+    crate::currency::lookup(code).map_or(CURRENCY_SYMBOL, |currency| currency.symbol)
+}
+
+fn exponent_of(code: &str) -> u32 {
+    crate::currency::lookup(code).map_or(crate::models::CURRENCY_EXPONENT, |currency| currency.exponent)
+}
+
 fn map_row(row: &rusqlite::Row) -> rusqlite::Result<ExpenseRecord> {
     let amount_minor = row.get::<_, i64>("amount_minor")? as u64;
     let exponent = row.get::<_, i64>("currency_exponent")? as u32;
+    let currency_code: String = row.get("currency_code")?;
+    let main_amount_minor = row.get::<_, i64>("main_amount_minor")? as u64;
+    let main_currency_code: String = row.get("main_currency_code")?;
+    let main_currency_exponent = exponent_of(&main_currency_code);
     Ok(ExpenseRecord {
         id: row.get("id")?,
         amount_minor,
-        currency_code: row.get("currency_code")?,
+        amount_display: crate::money::render_with_symbol(amount_minor, exponent, symbol_of(&currency_code)),
+        main_amount_display: crate::money::render_with_symbol(
+            main_amount_minor,
+            main_currency_exponent,
+            symbol_of(&main_currency_code),
+        ),
+        main_amount_minor,
+        main_currency_exponent,
+        main_currency_code,
+        exchange_rate: row.get("exchange_rate")?,
+        rate_source: row.get("rate_source")?,
+        rate_date: row.get("rate_date")?,
+        currency_code,
         currency_exponent: exponent,
         notes: row.get("notes")?,
         spent_at: row.get("spent_at")?,
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
         tags: Vec::new(),
-        amount_display: crate::money::render_with_symbol(amount_minor, exponent, CURRENCY_SYMBOL),
     })
 }
 
@@ -162,6 +186,7 @@ mod tests {
             notes: "Lunch".into(),
             spent_at: "2026-07-07T12:00:00+08:00".into(),
             tag_ids,
+            ..Default::default()
         }
     }
 

@@ -83,6 +83,7 @@ mod tests {
             notes: String::new(),
             spent_at: "2026-07-07T12:00:00+08:00".into(),
             tag_ids,
+            ..Default::default()
         };
         write::expenses::create(&mut conn, &mk(vec![0, 1])).unwrap();
         write::expenses::create(&mut conn, &mk(vec![0])).unwrap();

@@ -190,6 +190,13 @@ mod tests {
             updated_at: "2026-07-07T20:00:00+08:00".into(),
             tags,
             amount_display: crate::money::render_with_symbol(amount_minor, 2, "₱"),
+            main_amount_minor: amount_minor,
+            main_currency_code: "PHP".into(),
+            main_currency_exponent: 2,
+            main_amount_display: crate::money::render_with_symbol(amount_minor, 2, "₱"),
+            exchange_rate: "1".into(),
+            rate_source: "same".into(),
+            rate_date: String::new(),
         }
     }
 
@@ -302,6 +309,7 @@ mod tests {
                 notes: "Lunch".into(),
                 spent_at: "2026-07-07T12:00:00+08:00".into(),
                 tag_ids: vec![],
+                ..Default::default()
             },
         )
         .unwrap();

@@ -70,7 +70,9 @@ impl Alloc {
 }
 
 pub fn major_amount(expense: &Expense) -> f64 {
-    expense.amount_minor as f64 / DECIMAL_BASE.powi(expense.currency_exponent as i32)
+    let minor = expense.main_amount_minor.unwrap_or(expense.amount_minor);
+    let exponent = expense.main_currency_exponent.unwrap_or(expense.currency_exponent);
+    minor as f64 / DECIMAL_BASE.powi(exponent as i32)
 }
 
 pub fn is_spending_expense(expense: &Expense) -> bool {
@@ -191,6 +193,24 @@ mod tests {
         assert_eq!(manila().local_date_key("2026-07-07").unwrap(), "2026-07-07");
         let pacific = LocalZone::from_offset_minutes(-MANILA_MINUTES).unwrap();
         assert_eq!(pacific.local_date_key("2026-07-07").unwrap(), "2026-07-06");
+    }
+
+    #[test]
+    fn amounts_use_the_main_currency_value_when_present() {
+        use crate::input::Expense;
+        use crate::normalize::major_amount;
+        let foreign = Expense {
+            id: 1,
+            amount_minor: 2_000,
+            currency_exponent: 2,
+            spent_at: "2026-11-14".into(),
+            tags: vec![],
+            main_amount_minor: Some(127_626),
+            main_currency_exponent: Some(2),
+        };
+        assert_eq!(major_amount(&foreign), 1_276.26);
+        let legacy = Expense { main_amount_minor: None, main_currency_exponent: None, ..foreign };
+        assert_eq!(major_amount(&legacy), 20.0);
     }
 
     #[test]

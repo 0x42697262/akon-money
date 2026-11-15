@@ -35,6 +35,7 @@ pub fn import_rows(
             notes: row.notes,
             spent_at: row.spent_at,
             tag_ids,
+            ..Default::default()
         };
         write::expenses::create_in(&tx, &expense)?;
         imported += 1;

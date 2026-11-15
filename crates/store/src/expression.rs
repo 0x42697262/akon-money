@@ -176,6 +176,35 @@ impl Parser {
     }
 }
 
+const INVALID_RATE: &str = "exchange rate must be a positive number like 63.81";
+const CONVERTS_TO_ZERO: &str = "converted amount rounds to zero";
+
+pub fn parse_rate(rate: &str) -> Result<(), StoreError> {
+    rate_ratio(rate).map(|_| ())
+}
+
+fn rate_ratio(rate: &str) -> Result<Ratio, StoreError> {
+    let text = rate.trim();
+    if text.is_empty() || !text.chars().all(|character| character.is_ascii_digit() || character == '.') {
+        return Err(invalid(INVALID_RATE));
+    }
+    let value = number(text).map_err(|_| invalid(INVALID_RATE))?;
+    if value.numerator <= 0 {
+        return Err(invalid(INVALID_RATE));
+    }
+    Ok(value)
+}
+
+pub fn convert(amount_minor: u64, from_exponent: u32, rate: &str, to_exponent: u32) -> Result<u64, StoreError> {
+    let scale = Ratio::checked(DECIMAL_BASE.checked_pow(from_exponent))?;
+    let amount = Ratio::new(i128::from(amount_minor), scale)?;
+    let minor = amount.multiply(rate_ratio(rate)?)?.round_to_minor(to_exponent)?;
+    if minor <= 0 {
+        return Err(invalid(CONVERTS_TO_ZERO));
+    }
+    u64::try_from(minor).map_err(|_| invalid(TOO_LARGE))
+}
+
 pub fn evaluate_amount(expression: &str, exponent: u32) -> Result<u64, StoreError> {
     let mut parser = Parser { tokens: tokenize(expression)?, position: 0 };
     let value = parser.expression()?;
@@ -228,6 +257,17 @@ mod tests {
         assert_eq!(evaluate_amount("1000/3", 0).unwrap(), 333);
         assert_eq!(evaluate_amount("2.5", 0).unwrap(), 3);
         assert_eq!(evaluate_amount("1.2345", 3).unwrap(), 1_235);
+    }
+
+    #[test]
+    fn convert_scales_between_exponents_with_half_up_rounding() {
+        use crate::expression::convert;
+        assert_eq!(convert(2_000, 2, "63.813", 2).unwrap(), 127_626);
+        assert_eq!(convert(1_500, 0, "0.39875", 2).unwrap(), 59_813);
+        assert_eq!(convert(12_762, 2, "0.01567", 2).unwrap(), 200);
+        assert!(convert(1, 0, "0.0001", 2).is_err());
+        assert!(convert(100, 2, "-1", 2).is_err());
+        assert!(convert(100, 2, "1/2", 2).is_err());
     }
 
     #[test]

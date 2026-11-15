@@ -356,7 +356,13 @@ mod tests {
         let candidate = store::db::open(&candidate_path_str).unwrap();
         insert_expense(&candidate, "imported data");
         candidate
-            .execute_batch("ALTER TABLE tags DROP COLUMN is_transfer; PRAGMA user_version=4;")
+            .execute_batch(
+                "DROP TABLE app_state; DROP TABLE exchange_rates;
+                 ALTER TABLE expenses DROP COLUMN main_amount_minor; ALTER TABLE expenses DROP COLUMN main_currency_code;
+                 ALTER TABLE expenses DROP COLUMN exchange_rate; ALTER TABLE expenses DROP COLUMN rate_source;
+                 ALTER TABLE expenses DROP COLUMN rate_date;
+                 ALTER TABLE tags DROP COLUMN is_transfer; PRAGMA user_version=4;",
+            )
             .unwrap();
         drop(candidate);
 

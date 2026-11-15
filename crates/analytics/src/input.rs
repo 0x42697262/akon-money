@@ -16,4 +16,8 @@ pub struct Expense {
     pub currency_exponent: u32,
     pub spent_at: String,
     pub tags: Vec<TagRef>,
+    #[serde(default)]
+    pub main_amount_minor: Option<u64>,
+    #[serde(default)]
+    pub main_currency_exponent: Option<u32>,
 }

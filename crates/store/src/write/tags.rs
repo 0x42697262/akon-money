@@ -185,6 +185,7 @@ mod tests {
                 notes: String::new(),
                 spent_at: "2026-07-07T12:00:00+08:00".into(),
                 tag_ids: vec![250],
+                ..Default::default()
             },
         )
         .unwrap();

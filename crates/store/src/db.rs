@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use crate::error::StoreError;
 
 /// Bump when the schema changes; `migrate` applies everything up to here.
-pub(crate) const SCHEMA_VERSION: i64 = 6;
+pub(crate) const SCHEMA_VERSION: i64 = 7;
 
 /// Open (or create) the database at `path`, apply migrations, return the conn.
 pub fn open(path: &str) -> Result<Connection, StoreError> {
@@ -42,6 +42,9 @@ pub fn migrate(conn: &Connection) -> Result<(), StoreError> {
     }
     if version < 6 {
         conn.execute_batch(MIGRATION_V6)?;
+    }
+    if version < 7 {
+        conn.execute_batch(MIGRATION_V7)?;
     }
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
@@ -120,6 +123,25 @@ CREATE TABLE IF NOT EXISTS app_state (
     version    INTEGER NOT NULL,
     value      TEXT    NOT NULL,
     updated_at TEXT    NOT NULL
+);
+"#;
+
+const MIGRATION_V7: &str = r#"
+ALTER TABLE expenses ADD COLUMN main_amount_minor INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE expenses ADD COLUMN main_currency_code TEXT NOT NULL DEFAULT 'PHP';
+ALTER TABLE expenses ADD COLUMN exchange_rate TEXT NOT NULL DEFAULT '1';
+ALTER TABLE expenses ADD COLUMN rate_source TEXT NOT NULL DEFAULT 'same';
+ALTER TABLE expenses ADD COLUMN rate_date TEXT NOT NULL DEFAULT '';
+UPDATE expenses SET main_amount_minor = amount_minor, main_currency_code = currency_code,
+    exchange_rate = '1', rate_source = 'same', rate_date = '';
+CREATE TABLE IF NOT EXISTS exchange_rates (
+    from_code  TEXT NOT NULL,
+    to_code    TEXT NOT NULL,
+    rate_date  TEXT NOT NULL,
+    rate       TEXT NOT NULL,
+    source     TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (from_code, to_code, rate_date)
 );
 "#;
 
@@ -274,7 +296,7 @@ mod tests {
         let version: i64 = conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 6);
+        assert_eq!(version, SCHEMA_VERSION);
         let rows: i64 = conn
             .query_row("SELECT COUNT(*) FROM app_state", [], |r| r.get(0))
             .unwrap();
@@ -289,6 +311,27 @@ mod tests {
     fn app_state_table_has_the_v6_columns() {
         let conn = mem();
         conn.prepare("SELECT key, version, value, updated_at FROM app_state LIMIT 0")
+            .unwrap();
+    }
+
+    #[test]
+    fn v6_database_upgrades_to_v7_backfilling_main_amounts_exactly() {
+        let conn = v5_database();
+        conn.execute_batch(MIGRATION_V6).unwrap();
+        conn.pragma_update(None, "user_version", 6).unwrap();
+        migrate(&conn).unwrap();
+
+        let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(version, 7);
+        let (main, code, rate, source): (i64, String, String, String) = conn
+            .query_row(
+                "SELECT main_amount_minor, main_currency_code, exchange_rate, rate_source FROM expenses",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!((main, code.as_str(), rate.as_str(), source.as_str()), (12345, "PHP", "1", "same"));
+        conn.prepare("SELECT from_code, to_code, rate_date, rate, source, fetched_at FROM exchange_rates LIMIT 0")
             .unwrap();
     }
 

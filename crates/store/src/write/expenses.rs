@@ -21,13 +21,26 @@ pub fn create(conn: &mut Connection, new: &NewExpense) -> Result<ExpenseRecord, 
 /// import (which wraps many creates in one transaction).
 pub(crate) fn create_in(conn: &Connection, new: &NewExpense) -> Result<ExpenseRecord, StoreError> {
     let spent_at = validate(new)?;
+    let conversion = crate::write::currency::convert_for(conn, new.amount_minor, new.currency_code.as_deref(), new.rate.as_ref())?;
     let now = Utc::now().to_rfc3339();
     conn.execute(
         "INSERT INTO expenses
-            (amount_minor, currency_code, currency_exponent, notes,
-             spent_at, created_at, updated_at)
-         VALUES (?1, 'PHP', 2, ?2, ?3, ?4, ?4)",
-        params![new.amount_minor as i64, new.notes, spent_at, now],
+            (amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at,
+             main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![
+            new.amount_minor as i64,
+            conversion.currency.code,
+            conversion.currency.exponent,
+            new.notes,
+            spent_at,
+            now,
+            conversion.main_amount_minor as i64,
+            conversion.main.code,
+            conversion.rate,
+            conversion.source.as_str(),
+            conversion.rate_date
+        ],
     )?;
     let id = conn.last_insert_rowid();
     set_tags(conn, id, &new.tag_ids)?;
@@ -78,12 +91,27 @@ pub fn update(
     let spent_at = validate(new)?;
     let now = Utc::now().to_rfc3339();
     let tx = conn.transaction()?;
+    let conversion = crate::write::currency::convert_for(&tx, new.amount_minor, new.currency_code.as_deref(), new.rate.as_ref())?;
     let n = tx.execute(
         "UPDATE expenses SET
-            amount_minor = ?2, notes = ?3,
-            spent_at = ?4, updated_at = ?5
+            amount_minor = ?2, notes = ?3, spent_at = ?4, updated_at = ?5,
+            currency_code = ?6, currency_exponent = ?7, main_amount_minor = ?8, main_currency_code = ?9,
+            exchange_rate = ?10, rate_source = ?11, rate_date = ?12
          WHERE id = ?1",
-        params![id, new.amount_minor as i64, new.notes, spent_at, now],
+        params![
+            id,
+            new.amount_minor as i64,
+            new.notes,
+            spent_at,
+            now,
+            conversion.currency.code,
+            conversion.currency.exponent,
+            conversion.main_amount_minor as i64,
+            conversion.main.code,
+            conversion.rate,
+            conversion.source.as_str(),
+            conversion.rate_date
+        ],
     )?;
     if n == 0 {
         return Err(StoreError::NotFound);
@@ -167,6 +195,7 @@ mod tests {
             notes: "Lunch".into(),
             spent_at: "2026-07-07T12:00:00+08:00".into(),
             tag_ids,
+            ..Default::default()
         }
     }
 

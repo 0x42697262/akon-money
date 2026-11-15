@@ -10,7 +10,7 @@ import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-private const val CURRENT_SCHEMA_VERSION = 6L
+private const val CURRENT_SCHEMA_VERSION = 7L
 private const val LUNCH_MINOR = 18_900L
 private const val DAILY_FOOD_TAG_ID = 0L
 private const val MANILA_OFFSET_MINUTES = 480
@@ -41,7 +41,14 @@ class StoreSmokeTest {
             assertEquals(CURRENT_SCHEMA_VERSION, store.schemaVersion())
 
             val created = store.createExpense(
-                NewExpenseInput(LUNCH_MINOR, "Jollibee", "2026-11-14T12:20:00+08:00", listOf(DAILY_FOOD_TAG_ID)),
+                NewExpenseInput(
+                    LUNCH_MINOR,
+                    "Jollibee",
+                    "2026-11-14T12:20:00+08:00",
+                    listOf(DAILY_FOOD_TAG_ID),
+                    null,
+                    null,
+                ),
             )
             assertEquals("₱189.00", created.amountDisplay)
 
@@ -59,7 +66,7 @@ class StoreSmokeTest {
     fun validationErrorsCrossTheBoundaryWithTheirText() {
         Store.open(dbFile.path).use { store ->
             val error = assertFailsWith<FfiException.Validation> {
-                store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf()))
+                store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf(), null, null))
             }
             assertEquals("amount must be positive", error.detail)
         }

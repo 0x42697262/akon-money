@@ -10,7 +10,10 @@ const BACKUP_PAUSE_MILLIS: u64 = 10;
 
 pub fn restore_from_file(live: &mut Connection, candidate_path: &str) -> Result<(), StoreError> {
     crate::read::backup::validate_db_file(candidate_path)?;
-    let candidate = crate::db::open(candidate_path)?;
+    let candidate = crate::db::open(candidate_path).map_err(|error| match error {
+        StoreError::Db(cause) => StoreError::Validation(format!("invalid backup: {cause}")),
+        other => other,
+    })?;
     crate::read::backup::validate_current_db(&candidate)?;
 
     let backup = Backup::new(&candidate, live)?;
@@ -72,7 +75,13 @@ mod tests {
         let candidate = crate::db::open(candidate_path.to_str().unwrap()).unwrap();
         insert_expense(&candidate, "imported data");
         candidate
-            .execute_batch("DROP TABLE app_state; ALTER TABLE tags DROP COLUMN is_transfer; PRAGMA user_version=4;")
+            .execute_batch(
+                "DROP TABLE app_state; DROP TABLE exchange_rates;
+                 ALTER TABLE expenses DROP COLUMN main_amount_minor; ALTER TABLE expenses DROP COLUMN main_currency_code;
+                 ALTER TABLE expenses DROP COLUMN exchange_rate; ALTER TABLE expenses DROP COLUMN rate_source;
+                 ALTER TABLE expenses DROP COLUMN rate_date;
+                 ALTER TABLE tags DROP COLUMN is_transfer; PRAGMA user_version=4;",
+            )
             .unwrap();
         drop(candidate);
 
@@ -80,7 +89,7 @@ mod tests {
 
         assert_eq!(notes(&live), ["imported data"]);
         let version: i64 = live.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
-        assert_eq!(version, 6);
+        assert_eq!(version, crate::db::SCHEMA_VERSION);
         crate::read::app_state::list(&live).unwrap();
         drop(live);
         remove_db_files(&live_path);

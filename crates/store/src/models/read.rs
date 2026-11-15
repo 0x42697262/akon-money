@@ -29,6 +29,28 @@ pub struct ExpenseRecord {
     pub tags: Vec<Tag>,
     /// e.g. "₱123.45" — rendered server-side so every surface agrees.
     pub amount_display: String,
+    pub main_amount_minor: u64,
+    pub main_currency_code: String,
+    pub main_currency_exponent: u32,
+    pub main_amount_display: String,
+    pub exchange_rate: String,
+    pub rate_source: String,
+    pub rate_date: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RateNeed {
+    pub from_code: String,
+    pub rate_date: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StoredRate {
+    pub from_code: String,
+    pub to_code: String,
+    pub rate_date: String,
+    pub rate: String,
+    pub source: String,
 }
 
 /// Sort order for the history list.

@@ -9,10 +9,10 @@ fun main(args: Array<String>) {
     val dbPath = File.createTempFile("akon-smoke", ".db").absolutePath
     File(dbPath).delete()
     val store = Store.open(dbPath)
-    check(store.schemaVersion() == 6L) { "schema version" }
+    check(store.schemaVersion() == 7L) { "schema version" }
 
     val created = store.createExpense(
-        NewExpenseInput(amountMinor = 18_900, notes = "Jollibee", spentAt = "2026-11-14T12:20:00+08:00", tagIds = listOf(0))
+        NewExpenseInput(amountMinor = 18_900, notes = "Jollibee", spentAt = "2026-11-14T12:20:00+08:00", tagIds = listOf(0), currencyCode = null, rate = null)
     )
     check(created.amountDisplay == "₱189.00") { created.amountDisplay }
 
@@ -25,7 +25,7 @@ fun main(args: Array<String>) {
     check(page.total == 1L) { page.total }
 
     try {
-        store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf()))
+        store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf(), null, null))
         error("expected validation error")
     } catch (validation: FfiException.Validation) {
         check(validation.detail == "amount must be positive") { validation.detail }
