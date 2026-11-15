@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.spotless)
+    alias(libs.plugins.roborazzi) apply false
 }
 
 val kotlinSources =
@@ -63,6 +64,7 @@ tasks.register("verify") {
         ":konsist:test",
         ":domain:test",
         ":data:testDebugUnitTest",
+        ":ui:core:verifyRoborazziDebug",
         ":app:lintDebug",
         ":core:ffi:lintDebug",
         ":data:lintDebug",

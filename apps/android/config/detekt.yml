@@ -9,6 +9,9 @@ style:
     ignoreEnums: false
   WildcardImport:
     active: true
+  UnusedPrivateMember:
+    active: true
+    ignoreAnnotated: ['Preview', 'PreviewLightDark']
   MaxLineLength:
     active: true
     maxLineLength: 120

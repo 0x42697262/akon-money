@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_search">Search</string>
+    <string name="action_search_hint">Search…</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_menu_overflow_description">More options</string>
+    <string name="action_bar_up_description">Navigate up</string>
+
+    <string name="day_today">Today</string>
+    <string name="day_yesterday">Yesterday</string>
+
+    <string name="trend_up_arrow">▲</string>
+    <string name="trend_down_arrow">▼</string>
+
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_system">System</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="theme_dynamic">Dynamic</string>
+    <string name="theme_preset_default">Default</string>
+    <string name="theme_preset_catppuccin">Catppuccin</string>
+    <string name="theme_preset_green_apple">Green Apple</string>
+    <string name="theme_preset_lavender">Lavender</string>
+    <string name="theme_preset_midnight_dusk">Midnight Dusk</string>
+    <string name="theme_preset_nord">Nord</string>
+    <string name="theme_preset_strawberry">Strawberry</string>
+    <string name="theme_preset_tako">Tako</string>
+    <string name="theme_preset_teal_turquoise">Teal &amp; Turquoise</string>
+    <string name="theme_preset_tidal_wave">Tidal Wave</string>
+    <string name="theme_preset_tokyo_night">Tokyo Night</string>
+    <string name="theme_preset_yin_yang">Yin &amp; Yang</string>
+    <string name="theme_preset_yotsuba">Yotsuba</string>
+    <string name="theme_preset_monochrome">Monochrome</string>
+
+    <string name="sample_day_total">₱520</string>
+    <string name="sample_empty_title">No expenses yet</string>
+    <string name="sample_empty_message">Restore a backup from the old app, or start fresh.</string>
+    <string name="sample_empty_restore">Restore a backup…</string>
+    <string name="sample_empty_add">Add first expense</string>
+    <string name="sample_expense_lunch">Jollibee lunch</string>
+    <string name="sample_expense_lunch_meta">Daily Food · 12:20</string>
+    <string name="sample_expense_lunch_amount">₱189</string>
+    <string name="sample_expense_grab">Grab to office</string>
+    <string name="sample_expense_grab_meta">Transport · 08:05</string>
+    <string name="sample_expense_coffee">7-Eleven coffee</string>
+    <string name="sample_expense_coffee_meta">Coffee · 07:40</string>
+    <string name="sample_expense_market">SM Supermarket</string>
+    <string name="sample_expense_market_meta">Grocery · 18:42</string>
+    <string name="sample_expense_savings">To GCash savings</string>
+    <string name="sample_expense_savings_meta">Savings · transfer</string>
+    <string name="sample_expense_savings_amount">₱5,000</string>
+    <string name="sample_pace_title">Spent so far · day 14 of 30</string>
+    <string name="sample_pace_amount">₱18,420</string>
+    <string name="sample_pace_change">₱1,440 (+8%)</string>
+    <string name="sample_pace_change_suffix">vs. October at day 14</string>
+    <string name="sample_pace_footer_start">On pace for ₱39,800</string>
+    <string name="sample_pace_footer_end">Oct total ₱36,950</string>
+    <string name="sample_page_pace">Pace</string>
+    <string name="sample_page_breakdown">Breakdown</string>
+    <string name="sample_page_calendar">Calendar</string>
+    <string name="sample_pref_appearance">Appearance</string>
+    <string name="sample_pref_appearance_summary">Theme, pure black, dynamic color</string>
+    <string name="sample_pref_week_start">Week starts on</string>
+    <string name="sample_pref_week_start_value">Monday</string>
+    <string name="sample_pref_show_ids">Show transaction IDs</string>
+    <string name="sample_pref_show_ids_summary">#2814 on each row</string>
+    <string name="sample_pref_return">Return after saving</string>
+    <string name="sample_pref_return_summary">Back to the screen you came from</string>
+</resources>
