@@ -125,6 +125,11 @@ pnpm build       # vue-tsc on app code (no Node types) + on tests (tsconfig.test
 pnpm tauri dev   # desktop smoke test
 pnpm tauri android dev   # Android (user usually runs this; emulator via flake's emu-start/emu-view)
 
+# Kotlin app (apps/android; run inside `nix develop`)
+cd apps/android && ./gradlew verify            # spotless/ktlint, detekt (MagicNumber), Konsist rules, unit tests, lint
+cd apps/android && ./gradlew :core:ffi:connectedDebugAndroidTest   # Rust core on the emulator
+crates/ffi/jvm-smoke/run.sh                    # UniFFI bindings on the host JVM (local only)
+
 # Fixtures (synthetic data only; see tests/fixtures/README.md)
 cargo run -p fixtures   # regenerate tests/fixtures/synthetic-* (byte-reproducible)
 pnpm goldens            # regenerate tests/fixtures/goldens/ — only for an intended engine change
