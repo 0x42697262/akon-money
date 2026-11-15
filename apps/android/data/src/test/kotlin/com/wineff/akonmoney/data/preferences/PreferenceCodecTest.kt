@@ -62,7 +62,10 @@ class PreferenceCodecTest {
     fun `tag order is a compact JSON array of ids under its own versioned key`() {
         assertEquals("akon-money:tag-order:v1", PreferenceKeys.TAG_ORDER)
         assertEquals("[3,0,72]", PreferenceCodec.encodeTagOrder(listOf(3, 0, 72)))
-        assertEquals(listOf(3L, 0, 72), PreferenceCodec.decode(mapOf(PreferenceKeys.TAG_ORDER to "[3,0,72,3]")).tagOrder)
+        assertEquals(
+            listOf(3L, 0, 72),
+            PreferenceCodec.decode(mapOf(PreferenceKeys.TAG_ORDER to "[3,0,72,3]")).tagOrder,
+        )
         listOf("nope", "{}", """["3"]""").forEach { raw ->
             assertEquals(emptyList(), PreferenceCodec.decode(mapOf(PreferenceKeys.TAG_ORDER to raw)).tagOrder, raw)
         }
