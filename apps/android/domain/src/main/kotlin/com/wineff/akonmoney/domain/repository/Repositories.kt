@@ -1,0 +1,140 @@
+package com.wineff.akonmoney.domain.repository
+
+import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.model.CsvColumn
+import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.DateRange
+import com.wineff.akonmoney.domain.model.DbStats
+import com.wineff.akonmoney.domain.model.ExchangeRate
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseDraft
+import com.wineff.akonmoney.domain.model.ExpenseQuery
+import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.model.MainCurrencyChange
+import com.wineff.akonmoney.domain.model.Page
+import com.wineff.akonmoney.domain.model.RateNeed
+import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.ThemeMode
+import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.report.AnalyticsReport
+import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.MonthPace
+import com.wineff.akonmoney.domain.report.Overview
+import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
+
+interface ExpenseRepository {
+    fun expenses(query: ExpenseQuery): Flow<Page<Expense>>
+
+    fun expense(id: Long): Flow<Expense>
+
+    suspend fun get(id: Long): Expense
+
+    suspend fun create(draft: ExpenseDraft): Expense
+
+    suspend fun update(id: Long, draft: ExpenseDraft): Expense
+
+    suspend fun delete(id: Long): Expense
+
+    suspend fun restore(deleted: Expense): Expense
+
+    suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int
+}
+
+interface TagRepository {
+    fun tags(): Flow<List<Tag>>
+
+    fun mostUsed(limit: Int): Flow<List<Tag>>
+
+    suspend fun create(draft: TagDraft): Tag
+
+    suspend fun update(id: Long, draft: TagDraft): Tag
+
+    suspend fun delete(id: Long)
+}
+
+interface ReportRepository {
+    fun monthPace(today: LocalDate): Flow<MonthPace>
+
+    fun overview(from: LocalDate, to: LocalDate, today: LocalDate, groupBy: GroupBy): Flow<Overview>
+
+    fun analyze(range: DateRange): Flow<AnalyticsReport>
+
+    fun categorySeries(name: String, range: DateRange): Flow<CategorySeries>
+}
+
+interface BackupRepository {
+    fun stats(): Flow<DbStats>
+
+    suspend fun validate(source: FileLocation)
+
+    suspend fun restore(source: FileLocation)
+
+    suspend fun snapshot(target: FileLocation): Long
+
+    suspend fun defaultCsvColumns(): List<CsvColumn>
+
+    suspend fun exportCsv(columns: List<CsvColumn>): ByteArray
+
+    suspend fun exportCsv(columns: List<CsvColumn>, target: FileLocation): Int
+
+    suspend fun importCsv(bytes: ByteArray): Int
+
+    suspend fun importCsv(source: FileLocation): Int
+}
+
+interface CurrencyRepository {
+    suspend fun currencies(): List<Currency>
+
+    fun mainCurrency(): Flow<Currency>
+
+    suspend fun evaluateAmount(expression: String, currencyCode: String): Long
+
+    suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution
+
+    suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate
+
+    suspend fun refreshProvisional(): Int
+
+    fun changeMainCurrency(
+        currencyCode: String,
+        manualRates: Map<RateNeed, String> = emptyMap(),
+    ): Flow<MainCurrencyChange>
+}
+
+interface PreferencesRepository {
+    fun preferences(): Flow<Preferences>
+
+    fun entries(): Flow<List<AppStateEntry>>
+
+    suspend fun setThemeMode(mode: ThemeMode)
+
+    suspend fun setThemePreset(preset: ThemePreset)
+
+    suspend fun setPureBlack(enabled: Boolean)
+
+    suspend fun setDynamicColor(enabled: Boolean)
+
+    suspend fun setHomeStartPage(page: HomePage)
+
+    suspend fun setHistoryStartPage(page: HistoryPage)
+
+    suspend fun setInsightsGroupBy(groupBy: GroupBy)
+
+    suspend fun setShowTransactionIds(enabled: Boolean)
+
+    suspend fun setModifiableTagIds(enabled: Boolean)
+
+    suspend fun setCategories(categories: List<String>)
+
+    suspend fun setIncome(income: Income)
+
+    suspend fun setOnlineRates(enabled: Boolean)
+}
