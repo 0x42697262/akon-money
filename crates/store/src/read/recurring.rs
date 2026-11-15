@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{Months, NaiveDate};
+use chrono::{Duration, Months, NaiveDate};
 
 pub const LOOKBACK_MONTHS: u32 = 6;
 pub const MIN_MATCHING_MONTHS: usize = 3;
@@ -24,6 +24,9 @@ pub fn recurring_ids(history: &[Charge], candidates: &[Charge]) -> HashSet<i64> 
     for charge in history.iter().filter(|charge| !charge.tag_ids.is_empty()) {
         by_tags.entry(tag_key(&charge.tag_ids)).or_default().push(charge);
     }
+    for same in by_tags.values_mut() {
+        same.sort_by_key(|charge| charge.date);
+    }
     candidates
         .iter()
         .filter(|candidate| !candidate.tag_ids.is_empty())
@@ -37,14 +40,15 @@ pub fn recurring_ids(history: &[Charge], candidates: &[Charge]) -> HashSet<i64> 
 }
 
 fn matching_months(candidate: &Charge, same_tags: &[&Charge]) -> usize {
+    let window = Duration::days(DAY_WINDOW);
     (1..=LOOKBACK_MONTHS)
         .filter_map(|back| candidate.date.checked_sub_months(Months::new(back)))
         .filter(|target| {
-            same_tags.iter().any(|earlier| {
-                earlier.id != candidate.id
-                    && (earlier.date - *target).num_days().abs() <= DAY_WINDOW
-                    && similar_amount(earlier.amount_minor, candidate.amount_minor)
-            })
+            let start = same_tags.partition_point(|earlier| earlier.date < *target - window);
+            same_tags[start..]
+                .iter()
+                .take_while(|earlier| earlier.date <= *target + window)
+                .any(|earlier| earlier.id != candidate.id && similar_amount(earlier.amount_minor, candidate.amount_minor))
         })
         .count()
 }
