@@ -12,7 +12,7 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
-import com.wineff.akonmoney.ui.core.format.minorToInput
+import com.wineff.akonmoney.ui.core.format.minorToFixedInput
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.feature.editor.AmountPreview
 import com.wineff.akonmoney.ui.feature.editor.Conversion
@@ -217,7 +217,7 @@ class EditViewModel(
                 null
             }
         return Draft(
-            expression = minorToInput(expense.amountMinor, expense.currency.exponent),
+            expression = minorToFixedInput(expense.amountMinor, expense.currency.exponent),
             currency = expense.currency,
             date = expense.spentOn,
             time =

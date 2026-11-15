@@ -15,6 +15,8 @@ fun formatMajor(amount: Double, currency: CurrencyFormat, mode: FractionMode = F
 fun minorToInput(minor: Long, exponent: Int): String =
     BigDecimal.valueOf(minor, exponent).stripTrailingZeros().toPlainString()
 
+fun minorToFixedInput(minor: Long, exponent: Int): String = BigDecimal.valueOf(minor, exponent).toPlainString()
+
 fun formatCompact(amount: Double): String {
     val whole = BigDecimal.valueOf(amount).setScale(0, RoundingMode.HALF_UP)
     if (whole < BigDecimal.valueOf(FormatConstants.COMPACT_THOUSAND)) return whole.toPlainString()

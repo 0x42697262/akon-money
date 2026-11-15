@@ -1,0 +1,407 @@
+package com.wineff.akonmoney.ui.feature.editor
+
+import app.cash.turbine.test
+import com.wineff.akonmoney.domain.model.DraftAmount
+import com.wineff.akonmoney.domain.model.ExchangeRate
+import com.wineff.akonmoney.domain.model.RateOrigin
+import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
+import com.wineff.akonmoney.ui.feature.editor.add.AddState
+import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneOffset
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private val CLOCK = Clock.fixed(Instant.parse("2026-11-14T12:31:00Z"), ZoneOffset.UTC)
+private val TODAY = LocalDate.of(2026, 11, 14)
+private val USD_RATE = ExchangeRate("63.813", RateOrigin.Ecb, TODAY)
+
+class AddViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val expenses =
+        FakeExpenseRepository(
+            listOf(
+                expense(1, 24_500, "Grab to office", TRANSPORT, spentAt = "2026-11-14T08:05:00Z"),
+                expense(2, 18_900, "Jollibee", FOOD, spentAt = "2026-11-13T12:20:00Z"),
+                expense(3, 24_500, "Grab to office", TRANSPORT, spentAt = "2026-11-12T08:05:00Z"),
+            ),
+        )
+    private var currency =
+        FakeCurrencyRepository(
+            rates =
+            mapOf(
+                "USD" to RateResolution.Resolved(USD_RATE),
+                "AED" to RateResolution.NeedsManualRate(ExchangeRate("15.58", RateOrigin.Manual, TODAY)),
+            ),
+        )
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun viewModel(seed: ExpenseSeed = ExpenseSeed()) =
+        AddViewModel(seed, expenses, FakeTagRepository(), currency, FakePreferencesRepository(), CLOCK)
+
+    private fun TestScope.collecting(viewModel: AddViewModel) {
+        backgroundScope.launch { viewModel.state.collect {} }
+    }
+
+    private suspend fun AddViewModel.loaded(): AddState = state.first { !it.loading }
+
+    private fun AddViewModel.type(keys: String) {
+        keys.forEach { char ->
+            onKey(
+                when (char) {
+                    '(' -> KeypadKey.Parenthesis
+                    '.' -> KeypadKey.Point
+                    in EditorConstants.OPERATORS -> KeypadKey.Operator(char)
+                    else -> KeypadKey.Digit(char)
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `starts empty in the main currency on today with save disabled`() = runTest(dispatcher) {
+        val state = viewModel().loaded()
+
+        val draft = requireNotNull(state.draft)
+        assertEquals("", draft.expression)
+        assertEquals(PHP, draft.currency)
+        assertEquals(TODAY, draft.date)
+        assertEquals(LocalTime.of(12, 31), draft.time)
+        assertEquals(DateChoice.Today, state.dateChoice)
+        assertEquals(AmountPreview.Empty, state.amount)
+        assertFalse(state.canSave)
+        assertFalse(state.showResult)
+        assertNull(state.conversion)
+    }
+
+    @Test
+    fun `typing an expression evaluates it live and enables save`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.type("120+35×2")
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals("120+35×2", state.draft?.expression)
+        assertEquals(AmountPreview.Value(19_000, "₱190.00"), state.amount)
+        assertTrue(state.showResult)
+        assertTrue(state.canSave)
+    }
+
+    @Test
+    fun `an unfinished expression keeps save disabled`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.type("12+")
+        advanceUntilIdle()
+
+        assertEquals("12+", viewModel.state.value.draft?.expression)
+        assertIs<AmountPreview.Invalid>(viewModel.state.value.amount)
+        assertFalse(viewModel.state.value.canSave)
+    }
+
+    @Test
+    fun `a zero amount keeps save disabled`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.type("0")
+        advanceUntilIdle()
+
+        assertEquals(AmountPreview.Value(0, "₱0.00"), viewModel.state.value.amount)
+        assertFalse(viewModel.state.value.canSave)
+    }
+
+    @Test
+    fun `backspace removes the last key`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.type("245")
+        viewModel.onKey(KeypadKey.Backspace)
+        advanceUntilIdle()
+
+        assertEquals("24", viewModel.state.value.draft?.expression)
+    }
+
+    @Test
+    fun `a note used before pre-selects its tags`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.setNote("grab to office")
+        advanceUntilIdle()
+
+        assertEquals(listOf(TRANSPORT.id), viewModel.state.value.draft?.tagIds)
+    }
+
+    @Test
+    fun `a note does not override tags the user already picked`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.toggleTag(COFFEE.id)
+        viewModel.setNote("Grab to office")
+        advanceUntilIdle()
+
+        assertEquals(listOf(COFFEE.id), viewModel.state.value.draft?.tagIds)
+    }
+
+    @Test
+    fun `notes are capped at 64 characters`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.setNote("x".repeat(EditorConstants.NOTE_MAX_LENGTH + 10))
+        advanceUntilIdle()
+
+        assertEquals(EditorConstants.NOTE_MAX_LENGTH, viewModel.state.value.draft?.note?.length)
+    }
+
+    @Test
+    fun `repeat lists distinct recent expenses and prefills the draft`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        val recent = viewModel.state.value.recent
+        assertEquals(listOf("Grab to office", "Jollibee"), recent.map { it.note })
+        assertEquals("₱245", recent.first().amountText)
+
+        viewModel.repeat(recent.first())
+        advanceUntilIdle()
+
+        val draft = requireNotNull(viewModel.state.value.draft)
+        assertEquals("245", draft.expression)
+        assertEquals("Grab to office", draft.note)
+        assertEquals(listOf(TRANSPORT.id), draft.tagIds)
+        assertTrue(viewModel.state.value.canSave)
+    }
+
+    @Test
+    fun `yesterday and today chips set the date`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.selectYesterday()
+        advanceUntilIdle()
+        assertEquals(DateChoice.Yesterday, viewModel.state.value.dateChoice)
+
+        viewModel.setDate(TODAY.minusDays(5))
+        advanceUntilIdle()
+        assertEquals(DateChoice.Other, viewModel.state.value.dateChoice)
+
+        viewModel.selectToday()
+        advanceUntilIdle()
+        assertEquals(DateChoice.Today, viewModel.state.value.dateChoice)
+    }
+
+    @Test
+    fun `selected tags outside the most used list are shown first`() = runTest(dispatcher) {
+        currency = FakeCurrencyRepository()
+        val viewModel =
+            AddViewModel(
+                ExpenseSeed(tagIds = listOf(COFFEE.id)),
+                expenses,
+                FakeTagRepository(listOf(FOOD, TRANSPORT, COFFEE)),
+                currency,
+                FakePreferencesRepository(),
+                CLOCK,
+            )
+        val state = viewModel.loaded()
+
+        assertEquals(listOf(FOOD, TRANSPORT, COFFEE), state.chipTags)
+        assertEquals(listOf("Food", "Other"), state.tagGroups.map { it.category })
+    }
+
+    @Test
+    fun `a foreign currency shows the converted main-currency value and rate`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.setCurrency(USD)
+        viewModel.type("12.50×2+4")
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(PHP, state.currencies.first())
+        assertEquals(AmountPreview.Value(2_900, "$29.00"), state.amount)
+        assertTrue(state.showResult)
+        assertEquals(Conversion("₱1,850.58", "63.813", missing = false), state.conversion)
+    }
+
+    @Test
+    fun `main currency hides the conversion line`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.type("245")
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.conversion)
+        assertFalse(viewModel.state.value.showResult)
+    }
+
+    @Test
+    fun `saving in the main currency creates the expense and reports it`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.type("120+35×2")
+        viewModel.toggleTag(FOOD.id)
+        viewModel.setNote("Lunch")
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.save()
+            assertIs<EditorEvent.Saved>(awaitItem())
+        }
+        val draft = expenses.created.single()
+        assertEquals(DraftAmount.Expression("120+35×2"), draft.amount)
+        assertEquals(listOf(FOOD.id), draft.tagIds)
+        assertEquals("Lunch", draft.notes)
+        assertEquals("PHP", draft.currencyCode)
+        assertNull(draft.rate)
+        assertEquals(TODAY, draft.spentAt.toLocalDate())
+    }
+
+    @Test
+    fun `a currency without a rate asks for one and saves after it is entered`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.setCurrency(AED)
+        viewModel.type("150")
+        advanceUntilIdle()
+        assertEquals(Conversion(null, null, missing = true), viewModel.state.value.conversion)
+
+        viewModel.save()
+        advanceUntilIdle()
+
+        val dialog = assertIs<EditorDialog.ManualRate>(viewModel.state.value.dialog)
+        assertEquals(AED, dialog.currency)
+        assertEquals("15.58", dialog.initial)
+        assertEquals(15_000L, dialog.amountMinor)
+        assertTrue(expenses.created.isEmpty())
+
+        viewModel.events.test {
+            viewModel.confirmManualRate("15.62")
+            assertIs<EditorEvent.Saved>(awaitItem())
+        }
+        assertNull(viewModel.state.value.dialog)
+        assertEquals(Triple("AED", TODAY, "15.62"), currency.manualRates.single())
+        assertEquals(ExchangeRate("15.62", RateOrigin.Manual, TODAY), expenses.created.single().rate)
+    }
+
+    @Test
+    fun `cancelling the rate prompt does not save`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.setCurrency(AED)
+        viewModel.type("150")
+        viewModel.save()
+        advanceUntilIdle()
+        viewModel.dismissDialog()
+        viewModel.confirmManualRate("15.62")
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.dialog)
+        assertTrue(expenses.created.isEmpty())
+    }
+
+    @Test
+    fun `an invalid manual rate keeps the prompt open`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.setCurrency(AED)
+        viewModel.type("150")
+        viewModel.save()
+        advanceUntilIdle()
+        viewModel.confirmManualRate("abc")
+        advanceUntilIdle()
+
+        assertIs<EditorDialog.ManualRate>(viewModel.state.value.dialog)
+        assertTrue(expenses.created.isEmpty())
+    }
+
+    @Test
+    fun `expand hands the draft to the full form`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+        viewModel.type("245")
+        viewModel.setNote("Taxi")
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.expand()
+            val event = assertIs<EditorEvent.OpenForm>(awaitItem())
+            assertEquals("245", event.seed.expression)
+            assertEquals("Taxi", event.seed.note)
+            assertEquals("PHP", event.seed.currencyCode)
+            assertEquals(TODAY, event.seed.date)
+        }
+    }
+
+    @Test
+    fun `a seed pre-fills the sheet`() = runTest(dispatcher) {
+        val seed =
+            ExpenseSeed(
+                expression = "86",
+                currencyCode = "USD",
+                date = TODAY.minusDays(1),
+                tagIds = listOf(COFFEE.id),
+                note = "Coffee",
+            )
+        val state = viewModel(seed).loaded()
+
+        val draft = requireNotNull(state.draft)
+        assertEquals("86", draft.expression)
+        assertEquals(USD, draft.currency)
+        assertEquals(DateChoice.Yesterday, state.dateChoice)
+        assertEquals(listOf(COFFEE.id), draft.tagIds)
+        assertEquals("Coffee", draft.note)
+    }
+}

@@ -1,0 +1,243 @@
+package com.wineff.akonmoney.ui.feature.editor
+
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.ExchangeRate
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseDraft
+import com.wineff.akonmoney.domain.model.ExpenseQuery
+import com.wineff.akonmoney.domain.model.MainCurrencyChange
+import com.wineff.akonmoney.domain.model.Page
+import com.wineff.akonmoney.domain.model.RateNeed
+import com.wineff.akonmoney.domain.model.RateOrigin
+import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.ThemeMode
+import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+
+val PHP = Currency("PHP", "₱", 2, true)
+val USD = Currency("USD", "$", 2, true)
+val AED = Currency("AED", "AED", 2, false)
+val FOOD = Tag(1, "Daily Food", "#FF9500", "Food", false)
+val TRANSPORT = Tag(2, "Transport", "#30B0C7", "Other", false)
+val COFFEE = Tag(3, "Coffee", "#A2845E", "Food", false)
+
+fun expense(
+    id: Long,
+    minor: Long,
+    note: String,
+    vararg tags: Tag,
+    currency: Currency = PHP,
+    spentAt: String = "2026-11-14T08:05:00Z",
+): Expense = Expense(
+    id = id,
+    amountMinor = minor,
+    currency = currency,
+    mainAmountMinor = minor,
+    mainCurrency = PHP,
+    exchangeRate = "1",
+    rateSource = RateOrigin.Same,
+    rateDate = null,
+    notes = note,
+    spentAt = spentAt,
+    spentOn = LocalDate.parse(spentAt.take(DATE_LENGTH)),
+    createdAt = "2026-11-14T08:06:00Z",
+    updatedAt = "2026-11-14T08:10:00Z",
+    tags = tags.toList(),
+    amountDisplay = "₱$minor",
+    mainAmountDisplay = "₱$minor",
+)
+
+private const val DATE_LENGTH = 10
+
+class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepository {
+    val items = MutableStateFlow(initial)
+    val created = mutableListOf<ExpenseDraft>()
+    val updated = mutableListOf<Pair<Long, ExpenseDraft>>()
+    private var nextId = (initial.maxOfOrNull { it.id } ?: 0) + 1
+
+    override fun expenses(query: ExpenseQuery): Flow<Page<Expense>> = items.map { all ->
+        val sorted = all.sortedByDescending { it.spentAt }
+        Page(sorted.take(query.pageSize), sorted.size.toLong(), query.page, query.pageSize)
+    }
+
+    override fun expense(id: Long): Flow<Expense> = items.map { all -> all.first { it.id == id } }
+
+    override suspend fun get(id: Long): Expense =
+        items.value.firstOrNull { it.id == id } ?: throw DomainError.NotFound("expense $id")
+
+    override suspend fun create(draft: ExpenseDraft): Expense {
+        created += draft
+        val saved = expense(nextId++, 0, draft.notes)
+        items.update { it + saved }
+        return saved
+    }
+
+    override suspend fun update(id: Long, draft: ExpenseDraft): Expense {
+        updated += id to draft
+        return get(id).copy(notes = draft.notes)
+    }
+
+    override suspend fun delete(id: Long): Expense {
+        val existing = get(id)
+        items.update { list -> list.filterNot { it.id == id } }
+        return existing
+    }
+
+    override suspend fun restore(deleted: Expense): Expense = deleted.copy(id = nextId++).also { copy ->
+        items.update { it + copy }
+    }
+
+    override suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int = 0
+}
+
+class FakeTagRepository(private val all: List<Tag> = listOf(FOOD, TRANSPORT, COFFEE)) : TagRepository {
+    override fun tags(): Flow<List<Tag>> = flowOf(all)
+
+    override fun mostUsed(limit: Int): Flow<List<Tag>> = flowOf(all.take(limit))
+
+    override suspend fun create(draft: TagDraft): Tag = error("not used")
+
+    override suspend fun update(id: Long, draft: TagDraft): Tag = error("not used")
+
+    override suspend fun delete(id: Long) = Unit
+}
+
+class FakeCurrencyRepository(
+    private val rates: Map<String, RateResolution> = emptyMap(),
+    private val main: Currency = PHP,
+) : CurrencyRepository {
+    val manualRates = mutableListOf<Triple<String, LocalDate, String>>()
+
+    override suspend fun currencies(): List<Currency> = listOf(PHP, USD, AED)
+
+    override fun mainCurrency(): Flow<Currency> = flowOf(main)
+
+    override suspend fun evaluateAmount(expression: String, currencyCode: String): Long {
+        val value = ExpressionEvaluator(expression).evaluate()
+        return value.setScale(2, RoundingMode.HALF_UP).unscaledValue().toLong()
+    }
+
+    override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution =
+        if (currencyCode == main.code) RateResolution.Same else rates[currencyCode] ?: RateResolution.Same
+
+    override suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate {
+        manualRates += Triple(currencyCode, date, rate)
+        return ExchangeRate(rate, RateOrigin.Manual, date)
+    }
+
+    override suspend fun refreshProvisional(): Int = 0
+
+    override fun changeMainCurrency(
+        currencyCode: String,
+        manualRates: Map<RateNeed, String>,
+    ): Flow<MainCurrencyChange> = emptyFlow()
+}
+
+private class ExpressionEvaluator(text: String) {
+    private val chars =
+        text
+            .replace('×', '*')
+            .replace('÷', '/')
+            .replace('−', '-')
+            .filterNot { it.isWhitespace() }
+    private var index = 0
+
+    fun evaluate(): BigDecimal {
+        if (chars.isEmpty()) throw DomainError.Validation("empty")
+        val value = sum()
+        if (index != chars.length) throw DomainError.Validation("unexpected ${chars[index]}")
+        return value
+    }
+
+    private fun sum(): BigDecimal {
+        var value = product()
+        while (index < chars.length && chars[index] in "+-") {
+            val op = chars[index++]
+            val right = product()
+            value = if (op == '+') value + right else value - right
+        }
+        return value
+    }
+
+    private fun product(): BigDecimal {
+        var value = factor()
+        while (index < chars.length && chars[index] in "*/") {
+            val op = chars[index++]
+            val right = factor()
+            value = if (op == '*') value * right else value.divide(right, SCALE, RoundingMode.HALF_UP)
+        }
+        return value
+    }
+
+    private fun factor(): BigDecimal {
+        if (index >= chars.length) throw DomainError.Validation("incomplete")
+        if (chars[index] == '(') {
+            index++
+            val inner = sum()
+            if (index >= chars.length || chars[index] != ')') throw DomainError.Validation("unbalanced")
+            index++
+            return inner
+        }
+        val start = index
+        while (index < chars.length && (chars[index].isDigit() || chars[index] == '.')) index++
+        return chars.substring(start, index).toBigDecimalOrNull() ?: throw DomainError.Validation("number")
+    }
+
+    private companion object {
+        const val SCALE = 10
+    }
+}
+
+class FakePreferencesRepository(initial: Preferences = Preferences()) : PreferencesRepository {
+    val prefs = MutableStateFlow(initial)
+
+    override fun preferences(): Flow<Preferences> = prefs
+
+    override fun entries(): Flow<List<AppStateEntry>> = flowOf(emptyList())
+
+    override suspend fun setThemeMode(mode: ThemeMode) = prefs.update { it.copy(themeMode = mode) }
+
+    override suspend fun setThemePreset(preset: ThemePreset) = prefs.update { it.copy(themePreset = preset) }
+
+    override suspend fun setPureBlack(enabled: Boolean) = prefs.update { it.copy(pureBlack = enabled) }
+
+    override suspend fun setDynamicColor(enabled: Boolean) = prefs.update { it.copy(dynamicColor = enabled) }
+
+    override suspend fun setHomeStartPage(page: HomePage) = prefs.update { it.copy(homeStartPage = page) }
+
+    override suspend fun setHistoryStartPage(page: HistoryPage) = prefs.update { it.copy(historyStartPage = page) }
+
+    override suspend fun setInsightsGroupBy(groupBy: GroupBy) = prefs.update { it.copy(insightsGroupBy = groupBy) }
+
+    override suspend fun setShowTransactionIds(enabled: Boolean) =
+        prefs.update { it.copy(showTransactionIds = enabled) }
+
+    override suspend fun setModifiableTagIds(enabled: Boolean) = prefs.update { it.copy(modifiableTagIds = enabled) }
+
+    override suspend fun setCategories(categories: List<String>) = prefs.update { it.copy(categories = categories) }
+
+    override suspend fun setIncome(income: Income) = prefs.update { it.copy(income = income) }
+
+    override suspend fun setOnlineRates(enabled: Boolean) = prefs.update { it.copy(onlineRates = enabled) }
+}
