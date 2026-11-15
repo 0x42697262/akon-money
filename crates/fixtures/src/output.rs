@@ -65,6 +65,8 @@ pub fn expenses_json(conn: &Connection) -> Result<String, FixtureError> {
             exclude_tag_ids: Vec::new(),
             from: None,
             to: None,
+            min_amount_minor: None,
+            max_amount_minor: None,
             sort: Sort::Oldest,
             page,
             page_size: LIST_PAGE_SIZE,

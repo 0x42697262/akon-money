@@ -7,7 +7,7 @@ use rusqlite::Connection;
 
 use crate::error::FfiError;
 use crate::records::{
-    AppStateEntryOut, CsvColumnConfigOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
+    AppStateEntryOut, CsvColumnConfigOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
     CurrencyOut, CurrencyRateInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
     StoredRateOut, TagOut,
 };
@@ -94,6 +94,14 @@ impl Store {
     pub fn list_expenses(&self, query: ExpenseQueryInput) -> Result<ExpensePageOut, FfiError> {
         let conn = self.conn()?;
         Ok(store::read::expenses::list(&conn, &query.into())?.into())
+    }
+
+    pub fn day_summaries(&self, query: ExpenseQueryInput, zone_minutes: i32) -> Result<Vec<DaySummaryOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::expenses::day_summaries(&conn, &query.into(), zone_minutes)?
+            .into_iter()
+            .map(DaySummaryOut::from)
+            .collect())
     }
 
     pub fn retag_expenses(
@@ -343,10 +351,50 @@ mod tests {
             exclude_tag_ids: vec![],
             from: None,
             to: None,
+            min_amount_minor: None,
+            max_amount_minor: None,
             sort: SortInput::Oldest,
             page: 0,
             page_size: 200,
         }
+    }
+
+    #[test]
+    fn day_summaries_cross_the_boundary() {
+        let (store, path) = new_store("day-summaries.db");
+        store.create_expense(expense(1_000, "2026-11-01", &[0])).unwrap();
+        store.create_expense(expense(2_000, "2026-11-01", &[])).unwrap();
+        store.create_expense(expense(4_000, "2026-11-03", &[])).unwrap();
+        let days = store.day_summaries(all_pages(), MANILA_MINUTES).unwrap();
+        assert_eq!(
+            days.iter().map(|d| (d.date.as_str(), d.spent_minor, d.count)).collect::<Vec<_>>(),
+            vec![("2026-11-03", 4_000, 1), ("2026-11-01", 3_000, 2)]
+        );
+        drop(store);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn list_expenses_filters_by_amount_range() {
+        let (store, path) = new_store("amount-range.db");
+        for amount in [1_000, 2_000, 3_000] {
+            store.create_expense(expense(amount, "2026-11-01", &[])).unwrap();
+        }
+        let page = store
+            .list_expenses(ExpenseQueryInput {
+                min_amount_minor: Some(2_000),
+                max_amount_minor: Some(3_000),
+                sort: SortInput::LowestAmount,
+                ..all_pages()
+            })
+            .unwrap();
+        assert_eq!(page.total, 2);
+        assert_eq!(
+            page.items.iter().map(|e| e.main_amount_minor).collect::<Vec<_>>(),
+            vec![2_000, 3_000]
+        );
+        drop(store);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

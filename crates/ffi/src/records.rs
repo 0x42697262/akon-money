@@ -197,6 +197,8 @@ pub struct ExpenseQueryInput {
     pub exclude_tag_ids: Vec<i64>,
     pub from: Option<String>,
     pub to: Option<String>,
+    pub min_amount_minor: Option<i64>,
+    pub max_amount_minor: Option<i64>,
     pub sort: SortInput,
     pub page: i64,
     pub page_size: i64,
@@ -210,9 +212,30 @@ impl From<ExpenseQueryInput> for models::ExpenseQuery {
             exclude_tag_ids: input.exclude_tag_ids,
             from: input.from,
             to: input.to,
+            min_amount_minor: input.min_amount_minor.map(|value| value.max(0) as u64),
+            max_amount_minor: input.max_amount_minor.map(|value| value.max(0) as u64),
             sort: input.sort.into(),
             page: input.page.max(0) as u32,
             page_size: input.page_size.max(0) as u32,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct DaySummaryOut {
+    pub date: String,
+    pub spent_minor: i64,
+    pub count: i64,
+    pub transfer_count: i64,
+}
+
+impl From<models::DaySummary> for DaySummaryOut {
+    fn from(day: models::DaySummary) -> Self {
+        Self {
+            date: day.date,
+            spent_minor: day.spent_minor as i64,
+            count: i64::from(day.count),
+            transfer_count: i64::from(day.transfer_count),
         }
     }
 }

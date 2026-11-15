@@ -19,10 +19,27 @@ fun main(args: Array<String>) {
     val page = store.listExpenses(
         ExpenseQueryInput(
             search = null, tagIds = listOf(), excludeTagIds = listOf(), from = null, to = null,
-            sort = SortInput.OLDEST, page = 0, pageSize = 20
+            minAmountMinor = null, maxAmountMinor = null, sort = SortInput.OLDEST, page = 0, pageSize = 20
         )
     )
     check(page.total == 1L) { page.total }
+
+    val outside = store.listExpenses(
+        ExpenseQueryInput(
+            search = null, tagIds = listOf(), excludeTagIds = listOf(), from = null, to = null,
+            minAmountMinor = 18_901, maxAmountMinor = null, sort = SortInput.OLDEST, page = 0, pageSize = 20
+        )
+    )
+    check(outside.total == 0L) { outside.total }
+
+    val days = store.daySummaries(
+        ExpenseQueryInput(
+            search = null, tagIds = listOf(), excludeTagIds = listOf(), from = null, to = null,
+            minAmountMinor = null, maxAmountMinor = null, sort = SortInput.OLDEST, page = 0, pageSize = 20
+        ),
+        480
+    )
+    check(days.single().spentMinor == 18_900L) { days }
 
     try {
         store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf(), null, null))

@@ -77,9 +77,24 @@ pub struct ExpenseQuery {
     pub from: Option<String>,
     #[serde(default)]
     pub to: Option<String>,
+    /// Inclusive lower bound on `main_amount_minor`.
+    #[serde(default)]
+    pub min_amount_minor: Option<u64>,
+    /// Inclusive upper bound on `main_amount_minor`.
+    #[serde(default)]
+    pub max_amount_minor: Option<u64>,
     pub sort: Sort,
     pub page: u32,
     pub page_size: u32,
+}
+
+/// Spending per local day for a query; transfers are counted apart and left out of `spent_minor`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DaySummary {
+    pub date: String,
+    pub spent_minor: u64,
+    pub count: u32,
+    pub transfer_count: u32,
 }
 
 /// A page of results plus the total count (for pagination controls).
