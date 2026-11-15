@@ -1,0 +1,27 @@
+package com.wineff.akonmoney.ui.core
+
+object TestTags {
+    const val HOME_EMPTY = "home_empty"
+    const val HOME_PAGER = "home_pager"
+    const val HOME_ADD_FAB = "home_add_fab"
+    const val HOME_PACE_AMOUNT = "home_pace_amount"
+    const val HOME_RESTORE = "home_restore"
+    const val HOME_ADD_FIRST = "home_add_first"
+    const val HOME_CALENDAR_DAY_PREFIX = "home_calendar_day_"
+    const val EXPENSE_ROW_PREFIX = "expense_row_"
+    const val ADD_SHEET = "add_sheet"
+    const val ADD_EXPRESSION = "add_expression"
+    const val ADD_RESULT = "add_result"
+    const val ADD_KEY_PREFIX = "add_key_"
+    const val ADD_SAVE = "add_save"
+    const val ADD_NOTE = "add_note"
+    const val ADD_CURRENCY = "add_currency"
+    const val ADD_EXPAND = "add_expand"
+    const val TAG_CHIP_PREFIX = "tag_chip_"
+    const val EDIT_SAVE = "edit_save"
+    const val EDIT_AMOUNT = "edit_amount"
+    const val EDIT_NOTE = "edit_note"
+    const val EDIT_MENU = "edit_menu"
+    const val RATE_INPUT = "rate_input"
+    const val NAV_PREFIX = "nav_"
+}

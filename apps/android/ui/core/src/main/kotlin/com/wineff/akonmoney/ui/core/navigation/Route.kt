@@ -1,0 +1,34 @@
+package com.wineff.akonmoney.ui.core.navigation
+
+import java.io.Serializable
+import java.time.LocalDate
+import java.time.LocalTime
+
+data class ExpenseSeed(
+    val expression: String = "",
+    val currencyCode: String? = null,
+    val date: LocalDate? = null,
+    val time: LocalTime? = null,
+    val tagIds: List<Long> = emptyList(),
+    val note: String = "",
+) : Serializable {
+    private companion object {
+        private const val serialVersionUID: Long = 1L
+    }
+}
+
+sealed interface Route : Serializable {
+    data object Home : Route
+
+    data object History : Route
+
+    data object Insights : Route
+
+    data object More : Route
+
+    data class AddExpense(val seed: ExpenseSeed = ExpenseSeed()) : Route
+
+    data class EditExpense(val expenseId: Long) : Route
+
+    data class NewExpenseForm(val seed: ExpenseSeed) : Route
+}

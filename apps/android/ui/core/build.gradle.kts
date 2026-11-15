@@ -54,6 +54,7 @@ dependencies {
     api(libs.compose.foundation)
     api(libs.compose.material3)
     api(libs.compose.ui.tooling.preview)
+    api(libs.lifecycle.viewmodel.compose)
     implementation(libs.activity.compose)
     implementation(libs.coroutines.android)
     debugImplementation(libs.compose.ui.tooling)
