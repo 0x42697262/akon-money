@@ -10,6 +10,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -34,12 +37,16 @@ import com.wineff.akonmoney.ui.core.components.EmptyScreen
 import com.wineff.akonmoney.ui.core.components.EmptyScreenAction
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.feature.editor.edit.EditExpenseScreen
+import com.wineff.akonmoney.ui.feature.history.HistoryScreen
 import com.wineff.akonmoney.ui.feature.home.HomeScreen
 
 val LocalSelectedTab = staticCompositionLocalOf<MutableState<Route>> { mutableStateOf(Route.Home) }
+
+val LocalAppStoreOwner = staticCompositionLocalOf<ViewModelStoreOwner?> { null }
 
 private data class TabSpec(
     val route: Route,
@@ -74,8 +81,9 @@ data object TabsScreen : Screen {
         TabNavigator(tabOf(selected.value)) { tabNavigator ->
             LaunchedEffect(selected.value) { tabNavigator.current = tabOf(selected.value) }
             BackHandler(enabled = selected.value != Route.Home) { selected.value = Route.Home }
+            val bottomBarHidden = LocalBottomBarHidden.current
             Scaffold(
-                bottomBar = { BottomBar(selected) },
+                bottomBar = { if (!bottomBarHidden.value) BottomBar(selected) },
                 contentWindowInsets = WindowInsets(0),
             ) { padding ->
                 Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) { CurrentTab() }
@@ -116,7 +124,10 @@ private data object HomeTab : AppTab(Route.Home) {
 
 private data object HistoryTab : AppTab(Route.History) {
     @Composable
-    override fun Content() = PlaceholderScreen(showGallery = false)
+    override fun Content() {
+        val owner = LocalAppStoreOwner.current ?: checkNotNull(LocalViewModelStoreOwner.current)
+        CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { HistoryScreen() }
+    }
 }
 
 private data object InsightsTab : AppTab(Route.Insights) {

@@ -29,6 +29,7 @@ import cafe.adriel.voyager.transitions.SlideTransition
 import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.ui.core.navigation.ExpenseUndo
+import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
 import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
@@ -69,12 +70,16 @@ private fun AppShell(container: AppContainer) {
     var sheetId by rememberSaveable { mutableIntStateOf(0) }
     val sheetStores = viewModel<SheetStores>()
     val undo = rememberExpenseUndo(container, snackbarHostState)
+    val bottomBarHidden = remember { mutableStateOf(false) }
+    val appStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
 
     CompositionLocalProvider(
         LocalViewModelFactory provides factory,
         LocalSnackbarHostState provides snackbarHostState,
         LocalExpenseUndo provides undo,
         LocalSelectedTab provides selectedTab,
+        LocalBottomBarHidden provides bottomBarHidden,
+        LocalAppStoreOwner provides appStoreOwner,
     ) {
         Navigator(TabsScreen) { navigator ->
             val routeNavigator =

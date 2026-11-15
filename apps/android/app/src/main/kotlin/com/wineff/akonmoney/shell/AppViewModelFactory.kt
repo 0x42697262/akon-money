@@ -9,6 +9,7 @@ import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.RouteExtras
 import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel
 import com.wineff.akonmoney.ui.feature.editor.edit.EditViewModel
+import com.wineff.akonmoney.ui.feature.history.HistoryViewModel
 import com.wineff.akonmoney.ui.feature.home.HomeViewModel
 import java.time.Clock
 
@@ -20,6 +21,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
                 HomeViewModel::class.java -> home()
                 AddViewModel::class.java -> add(extras, route as? Route.AddExpense ?: Route.AddExpense())
                 EditViewModel::class.java -> edit(extras, route)
+                HistoryViewModel::class.java -> history(extras)
                 else -> error("No factory for ${modelClass.name}")
             }
         return modelClass.cast(viewModel) ?: error("Factory produced the wrong type for ${modelClass.name}")
@@ -31,6 +33,15 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         preferences = container.preferences,
         currency = container.currency,
         backup = container.backup,
+        clock = clock,
+    )
+
+    private fun history(extras: CreationExtras) = HistoryViewModel(
+        savedState = extras.createSavedStateHandle(),
+        expenses = container.expenses,
+        tags = container.tags,
+        currency = container.currency,
+        preferences = container.preferences,
         clock = clock,
     )
 

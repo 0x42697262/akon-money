@@ -89,6 +89,7 @@ dependencies {
     implementation(project(":ui:core"))
     implementation(project(":ui:feature:home"))
     implementation(project(":ui:feature:editor"))
+    implementation(project(":ui:feature:history"))
     implementation(project(":domain"))
     implementation(project(":data"))
     implementation(libs.activity.compose)
