@@ -130,6 +130,26 @@ pub fn delete(conn: &mut Connection, id: i64) -> Result<(), StoreError> {
     Ok(())
 }
 
+pub fn delete_many(conn: &mut Connection, ids: &[i64]) -> Result<Vec<ExpenseRecord>, StoreError> {
+    let mut seen = std::collections::HashSet::new();
+    let tx = conn.transaction()?;
+    let mut deleted = Vec::new();
+    for id in ids.iter().filter(|id| seen.insert(**id)) {
+        let record = read::expenses::get(&tx, *id)?;
+        tx.execute("DELETE FROM expenses WHERE id = ?1", params![id])?;
+        deleted.push(record);
+    }
+    tx.commit()?;
+    Ok(deleted)
+}
+
+pub fn restore_many(conn: &mut Connection, rows: &[NewExpense]) -> Result<Vec<ExpenseRecord>, StoreError> {
+    let tx = conn.transaction()?;
+    let restored = rows.iter().map(|row| create_in(&tx, row)).collect::<Result<Vec<_>, _>>()?;
+    tx.commit()?;
+    Ok(restored)
+}
+
 // ── internals ──────────────────────────────────────────────────────────────
 
 fn validate(new: &NewExpense) -> Result<String, StoreError> {
@@ -343,6 +363,57 @@ mod tests {
             read::expenses::get(&conn, rec.id),
             Err(StoreError::NotFound)
         ));
+    }
+
+    fn count(conn: &Connection) -> i64 {
+        conn.query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn delete_many_returns_the_deleted_records_in_the_given_order() {
+        let mut conn = mem();
+        let first = create(&mut conn, &sample(100, vec![0, 3])).unwrap();
+        let second = create(&mut conn, &sample(200, vec![])).unwrap();
+        let kept = create(&mut conn, &sample(300, vec![0])).unwrap();
+
+        let deleted = delete_many(&mut conn, &[second.id, first.id, second.id]).unwrap();
+
+        assert_eq!(deleted.iter().map(|e| e.id).collect::<Vec<_>>(), [second.id, first.id]);
+        assert_eq!(deleted[1].tags.iter().map(|t| t.id).collect::<Vec<_>>(), [0, 3]);
+        assert_eq!(count(&conn), 1);
+        assert!(read::expenses::get(&conn, kept.id).is_ok());
+        let links: i64 = conn.query_row("SELECT COUNT(*) FROM expense_tags", [], |r| r.get(0)).unwrap();
+        assert_eq!(links, 1);
+    }
+
+    #[test]
+    fn delete_many_is_all_or_nothing() {
+        let mut conn = mem();
+        let first = create(&mut conn, &sample(100, vec![0])).unwrap();
+        assert!(matches!(delete_many(&mut conn, &[first.id, 999_999]), Err(StoreError::NotFound)));
+        assert_eq!(count(&conn), 1);
+        assert!(delete_many(&mut conn, &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn restore_many_recreates_every_row_in_one_go() {
+        let mut conn = mem();
+        let mut lunch = sample(100, vec![0, 3]);
+        lunch.spent_at = "2026-07-01T08:00:00+08:00".into();
+        let restored = restore_many(&mut conn, &[lunch, sample(200, vec![])]).unwrap();
+        assert_eq!(restored.len(), 2);
+        assert_eq!(restored[0].spent_at, "2026-07-01T08:00:00+08:00");
+        assert_eq!(restored[0].tags.iter().map(|t| t.id).collect::<Vec<_>>(), [0, 3]);
+        assert_eq!(restored[1].amount_minor, 200);
+        assert_eq!(count(&conn), 2);
+    }
+
+    #[test]
+    fn restore_many_rolls_back_when_one_row_is_invalid() {
+        let mut conn = mem();
+        assert!(restore_many(&mut conn, &[sample(100, vec![]), sample(0, vec![])]).is_err());
+        assert!(restore_many(&mut conn, &[sample(100, vec![]), sample(100, vec![9999])]).is_err());
+        assert_eq!(count(&conn), 0);
     }
 
     #[test]

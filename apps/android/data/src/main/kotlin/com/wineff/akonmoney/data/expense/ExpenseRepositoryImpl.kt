@@ -49,6 +49,13 @@ internal class ExpenseRepositoryImpl(private val runner: CoreRunner) : ExpenseRe
     override suspend fun restore(deleted: Expense): Expense =
         runner.write { store.createExpense(restoreInputOf(deleted)).toDomain(currencies, zone) }
 
+    override suspend fun deleteMany(ids: List<Long>): List<Expense> =
+        runner.write { store.deleteExpenses(ids).map { it.toDomain(currencies, zone) } }
+
+    override suspend fun restoreMany(deleted: List<Expense>): List<Expense> = runner.write {
+        store.restoreExpenses(deleted.map(::restoreInputOf)).map { it.toDomain(currencies, zone) }
+    }
+
     override suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int =
         runner.write { store.retagExpenses(expenseIds, addTagIds, removeTagIds).toInt() }
 }

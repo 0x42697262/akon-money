@@ -328,8 +328,45 @@ class HistoryViewModelTest {
             val deleted = assertIs<HistoryEvent.Deleted>(awaitItem()).expenses
             assertEquals(listOf(1L, 3L, 5L), deleted.map(Expense::id))
         }
+        assertEquals(listOf(listOf(1L, 3L, 5L)), expenses.bulkDeletes)
         assertEquals(listOf(2L, 4, 6, 7, 8, 9), viewModel.state.value.rowIds())
         assertNull(viewModel.state.value.selection)
+    }
+
+    @Test
+    fun `undo of a bulk delete brings every row back`() = runTest(dispatcher) {
+        val viewModel = started()
+        val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
+        listOf(2L, 4L).forEach { id -> viewModel.toggleSelection(rows.first { it.id == id }) }
+
+        viewModel.events.test {
+            viewModel.askDelete()
+            viewModel.confirmDelete()
+            advanceUntilIdle()
+            val deleted = assertIs<HistoryEvent.Deleted>(awaitItem()).expenses
+            expenses.restoreMany(deleted)
+            advanceUntilIdle()
+        }
+
+        val notes = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item.note }
+        assertEquals(9, notes.size)
+        assertTrue(notes.containsAll(listOf("Grab to office", "SM Supermarket")))
+    }
+
+    @Test
+    fun `a failed bulk delete keeps every row and reports the error`() = runTest(dispatcher) {
+        val viewModel = started()
+        val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
+        viewModel.toggleSelection(rows.first { it.id == 1L })
+        expenses.failNextBulkDelete = true
+
+        viewModel.events.test {
+            viewModel.askDelete()
+            viewModel.confirmDelete()
+            advanceUntilIdle()
+            assertIs<HistoryEvent.Error>(awaitItem())
+        }
+        assertEquals(9, viewModel.state.value.rowIds().size)
     }
 
     @Test

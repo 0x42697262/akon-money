@@ -86,6 +86,17 @@ impl Store {
         Ok(store::write::expenses::delete(&mut conn, id)?)
     }
 
+    pub fn delete_expenses(&self, ids: Vec<i64>) -> Result<Vec<ExpenseRecordOut>, FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::expenses::delete_many(&mut conn, &ids)?.into_iter().map(ExpenseRecordOut::from).collect())
+    }
+
+    pub fn restore_expenses(&self, inputs: Vec<NewExpenseInput>) -> Result<Vec<ExpenseRecordOut>, FfiError> {
+        let mut conn = self.conn()?;
+        let rows: Vec<store::models::NewExpense> = inputs.into_iter().map(Into::into).collect();
+        Ok(store::write::expenses::restore_many(&mut conn, &rows)?.into_iter().map(ExpenseRecordOut::from).collect())
+    }
+
     pub fn get_expense(&self, id: i64) -> Result<ExpenseRecordOut, FfiError> {
         let conn = self.conn()?;
         Ok(store::read::expenses::get(&conn, id)?.into())
@@ -412,6 +423,24 @@ mod tests {
 
         store.delete_expense(created.id).unwrap();
         assert!(store.get_expense(created.id).is_err());
+        drop(store);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn bulk_delete_and_restore_cross_the_boundary() {
+        let (store, path) = new_store("bulk-delete.db");
+        let first = store.create_expense(expense(1_000, "2026-11-01", &[0])).unwrap();
+        let second = store.create_expense(expense(2_000, "2026-11-02", &[])).unwrap();
+        let deleted = store.delete_expenses(vec![first.id, second.id]).unwrap();
+        assert_eq!(deleted.iter().map(|e| e.amount_minor).collect::<Vec<_>>(), [1_000, 2_000]);
+        assert_eq!(store.list_expenses(all_pages()).unwrap().total, 0);
+        assert!(store.delete_expenses(vec![first.id]).is_err());
+        let restored = store
+            .restore_expenses(vec![expense(1_000, "2026-11-01", &[0]), expense(2_000, "2026-11-02", &[])])
+            .unwrap();
+        assert_eq!(restored.len(), 2);
+        assert_eq!(store.list_expenses(all_pages()).unwrap().total, 2);
         drop(store);
         let _ = fs::remove_file(&path);
     }

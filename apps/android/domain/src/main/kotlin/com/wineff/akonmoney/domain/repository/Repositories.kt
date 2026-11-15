@@ -48,6 +48,10 @@ interface ExpenseRepository {
 
     suspend fun restore(deleted: Expense): Expense
 
+    suspend fun deleteMany(ids: List<Long>): List<Expense>
+
+    suspend fun restoreMany(deleted: List<Expense>): List<Expense>
+
     suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int
 }
 

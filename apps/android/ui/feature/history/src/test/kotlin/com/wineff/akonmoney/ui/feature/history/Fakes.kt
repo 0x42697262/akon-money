@@ -66,6 +66,8 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
     val items = MutableStateFlow(initial)
     val queries = mutableListOf<ExpenseQuery>()
     val retags = mutableListOf<Triple<List<Long>, List<Long>, List<Long>>>()
+    val bulkDeletes = mutableListOf<List<Long>>()
+    var failNextBulkDelete = false
     private var nextId = (initial.maxOfOrNull { it.id } ?: 0) + 1
 
     override fun expenses(query: ExpenseQuery): Flow<Page<Expense>> = items.map { all ->
@@ -109,6 +111,23 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
         val copy = deleted.copy(id = nextId++)
         items.update { it + copy }
         return copy
+    }
+
+    override suspend fun deleteMany(ids: List<Long>): List<Expense> {
+        bulkDeletes += listOf(ids)
+        if (failNextBulkDelete) {
+            failNextBulkDelete = false
+            throw DomainError.NotFound("expense")
+        }
+        val existing = ids.distinct().map { get(it) }
+        items.update { list -> list.filterNot { it.id in ids } }
+        return existing
+    }
+
+    override suspend fun restoreMany(deleted: List<Expense>): List<Expense> {
+        val copies = deleted.map { it.copy(id = nextId++) }
+        items.update { it + copies }
+        return copies
     }
 
     override suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int {

@@ -107,6 +107,22 @@ class DataLayerTest {
     }
 
     @Test
+    fun bulkDeleteAndUndoRunInOneCallEach() = runTest {
+        val data = layer()
+        val first = data.expenses.create(lunch(DraftAmount.Minor(SMALL_MINOR)))
+        val second = data.expenses.create(lunch(DraftAmount.Minor(BIG_MINOR)))
+
+        val deleted = data.expenses.deleteMany(listOf(first.id, second.id))
+        assertEquals(listOf(first.id, second.id), deleted.map { it.id })
+        assertEquals(0L, data.expenses.expenses(ExpenseQuery()).first().total)
+
+        val restored = data.expenses.restoreMany(deleted)
+        assertEquals(listOf(SMALL_MINOR, BIG_MINOR), restored.map { it.amountMinor })
+        assertEquals(listOf(first.tags, second.tags), restored.map { it.tags })
+        assertEquals(2L, data.expenses.expenses(ExpenseQuery()).first().total)
+    }
+
+    @Test
     fun amountRangeAndDaySummariesFollowTheQuery() = runTest {
         val data = layer()
         data.expenses.create(lunch(DraftAmount.Minor(SMALL_MINOR)))

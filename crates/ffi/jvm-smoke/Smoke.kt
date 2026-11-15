@@ -40,6 +40,18 @@ fun main(args: Array<String>) {
         480
     )
     check(days.single().spentMinor == 18_900L) { days }
+    check(days.single().recurringMinor == 0L) { days }
+
+    val extra = store.createExpense(
+        NewExpenseInput(amountMinor = 500, notes = "Gum", spentAt = "2026-11-14", tagIds = listOf(), currencyCode = null, rate = null)
+    )
+    val removed = store.deleteExpenses(listOf(extra.id))
+    check(removed.single().notes == "Gum") { removed }
+    val back = store.restoreExpenses(
+        listOf(NewExpenseInput(amountMinor = 500, notes = "Gum", spentAt = "2026-11-14", tagIds = listOf(), currencyCode = null, rate = null))
+    )
+    check(back.single().amountMinor == 500L) { back }
+    store.deleteExpenses(listOf(back.single().id))
 
     try {
         store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf(), null, null))

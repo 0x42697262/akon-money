@@ -111,6 +111,10 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
         items.update { it + copy }
     }
 
+    override suspend fun deleteMany(ids: List<Long>): List<Expense> = ids.map { delete(it) }
+
+    override suspend fun restoreMany(deleted: List<Expense>): List<Expense> = deleted.map { restore(it) }
+
     override suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int = 0
 }
 

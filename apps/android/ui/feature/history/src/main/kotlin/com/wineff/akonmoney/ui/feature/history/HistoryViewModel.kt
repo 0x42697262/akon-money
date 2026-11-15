@@ -206,13 +206,12 @@ class HistoryViewModel(
 
     private fun deleteAll(ids: List<Long>) {
         viewModelScope.launch {
-            val deleted = mutableListOf<Expense>()
             try {
-                ids.forEach { deleted += expenses.delete(it) }
+                val deleted = expenses.deleteMany(ids)
+                if (deleted.isNotEmpty()) eventChannel.send(HistoryEvent.Deleted(deleted))
             } catch (error: DomainError) {
                 eventChannel.send(HistoryEvent.Error(error.message))
             }
-            if (deleted.isNotEmpty()) eventChannel.send(HistoryEvent.Deleted(deleted))
         }
     }
 

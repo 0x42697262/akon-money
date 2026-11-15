@@ -64,6 +64,10 @@ open class FakeStore : StoreInterface {
 
     override fun deleteExpense(id: Long): Unit = unsupported()
 
+    override fun deleteExpenses(ids: List<Long>): List<ExpenseRecordOut> = unsupported()
+
+    override fun restoreExpenses(inputs: List<NewExpenseInput>): List<ExpenseRecordOut> = unsupported()
+
     override fun deleteTag(id: Long): Unit = unsupported()
 
     override fun exportCsv(columns: List<CsvColumnConfigOut>): ByteArray = unsupported()

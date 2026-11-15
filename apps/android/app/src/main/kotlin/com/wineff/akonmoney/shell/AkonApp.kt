@@ -149,7 +149,7 @@ private fun rememberExpenseUndo(container: AppContainer, snackbarHostState: Snac
                     )
                 if (result == SnackbarResult.ActionPerformed) {
                     try {
-                        deleted.forEach { container.expenses.restore(it) }
+                        container.expenses.restoreMany(deleted)
                     } catch (error: DomainError) {
                         snackbarHostState.showSnackbar(error.message ?: resources.getString(CoreR.string.error_generic))
                     }
