@@ -1,0 +1,186 @@
+package com.wineff.akonmoney.ui.feature.more
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.model.DaySummary
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseDraft
+import com.wineff.akonmoney.domain.model.ExpenseQuery
+import com.wineff.akonmoney.domain.model.Page
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.ThemeMode
+import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.theme.AkonTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import com.wineff.akonmoney.ui.core.theme.ThemeMode as UiThemeMode
+
+private const val EXPENSE_TOTAL = 2_814L
+
+private val TAGS =
+    listOf(
+        Tag(0, "Daily Food", "#FF9500", "Food", false),
+        Tag(3, "Coffee", "#A2845E", "Food", false),
+        Tag(80, "Travel", "#5856D6", "Trips", false),
+    )
+
+private class CountingExpenses(total: Long) : ExpenseRepository {
+    val total = MutableStateFlow(total)
+
+    override fun expenses(query: ExpenseQuery): Flow<Page<Expense>> =
+        total.map { Page(emptyList(), it, query.page, query.pageSize) }
+
+    override fun expense(id: Long): Flow<Expense> = error("not used")
+
+    override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = flowOf(emptyList())
+
+    override suspend fun get(id: Long): Expense = error("not used")
+
+    override suspend fun create(draft: ExpenseDraft): Expense = error("not used")
+
+    override suspend fun update(id: Long, draft: ExpenseDraft): Expense = error("not used")
+
+    override suspend fun delete(id: Long): Expense = error("not used")
+
+    override suspend fun restore(deleted: Expense): Expense = error("not used")
+
+    override suspend fun deleteMany(ids: List<Long>): List<Expense> = error("not used")
+
+    override suspend fun restoreMany(deleted: List<Expense>): List<Expense> = error("not used")
+
+    override suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int = 0
+}
+
+private class FixedTags(private val all: List<Tag>) : TagRepository {
+    override fun tags(): Flow<List<Tag>> = flowOf(all)
+
+    override fun mostUsed(limit: Int): Flow<List<Tag>> = flowOf(all.take(limit))
+
+    override fun usage(): Flow<Map<Long, Long>> = flowOf(emptyMap())
+
+    override suspend fun renameCategory(from: String, to: String): Int = 0
+
+    override suspend fun create(draft: TagDraft): Tag = error("not used")
+
+    override suspend fun update(id: Long, draft: TagDraft): Tag = error("not used")
+
+    override suspend fun delete(id: Long) = Unit
+}
+
+private class FixedPreferences(private val value: Preferences) : PreferencesRepository {
+    override fun preferences(): Flow<Preferences> = flowOf(value)
+
+    override fun entries(): Flow<List<AppStateEntry>> = flowOf(emptyList())
+
+    override suspend fun setThemeMode(mode: ThemeMode) = Unit
+
+    override suspend fun setThemePreset(preset: ThemePreset) = Unit
+
+    override suspend fun setPureBlack(enabled: Boolean) = Unit
+
+    override suspend fun setDynamicColor(enabled: Boolean) = Unit
+
+    override suspend fun setHomeStartPage(page: HomePage) = Unit
+
+    override suspend fun setHistoryStartPage(page: HistoryPage) = Unit
+
+    override suspend fun setInsightsGroupBy(groupBy: GroupBy) = Unit
+
+    override suspend fun setShowTransactionIds(enabled: Boolean) = Unit
+
+    override suspend fun setModifiableTagIds(enabled: Boolean) = Unit
+
+    override suspend fun setCategories(categories: List<String>) = Unit
+
+    override suspend fun setTagOrder(tagIds: List<Long>) = Unit
+
+    override suspend fun setIncome(income: Income) = Unit
+
+    override suspend fun setOnlineRates(enabled: Boolean) = Unit
+}
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
+class MoreTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `counts expenses, tags and categories including ones only found on tags`() = runTest(dispatcher) {
+        val expenses = CountingExpenses(EXPENSE_TOTAL)
+        val viewModel =
+            MoreViewModel(
+                expenses,
+                FixedTags(TAGS),
+                FixedPreferences(Preferences(categories = listOf("Food", "Bills"))),
+            )
+        backgroundScope.launch { viewModel.state.collect {} }
+
+        val state = viewModel.state.value
+        assertFalse(state.loading)
+        assertEquals(EXPENSE_TOTAL, state.expenseCount)
+        assertEquals(3, state.tagCount)
+        assertEquals(3, state.categoryCount)
+
+        expenses.total.value = EXPENSE_TOTAL + 1
+        assertEquals(EXPENSE_TOTAL + 1, viewModel.state.value.expenseCount)
+    }
+
+    @Test
+    fun `unfinished rows open the coming soon notice`() = runTest(dispatcher) {
+        val viewModel = MoreViewModel(CountingExpenses(0), FixedTags(TAGS), FixedPreferences(Preferences()))
+        backgroundScope.launch { viewModel.state.collect {} }
+
+        viewModel.showComingSoon(MoreItem.Backup)
+        assertEquals(MoreItem.Backup, viewModel.state.value.comingSoon)
+        viewModel.dismiss()
+        assertNull(viewModel.state.value.comingSoon)
+    }
+
+    @Test
+    fun moreScreen() {
+        captureRoboImage("src/test/screenshots/t046-more.png") {
+            AkonTheme(themeMode = UiThemeMode.Dark) {
+                MoreContent(
+                    state = MoreState(loading = false, expenseCount = EXPENSE_TOTAL, tagCount = 48, categoryCount = 9),
+                    actions = MoreActions(),
+                    versionName = "1.0.0",
+                    showGallery = false,
+                )
+            }
+        }
+    }
+}

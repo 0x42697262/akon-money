@@ -117,6 +117,8 @@ private class AppRouteNavigator(
 
             is Route.EditExpense, is Route.NewExpenseForm -> navigator.push(EditorScreen(route))
 
+            Route.Tags -> navigator.push(TagsRouteScreen)
+
             Route.Home, Route.History, Route.Insights, Route.More -> {
                 navigator.popUntilRoot()
                 selectedTab.value = route

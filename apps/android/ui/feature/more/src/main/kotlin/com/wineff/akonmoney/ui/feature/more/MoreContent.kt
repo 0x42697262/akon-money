@@ -1,0 +1,196 @@
+// Adapted from https://github.com/mihonapp/mihon
+// Copyright 2015 Javier Tomás, 2024 Mihon Open Source Project, Apache-2.0
+package com.wineff.akonmoney.ui.feature.more
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.components.Scaffold
+import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.settings.widget.TextPreferenceWidget
+import com.wineff.akonmoney.ui.core.theme.padding
+import com.wineff.akonmoney.ui.core.util.currentLocale
+import java.text.NumberFormat
+
+private val LogoSize = 64.dp
+private val LogoIconSize = 36.dp
+private val LogoShape = RoundedCornerShape(18.dp)
+private val LogoTopPadding = 48.dp
+private val LogoBottomPadding = 24.dp
+
+@Stable
+class MoreActions(val onOpen: (MoreItem) -> Unit = {}, val onDismiss: () -> Unit = {})
+
+@Composable
+fun MoreContent(
+    state: MoreState,
+    actions: MoreActions,
+    versionName: String,
+    showGallery: Boolean,
+    snackbarHostState: SnackbarHostState? = null,
+) {
+    Scaffold(snackbarHostState = snackbarHostState) { padding ->
+        LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.MORE_LIST), contentPadding = padding) {
+            item { LogoHeader(state) }
+            item {
+                MoreRow(
+                    item = MoreItem.Tags,
+                    title = stringResource(R.string.more_tags),
+                    subtitle = tagsSummary(state),
+                    icon = AkonIcons.Sell,
+                    actions = actions,
+                )
+            }
+            item {
+                MoreRow(
+                    MoreItem.Income,
+                    stringResource(R.string.more_income),
+                    stringResource(R.string.more_income_summary),
+                    AkonIcons.AccountBalanceWallet,
+                    actions,
+                )
+            }
+            item {
+                MoreRow(
+                    MoreItem.Backup,
+                    stringResource(R.string.more_backup),
+                    stringResource(R.string.more_backup_summary),
+                    AkonIcons.SettingsBackupRestore,
+                    actions,
+                )
+            }
+            item { HorizontalDivider() }
+            item {
+                MoreRow(MoreItem.Settings, stringResource(R.string.more_settings), null, AkonIcons.Settings, actions)
+            }
+            item {
+                MoreRow(MoreItem.DebugLog, stringResource(R.string.more_debug_log), null, AkonIcons.BugReport, actions)
+            }
+            item {
+                MoreRow(
+                    MoreItem.About,
+                    stringResource(R.string.more_about),
+                    stringResource(R.string.more_about_summary, versionName),
+                    AkonIcons.Info,
+                    actions,
+                )
+            }
+            if (showGallery) {
+                item {
+                    MoreRow(MoreItem.Gallery, stringResource(R.string.more_gallery), null, AkonIcons.Palette, actions)
+                }
+            }
+        }
+    }
+    state.comingSoon?.let { item -> ComingSoonDialog(item, actions) }
+}
+
+@Composable
+private fun LogoHeader(state: MoreState) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = LogoTopPadding, bottom = LogoBottomPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Surface(shape = LogoShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                Box(modifier = Modifier.size(LogoSize), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = AkonIcons.Payments,
+                        contentDescription = stringResource(R.string.more_app_name),
+                        modifier = Modifier.size(LogoIconSize),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+            Text(
+                text =
+                if (state.loading) {
+                    stringResource(R.string.more_app_name)
+                } else {
+                    pluralStringResource(
+                        R.plurals.more_header,
+                        state.expenseCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                        NumberFormat.getIntegerInstance(currentLocale()).format(state.expenseCount),
+                    )
+                },
+                modifier = Modifier.padding(top = MaterialTheme.padding.medium),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        HorizontalDivider()
+    }
+}
+
+@Composable
+private fun tagsSummary(state: MoreState): String? {
+    if (state.loading) return null
+    return stringResource(
+        R.string.more_tags_summary,
+        pluralStringResource(R.plurals.more_tag_count, state.tagCount, state.tagCount),
+        pluralStringResource(R.plurals.more_category_count, state.categoryCount, state.categoryCount),
+    )
+}
+
+@Composable
+private fun MoreRow(item: MoreItem, title: String, subtitle: String?, icon: ImageVector, actions: MoreActions) {
+    TextPreferenceWidget(
+        modifier = Modifier.testTag(TestTags.MORE_ROW_PREFIX + item.name.lowercase()),
+        title = title,
+        subtitle = subtitle,
+        icon = icon,
+        onPreferenceClick = { actions.onOpen(item) },
+    )
+}
+
+@Composable
+private fun ComingSoonDialog(item: MoreItem, actions: MoreActions) {
+    AlertDialog(
+        onDismissRequest = actions.onDismiss,
+        modifier = Modifier.testTag(TestTags.MORE_COMING_SOON),
+        title = { Text(text = stringResource(R.string.more_coming_soon_title)) },
+        text = { Text(text = stringResource(R.string.more_coming_soon_message, titleOf(item))) },
+        confirmButton = {
+            TextButton(onClick = actions.onDismiss) { Text(text = stringResource(R.string.more_ok)) }
+        },
+    )
+}
+
+@Composable
+private fun titleOf(item: MoreItem): String = stringResource(
+    when (item) {
+        MoreItem.Tags -> R.string.more_tags
+        MoreItem.Income -> R.string.more_income
+        MoreItem.Backup -> R.string.more_backup
+        MoreItem.Settings -> R.string.more_settings
+        MoreItem.DebugLog -> R.string.more_debug_log
+        MoreItem.About -> R.string.more_about
+        MoreItem.Gallery -> R.string.more_gallery
+    },
+)

@@ -11,6 +11,8 @@ import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel
 import com.wineff.akonmoney.ui.feature.editor.edit.EditViewModel
 import com.wineff.akonmoney.ui.feature.history.HistoryViewModel
 import com.wineff.akonmoney.ui.feature.home.HomeViewModel
+import com.wineff.akonmoney.ui.feature.more.MoreViewModel
+import com.wineff.akonmoney.ui.feature.tags.TagsViewModel
 import java.time.Clock
 
 class AppViewModelFactory(private val container: AppContainer, private val clock: Clock) : ViewModelProvider.Factory {
@@ -22,6 +24,8 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
                 AddViewModel::class.java -> add(extras, route as? Route.AddExpense ?: Route.AddExpense())
                 EditViewModel::class.java -> edit(extras, route)
                 HistoryViewModel::class.java -> history(extras)
+                TagsViewModel::class.java -> TagsViewModel(container.tags, container.preferences)
+                MoreViewModel::class.java -> MoreViewModel(container.expenses, container.tags, container.preferences)
                 else -> error("No factory for ${modelClass.name}")
             }
         return modelClass.cast(viewModel) ?: error("Factory produced the wrong type for ${modelClass.name}")

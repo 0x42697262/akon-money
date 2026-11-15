@@ -1,0 +1,327 @@
+package com.wineff.akonmoney.ui.feature.tags
+
+import app.cash.turbine.test
+import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
+import com.wineff.akonmoney.domain.preferences.Preferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class TagsViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val tags = FakeTagRepository()
+    private val preferences = FakePreferencesRepository()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun TestScope.started(): TagsViewModel {
+        val viewModel = TagsViewModel(tags, preferences)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    private fun TagsState.layout(): List<Pair<String, List<String>>> =
+        sections.map { section -> section.category to section.rows.map { it.tag.name } }
+
+    private fun TagsViewModel.form(): TagForm = assertIs<TagsDialog.Editor>(state.value.dialog).form
+
+    @Test
+    fun `tags group by the saved category order, then extra categories, with usage counts`() = runTest(dispatcher) {
+        val state = started().state.value
+
+        assertFalse(state.loading)
+        assertEquals(
+            listOf(
+                "Food" to listOf("Coffee", "Daily Food", "Grocery"),
+                "Bills" to listOf("Electricity", "Internet"),
+                "Banking" to listOf("Savings"),
+                "Trips" to listOf("Travel"),
+            ),
+            state.layout(),
+        )
+        assertEquals(1_204L, state.sections[0].rows[1].uses)
+        assertTrue(state.sections[2].allTransfers)
+        assertFalse(state.sections[0].allTransfers)
+        assertEquals(PreferenceDefaults.categories + "Trips", state.categories.map { it.name })
+        assertEquals(3, state.categories.first { it.name == "Food" }.tagCount)
+        assertEquals(0, state.categories.first { it.name == "Health" }.tagCount)
+        assertEquals(7, state.tagCount)
+    }
+
+    @Test
+    fun `the saved tag order wins over names inside a category`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(categories = listOf("Bills", "Food"), tagOrder = listOf(1, 0, 15))
+        val state = started().state.value
+
+        assertEquals(
+            listOf(
+                "Bills" to listOf("Internet", "Electricity"),
+                "Food" to listOf("Grocery", "Daily Food", "Coffee"),
+                "Banking" to listOf("Savings"),
+                "Trips" to listOf("Travel"),
+            ),
+            state.layout(),
+        )
+    }
+
+    @Test
+    fun `search matches tag names and categories and turns reordering off`() = runTest(dispatcher) {
+        val viewModel = started()
+
+        viewModel.setSearch("co")
+        advanceUntilIdle()
+        assertEquals(listOf("Food" to listOf("Coffee")), viewModel.state.value.layout())
+        assertFalse(viewModel.state.value.canReorder)
+
+        viewModel.setSearch("bills")
+        advanceUntilIdle()
+        assertEquals(listOf("Bills" to listOf("Electricity", "Internet")), viewModel.state.value.layout())
+
+        viewModel.setSearch(null)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.canReorder)
+        assertEquals(4, viewModel.state.value.sections.size)
+    }
+
+    @Test
+    fun `dragging a tag reorders it inside its category and the drop saves every tag id`() = runTest(dispatcher) {
+        val viewModel = started()
+
+        viewModel.move("tag:0", "tag:3")
+        viewModel.move("tag:0", "tag:12")
+        advanceUntilIdle()
+        assertEquals(
+            listOf("Daily Food", "Coffee", "Grocery"),
+            viewModel.state.value.sections[0].rows.map {
+                it.tag.name
+            },
+        )
+        assertTrue(preferences.tagOrderWrites.isEmpty())
+
+        viewModel.commitOrder()
+        advanceUntilIdle()
+
+        assertEquals(listOf(listOf(0L, 3, 1, 12, 15, 72, 80)), preferences.tagOrderWrites)
+        assertTrue(preferences.categoryWrites.isEmpty())
+        assertEquals(
+            listOf("Daily Food", "Coffee", "Grocery"),
+            viewModel.state.value.sections[0].rows.map {
+                it.tag.name
+            },
+        )
+    }
+
+    @Test
+    fun `dragging a category moves its block and keeps empty categories in their slots`() = runTest(dispatcher) {
+        val viewModel = started()
+
+        viewModel.move("category:Banking", "tag:12")
+        advanceUntilIdle()
+        assertEquals(listOf("Food", "Banking", "Bills", "Trips"), viewModel.state.value.sections.map { it.category })
+
+        viewModel.commitOrder()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                listOf("Food", "Banking", "Shopping", "Investment", "Health") +
+                    listOf("Bills", "Giving", "Other", "Custom", "Trips"),
+            ),
+            preferences.categoryWrites,
+        )
+        assertEquals(listOf(listOf(3L, 0, 1, 72, 12, 15, 80)), preferences.tagOrderWrites)
+    }
+
+    @Test
+    fun `a new tag needs a name and lands in a newly typed category`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openNew()
+        advanceUntilIdle()
+        assertEquals(TagForm(), viewModel.form())
+
+        viewModel.saveTag()
+        advanceUntilIdle()
+        assertEquals(TagFormError.NameRequired, viewModel.form().error)
+
+        viewModel.updateForm(viewModel.form().copy(name = " Ramen ", newCategory = "Noodles", color = "#ff2d55"))
+        viewModel.saveTag()
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.dialog)
+        assertEquals(listOf(TagDraft("Ramen", "#FF2D55", "Noodles", false)), tags.created)
+        assertEquals(PreferenceDefaults.categories + "Trips" + "Noodles", preferences.categoryWrites.single())
+        assertEquals("Noodles" to listOf("Ramen"), viewModel.state.value.layout().last())
+    }
+
+    @Test
+    fun `a typed category reuses an existing one ignoring case`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openNew()
+        viewModel.updateForm(TagForm(name = "Bread", newCategory = "food"))
+        viewModel.saveTag()
+        advanceUntilIdle()
+
+        assertEquals("Food", tags.created.single().category)
+        assertTrue(preferences.categoryWrites.isEmpty())
+    }
+
+    @Test
+    fun `store validation errors stay on the sheet`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openEdit(GROCERY.id)
+        viewModel.updateForm(viewModel.form().copy(name = "Coffee"))
+        viewModel.saveTag()
+        advanceUntilIdle()
+
+        assertEquals(TagFormError.Store("a tag with that name already exists"), viewModel.form().error)
+        assertEquals("Coffee", viewModel.form().name)
+        assertTrue(tags.updated.isEmpty())
+    }
+
+    @Test
+    fun `the ID field shows only when editable IDs are on and must be a whole number`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openEdit(ELECTRICITY.id)
+        assertFalse(viewModel.form().showId)
+
+        preferences.prefs.value = Preferences(modifiableTagIds = true)
+        advanceUntilIdle()
+        viewModel.openEdit(ELECTRICITY.id)
+        assertTrue(viewModel.form().showId)
+        assertEquals("12", viewModel.form().idText)
+
+        viewModel.updateForm(viewModel.form().copy(idText = "-4"))
+        viewModel.saveTag()
+        assertEquals(TagFormError.IdInvalid, viewModel.form().error)
+        viewModel.updateForm(viewModel.form().copy(idText = ""))
+        viewModel.saveTag()
+        assertEquals(TagFormError.IdRequired, viewModel.form().error)
+
+        viewModel.updateForm(viewModel.form().copy(idText = "3"))
+        viewModel.saveTag()
+        advanceUntilIdle()
+        assertEquals(TagFormError.Store("a tag with that ID or name already exists"), viewModel.form().error)
+
+        viewModel.updateForm(viewModel.form().copy(idText = "112", isTransfer = true))
+        viewModel.saveTag()
+        advanceUntilIdle()
+        assertEquals(12L to TagDraft("Electricity", "#FF3B30", "Bills", true, 112), tags.updated.single())
+    }
+
+    @Test
+    fun `a custom color must be a hex color`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openEdit(TRAVEL.id)
+        viewModel.updateForm(viewModel.form().copy(customColor = "#12"))
+        viewModel.saveTag()
+        assertEquals(TagFormError.ColorInvalid, viewModel.form().error)
+
+        viewModel.updateForm(viewModel.form().copy(customColor = "#123abc", color = "#123abc"))
+        viewModel.saveTag()
+        advanceUntilIdle()
+        assertEquals("#123ABC", tags.updated.single().second.color)
+    }
+
+    @Test
+    fun `deleting a tag confirms with its usage and can go back to the editor`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openEdit(COFFEE.id)
+        viewModel.askDeleteTag()
+        val confirm = assertIs<TagsDialog.ConfirmDeleteTag>(viewModel.state.value.dialog)
+        assertEquals(311L, confirm.form.uses)
+
+        viewModel.cancelDeleteTag()
+        assertEquals("Coffee", viewModel.form().name)
+
+        viewModel.events.test {
+            viewModel.askDeleteTag()
+            viewModel.confirmDeleteTag()
+            advanceUntilIdle()
+            assertEquals(TagsEvent.TagDeleted("Coffee"), awaitItem())
+        }
+        assertEquals(listOf(COFFEE.id), tags.deleted)
+        assertNull(viewModel.state.value.dialog)
+        assertEquals(listOf("Daily Food", "Grocery"), viewModel.state.value.sections[0].rows.map { it.tag.name })
+    }
+
+    @Test
+    fun `adding a category rejects blanks and duplicates ignoring case`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openCategories()
+        viewModel.startAddCategory()
+        viewModel.saveCategoryName()
+        assertEquals(CategoryNameError.Required, assertIs<TagsDialog.CategoryName>(viewModel.state.value.dialog).error)
+
+        viewModel.updateCategoryName("food ")
+        viewModel.saveCategoryName()
+        assertEquals(CategoryNameError.Duplicate, assertIs<TagsDialog.CategoryName>(viewModel.state.value.dialog).error)
+
+        viewModel.updateCategoryName(" Pets ")
+        viewModel.saveCategoryName()
+        advanceUntilIdle()
+        assertEquals(TagsDialog.Categories, viewModel.state.value.dialog)
+        assertEquals(PreferenceDefaults.categories + "Trips" + "Pets", preferences.categoryWrites.single())
+        assertEquals(0, viewModel.state.value.categories.last().tagCount)
+    }
+
+    @Test
+    fun `renaming a category moves its tags and keeps its place`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openCategories()
+        viewModel.startRenameCategory("Bills")
+        viewModel.updateCategoryName("Utilities")
+        viewModel.saveCategoryName()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Bills" to "Utilities"), tags.renames)
+        assertEquals("Utilities", preferences.categoryWrites.single()[1])
+        assertEquals("Utilities" to listOf("Electricity", "Internet"), viewModel.state.value.layout()[1])
+        assertEquals(TagsDialog.Categories, viewModel.state.value.dialog)
+    }
+
+    @Test
+    fun `deleting a category moves its tags to Custom`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openCategories()
+        viewModel.askDeleteCategory("Trips")
+        assertEquals(TagsDialog.ConfirmDeleteCategory("Trips", 1), viewModel.state.value.dialog)
+
+        viewModel.confirmDeleteCategory()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Trips" to "Custom"), tags.renames)
+        assertEquals(PreferenceDefaults.categories, preferences.categoryWrites.single())
+        assertEquals("Custom" to listOf("Travel"), viewModel.state.value.layout().last())
+        assertEquals(TagsDialog.Categories, viewModel.state.value.dialog)
+    }
+
+    @Test
+    fun `deleting an empty category only drops it from the list`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.askDeleteCategory("Health")
+        viewModel.confirmDeleteCategory()
+        advanceUntilIdle()
+
+        assertTrue(tags.renames.isEmpty())
+        assertFalse("Health" in preferences.categoryWrites.single())
+    }
+}

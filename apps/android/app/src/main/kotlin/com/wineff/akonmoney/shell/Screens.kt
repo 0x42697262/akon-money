@@ -34,7 +34,6 @@ import com.wineff.akonmoney.R
 import com.wineff.akonmoney.gallery.ComponentGallery
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
-import com.wineff.akonmoney.ui.core.components.EmptyScreenAction
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
@@ -43,6 +42,8 @@ import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.feature.editor.edit.EditExpenseScreen
 import com.wineff.akonmoney.ui.feature.history.HistoryScreen
 import com.wineff.akonmoney.ui.feature.home.HomeScreen
+import com.wineff.akonmoney.ui.feature.more.MoreScreen
+import com.wineff.akonmoney.ui.feature.tags.TagsScreen
 
 val LocalSelectedTab = staticCompositionLocalOf<MutableState<Route>> { mutableStateOf(Route.Home) }
 
@@ -132,34 +133,27 @@ private data object HistoryTab : AppTab(Route.History) {
 
 private data object InsightsTab : AppTab(Route.Insights) {
     @Composable
-    override fun Content() = PlaceholderScreen(showGallery = false)
+    override fun Content() = PlaceholderScreen()
 }
 
 private data object MoreTab : AppTab(Route.More) {
     @Composable
-    override fun Content() = PlaceholderScreen(showGallery = BuildConfig.DEBUG)
+    override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow.parent ?: LocalNavigator.currentOrThrow
+        MoreScreen(
+            versionName = BuildConfig.VERSION_NAME,
+            onOpenGallery = if (BuildConfig.DEBUG) ({ navigator.push(GalleryScreen) }) else null,
+        )
+    }
 }
 
 @Composable
-private fun PlaceholderScreen(showGallery: Boolean) {
-    val navigator = LocalNavigator.currentOrThrow.parent ?: LocalNavigator.currentOrThrow
+private fun PlaceholderScreen() {
     Scaffold(snackbarHostState = LocalSnackbarHostState.current) { padding ->
         EmptyScreen(
             title = stringResource(R.string.placeholder_title),
             modifier = Modifier.padding(padding),
             icon = AkonIcons.Info,
-            actions =
-            if (showGallery) {
-                listOf(
-                    EmptyScreenAction(
-                        title = stringResource(R.string.placeholder_open_gallery),
-                        icon = AkonIcons.Palette,
-                        onClick = { navigator.push(GalleryScreen) },
-                    ),
-                )
-            } else {
-                emptyList()
-            },
         )
     }
 }
@@ -169,6 +163,11 @@ data class EditorScreen(val route: Route) : Screen {
 
     @Composable
     override fun Content() = EditExpenseScreen(route)
+}
+
+data object TagsRouteScreen : Screen {
+    @Composable
+    override fun Content() = TagsScreen()
 }
 
 data object GalleryScreen : Screen {

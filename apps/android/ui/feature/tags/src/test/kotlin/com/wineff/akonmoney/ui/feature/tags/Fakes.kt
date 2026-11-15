@@ -1,0 +1,125 @@
+package com.wineff.akonmoney.ui.feature.tags
+
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.ThemeMode
+import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
+
+val DAILY_FOOD = Tag(0, "Daily Food", "#FF9500", "Food", false)
+val GROCERY = Tag(1, "Grocery", "#34C759", "Food", false)
+val COFFEE = Tag(3, "Coffee", "#A2845E", "Food", false)
+val ELECTRICITY = Tag(12, "Electricity", "#FF3B30", "Bills", false)
+val INTERNET = Tag(15, "Internet", "#FF2D55", "Bills", false)
+val SAVINGS = Tag(72, "Savings", "#8E8E93", "Banking", true)
+val TRAVEL = Tag(80, "Travel", "#5856D6", "Trips", false)
+val SAMPLE_TAGS = listOf(DAILY_FOOD, GROCERY, COFFEE, ELECTRICITY, INTERNET, SAVINGS, TRAVEL)
+val SAMPLE_USAGE = mapOf(0L to 1_204L, 1L to 287L, 3L to 311L, 12L to 34L, 15L to 33L, 72L to 12L, 80L to 0L)
+
+class FakeTagRepository(initial: List<Tag> = SAMPLE_TAGS, usage: Map<Long, Long> = SAMPLE_USAGE) : TagRepository {
+    val items = MutableStateFlow(initial)
+    private val uses = MutableStateFlow(usage)
+    val created = mutableListOf<TagDraft>()
+    val updated = mutableListOf<Pair<Long, TagDraft>>()
+    val deleted = mutableListOf<Long>()
+    val renames = mutableListOf<Pair<String, String>>()
+    private var nextId = (initial.maxOfOrNull { it.id } ?: 0) + 1
+
+    override fun tags(): Flow<List<Tag>> = items
+
+    override fun mostUsed(limit: Int): Flow<List<Tag>> = flowOf(items.value.take(limit))
+
+    override fun usage(): Flow<Map<Long, Long>> = uses
+
+    override suspend fun renameCategory(from: String, to: String): Int {
+        if (to.isBlank()) throw DomainError.Validation("category name is required")
+        renames += from to to
+        val moved = items.value.count { it.category == from }
+        items.update { list -> list.map { if (it.category == from) it.copy(category = to.trim()) else it } }
+        return moved
+    }
+
+    override suspend fun create(draft: TagDraft): Tag {
+        checkUnique(draft, null)
+        created += draft
+        val tag = Tag(draft.id ?: nextId++, draft.name, draft.color, draft.category, draft.isTransfer)
+        items.update { it + tag }
+        return tag
+    }
+
+    override suspend fun update(id: Long, draft: TagDraft): Tag {
+        checkUnique(draft, id)
+        updated += id to draft
+        val tag = Tag(draft.id ?: id, draft.name, draft.color, draft.category, draft.isTransfer)
+        items.update { list -> list.map { if (it.id == id) tag else it } }
+        return tag
+    }
+
+    override suspend fun delete(id: Long) {
+        deleted += id
+        items.update { list -> list.filterNot { it.id == id } }
+    }
+
+    private fun checkUnique(draft: TagDraft, self: Long?) {
+        val others = items.value.filterNot { it.id == self }
+        if (others.any { it.name == draft.name }) throw DomainError.Validation("a tag with that name already exists")
+        if (draft.id != null && draft.id != self && others.any { it.id == draft.id }) {
+            throw DomainError.Validation("a tag with that ID or name already exists")
+        }
+    }
+}
+
+class FakePreferencesRepository(initial: Preferences = Preferences()) : PreferencesRepository {
+    val prefs = MutableStateFlow(initial)
+    val categoryWrites = mutableListOf<List<String>>()
+    val tagOrderWrites = mutableListOf<List<Long>>()
+
+    override fun preferences(): Flow<Preferences> = prefs
+
+    override fun entries(): Flow<List<AppStateEntry>> = flowOf(emptyList())
+
+    override suspend fun setThemeMode(mode: ThemeMode) = prefs.update { it.copy(themeMode = mode) }
+
+    override suspend fun setThemePreset(preset: ThemePreset) = prefs.update { it.copy(themePreset = preset) }
+
+    override suspend fun setPureBlack(enabled: Boolean) = prefs.update { it.copy(pureBlack = enabled) }
+
+    override suspend fun setDynamicColor(enabled: Boolean) = prefs.update { it.copy(dynamicColor = enabled) }
+
+    override suspend fun setHomeStartPage(page: HomePage) = prefs.update { it.copy(homeStartPage = page) }
+
+    override suspend fun setHistoryStartPage(page: HistoryPage) = prefs.update { it.copy(historyStartPage = page) }
+
+    override suspend fun setInsightsGroupBy(groupBy: GroupBy) = prefs.update { it.copy(insightsGroupBy = groupBy) }
+
+    override suspend fun setShowTransactionIds(enabled: Boolean) =
+        prefs.update { it.copy(showTransactionIds = enabled) }
+
+    override suspend fun setModifiableTagIds(enabled: Boolean) = prefs.update { it.copy(modifiableTagIds = enabled) }
+
+    override suspend fun setCategories(categories: List<String>) {
+        categoryWrites += listOf(categories)
+        prefs.update { it.copy(categories = categories) }
+    }
+
+    override suspend fun setTagOrder(tagIds: List<Long>) {
+        tagOrderWrites += listOf(tagIds)
+        prefs.update { it.copy(tagOrder = tagIds) }
+    }
+
+    override suspend fun setIncome(income: Income) = prefs.update { it.copy(income = income) }
+
+    override suspend fun setOnlineRates(enabled: Boolean) = prefs.update { it.copy(onlineRates = enabled) }
+}

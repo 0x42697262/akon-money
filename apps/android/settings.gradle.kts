@@ -25,5 +25,7 @@ include(
     ":ui:feature:home",
     ":ui:feature:editor",
     ":ui:feature:history",
+    ":ui:feature:tags",
+    ":ui:feature:more",
     ":konsist",
 )

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_title">Tags</string>
+    <string name="tags_search_hint">Search tags and categories…</string>
+    <string name="tags_new">New tag</string>
+    <string name="tags_manage_categories">Categories</string>
+    <string name="tags_reorder">Drag to reorder</string>
+    <string name="tags_error">Something went wrong</string>
+    <string name="tags_deleted">Deleted “%1$s”</string>
+    <string name="tags_empty_title">No tags yet</string>
+    <string name="tags_empty_message">Tags group your expenses. Add one with New tag.</string>
+    <string name="tags_no_match_title">No tags match</string>
+    <string name="tags_no_match_message">Try another name or category.</string>
+    <string name="tags_category_transfers">%1$s · transfers</string>
+    <plurals name="tags_row_meta">
+        <item quantity="one">#%1$d · %2$s use</item>
+        <item quantity="other">#%1$d · %2$s uses</item>
+    </plurals>
+    <string name="tags_row_transfer">%1$s · transfer · not counted as spending</string>
+
+    <string name="tag_editor_new_title">New tag</string>
+    <string name="tag_editor_edit_title">Edit tag</string>
+    <string name="tag_editor_name">Name</string>
+    <string name="tag_editor_id">ID</string>
+    <string name="tag_editor_category">Category</string>
+    <string name="tag_editor_new_category">New</string>
+    <string name="tag_editor_new_category_hint">New category</string>
+    <string name="tag_editor_color">Color</string>
+    <string name="tag_editor_custom_color">Custom color</string>
+    <string name="tag_editor_hex">Hex color</string>
+    <string name="tag_editor_transfer">Transfer</string>
+    <string name="tag_editor_transfer_summary">Not counted as spending (savings, loans, gifts)</string>
+    <string name="tag_editor_save">Save</string>
+    <string name="tag_editor_delete">Delete tag</string>
+    <string name="tag_error_name_required">Name is required</string>
+    <string name="tag_error_id_required">ID is required</string>
+    <string name="tag_error_id_invalid">ID must be a non-negative whole number</string>
+    <string name="tag_error_color_invalid">Use a color like #2B6FF0</string>
+
+    <string name="tag_delete_title">Delete “%1$s”?</string>
+    <string name="tag_delete_unused">No expense uses this tag.</string>
+    <plurals name="tag_delete_used">
+        <item quantity="one">%1$s expense uses this tag. The tag is removed from it; the expense stays.</item>
+        <item quantity="other">%1$s expenses use this tag. The tag is removed from them; the expenses stay.</item>
+    </plurals>
+
+    <string name="category_manager_title">Categories</string>
+    <string name="category_manager_summary">Categories only organize tags. Insights can group by them.</string>
+    <string name="category_add">New category</string>
+    <plurals name="category_tag_count">
+        <item quantity="one">%d tag</item>
+        <item quantity="other">%d tags</item>
+    </plurals>
+    <string name="category_rename">Rename</string>
+    <string name="category_delete">Delete</string>
+    <string name="category_name_add_title">New category</string>
+    <string name="category_name_rename_title">Rename “%1$s”</string>
+    <string name="category_name_rename_message">Its tags move to the new name.</string>
+    <string name="category_name_label">Name</string>
+    <string name="category_name_save">Save</string>
+    <string name="category_error_required">Category name is required</string>
+    <string name="category_error_duplicate">That category already exists</string>
+    <string name="category_delete_title">Delete “%1$s”?</string>
+    <string name="category_delete_empty">No tag is in this category.</string>
+    <plurals name="category_delete_message">
+        <item quantity="one">Its %1$d tag moves to “%2$s”.</item>
+        <item quantity="other">Its %1$d tags move to “%2$s”.</item>
+    </plurals>
+    <string name="category_done">Done</string>
+</resources>
