@@ -1,0 +1,63 @@
+package com.wineff.akonmoney.data.preferences
+
+import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.data.core.CoreSession
+import com.wineff.akonmoney.data.core.toDomain
+import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.ThemeMode
+import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import kotlinx.coroutines.flow.Flow
+
+internal fun CoreSession.appStateValues(): Map<String, String> = store.listAppState().associate { it.key to it.value }
+
+internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : PreferencesRepository {
+    override fun preferences(): Flow<Preferences> = runner.observe { PreferenceCodec.decode(appStateValues()) }
+
+    override fun entries(): Flow<List<AppStateEntry>> = runner.observe { store.listAppState().map { it.toDomain() } }
+
+    override suspend fun setThemeMode(mode: ThemeMode) =
+        put(PreferenceKeys.THEME_MODE, PreferenceCodec.encodeThemeMode(mode))
+
+    override suspend fun setThemePreset(preset: ThemePreset) =
+        put(PreferenceKeys.THEME_PRESET, PreferenceCodec.encodeThemePreset(preset))
+
+    override suspend fun setPureBlack(enabled: Boolean) = putBoolean(PreferenceKeys.PURE_BLACK, enabled)
+
+    override suspend fun setDynamicColor(enabled: Boolean) = putBoolean(PreferenceKeys.DYNAMIC_COLOR, enabled)
+
+    override suspend fun setHomeStartPage(page: HomePage) =
+        put(PreferenceKeys.HOME_START_PAGE, PreferenceCodec.encodeHomePage(page))
+
+    override suspend fun setHistoryStartPage(page: HistoryPage) =
+        put(PreferenceKeys.HISTORY_START_PAGE, PreferenceCodec.encodeHistoryPage(page))
+
+    override suspend fun setInsightsGroupBy(groupBy: GroupBy) = runner.write {
+        val saved = appStateValues()[PreferenceKeys.DASHBOARD_FILTER]
+        store.putAppState(PreferenceKeys.DASHBOARD_FILTER, PreferenceCodec.withGroupBy(saved, groupBy))
+        Unit
+    }
+
+    override suspend fun setShowTransactionIds(enabled: Boolean) =
+        putBoolean(PreferenceKeys.SHOW_TRANSACTION_IDS, enabled)
+
+    override suspend fun setModifiableTagIds(enabled: Boolean) = putBoolean(PreferenceKeys.MODIFIABLE_TAG_IDS, enabled)
+
+    override suspend fun setCategories(categories: List<String>) =
+        put(PreferenceKeys.CATEGORIES, PreferenceCodec.encodeCategories(categories))
+
+    override suspend fun setIncome(income: Income) = put(PreferenceKeys.INCOME, PreferenceCodec.encodeIncome(income))
+
+    override suspend fun setOnlineRates(enabled: Boolean) = putBoolean(PreferenceKeys.ONLINE_RATES, enabled)
+
+    private suspend fun putBoolean(key: String, value: Boolean) = put(key, PreferenceCodec.encodeBoolean(value))
+
+    private suspend fun put(key: String, value: String) {
+        runner.write { store.putAppState(key, value) }
+    }
+}

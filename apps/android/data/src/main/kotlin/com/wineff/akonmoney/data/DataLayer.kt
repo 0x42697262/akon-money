@@ -1,0 +1,53 @@
+package com.wineff.akonmoney.data
+
+import android.content.Context
+import com.wineff.akonmoney.data.backup.BackupRepositoryImpl
+import com.wineff.akonmoney.data.backup.ContentResolverStreams
+import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.data.core.FfiCore
+import com.wineff.akonmoney.data.currency.CurrencyRepositoryImpl
+import com.wineff.akonmoney.data.expense.ExpenseRepositoryImpl
+import com.wineff.akonmoney.data.preferences.PreferencesRepositoryImpl
+import com.wineff.akonmoney.data.rates.FrankfurterRateSource
+import com.wineff.akonmoney.data.rates.RateSource
+import com.wineff.akonmoney.data.report.ReportRepositoryImpl
+import com.wineff.akonmoney.data.tag.TagRepositoryImpl
+import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import java.io.File
+import java.time.Clock
+
+class DataLayer(
+    context: Context,
+    rateSource: RateSource = FrankfurterRateSource(),
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    clock: Clock = Clock.systemDefaultZone(),
+    databaseName: String = DataConstants.DATABASE_FILE_NAME,
+) : AutoCloseable {
+    private val appContext: Context = context.applicationContext
+    private val runner =
+        CoreRunner(
+            open = { FfiCore(databaseFile(appContext, databaseName).path) },
+            dispatcher = dispatcher,
+            clock = clock,
+        )
+
+    val expenses: ExpenseRepository = ExpenseRepositoryImpl(runner)
+    val tags: TagRepository = TagRepositoryImpl(runner)
+    val reports: ReportRepository = ReportRepositoryImpl(runner)
+    val currency: CurrencyRepository = CurrencyRepositoryImpl(runner, rateSource)
+    val preferences: PreferencesRepository = PreferencesRepositoryImpl(runner)
+    val backup: BackupRepository =
+        BackupRepositoryImpl(runner, ContentResolverStreams(appContext.contentResolver), appContext.cacheDir)
+
+    override fun close() = runner.close()
+}
+
+private fun databaseFile(context: Context, name: String): File =
+    context.getDatabasePath(name).also { it.parentFile?.mkdirs() }

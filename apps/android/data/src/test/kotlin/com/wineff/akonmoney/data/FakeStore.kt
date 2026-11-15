@@ -1,0 +1,153 @@
+package com.wineff.akonmoney.data
+
+import com.wineff.akonmoney.data.core.AkonCore
+import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.ffi.AnalyticsReportOut
+import com.wineff.akonmoney.ffi.AppStateEntryOut
+import com.wineff.akonmoney.ffi.CategorySeriesOut
+import com.wineff.akonmoney.ffi.CsvColumnConfigOut
+import com.wineff.akonmoney.ffi.CurrencyOut
+import com.wineff.akonmoney.ffi.CurrencyRateInput
+import com.wineff.akonmoney.ffi.DbStatsOut
+import com.wineff.akonmoney.ffi.ExpensePageOut
+import com.wineff.akonmoney.ffi.ExpenseQueryInput
+import com.wineff.akonmoney.ffi.ExpenseRecordOut
+import com.wineff.akonmoney.ffi.GroupByInput
+import com.wineff.akonmoney.ffi.MonthPaceOut
+import com.wineff.akonmoney.ffi.NewExpenseInput
+import com.wineff.akonmoney.ffi.NewTagInput
+import com.wineff.akonmoney.ffi.OverviewOut
+import com.wineff.akonmoney.ffi.RateInputRecord
+import com.wineff.akonmoney.ffi.RateNeedOut
+import com.wineff.akonmoney.ffi.StoreInterface
+import com.wineff.akonmoney.ffi.StoredRateOut
+import com.wineff.akonmoney.ffi.TagOut
+import kotlinx.coroutines.CoroutineDispatcher
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+
+val MANILA: ZoneId = ZoneId.of("Asia/Manila")
+
+fun clockAt(instant: String): Clock = Clock.fixed(Instant.parse(instant), MANILA)
+
+val TEST_CURRENCIES =
+    listOf(
+        CurrencyOut("PHP", "₱", 2, true),
+        CurrencyOut("USD", "$", 2, true),
+        CurrencyOut("JPY", "¥", 0, true),
+        CurrencyOut("VND", "₫", 0, false),
+    )
+
+open class FakeStore : StoreInterface {
+    val appState = linkedMapOf<String, String>()
+    val rates = mutableMapOf<Triple<String, String, String>, StoredRateOut>()
+    var mainCode = "PHP"
+
+    private fun unsupported(): Nothing = throw UnsupportedOperationException()
+
+    override fun analyze(from: String, to: String, zoneMinutes: Int): AnalyticsReportOut = unsupported()
+
+    override fun applyRate(fromCode: String, rate: RateInputRecord): Long = unsupported()
+
+    override fun categorySeries(name: String, from: String, to: String, zoneMinutes: Int): CategorySeriesOut =
+        unsupported()
+
+    override fun createExpense(input: NewExpenseInput): ExpenseRecordOut = unsupported()
+
+    override fun createTag(input: NewTagInput): TagOut = unsupported()
+
+    override fun dbStats(): DbStatsOut = unsupported()
+
+    override fun defaultCsvColumns(): List<CsvColumnConfigOut> = unsupported()
+
+    override fun deleteExpense(id: Long): Unit = unsupported()
+
+    override fun deleteTag(id: Long): Unit = unsupported()
+
+    override fun exportCsv(columns: List<CsvColumnConfigOut>): ByteArray = unsupported()
+
+    override fun getExpense(id: Long): ExpenseRecordOut = unsupported()
+
+    override fun importCsv(bytes: ByteArray): Long = unsupported()
+
+    override fun latestRate(fromCode: String, toCode: String): StoredRateOut? = rates.values
+        .filter { it.fromCode == fromCode && it.toCode == toCode }
+        .maxByOrNull { it.rateDate }
+
+    override fun listAppState(): List<AppStateEntryOut> =
+        appState.map { (key, value) -> AppStateEntryOut(key, 1, value, "2026-11-15T00:00:00Z") }
+
+    override fun listExpenses(query: ExpenseQueryInput): ExpensePageOut = unsupported()
+
+    override fun listTags(): List<TagOut> = unsupported()
+
+    override fun mainCurrency(): CurrencyOut = TEST_CURRENCIES.first { it.code == mainCode }
+
+    override fun monthPace(today: String, zoneMinutes: Int): MonthPaceOut = unsupported()
+
+    override fun mostUsedTags(limit: Long): List<TagOut> = unsupported()
+
+    override fun overview(
+        fromDate: String,
+        toDate: String,
+        today: String,
+        groupBy: GroupByInput,
+        zoneMinutes: Int,
+    ): OverviewOut = unsupported()
+
+    override fun provisionalRateNeeds(): List<RateNeedOut> = unsupported()
+
+    override fun putAppState(key: String, value: String): AppStateEntryOut {
+        appState[key] = value
+        return AppStateEntryOut(key, 1, value, "2026-11-15T00:00:00Z")
+    }
+
+    override fun rebaseMainCurrency(newMainCode: String, rates: List<CurrencyRateInput>, zoneMinutes: Int): Long =
+        unsupported()
+
+    override fun rebaseRateNeeds(newMainCode: String, zoneMinutes: Int): List<RateNeedOut> = unsupported()
+
+    override fun rememberRate(fromCode: String, toCode: String, rate: RateInputRecord) {
+        val source =
+            when (rate.source.name) {
+                "ECB_PROVISIONAL" -> "ecb_provisional"
+                else -> rate.source.name.lowercase()
+            }
+        rates[Triple(fromCode, toCode, rate.date)] = StoredRateOut(fromCode, toCode, rate.date, rate.rate, source)
+    }
+
+    override fun restoreDb(candidatePath: String): Unit = unsupported()
+
+    override fun retagExpenses(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Long =
+        unsupported()
+
+    override fun schemaVersion(): Long = unsupported()
+
+    override fun snapshotDb(destPath: String): Long = unsupported()
+
+    override fun updateExpense(id: Long, input: NewExpenseInput): ExpenseRecordOut = unsupported()
+
+    override fun updateTag(id: Long, input: NewTagInput): TagOut = unsupported()
+
+    override fun validateDbFile(candidatePath: String): Unit = unsupported()
+
+    override fun storedRate(fromCode: String, toCode: String, rateDate: String): StoredRateOut? =
+        rates[Triple(fromCode, toCode, rateDate)]
+}
+
+internal class FakeCore(override val store: StoreInterface) : AkonCore {
+    override fun currencies(): List<CurrencyOut> = TEST_CURRENCIES
+
+    override fun evaluateAmount(expression: String, currencyCode: String): Long = throw UnsupportedOperationException()
+
+    override fun validateBackup(path: String): Unit = throw UnsupportedOperationException()
+
+    override fun close() = Unit
+}
+
+internal fun fakeRunner(
+    store: StoreInterface,
+    dispatcher: CoroutineDispatcher,
+    clock: Clock = clockAt("2026-11-15T04:00:00Z"),
+): CoreRunner = CoreRunner({ FakeCore(store) }, dispatcher, clock)

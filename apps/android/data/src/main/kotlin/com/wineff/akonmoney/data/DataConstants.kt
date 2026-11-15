@@ -1,0 +1,25 @@
+package com.wineff.akonmoney.data
+
+object DataConstants {
+    const val DATABASE_FILE_NAME = "akon-money.db"
+    const val SPENT_AT_PATTERN = "yyyy-MM-dd'T'HH:mm:ssXXX"
+    const val ISO_DATE_LENGTH = 10
+    const val FALLBACK_EXPONENT = 2
+    const val SECONDS_PER_MINUTE = 60
+    const val TEMP_FILE_PREFIX = "akon-money-"
+    const val TEMP_DB_SUFFIX = ".db"
+    const val TEMP_CSV_SUFFIX = ".csv"
+    const val OUTPUT_MODE_TRUNCATE = "wt"
+    val SQLITE_SIDE_FILE_SUFFIXES: List<String> = listOf("-wal", "-shm", "-journal")
+}
+
+object RateConstants {
+    const val FRANKFURTER_BASE_URL = "https://api.frankfurter.dev/v1"
+    const val CONNECT_TIMEOUT_MILLIS = 10_000
+    const val READ_TIMEOUT_MILLIS = 10_000
+    const val HTTP_OK = 200
+    const val ACCEPT_HEADER = "Accept"
+    const val JSON_MEDIA_TYPE = "application/json"
+    const val FIELD_DATE = "date"
+    const val FIELD_RATES = "rates"
+}

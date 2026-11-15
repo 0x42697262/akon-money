@@ -1,0 +1,155 @@
+package com.wineff.akonmoney.data.preferences
+
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.ThemeMode
+import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.report.GroupBy
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+object PreferenceKeys {
+    const val SHOW_TRANSACTION_IDS = "akon-money.showTransactionIds"
+    const val MODIFIABLE_TAG_IDS = "akon-money.modifiableTagIds"
+    const val CATEGORIES = "akon-money.categories"
+    const val INCOME = "akon-money:income:v1"
+    const val DASHBOARD_FILTER = "akon-money:dashboard:filter:v1"
+    const val MAIN_CURRENCY = "akon-money:main-currency:v1"
+    const val THEME_MODE = "akon-money:theme-mode:v1"
+    const val THEME_PRESET = "akon-money:theme-preset:v1"
+    const val PURE_BLACK = "akon-money:pure-black:v1"
+    const val DYNAMIC_COLOR = "akon-money:dynamic-color:v1"
+    const val HOME_START_PAGE = "akon-money:home-start-page:v1"
+    const val HISTORY_START_PAGE = "akon-money:history-start-page:v1"
+    const val ONLINE_RATES = "akon-money:online-rates:v1"
+}
+
+internal object PreferenceFields {
+    const val TRUE = "1"
+    const val FALSE = "0"
+    const val INCOME_BEFORE = "before"
+    const val INCOME_NOW = "now"
+    const val FILTER_PRESET = "preset"
+    const val FILTER_FROM = "from"
+    const val FILTER_TO = "to"
+    const val FILTER_GROUP_BY = "groupBy"
+    const val FILTER_DEFAULT_PRESET = "all"
+    const val GROUP_BY_CATEGORY = "category"
+    const val GROUP_BY_TAG = "tag"
+}
+
+object PreferenceCodec {
+    private val themeModes =
+        mapOf(ThemeMode.Light to "light", ThemeMode.System to "system", ThemeMode.Dark to "dark")
+    private val themePresets =
+        mapOf(
+            ThemePreset.Default to "default",
+            ThemePreset.Catppuccin to "catppuccin",
+            ThemePreset.GreenApple to "green-apple",
+            ThemePreset.Lavender to "lavender",
+            ThemePreset.MidnightDusk to "midnight-dusk",
+            ThemePreset.Nord to "nord",
+            ThemePreset.Strawberry to "strawberry",
+            ThemePreset.Tako to "tako",
+            ThemePreset.TealTurquoise to "teal-turquoise",
+            ThemePreset.TidalWave to "tidal-wave",
+            ThemePreset.TokyoNight to "tokyo-night",
+            ThemePreset.YinYang to "yin-yang",
+            ThemePreset.Yotsuba to "yotsuba",
+            ThemePreset.Monochrome to "monochrome",
+        )
+    private val homePages =
+        mapOf(HomePage.Pace to "pace", HomePage.Breakdown to "breakdown", HomePage.Calendar to "calendar")
+    private val historyPages = mapOf(HistoryPage.Timeline to "timeline", HistoryPage.Months to "months")
+    private val groupings =
+        mapOf(GroupBy.Category to PreferenceFields.GROUP_BY_CATEGORY, GroupBy.Tag to PreferenceFields.GROUP_BY_TAG)
+
+    fun decode(raw: Map<String, String>): Preferences {
+        val defaults = Preferences()
+        return Preferences(
+            themeMode = themeModes.decode(raw[PreferenceKeys.THEME_MODE], defaults.themeMode),
+            themePreset = themePresets.decode(raw[PreferenceKeys.THEME_PRESET], defaults.themePreset),
+            pureBlack = decodeBoolean(raw[PreferenceKeys.PURE_BLACK], defaults.pureBlack),
+            dynamicColor = decodeBoolean(raw[PreferenceKeys.DYNAMIC_COLOR], defaults.dynamicColor),
+            homeStartPage = homePages.decode(raw[PreferenceKeys.HOME_START_PAGE], defaults.homeStartPage),
+            historyStartPage = historyPages.decode(raw[PreferenceKeys.HISTORY_START_PAGE], defaults.historyStartPage),
+            insightsGroupBy = decodeGroupBy(raw[PreferenceKeys.DASHBOARD_FILTER], defaults.insightsGroupBy),
+            showTransactionIds = decodeBoolean(raw[PreferenceKeys.SHOW_TRANSACTION_IDS], defaults.showTransactionIds),
+            modifiableTagIds = decodeBoolean(raw[PreferenceKeys.MODIFIABLE_TAG_IDS], defaults.modifiableTagIds),
+            categories = decodeCategories(raw[PreferenceKeys.CATEGORIES]),
+            income = decodeIncome(raw[PreferenceKeys.INCOME]),
+            onlineRates = decodeBoolean(raw[PreferenceKeys.ONLINE_RATES], defaults.onlineRates),
+        )
+    }
+
+    fun encodeBoolean(value: Boolean): String = if (value) PreferenceFields.TRUE else PreferenceFields.FALSE
+
+    fun encodeThemeMode(mode: ThemeMode): String = themeModes.getValue(mode)
+
+    fun encodeThemePreset(preset: ThemePreset): String = themePresets.getValue(preset)
+
+    fun encodeHomePage(page: HomePage): String = homePages.getValue(page)
+
+    fun encodeHistoryPage(page: HistoryPage): String = historyPages.getValue(page)
+
+    fun encodeCategories(categories: List<String>): String = JsonArray(categories.map(::JsonPrimitive)).toString()
+
+    fun encodeIncome(income: Income): String = JsonObject(
+        mapOf(
+            PreferenceFields.INCOME_BEFORE to JsonPrimitive(income.before),
+            PreferenceFields.INCOME_NOW to JsonPrimitive(income.now),
+        ),
+    ).toString()
+
+    fun withGroupBy(savedFilter: String?, groupBy: GroupBy): String {
+        val base =
+            parseObject(savedFilter) ?: JsonObject(
+                mapOf(
+                    PreferenceFields.FILTER_PRESET to JsonPrimitive(PreferenceFields.FILTER_DEFAULT_PRESET),
+                    PreferenceFields.FILTER_FROM to JsonPrimitive(""),
+                    PreferenceFields.FILTER_TO to JsonPrimitive(""),
+                ),
+            )
+        return JsonObject(base + (PreferenceFields.FILTER_GROUP_BY to JsonPrimitive(groupings.getValue(groupBy))))
+            .toString()
+    }
+
+    fun decodeBoolean(raw: String?, default: Boolean): Boolean = raw?.let { it == PreferenceFields.TRUE } ?: default
+
+    private fun <T> Map<T, String>.decode(raw: String?, default: T): T =
+        entries.firstOrNull { it.value == raw }?.key ?: default
+
+    private fun parse(raw: String?): JsonElement? = raw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
+
+    private fun parseObject(raw: String?): JsonObject? = parse(raw) as? JsonObject
+
+    private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
+
+    private fun decodeGroupBy(rawFilter: String?, default: GroupBy): GroupBy =
+        groupings.decode(parseObject(rawFilter)?.get(PreferenceFields.FILTER_GROUP_BY).text(), default)
+
+    private fun decodeCategories(raw: String?): List<String> {
+        val array = parse(raw) as? JsonArray
+        val names = array?.map { (it as? JsonPrimitive)?.takeIf { primitive -> primitive.isString }?.content }
+        return if (names.isNullOrEmpty() || names.any { it == null }) {
+            PreferenceDefaults.categories
+        } else {
+            names.filterNotNull()
+        }
+    }
+
+    private fun decodeIncome(raw: String?): Income {
+        val saved = parseObject(raw) ?: return PreferenceDefaults.income
+        return Income(
+            before = saved[PreferenceFields.INCOME_BEFORE].text() ?: PreferenceDefaults.income.before,
+            now = saved[PreferenceFields.INCOME_NOW].text() ?: PreferenceDefaults.income.now,
+        )
+    }
+}

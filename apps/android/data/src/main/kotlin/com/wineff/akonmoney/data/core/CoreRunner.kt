@@ -1,0 +1,66 @@
+package com.wineff.akonmoney.data.core
+
+import com.wineff.akonmoney.data.DataConstants
+import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.ffi.StoreInterface
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withContext
+import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
+
+internal class CurrencyTable(currencies: List<Currency>) {
+    private val byCode: Map<String, Currency> = currencies.associateBy { it.code }
+
+    val all: List<Currency> = currencies
+
+    fun of(code: String, exponent: Int = DataConstants.FALLBACK_EXPONENT): Currency =
+        byCode[code.trim().uppercase()] ?: Currency(code, code, exponent, onlineRates = false)
+}
+
+internal class CoreSession(val core: AkonCore, val currencies: CurrencyTable, private val clock: Clock) {
+    val store: StoreInterface get() = core.store
+
+    val zone: ZoneId get() = clock.zone
+
+    fun today(): LocalDate = LocalDate.now(clock)
+
+    fun zoneMinutes(): Int = clock.zone.rules
+        .getOffset(clock.instant())
+        .totalSeconds / DataConstants.SECONDS_PER_MINUTE
+}
+
+internal class CoreRunner(private val open: () -> AkonCore, val dispatcher: CoroutineDispatcher, val clock: Clock) :
+    AutoCloseable {
+    private val opened = lazy(open)
+    private val session by lazy {
+        val core = opened.value
+        CoreSession(core, CurrencyTable(core.currencies().map { it.toDomain() }), clock)
+    }
+    private val changeSignal =
+        MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    val changes: SharedFlow<Unit> = changeSignal.asSharedFlow()
+
+    suspend fun <T> call(block: CoreSession.() -> T): T = withContext(dispatcher) { mappingErrors { session.block() } }
+
+    suspend fun <T> write(block: CoreSession.() -> T): T = call(block).also { changeSignal.emit(Unit) }
+
+    suspend fun <T> io(block: () -> T): T = withContext(dispatcher) { mappingErrors(block) }
+
+    suspend fun cleanup(block: () -> Unit) = withContext(dispatcher + NonCancellable) { block() }
+
+    fun <T> observe(block: CoreSession.() -> T): Flow<T> = changeSignal.onStart { emit(Unit) }.mapLatest { call(block) }
+
+    override fun close() {
+        if (opened.isInitialized()) opened.value.close()
+    }
+}
