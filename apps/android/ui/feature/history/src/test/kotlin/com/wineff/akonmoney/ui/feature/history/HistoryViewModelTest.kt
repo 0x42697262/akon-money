@@ -12,8 +12,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import java.time.Clock
@@ -133,6 +135,32 @@ class HistoryViewModelTest {
 
         viewModel.setSearch(null)
         advanceUntilIdle()
+        assertEquals(9, viewModel.state.value.rowIds().size)
+    }
+
+    @Test
+    fun `search waits for typing to pause before querying`() = runTest(dispatcher) {
+        val viewModel = started()
+        val searched = { expenses.queries.mapNotNull { it.search }.distinct() }
+
+        viewModel.setSearch("g")
+        advanceTimeBy(HistoryConstants.SEARCH_DEBOUNCE_MILLIS / 2)
+        viewModel.setSearch("gr")
+        advanceTimeBy(HistoryConstants.SEARCH_DEBOUNCE_MILLIS / 2)
+        viewModel.setSearch("grab")
+        advanceTimeBy(HistoryConstants.SEARCH_DEBOUNCE_MILLIS - 1)
+        runCurrent()
+        assertEquals("grab", viewModel.state.value.filter.search)
+        assertTrue(searched().isEmpty())
+        assertEquals(9, viewModel.state.value.rowIds().size)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf("grab"), searched())
+        assertEquals(listOf(2L), viewModel.state.value.rowIds())
+
+        viewModel.setSearch(null)
+        runCurrent()
         assertEquals(9, viewModel.state.value.rowIds().size)
     }
 

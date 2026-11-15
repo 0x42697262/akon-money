@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -58,7 +59,13 @@ class HistoryViewModel(
 
     val events: Flow<HistoryEvent> = eventChannel.receiveAsFlow()
 
-    private val query = filter.map { it.toQuery(today) }.distinctUntilChanged()
+    private val search =
+        filter
+            .map { it.search }
+            .distinctUntilChanged()
+            .debounce { text -> if (text.isNullOrBlank()) 0L else HistoryConstants.SEARCH_DEBOUNCE_MILLIS }
+    private val query =
+        combine(filter, search) { filter, text -> filter.copy(search = text).toQuery(today) }.distinctUntilChanged()
     private val loaded =
         combine(query, pages, ::Pair)
             .flatMapLatest { (query, count) -> loadPages(query, count) }

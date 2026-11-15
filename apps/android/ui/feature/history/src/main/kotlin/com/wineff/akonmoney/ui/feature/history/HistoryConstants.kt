@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.history
 object HistoryConstants {
     const val STOP_TIMEOUT_MILLIS = 5_000L
     const val PAGE_SIZE = 100
+    const val SEARCH_DEBOUNCE_MILLIS = 300L
     const val LOAD_AHEAD = 20
     const val THREE_MONTHS_BACK = 2L
     const val QUICK_TAGS = 5
