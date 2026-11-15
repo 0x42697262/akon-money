@@ -134,13 +134,17 @@ private fun rememberExpenseUndo(container: AppContainer, snackbarHostState: Snac
                 snackbarHostState.currentSnackbarData?.dismiss()
                 val result =
                     snackbarHostState.showSnackbar(
-                        message = resources.getString(CoreR.string.expense_deleted),
+                        message = resources.getQuantityString(
+                            CoreR.plurals.expenses_deleted,
+                            deleted.size,
+                            deleted.size,
+                        ),
                         actionLabel = resources.getString(CoreR.string.action_undo),
                         duration = SnackbarDuration.Long,
                     )
                 if (result == SnackbarResult.ActionPerformed) {
                     try {
-                        container.expenses.restore(deleted)
+                        deleted.forEach { container.expenses.restore(it) }
                     } catch (error: DomainError) {
                         snackbarHostState.showSnackbar(error.message ?: resources.getString(CoreR.string.error_generic))
                     }

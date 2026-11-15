@@ -6,7 +6,10 @@
     <string name="action_reset">Reset</string>
     <string name="action_delete">Delete</string>
     <string name="action_undo">UNDO</string>
-    <string name="expense_deleted">Expense deleted</string>
+    <plurals name="expenses_deleted">
+        <item quantity="one">Expense deleted</item>
+        <item quantity="other">%d expenses deleted</item>
+    </plurals>
     <string name="error_generic">Something went wrong</string>
     <string name="action_menu_overflow_description">More options</string>
     <string name="action_bar_up_description">Navigate up</string>

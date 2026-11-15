@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -24,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -32,6 +35,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,6 +67,7 @@ fun VerticalFastScroller(
     topContentPadding: Dp = Dp.Hairline,
     bottomContentPadding: Dp = Dp.Hairline,
     endContentPadding: Dp = Dp.Hairline,
+    thumbLabel: (() -> String?)? = null,
     content: @Composable () -> Unit,
 ) {
     val position = remember(listState) { ListThumbPosition(listState) }
@@ -79,6 +84,7 @@ fun VerticalFastScroller(
                 bottomContentPadding = bottomContentPadding,
                 endContentPadding = endContentPadding,
                 horizontalPadding = ThumbHorizontalPadding,
+                label = thumbLabel,
             )
         },
     )
@@ -123,6 +129,7 @@ private fun FastScrollerThumb(
     bottomContentPadding: Dp,
     endContentPadding: Dp,
     horizontalPadding: Dp,
+    label: (() -> String?)?,
 ) {
     val dragInteractionSource = remember { MutableInteractionSource() }
     val isThumbDragged by dragInteractionSource.collectIsDraggedAsState()
@@ -146,7 +153,7 @@ private fun FastScrollerThumb(
     val alpha = rememberThumbAlpha(scrolled, thumbAllowed)
     val isThumbVisible by remember { derivedStateOf { alpha.value > 0f } }
 
-    Box(
+    Row(
         modifier = Modifier
             .thumbPlacement(
                 position = position,
@@ -156,32 +163,64 @@ private fun FastScrollerThumb(
                 dragOffsetY = { dragOffsetY },
                 onReveal = { scrolled.tryEmit(Unit) },
             )
-            .then(
-                if (isThumbVisible && !state.isScrollInProgress) {
-                    Modifier.draggable(
-                        interactionSource = dragInteractionSource,
-                        orientation = Orientation.Vertical,
-                        onDragStarted = { dragOffsetY = position.thumbOffsetY },
-                        state = draggableState,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            .then(
-                if (isThumbVisible && !isThumbDragged && !state.isScrollInProgress) {
-                    Modifier.systemGestureExclusion()
-                } else {
-                    Modifier
-                },
-            )
+            .graphicsLayer { this.alpha = alpha.value },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val text = if (isThumbVisible) label?.invoke() else null
+        if (text != null) ThumbLabel(text)
+        ThumbBar(
+            draggable =
+            if (isThumbVisible && !state.isScrollInProgress) {
+                Modifier.draggable(
+                    interactionSource = dragInteractionSource,
+                    orientation = Orientation.Vertical,
+                    onDragStarted = { dragOffsetY = position.thumbOffsetY },
+                    state = draggableState,
+                )
+            } else {
+                Modifier
+            },
+            excludeGestures = isThumbVisible && !isThumbDragged && !state.isScrollInProgress,
+            thumbColor = thumbColor,
+            horizontalPadding = horizontalPadding,
+            endContentPadding = endContentPadding,
+        )
+    }
+}
+
+@Composable
+private fun ThumbBar(
+    draggable: Modifier,
+    excludeGestures: Boolean,
+    thumbColor: Color,
+    horizontalPadding: Dp,
+    endContentPadding: Dp,
+) {
+    Box(
+        modifier = draggable
+            .then(if (excludeGestures) Modifier.systemGestureExclusion() else Modifier)
             .height(ThumbLength)
             .padding(horizontal = horizontalPadding)
             .padding(end = endContentPadding)
             .width(ThumbThickness)
-            .graphicsLayer { this.alpha = alpha.value }
             .background(color = thumbColor, shape = ThumbShape),
     )
+}
+
+@Composable
+private fun ThumbLabel(text: String) {
+    Surface(
+        shape = ThumbLabelShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = ThumbLabelHorizontalPadding, vertical = ThumbLabelVerticalPadding),
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+        )
+    }
 }
 
 private fun scrollEvents() = MutableSharedFlow<Unit>(
@@ -413,6 +452,9 @@ private val ThumbHorizontalPadding = 8.dp
 private val ThumbRevealSampleInterval = 100.milliseconds
 private val ThumbThickness = 12.dp
 private val ThumbShape = RoundedCornerShape(ThumbThickness / 2)
+private val ThumbLabelShape = RoundedCornerShape(8.dp)
+private val ThumbLabelHorizontalPadding = 10.dp
+private val ThumbLabelVerticalPadding = 4.dp
 private val ScrollBarVisibilityDuration = 2.seconds
 private val ImmediateFadeOutAnimationSpec = tween<Float>(
     durationMillis = ViewConfiguration.getScrollBarFadeDuration(),

@@ -44,6 +44,7 @@ fun ExpenseRow(
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -59,11 +60,15 @@ fun ExpenseRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RowSpacing),
     ) {
-        TagAvatar(
-            color = avatarColor,
-            icon = icon,
-            modifier = if (muted) Modifier.alpha(MUTED_AVATAR_ALPHA) else Modifier,
-        )
+        if (leading != null) {
+            leading()
+        } else {
+            TagAvatar(
+                color = avatarColor,
+                icon = icon,
+                modifier = if (muted) Modifier.alpha(MUTED_AVATAR_ALPHA) else Modifier,
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,

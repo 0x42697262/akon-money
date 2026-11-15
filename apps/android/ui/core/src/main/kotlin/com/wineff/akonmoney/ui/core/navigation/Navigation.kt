@@ -2,6 +2,8 @@ package com.wineff.akonmoney.ui.core.navigation
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModel
@@ -19,7 +21,9 @@ interface RouteNavigator {
 }
 
 fun interface ExpenseUndo {
-    fun offer(deleted: Expense)
+    fun offer(deleted: List<Expense>)
+
+    fun offer(deleted: Expense) = offer(listOf(deleted))
 }
 
 private object NoRouteNavigator : RouteNavigator {
@@ -35,6 +39,8 @@ object RouteExtras {
 val LocalRouteNavigator = staticCompositionLocalOf<RouteNavigator> { NoRouteNavigator }
 
 val LocalExpenseUndo = staticCompositionLocalOf { ExpenseUndo {} }
+
+val LocalBottomBarHidden = staticCompositionLocalOf<MutableState<Boolean>> { mutableStateOf(false) }
 
 val LocalSnackbarHostState = staticCompositionLocalOf { SnackbarHostState() }
 
