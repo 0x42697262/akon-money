@@ -1,0 +1,74 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+val versionPattern = Regex("""^(\d+)\.(\d+)\.(\d+)$""")
+val majorWeight = 1_000_000
+val minorWeight = 1_000
+val appVersion: String = providers.gradleProperty("akon.version").getOrElse("0.0.1")
+val appVersionCode: Int = versionPattern.matchEntire(appVersion)
+    ?.destructured
+    ?.let { (major, minor, patch) -> major.toInt() * majorWeight + minor.toInt() * minorWeight + patch.toInt() }
+    ?: error("akon.version must be MAJOR.MINOR.PATCH, got $appVersion")
+
+val keystoreFile: File = rootDir.resolve(providers.gradleProperty("akon.keystoreProperties").getOrElse("keystore.properties"))
+val keystore: Properties? = keystoreFile.takeIf { it.isFile }?.let { file ->
+    Properties().apply { file.inputStream().use { load(it) } }
+}
+
+android {
+    namespace = "com.wineff.akonmoney"
+    compileSdk = libs.versions.compile.sdk.get().toInt()
+    ndkVersion = libs.versions.ndk.get()
+
+    defaultConfig {
+        applicationId = "com.wineff.akonmoney"
+        minSdk = libs.versions.min.sdk.get().toInt()
+        targetSdk = libs.versions.target.sdk.get().toInt()
+        versionCode = appVersionCode
+        versionName = appVersion
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = keystoreFile.parentFile.resolve(keystore.getProperty("storeFile"))
+                storePassword = keystore.getProperty("storePassword")
+                keyAlias = keystore.getProperty("keyAlias")
+                keyPassword = keystore.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".next"
+            versionNameSuffix = "-next"
+        }
+        release {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.toVersion(libs.versions.java.get())
+        targetCompatibility = JavaVersion.toVersion(libs.versions.java.get())
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}
+
+dependencies {
+    implementation(project(":ui:core"))
+    implementation(project(":data"))
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.runtime.compose)
+}

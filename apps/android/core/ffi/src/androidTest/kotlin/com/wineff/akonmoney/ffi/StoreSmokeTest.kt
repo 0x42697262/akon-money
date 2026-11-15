@@ -1,0 +1,67 @@
+package com.wineff.akonmoney.ffi
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+private const val CURRENT_SCHEMA_VERSION = 6L
+private const val LUNCH_MINOR = 18_900L
+private const val DAILY_FOOD_TAG_ID = 0L
+private const val MANILA_OFFSET_MINUTES = 480
+private const val PAGE_SIZE = 20L
+private const val DB_FILE_NAME = "ffi-smoke.db"
+private const val MINOR_PER_PESO = 100.0
+
+@RunWith(AndroidJUnit4::class)
+class StoreSmokeTest {
+    private lateinit var dbFile: File
+
+    @Before
+    fun freshDatabase() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        dbFile = context.getDatabasePath(DB_FILE_NAME)
+        dbFile.parentFile?.mkdirs()
+        context.deleteDatabase(DB_FILE_NAME)
+    }
+
+    @After
+    fun removeDatabase() {
+        InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase(DB_FILE_NAME)
+    }
+
+    @Test
+    fun opensInsertsListsAndReportsOnTheDevice() {
+        Store.open(dbFile.path).use { store ->
+            assertEquals(CURRENT_SCHEMA_VERSION, store.schemaVersion())
+
+            val created = store.createExpense(
+                NewExpenseInput(LUNCH_MINOR, "Jollibee", "2026-11-14T12:20:00+08:00", listOf(DAILY_FOOD_TAG_ID)),
+            )
+            assertEquals("₱189.00", created.amountDisplay)
+
+            val page = store.listExpenses(
+                ExpenseQueryInput(null, listOf(), listOf(), null, null, SortInput.NEWEST, 0, PAGE_SIZE),
+            )
+            assertEquals(1L, page.total)
+
+            val pace = store.monthPace("2026-11-14", MANILA_OFFSET_MINUTES)
+            assertEquals(LUNCH_MINOR / MINOR_PER_PESO, pace.spent)
+        }
+    }
+
+    @Test
+    fun validationErrorsCrossTheBoundaryWithTheirText() {
+        Store.open(dbFile.path).use { store ->
+            val error = assertFailsWith<FfiException.Validation> {
+                store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf()))
+            }
+            assertEquals("amount must be positive", error.detail)
+        }
+    }
+}

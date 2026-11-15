@@ -65,8 +65,9 @@
           # that Tauri's generated gen/android project uses. BOTH platform SDKs must
           # exist in the read-only store, else the Android Gradle Plugin tries to
           # auto-install them and dies with "SDK directory is not writable".
-          platformVersions = [ "34" "36" ];
-          buildToolsVersions = [ "35.0.0" ];  # AGP 8.11's default build-tools version
+          # 37 → compileSdk of the Kotlin app (apps/android, AGP 9.5).
+          platformVersions = [ "34" "36" "37" ];
+          buildToolsVersions = [ "35.0.0" "36.0.0" "37.0.0" ];  # 35: Tauri (AGP 8.11); 36/37: AGP 9.5
           includeNDK = true;
           ndkVersions = [ ndkVersion ];
           # Local emulator instead of a physical device.
@@ -233,6 +234,7 @@
             pkgs.postgresql_16
             pkgs.sqlx-cli
             pkgs.cargo-nextest
+            pkgs.cargo-ndk
 
             pg-start
             pg-stop
@@ -255,7 +257,7 @@
             export JAVA_HOME="${pkgs.jdk17.home}"
             # Force Gradle to use the Nix-provided aapt2 instead of downloading an
             # incompatible prebuilt (a common Nix + Android Gradle failure).
-            export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdkRoot}/build-tools/35.0.0/aapt2"
+            export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdkRoot}/build-tools/37.0.0/aapt2"
             # Put adb / emulator / avdmanager on PATH (they live under the SDK dir).
             export PATH="${androidSdkRoot}/platform-tools:${androidSdkRoot}/emulator:${androidSdkRoot}/cmdline-tools/latest/bin:$PATH"
 
