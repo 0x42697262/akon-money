@@ -262,3 +262,18 @@ impl From<CsvColumnConfigOut> for models::CsvColumnConfig {
         }
     }
 }
+
+#[derive(uniffi::Enum)]
+pub enum GroupByInput {
+    Category,
+    Tag,
+}
+
+impl From<GroupByInput> for analytics::overview::GroupBy {
+    fn from(input: GroupByInput) -> Self {
+        match input {
+            GroupByInput::Category => analytics::overview::GroupBy::Category,
+            GroupByInput::Tag => analytics::overview::GroupBy::Tag,
+        }
+    }
+}

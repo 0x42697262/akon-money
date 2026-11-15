@@ -18,6 +18,12 @@ pub struct Period {
     pub to: NaiveDate,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupBy {
+    Category,
+    Tag,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CategoryComparison {
     pub name: String,
@@ -66,7 +72,7 @@ struct Spend {
     categories: Vec<(String, String)>,
 }
 
-fn spending(records: &[Expense], zone: LocalZone) -> Vec<Spend> {
+fn spending(records: &[Expense], group_by: GroupBy, zone: LocalZone) -> Vec<Spend> {
     records
         .iter()
         .filter(|expense| is_spending_expense(expense))
@@ -75,7 +81,11 @@ fn spending(records: &[Expense], zone: LocalZone) -> Vec<Spend> {
             let mut seen = HashSet::new();
             let mut categories = Vec::new();
             for tag in &expense.tags {
-                let name = match tag.category.trim() {
+                let label = match group_by {
+                    GroupBy::Category => &tag.category,
+                    GroupBy::Tag => &tag.name,
+                };
+                let name = match label.trim() {
                     "" => UNCATEGORIZED.to_string(),
                     trimmed => trimmed.to_string(),
                 };
@@ -125,7 +135,17 @@ struct CategoryTotals {
 }
 
 pub fn overview(records: &[Expense], period: Period, today: NaiveDate, zone: LocalZone) -> Overview {
-    let spends = spending(records, zone);
+    overview_grouped(records, period, today, GroupBy::Category, zone)
+}
+
+pub fn overview_grouped(
+    records: &[Expense],
+    period: Period,
+    today: NaiveDate,
+    group_by: GroupBy,
+    zone: LocalZone,
+) -> Overview {
+    let spends = spending(records, group_by, zone);
     let effective_to = period.to.min(today);
     let days = inclusive_days(period.from, effective_to);
     let in_period = |date: NaiveDate| period.from <= date && date <= effective_to;
@@ -232,7 +252,7 @@ fn highlights(categories: &[CategoryComparison], biggest_day: Option<(NaiveDate,
 }
 
 pub fn month_pace(records: &[Expense], today: NaiveDate, zone: LocalZone) -> MonthPace {
-    let spends = spending(records, zone);
+    let spends = spending(records, GroupBy::Category, zone);
     let month_start = first_of_month(today);
     let days_in_month = month_end_day(today.year(), today.month());
     let spent: f64 = spends
@@ -275,7 +295,7 @@ mod tests {
 
     use crate::input::{Expense, TagRef};
     use crate::normalize::LocalZone;
-    use crate::overview::{month_pace, overview, Highlight, Period};
+    use crate::overview::{month_pace, overview, overview_grouped, GroupBy, Highlight, Period};
 
     const MANILA_MINUTES: i32 = 480;
     const FOOD: i64 = 0;
@@ -345,6 +365,18 @@ mod tests {
         assert!((food.baseline.unwrap() - expected_baseline).abs() < 1e-9);
         assert!((food.change_pct.unwrap() - (4_500.0 / expected_baseline - 1.0) * 100.0).abs() < 1e-9);
         assert_eq!(result.categories[0].name, "Bills");
+    }
+
+    #[test]
+    fn grouping_by_tag_uses_tag_names_and_counts_a_multi_tag_expense_under_each() {
+        let mut records = history();
+        records.push(expense(100, "2026-10-03", 1_000, &[FOOD, TRAVEL]));
+        let result = overview_grouped(&records, october(), day("2026-10-31"), GroupBy::Tag, zone());
+
+        let names: Vec<&str> = result.categories.iter().map(|group| group.name.as_str()).collect();
+        assert!(names.contains(&"Daily Food") && names.contains(&"Flight"));
+        assert!(!names.contains(&"Food"));
+        assert_eq!(result.total, 1_000.0);
     }
 
     #[test]

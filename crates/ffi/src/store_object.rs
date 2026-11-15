@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use crate::error::FfiError;
 use crate::records::{
     AppStateEntryOut, CsvColumnConfigOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
-    NewExpenseInput, NewTagInput, TagOut,
+    GroupByInput, NewExpenseInput, NewTagInput, TagOut,
 };
 use crate::reports::{AnalyticsReportOut, CategorySeriesOut, MonthPaceOut, OverviewOut};
 
@@ -190,13 +190,14 @@ impl Store {
         from_date: String,
         to_date: String,
         today: String,
+        group_by: GroupByInput,
         zone_minutes: i32,
     ) -> Result<OverviewOut, FfiError> {
         let conn = self.conn()?;
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
-        Ok(analytics::overview::overview(&records, period, date_of(&today)?, zone).into())
+        Ok(analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), zone).into())
     }
 
     pub fn month_pace(&self, today: String, zone_minutes: i32) -> Result<MonthPaceOut, FfiError> {
@@ -241,7 +242,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use crate::records::{CsvColumnKeyInput, ExpenseQueryInput, NewExpenseInput, NewTagInput, SortInput};
+    use crate::records::{CsvColumnKeyInput, ExpenseQueryInput, GroupByInput, NewExpenseInput, NewTagInput, SortInput};
     use crate::store_object::Store;
 
     const MANILA_MINUTES: i32 = 480;
@@ -358,7 +359,7 @@ mod tests {
         assert!(report.has_enough_history);
 
         let overview = store
-            .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), MANILA_MINUTES)
+            .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), GroupByInput::Category, MANILA_MINUTES)
             .unwrap();
         assert_eq!(overview.total, 1_000.0);
 

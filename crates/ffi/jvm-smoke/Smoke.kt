@@ -35,7 +35,7 @@ fun main(args: Array<String>) {
     check(report.monthCount == 1L) { report.monthCount }
     val pace = store.monthPace("2026-11-14", 480)
     check(pace.month == "2026-11") { pace.month }
-    val overview = store.overview("2026-11-01", "2026-11-30", "2026-11-14", 480)
+    val overview = store.overview("2026-11-01", "2026-11-30", "2026-11-14", com.wineff.akonmoney.ffi.GroupByInput.CATEGORY, 480)
     check(overview.total == 189.0) { overview.total }
 
     store.close()
