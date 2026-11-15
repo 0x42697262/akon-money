@@ -1,0 +1,263 @@
+package com.wineff.akonmoney.ui.feature.editor.edit
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.ExchangeRate
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.RateOrigin
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.format.minorToInput
+import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
+import com.wineff.akonmoney.ui.feature.editor.AmountPreview
+import com.wineff.akonmoney.ui.feature.editor.Conversion
+import com.wineff.akonmoney.ui.feature.editor.Draft
+import com.wineff.akonmoney.ui.feature.editor.DraftViewModel
+import com.wineff.akonmoney.ui.feature.editor.EditorConstants
+import com.wineff.akonmoney.ui.feature.editor.EditorDialog
+import com.wineff.akonmoney.ui.feature.editor.EditorEvent
+import com.wineff.akonmoney.ui.feature.editor.RateState
+import com.wineff.akonmoney.ui.feature.editor.TagGroup
+import com.wineff.akonmoney.ui.feature.editor.conversionOf
+import com.wineff.akonmoney.ui.feature.editor.tagGroups
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
+
+private val ALLOWED_EXPRESSION_CHARS: Set<Char> = "0123456789.+-*/()×÷−x ".toSet()
+
+@Immutable
+data class EditInfo(val id: Long, val createdAt: OffsetDateTime?, val updatedAt: OffsetDateTime?)
+
+@Immutable
+data class EditState(
+    val today: LocalDate,
+    val loading: Boolean = true,
+    val isNew: Boolean = false,
+    val draft: Draft? = null,
+    val main: Currency? = null,
+    val amount: AmountPreview = AmountPreview.Empty,
+    val rate: RateState = RateState.Same,
+    val conversion: Conversion? = null,
+    val selectedTags: List<Tag> = emptyList(),
+    val tagGroups: List<TagGroup> = emptyList(),
+    val currencies: List<Currency> = emptyList(),
+    val info: EditInfo? = null,
+    val showTransactionIds: Boolean = false,
+    val dirty: Boolean = false,
+    val canSave: Boolean = false,
+    val saving: Boolean = false,
+    val dialog: EditorDialog? = null,
+)
+
+class EditViewModel(
+    private val expenseId: Long?,
+    seed: ExpenseSeed?,
+    private val expenses: ExpenseRepository,
+    tags: TagRepository,
+    currencyRepository: CurrencyRepository,
+    preferences: PreferencesRepository,
+    clock: Clock,
+) : DraftViewModel(currencyRepository, clock) {
+    private val original = MutableStateFlow<Draft?>(null)
+    private val info = MutableStateFlow<EditInfo?>(null)
+    private val allCurrencies = MutableStateFlow<List<Currency>>(emptyList())
+    private val tagData = combine(tags.tags(), preferences.preferences(), ::Pair)
+    private val preview = combine(draft, amount, rate, mainCurrency, original, ::Preview)
+    private val extras = combine(tagData, allCurrencies, info, dialog, saving, ::Extras)
+
+    val state: StateFlow<EditState> =
+        combine(preview, extras) { preview, extras ->
+            val current = preview.draft ?: return@combine EditState(today = today, isNew = expenseId == null)
+            val (allTags, prefs) = extras.tags
+            val byId = allTags.associateBy { it.id }
+            val dirty = isDirty(current, preview.original)
+            EditState(
+                today = today,
+                loading = false,
+                isNew = expenseId == null,
+                draft = current,
+                main = preview.main,
+                amount = preview.amount,
+                rate = preview.rate,
+                conversion = conversionOf(preview.amount, preview.rate, current.currency, preview.main),
+                selectedTags = current.tagIds.mapNotNull { byId[it] },
+                tagGroups = tagGroups(allTags, prefs.categories),
+                currencies = extras.currencies,
+                info = extras.info,
+                showTransactionIds = prefs.showTransactionIds,
+                dirty = dirty,
+                canSave = preview.amount is AmountPreview.Value && preview.amount.minor > 0 && !extras.saving,
+                saving = extras.saving,
+                dialog = extras.dialog,
+            )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(EditorConstants.STOP_TIMEOUT_MILLIS),
+            EditState(today = today, isNew = expenseId == null),
+        )
+
+    init {
+        viewModelScope.launch {
+            try {
+                val main = mainCurrency.first()
+                val currencies = currencyRepository.currencies()
+                allCurrencies.value = currencies
+                val loaded =
+                    if (expenseId != null) {
+                        val expense = expenses.get(expenseId)
+                        info.value =
+                            EditInfo(expense.id, parseOrNull(expense.createdAt), parseOrNull(expense.updatedAt))
+                        draftOf(expense)
+                    } else {
+                        draftOf(seed ?: ExpenseSeed(), currencies, main)
+                    }
+                original.value = loaded
+                draft.value = loaded
+            } catch (error: DomainError) {
+                eventChannel.send(EditorEvent.Error(error.message))
+                eventChannel.send(EditorEvent.Close)
+            }
+        }
+    }
+
+    fun setExpression(text: String) {
+        val cleaned = text.filter { it in ALLOWED_EXPRESSION_CHARS }.take(EditorConstants.EXPRESSION_MAX_LENGTH)
+        draft.update { it?.copy(expression = cleaned) }
+    }
+
+    fun removeTag(tagId: Long) {
+        draft.update { it?.copy(tagIds = it.tagIds - tagId) }
+    }
+
+    fun back() {
+        val current = draft.value
+        if (current != null && isDirty(current, original.value)) {
+            dialog.value = EditorDialog.Discard
+        } else {
+            viewModelScope.launch { eventChannel.send(EditorEvent.Close) }
+        }
+    }
+
+    fun discard() {
+        dialog.value = null
+        viewModelScope.launch { eventChannel.send(EditorEvent.Close) }
+    }
+
+    fun duplicate() {
+        val current = draft.value ?: return
+        viewModelScope.launch {
+            eventChannel.send(EditorEvent.Duplicate(current.toSeed().copy(date = null, time = null)))
+        }
+    }
+
+    fun delete() {
+        val id = expenseId ?: return
+        viewModelScope.launch {
+            try {
+                eventChannel.send(EditorEvent.Deleted(expenses.delete(id)))
+            } catch (error: DomainError) {
+                eventChannel.send(EditorEvent.Error(error.message))
+            }
+        }
+    }
+
+    override fun save() {
+        val value = draft.value ?: return
+        if (saving.value) return
+        saving.value = true
+        viewModelScope.launch {
+            try {
+                val main = mainCurrency.first()
+                val minor = currencyRepository.evaluateAmount(value.expression, value.currency.code)
+                when (val decision = rateForSave(value, main, minor)) {
+                    RateDecision.NeedsRate -> Unit
+
+                    is RateDecision.Ready -> {
+                        val input = expenseDraftOf(value, decision.rate)
+                        val saved = if (expenseId != null) expenses.update(expenseId, input) else expenses.create(input)
+                        original.value = value
+                        eventChannel.send(EditorEvent.Saved(saved))
+                    }
+                }
+            } catch (error: DomainError) {
+                eventChannel.send(EditorEvent.Error(error.message))
+            } finally {
+                saving.value = false
+            }
+        }
+    }
+
+    private fun isDirty(current: Draft, original: Draft?): Boolean {
+        if (expenseId != null) return original != null && current != original
+        return current.expression.isNotBlank() || current.note.isNotBlank() || current.tagIds.isNotEmpty()
+    }
+
+    private fun draftOf(expense: Expense): Draft {
+        val rateDate = expense.rateDate
+        val keptRate =
+            if (expense.isForeign && expense.rateSource != RateOrigin.Same && rateDate != null) {
+                ExchangeRate(expense.exchangeRate, expense.rateSource, rateDate)
+            } else {
+                null
+            }
+        return Draft(
+            expression = minorToInput(expense.amountMinor, expense.currency.exponent),
+            currency = expense.currency,
+            date = expense.spentOn,
+            time =
+            parseOrNull(expense.spentAt)
+                ?.atZoneSameInstant(clock.zone)
+                ?.toLocalTime()
+                ?.truncatedTo(ChronoUnit.MINUTES)
+                ?: LocalTime.MIDNIGHT,
+            tagIds = expense.tags.map { it.id },
+            note = expense.notes,
+            manualRate = keptRate,
+        )
+    }
+
+    private fun draftOf(seed: ExpenseSeed, currencies: List<Currency>, main: Currency): Draft = Draft(
+        expression = seed.expression,
+        currency = seed.currencyCode?.let { code -> currencies.firstOrNull { it.code == code } } ?: main,
+        date = seed.date ?: today,
+        time = seed.time ?: LocalTime.now(clock).truncatedTo(ChronoUnit.MINUTES),
+        tagIds = seed.tagIds,
+        note = seed.note.take(EditorConstants.NOTE_MAX_LENGTH),
+    )
+
+    private fun parseOrNull(text: String): OffsetDateTime? = runCatching {
+        OffsetDateTime.parse(text.trim())
+    }.getOrNull()
+
+    private data class Preview(
+        val draft: Draft?,
+        val amount: AmountPreview,
+        val rate: RateState,
+        val main: Currency,
+        val original: Draft?,
+    )
+
+    private data class Extras(
+        val tags: Pair<List<Tag>, com.wineff.akonmoney.domain.preferences.Preferences>,
+        val currencies: List<Currency>,
+        val info: EditInfo?,
+        val dialog: EditorDialog?,
+        val saving: Boolean,
+    )
+}

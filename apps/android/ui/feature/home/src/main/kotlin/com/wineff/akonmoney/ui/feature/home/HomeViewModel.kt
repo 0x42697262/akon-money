@@ -1,0 +1,202 @@
+package com.wineff.akonmoney.ui.feature.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.DomainConstants
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.DateRange
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseQuery
+import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ReportRepository
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDate
+import java.time.YearMonth
+
+class HomeViewModel(
+    private val expenses: ExpenseRepository,
+    private val reports: ReportRepository,
+    private val preferences: PreferencesRepository,
+    currency: CurrencyRepository,
+    private val backup: BackupRepository,
+    private val clock: Clock,
+) : ViewModel() {
+    private val today: LocalDate = LocalDate.now(clock)
+    private val currentMonth: YearMonth = YearMonth.from(today)
+    private val calendarMonth = MutableStateFlow(currentMonth)
+    private val selectedDay = MutableStateFlow<LocalDate?>(today)
+    private val transient = MutableStateFlow(Transient())
+    private val eventChannel = Channel<HomeEvent>(Channel.BUFFERED)
+
+    val events: Flow<HomeEvent> = eventChannel.receiveAsFlow()
+
+    private val prefs = preferences.preferences()
+    private val mainCurrency = currency.mainCurrency()
+    private val hasExpenses = expenses.expenses(ExpenseQuery(pageSize = 1)).map { it.total > 0 }
+    private val currentMonthExpenses = expensesIn(currentMonth)
+    private val categoryOverview = reports.overview(currentMonth.atDay(1), today, today, GroupBy.Category)
+    private val groupBy = prefs.map { it.insightsGroupBy }.distinctUntilChanged()
+    private val groupedOverview =
+        groupBy.flatMapLatest { group ->
+            reports.overview(currentMonth.atDay(1), today, today, group).map { group to it }
+        }
+    private val calendarExpenses =
+        calendarMonth.flatMapLatest { month ->
+            if (month ==
+                currentMonth
+            ) {
+                currentMonthExpenses.map { month to it }
+            } else {
+                expensesIn(month).map { month to it }
+            }
+        }
+
+    private val base =
+        combine(hasExpenses, prefs, mainCurrency) { has, preferences, main -> Base(has, preferences, main) }
+    private val pace = combine(reports.monthPace(today), categoryOverview, currentMonthExpenses, ::Triple)
+    private val calendar = combine(calendarExpenses, selectedDay, ::Pair)
+
+    val state: StateFlow<HomeState> =
+        combine(base, pace, groupedOverview, calendar, transient) { base, pace, grouped, calendar, transient ->
+            val (monthPace, categories, monthExpenses) = pace
+            val (group, overview) = grouped
+            val (calendarData, selected) = calendar
+            val main = base.currency
+            val zone = clock.zone
+            val todayItems = todayLine(monthExpenses, today, zone)
+            val biggest = monthExpenses.filter { it.isSpending() }.maxByOrNull { it.mainAmountMinor }?.toItem(zone)
+            HomeState(
+                today = today,
+                loading = false,
+                isEmpty = !base.hasExpenses,
+                startPage = base.preferences.homeStartPage,
+                showTransactionIds = base.preferences.showTransactionIds,
+                pace = paceSummary(monthPace, main),
+                whereItWent = whereItWent(categories, main),
+                todayExpenses = todayItems,
+                todayTotal = todayTotal(monthExpenses, today, main),
+                breakdown = breakdown(overview, group, biggest, main),
+                calendar = calendarMonth(calendarData.first, today, calendarData.second, selected, main, zone),
+                restoring = transient.restoring,
+                dialog = transient.dialog,
+            )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(HomeConstants.STOP_TIMEOUT_MILLIS),
+            HomeState(today = today),
+        )
+
+    fun setGroupBy(groupBy: GroupBy) {
+        viewModelScope.launch { preferences.setInsightsGroupBy(groupBy) }
+    }
+
+    fun previousMonth() = showMonth(calendarMonth.value.minusMonths(1))
+
+    fun nextMonth() = showMonth(calendarMonth.value.plusMonths(1))
+
+    fun selectDay(day: LocalDate) {
+        selectedDay.value = day
+    }
+
+    fun delete(expenseId: Long) {
+        viewModelScope.launch {
+            try {
+                eventChannel.send(HomeEvent.Deleted(expenses.delete(expenseId)))
+            } catch (error: DomainError) {
+                eventChannel.send(HomeEvent.Error(error.message))
+            }
+        }
+    }
+
+    fun undoDelete(deleted: Expense) {
+        viewModelScope.launch {
+            try {
+                expenses.restore(deleted)
+            } catch (error: DomainError) {
+                eventChannel.send(HomeEvent.Error(error.message))
+            }
+        }
+    }
+
+    fun onBackupPicked(uri: String) {
+        viewModelScope.launch {
+            transient.update { it.copy(restoring = true) }
+            try {
+                backup.validate(FileLocation.Document(uri))
+                transient.update { it.copy(dialog = HomeDialog.ConfirmRestore(uri)) }
+            } catch (error: DomainError) {
+                eventChannel.send(HomeEvent.Error(error.message))
+            } finally {
+                transient.update { it.copy(restoring = false) }
+            }
+        }
+    }
+
+    fun confirmRestore() {
+        val dialog = transient.value.dialog as? HomeDialog.ConfirmRestore ?: return
+        transient.update { it.copy(dialog = null, restoring = true) }
+        viewModelScope.launch {
+            try {
+                backup.restore(FileLocation.Document(dialog.uri))
+                eventChannel.send(HomeEvent.Restored)
+            } catch (error: DomainError) {
+                eventChannel.send(HomeEvent.Error(error.message))
+            } finally {
+                transient.update { it.copy(restoring = false) }
+            }
+        }
+    }
+
+    fun dismissDialog() {
+        transient.update { it.copy(dialog = null) }
+    }
+
+    private fun showMonth(month: YearMonth) {
+        calendarMonth.value = month
+        selectedDay.value = if (month == currentMonth) today else null
+    }
+
+    private fun expensesIn(month: YearMonth): Flow<List<Expense>> {
+        val query =
+            ExpenseQuery(
+                range = DateRange(month.atDay(1), month.atEndOfMonth()),
+                pageSize = DomainConstants.MAX_PAGE_SIZE,
+            )
+        return expenses.expenses(query).flatMapLatest { first ->
+            val pageSize = first.pageSize.coerceAtLeast(1)
+            val pages = ((first.total + pageSize - 1) / pageSize).toInt()
+            if (pages <= 1) {
+                flowOf(first.items)
+            } else {
+                combine((1 until pages).map { expenses.expenses(query.copy(page = it)) }) { rest ->
+                    first.items + rest.flatMap { it.items }
+                }
+            }
+        }
+    }
+
+    private data class Base(val hasExpenses: Boolean, val preferences: Preferences, val currency: Currency)
+
+    private data class Transient(val restoring: Boolean = false, val dialog: HomeDialog? = null)
+}

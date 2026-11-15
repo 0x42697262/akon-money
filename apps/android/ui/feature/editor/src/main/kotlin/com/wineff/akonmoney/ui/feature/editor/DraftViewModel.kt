@@ -1,0 +1,249 @@
+package com.wineff.akonmoney.ui.feature.editor
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.DraftAmount
+import com.wineff.akonmoney.domain.model.ExchangeRate
+import com.wineff.akonmoney.domain.model.ExpenseDraft
+import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.ui.core.format.FractionMode
+import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.core.format.formatMoney
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.OffsetDateTime
+
+abstract class DraftViewModel(protected val currencyRepository: CurrencyRepository, protected val clock: Clock) :
+    ViewModel() {
+    protected val draft = MutableStateFlow<Draft?>(null)
+    protected val dialog = MutableStateFlow<EditorDialog?>(null)
+    protected val saving = MutableStateFlow(false)
+    protected val eventChannel = Channel<EditorEvent>(Channel.BUFFERED)
+    protected val mainCurrency: Flow<Currency> = currencyRepository.mainCurrency()
+    private var saveAfterRate = false
+
+    val events: Flow<EditorEvent> = eventChannel.receiveAsFlow()
+
+    protected val today: LocalDate get() = LocalDate.now(clock)
+
+    protected val amount: Flow<AmountPreview> =
+        draft
+            .filterNotNull()
+            .map { it.expression to it.currency }
+            .distinctUntilChanged()
+            .mapLatest { (expression, currency) -> evaluate(expression, currency) }
+            .onStart { emit(AmountPreview.Empty) }
+
+    protected val rate: Flow<RateState> =
+        combine(draft.filterNotNull(), mainCurrency) { current, main -> RateKey(current, main) }
+            .distinctUntilChanged()
+            .transformLatest { key ->
+                val manual = key.manualRate
+                when {
+                    key.currency.code == key.main.code -> emit(RateState.Same)
+
+                    manual != null -> emit(RateState.Resolved(manual))
+
+                    else -> {
+                        emit(RateState.Loading)
+                        emit(resolveQuietly(key.currency.code, key.date))
+                    }
+                }
+            }.onStart { emit(RateState.Same) }
+
+    fun setCurrency(currency: Currency) {
+        draft.update { it?.copy(currency = currency, manualRate = null) }
+        dialog.value = null
+    }
+
+    fun setDate(date: LocalDate) {
+        draft.update { it?.copy(date = date, manualRate = if (it.date == date) it.manualRate else null) }
+        dialog.value = null
+    }
+
+    fun setTime(time: LocalTime) {
+        draft.update { it?.copy(time = time) }
+        dialog.value = null
+    }
+
+    open fun toggleTag(tagId: Long) {
+        draft.update { current ->
+            current?.copy(tagIds = if (tagId in current.tagIds) current.tagIds - tagId else current.tagIds + tagId)
+        }
+    }
+
+    open fun setNote(note: String) {
+        draft.update { it?.copy(note = note.take(EditorConstants.NOTE_MAX_LENGTH)) }
+    }
+
+    fun openDialog(next: EditorDialog) {
+        dialog.value = next
+    }
+
+    open fun dismissDialog() {
+        saveAfterRate = false
+        dialog.value = null
+    }
+
+    fun editRate(main: Currency, lastKnown: ExchangeRate?, current: ExchangeRate?, amountMinor: Long?) {
+        val value = draft.value ?: return
+        dialog.value =
+            EditorDialog.ManualRate(
+                currency = value.currency,
+                main = main,
+                date = value.date,
+                initial = (current ?: lastKnown)?.rate.orEmpty(),
+                lastKnown = lastKnown,
+                amountMinor = amountMinor,
+            )
+    }
+
+    fun confirmManualRate(text: String) {
+        val pending = dialog.value as? EditorDialog.ManualRate ?: return
+        val value = text.trim().toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return
+        viewModelScope.launch {
+            try {
+                val rate = currencyRepository.setManualRate(pending.currency.code, pending.date, value.toPlainString())
+                draft.update { it?.copy(manualRate = rate) }
+                dialog.value = null
+                if (saveAfterRate) {
+                    saveAfterRate = false
+                    save()
+                }
+            } catch (error: DomainError) {
+                eventChannel.send(EditorEvent.Error(error.message))
+            }
+        }
+    }
+
+    abstract fun save()
+
+    protected suspend fun rateForSave(value: Draft, main: Currency, amountMinor: Long?): RateDecision {
+        val manual = value.manualRate
+        return when {
+            value.currency.code == main.code -> RateDecision.Ready(null)
+            manual != null -> RateDecision.Ready(manual)
+            else -> fetchRateForSave(value, main, amountMinor)
+        }
+    }
+
+    private suspend fun fetchRateForSave(value: Draft, main: Currency, amountMinor: Long?): RateDecision =
+        when (val resolution = currencyRepository.rateFor(value.currency.code, value.date)) {
+            RateResolution.Same -> RateDecision.Ready(null)
+
+            is RateResolution.Resolved -> RateDecision.Ready(resolution.rate)
+
+            is RateResolution.NeedsManualRate -> {
+                saveAfterRate = true
+                dialog.value =
+                    EditorDialog.ManualRate(
+                        currency = value.currency,
+                        main = main,
+                        date = value.date,
+                        initial = resolution.lastKnown?.rate.orEmpty(),
+                        lastKnown = resolution.lastKnown,
+                        amountMinor = amountMinor,
+                    )
+                RateDecision.NeedsRate
+            }
+        }
+
+    protected fun expenseDraftOf(value: Draft, rate: ExchangeRate?): ExpenseDraft = ExpenseDraft(
+        amount = DraftAmount.Expression(value.expression),
+        notes = value.note.trim(),
+        spentAt = OffsetDateTime.of(value.date, value.time, clock.zone.rules.getOffset(value.date.atTime(value.time))),
+        tagIds = value.tagIds,
+        currencyCode = value.currency.code,
+        rate = rate,
+    )
+
+    private suspend fun evaluate(expression: String, currency: Currency): AmountPreview {
+        if (expression.isBlank()) return AmountPreview.Empty
+        return try {
+            val minor = currencyRepository.evaluateAmount(expression, currency.code)
+            AmountPreview.Value(minor, formatMoney(minor, currency.format(), FractionMode.Always))
+        } catch (error: DomainError) {
+            AmountPreview.Invalid(error.message)
+        }
+    }
+
+    private suspend fun resolveQuietly(code: String, date: LocalDate): RateState = try {
+        when (val resolution = currencyRepository.rateFor(code, date)) {
+            RateResolution.Same -> RateState.Same
+            is RateResolution.Resolved -> RateState.Resolved(resolution.rate)
+            is RateResolution.NeedsManualRate -> RateState.Missing(resolution.lastKnown)
+        }
+    } catch (ignored: DomainError) {
+        RateState.Missing(null)
+    }
+
+    protected sealed interface RateDecision {
+        data class Ready(val rate: ExchangeRate?) : RateDecision
+
+        data object NeedsRate : RateDecision
+    }
+
+    private data class RateKey(
+        val currency: Currency,
+        val date: LocalDate,
+        val manualRate: ExchangeRate?,
+        val main: Currency,
+    ) {
+        constructor(draft: Draft, main: Currency) : this(draft.currency, draft.date, draft.manualRate, main)
+    }
+}
+
+fun conversionOf(amount: AmountPreview, rate: RateState, from: Currency, main: Currency): Conversion? = when (rate) {
+    RateState.Same -> null
+
+    RateState.Loading -> Conversion(null, null, missing = false)
+
+    is RateState.Missing -> Conversion(null, null, missing = true)
+
+    is RateState.Resolved ->
+        Conversion(
+            mainAmount =
+            (amount as? AmountPreview.Value)?.let {
+                formatMoney(
+                    convertMinor(it.minor, from.exponent, rate.rate.rate, main),
+                    main.format(),
+                    FractionMode.Always,
+                )
+            },
+            rateText = rate.rate.rate,
+            missing = false,
+        )
+}
+
+internal fun convertMinor(minor: Long, fromExponent: Int, rate: String, main: Currency): Long = BigDecimal
+    .valueOf(minor, fromExponent)
+    .multiply(BigDecimal(rate))
+    .setScale(main.exponent, RoundingMode.HALF_UP)
+    .unscaledValue()
+    .toLong()
+
+internal fun tagGroups(tags: List<Tag>, categoryOrder: List<String>): List<TagGroup> {
+    val byCategory = tags.groupBy { it.category }
+    val ordered = categoryOrder.filter { it in byCategory } + byCategory.keys.filterNot { it in categoryOrder }.sorted()
+    return ordered.map { TagGroup(it, byCategory.getValue(it).sortedBy { tag -> tag.name.lowercase() }) }
+}

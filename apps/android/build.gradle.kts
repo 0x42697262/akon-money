@@ -69,5 +69,9 @@ tasks.register("verify") {
         ":core:ffi:lintDebug",
         ":data:lintDebug",
         ":ui:core:lintDebug",
+        ":ui:feature:home:verifyRoborazziDebug",
+        ":ui:feature:home:lintDebug",
+        ":ui:feature:editor:verifyRoborazziDebug",
+        ":ui:feature:editor:lintDebug",
     )
 }

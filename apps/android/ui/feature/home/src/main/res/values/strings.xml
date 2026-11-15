@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_page_pace">Pace</string>
+    <string name="home_page_breakdown">Breakdown</string>
+    <string name="home_page_calendar">Calendar</string>
+    <string name="home_add">Add</string>
+    <string name="home_search">Search</string>
+    <string name="home_previous_month">Previous month</string>
+    <string name="home_next_month">Next month</string>
+
+    <string name="home_pace_title">Spent so far · day %1$d of %2$d</string>
+    <string name="home_pace_change">%1$s (%2$s)</string>
+    <string name="home_pace_change_suffix">vs. %1$s at day %2$d</string>
+    <string name="home_pace_no_previous">Nothing last month to compare with</string>
+    <string name="home_pace_projection">On pace for %1$s</string>
+    <string name="home_pace_previous_total">%1$s total %2$s</string>
+
+    <string name="home_where_it_went">Where it went</string>
+    <string name="home_insights_link">Insights</string>
+    <string name="home_where_it_went_empty">No spending this month yet</string>
+    <string name="home_today">Today</string>
+    <string name="home_today_empty">Nothing spent today yet</string>
+    <string name="home_no_note">No note</string>
+    <string name="home_untagged">Untagged</string>
+    <string name="home_row_meta">%1$s · %2$s</string>
+    <string name="home_row_transfer">%1$s · transfer</string>
+    <string name="home_row_id">#%1$d · %2$s</string>
+    <string name="home_delete">Delete</string>
+
+    <plurals name="home_breakdown_summary">
+        <item quantity="one">%1$s · %2$d expense</item>
+        <item quantity="other">%1$s · %2$d expenses</item>
+    </plurals>
+    <string name="home_group_category">Category</string>
+    <string name="home_group_tag">Tag</string>
+    <string name="home_change_new">new</string>
+    <plurals name="home_breakdown_note">
+        <item quantity="one">%% = vs. your average for the first %1$d day of a month (last 6 months). Transfers excluded.</item>
+        <item quantity="other">%% = vs. your average for the first %1$d days of a month (last 6 months). Transfers excluded.</item>
+    </plurals>
+    <string name="home_breakdown_empty">Nothing to break down yet this month</string>
+    <string name="home_biggest">Biggest this month</string>
+
+    <string name="home_calendar_today_label">%1$s · Today</string>
+    <string name="home_calendar_pick_day">Tap a day to see its expenses. Long-press to add one.</string>
+    <string name="home_calendar_day_empty">Nothing spent on this day</string>
+    <string name="home_weekday_monday">M</string>
+    <string name="home_weekday_tuesday">T</string>
+    <string name="home_weekday_wednesday">W</string>
+    <string name="home_weekday_thursday">T</string>
+    <string name="home_weekday_friday">F</string>
+    <string name="home_weekday_saturday">S</string>
+    <string name="home_weekday_sunday">S</string>
+
+    <string name="home_empty_title">No expenses yet</string>
+    <string name="home_empty_message">Restore a backup from the old app, or start fresh.</string>
+    <string name="home_empty_restore">Restore a backup…</string>
+    <string name="home_empty_add">Add first expense</string>
+    <string name="home_restore_title">Restore this backup?</string>
+    <string name="home_restore_text">It replaces the expenses, tags and saved settings on this phone with the ones in the backup.</string>
+    <string name="home_restore_confirm">Restore</string>
+    <string name="home_restored">Backup restored</string>
+
+    <string name="home_deleted">Expense deleted</string>
+    <string name="home_undo">UNDO</string>
+    <string name="home_error">Something went wrong</string>
+</resources>

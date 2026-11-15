@@ -1,0 +1,243 @@
+package com.wineff.akonmoney.ui.feature.editor.add
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseQuery
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.format.FractionMode
+import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.format.minorToInput
+import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
+import com.wineff.akonmoney.ui.feature.editor.AmountPreview
+import com.wineff.akonmoney.ui.feature.editor.Conversion
+import com.wineff.akonmoney.ui.feature.editor.DateChoice
+import com.wineff.akonmoney.ui.feature.editor.Draft
+import com.wineff.akonmoney.ui.feature.editor.DraftViewModel
+import com.wineff.akonmoney.ui.feature.editor.EditorConstants
+import com.wineff.akonmoney.ui.feature.editor.EditorDialog
+import com.wineff.akonmoney.ui.feature.editor.EditorEvent
+import com.wineff.akonmoney.ui.feature.editor.ExpressionInput
+import com.wineff.akonmoney.ui.feature.editor.KeypadKey
+import com.wineff.akonmoney.ui.feature.editor.RateState
+import com.wineff.akonmoney.ui.feature.editor.RepeatItem
+import com.wineff.akonmoney.ui.feature.editor.TagGroup
+import com.wineff.akonmoney.ui.feature.editor.conversionOf
+import com.wineff.akonmoney.ui.feature.editor.tagGroups
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
+
+@Immutable
+data class AddState(
+    val today: LocalDate,
+    val loading: Boolean = true,
+    val draft: Draft? = null,
+    val main: Currency? = null,
+    val amount: AmountPreview = AmountPreview.Empty,
+    val showResult: Boolean = false,
+    val rate: RateState = RateState.Same,
+    val conversion: Conversion? = null,
+    val dateChoice: DateChoice = DateChoice.Today,
+    val chipTags: List<Tag> = emptyList(),
+    val tagGroups: List<TagGroup> = emptyList(),
+    val currencies: List<Currency> = emptyList(),
+    val recent: List<RepeatItem> = emptyList(),
+    val canSave: Boolean = false,
+    val saving: Boolean = false,
+    val dialog: EditorDialog? = null,
+)
+
+class AddViewModel(
+    seed: ExpenseSeed,
+    private val expenses: ExpenseRepository,
+    tags: TagRepository,
+    currencyRepository: CurrencyRepository,
+    preferences: PreferencesRepository,
+    clock: Clock,
+) : DraftViewModel(currencyRepository, clock) {
+    private val allCurrencies = MutableStateFlow<List<Currency>>(emptyList())
+    private var tagsTouched = seed.tagIds.isNotEmpty()
+    private val recentExpenses: StateFlow<List<Expense>> =
+        expenses
+            .expenses(ExpenseQuery(pageSize = EditorConstants.RECENT_LOOKBACK))
+            .map { it.items }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val tagData =
+        combine(tags.mostUsed(EditorConstants.MOST_USED_TAGS), tags.tags(), preferences.preferences()) {
+                mostUsed,
+                all,
+                prefs,
+            ->
+            TagData(mostUsed, all, tagGroups(all, prefs.categories))
+        }
+    private val preview = combine(draft, amount, rate, mainCurrency, ::Preview)
+    private val lists = combine(allCurrencies, recentExpenses, tagData, ::Lists)
+    private val flags = combine(dialog, saving, ::Pair)
+
+    val state: StateFlow<AddState> =
+        combine(preview, lists, flags) { preview, lists, flags ->
+            val current = preview.draft ?: return@combine AddState(today = today)
+            val main = preview.main
+            val amount = preview.amount
+            AddState(
+                today = today,
+                loading = false,
+                draft = current,
+                main = main,
+                amount = amount,
+                showResult = ExpressionInput.hasOperator(current.expression) || current.currency.code != main.code,
+                rate = preview.rate,
+                conversion = conversionOf(amount, preview.rate, current.currency, main),
+                dateChoice = dateChoiceOf(current.date),
+                chipTags = chipTags(current.tagIds, lists.tags),
+                tagGroups = lists.tags.groups,
+                currencies = orderedCurrencies(main, lists.currencies, lists.recent),
+                recent = repeatItems(lists.recent),
+                canSave = amount is AmountPreview.Value && amount.minor > 0 && !flags.second,
+                saving = flags.second,
+                dialog = flags.first,
+            )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(EditorConstants.STOP_TIMEOUT_MILLIS),
+            AddState(today = today),
+        )
+
+    init {
+        viewModelScope.launch {
+            val main = mainCurrency.first()
+            val currencies = currencyRepository.currencies()
+            allCurrencies.value = currencies
+            draft.value =
+                Draft(
+                    expression = seed.expression,
+                    currency = seed.currencyCode?.let { code -> currencies.firstOrNull { it.code == code } } ?: main,
+                    date = seed.date ?: today,
+                    time = seed.time ?: LocalTime.now(clock).truncatedTo(ChronoUnit.MINUTES),
+                    tagIds = seed.tagIds,
+                    note = seed.note.take(EditorConstants.NOTE_MAX_LENGTH),
+                )
+        }
+    }
+
+    fun onKey(key: KeypadKey) {
+        draft.update { it?.copy(expression = ExpressionInput.apply(it.expression, key)) }
+    }
+
+    fun selectToday() = setDate(today)
+
+    fun selectYesterday() = setDate(today.minusDays(1))
+
+    override fun toggleTag(tagId: Long) {
+        tagsTouched = true
+        super.toggleTag(tagId)
+    }
+
+    override fun setNote(note: String) {
+        super.setNote(note)
+        if (tagsTouched || note.isBlank()) return
+        val match = recentExpenses.value.firstOrNull { it.notes.trim().equals(note.trim(), ignoreCase = true) }
+        if (match != null) draft.update { it?.copy(tagIds = match.tags.map { tag -> tag.id }) }
+    }
+
+    fun repeat(item: RepeatItem) {
+        tagsTouched = true
+        draft.update {
+            it?.copy(
+                expression = minorToInput(item.amountMinor, item.currency.exponent),
+                currency = item.currency,
+                tagIds = item.tags.map { tag -> tag.id },
+                note = item.note,
+                manualRate = null,
+            )
+        }
+    }
+
+    fun expand() {
+        val value = draft.value ?: return
+        viewModelScope.launch { eventChannel.send(EditorEvent.OpenForm(value.toSeed())) }
+    }
+
+    override fun save() {
+        val value = draft.value ?: return
+        if (saving.value) return
+        saving.value = true
+        viewModelScope.launch {
+            try {
+                val main = mainCurrency.first()
+                val minor = currencyRepository.evaluateAmount(value.expression, value.currency.code)
+                when (val decision = rateForSave(value, main, minor)) {
+                    RateDecision.NeedsRate -> Unit
+
+                    is RateDecision.Ready -> {
+                        val saved = expenses.create(expenseDraftOf(value, decision.rate))
+                        eventChannel.send(EditorEvent.Saved(saved))
+                    }
+                }
+            } catch (error: DomainError) {
+                eventChannel.send(EditorEvent.Error(error.message))
+            } finally {
+                saving.value = false
+            }
+        }
+    }
+
+    private fun dateChoiceOf(date: LocalDate): DateChoice = when (date) {
+        today -> DateChoice.Today
+        today.minusDays(1) -> DateChoice.Yesterday
+        else -> DateChoice.Other
+    }
+
+    private fun chipTags(selected: List<Long>, data: TagData): List<Tag> {
+        val byId = data.all.associateBy { it.id }
+        val extra = selected.filter { id -> data.mostUsed.none { it.id == id } }.mapNotNull { byId[it] }
+        return extra + data.mostUsed
+    }
+
+    private data class TagData(val mostUsed: List<Tag>, val all: List<Tag>, val groups: List<TagGroup>)
+
+    private data class Preview(val draft: Draft?, val amount: AmountPreview, val rate: RateState, val main: Currency)
+
+    private data class Lists(val currencies: List<Currency>, val recent: List<Expense>, val tags: TagData)
+}
+
+internal fun orderedCurrencies(main: Currency, all: List<Currency>, recent: List<Expense>): List<Currency> {
+    val recentCodes = recent.map { it.currency.code }.distinct()
+    val byCode = all.associateBy { it.code }
+    val front = (listOf(main.code) + recentCodes).distinct().mapNotNull {
+        byCode[it]
+            ?: main.takeIf { _ -> it == main.code }
+    }
+    return front + all.filterNot { currency -> front.any { it.code == currency.code } }
+}
+
+internal fun repeatItems(recent: List<Expense>): List<RepeatItem> = recent
+    .distinctBy { listOf(it.notes.trim().lowercase(), it.amountMinor, it.currency.code, it.tags.map { tag -> tag.id }) }
+    .take(EditorConstants.REPEAT_CHOICES)
+    .map {
+        RepeatItem(
+            note = it.notes,
+            amountMinor = it.amountMinor,
+            currency = it.currency,
+            amountText = formatMoney(it.amountMinor, it.currency.format(), FractionMode.Auto),
+            tags = it.tags,
+        )
+    }
