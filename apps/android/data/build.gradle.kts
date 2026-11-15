@@ -44,9 +44,15 @@ android {
     }
 }
 
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("AndroidTestAssets") }.configureEach {
-    dependsOn(syncFixtureAssets)
-}
+tasks
+    .matching {
+        (it.name.startsWith("merge") && it.name.endsWith("AndroidTestAssets")) ||
+            (it.name.startsWith("lint") && it.name.contains("AndroidTest")) ||
+            it.name.startsWith("generateDebugAndroidTestLintModel") ||
+            it.name.startsWith("lintVitalAnalyze")
+    }.configureEach {
+        dependsOn(syncFixtureAssets)
+    }
 
 kotlin {
     compilerOptions {
