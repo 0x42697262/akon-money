@@ -2,8 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use fixtures::constants::{
-    APP_STATE_ROWS, EXPENSES_FILE, TAGS_FILE, V5_DB_FILE, V5_SCHEMA_VERSION, V6_DB_FILE,
-    V6_SCHEMA_VERSION,
+    APP_STATE_ROWS, CURRENT_DB_FILE, CURRENT_SCHEMA_VERSION, EXPENSES_FILE, TAGS_FILE, V5_DB_FILE,
+    V5_SCHEMA_VERSION, V6_DB_FILE, V6_SCHEMA_VERSION,
 };
 use fixtures::output::{default_dir, expenses_json, write_all};
 use rusqlite::{Connection, OpenFlags};
@@ -47,12 +47,12 @@ fn regenerating_reproduces_the_committed_json_byte_for_byte() {
 }
 
 #[test]
-fn committed_v6_matches_the_json_and_carries_app_state() {
-    let path = committed(V6_DB_FILE);
+fn committed_current_db_matches_the_json_and_carries_app_state() {
+    let path = committed(CURRENT_DB_FILE);
     store::read::backup::validate_db_file(path.to_str().unwrap()).unwrap();
     let conn = read_only(&path);
 
-    assert_eq!(user_version(&conn), V6_SCHEMA_VERSION);
+    assert_eq!(user_version(&conn), CURRENT_SCHEMA_VERSION);
     assert_eq!(expenses_json(&conn).unwrap(), fs::read_to_string(committed(EXPENSES_FILE)).unwrap());
     let rows = store::read::app_state::list(&conn).unwrap();
     assert_eq!(rows.len(), APP_STATE_ROWS.len());
@@ -61,34 +61,42 @@ fn committed_v6_matches_the_json_and_carries_app_state() {
     }
 }
 
-#[test]
-fn committed_v5_has_the_same_expenses_and_no_app_state() {
-    let path = committed(V5_DB_FILE);
-    store::read::backup::validate_db_file(path.to_str().unwrap()).unwrap();
-    let conn = read_only(&path);
-
-    assert_eq!(user_version(&conn), V5_SCHEMA_VERSION);
-    assert_eq!(count(&conn, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'app_state'"), 0);
-    assert_eq!(expenses_json(&conn).unwrap(), fs::read_to_string(committed(EXPENSES_FILE)).unwrap());
+fn upgraded(name: &str, file: &str) -> (Connection, PathBuf) {
+    let dir = scratch_dir(name);
+    let copy = dir.join(file);
+    fs::copy(committed(file), &copy).unwrap();
+    (store::db::open(copy.to_str().unwrap()).unwrap(), dir)
 }
 
 #[test]
-fn committed_v5_upgrades_to_v6_with_an_empty_app_state() {
-    let dir = scratch_dir("upgrade");
-    let copy = dir.join(V5_DB_FILE);
-    fs::copy(committed(V5_DB_FILE), &copy).unwrap();
+fn committed_old_versions_have_their_shape() {
+    let v6 = read_only(&committed(V6_DB_FILE));
+    assert_eq!(user_version(&v6), V6_SCHEMA_VERSION);
+    assert_eq!(count(&v6, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'exchange_rates'"), 0);
+    let v5 = read_only(&committed(V5_DB_FILE));
+    assert_eq!(user_version(&v5), V5_SCHEMA_VERSION);
+    assert_eq!(count(&v5, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'app_state'"), 0);
+    for file in [V6_DB_FILE, V5_DB_FILE] {
+        store::read::backup::validate_db_file(committed(file).to_str().unwrap()).unwrap();
+    }
+}
 
-    let conn = store::db::open(copy.to_str().unwrap()).unwrap();
-
-    assert_eq!(user_version(&conn), V6_SCHEMA_VERSION);
-    assert!(store::read::app_state::list(&conn).unwrap().is_empty());
-    drop(conn);
-    let _ = fs::remove_dir_all(&dir);
+#[test]
+fn committed_old_versions_upgrade_to_the_same_expenses() {
+    let expected = fs::read_to_string(committed(EXPENSES_FILE)).unwrap();
+    for (name, file, app_state_rows) in [("up6", V6_DB_FILE, APP_STATE_ROWS.len()), ("up5", V5_DB_FILE, 0)] {
+        let (conn, dir) = upgraded(name, file);
+        assert_eq!(user_version(&conn), CURRENT_SCHEMA_VERSION);
+        assert_eq!(expenses_json(&conn).unwrap(), expected, "{file}");
+        assert_eq!(store::read::app_state::list(&conn).unwrap().len(), app_state_rows, "{file}");
+        drop(conn);
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
 
 #[test]
 fn dataset_covers_the_shapes_the_engines_must_handle() {
-    let conn = read_only(&committed(V6_DB_FILE));
+    let conn = read_only(&committed(CURRENT_DB_FILE));
     let checks = [
         ("utc_z_timestamps", "SELECT COUNT(*) FROM expenses WHERE spent_at LIKE '%Z'"),
         ("offset_timestamps", "SELECT COUNT(*) FROM expenses WHERE spent_at LIKE '%+08:00'"),

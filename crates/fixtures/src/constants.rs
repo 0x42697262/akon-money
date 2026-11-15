@@ -23,11 +23,13 @@ pub const SECONDS_PER_MINUTE: u64 = 60;
 pub const MILLIS_PER_SECOND: u64 = 1_000;
 
 pub const LIST_PAGE_SIZE: u32 = 200;
+pub const CURRENT_SCHEMA_VERSION: i64 = 7;
 pub const V6_SCHEMA_VERSION: i64 = 6;
 pub const V5_SCHEMA_VERSION: i64 = 5;
 
 pub const FIXTURES_DIR_FROM_CRATE: &str = "../../tests/fixtures";
 pub const BUILD_DB_FILE: &str = ".synthetic-build.db";
+pub const CURRENT_DB_FILE: &str = "synthetic-v7.db";
 pub const V6_DB_FILE: &str = "synthetic-v6.db";
 pub const V5_DB_FILE: &str = "synthetic-v5.db";
 pub const EXPENSES_FILE: &str = "synthetic-expenses.json";

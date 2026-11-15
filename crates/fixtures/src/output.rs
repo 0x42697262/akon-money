@@ -6,8 +6,8 @@ use serde::Serialize;
 use store::models::{ExpenseQuery, Sort};
 
 use crate::constants::{
-    BUILD_DB_FILE, EXPENSES_FILE, FIXTURES_DIR_FROM_CRATE, LIST_PAGE_SIZE,
-    SQLITE_SIDE_FILE_SUFFIXES, TAGS_FILE, V5_DB_FILE, V5_SCHEMA_VERSION, V6_DB_FILE,
+    BUILD_DB_FILE, CURRENT_DB_FILE, EXPENSES_FILE, FIXTURES_DIR_FROM_CRATE, LIST_PAGE_SIZE,
+    SQLITE_SIDE_FILE_SUFFIXES, TAGS_FILE, V5_DB_FILE, V5_SCHEMA_VERSION, V6_DB_FILE, V6_SCHEMA_VERSION,
 };
 use crate::dataset;
 use crate::error::FixtureError;
@@ -36,14 +36,19 @@ pub fn write_all(dir: &Path) -> Result<Summary, FixtureError> {
     conn.execute_batch("VACUUM;")?;
     drop(conn);
 
+    let current = dir.join(CURRENT_DB_FILE);
+    remove_db_files(&current);
+    fs::rename(&build, &current)?;
+
     let v6 = dir.join(V6_DB_FILE);
     remove_db_files(&v6);
-    fs::rename(&build, &v6)?;
+    fs::copy(&current, &v6)?;
+    downgrade(&v6, DOWNGRADE_TO_V6, V6_SCHEMA_VERSION)?;
 
     let v5 = dir.join(V5_DB_FILE);
     remove_db_files(&v5);
     fs::copy(&v6, &v5)?;
-    downgrade_to_v5(&v5)?;
+    downgrade(&v5, DOWNGRADE_TO_V5, V5_SCHEMA_VERSION)?;
 
     fs::write(dir.join(EXPENSES_FILE), expenses)?;
     fs::write(dir.join(TAGS_FILE), tags)?;
@@ -83,11 +88,17 @@ fn json_array<T: Serialize>(items: &[T]) -> Result<String, FixtureError> {
     Ok(format!("[\n{}\n]\n", lines.join(",\n")))
 }
 
-fn downgrade_to_v5(path: &Path) -> Result<(), FixtureError> {
+const DOWNGRADE_TO_V6: &str = "DROP TABLE exchange_rates;
+    ALTER TABLE expenses DROP COLUMN main_amount_minor;
+    ALTER TABLE expenses DROP COLUMN main_currency_code;
+    ALTER TABLE expenses DROP COLUMN exchange_rate;
+    ALTER TABLE expenses DROP COLUMN rate_source;
+    ALTER TABLE expenses DROP COLUMN rate_date;";
+const DOWNGRADE_TO_V5: &str = "DROP TABLE app_state;";
+
+fn downgrade(path: &Path, statements: &str, version: i64) -> Result<(), FixtureError> {
     let conn = Connection::open(path)?;
-    conn.execute_batch(&format!(
-        "DROP TABLE app_state; PRAGMA user_version = {V5_SCHEMA_VERSION}; VACUUM;"
-    ))?;
+    conn.execute_batch(&format!("{statements} PRAGMA user_version = {version}; VACUUM;"))?;
     Ok(())
 }
 

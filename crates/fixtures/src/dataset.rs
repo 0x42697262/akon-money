@@ -163,6 +163,7 @@ fn plan(rule: &Rule, day: NaiveDate, months_since_start: u64, rng: &mut SplitMix
             notes,
             spent_at,
             tag_ids: rule.tags.to_vec(),
+            ..Default::default()
         },
     })
 }
