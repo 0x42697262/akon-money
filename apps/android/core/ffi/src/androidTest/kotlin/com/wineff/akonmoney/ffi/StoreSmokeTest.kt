@@ -53,7 +53,7 @@ class StoreSmokeTest {
             assertEquals("₱189.00", created.amountDisplay)
 
             val page = store.listExpenses(
-                ExpenseQueryInput(null, listOf(), listOf(), null, null, SortInput.NEWEST, 0, PAGE_SIZE),
+                ExpenseQueryInput(null, listOf(), listOf(), null, null, null, null, SortInput.NEWEST, 0, PAGE_SIZE),
             )
             assertEquals(1L, page.total)
 

@@ -4,6 +4,7 @@ import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
+import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
@@ -79,6 +80,8 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
     }
 
     override fun expense(id: Long): Flow<Expense> = items.map { all -> all.first { it.id == id } }
+
+    override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = flowOf(emptyList())
 
     override suspend fun get(id: Long): Expense = items.value.first { it.id == id }
 

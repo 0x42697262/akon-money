@@ -6,6 +6,7 @@ import com.wineff.akonmoney.data.core.CoreSession
 import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.data.core.toInput
 import com.wineff.akonmoney.domain.DomainConstants
+import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
@@ -26,6 +27,10 @@ internal class ExpenseRepositoryImpl(private val runner: CoreRunner) : ExpenseRe
         runner.observe { store.listExpenses(query.toInput()).toDomain(currencies, zone) }
 
     override fun expense(id: Long): Flow<Expense> = runner.observe { store.getExpense(id).toDomain(currencies, zone) }
+
+    override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = runner.observe {
+        store.daySummaries(query.toInput(), zoneMinutes()).mapNotNull { it.toDomain() }
+    }
 
     override suspend fun get(id: Long): Expense = runner.call { store.getExpense(id).toDomain(currencies, zone) }
 
@@ -91,6 +96,8 @@ internal fun ExpenseQuery.toInput(): ExpenseQueryInput = ExpenseQueryInput(
     excludeTagIds = excludeTagIds,
     from = range.from?.toString(),
     to = range.to?.toString(),
+    minAmountMinor = amount.minMinor,
+    maxAmountMinor = amount.maxMinor,
     sort = sort.toInput(),
     page = page.toLong().coerceAtLeast(0),
     pageSize = pageSize.coerceIn(1, DomainConstants.MAX_PAGE_SIZE).toLong(),

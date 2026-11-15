@@ -8,6 +8,8 @@ import com.wineff.akonmoney.data.preferences.PreferenceKeys
 import com.wineff.akonmoney.data.rates.FetchedRate
 import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.AmountRange
+import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.ExpenseDraft
@@ -47,6 +49,8 @@ private const val FIXTURE_APP_STATE_ROWS = 6
 private const val DAILY_FOOD = 0L
 private const val OTHER_TAG = 3L
 private const val LUNCH_MINOR = 18_900L
+private const val SMALL_MINOR = 5_000L
+private const val BIG_MINOR = 250_000L
 private const val USD_MINOR = 2_000L
 private const val USD_IN_PHP_MINOR = 127_626L
 private val MANILA: ZoneId = ZoneId.of("Asia/Manila")
@@ -100,6 +104,35 @@ class DataLayerTest {
             listOf(restored.amountMinor, restored.notes, restored.spentAt, restored.tags),
         )
         assertEquals(1L, data.expenses.expenses(ExpenseQuery()).first().total)
+    }
+
+    @Test
+    fun amountRangeAndDaySummariesFollowTheQuery() = runTest {
+        val data = layer()
+        data.expenses.create(lunch(DraftAmount.Minor(SMALL_MINOR)))
+        data.expenses.create(lunch(DraftAmount.Minor(LUNCH_MINOR)))
+        data.expenses.create(lunch(DraftAmount.Minor(BIG_MINOR)))
+
+        val ranged = ExpenseQuery(amount = AmountRange(minMinor = LUNCH_MINOR, maxMinor = BIG_MINOR))
+        assertEquals(2L, data.expenses.expenses(ranged).first().total)
+        assertEquals(
+            listOf(DaySummary(FRIDAY, LUNCH_MINOR + BIG_MINOR, 2, 0)),
+            data.expenses.daySummaries(ranged).first(),
+        )
+    }
+
+    @Test
+    fun daySummariesCoverEveryRowOfTheFixture() = runTest {
+        val fixture = scratchFile("summaries.db")
+        InstrumentationRegistry.getInstrumentation().context.assets.open(FIXTURE_ASSET).use { input ->
+            fixture.outputStream().use { input.copyTo(it) }
+        }
+        val data = layer()
+        data.backup.restore(FileLocation.Document(Uri.fromFile(fixture).toString()))
+
+        val summaries = data.expenses.daySummaries(ExpenseQuery()).first()
+
+        assertEquals(FIXTURE_EXPENSES, summaries.sumOf { it.count + it.transferCount }.toLong())
     }
 
     @Test

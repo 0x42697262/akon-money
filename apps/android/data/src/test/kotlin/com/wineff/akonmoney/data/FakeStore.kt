@@ -8,6 +8,7 @@ import com.wineff.akonmoney.ffi.CategorySeriesOut
 import com.wineff.akonmoney.ffi.CsvColumnConfigOut
 import com.wineff.akonmoney.ffi.CurrencyOut
 import com.wineff.akonmoney.ffi.CurrencyRateInput
+import com.wineff.akonmoney.ffi.DaySummaryOut
 import com.wineff.akonmoney.ffi.DbStatsOut
 import com.wineff.akonmoney.ffi.ExpensePageOut
 import com.wineff.akonmoney.ffi.ExpenseQueryInput
@@ -79,6 +80,8 @@ open class FakeStore : StoreInterface {
         appState.map { (key, value) -> AppStateEntryOut(key, 1, value, "2026-11-15T00:00:00Z") }
 
     override fun listExpenses(query: ExpenseQueryInput): ExpensePageOut = unsupported()
+
+    override fun daySummaries(query: ExpenseQueryInput, zoneMinutes: Int): List<DaySummaryOut> = unsupported()
 
     override fun listTags(): List<TagOut> = unsupported()
 

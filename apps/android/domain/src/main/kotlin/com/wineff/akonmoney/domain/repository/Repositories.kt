@@ -4,6 +4,7 @@ import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
+import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
@@ -34,6 +35,8 @@ interface ExpenseRepository {
     fun expenses(query: ExpenseQuery): Flow<Page<Expense>>
 
     fun expense(id: Long): Flow<Expense>
+
+    fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>>
 
     suspend fun get(id: Long): Expense
 

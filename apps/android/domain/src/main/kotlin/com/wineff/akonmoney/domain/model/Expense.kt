@@ -42,6 +42,10 @@ data class ExpenseDraft(
 
 data class DateRange(val from: LocalDate? = null, val to: LocalDate? = null)
 
+data class AmountRange(val minMinor: Long? = null, val maxMinor: Long? = null)
+
+data class DaySummary(val date: LocalDate, val spentMinor: Long, val count: Int, val transferCount: Int)
+
 enum class ExpenseSort {
     Newest,
     Oldest,
@@ -59,6 +63,7 @@ data class ExpenseQuery(
     val search: String? = null,
     val tagFilters: Map<Long, TagFilterState> = emptyMap(),
     val range: DateRange = DateRange(),
+    val amount: AmountRange = AmountRange(),
     val sort: ExpenseSort = ExpenseSort.Newest,
     val page: Int = 0,
     val pageSize: Int = DomainConstants.DEFAULT_PAGE_SIZE,

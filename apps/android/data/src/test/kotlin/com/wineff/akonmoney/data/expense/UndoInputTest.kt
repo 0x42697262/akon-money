@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.data.expense
 
+import com.wineff.akonmoney.domain.model.AmountRange
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.model.Expense
@@ -77,5 +78,15 @@ class UndoInputTest {
         assertEquals(SortInput.HIGHEST_AMOUNT, input.sort)
         assertEquals(0L, input.page)
         assertEquals(200L, input.pageSize)
+        assertEquals(null, input.minAmountMinor)
+        assertEquals(null, input.maxAmountMinor)
+    }
+
+    @Test
+    fun `amount ranges map to inclusive main-amount bounds`() {
+        val input = ExpenseQuery(amount = AmountRange(minMinor = 10_000, maxMinor = 500_000)).toInput()
+
+        assertEquals(10_000L, input.minAmountMinor)
+        assertEquals(500_000L, input.maxAmountMinor)
     }
 }

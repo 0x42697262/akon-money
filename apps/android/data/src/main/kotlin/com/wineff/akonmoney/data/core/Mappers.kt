@@ -3,6 +3,7 @@ package com.wineff.akonmoney.data.core
 import com.wineff.akonmoney.data.DataConstants
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
@@ -11,6 +12,7 @@ import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.ffi.AppStateEntryOut
 import com.wineff.akonmoney.ffi.CurrencyOut
+import com.wineff.akonmoney.ffi.DaySummaryOut
 import com.wineff.akonmoney.ffi.DbStatsOut
 import com.wineff.akonmoney.ffi.ExpensePageOut
 import com.wineff.akonmoney.ffi.ExpenseRecordOut
@@ -27,6 +29,9 @@ internal fun CurrencyOut.toDomain(): Currency = Currency(code, symbol, exponent.
 internal fun TagOut.toDomain(): Tag = Tag(id, name, color, category, isTransfer)
 
 internal fun AppStateEntryOut.toDomain(): AppStateEntry = AppStateEntry(key, version, value, updatedAt)
+
+internal fun DaySummaryOut.toDomain(): DaySummary? =
+    parseDateOrNull(date)?.let { DaySummary(it, spentMinor, count.toInt(), transferCount.toInt()) }
 
 internal fun DbStatsOut.toDomain(): DbStats = DbStats(sizeBytes, expenseCount, tagCount)
 

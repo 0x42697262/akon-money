@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.editor
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseDraft
@@ -82,6 +83,8 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
     }
 
     override fun expense(id: Long): Flow<Expense> = items.map { all -> all.first { it.id == id } }
+
+    override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = flowOf(emptyList())
 
     override suspend fun get(id: Long): Expense =
         items.value.firstOrNull { it.id == id } ?: throw DomainError.NotFound("expense $id")
