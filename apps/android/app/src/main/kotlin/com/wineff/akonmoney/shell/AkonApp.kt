@@ -1,0 +1,170 @@
+package com.wineff.akonmoney.shell
+
+import android.graphics.Color
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import cafe.adriel.voyager.navigator.Navigator
+import cafe.adriel.voyager.transitions.SlideTransition
+import com.wineff.akonmoney.AppContainer
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.ui.core.navigation.ExpenseUndo
+import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
+import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
+import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
+import com.wineff.akonmoney.ui.core.navigation.LocalViewModelFactory
+import com.wineff.akonmoney.ui.core.navigation.Route
+import com.wineff.akonmoney.ui.core.navigation.RouteNavigator
+import com.wineff.akonmoney.ui.core.theme.AkonTheme
+import com.wineff.akonmoney.ui.core.theme.ThemeMode
+import com.wineff.akonmoney.ui.core.theme.ThemePreset
+import com.wineff.akonmoney.ui.feature.editor.add.AddExpenseSheet
+import kotlinx.coroutines.launch
+import java.time.Clock
+import com.wineff.akonmoney.ui.core.R as CoreR
+
+@Composable
+fun AkonApp(container: AppContainer) {
+    val preferencesFlow = remember(container) { container.preferences.preferences() }
+    val preferences by preferencesFlow.collectAsStateWithLifecycle(initialValue = null)
+    val current = preferences ?: return
+    val themeMode = ThemeMode.valueOf(current.themeMode.name)
+    SystemBarsEffect(themeMode)
+    AkonTheme(
+        themeMode = themeMode,
+        preset = ThemePreset.valueOf(current.themePreset.name),
+        pureBlack = current.pureBlack,
+        dynamicColor = current.dynamicColor,
+    ) {
+        AppShell(container)
+    }
+}
+
+@Composable
+private fun AppShell(container: AppContainer) {
+    val factory = remember(container) { AppViewModelFactory(container, Clock.systemDefaultZone()) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val selectedTab = rememberSaveable { mutableStateOf<Route>(Route.Home) }
+    var sheet by rememberSaveable { mutableStateOf<Route.AddExpense?>(null) }
+    var sheetId by rememberSaveable { mutableIntStateOf(0) }
+    val sheetStores = viewModel<SheetStores>()
+    val undo = rememberExpenseUndo(container, snackbarHostState)
+
+    CompositionLocalProvider(
+        LocalViewModelFactory provides factory,
+        LocalSnackbarHostState provides snackbarHostState,
+        LocalExpenseUndo provides undo,
+        LocalSelectedTab provides selectedTab,
+    ) {
+        Navigator(TabsScreen) { navigator ->
+            val routeNavigator =
+                remember(navigator) {
+                    AppRouteNavigator(navigator, selectedTab) { route ->
+                        sheetId += 1
+                        sheet = route
+                    }
+                }
+            CompositionLocalProvider(LocalRouteNavigator provides routeNavigator) {
+                SlideTransition(navigator)
+                sheet?.let { route ->
+                    val id = sheetId
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides sheetStores.owner(id)) {
+                        AddExpenseSheet(route = route) {
+                            sheet = null
+                            sheetStores.release(id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class AppRouteNavigator(
+    private val navigator: Navigator,
+    private val selectedTab: MutableState<Route>,
+    private val openSheet: (Route.AddExpense) -> Unit,
+) : RouteNavigator {
+    override fun navigate(route: Route) {
+        when (route) {
+            is Route.AddExpense -> openSheet(route)
+
+            is Route.EditExpense, is Route.NewExpenseForm -> navigator.push(EditorScreen(route))
+
+            Route.Home, Route.History, Route.Insights, Route.More -> {
+                navigator.popUntilRoot()
+                selectedTab.value = route
+            }
+        }
+    }
+
+    override fun back() {
+        if (navigator.canPop) navigator.pop()
+    }
+}
+
+@Composable
+private fun rememberExpenseUndo(container: AppContainer, snackbarHostState: SnackbarHostState): ExpenseUndo {
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    return remember(container, snackbarHostState, resources) {
+        ExpenseUndo { deleted ->
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = resources.getString(CoreR.string.expense_deleted),
+                        actionLabel = resources.getString(CoreR.string.action_undo),
+                        duration = SnackbarDuration.Long,
+                    )
+                if (result == SnackbarResult.ActionPerformed) {
+                    try {
+                        container.expenses.restore(deleted)
+                    } catch (error: DomainError) {
+                        snackbarHostState.showSnackbar(error.message ?: resources.getString(CoreR.string.error_generic))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemBarsEffect(themeMode: ThemeMode) {
+    val activity = LocalActivity.current as? ComponentActivity ?: return
+    val dark =
+        when (themeMode) {
+            ThemeMode.System -> isSystemInDarkTheme()
+            ThemeMode.Light -> false
+            ThemeMode.Dark -> true
+        }
+    LaunchedEffect(activity, dark) {
+        val style =
+            if (dark) {
+                SystemBarStyle.dark(Color.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+            }
+        activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+}

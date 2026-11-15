@@ -1,0 +1,54 @@
+package com.wineff.akonmoney.shell
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.CreationExtras
+import com.wineff.akonmoney.AppContainer
+import com.wineff.akonmoney.ui.core.navigation.Route
+import com.wineff.akonmoney.ui.core.navigation.RouteExtras
+import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel
+import com.wineff.akonmoney.ui.feature.editor.edit.EditViewModel
+import com.wineff.akonmoney.ui.feature.home.HomeViewModel
+import java.time.Clock
+
+class AppViewModelFactory(private val container: AppContainer, private val clock: Clock) : ViewModelProvider.Factory {
+    override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+        val route = extras[RouteExtras.ROUTE]
+        val viewModel: ViewModel =
+            when (modelClass) {
+                HomeViewModel::class.java -> home()
+                AddViewModel::class.java -> add(route as? Route.AddExpense ?: Route.AddExpense())
+                EditViewModel::class.java -> edit(route)
+                else -> error("No factory for ${modelClass.name}")
+            }
+        return modelClass.cast(viewModel) ?: error("Factory produced the wrong type for ${modelClass.name}")
+    }
+
+    private fun home() = HomeViewModel(
+        expenses = container.expenses,
+        reports = container.reports,
+        preferences = container.preferences,
+        currency = container.currency,
+        backup = container.backup,
+        clock = clock,
+    )
+
+    private fun add(route: Route.AddExpense) = AddViewModel(
+        seed = route.seed,
+        expenses = container.expenses,
+        tags = container.tags,
+        currencyRepository = container.currency,
+        preferences = container.preferences,
+        clock = clock,
+    )
+
+    private fun edit(route: Route?) = EditViewModel(
+        expenseId = (route as? Route.EditExpense)?.expenseId,
+        seed = (route as? Route.NewExpenseForm)?.seed,
+        expenses = container.expenses,
+        tags = container.tags,
+        currencyRepository = container.currency,
+        preferences = container.preferences,
+        clock = clock,
+    )
+}
