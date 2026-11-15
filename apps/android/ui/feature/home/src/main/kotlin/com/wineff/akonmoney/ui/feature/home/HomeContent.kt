@@ -169,11 +169,13 @@ private fun HomeEmpty(actions: HomeActions, modifier: Modifier) {
                 title = stringResource(R.string.home_empty_restore),
                 icon = AkonIcons.Restore,
                 primary = true,
+                testTag = TestTags.HOME_RESTORE,
                 onClick = actions.onRestore,
             ),
             EmptyScreenAction(
                 title = stringResource(R.string.home_empty_add),
                 icon = AkonIcons.Add,
+                testTag = TestTags.HOME_ADD_FIRST,
                 onClick = actions.onAdd,
             ),
         ),

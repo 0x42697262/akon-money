@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -38,6 +39,7 @@ data class EmptyScreenAction(
     val title: String,
     val icon: ImageVector?,
     val primary: Boolean = false,
+    val testTag: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -106,10 +108,11 @@ private fun EmptyScreenButton(action: EmptyScreenAction) {
             Text(text = action.title)
         }
     }
+    val modifier = action.testTag?.let { Modifier.testTag(it) } ?: Modifier
     if (action.primary) {
-        FilledTonalButton(onClick = action.onClick) { content() }
+        FilledTonalButton(onClick = action.onClick, modifier = modifier) { content() }
     } else {
-        TextButton(onClick = action.onClick) { content() }
+        TextButton(onClick = action.onClick, modifier = modifier) { content() }
     }
 }
 

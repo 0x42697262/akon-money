@@ -111,10 +111,13 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
     override suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int = 0
 }
 
-class FakeTagRepository(private val all: List<Tag> = listOf(FOOD, TRANSPORT, COFFEE)) : TagRepository {
+class FakeTagRepository(
+    private val all: List<Tag> = listOf(FOOD, TRANSPORT, COFFEE),
+    private val used: List<Tag> = all,
+) : TagRepository {
     override fun tags(): Flow<List<Tag>> = flowOf(all)
 
-    override fun mostUsed(limit: Int): Flow<List<Tag>> = flowOf(all.take(limit))
+    override fun mostUsed(limit: Int): Flow<List<Tag>> = flowOf(used.take(limit))
 
     override suspend fun create(draft: TagDraft): Tag = error("not used")
 

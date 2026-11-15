@@ -249,6 +249,22 @@ class AddViewModelTest {
     }
 
     @Test
+    fun `without usage history the chips fall back to tags in category order`() = runTest(dispatcher) {
+        val viewModel =
+            AddViewModel(
+                ExpenseSeed(),
+                expenses,
+                FakeTagRepository(listOf(TRANSPORT, COFFEE, FOOD), used = listOf(TRANSPORT)),
+                currency,
+                FakePreferencesRepository(),
+                CLOCK,
+            )
+        val state = viewModel.loaded()
+
+        assertEquals(listOf(TRANSPORT, COFFEE, FOOD), state.chipTags)
+    }
+
+    @Test
     fun `a foreign currency shows the converted main-currency value and rate`() = runTest(dispatcher) {
         val viewModel = viewModel()
         collecting(viewModel)

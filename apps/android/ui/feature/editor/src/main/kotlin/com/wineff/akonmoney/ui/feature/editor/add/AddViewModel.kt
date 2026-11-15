@@ -208,8 +208,11 @@ class AddViewModel(
 
     private fun chipTags(selected: List<Long>, data: TagData): List<Tag> {
         val byId = data.all.associateBy { it.id }
-        val extra = selected.filter { id -> data.mostUsed.none { it.id == id } }.mapNotNull { byId[it] }
-        return extra + data.mostUsed
+        val usedIds = data.mostUsed.map { it.id }.toSet()
+        val fallback = data.groups.flatMap { it.tags }.filterNot { it.id in usedIds }
+        val base = (data.mostUsed + fallback).take(EditorConstants.MOST_USED_TAGS)
+        val extra = selected.filter { id -> base.none { it.id == id } }.mapNotNull { byId[it] }
+        return extra + base
     }
 
     private data class TagData(val mostUsed: List<Tag>, val all: List<Tag>, val groups: List<TagGroup>)
