@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "akon-money"
 
-include(":app", ":core:ffi", ":domain", ":data", ":ui:core")
+include(":app", ":core:ffi", ":domain", ":data", ":ui:core", ":konsist")

@@ -9,25 +9,37 @@ val versionPattern = Regex("""^(\d+)\.(\d+)\.(\d+)$""")
 val majorWeight = 1_000_000
 val minorWeight = 1_000
 val appVersion: String = providers.gradleProperty("akon.version").getOrElse("0.0.1")
-val appVersionCode: Int = versionPattern.matchEntire(appVersion)
-    ?.destructured
-    ?.let { (major, minor, patch) -> major.toInt() * majorWeight + minor.toInt() * minorWeight + patch.toInt() }
-    ?: error("akon.version must be MAJOR.MINOR.PATCH, got $appVersion")
+val appVersionCode: Int =
+    versionPattern
+        .matchEntire(appVersion)
+        ?.destructured
+        ?.let { (major, minor, patch) -> major.toInt() * majorWeight + minor.toInt() * minorWeight + patch.toInt() }
+        ?: error("akon.version must be MAJOR.MINOR.PATCH, got $appVersion")
 
 val keystoreFile: File = rootDir.resolve(providers.gradleProperty("akon.keystoreProperties").getOrElse("keystore.properties"))
-val keystore: Properties? = keystoreFile.takeIf { it.isFile }?.let { file ->
-    Properties().apply { file.inputStream().use { load(it) } }
-}
+val keystore: Properties? =
+    keystoreFile.takeIf { it.isFile }?.let { file ->
+        Properties().apply { file.inputStream().use { load(it) } }
+    }
 
 android {
     namespace = "com.wineff.akonmoney"
-    compileSdk = libs.versions.compile.sdk.get().toInt()
+    compileSdk =
+        libs.versions.compile.sdk
+            .get()
+            .toInt()
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
         applicationId = "com.wineff.akonmoney"
-        minSdk = libs.versions.min.sdk.get().toInt()
-        targetSdk = libs.versions.target.sdk.get().toInt()
+        minSdk =
+            libs.versions.min.sdk
+                .get()
+                .toInt()
+        targetSdk =
+            libs.versions.target.sdk
+                .get()
+                .toInt()
         versionCode = appVersionCode
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

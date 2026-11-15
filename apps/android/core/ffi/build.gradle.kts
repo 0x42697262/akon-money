@@ -6,11 +6,25 @@ plugins {
 }
 
 val repoRoot: File = rootDir.resolve("../..").canonicalFile
-val cargoWorkspaceInputs = fileTree(repoRoot) {
-    include("Cargo.toml", "Cargo.lock", "crates/store/**", "crates/analytics/**", "crates/ffi/src/**", "crates/ffi/Cargo.toml", "crates/ffi/uniffi.toml")
-    exclude("**/target/**")
-}
-val androidAbis: List<String> = providers.gradleProperty("akon.abis").get().split(",").map(String::trim)
+val cargoWorkspaceInputs =
+    fileTree(repoRoot) {
+        include(
+            "Cargo.toml",
+            "Cargo.lock",
+            "crates/store/**",
+            "crates/analytics/**",
+            "crates/ffi/src/**",
+            "crates/ffi/Cargo.toml",
+            "crates/ffi/uniffi.toml",
+        )
+        exclude("**/target/**")
+    }
+val androidAbis: List<String> =
+    providers
+        .gradleProperty("akon.abis")
+        .get()
+        .split(",")
+        .map(String::trim)
 
 abstract class CargoTask : DefaultTask() {
     @get:Inject
@@ -37,12 +51,27 @@ abstract class GenerateFfiBindings : CargoTask() {
 
     @TaskAction
     fun generate() {
-        val library = workingDir.get().file("target/bindgen/libakon_ffi.so").asFile.path
+        val library =
+            workingDir
+                .get()
+                .file("target/bindgen/libakon_ffi.so")
+                .asFile.path
         outputDir.get().asFile.deleteRecursively()
         cargo("build", "-q", "-p", "ffi", "--profile", "bindgen")
         cargo(
-            "run", "-q", "-p", "uniffi-bindgen", "--", "generate", "--no-format",
-            "--library", library, "--language", "kotlin", "--out-dir", outputDir.get().asFile.path,
+            "run",
+            "-q",
+            "-p",
+            "uniffi-bindgen",
+            "--",
+            "generate",
+            "--no-format",
+            "--library",
+            library,
+            "--language",
+            "kotlin",
+            "--out-dir",
+            outputDir.get().asFile.path,
         )
     }
 }
@@ -66,33 +95,54 @@ abstract class BuildFfiNative : CargoTask() {
         outputDir.get().asFile.deleteRecursively()
         val targets = abis.get().flatMap { listOf("-t", it) }.toTypedArray()
         cargo(
-            "ndk", *targets, "-P", minSdk.get().toString(), "-o", outputDir.get().asFile.path,
-            "build", "-p", "ffi", "--release", "--lib",
+            "ndk",
+            *targets,
+            "-P",
+            minSdk.get().toString(),
+            "-o",
+            outputDir.get().asFile.path,
+            "build",
+            "-p",
+            "ffi",
+            "--release",
+            "--lib",
         )
     }
 }
 
-val generateFfiBindings = tasks.register<GenerateFfiBindings>("generateFfiBindings") {
-    workingDir.set(repoRoot)
-    sources.from(cargoWorkspaceInputs)
-    outputDir.set(layout.buildDirectory.dir("generated/uniffi/kotlin"))
-}
+val generateFfiBindings =
+    tasks.register<GenerateFfiBindings>("generateFfiBindings") {
+        workingDir.set(repoRoot)
+        sources.from(cargoWorkspaceInputs)
+        outputDir.set(layout.buildDirectory.dir("generated/uniffi/kotlin"))
+    }
 
-val buildFfiNative = tasks.register<BuildFfiNative>("buildFfiNative") {
-    workingDir.set(repoRoot)
-    sources.from(cargoWorkspaceInputs)
-    abis.set(androidAbis)
-    minSdk.set(libs.versions.min.sdk.get().toInt())
-    outputDir.set(layout.buildDirectory.dir("generated/uniffi/jniLibs"))
-}
+val buildFfiNative =
+    tasks.register<BuildFfiNative>("buildFfiNative") {
+        workingDir.set(repoRoot)
+        sources.from(cargoWorkspaceInputs)
+        abis.set(androidAbis)
+        minSdk.set(
+            libs.versions.min.sdk
+                .get()
+                .toInt(),
+        )
+        outputDir.set(layout.buildDirectory.dir("generated/uniffi/jniLibs"))
+    }
 
 android {
     namespace = "com.wineff.akonmoney.ffi"
-    compileSdk = libs.versions.compile.sdk.get().toInt()
+    compileSdk =
+        libs.versions.compile.sdk
+            .get()
+            .toInt()
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
-        minSdk = libs.versions.min.sdk.get().toInt()
+        minSdk =
+            libs.versions.min.sdk
+                .get()
+                .toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
     }
