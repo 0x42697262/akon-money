@@ -1,0 +1,182 @@
+package com.wineff.akonmoney.ui.feature.history
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.wineff.akonmoney.domain.model.DaySummary
+import com.wineff.akonmoney.domain.model.ExpenseSort
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.theme.AkonTheme
+import com.wineff.akonmoney.ui.core.theme.ThemeMode
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
+import java.util.Locale
+
+private val TODAY = LocalDate.of(2026, 11, 14)
+private val PESO = CurrencyFormat("₱", 2)
+private val GROCERY = Tag(5, "Grocery", "#34C759", "Food", false)
+private val SAMPLE_TAGS = listOf(FOOD, COFFEE, SAVINGS, TRANSPORT, GROCERY)
+
+private fun item(id: Long, note: String, tag: Tag, day: LocalDate, time: LocalTime, minor: Long) = HistoryItem(
+    id = id,
+    note = note,
+    tags = listOf(tag),
+    date = day,
+    time = time,
+    amount = formatMoney(minor, PESO),
+    amountMinor = minor,
+    isTransfer = tag.isTransfer,
+)
+
+private val ITEMS =
+    listOf(
+        item(1, "Jollibee lunch", FOOD, TODAY, LocalTime.of(12, 20), 18_900),
+        item(2, "Grab to office", TRANSPORT, TODAY, LocalTime.of(8, 5), 24_500),
+        item(3, "7-Eleven coffee", COFFEE, TODAY, LocalTime.of(7, 40), 8_600),
+        item(4, "SM Supermarket", GROCERY, TODAY.minusDays(1), LocalTime.of(18, 42), 112_875),
+        item(5, "Carinderia", FOOD, TODAY.minusDays(1), LocalTime.of(12, 5), 9_500),
+        item(6, "To GCash savings", SAVINGS, TODAY.minusDays(1), LocalTime.of(9, 0), 500_000),
+        item(7, "MRT load", TRANSPORT, TODAY.minusDays(2), LocalTime.of(7, 55), 30_000),
+    )
+
+private val NOVEMBER_DAYS =
+    listOf(
+        72_000L, 122_000, 361_000, 54_000, 47_000, 83_000, 140_000, 195_000, 76_000, 43_000, 65_000, 39_000,
+        115_000, 52_000,
+    ).mapIndexed { index, spent -> DaySummary(TODAY.withDayOfMonth(index + 1), spent, 3, 0) }
+private val OCTOBER_DAYS =
+    (1..31).map { day -> DaySummary(LocalDate.of(2026, 10, day), 60_000L + (day * 37_919L) % 180_000, 3, 0) }
+private val SEPTEMBER_DAYS =
+    (1..30).map { day -> DaySummary(LocalDate.of(2026, 9, day), 70_000L + (day * 46_133L) % 170_000, 3, 0) }
+
+private fun sampleState(filter: HistoryFilter = HistoryFilter(), selection: Selection? = null): HistoryState {
+    val days = NOVEMBER_DAYS + OCTOBER_DAYS + SEPTEMBER_DAYS
+    val summaries =
+        listOf(
+            DaySummary(TODAY, 52_000, 3, 0),
+            DaySummary(TODAY.minusDays(1), 122_375, 2, 1),
+            DaySummary(TODAY.minusDays(2), 39_000, 2, 0),
+        )
+    return HistoryState(
+        today = TODAY,
+        loading = false,
+        filter = filter,
+        activeFilters = activeFilters(filter, SAMPLE_TAGS.associateBy { it.id }, PESO),
+        entries =
+        timelineEntries(
+            ITEMS.filter { filter.includeTagIds.isEmpty() || it.tags.any { tag -> tag.id in filter.includeTagIds } },
+            filter.isGrouped,
+            summaries.associateBy { it.date },
+            TODAY,
+            PESO,
+            Locale.US,
+        ),
+        total = 41,
+        monthTotals = mapOf(YearMonth.from(TODAY) to "₱18,420"),
+        months = monthCards(days, TODAY, PESO),
+        options =
+        FilterOptions(
+            quickTags = SAMPLE_TAGS,
+            groups = tagGroups(SAMPLE_TAGS, listOf("Food", "Banking", "Other")),
+            tagCount = 41,
+            maxAmountMinor = 1_000_000,
+            currency = PESO,
+        ),
+        selection = selection,
+    )
+}
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
+class HistoryScreenshotTest {
+    @Test
+    fun s5Timeline() = capture("s5-history-timeline", sampleState(), HistoryPage.Timeline)
+
+    @Test
+    fun s6FilterSheet() {
+        val filter =
+            HistoryFilter(
+                period = Period.ThisMonth,
+                includeTagIds = listOf(FOOD.id, COFFEE.id),
+                excludeTagIds = listOf(SAVINGS.id),
+                minAmountMinor = 10_000,
+                maxAmountMinor = 500_000,
+            )
+        captureRoboImage("src/test/screenshots/s6-history-filter.png") {
+            AkonTheme(themeMode = ThemeMode.Dark) {
+                Surface { FilterSheetContent(state = sampleState(filter), actions = HistoryActions()) }
+            }
+        }
+    }
+
+    @Test
+    fun s7MultiSelect() = capture(
+        "s7-history-select",
+        sampleState(selection = Selection(3, "₱520", setOf(1L, 2L, 3L), listOf(FOOD, TRANSPORT, COFFEE))),
+        HistoryPage.Timeline,
+    )
+
+    @Test
+    fun s8Chips() = capture(
+        "s8-history-chips",
+        sampleState(
+            HistoryFilter(
+                period = Period.ThisMonth,
+                includeTagIds = listOf(FOOD.id, TRANSPORT.id),
+                excludeTagIds = listOf(SAVINGS.id),
+            ),
+        ),
+        HistoryPage.Timeline,
+        snackbar = true,
+    )
+
+    @Test
+    fun s8AmountSort() = capture(
+        "s8-history-by-amount",
+        sampleState(HistoryFilter(sort = ExpenseSort.HighestAmount)),
+        HistoryPage.Timeline,
+    )
+
+    @Test
+    fun s11Months() = capture("s11-history-months", sampleState(), HistoryPage.Months)
+
+    private fun capture(name: String, state: HistoryState, page: HistoryPage, snackbar: Boolean = false) {
+        captureRoboImage("src/test/screenshots/$name.png") {
+            AkonTheme(themeMode = ThemeMode.Dark) {
+                val pagerState = rememberPagerState(initialPage = page.ordinal) { HistoryPage.entries.size }
+                val snackbarHostState = remember { SnackbarHostState() }
+                if (snackbar) {
+                    LaunchedEffect(Unit) {
+                        snackbarHostState.showSnackbar(
+                            "Expense deleted",
+                            "UNDO",
+                            duration = SnackbarDuration.Indefinite,
+                        )
+                    }
+                }
+                HistoryContent(
+                    state = state,
+                    pagerState = pagerState,
+                    listState = rememberLazyListState(),
+                    actions = HistoryActions(),
+                    snackbarHostState = snackbarHostState,
+                )
+            }
+        }
+    }
+}

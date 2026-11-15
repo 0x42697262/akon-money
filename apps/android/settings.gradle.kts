@@ -24,5 +24,6 @@ include(
     ":ui:core",
     ":ui:feature:home",
     ":ui:feature:editor",
+    ":ui:feature:history",
     ":konsist",
 )

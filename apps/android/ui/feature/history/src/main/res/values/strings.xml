@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_title">History</string>
+    <string name="history_page_timeline">Timeline</string>
+    <string name="history_page_months">Months</string>
+    <string name="history_search_hint">Search notes and tags…</string>
+    <string name="history_filter">Filter</string>
+    <string name="history_add">Add</string>
+    <string name="history_error">Something went wrong</string>
+
+    <string name="history_empty_title">No expenses yet</string>
+    <string name="history_empty_message">Add one with the + button.</string>
+    <string name="history_no_match_title">No expenses match</string>
+    <string name="history_no_match_message">Try another search or fewer filters.</string>
+    <string name="history_clear_filters">Clear filters</string>
+
+    <string name="history_no_note">No note</string>
+    <string name="history_untagged">Untagged</string>
+    <string name="history_row_meta">%1$s · %2$s</string>
+    <string name="history_row_transfer">%1$s · transfer</string>
+    <string name="history_row_id">#%1$d · %2$s</string>
+    <string name="history_bubble">%1$s · %2$s</string>
+
+    <string name="history_selected">%1$d selected · %2$s</string>
+    <string name="history_select_all">Select all</string>
+    <string name="history_add_tags">Add tags</string>
+    <string name="history_remove_tags">Remove tags</string>
+    <string name="history_delete">Delete</string>
+    <plurals name="history_delete_title">
+        <item quantity="one">Delete %d expense?</item>
+        <item quantity="other">Delete %d expenses?</item>
+    </plurals>
+    <string name="history_delete_text">You can undo this right after.</string>
+    <string name="history_pick_add_title">Add a tag</string>
+    <string name="history_pick_remove_title">Remove a tag</string>
+    <string name="history_pick_none">These expenses have no tags.</string>
+
+    <string name="history_filter_title">Filter</string>
+    <string name="history_filter_reset">Reset</string>
+    <string name="history_period">Period</string>
+    <string name="history_period_all">All</string>
+    <string name="history_period_this_month">This month</string>
+    <string name="history_period_last_month">Last month</string>
+    <string name="history_period_three_months">3 months</string>
+    <string name="history_period_custom">Custom</string>
+    <string name="history_tags">Tags</string>
+    <string name="history_all_tags">All %d</string>
+    <string name="history_fewer_tags">Fewer</string>
+    <string name="history_legend_include">only these</string>
+    <string name="history_legend_exclude">hide these</string>
+    <string name="history_amount">Amount</string>
+    <string name="history_amount_range">%1$s – %2$s</string>
+    <string name="history_amount_from">%1$s+</string>
+    <string name="history_sort">Sort</string>
+    <string name="history_sort_newest">Newest</string>
+    <string name="history_sort_oldest">Oldest</string>
+    <string name="history_sort_highest">Highest</string>
+    <string name="history_sort_lowest">Lowest</string>
+    <plurals name="history_show_results">
+        <item quantity="one">Show %d expense</item>
+        <item quantity="other">Show %d expenses</item>
+    </plurals>
+    <string name="history_pick_dates">Pick dates</string>
+    <string name="history_ok">OK</string>
+
+    <plurals name="history_chip_tags">
+        <item quantity="one">%d tag</item>
+        <item quantity="other">%d tags</item>
+    </plurals>
+    <plurals name="history_chip_hidden_tags">
+        <item quantity="one">Hide %d tag</item>
+        <item quantity="other">Hide %d tags</item>
+    </plurals>
+    <string name="history_chip_range">%1$s – %2$s</string>
+    <string name="history_remove_filter">Remove filter</string>
+
+    <string name="history_month_so_far">%1$s · so far</string>
+    <plurals name="history_month_count">
+        <item quantity="one">%2$s · %1$d expense</item>
+        <item quantity="other">%2$s · %1$d expenses</item>
+    </plurals>
+    <string name="history_months_empty">No months to show</string>
+</resources>

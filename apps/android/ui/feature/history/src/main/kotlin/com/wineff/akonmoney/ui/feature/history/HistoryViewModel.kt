@@ -1,0 +1,302 @@
+package com.wineff.akonmoney.ui.feature.history
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.DomainConstants
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.DaySummary
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseQuery
+import com.wineff.akonmoney.domain.model.ExpenseSort
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.format.FractionMode
+import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.core.format.formatMoney
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDate
+import java.time.YearMonth
+
+class HistoryViewModel(
+    private val savedState: SavedStateHandle,
+    private val expenses: ExpenseRepository,
+    tags: TagRepository,
+    currency: CurrencyRepository,
+    preferences: PreferencesRepository,
+    private val clock: Clock,
+) : ViewModel() {
+    private val today: LocalDate = LocalDate.now(clock)
+    private val filter: StateFlow<HistoryFilter> =
+        savedState.getStateFlow(HistoryConstants.FILTER_STATE_KEY, HistoryFilter())
+    private val pages = MutableStateFlow(1)
+    private val selected = MutableStateFlow<Map<Long, SelectedRow>>(emptyMap())
+    private val dialog = MutableStateFlow<HistoryDialog?>(null)
+    private val eventChannel = Channel<HistoryEvent>(Channel.BUFFERED)
+    private var loadedCount = 0
+    private var matchingCount = 0L
+
+    val events: Flow<HistoryEvent> = eventChannel.receiveAsFlow()
+
+    private val query = filter.map { it.toQuery(today) }.distinctUntilChanged()
+    private val loaded =
+        combine(query, pages, ::Pair)
+            .flatMapLatest { (query, count) -> loadPages(query, count) }
+            .onEach {
+                loadedCount = it.items.size
+                matchingCount = it.total
+            }
+    private val summaries = query.flatMapLatest { expenses.daySummaries(it) }
+    private val hasExpenses = expenses.expenses(ExpenseQuery(pageSize = 1)).map { it.total > 0 }
+    private val maxAmount =
+        expenses
+            .expenses(ExpenseQuery(sort = ExpenseSort.HighestAmount, pageSize = 1))
+            .map { page -> page.items.firstOrNull()?.mainAmountMinor ?: 0L }
+    private val tagData = combine(tags.tags(), tags.mostUsed(HistoryConstants.QUICK_TAGS), ::Pair)
+    private val data = combine(loaded, summaries, currency.mainCurrency(), filter, ::Data)
+    private val meta = combine(hasExpenses, maxAmount, tagData, preferences.preferences(), ::Meta)
+    private val ui = combine(selected, dialog, ::Pair)
+
+    val state: StateFlow<HistoryState> =
+        combine(data, meta, ui) { data, meta, ui -> buildState(data, meta, ui.first, ui.second) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(HistoryConstants.STOP_TIMEOUT_MILLIS),
+                HistoryState(today = today),
+            )
+
+    fun loadMore() {
+        if (loadedCount >= pages.value * HistoryConstants.PAGE_SIZE && loadedCount < matchingCount) {
+            pages.update { it + 1 }
+        }
+    }
+
+    fun setSearch(text: String?) = updateFilter { it.copy(search = text) }
+
+    fun openFilter() {
+        dialog.value = HistoryDialog.Filter
+    }
+
+    fun dismissDialog() {
+        dialog.value = null
+    }
+
+    fun cycleTag(tagId: Long) = updateFilter { it.cycleTag(tagId) }
+
+    fun setPeriod(period: Period) = updateFilter { it.withPeriod(period) }
+
+    fun setCustomRange(from: LocalDate, to: LocalDate) =
+        updateFilter { it.withPeriod(Period.Custom, minOf(from, to), maxOf(from, to)) }
+
+    fun setAmount(min: Long?, max: Long?) = updateFilter { it.copy(minAmountMinor = min, maxAmountMinor = max) }
+
+    fun setSort(sort: ExpenseSort) = updateFilter { it.copy(sort = sort) }
+
+    fun resetFilters() = updateFilter { it.reset() }
+
+    fun remove(active: ActiveFilter) = updateFilter { it.without(active) }
+
+    fun showMonth(month: YearMonth) {
+        updateFilter { it.withMonth(month) }
+        viewModelScope.launch { eventChannel.send(HistoryEvent.ShowTimeline) }
+    }
+
+    fun showDay(day: LocalDate) {
+        updateFilter { it.withDay(day) }
+        viewModelScope.launch { eventChannel.send(HistoryEvent.ShowTimeline) }
+    }
+
+    fun toggleSelection(item: HistoryItem) {
+        selected.update { current ->
+            if (item.id in current) {
+                current - item.id
+            } else {
+                current + (item.id to SelectedRow(item.amountMinor, item.tags.map { it.id }))
+            }
+        }
+    }
+
+    fun selectAll() {
+        viewModelScope.launch {
+            try {
+                val all = allMatching(filter.value.toQuery(today))
+                selected.value =
+                    all.associate { it.id to SelectedRow(it.mainAmountMinor, it.tags.map { tag -> tag.id }) }
+            } catch (error: DomainError) {
+                eventChannel.send(HistoryEvent.Error(error.message))
+            }
+        }
+    }
+
+    fun clearSelection() {
+        selected.value = emptyMap()
+    }
+
+    fun openAddTags() {
+        if (selected.value.isNotEmpty()) dialog.value = HistoryDialog.AddTags
+    }
+
+    fun openRemoveTags() {
+        if (selected.value.isNotEmpty()) dialog.value = HistoryDialog.RemoveTags
+    }
+
+    fun askDelete() {
+        val count = selected.value.size
+        if (count > 0) dialog.value = HistoryDialog.ConfirmDelete(count)
+    }
+
+    fun applyTag(tagId: Long) {
+        val ids = selected.value.keys.sorted()
+        val removing = dialog.value == HistoryDialog.RemoveTags
+        if (ids.isEmpty()) return
+        dialog.value = null
+        viewModelScope.launch {
+            try {
+                if (removing) {
+                    expenses.retag(ids, emptyList(), listOf(tagId))
+                } else {
+                    expenses.retag(ids, listOf(tagId), emptyList())
+                }
+                selected.value = emptyMap()
+            } catch (error: DomainError) {
+                eventChannel.send(HistoryEvent.Error(error.message))
+            }
+        }
+    }
+
+    fun confirmDelete() {
+        val ids = selected.value.keys.sorted()
+        dialog.value = null
+        if (ids.isEmpty()) return
+        selected.value = emptyMap()
+        deleteAll(ids)
+    }
+
+    fun delete(expenseId: Long) {
+        selected.update { it - expenseId }
+        deleteAll(listOf(expenseId))
+    }
+
+    private fun deleteAll(ids: List<Long>) {
+        viewModelScope.launch {
+            val deleted = mutableListOf<Expense>()
+            try {
+                ids.forEach { deleted += expenses.delete(it) }
+            } catch (error: DomainError) {
+                eventChannel.send(HistoryEvent.Error(error.message))
+            }
+            if (deleted.isNotEmpty()) eventChannel.send(HistoryEvent.Deleted(deleted))
+        }
+    }
+
+    private fun updateFilter(transform: (HistoryFilter) -> HistoryFilter) {
+        val next = transform(filter.value)
+        if (next == filter.value) return
+        savedState[HistoryConstants.FILTER_STATE_KEY] = next
+        pages.value = 1
+        selected.value = emptyMap()
+    }
+
+    private fun loadPages(query: ExpenseQuery, count: Int): Flow<Loaded> =
+        combine((0 until count).map { expenses.expenses(query.copy(page = it)) }) { results ->
+            Loaded(results.flatMap { it.items }, results.first().total)
+        }
+
+    private suspend fun allMatching(query: ExpenseQuery): List<Expense> {
+        val rows = mutableListOf<Expense>()
+        var page = 0
+        do {
+            val result = expenses.expenses(query.copy(page = page, pageSize = DomainConstants.MAX_PAGE_SIZE)).first()
+            rows += result.items
+            page += 1
+        } while (result.items.isNotEmpty() && rows.size < result.total)
+        return rows
+    }
+
+    private fun buildState(
+        data: Data,
+        meta: Meta,
+        selection: Map<Long, SelectedRow>,
+        dialog: HistoryDialog?,
+    ): HistoryState {
+        val format = data.currency.format()
+        val (allTags, mostUsed) = meta.tags
+        val tagsById = allTags.associateBy { it.id }
+        val items = data.loaded.items.map { it.toItem(clock.zone, format) }
+        return HistoryState(
+            today = today,
+            loading = false,
+            hasExpenses = meta.hasExpenses,
+            startPage = meta.preferences.historyStartPage,
+            showTransactionIds = meta.preferences.showTransactionIds,
+            filter = data.filter,
+            activeFilters = activeFilters(data.filter, tagsById, format),
+            entries =
+            timelineEntries(items, data.filter.isGrouped, data.summaries.associateBy { it.date }, today, format),
+            total = data.loaded.total,
+            canLoadMore = items.size < data.loaded.total,
+            monthTotals = monthTotals(data.summaries, format),
+            months = monthCards(data.summaries, today, format),
+            options =
+            FilterOptions(
+                quickTags = quickTags(data.filter, mostUsed, allTags),
+                groups = tagGroups(allTags, meta.preferences.categories),
+                tagCount = allTags.size,
+                maxAmountMinor = meta.maxAmount,
+                currency = format,
+            ),
+            selection = selectionOf(selection, tagsById, data.currency),
+            dialog = dialog,
+        )
+    }
+
+    private fun selectionOf(rows: Map<Long, SelectedRow>, tags: Map<Long, Tag>, currency: Currency): Selection? {
+        if (rows.isEmpty()) return null
+        return Selection(
+            count = rows.size,
+            total = formatMoney(rows.values.sumOf { it.amountMinor }, currency.format(), FractionMode.Auto),
+            ids = rows.keys,
+            tags = rows.values.flatMap {
+                it.tagIds
+            }.distinct().mapNotNull { tags[it] }.sortedBy { it.name.lowercase() },
+        )
+    }
+
+    private data class SelectedRow(val amountMinor: Long, val tagIds: List<Long>)
+
+    private data class Loaded(val items: List<Expense>, val total: Long)
+
+    private data class Data(
+        val loaded: Loaded,
+        val summaries: List<DaySummary>,
+        val currency: Currency,
+        val filter: HistoryFilter,
+    )
+
+    private data class Meta(
+        val hasExpenses: Boolean,
+        val maxAmount: Long,
+        val tags: Pair<List<Tag>, List<Tag>>,
+        val preferences: Preferences,
+    )
+}

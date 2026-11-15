@@ -1,0 +1,385 @@
+package com.wineff.akonmoney.ui.feature.history
+
+import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseSort
+import com.wineff.akonmoney.domain.model.TagFilterState
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.ui.core.format.DayLabel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneOffset
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private val CLOCK = Clock.fixed(Instant.parse("2026-11-14T15:00:00Z"), ZoneOffset.UTC)
+private val TODAY = LocalDate.of(2026, 11, 14)
+
+private val SAMPLE =
+    listOf(
+        expense(1, "2026-11-14", 18_900, "Jollibee lunch", FOOD, time = "12:20:00"),
+        expense(2, "2026-11-14", 24_500, "Grab to office", TRANSPORT, time = "08:05:00"),
+        expense(3, "2026-11-14", 8_600, "7-Eleven coffee", COFFEE, time = "07:40:00"),
+        expense(4, "2026-11-13", 112_875, "SM Supermarket", FOOD, time = "18:42:00"),
+        expense(5, "2026-11-13", 9_500, "Carinderia", FOOD, time = "12:05:00"),
+        expense(6, "2026-11-13", 500_000, "To GCash savings", SAVINGS, time = "09:00:00"),
+        expense(7, "2026-11-12", 30_000, "MRT load", TRANSPORT, time = "07:55:00"),
+        expense(8, "2026-10-20", 40_000, "Groceries", FOOD),
+        expense(9, "2026-10-05", 20_000, "Bus", TRANSPORT),
+    )
+
+class HistoryViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private var expenses = FakeExpenseRepository(SAMPLE)
+    private val preferences = FakePreferencesRepository()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun viewModel(handle: SavedStateHandle = SavedStateHandle()) = HistoryViewModel(
+        handle,
+        expenses,
+        FakeTagRepository(),
+        FakeCurrencyRepository(),
+        preferences,
+        CLOCK,
+    )
+
+    private fun TestScope.started(handle: SavedStateHandle = SavedStateHandle()): HistoryViewModel {
+        val viewModel = viewModel(handle)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    private fun HistoryState.rowIds(): List<Long> = entries.filterIsInstance<TimelineEntry.Row>().map { it.item.id }
+
+    private fun HistoryState.days(): List<TimelineEntry.Day> = entries.filterIsInstance<TimelineEntry.Day>()
+
+    @Test
+    fun `groups rows by local day with day totals that leave transfers out`() = runTest(dispatcher) {
+        val state = started().state.value
+
+        assertFalse(state.loading)
+        assertEquals(9L, state.total)
+        assertEquals(listOf(1L, 2, 3, 4, 5, 6, 7, 8, 9), state.rowIds())
+        val days = state.days()
+        assertEquals(DayLabel.Today, days[0].label)
+        assertEquals("₱520", days[0].total)
+        assertEquals(DayLabel.Yesterday, days[1].label)
+        assertEquals("₱1,223.75", days[1].total)
+        assertEquals(TODAY.minusDays(2), days[2].date)
+        assertIs<TimelineEntry.Day>(state.entries.first())
+        val transfer = state.entries.filterIsInstance<TimelineEntry.Row>().first { it.item.id == 6L }.item
+        assertTrue(transfer.isTransfer)
+        assertEquals("₱2,044", state.monthTotals[YearMonth.of(2026, 11)])
+    }
+
+    @Test
+    fun `pages load on demand until every match is shown`() = runTest(dispatcher) {
+        expenses =
+            FakeExpenseRepository(
+                (1L..250L).map { id ->
+                    expense(id, TODAY.minusDays(id % 30).toString(), 1_000, "Row $id", FOOD)
+                },
+            )
+        val viewModel = started()
+        assertEquals(HistoryConstants.PAGE_SIZE, viewModel.state.value.rowIds().size)
+        assertTrue(viewModel.state.value.canLoadMore)
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(2 * HistoryConstants.PAGE_SIZE, viewModel.state.value.rowIds().size)
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(250, viewModel.state.value.rowIds().size)
+        assertFalse(viewModel.state.value.canLoadMore)
+        assertTrue(expenses.queries.all { it.pageSize <= HistoryConstants.PAGE_SIZE })
+    }
+
+    @Test
+    fun `search matches notes and tag names`() = runTest(dispatcher) {
+        val viewModel = started()
+
+        viewModel.setSearch("grab")
+        advanceUntilIdle()
+        assertEquals(listOf(2L), viewModel.state.value.rowIds())
+
+        viewModel.setSearch("coffee")
+        advanceUntilIdle()
+        assertEquals(listOf(3L), viewModel.state.value.rowIds())
+
+        viewModel.setSearch(null)
+        advanceUntilIdle()
+        assertEquals(9, viewModel.state.value.rowIds().size)
+    }
+
+    @Test
+    fun `tapping a tag cycles only these, hide these and off`() = runTest(dispatcher) {
+        val viewModel = started()
+
+        viewModel.cycleTag(FOOD.id)
+        advanceUntilIdle()
+        assertEquals(TagFilterState.Include, viewModel.state.value.filter.tagState(FOOD.id))
+        assertEquals(listOf(1L, 4, 5, 8), viewModel.state.value.rowIds())
+        assertEquals(listOf(ActiveFilter.Include(listOf(FOOD))), viewModel.state.value.activeFilters)
+
+        viewModel.cycleTag(FOOD.id)
+        advanceUntilIdle()
+        assertEquals(TagFilterState.Exclude, viewModel.state.value.filter.tagState(FOOD.id))
+        assertEquals(listOf(2L, 3, 6, 7, 9), viewModel.state.value.rowIds())
+
+        viewModel.cycleTag(FOOD.id)
+        advanceUntilIdle()
+        assertEquals(TagFilterState.Off, viewModel.state.value.filter.tagState(FOOD.id))
+        assertEquals(9, viewModel.state.value.rowIds().size)
+        assertTrue(viewModel.state.value.activeFilters.isEmpty())
+    }
+
+    @Test
+    fun `periods narrow the dates`() = runTest(dispatcher) {
+        val viewModel = started()
+
+        viewModel.setPeriod(Period.ThisMonth)
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2, 3, 4, 5, 6, 7), viewModel.state.value.rowIds())
+
+        viewModel.setPeriod(Period.LastMonth)
+        advanceUntilIdle()
+        assertEquals(listOf(8L, 9), viewModel.state.value.rowIds())
+
+        viewModel.setCustomRange(TODAY, TODAY.minusDays(1))
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2, 3, 4, 5, 6), viewModel.state.value.rowIds())
+        assertEquals(
+            ActiveFilter.Dates(Period.Custom, TODAY.minusDays(1), TODAY),
+            viewModel.state.value.activeFilters.single(),
+        )
+    }
+
+    @Test
+    fun `the amount range is inclusive and shows as a chip`() = runTest(dispatcher) {
+        val viewModel = started()
+
+        viewModel.setAmount(20_000, 30_000)
+        advanceUntilIdle()
+
+        assertEquals(listOf(2L, 7, 9), viewModel.state.value.rowIds())
+        assertEquals(listOf(ActiveFilter.Amount("₱200", "₱300")), viewModel.state.value.activeFilters)
+        assertEquals(500_000L, viewModel.state.value.options.maxAmountMinor)
+    }
+
+    @Test
+    fun `sorting by amount drops the day groups`() = runTest(dispatcher) {
+        val viewModel = started()
+
+        viewModel.setSort(ExpenseSort.HighestAmount)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertTrue(state.days().isEmpty())
+        assertEquals(listOf(6L, 4, 8, 7, 2, 9, 1, 5, 3), state.rowIds())
+        assertEquals(listOf(ActiveFilter.Sorted(ExpenseSort.HighestAmount)), state.activeFilters)
+    }
+
+    @Test
+    fun `chips remove one filter and reset clears all but the search`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.setSearch("o")
+        viewModel.setPeriod(Period.ThisMonth)
+        viewModel.cycleTag(FOOD.id)
+        viewModel.cycleTag(SAVINGS.id)
+        viewModel.cycleTag(SAVINGS.id)
+        viewModel.setAmount(1_000, null)
+        advanceUntilIdle()
+        assertEquals(
+            listOf("period", "include", "exclude", "amount"),
+            viewModel.state.value.activeFilters.map { it.key },
+        )
+
+        viewModel.remove(viewModel.state.value.activeFilters.first { it is ActiveFilter.Include })
+        advanceUntilIdle()
+        assertEquals(listOf("period", "exclude", "amount"), viewModel.state.value.activeFilters.map { it.key })
+
+        viewModel.resetFilters()
+        advanceUntilIdle()
+        assertEquals(HistoryFilter(search = "o"), viewModel.state.value.filter)
+        assertTrue(viewModel.state.value.activeFilters.isEmpty())
+    }
+
+    @Test
+    fun `filters survive a new view model on the same saved state`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.cycleTag(TRANSPORT.id)
+        first.setPeriod(Period.ThisMonth)
+        advanceUntilIdle()
+
+        val second = started(handle)
+
+        assertEquals(listOf(2L, 7), second.state.value.rowIds())
+        assertEquals(TagFilterState.Include, second.state.value.filter.tagState(TRANSPORT.id))
+    }
+
+    @Test
+    fun `multi-select shows the count and total and retags in one call`() = runTest(dispatcher) {
+        val viewModel = started()
+        val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
+
+        viewModel.toggleSelection(rows.first { it.id == 1L })
+        viewModel.toggleSelection(rows.first { it.id == 2L })
+        advanceUntilIdle()
+        val selection = requireNotNull(viewModel.state.value.selection)
+        assertEquals(2, selection.count)
+        assertEquals("₱434", selection.total)
+        assertEquals(listOf(FOOD, TRANSPORT), selection.tags)
+
+        viewModel.openAddTags()
+        advanceUntilIdle()
+        assertEquals(HistoryDialog.AddTags, viewModel.state.value.dialog)
+        viewModel.applyTag(COFFEE.id)
+        advanceUntilIdle()
+
+        assertEquals(listOf(Triple(listOf(1L, 2L), listOf(COFFEE.id), emptyList<Long>())), expenses.retags)
+        assertNull(viewModel.state.value.selection)
+        assertNull(viewModel.state.value.dialog)
+        val retagged = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().filter { it.item.id <= 2 }
+        assertTrue(retagged.all { row -> COFFEE in row.item.tags })
+    }
+
+    @Test
+    fun `remove tags takes the picked tag off every selected row`() = runTest(dispatcher) {
+        val viewModel = started()
+        val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
+        viewModel.toggleSelection(rows.first { it.id == 1L })
+        viewModel.toggleSelection(rows.first { it.id == 4L })
+        viewModel.openRemoveTags()
+        viewModel.applyTag(FOOD.id)
+        advanceUntilIdle()
+
+        assertEquals(listOf(Triple(listOf(1L, 4L), emptyList<Long>(), listOf(FOOD.id))), expenses.retags)
+    }
+
+    @Test
+    fun `deleting a selection asks once and hands every row over for undo`() = runTest(dispatcher) {
+        val viewModel = started()
+        val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
+        viewModel.toggleSelection(rows.first { it.id == 1L })
+        viewModel.toggleSelection(rows.first { it.id == 3L })
+        viewModel.toggleSelection(rows.first { it.id == 5L })
+
+        viewModel.events.test {
+            viewModel.askDelete()
+            advanceUntilIdle()
+            assertEquals(HistoryDialog.ConfirmDelete(3), viewModel.state.value.dialog)
+            viewModel.confirmDelete()
+            advanceUntilIdle()
+
+            val deleted = assertIs<HistoryEvent.Deleted>(awaitItem()).expenses
+            assertEquals(listOf(1L, 3L, 5L), deleted.map(Expense::id))
+        }
+        assertEquals(listOf(2L, 4, 6, 7, 8, 9), viewModel.state.value.rowIds())
+        assertNull(viewModel.state.value.selection)
+    }
+
+    @Test
+    fun `a swipe deletes one row and offers it for undo`() = runTest(dispatcher) {
+        val viewModel = started()
+
+        viewModel.events.test {
+            viewModel.delete(7)
+            advanceUntilIdle()
+            assertEquals(listOf(7L), assertIs<HistoryEvent.Deleted>(awaitItem()).expenses.map { it.id })
+        }
+        assertFalse(7L in viewModel.state.value.rowIds())
+    }
+
+    @Test
+    fun `select all picks every match, not only the loaded page`() = runTest(dispatcher) {
+        expenses =
+            FakeExpenseRepository((1L..150L).map { id -> expense(id, TODAY.toString(), 100, "Row $id", FOOD) })
+        val viewModel = started()
+        assertEquals(HistoryConstants.PAGE_SIZE, viewModel.state.value.rowIds().size)
+
+        viewModel.selectAll()
+        advanceUntilIdle()
+
+        assertEquals(150, viewModel.state.value.selection?.count)
+        assertEquals("₱150", viewModel.state.value.selection?.total)
+    }
+
+    @Test
+    fun `months list newest first with totals, counts, change and day bars`() = runTest(dispatcher) {
+        val months = started().state.value.months
+
+        assertEquals(listOf(YearMonth.of(2026, 11), YearMonth.of(2026, 10)), months.map { it.month })
+        val november = months[0]
+        assertTrue(november.isCurrent)
+        assertEquals("₱2,044", november.total)
+        assertEquals(7, november.count)
+        assertEquals(Trend.Up, november.trend)
+        assertEquals("+922%", november.change)
+        assertEquals(30, november.bars.size)
+        assertTrue(november.bars.first { it.date == TODAY.minusDays(1) }.isHigh)
+        assertTrue(november.bars.first { it.date == TODAY.plusDays(1) }.isFuture)
+        assertEquals(1f, november.bars.first { it.date == TODAY.minusDays(1) }.fraction)
+        val october = months[1]
+        assertFalse(october.isCurrent)
+        assertEquals("₱600", october.total)
+        assertEquals(2, october.count)
+        assertNull(october.change)
+    }
+
+    @Test
+    fun `tapping a month or a day filters the timeline and switches to it`() = runTest(dispatcher) {
+        val viewModel = started()
+
+        viewModel.events.test {
+            viewModel.showMonth(YearMonth.of(2026, 10))
+            advanceUntilIdle()
+            assertEquals(HistoryEvent.ShowTimeline, awaitItem())
+            assertEquals(listOf(8L, 9), viewModel.state.value.rowIds())
+
+            viewModel.showDay(TODAY.minusDays(2))
+            advanceUntilIdle()
+            assertEquals(HistoryEvent.ShowTimeline, awaitItem())
+            assertEquals(listOf(7L), viewModel.state.value.rowIds())
+        }
+    }
+
+    @Test
+    fun `the start page and quick tags come from preferences and usage`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(historyStartPage = HistoryPage.Months)
+        val viewModel = started()
+        viewModel.cycleTag(COFFEE.id)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(HistoryPage.Months, state.startPage)
+        assertEquals(listOf(COFFEE, FOOD, TRANSPORT, SAVINGS), state.options.quickTags)
+        assertEquals(listOf("Food", "Banking", "Other"), state.options.groups.map { it.category })
+        assertEquals(4, state.options.tagCount)
+    }
+}

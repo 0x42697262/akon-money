@@ -1,0 +1,156 @@
+package com.wineff.akonmoney.ui.feature.history
+
+import com.wineff.akonmoney.domain.model.DaySummary
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseSort
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.format.FractionMode
+import com.wineff.akonmoney.ui.core.format.dayLabel
+import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.format.formatSignedPercent
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.YearMonth
+import java.time.ZoneId
+import java.util.Locale
+
+internal fun Expense.isSpending(): Boolean = tags.none { it.isTransfer }
+
+internal fun Expense.toItem(zone: ZoneId, currency: CurrencyFormat): HistoryItem = HistoryItem(
+    id = id,
+    note = notes,
+    tags = tags,
+    date = spentOn,
+    time = runCatching { OffsetDateTime.parse(spentAt).atZoneSameInstant(zone).toLocalTime() }.getOrNull(),
+    amount = formatMoney(mainAmountMinor, currency, FractionMode.Auto),
+    amountMinor = mainAmountMinor,
+    isTransfer = !isSpending(),
+)
+
+internal fun timelineEntries(
+    items: List<HistoryItem>,
+    grouped: Boolean,
+    days: Map<LocalDate, DaySummary>,
+    today: LocalDate,
+    currency: CurrencyFormat,
+    locale: Locale = Locale.getDefault(),
+): List<TimelineEntry> {
+    if (!grouped) return items.map { TimelineEntry.Row(it) }
+    val entries = mutableListOf<TimelineEntry>()
+    var current: LocalDate? = null
+    items.forEach { item ->
+        if (item.date != current) {
+            current = item.date
+            val spent = days[item.date]?.takeIf { it.count > 0 }?.spentMinor
+            entries +=
+                TimelineEntry.Day(
+                    date = item.date,
+                    label = dayLabel(item.date, today, locale),
+                    total = spent?.let { formatMoney(it, currency, FractionMode.Auto) },
+                )
+        }
+        entries += TimelineEntry.Row(item)
+    }
+    return entries
+}
+
+internal fun monthTotals(days: List<DaySummary>, currency: CurrencyFormat): Map<YearMonth, String> = days
+    .groupBy { YearMonth.from(it.date) }
+    .mapValues { (_, list) -> formatMoney(list.sumOf { it.spentMinor }, currency, FractionMode.Never) }
+
+internal fun monthCards(days: List<DaySummary>, today: LocalDate, currency: CurrencyFormat): List<MonthCard> {
+    val byMonth = days.groupBy { YearMonth.from(it.date) }
+    val currentMonth = YearMonth.from(today)
+    return byMonth.keys.sortedDescending().map { month ->
+        val list = byMonth.getValue(month)
+        val total = list.sumOf { it.spentMinor }
+        val isCurrent = month == currentMonth
+        val previous = byMonth[month.minusMonths(1)].orEmpty()
+        val baseline =
+            if (isCurrent) {
+                previous.filter { it.date.dayOfMonth <= today.dayOfMonth }.sumOf { it.spentMinor }
+            } else {
+                previous.sumOf { it.spentMinor }
+            }
+        val ratio = if (baseline > 0) (total - baseline).toDouble() / baseline else null
+        MonthCard(
+            month = month,
+            total = formatMoney(total, currency, FractionMode.Never),
+            count = list.sumOf { it.count + it.transferCount },
+            isCurrent = isCurrent,
+            change = ratio?.let { formatSignedPercent(it) },
+            trend =
+            when {
+                ratio == null || ratio == 0.0 -> Trend.Flat
+                ratio > 0 -> Trend.Up
+                else -> Trend.Down
+            },
+            bars = dayBars(month, list, today),
+        )
+    }
+}
+
+private fun dayBars(month: YearMonth, days: List<DaySummary>, today: LocalDate): List<DayBar> {
+    val byDay = days.associate { it.date to it.spentMinor }
+    val max = byDay.values.maxOrNull()?.takeIf { it > 0 } ?: 1L
+    val typical = median(byDay.values.filter { it > 0 })
+    return (1..month.lengthOfMonth()).map { day ->
+        val date = month.atDay(day)
+        val spent = byDay[date] ?: 0L
+        DayBar(
+            date = date,
+            fraction = spent.toFloat() / max,
+            isHigh = typical > 0 && spent >= typical * HistoryConstants.HIGH_DAY_FACTOR,
+            isFuture = date.isAfter(today),
+        )
+    }
+}
+
+private fun median(values: List<Long>): Double {
+    if (values.isEmpty()) return 0.0
+    val sorted = values.sorted()
+    val middle = sorted.size / HistoryConstants.MEDIAN_HALF
+    return if (sorted.size % HistoryConstants.MEDIAN_HALF == 0) {
+        (sorted[middle - 1] + sorted[middle]) / HistoryConstants.MEDIAN_HALF.toDouble()
+    } else {
+        sorted[middle].toDouble()
+    }
+}
+
+internal fun activeFilters(filter: HistoryFilter, tags: Map<Long, Tag>, currency: CurrencyFormat): List<ActiveFilter> =
+    buildList {
+        if (filter.period != Period.All) add(ActiveFilter.Dates(filter.period, filter.from, filter.to))
+        filter.includeTagIds.mapNotNull { tags[it] }.takeIf { it.isNotEmpty() }?.let { add(ActiveFilter.Include(it)) }
+        filter.excludeTagIds.mapNotNull { tags[it] }.takeIf { it.isNotEmpty() }?.let { add(ActiveFilter.Exclude(it)) }
+        if (filter.minAmountMinor != null || filter.maxAmountMinor != null) {
+            add(
+                ActiveFilter.Amount(
+                    low = formatMoney(filter.minAmountMinor ?: 0, currency, FractionMode.Auto),
+                    high = filter.maxAmountMinor?.let { formatMoney(it, currency, FractionMode.Auto) },
+                ),
+            )
+        }
+        if (filter.sort != ExpenseSort.Newest) add(ActiveFilter.Sorted(filter.sort))
+    }
+
+internal fun HistoryFilter.without(filter: ActiveFilter): HistoryFilter = when (filter) {
+    is ActiveFilter.Dates -> withPeriod(Period.All)
+    is ActiveFilter.Include -> copy(includeTagIds = emptyList())
+    is ActiveFilter.Exclude -> copy(excludeTagIds = emptyList())
+    is ActiveFilter.Amount -> copy(minAmountMinor = null, maxAmountMinor = null)
+    is ActiveFilter.Sorted -> copy(sort = ExpenseSort.Newest)
+}
+
+internal fun tagGroups(tags: List<Tag>, categoryOrder: List<String>): List<TagGroup> {
+    val byCategory = tags.groupBy { it.category }
+    val ordered = categoryOrder.filter { it in byCategory } + byCategory.keys.filterNot { it in categoryOrder }.sorted()
+    return ordered.map { TagGroup(it, byCategory.getValue(it).sortedBy { tag -> tag.name.lowercase() }) }
+}
+
+internal fun quickTags(filter: HistoryFilter, mostUsed: List<Tag>, all: List<Tag>): List<Tag> {
+    val byId = all.associateBy { it.id }
+    val chosen = (filter.includeTagIds + filter.excludeTagIds).mapNotNull { byId[it] }
+    val extra = (mostUsed + all).filterNot { tag -> chosen.any { it.id == tag.id } }.distinctBy { it.id }
+    return chosen + extra.take((HistoryConstants.QUICK_TAGS - chosen.size).coerceAtLeast(0))
+}

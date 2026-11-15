@@ -1,0 +1,132 @@
+package com.wineff.akonmoney.ui.feature.history
+
+import androidx.compose.runtime.Immutable
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseSort
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.format.DayLabel
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
+
+@Immutable
+data class HistoryItem(
+    val id: Long,
+    val note: String,
+    val tags: List<Tag>,
+    val date: LocalDate,
+    val time: LocalTime?,
+    val amount: String,
+    val amountMinor: Long,
+    val isTransfer: Boolean,
+)
+
+sealed interface TimelineEntry {
+    val key: String
+    val date: LocalDate
+
+    @Immutable
+    data class Day(override val date: LocalDate, val label: DayLabel, val total: String?) : TimelineEntry {
+        override val key: String get() = HistoryConstants.DAY_KEY_PREFIX + date
+    }
+
+    @Immutable
+    data class Row(val item: HistoryItem) : TimelineEntry {
+        override val key: String get() = HistoryConstants.ROW_KEY_PREFIX + item.id
+        override val date: LocalDate get() = item.date
+    }
+}
+
+@Immutable
+data class DayBar(val date: LocalDate, val fraction: Float, val isHigh: Boolean, val isFuture: Boolean)
+
+enum class Trend { Up, Down, Flat }
+
+@Immutable
+data class MonthCard(
+    val month: YearMonth,
+    val total: String,
+    val count: Int,
+    val isCurrent: Boolean,
+    val change: String?,
+    val trend: Trend,
+    val bars: List<DayBar>,
+)
+
+sealed interface ActiveFilter {
+    val key: String
+
+    data class Dates(val period: Period, val from: LocalDate?, val to: LocalDate?) : ActiveFilter {
+        override val key: String get() = "period"
+    }
+
+    data class Include(val tags: List<Tag>) : ActiveFilter {
+        override val key: String get() = "include"
+    }
+
+    data class Exclude(val tags: List<Tag>) : ActiveFilter {
+        override val key: String get() = "exclude"
+    }
+
+    data class Amount(val low: String, val high: String?) : ActiveFilter {
+        override val key: String get() = "amount"
+    }
+
+    data class Sorted(val sort: ExpenseSort) : ActiveFilter {
+        override val key: String get() = "sort"
+    }
+}
+
+@Immutable
+data class TagGroup(val category: String, val tags: List<Tag>)
+
+@Immutable
+data class FilterOptions(
+    val quickTags: List<Tag> = emptyList(),
+    val groups: List<TagGroup> = emptyList(),
+    val tagCount: Int = 0,
+    val maxAmountMinor: Long = 0,
+    val currency: CurrencyFormat = CurrencyFormat("", 0),
+)
+
+@Immutable
+data class Selection(val count: Int, val total: String, val ids: Set<Long>, val tags: List<Tag>)
+
+sealed interface HistoryDialog {
+    data object Filter : HistoryDialog
+
+    data object AddTags : HistoryDialog
+
+    data object RemoveTags : HistoryDialog
+
+    data class ConfirmDelete(val count: Int) : HistoryDialog
+}
+
+@Immutable
+data class HistoryState(
+    val today: LocalDate,
+    val loading: Boolean = true,
+    val hasExpenses: Boolean = true,
+    val startPage: HistoryPage = HistoryPage.Timeline,
+    val showTransactionIds: Boolean = false,
+    val filter: HistoryFilter = HistoryFilter(),
+    val activeFilters: List<ActiveFilter> = emptyList(),
+    val entries: List<TimelineEntry> = emptyList(),
+    val total: Long = 0,
+    val canLoadMore: Boolean = false,
+    val monthTotals: Map<YearMonth, String> = emptyMap(),
+    val months: List<MonthCard> = emptyList(),
+    val options: FilterOptions = FilterOptions(),
+    val selection: Selection? = null,
+    val dialog: HistoryDialog? = null,
+)
+
+sealed interface HistoryEvent {
+    data class Deleted(val expenses: List<Expense>) : HistoryEvent
+
+    data object ShowTimeline : HistoryEvent
+
+    data class Error(val message: String?) : HistoryEvent
+}
