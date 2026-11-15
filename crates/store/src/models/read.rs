@@ -95,6 +95,9 @@ pub struct DaySummary {
     pub spent_minor: u64,
     pub count: u32,
     pub transfer_count: u32,
+    pub transfer_minor: u64,
+    /// The part of `spent_minor` that is a recurring bill (see `read::recurring`).
+    pub recurring_minor: u64,
 }
 
 /// A page of results plus the total count (for pagination controls).

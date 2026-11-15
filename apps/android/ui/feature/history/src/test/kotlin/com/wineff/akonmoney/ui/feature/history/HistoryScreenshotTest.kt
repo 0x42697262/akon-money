@@ -53,11 +53,22 @@ private val ITEMS =
         item(7, "MRT load", TRANSPORT, TODAY.minusDays(2), LocalTime.of(7, 55), 30_000),
     )
 
+private const val RENT_DAY = 1
+private const val RENT_MINOR = 1_500_000L
+private const val SAVINGS_DAY = 5
+private const val SAVINGS_MINOR = 500_000L
 private val NOVEMBER_DAYS =
     listOf(
         72_000L, 122_000, 361_000, 54_000, 47_000, 83_000, 140_000, 195_000, 76_000, 43_000, 65_000, 39_000,
         115_000, 52_000,
     ).mapIndexed { index, spent -> DaySummary(TODAY.withDayOfMonth(index + 1), spent, 3, 0) }
+        .map { day ->
+            when (day.date.dayOfMonth) {
+                RENT_DAY -> day.copy(spentMinor = day.spentMinor + RENT_MINOR, recurringMinor = RENT_MINOR)
+                SAVINGS_DAY -> day.copy(transferCount = 1, transferMinor = SAVINGS_MINOR)
+                else -> day
+            }
+        }
 private val OCTOBER_DAYS =
     (1..31).map { day -> DaySummary(LocalDate.of(2026, 10, day), 60_000L + (day * 37_919L) % 180_000, 3, 0) }
 private val SEPTEMBER_DAYS =

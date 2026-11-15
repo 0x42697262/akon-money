@@ -82,7 +82,13 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
             .groupBy { it.spentOn }
             .map { (day, rows) ->
                 val (transfers, spending) = rows.partition { row -> row.tags.any { it.isTransfer } }
-                DaySummary(day, spending.sumOf { it.mainAmountMinor }, spending.size, transfers.size)
+                DaySummary(
+                    day,
+                    spending.sumOf { it.mainAmountMinor },
+                    spending.size,
+                    transfers.size,
+                    transferMinor = transfers.sumOf { it.mainAmountMinor },
+                )
             }.sortedByDescending { it.date }
     }
 

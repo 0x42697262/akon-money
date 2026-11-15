@@ -370,6 +370,7 @@ mod tests {
             days.iter().map(|d| (d.date.as_str(), d.spent_minor, d.count)).collect::<Vec<_>>(),
             vec![("2026-11-03", 4_000, 1), ("2026-11-01", 3_000, 2)]
         );
+        assert!(days.iter().all(|d| d.transfer_minor == 0 && d.recurring_minor == 0));
         drop(store);
         let _ = std::fs::remove_file(path);
     }

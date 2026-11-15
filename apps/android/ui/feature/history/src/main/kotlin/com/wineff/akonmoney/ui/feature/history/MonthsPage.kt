@@ -154,7 +154,18 @@ private fun DayBars(bars: List<DayBar>, actions: HistoryActions) {
                                 else -> MaterialTheme.colorScheme.primary
                             },
                         ),
-                )
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    if (bar.mutedFraction > 0f && !bar.isFuture) {
+                        Box(
+                            modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(bar.mutedFraction / bar.fraction)
+                                .background(MaterialTheme.colorScheme.outline),
+                        )
+                    }
+                }
             }
         }
     }

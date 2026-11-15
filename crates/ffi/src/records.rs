@@ -227,6 +227,8 @@ pub struct DaySummaryOut {
     pub spent_minor: i64,
     pub count: i64,
     pub transfer_count: i64,
+    pub transfer_minor: i64,
+    pub recurring_minor: i64,
 }
 
 impl From<models::DaySummary> for DaySummaryOut {
@@ -236,6 +238,8 @@ impl From<models::DaySummary> for DaySummaryOut {
             spent_minor: day.spent_minor as i64,
             count: i64::from(day.count),
             transfer_count: i64::from(day.transfer_count),
+            transfer_minor: day.transfer_minor as i64,
+            recurring_minor: day.recurring_minor as i64,
         }
     }
 }

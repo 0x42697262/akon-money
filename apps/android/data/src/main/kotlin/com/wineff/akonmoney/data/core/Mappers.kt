@@ -31,7 +31,9 @@ internal fun TagOut.toDomain(): Tag = Tag(id, name, color, category, isTransfer)
 internal fun AppStateEntryOut.toDomain(): AppStateEntry = AppStateEntry(key, version, value, updatedAt)
 
 internal fun DaySummaryOut.toDomain(): DaySummary? =
-    parseDateOrNull(date)?.let { DaySummary(it, spentMinor, count.toInt(), transferCount.toInt()) }
+    parseDateOrNull(date)?.let {
+        DaySummary(it, spentMinor, count.toInt(), transferCount.toInt(), transferMinor, recurringMinor)
+    }
 
 internal fun DbStatsOut.toDomain(): DbStats = DbStats(sizeBytes, expenseCount, tagCount)
 

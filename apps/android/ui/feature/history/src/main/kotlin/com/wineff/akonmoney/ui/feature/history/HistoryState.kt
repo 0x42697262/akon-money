@@ -40,7 +40,13 @@ sealed interface TimelineEntry {
 }
 
 @Immutable
-data class DayBar(val date: LocalDate, val fraction: Float, val isHigh: Boolean, val isFuture: Boolean)
+data class DayBar(
+    val date: LocalDate,
+    val fraction: Float,
+    val mutedFraction: Float,
+    val isHigh: Boolean,
+    val isFuture: Boolean,
+)
 
 enum class Trend { Up, Down, Flat }
 

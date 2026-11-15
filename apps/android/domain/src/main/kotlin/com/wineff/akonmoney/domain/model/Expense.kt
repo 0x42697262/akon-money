@@ -44,7 +44,14 @@ data class DateRange(val from: LocalDate? = null, val to: LocalDate? = null)
 
 data class AmountRange(val minMinor: Long? = null, val maxMinor: Long? = null)
 
-data class DaySummary(val date: LocalDate, val spentMinor: Long, val count: Int, val transferCount: Int)
+data class DaySummary(
+    val date: LocalDate,
+    val spentMinor: Long,
+    val count: Int,
+    val transferCount: Int,
+    val transferMinor: Long = 0,
+    val recurringMinor: Long = 0,
+)
 
 enum class ExpenseSort {
     Newest,

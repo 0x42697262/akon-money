@@ -1,12 +1,16 @@
 //! Expense queries: get / list / all.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
+use chrono::NaiveDate;
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
 
 use crate::error::StoreError;
 use crate::models::{DaySummary, ExpenseQuery, ExpenseRecord, Page, Sort, CURRENCY_SYMBOL};
+use crate::read::recurring::{self, Charge};
 use crate::read::tags;
+
+const BARE_DATE_FORMAT: &str = "%Y-%m-%d";
 
 const COLS: &str = "id, amount_minor, currency_code, currency_exponent, \
     main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date, \
@@ -132,32 +136,85 @@ pub fn list(conn: &Connection, q: &ExpenseQuery) -> Result<Page<ExpenseRecord>, 
 pub fn day_summaries(conn: &Connection, q: &ExpenseQuery, zone_minutes: i32) -> Result<Vec<DaySummary>, StoreError> {
     let (where_sql, args) = filter_sql(q);
     let mut stmt = conn.prepare(&format!(
-        "SELECT spent_at, main_amount_minor, EXISTS (SELECT 1 FROM expense_tags et JOIN tags t ON t.id = et.tag_id \
-         WHERE et.expense_id = expenses.id AND t.is_transfer = 1) FROM expenses {where_sql}"
+        "SELECT id, spent_at, main_amount_minor, {IS_TRANSFER_SQL} FROM expenses {where_sql}"
     ))?;
-    let rows = stmt.query_map(params_from_iter(args.iter()), |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, bool>(2)?))
-    })?;
+    let rows = stmt
+        .query_map(params_from_iter(args.iter()), |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, bool>(3)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let recurring = recurring_among(conn, &rows, zone_minutes)?;
     let mut days: BTreeMap<String, DaySummary> = BTreeMap::new();
-    for row in rows {
-        let (spent_at, amount, is_transfer) = row?;
+    for (id, spent_at, amount, is_transfer) in rows {
         let Some(date) = crate::write::currency::rate_date_for(&spent_at, zone_minutes) else {
             continue;
         };
+        let amount = amount.max(0) as u64;
         let day = days.entry(date.clone()).or_insert_with(|| DaySummary {
             date,
             spent_minor: 0,
             count: 0,
             transfer_count: 0,
+            transfer_minor: 0,
+            recurring_minor: 0,
         });
         if is_transfer {
             day.transfer_count += 1;
+            day.transfer_minor += amount;
         } else {
-            day.spent_minor += amount.max(0) as u64;
+            day.spent_minor += amount;
             day.count += 1;
+            if recurring.contains(&id) {
+                day.recurring_minor += amount;
+            }
         }
     }
     Ok(days.into_values().rev().collect())
+}
+
+const IS_TRANSFER_SQL: &str = "EXISTS (SELECT 1 FROM expense_tags et JOIN tags t ON t.id = et.tag_id \
+     WHERE et.expense_id = expenses.id AND t.is_transfer = 1)";
+
+fn recurring_among(
+    conn: &Connection,
+    rows: &[(i64, String, i64, bool)],
+    zone_minutes: i32,
+) -> Result<HashSet<i64>, StoreError> {
+    let wanted: HashSet<i64> = rows.iter().filter(|row| !row.3).map(|row| row.0).collect();
+    if wanted.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let history = spending_charges(conn, zone_minutes)?;
+    let candidates: Vec<Charge> = history.iter().filter(|charge| wanted.contains(&charge.id)).cloned().collect();
+    Ok(recurring::recurring_ids(&history, &candidates))
+}
+
+fn spending_charges(conn: &Connection, zone_minutes: i32) -> Result<Vec<Charge>, StoreError> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT expenses.id, spent_at, main_amount_minor, group_concat(link.tag_id) FROM expenses \
+         JOIN expense_tags link ON link.expense_id = expenses.id \
+         WHERE NOT {IS_TRANSFER_SQL} GROUP BY expenses.id"
+    ))?;
+    let rows = stmt.query_map([], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?, row.get::<_, String>(3)?))
+    })?;
+    let mut charges = Vec::new();
+    for row in rows {
+        let (id, spent_at, amount, tags) = row?;
+        let Some(date) = crate::write::currency::rate_date_for(&spent_at, zone_minutes)
+            .and_then(|text| NaiveDate::parse_from_str(&text, BARE_DATE_FORMAT).ok())
+        else {
+            continue;
+        };
+        let tag_ids = tags.split(',').filter_map(|tag| tag.parse().ok()).collect();
+        charges.push(Charge { id, date, amount_minor: amount.max(0) as u64, tag_ids });
+    }
+    Ok(charges)
 }
 
 /// Every expense (no pagination), newest first — used for CSV export.
@@ -501,8 +558,22 @@ mod tests {
         assert_eq!(
             summaries,
             vec![
-                DaySummary { date: "2026-11-14".into(), spent_minor: 52_900, count: 3, transfer_count: 1 },
-                DaySummary { date: "2026-11-12".into(), spent_minor: 1_000, count: 1, transfer_count: 0 },
+                DaySummary {
+                    date: "2026-11-14".into(),
+                    spent_minor: 52_900,
+                    count: 3,
+                    transfer_count: 1,
+                    transfer_minor: 500_000,
+                    recurring_minor: 0,
+                },
+                DaySummary {
+                    date: "2026-11-12".into(),
+                    spent_minor: 1_000,
+                    count: 1,
+                    transfer_count: 0,
+                    transfer_minor: 0,
+                    recurring_minor: 0,
+                },
             ]
         );
     }
@@ -518,5 +589,46 @@ mod tests {
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].spent_minor, 30_000);
         assert_eq!(summaries[0].count, 2);
+    }
+
+    fn create_at(conn: &mut Connection, amount: u64, tags: Vec<i64>, at: &str) {
+        let mut e = sample(amount, tags);
+        e.spent_at = at.into();
+        write::expenses::create(conn, &e).unwrap();
+    }
+
+    #[test]
+    fn day_summaries_split_out_recurring_bills_from_the_whole_history() {
+        let mut conn = mem();
+        for month in ["08", "09", "10"] {
+            create_at(&mut conn, 1_500_000, vec![10], &format!("2026-{month}-01T09:00:00+08:00"));
+        }
+        create_at(&mut conn, 1_480_000, vec![10], "2026-11-02T09:00:00+08:00");
+        create_at(&mut conn, 25_000, vec![0], "2026-11-02T12:00:00+08:00");
+        create_at(&mut conn, 25_000, vec![0], "2026-11-03T12:00:00+08:00");
+        let mut q = query();
+        q.from = Some("2026-11-01".into());
+        let summaries = day_summaries(&conn, &q, 480).unwrap();
+        assert_eq!(
+            summaries
+                .iter()
+                .map(|d| (d.date.as_str(), d.spent_minor, d.recurring_minor))
+                .collect::<Vec<_>>(),
+            vec![("2026-11-03", 25_000, 0), ("2026-11-02", 1_505_000, 1_480_000)]
+        );
+    }
+
+    #[test]
+    fn day_summaries_never_mark_transfers_as_recurring() {
+        let mut conn = mem();
+        let transfer = transfer_tag(&conn);
+        for month in ["08", "09", "10", "11"] {
+            create_at(&mut conn, 200_000, vec![transfer], &format!("2026-{month}-15T09:00:00+08:00"));
+        }
+        let summaries = day_summaries(&conn, &query(), 480).unwrap();
+        assert_eq!(summaries[0].date, "2026-11-15");
+        assert_eq!(summaries[0].transfer_minor, 200_000);
+        assert_eq!(summaries[0].recurring_minor, 0);
+        assert_eq!(summaries[0].spent_minor, 0);
     }
 }

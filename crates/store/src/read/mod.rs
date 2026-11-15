@@ -6,4 +6,5 @@ pub mod backup;
 pub mod csv_export;
 pub mod currency;
 pub mod expenses;
+pub mod recurring;
 pub mod tags;

@@ -92,20 +92,31 @@ internal fun monthCards(days: List<DaySummary>, today: LocalDate, currency: Curr
 }
 
 private fun dayBars(month: YearMonth, days: List<DaySummary>, today: LocalDate): List<DayBar> {
-    val byDay = days.associate { it.date to it.spentMinor }
-    val max = byDay.values.maxOrNull()?.takeIf { it > 0 } ?: 1L
-    val typical = median(byDay.values.filter { it > 0 })
-    return (1..month.lengthOfMonth()).map { day ->
-        val date = month.atDay(day)
-        val spent = byDay[date] ?: 0L
+    val byDay = days.associateBy { it.date }
+    val scale =
+        days.maxOfOrNull { it.everydayMinor }?.takeIf { it > 0 }
+            ?: days.maxOfOrNull { it.spentMinor + it.transferMinor }?.takeIf { it > 0 }
+            ?: 1L
+    val typical = median(days.map { it.everydayMinor }.filter { it > 0 })
+    return (1..month.lengthOfMonth()).map { dayOfMonth ->
+        val date = month.atDay(dayOfMonth)
+        val summary = byDay[date]
+        val everyday = summary?.everydayMinor ?: 0L
+        val colored = (everyday.toFloat() / scale).coerceAtMost(1f)
+        val muted = ((summary?.mutedMinor ?: 0L).toFloat() / scale).coerceAtMost(1f - colored)
         DayBar(
             date = date,
-            fraction = spent.toFloat() / max,
-            isHigh = typical > 0 && spent >= typical * HistoryConstants.HIGH_DAY_FACTOR,
+            fraction = colored + muted,
+            mutedFraction = muted,
+            isHigh = typical > 0 && everyday >= typical * HistoryConstants.HIGH_DAY_FACTOR,
             isFuture = date.isAfter(today),
         )
     }
 }
+
+private val DaySummary.mutedMinor: Long get() = recurringMinor + transferMinor
+
+private val DaySummary.everydayMinor: Long get() = (spentMinor - recurringMinor).coerceAtLeast(0)
 
 private fun median(values: List<Long>): Double {
     if (values.isEmpty()) return 0.0
