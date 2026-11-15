@@ -60,6 +60,10 @@ interface TagRepository {
 
     fun mostUsed(limit: Int): Flow<List<Tag>>
 
+    fun usage(): Flow<Map<Long, Long>>
+
+    suspend fun renameCategory(from: String, to: String): Int
+
     suspend fun create(draft: TagDraft): Tag
 
     suspend fun update(id: Long, draft: TagDraft): Tag
@@ -140,6 +144,8 @@ interface PreferencesRepository {
     suspend fun setModifiableTagIds(enabled: Boolean)
 
     suspend fun setCategories(categories: List<String>)
+
+    suspend fun setTagOrder(tagIds: List<Long>)
 
     suspend fun setIncome(income: Income)
 

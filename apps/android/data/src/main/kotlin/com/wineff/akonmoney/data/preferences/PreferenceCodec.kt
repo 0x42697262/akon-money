@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 object PreferenceKeys {
     const val SHOW_TRANSACTION_IDS = "akon-money.showTransactionIds"
@@ -29,6 +30,7 @@ object PreferenceKeys {
     const val HOME_START_PAGE = "akon-money:home-start-page:v1"
     const val HISTORY_START_PAGE = "akon-money:history-start-page:v1"
     const val ONLINE_RATES = "akon-money:online-rates:v1"
+    const val TAG_ORDER = "akon-money:tag-order:v1"
 }
 
 internal object PreferenceFields {
@@ -84,6 +86,7 @@ object PreferenceCodec {
             showTransactionIds = decodeBoolean(raw[PreferenceKeys.SHOW_TRANSACTION_IDS], defaults.showTransactionIds),
             modifiableTagIds = decodeBoolean(raw[PreferenceKeys.MODIFIABLE_TAG_IDS], defaults.modifiableTagIds),
             categories = decodeCategories(raw[PreferenceKeys.CATEGORIES]),
+            tagOrder = decodeTagOrder(raw[PreferenceKeys.TAG_ORDER]),
             income = decodeIncome(raw[PreferenceKeys.INCOME]),
             onlineRates = decodeBoolean(raw[PreferenceKeys.ONLINE_RATES], defaults.onlineRates),
         )
@@ -100,6 +103,8 @@ object PreferenceCodec {
     fun encodeHistoryPage(page: HistoryPage): String = historyPages.getValue(page)
 
     fun encodeCategories(categories: List<String>): String = JsonArray(categories.map(::JsonPrimitive)).toString()
+
+    fun encodeTagOrder(tagIds: List<Long>): String = JsonArray(tagIds.map(::JsonPrimitive)).toString()
 
     fun encodeIncome(income: Income): String = JsonObject(
         mapOf(
@@ -144,6 +149,11 @@ object PreferenceCodec {
             names.filterNotNull()
         }
     }
+
+    private fun decodeTagOrder(raw: String?): List<Long> = (parse(raw) as? JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { primitive -> !primitive.isString }?.longOrNull }
+        ?.distinct()
+        .orEmpty()
 
     private fun decodeIncome(raw: String?): Income {
         val saved = parseObject(raw) ?: return PreferenceDefaults.income

@@ -14,6 +14,12 @@ internal class TagRepositoryImpl(private val runner: CoreRunner) : TagRepository
     override fun mostUsed(limit: Int): Flow<List<Tag>> =
         runner.observe { store.mostUsedTags(limit.toLong()).map { it.toDomain() } }
 
+    override fun usage(): Flow<Map<Long, Long>> =
+        runner.observe { store.tagUsage().associate { it.tagId to it.uses } }
+
+    override suspend fun renameCategory(from: String, to: String): Int =
+        runner.write { store.renameCategory(from, to).toInt() }
+
     override suspend fun create(draft: TagDraft): Tag = runner.write { store.createTag(draft.toInput()).toDomain() }
 
     override suspend fun update(id: Long, draft: TagDraft): Tag =

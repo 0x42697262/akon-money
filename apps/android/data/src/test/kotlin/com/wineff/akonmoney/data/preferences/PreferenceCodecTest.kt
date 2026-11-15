@@ -59,6 +59,16 @@ class PreferenceCodecTest {
     }
 
     @Test
+    fun `tag order is a compact JSON array of ids under its own versioned key`() {
+        assertEquals("akon-money:tag-order:v1", PreferenceKeys.TAG_ORDER)
+        assertEquals("[3,0,72]", PreferenceCodec.encodeTagOrder(listOf(3, 0, 72)))
+        assertEquals(listOf(3L, 0, 72), PreferenceCodec.decode(mapOf(PreferenceKeys.TAG_ORDER to "[3,0,72,3]")).tagOrder)
+        listOf("nope", "{}", """["3"]""").forEach { raw ->
+            assertEquals(emptyList(), PreferenceCodec.decode(mapOf(PreferenceKeys.TAG_ORDER to raw)).tagOrder, raw)
+        }
+    }
+
+    @Test
     fun `malformed or empty categories fall back to the defaults`() {
         listOf("[]", "nope", """[1,2]""", """{"a":1}""").forEach { raw ->
             val decoded = PreferenceCodec.decode(mapOf(PreferenceKeys.CATEGORIES to raw))
@@ -125,11 +135,14 @@ class PreferenceCodecTest {
         repository.setCategories(listOf("Food"))
         repository.setIncome(Income("1", "2"))
         repository.setInsightsGroupBy(GroupBy.Tag)
+        repository.setTagOrder(listOf(10, 0))
 
         assertEquals("1", store.appState[PreferenceKeys.SHOW_TRANSACTION_IDS])
         assertEquals("0", store.appState[PreferenceKeys.MODIFIABLE_TAG_IDS])
         assertEquals("""["Food"]""", store.appState[PreferenceKeys.CATEGORIES])
         assertEquals("""{"before":"1","now":"2"}""", store.appState[PreferenceKeys.INCOME])
+        assertEquals("[10,0]", store.appState[PreferenceKeys.TAG_ORDER])
         assertEquals(GroupBy.Tag, repository.preferences().first().insightsGroupBy)
+        assertEquals(listOf(10L, 0), repository.preferences().first().tagOrder)
     }
 }

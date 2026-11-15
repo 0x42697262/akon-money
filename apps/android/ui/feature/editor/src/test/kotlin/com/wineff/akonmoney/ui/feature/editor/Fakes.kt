@@ -126,6 +126,10 @@ class FakeTagRepository(
 
     override fun mostUsed(limit: Int): Flow<List<Tag>> = flowOf(used.take(limit))
 
+    override fun usage(): Flow<Map<Long, Long>> = flowOf(emptyMap())
+
+    override suspend fun renameCategory(from: String, to: String): Int = 0
+
     override suspend fun create(draft: TagDraft): Tag = error("not used")
 
     override suspend fun update(id: Long, draft: TagDraft): Tag = error("not used")
@@ -246,6 +250,8 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setModifiableTagIds(enabled: Boolean) = prefs.update { it.copy(modifiableTagIds = enabled) }
 
     override suspend fun setCategories(categories: List<String>) = prefs.update { it.copy(categories = categories) }
+
+    override suspend fun setTagOrder(tagIds: List<Long>) = prefs.update { it.copy(tagOrder = tagIds) }
 
     override suspend fun setIncome(income: Income) = prefs.update { it.copy(income = income) }
 

@@ -55,6 +55,7 @@ data class Preferences(
     val showTransactionIds: Boolean = false,
     val modifiableTagIds: Boolean = false,
     val categories: List<String> = PreferenceDefaults.categories,
+    val tagOrder: List<Long> = emptyList(),
     val income: Income = PreferenceDefaults.income,
     val onlineRates: Boolean = true,
 )

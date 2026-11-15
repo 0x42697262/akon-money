@@ -23,6 +23,7 @@ import com.wineff.akonmoney.ffi.RateNeedOut
 import com.wineff.akonmoney.ffi.StoreInterface
 import com.wineff.akonmoney.ffi.StoredRateOut
 import com.wineff.akonmoney.ffi.TagOut
+import com.wineff.akonmoney.ffi.TagUsageOut
 import kotlinx.coroutines.CoroutineDispatcher
 import java.time.Clock
 import java.time.Instant
@@ -69,6 +70,10 @@ open class FakeStore : StoreInterface {
     override fun restoreExpenses(inputs: List<NewExpenseInput>): List<ExpenseRecordOut> = unsupported()
 
     override fun deleteTag(id: Long): Unit = unsupported()
+
+    override fun tagUsage(): List<TagUsageOut> = unsupported()
+
+    override fun renameCategory(from: String, to: String): Long = unsupported()
 
     override fun exportCsv(columns: List<CsvColumnConfigOut>): ByteArray = unsupported()
 

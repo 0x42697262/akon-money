@@ -47,6 +47,7 @@ private const val FIXTURE_ASSET = "fixtures/synthetic-v6.db"
 private const val FIXTURE_EXPENSES = 2_169L
 private const val FIXTURE_APP_STATE_ROWS = 6
 private const val DAILY_FOOD = 0L
+private const val RENAMED_CATEGORY = "Meals"
 private const val OTHER_TAG = 3L
 private const val LUNCH_MINOR = 18_900L
 private const val SMALL_MINOR = 5_000L
@@ -104,6 +105,22 @@ class DataLayerTest {
             listOf(restored.amountMinor, restored.notes, restored.spentAt, restored.tags),
         )
         assertEquals(1L, data.expenses.expenses(ExpenseQuery()).first().total)
+    }
+
+    @Test
+    fun tagUsageCountsAndCategoryRenameGoThroughTheStore() = runTest {
+        val data = layer()
+        data.expenses.create(lunch(DraftAmount.Minor(SMALL_MINOR)))
+        data.expenses.create(lunch(DraftAmount.Minor(BIG_MINOR)))
+        val usage = data.tags.usage().first()
+        assertEquals(2L, usage[DAILY_FOOD])
+        assertEquals(0L, usage[OTHER_TAG])
+
+        val food = data.tags.tags().first().first { it.id == DAILY_FOOD }.category
+        val moved = data.tags.renameCategory(food, RENAMED_CATEGORY)
+        val renamed = data.tags.tags().first().filter { it.category == RENAMED_CATEGORY }
+        assertEquals(moved, renamed.size)
+        assertTrue(renamed.any { it.id == DAILY_FOOD })
     }
 
     @Test

@@ -179,6 +179,8 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
 
     override suspend fun setCategories(categories: List<String>) = prefs.update { it.copy(categories = categories) }
 
+    override suspend fun setTagOrder(tagIds: List<Long>) = prefs.update { it.copy(tagOrder = tagIds) }
+
     override suspend fun setIncome(income: Income) = prefs.update { it.copy(income = income) }
 
     override suspend fun setOnlineRates(enabled: Boolean) = prefs.update { it.copy(onlineRates = enabled) }

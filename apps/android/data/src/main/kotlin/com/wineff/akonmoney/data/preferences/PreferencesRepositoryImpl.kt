@@ -51,6 +51,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
     override suspend fun setCategories(categories: List<String>) =
         put(PreferenceKeys.CATEGORIES, PreferenceCodec.encodeCategories(categories))
 
+    override suspend fun setTagOrder(tagIds: List<Long>) =
+        put(PreferenceKeys.TAG_ORDER, PreferenceCodec.encodeTagOrder(tagIds))
+
     override suspend fun setIncome(income: Income) = put(PreferenceKeys.INCOME, PreferenceCodec.encodeIncome(income))
 
     override suspend fun setOnlineRates(enabled: Boolean) = putBoolean(PreferenceKeys.ONLINE_RATES, enabled)
