@@ -37,6 +37,23 @@ test:
     - nix develop .#ci --command pnpm test
     - nix develop .#ci --command pnpm build
 
+rust-core:
+  stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+  script:
+    - nix develop .#ci --command cargo test -p store -p analytics -p ffi -p fixtures
+    - nix develop .#ci --command cargo clippy -p store -p analytics -p ffi -p fixtures --all-targets
+
+android-verify:
+  stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+  script:
+    - nix develop --command bash -c "cd apps/android && ./gradlew --no-daemon verify :app:assembleDebug"
+
 release:
   stage: release
   rules:
