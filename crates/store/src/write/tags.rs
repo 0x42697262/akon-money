@@ -86,6 +86,21 @@ pub fn delete(conn: &mut Connection, id: i64) -> Result<(), StoreError> {
     Ok(())
 }
 
+pub fn rename_category(conn: &mut Connection, from: &str, to: &str) -> Result<usize, StoreError> {
+    let target = to.trim();
+    if target.is_empty() {
+        return Err(StoreError::Validation("category name is required".into()));
+    }
+    let now = Utc::now().to_rfc3339();
+    let tx = conn.transaction()?;
+    let n = tx.execute(
+        "UPDATE tags SET category = ?2, updated_at = ?3 WHERE category = ?1",
+        params![from, target, now],
+    )?;
+    tx.commit()?;
+    Ok(n)
+}
+
 // ── internals ──────────────────────────────────────────────────────────────
 
 /// Shared input rules: non-empty trimmed name; blank category falls back to
@@ -240,6 +255,39 @@ mod tests {
             create(&mut conn, &tag(Some(-1), "Bad", "#000000", "Custom", false)),
             Err(StoreError::Validation(_))
         ));
+    }
+
+    fn categories(conn: &Connection) -> Vec<(String, String)> {
+        let mut rows: Vec<(String, String)> =
+            read::tags::list(conn).unwrap().into_iter().map(|t| (t.name, t.category)).collect();
+        rows.sort();
+        rows
+    }
+
+    #[test]
+    fn rename_category_moves_every_tag_in_it() {
+        let mut conn = mem();
+        create(&mut conn, &tag(None, "Ramen", "#000000", "Noodles", false)).unwrap();
+        create(&mut conn, &tag(None, "Pho", "#000000", "Noodles", false)).unwrap();
+        let food_before = categories(&conn).iter().filter(|(_, c)| c == "Food").count();
+
+        assert_eq!(rename_category(&mut conn, "Noodles", "  Soup ").unwrap(), 2);
+
+        let after = categories(&conn);
+        assert!(after.contains(&("Pho".into(), "Soup".into())));
+        assert!(after.contains(&("Ramen".into(), "Soup".into())));
+        assert!(!after.iter().any(|(_, c)| c == "Noodles"));
+        assert_eq!(after.iter().filter(|(_, c)| c == "Food").count(), food_before);
+    }
+
+    #[test]
+    fn rename_category_merges_into_an_existing_one_and_rejects_blank_names() {
+        let mut conn = mem();
+        create(&mut conn, &tag(None, "Ramen", "#000000", "Noodles", false)).unwrap();
+        assert!(matches!(rename_category(&mut conn, "Noodles", "  "), Err(StoreError::Validation(_))));
+        assert_eq!(rename_category(&mut conn, "Noodles", "Custom").unwrap(), 1);
+        assert!(categories(&conn).contains(&("Ramen".into(), "Custom".into())));
+        assert_eq!(rename_category(&mut conn, "Nothing here", "Custom").unwrap(), 0);
     }
 
     #[test]

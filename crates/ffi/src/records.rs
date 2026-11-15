@@ -1,6 +1,18 @@
 use store::models;
 
 #[derive(uniffi::Record)]
+pub struct TagUsageOut {
+    pub tag_id: i64,
+    pub uses: i64,
+}
+
+impl From<models::TagUsage> for TagUsageOut {
+    fn from(usage: models::TagUsage) -> Self {
+        Self { tag_id: usage.tag_id, uses: usage.uses as i64 }
+    }
+}
+
+#[derive(uniffi::Record)]
 pub struct TagOut {
     pub id: i64,
     pub name: String,

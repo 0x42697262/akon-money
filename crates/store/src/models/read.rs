@@ -15,6 +15,12 @@ pub struct Tag {
     pub is_transfer: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TagUsage {
+    pub tag_id: i64,
+    pub uses: u64,
+}
+
 /// A stored expense plus its tags and a rendered peso string, for the UI.
 #[derive(Debug, Clone, Serialize)]
 pub struct ExpenseRecord {

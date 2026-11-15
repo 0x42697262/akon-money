@@ -9,7 +9,7 @@ use crate::error::FfiError;
 use crate::records::{
     AppStateEntryOut, CsvColumnConfigOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
     CurrencyOut, CurrencyRateInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
-    StoredRateOut, TagOut,
+    StoredRateOut, TagOut, TagUsageOut,
 };
 use crate::reports::{AnalyticsReportOut, CategorySeriesOut, MonthPaceOut, OverviewOut};
 
@@ -183,6 +183,16 @@ impl Store {
     pub fn most_used_tags(&self, limit: i64) -> Result<Vec<TagOut>, FfiError> {
         let conn = self.conn()?;
         Ok(store::read::tags::most_used(&conn, limit.max(0) as u32)?.into_iter().map(TagOut::from).collect())
+    }
+
+    pub fn tag_usage(&self) -> Result<Vec<TagUsageOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::tags::usage(&conn)?.into_iter().map(TagUsageOut::from).collect())
+    }
+
+    pub fn rename_category(&self, from: String, to: String) -> Result<i64, FfiError> {
+        let mut conn = self.conn()?;
+        Ok(store::write::tags::rename_category(&mut conn, &from, &to)? as i64)
     }
 
     pub fn create_tag(&self, input: NewTagInput) -> Result<TagOut, FfiError> {
@@ -532,6 +542,11 @@ mod tests {
             .unwrap();
         assert!(store.list_tags().unwrap().iter().any(|tag| tag.id == created.id));
         assert_eq!(store.most_used_tags(5).unwrap().len(), 0);
+        store.create_expense(expense(1_000, "2026-11-01", &[created.id])).unwrap();
+        let usage = store.tag_usage().unwrap();
+        assert_eq!(usage.iter().find(|u| u.tag_id == created.id).map(|u| u.uses), Some(1));
+        assert_eq!(store.rename_category("Food".into(), "Meals".into()).unwrap(), 6);
+        assert!(store.list_tags().unwrap().iter().all(|tag| tag.category != "Food"));
 
         store.put_app_state("akon-money:income:v1".into(), "{}".into()).unwrap();
         assert_eq!(store.list_app_state().unwrap().len(), 1);

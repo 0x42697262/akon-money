@@ -3,7 +3,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::error::StoreError;
-use crate::models::Tag;
+use crate::models::{Tag, TagUsage};
 
 pub fn list(conn: &Connection) -> Result<Vec<Tag>, StoreError> {
     let mut stmt =
@@ -31,6 +31,18 @@ pub fn most_used(conn: &Connection, limit: u32) -> Result<Vec<Tag>, StoreError> 
          GROUP BY t.id ORDER BY uses DESC, t.name LIMIT ?1",
     )?;
     let rows = stmt.query_map(params![limit], row_to_tag)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// How many expenses carry each tag, for every tag (unused tags count 0).
+pub fn usage(conn: &Connection) -> Result<Vec<TagUsage>, StoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT t.id, COUNT(et.expense_id) FROM tags t LEFT JOIN expense_tags et ON et.tag_id = t.id
+         GROUP BY t.id ORDER BY t.id",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok(TagUsage { tag_id: row.get(0)?, uses: row.get::<_, i64>(1)?.max(0) as u64 })
+    })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
@@ -89,5 +101,23 @@ mod tests {
         write::expenses::create(&mut conn, &mk(vec![0])).unwrap();
         let top = most_used(&conn, 5).unwrap();
         assert_eq!(top.first().unwrap().id, 0); // tag 0 used twice
+    }
+
+    #[test]
+    fn usage_counts_every_tag_including_unused_ones() {
+        let mut conn = mem();
+        let mk = |tag_ids: Vec<i64>| NewExpense {
+            amount_minor: 100,
+            notes: String::new(),
+            spent_at: "2026-07-07T12:00:00+08:00".into(),
+            tag_ids,
+            ..Default::default()
+        };
+        write::expenses::create(&mut conn, &mk(vec![0, 3])).unwrap();
+        write::expenses::create(&mut conn, &mk(vec![0])).unwrap();
+        let usage = usage(&conn).unwrap();
+        assert_eq!(usage.len(), list(&conn).unwrap().len());
+        let uses = |id: i64| usage.iter().find(|u| u.tag_id == id).unwrap().uses;
+        assert_eq!((uses(0), uses(3), uses(1)), (2, 1, 0));
     }
 }
