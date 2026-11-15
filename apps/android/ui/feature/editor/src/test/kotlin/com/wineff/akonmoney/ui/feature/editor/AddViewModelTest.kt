@@ -320,6 +320,7 @@ class AddViewModelTest {
         assertEquals(AED, dialog.currency)
         assertEquals("15.58", dialog.initial)
         assertEquals(15_000L, dialog.amountMinor)
+        assertEquals(RatePromptReason.NoOnlineRate, dialog.reason)
         assertTrue(expenses.created.isEmpty())
 
         viewModel.events.test {
@@ -329,6 +330,29 @@ class AddViewModelTest {
         assertNull(viewModel.state.value.dialog)
         assertEquals(Triple("AED", TODAY, "15.62"), currency.manualRates.single())
         assertEquals(ExchangeRate("15.62", RateOrigin.Manual, TODAY), expenses.created.single().rate)
+    }
+
+    @Test
+    fun `tapping the conversion line offers to override the rate`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+        viewModel.setCurrency(USD)
+        viewModel.type("10")
+        advanceUntilIdle()
+
+        viewModel.editRate(PHP, lastKnown = null, current = USD_RATE, amountMinor = 1_000)
+        advanceUntilIdle()
+
+        val dialog = assertIs<EditorDialog.ManualRate>(viewModel.state.value.dialog)
+        assertEquals(RatePromptReason.Override, dialog.reason)
+        assertEquals("63.813", dialog.initial)
+
+        viewModel.confirmManualRate("64")
+        advanceUntilIdle()
+
+        assertEquals(Conversion("₱640.00", "64", missing = false), viewModel.state.value.conversion)
+        assertTrue(expenses.created.isEmpty())
     }
 
     @Test

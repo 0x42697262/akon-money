@@ -52,6 +52,11 @@ data class Conversion(val mainAmount: String?, val rateText: String?, val missin
 
 enum class DateChoice { Today, Yesterday, Other }
 
+enum class RatePromptReason { NoOnlineRate, Unavailable, Override }
+
+internal fun promptReasonFor(currency: Currency): RatePromptReason =
+    if (currency.onlineRates) RatePromptReason.Unavailable else RatePromptReason.NoOnlineRate
+
 @Immutable
 data class RepeatItem(
     val note: String,
@@ -80,6 +85,7 @@ sealed interface EditorDialog {
         val initial: String,
         val lastKnown: ExchangeRate?,
         val amountMinor: Long?,
+        val reason: RatePromptReason,
     ) : EditorDialog
 
     data object Discard : EditorDialog

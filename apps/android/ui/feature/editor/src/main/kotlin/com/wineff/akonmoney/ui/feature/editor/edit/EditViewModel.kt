@@ -242,7 +242,7 @@ class EditViewModel(
     )
 
     private fun parseOrNull(text: String): OffsetDateTime? = runCatching {
-        OffsetDateTime.parse(text.trim())
+        OffsetDateTime.parse(text.trim()).atZoneSameInstant(clock.zone).toOffsetDateTime()
     }.getOrNull()
 
     private data class Preview(

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_today">Today</string>
+    <string name="editor_yesterday">Yesterday</string>
+    <string name="editor_pick_date">Pick…</string>
+    <string name="editor_tags_most_used">Tags · most used</string>
+    <string name="editor_all_tags">All tags</string>
+    <string name="editor_note_hint">Note</string>
+    <string name="editor_note_counter">%1$d/%2$d</string>
+    <string name="editor_repeat">Repeat a recent one</string>
+    <string name="editor_repeat_item">%1$s %2$s</string>
+    <string name="editor_no_note">No note</string>
+    <string name="editor_save">Save</string>
+    <string name="editor_expand">Open the full form</string>
+    <string name="editor_currency">Currency</string>
+    <string name="editor_currency_row">%1$s · %2$s</string>
+    <string name="editor_backspace">Delete last character</string>
+    <string name="editor_parentheses">( )</string>
+    <string name="editor_note_key">Write a note</string>
+    <string name="editor_result">= %1$s</string>
+    <string name="editor_conversion">≈ %1$s · %2$s%3$s/%4$s</string>
+    <string name="editor_conversion_loading">≈ …</string>
+    <string name="editor_conversion_missing">No exchange rate yet · tap to enter it</string>
+    <string name="editor_edit_rate">Edit exchange rate</string>
+    <string name="editor_amount_placeholder">0</string>
+    <string name="editor_invalid_amount">Check the amount</string>
+    <string name="editor_tags">Tags</string>
+    <string name="editor_done">Done</string>
+    <string name="editor_ok">OK</string>
+    <string name="editor_error">Something went wrong</string>
+
+    <string name="edit_title">Edit expense</string>
+    <string name="edit_new_title">New expense</string>
+    <string name="edit_close">Close</string>
+    <string name="edit_amount">Amount</string>
+    <string name="edit_add_tag">Add tag</string>
+    <string name="edit_remove_tag">Remove %1$s</string>
+    <string name="edit_note">Note</string>
+    <string name="edit_date">Date</string>
+    <string name="edit_time">Time</string>
+    <string name="edit_duplicate">Duplicate</string>
+    <string name="edit_delete">Delete</string>
+    <string name="edit_info_id">#%1$d</string>
+    <string name="edit_info_added">#%1$d · added %2$s</string>
+    <string name="edit_info_changed">last changed %1$s</string>
+    <string name="edit_discard_title">Discard changes?</string>
+    <string name="edit_discard_text">Your changes to this expense will be lost.</string>
+    <string name="edit_discard_confirm">Discard</string>
+    <string name="edit_discard_keep">Keep editing</string>
+
+    <string name="rate_title">Rate for %1$s</string>
+    <string name="rate_reason_no_online">No online rate for this currency.</string>
+    <string name="rate_reason_unavailable">No online rate available right now.</string>
+    <string name="rate_instruction">Enter how many %1$s 1 %2$s was worth on %3$s.</string>
+    <string name="rate_field">1 %1$s =</string>
+    <string name="rate_last_used">Last used: %1$s (%2$s)</string>
+    <string name="rate_preview">%1$s %2$s ≈ %3$s</string>
+    <string name="rate_separator">" · "</string>
+    <string name="rate_use">Use rate</string>
+    <string name="rate_main_unit_default">pesos</string>
+</resources>

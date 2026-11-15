@@ -61,7 +61,5 @@
     <string name="home_restore_confirm">Restore</string>
     <string name="home_restored">Backup restored</string>
 
-    <string name="home_deleted">Expense deleted</string>
-    <string name="home_undo">UNDO</string>
     <string name="home_error">Something went wrong</string>
 </resources>

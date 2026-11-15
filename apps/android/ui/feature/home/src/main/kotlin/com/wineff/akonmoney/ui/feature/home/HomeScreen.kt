@@ -3,9 +3,7 @@ package com.wineff.akonmoney.ui.feature.home
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,6 +16,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
+import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
@@ -71,20 +70,12 @@ fun HomeScreen() {
 @Composable
 private fun HomeEventEffect(viewModel: HomeViewModel, snackbarHostState: SnackbarHostState) {
     val resources = LocalResources.current
+    val undo = LocalExpenseUndo.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is HomeEvent.Deleted ->
-                    scope.launch {
-                        val result =
-                            snackbarHostState.showSnackbar(
-                                message = resources.getString(R.string.home_deleted),
-                                actionLabel = resources.getString(R.string.home_undo),
-                                duration = SnackbarDuration.Long,
-                            )
-                        if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete(event.expense)
-                    }
+                is HomeEvent.Deleted -> undo.offer(event.expense)
 
                 HomeEvent.Restored ->
                     scope.launch { snackbarHostState.showSnackbar(resources.getString(R.string.home_restored)) }

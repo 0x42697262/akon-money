@@ -115,6 +115,7 @@ abstract class DraftViewModel(protected val currencyRepository: CurrencyReposito
                 initial = (current ?: lastKnown)?.rate.orEmpty(),
                 lastKnown = lastKnown,
                 amountMinor = amountMinor,
+                reason = if (current != null) RatePromptReason.Override else promptReasonFor(value.currency),
             )
     }
 
@@ -163,6 +164,7 @@ abstract class DraftViewModel(protected val currencyRepository: CurrencyReposito
                         initial = resolution.lastKnown?.rate.orEmpty(),
                         lastKnown = resolution.lastKnown,
                         amountMinor = amountMinor,
+                        reason = promptReasonFor(value.currency),
                     )
                 RateDecision.NeedsRate
             }
