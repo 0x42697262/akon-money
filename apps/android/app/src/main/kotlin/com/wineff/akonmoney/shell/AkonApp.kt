@@ -88,7 +88,8 @@ private fun AppShell(container: AppContainer) {
                 SlideTransition(navigator)
                 sheet?.let { route ->
                     val id = sheetId
-                    CompositionLocalProvider(LocalViewModelStoreOwner provides sheetStores.owner(id)) {
+                    val owner = rememberSheetOwner(id, sheetStores)
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                         AddExpenseSheet(route = route) {
                             sheet = null
                             sheetStores.release(id)

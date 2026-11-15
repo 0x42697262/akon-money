@@ -2,6 +2,7 @@ package com.wineff.akonmoney.shell
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.ui.core.navigation.Route
@@ -17,8 +18,8 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         val viewModel: ViewModel =
             when (modelClass) {
                 HomeViewModel::class.java -> home()
-                AddViewModel::class.java -> add(route as? Route.AddExpense ?: Route.AddExpense())
-                EditViewModel::class.java -> edit(route)
+                AddViewModel::class.java -> add(extras, route as? Route.AddExpense ?: Route.AddExpense())
+                EditViewModel::class.java -> edit(extras, route)
                 else -> error("No factory for ${modelClass.name}")
             }
         return modelClass.cast(viewModel) ?: error("Factory produced the wrong type for ${modelClass.name}")
@@ -33,7 +34,8 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         clock = clock,
     )
 
-    private fun add(route: Route.AddExpense) = AddViewModel(
+    private fun add(extras: CreationExtras, route: Route.AddExpense) = AddViewModel(
+        savedState = extras.createSavedStateHandle(),
         seed = route.seed,
         expenses = container.expenses,
         tags = container.tags,
@@ -42,7 +44,8 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         clock = clock,
     )
 
-    private fun edit(route: Route?) = EditViewModel(
+    private fun edit(extras: CreationExtras, route: Route?) = EditViewModel(
+        savedState = extras.createSavedStateHandle(),
         expenseId = (route as? Route.EditExpense)?.expenseId,
         seed = (route as? Route.NewExpenseForm)?.seed,
         expenses = container.expenses,

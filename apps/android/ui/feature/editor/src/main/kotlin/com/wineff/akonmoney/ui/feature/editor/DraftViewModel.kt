@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.editor
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
@@ -33,10 +34,15 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.OffsetDateTime
 
-abstract class DraftViewModel(protected val currencyRepository: CurrencyRepository, protected val clock: Clock) :
-    ViewModel() {
+abstract class DraftViewModel(
+    protected val savedState: SavedStateHandle,
+    protected val currencyRepository: CurrencyRepository,
+    protected val clock: Clock,
+) : ViewModel() {
+    protected val restoredDraft: SavedDraft? = savedState[EditorConstants.DRAFT_STATE_KEY]
     protected val draft = MutableStateFlow<Draft?>(null)
-    protected val dialog = MutableStateFlow<EditorDialog?>(null)
+    protected val dialog =
+        MutableStateFlow(savedState.get<SavedDialog>(EditorConstants.DIALOG_STATE_KEY)?.dialog)
     protected val saving = MutableStateFlow(false)
     protected val eventChannel = Channel<EditorEvent>(Channel.BUFFERED)
     protected val mainCurrency: Flow<Currency> = currencyRepository.mainCurrency()
@@ -70,6 +76,15 @@ abstract class DraftViewModel(protected val currencyRepository: CurrencyReposito
                     }
                 }
             }.onStart { emit(RateState.Same) }
+
+    init {
+        viewModelScope.launch {
+            draft.filterNotNull().collect { savedState[EditorConstants.DRAFT_STATE_KEY] = SavedDraft.of(it) }
+        }
+        viewModelScope.launch {
+            dialog.collect { savedState[EditorConstants.DIALOG_STATE_KEY] = SavedDialog.of(it) }
+        }
+    }
 
     fun setCurrency(currency: Currency) {
         draft.update { it?.copy(currency = currency, manualRate = null) }

@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.editor.edit
 
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
@@ -66,6 +67,7 @@ data class EditState(
 )
 
 class EditViewModel(
+    savedState: SavedStateHandle,
     private val expenseId: Long?,
     seed: ExpenseSeed?,
     private val expenses: ExpenseRepository,
@@ -73,7 +75,7 @@ class EditViewModel(
     currencyRepository: CurrencyRepository,
     preferences: PreferencesRepository,
     clock: Clock,
-) : DraftViewModel(currencyRepository, clock) {
+) : DraftViewModel(savedState, currencyRepository, clock) {
     private val original = MutableStateFlow<Draft?>(null)
     private val info = MutableStateFlow<EditInfo?>(null)
     private val allCurrencies = MutableStateFlow<List<Currency>>(emptyList())
@@ -128,7 +130,7 @@ class EditViewModel(
                         draftOf(seed ?: ExpenseSeed(), currencies, main)
                     }
                 original.value = loaded
-                draft.value = loaded
+                draft.value = restoredDraft?.toDraft(currencies, loaded.currency) ?: loaded
             } catch (error: DomainError) {
                 eventChannel.send(EditorEvent.Error(error.message))
                 eventChannel.send(EditorEvent.Close)

@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.editor
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.preferences.Preferences
@@ -44,8 +45,16 @@ class EditViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(id: Long? = GRAB_ID, seed: ExpenseSeed? = null) =
-        EditViewModel(id, seed, expenses, FakeTagRepository(), FakeCurrencyRepository(), preferences, CLOCK)
+    private fun viewModel(id: Long? = GRAB_ID, seed: ExpenseSeed? = null) = EditViewModel(
+        SavedStateHandle(),
+        id,
+        seed,
+        expenses,
+        FakeTagRepository(),
+        FakeCurrencyRepository(),
+        preferences,
+        CLOCK,
+    )
 
     private fun TestScope.collecting(viewModel: EditViewModel) {
         backgroundScope.launch { viewModel.state.collect {} }

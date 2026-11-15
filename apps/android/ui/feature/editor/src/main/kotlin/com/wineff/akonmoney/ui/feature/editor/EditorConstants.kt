@@ -8,6 +8,9 @@ object EditorConstants {
     const val RECENT_LOOKBACK = 100
     const val REPEAT_CHOICES = 5
     const val TIME_PATTERN = "HH:mm"
+    const val DRAFT_STATE_KEY = "draft"
+    const val DIALOG_STATE_KEY = "dialog"
+    const val TAGS_TOUCHED_STATE_KEY = "tags_touched"
     const val DOUBLE_ZERO = "00"
     const val DECIMAL_POINT = '.'
     const val OPEN_PAREN = '('

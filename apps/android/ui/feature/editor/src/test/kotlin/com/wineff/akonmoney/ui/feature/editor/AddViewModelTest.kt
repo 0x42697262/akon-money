@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.editor
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
@@ -60,8 +61,15 @@ class AddViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(seed: ExpenseSeed = ExpenseSeed()) =
-        AddViewModel(seed, expenses, FakeTagRepository(), currency, FakePreferencesRepository(), CLOCK)
+    private fun viewModel(seed: ExpenseSeed = ExpenseSeed()) = AddViewModel(
+        SavedStateHandle(),
+        seed,
+        expenses,
+        FakeTagRepository(),
+        currency,
+        FakePreferencesRepository(),
+        CLOCK,
+    )
 
     private fun TestScope.collecting(viewModel: AddViewModel) {
         backgroundScope.launch { viewModel.state.collect {} }
@@ -235,6 +243,7 @@ class AddViewModelTest {
         currency = FakeCurrencyRepository()
         val viewModel =
             AddViewModel(
+                SavedStateHandle(),
                 ExpenseSeed(tagIds = listOf(COFFEE.id)),
                 expenses,
                 FakeTagRepository(listOf(FOOD, TRANSPORT, COFFEE)),
@@ -252,6 +261,7 @@ class AddViewModelTest {
     fun `without usage history the chips fall back to tags in category order`() = runTest(dispatcher) {
         val viewModel =
             AddViewModel(
+                SavedStateHandle(),
                 ExpenseSeed(),
                 expenses,
                 FakeTagRepository(listOf(TRANSPORT, COFFEE, FOOD), used = listOf(TRANSPORT)),

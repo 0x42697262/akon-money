@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.editor.add
 
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
@@ -66,15 +67,21 @@ data class AddState(
 )
 
 class AddViewModel(
+    savedState: SavedStateHandle,
     seed: ExpenseSeed,
     private val expenses: ExpenseRepository,
     tags: TagRepository,
     currencyRepository: CurrencyRepository,
     preferences: PreferencesRepository,
     clock: Clock,
-) : DraftViewModel(currencyRepository, clock) {
+) : DraftViewModel(savedState, currencyRepository, clock) {
     private val allCurrencies = MutableStateFlow<List<Currency>>(emptyList())
-    private var tagsTouched = seed.tagIds.isNotEmpty()
+    private val seededTags = seed.tagIds.isNotEmpty()
+    private var tagsTouched: Boolean
+        get() = savedState[EditorConstants.TAGS_TOUCHED_STATE_KEY] ?: seededTags
+        set(value) {
+            savedState[EditorConstants.TAGS_TOUCHED_STATE_KEY] = value
+        }
     private val recentExpenses: StateFlow<List<Expense>> =
         expenses
             .expenses(ExpenseQuery(pageSize = EditorConstants.RECENT_LOOKBACK))
@@ -127,7 +134,7 @@ class AddViewModel(
             val currencies = currencyRepository.currencies()
             allCurrencies.value = currencies
             draft.value =
-                Draft(
+                restoredDraft?.toDraft(currencies, main) ?: Draft(
                     expression = seed.expression,
                     currency = seed.currencyCode?.let { code -> currencies.firstOrNull { it.code == code } } ?: main,
                     date = seed.date ?: today,
