@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">akon-money</string>
-    <string name="skeleton_notice">Kotlin preview build. Screens arrive after the mockup review.</string>
+    <string name="gallery_title">Component gallery</string>
+    <string name="gallery_filter">Filter</string>
+    <string name="gallery_about">About</string>
+    <string name="gallery_add">Add</string>
+    <string name="gallery_section_theme">Appearance</string>
+    <string name="gallery_pure_black">Pure black dark mode</string>
+    <string name="gallery_section_empty">Empty screen</string>
 </resources>
