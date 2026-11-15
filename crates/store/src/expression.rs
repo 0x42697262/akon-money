@@ -1,0 +1,239 @@
+use crate::error::StoreError;
+
+const DECIMAL_BASE: i128 = 10;
+const INVALID: &str = "enter an amount like 245 or 120+35*2";
+const NOT_POSITIVE: &str = "amount must be positive";
+const DIVIDE_BY_ZERO: &str = "cannot divide by zero";
+const TOO_LARGE: &str = "amount is too large";
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Token {
+    Number(Ratio),
+    Plus,
+    Minus,
+    Times,
+    Divide,
+    Open,
+    Close,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Ratio {
+    numerator: i128,
+    denominator: i128,
+}
+
+fn invalid(message: &str) -> StoreError {
+    StoreError::Validation(message.to_string())
+}
+
+fn gcd(mut left: i128, mut right: i128) -> i128 {
+    while right != 0 {
+        (left, right) = (right, left % right);
+    }
+    left.abs().max(1)
+}
+
+impl Ratio {
+    fn new(numerator: i128, denominator: i128) -> Result<Self, StoreError> {
+        if denominator == 0 {
+            return Err(invalid(DIVIDE_BY_ZERO));
+        }
+        let sign = denominator.signum();
+        let divisor = gcd(numerator, denominator);
+        Ok(Self { numerator: sign * numerator / divisor, denominator: sign * denominator / divisor })
+    }
+
+    fn checked(value: Option<i128>) -> Result<i128, StoreError> {
+        value.ok_or_else(|| invalid(TOO_LARGE))
+    }
+
+    fn add(self, other: Self) -> Result<Self, StoreError> {
+        let left = Self::checked(self.numerator.checked_mul(other.denominator))?;
+        let right = Self::checked(other.numerator.checked_mul(self.denominator))?;
+        let numerator = Self::checked(left.checked_add(right))?;
+        Self::new(numerator, Self::checked(self.denominator.checked_mul(other.denominator))?)
+    }
+
+    fn negate(self) -> Self {
+        Self { numerator: -self.numerator, denominator: self.denominator }
+    }
+
+    fn multiply(self, other: Self) -> Result<Self, StoreError> {
+        Self::new(
+            Self::checked(self.numerator.checked_mul(other.numerator))?,
+            Self::checked(self.denominator.checked_mul(other.denominator))?,
+        )
+    }
+
+    fn divide(self, other: Self) -> Result<Self, StoreError> {
+        if other.numerator == 0 {
+            return Err(invalid(DIVIDE_BY_ZERO));
+        }
+        self.multiply(Self { numerator: other.denominator, denominator: other.numerator })
+    }
+
+    fn round_to_minor(self, exponent: u32) -> Result<i128, StoreError> {
+        let scale = Self::checked(DECIMAL_BASE.checked_pow(exponent))?;
+        let scaled = Self::checked(self.numerator.checked_mul(scale))?;
+        let quotient = scaled / self.denominator;
+        let remainder = scaled % self.denominator;
+        let rounds_up = remainder.abs() * 2 >= self.denominator;
+        Ok(if rounds_up { quotient + scaled.signum() } else { quotient })
+    }
+}
+
+fn number(text: &str) -> Result<Ratio, StoreError> {
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    if whole.is_empty() && fraction.is_empty() {
+        return Err(invalid(INVALID));
+    }
+    let digits = format!("{whole}{fraction}");
+    let numerator: i128 = digits.parse().map_err(|_| invalid(INVALID))?;
+    let denominator = Ratio::checked(DECIMAL_BASE.checked_pow(fraction.len() as u32))?;
+    Ratio::new(numerator, denominator)
+}
+
+fn tokenize(expression: &str) -> Result<Vec<Token>, StoreError> {
+    let mut tokens = Vec::new();
+    let mut characters = expression.chars().filter(|character| *character != ',').peekable();
+    while let Some(character) = characters.next() {
+        let token = match character {
+            ' ' => continue,
+            '+' => Token::Plus,
+            '-' | '−' => Token::Minus,
+            '*' | 'x' | 'X' | '×' => Token::Times,
+            '/' | '÷' => Token::Divide,
+            '(' => Token::Open,
+            ')' => Token::Close,
+            '0'..='9' | '.' => {
+                let mut text = character.to_string();
+                while let Some(next) = characters.peek().copied().filter(|next| next.is_ascii_digit() || *next == '.') {
+                    text.push(next);
+                    characters.next();
+                }
+                if text.matches('.').count() > 1 {
+                    return Err(invalid(INVALID));
+                }
+                Token::Number(number(&text)?)
+            }
+            _ => return Err(invalid(INVALID)),
+        };
+        tokens.push(token);
+    }
+    Ok(tokens)
+}
+
+struct Parser {
+    tokens: Vec<Token>,
+    position: usize,
+}
+
+impl Parser {
+    fn peek(&self) -> Option<Token> {
+        self.tokens.get(self.position).copied()
+    }
+
+    fn next(&mut self) -> Option<Token> {
+        let token = self.peek();
+        self.position += 1;
+        token
+    }
+
+    fn expression(&mut self) -> Result<Ratio, StoreError> {
+        let mut value = self.term()?;
+        while let Some(operator @ (Token::Plus | Token::Minus)) = self.peek() {
+            self.position += 1;
+            let right = self.term()?;
+            value = if operator == Token::Plus { value.add(right)? } else { value.add(right.negate())? };
+        }
+        Ok(value)
+    }
+
+    fn term(&mut self) -> Result<Ratio, StoreError> {
+        let mut value = self.factor()?;
+        while let Some(operator @ (Token::Times | Token::Divide)) = self.peek() {
+            self.position += 1;
+            let right = self.factor()?;
+            value = if operator == Token::Times { value.multiply(right)? } else { value.divide(right)? };
+        }
+        Ok(value)
+    }
+
+    fn factor(&mut self) -> Result<Ratio, StoreError> {
+        match self.next() {
+            Some(Token::Minus) => Ok(self.factor()?.negate()),
+            Some(Token::Number(value)) => Ok(value),
+            Some(Token::Open) => {
+                let value = self.expression()?;
+                match self.next() {
+                    Some(Token::Close) => Ok(value),
+                    _ => Err(invalid(INVALID)),
+                }
+            }
+            _ => Err(invalid(INVALID)),
+        }
+    }
+}
+
+pub fn evaluate_amount(expression: &str, exponent: u32) -> Result<u64, StoreError> {
+    let mut parser = Parser { tokens: tokenize(expression)?, position: 0 };
+    let value = parser.expression()?;
+    if parser.position != parser.tokens.len() {
+        return Err(invalid(INVALID));
+    }
+    let minor = value.round_to_minor(exponent)?;
+    if minor <= 0 {
+        return Err(invalid(NOT_POSITIVE));
+    }
+    u64::try_from(minor).map_err(|_| invalid(TOO_LARGE))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::error::StoreError;
+    use crate::expression::evaluate_amount;
+
+    fn pesos(expression: &str) -> u64 {
+        evaluate_amount(expression, 2).unwrap()
+    }
+
+    fn rejected(expression: &str) -> bool {
+        matches!(evaluate_amount(expression, 2), Err(StoreError::Validation(_)))
+    }
+
+    #[test]
+    fn plain_amounts_become_minor_units() {
+        assert_eq!(pesos("245"), 24_500);
+        assert_eq!(pesos("1128.75"), 112_875);
+        assert_eq!(pesos(" 12.5 "), 1_250);
+        assert_eq!(pesos("1,250.50"), 125_050);
+    }
+
+    #[test]
+    fn operators_follow_precedence_and_parentheses() {
+        assert_eq!(pesos("120+35*2"), 19_000);
+        assert_eq!(pesos("(120+35)*2"), 31_000);
+        assert_eq!(pesos("100-25.5"), 7_450);
+        assert_eq!(pesos("1000/3"), 33_333);
+        assert_eq!(pesos("2x150"), 30_000);
+        assert_eq!(pesos("300÷4"), 7_500);
+        assert_eq!(pesos("-20+50"), 3_000);
+    }
+
+    #[test]
+    fn results_round_half_away_from_zero_to_the_currency_exponent() {
+        assert_eq!(pesos("10/8"), 125);
+        assert_eq!(pesos("0.005"), 1);
+        assert_eq!(evaluate_amount("1000/3", 0).unwrap(), 333);
+        assert_eq!(evaluate_amount("2.5", 0).unwrap(), 3);
+        assert_eq!(evaluate_amount("1.2345", 3).unwrap(), 1_235);
+    }
+
+    #[test]
+    fn bad_expressions_are_validation_errors() {
+        for expression in ["", "abc", "1+", "(1+2", "1+2)", "5/0", "10-20", "0", "1..2", "**3"] {
+            assert!(rejected(expression), "{expression} should be rejected");
+        }
+    }
+}

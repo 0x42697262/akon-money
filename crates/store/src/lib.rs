@@ -16,8 +16,10 @@
 //! Kept separate from the Tauri shell (`src-tauri`) so all of it is
 //! unit-testable with plain `cargo test` — no GUI/webkit stack required.
 
+pub mod currency;
 pub mod db;
 pub mod error;
+pub mod expression;
 pub mod models;
 pub mod money;
 pub mod read;
