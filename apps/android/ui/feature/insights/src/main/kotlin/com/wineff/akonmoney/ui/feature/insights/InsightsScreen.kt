@@ -17,7 +17,6 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 fun routeOf(target: InsightTarget): Route = when (target) {
     is InsightTarget.Drill -> Route.InsightDetail(target.drill)
     is InsightTarget.History -> Route.HistoryFiltered(target.seed)
-    is InsightTarget.Expense -> Route.EditExpense(target.id)
 }
 
 @Composable
@@ -57,5 +56,4 @@ private fun drillActions(viewModel: DrillViewModel, navigator: RouteNavigator, s
     onHistory = { state.history?.let { navigator.navigate(Route.HistoryFiltered(it)) } },
     onTag = viewModel::selectTag,
     onSelectMonth = viewModel::selectMonth,
-    onExpense = { navigator.navigate(Route.EditExpense(it)) },
 )

@@ -81,10 +81,9 @@ internal fun BreakdownPage(breakdown: Breakdown?, actions: HomeActions, contentP
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        StaticExpenseRow(
+                        HomeExpenseRow(
                             item = biggest,
                             showId = false,
-                            onOpen = actions.onOpenExpense,
                             trailing = biggest.date.format(DateTimeFormatter.ofPattern(DATE_PATTERN)),
                             modifier = Modifier.padding(top = RowGap / 2),
                         )

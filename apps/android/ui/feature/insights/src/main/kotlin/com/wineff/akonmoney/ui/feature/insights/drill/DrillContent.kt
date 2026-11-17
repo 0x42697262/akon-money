@@ -68,7 +68,6 @@ class DrillActions(
     val onHistory: () -> Unit = {},
     val onTag: (Long?) -> Unit = {},
     val onSelectMonth: (String?) -> Unit = {},
-    val onExpense: (Long) -> Unit = {},
 )
 
 @Composable
@@ -104,7 +103,7 @@ fun DrillContent(state: DrillState, actions: DrillActions) {
                 item(key = "day_" + day.date) {
                     DayHeader(label = dayLabelText(dayLabel(day.date, state.today, currentLocale())), total = day.total)
                 }
-                items(day.rows, key = { "row_" + it.id }) { row -> DrillRowItem(row, actions.onExpense) }
+                items(day.rows, key = { "row_" + it.id }) { row -> DrillRowItem(row) }
             }
         }
     }
@@ -213,7 +212,7 @@ private fun EmptyLine() {
 }
 
 @Composable
-private fun DrillRowItem(row: DrillRow, onExpense: (Long) -> Unit) {
+private fun DrillRowItem(row: DrillRow) {
     val locale = currentLocale()
     ExpenseListRow(
         data =
@@ -226,6 +225,5 @@ private fun DrillRowItem(row: DrillRow, onExpense: (Long) -> Unit) {
             isTransfer = false,
         ),
         modifier = Modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + row.id),
-        onClick = { onExpense(row.id) },
     )
 }

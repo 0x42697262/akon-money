@@ -144,26 +144,6 @@ class HomeViewModel(
         savedState[HomeConstants.SELECTED_DAY_STATE_KEY] = day.toString()
     }
 
-    fun delete(expenseId: Long) {
-        viewModelScope.launch {
-            try {
-                eventChannel.send(HomeEvent.Deleted(expenses.delete(expenseId)))
-            } catch (error: DomainError) {
-                eventChannel.send(HomeEvent.Error(error.message))
-            }
-        }
-    }
-
-    fun undoDelete(deleted: Expense) {
-        viewModelScope.launch {
-            try {
-                expenses.restore(deleted)
-            } catch (error: DomainError) {
-                eventChannel.send(HomeEvent.Error(error.message))
-            }
-        }
-    }
-
     fun onBackupPicked(uri: String) {
         viewModelScope.launch {
             transient.update { it.copy(restoring = true) }

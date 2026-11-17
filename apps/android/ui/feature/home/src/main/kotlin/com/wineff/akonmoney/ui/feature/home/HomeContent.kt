@@ -49,8 +49,6 @@ private const val CALENDAR_TITLE_PATTERN = "MMMM yyyy"
 class HomeActions(
     val onAdd: () -> Unit = {},
     val onAddOn: (LocalDate) -> Unit = {},
-    val onOpenExpense: (Long) -> Unit = {},
-    val onDelete: (Long) -> Unit = {},
     val onGroupBy: (GroupBy) -> Unit = {},
     val onSelectDay: (LocalDate) -> Unit = {},
     val onPreviousMonth: () -> Unit = {},

@@ -21,8 +21,6 @@ sealed interface InsightTarget {
     data class Drill(val drill: InsightDrill) : InsightTarget
 
     data class History(val seed: HistorySeed) : InsightTarget
-
-    data class Expense(val id: Long) : InsightTarget
 }
 
 enum class StatKind { Spent, Expenses, PerDay, Median }

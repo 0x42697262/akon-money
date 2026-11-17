@@ -259,7 +259,12 @@ class InsightsViewModelTest {
         val days = checkNotNull(state.days)
         assertEquals(listOf("Small", "Medium", "Large", "Major"), days.tiers.map { it.key })
         assertEquals(drillTarget(InsightDrillKind.Tier, "Medium"), days.tiers[1].target)
-        assertEquals(Route.EditExpense(2_801), routeOf(days.topTransactions.single().target))
+        assertEquals(
+            Route.HistoryFiltered(
+                HistorySeed(from = LocalDate.parse("2026-11-03"), to = LocalDate.parse("2026-11-03")),
+            ),
+            routeOf(days.topTransactions.single().target),
+        )
         assertEquals(
             Route.HistoryFiltered(
                 HistorySeed(from = LocalDate.parse("2026-10-12"), to = LocalDate.parse("2026-10-20")),

@@ -63,7 +63,7 @@ private fun sampleCalendar(): CalendarMonth {
     )
 }
 
-private fun sampleState(): HomeState = HomeState(
+internal fun sampleState(): HomeState = HomeState(
     today = TODAY,
     loading = false,
     pace =

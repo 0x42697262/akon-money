@@ -229,23 +229,6 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `delete emits an undo event and undo restores the expense`() = runTest(dispatcher) {
-        val viewModel = viewModel()
-        viewModel.events.test {
-            viewModel.delete(2)
-            val deleted = assertIs<HomeEvent.Deleted>(awaitItem())
-            assertEquals(2L, deleted.expense.id)
-            assertTrue(expenses.items.value.none { it.id == 2L })
-
-            viewModel.undoDelete(deleted.expense)
-            advanceUntilIdle()
-            assertEquals(listOf(deleted.expense), expenses.restored)
-            assertTrue(expenses.items.value.any { it.notes == "Grab to office" })
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
     fun `restore validates, asks once, then restores`() = runTest(dispatcher) {
         val viewModel = viewModel()
         collecting(viewModel)

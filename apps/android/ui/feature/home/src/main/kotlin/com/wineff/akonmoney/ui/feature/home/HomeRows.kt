@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
-import com.wineff.akonmoney.ui.core.components.SwipeToDeleteBox
 import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
 import com.wineff.akonmoney.ui.core.components.row.ExpenseRowData
 import com.wineff.akonmoney.ui.core.components.row.clockTime
@@ -38,31 +37,13 @@ internal fun ExpenseItem.toRow(trailing: String?): ExpenseRowData = ExpenseRowDa
 internal fun HomeExpenseRow(
     item: ExpenseItem,
     showId: Boolean,
-    onOpen: (Long) -> Unit,
-    onDelete: (Long) -> Unit,
-    trailing: String? = item.time?.let { clockTime(it, currentLocale()) },
-) {
-    SwipeToDeleteBox(
-        onDelete = { onDelete(item.id) },
-        modifier = Modifier.testTag(TestTags.EXPENSE_ROW_PREFIX + item.id),
-    ) {
-        StaticExpenseRow(item = item, showId = showId, onOpen = onOpen, trailing = trailing)
-    }
-}
-
-@Composable
-internal fun StaticExpenseRow(
-    item: ExpenseItem,
-    showId: Boolean,
-    onOpen: (Long) -> Unit,
-    trailing: String? = item.time?.let { clockTime(it, currentLocale()) },
     modifier: Modifier = Modifier,
+    trailing: String? = item.time?.let { clockTime(it, currentLocale()) },
 ) {
     ExpenseListRow(
         data = item.toRow(trailing),
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + item.id),
         showId = showId,
-        onClick = { onOpen(item.id) },
     )
 }
 

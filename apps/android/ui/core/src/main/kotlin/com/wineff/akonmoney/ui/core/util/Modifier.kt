@@ -48,6 +48,13 @@ fun Modifier.clickableNoIndication(onLongClick: (() -> Unit)? = null, onClick: (
     onClick = onClick,
 )
 
+fun Modifier.rowClicks(onClick: (() -> Unit)?, onLongClick: (() -> Unit)?): Modifier =
+    if (onClick == null && onLongClick == null) {
+        this
+    } else {
+        this.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick)
+    }
+
 fun Modifier.runOnEnterKeyPressed(action: () -> Unit): Modifier = this.onPreviewKeyEvent {
     val isEnter = it.key == Key.Enter || it.key == Key.NumPadEnter
     if (isEnter && it.type == KeyEventType.KeyDown) {

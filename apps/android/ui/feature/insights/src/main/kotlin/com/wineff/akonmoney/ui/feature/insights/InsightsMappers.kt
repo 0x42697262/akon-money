@@ -226,8 +226,10 @@ internal fun daysUi(report: AnalyticsReport, window: Window, currency: CurrencyF
         }
     },
     topTransactions =
-    report.topTransactions.map { txn ->
-        ListRowUi(txn.id.toString(), txn.category, txn.date, money(txn.amount, currency), InsightTarget.Expense(txn.id))
+    report.topTransactions.mapNotNull { txn ->
+        dateOrNull(txn.date)?.let { date ->
+            ListRowUi(txn.id.toString(), txn.category, txn.date, money(txn.amount, currency), daySeed(date))
+        }
     },
     tiers =
     report.tiers.filter { it.count > 0 }.map { tier ->
@@ -272,7 +274,7 @@ internal fun weekdayLists(drill: DrillDown, currency: CurrencyFormat): Pair<List
                     expense.tags.firstOrNull()?.category ?: InsightsConstants.UNCATEGORIZED,
                     expense.spentOn.toString(),
                     formatMoney(expense.mainAmountMinor, currency, FractionMode.Never),
-                    InsightTarget.Expense(expense.id),
+                    daySeed(expense.spentOn),
                 )
             }
     return days to transactions

@@ -93,8 +93,6 @@ internal fun CalendarPage(state: HomeState, actions: HomeActions, contentPadding
                 HomeExpenseRow(
                     item = item,
                     showId = state.showTransactionIds,
-                    onOpen = actions.onOpenExpense,
-                    onDelete = actions.onDelete,
                 )
             }
         }

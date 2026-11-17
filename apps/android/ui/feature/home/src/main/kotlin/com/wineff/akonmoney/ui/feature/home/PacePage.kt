@@ -79,8 +79,6 @@ internal fun PacePage(state: HomeState, actions: HomeActions, contentPadding: Pa
             HomeExpenseRow(
                 item = item,
                 showId = state.showTransactionIds,
-                onOpen = actions.onOpenExpense,
-                onDelete = actions.onDelete,
             )
         }
     }

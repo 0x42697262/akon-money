@@ -101,7 +101,7 @@ private fun MonthCardView(card: MonthCard, state: HistoryState, actions: History
             Column(modifier = Modifier.padding(horizontal = CardPadding)) {
                 DayBars(card, actions)
             }
-            if (day != null) DayDetail(day, actions)
+            if (day != null) DayDetail(day)
         }
     }
 }
@@ -171,14 +171,13 @@ private fun DayBars(card: MonthCard, actions: HistoryActions) {
 }
 
 @Composable
-private fun DayDetail(day: SelectedDay, actions: HistoryActions) {
+private fun DayDetail(day: SelectedDay) {
     val locale = currentLocale()
     Column(modifier = Modifier.fillMaxWidth().testTag(TestTags.HISTORY_DAY_DETAIL_PREFIX + day.date)) {
         day.items.forEach { item ->
             ExpenseListRow(
                 data = item.toRow(item.time?.let { clockTime(it, locale) }),
                 modifier = Modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + item.id),
-                onClick = { actions.onOpen(item.id) },
             )
         }
     }

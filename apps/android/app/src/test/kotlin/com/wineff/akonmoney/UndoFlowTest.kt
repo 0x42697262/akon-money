@@ -17,6 +17,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.ui.core.TestTags
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,15 +82,16 @@ class UndoFlowTest {
     }
 
     @Test
-    fun homeTodayShowsASwipedRowAgainRightAfterUndo() {
+    fun homeTodayRowsCannotBeSwipedAway() {
         launch()
-        compose.waitForTag(TestTags.EXPENSE_ROW_PREFIX + NEWEST_ID)
-        swipeAway(NEWEST_ID, NEWEST_NOTE)
+        val row = TestTags.EXPENSE_ROW_PREFIX + NEWEST_ID
+        compose.waitForTag(row)
+        compose.onNodeWithTag(row).performTouchInput { swipeLeft() }
+        compose.waitForIdle()
 
-        undo()
-
-        compose.waitForText(NEWEST_NOTE)
-        compose.onNodeWithText(NEWEST_NOTE, useUnmergedTree = true).assertIsDisplayed()
+        val app = ApplicationProvider.getApplicationContext<TestApplication>()
+        assertTrue(app.container.expenses.items.value.any { it.id == NEWEST_ID })
+        assertTrue(compose.onAllNodesWithText(string(CoreR.string.action_undo)).fetchSemanticsNodes().isEmpty())
     }
 
     private fun launch() {

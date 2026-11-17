@@ -1,6 +1,5 @@
 package com.wineff.akonmoney.ui.core.components.row
 
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +48,7 @@ import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.SymbolIcon
 import com.wineff.akonmoney.ui.core.theme.amount
 import com.wineff.akonmoney.ui.core.theme.padding
+import com.wineff.akonmoney.ui.core.util.rowClicks
 import com.wineff.akonmoney.ui.core.util.selectedBackground
 
 private val RowVerticalPadding = 9.dp
@@ -133,11 +133,8 @@ private fun TagsFirstRow(
         modifier
             .fillMaxWidth()
             .selectedBackground(selected)
-            .combinedClickable(
-                enabled = onClick != null || onLongClick != null,
-                onClick = { onClick?.invoke() },
-                onLongClick = onLongClick,
-            ).padding(horizontal = MaterialTheme.padding.medium, vertical = RowVerticalPadding),
+            .rowClicks(onClick, onLongClick)
+            .padding(horizontal = MaterialTheme.padding.medium, vertical = RowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RowSpacing),
     ) {

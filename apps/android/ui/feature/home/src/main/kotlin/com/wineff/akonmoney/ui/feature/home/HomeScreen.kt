@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
-import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
@@ -57,8 +56,6 @@ fun HomeScreen() {
             HomeActions(
                 onAdd = { navigator.navigate(Route.AddExpense()) },
                 onAddOn = { navigator.navigate(Route.AddExpense(ExpenseSeed(date = it))) },
-                onOpenExpense = { navigator.navigate(Route.EditExpense(it)) },
-                onDelete = viewModel::delete,
                 onGroupBy = viewModel::setGroupBy,
                 onSelectDay = viewModel::selectDay,
                 onPreviousMonth = viewModel::previousMonth,
@@ -76,13 +73,10 @@ fun HomeScreen() {
 @Composable
 private fun HomeEventEffect(viewModel: HomeViewModel, snackbarHostState: SnackbarHostState) {
     val resources = LocalResources.current
-    val undo = LocalExpenseUndo.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is HomeEvent.Deleted -> undo.offer(event.expense)
-
                 HomeEvent.Restored ->
                     scope.launch { snackbarHostState.showSnackbar(resources.getString(R.string.home_restored)) }
 

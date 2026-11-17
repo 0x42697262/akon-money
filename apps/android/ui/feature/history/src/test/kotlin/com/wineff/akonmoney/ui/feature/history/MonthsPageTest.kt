@@ -1,6 +1,9 @@
 package com.wineff.akonmoney.ui.feature.history
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -19,6 +22,8 @@ import kotlin.test.assertEquals
 
 private val TODAY = LocalDate.of(2026, 11, 14)
 private val PESO = CurrencyFormat("₱", 2)
+private const val ROW_ID = 42L
+private const val ROW_MINOR = 18_900L
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w320dp-h640dp")
@@ -61,5 +66,28 @@ class MonthsPageTest {
         compose.onNodeWithTag(TestTags.HISTORY_MONTH_PREFIX + YearMonth.from(TODAY)).performClick()
         compose.waitForIdle()
         assertEquals(listOf(YearMonth.from(TODAY)), opened)
+    }
+
+    @Test
+    fun `the selected day's rows are read only`() {
+        val opened = mutableListOf<Long>()
+        val item = HistoryItem(ROW_ID, "Lunch", emptyList(), TODAY, null, "₱189", ROW_MINOR, false)
+        val cards = monthCards(listOf(DaySummary(TODAY, ROW_MINOR, 1, 0)), TODAY, PESO)
+        val withDay = cards.map { it.copy(selectedDay = SelectedDay(TODAY, "₱189", listOf(item))) }
+        compose.setContent {
+            AkonTheme {
+                MonthsPage(
+                    HistoryState(today = TODAY, loading = false, months = withDay),
+                    HistoryActions(onOpen = { opened += it }),
+                    PaddingValues(),
+                )
+            }
+        }
+
+        compose
+            .onNodeWithTag(TestTags.EXPENSE_ROW_PREFIX + ROW_ID, useUnmergedTree = true)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
+        assertEquals(emptyList(), opened)
     }
 }
