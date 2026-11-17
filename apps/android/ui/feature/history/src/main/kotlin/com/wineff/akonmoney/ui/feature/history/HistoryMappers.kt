@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.history
 import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
+import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.domain.report.UnusualDays
@@ -28,6 +29,7 @@ internal fun Expense.toItem(zone: ZoneId, currency: CurrencyFormat): HistoryItem
     amount = formatMoney(mainAmountMinor, currency, FractionMode.Auto),
     amountMinor = mainAmountMinor,
     isTransfer = !isSpending(),
+    ratePending = rateSource == RateOrigin.EcbProvisional,
 )
 
 internal fun timelineEntries(

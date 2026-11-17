@@ -19,6 +19,7 @@ data class ExpenseItem(
     val time: LocalTime?,
     val amount: String,
     val isTransfer: Boolean,
+    val ratePending: Boolean = false,
 )
 
 @Immutable

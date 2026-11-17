@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.home
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
@@ -34,6 +35,7 @@ internal fun Expense.toItem(zone: ZoneId): ExpenseItem = ExpenseItem(
     time = runCatching { OffsetDateTime.parse(spentAt).atZoneSameInstant(zone).toLocalTime() }.getOrNull(),
     amount = formatMoney(mainAmountMinor, mainCurrency.format(), FractionMode.Auto),
     isTransfer = !isSpending(),
+    ratePending = rateSource == RateOrigin.EcbProvisional,
 )
 
 internal fun trendOf(changePct: Double?): Trend = when {

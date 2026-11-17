@@ -159,7 +159,7 @@ private fun rowSubtitle(item: HistoryItem, state: HistoryState): String {
             item.isTransfer -> stringResource(R.string.history_row_transfer, tags)
             trailing != null -> stringResource(R.string.history_row_meta, tags, trailing)
             else -> tags
-        }
+        }.let { if (item.ratePending) stringResource(R.string.history_row_rate_pending, it) else it }
     return if (state.showTransactionIds) stringResource(R.string.history_row_id, item.id, base) else base
 }
 

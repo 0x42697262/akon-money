@@ -43,7 +43,7 @@ internal fun expenseSubtitle(item: ExpenseItem, trailing: String?, showId: Boole
             item.isTransfer -> stringResource(R.string.home_row_transfer, tags)
             trailing != null -> stringResource(R.string.home_row_meta, tags, trailing)
             else -> tags
-        }
+        }.let { if (item.ratePending) stringResource(R.string.home_row_rate_pending, it) else it }
     return if (showId) stringResource(R.string.home_row_id, item.id, base) else base
 }
 

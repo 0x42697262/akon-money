@@ -18,6 +18,7 @@
     <string name="history_untagged">Untagged</string>
     <string name="history_row_meta">%1$s · %2$s</string>
     <string name="history_row_transfer">%1$s · transfer</string>
+    <string name="history_row_rate_pending">%1$s · rate pending</string>
     <string name="history_row_id">#%1$d · %2$s</string>
     <string name="history_bubble">%1$s · %2$s</string>
 

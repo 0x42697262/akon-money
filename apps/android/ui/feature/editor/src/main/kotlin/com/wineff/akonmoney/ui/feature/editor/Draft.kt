@@ -48,7 +48,12 @@ sealed interface RateState {
 }
 
 @Immutable
-data class Conversion(val mainAmount: String?, val rateText: String?, val missing: Boolean)
+data class Conversion(
+    val mainAmount: String?,
+    val rateText: String?,
+    val missing: Boolean,
+    val pending: Boolean = false,
+)
 
 enum class DateChoice { Today, Yesterday, Other }
 

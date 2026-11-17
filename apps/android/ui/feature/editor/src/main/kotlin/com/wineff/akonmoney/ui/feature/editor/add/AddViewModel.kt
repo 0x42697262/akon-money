@@ -8,6 +8,7 @@ import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -96,7 +97,7 @@ class AddViewModel(
             }
         }
     private val preview = combine(draft, amount, rate, mainCurrency, ::Preview)
-    private val lists = combine(allCurrencies, recentExpenses, tagData, ::Lists)
+    private val lists = combine(allCurrencies, recentExpenses, tagData, preferences.preferences(), ::Lists)
     private val flags = combine(dialog, saving, ::Pair)
 
     val state: StateFlow<AddState> =
@@ -116,7 +117,8 @@ class AddViewModel(
                 dateChoice = dateChoiceOf(current.date),
                 chipTags = chipTags(current.tagIds, lists.tags),
                 tagGroups = lists.tags.groups,
-                currencies = orderedCurrencies(main, lists.currencies, lists.recent),
+                currencies =
+                orderedCurrencies(main, lists.currencies, lists.recent, lists.prefs.addSheetCurrencies(main.code)),
                 recent = repeatItems(lists.recent),
                 canSave = amount is AmountPreview.Value && amount.minor > 0 && !flags.second,
                 saving = flags.second,
@@ -226,13 +228,23 @@ class AddViewModel(
 
     private data class Preview(val draft: Draft?, val amount: AmountPreview, val rate: RateState, val main: Currency)
 
-    private data class Lists(val currencies: List<Currency>, val recent: List<Expense>, val tags: TagData)
+    private data class Lists(
+        val currencies: List<Currency>,
+        val recent: List<Expense>,
+        val tags: TagData,
+        val prefs: Preferences,
+    )
 }
 
-internal fun orderedCurrencies(main: Currency, all: List<Currency>, recent: List<Expense>): List<Currency> {
+internal fun orderedCurrencies(
+    main: Currency,
+    all: List<Currency>,
+    recent: List<Expense>,
+    pinned: List<String> = emptyList(),
+): List<Currency> {
     val recentCodes = recent.map { it.currency.code }.distinct()
     val byCode = all.associateBy { it.code }
-    val front = (listOf(main.code) + recentCodes).distinct().mapNotNull {
+    val front = (listOf(main.code) + pinned + recentCodes).distinct().mapNotNull {
         byCode[it]
             ?: main.takeIf { _ -> it == main.code }
     }

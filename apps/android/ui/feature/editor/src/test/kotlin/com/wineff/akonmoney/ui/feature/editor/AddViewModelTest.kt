@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.feature.editor.add.AddState
 import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel
@@ -55,6 +56,8 @@ class AddViewModelTest {
             ),
         )
 
+    private val preferences = FakePreferencesRepository()
+
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -67,7 +70,7 @@ class AddViewModelTest {
         expenses,
         FakeTagRepository(),
         currency,
-        FakePreferencesRepository(),
+        preferences,
         CLOCK,
     )
 
@@ -475,5 +478,32 @@ class AddViewModelTest {
         assertEquals(DateChoice.Yesterday, state.dateChoice)
         assertEquals(listOf(COFFEE.id), draft.tagIds)
         assertEquals("Coffee", draft.note)
+    }
+
+    @Test
+    fun `the add sheet currencies from settings come first in the picker`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(addSheetCurrencyCodes = listOf("AED"))
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        assertEquals(listOf(PHP, AED, USD), viewModel.state.value.currencies)
+    }
+
+    @Test
+    fun `a provisional rate marks the conversion as pending`() = runTest(dispatcher) {
+        currency =
+            FakeCurrencyRepository(
+                rates = mapOf("USD" to RateResolution.Resolved(USD_RATE.copy(source = RateOrigin.EcbProvisional))),
+            )
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.setCurrency(USD)
+        viewModel.type("2")
+        advanceUntilIdle()
+
+        assertEquals(Conversion("₱127.63", "63.813", missing = false, pending = true), viewModel.state.value.conversion)
     }
 }

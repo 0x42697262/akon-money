@@ -116,6 +116,7 @@ internal fun conversionText(conversion: Conversion, from: Currency, main: Curren
 
     else ->
         stringResource(R.string.editor_conversion, conversion.mainAmount, main.symbol, conversion.rateText, from.code)
+            .let { if (conversion.pending) stringResource(R.string.editor_conversion_pending, it) else it }
 }
 
 internal val Typography.amountMedium: TextStyle

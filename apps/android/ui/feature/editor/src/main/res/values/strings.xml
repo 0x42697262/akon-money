@@ -19,6 +19,7 @@
     <string name="editor_note_key">Write a note</string>
     <string name="editor_result">= %1$s</string>
     <string name="editor_conversion">≈ %1$s · %2$s%3$s/%4$s</string>
+    <string name="editor_conversion_pending">%1$s · rate pending</string>
     <string name="editor_conversion_loading">≈ …</string>
     <string name="editor_conversion_missing">No exchange rate yet · tap to enter it</string>
     <string name="editor_edit_rate">Edit exchange rate</string>

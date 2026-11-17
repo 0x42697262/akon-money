@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.editor
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.model.DraftAmount
+import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.feature.editor.edit.EditState
@@ -249,5 +250,25 @@ class EditViewModelTest {
 
         assertFalse(state.dirty)
         assertFalse(state.canSave)
+    }
+
+    @Test
+    fun `an expense with a provisional rate shows rate pending on its conversion line`() = runTest(dispatcher) {
+        val pendingId = 2815L
+        expenses.items.value +=
+            expense(pendingId, 2_000, "Netflix", currency = USD).copy(
+                mainAmountMinor = 127_626,
+                exchangeRate = "63.813",
+                rateSource = RateOrigin.EcbProvisional,
+                rateDate = TODAY,
+            )
+        val viewModel = viewModel(pendingId)
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        assertEquals(
+            Conversion("₱1,276.26", "63.813", missing = false, pending = true),
+            viewModel.state.value.conversion,
+        )
     }
 }

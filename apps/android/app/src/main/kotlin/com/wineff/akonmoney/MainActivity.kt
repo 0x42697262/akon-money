@@ -29,6 +29,11 @@ class MainActivity : ComponentActivity() {
             AkonApp(container)
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        (application as AkonApplication).container.rateRefresher.onForeground()
+    }
 }
 
 object AppLogConstants {

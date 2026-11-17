@@ -8,6 +8,7 @@ import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.ExpenseDraft
+import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
@@ -249,6 +250,7 @@ fun conversionOf(amount: AmountPreview, rate: RateState, from: Currency, main: C
             },
             rateText = rate.rate.rate,
             missing = false,
+            pending = rate.rate.source == RateOrigin.EcbProvisional,
         )
 }
 
