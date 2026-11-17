@@ -51,3 +51,8 @@ fn weighted_impulse() {
 fn impulse_food_500_impulse() {
     assert_section("extended-impulse-food-500", impulse_options(), "impulse");
 }
+
+#[test]
+fn weighted_momentum() {
+    assert_weighted_section("momentum");
+}

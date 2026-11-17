@@ -1,6 +1,7 @@
 pub mod anomalies;
 pub mod impulse;
 pub mod js;
+pub mod momentum;
 
 use std::cmp::Ordering;
 
@@ -14,6 +15,7 @@ use crate::stats::group_by;
 
 use self::anomalies::{rolling_report, z_score_report, RollingReport, ZScoreReport};
 use self::impulse::{impulse_report, ImpulseReport};
+use self::momentum::{momentum_report, MomentumReport};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -40,6 +42,7 @@ pub struct ExtendedReport {
     pub z_score: ZScoreReport,
     pub rolling: RollingReport,
     pub impulse: ImpulseReport,
+    pub momentum: MomentumReport,
 }
 
 pub(crate) fn group_by_category(txns: &[Txn]) -> Vec<(String, Vec<&Txn>)> {
@@ -56,6 +59,10 @@ pub(crate) fn iso_from_day_index(index: i64) -> String {
 
 pub(crate) fn newest_first(left: (i64, i64), right: (i64, i64)) -> Ordering {
     right.cmp(&left)
+}
+
+pub(crate) fn descending(left: f64, right: f64) -> Ordering {
+    right.partial_cmp(&left).unwrap_or(Ordering::Equal)
 }
 
 pub fn is_default_discretionary(category: &str) -> bool {
@@ -77,6 +84,7 @@ pub fn extended_metrics(records: &[Expense], options: &ExtendedOptions, zone: Lo
         z_score: z_score_report(&scoped),
         rolling: rolling_report(&scoped),
         impulse: impulse_report(&scoped_records, &scoped, options.impulse_threshold, &options.impulse_categories, zone),
+        momentum: momentum_report(&scoped),
         transactions: scoped,
     }
 }
