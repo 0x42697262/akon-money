@@ -131,6 +131,8 @@ private class AppRouteNavigator(
 
             Route.SettingsAdvanced -> navigator.push(AdvancedRouteScreen)
 
+            Route.SettingsCurrency -> navigator.push(CurrencyRouteScreen)
+
             Route.DebugLog -> navigator.push(DebugLogRouteScreen)
 
             Route.Income -> navigator.push(IncomeRouteScreen)

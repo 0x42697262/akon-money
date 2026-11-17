@@ -22,6 +22,10 @@ import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogActions
 import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogContent
 import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogEvent
 import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogViewModel
+import com.wineff.akonmoney.ui.feature.settings.currency.CurrencyEvent
+import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsActions
+import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsContent
+import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsViewModel
 import kotlinx.coroutines.launch
 
 @Composable
@@ -46,7 +50,8 @@ private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNaviga
             SettingsItem.General -> navigator.navigate(Route.SettingsGeneral)
             SettingsItem.Tags -> navigator.navigate(Route.SettingsTags)
             SettingsItem.Advanced -> navigator.navigate(Route.SettingsAdvanced)
-            SettingsItem.Currency, SettingsItem.Backup -> viewModel.showComingSoon(item)
+            SettingsItem.Currency -> navigator.navigate(Route.SettingsCurrency)
+            SettingsItem.Backup -> viewModel.showComingSoon(item)
         }
     },
     onDismiss = viewModel::dismiss,
@@ -62,6 +67,48 @@ private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNaviga
     onEditableIds = viewModel::setModifiableTagIds,
     onMostUsed = viewModel::setMostUsedTagCount,
 )
+
+@Composable
+fun CurrencySettingsScreen() {
+    val viewModel = routeViewModel<CurrencySettingsViewModel>(Route.SettingsCurrency)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalRouteNavigator.current
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is CurrencyEvent.Switched -> {
+                    val message =
+                        resources.getQuantityString(
+                            R.plurals.currency_switched,
+                            event.updated,
+                            event.currency.code,
+                            event.updated,
+                        )
+                    scope.launch { snackbarHostState.showSnackbar(message) }
+                }
+            }
+        }
+    }
+    val actions =
+        remember(viewModel, navigator) {
+            CurrencySettingsActions(
+                onBack = navigator::back,
+                onOpenMainPicker = viewModel::openMainPicker,
+                onPickMain = viewModel::pickMain,
+                onConfirmSwitch = viewModel::confirmSwitch,
+                onCancelSwitch = viewModel::cancelSwitch,
+                onDismiss = viewModel::dismiss,
+                onOnlineRates = viewModel::setOnlineRates,
+                onOpenAddSheetPicker = viewModel::openAddSheetPicker,
+                onToggleAddSheet = viewModel::toggleAddSheet,
+                onSaveAddSheet = viewModel::saveAddSheet,
+            )
+        }
+    CurrencySettingsContent(state, actions, snackbarHostState)
+}
 
 @Composable
 fun AdvancedScreen() {

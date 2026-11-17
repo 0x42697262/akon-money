@@ -4,8 +4,14 @@ import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DbStats
+import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.model.MainCurrencyChange
+import com.wineff.akonmoney.domain.model.RateNeed
+import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
@@ -15,6 +21,7 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.LogLevel
@@ -24,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.time.LocalDate
 
 class FakeDebugLog(lines: List<String> = emptyList(), enabled: Boolean = false) : DebugLogRepository {
     val entries = MutableStateFlow(lines)
@@ -131,4 +139,47 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setWeekStart(weekStart: WeekStart) = prefs.update { it.copy(weekStart = weekStart) }
 
     override suspend fun setMostUsedTagCount(count: Int) = prefs.update { it.copy(mostUsedTagCount = count) }
+}
+
+val PHP = Currency("PHP", "₱", 2, onlineRates = true)
+val USD = Currency("USD", "$", 2, onlineRates = true)
+val JPY = Currency("JPY", "¥", 0, onlineRates = true)
+val EUR = Currency("EUR", "€", 2, onlineRates = true)
+val AED = Currency("AED", "AED", 2, onlineRates = false)
+val ALL_CURRENCIES = listOf(EUR, USD, JPY, PHP, AED)
+
+class FakeCurrencyRepository(main: Currency = PHP) : CurrencyRepository {
+    val main = MutableStateFlow(main)
+    val saved = MutableStateFlow<List<SavedRate>>(emptyList())
+    val requested = mutableListOf<String>()
+    var change: (String) -> Flow<MainCurrencyChange> = { flowOf() }
+    var refreshes = 0
+
+    override suspend fun currencies(): List<Currency> = ALL_CURRENCIES
+
+    override fun mainCurrency(): Flow<Currency> = main
+
+    override suspend fun evaluateAmount(expression: String, currencyCode: String): Long =
+        throw UnsupportedOperationException()
+
+    override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution =
+        throw UnsupportedOperationException()
+
+    override suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate =
+        throw UnsupportedOperationException()
+
+    override suspend fun refreshProvisional(): Int {
+        refreshes += 1
+        return 0
+    }
+
+    override fun savedRates(): Flow<List<SavedRate>> = saved
+
+    override fun changeMainCurrency(
+        currencyCode: String,
+        manualRates: Map<RateNeed, String>,
+    ): Flow<MainCurrencyChange> {
+        requested += currencyCode
+        return change(currencyCode)
+    }
 }

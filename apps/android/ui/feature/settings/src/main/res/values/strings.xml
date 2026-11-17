@@ -80,4 +80,50 @@
     <string name="debug_log_cleared">Debug log cleared</string>
     <string name="debug_log_error">Could not save the debug log</string>
     <string name="debug_log_file_name">akon-money-debug.txt</string>
+
+    <string name="currency_main">Main currency</string>
+    <string name="currency_main_summary">%1$s · %2$s — totals, stats and insights</string>
+    <string name="currency_online">Online exchange rates</string>
+    <string name="currency_online_summary">Daily ECB rates from frankfurter.dev. Sends only the currency pair and date.</string>
+    <string name="currency_add_sheet">Currencies in the Add sheet</string>
+    <string name="currency_add_sheet_hint">These come first in the Add sheet\'s currency picker. The main currency is always there.</string>
+    <string name="currency_saved_rates">Saved rates</string>
+    <string name="currency_saved_rates_empty">No saved rates yet. Rates are saved when you add an expense in another currency.</string>
+    <string name="currency_pair">%1$s → %2$s</string>
+    <string name="currency_rate_line">%1$s · %2$s · %3$s</string>
+    <string name="currency_source_ecb">ECB</string>
+    <string name="currency_source_provisional">ECB, pending</string>
+    <string name="currency_source_manual">manual</string>
+    <string name="currency_source_same">same</string>
+    <string name="currency_row">%1$s · %2$s</string>
+    <string name="currency_row_manual">%1$s · manual rates only</string>
+    <string name="currency_save">Save</string>
+    <string name="currency_switch_title">Switch to %1$s?</string>
+    <plurals name="currency_switch_text">
+        <item quantity="one">Recalculates %1$s expense with the rate of its own date. Original amounts are never touched; switching back recalculates again.</item>
+        <item quantity="other">Recalculates %1$s expenses with the rate of each expense\'s date. Original amounts are never touched; switching back recalculates again.</item>
+    </plurals>
+    <string name="currency_switch_confirm">Switch</string>
+    <plurals name="currency_switching_text">
+        <item quantity="one">Recalculating %1$s expense with the rate of its date…</item>
+        <item quantity="other">Recalculating %1$s expenses with the rate of each expense\'s date…</item>
+    </plurals>
+    <string name="currency_switching_progress">Fetched %1$s of %2$s daily rates</string>
+    <string name="currency_switching_starting">Looking up the rates it needs…</string>
+    <string name="currency_switching_saving">Saving…</string>
+    <string name="currency_missing_title">Can\'t switch to %1$s yet</string>
+    <string name="currency_missing_text">Some daily rates are missing, so nothing was changed:</string>
+    <plurals name="currency_missing_row">
+        <item quantity="one">%1$s: %2$d day from %3$s (%4$s)</item>
+        <item quantity="other">%1$s: %2$d days from %3$s (%4$s)</item>
+    </plurals>
+    <string name="currency_missing_manual">manual rates only</string>
+    <string name="currency_missing_online_off">online rates are off</string>
+    <string name="currency_missing_unavailable">no connection or no ECB rate</string>
+    <string name="currency_failed_title">Couldn\'t switch to %1$s</string>
+    <string name="currency_failed_text">Nothing was changed. %1$s</string>
+    <plurals name="currency_switched">
+        <item quantity="one">Main currency is now %1$s · %2$d expense recalculated</item>
+        <item quantity="other">Main currency is now %1$s · %2$d expenses recalculated</item>
+    </plurals>
 </resources>

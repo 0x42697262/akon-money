@@ -131,4 +131,5 @@ object SettingsConstants {
     val MOST_USED_COUNTS: List<Int> = listOf(4, 6, 8, 10, 12)
     const val EXPORT_MIME_TYPE = "text/plain"
     const val LOG_HEADER_ITEMS = 2
+    const val SHORT_DATE_PATTERN = "MMM d"
 }

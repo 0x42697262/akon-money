@@ -47,6 +47,7 @@ import com.wineff.akonmoney.ui.feature.more.IncomeScreen
 import com.wineff.akonmoney.ui.feature.more.MoreScreen
 import com.wineff.akonmoney.ui.feature.more.about.AboutVersion
 import com.wineff.akonmoney.ui.feature.settings.AdvancedScreen
+import com.wineff.akonmoney.ui.feature.settings.CurrencySettingsScreen
 import com.wineff.akonmoney.ui.feature.settings.DebugLogScreen
 import com.wineff.akonmoney.ui.feature.settings.SettingsScreen
 import com.wineff.akonmoney.ui.feature.tags.TagsScreen
@@ -181,6 +182,11 @@ data class SettingsRouteScreen(val route: Route) : Screen {
 
     @Composable
     override fun Content() = SettingsScreen(route)
+}
+
+data object CurrencyRouteScreen : Screen {
+    @Composable
+    override fun Content() = CurrencySettingsScreen()
 }
 
 data object AdvancedRouteScreen : Screen {

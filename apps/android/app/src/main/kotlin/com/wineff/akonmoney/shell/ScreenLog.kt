@@ -20,6 +20,7 @@ private val screenNames: Map<Route, String> =
         Route.SettingsGeneral to "settings_general",
         Route.SettingsTags to "settings_tags",
         Route.SettingsAdvanced to "settings_advanced",
+        Route.SettingsCurrency to "settings_currency",
         Route.DebugLog to "debug_log",
         Route.Income to "income",
         Route.About to "about",

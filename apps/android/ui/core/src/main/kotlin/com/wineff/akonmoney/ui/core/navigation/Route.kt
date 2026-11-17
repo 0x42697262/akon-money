@@ -38,6 +38,8 @@ sealed interface Route : Serializable {
 
     data object SettingsAdvanced : Route
 
+    data object SettingsCurrency : Route
+
     data object DebugLog : Route
 
     data object Income : Route

@@ -16,26 +16,33 @@ import com.wineff.akonmoney.ui.feature.more.income.IncomeViewModel
 import com.wineff.akonmoney.ui.feature.settings.SettingsViewModel
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
 import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogViewModel
+import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsViewModel
 import com.wineff.akonmoney.ui.feature.tags.TagsViewModel
 import java.time.Clock
 
 class AppViewModelFactory(private val container: AppContainer, private val clock: Clock) : ViewModelProvider.Factory {
+    private val creators: Map<Class<out ViewModel>, (CreationExtras, Route?) -> ViewModel> =
+        mapOf(
+            HomeViewModel::class.java to { _, _ -> home() },
+            AddViewModel::class.java to
+                { extras, route -> add(extras, route as? Route.AddExpense ?: Route.AddExpense()) },
+            EditViewModel::class.java to { extras, route -> edit(extras, route) },
+            HistoryViewModel::class.java to { extras, _ -> history(extras) },
+            TagsViewModel::class.java to { _, _ -> TagsViewModel(container.tags, container.preferences) },
+            MoreViewModel::class.java to
+                { _, _ -> MoreViewModel(container.expenses, container.tags, container.preferences) },
+            IncomeViewModel::class.java to { _, _ -> IncomeViewModel(container.preferences, container.currency) },
+            SettingsViewModel::class.java to { _, _ -> SettingsViewModel(container.preferences) },
+            CurrencySettingsViewModel::class.java to { _, _ ->
+                CurrencySettingsViewModel(container.currency, container.preferences, container.backup)
+            },
+            AdvancedViewModel::class.java to { _, _ -> AdvancedViewModel(container.backup, container.debugLog) },
+            DebugLogViewModel::class.java to { _, _ -> DebugLogViewModel(container.debugLog) },
+        )
+
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
-        val route = extras[RouteExtras.ROUTE]
-        val viewModel: ViewModel =
-            when (modelClass) {
-                HomeViewModel::class.java -> home()
-                AddViewModel::class.java -> add(extras, route as? Route.AddExpense ?: Route.AddExpense())
-                EditViewModel::class.java -> edit(extras, route)
-                HistoryViewModel::class.java -> history(extras)
-                TagsViewModel::class.java -> TagsViewModel(container.tags, container.preferences)
-                MoreViewModel::class.java -> MoreViewModel(container.expenses, container.tags, container.preferences)
-                IncomeViewModel::class.java -> IncomeViewModel(container.preferences, container.currency)
-                SettingsViewModel::class.java -> SettingsViewModel(container.preferences)
-                AdvancedViewModel::class.java -> AdvancedViewModel(container.backup, container.debugLog)
-                DebugLogViewModel::class.java -> DebugLogViewModel(container.debugLog)
-                else -> error("No factory for ${modelClass.name}")
-            }
+        val creator = creators[modelClass] ?: error("No factory for ${modelClass.name}")
+        val viewModel = creator(extras, extras[RouteExtras.ROUTE])
         return modelClass.cast(viewModel) ?: error("Factory produced the wrong type for ${modelClass.name}")
     }
 
