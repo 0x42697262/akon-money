@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -47,13 +48,14 @@ internal val CardGap = 12.dp
 private val CardPadding = 16.dp
 private val RowVerticalPadding = 7.dp
 private val RowGap = 10.dp
-private val NameWidth = 84.dp
-private val AmountWidth = 76.dp
-private val ChangeWidth = 44.dp
+private val NameWidth = 72.dp
+private val AmountWidth = 68.dp
+private val ChangeWidth = 40.dp
 private val BarHeight = 8.dp
 private val BarShape = RoundedCornerShape(4.dp)
 private val ChartHeight = 96.dp
 private val ChartGap = 4.dp
+private val MaxColumnWidth = 40.dp
 private val ColumnShape = RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)
 private val ToggleWidth = 168.dp
 private val ToggleHeight = 34.dp
@@ -62,6 +64,7 @@ private val ThinLineWidth = 1.dp
 private val LegendDot = 8.dp
 private const val MIN_COLUMN_FRACTION = 0.02f
 private const val DIM_ALPHA = 0.45f
+private const val MUTED_ALPHA = 0.25f
 
 @Composable
 internal fun InsightCard(
@@ -222,13 +225,14 @@ internal fun BarChart(
                     Box(
                         modifier =
                         Modifier
+                            .widthIn(max = MaxColumnWidth)
                             .fillMaxWidth()
                             .fillMaxHeight(fraction)
                             .clip(ColumnShape)
                             .background(
                                 when {
                                     !anyHighlight || bar.highlighted -> color
-                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = MUTED_ALPHA)
                                 },
                             ),
                     )
