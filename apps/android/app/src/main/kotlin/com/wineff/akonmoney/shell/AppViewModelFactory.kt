@@ -27,7 +27,7 @@ import java.time.LocalDate
 class AppViewModelFactory(private val container: AppContainer, private val clock: Clock) : ViewModelProvider.Factory {
     private val creators: Map<Class<out ViewModel>, (CreationExtras, Route?) -> ViewModel> =
         mapOf(
-            HomeViewModel::class.java to { _, _ -> home() },
+            HomeViewModel::class.java to { extras, _ -> home(extras) },
             AddViewModel::class.java to
                 { extras, route -> add(extras, route as? Route.AddExpense ?: Route.AddExpense()) },
             EditViewModel::class.java to { extras, route -> edit(extras, route) },
@@ -61,7 +61,8 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         return modelClass.cast(viewModel) ?: error("Factory produced the wrong type for ${modelClass.name}")
     }
 
-    private fun home() = HomeViewModel(
+    private fun home(extras: CreationExtras) = HomeViewModel(
+        savedState = extras.createSavedStateHandle(),
         expenses = container.expenses,
         reports = container.reports,
         preferences = container.preferences,

@@ -65,6 +65,7 @@ tasks.register("verify") {
         ":domain:test",
         ":data:testDebugUnitTest",
         ":ui:core:verifyRoborazziDebug",
+        ":app:testDebugUnitTest",
         ":app:lintDebug",
         ":core:ffi:lintDebug",
         ":data:lintDebug",

@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.home
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.FileLocation
@@ -56,7 +57,8 @@ class HomeViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = HomeViewModel(expenses, reports, preferences, FakeCurrencyRepository(), backup, CLOCK)
+    private fun viewModel(savedState: SavedStateHandle = SavedStateHandle()) =
+        HomeViewModel(savedState, expenses, reports, preferences, FakeCurrencyRepository(), backup, CLOCK)
 
     private suspend fun HomeViewModel.loaded(): HomeState = state.first { !it.loading }
 
@@ -135,6 +137,25 @@ class HomeViewModelTest {
         assertEquals(YearMonth.of(2026, 10), october.month)
         assertNull(october.selectedDay)
         assertEquals("900", october.days.first { it.date.dayOfMonth == 2 }.total)
+    }
+
+    @Test
+    fun `calendar month and selected day come back from saved state`() = runTest(dispatcher) {
+        val savedState = SavedStateHandle()
+        val first = viewModel(savedState)
+        collecting(first)
+        first.loaded()
+        first.previousMonth()
+        first.selectDay(LocalDate.of(2026, 10, 2))
+        advanceUntilIdle()
+
+        val restored = viewModel(SavedStateHandle(savedState.keys().associateWith { savedState.get<Any>(it) }))
+        collecting(restored)
+        advanceUntilIdle()
+        val calendar = requireNotNull(restored.loaded().calendar)
+        assertEquals(YearMonth.of(2026, 10), calendar.month)
+        assertEquals(LocalDate.of(2026, 10, 2), calendar.selectedDay)
+        assertEquals(listOf(7L), calendar.selectedExpenses.map { it.id })
     }
 
     @Test

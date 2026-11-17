@@ -14,18 +14,29 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-class AppContainer(context: Context) {
+interface AppContainer {
+    val expenses: ExpenseRepository
+    val tags: TagRepository
+    val reports: ReportRepository
+    val currency: CurrencyRepository
+    val preferences: PreferencesRepository
+    val backup: BackupRepository
+    val debugLog: DebugLogRepository
+    val rateRefresher: ProvisionalRateRefresher
+}
+
+class DataAppContainer(context: Context) : AppContainer {
     private val data = DataLayer(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val expenses: ExpenseRepository get() = data.expenses
-    val tags: TagRepository get() = data.tags
-    val reports: ReportRepository get() = data.reports
-    val currency: CurrencyRepository get() = data.currency
-    val preferences: PreferencesRepository get() = data.preferences
-    val backup: BackupRepository get() = data.backup
-    val debugLog: DebugLogRepository get() = data.debugLog
-    val rateRefresher: ProvisionalRateRefresher =
+    override val expenses: ExpenseRepository get() = data.expenses
+    override val tags: TagRepository get() = data.tags
+    override val reports: ReportRepository get() = data.reports
+    override val currency: CurrencyRepository get() = data.currency
+    override val preferences: PreferencesRepository get() = data.preferences
+    override val backup: BackupRepository get() = data.backup
+    override val debugLog: DebugLogRepository get() = data.debugLog
+    override val rateRefresher: ProvisionalRateRefresher =
         ProvisionalRateRefresher(
             refresh = data.currency::refreshProvisional,
             scope = scope,

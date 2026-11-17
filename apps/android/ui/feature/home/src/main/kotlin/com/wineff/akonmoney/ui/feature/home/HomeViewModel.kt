@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.home
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.DomainConstants
@@ -38,6 +39,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 class HomeViewModel(
+    private val savedState: SavedStateHandle,
     private val expenses: ExpenseRepository,
     private val reports: ReportRepository,
     private val preferences: PreferencesRepository,
@@ -47,8 +49,15 @@ class HomeViewModel(
 ) : ViewModel() {
     private val today: LocalDate = LocalDate.now(clock)
     private val currentMonth: YearMonth = YearMonth.from(today)
-    private val calendarMonth = MutableStateFlow(currentMonth)
-    private val selectedDay = MutableStateFlow<LocalDate?>(today)
+    private val calendarMonth =
+        savedState
+            .getStateFlow(HomeConstants.CALENDAR_MONTH_STATE_KEY, currentMonth.toString())
+            .map { runCatching { YearMonth.parse(it) }.getOrDefault(currentMonth) }
+            .distinctUntilChanged()
+    private val selectedDay =
+        savedState.getStateFlow(HomeConstants.SELECTED_DAY_STATE_KEY, today.toString()).map { saved ->
+            saved.takeIf { it != HomeConstants.NO_DAY }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        }
     private val transient = MutableStateFlow(Transient())
     private val eventChannel = Channel<HomeEvent>(Channel.BUFFERED)
 
@@ -127,12 +136,12 @@ class HomeViewModel(
         viewModelScope.launch { preferences.setInsightsGroupBy(groupBy) }
     }
 
-    fun previousMonth() = showMonth(calendarMonth.value.minusMonths(1))
+    fun previousMonth() = showMonth(shownMonth().minusMonths(1))
 
-    fun nextMonth() = showMonth(calendarMonth.value.plusMonths(1))
+    fun nextMonth() = showMonth(shownMonth().plusMonths(1))
 
     fun selectDay(day: LocalDate) {
-        selectedDay.value = day
+        savedState[HomeConstants.SELECTED_DAY_STATE_KEY] = day.toString()
     }
 
     fun delete(expenseId: Long) {
@@ -188,9 +197,15 @@ class HomeViewModel(
         transient.update { it.copy(dialog = null) }
     }
 
+    private fun shownMonth(): YearMonth = savedState.get<String>(HomeConstants.CALENDAR_MONTH_STATE_KEY)?.let {
+        runCatching { YearMonth.parse(it) }.getOrNull()
+    }
+        ?: currentMonth
+
     private fun showMonth(month: YearMonth) {
-        calendarMonth.value = month
-        selectedDay.value = if (month == currentMonth) today else null
+        savedState[HomeConstants.CALENDAR_MONTH_STATE_KEY] = month.toString()
+        savedState[HomeConstants.SELECTED_DAY_STATE_KEY] =
+            if (month == currentMonth) today.toString() else HomeConstants.NO_DAY
     }
 
     private fun expensesIn(month: YearMonth): Flow<List<Expense>> {

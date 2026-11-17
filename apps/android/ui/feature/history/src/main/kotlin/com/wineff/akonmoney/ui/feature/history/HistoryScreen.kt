@@ -49,8 +49,8 @@ fun HistoryScreen() {
             snapshotFlow { pagerState.settledPage }.collect { viewModel.onPageShown(HistoryPage.entries[it]) }
         }
     }
-    LaunchedEffect(state.filter) {
-        if (state.filter != shownFilter) {
+    LaunchedEffect(state.filter, state.loading) {
+        if (!state.loading && state.filter != shownFilter) {
             shownFilter = state.filter
             listState.scrollToItem(0)
         }

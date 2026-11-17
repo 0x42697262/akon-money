@@ -9,6 +9,8 @@ object HistoryConstants {
     const val QUICK_TAGS = 5
     const val FILTER_STATE_KEY = "filter"
     const val SELECTED_DAY_STATE_KEY = "history_selected_day"
+    const val PAGES_STATE_KEY = "history_pages"
+    const val SELECTION_STATE_KEY = "history_selection"
     const val DAY_TITLE_PATTERN = "EEE, MMM d"
     const val DAY_KEY_PREFIX = "day:"
     const val ROW_KEY_PREFIX = "row:"

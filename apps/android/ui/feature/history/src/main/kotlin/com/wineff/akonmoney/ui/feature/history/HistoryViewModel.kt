@@ -37,8 +37,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.Serializable
 import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
@@ -54,8 +54,9 @@ class HistoryViewModel(
     private val today: LocalDate = LocalDate.now(clock)
     private val filter: StateFlow<HistoryFilter> =
         savedState.getStateFlow(HistoryConstants.FILTER_STATE_KEY, HistoryFilter())
-    private val pages = MutableStateFlow(1)
-    private val selected = MutableStateFlow<Map<Long, SelectedRow>>(emptyMap())
+    private val pages: StateFlow<Int> = savedState.getStateFlow(HistoryConstants.PAGES_STATE_KEY, 1)
+    private val selected: StateFlow<Map<Long, SelectedRow>> =
+        savedState.getStateFlow(HistoryConstants.SELECTION_STATE_KEY, LinkedHashMap())
     private val dialog = MutableStateFlow<HistoryDialog?>(null)
     private val eventChannel = Channel<HistoryEvent>(Channel.BUFFERED)
     private var loadedCount = 0
@@ -118,7 +119,7 @@ class HistoryViewModel(
 
     fun loadMore() {
         if (loadedCount >= pages.value * HistoryConstants.PAGE_SIZE && loadedCount < matchingCount) {
-            pages.update { it + 1 }
+            setPages(pages.value + 1)
         }
     }
 
@@ -159,21 +160,21 @@ class HistoryViewModel(
     }
 
     fun toggleSelection(item: HistoryItem) {
-        selected.update { current ->
+        val current = selected.value
+        setSelection(
             if (item.id in current) {
                 current - item.id
             } else {
                 current + (item.id to SelectedRow(item.amountMinor, item.tags.map { it.id }))
-            }
-        }
+            },
+        )
     }
 
     fun selectAll() {
         viewModelScope.launch {
             try {
                 val all = allMatching(filter.value.toQuery(today))
-                selected.value =
-                    all.associate { it.id to SelectedRow(it.mainAmountMinor, it.tags.map { tag -> tag.id }) }
+                setSelection(all.associate { it.id to SelectedRow(it.mainAmountMinor, it.tags.map { tag -> tag.id }) })
             } catch (error: DomainError) {
                 eventChannel.send(HistoryEvent.Error(error.message))
             }
@@ -181,7 +182,7 @@ class HistoryViewModel(
     }
 
     fun clearSelection() {
-        selected.value = emptyMap()
+        setSelection(emptyMap())
     }
 
     fun openAddTags() {
@@ -209,7 +210,7 @@ class HistoryViewModel(
                 } else {
                     expenses.retag(ids, listOf(tagId), emptyList())
                 }
-                selected.value = emptyMap()
+                setSelection(emptyMap())
             } catch (error: DomainError) {
                 eventChannel.send(HistoryEvent.Error(error.message))
             }
@@ -220,12 +221,12 @@ class HistoryViewModel(
         val ids = selected.value.keys.sorted()
         dialog.value = null
         if (ids.isEmpty()) return
-        selected.value = emptyMap()
+        setSelection(emptyMap())
         deleteAll(ids)
     }
 
     fun delete(expenseId: Long) {
-        selected.update { it - expenseId }
+        setSelection(selected.value - expenseId)
         deleteAll(listOf(expenseId))
     }
 
@@ -244,8 +245,16 @@ class HistoryViewModel(
         val next = transform(filter.value)
         if (next == filter.value) return
         savedState[HistoryConstants.FILTER_STATE_KEY] = next
-        pages.value = 1
-        selected.value = emptyMap()
+        setPages(1)
+        setSelection(emptyMap())
+    }
+
+    private fun setPages(count: Int) {
+        savedState[HistoryConstants.PAGES_STATE_KEY] = count
+    }
+
+    private fun setSelection(rows: Map<Long, SelectedRow>) {
+        savedState[HistoryConstants.SELECTION_STATE_KEY] = LinkedHashMap(rows)
     }
 
     private fun loadPages(query: ExpenseQuery, count: Int): Flow<Loaded> =
@@ -337,7 +346,11 @@ class HistoryViewModel(
         )
     }
 
-    private data class SelectedRow(val amountMinor: Long, val tagIds: List<Long>)
+    private data class SelectedRow(val amountMinor: Long, val tagIds: List<Long>) : Serializable {
+        private companion object {
+            private const val serialVersionUID: Long = 1L
+        }
+    }
 
     private data class Loaded(val items: List<Expense>, val total: Long)
 

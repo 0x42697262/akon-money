@@ -1,0 +1,363 @@
+package com.wineff.akonmoney
+
+import com.wineff.akonmoney.domain.currency.ProvisionalRateRefresher
+import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.model.BackupSummary
+import com.wineff.akonmoney.domain.model.CsvColumn
+import com.wineff.akonmoney.domain.model.CsvImportResult
+import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.DateRange
+import com.wineff.akonmoney.domain.model.DaySummary
+import com.wineff.akonmoney.domain.model.DbStats
+import com.wineff.akonmoney.domain.model.ExchangeRate
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseDraft
+import com.wineff.akonmoney.domain.model.ExpenseQuery
+import com.wineff.akonmoney.domain.model.ExpenseSort
+import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.model.MainCurrencyChange
+import com.wineff.akonmoney.domain.model.Page
+import com.wineff.akonmoney.domain.model.RateNeed
+import com.wineff.akonmoney.domain.model.RateOrigin
+import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.SavedRate
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.InsightsPeriod
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.domain.preferences.ThemeMode
+import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.domain.report.AnalyticsReport
+import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.DrillDown
+import com.wineff.akonmoney.domain.report.DrillFilter
+import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.MonthPace
+import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.DebugLogInfo
+import com.wineff.akonmoney.domain.repository.DebugLogRepository
+import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.repository.LogLevel
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import java.time.LocalDate
+import java.time.YearMonth
+
+private const val DAYS_OF_DATA = 60
+private const val ROWS_PER_DAY = 2
+private const val BASE_MINOR = 10_000L
+private const val STEP_MINOR = 137L
+private const val NOON = 12
+private const val MORNING = 8
+private const val PACE_DAY = 14
+private const val PACE_DAYS = 30
+private const val PACE_SPENT = 18_420.0
+
+val PHP = Currency("PHP", "₱", 2, true)
+val FOOD = Tag(1, "Daily Food", "#FF9500", "Food", false)
+val TRANSPORT = Tag(2, "Transport", "#30B0C7", "Other", false)
+val SAVINGS = Tag(3, "Savings", "#7E57C2", "Banking", true)
+val ALL_TAGS = listOf(FOOD, TRANSPORT, SAVINGS)
+
+fun expense(id: Long, day: LocalDate, minor: Long, note: String, tag: Tag, hour: Int): Expense {
+    val at = "${day}T%02d:00:00+00:00".format(hour)
+    return Expense(
+        id = id,
+        amountMinor = minor,
+        currency = PHP,
+        mainAmountMinor = minor,
+        mainCurrency = PHP,
+        exchangeRate = "1",
+        rateSource = RateOrigin.Same,
+        rateDate = null,
+        notes = note,
+        spentAt = at,
+        spentOn = day,
+        createdAt = at,
+        updatedAt = at,
+        tags = listOf(tag),
+        amountDisplay = "₱$minor",
+        mainAmountDisplay = "₱$minor",
+    )
+}
+
+fun sampleExpenses(today: LocalDate): List<Expense> = (0 until DAYS_OF_DATA).flatMap { back ->
+    val day = today.minusDays(back.toLong())
+    (0 until ROWS_PER_DAY).map { slot ->
+        val id = (back * ROWS_PER_DAY + slot + 1).toLong()
+        val tag = if (slot == 0) FOOD else TRANSPORT
+        expense(id, day, BASE_MINOR + id * STEP_MINOR, "Row $id", tag, if (slot == 0) NOON else MORNING)
+    }
+}
+
+class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
+    override val expenses = FakeExpenseRepository(sampleExpenses(today))
+    override val tags: TagRepository = FakeTagRepository()
+    override val reports: ReportRepository = FakeReportRepository()
+    override val currency: CurrencyRepository = FakeCurrencyRepository()
+    override val preferences = FakePreferencesRepository()
+    override val backup: BackupRepository = FakeBackupRepository()
+    override val debugLog: DebugLogRepository = FakeDebugLog()
+    override val rateRefresher: ProvisionalRateRefresher =
+        ProvisionalRateRefresher(refresh = { 0 }, scope = CoroutineScope(Dispatchers.Unconfined), now = { 0L })
+}
+
+class FakeExpenseRepository(initial: List<Expense>) : ExpenseRepository {
+    val items = MutableStateFlow(initial)
+
+    override fun expenses(query: ExpenseQuery): Flow<Page<Expense>> = items.map { all ->
+        val filtered = matching(all, query)
+        Page(
+            filtered.drop(query.page * query.pageSize).take(query.pageSize),
+            filtered.size.toLong(),
+            query.page,
+            query.pageSize,
+        )
+    }
+
+    override fun expense(id: Long): Flow<Expense> = items.map { all -> all.first { it.id == id } }
+
+    override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = items.map { all ->
+        matching(all, query)
+            .groupBy { it.spentOn }
+            .map { (day, rows) ->
+                val (transfers, spending) = rows.partition { row -> row.tags.any { it.isTransfer } }
+                DaySummary(
+                    day,
+                    spending.sumOf { it.mainAmountMinor },
+                    spending.size,
+                    transfers.size,
+                    transferMinor = transfers.sumOf { it.mainAmountMinor },
+                )
+            }.sortedByDescending { it.date }
+    }
+
+    override suspend fun get(id: Long): Expense = items.value.first { it.id == id }
+
+    override suspend fun create(draft: ExpenseDraft): Expense = error("not used")
+
+    override suspend fun update(id: Long, draft: ExpenseDraft): Expense = error("not used")
+
+    override suspend fun delete(id: Long): Expense {
+        val existing = get(id)
+        items.update { list -> list.filterNot { it.id == id } }
+        return existing
+    }
+
+    override suspend fun restore(deleted: Expense): Expense {
+        items.update { it + deleted }
+        return deleted
+    }
+
+    override suspend fun deleteMany(ids: List<Long>): List<Expense> = ids.map { delete(it) }
+
+    override suspend fun restoreMany(deleted: List<Expense>): List<Expense> = deleted.map { restore(it) }
+
+    override suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int = 0
+
+    private fun matching(all: List<Expense>, query: ExpenseQuery): List<Expense> {
+        val filtered =
+            all.filter { row ->
+                val tagIds = row.tags.map { it.id }
+                (query.includeTagIds.isEmpty() || tagIds.any { it in query.includeTagIds }) &&
+                    tagIds.none { it in query.excludeTagIds } &&
+                    inRange(row.spentOn, query.range) &&
+                    (query.amount.minMinor?.let { row.mainAmountMinor >= it } ?: true) &&
+                    (query.amount.maxMinor?.let { row.mainAmountMinor <= it } ?: true)
+            }
+        return when (query.sort) {
+            ExpenseSort.Newest -> filtered.sortedWith(
+                compareByDescending<Expense> {
+                    it.spentAt
+                }.thenByDescending { it.id },
+            )
+
+            ExpenseSort.Oldest -> filtered.sortedWith(compareBy<Expense> { it.spentAt }.thenBy { it.id })
+
+            ExpenseSort.HighestAmount -> filtered.sortedByDescending { it.mainAmountMinor }
+
+            ExpenseSort.LowestAmount -> filtered.sortedBy { it.mainAmountMinor }
+        }
+    }
+
+    private fun inRange(day: LocalDate, range: DateRange): Boolean =
+        (range.from == null || !day.isBefore(range.from)) && (range.to == null || !day.isAfter(range.to))
+}
+
+class FakeTagRepository : TagRepository {
+    override fun tags(): Flow<List<Tag>> = flowOf(ALL_TAGS)
+
+    override fun mostUsed(limit: Int): Flow<List<Tag>> = flowOf(ALL_TAGS.take(limit))
+
+    override fun usage(): Flow<Map<Long, Long>> = flowOf(emptyMap())
+
+    override suspend fun renameCategory(from: String, to: String): Int = 0
+
+    override suspend fun create(draft: TagDraft): Tag = error("not used")
+
+    override suspend fun update(id: Long, draft: TagDraft): Tag = error("not used")
+
+    override suspend fun delete(id: Long) = Unit
+}
+
+class FakeReportRepository : ReportRepository {
+    override fun firstSpentOn(): Flow<LocalDate?> = flowOf(null)
+
+    override fun monthPace(today: LocalDate): Flow<MonthPace> = flowOf(
+        MonthPace(YearMonth.from(today).toString(), PACE_DAY, PACE_DAYS, PACE_SPENT, null, null, null, PACE_SPENT),
+    )
+
+    override fun overview(from: LocalDate, to: LocalDate, today: LocalDate, groupBy: GroupBy): Flow<Overview> =
+        flowOf(Overview(from, to, 1, 0.0, 0, emptyList(), emptyList()))
+
+    override fun analyze(range: DateRange): Flow<AnalyticsReport> = emptyFlow()
+
+    override fun categorySeries(name: String, range: DateRange): Flow<CategorySeries> = emptyFlow()
+
+    override fun analyzeSpending(range: DateRange): Flow<AnalyticsReport> = emptyFlow()
+
+    override fun drillDown(filter: DrillFilter, from: LocalDate, to: LocalDate, today: LocalDate): Flow<DrillDown> =
+        emptyFlow()
+}
+
+class FakePreferencesRepository : PreferencesRepository {
+    val prefs = MutableStateFlow(Preferences())
+
+    override fun preferences(): Flow<Preferences> = prefs
+
+    override fun entries(): Flow<List<AppStateEntry>> = flowOf(emptyList())
+
+    override suspend fun setThemeMode(mode: ThemeMode) = prefs.update { it.copy(themeMode = mode) }
+
+    override suspend fun setThemePreset(preset: ThemePreset) = prefs.update { it.copy(themePreset = preset) }
+
+    override suspend fun setPureBlack(enabled: Boolean) = prefs.update { it.copy(pureBlack = enabled) }
+
+    override suspend fun setDynamicColor(enabled: Boolean) = prefs.update { it.copy(dynamicColor = enabled) }
+
+    override suspend fun setHomeStartPage(page: HomePage) = prefs.update { it.copy(homeStartPage = page) }
+
+    override suspend fun setHistoryStartPage(page: HistoryPage) = prefs.update { it.copy(historyStartPage = page) }
+
+    override suspend fun setInsightsGroupBy(groupBy: GroupBy) = prefs.update { it.copy(insightsGroupBy = groupBy) }
+
+    override suspend fun setInsightsPeriod(period: InsightsPeriod) = prefs.update { it.copy(insightsPeriod = period) }
+
+    override suspend fun setShowTransactionIds(enabled: Boolean) =
+        prefs.update { it.copy(showTransactionIds = enabled) }
+
+    override suspend fun setModifiableTagIds(enabled: Boolean) = prefs.update { it.copy(modifiableTagIds = enabled) }
+
+    override suspend fun setCategories(categories: List<String>) = prefs.update { it.copy(categories = categories) }
+
+    override suspend fun setTagOrder(tagIds: List<Long>) = prefs.update { it.copy(tagOrder = tagIds) }
+
+    override suspend fun setIncome(income: Income) = prefs.update { it.copy(income = income) }
+
+    override suspend fun setOnlineRates(enabled: Boolean) = prefs.update { it.copy(onlineRates = enabled) }
+
+    override suspend fun setAddSheetCurrencies(codes: List<String>) =
+        prefs.update { it.copy(addSheetCurrencyCodes = codes) }
+
+    override suspend fun setHomeStartLastViewed() = prefs.update { it.copy(homeStartLastViewed = true) }
+
+    override suspend fun setHomeLastPage(page: HomePage) = prefs.update { it.copy(homeLastPage = page) }
+
+    override suspend fun setHistoryStartLastViewed() = prefs.update { it.copy(historyStartLastViewed = true) }
+
+    override suspend fun setHistoryLastPage(page: HistoryPage) = prefs.update { it.copy(historyLastPage = page) }
+
+    override suspend fun setUnusualDayFactor(factor: Double) =
+        prefs.update { it.copy(unusualDays = it.unusualDays.copy(factor = factor)) }
+
+    override suspend fun setUnusualDayMax(maxPerMonth: Int) =
+        prefs.update { it.copy(unusualDays = it.unusualDays.copy(maxPerMonth = maxPerMonth)) }
+
+    override suspend fun setWeekStart(weekStart: WeekStart) = prefs.update { it.copy(weekStart = weekStart) }
+
+    override suspend fun setMostUsedTagCount(count: Int) = prefs.update { it.copy(mostUsedTagCount = count) }
+
+    override suspend fun setSwipeDelete(swipe: SwipeDelete) = prefs.update { it.copy(swipeDelete = swipe) }
+
+    override suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange) =
+        prefs.update { it.copy(insightsMonthlyRange = range) }
+
+    override suspend fun setTagIcon(tagId: Long, icon: String?) = Unit
+}
+
+class FakeCurrencyRepository : CurrencyRepository {
+    override suspend fun currencies(): List<Currency> = listOf(PHP)
+
+    override fun mainCurrency(): Flow<Currency> = flowOf(PHP)
+
+    override suspend fun evaluateAmount(expression: String, currencyCode: String): Long = 0
+
+    override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution = RateResolution.Same
+
+    override suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate =
+        ExchangeRate(rate, RateOrigin.Manual, date)
+
+    override suspend fun refreshProvisional(): Int = 0
+
+    override fun savedRates(): Flow<List<SavedRate>> = flowOf(emptyList())
+
+    override fun changeMainCurrency(
+        currencyCode: String,
+        manualRates: Map<RateNeed, String>,
+    ): Flow<MainCurrencyChange> = emptyFlow()
+}
+
+class FakeBackupRepository : BackupRepository {
+    override fun stats(): Flow<DbStats> = flowOf(DbStats(0, 0, 0, 0))
+
+    override suspend fun validate(source: FileLocation): BackupSummary = BackupSummary(0, 0, 0)
+
+    override suspend fun restore(source: FileLocation) = Unit
+
+    override suspend fun snapshot(target: FileLocation): Long = 0
+
+    override suspend fun defaultCsvColumns(): List<CsvColumn> = emptyList()
+
+    override suspend fun exportCsv(columns: List<CsvColumn>): ByteArray = ByteArray(0)
+
+    override suspend fun exportCsv(columns: List<CsvColumn>, target: FileLocation): Int = 0
+
+    override suspend fun importCsv(bytes: ByteArray): CsvImportResult = CsvImportResult(0, 0)
+
+    override suspend fun importCsv(source: FileLocation): CsvImportResult = CsvImportResult(0, 0)
+}
+
+class FakeDebugLog : DebugLogRepository {
+    override fun info(): Flow<DebugLogInfo> = flowOf(DebugLogInfo(false, 0, 0))
+
+    override fun lines(): Flow<List<String>> = flowOf(emptyList())
+
+    override suspend fun setEnabled(enabled: Boolean) = Unit
+
+    override suspend fun clear() = Unit
+
+    override suspend fun export(target: FileLocation) = Unit
+
+    override fun record(level: LogLevel, service: String, event: String, fields: Map<String, Any?>) = Unit
+}
+
+class TestApplication : AkonApplication() {
+    override val container: FakeContainer by lazy { FakeContainer() }
+}
