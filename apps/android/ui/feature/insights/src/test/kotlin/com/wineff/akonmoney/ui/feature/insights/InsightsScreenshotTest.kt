@@ -185,7 +185,7 @@ class InsightsScreenshotTest {
                     TODAY,
                     "₱189",
                     listOf(
-                        DrillRow(3, "Jollibee lunch", listOf("Daily Food"), FOOD_TAG, LocalTime.of(12, 20), "₱189"),
+                        DrillRow(3, "Jollibee lunch", listOf(FOOD_TAG), LocalTime.of(12, 20), "₱189"),
                     ),
                 ),
                 DrillDay(
@@ -195,16 +195,14 @@ class InsightsScreenshotTest {
                         DrillRow(
                             2,
                             "SM Supermarket",
-                            listOf("Grocery"),
-                            GROCERY_TAG,
+                            listOf(GROCERY_TAG),
                             LocalTime.of(18, 42),
                             "₱1,128.75",
                         ),
                         DrillRow(
                             1,
                             "Lunch, carinderia",
-                            listOf("Daily Food"),
-                            FOOD_TAG,
+                            listOf(FOOD_TAG),
                             LocalTime.of(12, 5),
                             "₱95",
                         ),

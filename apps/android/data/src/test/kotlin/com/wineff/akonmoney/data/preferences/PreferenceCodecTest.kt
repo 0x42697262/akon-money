@@ -2,6 +2,8 @@ package com.wineff.akonmoney.data.preferences
 
 import com.wineff.akonmoney.data.FakeStore
 import com.wineff.akonmoney.data.fakeRunner
+import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
@@ -10,7 +12,9 @@ import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -143,6 +147,84 @@ class PreferenceCodecTest {
         repository.setSwipeDelete(SwipeDelete.Left)
         assertEquals("left", store.appState[PreferenceKeys.SWIPE_DELETE])
         assertEquals(SwipeDelete.Left, repository.preferences().first().swipeDelete)
+    }
+
+    @Test
+    fun `row display and history grouping settings use their own versioned keys and exact strings`() = runTest {
+        assertEquals("akon-money:row-style:v1", PreferenceKeys.ROW_STYLE)
+        assertEquals("akon-money:tag-icons-mode:v1", PreferenceKeys.TAG_ICONS_MODE)
+        assertEquals("akon-money:empty-note-mode:v1", PreferenceKeys.EMPTY_NOTE_MODE)
+        assertEquals("akon-money:empty-note-text:v1", PreferenceKeys.EMPTY_NOTE_TEXT)
+        assertEquals("akon-money:history-group:v1", PreferenceKeys.HISTORY_GROUP)
+        assertEquals("akon-money:header-tap-filter:v1", PreferenceKeys.HEADER_TAP_FILTER)
+
+        val store = FakeStore()
+        val repository = PreferencesRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+        val defaults = repository.preferences().first()
+        assertEquals(RowStyle.TagsFirst, defaults.rowStyle)
+        assertEquals(TagIconsMode.Circle, defaults.tagIconsMode)
+        assertEquals(EmptyNoteMode.Default, defaults.emptyNoteMode)
+        assertEquals("", defaults.emptyNoteText)
+        assertEquals(HistoryGroup.Day, defaults.historyGroup)
+        assertEquals(true, defaults.headerTapFilter)
+
+        repository.setRowStyle(RowStyle.NotesFirst)
+        repository.setTagIconsMode(TagIconsMode.Pills)
+        repository.setEmptyNoteMode(EmptyNoteMode.Custom)
+        repository.setEmptyNoteText("—")
+        repository.setHistoryGroup(HistoryGroup.Week)
+        repository.setHeaderTapFilter(false)
+        assertEquals("notes", store.appState[PreferenceKeys.ROW_STYLE])
+        assertEquals("pills", store.appState[PreferenceKeys.TAG_ICONS_MODE])
+        assertEquals("custom", store.appState[PreferenceKeys.EMPTY_NOTE_MODE])
+        assertEquals("—", store.appState[PreferenceKeys.EMPTY_NOTE_TEXT])
+        assertEquals("week", store.appState[PreferenceKeys.HISTORY_GROUP])
+        assertEquals("0", store.appState[PreferenceKeys.HEADER_TAP_FILTER])
+        val saved = repository.preferences().first()
+        assertEquals(RowStyle.NotesFirst, saved.rowStyle)
+        assertEquals(TagIconsMode.Pills, saved.tagIconsMode)
+        assertEquals(EmptyNoteMode.Custom, saved.emptyNoteMode)
+        assertEquals("—", saved.emptyNoteText)
+        assertEquals(HistoryGroup.Week, saved.historyGroup)
+        assertEquals(false, saved.headerTapFilter)
+
+        repository.setRowStyle(RowStyle.TagsFirst)
+        repository.setTagIconsMode(TagIconsMode.Both)
+        repository.setEmptyNoteMode(EmptyNoteMode.Empty)
+        repository.setHistoryGroup(HistoryGroup.Month)
+        repository.setHeaderTapFilter(true)
+        assertEquals("tags", store.appState[PreferenceKeys.ROW_STYLE])
+        assertEquals("both", store.appState[PreferenceKeys.TAG_ICONS_MODE])
+        assertEquals("empty", store.appState[PreferenceKeys.EMPTY_NOTE_MODE])
+        assertEquals("month", store.appState[PreferenceKeys.HISTORY_GROUP])
+        assertEquals("1", store.appState[PreferenceKeys.HEADER_TAP_FILTER])
+        repository.setTagIconsMode(TagIconsMode.Off)
+        repository.setEmptyNoteMode(EmptyNoteMode.Default)
+        repository.setHistoryGroup(HistoryGroup.Day)
+        assertEquals("off", store.appState[PreferenceKeys.TAG_ICONS_MODE])
+        assertEquals("default", store.appState[PreferenceKeys.EMPTY_NOTE_MODE])
+        assertEquals("day", store.appState[PreferenceKeys.HISTORY_GROUP])
+    }
+
+    @Test
+    fun `unknown row display values fall back to the defaults and long custom text is cut to a note`() {
+        val decoded =
+            PreferenceCodec.decode(
+                mapOf(
+                    PreferenceKeys.ROW_STYLE to "classic",
+                    PreferenceKeys.TAG_ICONS_MODE to "inside",
+                    PreferenceKeys.EMPTY_NOTE_MODE to "none",
+                    PreferenceKeys.EMPTY_NOTE_TEXT to "x".repeat(70),
+                    PreferenceKeys.HISTORY_GROUP to "year",
+                    PreferenceKeys.HEADER_TAP_FILTER to "yes",
+                ),
+            )
+        assertEquals(RowStyle.TagsFirst, decoded.rowStyle)
+        assertEquals(TagIconsMode.Circle, decoded.tagIconsMode)
+        assertEquals(EmptyNoteMode.Default, decoded.emptyNoteMode)
+        assertEquals("x".repeat(64), decoded.emptyNoteText)
+        assertEquals(HistoryGroup.Day, decoded.historyGroup)
+        assertEquals(false, decoded.headerTapFilter)
     }
 
     @Test

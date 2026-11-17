@@ -11,40 +11,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
-import com.wineff.akonmoney.ui.core.components.ExpenseRow
-import com.wineff.akonmoney.ui.core.components.FallbackTagColor
 import com.wineff.akonmoney.ui.core.components.SwipeToDeleteBox
-import com.wineff.akonmoney.ui.core.components.color
-import com.wineff.akonmoney.ui.core.components.tagGlyph
+import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
+import com.wineff.akonmoney.ui.core.components.row.ExpenseRowData
+import com.wineff.akonmoney.ui.core.components.row.clockTime
 import com.wineff.akonmoney.ui.core.theme.padding
-import java.time.format.DateTimeFormatter
+import com.wineff.akonmoney.ui.core.util.currentLocale
 
-private const val TIME_PATTERN = "HH:mm"
-private const val TAG_SEPARATOR = ", "
-private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern(TIME_PATTERN)
 internal val CardShape = RoundedCornerShape(16.dp)
 internal val CardContentPadding = 16.dp
 internal val CardSpacing = 12.dp
 
-@Composable
-internal fun expenseTitle(item: ExpenseItem): String = item.note.ifBlank {
-    item.tags.firstOrNull()?.name ?: stringResource(R.string.home_no_note)
-}
-
-@Composable
-internal fun expenseSubtitle(item: ExpenseItem, trailing: String?, showId: Boolean): String {
-    val tags = item.tags.joinToString(TAG_SEPARATOR) { it.name }.ifEmpty { stringResource(R.string.home_untagged) }
-    val base =
-        when {
-            item.isTransfer -> stringResource(R.string.home_row_transfer, tags)
-            trailing != null -> stringResource(R.string.home_row_meta, tags, trailing)
-            else -> tags
-        }.let { if (item.ratePending) stringResource(R.string.home_row_rate_pending, it) else it }
-    return if (showId) stringResource(R.string.home_row_id, item.id, base) else base
-}
+internal fun ExpenseItem.toRow(trailing: String?): ExpenseRowData = ExpenseRowData(
+    id = id,
+    note = note,
+    tags = tags,
+    amount = amount,
+    time = trailing,
+    isTransfer = isTransfer,
+    ratePending = ratePending,
+)
 
 @Composable
 internal fun HomeExpenseRow(
@@ -52,7 +40,7 @@ internal fun HomeExpenseRow(
     showId: Boolean,
     onOpen: (Long) -> Unit,
     onDelete: (Long) -> Unit,
-    trailing: String? = item.time?.format(timeFormatter),
+    trailing: String? = item.time?.let { clockTime(it, currentLocale()) },
 ) {
     SwipeToDeleteBox(
         onDelete = { onDelete(item.id) },
@@ -67,18 +55,13 @@ internal fun StaticExpenseRow(
     item: ExpenseItem,
     showId: Boolean,
     onOpen: (Long) -> Unit,
-    trailing: String? = item.time?.format(timeFormatter),
+    trailing: String? = item.time?.let { clockTime(it, currentLocale()) },
     modifier: Modifier = Modifier,
 ) {
-    val tag = item.tags.firstOrNull()
-    ExpenseRow(
-        title = expenseTitle(item),
-        subtitle = expenseSubtitle(item, trailing, showId),
-        amount = item.amount,
-        avatarColor = tag?.color() ?: FallbackTagColor,
-        icon = tagGlyph(tag),
+    ExpenseListRow(
+        data = item.toRow(trailing),
         modifier = modifier,
-        muted = item.isTransfer,
+        showId = showId,
         onClick = { onOpen(item.id) },
     )
 }

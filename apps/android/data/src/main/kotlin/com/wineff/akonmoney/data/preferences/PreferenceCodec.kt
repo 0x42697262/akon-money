@@ -1,5 +1,8 @@
 package com.wineff.akonmoney.data.preferences
 
+import com.wineff.akonmoney.domain.DomainConstants
+import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
@@ -8,7 +11,9 @@ import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -51,6 +56,12 @@ object PreferenceKeys {
     const val SWIPE_DELETE = "akon-money:swipe-delete:v1"
     const val INSIGHTS_MONTHLY_RANGE = "akon-money:insights-monthly-range:v1"
     const val TAG_ICONS = "akon-money:tag-icons:v1"
+    const val ROW_STYLE = "akon-money:row-style:v1"
+    const val TAG_ICONS_MODE = "akon-money:tag-icons-mode:v1"
+    const val EMPTY_NOTE_MODE = "akon-money:empty-note-mode:v1"
+    const val EMPTY_NOTE_TEXT = "akon-money:empty-note-text:v1"
+    const val HISTORY_GROUP = "akon-money:history-group:v1"
+    const val HEADER_TAP_FILTER = "akon-money:header-tap-filter:v1"
 }
 
 internal object PreferenceFields {
@@ -109,6 +120,18 @@ object PreferenceCodec {
         mapOf(MonthlyTotalsRange.LastTwelveMonths to "last-12", MonthlyTotalsRange.SelectedPeriod to "period")
     private val swipeDeletes =
         mapOf(SwipeDelete.Left to "left", SwipeDelete.Right to "right", SwipeDelete.Off to "off")
+    private val rowStyles = mapOf(RowStyle.TagsFirst to "tags", RowStyle.NotesFirst to "notes")
+    private val tagIconsModes =
+        mapOf(
+            TagIconsMode.Circle to "circle",
+            TagIconsMode.Pills to "pills",
+            TagIconsMode.Both to "both",
+            TagIconsMode.Off to "off",
+        )
+    private val emptyNoteModes =
+        mapOf(EmptyNoteMode.Default to "default", EmptyNoteMode.Empty to "empty", EmptyNoteMode.Custom to "custom")
+    private val historyGroups =
+        mapOf(HistoryGroup.Day to "day", HistoryGroup.Week to "week", HistoryGroup.Month to "month")
     private val groupings =
         mapOf(GroupBy.Category to PreferenceFields.GROUP_BY_CATEGORY, GroupBy.Tag to PreferenceFields.GROUP_BY_TAG)
 
@@ -147,6 +170,13 @@ object PreferenceCodec {
                 defaults.insightsMonthlyRange,
             ),
             tagIcons = decodeTagIcons(raw[PreferenceKeys.TAG_ICONS]),
+            rowStyle = rowStyles.decode(raw[PreferenceKeys.ROW_STYLE], defaults.rowStyle),
+            tagIconsMode = tagIconsModes.decode(raw[PreferenceKeys.TAG_ICONS_MODE], defaults.tagIconsMode),
+            emptyNoteMode = emptyNoteModes.decode(raw[PreferenceKeys.EMPTY_NOTE_MODE], defaults.emptyNoteMode),
+            emptyNoteText =
+            raw[PreferenceKeys.EMPTY_NOTE_TEXT]?.take(DomainConstants.MAX_NOTE_LENGTH) ?: defaults.emptyNoteText,
+            historyGroup = historyGroups.decode(raw[PreferenceKeys.HISTORY_GROUP], defaults.historyGroup),
+            headerTapFilter = decodeBoolean(raw[PreferenceKeys.HEADER_TAP_FILTER], defaults.headerTapFilter),
         )
     }
 
@@ -159,6 +189,14 @@ object PreferenceCodec {
     fun encodeMonthlyTotalsRange(value: MonthlyTotalsRange): String = monthlyRanges.getValue(value)
 
     fun encodeSwipeDelete(value: SwipeDelete): String = swipeDeletes.getValue(value)
+
+    fun encodeRowStyle(value: RowStyle): String = rowStyles.getValue(value)
+
+    fun encodeTagIconsMode(value: TagIconsMode): String = tagIconsModes.getValue(value)
+
+    fun encodeEmptyNoteMode(value: EmptyNoteMode): String = emptyNoteModes.getValue(value)
+
+    fun encodeHistoryGroup(value: HistoryGroup): String = historyGroups.getValue(value)
 
     fun encodeBoolean(value: Boolean): String = if (value) PreferenceFields.TRUE else PreferenceFields.FALSE
 

@@ -26,12 +26,12 @@ fun TagAvatar(
     modifier: Modifier = Modifier,
     size: Dp = DefaultAvatarSize,
     iconSize: Dp = DefaultAvatarIconSize,
+    tint: Color = MaterialTheme.akonColors.avatarContent,
 ) {
     Box(
         modifier = modifier.size(size).background(color, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        val tint = MaterialTheme.akonColors.avatarContent
         when (icon) {
             is TagGlyph.Vector ->
                 Icon(

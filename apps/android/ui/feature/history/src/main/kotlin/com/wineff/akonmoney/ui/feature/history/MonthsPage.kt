@@ -29,15 +29,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
-import com.wineff.akonmoney.ui.core.components.ExpenseRow
-import com.wineff.akonmoney.ui.core.components.FallbackTagColor
 import com.wineff.akonmoney.ui.core.components.chart.BarTone
 import com.wineff.akonmoney.ui.core.components.chart.ChartLabelStyle
 import com.wineff.akonmoney.ui.core.components.chart.SelectableBar
 import com.wineff.akonmoney.ui.core.components.chart.SelectableBarChart
 import com.wineff.akonmoney.ui.core.components.chart.dayAxisLabel
-import com.wineff.akonmoney.ui.core.components.color
-import com.wineff.akonmoney.ui.core.components.tagGlyph
+import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
+import com.wineff.akonmoney.ui.core.components.row.clockTime
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.theme.akonColors
@@ -51,7 +49,6 @@ private val CardPadding = 16.dp
 private val CardSpacing = 12.dp
 private val BarsHeight = 44.dp
 private val BarsTopPadding = 8.dp
-private const val TAG_SEPARATOR = ", "
 
 @Composable
 internal fun MonthsPage(state: HistoryState, actions: HistoryActions, contentPadding: PaddingValues) {
@@ -175,17 +172,11 @@ private fun DayBars(card: MonthCard, actions: HistoryActions) {
 
 @Composable
 private fun DayDetail(day: SelectedDay, actions: HistoryActions) {
+    val locale = currentLocale()
     Column(modifier = Modifier.fillMaxWidth().testTag(TestTags.HISTORY_DAY_DETAIL_PREFIX + day.date)) {
         day.items.forEach { item ->
-            val tag = item.tags.firstOrNull()
-            ExpenseRow(
-                title = item.note.ifBlank { tag?.name ?: stringResource(R.string.history_no_note) },
-                subtitle = item.tags.joinToString(TAG_SEPARATOR) { it.name }
-                    .ifEmpty { stringResource(R.string.history_untagged) },
-                amount = item.amount,
-                avatarColor = tag?.color() ?: FallbackTagColor,
-                icon = tagGlyph(tag),
-                muted = item.isTransfer,
+            ExpenseListRow(
+                data = item.toRow(item.time?.let { clockTime(it, locale) }),
                 modifier = Modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + item.id),
                 onClick = { actions.onOpen(item.id) },
             )

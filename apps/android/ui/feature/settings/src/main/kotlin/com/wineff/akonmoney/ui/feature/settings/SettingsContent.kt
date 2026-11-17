@@ -9,6 +9,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -157,10 +161,12 @@ fun AppearanceContent(state: SettingsState, actions: SettingsActions) {
 }
 
 @Composable
-fun GeneralContent(state: SettingsState, actions: SettingsActions) {
+fun GeneralContent(state: SettingsState, actions: SettingsActions, editingEmptyNote: Boolean = false) {
     val prefs = state.preferences
+    var editing by rememberSaveable { mutableStateOf(editingEmptyNote) }
     val items =
         listOf(
+            rowsGroup(state, actions) { editing = true },
             Preference.PreferenceItem.ListPreference(
                 title = stringResource(R.string.settings_week_start),
                 value = prefs.weekStart,
@@ -177,6 +183,12 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions) {
                 entries = swipeDeleteEntries(),
                 entrySummaries = swipeDeleteSummaries(),
                 onValueChange = actions.onSwipeDelete,
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                title = stringResource(R.string.settings_header_tap),
+                subtitle = stringResource(R.string.settings_header_tap_summary),
+                checked = prefs.headerTapFilter,
+                onCheckedChange = actions.onHeaderTapFilter,
             ),
             Preference.PreferenceItem.ListPreference(
                 title = stringResource(R.string.settings_monthly_totals),
@@ -197,6 +209,16 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions) {
             unusualDaysGroup(state, actions),
         )
     SettingsPage(stringResource(R.string.settings_general), actions.onBack, items)
+    if (editing) {
+        EmptyNoteTextDialog(
+            initial = prefs.emptyNoteText,
+            onSave = { text ->
+                actions.onEmptyNoteText(text)
+                editing = false
+            },
+            onDismiss = { editing = false },
+        )
+    }
 }
 
 @Composable

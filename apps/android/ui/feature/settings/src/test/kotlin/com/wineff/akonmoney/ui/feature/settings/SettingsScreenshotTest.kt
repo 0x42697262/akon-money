@@ -5,8 +5,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.DbStats
+import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.ui.core.settings.widget.ListPreferenceDialog
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
@@ -68,6 +71,25 @@ class SettingsScreenshotTest {
             onValueChange = {},
             onDismissRequest = {},
         )
+    }
+
+    @Test
+    fun customEmptyNote() = captureRoboImage("src/test/screenshots/t058-general-empty-note-custom.png") {
+        AkonTheme(themeMode = ThemeMode.Dark) {
+            GeneralContent(
+                LOADED.copy(
+                    preferences =
+                    Preferences(
+                        rowStyle = RowStyle.NotesFirst,
+                        tagIconsMode = TagIconsMode.Pills,
+                        emptyNoteMode = EmptyNoteMode.Custom,
+                        emptyNoteText = "—",
+                    ),
+                ),
+                SettingsActions(),
+                editingEmptyNote = true,
+            )
+        }
     }
 
     @Test

@@ -9,4 +9,5 @@ object DomainConstants {
     const val DEFAULT_UNUSUAL_DAY_FACTOR = 3.0
     const val DEFAULT_UNUSUAL_DAYS_PER_MONTH = 2
     const val MEDIAN_HALF = 2
+    const val MAX_NOTE_LENGTH = 64
 }

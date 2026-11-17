@@ -3,11 +3,15 @@ package com.wineff.akonmoney.ui.feature.settings
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.DomainConstants
+import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -124,6 +128,18 @@ class SettingsViewModel(private val preferences: PreferencesRepository) : ViewMo
     fun setSwipeDelete(swipe: SwipeDelete) = launch { preferences.setSwipeDelete(swipe) }
 
     fun setInsightsMonthlyRange(range: MonthlyTotalsRange) = launch { preferences.setInsightsMonthlyRange(range) }
+
+    fun setRowStyle(style: RowStyle) = launch { preferences.setRowStyle(style) }
+
+    fun setTagIconsMode(mode: TagIconsMode) = launch { preferences.setTagIconsMode(mode) }
+
+    fun setEmptyNoteMode(mode: EmptyNoteMode) = launch { preferences.setEmptyNoteMode(mode) }
+
+    fun setEmptyNoteText(text: String) = launch {
+        preferences.setEmptyNoteText(text.take(DomainConstants.MAX_NOTE_LENGTH))
+    }
+
+    fun setHeaderTapFilter(enabled: Boolean) = launch { preferences.setHeaderTapFilter(enabled) }
 
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch { block() }

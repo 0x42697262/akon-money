@@ -54,6 +54,30 @@ enum class SwipeDelete {
     Off,
 }
 
+enum class RowStyle {
+    TagsFirst,
+    NotesFirst,
+}
+
+enum class TagIconsMode {
+    Circle,
+    Pills,
+    Both,
+    Off,
+}
+
+enum class EmptyNoteMode {
+    Default,
+    Empty,
+    Custom,
+}
+
+enum class HistoryGroup {
+    Day,
+    Week,
+    Month,
+}
+
 data class Income(val before: String, val now: String)
 
 object PreferenceDefaults {
@@ -88,6 +112,12 @@ data class Preferences(
     val swipeDelete: SwipeDelete = SwipeDelete.Left,
     val insightsMonthlyRange: MonthlyTotalsRange = MonthlyTotalsRange.LastTwelveMonths,
     val tagIcons: Map<Long, String> = emptyMap(),
+    val rowStyle: RowStyle = RowStyle.TagsFirst,
+    val tagIconsMode: TagIconsMode = TagIconsMode.Circle,
+    val emptyNoteMode: EmptyNoteMode = EmptyNoteMode.Default,
+    val emptyNoteText: String = "",
+    val historyGroup: HistoryGroup = HistoryGroup.Day,
+    val headerTapFilter: Boolean = true,
 ) {
     val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage
 

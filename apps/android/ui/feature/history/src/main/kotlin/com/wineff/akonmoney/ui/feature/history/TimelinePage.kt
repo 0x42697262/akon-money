@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,13 +21,12 @@ import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.DayHeader
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
 import com.wineff.akonmoney.ui.core.components.EmptyScreenAction
-import com.wineff.akonmoney.ui.core.components.ExpenseRow
-import com.wineff.akonmoney.ui.core.components.FallbackTagColor
 import com.wineff.akonmoney.ui.core.components.Scroller
 import com.wineff.akonmoney.ui.core.components.SwipeToDeleteBox
 import com.wineff.akonmoney.ui.core.components.VerticalFastScroller
-import com.wineff.akonmoney.ui.core.components.color
-import com.wineff.akonmoney.ui.core.components.tagGlyph
+import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
+import com.wineff.akonmoney.ui.core.components.row.ExpenseRowData
+import com.wineff.akonmoney.ui.core.components.row.clockTime
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
@@ -38,7 +36,6 @@ import kotlinx.coroutines.flow.filter
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-private const val TAG_SEPARATOR = ", "
 private const val ROW_CONTENT_TYPE = "row"
 private const val DAY_CONTENT_TYPE = "day"
 
@@ -118,22 +115,13 @@ private fun HistoryRow(item: HistoryItem, state: HistoryState, actions: HistoryA
     val selection = state.selection
     val selected = selection != null && item.id in selection.ids
     val row: @Composable () -> Unit = {
-        val tag = item.tags.firstOrNull()
-        ExpenseRow(
-            title = item.note.ifBlank { tag?.name ?: stringResource(R.string.history_no_note) },
-            subtitle = rowSubtitle(item, state),
-            amount = item.amount,
-            avatarColor = tag?.color() ?: FallbackTagColor,
-            icon = tagGlyph(tag),
-            muted = item.isTransfer,
+        ExpenseListRow(
+            data = item.toRow(rowTime(item, state)),
+            showId = state.showTransactionIds,
             selected = selected,
+            selecting = selection != null,
             onClick = { if (selection != null) actions.onToggle(item) else actions.onOpen(item.id) },
             onLongClick = { actions.onToggle(item) },
-            leading = if (selection != null) {
-                { Checkbox(checked = selected, onCheckedChange = null) }
-            } else {
-                null
-            },
         )
     }
     val modifier = Modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + item.id)
@@ -145,23 +133,24 @@ private fun HistoryRow(item: HistoryItem, state: HistoryState, actions: HistoryA
 }
 
 @Composable
-private fun rowSubtitle(item: HistoryItem, state: HistoryState): String {
-    val tags = item.tags.joinToString(TAG_SEPARATOR) { it.name }.ifEmpty { stringResource(R.string.history_untagged) }
+private fun rowTime(item: HistoryItem, state: HistoryState): String? {
     val locale = currentLocale()
-    val trailing =
-        if (state.filter.isGrouped) {
-            item.time?.format(DateTimeFormatter.ofPattern(HistoryConstants.TIME_PATTERN, locale))
-        } else {
-            dayLabelText(dayLabel(item.date, state.today, locale))
-        }
-    val base =
-        when {
-            item.isTransfer -> stringResource(R.string.history_row_transfer, tags)
-            trailing != null -> stringResource(R.string.history_row_meta, tags, trailing)
-            else -> tags
-        }.let { if (item.ratePending) stringResource(R.string.history_row_rate_pending, it) else it }
-    return if (state.showTransactionIds) stringResource(R.string.history_row_id, item.id, base) else base
+    return if (state.filter.isGrouped) {
+        item.time?.let { clockTime(it, locale) }
+    } else {
+        dayLabelText(dayLabel(item.date, state.today, locale))
+    }
 }
+
+internal fun HistoryItem.toRow(time: String?): ExpenseRowData = ExpenseRowData(
+    id = id,
+    note = note,
+    tags = tags,
+    amount = amount,
+    time = time,
+    isTransfer = isTransfer,
+    ratePending = ratePending,
+)
 
 @Composable
 internal fun HistoryEmpty(state: HistoryState, actions: HistoryActions, modifier: Modifier = Modifier) {

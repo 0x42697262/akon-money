@@ -1,10 +1,13 @@
 package com.wineff.akonmoney.ui.feature.settings
 
 import androidx.compose.runtime.Stable
+import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.WeekStart
 
@@ -26,4 +29,9 @@ class SettingsActions(
     val onMostUsed: (Int) -> Unit = {},
     val onSwipeDelete: (SwipeDelete) -> Unit = {},
     val onMonthlyRange: (MonthlyTotalsRange) -> Unit = {},
+    val onRowStyle: (RowStyle) -> Unit = {},
+    val onTagIcons: (TagIconsMode) -> Unit = {},
+    val onEmptyNoteMode: (EmptyNoteMode) -> Unit = {},
+    val onEmptyNoteText: (String) -> Unit = {},
+    val onHeaderTapFilter: (Boolean) -> Unit = {},
 )

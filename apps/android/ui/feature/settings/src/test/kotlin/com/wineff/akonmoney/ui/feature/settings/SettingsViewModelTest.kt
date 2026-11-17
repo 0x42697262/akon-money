@@ -3,10 +3,13 @@ package com.wineff.akonmoney.ui.feature.settings
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -65,6 +68,23 @@ class SettingsViewModelTest {
         assertEquals(ThemePreset.Nord, prefs.themePreset)
         assertFalse(prefs.dynamicColor)
         assertTrue(prefs.pureBlack)
+    }
+
+    @Test
+    fun `general writes the row style, tag icons, empty note text and header tap settings`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.setRowStyle(RowStyle.NotesFirst)
+        viewModel.setTagIconsMode(TagIconsMode.Both)
+        viewModel.setEmptyNoteMode(EmptyNoteMode.Custom)
+        viewModel.setEmptyNoteText("x".repeat(70))
+        viewModel.setHeaderTapFilter(false)
+        advanceUntilIdle()
+        val prefs = viewModel.state.value.preferences
+        assertEquals(RowStyle.NotesFirst, prefs.rowStyle)
+        assertEquals(TagIconsMode.Both, prefs.tagIconsMode)
+        assertEquals(EmptyNoteMode.Custom, prefs.emptyNoteMode)
+        assertEquals("x".repeat(64), prefs.emptyNoteText)
+        assertFalse(prefs.headerTapFilter)
     }
 
     @Test

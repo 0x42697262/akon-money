@@ -46,14 +46,7 @@ import kotlin.math.roundToInt
 data class DrillTagChip(val id: Long, val name: String, val color: String, val total: String)
 
 @Immutable
-data class DrillRow(
-    val id: Long,
-    val note: String,
-    val tagNames: List<String>,
-    val firstTag: Tag?,
-    val time: LocalTime?,
-    val amount: String,
-)
+data class DrillRow(val id: Long, val note: String, val tags: List<Tag>, val time: LocalTime?, val amount: String)
 
 @Immutable
 data class DrillDay(val date: LocalDate, val total: String, val rows: List<DrillRow>)
@@ -173,8 +166,7 @@ class DrillViewModel(
     private fun Expense.toRow(main: Currency): DrillRow = DrillRow(
         id = id,
         note = notes,
-        tagNames = tags.map { it.name },
-        firstTag = tags.firstOrNull(),
+        tags = tags,
         time = timeOf(spentAt),
         amount = formatMoney(mainAmountMinor, main.format(), FractionMode.Auto),
     )

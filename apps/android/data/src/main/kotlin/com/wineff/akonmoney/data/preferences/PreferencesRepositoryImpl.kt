@@ -3,14 +3,19 @@ package com.wineff.akonmoney.data.preferences
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.CoreSession
 import com.wineff.akonmoney.data.core.toDomain
+import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -102,6 +107,23 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
             ?.let { store.putAppState(PreferenceKeys.TAG_ICONS, it) }
         Unit
     }
+
+    override suspend fun setRowStyle(style: RowStyle) =
+        put(PreferenceKeys.ROW_STYLE, PreferenceCodec.encodeRowStyle(style))
+
+    override suspend fun setTagIconsMode(mode: TagIconsMode) =
+        put(PreferenceKeys.TAG_ICONS_MODE, PreferenceCodec.encodeTagIconsMode(mode))
+
+    override suspend fun setEmptyNoteMode(mode: EmptyNoteMode) =
+        put(PreferenceKeys.EMPTY_NOTE_MODE, PreferenceCodec.encodeEmptyNoteMode(mode))
+
+    override suspend fun setEmptyNoteText(text: String) =
+        put(PreferenceKeys.EMPTY_NOTE_TEXT, text.take(DomainConstants.MAX_NOTE_LENGTH))
+
+    override suspend fun setHistoryGroup(group: HistoryGroup) =
+        put(PreferenceKeys.HISTORY_GROUP, PreferenceCodec.encodeHistoryGroup(group))
+
+    override suspend fun setHeaderTapFilter(enabled: Boolean) = putBoolean(PreferenceKeys.HEADER_TAP_FILTER, enabled)
 
     private suspend fun putBoolean(key: String, value: Boolean) = put(key, PreferenceCodec.encodeBoolean(value))
 

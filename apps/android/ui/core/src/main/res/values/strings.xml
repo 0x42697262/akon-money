@@ -27,6 +27,12 @@
     <string name="action_menu_overflow_description">More options</string>
     <string name="action_bar_up_description">Navigate up</string>
 
+    <string name="row_untagged">Untagged</string>
+    <string name="row_no_note">No note</string>
+    <string name="row_transfer">transfer</string>
+    <string name="row_rate_pending">rate pending</string>
+    <string name="row_id">#%1$d</string>
+
     <string name="day_today">Today</string>
     <string name="day_yesterday">Yesterday</string>
 

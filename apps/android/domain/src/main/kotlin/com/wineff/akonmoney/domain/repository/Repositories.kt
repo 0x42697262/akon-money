@@ -20,13 +20,17 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -196,4 +200,16 @@ interface PreferencesRepository {
     suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange)
 
     suspend fun setTagIcon(tagId: Long, icon: String?)
+
+    suspend fun setRowStyle(style: RowStyle)
+
+    suspend fun setTagIconsMode(mode: TagIconsMode)
+
+    suspend fun setEmptyNoteMode(mode: EmptyNoteMode)
+
+    suspend fun setEmptyNoteText(text: String)
+
+    suspend fun setHistoryGroup(group: HistoryGroup)
+
+    suspend fun setHeaderTapFilter(enabled: Boolean)
 }

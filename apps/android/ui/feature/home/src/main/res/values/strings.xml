@@ -20,12 +20,6 @@
     <string name="home_where_it_went_empty">No spending this month yet</string>
     <string name="home_today">Today</string>
     <string name="home_today_empty">Nothing spent today yet</string>
-    <string name="home_no_note">No note</string>
-    <string name="home_untagged">Untagged</string>
-    <string name="home_row_meta">%1$s · %2$s</string>
-    <string name="home_row_transfer">%1$s · transfer</string>
-    <string name="home_row_rate_pending">%1$s · rate pending</string>
-    <string name="home_row_id">#%1$d · %2$s</string>
     <string name="home_delete">Delete</string>
 
     <plurals name="home_breakdown_summary">

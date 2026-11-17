@@ -17,13 +17,17 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -173,6 +177,18 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setSwipeDelete(swipe: SwipeDelete) = Unit
 
     override suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange) = Unit
+
+    override suspend fun setRowStyle(style: RowStyle) = Unit
+
+    override suspend fun setTagIconsMode(mode: TagIconsMode) = Unit
+
+    override suspend fun setEmptyNoteMode(mode: EmptyNoteMode) = Unit
+
+    override suspend fun setEmptyNoteText(text: String) = Unit
+
+    override suspend fun setHistoryGroup(group: HistoryGroup) = Unit
+
+    override suspend fun setHeaderTapFilter(enabled: Boolean) = Unit
 
     override suspend fun setTagIcon(tagId: Long, icon: String?) = Unit
 }

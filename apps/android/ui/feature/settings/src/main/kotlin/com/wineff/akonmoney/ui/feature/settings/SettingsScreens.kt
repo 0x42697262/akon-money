@@ -68,6 +68,11 @@ private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNaviga
     onMostUsed = viewModel::setMostUsedTagCount,
     onSwipeDelete = viewModel::setSwipeDelete,
     onMonthlyRange = viewModel::setInsightsMonthlyRange,
+    onRowStyle = viewModel::setRowStyle,
+    onTagIcons = viewModel::setTagIconsMode,
+    onEmptyNoteMode = viewModel::setEmptyNoteMode,
+    onEmptyNoteText = viewModel::setEmptyNoteText,
+    onHeaderTapFilter = viewModel::setHeaderTapFilter,
 )
 
 @Composable

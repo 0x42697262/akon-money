@@ -30,11 +30,11 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.DayHeader
-import com.wineff.akonmoney.ui.core.components.ExpenseRow
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
-import com.wineff.akonmoney.ui.core.components.color
-import com.wineff.akonmoney.ui.core.components.glyph
+import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
+import com.wineff.akonmoney.ui.core.components.row.ExpenseRowData
+import com.wineff.akonmoney.ui.core.components.row.clockTime
 import com.wineff.akonmoney.ui.core.components.tagColor
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
@@ -61,7 +61,6 @@ private val ListBottom = 16.dp
 private const val KEY_SUMMARY = "summary"
 private const val KEY_TAGS = "tags"
 private const val KEY_EMPTY = "empty"
-private const val TAG_SEPARATOR = ", "
 
 @Stable
 class DrillActions(
@@ -215,14 +214,17 @@ private fun EmptyLine() {
 
 @Composable
 private fun DrillRowItem(row: DrillRow, onExpense: (Long) -> Unit) {
-    val tags = row.tagNames.joinToString(TAG_SEPARATOR).ifEmpty { stringResource(R.string.drill_untagged) }
-    val time = row.time?.format(DateTimeFormatter.ofPattern(InsightsConstants.TIME_PATTERN, currentLocale()))
-    ExpenseRow(
-        title = row.note.ifEmpty { stringResource(R.string.drill_no_note) },
-        subtitle = time?.let { stringResource(R.string.drill_row_meta, tags, it) } ?: tags,
-        amount = row.amount,
-        avatarColor = row.firstTag?.color() ?: MaterialTheme.colorScheme.surfaceContainerHighest,
-        icon = row.firstTag?.glyph(),
+    val locale = currentLocale()
+    ExpenseListRow(
+        data =
+        ExpenseRowData(
+            id = row.id,
+            note = row.note,
+            tags = row.tags,
+            amount = row.amount,
+            time = row.time?.let { clockTime(it, locale) },
+            isTransfer = false,
+        ),
         modifier = Modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + row.id),
         onClick = { onExpense(row.id) },
     )
