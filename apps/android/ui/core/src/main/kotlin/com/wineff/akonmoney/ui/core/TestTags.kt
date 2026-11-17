@@ -11,6 +11,7 @@ object TestTags {
     const val EXPENSE_ROW_PREFIX = "expense_row_"
     const val ROW_CIRCLE = "row_circle"
     const val ROW_NOTE = "row_note"
+    const val ROW_PILLS = "row_pills"
     const val ADD_SHEET = "add_sheet"
     const val ADD_EXPRESSION = "add_expression"
     const val ADD_RESULT = "add_result"

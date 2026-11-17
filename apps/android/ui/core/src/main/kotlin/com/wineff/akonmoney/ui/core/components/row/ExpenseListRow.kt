@@ -1,11 +1,13 @@
 package com.wineff.akonmoney.ui.core.components.row
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -16,21 +18,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wineff.akonmoney.domain.model.Tag
@@ -64,8 +63,6 @@ private val PillIconGap = 4.dp
 private val PillTextSize = 12.sp
 private val FadeWidth = 24.dp
 private const val MUTED_AMOUNT_ALPHA = 0.5f
-
-private class Overflow(var clipped: Boolean = false)
 
 @Composable
 fun rowLabels(): RowLabels {
@@ -186,18 +183,17 @@ private fun TagsFirstRow(
 
 @Composable
 private fun PillLine(pills: List<RowPill>) {
-    val overflow = remember { Overflow() }
+    val scroll = rememberScrollState()
     val fade = with(LocalDensity.current) { FadeWidth.toPx() }
-    Layout(
-        content = { pills.forEach { TagPill(it) } },
+    Row(
         modifier =
         Modifier
             .fillMaxWidth()
-            .clipToBounds()
+            .testTag(TestTags.ROW_PILLS)
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             .drawWithContent {
                 drawContent()
-                if (overflow.clipped) {
+                if (scroll.canScrollForward) {
                     drawRect(
                         brush =
                         Brush.horizontalGradient(
@@ -208,21 +204,11 @@ private fun PillLine(pills: List<RowPill>) {
                         blendMode = BlendMode.DstIn,
                     )
                 }
-            },
-    ) { measurables, constraints ->
-        val spacing = PillSpacing.roundToPx()
-        val placeables = measurables.map { it.measure(Constraints()) }
-        val total = placeables.sumOf { it.width } + spacing * (placeables.size - 1).coerceAtLeast(0)
-        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else total
-        overflow.clipped = total > width
-        val height = placeables.maxOfOrNull { it.height } ?: 0
-        layout(width, height) {
-            var x = 0
-            placeables.forEach { placeable ->
-                placeable.placeRelative(x, (height - placeable.height) / 2)
-                x += placeable.width + spacing
-            }
-        }
+            }.horizontalScroll(scroll, enabled = scroll.maxValue > 0),
+        horizontalArrangement = Arrangement.spacedBy(PillSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        pills.forEach { TagPill(it) }
     }
 }
 

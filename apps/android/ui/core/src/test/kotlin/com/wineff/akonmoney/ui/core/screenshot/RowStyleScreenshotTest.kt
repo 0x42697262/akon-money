@@ -55,6 +55,16 @@ private val ROWS =
         ),
     )
 
+private val OVERFLOWING =
+    ExpenseRowData(
+        8,
+        "Family trip supplies",
+        listOf(GROCERY, COFFEE, EATING_OUT, DATE, TRANSPORT, DAILY_FOOD, SAVINGS),
+        "₱12,480",
+        "16:10",
+        isTransfer = false,
+    )
+
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h640dp-xhdpi")
@@ -82,15 +92,24 @@ class RowStyleScreenshotTest {
         capture("empty-note-custom", RowAppearance(emptyNote = EmptyNoteMode.Custom, emptyNoteText = "—"))
 
     @Test
+    fun overflowingPills() = capture("tags-overflow", RowAppearance(), rows = listOf(OVERFLOWING))
+
+    @Test
     fun idsAndSelection() = capture("ids-selecting", RowAppearance(), showId = true, selecting = true)
 
-    private fun capture(name: String, appearance: RowAppearance, showId: Boolean = false, selecting: Boolean = false) {
+    private fun capture(
+        name: String,
+        appearance: RowAppearance,
+        showId: Boolean = false,
+        selecting: Boolean = false,
+        rows: List<ExpenseRowData> = ROWS,
+    ) {
         captureRoboImage("src/test/screenshots/rows-$name.png") {
             AkonTheme(themeMode = ThemeMode.Dark) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         DayHeader(label = "Today", total = "₱520")
-                        ROWS.forEach { row ->
+                        rows.forEach { row ->
                             ExpenseListRow(
                                 data = row,
                                 appearance = appearance,
