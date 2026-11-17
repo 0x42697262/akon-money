@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.home
 
 import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
@@ -16,6 +17,7 @@ import com.wineff.akonmoney.domain.model.Page
 import com.wineff.akonmoney.domain.model.RateNeed
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
@@ -202,6 +204,9 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
 
     override suspend fun setOnlineRates(enabled: Boolean) = prefs.update { it.copy(onlineRates = enabled) }
 
+    override suspend fun setAddSheetCurrencies(codes: List<String>) =
+        prefs.update { it.copy(addSheetCurrencyCodes = codes) }
+
     override suspend fun setHomeStartLastViewed() = prefs.update { it.copy(homeStartLastViewed = true) }
 
     override suspend fun setHomeLastPage(page: HomePage) = prefs.update { it.copy(homeLastPage = page) }
@@ -235,6 +240,8 @@ class FakeCurrencyRepository : CurrencyRepository {
 
     override suspend fun refreshProvisional(): Int = 0
 
+    override fun savedRates(): Flow<List<SavedRate>> = flowOf(emptyList())
+
     override fun changeMainCurrency(
         currencyCode: String,
         manualRates: Map<RateNeed, String>,
@@ -245,12 +252,14 @@ class FakeBackupRepository : BackupRepository {
     val validated = mutableListOf<FileLocation>()
     val restored = mutableListOf<FileLocation>()
     var failValidation: Exception? = null
+    var summary = BackupSummary(expenseCount = 2_169, tagCount = 41, schemaVersion = 6)
 
     override fun stats(): Flow<DbStats> = flowOf(DbStats(0, 0, 0, 0))
 
-    override suspend fun validate(source: FileLocation) {
+    override suspend fun validate(source: FileLocation): BackupSummary {
         failValidation?.let { throw it }
         validated += source
+        return summary
     }
 
     override suspend fun restore(source: FileLocation) {

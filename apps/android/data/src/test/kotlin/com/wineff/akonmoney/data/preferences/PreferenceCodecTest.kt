@@ -256,4 +256,24 @@ class PreferenceCodecTest {
         assertEquals(GroupBy.Tag, repository.preferences().first().insightsGroupBy)
         assertEquals(listOf(10L, 0), repository.preferences().first().tagOrder)
     }
+
+    @Test
+    fun `add sheet currencies use their own key and a compact JSON array`() = runTest {
+        assertEquals("akon-money:add-currencies:v1", PreferenceKeys.ADD_SHEET_CURRENCIES)
+        val store = FakeStore()
+        val repository = PreferencesRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+
+        repository.setAddSheetCurrencies(listOf("PHP", "USD", "JPY"))
+
+        assertEquals("""["PHP","USD","JPY"]""", store.appState[PreferenceKeys.ADD_SHEET_CURRENCIES])
+        assertEquals(listOf("PHP", "USD", "JPY"), repository.preferences().first().addSheetCurrencyCodes)
+    }
+
+    @Test
+    fun `broken add sheet currencies fall back to the default`() {
+        listOf("", "nope", "[1,2]", """{"a":"b"}""").forEach { raw ->
+            val decoded = PreferenceCodec.decode(mapOf(PreferenceKeys.ADD_SHEET_CURRENCIES to raw))
+            assertEquals(emptyList(), decoded.addSheetCurrencyCodes, raw)
+        }
+    }
 }

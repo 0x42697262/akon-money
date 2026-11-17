@@ -69,6 +69,7 @@ data class Preferences(
     val tagOrder: List<Long> = emptyList(),
     val income: Income = PreferenceDefaults.income,
     val onlineRates: Boolean = true,
+    val addSheetCurrencyCodes: List<String> = emptyList(),
     val unusualDays: UnusualDayRule = UnusualDayRule.DEFAULT,
     val weekStart: WeekStart = WeekStart.Monday,
     val mostUsedTagCount: Int = DomainConstants.DEFAULT_MOST_USED_TAGS,
@@ -76,4 +77,7 @@ data class Preferences(
     val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage
 
     val historyOpensOn: HistoryPage get() = if (historyStartLastViewed) historyLastPage else historyStartPage
+
+    fun addSheetCurrencies(mainCode: String): List<String> =
+        (listOf(mainCode) + addSheetCurrencyCodes.ifEmpty { DomainConstants.DEFAULT_ADD_SHEET_CURRENCIES }).distinct()
 }

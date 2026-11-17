@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.domain.repository
 
 import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
@@ -15,6 +16,7 @@ import com.wineff.akonmoney.domain.model.MainCurrencyChange
 import com.wineff.akonmoney.domain.model.Page
 import com.wineff.akonmoney.domain.model.RateNeed
 import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -85,7 +87,7 @@ interface ReportRepository {
 interface BackupRepository {
     fun stats(): Flow<DbStats>
 
-    suspend fun validate(source: FileLocation)
+    suspend fun validate(source: FileLocation): BackupSummary
 
     suspend fun restore(source: FileLocation)
 
@@ -114,6 +116,8 @@ interface CurrencyRepository {
     suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate
 
     suspend fun refreshProvisional(): Int
+
+    fun savedRates(): Flow<List<SavedRate>>
 
     fun changeMainCurrency(
         currencyCode: String,
@@ -151,6 +155,8 @@ interface PreferencesRepository {
     suspend fun setIncome(income: Income)
 
     suspend fun setOnlineRates(enabled: Boolean)
+
+    suspend fun setAddSheetCurrencies(codes: List<String>)
 
     suspend fun setHomeStartLastViewed()
 

@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.settings
 
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
@@ -56,7 +57,8 @@ class FakeDebugLog(lines: List<String> = emptyList(), enabled: Boolean = false) 
 class FakeBackup(private val stats: DbStats) : BackupRepository {
     override fun stats(): Flow<DbStats> = flowOf(stats)
 
-    override suspend fun validate(source: FileLocation) = Unit
+    override suspend fun validate(source: FileLocation) =
+        BackupSummary(stats.expenseCount, stats.tagCount, stats.schemaVersion)
 
     override suspend fun restore(source: FileLocation) = Unit
 
@@ -108,6 +110,9 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setIncome(income: Income) = prefs.update { it.copy(income = income) }
 
     override suspend fun setOnlineRates(enabled: Boolean) = prefs.update { it.copy(onlineRates = enabled) }
+
+    override suspend fun setAddSheetCurrencies(codes: List<String>) =
+        prefs.update { it.copy(addSheetCurrencyCodes = codes) }
 
     override suspend fun setHomeStartLastViewed() = prefs.update { it.copy(homeStartLastViewed = true) }
 

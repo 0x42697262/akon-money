@@ -33,6 +33,7 @@ object PreferenceKeys {
     const val HOME_START_PAGE = "akon-money:home-start-page:v1"
     const val HISTORY_START_PAGE = "akon-money:history-start-page:v1"
     const val ONLINE_RATES = "akon-money:online-rates:v1"
+    const val ADD_SHEET_CURRENCIES = "akon-money:add-currencies:v1"
     const val TAG_ORDER = "akon-money:tag-order:v1"
     const val UNUSUAL_DAY_FACTOR = "akon-money:unusual-day-factor:v1"
     const val UNUSUAL_DAY_MAX = "akon-money:unusual-day-max:v1"
@@ -105,6 +106,7 @@ object PreferenceCodec {
             tagOrder = decodeTagOrder(raw[PreferenceKeys.TAG_ORDER]),
             income = decodeIncome(raw[PreferenceKeys.INCOME]),
             onlineRates = decodeBoolean(raw[PreferenceKeys.ONLINE_RATES], defaults.onlineRates),
+            addSheetCurrencyCodes = decodeCodes(raw[PreferenceKeys.ADD_SHEET_CURRENCIES]),
             unusualDays =
             UnusualDayRule(
                 factor = decodeFactor(raw[PreferenceKeys.UNUSUAL_DAY_FACTOR], defaults.unusualDays.factor),
@@ -132,6 +134,8 @@ object PreferenceCodec {
     fun encodeHistoryPage(page: HistoryPage): String = historyPages.getValue(page)
 
     fun encodeCategories(categories: List<String>): String = JsonArray(categories.map(::JsonPrimitive)).toString()
+
+    fun encodeCodes(codes: List<String>): String = JsonArray(codes.map(::JsonPrimitive)).toString()
 
     fun encodeTagOrder(tagIds: List<Long>): String = JsonArray(tagIds.map(::JsonPrimitive)).toString()
 
@@ -178,6 +182,11 @@ object PreferenceCodec {
             names.filterNotNull()
         }
     }
+
+    private fun decodeCodes(raw: String?): List<String> = (parse(raw) as? JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { primitive -> primitive.isString }?.content }
+        ?.distinct()
+        .orEmpty()
 
     private fun decodeFactor(raw: String?, default: Double): Double =
         raw?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: default

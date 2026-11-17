@@ -16,6 +16,7 @@ import com.wineff.akonmoney.domain.model.MainCurrencyChange
 import com.wineff.akonmoney.domain.model.RateNeed
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.ffi.CurrencyRateInput
@@ -58,6 +59,12 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
             updated += runner.write { store.applyRate(from.code, official.toInput()) }.toInt()
         }
         return updated
+    }
+
+    override fun savedRates(): Flow<List<SavedRate>> = runner.observe {
+        store.listRates().mapNotNull { stored ->
+            stored.toDomain()?.let { SavedRate(stored.fromCode, stored.toCode, it) }
+        }
     }
 
     override fun changeMainCurrency(

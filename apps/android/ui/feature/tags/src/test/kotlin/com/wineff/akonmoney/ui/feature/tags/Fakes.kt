@@ -124,6 +124,9 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
 
     override suspend fun setOnlineRates(enabled: Boolean) = prefs.update { it.copy(onlineRates = enabled) }
 
+    override suspend fun setAddSheetCurrencies(codes: List<String>) =
+        prefs.update { it.copy(addSheetCurrencyCodes = codes) }
+
     override suspend fun setHomeStartLastViewed() = prefs.update { it.copy(homeStartLastViewed = true) }
 
     override suspend fun setHomeLastPage(page: HomePage) = prefs.update { it.copy(homeLastPage = page) }

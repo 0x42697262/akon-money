@@ -59,6 +59,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
 
     override suspend fun setOnlineRates(enabled: Boolean) = putBoolean(PreferenceKeys.ONLINE_RATES, enabled)
 
+    override suspend fun setAddSheetCurrencies(codes: List<String>) =
+        put(PreferenceKeys.ADD_SHEET_CURRENCIES, PreferenceCodec.encodeCodes(codes))
+
     override suspend fun setHomeStartLastViewed() = put(PreferenceKeys.HOME_START_PAGE, PreferenceCodec.LAST_VIEWED)
 
     override suspend fun setHomeLastPage(page: HomePage) =

@@ -13,6 +13,8 @@ enum class RateOrigin {
 
 data class ExchangeRate(val rate: String, val source: RateOrigin, val date: LocalDate)
 
+data class SavedRate(val fromCode: String, val toCode: String, val rate: ExchangeRate)
+
 data class RateNeed(val currencyCode: String, val date: LocalDate)
 
 sealed interface RateResolution {

@@ -15,4 +15,5 @@ dependencies {
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
 }

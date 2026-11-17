@@ -13,6 +13,7 @@ import com.wineff.akonmoney.domain.model.Page
 import com.wineff.akonmoney.domain.model.RateNeed
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -163,6 +164,8 @@ class FakeCurrencyRepository(
 
     override suspend fun refreshProvisional(): Int = 0
 
+    override fun savedRates(): Flow<List<SavedRate>> = flowOf(emptyList())
+
     override fun changeMainCurrency(
         currencyCode: String,
         manualRates: Map<RateNeed, String>,
@@ -257,6 +260,9 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setIncome(income: Income) = prefs.update { it.copy(income = income) }
 
     override suspend fun setOnlineRates(enabled: Boolean) = prefs.update { it.copy(onlineRates = enabled) }
+
+    override suspend fun setAddSheetCurrencies(codes: List<String>) =
+        prefs.update { it.copy(addSheetCurrencyCodes = codes) }
 
     override suspend fun setHomeStartLastViewed() = prefs.update { it.copy(homeStartLastViewed = true) }
 

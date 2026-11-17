@@ -13,10 +13,12 @@ import com.wineff.akonmoney.domain.model.MainCurrencyChange
 import com.wineff.akonmoney.domain.model.RateNeed
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.ffi.CurrencyRateInput
 import com.wineff.akonmoney.ffi.RateInputRecord
 import com.wineff.akonmoney.ffi.RateNeedOut
 import com.wineff.akonmoney.ffi.StoredRateOut
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -213,5 +215,22 @@ class RateRulesTest {
         val body = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{}}"""
 
         assertFailsWith<DomainError.Network> { FrankfurterParser.parse(body, "PHP") }
+    }
+
+    @Test
+    fun `saved rates list the newest rate of each pair`() = runTest {
+        store.rates[Triple("USD", "PHP", "2026-11-12")] = StoredRateOut("USD", "PHP", "2026-11-12", "58", "ecb")
+        store.rates[Triple("USD", "PHP", "2026-11-13")] = StoredRateOut("USD", "PHP", "2026-11-13", "63.813", "ecb")
+        store.rates[Triple("VND", "PHP", "2026-11-14")] = StoredRateOut("VND", "PHP", "2026-11-14", "0.0023", "manual")
+
+        val saved = repository(FakeRateSource { _, _, _ -> error("no request expected") }).savedRates().first()
+
+        assertEquals(
+            listOf(
+                SavedRate("USD", "PHP", ExchangeRate("63.813", RateOrigin.Ecb, FRIDAY)),
+                SavedRate("VND", "PHP", ExchangeRate("0.0023", RateOrigin.Manual, SATURDAY)),
+            ),
+            saved,
+        )
     }
 }

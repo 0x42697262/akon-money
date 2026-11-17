@@ -5,6 +5,7 @@ import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.ffi.AnalyticsReportOut
 import com.wineff.akonmoney.ffi.AppStateEntryOut
+import com.wineff.akonmoney.ffi.BackupSummaryOut
 import com.wineff.akonmoney.ffi.CategorySeriesOut
 import com.wineff.akonmoney.ffi.CsvColumnConfigOut
 import com.wineff.akonmoney.ffi.CurrencyOut
@@ -147,6 +148,11 @@ open class FakeStore : StoreInterface {
 
     override fun storedRate(fromCode: String, toCode: String, rateDate: String): StoredRateOut? =
         rates[Triple(fromCode, toCode, rateDate)]
+
+    override fun listRates(): List<StoredRateOut> = rates.values
+        .groupBy { it.fromCode to it.toCode }
+        .map { (_, list) -> list.maxBy { it.rateDate } }
+        .sortedWith(compareBy({ it.fromCode }, { it.toCode }))
 }
 
 internal class FakeCore(override val store: StoreInterface) : AkonCore {
@@ -154,7 +160,7 @@ internal class FakeCore(override val store: StoreInterface) : AkonCore {
 
     override fun evaluateAmount(expression: String, currencyCode: String): Long = throw UnsupportedOperationException()
 
-    override fun validateBackup(path: String): Unit = throw UnsupportedOperationException()
+    override fun validateBackup(path: String): BackupSummaryOut = throw UnsupportedOperationException()
 
     override fun close() = Unit
 }

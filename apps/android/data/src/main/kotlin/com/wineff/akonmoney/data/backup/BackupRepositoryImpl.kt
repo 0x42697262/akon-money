@@ -5,6 +5,7 @@ import android.net.Uri
 import com.wineff.akonmoney.data.DataConstants
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.toDomain
+import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.CsvColumnKey
 import com.wineff.akonmoney.domain.model.DbStats
@@ -40,12 +41,17 @@ internal class BackupRepositoryImpl(
 ) : BackupRepository {
     override fun stats(): Flow<DbStats> = runner.observe { store.dbStats().toDomain(store.schemaVersion()) }
 
-    override suspend fun validate(source: FileLocation) =
-        withLocalCopy(source, DataConstants.TEMP_DB_SUFFIX) { path -> runner.call { core.validateBackup(path) } }
+    override suspend fun validate(source: FileLocation): BackupSummary =
+        withLocalCopy(source, DataConstants.TEMP_DB_SUFFIX) { path ->
+            runner.call {
+                core.validateBackup(path)
+            }.let { BackupSummary(it.expenseCount, it.tagCount, it.schemaVersion) }
+        }
 
     override suspend fun restore(source: FileLocation) = withLocalCopy(source, DataConstants.TEMP_DB_SUFFIX) { path ->
         runner.call { core.validateBackup(path) }
         runner.write { store.restoreDb(path) }
+        Unit
     }
 
     override suspend fun snapshot(target: FileLocation): Long = when (target) {
