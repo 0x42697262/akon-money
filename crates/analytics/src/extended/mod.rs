@@ -1,4 +1,5 @@
 pub mod anomalies;
+pub mod impulse;
 pub mod js;
 
 use std::cmp::Ordering;
@@ -12,6 +13,7 @@ use crate::normalize::{filter_by_date_range, normalize, LocalZone, Txn};
 use crate::stats::group_by;
 
 use self::anomalies::{rolling_report, z_score_report, RollingReport, ZScoreReport};
+use self::impulse::{impulse_report, ImpulseReport};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -37,6 +39,7 @@ pub struct ExtendedReport {
     pub transactions: Vec<Txn>,
     pub z_score: ZScoreReport,
     pub rolling: RollingReport,
+    pub impulse: ImpulseReport,
 }
 
 pub(crate) fn group_by_category(txns: &[Txn]) -> Vec<(String, Vec<&Txn>)> {
@@ -70,5 +73,10 @@ pub fn extended_metrics(records: &[Expense], options: &ExtendedOptions, zone: Lo
         if unfiltered { records.to_vec() } else { filter_by_date_range(records, &options.from, &options.to, zone) };
     let scoped = spending_txns(&scoped_records, zone);
 
-    ExtendedReport { z_score: z_score_report(&scoped), rolling: rolling_report(&scoped), transactions: scoped }
+    ExtendedReport {
+        z_score: z_score_report(&scoped),
+        rolling: rolling_report(&scoped),
+        impulse: impulse_report(&scoped_records, &scoped, options.impulse_threshold, &options.impulse_categories, zone),
+        transactions: scoped,
+    }
 }

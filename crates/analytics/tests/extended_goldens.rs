@@ -3,13 +3,28 @@ mod common;
 use analytics::extended::{extended_metrics, ExtendedOptions, ExtendedReport};
 use common::{assert_matches, expenses, golden, zone};
 
+const IMPULSE_THRESHOLD: f64 = 500.0;
+const IMPULSE_CATEGORIES: [&str; 3] = ["Daily Food", "Coffee", "Snacks"];
+
 fn report(options: ExtendedOptions) -> ExtendedReport {
     extended_metrics(&expenses(), &options, zone())
 }
 
+fn assert_section(name: &str, options: ExtendedOptions, key: &str) {
+    let actual = serde_json::to_value(report(options)).unwrap();
+    assert_matches(&format!("{name}.{key}"), &actual[key], &golden(name)[key]);
+}
+
 fn assert_weighted_section(key: &str) {
-    let actual = serde_json::to_value(report(ExtendedOptions::default())).unwrap();
-    assert_matches(&format!("extended-weighted.{key}"), &actual[key], &golden("extended-weighted")[key]);
+    assert_section("extended-weighted", ExtendedOptions::default(), key);
+}
+
+fn impulse_options() -> ExtendedOptions {
+    ExtendedOptions {
+        impulse_threshold: Some(IMPULSE_THRESHOLD),
+        impulse_categories: IMPULSE_CATEGORIES.iter().map(|name| name.to_string()).collect(),
+        ..ExtendedOptions::default()
+    }
 }
 
 #[test]
@@ -25,4 +40,14 @@ fn weighted_z_score() {
 #[test]
 fn weighted_rolling() {
     assert_weighted_section("rolling");
+}
+
+#[test]
+fn weighted_impulse() {
+    assert_weighted_section("impulse");
+}
+
+#[test]
+fn impulse_food_500_impulse() {
+    assert_section("extended-impulse-food-500", impulse_options(), "impulse");
 }
