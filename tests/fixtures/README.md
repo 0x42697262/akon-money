@@ -11,7 +11,7 @@ byte-reproducible; never edit these files by hand.
 | `synthetic-v5.db` | Same data at schema v5 (no `app_state`), for restore/upgrade tests | same |
 | `synthetic-expenses.json` | `ExpenseRecord[]` exactly as the app loads them (`list_expenses`, sort oldest, all pages), one record per line | same |
 | `synthetic-tags.json` | `Tag[]` as `list_tags` returns them | same |
-| `goldens/*.json` | Outputs of the TypeScript analytics engines over `synthetic-expenses.json` | `pnpm goldens` |
+| `goldens/*.json` | Outputs of the original TypeScript analytics engines over `synthetic-expenses.json` (frozen; the TS app was removed) | generated before e03f012 |
 
 ## What the dataset contains on purpose
 
@@ -34,12 +34,11 @@ committed files against a fresh generation and checks every shape above is prese
 - `extended-trailing`, `extended-linear` keep only `projection`, `scenarios`, `insights`;
   `extended-impulse-food-500` keeps only `impulse`, `insights`. Every other golden is the full
   return value.
-- `pnpm test` fails when an engine's output changes. Regenerate only for an intended change:
-  `pnpm goldens`, then review the diff.
+- `crates/analytics/tests/goldens.rs` compares the Rust engines against these files. They are
+  frozen reference outputs; change them only for an intended engine change, by hand, with a review.
 
 ## Regenerate
 
 ```sh
 cargo run -p fixtures   # databases + JSON
-pnpm goldens            # goldens (after the JSON changed)
 ```

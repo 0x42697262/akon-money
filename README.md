@@ -1,7 +1,20 @@
-# Tauri + Vue + TypeScript
+# Akon Money
 
-This template should help get you started developing with Vue 3 and TypeScript in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+A local-only expense tracker for Android. Multi-currency with an exact main-currency value per
+expense (PHP by default), tags grouped by categories, a calculator keypad for fast entry, History
+with filters and grouping, Insights with drill-downs, and manual backup/restore and CSV import/export.
+No account, no server: everything stays in one SQLite database on the phone.
 
-## Recommended IDE Setup
+Built with Kotlin + Jetpack Compose (UI adapted from [Mihon](https://github.com/mihonapp/mihon),
+Apache-2.0) on a Rust core (rusqlite + UniFFI). Exchange rates come from the ECB via
+[frankfurter.dev](https://frankfurter.dev); only the currency pair and date are sent.
 
-- [VS Code](https://code.visualstudio.com/) + [Vue - Official](https://marketplace.visualstudio.com/items?itemName=Vue.volar) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## Build
+
+```sh
+nix develop
+cd apps/android && ./gradlew verify :app:assembleDebug
+scripts/release-android.sh 0.4.0   # signed release APK in dist/
+```
+
+See `AGENTS.md` for the layout, rules and every test command.
