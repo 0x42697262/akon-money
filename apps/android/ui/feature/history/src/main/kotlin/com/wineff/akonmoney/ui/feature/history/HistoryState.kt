@@ -30,8 +30,14 @@ sealed interface TimelineEntry {
     val date: LocalDate
 
     @Immutable
-    data class Day(override val date: LocalDate, val label: DayLabel, val total: String?) : TimelineEntry {
-        override val key: String get() = HistoryConstants.DAY_KEY_PREFIX + date
+    data class Day(
+        override val date: LocalDate,
+        val label: DayLabel,
+        val total: String?,
+        val kind: TimelineGroup = TimelineGroup.Day,
+        val to: LocalDate = date,
+    ) : TimelineEntry {
+        override val key: String get() = HistoryConstants.DAY_KEY_PREFIX + kind + date
     }
 
     @Immutable
@@ -94,6 +100,10 @@ sealed interface ActiveFilter {
     data class Sorted(val sort: ExpenseSort) : ActiveFilter {
         override val key: String get() = "sort"
     }
+
+    data class Grouped(val group: TimelineGroup) : ActiveFilter {
+        override val key: String get() = "group"
+    }
 }
 
 @Immutable
@@ -128,6 +138,8 @@ data class HistoryState(
     val hasExpenses: Boolean = true,
     val startPage: HistoryPage = HistoryPage.Timeline,
     val showTransactionIds: Boolean = false,
+    val headerTapFilter: Boolean = true,
+    val group: TimelineGroup = TimelineGroup.Day,
     val filter: HistoryFilter = HistoryFilter(),
     val activeFilters: List<ActiveFilter> = emptyList(),
     val entries: List<TimelineEntry> = emptyList(),

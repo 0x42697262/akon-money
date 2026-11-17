@@ -19,6 +19,9 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -37,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagFilterState
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
 import com.wineff.akonmoney.ui.core.components.AmountText
@@ -60,6 +64,8 @@ private val SheetBottomPadding = 16.dp
 
 private val PERIODS = listOf(Period.All, Period.ThisMonth, Period.LastMonth, Period.ThreeMonths)
 private val SORTS = ExpenseSort.entries
+private val CUSTOM_PERIODS = setOf(Period.Custom, Period.Month, Period.Week, Period.Day)
+private val GROUPS = HistoryGroup.entries
 
 @Composable
 internal fun FilterSheet(state: HistoryState, actions: HistoryActions) {
@@ -93,6 +99,7 @@ fun FilterSheetContent(state: HistoryState, actions: HistoryActions, modifier: M
         PeriodSection(state.filter, state.today, onCustom = { pickingDates = true }, actions = actions)
         TagSection(state, expanded, onToggleExpanded = { expanded = !expanded }, actions = actions)
         if (state.options.maxAmountMinor > 0) AmountSection(state, actions)
+        if (state.filter.isGrouped) GroupSection(state.group, actions)
         SortSection(state.filter.sort, actions)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Button(onClick = actions.onDismissDialog, modifier = Modifier.testTag(TestTags.HISTORY_SHOW_RESULTS)) {
@@ -137,7 +144,7 @@ private fun PeriodSection(filter: HistoryFilter, today: LocalDate, onCustom: () 
                     label = { Text(text = periodLabel(period, null, null, today)) },
                 )
             }
-            val custom = filter.period == Period.Custom || filter.period == Period.Month || filter.period == Period.Day
+            val custom = filter.period in CUSTOM_PERIODS
             FilterChip(
                 selected = custom,
                 onClick = onCustom,
@@ -296,6 +303,34 @@ private fun AmountSection(state: HistoryState, actions: HistoryActions) {
         )
     }
 }
+
+@Composable
+private fun GroupSection(group: TimelineGroup, actions: HistoryActions) {
+    Column {
+        SectionLabel(stringResource(R.string.history_group))
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            GROUPS.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected =
+                    group == option.toTimeline() || (group == TimelineGroup.None && option == HistoryGroup.Day),
+                    onClick = { actions.onGroup(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index, GROUPS.size),
+                    modifier = Modifier.testTag(TestTags.HISTORY_GROUP_PREFIX + option.name.lowercase()),
+                    label = { Text(text = groupLabel(option)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun groupLabel(group: HistoryGroup): String = stringResource(
+    when (group) {
+        HistoryGroup.Day -> R.string.history_group_day
+        HistoryGroup.Week -> R.string.history_group_week
+        HistoryGroup.Month -> R.string.history_group_month
+    },
+)
 
 @Composable
 private fun SortSection(sort: ExpenseSort, actions: HistoryActions) {

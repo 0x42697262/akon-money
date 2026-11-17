@@ -39,6 +39,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.ExpenseSort
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
@@ -92,6 +93,8 @@ class HistoryActions(
     val onAskDelete: () -> Unit = {},
     val onApplyTag: (Long) -> Unit = {},
     val onConfirmDelete: () -> Unit = {},
+    val onGroup: (HistoryGroup) -> Unit = {},
+    val onHeader: (TimelineGroup, LocalDate, LocalDate) -> Unit = { _, _, _ -> },
 )
 
 @Composable
@@ -260,6 +263,11 @@ internal fun activeFilterLabel(active: ActiveFilter, today: LocalDate): String =
     is ActiveFilter.Weekdays -> weekdaysLabel(active.days)
 
     is ActiveFilter.Sorted -> sortLabel(active.sort)
+
+    is ActiveFilter.Grouped ->
+        stringResource(
+            if (active.group == TimelineGroup.Month) R.string.history_grouped_month else R.string.history_grouped_week,
+        )
 }
 
 @Composable
@@ -293,6 +301,13 @@ internal fun periodLabel(period: Period, from: LocalDate?, to: LocalDate?, today
 
         Period.Day -> from?.let { dayLabelText(dayLabel(it, today, locale)) }
             ?: stringResource(R.string.history_period_custom)
+
+        Period.Week ->
+            if (from != null && to != null) {
+                weekLabel(from, to, today, locale)
+            } else {
+                stringResource(R.string.history_period_custom)
+            }
 
         Period.Custom -> {
             val formatter = DateTimeFormatter.ofPattern(HistoryConstants.DAY_PATTERN, locale)

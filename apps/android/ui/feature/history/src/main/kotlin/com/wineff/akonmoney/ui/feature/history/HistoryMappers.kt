@@ -5,9 +5,11 @@ import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.domain.report.UnusualDays
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.format.DayLabel
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.formatMoney
@@ -17,6 +19,8 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 internal fun Expense.isSpending(): Boolean = tags.none { it.isTransfer }
@@ -35,29 +39,82 @@ internal fun Expense.toItem(zone: ZoneId, currency: CurrencyFormat): HistoryItem
 
 internal fun timelineEntries(
     items: List<HistoryItem>,
-    grouped: Boolean,
+    group: TimelineGroup,
     days: Map<LocalDate, DaySummary>,
     today: LocalDate,
     currency: CurrencyFormat,
+    weekStart: WeekStart = WeekStart.Monday,
     locale: Locale = Locale.getDefault(),
 ): List<TimelineEntry> {
-    if (!grouped) return items.map { TimelineEntry.Row(it) }
+    if (group == TimelineGroup.None) return items.map { TimelineEntry.Row(it) }
     val entries = mutableListOf<TimelineEntry>()
-    var current: LocalDate? = null
+    var current: Pair<LocalDate, LocalDate>? = null
     items.forEach { item ->
-        if (item.date != current) {
-            current = item.date
-            val spent = days[item.date]?.takeIf { it.count > 0 }?.spentMinor
+        val bounds = bucketOf(item.date, group, weekStart)
+        if (bounds != current) {
+            current = bounds
+            val (from, to) = bounds
+            val inside = days.values.filter { !it.date.isBefore(from) && !it.date.isAfter(to) }
+            val spent = inside.takeIf { list -> list.any { it.count > 0 } }?.sumOf { it.spentMinor }
             entries +=
                 TimelineEntry.Day(
-                    date = item.date,
-                    label = dayLabel(item.date, today, locale),
+                    date = from,
+                    label = headerLabel(group, from, to, today, locale),
                     total = spent?.let { formatMoney(it, currency, FractionMode.Auto) },
+                    kind = group,
+                    to = to,
                 )
         }
         entries += TimelineEntry.Row(item)
     }
     return entries
+}
+
+internal fun bucketOf(date: LocalDate, group: TimelineGroup, weekStart: WeekStart): Pair<LocalDate, LocalDate> =
+    when (group) {
+        TimelineGroup.Week -> {
+            val first = if (weekStart == WeekStart.Sunday) DayOfWeek.SUNDAY else DayOfWeek.MONDAY
+            val start = date.with(TemporalAdjusters.previousOrSame(first))
+            start to start.plusDays(HistoryConstants.DAYS_PER_WEEK - 1)
+        }
+
+        TimelineGroup.Month -> YearMonth.from(date).let { it.atDay(1) to it.atEndOfMonth() }
+
+        TimelineGroup.Day, TimelineGroup.None -> date to date
+    }
+
+private fun headerLabel(
+    group: TimelineGroup,
+    from: LocalDate,
+    to: LocalDate,
+    today: LocalDate,
+    locale: Locale,
+): DayLabel = when (group) {
+    TimelineGroup.Week -> DayLabel.Date(weekLabel(from, to, today, locale))
+    TimelineGroup.Month -> DayLabel.Date(monthLabel(from, locale))
+    TimelineGroup.Day, TimelineGroup.None -> dayLabel(from, today, locale)
+}
+
+internal fun monthLabel(date: LocalDate, locale: Locale): String =
+    date.format(DateTimeFormatter.ofPattern(HistoryConstants.MONTH_TITLE_PATTERN, locale))
+
+internal fun weekLabel(from: LocalDate, to: LocalDate, today: LocalDate, locale: Locale): String {
+    val withYear = from.year != to.year || from.year != today.year
+    val start =
+        DateTimeFormatter.ofPattern(
+            if (withYear) HistoryConstants.DAY_YEAR_PATTERN else HistoryConstants.DAY_PATTERN,
+            locale,
+        )
+    val end =
+        DateTimeFormatter.ofPattern(
+            when {
+                withYear -> HistoryConstants.DAY_YEAR_PATTERN
+                from.month == to.month -> HistoryConstants.DAY_OF_MONTH_PATTERN
+                else -> HistoryConstants.DAY_PATTERN
+            },
+            locale,
+        )
+    return from.format(start) + HistoryConstants.RANGE_SEPARATOR + to.format(end)
 }
 
 internal fun monthTotals(days: List<DaySummary>, currency: CurrencyFormat): Map<YearMonth, String> = days
@@ -133,30 +190,36 @@ private fun dayBars(
 
 private val DaySummary.mutedMinor: Long get() = recurringMinor + transferMinor
 
-internal fun activeFilters(filter: HistoryFilter, tags: Map<Long, Tag>, currency: CurrencyFormat): List<ActiveFilter> =
-    buildList {
-        if (filter.period != Period.All) add(ActiveFilter.Dates(filter.period, filter.from, filter.to))
-        filter.includeTagIds.mapNotNull { tags[it] }.takeIf { it.isNotEmpty() }?.let { add(ActiveFilter.Include(it)) }
-        filter.excludeTagIds.mapNotNull { tags[it] }.takeIf { it.isNotEmpty() }?.let { add(ActiveFilter.Exclude(it)) }
-        if (filter.minAmountMinor != null || filter.maxAmountMinor != null) {
-            add(
-                ActiveFilter.Amount(
-                    low = formatMoney(filter.minAmountMinor ?: 0, currency, FractionMode.Auto),
-                    high = filter.maxAmountMinor?.let { formatMoney(it, currency, FractionMode.Auto) },
-                ),
-            )
-        }
-        if (filter.weekdays.isNotEmpty()) add(ActiveFilter.Weekdays(filter.weekdays.map(DayOfWeek::of)))
-        if (filter.sort != ExpenseSort.Newest) add(ActiveFilter.Sorted(filter.sort))
+internal fun activeFilters(
+    filter: HistoryFilter,
+    tags: Map<Long, Tag>,
+    currency: CurrencyFormat,
+    group: TimelineGroup = TimelineGroup.Day,
+): List<ActiveFilter> = buildList {
+    if (filter.period != Period.All) add(ActiveFilter.Dates(filter.period, filter.from, filter.to))
+    filter.includeTagIds.mapNotNull { tags[it] }.takeIf { it.isNotEmpty() }?.let { add(ActiveFilter.Include(it)) }
+    filter.excludeTagIds.mapNotNull { tags[it] }.takeIf { it.isNotEmpty() }?.let { add(ActiveFilter.Exclude(it)) }
+    if (filter.minAmountMinor != null || filter.maxAmountMinor != null) {
+        add(
+            ActiveFilter.Amount(
+                low = formatMoney(filter.minAmountMinor ?: 0, currency, FractionMode.Auto),
+                high = filter.maxAmountMinor?.let { formatMoney(it, currency, FractionMode.Auto) },
+            ),
+        )
     }
+    if (filter.weekdays.isNotEmpty()) add(ActiveFilter.Weekdays(filter.weekdays.map(DayOfWeek::of)))
+    if (filter.sort != ExpenseSort.Newest) add(ActiveFilter.Sorted(filter.sort))
+    if (group == TimelineGroup.Week || group == TimelineGroup.Month) add(ActiveFilter.Grouped(group))
+}
 
 internal fun HistoryFilter.without(filter: ActiveFilter): HistoryFilter = when (filter) {
-    is ActiveFilter.Dates -> withPeriod(Period.All)
+    is ActiveFilter.Dates -> drillBack() ?: withPeriod(Period.All)
     is ActiveFilter.Include -> copy(includeTagIds = emptyList())
     is ActiveFilter.Exclude -> copy(excludeTagIds = emptyList())
     is ActiveFilter.Amount -> copy(minAmountMinor = null, maxAmountMinor = null)
     is ActiveFilter.Weekdays -> copy(weekdays = emptyList())
     is ActiveFilter.Sorted -> copy(sort = ExpenseSort.Newest)
+    is ActiveFilter.Grouped -> copy(groupOverride = null)
 }
 
 internal fun tagGroups(tags: List<Tag>, categoryOrder: List<String>): List<TagGroup> {

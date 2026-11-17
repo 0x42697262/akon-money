@@ -1,12 +1,15 @@
 package com.wineff.akonmoney.ui.feature.history
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.DayHeader
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
@@ -27,6 +31,7 @@ import com.wineff.akonmoney.ui.core.components.VerticalFastScroller
 import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
 import com.wineff.akonmoney.ui.core.components.row.ExpenseRowData
 import com.wineff.akonmoney.ui.core.components.row.clockTime
+import com.wineff.akonmoney.ui.core.components.row.weekdayTime
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
@@ -38,6 +43,7 @@ import java.time.format.DateTimeFormatter
 
 private const val ROW_CONTENT_TYPE = "row"
 private const val DAY_CONTENT_TYPE = "day"
+private val HeaderIconSize = 16.dp
 
 @Composable
 internal fun TimelinePage(
@@ -55,7 +61,7 @@ internal fun TimelinePage(
     val locale = currentLocale()
     val entries by rememberUpdatedState(state.entries)
     val monthTotals by rememberUpdatedState(state.monthTotals)
-    val grouped = state.filter.isGrouped
+    val grouped = state.group != TimelineGroup.None
     val monthFormatter = DateTimeFormatter.ofPattern(HistoryConstants.MONTH_PATTERN, locale)
     VerticalFastScroller(
         listState = listState,
@@ -81,11 +87,7 @@ internal fun TimelinePage(
                             key = Scroller.STICKY_HEADER_KEY_PREFIX + entry.key,
                             contentType = DAY_CONTENT_TYPE,
                         ) {
-                            DayHeader(
-                                label = dayLabelText(entry.label),
-                                total = entry.total,
-                                modifier = Modifier.background(MaterialTheme.colorScheme.background),
-                            )
+                            GroupHeader(entry, state.headerTapFilter, actions)
                         }
 
                     is TimelineEntry.Row ->
@@ -133,12 +135,53 @@ private fun HistoryRow(item: HistoryItem, state: HistoryState, actions: HistoryA
 }
 
 @Composable
+private fun GroupHeader(entry: TimelineEntry.Day, tappable: Boolean, actions: HistoryActions) {
+    val label = dayLabelText(entry.label)
+    val description = stringResource(R.string.history_header_filter, label)
+    DayHeader(
+        label = label,
+        total = entry.total,
+        modifier =
+        Modifier
+            .background(MaterialTheme.colorScheme.background)
+            .then(
+                if (tappable) {
+                    Modifier
+                        .clickable(onClickLabel = description) { actions.onHeader(entry.kind, entry.date, entry.to) }
+                        .testTag(TestTags.HISTORY_HEADER_PREFIX + entry.kind.name.lowercase() + "_" + entry.date)
+                } else {
+                    Modifier
+                },
+            ),
+        trailing =
+        if (tappable) {
+            {
+                Icon(
+                    imageVector = AkonIcons.FilterAlt,
+                    contentDescription = null,
+                    modifier = Modifier.size(HeaderIconSize),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
 private fun rowTime(item: HistoryItem, state: HistoryState): String? {
     val locale = currentLocale()
-    return if (state.filter.isGrouped) {
-        item.time?.let { clockTime(it, locale) }
-    } else {
-        dayLabelText(dayLabel(item.date, state.today, locale))
+    return when {
+        !state.filter.isGrouped -> dayLabelText(dayLabel(item.date, state.today, locale))
+
+        state.group == TimelineGroup.Week || state.group == TimelineGroup.Month -> weekdayTime(
+            item.date,
+            item.time,
+            locale,
+        )
+
+        else -> item.time?.let { clockTime(it, locale) }
     }
 }
 

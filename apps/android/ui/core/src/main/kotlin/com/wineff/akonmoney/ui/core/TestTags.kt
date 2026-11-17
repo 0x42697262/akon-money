@@ -36,6 +36,8 @@ object TestTags {
     const val HISTORY_FILTER_ALL_TAGS = "history_filter_all_tags"
     const val HISTORY_SHOW_RESULTS = "history_show_results"
     const val HISTORY_CHIP_PREFIX = "history_chip_"
+    const val HISTORY_GROUP_PREFIX = "history_group_"
+    const val HISTORY_HEADER_PREFIX = "history_header_"
     const val HISTORY_SELECT_ALL = "history_select_all"
     const val HISTORY_ADD_TAGS = "history_add_tags"
     const val HISTORY_REMOVE_TAGS = "history_remove_tags"

@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.TagFilterState
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.UnusualDayRule
@@ -431,6 +432,86 @@ class HistoryViewModelTest {
             assertEquals(HistoryEvent.ShowTimeline, awaitItem())
             assertEquals(listOf(8L, 9), viewModel.state.value.rowIds())
         }
+    }
+
+    @Test
+    fun `grouping comes from preferences and header taps step down one level with back undoing one`() =
+        runTest(dispatcher) {
+            preferences.prefs.value = Preferences(historyGroup = HistoryGroup.Month)
+            val viewModel = started()
+            viewModel.cycleTag(FOOD.id)
+            advanceUntilIdle()
+            assertEquals(TimelineGroup.Month, viewModel.state.value.group)
+            assertEquals(listOf("include", "group"), viewModel.state.value.activeFilters.map { it.key })
+
+            viewModel.openHeader(TimelineGroup.Month, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30))
+            advanceUntilIdle()
+            val month = viewModel.state.value
+            assertEquals(TimelineGroup.Week, month.group)
+            assertEquals(listOf(1L, 4, 5), month.rowIds())
+            assertEquals(
+                listOf(ActiveFilter.Dates(Period.Month, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30))),
+                month.activeFilters.filterIsInstance<ActiveFilter.Dates>(),
+            )
+            assertTrue(ActiveFilter.Grouped(TimelineGroup.Week) in month.activeFilters)
+            assertEquals(LocalDate.of(2026, 11, 9), month.days().first().date)
+            assertEquals("₱1,412.75", month.days().first().total)
+
+            viewModel.openHeader(TimelineGroup.Week, LocalDate.of(2026, 11, 9), LocalDate.of(2026, 11, 15))
+            viewModel.openHeader(TimelineGroup.Day, LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 13))
+            advanceUntilIdle()
+            val day = viewModel.state.value
+            assertEquals(TimelineGroup.None, day.group)
+            assertTrue(day.days().isEmpty())
+            assertEquals(listOf(4L, 5), day.rowIds())
+
+            viewModel.drillBack()
+            advanceUntilIdle()
+            assertEquals(TimelineGroup.Day, viewModel.state.value.group)
+            assertEquals(Period.Week, viewModel.state.value.filter.period)
+            viewModel.remove(viewModel.state.value.activeFilters.first { it is ActiveFilter.Dates })
+            advanceUntilIdle()
+            assertEquals(TimelineGroup.Week, viewModel.state.value.group)
+            viewModel.drillBack()
+            advanceUntilIdle()
+            assertEquals(HistoryFilter(includeTagIds = listOf(FOOD.id)), viewModel.state.value.filter)
+            assertEquals(TimelineGroup.Month, viewModel.state.value.group)
+        }
+
+    @Test
+    fun `the group control and the grouped chip write the remembered grouping`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(TimelineGroup.Day, viewModel.state.value.group)
+        viewModel.setGroup(HistoryGroup.Week)
+        advanceUntilIdle()
+        assertEquals(HistoryGroup.Week, preferences.prefs.value.historyGroup)
+        assertEquals(TimelineGroup.Week, viewModel.state.value.group)
+
+        viewModel.remove(ActiveFilter.Grouped(TimelineGroup.Week))
+        advanceUntilIdle()
+        assertEquals(HistoryGroup.Day, preferences.prefs.value.historyGroup)
+        assertEquals(TimelineGroup.Day, viewModel.state.value.group)
+
+        viewModel.showMonth(YearMonth.of(2026, 11))
+        advanceUntilIdle()
+        assertEquals(TimelineGroup.Week, viewModel.state.value.group)
+        viewModel.setSort(ExpenseSort.HighestAmount)
+        advanceUntilIdle()
+        assertEquals(TimelineGroup.None, viewModel.state.value.group)
+    }
+
+    @Test
+    fun `a drill survives a new view model on the same saved state`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openHeader(TimelineGroup.Day, TODAY, TODAY)
+        advanceUntilIdle()
+
+        val restored = started(handle)
+        assertEquals(TimelineGroup.None, restored.state.value.group)
+        restored.drillBack()
+        advanceUntilIdle()
+        assertEquals(HistoryFilter(), restored.state.value.filter)
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
@@ -146,7 +147,19 @@ class HistoryViewModel(
 
     fun resetFilters() = updateFilter { it.reset() }
 
-    fun remove(active: ActiveFilter) = updateFilter { it.without(active) }
+    fun remove(active: ActiveFilter) {
+        if (active is ActiveFilter.Grouped) viewModelScope.launch { preferences.setHistoryGroup(HistoryGroup.Day) }
+        updateFilter { it.without(active) }
+    }
+
+    fun setGroup(group: HistoryGroup) {
+        viewModelScope.launch { preferences.setHistoryGroup(group) }
+        updateFilter { it.copy(groupOverride = null) }
+    }
+
+    fun openHeader(kind: TimelineGroup, from: LocalDate, to: LocalDate) = updateFilter { it.drillInto(kind, from, to) }
+
+    fun drillBack() = updateFilter { it.drillBack() ?: it }
 
     fun applySeed(seed: HistorySeed) = updateFilter { HistoryFilter.of(seed).copy(search = null) }
 
@@ -284,16 +297,26 @@ class HistoryViewModel(
         val (allTags, mostUsed) = meta.tags
         val tagsById = allTags.associateBy { it.id }
         val items = data.loaded.items.map { it.toItem(clock.zone, format) }
+        val group = data.filter.timelineGroup(meta.preferences.historyGroup)
         return HistoryState(
             today = today,
             loading = false,
             hasExpenses = meta.hasExpenses,
             startPage = meta.preferences.historyOpensOn,
             showTransactionIds = meta.preferences.showTransactionIds,
+            headerTapFilter = meta.preferences.headerTapFilter,
+            group = group,
             filter = data.filter,
-            activeFilters = activeFilters(data.filter, tagsById, format),
+            activeFilters = activeFilters(data.filter, tagsById, format, group),
             entries =
-            timelineEntries(items, data.filter.isGrouped, data.summaries.associateBy { it.date }, today, format),
+            timelineEntries(
+                items,
+                group,
+                data.summaries.associateBy { it.date },
+                today,
+                format,
+                meta.preferences.weekStart,
+            ),
             total = data.loaded.total,
             canLoadMore = items.size < data.loaded.total,
             monthTotals = monthTotals(data.summaries, format),

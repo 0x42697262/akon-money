@@ -12,7 +12,9 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
@@ -74,7 +76,12 @@ private val OCTOBER_DAYS =
 private val SEPTEMBER_DAYS =
     (1..30).map { day -> DaySummary(LocalDate.of(2026, 9, day), 70_000L + (day * 46_133L) % 170_000, 3, 0) }
 
-private fun sampleState(filter: HistoryFilter = HistoryFilter(), selection: Selection? = null): HistoryState {
+private fun sampleState(
+    filter: HistoryFilter = HistoryFilter(),
+    selection: Selection? = null,
+    preferred: HistoryGroup = HistoryGroup.Day,
+): HistoryState {
+    val group = filter.timelineGroup(preferred)
     val days = NOVEMBER_DAYS + OCTOBER_DAYS + SEPTEMBER_DAYS
     val summaries =
         listOf(
@@ -86,14 +93,16 @@ private fun sampleState(filter: HistoryFilter = HistoryFilter(), selection: Sele
         today = TODAY,
         loading = false,
         filter = filter,
-        activeFilters = activeFilters(filter, SAMPLE_TAGS.associateBy { it.id }, PESO),
+        group = group,
+        activeFilters = activeFilters(filter, SAMPLE_TAGS.associateBy { it.id }, PESO, group),
         entries =
         timelineEntries(
             ITEMS.filter { filter.includeTagIds.isEmpty() || it.tags.any { tag -> tag.id in filter.includeTagIds } },
-            filter.isGrouped,
+            group,
             summaries.associateBy { it.date },
             TODAY,
             PESO,
+            WeekStart.Monday,
             Locale.US,
         ),
         total = 41,
@@ -160,6 +169,30 @@ class HistoryScreenshotTest {
     fun s8AmountSort() = capture(
         "s8-history-by-amount",
         sampleState(HistoryFilter(sort = ExpenseSort.HighestAmount)),
+        HistoryPage.Timeline,
+    )
+
+    @Test
+    fun groupedByWeek() = capture(
+        "t058-history-grouped-week",
+        sampleState(preferred = HistoryGroup.Week),
+        HistoryPage.Timeline,
+    )
+
+    @Test
+    fun groupedByMonth() = capture(
+        "t058-history-grouped-month",
+        sampleState(preferred = HistoryGroup.Month),
+        HistoryPage.Timeline,
+    )
+
+    @Test
+    fun drilledIntoAWeek() = capture(
+        "t058-history-drill-week",
+        sampleState(
+            HistoryFilter().drillInto(TimelineGroup.Week, LocalDate.of(2026, 11, 9), LocalDate.of(2026, 11, 15)),
+            preferred = HistoryGroup.Week,
+        ),
         HistoryPage.Timeline,
     )
 

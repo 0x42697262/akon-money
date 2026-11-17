@@ -46,6 +46,13 @@
     <string name="history_amount">Amount</string>
     <string name="history_amount_range">%1$s – %2$s</string>
     <string name="history_amount_from">%1$s+</string>
+    <string name="history_group">Group</string>
+    <string name="history_group_day">Day</string>
+    <string name="history_group_week">Week</string>
+    <string name="history_group_month">Month</string>
+    <string name="history_grouped_week">Grouped by week</string>
+    <string name="history_grouped_month">Grouped by month</string>
+    <string name="history_header_filter">Filter to %1$s</string>
     <string name="history_sort">Sort</string>
     <string name="history_sort_newest">Newest</string>
     <string name="history_sort_oldest">Oldest</string>

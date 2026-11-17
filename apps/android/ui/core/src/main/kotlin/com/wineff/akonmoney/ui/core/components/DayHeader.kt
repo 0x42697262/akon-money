@@ -1,8 +1,10 @@
 package com.wineff.akonmoney.ui.core.components
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,9 +22,15 @@ import com.wineff.akonmoney.ui.core.theme.padding
 
 private val HeaderTopPadding = 14.dp
 private val HeaderBottomPadding = 6.dp
+private val TrailingSpacing = 8.dp
 
 @Composable
-fun DayHeader(label: String, total: String?, modifier: Modifier = Modifier) {
+fun DayHeader(
+    label: String,
+    total: String?,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     Row(
         modifier =
         modifier
@@ -48,6 +56,10 @@ fun DayHeader(label: String, total: String?, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.amountSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(TrailingSpacing))
+            trailing()
         }
     }
 }

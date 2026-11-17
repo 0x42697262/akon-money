@@ -5,12 +5,22 @@ import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.TagFilterState
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.YearMonth
 
-enum class Period { All, ThisMonth, LastMonth, ThreeMonths, Custom, Month, Day }
+enum class Period { All, ThisMonth, LastMonth, ThreeMonths, Custom, Month, Day, Week }
+
+enum class TimelineGroup { Day, Week, Month, None }
+
+data class DrillStep(val period: Period, val from: LocalDate?, val to: LocalDate?, val group: TimelineGroup?) :
+    Serializable {
+    private companion object {
+        private const val serialVersionUID: Long = 1L
+    }
+}
 
 data class HistoryFilter(
     val search: String? = null,
@@ -23,6 +33,8 @@ data class HistoryFilter(
     val maxAmountMinor: Long? = null,
     val weekdays: List<Int> = emptyList(),
     val sort: ExpenseSort = ExpenseSort.Newest,
+    val groupOverride: TimelineGroup? = null,
+    val drillSteps: List<DrillStep> = emptyList(),
 ) : Serializable {
     val isGrouped: Boolean get() = sort == ExpenseSort.Newest || sort == ExpenseSort.Oldest
 
@@ -52,16 +64,44 @@ data class HistoryFilter(
     }
 
     fun withPeriod(next: Period, from: LocalDate? = null, to: LocalDate? = null): HistoryFilter =
-        copy(period = next, from = from, to = to)
+        copy(period = next, from = from, to = to, groupOverride = null, drillSteps = emptyList())
 
-    fun withMonth(month: YearMonth): HistoryFilter = withPeriod(Period.Month, month.atDay(1), month.atEndOfMonth())
+    fun timelineGroup(preferred: HistoryGroup): TimelineGroup = when {
+        !isGrouped -> TimelineGroup.None
+        else -> groupOverride ?: preferred.toTimeline()
+    }
+
+    fun drillInto(kind: TimelineGroup, start: LocalDate, end: LocalDate): HistoryFilter {
+        val step = DrillStep(period, from, to, groupOverride)
+        return copy(
+            period = periodOf(kind),
+            from = start,
+            to = end,
+            groupOverride = stepDown(kind),
+            drillSteps = ArrayList(drillSteps + step),
+        )
+    }
+
+    fun drillBack(): HistoryFilter? {
+        val step = drillSteps.lastOrNull() ?: return null
+        return copy(
+            period = step.period,
+            from = step.from,
+            to = step.to,
+            groupOverride = step.group,
+            drillSteps = ArrayList(drillSteps.dropLast(1)),
+        )
+    }
+
+    fun withMonth(month: YearMonth): HistoryFilter =
+        drillInto(TimelineGroup.Month, month.atDay(1), month.atEndOfMonth())
 
     fun withDay(day: LocalDate): HistoryFilter = withPeriod(Period.Day, day, day)
 
     fun reset(): HistoryFilter = HistoryFilter(search = search)
 
     companion object {
-        private const val serialVersionUID: Long = 1L
+        private const val serialVersionUID: Long = 2L
 
         fun of(seed: HistorySeed): HistoryFilter = HistoryFilter(
             period = if (seed.from != null || seed.to != null) Period.Custom else Period.All,
@@ -86,7 +126,7 @@ data class HistoryFilter(
             Period.ThreeMonths ->
                 DateRange(month.minusMonths(HistoryConstants.THREE_MONTHS_BACK).atDay(1), month.atEndOfMonth())
 
-            Period.Custom, Period.Month, Period.Day -> DateRange(from, to)
+            Period.Custom, Period.Month, Period.Day, Period.Week -> DateRange(from, to)
         }
     }
 
@@ -101,4 +141,22 @@ data class HistoryFilter(
         sort = sort,
         pageSize = HistoryConstants.PAGE_SIZE,
     )
+}
+
+fun HistoryGroup.toTimeline(): TimelineGroup = when (this) {
+    HistoryGroup.Day -> TimelineGroup.Day
+    HistoryGroup.Week -> TimelineGroup.Week
+    HistoryGroup.Month -> TimelineGroup.Month
+}
+
+private fun periodOf(kind: TimelineGroup): Period = when (kind) {
+    TimelineGroup.Month -> Period.Month
+    TimelineGroup.Week -> Period.Week
+    TimelineGroup.Day, TimelineGroup.None -> Period.Day
+}
+
+private fun stepDown(kind: TimelineGroup): TimelineGroup = when (kind) {
+    TimelineGroup.Month -> TimelineGroup.Week
+    TimelineGroup.Week -> TimelineGroup.Day
+    TimelineGroup.Day, TimelineGroup.None -> TimelineGroup.None
 }

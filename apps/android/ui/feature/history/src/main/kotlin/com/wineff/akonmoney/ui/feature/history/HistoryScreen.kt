@@ -64,6 +64,10 @@ fun HistoryScreen() {
         pagerState.scrollToPage(HistoryPage.Timeline.ordinal)
     }
     SelectionEffects(state.selection != null, viewModel::clearSelection)
+    BackHandler(
+        enabled = state.selection == null && state.filter.drillSteps.isNotEmpty(),
+        onBack = viewModel::drillBack,
+    )
     HistoryEventEffect(viewModel, pagerState, listState, snackbarHostState)
 
     val actions = rememberHistoryActions(viewModel)
@@ -147,6 +151,8 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             onAskDelete = viewModel::askDelete,
             onApplyTag = viewModel::applyTag,
             onConfirmDelete = viewModel::confirmDelete,
+            onGroup = viewModel::setGroup,
+            onHeader = viewModel::openHeader,
         )
     }
 }

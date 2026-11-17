@@ -30,6 +30,7 @@ import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import com.wineff.akonmoney.ui.feature.history.R as HistoryR
 import com.wineff.akonmoney.ui.feature.home.R as HomeR
 
@@ -42,6 +43,7 @@ private const val TIMEOUT_MILLIS = 5_000L
 private const val YESTERDAY_FIRST_ID = 3L
 private const val MONTH_INDEX = 60
 private const val PERIOD_CHIP = "period"
+private const val STICKY_TOLERANCE_ROWS = 2
 
 @RunWith(AndroidJUnit4::class)
 @Config(application = TestApplication::class, sdk = [35], qualifiers = "w400dp-h1600dp")
@@ -122,7 +124,14 @@ class ProcessDeathTest {
 
         compose.waitForTag(firstVisible)
         compose.onNodeWithTag(TestTags.HISTORY_CHIP_PREFIX + PERIOD_CHIP).assertIsDisplayed()
-        assertEquals(firstVisible, visibleRowTags().first())
+        compose.onNodeWithTag(firstVisible).assertIsDisplayed()
+        assertTrue(firstVisible in visibleRowTags().take(STICKY_TOLERANCE_ROWS))
+
+        checkNotNull(controller).get().onBackPressedDispatcher.onBackPressed()
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            compose.onAllNodesWithTag(TestTags.HISTORY_CHIP_PREFIX + PERIOD_CHIP).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithTag(TestTags.NAV_PREFIX + HISTORY_TAB).assertIsSelected()
     }
 
     @Test

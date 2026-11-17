@@ -19,4 +19,8 @@ object HistoryConstants {
     const val MONTH_PATTERN = "MMM yyyy"
     const val MONTH_TITLE_PATTERN = "MMMM yyyy"
     const val DAY_PATTERN = "MMM d"
+    const val DAY_YEAR_PATTERN = "MMM d, yyyy"
+    const val DAY_OF_MONTH_PATTERN = "d"
+    const val RANGE_SEPARATOR = " – "
+    const val DAYS_PER_WEEK = 7L
 }
