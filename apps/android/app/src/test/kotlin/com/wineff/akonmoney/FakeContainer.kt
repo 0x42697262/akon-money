@@ -40,6 +40,7 @@ import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
@@ -235,6 +236,8 @@ class FakeReportRepository : ReportRepository {
 
     override fun drillDown(filter: DrillFilter, from: LocalDate, to: LocalDate, today: LocalDate): Flow<DrillDown> =
         emptyFlow()
+
+    override fun spendingTiers(exponent: Int): Flow<List<SpendingTier>> = flowOf(emptyList())
 }
 
 class FakePreferencesRepository : PreferencesRepository {

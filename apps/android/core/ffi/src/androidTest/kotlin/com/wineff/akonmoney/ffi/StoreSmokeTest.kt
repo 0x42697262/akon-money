@@ -17,6 +17,11 @@ private const val MANILA_OFFSET_MINUTES = 480
 private const val PAGE_SIZE = 20L
 private const val DB_FILE_NAME = "ffi-smoke.db"
 private const val MINOR_PER_PESO = 100.0
+private const val CENTAVO_EXPONENT = 2u
+private const val MEDIUM_INDEX = 2
+private const val MEDIUM_MIN = 10_001L
+private const val MEDIUM_MAX = 50_000L
+private val TIER_LABELS = listOf("Micro", "Small", "Medium", "Large", "Major", "Massive")
 
 @RunWith(AndroidJUnit4::class)
 class StoreSmokeTest {
@@ -72,6 +77,14 @@ class StoreSmokeTest {
             val pace = store.monthPace("2026-11-14", MANILA_OFFSET_MINUTES)
             assertEquals(LUNCH_MINOR / MINOR_PER_PESO, pace.spent)
         }
+    }
+
+    @Test
+    fun spendingTiersCrossTheBoundaryInMinorUnits() {
+        val tiers = spendingTiers(CENTAVO_EXPONENT)
+        assertEquals(TIER_LABELS, tiers.map { it.label })
+        assertEquals(MEDIUM_MIN to MEDIUM_MAX, tiers[MEDIUM_INDEX].minMinor to tiers[MEDIUM_INDEX].maxMinor)
+        assertEquals(null, tiers.last().maxMinor)
     }
 
     @Test

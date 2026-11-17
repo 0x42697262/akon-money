@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use analytics::drill::CategorySeries;
 use analytics::drill_down::DrillDown as RustDrillDown;
 use analytics::inflation::InflationTier as RustInflationTier;
+use analytics::tiers::TierBounds as RustTierBounds;
 use analytics::overview::{
     CategoryComparison as RustCategoryComparison, Highlight as RustHighlight, MonthPace as RustMonthPace,
     Overview as RustOverview,
@@ -144,6 +145,19 @@ pub struct TierBucketOut {
 impl From<RustTierBucket> for TierBucketOut {
     fn from(value: RustTierBucket) -> Self {
         Self { label: value.label, total: value.total, count: value.count as i64, pct_of_total: value.pct_of_total }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct SpendingTierOut {
+    pub label: String,
+    pub min_minor: Option<i64>,
+    pub max_minor: Option<i64>,
+}
+
+impl From<RustTierBounds> for SpendingTierOut {
+    fn from(value: RustTierBounds) -> Self {
+        Self { label: value.label, min_minor: value.min_minor, max_minor: value.max_minor }
     }
 }
 

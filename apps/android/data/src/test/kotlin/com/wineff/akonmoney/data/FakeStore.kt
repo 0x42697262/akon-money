@@ -25,6 +25,7 @@ import com.wineff.akonmoney.ffi.NewTagInput
 import com.wineff.akonmoney.ffi.OverviewOut
 import com.wineff.akonmoney.ffi.RateInputRecord
 import com.wineff.akonmoney.ffi.RateNeedOut
+import com.wineff.akonmoney.ffi.SpendingTierOut
 import com.wineff.akonmoney.ffi.StoreInterface
 import com.wineff.akonmoney.ffi.StoredRateOut
 import com.wineff.akonmoney.ffi.TagOut
@@ -44,6 +45,12 @@ val TEST_CURRENCIES =
         CurrencyOut("USD", "$", 2, true),
         CurrencyOut("JPY", "¥", 0, true),
         CurrencyOut("VND", "₫", 0, false),
+    )
+
+val TEST_TIERS =
+    mapOf(
+        2 to listOf(SpendingTierOut("Micro", null, 2_000), SpendingTierOut("Massive", 2_001, null)),
+        0 to listOf(SpendingTierOut("Micro", null, 20), SpendingTierOut("Massive", 21, null)),
     )
 
 open class FakeStore : StoreInterface {
@@ -176,6 +183,8 @@ internal class FakeCore(override val store: StoreInterface) : AkonCore {
     override fun evaluateAmount(expression: String, currencyCode: String): Long = throw UnsupportedOperationException()
 
     override fun validateBackup(path: String): BackupSummaryOut = throw UnsupportedOperationException()
+
+    override fun spendingTiers(exponent: Int): List<SpendingTierOut> = TEST_TIERS.getValue(exponent)
 
     override fun close() = Unit
 }

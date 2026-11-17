@@ -7,6 +7,8 @@ enum class GroupBy {
     Tag,
 }
 
+data class SpendingTier(val label: String, val minMinor: Long?, val maxMinor: Long?)
+
 data class MonthPace(
     val month: String,
     val dayOfMonth: Int,

@@ -37,6 +37,7 @@ import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.report.SpendingTier
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -94,6 +95,8 @@ interface ReportRepository {
     fun analyzeSpending(range: DateRange): Flow<AnalyticsReport>
 
     fun drillDown(filter: DrillFilter, from: LocalDate, to: LocalDate, today: LocalDate): Flow<DrillDown>
+
+    fun spendingTiers(exponent: Int): Flow<List<SpendingTier>>
 }
 
 interface BackupRepository {

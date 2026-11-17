@@ -13,7 +13,7 @@ use crate::records::{
     CurrencyOut, CurrencyRateInput, DrillFilterInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
     StoredRateOut, TagOut, TagUsageOut,
 };
-use crate::reports::{AnalyticsReportOut, CategorySeriesOut, DrillDownOut, MonthPaceOut, OverviewOut};
+use crate::reports::{AnalyticsReportOut, CategorySeriesOut, DrillDownOut, MonthPaceOut, OverviewOut, SpendingTierOut};
 
 const POISONED_MESSAGE: &str = "database connection is unavailable after an earlier failure";
 
@@ -368,6 +368,11 @@ fn currencies() -> Vec<CurrencyOut> {
 }
 
 #[uniffi::export]
+fn spending_tiers(exponent: u32) -> Vec<SpendingTierOut> {
+    analytics::tiers::tier_bounds(exponent).into_iter().map(SpendingTierOut::from).collect()
+}
+
+#[uniffi::export]
 fn evaluate_amount(expression: String, currency_code: String) -> Result<i64, FfiError> {
     let currency = store::currency::lookup(&currency_code)
         .ok_or_else(|| FfiError::Validation { detail: format!("unknown currency: {currency_code}") })?;
@@ -612,6 +617,37 @@ mod tests {
 
         drop(store);
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn spending_tier_bounds_match_the_drill_down_tiers() {
+        use crate::records::DrillFilterInput;
+        let tiers = crate::store_object::spending_tiers(2);
+        let small = tiers.iter().find(|tier| tier.label == "Small").unwrap();
+        let medium = tiers.iter().find(|tier| tier.label == "Medium").unwrap();
+        assert_eq!((small.min_minor, small.max_minor), (Some(2_001), Some(10_000)));
+        assert_eq!(medium.min_minor, small.max_minor.map(|max| max + 1));
+        assert_eq!(tiers.last().unwrap().max_minor, None);
+
+        let (store, path) = new_store("tiers.db");
+        store.create_expense(expense(10_000, "2026-11-14", &[])).unwrap();
+        store.create_expense(expense(10_001, "2026-11-14", &[])).unwrap();
+        let drill = |label: &str| {
+            store
+                .drill_down(
+                    DrillFilterInput::Tier { label: label.into() },
+                    "2026-11-01".into(),
+                    "2026-11-30".into(),
+                    "2026-11-14".into(),
+                    MANILA_MINUTES,
+                )
+                .unwrap()
+        };
+        let amounts = |label: &str| drill(label).expenses.iter().map(|row| row.amount_minor).collect::<Vec<_>>();
+        assert_eq!(amounts("Small"), vec![small.max_minor.unwrap()]);
+        assert_eq!(amounts("Medium"), vec![medium.min_minor.unwrap()]);
+        drop(store);
+        let _ = fs::remove_file(path);
     }
 
     #[test]

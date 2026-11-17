@@ -20,14 +20,4 @@ object InsightsConstants {
     const val TIME_PATTERN = "HH:mm"
     const val UNCATEGORIZED = "Uncategorized"
     const val WEEKDAY_TEXT_LENGTH = 3
-
-    val TIER_MAXIMA: List<Pair<String, Long?>> =
-        listOf(
-            "Micro" to 20L,
-            "Small" to 100L,
-            "Medium" to 500L,
-            "Large" to 1_000L,
-            "Major" to 5_000L,
-            "Massive" to null,
-        )
 }

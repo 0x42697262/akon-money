@@ -29,6 +29,7 @@ import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
@@ -43,6 +44,16 @@ import java.time.LocalDate
 
 val PHP = Currency("PHP", "₱", 2, onlineRates = true)
 
+val CENTAVO_TIERS =
+    listOf(
+        SpendingTier("Micro", null, 2_000),
+        SpendingTier("Small", 2_001, 10_000),
+        SpendingTier("Medium", 10_001, 50_000),
+        SpendingTier("Large", 50_001, 100_000),
+        SpendingTier("Major", 100_001, 500_000),
+        SpendingTier("Massive", 500_001, null),
+    )
+
 data class OverviewCall(val from: LocalDate, val to: LocalDate, val groupBy: GroupBy)
 
 data class DrillCall(val filter: DrillFilter, val from: LocalDate, val to: LocalDate)
@@ -56,6 +67,12 @@ class FakeReportRepository(
     val ranges = mutableListOf<DateRange>()
     val drills = mutableListOf<DrillCall>()
     val firstSpent = MutableStateFlow<LocalDate?>(null)
+    val tierExponents = mutableListOf<Int>()
+
+    override fun spendingTiers(exponent: Int): Flow<List<SpendingTier>> {
+        tierExponents += exponent
+        return flowOf(CENTAVO_TIERS)
+    }
 
     override fun firstSpentOn(): Flow<LocalDate?> = firstSpent
 

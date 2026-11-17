@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
@@ -32,7 +33,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -102,9 +102,12 @@ class DrillViewModel(
             }
         }
 
+    private val money =
+        currency.mainCurrency().flatMapLatest { main -> reports.spendingTiers(main.exponent).map { main to it } }
+
     val state: StateFlow<DrillState> =
-        combine(base, detail, tags.tags(), currency.mainCurrency(), selectedTag) { base, detail, allTags, main, tag ->
-            drillState(base, detail, allTags, main, tag, today)
+        combine(base, detail, tags.tags(), money, selectedTag) { base, detail, allTags, (main, tiers), tag ->
+            drillState(base, detail, allTags, main, tiers, tag, today)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS),
@@ -124,6 +127,7 @@ class DrillViewModel(
         detail: Pair<YearMonth, DrillDown>?,
         allTags: List<Tag>,
         main: Currency,
+        tiers: List<SpendingTier>,
         selected: Long?,
         today: LocalDate,
     ): DrillState {
@@ -161,7 +165,7 @@ class DrillViewModel(
                     rows = rows.map { it.toRow(main) },
                 )
             },
-            history = historySeed(month?.let { drillFor(drill, it) } ?: drill, result, allTags, main),
+            history = historySeed(month?.let { drillFor(drill, it) } ?: drill, result, allTags, tiers),
             selectedMonth = month,
         )
     }
@@ -203,7 +207,12 @@ internal fun drillFor(drill: InsightDrill, month: YearMonth): InsightDrill = whe
 
 internal fun filterFor(drill: InsightDrill, month: YearMonth): DrillFilter = filterOf(drillFor(drill, month))
 
-internal fun historySeed(drill: InsightDrill, result: DrillDown, tags: List<Tag>, main: Currency): HistorySeed? {
+internal fun historySeed(
+    drill: InsightDrill,
+    result: DrillDown,
+    tags: List<Tag>,
+    tiers: List<SpendingTier>,
+): HistorySeed? {
     val window = HistorySeed(from = result.from, to = result.to)
     return when (drill.kind) {
         InsightDrillKind.Category ->
@@ -218,17 +227,11 @@ internal fun historySeed(drill: InsightDrill, result: DrillDown, tags: List<Tag>
 
         InsightDrillKind.Month -> window
 
-        InsightDrillKind.Tier -> tierSeed(drill.key, main.exponent)?.let { (min, max) ->
+        InsightDrillKind.Tier -> tierSeed(drill.key, tiers)?.let { (min, max) ->
             window.copy(minAmountMinor = min, maxAmountMinor = max)
         }
     }
 }
 
-internal fun tierSeed(label: String, exponent: Int): Pair<Long?, Long?>? {
-    val index = InsightsConstants.TIER_MAXIMA.indexOfFirst { it.first == label }
-    if (index < 0) return null
-    val toMinor = { major: Long -> BigDecimal.valueOf(major).movePointRight(exponent).toLong() }
-    val min = InsightsConstants.TIER_MAXIMA.getOrNull(index - 1)?.second?.let { toMinor(it) + 1 }
-    val max = InsightsConstants.TIER_MAXIMA[index].second?.let(toMinor)
-    return min to max
-}
+internal fun tierSeed(label: String, tiers: List<SpendingTier>): Pair<Long?, Long?>? =
+    tiers.firstOrNull { it.label == label }?.let { it.minMinor to it.maxMinor }

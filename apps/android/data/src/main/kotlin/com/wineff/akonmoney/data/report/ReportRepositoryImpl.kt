@@ -13,8 +13,10 @@ import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import java.time.LocalDate
 
 internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepository {
@@ -56,6 +58,10 @@ internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepo
             )
             drill.toDomain(from, drill.expenses.map { it.toDomain(currencies, zone) })
         }
+
+    override fun spendingTiers(exponent: Int): Flow<List<SpendingTier>> = flow {
+        emit(runner.call { core.spendingTiers(exponent).map { SpendingTier(it.label, it.minMinor, it.maxMinor) } })
+    }
 }
 
 private val FIRST_EXPENSE_QUERY = ExpenseQuery(sort = ExpenseSort.Oldest, pageSize = 1)

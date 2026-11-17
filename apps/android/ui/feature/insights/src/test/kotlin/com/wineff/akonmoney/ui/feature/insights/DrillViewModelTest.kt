@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.insights
 import androidx.lifecycle.SavedStateHandle
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
@@ -167,11 +168,17 @@ class DrillViewModelTest {
     }
 
     @Test
-    fun `tier bounds follow the store's tiers`() {
-        assertEquals(null to 2_000L, tierSeed("Micro", 2))
-        assertEquals(500_001L to null, tierSeed("Massive", 2))
-        assertEquals(21L to 100L, tierSeed("Small", 0))
-        assertNull(tierSeed("Huge", 2))
+    fun `tier bounds come from the store's tiers`() {
+        assertEquals(null to 2_000L, tierSeed("Micro", CENTAVO_TIERS))
+        assertEquals(500_001L to null, tierSeed("Massive", CENTAVO_TIERS))
+        assertEquals(21L to 100L, tierSeed("Small", listOf(SpendingTier("Small", 21, 100))))
+        assertNull(tierSeed("Huge", CENTAVO_TIERS))
+    }
+
+    @Test
+    fun `tier drills ask the store for tiers in the main currency's exponent`() = runTest(dispatcher) {
+        started(InsightDrill(InsightDrillKind.Tier, "Medium", NOV_1, NOV_30))
+        assertEquals(listOf(PHP.exponent), reports.tierExponents.distinct())
     }
 
     @Test

@@ -2,11 +2,13 @@ package com.wineff.akonmoney.data.core
 
 import com.wineff.akonmoney.ffi.BackupSummaryOut
 import com.wineff.akonmoney.ffi.CurrencyOut
+import com.wineff.akonmoney.ffi.SpendingTierOut
 import com.wineff.akonmoney.ffi.Store
 import com.wineff.akonmoney.ffi.StoreInterface
 import com.wineff.akonmoney.ffi.currencies as ffiCurrencies
 import com.wineff.akonmoney.ffi.evaluateAmount as ffiEvaluateAmount
 import com.wineff.akonmoney.ffi.inspectBackup as ffiInspectBackup
+import com.wineff.akonmoney.ffi.spendingTiers as ffiSpendingTiers
 
 internal interface AkonCore : AutoCloseable {
     val store: StoreInterface
@@ -16,6 +18,8 @@ internal interface AkonCore : AutoCloseable {
     fun evaluateAmount(expression: String, currencyCode: String): Long
 
     fun validateBackup(path: String): BackupSummaryOut
+
+    fun spendingTiers(exponent: Int): List<SpendingTierOut>
 }
 
 internal class FfiCore(path: String) : AkonCore {
@@ -29,6 +33,8 @@ internal class FfiCore(path: String) : AkonCore {
         ffiEvaluateAmount(expression, currencyCode)
 
     override fun validateBackup(path: String): BackupSummaryOut = ffiInspectBackup(path)
+
+    override fun spendingTiers(exponent: Int): List<SpendingTierOut> = ffiSpendingTiers(exponent.toUInt())
 
     override fun close() = opened.close()
 }
