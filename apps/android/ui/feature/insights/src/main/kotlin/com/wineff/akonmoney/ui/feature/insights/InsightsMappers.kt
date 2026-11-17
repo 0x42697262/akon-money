@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.insights
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategoryComparison
+import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.GroupTotal
 import com.wineff.akonmoney.domain.report.Highlight
@@ -10,9 +11,9 @@ import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.formatMajor
+import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.format.formatSignedPercent
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
-import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -107,7 +108,12 @@ internal fun comparisonRows(
     }
 }
 
-internal fun twelveMonths(year: AnalyticsReport, today: LocalDate, window: Window): List<ChartBar> {
+internal fun twelveMonths(
+    year: AnalyticsReport,
+    today: LocalDate,
+    window: Window,
+    currency: CurrencyFormat,
+): List<ChartBar> {
     val last = YearMonth.from(today)
     val totals = year.monthly.associate { it.key to it.total }
     val selected = generateSequence(YearMonth.from(window.from)) { it.plusMonths(1) }
@@ -115,17 +121,15 @@ internal fun twelveMonths(year: AnalyticsReport, today: LocalDate, window: Windo
         .toSet()
     return (InsightsConstants.MONTHS_SHOWN - 1 downTo 0).map { back ->
         val month = last.minusMonths(back)
+        val total = totals[month.toString()] ?: 0.0
         ChartBar(
             key = month.toString(),
-            value = totals[month.toString()] ?: 0.0,
+            value = total,
             highlighted = month in selected,
-            target = monthDrill(month),
+            amount = money(total, currency),
         )
     }
 }
-
-internal fun monthDrill(month: YearMonth): InsightTarget =
-    InsightTarget.Drill(InsightDrill(InsightDrillKind.Month, month.toString(), month.atDay(1), month.atEndOfMonth()))
 
 internal fun overviewUi(
     overview: Overview,
@@ -145,7 +149,7 @@ internal fun overviewUi(
     ),
     highlights = overview.highlights.map { highlightItem(it, groupBy, window, currency) },
     comparisons = comparisonRows(overview.categories, groupBy, window, currency),
-    lastTwelveMonths = twelveMonths(year, today, window),
+    lastTwelveMonths = twelveMonths(year, today, window, currency),
 )
 
 internal fun groupRows(
@@ -182,19 +186,25 @@ internal fun trendsUi(
     monthlyRange: MonthlyTotalsRange,
     window: Window,
     today: LocalDate,
+    currency: CurrencyFormat,
+    periodReport: AnalyticsReport = report,
 ): TrendsUi = TrendsUi(
     months =
     when (monthlyRange) {
-        MonthlyTotalsRange.LastTwelveMonths -> twelveMonths(year, today, window)
+        MonthlyTotalsRange.LastTwelveMonths -> twelveMonths(year, today, window, currency)
 
         MonthlyTotalsRange.SelectedPeriod ->
-            report.monthly.mapNotNull { bucket ->
-                monthOrNull(bucket.key)?.let { month -> ChartBar(bucket.key, bucket.total, false, monthDrill(month)) }
+            periodReport.monthly.mapNotNull { bucket ->
+                monthOrNull(bucket.key)?.let {
+                    ChartBar(bucket.key, bucket.total, false, money(bucket.total, currency))
+                }
             }
     },
     daily =
     report.dailyPoints.mapNotNull { point ->
-        dateOrNull(point.date)?.let { DailyPointUi(it, point.total, point.avg7, point.avg30) }
+        dateOrNull(point.date)?.let {
+            DailyPointUi(it, point.total, point.avg7, point.avg30, money(point.total, currency))
+        }
     },
     monthChange = report.monthChange.changePct?.let(::percentChange) ?: ChangeLabel.None,
 )
@@ -206,12 +216,7 @@ internal fun daysUi(report: AnalyticsReport, window: Window, currency: CurrencyF
     weekdays =
     report.weekdays.mapNotNull { bucket ->
         weekdayOf(bucket.key)?.let { day ->
-            ChartBar(
-                day.value.toString(),
-                bucket.total,
-                false,
-                window.drill(InsightDrillKind.Weekday, day.value.toString()),
-            )
+            ChartBar(day.value.toString(), bucket.total, false, money(bucket.total, currency))
         }
     },
     topDays =
@@ -240,6 +245,38 @@ internal fun daysUi(report: AnalyticsReport, window: Window, currency: CurrencyF
     report.streaks.maxByOrNull { it.length }?.let { span(it.length, it.start, it.end) },
     longestGap = report.gaps.maxByOrNull { it.days }?.let { span(it.days, it.from, it.to) },
 )
+
+internal fun weekdayLists(drill: DrillDown, currency: CurrencyFormat): Pair<List<ListRowUi>, List<ListRowUi>> {
+    val days =
+        drill.expenses
+            .groupBy { it.spentOn }
+            .map { (date, rows) -> Triple(date, rows.size, rows.sumOf { it.mainAmountMinor }) }
+            .sortedByDescending { it.third }
+            .take(InsightsConstants.TOP_ROWS)
+            .map { (date, count, minor) ->
+                ListRowUi(
+                    date.toString(),
+                    date.toString(),
+                    count.toString(),
+                    formatMoney(minor, currency, FractionMode.Never),
+                    daySeed(date),
+                )
+            }
+    val transactions =
+        drill.expenses
+            .sortedByDescending { it.mainAmountMinor }
+            .take(InsightsConstants.TOP_ROWS)
+            .map { expense ->
+                ListRowUi(
+                    expense.id.toString(),
+                    expense.tags.firstOrNull()?.category ?: InsightsConstants.UNCATEGORIZED,
+                    expense.spentOn.toString(),
+                    formatMoney(expense.mainAmountMinor, currency, FractionMode.Never),
+                    InsightTarget.Expense(expense.id),
+                )
+            }
+    return days to transactions
+}
 
 private fun span(days: Long, from: String, to: String): SpanUi? {
     val start = dateOrNull(from)

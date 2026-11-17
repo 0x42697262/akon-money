@@ -1,16 +1,11 @@
 package com.wineff.akonmoney.ui.feature.history
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,10 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -33,9 +28,21 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
+import com.wineff.akonmoney.ui.core.components.ExpenseRow
+import com.wineff.akonmoney.ui.core.components.FallbackTagColor
+import com.wineff.akonmoney.ui.core.components.chart.BarTone
+import com.wineff.akonmoney.ui.core.components.chart.ChartLabelStyle
+import com.wineff.akonmoney.ui.core.components.chart.SelectableBar
+import com.wineff.akonmoney.ui.core.components.chart.SelectableBarChart
+import com.wineff.akonmoney.ui.core.components.chart.dayAxisLabel
+import com.wineff.akonmoney.ui.core.components.color
+import com.wineff.akonmoney.ui.core.components.tagGlyph
+import com.wineff.akonmoney.ui.core.format.dayLabel
+import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val CardShape = RoundedCornerShape(16.dp)
@@ -43,9 +50,7 @@ private val CardPadding = 16.dp
 private val CardSpacing = 12.dp
 private val BarsHeight = 44.dp
 private val BarsTopPadding = 8.dp
-private val BarSpacing = 2.dp
-private val BarShape = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
-private const val MIN_BAR_FRACTION = 0.04f
+private const val TAG_SEPARATOR = ", "
 
 @Composable
 internal fun MonthsPage(state: HistoryState, actions: HistoryActions, contentPadding: PaddingValues) {
@@ -59,13 +64,14 @@ internal fun MonthsPage(state: HistoryState, actions: HistoryActions, contentPad
         verticalArrangement = Arrangement.spacedBy(CardSpacing),
     ) {
         items(state.months, key = { HistoryConstants.MONTH_KEY_PREFIX + it.month }) { card ->
-            MonthCardView(card, actions)
+            MonthCardView(card, state, actions)
         }
     }
 }
 
 @Composable
-private fun MonthCardView(card: MonthCard, actions: HistoryActions) {
+private fun MonthCardView(card: MonthCard, state: HistoryState, actions: HistoryActions) {
+    val day = card.selectedDay
     Surface(
         onClick = { actions.onShowMonth(card.month) },
         modifier =
@@ -79,12 +85,12 @@ private fun MonthCardView(card: MonthCard, actions: HistoryActions) {
         Column(modifier = Modifier.padding(CardPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = monthTitle(card),
+                    text = if (day != null) AnnotatedString(dayTitle(day, state)) else monthTitle(card),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                card.change?.let { change ->
+                card.change?.takeIf { day == null }?.let { change ->
                     Text(
                         text = change,
                         style = MaterialTheme.typography.labelMedium,
@@ -98,10 +104,11 @@ private fun MonthCardView(card: MonthCard, actions: HistoryActions) {
                 }
             }
             AmountText(
-                text = card.total,
+                text = day?.total ?: card.total,
                 style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace),
             )
-            DayBars(card.bars, actions)
+            DayBars(card, actions)
+            if (day != null) DayDetail(day, actions)
         }
     }
 }
@@ -126,47 +133,52 @@ private fun monthTitle(card: MonthCard) = buildAnnotatedString {
 }
 
 @Composable
-private fun DayBars(bars: List<DayBar>, actions: HistoryActions) {
-    Row(
-        modifier = Modifier.fillMaxWidth().height(BarsHeight).padding(top = BarsTopPadding),
-        horizontalArrangement = Arrangement.spacedBy(BarSpacing),
-    ) {
-        bars.forEach { bar ->
-            Box(
-                modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag(TestTags.HISTORY_DAY_BAR_PREFIX + bar.date)
-                    .clickable(enabled = !bar.isFuture && bar.fraction > 0f) { actions.onShowDay(bar.date) },
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                Box(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(bar.fraction.coerceAtLeast(MIN_BAR_FRACTION))
-                        .clip(BarShape)
-                        .background(
-                            when {
-                                bar.isFuture || bar.fraction == 0f -> MaterialTheme.colorScheme.surfaceVariant
-                                bar.isHigh -> MaterialTheme.colorScheme.error
-                                else -> MaterialTheme.colorScheme.primary
-                            },
-                        ),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    if (bar.mutedFraction > 0f && !bar.isFuture) {
-                        Box(
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(bar.mutedFraction / bar.fraction)
-                                .background(MaterialTheme.colorScheme.outline),
-                        )
-                    }
-                }
-            }
+private fun dayTitle(day: SelectedDay, state: HistoryState): String =
+    dayLabelText(dayLabel(day.date, state.today, currentLocale()))
+
+@Composable
+private fun DayBars(card: MonthCard, actions: HistoryActions) {
+    val titleFormat = DateTimeFormatter.ofPattern(HistoryConstants.DAY_TITLE_PATTERN, currentLocale())
+    SelectableBarChart(
+        bars =
+        card.bars.map { bar ->
+            SelectableBar(
+                key = bar.date.toString(),
+                value = bar.fraction.toDouble(),
+                axisLabel = dayAxisLabel(bar.date),
+                title = bar.date.format(titleFormat),
+                amount = bar.amount,
+                tone = if (bar.isHigh) BarTone.Alert else BarTone.Normal,
+                mutedValue = bar.mutedFraction.toDouble(),
+                enabled = !bar.isFuture && bar.fraction > 0f,
+            )
+        },
+        selectedKey = card.selectedDay?.date?.toString(),
+        onSelect = { key -> actions.onSelectDay(key?.let(LocalDate::parse)) },
+        labelStyle = ChartLabelStyle.Days,
+        testTagPrefix = TestTags.HISTORY_DAY_BAR_PREFIX,
+        modifier = Modifier.padding(top = BarsTopPadding),
+        height = BarsHeight,
+        maxValue = 1.0,
+    )
+}
+
+@Composable
+private fun DayDetail(day: SelectedDay, actions: HistoryActions) {
+    Column(modifier = Modifier.fillMaxWidth().testTag(TestTags.HISTORY_DAY_DETAIL_PREFIX + day.date)) {
+        day.items.forEach { item ->
+            val tag = item.tags.firstOrNull()
+            ExpenseRow(
+                title = item.note.ifBlank { tag?.name ?: stringResource(R.string.history_no_note) },
+                subtitle = item.tags.joinToString(TAG_SEPARATOR) { it.name }
+                    .ifEmpty { stringResource(R.string.history_untagged) },
+                amount = item.amount,
+                avatarColor = tag?.color() ?: FallbackTagColor,
+                icon = tagGlyph(tag),
+                muted = item.isTransfer,
+                modifier = Modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + item.id),
+                onClick = { actions.onOpen(item.id) },
+            )
         }
     }
 }

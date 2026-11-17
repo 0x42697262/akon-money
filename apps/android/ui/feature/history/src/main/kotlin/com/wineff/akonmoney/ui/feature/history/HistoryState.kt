@@ -48,7 +48,11 @@ data class DayBar(
     val mutedFraction: Float,
     val isHigh: Boolean,
     val isFuture: Boolean,
+    val amount: String = "",
 )
+
+@Immutable
+data class SelectedDay(val date: LocalDate, val total: String, val items: List<HistoryItem>)
 
 enum class Trend { Up, Down, Flat }
 
@@ -61,6 +65,7 @@ data class MonthCard(
     val change: String?,
     val trend: Trend,
     val bars: List<DayBar>,
+    val selectedDay: SelectedDay? = null,
 )
 
 sealed interface ActiveFilter {

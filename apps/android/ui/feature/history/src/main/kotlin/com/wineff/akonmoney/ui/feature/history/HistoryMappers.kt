@@ -97,12 +97,18 @@ internal fun monthCards(
                 ratio > 0 -> Trend.Up
                 else -> Trend.Down
             },
-            bars = dayBars(month, list, today, unusual),
+            bars = dayBars(month, list, today, unusual, currency),
         )
     }
 }
 
-private fun dayBars(month: YearMonth, days: List<DaySummary>, today: LocalDate, unusual: Set<LocalDate>): List<DayBar> {
+private fun dayBars(
+    month: YearMonth,
+    days: List<DaySummary>,
+    today: LocalDate,
+    unusual: Set<LocalDate>,
+    currency: CurrencyFormat,
+): List<DayBar> {
     val byDay = days.associateBy { it.date }
     val scale =
         days.maxOfOrNull { it.everydayMinor }?.takeIf { it > 0 }
@@ -120,6 +126,7 @@ private fun dayBars(month: YearMonth, days: List<DaySummary>, today: LocalDate, 
             mutedFraction = muted,
             isHigh = date in unusual,
             isFuture = date.isAfter(today),
+            amount = formatMoney(summary?.spentMinor ?: 0L, currency, FractionMode.Auto),
         )
     }
 }

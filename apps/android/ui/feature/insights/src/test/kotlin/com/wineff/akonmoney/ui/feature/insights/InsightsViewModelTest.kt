@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Highlight
 import com.wineff.akonmoney.ui.core.format.format
@@ -22,8 +23,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -38,6 +41,8 @@ private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-11-14T04:00:00Z"), Zo
 private val NOV_1: LocalDate = LocalDate.parse("2026-11-01")
 private val NOV_30: LocalDate = LocalDate.parse("2026-11-30")
 private val TODAY: LocalDate = LocalDate.parse("2026-11-14")
+private val OCT_1: LocalDate = LocalDate.parse("2026-10-01")
+private val OCT_31: LocalDate = LocalDate.parse("2026-10-31")
 
 class InsightsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -251,19 +256,7 @@ class InsightsViewModelTest {
         assertEquals(ChangeLabel.Percent("+32%", Trend.Up), food.change)
         assertEquals(Route.InsightDetail(drill(InsightDrillKind.Category, "Food")), routeOf(food.target))
         assertEquals(ChangeLabel.New, overview.comparisons.first { it.key == "Travel" }.change)
-        assertEquals(
-            Route.InsightDetail(
-                InsightDrill(
-                    InsightDrillKind.Month,
-                    "2026-10",
-                    LocalDate.parse("2026-10-01"),
-                    LocalDate.parse("2026-10-31"),
-                ),
-            ),
-            routeOf(checkNotNull(overview.lastTwelveMonths.first { it.key == "2026-10" }.target)),
-        )
         val days = checkNotNull(state.days)
-        assertEquals(drillTarget(InsightDrillKind.Weekday, "6"), days.weekdays.first { it.key == "6" }.target)
         assertEquals(listOf("Small", "Medium", "Large", "Major"), days.tiers.map { it.key })
         assertEquals(drillTarget(InsightDrillKind.Tier, "Medium"), days.tiers[1].target)
         assertEquals(Route.EditExpense(2_801), routeOf(days.topTransactions.single().target))
@@ -274,6 +267,100 @@ class InsightsViewModelTest {
             routeOf(checkNotNull(days.longestStreak).target),
         )
         assertEquals(drillTarget(InsightDrillKind.Category, "Bills"), state.categories[1].target)
+    }
+
+    @Test
+    fun `selecting a month bar switches the stats and lists to that month in place`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val viewModel = started(handle)
+        viewModel.selectMonth("2026-10")
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(YearMonth.of(2026, 10), state.selectedMonth)
+        assertEquals(OCT_1 to OCT_31, state.from to state.to)
+        assertEquals(OverviewCall(OCT_1, OCT_31, GroupBy.Category), reports.overviews.last())
+        assertTrue(DateRange(OCT_1, OCT_31) in reports.ranges)
+        assertEquals(InsightsRange.ThisMonth, state.range)
+        assertEquals(InsightsPeriod(), preferences.prefs.value.insightsPeriod)
+        val months = checkNotNull(state.overview).lastTwelveMonths
+        assertEquals(12, months.size)
+        assertEquals("2026-11", months.last().key)
+        assertEquals(YearMonth.of(2026, 10), started(handle).state.value.selectedMonth)
+
+        viewModel.selectMonth(null)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.selectedMonth)
+        assertEquals(NOV_1 to TODAY, viewModel.state.value.from to viewModel.state.value.to)
+    }
+
+    @Test
+    fun `a selected month keeps the selected period's monthly bars and a new period clears it`() = runTest(dispatcher) {
+        reports.reportOf = { range ->
+            when (range.from) {
+                LocalDate.parse("2026-09-01") -> sampleReport().copy(monthly = sampleReport().monthly.takeLast(3))
+                OCT_1 -> sampleReport().copy(monthly = sampleReport().monthly.takeLast(1))
+                else -> sampleReport()
+            }
+        }
+        preferences.prefs.value =
+            Preferences(
+                insightsPeriod = InsightsPeriod(InsightsRange.ThreeMonths),
+                insightsMonthlyRange = MonthlyTotalsRange.SelectedPeriod,
+            )
+        val viewModel = started()
+        viewModel.selectMonth("2026-10")
+        advanceUntilIdle()
+        assertEquals(3, checkNotNull(viewModel.state.value.trends).months.size)
+        assertEquals(OCT_1, viewModel.state.value.from)
+
+        viewModel.setRange(InsightsRange.LastMonth)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.selectedMonth)
+    }
+
+    @Test
+    fun `selecting a weekday bar lists that weekday's top days and expenses in place`() = runTest(dispatcher) {
+        val viewModel = started()
+        val before = checkNotNull(viewModel.state.value.days)
+        viewModel.selectWeekday("5")
+        advanceUntilIdle()
+
+        assertEquals(DrillCall(DrillFilter.Weekday(DayOfWeek.FRIDAY), NOV_1, NOV_30), reports.drills.last())
+        val state = viewModel.state.value
+        assertEquals(DayOfWeek.FRIDAY, state.selectedWeekday)
+        val days = checkNotNull(state.days)
+        assertEquals(listOf("2026-11-13", "2026-11-14"), days.topDays.map { it.key })
+        assertEquals(listOf("2", "3", "1"), days.topTransactions.map { it.key })
+        assertEquals(before.weekdays, days.weekdays)
+
+        viewModel.selectWeekday(null)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.selectedWeekday)
+        assertEquals(before.topDays, checkNotNull(viewModel.state.value.days).topDays)
+    }
+
+    @Test
+    fun `a daily point can be selected and cleared and survives in the saved state`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val viewModel = started(handle)
+        viewModel.selectDay(LocalDate.parse("2026-11-03"))
+        advanceUntilIdle()
+        assertEquals(LocalDate.parse("2026-11-03"), viewModel.state.value.selectedDay)
+        assertEquals(LocalDate.parse("2026-11-03"), started(handle).state.value.selectedDay)
+
+        viewModel.selectDay(null)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.selectedDay)
+    }
+
+    @Test
+    fun `chart bars carry the amount shown in their callout`() = runTest(dispatcher) {
+        val state = started().state.value
+        val months = checkNotNull(state.overview).lastTwelveMonths
+        assertTrue(months.all { it.amount.startsWith("₱") })
+        assertTrue(checkNotNull(state.days).weekdays.all { it.amount.startsWith("₱") })
+        assertTrue(checkNotNull(state.trends).daily.all { it.amount.startsWith("₱") })
     }
 
     @Test

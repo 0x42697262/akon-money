@@ -84,7 +84,7 @@ class HistoryActions(
     val onClearAll: () -> Unit = {},
     val onRemoveFilter: (ActiveFilter) -> Unit = {},
     val onShowMonth: (YearMonth) -> Unit = {},
-    val onShowDay: (LocalDate) -> Unit = {},
+    val onSelectDay: (LocalDate?) -> Unit = {},
     val onSelectAll: () -> Unit = {},
     val onClearSelection: () -> Unit = {},
     val onAddTags: () -> Unit = {},

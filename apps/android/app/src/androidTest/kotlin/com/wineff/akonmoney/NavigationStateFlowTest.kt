@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -39,7 +41,7 @@ private const val TAGS_ROW = "tags"
 private const val DAYS = "days"
 private const val TWELVE_MONTHS = "twelvemonths"
 private const val DEEP_INDEX = 40
-private const val MONDAY = "1"
+private const val MEDIUM_TIER = "Medium"
 private const val TODAY_MINOR = 7_700L
 
 @RunWith(AndroidJUnit4::class)
@@ -70,8 +72,14 @@ class NavigationStateFlowTest {
         compose.waitForTag(TestTags.INSIGHTS_RANGE_PREFIX + TWELVE_MONTHS)
         compose.onNodeWithTag(TestTags.INSIGHTS_RANGE_PREFIX + TWELVE_MONTHS).performClick()
         compose.onNodeWithTag(TestTags.INSIGHTS_TAB_PREFIX + DAYS).performClick()
-        compose.waitForTag(TestTags.INSIGHTS_BAR_PREFIX + MONDAY)
-        compose.onNodeWithTag(TestTags.INSIGHTS_BAR_PREFIX + MONDAY).performClick()
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            runCatching {
+                compose
+                    .onNodeWithTag(TestTags.INSIGHTS_LIST)
+                    .performScrollToNode(hasTestTag(TestTags.INSIGHTS_ROW_PREFIX + MEDIUM_TIER))
+            }.isSuccess
+        }
+        compose.onNodeWithTag(TestTags.INSIGHTS_ROW_PREFIX + MEDIUM_TIER).performClick()
         compose.waitForTag(TestTags.DRILL_TOTAL)
 
         pressBack()

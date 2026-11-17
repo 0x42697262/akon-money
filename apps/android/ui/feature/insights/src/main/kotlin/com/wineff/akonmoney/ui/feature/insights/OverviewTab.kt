@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.InsightIcons
@@ -32,7 +31,8 @@ private const val KEY_COMPARISON = "comparison"
 private const val KEY_MONTHS = "months"
 private const val STATS_PER_ROW = 2
 
-internal fun LazyListScope.overviewTab(overview: OverviewUi, groupBy: GroupBy, actions: InsightsActions) {
+internal fun LazyListScope.overviewTab(overview: OverviewUi, state: InsightsState, actions: InsightsActions) {
+    val groupBy = state.groupBy
     item(key = KEY_STATS) { StatsCard(overview.stats) }
     item(key = KEY_HIGHLIGHTS) { HighlightsCard(overview.highlights, actions.onOpen) }
     item(key = KEY_COMPARISON) {
@@ -46,7 +46,7 @@ internal fun LazyListScope.overviewTab(overview: OverviewUi, groupBy: GroupBy, a
     }
     item(key = KEY_MONTHS) {
         InsightCard(title = stringResource(R.string.insights_last_twelve_months)) {
-            BarChart(overview.lastTwelveMonths, label = { monthInitial(it) }, onOpen = actions.onOpen)
+            MonthBars(overview.lastTwelveMonths, state.selectedMonth, actions.onSelectMonth)
         }
     }
 }

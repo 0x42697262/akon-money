@@ -139,7 +139,7 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             },
             onRemoveFilter = viewModel::remove,
             onShowMonth = viewModel::showMonth,
-            onShowDay = viewModel::showDay,
+            onSelectDay = viewModel::selectDay,
             onSelectAll = viewModel::selectAll,
             onClearSelection = viewModel::clearSelection,
             onAddTags = viewModel::openAddTags,

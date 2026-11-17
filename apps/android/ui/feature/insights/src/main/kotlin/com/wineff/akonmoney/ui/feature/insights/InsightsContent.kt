@@ -60,6 +60,9 @@ class InsightsActions(
     val onDismiss: () -> Unit = {},
     val onGroupBy: (GroupBy) -> Unit = {},
     val onOpen: (InsightTarget) -> Unit = {},
+    val onSelectMonth: (String?) -> Unit = {},
+    val onSelectWeekday: (String?) -> Unit = {},
+    val onSelectDay: (LocalDate?) -> Unit = {},
 )
 
 @Composable
@@ -141,11 +144,7 @@ private fun InsightsList(state: InsightsState, actions: InsightsActions) {
             item(key = KEY_RANGES) { RangeChips(state.range, actions.onRange) }
             item(key = KEY_PERIOD) {
                 HintText(
-                    text = stringResource(
-                        R.string.insights_period_line,
-                        stringResource(state.range.title()),
-                        span(state),
-                    ),
+                    text = periodLine(state),
                     modifier =
                     Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
                 )
@@ -157,12 +156,22 @@ private fun InsightsList(state: InsightsState, actions: InsightsActions) {
 
 private fun LazyListScope.tabContent(state: InsightsState, actions: InsightsActions) {
     when (state.tab) {
-        InsightsTab.Overview -> state.overview?.let { overviewTab(it, state.groupBy, actions) }
+        InsightsTab.Overview -> state.overview?.let { overviewTab(it, state, actions) }
         InsightsTab.Categories -> categoriesTab(state.categories, state.groupBy, actions)
-        InsightsTab.Trends -> state.trends?.let { trendsTab(it, actions) }
-        InsightsTab.Days -> state.days?.let { daysTab(it, actions) }
+        InsightsTab.Trends -> state.trends?.let { trendsTab(it, state, actions) }
+        InsightsTab.Days -> state.days?.let { daysTab(it, state, actions) }
         InsightsTab.Reports -> reportsTab(state.reports)
     }
+}
+
+@Composable
+private fun periodLine(state: InsightsState): String {
+    val month = state.selectedMonth
+    if (month != null) {
+        val name = month.format(DateTimeFormatter.ofPattern(InsightsConstants.MONTH_YEAR_PATTERN, currentLocale()))
+        return stringResource(R.string.insights_selected_month, name)
+    }
+    return stringResource(R.string.insights_period_line, stringResource(state.range.title()), span(state))
 }
 
 @Composable

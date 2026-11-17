@@ -166,6 +166,24 @@ class HistoryScreenshotTest {
     @Test
     fun s11Months() = capture("s11-history-months", sampleState(), HistoryPage.Months)
 
+    @Test
+    fun monthsSelectedDay() {
+        val state = sampleState()
+        val day = TODAY.minusDays(1)
+        val months =
+            state.months.mapIndexed { index, card ->
+                if (index == 0) {
+                    card.copy(
+                        selectedDay =
+                        SelectedDay(day, card.bars.first { it.date == day }.amount, ITEMS.filter { it.date == day }),
+                    )
+                } else {
+                    card
+                }
+            }
+        capture("t056-history-months-selected-day", state.copy(months = months), HistoryPage.Months)
+    }
+
     private fun capture(name: String, state: HistoryState, page: HistoryPage, snackbar: Boolean = false) {
         captureRoboImage("src/test/screenshots/$name.png") {
             AkonTheme(themeMode = ThemeMode.Dark) {

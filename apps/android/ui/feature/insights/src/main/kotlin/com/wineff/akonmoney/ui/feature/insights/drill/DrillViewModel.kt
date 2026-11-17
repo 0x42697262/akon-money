@@ -21,13 +21,16 @@ import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.feature.insights.ChangeLabel
 import com.wineff.akonmoney.ui.feature.insights.ChartBar
-import com.wineff.akonmoney.ui.feature.insights.InsightTarget
 import com.wineff.akonmoney.ui.feature.insights.InsightsConstants
 import com.wineff.akonmoney.ui.feature.insights.changeOf
 import com.wineff.akonmoney.ui.feature.insights.money
+import com.wineff.akonmoney.ui.feature.insights.monthOrNull
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.math.BigDecimal
 import java.time.DayOfWeek
@@ -72,6 +75,7 @@ data class DrillState(
     val selectedTag: Long? = null,
     val days: List<DrillDay> = emptyList(),
     val history: HistorySeed? = null,
+    val selectedMonth: YearMonth? = null,
 )
 
 class DrillViewModel(
@@ -84,15 +88,23 @@ class DrillViewModel(
     today: LocalDate,
 ) : ViewModel() {
     private val selectedTag = savedState.getStateFlow<Long?>(InsightsConstants.TAG_STATE_KEY, null)
+    private val selectedMonth =
+        savedState.getStateFlow<String?>(InsightsConstants.DRILL_MONTH_STATE_KEY, null).map { it?.let(::monthOrNull) }
+    private val base = reports.drillDown(filterOf(drill), drill.from, drill.to, today)
+    private val detail =
+        selectedMonth.flatMapLatest { month ->
+            if (month == null) {
+                flowOf(null)
+            } else {
+                reports.drillDown(filterFor(drill, month), month.atDay(1), month.atEndOfMonth(), today).map {
+                    month to it
+                }
+            }
+        }
 
     val state: StateFlow<DrillState> =
-        combine(
-            reports.drillDown(filterOf(drill), drill.from, drill.to, today),
-            tags.tags(),
-            currency.mainCurrency(),
-            selectedTag,
-        ) { result, allTags, main, selected ->
-            drillState(result, allTags, main, selected, today)
+        combine(base, detail, tags.tags(), currency.mainCurrency(), selectedTag) { base, detail, allTags, main, tag ->
+            drillState(base, detail, allTags, main, tag, today)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS),
@@ -103,14 +115,21 @@ class DrillViewModel(
         savedState[InsightsConstants.TAG_STATE_KEY] = id?.takeIf { it != selectedTag.value }
     }
 
+    fun selectMonth(key: String?) {
+        savedState[InsightsConstants.DRILL_MONTH_STATE_KEY] = key?.takeIf { monthOrNull(it) != null }
+    }
+
     private fun drillState(
-        result: DrillDown,
+        base: DrillDown,
+        detail: Pair<YearMonth, DrillDown>?,
         allTags: List<Tag>,
         main: Currency,
         selected: Long?,
         today: LocalDate,
     ): DrillState {
         val format = main.format()
+        val result = detail?.second ?: base
+        val month = detail?.first
         val shown = result.expenses.filter { expense -> selected == null || expense.tags.any { it.id == selected } }
         return DrillState(
             loading = false,
@@ -124,12 +143,12 @@ class DrillViewModel(
             count = result.count,
             average = money(result.avgPerTx, format),
             months =
-            result.months.map { value ->
+            base.months.map { value ->
                 ChartBar(
                     key = value.month.toString(),
                     value = value.total,
-                    highlighted = value.month == YearMonth.from(result.to),
-                    target = InsightTarget.Drill(monthOf(drill, value.month)),
+                    highlighted = value.month == YearMonth.from(base.to),
+                    amount = money(value.total, format),
                 )
             },
             tags = result.tags.map { DrillTagChip(it.id, it.name, it.color, money(it.total, format)) },
@@ -142,7 +161,8 @@ class DrillViewModel(
                     rows = rows.map { it.toRow(main) },
                 )
             },
-            history = historySeed(drill, result, allTags, main),
+            history = historySeed(month?.let { drillFor(drill, it) } ?: drill, result, allTags, main),
+            selectedMonth = month,
         )
     }
 
@@ -170,7 +190,7 @@ internal fun filterOf(drill: InsightDrill): DrillFilter = when (drill.kind) {
     InsightDrillKind.Tier -> DrillFilter.Tier(drill.key)
 }
 
-internal fun monthOf(drill: InsightDrill, month: YearMonth): InsightDrill = when (drill.kind) {
+internal fun drillFor(drill: InsightDrill, month: YearMonth): InsightDrill = when (drill.kind) {
     InsightDrillKind.Month -> InsightDrill(
         InsightDrillKind.Month,
         month.toString(),
@@ -180,6 +200,8 @@ internal fun monthOf(drill: InsightDrill, month: YearMonth): InsightDrill = when
 
     else -> drill.copy(from = month.atDay(1), to = month.atEndOfMonth())
 }
+
+internal fun filterFor(drill: InsightDrill, month: YearMonth): DrillFilter = filterOf(drillFor(drill, month))
 
 internal fun historySeed(drill: InsightDrill, result: DrillDown, tags: List<Tag>, main: Currency): HistorySeed? {
     val window = HistorySeed(from = result.from, to = result.to)

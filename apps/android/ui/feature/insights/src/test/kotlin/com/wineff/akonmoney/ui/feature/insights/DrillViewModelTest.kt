@@ -31,6 +31,8 @@ import kotlin.test.assertNull
 private val NOV_1: LocalDate = LocalDate.parse("2026-11-01")
 private val NOV_30: LocalDate = LocalDate.parse("2026-11-30")
 private val TODAY: LocalDate = LocalDate.parse("2026-11-14")
+private val OCT_1: LocalDate = LocalDate.parse("2026-10-01")
+private val OCT_31: LocalDate = LocalDate.parse("2026-10-31")
 private val MANILA: ZoneId = ZoneId.of("Asia/Manila")
 
 class DrillViewModelTest {
@@ -88,12 +90,48 @@ class DrillViewModelTest {
     }
 
     @Test
-    fun `a month bar drills into the same filter for that month`() = runTest(dispatcher) {
-        val october = started(food()).state.value.months.first { it.key == "2026-10" }
+    fun `selecting a month bar switches the header and list to that month in place`() = runTest(dispatcher) {
+        reports.drillOf = { call ->
+            if (call.from == OCT_1) {
+                sampleDrill(call.from, call.to).copy(
+                    total = 11_742.0,
+                    count = 36,
+                    expenses = listOf(sampleExpense(9, "2026-10-31", 41_200, "Samgyup with team", FOOD_TAG)),
+                )
+            } else {
+                sampleDrill(call.from, minOf(call.to, TODAY))
+            }
+        }
+        val handle = SavedStateHandle()
+        val viewModel = started(food(), handle)
+        viewModel.selectMonth("2026-10")
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(DrillCall(DrillFilter.Group(GroupBy.Category, "Food"), OCT_1, OCT_31), reports.drills.last())
+        assertEquals(YearMonth.of(2026, 10), state.selectedMonth)
+        assertEquals("₱11,742" to 36L, state.total to state.count)
+        assertEquals(OCT_1 to OCT_31, state.from to state.to)
+        assertEquals(listOf(9L), state.days.flatMap { day -> day.rows.map { it.id } })
+        assertEquals("2026-11", state.months.last().key)
         assertEquals(
-            InsightTarget.Drill(food().copy(from = LocalDate.parse("2026-10-01"), to = LocalDate.parse("2026-10-31"))),
-            october.target,
+            HistorySeed(tagIds = listOf(FOOD_TAG.id, GROCERY_TAG.id), from = OCT_1, to = OCT_31),
+            state.history,
         )
+        assertEquals(YearMonth.of(2026, 10), started(food(), handle).state.value.selectedMonth)
+
+        viewModel.selectMonth(null)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.selectedMonth)
+        assertEquals("₱7,210" to NOV_1, viewModel.state.value.total to viewModel.state.value.from)
+    }
+
+    @Test
+    fun `a month drill selects other months under the same month filter`() = runTest(dispatcher) {
+        val viewModel = started(InsightDrill(InsightDrillKind.Month, "2026-11", NOV_1, NOV_30))
+        viewModel.selectMonth("2026-10")
+        advanceUntilIdle()
+        assertEquals(DrillCall(DrillFilter.Month(YearMonth.of(2026, 10)), OCT_1, OCT_31), reports.drills.last())
     }
 
     @Test

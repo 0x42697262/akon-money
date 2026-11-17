@@ -6,7 +6,9 @@ import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 
 internal data class Window(val from: LocalDate, val to: LocalDate) {
     fun drill(kind: InsightDrillKind, key: String): InsightTarget =
@@ -60,7 +62,7 @@ data class BarRow(
     val target: InsightTarget,
 )
 
-data class ChartBar(val key: String, val value: Double, val highlighted: Boolean, val target: InsightTarget?)
+data class ChartBar(val key: String, val value: Double, val highlighted: Boolean, val amount: String)
 
 data class OverviewUi(
     val stats: List<StatTile>,
@@ -83,7 +85,13 @@ data class GroupRowUi(
     val target: InsightTarget,
 )
 
-data class DailyPointUi(val date: LocalDate, val total: Double, val avg7: Double, val avg30: Double)
+data class DailyPointUi(
+    val date: LocalDate,
+    val total: Double,
+    val avg7: Double,
+    val avg30: Double,
+    val amount: String,
+)
 
 data class TrendsUi(val months: List<ChartBar>, val daily: List<DailyPointUi>, val monthChange: ChangeLabel)
 
@@ -127,4 +135,7 @@ data class InsightsState(
     val days: DaysUi? = null,
     val reports: List<ReportKind> = ReportKind.entries,
     val dialog: InsightsDialog? = null,
+    val selectedMonth: YearMonth? = null,
+    val selectedWeekday: DayOfWeek? = null,
+    val selectedDay: LocalDate? = null,
 )

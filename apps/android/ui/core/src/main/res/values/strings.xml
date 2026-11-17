@@ -86,4 +86,6 @@
     <string name="sample_pref_show_ids_summary">#2814 on each row</string>
     <string name="sample_pref_return">Return after saving</string>
     <string name="sample_pref_return_summary">Back to the screen you came from</string>
+    <string name="chart_callout">%1$s · %2$s</string>
+    <string name="chart_bar_description">%1$s, %2$s</string>
 </resources>

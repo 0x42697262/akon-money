@@ -35,6 +35,9 @@ fun InsightsScreen() {
                 onDismiss = viewModel::dismissDialog,
                 onGroupBy = viewModel::setGroupBy,
                 onOpen = { navigator.navigate(routeOf(it)) },
+                onSelectMonth = viewModel::selectMonth,
+                onSelectWeekday = viewModel::selectWeekday,
+                onSelectDay = viewModel::selectDay,
             )
         }
     InsightsContent(state, actions, LocalSnackbarHostState.current)
@@ -53,6 +56,6 @@ private fun drillActions(viewModel: DrillViewModel, navigator: RouteNavigator, s
     onBack = navigator::back,
     onHistory = { state.history?.let { navigator.navigate(Route.HistoryFiltered(it)) } },
     onTag = viewModel::selectTag,
-    onOpen = { navigator.navigate(routeOf(it)) },
+    onSelectMonth = viewModel::selectMonth,
     onExpense = { navigator.navigate(Route.EditExpense(it)) },
 )

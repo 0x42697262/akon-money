@@ -422,7 +422,7 @@ class HistoryViewModelTest {
     }
 
     @Test
-    fun `tapping a month or a day filters the timeline and switches to it`() = runTest(dispatcher) {
+    fun `tapping a month filters the timeline and switches to it`() = runTest(dispatcher) {
         val viewModel = started()
 
         viewModel.events.test {
@@ -430,12 +430,29 @@ class HistoryViewModelTest {
             advanceUntilIdle()
             assertEquals(HistoryEvent.ShowTimeline, awaitItem())
             assertEquals(listOf(8L, 9), viewModel.state.value.rowIds())
-
-            viewModel.showDay(TODAY.minusDays(2))
-            advanceUntilIdle()
-            assertEquals(HistoryEvent.ShowTimeline, awaitItem())
-            assertEquals(listOf(7L), viewModel.state.value.rowIds())
         }
+    }
+
+    @Test
+    fun `selecting a day bar shows that day's total and expenses inside its month card`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val viewModel = started(handle)
+        viewModel.selectDay(TODAY.minusDays(1))
+        advanceUntilIdle()
+
+        val months = viewModel.state.value.months
+        val day = checkNotNull(months[0].selectedDay)
+        assertEquals(TODAY.minusDays(1), day.date)
+        assertEquals("₱1,223.75", day.total)
+        assertEquals(listOf(4L, 5, 6), day.items.map { it.id })
+        assertNull(months[1].selectedDay)
+        assertEquals(listOf(1L, 2, 3, 4, 5, 6, 7, 8, 9), viewModel.state.value.rowIds())
+        assertEquals("₱1,223.75", months[0].bars.first { it.date == TODAY.minusDays(1) }.amount)
+        assertEquals(TODAY.minusDays(1), started(handle).state.value.months[0].selectedDay?.date)
+
+        viewModel.selectDay(null)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.months[0].selectedDay)
     }
 
     @Test

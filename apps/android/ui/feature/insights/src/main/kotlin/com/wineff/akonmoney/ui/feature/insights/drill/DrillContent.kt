@@ -42,15 +42,13 @@ import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
-import com.wineff.akonmoney.ui.feature.insights.BarChart
 import com.wineff.akonmoney.ui.feature.insights.ChangeLabel
 import com.wineff.akonmoney.ui.feature.insights.HintText
 import com.wineff.akonmoney.ui.feature.insights.InsightCard
-import com.wineff.akonmoney.ui.feature.insights.InsightTarget
 import com.wineff.akonmoney.ui.feature.insights.InsightsConstants
+import com.wineff.akonmoney.ui.feature.insights.MonthBars
 import com.wineff.akonmoney.ui.feature.insights.R
 import com.wineff.akonmoney.ui.feature.insights.changeColor
-import com.wineff.akonmoney.ui.feature.insights.monthInitial
 import com.wineff.akonmoney.ui.feature.insights.monthOrNull
 import com.wineff.akonmoney.ui.feature.insights.shortDate
 import java.time.DayOfWeek
@@ -70,7 +68,7 @@ class DrillActions(
     val onBack: () -> Unit = {},
     val onHistory: () -> Unit = {},
     val onTag: (Long?) -> Unit = {},
-    val onOpen: (InsightTarget) -> Unit = {},
+    val onSelectMonth: (String?) -> Unit = {},
     val onExpense: (Long) -> Unit = {},
 )
 
@@ -100,7 +98,7 @@ fun DrillContent(state: DrillState, actions: DrillActions) {
             modifier = Modifier.fillMaxSize().testTag(TestTags.DRILL_LIST),
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = ListBottom),
         ) {
-            item(key = KEY_SUMMARY) { Summary(state, actions.onOpen) }
+            item(key = KEY_SUMMARY) { Summary(state, actions.onSelectMonth) }
             if (state.tags.isNotEmpty()) item(key = KEY_TAGS) { TagChips(state, actions.onTag) }
             if (state.days.isEmpty()) item(key = KEY_EMPTY) { EmptyLine() }
             state.days.forEach { day ->
@@ -123,9 +121,8 @@ private fun drillTitle(state: DrillState): String {
                 drill.key.toIntOrNull()?.let { DayOfWeek.of(it).getDisplayName(TextStyle.FULL, locale) } ?: drill.key
 
             InsightDrillKind.Month ->
-                monthOrNull(
-                    drill.key,
-                )?.format(DateTimeFormatter.ofPattern(InsightsConstants.MONTH_YEAR_PATTERN, locale))
+                (state.selectedMonth ?: monthOrNull(drill.key))
+                    ?.format(DateTimeFormatter.ofPattern(InsightsConstants.MONTH_YEAR_PATTERN, locale))
                     ?: drill.key
 
             InsightDrillKind.Tier -> stringResource(R.string.drill_tier, drill.key)
@@ -143,7 +140,7 @@ private fun drillTitle(state: DrillState): String {
 }
 
 @Composable
-private fun Summary(state: DrillState, onOpen: (InsightTarget) -> Unit) {
+private fun Summary(state: DrillState, onSelectMonth: (String?) -> Unit) {
     InsightCard {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -177,7 +174,7 @@ private fun Summary(state: DrillState, onOpen: (InsightTarget) -> Unit) {
                 state.average,
             ),
         )
-        BarChart(state.months, label = { monthInitial(it) }, onOpen = onOpen)
+        MonthBars(state.months, state.selectedMonth, onSelectMonth, TestTags.DRILL_BAR_PREFIX)
     }
 }
 

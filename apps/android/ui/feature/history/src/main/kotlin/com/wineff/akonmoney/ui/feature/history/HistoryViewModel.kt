@@ -17,6 +17,7 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -84,10 +86,23 @@ class HistoryViewModel(
     private val tagData = combine(tags.tags(), tags.mostUsed(HistoryConstants.QUICK_TAGS), ::Pair)
     private val data = combine(loaded, summaries, currency.mainCurrency(), filter, ::Data)
     private val meta = combine(hasExpenses, maxAmount, tagData, preferences.preferences(), ::Meta)
-    private val ui = combine(selected, dialog, ::Pair)
+    private val selectedDay =
+        savedState.getStateFlow<String?>(HistoryConstants.SELECTED_DAY_STATE_KEY, null).map {
+            it?.let(LocalDate::parse)
+        }
+    private val dayExpenses =
+        combine(filter, selectedDay, ::Pair).flatMapLatest { (filter, day) ->
+            if (day == null) {
+                flowOf(null)
+            } else {
+                val query = filter.withDay(day).toQuery(today).copy(pageSize = DomainConstants.MAX_PAGE_SIZE)
+                expenses.expenses(query).map { page -> day to page.items }
+            }
+        }
+    private val ui = combine(selected, dialog, dayExpenses, ::Triple)
 
     val state: StateFlow<HistoryState> =
-        combine(data, meta, ui) { data, meta, ui -> buildState(data, meta, ui.first, ui.second) }
+        combine(data, meta, ui) { data, meta, ui -> buildState(data, meta, ui.first, ui.second, ui.third) }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(HistoryConstants.STOP_TIMEOUT_MILLIS),
@@ -139,9 +154,8 @@ class HistoryViewModel(
         viewModelScope.launch { eventChannel.send(HistoryEvent.ShowTimeline) }
     }
 
-    fun showDay(day: LocalDate) {
-        updateFilter { it.withDay(day) }
-        viewModelScope.launch { eventChannel.send(HistoryEvent.ShowTimeline) }
+    fun selectDay(day: LocalDate?) {
+        savedState[HistoryConstants.SELECTED_DAY_STATE_KEY] = day?.toString()
     }
 
     fun toggleSelection(item: HistoryItem) {
@@ -255,6 +269,7 @@ class HistoryViewModel(
         meta: Meta,
         selection: Map<Long, SelectedRow>,
         dialog: HistoryDialog?,
+        day: Pair<LocalDate, List<Expense>>?,
     ): HistoryState {
         val format = data.currency.format()
         val (allTags, mostUsed) = meta.tags
@@ -273,7 +288,14 @@ class HistoryViewModel(
             total = data.loaded.total,
             canLoadMore = items.size < data.loaded.total,
             monthTotals = monthTotals(data.summaries, format),
-            months = monthCards(data.summaries, today, format, meta.preferences.unusualDays),
+            months =
+            monthCards(data.summaries, today, format, meta.preferences.unusualDays).map { card ->
+                if (day != null && YearMonth.from(day.first) == card.month) {
+                    card.copy(selectedDay = selectedDayOf(day, data.summaries, format))
+                } else {
+                    card
+                }
+            },
             options =
             FilterOptions(
                 quickTags = quickTags(data.filter, mostUsed, allTags),
@@ -286,6 +308,22 @@ class HistoryViewModel(
             dialog = dialog,
         )
     }
+
+    private fun selectedDayOf(
+        day: Pair<LocalDate, List<Expense>>,
+        summaries: List<DaySummary>,
+        format: CurrencyFormat,
+    ): SelectedDay = SelectedDay(
+        date = day.first,
+        total = formatMoney(
+            summaries.firstOrNull {
+                it.date == day.first
+            }?.spentMinor ?: 0L,
+            format,
+            FractionMode.Auto,
+        ),
+        items = day.second.map { it.toItem(clock.zone, format) },
+    )
 
     private fun selectionOf(rows: Map<Long, SelectedRow>, tags: Map<Long, Tag>, currency: Currency): Selection? {
         if (rows.isEmpty()) return null
