@@ -8,7 +8,7 @@ plugins {
 val versionPattern = Regex("""^(\d+)\.(\d+)\.(\d+)$""")
 val majorWeight = 1_000_000
 val minorWeight = 1_000
-val appVersion: String = providers.gradleProperty("akon.version").getOrElse("0.0.1")
+val appVersion: String = providers.gradleProperty("akon.version").getOrElse("0.4.0")
 val appVersionCode: Int =
     versionPattern
         .matchEntire(appVersion)
