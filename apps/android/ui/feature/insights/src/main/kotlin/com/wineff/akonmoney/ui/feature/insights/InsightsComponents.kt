@@ -287,7 +287,7 @@ internal fun LineChart(
         ChartCallout(
             text =
             selectedIndex?.let {
-                stringResource(CoreR.string.chart_callout, shortDate(points[it].date), points[it].amount)
+                stringResource(CoreR.string.chart_callout, pointDate(points, it), points[it].amount)
             },
             center = selectedIndex?.let { if (points.size > 1) it.toFloat() / (points.size - 1) else HALF },
             onClear = { currentOnSelect(null) },
@@ -338,6 +338,14 @@ internal fun LineChart(
             Legend(long, stringResource(R.string.insights_legend_avg30))
         }
     }
+}
+
+@Composable
+private fun pointDate(points: List<DailyPointUi>, index: Int): String {
+    val crossesYears = points.first().date.year != points.last().date.year
+    if (!crossesYears) return shortDate(points[index].date)
+    val format = DateTimeFormatter.ofPattern(InsightsConstants.DATE_YEAR_PATTERN, currentLocale())
+    return points[index].date.format(format)
 }
 
 @Composable

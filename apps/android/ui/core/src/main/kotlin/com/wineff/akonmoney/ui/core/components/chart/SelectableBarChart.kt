@@ -5,8 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,10 +38,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.R
 import com.wineff.akonmoney.ui.core.TestTags
+import kotlin.math.roundToInt
 
 private val DefaultChartHeight = 96.dp
 private val LabelAreaHeight = 18.dp
@@ -155,26 +155,38 @@ private fun barColors(main: Color): BarColors = BarColors(
 
 @Composable
 private fun BarNodes(bars: List<SelectableBar>, selectedKey: String?, testTagPrefix: String, onTap: (String) -> Unit) {
-    Row(modifier = Modifier.fillMaxSize()) {
-        bars.forEach { bar ->
-            val description = stringResource(R.string.chart_bar_description, bar.title, bar.amount)
-            Box(
-                modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .semantics {
-                        contentDescription = description
-                        selected = bar.key == selectedKey
-                        if (bar.enabled) {
-                            onClick {
-                                onTap(bar.key)
-                                true
+    Layout(
+        content = {
+            bars.forEach { bar ->
+                val description = stringResource(R.string.chart_bar_description, bar.title, bar.amount)
+                Box(
+                    modifier =
+                    Modifier
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = description
+                            selected = bar.key == selectedKey
+                            if (bar.enabled) {
+                                onClick {
+                                    onTap(bar.key)
+                                    true
+                                }
                             }
                         }
-                    }
-                    .testTag(testTagPrefix + bar.key),
-            )
+                        .testTag(testTagPrefix + bar.key),
+                )
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) { measurables, constraints ->
+        val slot = constraints.maxWidth.toFloat() / maxOf(1, measurables.size)
+        val edges = (0..measurables.size).map { (it * slot).roundToInt() }
+        val placeables =
+            measurables.mapIndexed { index, measurable ->
+                val width = edges[index + 1] - edges[index]
+                measurable.measure(Constraints.fixed(width, constraints.maxHeight))
+            }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeables.forEachIndexed { index, placeable -> placeable.place(edges[index], 0) }
         }
     }
 }
