@@ -70,16 +70,21 @@ fun BackupScreen() {
 
 private fun messageOf(event: BackupEvent, resources: Resources): String = when (event) {
     is BackupEvent.BackupCreated -> resources.getString(R.string.backup_created, formatBytes(event.sizeBytes))
-
     BackupEvent.Restored -> resources.getString(R.string.backup_restored)
-
     is BackupEvent.CsvExported -> resources.getString(R.string.backup_csv_exported, formatBytes(event.sizeBytes))
-
-    is BackupEvent.CsvImported -> resources.getQuantityString(
-        R.plurals.backup_csv_imported,
-        event.count,
-        NumberFormat.getIntegerInstance(resources.configuration.locales[0]).format(event.count),
-    )
-
+    is BackupEvent.CsvImported -> importedMessage(event, resources)
     is BackupEvent.Failed -> event.message ?: resources.getString(CoreR.string.error_generic)
+}
+
+private fun importedMessage(event: BackupEvent.CsvImported, resources: Resources): String {
+    val numbers = NumberFormat.getIntegerInstance(resources.configuration.locales[0])
+    val imported =
+        resources.getQuantityString(R.plurals.backup_csv_imported, event.count, numbers.format(event.count))
+    if (event.createdTags == 0) return imported
+    val created = resources.getQuantityString(
+        R.plurals.backup_csv_created_tags,
+        event.createdTags,
+        numbers.format(event.createdTags),
+    )
+    return resources.getString(R.string.backup_csv_imported_with_tags, imported, created)
 }

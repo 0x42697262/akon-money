@@ -33,6 +33,11 @@
         <item quantity="one">Imported %1$s expense</item>
         <item quantity="other">Imported %1$s expenses</item>
     </plurals>
+    <plurals name="backup_csv_created_tags">
+        <item quantity="one">created %1$s tag</item>
+        <item quantity="other">created %1$s tags</item>
+    </plurals>
+    <string name="backup_csv_imported_with_tags">%1$s, %2$s</string>
 
     <string name="csv_title">CSV export</string>
     <string name="csv_subtitle">Choose columns and edit header names before saving.</string>

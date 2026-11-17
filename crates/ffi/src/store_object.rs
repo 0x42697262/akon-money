@@ -9,7 +9,7 @@ use rusqlite::Connection;
 
 use crate::error::FfiError;
 use crate::records::{
-    AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
+    AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvImportOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
     CurrencyOut, CurrencyRateInput, DrillFilterInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
     StoredRateOut, TagOut, TagUsageOut,
 };
@@ -259,11 +259,15 @@ impl Store {
     }
 
     pub fn import_csv(&self, bytes: Vec<u8>) -> Result<i64, FfiError> {
+        Ok(self.import_csv_summary(bytes)?.imported)
+    }
+
+    pub fn import_csv_summary(&self, bytes: Vec<u8>) -> Result<CsvImportOut, FfiError> {
         let text = String::from_utf8(bytes)
             .map_err(|_| FfiError::Validation { detail: "CSV must be UTF-8".into() })?;
         let rows = store::write::csv_import::expenses_from_csv(&text)?;
         let mut conn = self.conn()?;
-        Ok(store::write::csv_import::import_rows(&mut conn, rows)? as i64)
+        Ok(store::write::csv_import::import_rows_summary(&mut conn, rows)?.into())
     }
 
     pub fn analyze(&self, from: String, to: String, zone_minutes: i32) -> Result<AnalyticsReportOut, FfiError> {
@@ -541,6 +545,21 @@ mod tests {
         drop(other);
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(&other_path);
+    }
+
+    #[test]
+    fn csv_import_summary_counts_created_tags() {
+        let (store, path) = new_store("csv-summary.db");
+        let csv = "tags,spent_at,amount_minor\r\n\"Pet Food, 0\",2026-11-01,10.00\r\nVet,2026-11-02,5.00\r\n";
+
+        let summary = store.import_csv_summary(csv.as_bytes().to_vec()).unwrap();
+
+        assert_eq!(summary.imported, 2);
+        assert_eq!(summary.created_tags, 2);
+        assert!(store.list_tags().unwrap().iter().any(|tag| tag.name == "Vet"));
+
+        drop(store);
+        let _ = fs::remove_file(&path);
     }
 
     #[test]

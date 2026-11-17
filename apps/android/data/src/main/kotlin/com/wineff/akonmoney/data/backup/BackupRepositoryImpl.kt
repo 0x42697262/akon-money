@@ -8,6 +8,7 @@ import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.CsvColumnKey
+import com.wineff.akonmoney.domain.model.CsvImportResult
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.repository.BackupRepository
@@ -87,9 +88,11 @@ internal class BackupRepositoryImpl(
         return bytes.size
     }
 
-    override suspend fun importCsv(bytes: ByteArray): Int = runner.write { store.importCsv(bytes).toInt() }
+    override suspend fun importCsv(bytes: ByteArray): CsvImportResult = runner.write {
+        store.importCsvSummary(bytes).let { CsvImportResult(it.imported.toInt(), it.createdTags.toInt()) }
+    }
 
-    override suspend fun importCsv(source: FileLocation): Int {
+    override suspend fun importCsv(source: FileLocation): CsvImportResult {
         val bytes =
             runner.io {
                 when (source) {

@@ -216,6 +216,17 @@ class BackupViewModelTest {
     }
 
     @Test
+    fun `import reports the tags it created`() = runTest(dispatcher) {
+        backup.imported = 12
+        backup.createdTags = 3
+        val viewModel = started()
+        viewModel.events.test {
+            viewModel.importCsv(CSV_URI)
+            assertEquals(BackupEvent.CsvImported(12, createdTags = 3), awaitItem())
+        }
+    }
+
+    @Test
     fun `import shows the store's line-numbered error`() = runTest(dispatcher) {
         backup.importFailure = DomainError.Validation(CSV_ERROR)
         val viewModel = started()

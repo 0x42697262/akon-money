@@ -270,11 +270,11 @@ class DataLayerTest {
         val columns = data.backup.defaultCsvColumns()
 
         val bytes = data.backup.exportCsv(columns)
-        assertEquals(2, data.backup.importCsv(bytes))
+        assertEquals(2, data.backup.importCsv(bytes).imported)
 
         val file = scratchFile("export.csv")
         data.backup.exportCsv(columns, FileLocation.Path(file.path))
-        assertEquals(4, data.backup.importCsv(FileLocation.Document(Uri.fromFile(file).toString())))
+        assertEquals(4, data.backup.importCsv(FileLocation.Document(Uri.fromFile(file).toString())).imported)
         assertEquals(8L, data.expenses.expenses(ExpenseQuery()).first().total)
     }
 

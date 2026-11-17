@@ -8,6 +8,7 @@ import com.wineff.akonmoney.ffi.AppStateEntryOut
 import com.wineff.akonmoney.ffi.BackupSummaryOut
 import com.wineff.akonmoney.ffi.CategorySeriesOut
 import com.wineff.akonmoney.ffi.CsvColumnConfigOut
+import com.wineff.akonmoney.ffi.CsvImportOut
 import com.wineff.akonmoney.ffi.CurrencyOut
 import com.wineff.akonmoney.ffi.CurrencyRateInput
 import com.wineff.akonmoney.ffi.DaySummaryOut
@@ -94,6 +95,8 @@ open class FakeStore : StoreInterface {
     override fun getExpense(id: Long): ExpenseRecordOut = unsupported()
 
     override fun importCsv(bytes: ByteArray): Long = unsupported()
+
+    override fun importCsvSummary(bytes: ByteArray): CsvImportOut = unsupported()
 
     override fun latestRate(fromCode: String, toCode: String): StoredRateOut? = rates.values
         .filter { it.fromCode == fromCode && it.toCode == toCode }

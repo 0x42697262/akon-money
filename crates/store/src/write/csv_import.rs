@@ -6,7 +6,9 @@ use chrono::{DateTime, NaiveDate};
 use rusqlite::Connection;
 
 use crate::error::StoreError;
-use crate::models::{NewExpense, Tag, CURRENCY_EXPONENT};
+use crate::models::{
+    NewExpense, NewTag, Tag, CURRENCY_EXPONENT, DEFAULT_TAG_CATEGORY, DEFAULT_TAG_COLOR,
+};
 use crate::read;
 use crate::write;
 
@@ -19,17 +21,33 @@ pub struct CsvImportExpense {
     pub tags: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CsvImportSummary {
+    pub imported: usize,
+    pub created_tags: usize,
+}
+
 /// Insert every parsed row, resolving tag names/ids against the existing tags.
 /// All-or-nothing: any bad row aborts the import.
 pub fn import_rows(
     conn: &mut Connection,
     rows: Vec<CsvImportExpense>,
 ) -> Result<usize, StoreError> {
+    import_rows_summary(conn, rows).map(|summary| summary.imported)
+}
+
+/// Like [`import_rows`], but a tag name that does not exist yet is created
+/// (category "Custom", default color) in the same transaction. Unknown
+/// numeric ids are still an error.
+pub fn import_rows_summary(
+    conn: &mut Connection,
+    rows: Vec<CsvImportExpense>,
+) -> Result<CsvImportSummary, StoreError> {
     let tx = conn.transaction()?;
-    let all_tags = read::tags::list(&tx)?;
-    let mut imported = 0;
+    let mut all_tags = read::tags::list(&tx)?;
+    let mut summary = CsvImportSummary { imported: 0, created_tags: 0 };
     for row in rows {
-        let tag_ids = resolve_tag_ids(&all_tags, &row.tags)?;
+        let tag_ids = resolve_tag_ids(&tx, &mut all_tags, &row.tags, &mut summary.created_tags)?;
         let expense = NewExpense {
             amount_minor: row.amount_minor,
             notes: row.notes,
@@ -38,15 +56,20 @@ pub fn import_rows(
             ..Default::default()
         };
         write::expenses::create_in(&tx, &expense)?;
-        imported += 1;
+        summary.imported += 1;
     }
     tx.commit()?;
-    Ok(imported)
+    Ok(summary)
 }
 
 /// Resolve CSV tag values — numeric ids or (case-insensitive) names — to tag
-/// ids, deduplicated in first-seen order.
-fn resolve_tag_ids(all_tags: &[Tag], values: &[String]) -> Result<Vec<i64>, StoreError> {
+/// ids, deduplicated in first-seen order. Missing names become new tags.
+fn resolve_tag_ids(
+    conn: &Connection,
+    all_tags: &mut Vec<Tag>,
+    values: &[String],
+    created: &mut usize,
+) -> Result<Vec<i64>, StoreError> {
     let mut tag_ids = Vec::new();
     for value in values {
         let value = value.trim();
@@ -59,12 +82,23 @@ fn resolve_tag_ids(all_tags: &[Tag], values: &[String]) -> Result<Vec<i64>, Stor
             } else {
                 return Err(StoreError::Validation(format!("unknown tag ID '{id}'")));
             }
+        } else if let Some(tag) = all_tags.iter().find(|tag| tag.name.eq_ignore_ascii_case(value)) {
+            tag.id
         } else {
-            all_tags
-                .iter()
-                .find(|tag| tag.name.eq_ignore_ascii_case(value))
-                .map(|tag| tag.id)
-                .ok_or_else(|| StoreError::Validation(format!("unknown tag '{value}'")))?
+            let tag = write::tags::create_in(
+                conn,
+                &NewTag {
+                    id: None,
+                    name: value.to_string(),
+                    color: DEFAULT_TAG_COLOR.to_string(),
+                    category: DEFAULT_TAG_CATEGORY.to_string(),
+                    is_transfer: false,
+                },
+            )?;
+            *created += 1;
+            let id = tag.id;
+            all_tags.push(tag);
+            id
         };
         if !tag_ids.contains(&id) {
             tag_ids.push(id);
@@ -317,23 +351,60 @@ mod tests {
     }
 
     #[test]
-    fn import_rows_rejects_unknown_tag_names() {
+    fn import_rows_creates_missing_tag_names_and_links_them() {
+        let mut conn = mem();
+        let before = crate::read::tags::list(&conn).unwrap().len();
+        let rows = expenses_from_csv(
+            "tags,spent_at,amount_minor\r\n\"Pet Food, 0\",2026/07/07,10.00\r\npet food,2026/07/08,5.00\r\n",
+        )
+        .unwrap();
+
+        let summary = import_rows_summary(&mut conn, rows).unwrap();
+        let tags = crate::read::tags::list(&conn).unwrap();
+        let created = tags.iter().find(|tag| tag.name == "Pet Food").unwrap();
+        let all = crate::read::expenses::all(&conn).unwrap();
+
+        assert_eq!(summary, CsvImportSummary { imported: 2, created_tags: 1 });
+        assert_eq!(tags.len(), before + 1);
+        assert_eq!(created.category, DEFAULT_TAG_CATEGORY);
+        assert_eq!(created.color, DEFAULT_TAG_COLOR);
+        assert!(!created.is_transfer);
+        for expense in &all {
+            assert!(expense.tags.iter().any(|tag| tag.id == created.id));
+        }
+    }
+
+    #[test]
+    fn import_rows_reuses_existing_names_case_insensitively() {
+        let mut conn = mem();
+        let before = crate::read::tags::list(&conn).unwrap().len();
+        let rows =
+            expenses_from_csv("tags,spent_at,amount_minor\r\nGROCERY,2026/07/07,10.00\r\n").unwrap();
+
+        let summary = import_rows_summary(&mut conn, rows).unwrap();
+        let all = crate::read::expenses::all(&conn).unwrap();
+
+        assert_eq!(summary, CsvImportSummary { imported: 1, created_tags: 0 });
+        assert_eq!(crate::read::tags::list(&conn).unwrap().len(), before);
+        assert_eq!(all[0].tags.iter().map(|t| t.id).collect::<Vec<_>>(), vec![1]);
+    }
+
+    #[test]
+    fn import_rows_still_rejects_unknown_numeric_ids() {
         let mut conn = mem();
         let rows =
-            expenses_from_csv("tags,spent_at,amount_minor\r\nNoSuchTag,2026/07/07,10.00\r\n")
-                .unwrap();
+            expenses_from_csv("tags,spent_at,amount_minor\r\n9999,2026/07/07,10.00\r\n").unwrap();
 
         let err = import_rows(&mut conn, rows).unwrap_err();
-        assert_eq!(err.to_string(), "unknown tag 'NoSuchTag'");
+        assert_eq!(err.to_string(), "unknown tag ID '9999'");
     }
 
     #[test]
     fn import_rows_is_all_or_nothing() {
         let mut conn = mem();
-        // Second row references a tag that doesn't exist → the whole import
-        // must roll back, including the valid first row.
+        let before = crate::read::tags::list(&conn).unwrap().len();
         let rows = expenses_from_csv(
-            "tags,spent_at,amount_minor\r\n0,2026/07/07,10.00\r\nNoSuchTag,2026/07/08,20.00\r\n",
+            "tags,spent_at,amount_minor\r\nBrand New,2026/07/07,10.00\r\n9999,2026/07/08,20.00\r\n",
         )
         .unwrap();
 
@@ -342,5 +413,6 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))
             .unwrap();
         assert_eq!(n, 0);
+        assert_eq!(crate::read::tags::list(&conn).unwrap().len(), before);
     }
 }

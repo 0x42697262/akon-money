@@ -454,3 +454,15 @@ impl From<GroupByInput> for analytics::overview::GroupBy {
         }
     }
 }
+
+#[derive(uniffi::Record)]
+pub struct CsvImportOut {
+    pub imported: i64,
+    pub created_tags: i64,
+}
+
+impl From<store::write::csv_import::CsvImportSummary> for CsvImportOut {
+    fn from(summary: store::write::csv_import::CsvImportSummary) -> Self {
+        Self { imported: summary.imported as i64, created_tags: summary.created_tags as i64 }
+    }
+}

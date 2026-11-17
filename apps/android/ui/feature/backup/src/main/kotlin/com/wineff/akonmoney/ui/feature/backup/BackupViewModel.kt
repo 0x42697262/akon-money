@@ -130,8 +130,8 @@ class BackupViewModel(private val backup: BackupRepository, private val clock: C
     }
 
     fun importCsv(uri: String) = perform(BackupTask.Importing) {
-        val count = backup.importCsv(FileLocation.Document(uri))
-        eventChannel.send(BackupEvent.CsvImported(count))
+        val result = backup.importCsv(FileLocation.Document(uri))
+        eventChannel.send(BackupEvent.CsvImported(result.imported, result.createdTags))
     }
 
     fun dismiss() {

@@ -11,6 +11,12 @@ use crate::models::{NewTag, Tag};
 use crate::read;
 
 pub fn create(conn: &mut Connection, new: &NewTag) -> Result<Tag, StoreError> {
+    create_in(conn, new)
+}
+
+/// [`create`] on a borrowed connection, so it can run inside a caller's
+/// transaction.
+pub fn create_in(conn: &Connection, new: &NewTag) -> Result<Tag, StoreError> {
     let (name, category) = validate(new)?;
     let now = Utc::now().to_rfc3339();
     match new.id {

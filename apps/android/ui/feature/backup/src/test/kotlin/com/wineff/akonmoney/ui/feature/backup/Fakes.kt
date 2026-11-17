@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.backup
 import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.CsvColumnKey
+import com.wineff.akonmoney.domain.model.CsvImportResult
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.repository.BackupRepository
@@ -27,6 +28,7 @@ class FakeBackupRepository(stats: DbStats = DbStats(1_258_291, 2_169, 41, 7)) : 
     var failure: Exception? = null
     var importFailure: Exception? = null
     var imported = 0
+    var createdTags = 0
     var snapshotSize = 1_258_291L
     val validated = mutableListOf<FileLocation>()
     val restored = mutableListOf<FileLocation>()
@@ -66,11 +68,11 @@ class FakeBackupRepository(stats: DbStats = DbStats(1_258_291, 2_169, 41, 7)) : 
         return sizeFor(columns)
     }
 
-    override suspend fun importCsv(bytes: ByteArray): Int = imported
+    override suspend fun importCsv(bytes: ByteArray): CsvImportResult = CsvImportResult(imported, createdTags)
 
-    override suspend fun importCsv(source: FileLocation): Int {
+    override suspend fun importCsv(source: FileLocation): CsvImportResult {
         importFailure?.let { throw it }
-        return imported
+        return CsvImportResult(imported, createdTags)
     }
 
     companion object {

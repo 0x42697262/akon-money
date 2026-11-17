@@ -65,7 +65,7 @@ sealed interface BackupEvent {
 
     data class CsvExported(val sizeBytes: Long) : BackupEvent
 
-    data class CsvImported(val count: Int) : BackupEvent
+    data class CsvImported(val count: Int, val createdTags: Int = 0) : BackupEvent
 
     data class Failed(val message: String?) : BackupEvent
 }

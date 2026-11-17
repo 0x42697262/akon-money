@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.home
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
+import com.wineff.akonmoney.domain.model.CsvImportResult
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.model.DaySummary
@@ -284,7 +285,7 @@ class FakeBackupRepository : BackupRepository {
 
     override suspend fun exportCsv(columns: List<CsvColumn>, target: FileLocation): Int = 0
 
-    override suspend fun importCsv(bytes: ByteArray): Int = 0
+    override suspend fun importCsv(bytes: ByteArray): CsvImportResult = CsvImportResult(0, 0)
 
-    override suspend fun importCsv(source: FileLocation): Int = 0
+    override suspend fun importCsv(source: FileLocation): CsvImportResult = CsvImportResult(0, 0)
 }
