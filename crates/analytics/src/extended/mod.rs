@@ -3,6 +3,7 @@ pub mod impulse;
 pub mod js;
 pub mod momentum;
 pub mod projection;
+pub mod scenarios;
 
 use std::cmp::Ordering;
 
@@ -18,6 +19,7 @@ use self::anomalies::{rolling_report, z_score_report, RollingReport, ZScoreRepor
 use self::impulse::{impulse_report, ImpulseReport};
 use self::momentum::{momentum_report, MomentumReport};
 use self::projection::{projection_report, year_end_report, ProjectionReport, YearEndReport};
+use self::scenarios::{scenario_report, ScenarioReport};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -47,6 +49,7 @@ pub struct ExtendedReport {
     pub momentum: MomentumReport,
     pub projection: ProjectionReport,
     pub year_end: Option<YearEndReport>,
+    pub scenarios: ScenarioReport,
 }
 
 pub(crate) fn group_by_category(txns: &[Txn]) -> Vec<(String, Vec<&Txn>)> {
@@ -89,13 +92,18 @@ pub fn extended_metrics(records: &[Expense], options: &ExtendedOptions, zone: Lo
     let scoped = spending_txns(&scoped_records, zone);
     let full = if unfiltered { scoped.clone() } else { spending_txns(records, zone) };
 
+    let projection = projection_report(&scoped, options.projection_method);
+    let full_projection =
+        if unfiltered { projection.clone() } else { projection_report(&full, options.projection_method) };
+
     ExtendedReport {
         z_score: z_score_report(&scoped),
         rolling: rolling_report(&scoped),
         impulse: impulse_report(&scoped_records, &scoped, options.impulse_threshold, &options.impulse_categories, zone),
         momentum: momentum_report(&scoped),
-        projection: projection_report(&scoped, options.projection_method),
+        projection,
         year_end: year_end_report(&full),
+        scenarios: scenario_report(&full, &full_projection),
         transactions: scoped,
     }
 }

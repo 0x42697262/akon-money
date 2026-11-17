@@ -80,3 +80,18 @@ fn linear_projection() {
 fn weighted_year_end() {
     assert_weighted_section("yearEnd");
 }
+
+#[test]
+fn weighted_scenarios() {
+    assert_weighted_section("scenarios");
+}
+
+#[test]
+fn trailing_scenarios() {
+    assert_section("extended-trailing", method_options(ProjectionMethod::Trailing), "scenarios");
+}
+
+#[test]
+fn linear_scenarios() {
+    assert_section("extended-linear", method_options(ProjectionMethod::Linear), "scenarios");
+}
