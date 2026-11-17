@@ -327,6 +327,23 @@ impl From<models::DbStats> for DbStatsOut {
     }
 }
 
+#[derive(uniffi::Record)]
+pub struct BackupSummaryOut {
+    pub expense_count: i64,
+    pub tag_count: i64,
+    pub schema_version: i64,
+}
+
+impl From<models::BackupSummary> for BackupSummaryOut {
+    fn from(summary: models::BackupSummary) -> Self {
+        Self {
+            expense_count: summary.expense_count as i64,
+            tag_count: summary.tag_count as i64,
+            schema_version: summary.schema_version,
+        }
+    }
+}
+
 #[derive(uniffi::Enum)]
 pub enum CsvColumnKeyInput {
     Id,

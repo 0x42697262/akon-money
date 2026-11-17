@@ -6,7 +6,7 @@ use rusqlite::{Connection, DatabaseName, OpenFlags};
 
 use crate::db::SCHEMA_VERSION;
 use crate::error::StoreError;
-use crate::models::DbStats;
+use crate::models::{BackupSummary, DbStats};
 
 /// Size of the on-disk DB file + row counts.
 pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
@@ -53,6 +53,27 @@ pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
         }
     }
     Ok(())
+}
+
+/// Validate an unmigrated candidate and count what a restore would bring in.
+pub fn inspect_db_file(path: &str) -> Result<BackupSummary, StoreError> {
+    validate_db_file(path)?;
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(invalid_backup)?;
+    let count = |table: &str| -> Result<u64, StoreError> {
+        let n: i64 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+            .map_err(invalid_backup)?;
+        Ok(n as u64)
+    };
+    let schema_version = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(invalid_backup)?;
+    Ok(BackupSummary {
+        expense_count: count("expenses")?,
+        tag_count: count("tags")?,
+        schema_version,
+    })
 }
 
 /// Validate a candidate after migrations have brought it to the current
@@ -168,6 +189,33 @@ mod tests {
         drop(conn);
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(&dest);
+    }
+
+    fn fixture(name: &str) -> String {
+        format!("{}/../../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
+    }
+
+    #[test]
+    fn inspect_counts_the_rows_of_older_backups_without_changing_them() {
+        for (name, version) in [("synthetic-v5.db", 5), ("synthetic-v6.db", 6), ("synthetic-v7.db", 7)] {
+            let path = fixture(name);
+            let before = fs::read(&path).unwrap();
+            let summary = inspect_db_file(&path).unwrap();
+            assert_eq!(
+                (summary.expense_count, summary.tag_count, summary.schema_version),
+                (2169, 41, version),
+                "{name}"
+            );
+            assert_eq!(fs::read(&path).unwrap(), before, "{name}");
+        }
+    }
+
+    #[test]
+    fn inspect_rejects_what_validation_rejects() {
+        let path = tmp("inspect-bad.txt");
+        fs::write(&path, b"not sqlite").unwrap();
+        assert!(matches!(inspect_db_file(path.to_str().unwrap()), Err(StoreError::Validation(_))));
+        let _ = fs::remove_file(&path);
     }
 
     #[test]

@@ -7,7 +7,7 @@ use rusqlite::Connection;
 
 use crate::error::FfiError;
 use crate::records::{
-    AppStateEntryOut, CsvColumnConfigOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
+    AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
     CurrencyOut, CurrencyRateInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
     StoredRateOut, TagOut, TagUsageOut,
 };
@@ -143,6 +143,11 @@ impl Store {
     pub fn latest_rate(&self, from_code: String, to_code: String) -> Result<Option<StoredRateOut>, FfiError> {
         let conn = self.conn()?;
         Ok(store::read::currency::latest_rate(&conn, &from_code, &to_code)?.map(StoredRateOut::from))
+    }
+
+    pub fn list_rates(&self) -> Result<Vec<StoredRateOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::currency::list_rates(&conn)?.into_iter().map(StoredRateOut::from).collect())
     }
 
     pub fn provisional_rate_needs(&self) -> Result<Vec<RateNeedOut>, FfiError> {
@@ -317,6 +322,11 @@ impl Store {
 #[uniffi::export]
 fn validate_backup(path: String) -> Result<(), FfiError> {
     Ok(store::read::backup::validate_db_file(&path)?)
+}
+
+#[uniffi::export]
+fn inspect_backup(path: String) -> Result<BackupSummaryOut, FfiError> {
+    Ok(store::read::backup::inspect_db_file(&path)?.into())
 }
 
 #[uniffi::export]
@@ -573,6 +583,30 @@ mod tests {
         assert_eq!(report.baseline.total_outflows, 1_276.26);
         drop(store);
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn saved_rates_and_backup_counts_cross_the_boundary() {
+        use crate::records::{RateInputRecord, RateSourceInput};
+        let (store, path) = new_store("rates-list.db");
+        for (rate, date) in [("58.1", "2025-04-14"), ("63.813", "2026-11-13")] {
+            let input = RateInputRecord { rate: rate.into(), source: RateSourceInput::Ecb, date: date.into() };
+            store.remember_rate("USD".into(), "PHP".into(), input).unwrap();
+        }
+        let rates = store.list_rates().unwrap();
+        assert_eq!(rates.len(), 1);
+        assert_eq!((rates[0].rate.as_str(), rates[0].rate_date.as_str()), ("63.813", "2026-11-13"));
+
+        let snapshot = tmp("rates-list-copy.db");
+        let _ = fs::remove_file(&snapshot);
+        store.create_expense(expense(500, "2026-11-01", &[0])).unwrap();
+        store.snapshot_db(snapshot.to_string_lossy().into_owned()).unwrap();
+        let summary = crate::store_object::inspect_backup(snapshot.to_string_lossy().into_owned()).unwrap();
+        assert_eq!((summary.expense_count, summary.schema_version), (1, 7));
+        assert!(summary.tag_count > 0);
+        drop(store);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&snapshot);
     }
 
     #[test]

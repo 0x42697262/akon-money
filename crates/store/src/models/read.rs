@@ -123,6 +123,14 @@ pub struct DbStats {
     pub tag_count: u64,
 }
 
+/// Row counts of a validated, not yet migrated backup candidate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BackupSummary {
+    pub expense_count: u64,
+    pub tag_count: u64,
+    pub schema_version: i64,
+}
+
 /// A CSV export column choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

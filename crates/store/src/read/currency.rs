@@ -48,6 +48,21 @@ pub fn latest_rate(conn: &Connection, from_code: &str, to_code: &str) -> Result<
         .optional()?)
 }
 
+pub fn list_rates(conn: &Connection) -> Result<Vec<StoredRate>, StoreError> {
+    let mut statement = conn.prepare(&format!(
+        "SELECT {RATE_COLUMNS} FROM exchange_rates AS r
+         WHERE NOT EXISTS (
+             SELECT 1 FROM exchange_rates AS newer
+             WHERE newer.from_code = r.from_code AND newer.to_code = r.to_code
+               AND (newer.rate_date > r.rate_date
+                    OR (newer.rate_date = r.rate_date AND newer.fetched_at > r.fetched_at))
+         )
+         ORDER BY from_code, to_code"
+    ))?;
+    let rows = statement.query_map([], row_to_rate)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
 pub fn provisional_needs(conn: &Connection) -> Result<Vec<RateNeed>, StoreError> {
     let mut statement = conn.prepare(
         "SELECT DISTINCT currency_code, rate_date FROM expenses WHERE rate_source = ?1 ORDER BY rate_date, currency_code",
@@ -70,4 +85,50 @@ pub fn rebase_needs(conn: &Connection, new_main_code: &str, zone_minutes: i32) -
         }
     }
     Ok(needs.into_iter().map(|(rate_date, from_code)| RateNeed { from_code, rate_date }).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::Connection;
+
+    use crate::models::{RateInput, RateSource};
+    use crate::read::currency::list_rates;
+    use crate::write::currency::remember_rate;
+
+    fn mem() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::migrate(&conn).unwrap();
+        conn
+    }
+
+    fn remember(conn: &Connection, from: &str, to: &str, value: &str, source: RateSource, date: &str) {
+        remember_rate(conn, from, to, &RateInput { rate: value.into(), source, date: date.into() }).unwrap();
+    }
+
+    #[test]
+    fn list_rates_is_empty_without_saved_rates() {
+        assert!(list_rates(&mem()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn list_rates_keeps_the_newest_rate_of_each_pair() {
+        let conn = mem();
+        remember(&conn, "USD", "PHP", "58.1", RateSource::Ecb, "2025-04-14");
+        remember(&conn, "USD", "PHP", "63.813", RateSource::Ecb, "2026-11-13");
+        remember(&conn, "AED", "PHP", "15.62", RateSource::Manual, "2026-11-14");
+        remember(&conn, "PHP", "USD", "0.0157", RateSource::EcbProvisional, "2026-11-12");
+        let rates = list_rates(&conn).unwrap();
+        let rows: Vec<(&str, &str, &str, &str, &str)> = rates
+            .iter()
+            .map(|r| (r.from_code.as_str(), r.to_code.as_str(), r.rate.as_str(), r.rate_date.as_str(), r.source.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("AED", "PHP", "15.62", "2026-11-14", "manual"),
+                ("PHP", "USD", "0.0157", "2026-11-12", "ecb_provisional"),
+                ("USD", "PHP", "63.813", "2026-11-13", "ecb"),
+            ]
+        );
+    }
 }
