@@ -33,16 +33,16 @@ import com.wineff.akonmoney.BuildConfig
 import com.wineff.akonmoney.R
 import com.wineff.akonmoney.gallery.ComponentGallery
 import com.wineff.akonmoney.ui.core.TestTags
-import com.wineff.akonmoney.ui.core.components.EmptyScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
-import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.feature.backup.BackupScreen
 import com.wineff.akonmoney.ui.feature.editor.edit.EditExpenseScreen
 import com.wineff.akonmoney.ui.feature.history.HistoryScreen
 import com.wineff.akonmoney.ui.feature.home.HomeScreen
+import com.wineff.akonmoney.ui.feature.insights.InsightDetailScreen
+import com.wineff.akonmoney.ui.feature.insights.InsightsScreen
 import com.wineff.akonmoney.ui.feature.more.AboutScreen
 import com.wineff.akonmoney.ui.feature.more.IncomeScreen
 import com.wineff.akonmoney.ui.feature.more.MoreScreen
@@ -141,7 +141,7 @@ private data object HistoryTab : AppTab(Route.History) {
 
 private data object InsightsTab : AppTab(Route.Insights) {
     @Composable
-    override fun Content() = PlaceholderScreen()
+    override fun Content() = InsightsScreen()
 }
 
 private data object MoreTab : AppTab(Route.More) {
@@ -151,17 +151,6 @@ private data object MoreTab : AppTab(Route.More) {
         MoreScreen(
             versionName = BuildConfig.VERSION_NAME,
             onOpenGallery = if (BuildConfig.DEBUG) ({ navigator.push(GalleryScreen) }) else null,
-        )
-    }
-}
-
-@Composable
-private fun PlaceholderScreen() {
-    Scaffold(snackbarHostState = LocalSnackbarHostState.current) { padding ->
-        EmptyScreen(
-            title = stringResource(R.string.placeholder_title),
-            modifier = Modifier.padding(padding),
-            icon = AkonIcons.Info,
         )
     }
 }
@@ -208,6 +197,13 @@ data object IncomeRouteScreen : Screen {
 data object AboutRouteScreen : Screen {
     @Composable
     override fun Content() = AboutScreen(AboutVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong()))
+}
+
+data class InsightDetailRouteScreen(val route: Route.InsightDetail) : Screen {
+    override val key: String = route.toString()
+
+    @Composable
+    override fun Content() = InsightDetailScreen(route)
 }
 
 data object BackupRouteScreen : Screen {

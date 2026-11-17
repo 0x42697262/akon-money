@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="insights_title">Insights</string>
+    <string name="insights_custom_range">Choose dates</string>
+    <string name="insights_tab_overview">Overview</string>
+    <string name="insights_tab_categories">Categories</string>
+    <string name="insights_tab_trends">Trends</string>
+    <string name="insights_tab_days">Days</string>
+    <string name="insights_tab_reports">Reports</string>
+    <string name="insights_range_this_month">This month</string>
+    <string name="insights_range_last_month">Last month</string>
+    <string name="insights_range_three_months">3 months</string>
+    <string name="insights_range_twelve_months">12 months</string>
+    <string name="insights_range_custom">Custom</string>
+    <string name="insights_period_line">%1$s · %2$s</string>
+    <string name="insights_period_span">%1$s – %2$s</string>
+    <string name="insights_empty_title">Nothing to show yet</string>
+    <string name="insights_empty_message">Insights appear once you have expenses.</string>
+    <string name="insights_period_empty">No spending in this period.</string>
+
+    <string name="insights_stat_spent">Spent</string>
+    <string name="insights_stat_expenses">Expenses</string>
+    <string name="insights_stat_per_day">Per day</string>
+    <string name="insights_stat_median">Median</string>
+
+    <string name="insights_highlights">Highlights</string>
+    <string name="insights_highlights_none">Nothing stands out in this period.</string>
+    <string name="insights_highlight_above">%1$s is %2$d%% above your 6-month average</string>
+    <string name="insights_highlight_below">%1$s is %2$d%% below average</string>
+    <string name="insights_highlight_new">New this period: %1$s, %2$s</string>
+    <plurals name="insights_highlight_biggest_day">
+        <item quantity="one">Biggest day: %1$s, %2$s (%3$d expense)</item>
+        <item quantity="other">Biggest day: %1$s, %2$s (%3$d expenses)</item>
+    </plurals>
+    <string name="insights_vs_average">vs 6-month average</string>
+    <string name="insights_group_category">Category</string>
+    <string name="insights_group_tag">Tag</string>
+    <string name="insights_change_new">new</string>
+    <string name="insights_last_twelve_months">Last 12 months</string>
+
+    <string name="insights_categories_line">%1$d%% · %2$s · avg %3$s</string>
+    <plurals name="insights_count">
+        <item quantity="one">%d expense</item>
+        <item quantity="other">%d expenses</item>
+    </plurals>
+    <string name="insights_presence">In %1$d%% of months</string>
+
+    <string name="insights_monthly_totals">Monthly totals</string>
+    <string name="insights_month_change">Last month vs the one before: %1$s</string>
+    <string name="insights_daily">Daily spending</string>
+    <string name="insights_legend_daily">Daily</string>
+    <string name="insights_legend_avg7">7-day average</string>
+    <string name="insights_legend_avg30">30-day average</string>
+
+    <string name="insights_by_weekday">By weekday</string>
+    <string name="insights_top_days">Top days</string>
+    <string name="insights_top_transactions">Top transactions</string>
+    <string name="insights_tiers">Spending tiers</string>
+    <string name="insights_streaks">Streaks and gaps</string>
+    <plurals name="insights_streak">
+        <item quantity="one">Longest streak: %1$d day</item>
+        <item quantity="other">Longest streak: %1$d days</item>
+    </plurals>
+    <plurals name="insights_gap">
+        <item quantity="one">Longest gap: %1$d day</item>
+        <item quantity="other">Longest gap: %1$d days</item>
+    </plurals>
+
+    <string name="insights_coming_soon">Coming soon</string>
+    <string name="insights_report_projection">Projection and year-end</string>
+    <string name="insights_report_compare">Compare tags</string>
+    <string name="insights_report_unusual">Unusual spending</string>
+    <string name="insights_report_impulse">Impulse</string>
+    <string name="insights_report_scenarios">Scenarios</string>
+    <string name="insights_report_momentum">Momentum</string>
+    <string name="insights_report_inflation">Lifestyle inflation</string>
+
+    <string name="drill_title">%1$s · %2$s</string>
+    <string name="drill_open_history">Open in History</string>
+    <string name="drill_vs_avg">%1$s vs avg</string>
+    <string name="drill_new">new vs avg</string>
+    <string name="drill_line">%1$d%% of spending · %2$s · avg %3$s</string>
+    <string name="drill_all_tags">All tags</string>
+    <string name="drill_tag_chip">%1$s %2$s</string>
+    <string name="drill_empty">No expenses here.</string>
+    <string name="drill_no_note">No note</string>
+    <string name="drill_untagged">Untagged</string>
+    <string name="drill_row_meta">%1$s · %2$s</string>
+    <string name="drill_tier">%1$s expenses</string>
+</resources>

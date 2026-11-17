@@ -1,0 +1,205 @@
+package com.wineff.akonmoney.ui.feature.insights
+
+import androidx.lifecycle.SavedStateHandle
+import com.wineff.akonmoney.domain.model.DateRange
+import com.wineff.akonmoney.domain.preferences.InsightsPeriod
+import com.wineff.akonmoney.domain.preferences.InsightsRange
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.ui.core.navigation.HistorySeed
+import com.wineff.akonmoney.ui.core.navigation.InsightDrill
+import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.navigation.Route
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-11-14T04:00:00Z"), ZoneId.of("Asia/Manila"))
+private val NOV_1: LocalDate = LocalDate.parse("2026-11-01")
+private val NOV_30: LocalDate = LocalDate.parse("2026-11-30")
+private val TODAY: LocalDate = LocalDate.parse("2026-11-14")
+
+class InsightsViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val reports = FakeReportRepository()
+    private val preferences = FakePreferencesRepository()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun TestScope.started(handle: SavedStateHandle = SavedStateHandle()): InsightsViewModel {
+        val viewModel = InsightsViewModel(handle, reports, preferences, FakeCurrencyRepository(), CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun `this month is the default period and every tab gets its data`() = runTest(dispatcher) {
+        val state = started().state.value
+
+        assertFalse(state.loading)
+        assertEquals(InsightsRange.ThisMonth, state.range)
+        assertEquals(NOV_1, state.from)
+        assertEquals(TODAY, state.to)
+        assertEquals(OverviewCall(NOV_1, NOV_30, GroupBy.Category), reports.overviews.last())
+        assertTrue(DateRange(NOV_1, NOV_30) in reports.ranges)
+        assertTrue(DateRange(LocalDate.parse("2025-12-01"), TODAY) in reports.ranges)
+        val overview = checkNotNull(state.overview)
+        assertEquals(listOf("₱18,420", "41", "₱1,316", "₱189"), overview.stats.map { it.value })
+        assertEquals(12, overview.lastTwelveMonths.size)
+        assertEquals(listOf("2026-11"), overview.lastTwelveMonths.filter { it.highlighted }.map { it.key })
+        assertEquals(listOf("Food", "Bills"), state.categories.map { it.name })
+        assertEquals(7, state.days?.weekdays?.size)
+        assertEquals(14, state.trends?.daily?.size)
+        assertEquals(ReportKind.entries, state.reports)
+    }
+
+    @Test
+    fun `switching the period remembers it and reloads every tab`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.setRange(InsightsRange.ThreeMonths)
+        advanceUntilIdle()
+
+        assertEquals(InsightsPeriod(InsightsRange.ThreeMonths), preferences.prefs.value.insightsPeriod)
+        val state = viewModel.state.value
+        assertEquals(InsightsRange.ThreeMonths, state.range)
+        assertEquals(LocalDate.parse("2026-09-01"), state.from)
+        assertEquals(OverviewCall(LocalDate.parse("2026-09-01"), TODAY, GroupBy.Category), reports.overviews.last())
+        assertEquals(
+            listOf("2026-09", "2026-10", "2026-11"),
+            state.overview?.lastTwelveMonths?.filter { it.highlighted }?.map { it.key },
+        )
+    }
+
+    @Test
+    fun `custom asks for dates first and then stores them`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.setRange(InsightsRange.Custom)
+        advanceUntilIdle()
+        assertEquals(InsightsDialog.CustomRange, viewModel.state.value.dialog)
+        assertEquals(InsightsPeriod(), preferences.prefs.value.insightsPeriod)
+
+        viewModel.setCustomRange(LocalDate.parse("2026-02-20"), LocalDate.parse("2026-01-10"))
+        advanceUntilIdle()
+        val state = viewModel.state.value
+        assertNull(state.dialog)
+        assertEquals(InsightsRange.Custom, state.range)
+        assertEquals(LocalDate.parse("2026-01-10") to LocalDate.parse("2026-02-20"), state.from to state.to)
+    }
+
+    @Test
+    fun `a remembered period is used on the next visit`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(insightsPeriod = InsightsPeriod(InsightsRange.LastMonth))
+        val state = started().state.value
+        assertEquals(LocalDate.parse("2026-10-01") to LocalDate.parse("2026-10-31"), state.from to state.to)
+    }
+
+    @Test
+    fun `the category and tag toggle is stored in the shared group-by preference`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.setGroupBy(GroupBy.Tag)
+        advanceUntilIdle()
+
+        assertEquals(GroupBy.Tag, preferences.prefs.value.insightsGroupBy)
+        val state = viewModel.state.value
+        assertEquals(GroupBy.Tag, state.groupBy)
+        assertEquals(GroupBy.Tag, reports.overviews.last().groupBy)
+        assertEquals(listOf("Daily Food", "Grocery"), state.categories.map { it.name })
+        val food = state.categories.first()
+        assertEquals(100, food.presence)
+        assertEquals(ChangeLabel.Percent("+10%", Trend.Up), food.growth)
+    }
+
+    @Test
+    fun `highlights map to text arguments and to the screen that explains them`() = runTest(dispatcher) {
+        val highlights = checkNotNull(started().state.value.overview).highlights
+
+        val above = assertIs<HighlightItem.Above>(highlights[0])
+        assertEquals("Food" to 32, above.name to above.percent)
+        assertEquals(drillTarget(InsightDrillKind.Category, "Food"), above.target)
+        val day = assertIs<HighlightItem.BiggestDay>(highlights[1])
+        assertEquals(Triple(LocalDate.parse("2026-11-03"), "₱4,112", 3), Triple(day.date, day.total, day.count))
+        assertEquals(
+            InsightTarget.History(
+                HistorySeed(from = LocalDate.parse("2026-11-03"), to = LocalDate.parse("2026-11-03")),
+            ),
+            day.target,
+        )
+        val below = assertIs<HighlightItem.Below>(highlights[2])
+        assertEquals("Health" to 24, below.name to below.percent)
+    }
+
+    @Test
+    fun `every row drills down to the right route`() = runTest(dispatcher) {
+        val state = started().state.value
+        val overview = checkNotNull(state.overview)
+
+        val food = overview.comparisons.first { it.key == "Food" }
+        assertEquals(ChangeLabel.Percent("+32%", Trend.Up), food.change)
+        assertEquals(Route.InsightDetail(drill(InsightDrillKind.Category, "Food")), routeOf(food.target))
+        assertEquals(ChangeLabel.New, overview.comparisons.first { it.key == "Travel" }.change)
+        assertEquals(
+            Route.InsightDetail(
+                InsightDrill(
+                    InsightDrillKind.Month,
+                    "2026-10",
+                    LocalDate.parse("2026-10-01"),
+                    LocalDate.parse("2026-10-31"),
+                ),
+            ),
+            routeOf(checkNotNull(overview.lastTwelveMonths.first { it.key == "2026-10" }.target)),
+        )
+        val days = checkNotNull(state.days)
+        assertEquals(drillTarget(InsightDrillKind.Weekday, "6"), days.weekdays.first { it.key == "6" }.target)
+        assertEquals(listOf("Small", "Medium", "Large", "Major"), days.tiers.map { it.key })
+        assertEquals(drillTarget(InsightDrillKind.Tier, "Medium"), days.tiers[1].target)
+        assertEquals(Route.EditExpense(2_801), routeOf(days.topTransactions.single().target))
+        assertEquals(
+            Route.HistoryFiltered(
+                HistorySeed(from = LocalDate.parse("2026-10-12"), to = LocalDate.parse("2026-10-20")),
+            ),
+            routeOf(checkNotNull(days.longestStreak).target),
+        )
+        assertEquals(drillTarget(InsightDrillKind.Category, "Bills"), state.categories[1].target)
+    }
+
+    @Test
+    fun `the selected tab survives in the saved state`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        started(handle).selectTab(InsightsTab.Days)
+        advanceUntilIdle()
+        assertEquals(InsightsTab.Days, started(handle).state.value.tab)
+    }
+
+    @Test
+    fun `no expenses at all shows the empty state`() = runTest(dispatcher) {
+        reports.overviewOf = { sampleOverview(it.from, it.to).copy(count = 0, total = 0.0) }
+        reports.reportOf = { sampleReport().copy(monthly = emptyList()) }
+        assertTrue(started().state.value.empty)
+    }
+
+    private fun drill(kind: InsightDrillKind, key: String) = InsightDrill(kind, key, NOV_1, NOV_30)
+
+    private fun drillTarget(kind: InsightDrillKind, key: String) = InsightTarget.Drill(drill(kind, key))
+}

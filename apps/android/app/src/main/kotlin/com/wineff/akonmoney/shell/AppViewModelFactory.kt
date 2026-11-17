@@ -12,6 +12,8 @@ import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel
 import com.wineff.akonmoney.ui.feature.editor.edit.EditViewModel
 import com.wineff.akonmoney.ui.feature.history.HistoryViewModel
 import com.wineff.akonmoney.ui.feature.home.HomeViewModel
+import com.wineff.akonmoney.ui.feature.insights.InsightsViewModel
+import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 import com.wineff.akonmoney.ui.feature.more.MoreViewModel
 import com.wineff.akonmoney.ui.feature.more.income.IncomeViewModel
 import com.wineff.akonmoney.ui.feature.settings.SettingsViewModel
@@ -20,6 +22,7 @@ import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogViewModel
 import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsViewModel
 import com.wineff.akonmoney.ui.feature.tags.TagsViewModel
 import java.time.Clock
+import java.time.LocalDate
 
 class AppViewModelFactory(private val container: AppContainer, private val clock: Clock) : ViewModelProvider.Factory {
     private val creators: Map<Class<out ViewModel>, (CreationExtras, Route?) -> ViewModel> =
@@ -40,6 +43,16 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             AdvancedViewModel::class.java to { _, _ -> AdvancedViewModel(container.backup, container.debugLog) },
             DebugLogViewModel::class.java to { _, _ -> DebugLogViewModel(container.debugLog) },
             BackupViewModel::class.java to { _, _ -> BackupViewModel(container.backup, clock) },
+            InsightsViewModel::class.java to { extras, _ ->
+                InsightsViewModel(
+                    extras.createSavedStateHandle(),
+                    container.reports,
+                    container.preferences,
+                    container.currency,
+                    clock,
+                )
+            },
+            DrillViewModel::class.java to { extras, route -> drill(extras, route) },
         )
 
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -55,6 +68,16 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         currency = container.currency,
         backup = container.backup,
         clock = clock,
+    )
+
+    private fun drill(extras: CreationExtras, route: Route?) = DrillViewModel(
+        savedState = extras.createSavedStateHandle(),
+        drill = (route as? Route.InsightDetail)?.detail ?: error("Insight detail needs its route"),
+        reports = container.reports,
+        tags = container.tags,
+        currency = container.currency,
+        zone = clock.zone,
+        today = LocalDate.now(clock),
     )
 
     private fun history(extras: CreationExtras) = HistoryViewModel(

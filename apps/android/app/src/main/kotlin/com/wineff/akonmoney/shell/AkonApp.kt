@@ -30,8 +30,10 @@ import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.ui.core.navigation.ExpenseUndo
+import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
 import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
+import com.wineff.akonmoney.ui.core.navigation.LocalHistorySeed
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.LocalViewModelFactory
@@ -72,6 +74,7 @@ private fun AppShell(container: AppContainer) {
     val sheetStores = viewModel<SheetStores>()
     val undo = rememberExpenseUndo(container, snackbarHostState)
     val bottomBarHidden = remember { mutableStateOf(false) }
+    val historySeed = remember { mutableStateOf<HistorySeed?>(null) }
     val appStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
     LaunchedEffect(selectedTab.value) { logScreenOpen(container.debugLog, selectedTab.value) }
 
@@ -82,11 +85,12 @@ private fun AppShell(container: AppContainer) {
         LocalSelectedTab provides selectedTab,
         LocalBottomBarHidden provides bottomBarHidden,
         LocalAppStoreOwner provides appStoreOwner,
+        LocalHistorySeed provides historySeed,
     ) {
         Navigator(TabsScreen) { navigator ->
             val routeNavigator =
                 remember(navigator) {
-                    AppRouteNavigator(navigator, selectedTab, container.debugLog) { route ->
+                    AppRouteNavigator(navigator, selectedTab, historySeed, container.debugLog) { route ->
                         sheetId += 1
                         sheet = route
                     }
@@ -111,6 +115,7 @@ private fun AppShell(container: AppContainer) {
 private class AppRouteNavigator(
     private val navigator: Navigator,
     private val selectedTab: MutableState<Route>,
+    private val historySeed: MutableState<HistorySeed?>,
     private val log: DebugLogRepository,
     private val openSheet: (Route.AddExpense) -> Unit,
 ) : RouteNavigator {
@@ -140,6 +145,14 @@ private class AppRouteNavigator(
             Route.About -> navigator.push(AboutRouteScreen)
 
             Route.Backup -> navigator.push(BackupRouteScreen)
+
+            is Route.InsightDetail -> navigator.push(InsightDetailRouteScreen(route))
+
+            is Route.HistoryFiltered -> {
+                historySeed.value = route.seed
+                navigator.popUntilRoot()
+                selectedTab.value = Route.History
+            }
 
             Route.Home, Route.History, Route.Insights, Route.More -> {
                 navigator.popUntilRoot()

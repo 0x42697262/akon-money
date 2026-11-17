@@ -1,0 +1,140 @@
+package com.wineff.akonmoney.ui.feature.insights
+
+import androidx.compose.runtime.Composable
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.navigation.HistorySeed
+import com.wineff.akonmoney.ui.core.navigation.InsightDrill
+import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.theme.AkonTheme
+import com.wineff.akonmoney.ui.core.theme.ThemeMode
+import com.wineff.akonmoney.ui.feature.insights.drill.DrillActions
+import com.wineff.akonmoney.ui.feature.insights.drill.DrillContent
+import com.wineff.akonmoney.ui.feature.insights.drill.DrillDay
+import com.wineff.akonmoney.ui.feature.insights.drill.DrillRow
+import com.wineff.akonmoney.ui.feature.insights.drill.DrillState
+import com.wineff.akonmoney.ui.feature.insights.drill.DrillTagChip
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+import java.time.LocalTime
+
+private val NOV_1 = LocalDate.parse("2026-11-01")
+private val NOV_30 = LocalDate.parse("2026-11-30")
+private val TODAY = LocalDate.parse("2026-11-14")
+private val PESO = CurrencyFormat("₱", 2)
+
+private fun loaded(tab: InsightsTab, groupBy: GroupBy = GroupBy.Category): InsightsState {
+    val window = Window(NOV_1, NOV_30)
+    val report = sampleReport()
+    val overview = sampleOverview(NOV_1, NOV_30)
+    return InsightsState(
+        loading = false,
+        from = NOV_1,
+        to = TODAY,
+        tab = tab,
+        groupBy = groupBy,
+        overview = overviewUi(overview, report, report, groupBy, window, TODAY, PESO),
+        categories = groupRows(report, groupBy, window, PESO),
+        trends = trendsUi(report),
+        days = daysUi(report, window, PESO),
+    )
+}
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w360dp-h740dp-night-xhdpi")
+class InsightsScreenshotTest {
+    private fun capture(name: String, content: @Composable () -> Unit) {
+        captureRoboImage("src/test/screenshots/t049-$name.png") {
+            AkonTheme(themeMode = ThemeMode.Dark) { content() }
+        }
+    }
+
+    @Test
+    fun overview() = capture("overview") { InsightsContent(loaded(InsightsTab.Overview), InsightsActions()) }
+
+    @Test
+    fun categories() = capture("categories") {
+        InsightsContent(loaded(InsightsTab.Categories, GroupBy.Tag), InsightsActions())
+    }
+
+    @Test
+    fun trends() = capture("trends") { InsightsContent(loaded(InsightsTab.Trends), InsightsActions()) }
+
+    @Test
+    fun days() = capture("days") { InsightsContent(loaded(InsightsTab.Days), InsightsActions()) }
+
+    @Test
+    fun reports() = capture("reports") { InsightsContent(loaded(InsightsTab.Reports), InsightsActions()) }
+
+    @Test
+    fun empty() = capture("empty") {
+        InsightsContent(InsightsState(loading = false, empty = true, from = NOV_1, to = TODAY), InsightsActions())
+    }
+
+    @Test
+    fun drillDown() = capture("drill") {
+        val drill = sampleDrill(NOV_1, TODAY)
+        DrillContent(
+            DrillState(
+                loading = false,
+                drill = InsightDrill(InsightDrillKind.Category, "Food", NOV_1, NOV_30),
+                today = TODAY,
+                from = NOV_1,
+                to = TODAY,
+                total = "₱7,210",
+                change = ChangeLabel.Percent("+32%", Trend.Up),
+                share = 39,
+                count = 22,
+                average = "₱328",
+                months =
+                drill.months.map {
+                    ChartBar(it.month.toString(), it.total, it.month.monthValue == TODAY.monthValue, null)
+                },
+                tags = listOf(
+                    DrillTagChip(0, "Daily Food", "#F59E0B", "₱4,020"),
+                    DrillTagChip(1, "Grocery", "#22C55E", "₱2,370"),
+                ),
+                days =
+                listOf(
+                    DrillDay(
+                        TODAY,
+                        "₱189",
+                        listOf(
+                            DrillRow(3, "Jollibee lunch", listOf("Daily Food"), FOOD_TAG, LocalTime.of(12, 20), "₱189"),
+                        ),
+                    ),
+                    DrillDay(
+                        TODAY.minusDays(1),
+                        "₱1,223.75",
+                        listOf(
+                            DrillRow(
+                                2,
+                                "SM Supermarket",
+                                listOf("Grocery"),
+                                GROCERY_TAG,
+                                LocalTime.of(18, 42),
+                                "₱1,128.75",
+                            ),
+                            DrillRow(
+                                1,
+                                "Lunch, carinderia",
+                                listOf("Daily Food"),
+                                FOOD_TAG,
+                                LocalTime.of(12, 5),
+                                "₱95",
+                            ),
+                        ),
+                    ),
+                ),
+                history = HistorySeed(),
+            ),
+            DrillActions(),
+        )
+    }
+}

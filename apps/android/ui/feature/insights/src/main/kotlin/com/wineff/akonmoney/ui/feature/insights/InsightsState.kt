@@ -1,0 +1,130 @@
+package com.wineff.akonmoney.ui.feature.insights
+
+import androidx.compose.runtime.Immutable
+import com.wineff.akonmoney.domain.preferences.InsightsRange
+import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.ui.core.navigation.HistorySeed
+import com.wineff.akonmoney.ui.core.navigation.InsightDrill
+import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import java.time.LocalDate
+
+internal data class Window(val from: LocalDate, val to: LocalDate) {
+    fun drill(kind: InsightDrillKind, key: String): InsightTarget =
+        InsightTarget.Drill(InsightDrill(kind, key, from, to))
+}
+
+enum class InsightsTab { Overview, Categories, Trends, Days, Reports }
+
+sealed interface InsightTarget {
+    data class Drill(val drill: InsightDrill) : InsightTarget
+
+    data class History(val seed: HistorySeed) : InsightTarget
+
+    data class Expense(val id: Long) : InsightTarget
+}
+
+enum class StatKind { Spent, Expenses, PerDay, Median }
+
+data class StatTile(val kind: StatKind, val value: String)
+
+sealed interface HighlightItem {
+    val target: InsightTarget
+
+    data class Above(val name: String, val percent: Int, override val target: InsightTarget) : HighlightItem
+
+    data class Below(val name: String, val percent: Int, override val target: InsightTarget) : HighlightItem
+
+    data class New(val name: String, val total: String, override val target: InsightTarget) : HighlightItem
+
+    data class BiggestDay(val date: LocalDate, val total: String, val count: Int, override val target: InsightTarget) :
+        HighlightItem
+}
+
+sealed interface ChangeLabel {
+    data object None : ChangeLabel
+
+    data object New : ChangeLabel
+
+    data class Percent(val text: String, val trend: Trend) : ChangeLabel
+}
+
+enum class Trend { Up, Down, Flat }
+
+data class BarRow(
+    val key: String,
+    val label: String,
+    val color: String?,
+    val amount: String,
+    val fraction: Float,
+    val change: ChangeLabel,
+    val target: InsightTarget,
+)
+
+data class ChartBar(val key: String, val value: Double, val highlighted: Boolean, val target: InsightTarget?)
+
+data class OverviewUi(
+    val stats: List<StatTile>,
+    val highlights: List<HighlightItem>,
+    val comparisons: List<BarRow>,
+    val lastTwelveMonths: List<ChartBar>,
+)
+
+data class GroupRowUi(
+    val key: String,
+    val name: String,
+    val color: String,
+    val total: String,
+    val share: Int,
+    val count: Long,
+    val average: String,
+    val fraction: Float,
+    val presence: Int?,
+    val growth: ChangeLabel,
+    val target: InsightTarget,
+)
+
+data class DailyPointUi(val date: LocalDate, val total: Double, val avg7: Double, val avg30: Double)
+
+data class TrendsUi(val months: List<ChartBar>, val daily: List<DailyPointUi>, val monthChange: ChangeLabel)
+
+data class ListRowUi(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val amount: String,
+    val target: InsightTarget,
+)
+
+data class SpanUi(val days: Long, val from: LocalDate, val to: LocalDate, val target: InsightTarget)
+
+data class DaysUi(
+    val weekdays: List<ChartBar>,
+    val topDays: List<ListRowUi>,
+    val topTransactions: List<ListRowUi>,
+    val tiers: List<BarRow>,
+    val longestStreak: SpanUi?,
+    val longestGap: SpanUi?,
+)
+
+enum class ReportKind { Projection, CompareTags, Unusual, Impulse, Scenarios, Momentum, LifestyleInflation }
+
+sealed interface InsightsDialog {
+    data object CustomRange : InsightsDialog
+}
+
+@Immutable
+data class InsightsState(
+    val loading: Boolean = true,
+    val range: InsightsRange = InsightsRange.ThisMonth,
+    val from: LocalDate = LocalDate.MIN,
+    val to: LocalDate = LocalDate.MIN,
+    val tab: InsightsTab = InsightsTab.Overview,
+    val groupBy: GroupBy = GroupBy.Category,
+    val empty: Boolean = false,
+    val overview: OverviewUi? = null,
+    val categories: List<GroupRowUi> = emptyList(),
+    val trends: TrendsUi? = null,
+    val days: DaysUi? = null,
+    val reports: List<ReportKind> = ReportKind.entries,
+    val dialog: InsightsDialog? = null,
+)

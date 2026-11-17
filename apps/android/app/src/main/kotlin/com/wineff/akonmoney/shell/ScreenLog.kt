@@ -31,6 +31,8 @@ fun screenName(route: Route): String = when (route) {
     is Route.AddExpense -> "add_expense"
     is Route.EditExpense -> "edit_expense"
     is Route.NewExpenseForm -> "new_expense_form"
+    is Route.HistoryFiltered -> "history"
+    is Route.InsightDetail -> "insight_detail"
     else -> screenNames.getValue(route)
 }
 

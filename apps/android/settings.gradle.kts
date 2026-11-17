@@ -29,5 +29,6 @@ include(
     ":ui:feature:more",
     ":ui:feature:settings",
     ":ui:feature:backup",
+    ":ui:feature:insights",
     ":konsist",
 )

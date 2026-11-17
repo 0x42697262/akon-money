@@ -83,5 +83,7 @@ tasks.register("verify") {
         ":ui:feature:settings:lintDebug",
         ":ui:feature:backup:verifyRoborazziDebug",
         ":ui:feature:backup:lintDebug",
+        ":ui:feature:insights:verifyRoborazziDebug",
+        ":ui:feature:insights:lintDebug",
     )
 }
