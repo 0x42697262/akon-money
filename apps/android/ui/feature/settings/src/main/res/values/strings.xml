@@ -31,6 +31,9 @@
     <string name="settings_week_start">Week starts on</string>
     <string name="settings_week_monday">Monday</string>
     <string name="settings_week_sunday">Sunday</string>
+    <string name="settings_monthly_totals">Insights monthly totals</string>
+    <string name="settings_monthly_totals_last_12">Always the last 12 months</string>
+    <string name="settings_monthly_totals_period">Follow the selected period</string>
     <string name="settings_show_ids">Show transaction IDs</string>
     <string name="settings_show_ids_summary">#2814 on each row</string>
     <string name="settings_unusual_days">Unusual days</string>

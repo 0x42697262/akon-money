@@ -66,6 +66,7 @@ private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNaviga
     onUnusualMax = viewModel::setUnusualDayMax,
     onEditableIds = viewModel::setModifiableTagIds,
     onMostUsed = viewModel::setMostUsedTagCount,
+    onMonthlyRange = viewModel::setInsightsMonthlyRange,
 )
 
 @Composable

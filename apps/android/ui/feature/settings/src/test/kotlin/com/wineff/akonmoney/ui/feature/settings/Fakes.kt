@@ -17,6 +17,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
@@ -143,6 +144,10 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setWeekStart(weekStart: WeekStart) = prefs.update { it.copy(weekStart = weekStart) }
 
     override suspend fun setMostUsedTagCount(count: Int) = prefs.update { it.copy(mostUsedTagCount = count) }
+
+    override suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange) = prefs.update {
+        it.copy(insightsMonthlyRange = range)
+    }
 }
 
 val PHP = Currency("PHP", "₱", 2, onlineRates = true)

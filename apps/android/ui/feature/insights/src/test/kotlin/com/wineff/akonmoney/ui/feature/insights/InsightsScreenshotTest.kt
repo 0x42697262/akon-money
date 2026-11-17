@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.insights
 import androidx.compose.runtime.Composable
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
@@ -28,7 +29,11 @@ private val NOV_30 = LocalDate.parse("2026-11-30")
 private val TODAY = LocalDate.parse("2026-11-14")
 private val PESO = CurrencyFormat("₱", 2)
 
-private fun loaded(tab: InsightsTab, groupBy: GroupBy = GroupBy.Category): InsightsState {
+private fun loaded(
+    tab: InsightsTab,
+    groupBy: GroupBy = GroupBy.Category,
+    monthlyRange: MonthlyTotalsRange = MonthlyTotalsRange.SelectedPeriod,
+): InsightsState {
     val window = Window(NOV_1, NOV_30)
     val report = sampleReport()
     val overview = sampleOverview(NOV_1, NOV_30)
@@ -40,7 +45,7 @@ private fun loaded(tab: InsightsTab, groupBy: GroupBy = GroupBy.Category): Insig
         groupBy = groupBy,
         overview = overviewUi(overview, report, report, groupBy, window, TODAY, PESO),
         categories = groupRows(report, groupBy, window, PESO),
-        trends = trendsUi(report),
+        trends = trendsUi(report, report, monthlyRange, window, TODAY),
         days = daysUi(report, window, PESO),
     )
 }
@@ -65,6 +70,14 @@ class InsightsScreenshotTest {
 
     @Test
     fun trends() = capture("trends") { InsightsContent(loaded(InsightsTab.Trends), InsightsActions()) }
+
+    @Test
+    fun trendsLastTwelveMonths() = capture("trends-last-12") {
+        InsightsContent(
+            loaded(InsightsTab.Trends, monthlyRange = MonthlyTotalsRange.LastTwelveMonths),
+            InsightsActions(),
+        )
+    }
 
     @Test
     fun days() = capture("days") { InsightsContent(loaded(InsightsTab.Days), InsightsActions()) }

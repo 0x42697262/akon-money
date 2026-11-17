@@ -8,6 +8,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
@@ -88,6 +89,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
 
     override suspend fun setMostUsedTagCount(count: Int) =
         put(PreferenceKeys.MOST_USED_TAGS, PreferenceCodec.encodeCount(count))
+
+    override suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange) =
+        put(PreferenceKeys.INSIGHTS_MONTHLY_RANGE, PreferenceCodec.encodeMonthlyTotalsRange(range))
 
     private suspend fun putBoolean(key: String, value: Boolean) = put(key, PreferenceCodec.encodeBoolean(value))
 

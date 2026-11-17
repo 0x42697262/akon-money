@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
@@ -106,6 +107,44 @@ class InsightsViewModelTest {
         assertNull(state.dialog)
         assertEquals(InsightsRange.Custom, state.range)
         assertEquals(LocalDate.parse("2026-01-10") to LocalDate.parse("2026-02-20"), state.from to state.to)
+    }
+
+    @Test
+    fun `monthly totals show the last twelve months by default whatever the period`() = runTest(dispatcher) {
+        reports.reportOf = { range ->
+            if (range.from ==
+                NOV_1
+            ) {
+                sampleReport().copy(monthly = sampleReport().monthly.takeLast(1))
+            } else {
+                sampleReport()
+            }
+        }
+        val state = started().state.value
+
+        val months = checkNotNull(state.trends).months
+        assertEquals(12, months.size)
+        assertEquals("2025-12", months.first().key)
+        assertEquals("2026-11", months.last().key)
+        assertEquals(30_100.0, months.first { it.key == "2026-06" }.value)
+        assertEquals(listOf("2026-11"), months.filter { it.highlighted }.map { it.key })
+    }
+
+    @Test
+    fun `monthly totals can follow the selected period`() = runTest(dispatcher) {
+        reports.reportOf = { range ->
+            if (range.from ==
+                NOV_1
+            ) {
+                sampleReport().copy(monthly = sampleReport().monthly.takeLast(1))
+            } else {
+                sampleReport()
+            }
+        }
+        preferences.prefs.value = Preferences(insightsMonthlyRange = MonthlyTotalsRange.SelectedPeriod)
+        val state = started().state.value
+
+        assertEquals(listOf("2026-11"), checkNotNull(state.trends).months.map { it.key })
     }
 
     @Test

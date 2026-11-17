@@ -5,6 +5,7 @@ import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -100,6 +101,17 @@ class SettingsViewModelTest {
         assertEquals(UnusualDayRule(4.0, 0), prefs.unusualDays)
         assertTrue(prefs.modifiableTagIds)
         assertEquals(12, prefs.mostUsedTagCount)
+    }
+
+    @Test
+    fun `insights monthly totals can follow the period`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(MonthlyTotalsRange.LastTwelveMonths, viewModel.state.value.preferences.insightsMonthlyRange)
+
+        viewModel.setInsightsMonthlyRange(MonthlyTotalsRange.SelectedPeriod)
+        advanceUntilIdle()
+
+        assertEquals(MonthlyTotalsRange.SelectedPeriod, viewModel.state.value.preferences.insightsMonthlyRange)
     }
 
     @Test

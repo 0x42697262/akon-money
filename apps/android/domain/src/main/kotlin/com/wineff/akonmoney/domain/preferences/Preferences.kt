@@ -43,6 +43,11 @@ enum class WeekStart {
     Sunday,
 }
 
+enum class MonthlyTotalsRange {
+    LastTwelveMonths,
+    SelectedPeriod,
+}
+
 data class Income(val before: String, val now: String)
 
 object PreferenceDefaults {
@@ -74,6 +79,7 @@ data class Preferences(
     val unusualDays: UnusualDayRule = UnusualDayRule.DEFAULT,
     val weekStart: WeekStart = WeekStart.Monday,
     val mostUsedTagCount: Int = DomainConstants.DEFAULT_MOST_USED_TAGS,
+    val insightsMonthlyRange: MonthlyTotalsRange = MonthlyTotalsRange.LastTwelveMonths,
 ) {
     val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage
 

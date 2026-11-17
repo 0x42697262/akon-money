@@ -16,6 +16,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
@@ -168,6 +169,16 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions) {
                     WeekStart.Sunday to stringResource(R.string.settings_week_sunday),
                 ),
                 onValueChange = actions.onWeekStart,
+            ),
+            Preference.PreferenceItem.ListPreference(
+                title = stringResource(R.string.settings_monthly_totals),
+                value = prefs.insightsMonthlyRange,
+                entries =
+                mapOf(
+                    MonthlyTotalsRange.LastTwelveMonths to stringResource(R.string.settings_monthly_totals_last_12),
+                    MonthlyTotalsRange.SelectedPeriod to stringResource(R.string.settings_monthly_totals_period),
+                ),
+                onValueChange = actions.onMonthlyRange,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 title = stringResource(R.string.settings_show_ids),

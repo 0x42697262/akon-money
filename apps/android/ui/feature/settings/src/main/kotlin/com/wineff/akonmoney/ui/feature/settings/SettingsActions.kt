@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.settings
 import androidx.compose.runtime.Stable
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.WeekStart
 
@@ -22,4 +23,5 @@ class SettingsActions(
     val onUnusualMax: (Int) -> Unit = {},
     val onEditableIds: (Boolean) -> Unit = {},
     val onMostUsed: (Int) -> Unit = {},
+    val onMonthlyRange: (MonthlyTotalsRange) -> Unit = {},
 )

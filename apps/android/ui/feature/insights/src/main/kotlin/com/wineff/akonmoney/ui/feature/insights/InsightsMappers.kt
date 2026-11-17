@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.insights
 
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategoryComparison
 import com.wineff.akonmoney.domain.report.GroupBy
@@ -174,10 +175,21 @@ internal fun groupRows(
     }
 }
 
-internal fun trendsUi(report: AnalyticsReport): TrendsUi = TrendsUi(
+internal fun trendsUi(
+    report: AnalyticsReport,
+    year: AnalyticsReport,
+    monthlyRange: MonthlyTotalsRange,
+    window: Window,
+    today: LocalDate,
+): TrendsUi = TrendsUi(
     months =
-    report.monthly.mapNotNull { bucket ->
-        monthOrNull(bucket.key)?.let { month -> ChartBar(bucket.key, bucket.total, false, monthDrill(month)) }
+    when (monthlyRange) {
+        MonthlyTotalsRange.LastTwelveMonths -> twelveMonths(year, today, window)
+
+        MonthlyTotalsRange.SelectedPeriod ->
+            report.monthly.mapNotNull { bucket ->
+                monthOrNull(bucket.key)?.let { month -> ChartBar(bucket.key, bucket.total, false, monthDrill(month)) }
+            }
     },
     daily =
     report.dailyPoints.mapNotNull { point ->

@@ -5,6 +5,7 @@ import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
@@ -46,6 +47,7 @@ object PreferenceKeys {
     const val HOME_LAST_PAGE = "akon-money:home-last-page:v1"
     const val HISTORY_LAST_PAGE = "akon-money:history-last-page:v1"
     const val INSIGHTS_PERIOD = "akon-money:insights-period:v1"
+    const val INSIGHTS_MONTHLY_RANGE = "akon-money:insights-monthly-range:v1"
 }
 
 internal object PreferenceFields {
@@ -99,6 +101,8 @@ object PreferenceCodec {
             InsightsRange.TwelveMonths to "12-months",
             InsightsRange.Custom to "custom",
         )
+    private val monthlyRanges =
+        mapOf(MonthlyTotalsRange.LastTwelveMonths to "last-12", MonthlyTotalsRange.SelectedPeriod to "period")
     private val groupings =
         mapOf(GroupBy.Category to PreferenceFields.GROUP_BY_CATEGORY, GroupBy.Tag to PreferenceFields.GROUP_BY_TAG)
 
@@ -131,6 +135,10 @@ object PreferenceCodec {
             ),
             weekStart = weekStarts.decode(raw[PreferenceKeys.WEEK_START], defaults.weekStart),
             mostUsedTagCount = decodeCount(raw[PreferenceKeys.MOST_USED_TAGS], 1, defaults.mostUsedTagCount),
+            insightsMonthlyRange = monthlyRanges.decode(
+                raw[PreferenceKeys.INSIGHTS_MONTHLY_RANGE],
+                defaults.insightsMonthlyRange,
+            ),
         )
     }
 
@@ -139,6 +147,8 @@ object PreferenceCodec {
     fun encodeCount(count: Int): String = count.toString()
 
     fun encodeWeekStart(weekStart: WeekStart): String = weekStarts.getValue(weekStart)
+
+    fun encodeMonthlyTotalsRange(value: MonthlyTotalsRange): String = monthlyRanges.getValue(value)
 
     fun encodeBoolean(value: Boolean): String = if (value) PreferenceFields.TRUE else PreferenceFields.FALSE
 

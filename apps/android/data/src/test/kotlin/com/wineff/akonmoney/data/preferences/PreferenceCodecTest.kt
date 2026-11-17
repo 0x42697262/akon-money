@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
@@ -47,6 +48,26 @@ class PreferenceCodecTest {
             InsightsPeriod(),
             PreferenceCodec.decode(mapOf(PreferenceKeys.INSIGHTS_PERIOD to "nonsense")).insightsPeriod,
         )
+    }
+
+    @Test
+    fun `insights monthly totals default to the last twelve months`() = runTest {
+        assertEquals("akon-money:insights-monthly-range:v1", PreferenceKeys.INSIGHTS_MONTHLY_RANGE)
+        fun decoded(raw: String?) =
+            PreferenceCodec.decode(raw?.let { mapOf(PreferenceKeys.INSIGHTS_MONTHLY_RANGE to it) }.orEmpty())
+                .insightsMonthlyRange
+        assertEquals(MonthlyTotalsRange.LastTwelveMonths, decoded(null))
+        assertEquals(MonthlyTotalsRange.LastTwelveMonths, decoded("last-12"))
+        assertEquals(MonthlyTotalsRange.SelectedPeriod, decoded("period"))
+        assertEquals(MonthlyTotalsRange.LastTwelveMonths, decoded("nonsense"))
+
+        val store = FakeStore()
+        val repository = PreferencesRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+        repository.setInsightsMonthlyRange(MonthlyTotalsRange.SelectedPeriod)
+        assertEquals("period", store.appState[PreferenceKeys.INSIGHTS_MONTHLY_RANGE])
+        repository.setInsightsMonthlyRange(MonthlyTotalsRange.LastTwelveMonths)
+        assertEquals("last-12", store.appState[PreferenceKeys.INSIGHTS_MONTHLY_RANGE])
+        assertEquals(MonthlyTotalsRange.LastTwelveMonths, repository.preferences().first().insightsMonthlyRange)
     }
 
     @Test

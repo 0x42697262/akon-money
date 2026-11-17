@@ -38,12 +38,13 @@ class InsightsViewModel(
     private val prefs = preferences.preferences()
     private val period = prefs.map { it.insightsPeriod }.distinctUntilChanged()
     private val groupBy = prefs.map { it.insightsGroupBy }.distinctUntilChanged()
+    private val monthlyRange = prefs.map { it.insightsMonthlyRange }.distinctUntilChanged()
     private val yearRange =
         DateRange(YearMonth.from(today).minusMonths(InsightsConstants.MONTHS_SHOWN - 1).atDay(1), today)
     private val year = reports.analyzeSpending(yearRange)
 
     private val data =
-        combine(period, groupBy, ::Pair).flatMapLatest { (period, groupBy) ->
+        combine(period, groupBy, monthlyRange, ::Triple).flatMapLatest { (period, groupBy, monthlyRange) ->
             val range = period.resolve(today)
             val from = checkNotNull(range.from)
             val to = checkNotNull(range.to)
@@ -64,7 +65,7 @@ class InsightsViewModel(
                     empty = year.monthly.isEmpty() && overview.count == 0L,
                     overview = overviewUi(overview, report, year, groupBy, window, today, format),
                     categories = groupRows(report, groupBy, window, format),
-                    trends = trendsUi(report),
+                    trends = trendsUi(report, year, monthlyRange, window, today),
                     days = daysUi(report, window, format),
                 )
             }
