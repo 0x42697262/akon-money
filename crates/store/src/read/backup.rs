@@ -9,8 +9,13 @@ use crate::error::StoreError;
 use crate::models::{BackupSummary, DbStats};
 
 /// Size of the on-disk DB file + row counts.
+const WAL_SUFFIX: &str = "-wal";
+
 pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
-    let size_bytes = fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
+    let size_bytes = [db_path.to_string(), format!("{db_path}{WAL_SUFFIX}")]
+        .iter()
+        .map(|path| fs::metadata(path).map(|m| m.len()).unwrap_or(0))
+        .sum();
     let expense_count: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))?;
     let tag_count: i64 = conn.query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))?;
     Ok(DbStats {
@@ -155,6 +160,24 @@ mod tests {
         validate_db_file(p).unwrap();
         drop(conn);
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn stats_size_counts_the_uncheckpointed_wal() {
+        let path = tmp("stats-wal.db");
+        let p = path.to_str().unwrap();
+        let mut conn = crate::db::open(p).unwrap();
+        crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}").unwrap();
+        let wal = fs::metadata(format!("{p}-wal")).map(|m| m.len()).unwrap();
+        assert!(wal > 0);
+
+        let s = stats(&conn, p).unwrap();
+
+        assert_eq!(s.size_bytes, fs::metadata(&path).unwrap().len() + wal);
+        drop(conn);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(format!("{p}-wal"));
+        let _ = fs::remove_file(format!("{p}-shm"));
     }
 
     #[test]
