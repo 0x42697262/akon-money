@@ -18,6 +18,8 @@ import com.wineff.akonmoney.ffi.DrillFilterInput
 import com.wineff.akonmoney.ffi.ExpensePageOut
 import com.wineff.akonmoney.ffi.ExpenseQueryInput
 import com.wineff.akonmoney.ffi.ExpenseRecordOut
+import com.wineff.akonmoney.ffi.ExtendedOptionsInput
+import com.wineff.akonmoney.ffi.ExtendedReportOut
 import com.wineff.akonmoney.ffi.GroupByInput
 import com.wineff.akonmoney.ffi.MonthPaceOut
 import com.wineff.akonmoney.ffi.NewExpenseInput
@@ -71,6 +73,13 @@ open class FakeStore : StoreInterface {
         today: String,
         zoneMinutes: Int,
     ): DrillDownOut = unsupported()
+
+    override fun extendedMetrics(
+        from: String,
+        to: String,
+        options: ExtendedOptionsInput,
+        zoneMinutes: Int,
+    ): ExtendedReportOut = unsupported()
 
     override fun applyRate(fromCode: String, rate: RateInputRecord): Long = unsupported()
 
