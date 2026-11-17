@@ -33,7 +33,7 @@
     <string name="icon_picker_reset">Reset</string>
     <string name="icon_picker_search">Search icons</string>
     <string name="icon_picker_results">Results</string>
-    <string name="icon_picker_count">%1$s of %2$s icons · Material Symbols</string>
+    <string name="icon_picker_count">%1$s of %2$s icons</string>
     <string name="icon_picker_empty">No icon matches</string>
     <string name="icon_group_food">Food</string>
     <string name="icon_group_transport">Transport</string>
