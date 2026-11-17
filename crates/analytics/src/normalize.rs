@@ -154,6 +154,10 @@ pub fn allocate(records: &[Expense], zone: LocalZone) -> Vec<Alloc> {
     allocs
 }
 
+pub fn spending_only(records: &[Expense]) -> Vec<Expense> {
+    records.iter().filter(|expense| is_spending_expense(expense)).cloned().collect()
+}
+
 pub fn filter_by_date_range(records: &[Expense], from: &str, to: &str, zone: LocalZone) -> Vec<Expense> {
     records
         .iter()

@@ -89,6 +89,9 @@ pub struct ExpenseQuery {
     /// Inclusive upper bound on `main_amount_minor`.
     #[serde(default)]
     pub max_amount_minor: Option<u64>,
+    /// ISO weekdays of the local wall date (1 = Monday … 7 = Sunday); empty = any day.
+    #[serde(default)]
+    pub weekdays: Vec<u8>,
     pub sort: Sort,
     pub page: u32,
     pub page_size: u32,

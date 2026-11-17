@@ -101,15 +101,15 @@ fn spending(records: &[Expense], group_by: GroupBy, zone: LocalZone) -> Vec<Spen
         .collect()
 }
 
-fn first_of_month(date: NaiveDate) -> NaiveDate {
+pub(crate) fn first_of_month(date: NaiveDate) -> NaiveDate {
     date.with_day(1).unwrap_or(date)
 }
 
-fn inclusive_days(from: NaiveDate, to: NaiveDate) -> i64 {
+pub(crate) fn inclusive_days(from: NaiveDate, to: NaiveDate) -> i64 {
     ((to - from).num_days() + 1).max(0)
 }
 
-fn change_pct(current: f64, reference: f64) -> Option<f64> {
+pub(crate) fn change_pct(current: f64, reference: f64) -> Option<f64> {
     (reference > 0.0).then(|| (current / reference - 1.0) * PERCENT)
 }
 

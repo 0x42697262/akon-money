@@ -211,6 +211,7 @@ pub struct ExpenseQueryInput {
     pub to: Option<String>,
     pub min_amount_minor: Option<i64>,
     pub max_amount_minor: Option<i64>,
+    pub weekdays: Vec<i32>,
     pub sort: SortInput,
     pub page: i64,
     pub page_size: i64,
@@ -226,6 +227,7 @@ impl From<ExpenseQueryInput> for models::ExpenseQuery {
             to: input.to,
             min_amount_minor: input.min_amount_minor.map(|value| value.max(0) as u64),
             max_amount_minor: input.max_amount_minor.map(|value| value.max(0) as u64),
+            weekdays: input.weekdays.into_iter().filter_map(|day| u8::try_from(day).ok()).collect(),
             sort: input.sort.into(),
             page: input.page.max(0) as u32,
             page_size: input.page_size.max(0) as u32,
@@ -423,6 +425,25 @@ impl From<CsvColumnConfigOut> for models::CsvColumnConfig {
 pub enum GroupByInput {
     Category,
     Tag,
+}
+
+#[derive(uniffi::Enum)]
+pub enum DrillFilterInput {
+    Group { by: GroupByInput, name: String },
+    Weekday { day: i32 },
+    Month { month: String },
+    Tier { label: String },
+}
+
+impl From<DrillFilterInput> for analytics::drill_down::DrillFilter {
+    fn from(input: DrillFilterInput) -> Self {
+        match input {
+            DrillFilterInput::Group { by, name } => Self::Group { by: by.into(), name },
+            DrillFilterInput::Weekday { day } => Self::Weekday(u32::try_from(day).unwrap_or_default()),
+            DrillFilterInput::Month { month } => Self::Month(month),
+            DrillFilterInput::Tier { label } => Self::Tier(label),
+        }
+    }
 }
 
 impl From<GroupByInput> for analytics::overview::GroupBy {

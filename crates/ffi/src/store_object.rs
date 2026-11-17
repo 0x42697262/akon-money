@@ -1,6 +1,8 @@
 use std::sync::{Mutex, MutexGuard};
 
-use analytics::normalize::{filter_by_date_range, LocalZone};
+use std::collections::HashMap;
+
+use analytics::normalize::{filter_by_date_range, spending_only, LocalZone};
 use analytics::overview::Period;
 use chrono::NaiveDate;
 use rusqlite::Connection;
@@ -8,10 +10,10 @@ use rusqlite::Connection;
 use crate::error::FfiError;
 use crate::records::{
     AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
-    CurrencyOut, CurrencyRateInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
+    CurrencyOut, CurrencyRateInput, DrillFilterInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
     StoredRateOut, TagOut, TagUsageOut,
 };
-use crate::reports::{AnalyticsReportOut, CategorySeriesOut, MonthPaceOut, OverviewOut};
+use crate::reports::{AnalyticsReportOut, CategorySeriesOut, DrillDownOut, MonthPaceOut, OverviewOut};
 
 const POISONED_MESSAGE: &str = "database connection is unavailable after an earlier failure";
 
@@ -272,6 +274,33 @@ impl Store {
         Ok(analytics::report::analyze(&clipped, zone).into())
     }
 
+    pub fn analyze_spending(&self, from: String, to: String, zone_minutes: i32) -> Result<AnalyticsReportOut, FfiError> {
+        let conn = self.conn()?;
+        let records = spending_only(&analytics_records(store::read::expenses::all(&conn)?));
+        let zone = zone_of(zone_minutes)?;
+        let clipped = filter_by_date_range(&records, &from, &to, zone);
+        Ok(analytics::report::analyze(&clipped, zone).into())
+    }
+
+    pub fn drill_down(
+        &self,
+        filter: DrillFilterInput,
+        from_date: String,
+        to_date: String,
+        today: String,
+        zone_minutes: i32,
+    ) -> Result<DrillDownOut, FfiError> {
+        let conn = self.conn()?;
+        let rows = store::read::expenses::all(&conn)?;
+        let records = analytics_records(rows.clone());
+        let zone = zone_of(zone_minutes)?;
+        let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
+        let drill = analytics::drill_down::drill_down(&records, &filter.into(), period, date_of(&today)?, zone);
+        let mut by_id: HashMap<i64, store::models::ExpenseRecord> = rows.into_iter().map(|row| (row.id, row)).collect();
+        let expenses = drill.expense_ids.iter().filter_map(|id| by_id.remove(id)).map(ExpenseRecordOut::from).collect();
+        Ok(DrillDownOut::new(drill, expenses))
+    }
+
     pub fn overview(
         &self,
         from_date: String,
@@ -384,6 +413,7 @@ mod tests {
             to: None,
             min_amount_minor: None,
             max_amount_minor: None,
+            weekdays: vec![],
             sort: SortInput::Oldest,
             page: 0,
             page_size: 200,
@@ -607,6 +637,31 @@ mod tests {
         drop(store);
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(&snapshot);
+    }
+
+    #[test]
+    fn spending_reports_and_drill_downs_cross_the_boundary() {
+        let (store, path) = new_store("drill.db");
+        store.create_expense(expense(10_000, "2026-11-02", &[0])).unwrap();
+        store.create_expense(expense(5_000, "2026-11-03", &[72])).unwrap();
+        store.create_expense(expense(2_000, "2026-11-09", &[0])).unwrap();
+
+        let all = store.analyze("".into(), "".into(), MANILA_MINUTES).unwrap();
+        let spending = store.analyze_spending("".into(), "".into(), MANILA_MINUTES).unwrap();
+        assert_eq!(all.baseline.num_transactions, 3);
+        assert_eq!(spending.baseline.num_transactions, 2);
+
+        let monday = crate::records::DrillFilterInput::Weekday { day: 1 };
+        let drill = store
+            .drill_down(monday, "2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), MANILA_MINUTES)
+            .unwrap();
+        assert_eq!((drill.total, drill.count), (120.0, 2));
+        assert_eq!(drill.expenses.iter().map(|e| e.amount_minor).collect::<Vec<_>>(), vec![2_000, 10_000]);
+
+        let page = store.list_expenses(ExpenseQueryInput { weekdays: vec![1], ..all_pages() }).unwrap();
+        assert_eq!(page.total, 2);
+        drop(store);
+        let _ = fs::remove_file(&path);
     }
 
     #[test]

@@ -29,6 +29,8 @@ pub fn get(conn: &Connection, id: i64) -> Result<ExpenseRecord, StoreError> {
     Ok(rec)
 }
 
+const ISO_WEEKDAY_SQL: &str = "((CAST(strftime('%w', substr(spent_at, 1, 10)) AS INTEGER) + 6) % 7 + 1)";
+
 fn filter_sql(q: &ExpenseQuery) -> (String, Vec<Value>) {
     let mut clauses: Vec<String> = Vec::new();
     let mut args: Vec<Value> = Vec::new();
@@ -82,6 +84,13 @@ fn filter_sql(q: &ExpenseQuery) -> (String, Vec<Value>) {
         ));
         for id in &q.exclude_tag_ids {
             args.push(Value::Integer(*id));
+        }
+    }
+    if !q.weekdays.is_empty() {
+        let ph = q.weekdays.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+        clauses.push(format!("{ISO_WEEKDAY_SQL} IN ({ph})"));
+        for day in &q.weekdays {
+            args.push(Value::Integer(i64::from(*day)));
         }
     }
     let where_sql = if clauses.is_empty() {
@@ -310,6 +319,7 @@ mod tests {
             to: None,
             min_amount_minor: None,
             max_amount_minor: None,
+            weekdays: vec![],
             sort: Sort::HighestAmount,
             page: 0,
             page_size: 2,
@@ -339,6 +349,7 @@ mod tests {
             to: None,
             min_amount_minor: None,
             max_amount_minor: None,
+            weekdays: vec![],
             sort: Sort::Newest,
             page: 0,
             page_size: 20,
@@ -363,6 +374,7 @@ mod tests {
             to: None,
             min_amount_minor: None,
             max_amount_minor: None,
+            weekdays: vec![],
             sort: Sort::Newest,
             page: 0,
             page_size: 20,
@@ -388,6 +400,7 @@ mod tests {
             to: None,
             min_amount_minor: None,
             max_amount_minor: None,
+            weekdays: vec![],
             sort: Sort::Newest,
             page: 0,
             page_size: 20,
@@ -413,11 +426,32 @@ mod tests {
             to: Some("2026-07-07".into()),
             min_amount_minor: None,
             max_amount_minor: None,
+            weekdays: vec![],
             sort: Sort::Newest,
             page: 0,
             page_size: 20,
         };
         assert_eq!(list(&conn, &q).unwrap().total, 1);
+    }
+
+    #[test]
+    fn weekdays_filter_by_the_local_wall_date() {
+        let mut conn = mem();
+        for (amount, at) in [
+            (100, "2026-07-06T23:30:00+08:00"),
+            (200, "2026-07-07T00:30:00+08:00"),
+            (300, "2026-07-12T09:00:00+08:00"),
+        ] {
+            let mut e = sample(amount, vec![]);
+            e.spent_at = at.into();
+            write::expenses::create(&mut conn, &e).unwrap();
+        }
+        let mut q = query();
+        q.weekdays = vec![2];
+        assert_eq!(amounts(&conn, &q), vec![200]);
+        q.weekdays = vec![1, 7];
+        assert_eq!(amounts(&conn, &q), vec![100, 300]);
+        assert_eq!(day_summaries(&conn, &q, 480).unwrap().len(), 2);
     }
 
     fn query() -> ExpenseQuery {
@@ -429,6 +463,7 @@ mod tests {
             to: None,
             min_amount_minor: None,
             max_amount_minor: None,
+            weekdays: vec![],
             sort: Sort::LowestAmount,
             page: 0,
             page_size: 20,

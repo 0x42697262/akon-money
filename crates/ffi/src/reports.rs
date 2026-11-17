@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use analytics::drill::CategorySeries;
+use analytics::drill_down::DrillDown as RustDrillDown;
 use analytics::inflation::InflationTier as RustInflationTier;
 use analytics::overview::{
     CategoryComparison as RustCategoryComparison, Highlight as RustHighlight, MonthPace as RustMonthPace,
@@ -463,6 +464,64 @@ impl From<CategorySeries> for CategorySeriesOut {
             presence_pct: value.presence_pct,
             cv_all_months: value.cv_all_months,
             monthly_avg_active: value.monthly_avg_active,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct DrillTagOut {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub total: f64,
+    pub count: i64,
+}
+
+#[derive(uniffi::Record)]
+pub struct MonthValueOut {
+    pub month: String,
+    pub total: f64,
+}
+
+#[derive(uniffi::Record)]
+pub struct DrillDownOut {
+    pub from: String,
+    pub to: String,
+    pub total: f64,
+    pub count: i64,
+    pub avg_per_tx: f64,
+    pub share_pct: f64,
+    pub baseline: Option<f64>,
+    pub change_pct: Option<f64>,
+    pub months: Vec<MonthValueOut>,
+    pub tags: Vec<DrillTagOut>,
+    pub expenses: Vec<crate::records::ExpenseRecordOut>,
+}
+
+impl DrillDownOut {
+    pub(crate) fn new(value: RustDrillDown, expenses: Vec<crate::records::ExpenseRecordOut>) -> Self {
+        Self {
+            from: value.from,
+            to: value.to,
+            total: value.total,
+            count: value.count as i64,
+            avg_per_tx: value.avg_per_tx,
+            share_pct: value.share_pct,
+            baseline: value.baseline,
+            change_pct: value.change_pct,
+            months: value.months.into_iter().map(|month| MonthValueOut { month: month.month, total: month.total }).collect(),
+            tags: value
+                .tags
+                .into_iter()
+                .map(|tag| DrillTagOut {
+                    id: tag.id,
+                    name: tag.name,
+                    color: tag.color,
+                    total: tag.total,
+                    count: tag.count as i64,
+                })
+                .collect(),
+            expenses,
         }
     }
 }

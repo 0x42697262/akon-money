@@ -19,7 +19,7 @@ fun main(args: Array<String>) {
     val page = store.listExpenses(
         ExpenseQueryInput(
             search = null, tagIds = listOf(), excludeTagIds = listOf(), from = null, to = null,
-            minAmountMinor = null, maxAmountMinor = null, sort = SortInput.OLDEST, page = 0, pageSize = 20
+            minAmountMinor = null, maxAmountMinor = null, weekdays = listOf(), sort = SortInput.OLDEST, page = 0, pageSize = 20
         )
     )
     check(page.total == 1L) { page.total }
@@ -27,7 +27,7 @@ fun main(args: Array<String>) {
     val outside = store.listExpenses(
         ExpenseQueryInput(
             search = null, tagIds = listOf(), excludeTagIds = listOf(), from = null, to = null,
-            minAmountMinor = 18_901, maxAmountMinor = null, sort = SortInput.OLDEST, page = 0, pageSize = 20
+            minAmountMinor = 18_901, maxAmountMinor = null, weekdays = listOf(), sort = SortInput.OLDEST, page = 0, pageSize = 20
         )
     )
     check(outside.total == 0L) { outside.total }
@@ -35,7 +35,7 @@ fun main(args: Array<String>) {
     val days = store.daySummaries(
         ExpenseQueryInput(
             search = null, tagIds = listOf(), excludeTagIds = listOf(), from = null, to = null,
-            minAmountMinor = null, maxAmountMinor = null, sort = SortInput.OLDEST, page = 0, pageSize = 20
+            minAmountMinor = null, maxAmountMinor = null, weekdays = listOf(), sort = SortInput.OLDEST, page = 0, pageSize = 20
         ),
         480
     )
