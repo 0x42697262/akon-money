@@ -145,7 +145,12 @@ fun DebugLogContent(
             item(key = KEY_DIVIDER) { HorizontalDivider() }
             if (state.lines.isEmpty() && !state.loading) {
                 item(key = KEY_EMPTY) {
-                    TextPreferenceWidget(subtitle = stringResource(R.string.debug_log_empty))
+                    TextPreferenceWidget(
+                        subtitle =
+                        stringResource(
+                            if (state.info.enabled) R.string.debug_log_empty_on else R.string.debug_log_empty,
+                        ),
+                    )
                 }
             }
             itemsIndexed(state.lines) { _, line ->
