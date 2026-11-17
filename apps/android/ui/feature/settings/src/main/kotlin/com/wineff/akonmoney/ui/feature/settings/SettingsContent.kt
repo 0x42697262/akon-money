@@ -1,0 +1,293 @@
+package com.wineff.akonmoney.ui.feature.settings
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.components.AppBar
+import com.wineff.akonmoney.ui.core.components.Scaffold
+import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.icons.SettingsIcons
+import com.wineff.akonmoney.ui.core.settings.Preference
+import com.wineff.akonmoney.ui.core.settings.PreferenceScreen
+import com.wineff.akonmoney.ui.core.settings.widget.TextPreferenceWidget
+import com.wineff.akonmoney.ui.core.settings.widget.ThemeChoice
+import com.wineff.akonmoney.ui.core.settings.widget.ThemeModePreferenceWidget
+import com.wineff.akonmoney.ui.core.settings.widget.ThemePresetPreferenceWidget
+import java.math.BigDecimal
+import com.wineff.akonmoney.domain.preferences.ThemeMode as DomainThemeMode
+import com.wineff.akonmoney.domain.preferences.ThemePreset as DomainThemePreset
+import com.wineff.akonmoney.ui.core.theme.ThemeMode as UiThemeMode
+import com.wineff.akonmoney.ui.core.theme.ThemePreset as UiThemePreset
+
+private data class RootRow(val item: SettingsItem, val title: Int, val summary: Int, val icon: ImageVector)
+
+private val rootRows =
+    listOf(
+        RootRow(
+            SettingsItem.Appearance,
+            R.string.settings_appearance,
+            R.string.settings_appearance_summary,
+            AkonIcons.Palette,
+        ),
+        RootRow(SettingsItem.General, R.string.settings_general, R.string.settings_general_summary, SettingsIcons.Tune),
+        RootRow(SettingsItem.Tags, R.string.settings_tags, R.string.settings_tags_summary, AkonIcons.Sell),
+        RootRow(
+            SettingsItem.Currency,
+            R.string.settings_currency,
+            R.string.settings_currency_summary,
+            SettingsIcons.CurrencyExchange,
+        ),
+        RootRow(
+            SettingsItem.Backup,
+            R.string.settings_backup,
+            R.string.settings_backup_summary,
+            AkonIcons.SettingsBackupRestore,
+        ),
+        RootRow(
+            SettingsItem.Advanced,
+            R.string.settings_advanced,
+            R.string.settings_advanced_summary,
+            SettingsIcons.Code,
+        ),
+    )
+
+@Composable
+fun SettingsRootContent(state: SettingsState, actions: SettingsActions, snackbarHostState: SnackbarHostState? = null) {
+    SettingsScaffold(stringResource(R.string.settings_title), actions.onBack, snackbarHostState) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag(TestTags.SETTINGS_LIST),
+            contentPadding = padding,
+        ) {
+            rootRows.forEach { row ->
+                item(key = row.item.name) {
+                    TextPreferenceWidget(
+                        modifier = Modifier.testTag(TestTags.SETTINGS_ROW_PREFIX + row.item.name.lowercase()),
+                        title = stringResource(row.title),
+                        subtitle = stringResource(row.summary),
+                        icon = row.icon,
+                        onPreferenceClick = { actions.onOpen(row.item) },
+                    )
+                }
+            }
+        }
+    }
+    state.comingSoon?.let { item ->
+        AlertDialog(
+            onDismissRequest = actions.onDismiss,
+            modifier = Modifier.testTag(TestTags.SETTINGS_COMING_SOON),
+            title = { Text(text = stringResource(R.string.settings_coming_soon_title)) },
+            text = {
+                val title = rootRows.first { it.item == item }.title
+                Text(text = stringResource(R.string.settings_coming_soon_message, stringResource(title)))
+            },
+            confirmButton = {
+                TextButton(onClick = actions.onDismiss) { Text(text = stringResource(R.string.settings_ok)) }
+            },
+        )
+    }
+}
+
+@Composable
+fun AppearanceContent(state: SettingsState, actions: SettingsActions) {
+    val prefs = state.preferences
+    val uiMode = UiThemeMode.valueOf(prefs.themeMode.name)
+    val pages =
+        mapOf<StartChoice<HomePage>, String>(
+            StartChoice.Page(HomePage.Pace) to stringResource(R.string.settings_page_pace),
+            StartChoice.Page(HomePage.Breakdown) to stringResource(R.string.settings_page_breakdown),
+            StartChoice.Page(HomePage.Calendar) to stringResource(R.string.settings_page_calendar),
+            StartChoice.LastViewed to stringResource(R.string.settings_page_last_viewed),
+        )
+    val historyPages =
+        mapOf<StartChoice<HistoryPage>, String>(
+            StartChoice.Page(HistoryPage.Timeline) to stringResource(R.string.settings_page_timeline),
+            StartChoice.Page(HistoryPage.Months) to stringResource(R.string.settings_page_months),
+            StartChoice.LastViewed to stringResource(R.string.settings_page_last_viewed),
+        )
+    val items =
+        listOf(
+            Preference.PreferenceItem.CustomPreference(title = stringResource(R.string.settings_appearance)) {
+                ThemeModePreferenceWidget(value = uiMode) { actions.onThemeMode(DomainThemeMode.valueOf(it.name)) }
+            },
+            Preference.PreferenceItem.CustomPreference(title = stringResource(R.string.settings_appearance)) {
+                ThemePresetPreferenceWidget(
+                    selected = state.theme.toChoice(),
+                    themeMode = uiMode,
+                    pureBlack = prefs.pureBlack,
+                    onSelect = { actions.onTheme(it.toSelection()) },
+                )
+            },
+            Preference.PreferenceItem.SwitchPreference(
+                title = stringResource(R.string.settings_pure_black),
+                checked = prefs.pureBlack,
+                onCheckedChange = actions.onPureBlack,
+            ),
+            Preference.PreferenceItem.ListPreference(
+                title = stringResource(R.string.settings_home_opens_on),
+                value = state.homeStart,
+                entries = pages,
+                onValueChange = actions.onHomeStart,
+            ),
+            Preference.PreferenceItem.ListPreference(
+                title = stringResource(R.string.settings_history_opens_on),
+                value = state.historyStart,
+                entries = historyPages,
+                onValueChange = actions.onHistoryStart,
+            ),
+            Preference.PreferenceItem.InfoPreference(title = stringResource(R.string.settings_theme_credit)),
+        )
+    SettingsPage(stringResource(R.string.settings_appearance), actions.onBack, items)
+}
+
+@Composable
+fun GeneralContent(state: SettingsState, actions: SettingsActions) {
+    val prefs = state.preferences
+    val items =
+        listOf(
+            Preference.PreferenceItem.ListPreference(
+                title = stringResource(R.string.settings_week_start),
+                value = prefs.weekStart,
+                entries =
+                mapOf(
+                    WeekStart.Monday to stringResource(R.string.settings_week_monday),
+                    WeekStart.Sunday to stringResource(R.string.settings_week_sunday),
+                ),
+                onValueChange = actions.onWeekStart,
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                title = stringResource(R.string.settings_show_ids),
+                subtitle = stringResource(R.string.settings_show_ids_summary),
+                checked = prefs.showTransactionIds,
+                onCheckedChange = actions.onShowIds,
+            ),
+            unusualDaysGroup(state, actions),
+        )
+    SettingsPage(stringResource(R.string.settings_general), actions.onBack, items)
+}
+
+@Composable
+private fun unusualDaysGroup(state: SettingsState, actions: SettingsActions): Preference.PreferenceGroup {
+    val rule = state.preferences.unusualDays
+    val factors =
+        SettingsConstants.UNUSUAL_FACTORS.associateWith {
+            stringResource(
+                R.string.settings_unusual_factor_entry,
+                BigDecimal.valueOf(it).stripTrailingZeros().toPlainString(),
+            )
+        }
+    val limits =
+        SettingsConstants.UNUSUAL_MAX_PER_MONTH.associateWith {
+            if (it == 0) {
+                stringResource(R.string.settings_unusual_off)
+            } else {
+                pluralStringResource(R.plurals.settings_unusual_max_entry, it, it)
+            }
+        }
+    return Preference.PreferenceGroup(
+        title = stringResource(R.string.settings_unusual_days),
+        preferenceItems =
+        listOf(
+            Preference.PreferenceItem.ListPreference(
+                title = stringResource(R.string.settings_unusual_max),
+                value = rule.maxPerMonth,
+                entries = limits,
+                onValueChange = actions.onUnusualMax,
+                subtitle = limits[rule.maxPerMonth] ?: rule.maxPerMonth.toString(),
+            ),
+            Preference.PreferenceItem.ListPreference(
+                title = stringResource(R.string.settings_unusual_factor),
+                value = rule.factor,
+                entries = factors,
+                onValueChange = actions.onUnusualFactor,
+                subtitle =
+                factors[rule.factor]
+                    ?: stringResource(
+                        R.string.settings_unusual_factor_entry,
+                        rule.factor.toString(),
+                    ),
+            ),
+            Preference.PreferenceItem.InfoPreference(title = stringResource(R.string.settings_unusual_info)),
+        ),
+    )
+}
+
+@Composable
+fun TagsSettingsContent(state: SettingsState, actions: SettingsActions) {
+    val prefs = state.preferences
+    val counts =
+        SettingsConstants.MOST_USED_COUNTS.associateWith {
+            pluralStringResource(R.plurals.settings_most_used_entry, it, it)
+        }
+    val items =
+        listOf(
+            Preference.PreferenceItem.SwitchPreference(
+                title = stringResource(R.string.settings_editable_ids),
+                subtitle = stringResource(R.string.settings_editable_ids_summary),
+                checked = prefs.modifiableTagIds,
+                onCheckedChange = actions.onEditableIds,
+            ),
+            Preference.PreferenceItem.ListPreference(
+                title = stringResource(R.string.settings_most_used),
+                value = prefs.mostUsedTagCount,
+                entries = counts,
+                onValueChange = actions.onMostUsed,
+                subtitle =
+                counts[prefs.mostUsedTagCount]
+                    ?: pluralStringResource(
+                        R.plurals.settings_most_used_entry,
+                        prefs.mostUsedTagCount,
+                        prefs.mostUsedTagCount,
+                    ),
+            ),
+        )
+    SettingsPage(stringResource(R.string.settings_tags), actions.onBack, items)
+}
+
+@Composable
+internal fun SettingsPage(title: String, onBack: () -> Unit, items: List<Preference>) {
+    SettingsScaffold(title, onBack, null) { padding ->
+        PreferenceScreen(items = items, modifier = Modifier.fillMaxSize(), contentPadding = padding)
+    }
+}
+
+@Composable
+internal fun SettingsScaffold(
+    title: String,
+    onBack: () -> Unit,
+    snackbarHostState: SnackbarHostState?,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    Scaffold(
+        topBar = { scrollBehavior ->
+            AppBar(title = title, navigateUp = onBack, actions = actions, scrollBehavior = scrollBehavior)
+        },
+        snackbarHostState = snackbarHostState,
+        content = content,
+    )
+}
+
+private fun ThemeSelection.toChoice(): ThemeChoice = when (this) {
+    ThemeSelection.Dynamic -> ThemeChoice.Dynamic
+    is ThemeSelection.Preset -> ThemeChoice.Preset(UiThemePreset.valueOf(preset.name))
+}
+
+private fun ThemeChoice.toSelection(): ThemeSelection = when (this) {
+    ThemeChoice.Dynamic -> ThemeSelection.Dynamic
+    is ThemeChoice.Preset -> ThemeSelection.Preset(DomainThemePreset.valueOf(preset.name))
+}

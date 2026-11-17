@@ -4,6 +4,7 @@ import android.content.Context
 import com.wineff.akonmoney.data.DataLayer
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
@@ -18,4 +19,5 @@ class AppContainer(context: Context) {
     val currency: CurrencyRepository get() = data.currency
     val preferences: PreferencesRepository get() = data.preferences
     val backup: BackupRepository get() = data.backup
+    val debugLog: DebugLogRepository get() = data.debugLog
 }

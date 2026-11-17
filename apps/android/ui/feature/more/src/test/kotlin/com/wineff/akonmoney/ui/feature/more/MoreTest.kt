@@ -3,11 +3,17 @@ package com.wineff.akonmoney.ui.feature.more
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DaySummary
+import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseDraft
 import com.wineff.akonmoney.domain.model.ExpenseQuery
+import com.wineff.akonmoney.domain.model.MainCurrencyChange
 import com.wineff.akonmoney.domain.model.Page
+import com.wineff.akonmoney.domain.model.RateNeed
+import com.wineff.akonmoney.domain.model.RateOrigin
+import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -18,13 +24,22 @@ import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
+import com.wineff.akonmoney.ui.feature.more.about.AboutContent
+import com.wineff.akonmoney.ui.feature.more.about.AboutVersion
+import com.wineff.akonmoney.ui.feature.more.income.IncomeActions
+import com.wineff.akonmoney.ui.feature.more.income.IncomeContent
+import com.wineff.akonmoney.ui.feature.more.income.IncomeState
+import com.wineff.akonmoney.ui.feature.more.income.IncomeViewModel
+import com.wineff.akonmoney.ui.feature.more.income.amountText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -38,6 +53,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -96,6 +112,8 @@ private class FixedTags(private val all: List<Tag>) : TagRepository {
 }
 
 private class FixedPreferences(private val value: Preferences) : PreferencesRepository {
+    val incomes = mutableListOf<Income>()
+
     override fun preferences(): Flow<Preferences> = flowOf(value)
 
     override fun entries(): Flow<List<AppStateEntry>> = flowOf(emptyList())
@@ -122,7 +140,9 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
 
     override suspend fun setTagOrder(tagIds: List<Long>) = Unit
 
-    override suspend fun setIncome(income: Income) = Unit
+    override suspend fun setIncome(income: Income) {
+        incomes += income
+    }
 
     override suspend fun setOnlineRates(enabled: Boolean) = Unit
 
@@ -142,6 +162,28 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
 
     override suspend fun setMostUsedTagCount(count: Int) = Unit
 }
+
+private class PesoCurrency : CurrencyRepository {
+    override suspend fun currencies(): List<Currency> = listOf(PESO)
+
+    override fun mainCurrency(): Flow<Currency> = flowOf(PESO)
+
+    override suspend fun evaluateAmount(expression: String, currencyCode: String): Long = 0
+
+    override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution = RateResolution.Same
+
+    override suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate =
+        ExchangeRate(rate, RateOrigin.Manual, date)
+
+    override suspend fun refreshProvisional(): Int = 0
+
+    override fun changeMainCurrency(
+        currencyCode: String,
+        manualRates: Map<RateNeed, String>,
+    ): Flow<MainCurrencyChange> = emptyFlow()
+}
+
+private val PESO = Currency("PHP", "₱", 2, true)
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -197,6 +239,45 @@ class MoreTest {
                     versionName = "1.0.0",
                     showGallery = false,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun `income loads the saved strings and saves each edit like the old dashboard`() = runTest(dispatcher) {
+        val preferences = FixedPreferences(Preferences(income = Income("25000", "")))
+        val viewModel = IncomeViewModel(preferences, PesoCurrency())
+        backgroundScope.launch { viewModel.state.collect {} }
+
+        assertEquals(IncomeState(false, "₱", "25000", ""), viewModel.state.value)
+        viewModel.setNow("30,000.5.0x")
+        assertEquals("30000.50", viewModel.state.value.now)
+        viewModel.setBefore("25000")
+        assertEquals(listOf(Income("25000", "30000.50")), preferences.incomes)
+    }
+
+    @Test
+    fun `income text keeps digits and one decimal point`() {
+        assertEquals("1234.56", amountText("₱1,234.56"))
+        assertEquals("1.23", amountText("1.2.3"))
+        assertEquals("", amountText("abc"))
+        assertEquals("123456789012345", amountText("1234567890123456789"))
+    }
+
+    @Test
+    fun incomeScreen() {
+        captureRoboImage("src/test/screenshots/t047-income.png") {
+            AkonTheme(themeMode = UiThemeMode.Dark) {
+                IncomeContent(IncomeState(false, "₱", "25000", "30000"), IncomeActions())
+            }
+        }
+    }
+
+    @Test
+    fun aboutScreen() {
+        captureRoboImage("src/test/screenshots/t047-about.png") {
+            AkonTheme(themeMode = UiThemeMode.Dark) {
+                AboutContent(AboutVersion("1.0.0-next", 1_000_000), onBack = {})
             }
         }
     }

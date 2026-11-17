@@ -56,4 +56,7 @@ class MoreViewModel(expenses: ExpenseRepository, tags: TagRepository, preference
 
 object MoreConstants {
     const val STOP_TIMEOUT_MILLIS = 5_000L
+    const val ASCII_LIMIT = 128
+    const val DECIMAL_POINT = '.'
+    const val INCOME_MAX_CHARS = 15
 }

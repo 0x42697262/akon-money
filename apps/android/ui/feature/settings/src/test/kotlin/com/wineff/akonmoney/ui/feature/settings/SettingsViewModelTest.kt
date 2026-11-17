@@ -1,0 +1,179 @@
+package com.wineff.akonmoney.ui.feature.settings
+
+import app.cash.turbine.test
+import com.wineff.akonmoney.domain.model.DbStats
+import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.ThemeMode
+import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.domain.report.UnusualDayRule
+import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
+import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogEvent
+import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SettingsViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val preferences = FakePreferencesRepository()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun TestScope.started(): SettingsViewModel {
+        val viewModel = SettingsViewModel(preferences)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun `appearance changes write the theme preferences`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(ThemeSelection.Preset(ThemePreset.Default), viewModel.state.value.theme)
+
+        viewModel.setThemeMode(ThemeMode.Dark)
+        viewModel.setTheme(ThemeSelection.Dynamic)
+        advanceUntilIdle()
+        assertEquals(ThemeSelection.Dynamic, viewModel.state.value.theme)
+
+        viewModel.setTheme(ThemeSelection.Preset(ThemePreset.Nord))
+        viewModel.setPureBlack(true)
+        advanceUntilIdle()
+        val prefs = viewModel.state.value.preferences
+        assertEquals(ThemeMode.Dark, prefs.themeMode)
+        assertEquals(ThemePreset.Nord, prefs.themePreset)
+        assertFalse(prefs.dynamicColor)
+        assertTrue(prefs.pureBlack)
+    }
+
+    @Test
+    fun `start pages offer a fixed page or the last viewed one`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(StartChoice.Page(HomePage.Pace), viewModel.state.value.homeStart)
+
+        viewModel.setHomeStart(StartChoice.LastViewed)
+        viewModel.setHistoryStart(StartChoice.Page(HistoryPage.Months))
+        advanceUntilIdle()
+        assertEquals(StartChoice.LastViewed, viewModel.state.value.homeStart)
+        assertEquals(StartChoice.Page(HistoryPage.Months), viewModel.state.value.historyStart)
+
+        viewModel.setHomeStart(StartChoice.Page(HomePage.Calendar))
+        viewModel.setHistoryStart(StartChoice.LastViewed)
+        advanceUntilIdle()
+        assertEquals(StartChoice.Page(HomePage.Calendar), viewModel.state.value.homeStart)
+        assertEquals(StartChoice.LastViewed, viewModel.state.value.historyStart)
+    }
+
+    @Test
+    fun `general and tag settings write their preferences`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.setWeekStart(WeekStart.Sunday)
+        viewModel.setShowTransactionIds(true)
+        viewModel.setUnusualDayFactor(4.0)
+        viewModel.setUnusualDayMax(0)
+        viewModel.setModifiableTagIds(true)
+        viewModel.setMostUsedTagCount(12)
+        advanceUntilIdle()
+
+        val prefs = viewModel.state.value.preferences
+        assertEquals(WeekStart.Sunday, prefs.weekStart)
+        assertTrue(prefs.showTransactionIds)
+        assertEquals(UnusualDayRule(4.0, 0), prefs.unusualDays)
+        assertTrue(prefs.modifiableTagIds)
+        assertEquals(12, prefs.mostUsedTagCount)
+    }
+
+    @Test
+    fun `unfinished sections open the coming soon notice`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.showComingSoon(SettingsItem.Currency)
+        advanceUntilIdle()
+        assertEquals(SettingsItem.Currency, viewModel.state.value.comingSoon)
+        viewModel.dismiss()
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.comingSoon)
+    }
+
+    @Test
+    fun `option lists match the documented choices`() {
+        assertEquals(listOf(2.0, 3.0, 4.0), SettingsConstants.UNUSUAL_FACTORS)
+        assertEquals(listOf(0, 1, 2, 3, 5), SettingsConstants.UNUSUAL_MAX_PER_MONTH)
+        assertEquals(listOf(4, 6, 8, 10, 12), SettingsConstants.MOST_USED_COUNTS)
+    }
+}
+
+class AdvancedViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `advanced shows database info and toggles logging`() = runTest(dispatcher) {
+        val log = FakeDebugLog()
+        val viewModel = AdvancedViewModel(FakeBackup(DbStats(1_258_291, 2_814, 48, 7)), log)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(DbStats(1_258_291, 2_814, 48, 7), viewModel.state.value.stats)
+        assertEquals(false, viewModel.state.value.log?.enabled)
+
+        viewModel.setLogging(true)
+        advanceUntilIdle()
+        assertEquals(true, viewModel.state.value.log?.enabled)
+        assertEquals(1, viewModel.state.value.log?.entries)
+    }
+
+    @Test
+    fun `the viewer lists lines, exports and clears after confirmation`() = runTest(dispatcher) {
+        val log = FakeDebugLog(listOf("a", "b"), enabled = true)
+        val viewModel = DebugLogViewModel(log)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(listOf("a", "b"), viewModel.state.value.lines)
+
+        viewModel.events.test {
+            viewModel.export("content://out")
+            assertEquals(DebugLogEvent.Exported, awaitItem())
+            assertEquals(listOf<FileLocation>(FileLocation.Document("content://out")), log.exports)
+
+            log.failExport = true
+            viewModel.export("content://out")
+            assertEquals(DebugLogEvent.Failed, awaitItem())
+
+            viewModel.askClear()
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value.confirmClear)
+            viewModel.dismissClear()
+            advanceUntilIdle()
+            assertEquals(2, viewModel.state.value.lines.size)
+
+            viewModel.askClear()
+            viewModel.confirmClear()
+            assertEquals(DebugLogEvent.Cleared, awaitItem())
+            assertFalse(viewModel.state.value.confirmClear)
+            assertTrue(viewModel.state.value.lines.isEmpty())
+        }
+    }
+}

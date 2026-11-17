@@ -27,5 +27,6 @@ include(
     ":ui:feature:history",
     ":ui:feature:tags",
     ":ui:feature:more",
+    ":ui:feature:settings",
     ":konsist",
 )

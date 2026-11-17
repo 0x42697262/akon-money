@@ -1,0 +1,25 @@
+package com.wineff.akonmoney.ui.feature.settings
+
+import androidx.compose.runtime.Stable
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.ThemeMode
+import com.wineff.akonmoney.domain.preferences.WeekStart
+
+@Stable
+class SettingsActions(
+    val onBack: () -> Unit = {},
+    val onOpen: (SettingsItem) -> Unit = {},
+    val onDismiss: () -> Unit = {},
+    val onThemeMode: (ThemeMode) -> Unit = {},
+    val onTheme: (ThemeSelection) -> Unit = {},
+    val onPureBlack: (Boolean) -> Unit = {},
+    val onHomeStart: (StartChoice<HomePage>) -> Unit = {},
+    val onHistoryStart: (StartChoice<HistoryPage>) -> Unit = {},
+    val onWeekStart: (WeekStart) -> Unit = {},
+    val onShowIds: (Boolean) -> Unit = {},
+    val onUnusualFactor: (Double) -> Unit = {},
+    val onUnusualMax: (Int) -> Unit = {},
+    val onEditableIds: (Boolean) -> Unit = {},
+    val onMostUsed: (Int) -> Unit = {},
+)

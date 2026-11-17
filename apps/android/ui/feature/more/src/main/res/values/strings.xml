@@ -27,4 +27,36 @@
     <string name="more_coming_soon_title">Coming in the next build</string>
     <string name="more_coming_soon_message">%1$s is not ready in this build yet.</string>
     <string name="more_ok">OK</string>
+
+    <string name="income_title">Income</string>
+    <string name="income_explanation">Your monthly income before and now. Lifestyle inflation (coming in a later version) compares how much your spending grew with how much your income grew. Saved as you type.</string>
+    <string name="income_before">Before</string>
+    <string name="income_now">Now</string>
+
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s (%2$d)</string>
+    <string name="about_tagline">A local-only expense tracker. Your data stays on this device.</string>
+    <string name="about_licenses">Open-source licenses</string>
+    <string name="about_mihon">Mihon</string>
+    <string name="about_mihon_license">Apache-2.0 · theme colors, settings and More layouts</string>
+    <string name="about_material_symbols">Material Symbols</string>
+    <string name="about_material_symbols_license">Apache-2.0 · Google</string>
+    <string name="about_androidx">Jetpack Compose and AndroidX</string>
+    <string name="about_androidx_license">Apache-2.0 · Google</string>
+    <string name="about_kotlin">Kotlin and kotlinx</string>
+    <string name="about_kotlin_license">Apache-2.0 · JetBrains</string>
+    <string name="about_voyager">Voyager</string>
+    <string name="about_voyager_license">MIT · Adriel Café</string>
+    <string name="about_reorderable">Reorderable</string>
+    <string name="about_reorderable_license">Apache-2.0 · Calvin Liang</string>
+    <string name="about_uniffi">UniFFI</string>
+    <string name="about_uniffi_license">MPL-2.0 · Mozilla</string>
+    <string name="about_jna">JNA</string>
+    <string name="about_jna_license">Apache-2.0 or LGPL-2.1</string>
+    <string name="about_rusqlite">rusqlite</string>
+    <string name="about_rusqlite_license">MIT</string>
+    <string name="about_sqlite">SQLite</string>
+    <string name="about_sqlite_license">Public domain</string>
+    <string name="about_rates">Exchange rates</string>
+    <string name="about_rates_license">frankfurter.dev · European Central Bank reference rates</string>
 </resources>

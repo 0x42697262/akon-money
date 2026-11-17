@@ -1,0 +1,97 @@
+package com.wineff.akonmoney.ui.feature.settings
+
+import androidx.compose.runtime.Composable
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.wineff.akonmoney.domain.model.DbStats
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.repository.DebugLogInfo
+import com.wineff.akonmoney.ui.core.theme.AkonTheme
+import com.wineff.akonmoney.ui.core.theme.ThemeMode
+import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedActions
+import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedContent
+import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedState
+import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogActions
+import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogContent
+import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogState
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private val LOADED = SettingsState(loading = false, preferences = Preferences())
+
+private val LOG_LINES =
+    listOf(
+        "2026-11-15 14:23:01.123  INFO   log        set_debug_logging enabled=true outcome=ok",
+        "2026-11-15 14:23:04.870  INFO   app        app_start version=\"1.0.0-next\" version_code=1000000 sdk=34",
+        "2026-11-15 14:23:09.002  INFO   ui         screen_open screen=\"settings\"",
+        "2026-11-15 14:23:11.415  INFO   ui         screen_open screen=\"settings_advanced\"",
+        "2026-11-15 14:24:30.950  ERROR  repository  error kind=\"validation\"",
+    )
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w360dp-h740dp-night-xhdpi")
+class SettingsScreenshotTest {
+    private fun capture(name: String, content: @Composable () -> Unit) {
+        captureRoboImage("src/test/screenshots/t047-$name.png") {
+            AkonTheme(themeMode = ThemeMode.Dark) { content() }
+        }
+    }
+
+    @Test
+    fun settingsRoot() = capture("settings") { SettingsRootContent(LOADED, SettingsActions()) }
+
+    @Test
+    fun settingsComingSoon() = capture("settings-coming-soon") {
+        SettingsRootContent(LOADED.copy(comingSoon = SettingsItem.Currency), SettingsActions())
+    }
+
+    @Test
+    fun appearance() = capture("appearance") { AppearanceContent(LOADED, SettingsActions()) }
+
+    @Test
+    fun general() = capture("general") { GeneralContent(LOADED, SettingsActions()) }
+
+    @Test
+    fun tagsSettings() = capture("tags") { TagsSettingsContent(LOADED, SettingsActions()) }
+
+    @Test
+    fun advanced() = capture("advanced") {
+        AdvancedContent(
+            AdvancedState(
+                loading = false,
+                log = DebugLogInfo(enabled = true, sizeBytes = 18_640, entries = 212),
+                stats = DbStats(1_258_291, 2_814, 48, 7),
+            ),
+            AdvancedActions(),
+        )
+    }
+
+    @Test
+    fun debugLog() = capture("debug-log") {
+        DebugLogContent(
+            DebugLogState(loading = false, info = DebugLogInfo(true, 512, LOG_LINES.size), lines = LOG_LINES),
+            DebugLogActions(),
+        )
+    }
+
+    @Test
+    fun debugLogClear() = capture("debug-log-clear") {
+        DebugLogContent(
+            DebugLogState(
+                loading = false,
+                info = DebugLogInfo(true, 512, LOG_LINES.size),
+                lines = LOG_LINES,
+                confirmClear = true,
+            ),
+            DebugLogActions(),
+        )
+    }
+
+    @Test
+    fun debugLogEmpty() = capture("debug-log-empty") {
+        DebugLogContent(DebugLogState(loading = false), DebugLogActions())
+    }
+}

@@ -28,6 +28,22 @@ sealed interface Route : Serializable {
 
     data object Tags : Route
 
+    data object Settings : Route
+
+    data object SettingsAppearance : Route
+
+    data object SettingsGeneral : Route
+
+    data object SettingsTags : Route
+
+    data object SettingsAdvanced : Route
+
+    data object DebugLog : Route
+
+    data object Income : Route
+
+    data object About : Route
+
     data class AddExpense(val seed: ExpenseSeed = ExpenseSeed()) : Route
 
     data class EditExpense(val expenseId: Long) : Route

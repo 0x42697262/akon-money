@@ -258,6 +258,28 @@ class AddViewModelTest {
     }
 
     @Test
+    fun `the most-used chip count follows the preference`() = runTest(dispatcher) {
+        val preferences = FakePreferencesRepository()
+        preferences.setMostUsedTagCount(2)
+        val viewModel =
+            AddViewModel(
+                SavedStateHandle(),
+                ExpenseSeed(),
+                expenses,
+                FakeTagRepository(listOf(FOOD, TRANSPORT, COFFEE), used = listOf(COFFEE, FOOD, TRANSPORT)),
+                currency,
+                preferences,
+                CLOCK,
+            )
+        collecting(viewModel)
+        assertEquals(listOf(COFFEE, FOOD), viewModel.loaded().chipTags)
+
+        preferences.setMostUsedTagCount(4)
+        advanceUntilIdle()
+        assertEquals(listOf(COFFEE, FOOD, TRANSPORT), viewModel.state.value.chipTags)
+    }
+
+    @Test
     fun `without usage history the chips fall back to tags in category order`() = runTest(dispatcher) {
         val viewModel =
             AddViewModel(

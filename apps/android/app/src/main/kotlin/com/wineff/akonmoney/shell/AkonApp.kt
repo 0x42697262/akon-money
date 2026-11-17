@@ -28,6 +28,7 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.transitions.SlideTransition
 import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.ui.core.navigation.ExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
 import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
@@ -72,6 +73,7 @@ private fun AppShell(container: AppContainer) {
     val undo = rememberExpenseUndo(container, snackbarHostState)
     val bottomBarHidden = remember { mutableStateOf(false) }
     val appStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
+    LaunchedEffect(selectedTab.value) { logScreenOpen(container.debugLog, selectedTab.value) }
 
     CompositionLocalProvider(
         LocalViewModelFactory provides factory,
@@ -84,7 +86,7 @@ private fun AppShell(container: AppContainer) {
         Navigator(TabsScreen) { navigator ->
             val routeNavigator =
                 remember(navigator) {
-                    AppRouteNavigator(navigator, selectedTab) { route ->
+                    AppRouteNavigator(navigator, selectedTab, container.debugLog) { route ->
                         sheetId += 1
                         sheet = route
                     }
@@ -109,15 +111,31 @@ private fun AppShell(container: AppContainer) {
 private class AppRouteNavigator(
     private val navigator: Navigator,
     private val selectedTab: MutableState<Route>,
+    private val log: DebugLogRepository,
     private val openSheet: (Route.AddExpense) -> Unit,
 ) : RouteNavigator {
     override fun navigate(route: Route) {
+        logScreenOpen(log, route)
         when (route) {
             is Route.AddExpense -> openSheet(route)
 
             is Route.EditExpense, is Route.NewExpenseForm -> navigator.push(EditorScreen(route))
 
             Route.Tags -> navigator.push(TagsRouteScreen)
+
+            Route.Settings,
+            Route.SettingsAppearance,
+            Route.SettingsGeneral,
+            Route.SettingsTags,
+            -> navigator.push(SettingsRouteScreen(route))
+
+            Route.SettingsAdvanced -> navigator.push(AdvancedRouteScreen)
+
+            Route.DebugLog -> navigator.push(DebugLogRouteScreen)
+
+            Route.Income -> navigator.push(IncomeRouteScreen)
+
+            Route.About -> navigator.push(AboutRouteScreen)
 
             Route.Home, Route.History, Route.Insights, Route.More -> {
                 navigator.popUntilRoot()

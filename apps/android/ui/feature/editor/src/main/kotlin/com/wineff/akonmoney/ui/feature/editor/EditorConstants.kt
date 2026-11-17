@@ -4,7 +4,6 @@ object EditorConstants {
     const val STOP_TIMEOUT_MILLIS = 5_000L
     const val NOTE_MAX_LENGTH = 64
     const val EXPRESSION_MAX_LENGTH = 40
-    const val MOST_USED_TAGS = 8
     const val RECENT_LOOKBACK = 100
     const val REPEAT_CHOICES = 5
     const val TIME_PATTERN = "HH:mm"

@@ -127,6 +127,17 @@ class HomeScreenshotTest {
     @Test
     fun s10Calendar() = capture("s10-home-calendar", sampleState(), HomePage.Calendar)
 
+    @Test
+    fun calendarWeekStartsSunday() {
+        val calendar = sampleCalendar()
+        val sunday =
+            calendar.copy(
+                weekStart = WeekStart.Sunday,
+                leadingBlanks = leadingBlanks(calendar.month, WeekStart.Sunday),
+            )
+        capture("t047-home-calendar-sunday", sampleState().copy(calendar = sunday), HomePage.Calendar)
+    }
+
     private fun capture(name: String, state: HomeState, page: HomePage) {
         captureRoboImage("src/test/screenshots/$name.png") {
             AkonTheme(themeMode = ThemeMode.Dark) {

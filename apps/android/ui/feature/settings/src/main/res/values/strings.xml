@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_summary">Theme, pure black, start pages</string>
+    <string name="settings_general">General</string>
+    <string name="settings_general_summary">Week start, unusual days, transaction IDs</string>
+    <string name="settings_tags">Tags</string>
+    <string name="settings_tags_summary">Editable tag IDs, most-used count</string>
+    <string name="settings_currency">Currency</string>
+    <string name="settings_currency_summary">Main currency, exchange rates</string>
+    <string name="settings_backup">Backup and restore</string>
+    <string name="settings_backup_summary">Database backups, CSV</string>
+    <string name="settings_advanced">Advanced</string>
+    <string name="settings_advanced_summary">Debug log, database info</string>
+    <string name="settings_coming_soon_title">Coming in the next build</string>
+    <string name="settings_coming_soon_message">%1$s is not ready in this build yet.</string>
+    <string name="settings_ok">OK</string>
+
+    <string name="settings_pure_black">Pure black dark mode</string>
+    <string name="settings_home_opens_on">Home opens on</string>
+    <string name="settings_history_opens_on">History opens on</string>
+    <string name="settings_page_pace">Pace</string>
+    <string name="settings_page_breakdown">Breakdown</string>
+    <string name="settings_page_calendar">Calendar</string>
+    <string name="settings_page_timeline">Timeline</string>
+    <string name="settings_page_months">Months</string>
+    <string name="settings_page_last_viewed">Last viewed</string>
+    <string name="settings_theme_credit">Theme colors are adapted from Mihon (Apache-2.0, credited in About).</string>
+
+    <string name="settings_week_start">Week starts on</string>
+    <string name="settings_week_monday">Monday</string>
+    <string name="settings_week_sunday">Sunday</string>
+    <string name="settings_show_ids">Show transaction IDs</string>
+    <string name="settings_show_ids_summary">#2814 on each row</string>
+    <string name="settings_unusual_days">Unusual days</string>
+    <string name="settings_unusual_factor">Red day threshold</string>
+    <string name="settings_unusual_factor_entry">%1$s× the typical day</string>
+    <string name="settings_unusual_max">Red days per month</string>
+    <string name="settings_unusual_off">Off</string>
+    <plurals name="settings_unusual_max_entry">
+        <item quantity="one">At most %d</item>
+        <item quantity="other">At most %d</item>
+    </plurals>
+    <string name="settings_unusual_info">A day turns red in History Months and the Home calendar when its everyday spending (no bills or transfers) is at least this many times the month\'s typical day. Only the largest ones count.</string>
+
+    <string name="settings_editable_ids">Editable tag IDs</string>
+    <string name="settings_editable_ids_summary">Show the ID field in the tag editor</string>
+    <string name="settings_most_used">Most-used tags in the Add sheet</string>
+    <plurals name="settings_most_used_entry">
+        <item quantity="one">%d tag</item>
+        <item quantity="other">%d tags</item>
+    </plurals>
+
+    <string name="settings_debug_group">Debug log</string>
+    <string name="settings_debug_switch">Debug logging</string>
+    <string name="settings_debug_switch_summary">Saves app activity to a file on this device. No amounts, notes or names.</string>
+    <string name="settings_debug_view">View debug log</string>
+    <plurals name="settings_debug_info">
+        <item quantity="one">%1$d entry · %2$s</item>
+        <item quantity="other">%1$d entries · %2$s</item>
+    </plurals>
+    <string name="settings_database_group">Database</string>
+    <string name="settings_database">Database file</string>
+    <string name="settings_database_summary">%1$s expenses · %2$s tags · %3$s</string>
+    <string name="settings_schema_version">Schema version</string>
+
+    <string name="debug_log_title">Debug log</string>
+    <string name="debug_log_export">Export</string>
+    <string name="debug_log_clear">Clear</string>
+    <string name="debug_log_empty">No entries yet. Turn on debug logging to record app activity.</string>
+    <string name="debug_log_clear_title">Clear debug log?</string>
+    <plurals name="debug_log_clear_message">
+        <item quantity="one">This deletes %d entry.</item>
+        <item quantity="other">This deletes all %d entries.</item>
+    </plurals>
+    <string name="debug_log_cancel">Cancel</string>
+    <string name="debug_log_exported">Debug log exported</string>
+    <string name="debug_log_cleared">Debug log cleared</string>
+    <string name="debug_log_error">Could not save the debug log</string>
+    <string name="debug_log_file_name">akon-money-debug.log</string>
+</resources>

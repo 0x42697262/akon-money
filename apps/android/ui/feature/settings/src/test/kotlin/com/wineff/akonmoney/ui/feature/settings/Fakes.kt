@@ -1,0 +1,129 @@
+package com.wineff.akonmoney.ui.feature.settings
+
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.model.CsvColumn
+import com.wineff.akonmoney.domain.model.DbStats
+import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.ThemeMode
+import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.DebugLogInfo
+import com.wineff.akonmoney.domain.repository.DebugLogRepository
+import com.wineff.akonmoney.domain.repository.LogLevel
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+
+class FakeDebugLog(lines: List<String> = emptyList(), enabled: Boolean = false) : DebugLogRepository {
+    val entries = MutableStateFlow(lines)
+    val enabled = MutableStateFlow(enabled)
+    val exports = mutableListOf<FileLocation>()
+    var failExport = false
+
+    override fun info(): Flow<DebugLogInfo> = entries.map { list ->
+        DebugLogInfo(enabled.value, list.sumOf { it.length + 1 }.toLong(), list.size)
+    }
+
+    override fun lines(): Flow<List<String>> = entries
+
+    override suspend fun setEnabled(enabled: Boolean) {
+        this.enabled.value = enabled
+        entries.update { it + "set_debug_logging enabled=$enabled outcome=ok" }
+    }
+
+    override suspend fun clear() {
+        entries.value = emptyList()
+    }
+
+    override suspend fun export(target: FileLocation) {
+        if (failExport) throw DomainError.Storage("disk full")
+        exports += target
+    }
+
+    override fun record(level: LogLevel, service: String, event: String, fields: Map<String, Any?>) = Unit
+}
+
+class FakeBackup(private val stats: DbStats) : BackupRepository {
+    override fun stats(): Flow<DbStats> = flowOf(stats)
+
+    override suspend fun validate(source: FileLocation) = Unit
+
+    override suspend fun restore(source: FileLocation) = Unit
+
+    override suspend fun snapshot(target: FileLocation): Long = 0
+
+    override suspend fun defaultCsvColumns(): List<CsvColumn> = emptyList()
+
+    override suspend fun exportCsv(columns: List<CsvColumn>): ByteArray = ByteArray(0)
+
+    override suspend fun exportCsv(columns: List<CsvColumn>, target: FileLocation): Int = 0
+
+    override suspend fun importCsv(bytes: ByteArray): Int = 0
+
+    override suspend fun importCsv(source: FileLocation): Int = 0
+}
+
+class FakePreferencesRepository(initial: Preferences = Preferences()) : PreferencesRepository {
+    val prefs = MutableStateFlow(initial)
+
+    override fun preferences(): Flow<Preferences> = prefs
+
+    override fun entries(): Flow<List<AppStateEntry>> = flowOf(emptyList())
+
+    override suspend fun setThemeMode(mode: ThemeMode) = prefs.update { it.copy(themeMode = mode) }
+
+    override suspend fun setThemePreset(preset: ThemePreset) = prefs.update { it.copy(themePreset = preset) }
+
+    override suspend fun setPureBlack(enabled: Boolean) = prefs.update { it.copy(pureBlack = enabled) }
+
+    override suspend fun setDynamicColor(enabled: Boolean) = prefs.update { it.copy(dynamicColor = enabled) }
+
+    override suspend fun setHomeStartPage(page: HomePage) =
+        prefs.update { it.copy(homeStartPage = page, homeStartLastViewed = false) }
+
+    override suspend fun setHistoryStartPage(page: HistoryPage) =
+        prefs.update { it.copy(historyStartPage = page, historyStartLastViewed = false) }
+
+    override suspend fun setInsightsGroupBy(groupBy: GroupBy) = prefs.update { it.copy(insightsGroupBy = groupBy) }
+
+    override suspend fun setShowTransactionIds(enabled: Boolean) =
+        prefs.update { it.copy(showTransactionIds = enabled) }
+
+    override suspend fun setModifiableTagIds(enabled: Boolean) = prefs.update { it.copy(modifiableTagIds = enabled) }
+
+    override suspend fun setCategories(categories: List<String>) = prefs.update { it.copy(categories = categories) }
+
+    override suspend fun setTagOrder(tagIds: List<Long>) = prefs.update { it.copy(tagOrder = tagIds) }
+
+    override suspend fun setIncome(income: Income) = prefs.update { it.copy(income = income) }
+
+    override suspend fun setOnlineRates(enabled: Boolean) = prefs.update { it.copy(onlineRates = enabled) }
+
+    override suspend fun setHomeStartLastViewed() = prefs.update { it.copy(homeStartLastViewed = true) }
+
+    override suspend fun setHomeLastPage(page: HomePage) = prefs.update { it.copy(homeLastPage = page) }
+
+    override suspend fun setHistoryStartLastViewed() = prefs.update { it.copy(historyStartLastViewed = true) }
+
+    override suspend fun setHistoryLastPage(page: HistoryPage) = prefs.update { it.copy(historyLastPage = page) }
+
+    override suspend fun setUnusualDayFactor(factor: Double) =
+        prefs.update { it.copy(unusualDays = it.unusualDays.copy(factor = factor)) }
+
+    override suspend fun setUnusualDayMax(maxPerMonth: Int) =
+        prefs.update { it.copy(unusualDays = it.unusualDays.copy(maxPerMonth = maxPerMonth)) }
+
+    override suspend fun setWeekStart(weekStart: WeekStart) = prefs.update { it.copy(weekStart = weekStart) }
+
+    override suspend fun setMostUsedTagCount(count: Int) = prefs.update { it.copy(mostUsedTagCount = count) }
+}

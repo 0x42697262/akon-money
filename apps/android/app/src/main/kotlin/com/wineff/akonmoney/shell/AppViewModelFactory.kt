@@ -12,6 +12,10 @@ import com.wineff.akonmoney.ui.feature.editor.edit.EditViewModel
 import com.wineff.akonmoney.ui.feature.history.HistoryViewModel
 import com.wineff.akonmoney.ui.feature.home.HomeViewModel
 import com.wineff.akonmoney.ui.feature.more.MoreViewModel
+import com.wineff.akonmoney.ui.feature.more.income.IncomeViewModel
+import com.wineff.akonmoney.ui.feature.settings.SettingsViewModel
+import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
+import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogViewModel
 import com.wineff.akonmoney.ui.feature.tags.TagsViewModel
 import java.time.Clock
 
@@ -26,6 +30,10 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
                 HistoryViewModel::class.java -> history(extras)
                 TagsViewModel::class.java -> TagsViewModel(container.tags, container.preferences)
                 MoreViewModel::class.java -> MoreViewModel(container.expenses, container.tags, container.preferences)
+                IncomeViewModel::class.java -> IncomeViewModel(container.preferences, container.currency)
+                SettingsViewModel::class.java -> SettingsViewModel(container.preferences)
+                AdvancedViewModel::class.java -> AdvancedViewModel(container.backup, container.debugLog)
+                DebugLogViewModel::class.java -> DebugLogViewModel(container.debugLog)
                 else -> error("No factory for ${modelClass.name}")
             }
         return modelClass.cast(viewModel) ?: error("Factory produced the wrong type for ${modelClass.name}")

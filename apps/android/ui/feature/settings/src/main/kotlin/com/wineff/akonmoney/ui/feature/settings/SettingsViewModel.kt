@@ -1,0 +1,134 @@
+package com.wineff.akonmoney.ui.feature.settings
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.ThemeMode
+import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class SettingsItem { Appearance, General, Tags, Currency, Backup, Advanced }
+
+sealed interface StartChoice<out P> {
+    data object LastViewed : StartChoice<Nothing>
+
+    data class Page<P>(val page: P) : StartChoice<P>
+}
+
+sealed interface ThemeSelection {
+    data object Dynamic : ThemeSelection
+
+    data class Preset(val preset: ThemePreset) : ThemeSelection
+}
+
+@Immutable
+data class SettingsState(
+    val loading: Boolean = true,
+    val preferences: Preferences = Preferences(),
+    val comingSoon: SettingsItem? = null,
+) {
+    val homeStart: StartChoice<HomePage>
+        get() = if (preferences.homeStartLastViewed) {
+            StartChoice.LastViewed
+        } else {
+            StartChoice.Page(
+                preferences.homeStartPage,
+            )
+        }
+
+    val historyStart: StartChoice<HistoryPage>
+        get() =
+            if (preferences.historyStartLastViewed) {
+                StartChoice.LastViewed
+            } else {
+                StartChoice.Page(preferences.historyStartPage)
+            }
+
+    val theme: ThemeSelection
+        get() = if (preferences.dynamicColor) ThemeSelection.Dynamic else ThemeSelection.Preset(preferences.themePreset)
+}
+
+class SettingsViewModel(private val preferences: PreferencesRepository) : ViewModel() {
+    private val comingSoon = MutableStateFlow<SettingsItem?>(null)
+
+    val state: StateFlow<SettingsState> =
+        combine(preferences.preferences(), comingSoon) { prefs, soon ->
+            SettingsState(loading = false, preferences = prefs, comingSoon = soon)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
+            SettingsState(),
+        )
+
+    fun showComingSoon(item: SettingsItem) {
+        comingSoon.value = item
+    }
+
+    fun dismiss() {
+        comingSoon.value = null
+    }
+
+    fun setThemeMode(mode: ThemeMode) = launch { preferences.setThemeMode(mode) }
+
+    fun setTheme(selection: ThemeSelection) = launch {
+        when (selection) {
+            ThemeSelection.Dynamic -> preferences.setDynamicColor(true)
+
+            is ThemeSelection.Preset -> {
+                preferences.setThemePreset(selection.preset)
+                preferences.setDynamicColor(false)
+            }
+        }
+    }
+
+    fun setPureBlack(enabled: Boolean) = launch { preferences.setPureBlack(enabled) }
+
+    fun setHomeStart(choice: StartChoice<HomePage>) = launch {
+        when (choice) {
+            StartChoice.LastViewed -> preferences.setHomeStartLastViewed()
+            is StartChoice.Page -> preferences.setHomeStartPage(choice.page)
+        }
+    }
+
+    fun setHistoryStart(choice: StartChoice<HistoryPage>) = launch {
+        when (choice) {
+            StartChoice.LastViewed -> preferences.setHistoryStartLastViewed()
+            is StartChoice.Page -> preferences.setHistoryStartPage(choice.page)
+        }
+    }
+
+    fun setWeekStart(weekStart: WeekStart) = launch { preferences.setWeekStart(weekStart) }
+
+    fun setShowTransactionIds(enabled: Boolean) = launch { preferences.setShowTransactionIds(enabled) }
+
+    fun setUnusualDayFactor(factor: Double) = launch { preferences.setUnusualDayFactor(factor) }
+
+    fun setUnusualDayMax(maxPerMonth: Int) = launch { preferences.setUnusualDayMax(maxPerMonth) }
+
+    fun setModifiableTagIds(enabled: Boolean) = launch { preferences.setModifiableTagIds(enabled) }
+
+    fun setMostUsedTagCount(count: Int) = launch { preferences.setMostUsedTagCount(count) }
+
+    private fun launch(block: suspend () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+}
+
+object SettingsConstants {
+    const val STOP_TIMEOUT_MILLIS = 5_000L
+    val UNUSUAL_FACTORS: List<Double> = listOf(2.0, 3.0, 4.0)
+    val UNUSUAL_MAX_PER_MONTH: List<Int> = listOf(0, 1, 2, 3, 5)
+    val MOST_USED_COUNTS: List<Int> = listOf(4, 6, 8, 10, 12)
+    const val EXPORT_MIME_TYPE = "text/plain"
+    const val LOG_HEADER_ITEMS = 2
+}

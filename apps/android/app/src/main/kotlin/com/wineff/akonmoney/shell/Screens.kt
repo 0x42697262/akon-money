@@ -42,7 +42,13 @@ import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.feature.editor.edit.EditExpenseScreen
 import com.wineff.akonmoney.ui.feature.history.HistoryScreen
 import com.wineff.akonmoney.ui.feature.home.HomeScreen
+import com.wineff.akonmoney.ui.feature.more.AboutScreen
+import com.wineff.akonmoney.ui.feature.more.IncomeScreen
 import com.wineff.akonmoney.ui.feature.more.MoreScreen
+import com.wineff.akonmoney.ui.feature.more.about.AboutVersion
+import com.wineff.akonmoney.ui.feature.settings.AdvancedScreen
+import com.wineff.akonmoney.ui.feature.settings.DebugLogScreen
+import com.wineff.akonmoney.ui.feature.settings.SettingsScreen
 import com.wineff.akonmoney.ui.feature.tags.TagsScreen
 
 val LocalSelectedTab = staticCompositionLocalOf<MutableState<Route>> { mutableStateOf(Route.Home) }
@@ -168,6 +174,33 @@ data class EditorScreen(val route: Route) : Screen {
 data object TagsRouteScreen : Screen {
     @Composable
     override fun Content() = TagsScreen()
+}
+
+data class SettingsRouteScreen(val route: Route) : Screen {
+    override val key: String = route.toString()
+
+    @Composable
+    override fun Content() = SettingsScreen(route)
+}
+
+data object AdvancedRouteScreen : Screen {
+    @Composable
+    override fun Content() = AdvancedScreen()
+}
+
+data object DebugLogRouteScreen : Screen {
+    @Composable
+    override fun Content() = DebugLogScreen()
+}
+
+data object IncomeRouteScreen : Screen {
+    @Composable
+    override fun Content() = IncomeScreen()
+}
+
+data object AboutRouteScreen : Screen {
+    @Composable
+    override fun Content() = AboutScreen(AboutVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong()))
 }
 
 data object GalleryScreen : Screen {

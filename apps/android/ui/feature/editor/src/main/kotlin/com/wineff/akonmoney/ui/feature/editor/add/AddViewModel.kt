@@ -36,7 +36,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -88,12 +90,10 @@ class AddViewModel(
             .map { it.items }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val tagData =
-        combine(tags.mostUsed(EditorConstants.MOST_USED_TAGS), tags.tags(), preferences.preferences()) {
-                mostUsed,
-                all,
-                prefs,
-            ->
-            TagData(mostUsed, all, tagGroups(all, prefs.categories))
+        preferences.preferences().map { it.mostUsedTagCount }.distinctUntilChanged().flatMapLatest { count ->
+            combine(tags.mostUsed(count), tags.tags(), preferences.preferences()) { mostUsed, all, prefs ->
+                TagData(count, mostUsed, all, tagGroups(all, prefs.categories))
+            }
         }
     private val preview = combine(draft, amount, rate, mainCurrency, ::Preview)
     private val lists = combine(allCurrencies, recentExpenses, tagData, ::Lists)
@@ -217,12 +217,12 @@ class AddViewModel(
         val byId = data.all.associateBy { it.id }
         val usedIds = data.mostUsed.map { it.id }.toSet()
         val fallback = data.groups.flatMap { it.tags }.filterNot { it.id in usedIds }
-        val base = (data.mostUsed + fallback).take(EditorConstants.MOST_USED_TAGS)
+        val base = (data.mostUsed + fallback).take(data.count)
         val extra = selected.filter { id -> base.none { it.id == id } }.mapNotNull { byId[it] }
         return extra + base
     }
 
-    private data class TagData(val mostUsed: List<Tag>, val all: List<Tag>, val groups: List<TagGroup>)
+    private data class TagData(val count: Int, val mostUsed: List<Tag>, val all: List<Tag>, val groups: List<TagGroup>)
 
     private data class Preview(val draft: Draft?, val amount: AmountPreview, val rate: RateState, val main: Currency)
 

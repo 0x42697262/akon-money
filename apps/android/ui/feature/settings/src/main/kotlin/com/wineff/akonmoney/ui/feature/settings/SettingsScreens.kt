@@ -1,0 +1,121 @@
+package com.wineff.akonmoney.ui.feature.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
+import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
+import com.wineff.akonmoney.ui.core.navigation.Route
+import com.wineff.akonmoney.ui.core.navigation.RouteNavigator
+import com.wineff.akonmoney.ui.core.navigation.routeViewModel
+import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedActions
+import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedContent
+import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
+import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogActions
+import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogContent
+import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogEvent
+import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogViewModel
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(route: Route) {
+    val viewModel = routeViewModel<SettingsViewModel>(route)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalRouteNavigator.current
+    val actions = remember(viewModel, navigator) { settingsActions(viewModel, navigator) }
+    when (route) {
+        Route.SettingsAppearance -> AppearanceContent(state, actions)
+        Route.SettingsGeneral -> GeneralContent(state, actions)
+        Route.SettingsTags -> TagsSettingsContent(state, actions)
+        else -> SettingsRootContent(state, actions, LocalSnackbarHostState.current)
+    }
+}
+
+private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavigator) = SettingsActions(
+    onBack = navigator::back,
+    onOpen = { item ->
+        when (item) {
+            SettingsItem.Appearance -> navigator.navigate(Route.SettingsAppearance)
+            SettingsItem.General -> navigator.navigate(Route.SettingsGeneral)
+            SettingsItem.Tags -> navigator.navigate(Route.SettingsTags)
+            SettingsItem.Advanced -> navigator.navigate(Route.SettingsAdvanced)
+            SettingsItem.Currency, SettingsItem.Backup -> viewModel.showComingSoon(item)
+        }
+    },
+    onDismiss = viewModel::dismiss,
+    onThemeMode = viewModel::setThemeMode,
+    onTheme = viewModel::setTheme,
+    onPureBlack = viewModel::setPureBlack,
+    onHomeStart = viewModel::setHomeStart,
+    onHistoryStart = viewModel::setHistoryStart,
+    onWeekStart = viewModel::setWeekStart,
+    onShowIds = viewModel::setShowTransactionIds,
+    onUnusualFactor = viewModel::setUnusualDayFactor,
+    onUnusualMax = viewModel::setUnusualDayMax,
+    onEditableIds = viewModel::setModifiableTagIds,
+    onMostUsed = viewModel::setMostUsedTagCount,
+)
+
+@Composable
+fun AdvancedScreen() {
+    val viewModel = routeViewModel<AdvancedViewModel>(Route.SettingsAdvanced)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalRouteNavigator.current
+    val actions =
+        remember(viewModel, navigator) {
+            AdvancedActions(
+                onBack = navigator::back,
+                onLogging = viewModel::setLogging,
+                onOpenLog = { navigator.navigate(Route.DebugLog) },
+            )
+        }
+    AdvancedContent(state, actions)
+}
+
+@Composable
+fun DebugLogScreen() {
+    val viewModel = routeViewModel<DebugLogViewModel>(Route.DebugLog)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalRouteNavigator.current
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val exporter =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(SettingsConstants.EXPORT_MIME_TYPE)) {
+            it?.let { uri -> viewModel.export(uri.toString()) }
+        }
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            val message =
+                when (event) {
+                    DebugLogEvent.Exported -> R.string.debug_log_exported
+                    DebugLogEvent.Cleared -> R.string.debug_log_cleared
+                    DebugLogEvent.Failed -> R.string.debug_log_error
+                }
+            scope.launch { snackbarHostState.showSnackbar(resources.getString(message)) }
+        }
+    }
+    LaunchedEffect(state.lines.size) {
+        if (state.lines.isNotEmpty()) listState.scrollToItem(SettingsConstants.LOG_HEADER_ITEMS + state.lines.lastIndex)
+    }
+    val actions =
+        remember(viewModel, navigator, exporter, resources) {
+            DebugLogActions(
+                onBack = navigator::back,
+                onLogging = viewModel::setLogging,
+                onExport = { exporter.launch(resources.getString(R.string.debug_log_file_name)) },
+                onAskClear = viewModel::askClear,
+                onDismissClear = viewModel::dismissClear,
+                onConfirmClear = viewModel::confirmClear,
+            )
+        }
+    DebugLogContent(state, actions, snackbarHostState, listState)
+}
