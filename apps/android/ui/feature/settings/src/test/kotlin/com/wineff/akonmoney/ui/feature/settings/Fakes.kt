@@ -19,6 +19,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -144,6 +145,8 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setWeekStart(weekStart: WeekStart) = prefs.update { it.copy(weekStart = weekStart) }
 
     override suspend fun setMostUsedTagCount(count: Int) = prefs.update { it.copy(mostUsedTagCount = count) }
+
+    override suspend fun setSwipeDelete(swipe: SwipeDelete) = prefs.update { it.copy(swipeDelete = swipe) }
 
     override suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange) = prefs.update {
         it.copy(insightsMonthlyRange = range)

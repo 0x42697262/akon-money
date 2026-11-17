@@ -30,6 +30,7 @@ import cafe.adriel.voyager.transitions.SlideTransition
 import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
+import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
 import com.wineff.akonmoney.ui.core.navigation.ExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
@@ -61,7 +62,9 @@ fun AkonApp(container: AppContainer) {
         pureBlack = current.pureBlack,
         dynamicColor = current.dynamicColor,
     ) {
-        AppShell(container)
+        CompositionLocalProvider(LocalSwipeDelete provides current.swipeDelete) {
+            AppShell(container)
+        }
     }
 }
 

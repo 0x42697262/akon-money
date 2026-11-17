@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -92,6 +93,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
 
     override suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange) =
         put(PreferenceKeys.INSIGHTS_MONTHLY_RANGE, PreferenceCodec.encodeMonthlyTotalsRange(range))
+
+    override suspend fun setSwipeDelete(swipe: SwipeDelete) =
+        put(PreferenceKeys.SWIPE_DELETE, PreferenceCodec.encodeSwipeDelete(swipe))
 
     private suspend fun putBoolean(key: String, value: Boolean) = put(key, PreferenceCodec.encodeBoolean(value))
 

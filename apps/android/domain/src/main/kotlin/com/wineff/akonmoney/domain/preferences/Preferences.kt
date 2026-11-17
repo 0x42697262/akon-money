@@ -48,6 +48,12 @@ enum class MonthlyTotalsRange {
     SelectedPeriod,
 }
 
+enum class SwipeDelete {
+    Left,
+    Right,
+    Off,
+}
+
 data class Income(val before: String, val now: String)
 
 object PreferenceDefaults {
@@ -79,6 +85,7 @@ data class Preferences(
     val unusualDays: UnusualDayRule = UnusualDayRule.DEFAULT,
     val weekStart: WeekStart = WeekStart.Monday,
     val mostUsedTagCount: Int = DomainConstants.DEFAULT_MOST_USED_TAGS,
+    val swipeDelete: SwipeDelete = SwipeDelete.Left,
     val insightsMonthlyRange: MonthlyTotalsRange = MonthlyTotalsRange.LastTwelveMonths,
 ) {
     val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage

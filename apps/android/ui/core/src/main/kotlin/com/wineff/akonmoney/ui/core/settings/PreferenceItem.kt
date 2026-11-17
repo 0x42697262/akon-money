@@ -71,5 +71,6 @@ private fun <T> ListItem(item: Preference.PreferenceItem.ListPreference<T>) {
         icon = item.icon,
         entries = item.entries,
         onValueChange = item.onValueChange,
+        entrySummaries = item.entrySummaries,
     )
 }

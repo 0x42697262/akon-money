@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
@@ -171,6 +172,13 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions) {
                 onValueChange = actions.onWeekStart,
             ),
             Preference.PreferenceItem.ListPreference(
+                title = stringResource(R.string.settings_swipe_delete),
+                value = prefs.swipeDelete,
+                entries = swipeDeleteEntries(),
+                entrySummaries = swipeDeleteSummaries(),
+                onValueChange = actions.onSwipeDelete,
+            ),
+            Preference.PreferenceItem.ListPreference(
                 title = stringResource(R.string.settings_monthly_totals),
                 value = prefs.insightsMonthlyRange,
                 entries =
@@ -190,6 +198,17 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions) {
         )
     SettingsPage(stringResource(R.string.settings_general), actions.onBack, items)
 }
+
+@Composable
+internal fun swipeDeleteEntries(): Map<SwipeDelete, String> = mapOf(
+    SwipeDelete.Left to stringResource(R.string.settings_swipe_left),
+    SwipeDelete.Right to stringResource(R.string.settings_swipe_right),
+    SwipeDelete.Off to stringResource(R.string.settings_swipe_off),
+)
+
+@Composable
+internal fun swipeDeleteSummaries(): Map<SwipeDelete, String> =
+    mapOf(SwipeDelete.Off to stringResource(R.string.settings_swipe_off_summary))
 
 @Composable
 private fun unusualDaysGroup(state: SettingsState, actions: SettingsActions): Preference.PreferenceGroup {

@@ -26,6 +26,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -184,6 +185,8 @@ interface PreferencesRepository {
     suspend fun setWeekStart(weekStart: WeekStart)
 
     suspend fun setMostUsedTagCount(count: Int)
+
+    suspend fun setSwipeDelete(swipe: SwipeDelete)
 
     suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange)
 }

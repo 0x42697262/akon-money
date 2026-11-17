@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -119,6 +120,8 @@ class SettingsViewModel(private val preferences: PreferencesRepository) : ViewMo
     fun setModifiableTagIds(enabled: Boolean) = launch { preferences.setModifiableTagIds(enabled) }
 
     fun setMostUsedTagCount(count: Int) = launch { preferences.setMostUsedTagCount(count) }
+
+    fun setSwipeDelete(swipe: SwipeDelete) = launch { preferences.setSwipeDelete(swipe) }
 
     fun setInsightsMonthlyRange(range: MonthlyTotalsRange) = launch { preferences.setInsightsMonthlyRange(range) }
 

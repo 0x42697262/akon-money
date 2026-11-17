@@ -39,6 +39,7 @@ sealed class Preference {
             val value: T,
             val entries: Map<T, String>,
             val onValueChange: (T) -> Unit,
+            val entrySummaries: Map<T, String> = emptyMap(),
             override val subtitle: String? = entries[value],
             override val icon: ImageVector? = null,
             override val visible: Boolean = true,

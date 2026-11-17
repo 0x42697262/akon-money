@@ -41,6 +41,7 @@ fun <T> ListPreferenceWidget(
     icon: ImageVector?,
     entries: Map<out T, String>,
     onValueChange: (T) -> Unit,
+    entrySummaries: Map<out T, String> = emptyMap(),
 ) {
     var isDialogShown by remember { mutableStateOf(false) }
 
@@ -58,6 +59,7 @@ fun <T> ListPreferenceWidget(
             entries = entries,
             onValueChange = onValueChange,
             onDismissRequest = { isDialogShown = false },
+            entrySummaries = entrySummaries,
         )
     }
 }
@@ -70,6 +72,7 @@ fun <T> ListPreferenceDialog(
     onValueChange: (T) -> Unit,
     onDismissRequest: () -> Unit,
     message: String? = null,
+    entrySummaries: Map<out T, String> = emptyMap(),
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -86,6 +89,7 @@ fun <T> ListPreferenceDialog(
                             item {
                                 DialogRow(
                                     label = current.value,
+                                    summary = entrySummaries[current.key],
                                     isSelected = value == current.key,
                                     onSelected = {
                                         onValueChange(current.key)
@@ -109,7 +113,7 @@ fun <T> ListPreferenceDialog(
 }
 
 @Composable
-private fun DialogRow(label: String, isSelected: Boolean, onSelected: () -> Unit) {
+private fun DialogRow(label: String, summary: String?, isSelected: Boolean, onSelected: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
@@ -120,10 +124,15 @@ private fun DialogRow(label: String, isSelected: Boolean, onSelected: () -> Unit
             .minimumInteractiveComponentSize(),
     ) {
         RadioButton(selected = isSelected, onClick = null)
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(start = DialogRowLabelPadding),
-        )
+        Column(modifier = Modifier.padding(start = DialogRowLabelPadding)) {
+            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+            if (summary != null) {
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }

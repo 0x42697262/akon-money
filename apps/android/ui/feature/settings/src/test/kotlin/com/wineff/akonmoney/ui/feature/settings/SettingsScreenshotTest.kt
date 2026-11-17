@@ -1,11 +1,14 @@
 package com.wineff.akonmoney.ui.feature.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
+import com.wineff.akonmoney.ui.core.settings.widget.ListPreferenceDialog
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedActions
@@ -53,6 +56,19 @@ class SettingsScreenshotTest {
 
     @Test
     fun general() = capture("general") { GeneralContent(LOADED, SettingsActions()) }
+
+    @Test
+    fun swipeDeleteDialog() = capture("general-swipe-dialog") {
+        GeneralContent(LOADED, SettingsActions())
+        ListPreferenceDialog(
+            title = stringResource(R.string.settings_swipe_delete),
+            value = SwipeDelete.Left,
+            entries = swipeDeleteEntries(),
+            entrySummaries = swipeDeleteSummaries(),
+            onValueChange = {},
+            onDismissRequest = {},
+        )
+    }
 
     @Test
     fun tagsSettings() = capture("tags") { TagsSettingsContent(LOADED, SettingsActions()) }

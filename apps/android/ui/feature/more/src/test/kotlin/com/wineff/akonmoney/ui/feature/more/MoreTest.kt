@@ -23,6 +23,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -168,6 +169,8 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setWeekStart(weekStart: WeekStart) = Unit
 
     override suspend fun setMostUsedTagCount(count: Int) = Unit
+
+    override suspend fun setSwipeDelete(swipe: SwipeDelete) = Unit
 
     override suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange) = Unit
 }

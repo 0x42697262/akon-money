@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -112,6 +113,20 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(MonthlyTotalsRange.SelectedPeriod, viewModel.state.value.preferences.insightsMonthlyRange)
+    }
+
+    @Test
+    fun `swipe to delete can change direction or turn off`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(SwipeDelete.Left, viewModel.state.value.preferences.swipeDelete)
+
+        viewModel.setSwipeDelete(SwipeDelete.Right)
+        advanceUntilIdle()
+        assertEquals(SwipeDelete.Right, viewModel.state.value.preferences.swipeDelete)
+
+        viewModel.setSwipeDelete(SwipeDelete.Off)
+        advanceUntilIdle()
+        assertEquals(SwipeDelete.Off, viewModel.state.value.preferences.swipeDelete)
     }
 
     @Test

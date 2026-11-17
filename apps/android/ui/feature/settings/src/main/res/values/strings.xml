@@ -4,7 +4,7 @@
     <string name="settings_appearance">Appearance</string>
     <string name="settings_appearance_summary">Theme, pure black, start pages</string>
     <string name="settings_general">General</string>
-    <string name="settings_general_summary">Week start, unusual days, transaction IDs</string>
+    <string name="settings_general_summary">Week start, swipe to delete, unusual days</string>
     <string name="settings_tags">Tags</string>
     <string name="settings_tags_summary">Editable tag IDs, most-used count</string>
     <string name="settings_currency">Currency</string>
@@ -31,6 +31,11 @@
     <string name="settings_week_start">Week starts on</string>
     <string name="settings_week_monday">Monday</string>
     <string name="settings_week_sunday">Sunday</string>
+    <string name="settings_swipe_delete">Swipe to delete</string>
+    <string name="settings_swipe_left">Swipe left</string>
+    <string name="settings_swipe_right">Swipe right</string>
+    <string name="settings_swipe_off">Off</string>
+    <string name="settings_swipe_off_summary">Delete from the row\'s menu or Edit</string>
     <string name="settings_monthly_totals">Insights monthly totals</string>
     <string name="settings_monthly_totals_last_12">Always the last 12 months</string>
     <string name="settings_monthly_totals_period">Follow the selected period</string>

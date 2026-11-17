@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -68,6 +69,28 @@ class PreferenceCodecTest {
         repository.setInsightsMonthlyRange(MonthlyTotalsRange.LastTwelveMonths)
         assertEquals("last-12", store.appState[PreferenceKeys.INSIGHTS_MONTHLY_RANGE])
         assertEquals(MonthlyTotalsRange.LastTwelveMonths, repository.preferences().first().insightsMonthlyRange)
+    }
+
+    @Test
+    fun `swipe to delete defaults to swipe left`() = runTest {
+        assertEquals("akon-money:swipe-delete:v1", PreferenceKeys.SWIPE_DELETE)
+        fun decoded(raw: String?) =
+            PreferenceCodec.decode(raw?.let { mapOf(PreferenceKeys.SWIPE_DELETE to it) }.orEmpty()).swipeDelete
+        assertEquals(SwipeDelete.Left, decoded(null))
+        assertEquals(SwipeDelete.Left, decoded("left"))
+        assertEquals(SwipeDelete.Right, decoded("right"))
+        assertEquals(SwipeDelete.Off, decoded("off"))
+        assertEquals(SwipeDelete.Left, decoded("both"))
+
+        val store = FakeStore()
+        val repository = PreferencesRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+        repository.setSwipeDelete(SwipeDelete.Right)
+        assertEquals("right", store.appState[PreferenceKeys.SWIPE_DELETE])
+        repository.setSwipeDelete(SwipeDelete.Off)
+        assertEquals("off", store.appState[PreferenceKeys.SWIPE_DELETE])
+        repository.setSwipeDelete(SwipeDelete.Left)
+        assertEquals("left", store.appState[PreferenceKeys.SWIPE_DELETE])
+        assertEquals(SwipeDelete.Left, repository.preferences().first().swipeDelete)
     }
 
     @Test
