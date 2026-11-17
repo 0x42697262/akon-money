@@ -1,5 +1,6 @@
 pub mod anomalies;
 pub mod impulse;
+pub mod insights;
 pub mod js;
 pub mod momentum;
 pub mod projection;
@@ -17,6 +18,7 @@ use crate::stats::group_by;
 
 use self::anomalies::{rolling_report, z_score_report, RollingReport, ZScoreReport};
 use self::impulse::{impulse_report, ImpulseReport};
+use self::insights::{dashboard_insights, InsightSources, MetricLinkInsight};
 use self::momentum::{momentum_report, MomentumReport};
 use self::projection::{projection_report, year_end_report, ProjectionReport, YearEndReport};
 use self::scenarios::{scenario_report, ScenarioReport};
@@ -50,6 +52,7 @@ pub struct ExtendedReport {
     pub projection: ProjectionReport,
     pub year_end: Option<YearEndReport>,
     pub scenarios: ScenarioReport,
+    pub insights: Vec<MetricLinkInsight>,
 }
 
 pub(crate) fn group_by_category(txns: &[Txn]) -> Vec<(String, Vec<&Txn>)> {
@@ -96,14 +99,30 @@ pub fn extended_metrics(records: &[Expense], options: &ExtendedOptions, zone: Lo
     let full_projection =
         if unfiltered { projection.clone() } else { projection_report(&full, options.projection_method) };
 
+    let z_score = z_score_report(&scoped);
+    let impulse =
+        impulse_report(&scoped_records, &scoped, options.impulse_threshold, &options.impulse_categories, zone);
+    let momentum = momentum_report(&scoped);
+    let year_end = year_end_report(&full);
+    let scenarios = scenario_report(&full, &full_projection);
+    let insights = dashboard_insights(&InsightSources {
+        z_score: &z_score,
+        impulse: &impulse,
+        momentum: &momentum,
+        projection: &projection,
+        year_end: year_end.as_ref(),
+        scenarios: &scenarios,
+    });
+
     ExtendedReport {
-        z_score: z_score_report(&scoped),
         rolling: rolling_report(&scoped),
-        impulse: impulse_report(&scoped_records, &scoped, options.impulse_threshold, &options.impulse_categories, zone),
-        momentum: momentum_report(&scoped),
-        projection,
-        year_end: year_end_report(&full),
-        scenarios: scenario_report(&full, &full_projection),
         transactions: scoped,
+        z_score,
+        impulse,
+        momentum,
+        projection,
+        year_end,
+        scenarios,
+        insights,
     }
 }

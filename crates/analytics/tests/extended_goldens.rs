@@ -1,13 +1,24 @@
 mod common;
 
 use analytics::extended::{extended_metrics, ExtendedOptions, ExtendedReport, ProjectionMethod};
-use common::{assert_matches, expenses, golden, zone};
+use common::{assert_golden, assert_matches, expenses, golden, zone};
+use serde_json::{Map, Value};
 
+const LAST_90_DAYS_FROM: &str = "2026-08-17";
+const LAST_DAY: &str = "2026-11-14";
 const IMPULSE_THRESHOLD: f64 = 500.0;
 const IMPULSE_CATEGORIES: [&str; 3] = ["Daily Food", "Coffee", "Snacks"];
+const PROJECTION_SECTIONS: [&str; 3] = ["projection", "scenarios", "insights"];
+const IMPULSE_SECTIONS: [&str; 2] = ["impulse", "insights"];
 
 fn report(options: ExtendedOptions) -> ExtendedReport {
     extended_metrics(&expenses(), &options, zone())
+}
+
+fn sections(report: &ExtendedReport, keys: &[&str]) -> Value {
+    let full = serde_json::to_value(report).unwrap();
+    let picked: Map<String, Value> = keys.iter().map(|key| (key.to_string(), full[*key].clone())).collect();
+    Value::Object(picked)
 }
 
 fn assert_section(name: &str, options: ExtendedOptions, key: &str) {
@@ -94,4 +105,42 @@ fn trailing_scenarios() {
 #[test]
 fn linear_scenarios() {
     assert_section("extended-linear", method_options(ProjectionMethod::Linear), "scenarios");
+}
+
+#[test]
+fn weighted_insights() {
+    assert_weighted_section("insights");
+}
+
+#[test]
+fn extended_weighted() {
+    assert_golden("extended-weighted", &report(ExtendedOptions::default()));
+}
+
+#[test]
+fn extended_trailing() {
+    let report = report(method_options(ProjectionMethod::Trailing));
+    assert_golden("extended-trailing", &sections(&report, &PROJECTION_SECTIONS));
+}
+
+#[test]
+fn extended_linear() {
+    let report = report(method_options(ProjectionMethod::Linear));
+    assert_golden("extended-linear", &sections(&report, &PROJECTION_SECTIONS));
+}
+
+#[test]
+fn extended_last_90_days() {
+    let report = report(ExtendedOptions {
+        from: LAST_90_DAYS_FROM.into(),
+        to: LAST_DAY.into(),
+        ..ExtendedOptions::default()
+    });
+    assert_golden("extended-last-90-days", &report);
+}
+
+#[test]
+fn extended_impulse_food_500() {
+    let report = report(impulse_options());
+    assert_golden("extended-impulse-food-500", &sections(&report, &IMPULSE_SECTIONS));
 }
