@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cafe.adriel.voyager.navigator.Navigator
+import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
 import cafe.adriel.voyager.transitions.SlideTransition
 import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.domain.error.DomainError
@@ -87,7 +88,10 @@ private fun AppShell(container: AppContainer) {
         LocalAppStoreOwner provides appStoreOwner,
         LocalHistorySeed provides historySeed,
     ) {
-        Navigator(TabsScreen) { navigator ->
+        Navigator(
+            screen = TabsScreen,
+            disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false, disposeSteps = true),
+        ) { navigator ->
             val routeNavigator =
                 remember(navigator) {
                     AppRouteNavigator(navigator, selectedTab, historySeed, container.debugLog) { route ->
