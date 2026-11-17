@@ -73,6 +73,7 @@ class HistoryActions(
     val onDelete: (Long) -> Unit = {},
     val onToggle: (HistoryItem) -> Unit = {},
     val onLoadMore: () -> Unit = {},
+    val onLoadAll: () -> Unit = {},
     val onSearch: (String?) -> Unit = {},
     val onOpenFilter: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},

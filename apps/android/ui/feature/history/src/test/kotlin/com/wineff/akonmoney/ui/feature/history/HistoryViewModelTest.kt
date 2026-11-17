@@ -386,6 +386,25 @@ class HistoryViewModelTest {
     }
 
     @Test
+    fun `dragging the fast scroller loads every match so the thumb covers the whole history`() = runTest(dispatcher) {
+        expenses =
+            FakeExpenseRepository(
+                (1L..450L).map { id ->
+                    expense(id, TODAY.minusDays(id % 60).toString(), 1_000, "Row $id", FOOD)
+                },
+            )
+        val viewModel = started()
+        assertEquals(HistoryConstants.PAGE_SIZE, viewModel.state.value.rowIds().size)
+
+        viewModel.loadAll()
+        advanceUntilIdle()
+
+        assertEquals(450, viewModel.state.value.rowIds().size)
+        assertFalse(viewModel.state.value.canLoadMore)
+        assertTrue(expenses.queries.all { it.pageSize <= HistoryConstants.PAGE_SIZE })
+    }
+
+    @Test
     fun `select all picks every match, not only the loaded page`() = runTest(dispatcher) {
         expenses =
             FakeExpenseRepository((1L..150L).map { id -> expense(id, TODAY.toString(), 100, "Row $id", FOOD) })

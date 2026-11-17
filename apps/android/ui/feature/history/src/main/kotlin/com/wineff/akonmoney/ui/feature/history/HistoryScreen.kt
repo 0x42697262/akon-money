@@ -128,6 +128,7 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             onDelete = viewModel::delete,
             onToggle = viewModel::toggleSelection,
             onLoadMore = viewModel::loadMore,
+            onLoadAll = viewModel::loadAll,
             onSearch = viewModel::setSearch,
             onOpenFilter = viewModel::openFilter,
             onDismissDialog = viewModel::dismissDialog,

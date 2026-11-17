@@ -33,6 +33,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ fun VerticalFastScroller(
     bottomContentPadding: Dp = Dp.Hairline,
     endContentPadding: Dp = Dp.Hairline,
     thumbLabel: (() -> String?)? = null,
+    onThumbDragStarted: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val position = remember(listState) { ListThumbPosition(listState) }
@@ -85,6 +87,7 @@ fun VerticalFastScroller(
                 endContentPadding = endContentPadding,
                 horizontalPadding = ThumbHorizontalPadding,
                 label = thumbLabel,
+                onDragStarted = onThumbDragStarted,
             )
         },
     )
@@ -130,7 +133,9 @@ private fun FastScrollerThumb(
     endContentPadding: Dp,
     horizontalPadding: Dp,
     label: (() -> String?)?,
+    onDragStarted: () -> Unit,
 ) {
+    val dragStarted by rememberUpdatedState(onDragStarted)
     val dragInteractionSource = remember { MutableInteractionSource() }
     val isThumbDragged by dragInteractionSource.collectIsDraggedAsState()
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
@@ -174,7 +179,10 @@ private fun FastScrollerThumb(
                 Modifier.draggable(
                     interactionSource = dragInteractionSource,
                     orientation = Orientation.Vertical,
-                    onDragStarted = { dragOffsetY = position.thumbOffsetY },
+                    onDragStarted = {
+                        dragOffsetY = position.thumbOffsetY
+                        dragStarted()
+                    },
                     state = draggableState,
                 )
             } else {

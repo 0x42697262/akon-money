@@ -124,6 +124,12 @@ class HistoryViewModel(
         }
     }
 
+    fun loadAll() {
+        if (loadedCount >= matchingCount) return
+        val needed = ((matchingCount + HistoryConstants.PAGE_SIZE - 1) / HistoryConstants.PAGE_SIZE).toInt()
+        if (needed > pages.value) setPages(needed)
+    }
+
     fun setSearch(text: String?) = updateFilter { it.copy(search = text) }
 
     fun openFilter() {

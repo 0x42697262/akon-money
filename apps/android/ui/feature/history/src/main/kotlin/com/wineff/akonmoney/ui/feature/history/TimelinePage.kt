@@ -68,6 +68,7 @@ internal fun TimelinePage(
     VerticalFastScroller(
         listState = listState,
         bottomContentPadding = contentPadding.calculateBottomPadding(),
+        onThumbDragStarted = actions.onLoadAll,
         thumbLabel = {
             entries.getOrNull(listState.firstVisibleItemIndex)?.takeIf { grouped }?.let { entry ->
                 val month = YearMonth.from(entry.date)
