@@ -51,7 +51,7 @@ private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNaviga
             SettingsItem.Tags -> navigator.navigate(Route.SettingsTags)
             SettingsItem.Advanced -> navigator.navigate(Route.SettingsAdvanced)
             SettingsItem.Currency -> navigator.navigate(Route.SettingsCurrency)
-            SettingsItem.Backup -> viewModel.showComingSoon(item)
+            SettingsItem.Backup -> navigator.navigate(Route.Backup)
         }
     },
     onDismiss = viewModel::dismiss,

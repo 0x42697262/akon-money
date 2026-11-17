@@ -24,6 +24,7 @@ private val screenNames: Map<Route, String> =
         Route.DebugLog to "debug_log",
         Route.Income to "income",
         Route.About to "about",
+        Route.Backup to "backup",
     )
 
 fun screenName(route: Route): String = when (route) {

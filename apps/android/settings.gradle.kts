@@ -28,5 +28,6 @@ include(
     ":ui:feature:tags",
     ":ui:feature:more",
     ":ui:feature:settings",
+    ":ui:feature:backup",
     ":konsist",
 )

@@ -57,9 +57,6 @@
     <string name="home_empty_message">Restore a backup from the old app, or start fresh.</string>
     <string name="home_empty_restore">Restore a backup…</string>
     <string name="home_empty_add">Add first expense</string>
-    <string name="home_restore_title">Restore this backup?</string>
-    <string name="home_restore_text">It replaces the expenses, tags and saved settings on this phone with the ones in the backup.</string>
-    <string name="home_restore_confirm">Restore</string>
     <string name="home_restored">Backup restored</string>
 
     <string name="home_error">Something went wrong</string>

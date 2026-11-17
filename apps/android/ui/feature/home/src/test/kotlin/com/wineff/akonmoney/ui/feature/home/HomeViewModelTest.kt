@@ -230,7 +230,7 @@ class HomeViewModelTest {
         collecting(viewModel)
         viewModel.onBackupPicked("content://backup.db")
         advanceUntilIdle()
-        assertEquals(HomeDialog.ConfirmRestore("content://backup.db"), viewModel.state.value.dialog)
+        assertEquals(HomeDialog.ConfirmRestore("content://backup.db", backup.summary), viewModel.state.value.dialog)
         assertTrue(backup.restored.isEmpty())
 
         viewModel.events.test {

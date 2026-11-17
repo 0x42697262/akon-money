@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_title">Backup and restore</string>
+    <string name="backup_create">Create backup</string>
+    <string name="backup_restore">Restore…</string>
+    <string name="backup_restore_info">Restore checks the file first, then replaces all data after one confirmation.</string>
+    <string name="backup_csv_header">CSV</string>
+    <string name="backup_csv_export">Export CSV…</string>
+    <string name="backup_csv_export_summary">Choose and rename columns</string>
+    <string name="backup_csv_export_summary_size">Choose and rename columns · %1$s</string>
+    <string name="backup_csv_import">Import CSV…</string>
+    <string name="backup_csv_import_summary">Adds rows; all or nothing</string>
+    <string name="backup_database_header">Database</string>
+    <string name="backup_database_line">%1$s · %2$s · %3$s · schema v%4$d</string>
+    <plurals name="backup_expense_count">
+        <item quantity="one">%s expense</item>
+        <item quantity="other">%s expenses</item>
+    </plurals>
+    <plurals name="backup_tag_count">
+        <item quantity="one">%s tag</item>
+        <item quantity="other">%s tags</item>
+    </plurals>
+    <string name="backup_task_creating">Creating backup…</string>
+    <string name="backup_task_checking">Checking the backup…</string>
+    <string name="backup_task_restoring">Restoring…</string>
+    <string name="backup_task_exporting">Exporting CSV…</string>
+    <string name="backup_task_importing">Importing CSV…</string>
+
+    <string name="backup_created">Backup saved · %1$s</string>
+    <string name="backup_restored">Backup restored</string>
+    <string name="backup_csv_exported">CSV exported · %1$s</string>
+    <plurals name="backup_csv_imported">
+        <item quantity="one">Imported %1$s expense</item>
+        <item quantity="other">Imported %1$s expenses</item>
+    </plurals>
+
+    <string name="csv_title">CSV export</string>
+    <string name="csv_subtitle">Choose columns and edit header names before saving.</string>
+    <string name="csv_move_up">Move column up</string>
+    <string name="csv_move_down">Move column down</string>
+    <string name="csv_flag_tags_as_ids">Use tag IDs</string>
+    <string name="csv_flag_amount_divided">Divide by exponent</string>
+    <string name="csv_flag_date_only">Use YYYY/MM/DD</string>
+    <string name="csv_size_label">Export file size</string>
+    <plurals name="csv_selected">
+        <item quantity="one">%d column selected</item>
+        <item quantity="other">%d columns selected</item>
+    </plurals>
+    <string name="csv_size_unavailable">Unavailable</string>
+    <string name="csv_size_loading">Measuring…</string>
+    <string name="csv_export">Export CSV</string>
+</resources>

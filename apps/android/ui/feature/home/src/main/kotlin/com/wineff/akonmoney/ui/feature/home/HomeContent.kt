@@ -28,11 +28,11 @@ import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
-import com.wineff.akonmoney.ui.core.components.ConfirmDialog
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
 import com.wineff.akonmoney.ui.core.components.EmptyScreenAction
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
+import com.wineff.akonmoney.ui.core.components.RestoreConfirmDialog
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.util.currentLocale
@@ -87,12 +87,10 @@ fun HomeContent(
     }
     when (val dialog = state.dialog) {
         is HomeDialog.ConfirmRestore ->
-            ConfirmDialog(
-                title = stringResource(R.string.home_restore_title),
-                text = stringResource(R.string.home_restore_text),
-                confirmLabel = stringResource(R.string.home_restore_confirm),
+            RestoreConfirmDialog(
+                summary = dialog.summary,
                 onConfirm = actions.onConfirmRestore,
-                onDismissRequest = actions.onDismissDialog,
+                onDismiss = actions.onDismissDialog,
             )
 
         null -> Unit

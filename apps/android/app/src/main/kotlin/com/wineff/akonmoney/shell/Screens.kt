@@ -39,6 +39,7 @@ import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
+import com.wineff.akonmoney.ui.feature.backup.BackupScreen
 import com.wineff.akonmoney.ui.feature.editor.edit.EditExpenseScreen
 import com.wineff.akonmoney.ui.feature.history.HistoryScreen
 import com.wineff.akonmoney.ui.feature.home.HomeScreen
@@ -207,6 +208,11 @@ data object IncomeRouteScreen : Screen {
 data object AboutRouteScreen : Screen {
     @Composable
     override fun Content() = AboutScreen(AboutVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong()))
+}
+
+data object BackupRouteScreen : Screen {
+    @Composable
+    override fun Content() = BackupScreen()
 }
 
 data object GalleryScreen : Screen {

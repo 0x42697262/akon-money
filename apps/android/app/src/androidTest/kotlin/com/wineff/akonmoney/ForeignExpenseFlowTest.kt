@@ -20,12 +20,12 @@ import com.wineff.akonmoney.ui.core.format.formatMoney
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 
 private const val NETWORK_TIMEOUT_MILLIS = 20_000L
 private const val LOG_TAG = "ForeignExpenseFlowTest"

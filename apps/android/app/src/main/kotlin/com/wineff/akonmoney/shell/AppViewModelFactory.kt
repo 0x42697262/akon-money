@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.RouteExtras
+import com.wineff.akonmoney.ui.feature.backup.BackupViewModel
 import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel
 import com.wineff.akonmoney.ui.feature.editor.edit.EditViewModel
 import com.wineff.akonmoney.ui.feature.history.HistoryViewModel
@@ -38,6 +39,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             },
             AdvancedViewModel::class.java to { _, _ -> AdvancedViewModel(container.backup, container.debugLog) },
             DebugLogViewModel::class.java to { _, _ -> DebugLogViewModel(container.debugLog) },
+            BackupViewModel::class.java to { _, _ -> BackupViewModel(container.backup, clock) },
         )
 
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {

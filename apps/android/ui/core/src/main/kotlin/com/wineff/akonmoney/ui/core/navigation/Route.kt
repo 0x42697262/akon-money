@@ -46,6 +46,8 @@ sealed interface Route : Serializable {
 
     data object About : Route
 
+    data object Backup : Route
+
     data class AddExpense(val seed: ExpenseSeed = ExpenseSeed()) : Route
 
     data class EditExpense(val expenseId: Long) : Route

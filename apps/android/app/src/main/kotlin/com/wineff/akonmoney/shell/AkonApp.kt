@@ -139,6 +139,8 @@ private class AppRouteNavigator(
 
             Route.About -> navigator.push(AboutRouteScreen)
 
+            Route.Backup -> navigator.push(BackupRouteScreen)
+
             Route.Home, Route.History, Route.Insights, Route.More -> {
                 navigator.popUntilRoot()
                 selectedTab.value = route

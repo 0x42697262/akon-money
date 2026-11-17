@@ -22,6 +22,17 @@ val keystore: Properties? =
         Properties().apply { file.inputStream().use { load(it) } }
     }
 
+val repoRoot: File = rootDir.resolve("../..").canonicalFile
+val fixtureAssetsDir = layout.buildDirectory.dir("generated/fixtureAssets")
+
+val syncFixtureAssets =
+    tasks.register<Sync>("syncFixtureAssets") {
+        from(repoRoot.resolve("tests/fixtures")) {
+            include("synthetic-v5.db", "synthetic-v6.db")
+        }
+        into(fixtureAssetsDir.map { it.dir("fixtures") })
+    }
+
 android {
     namespace = "com.wineff.akonmoney"
     compileSdk =
@@ -77,7 +88,27 @@ android {
         compose = true
         buildConfig = true
     }
+
+    sourceSets {
+        getByName("androidTest") {
+            assets.directories.add(
+                fixtureAssetsDir
+                    .get()
+                    .asFile.path,
+            )
+        }
+    }
 }
+
+tasks
+    .matching {
+        (it.name.startsWith("merge") && it.name.endsWith("AndroidTestAssets")) ||
+            (it.name.startsWith("lint") && it.name.contains("AndroidTest")) ||
+            it.name.startsWith("generateDebugAndroidTestLintModel") ||
+            it.name.startsWith("lintVitalAnalyze")
+    }.configureEach {
+        dependsOn(syncFixtureAssets)
+    }
 
 kotlin {
     compilerOptions {
@@ -93,6 +124,7 @@ dependencies {
     implementation(project(":ui:feature:tags"))
     implementation(project(":ui:feature:more"))
     implementation(project(":ui:feature:settings"))
+    implementation(project(":ui:feature:backup"))
     implementation(project(":domain"))
     implementation(project(":data"))
     implementation(libs.activity.compose)

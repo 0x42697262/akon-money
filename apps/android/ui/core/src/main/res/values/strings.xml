@@ -11,6 +11,19 @@
         <item quantity="other">%d expenses deleted</item>
     </plurals>
     <string name="error_generic">Something went wrong</string>
+
+    <string name="restore_title">Restore this backup?</string>
+    <string name="restore_text">It replaces all expenses, tags and saved settings on this phone with the ones in the backup.</string>
+    <string name="restore_counts">The backup holds %1$s and %2$s (schema v%3$d).</string>
+    <plurals name="restore_expense_count">
+        <item quantity="one">%s expense</item>
+        <item quantity="other">%s expenses</item>
+    </plurals>
+    <plurals name="restore_tag_count">
+        <item quantity="one">%s tag</item>
+        <item quantity="other">%s tags</item>
+    </plurals>
+    <string name="restore_confirm">Restore</string>
     <string name="action_menu_overflow_description">More options</string>
     <string name="action_bar_up_description">Navigate up</string>
 

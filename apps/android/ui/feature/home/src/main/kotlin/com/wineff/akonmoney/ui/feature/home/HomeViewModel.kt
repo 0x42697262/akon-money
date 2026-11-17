@@ -159,8 +159,8 @@ class HomeViewModel(
         viewModelScope.launch {
             transient.update { it.copy(restoring = true) }
             try {
-                backup.validate(FileLocation.Document(uri))
-                transient.update { it.copy(dialog = HomeDialog.ConfirmRestore(uri)) }
+                val summary = backup.validate(FileLocation.Document(uri))
+                transient.update { it.copy(dialog = HomeDialog.ConfirmRestore(uri, summary)) }
             } catch (error: DomainError) {
                 eventChannel.send(HomeEvent.Error(error.message))
             } finally {

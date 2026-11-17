@@ -1,0 +1,82 @@
+package com.wineff.akonmoney.ui.feature.backup
+
+import androidx.compose.runtime.Immutable
+import com.wineff.akonmoney.domain.model.BackupSummary
+import com.wineff.akonmoney.domain.model.CsvColumn
+import com.wineff.akonmoney.domain.model.CsvColumnKey
+import com.wineff.akonmoney.domain.model.DbStats
+
+enum class BackupTask { Creating, Checking, Restoring, Exporting, Importing }
+
+enum class CsvFlag { TagsAsIds, AmountMinorDivided, SpentAtDateOnly }
+
+@Immutable
+data class CsvColumnDraft(val column: CsvColumn, val defaultHeader: String, val enabled: Boolean = true) {
+    val key: CsvColumnKey get() = column.key
+
+    val flag: CsvFlag?
+        get() = when (column.key) {
+            CsvColumnKey.Tags -> CsvFlag.TagsAsIds
+            CsvColumnKey.AmountMinor -> CsvFlag.AmountMinorDivided
+            CsvColumnKey.SpentAt -> CsvFlag.SpentAtDateOnly
+            else -> null
+        }
+
+    fun flagValue(flag: CsvFlag): Boolean = when (flag) {
+        CsvFlag.TagsAsIds -> column.tagsAsIds
+        CsvFlag.AmountMinorDivided -> column.amountMinorDivided
+        CsvFlag.SpentAtDateOnly -> column.spentAtDateOnly
+    }
+
+    fun withFlag(flag: CsvFlag, value: Boolean): CsvColumnDraft = copy(
+        column =
+        when (flag) {
+            CsvFlag.TagsAsIds -> column.copy(tagsAsIds = value)
+            CsvFlag.AmountMinorDivided -> column.copy(amountMinorDivided = value)
+            CsvFlag.SpentAtDateOnly -> column.copy(spentAtDateOnly = value)
+        },
+    )
+
+    fun forExport(): CsvColumn = column.copy(header = column.header.trim().ifEmpty { defaultHeader })
+}
+
+sealed interface CsvSize {
+    data object Loading : CsvSize
+
+    data class Known(val bytes: Long) : CsvSize
+
+    data object Unavailable : CsvSize
+}
+
+sealed interface BackupDialog {
+    data class ConfirmRestore(val uri: String, val summary: BackupSummary) : BackupDialog
+
+    data class CsvExport(val columns: List<CsvColumnDraft>, val size: CsvSize) : BackupDialog {
+        val selectedCount: Int get() = columns.count { it.enabled }
+
+        val canExport: Boolean get() = selectedCount > 0
+    }
+}
+
+sealed interface BackupEvent {
+    data class BackupCreated(val sizeBytes: Long) : BackupEvent
+
+    data object Restored : BackupEvent
+
+    data class CsvExported(val sizeBytes: Long) : BackupEvent
+
+    data class CsvImported(val count: Int) : BackupEvent
+
+    data class Failed(val message: String?) : BackupEvent
+}
+
+@Immutable
+data class BackupState(
+    val loading: Boolean = true,
+    val stats: DbStats? = null,
+    val defaultCsvSize: Long? = null,
+    val task: BackupTask? = null,
+    val dialog: BackupDialog? = null,
+) {
+    val busy: Boolean get() = task != null
+}

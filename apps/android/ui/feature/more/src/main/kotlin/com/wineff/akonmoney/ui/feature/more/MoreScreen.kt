@@ -30,7 +30,7 @@ fun MoreScreen(versionName: String, onOpenGallery: (() -> Unit)?) {
                         MoreItem.DebugLog -> navigator.navigate(Route.DebugLog)
                         MoreItem.About -> navigator.navigate(Route.About)
                         MoreItem.Gallery -> onOpenGallery?.invoke()
-                        MoreItem.Backup -> viewModel.showComingSoon(item)
+                        MoreItem.Backup -> navigator.navigate(Route.Backup)
                     }
                 },
                 onDismiss = viewModel::dismiss,
