@@ -138,6 +138,8 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
 }
 
 class FakeReportRepository : ReportRepository {
+    override fun firstSpentOn(): Flow<LocalDate?> = flowOf(null)
+
     val pace =
         MutableStateFlow(
             MonthPace("2026-11", 14, 30, 18_420.0, 16_980.0, 36_950.0, 8.48, 39_471.4),

@@ -123,6 +123,7 @@ private fun InsightsTab.title(): Int = when (this) {
 }
 
 internal fun InsightsRange.title(): Int = when (this) {
+    InsightsRange.All -> R.string.insights_range_all
     InsightsRange.ThisMonth -> R.string.insights_range_this_month
     InsightsRange.LastMonth -> R.string.insights_range_last_month
     InsightsRange.ThreeMonths -> R.string.insights_range_three_months
@@ -166,7 +167,9 @@ private fun LazyListScope.tabContent(state: InsightsState, actions: InsightsActi
 
 @Composable
 private fun span(state: InsightsState): String {
-    val format = DateTimeFormatter.ofPattern(InsightsConstants.DATE_PATTERN, currentLocale())
+    val pattern =
+        if (state.from.year == state.to.year) InsightsConstants.DATE_PATTERN else InsightsConstants.DATE_YEAR_PATTERN
+    val format = DateTimeFormatter.ofPattern(pattern, currentLocale())
     return stringResource(R.string.insights_period_span, state.from.format(format), state.to.format(format))
 }
 

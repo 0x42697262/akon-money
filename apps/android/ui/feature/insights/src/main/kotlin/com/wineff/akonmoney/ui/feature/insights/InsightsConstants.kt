@@ -9,6 +9,7 @@ object InsightsConstants {
     const val MONTHS_SHOWN = 12L
     const val TOP_ROWS = 5
     const val DATE_PATTERN = "MMM d"
+    const val DATE_YEAR_PATTERN = "MMM d, yyyy"
     const val MONTH_PATTERN = "MMMM"
     const val MONTH_YEAR_PATTERN = "MMMM yyyy"
     const val MONTH_INITIAL_PATTERN = "MMMMM"

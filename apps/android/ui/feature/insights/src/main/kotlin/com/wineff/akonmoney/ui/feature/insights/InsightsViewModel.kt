@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
+import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -43,9 +44,13 @@ class InsightsViewModel(
         DateRange(YearMonth.from(today).minusMonths(InsightsConstants.MONTHS_SHOWN - 1).atDay(1), today)
     private val year = reports.analyzeSpending(yearRange)
 
+    private val firstSpentOn = reports.firstSpentOn().distinctUntilChanged()
+
     private val data =
-        combine(period, groupBy, monthlyRange, ::Triple).flatMapLatest { (period, groupBy, monthlyRange) ->
-            val range = period.resolve(today)
+        combine(period, groupBy, monthlyRange, firstSpentOn, ::Inputs).flatMapLatest { inputs ->
+            val period = inputs.period
+            val groupBy = inputs.groupBy
+            val range = period.resolve(today, inputs.firstSpentOn)
             val from = checkNotNull(range.from)
             val to = checkNotNull(range.to)
             combine(
@@ -65,7 +70,7 @@ class InsightsViewModel(
                     empty = year.monthly.isEmpty() && overview.count == 0L,
                     overview = overviewUi(overview, report, year, groupBy, window, today, format),
                     categories = groupRows(report, groupBy, window, format),
-                    trends = trendsUi(report, year, monthlyRange, window, today),
+                    trends = trendsUi(report, year, inputs.monthlyRange, window, today),
                     days = daysUi(report, window, format),
                 )
             }
@@ -111,4 +116,11 @@ class InsightsViewModel(
     fun dismissDialog() {
         dialog.value = null
     }
+
+    private data class Inputs(
+        val period: InsightsPeriod,
+        val groupBy: GroupBy,
+        val monthlyRange: MonthlyTotalsRange,
+        val firstSpentOn: LocalDate?,
+    )
 }

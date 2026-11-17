@@ -4,16 +4,18 @@ import com.wineff.akonmoney.domain.model.DateRange
 import java.time.LocalDate
 import java.time.YearMonth
 
-enum class InsightsRange { ThisMonth, LastMonth, ThreeMonths, TwelveMonths, Custom }
+enum class InsightsRange { All, ThisMonth, LastMonth, ThreeMonths, TwelveMonths, Custom }
 
 data class InsightsPeriod(
     val range: InsightsRange = InsightsRange.ThisMonth,
     val from: LocalDate? = null,
     val to: LocalDate? = null,
 ) {
-    fun resolve(today: LocalDate): DateRange {
+    fun resolve(today: LocalDate, firstSpentOn: LocalDate? = null): DateRange {
         val month = YearMonth.from(today)
         return when (range) {
+            InsightsRange.All -> DateRange(minOf(firstSpentOn ?: today, today), today)
+
             InsightsRange.ThisMonth -> DateRange(month.atDay(1), month.atEndOfMonth())
 
             InsightsRange.LastMonth -> month.minusMonths(1).let { DateRange(it.atDay(1), it.atEndOfMonth()) }

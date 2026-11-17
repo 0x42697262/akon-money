@@ -81,6 +81,8 @@ interface TagRepository {
 }
 
 interface ReportRepository {
+    fun firstSpentOn(): Flow<LocalDate?>
+
     fun monthPace(today: LocalDate): Flow<MonthPace>
 
     fun overview(from: LocalDate, to: LocalDate, today: LocalDate, groupBy: GroupBy): Flow<Overview>

@@ -3,8 +3,10 @@ package com.wineff.akonmoney.ui.feature.insights
 import androidx.compose.runtime.Composable
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.Highlight
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
@@ -28,6 +30,7 @@ private val NOV_1 = LocalDate.parse("2026-11-01")
 private val NOV_30 = LocalDate.parse("2026-11-30")
 private val TODAY = LocalDate.parse("2026-11-14")
 private val PESO = CurrencyFormat("₱", 2)
+private val FIRST_SPENT = LocalDate.parse("2024-03-07")
 
 private fun loaded(
     tab: InsightsTab,
@@ -62,6 +65,28 @@ class InsightsScreenshotTest {
 
     @Test
     fun overview() = capture("overview") { InsightsContent(loaded(InsightsTab.Overview), InsightsActions()) }
+
+    @Test
+    fun overviewAll() = capture("overview-all") {
+        val window = Window(FIRST_SPENT, TODAY)
+        val report = sampleReport()
+        val base = sampleOverview(FIRST_SPENT, TODAY)
+        val overview =
+            base.copy(
+                categories = base.categories.map { it.copy(baseline = null, changePct = null) },
+                highlights = base.highlights.filterIsInstance<Highlight.BiggestDay>(),
+            )
+        InsightsContent(
+            InsightsState(
+                loading = false,
+                range = InsightsRange.All,
+                from = FIRST_SPENT,
+                to = TODAY,
+                overview = overviewUi(overview, report, report, GroupBy.Category, window, TODAY, PESO),
+            ),
+            InsightsActions(),
+        )
+    }
 
     @Test
     fun categories() = capture("categories") {

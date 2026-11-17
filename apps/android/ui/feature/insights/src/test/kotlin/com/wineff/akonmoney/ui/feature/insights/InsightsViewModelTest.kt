@@ -7,6 +7,8 @@ import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.Highlight
+import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
@@ -91,6 +93,57 @@ class InsightsViewModelTest {
             listOf("2026-09", "2026-10", "2026-11"),
             state.overview?.lastTwelveMonths?.filter { it.highlighted }?.map { it.key },
         )
+    }
+
+    @Test
+    fun `all runs from the first expense to today without a baseline`() = runTest(dispatcher) {
+        val first = LocalDate.parse("2024-03-07")
+        reports.firstSpent.value = first
+        reports.overviewOf = { call ->
+            sampleOverview(call.from, call.to).copy(
+                categories = sampleOverview(call.from, call.to).categories.map {
+                    it.copy(baseline = null, changePct = null)
+                },
+                highlights = listOf(Highlight.BiggestDay(LocalDate.parse("2025-06-03"), 9_112.0, 4)),
+            )
+        }
+        val viewModel = started()
+        viewModel.setRange(InsightsRange.All)
+        advanceUntilIdle()
+
+        assertEquals(InsightsPeriod(InsightsRange.All), preferences.prefs.value.insightsPeriod)
+        val state = viewModel.state.value
+        assertEquals(InsightsRange.All, state.range)
+        assertEquals(first to TODAY, state.from to state.to)
+        assertEquals(OverviewCall(first, TODAY, GroupBy.Category), reports.overviews.last())
+        assertTrue(DateRange(first, TODAY) in reports.ranges)
+        val overview = checkNotNull(state.overview)
+        assertTrue(overview.comparisons.all { it.change == ChangeLabel.None })
+        assertEquals(listOf(HighlightItem.BiggestDay::class), overview.highlights.map { it::class })
+        val texts = overview.stats.map { it.value } + overview.comparisons.map { it.amount }
+        assertTrue(texts.none { "NaN" in it || "Infinity" in it || "∞" in it }, texts.toString())
+    }
+
+    @Test
+    fun `all on an empty database is just today`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(insightsPeriod = InsightsPeriod(InsightsRange.All))
+        reports.overviewOf = { call ->
+            sampleOverview(
+                call.from,
+                call.to,
+            ).copy(days = 1, total = 0.0, count = 0, categories = emptyList(), highlights = emptyList())
+        }
+        val state = started().state.value
+
+        assertEquals(TODAY to TODAY, state.from to state.to)
+        assertEquals(OverviewCall(TODAY, TODAY, GroupBy.Category), reports.overviews.last())
+        assertEquals(listOf("₱0", "0", "₱0"), checkNotNull(state.overview).stats.take(3).map { it.value })
+    }
+
+    @Test
+    fun `money never prints NaN or infinity`() {
+        assertEquals(money(0.0, PHP.format()), money(Double.NaN, PHP.format()))
+        assertEquals(money(0.0, PHP.format()), money(Double.POSITIVE_INFINITY, PHP.format()))
     }
 
     @Test

@@ -52,6 +52,26 @@ class PreferenceCodecTest {
     }
 
     @Test
+    fun `the all period is stored as all and every earlier value still reads the same`() {
+        val all = PreferenceCodec.encodeInsightsPeriod(InsightsPeriod(InsightsRange.All))
+        assertEquals("""{"range":"all","from":"","to":""}""", all)
+        fun decoded(raw: String) = PreferenceCodec.decode(mapOf(PreferenceKeys.INSIGHTS_PERIOD to raw)).insightsPeriod
+        assertEquals(InsightsPeriod(InsightsRange.All), decoded(all))
+        assertEquals(InsightsPeriod(InsightsRange.ThisMonth), decoded("""{"range":"this-month","from":"","to":""}"""))
+        assertEquals(InsightsPeriod(InsightsRange.LastMonth), decoded("""{"range":"last-month","from":"","to":""}"""))
+        assertEquals(InsightsPeriod(InsightsRange.ThreeMonths), decoded("""{"range":"3-months","from":"","to":""}"""))
+        assertEquals(
+            InsightsPeriod(InsightsRange.TwelveMonths),
+            decoded("""{"range":"12-months","from":"","to":""}"""),
+        )
+        assertEquals(
+            InsightsPeriod(InsightsRange.Custom, LocalDate.parse("2026-01-10"), LocalDate.parse("2026-02-20")),
+            decoded("""{"range":"custom","from":"2026-01-10","to":"2026-02-20"}"""),
+        )
+        assertEquals(InsightsPeriod(), PreferenceCodec.decode(emptyMap()).insightsPeriod)
+    }
+
+    @Test
     fun `insights monthly totals default to the last twelve months`() = runTest {
         assertEquals("akon-money:insights-monthly-range:v1", PreferenceKeys.INSIGHTS_MONTHLY_RANGE)
         fun decoded(raw: String?) =

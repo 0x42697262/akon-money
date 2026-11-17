@@ -98,6 +98,7 @@ object PreferenceCodec {
     private val weekStarts = mapOf(WeekStart.Monday to "monday", WeekStart.Sunday to "sunday")
     private val insightsRanges =
         mapOf(
+            InsightsRange.All to "all",
             InsightsRange.ThisMonth to "this-month",
             InsightsRange.LastMonth to "last-month",
             InsightsRange.ThreeMonths to "3-months",

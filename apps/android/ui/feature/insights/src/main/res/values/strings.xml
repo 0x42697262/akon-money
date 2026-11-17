@@ -7,6 +7,7 @@
     <string name="insights_tab_trends">Trends</string>
     <string name="insights_tab_days">Days</string>
     <string name="insights_tab_reports">Reports</string>
+    <string name="insights_range_all">All</string>
     <string name="insights_range_this_month">This month</string>
     <string name="insights_range_last_month">Last month</string>
     <string name="insights_range_three_months">3 months</string>

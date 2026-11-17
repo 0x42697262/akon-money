@@ -2,7 +2,10 @@ package com.wineff.akonmoney.data.report
 
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.toDomain
+import com.wineff.akonmoney.data.expense.toInput
 import com.wineff.akonmoney.domain.model.DateRange
+import com.wineff.akonmoney.domain.model.ExpenseQuery
+import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
 import com.wineff.akonmoney.domain.report.DrillDown
@@ -15,6 +18,10 @@ import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
 internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepository {
+    override fun firstSpentOn(): Flow<LocalDate?> = runner.observe {
+        store.listExpenses(FIRST_EXPENSE_QUERY.toInput()).toDomain(currencies, zone).items.firstOrNull()?.spentOn
+    }
+
     override fun monthPace(today: LocalDate): Flow<MonthPace> =
         runner.observe { store.monthPace(today.toString(), zoneMinutes()).toDomain() }
 
@@ -50,6 +57,8 @@ internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepo
             drill.toDomain(from, drill.expenses.map { it.toDomain(currencies, zone) })
         }
 }
+
+private val FIRST_EXPENSE_QUERY = ExpenseQuery(sort = ExpenseSort.Oldest, pageSize = 1)
 
 private fun DateRange.fromText(): String = from?.toString().orEmpty()
 

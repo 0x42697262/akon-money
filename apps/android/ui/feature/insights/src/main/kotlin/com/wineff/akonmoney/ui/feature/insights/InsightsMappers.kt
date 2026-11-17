@@ -28,7 +28,8 @@ internal fun GroupBy.drillKind(): InsightDrillKind = when (this) {
     GroupBy.Tag -> InsightDrillKind.Tag
 }
 
-internal fun money(amount: Double, currency: CurrencyFormat): String = formatMajor(amount, currency, FractionMode.Never)
+internal fun money(amount: Double, currency: CurrencyFormat): String =
+    formatMajor(amount.takeIf { it.isFinite() } ?: 0.0, currency, FractionMode.Never)
 
 internal fun wholePercent(pct: Double): Int = abs(pct).roundToInt()
 

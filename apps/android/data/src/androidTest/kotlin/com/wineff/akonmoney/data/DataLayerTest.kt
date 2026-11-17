@@ -108,6 +108,15 @@ class DataLayerTest {
     }
 
     @Test
+    fun firstSpentOnIsTheOldestExpenseDateOrNothing() = runTest {
+        val data = layer()
+        assertEquals(null, data.reports.firstSpentOn().first())
+        data.expenses.create(lunch())
+        data.expenses.create(ExpenseDraft(DraftAmount.Minor(SMALL_MINOR), "Old", LUNCH_AT.minusDays(40), emptyList()))
+        assertEquals(FRIDAY.minusDays(40), data.reports.firstSpentOn().first())
+    }
+
+    @Test
     fun tagUsageCountsAndCategoryRenameGoThroughTheStore() = runTest {
         val data = layer()
         data.expenses.create(lunch(DraftAmount.Minor(SMALL_MINOR)))

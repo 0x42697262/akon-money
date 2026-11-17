@@ -24,4 +24,22 @@ class InsightsPeriodTest {
         assertEquals(range("2026-01-10", "2026-02-20"), custom.resolve(today))
         assertEquals(range("2026-11-01", "2026-11-30"), InsightsPeriod(InsightsRange.Custom).resolve(today))
     }
+
+    @Test
+    fun `all runs from the first expense to today and is today alone without expenses`() {
+        val all = InsightsPeriod(InsightsRange.All)
+        assertEquals(range("2024-03-07", "2026-11-15"), all.resolve(today, LocalDate.parse("2024-03-07")))
+        assertEquals(range("2026-11-15", "2026-11-15"), all.resolve(today))
+        assertEquals(range("2026-11-15", "2026-11-15"), all.resolve(today, LocalDate.parse("2027-01-01")))
+    }
+
+    @Test
+    fun `all is the first choice and this month stays the default`() {
+        assertEquals(InsightsRange.All, InsightsRange.entries.first())
+        assertEquals(
+            listOf("All", "ThisMonth", "LastMonth", "ThreeMonths", "TwelveMonths", "Custom"),
+            InsightsRange.entries.map { it.name },
+        )
+        assertEquals(InsightsRange.ThisMonth, InsightsPeriod().range)
+    }
 }

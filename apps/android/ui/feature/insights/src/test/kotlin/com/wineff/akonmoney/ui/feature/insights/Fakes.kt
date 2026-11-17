@@ -55,6 +55,9 @@ class FakeReportRepository(
     val overviews = mutableListOf<OverviewCall>()
     val ranges = mutableListOf<DateRange>()
     val drills = mutableListOf<DrillCall>()
+    val firstSpent = MutableStateFlow<LocalDate?>(null)
+
+    override fun firstSpentOn(): Flow<LocalDate?> = firstSpent
 
     override fun monthPace(today: LocalDate): Flow<MonthPace> = emptyFlow()
 
