@@ -1,0 +1,74 @@
+pub mod anomalies;
+pub mod js;
+
+use std::cmp::Ordering;
+
+use serde::Serialize;
+
+use crate::calendar::{date_from_day_index, format_date};
+use crate::constants::ESSENTIAL_KEYWORDS;
+use crate::input::Expense;
+use crate::normalize::{filter_by_date_range, normalize, LocalZone, Txn};
+use crate::stats::group_by;
+
+use self::anomalies::{rolling_report, z_score_report, RollingReport, ZScoreReport};
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProjectionMethod {
+    Trailing,
+    Linear,
+    #[default]
+    Weighted,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ExtendedOptions {
+    pub impulse_threshold: Option<f64>,
+    pub impulse_categories: Vec<String>,
+    pub projection_method: ProjectionMethod,
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtendedReport {
+    pub transactions: Vec<Txn>,
+    pub z_score: ZScoreReport,
+    pub rolling: RollingReport,
+}
+
+pub(crate) fn group_by_category(txns: &[Txn]) -> Vec<(String, Vec<&Txn>)> {
+    group_by(txns.iter(), |txn| txn.category.clone())
+}
+
+pub(crate) fn dates_of(txns: &[Txn]) -> impl Iterator<Item = &str> {
+    txns.iter().map(|txn| txn.date.as_str())
+}
+
+pub(crate) fn iso_from_day_index(index: i64) -> String {
+    format_date(date_from_day_index(index))
+}
+
+pub(crate) fn newest_first(left: (i64, i64), right: (i64, i64)) -> Ordering {
+    right.cmp(&left)
+}
+
+pub fn is_default_discretionary(category: &str) -> bool {
+    let lowered = category.to_lowercase();
+    !ESSENTIAL_KEYWORDS.iter().any(|keyword| lowered.contains(keyword))
+}
+
+fn spending_txns(records: &[Expense], zone: LocalZone) -> Vec<Txn> {
+    normalize(records, zone).into_iter().filter(|txn| txn.is_spending).collect()
+}
+
+pub fn extended_metrics(records: &[Expense], options: &ExtendedOptions, zone: LocalZone) -> ExtendedReport {
+    let unfiltered = options.from.is_empty() && options.to.is_empty();
+    let scoped_records =
+        if unfiltered { records.to_vec() } else { filter_by_date_range(records, &options.from, &options.to, zone) };
+    let scoped = spending_txns(&scoped_records, zone);
+
+    ExtendedReport { z_score: z_score_report(&scoped), rolling: rolling_report(&scoped), transactions: scoped }
+}

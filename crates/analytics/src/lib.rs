@@ -1,6 +1,7 @@
 pub mod calendar;
 pub mod constants;
 pub mod drill;
+pub mod extended;
 pub mod drill_down;
 pub mod inflation;
 pub mod input;

@@ -1,22 +1,16 @@
+mod common;
+
 use std::fs;
-use std::path::PathBuf;
 
 use analytics::drill::{category_series, compare_tags, CompareTag};
 use analytics::inflation::lifestyle_inflation;
 use analytics::input::{Expense, TagRef};
-use analytics::normalize::{filter_by_date_range, LocalZone};
+use analytics::normalize::filter_by_date_range;
 use analytics::overview::{month_pace, overview, Period};
 use analytics::report::analyze;
-use serde::Serialize;
-use serde_json::Value;
+use common::{assert_golden, expenses, fixtures_dir, numbers_match, zone};
 
-const FIXTURES_DIR: &str = "../../tests/fixtures";
-const EXPENSES_FILE: &str = "synthetic-expenses.json";
 const TAGS_FILE: &str = "synthetic-tags.json";
-const GOLDENS_DIR: &str = "goldens";
-const MANILA_OFFSET_MINUTES: i32 = 480;
-const RELATIVE_TOLERANCE: f64 = 1e-9;
-const ABSOLUTE_TOLERANCE: f64 = 1e-9;
 
 const LAST_DAY: &str = "2026-11-14";
 const THIS_MONTH_FROM: &str = "2026-11-01";
@@ -26,14 +20,6 @@ const YEAR_2025_TO: &str = "2025-12-31";
 const INCOME_BEFORE: f64 = 45_000.0;
 const INCOME_NOW: f64 = 52_000.0;
 const COMPARED_TAG_NAMES: [&str; 3] = ["Daily Food", "Coffee", "Grocery"];
-
-fn fixtures_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(FIXTURES_DIR)
-}
-
-fn expenses() -> Vec<Expense> {
-    serde_json::from_str(&fs::read_to_string(fixtures_dir().join(EXPENSES_FILE)).unwrap()).unwrap()
-}
 
 fn compared_tags() -> Vec<CompareTag> {
     let tags: Vec<TagRef> =
@@ -45,58 +31,6 @@ fn compared_tags() -> Vec<CompareTag> {
             CompareTag { id: tag.id, name: tag.name.clone(), color: tag.color.clone() }
         })
         .collect()
-}
-
-fn zone() -> LocalZone {
-    LocalZone::from_offset_minutes(MANILA_OFFSET_MINUTES).unwrap()
-}
-
-fn golden(name: &str) -> Value {
-    let path = fixtures_dir().join(GOLDENS_DIR).join(format!("{name}.json"));
-    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
-}
-
-fn numbers_match(left: f64, right: f64) -> bool {
-    let difference = (left - right).abs();
-    difference <= ABSOLUTE_TOLERANCE || difference <= RELATIVE_TOLERANCE * left.abs().max(right.abs())
-}
-
-fn first_difference(path: &str, actual: &Value, expected: &Value) -> Option<String> {
-    match (actual, expected) {
-        (Value::Number(left), Value::Number(right)) => {
-            let (left, right) = (left.as_f64().unwrap(), right.as_f64().unwrap());
-            (!numbers_match(left, right)).then(|| format!("{path}: {left} != {right}"))
-        }
-        (Value::Array(left), Value::Array(right)) => {
-            if left.len() != right.len() {
-                return Some(format!("{path}: length {} != {}", left.len(), right.len()));
-            }
-            left.iter()
-                .zip(right)
-                .enumerate()
-                .find_map(|(index, (left, right))| first_difference(&format!("{path}[{index}]"), left, right))
-        }
-        (Value::Object(left), Value::Object(right)) => {
-            let mut left_keys: Vec<&String> = left.keys().collect();
-            let mut right_keys: Vec<&String> = right.keys().collect();
-            left_keys.sort();
-            right_keys.sort();
-            if left_keys != right_keys {
-                return Some(format!("{path}: keys {left_keys:?} != {right_keys:?}"));
-            }
-            right_keys
-                .into_iter()
-                .find_map(|key| first_difference(&format!("{path}.{key}"), &left[key], &right[key]))
-        }
-        _ => (actual != expected).then(|| format!("{path}: {actual} != {expected}")),
-    }
-}
-
-fn assert_golden<T: Serialize>(name: &str, actual: &T) {
-    let actual = serde_json::to_value(actual).unwrap();
-    if let Some(difference) = first_difference(name, &actual, &golden(name)) {
-        panic!("{difference}");
-    }
 }
 
 fn within(records: &[Expense], from: &str, to: &str) -> Vec<Expense> {

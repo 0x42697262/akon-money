@@ -1,4 +1,5 @@
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, Timelike};
+use serde::Serialize;
 
 use crate::calendar::{day_index_of, format_date, month_of};
 use crate::constants::{DECIMAL_BASE, DEFAULT_COLOR, SECONDS_PER_MINUTE, UNCATEGORIZED};
@@ -30,12 +31,26 @@ impl LocalZone {
             .map(|moment| moment.date())
     }
 
+    pub fn local_hour(&self, spent_at: &str) -> Option<u32> {
+        if let Ok(date) = NaiveDate::parse_from_str(spent_at, BARE_DATE_FORMAT) {
+            let utc_midnight = date.and_hms_opt(0, 0, 0)?.and_utc();
+            return Some(utc_midnight.with_timezone(&self.offset).hour());
+        }
+        if let Ok(moment) = DateTime::parse_from_rfc3339(spent_at) {
+            return Some(moment.with_timezone(&self.offset).hour());
+        }
+        NaiveDateTime::parse_from_str(spent_at, LOCAL_TIMESTAMP_FORMAT)
+            .ok()
+            .map(|moment| moment.hour())
+    }
+
     pub fn local_date_key(&self, spent_at: &str) -> Option<String> {
         self.local_date(spent_at).map(format_date)
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Txn {
     pub id: i64,
     pub date: String,
@@ -215,6 +230,15 @@ mod tests {
         assert_eq!(major_amount(&foreign), 1_276.26);
         let legacy = Expense { main_amount_minor: None, main_currency_exponent: None, ..foreign };
         assert_eq!(major_amount(&legacy), 20.0);
+    }
+
+    #[test]
+    fn local_hours_follow_the_same_rules_as_local_dates() {
+        assert_eq!(manila().local_hour("2026-07-06T17:30:00.000Z"), Some(1));
+        assert_eq!(manila().local_hour("2026-07-07T21:10:00+08:00"), Some(21));
+        assert_eq!(manila().local_hour("2026-01-15T12:00:00"), Some(12));
+        assert_eq!(manila().local_hour("2026-07-07"), Some(8));
+        assert_eq!(manila().local_hour("yesterday"), None);
     }
 
     #[test]
