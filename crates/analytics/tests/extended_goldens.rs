@@ -1,6 +1,6 @@
 mod common;
 
-use analytics::extended::{extended_metrics, ExtendedOptions, ExtendedReport};
+use analytics::extended::{extended_metrics, ExtendedOptions, ExtendedReport, ProjectionMethod};
 use common::{assert_matches, expenses, golden, zone};
 
 const IMPULSE_THRESHOLD: f64 = 500.0;
@@ -17,6 +17,10 @@ fn assert_section(name: &str, options: ExtendedOptions, key: &str) {
 
 fn assert_weighted_section(key: &str) {
     assert_section("extended-weighted", ExtendedOptions::default(), key);
+}
+
+fn method_options(projection_method: ProjectionMethod) -> ExtendedOptions {
+    ExtendedOptions { projection_method, ..ExtendedOptions::default() }
 }
 
 fn impulse_options() -> ExtendedOptions {
@@ -55,4 +59,24 @@ fn impulse_food_500_impulse() {
 #[test]
 fn weighted_momentum() {
     assert_weighted_section("momentum");
+}
+
+#[test]
+fn weighted_projection() {
+    assert_weighted_section("projection");
+}
+
+#[test]
+fn trailing_projection() {
+    assert_section("extended-trailing", method_options(ProjectionMethod::Trailing), "projection");
+}
+
+#[test]
+fn linear_projection() {
+    assert_section("extended-linear", method_options(ProjectionMethod::Linear), "projection");
+}
+
+#[test]
+fn weighted_year_end() {
+    assert_weighted_section("yearEnd");
 }
