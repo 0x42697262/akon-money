@@ -16,6 +16,13 @@ val appVersionCode: Int =
         ?.let { (major, minor, patch) -> major.toInt() * majorWeight + minor.toInt() * minorWeight + patch.toInt() }
         ?: error("akon.version must be MAJOR.MINOR.PATCH, got $appVersion")
 
+val packagedAbis: List<String> =
+    providers
+        .gradleProperty("akon.abis")
+        .get()
+        .split(",")
+        .map(String::trim)
+
 val keystoreFile: File = rootDir.resolve(providers.gradleProperty("akon.keystoreProperties").getOrElse("keystore.properties"))
 val keystore: Properties? =
     keystoreFile.takeIf { it.isFile }?.let { file ->
@@ -54,6 +61,9 @@ android {
         versionCode = appVersionCode
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += packagedAbis
+        }
     }
 
     signingConfigs {
@@ -76,6 +86,13 @@ android {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
+        }
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".next"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
     }
 
