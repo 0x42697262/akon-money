@@ -3,7 +3,6 @@
 #
 # Members:
 #   crates/store  — persistence + domain logic (SQLite, CQRS read/write split)
-#   src-tauri     — the Tauri app shell (desktop + Android)
 [workspace]
 resolver = "2"
 members = [
@@ -12,7 +11,6 @@ members = [
     "crates/ffi",
     "crates/uniffi-bindgen",
     "crates/fixtures",
-    "src-tauri",
 ]
 
 # Shared dependency versions. A member opts in with `foo = { workspace = true }`,
@@ -24,9 +22,8 @@ thiserror = "2"
 serde_json = "1"
 uniffi = "=0.32.2"
 
-# Optimized release profile for production builds (desktop bundle + Android
-# .so). Cargo only honors [profile.*] in the workspace ROOT, so it lives here,
-# not in src-tauri. Tuned for a small mobile binary:
+# Optimized release profile for the Android .so (cargo-ndk). Cargo only honors
+# [profile.*] in the workspace root. Tuned for a small mobile binary:
 #   opt-level = "s"   optimize for size (use "z" for smaller, 3 for max speed)
 #   lto = true        cross-crate link-time optimization (smaller + faster)
 #   codegen-units = 1 one unit → best optimization, slower compile
