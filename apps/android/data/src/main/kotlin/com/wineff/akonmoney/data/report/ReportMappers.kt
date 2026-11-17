@@ -1,18 +1,26 @@
 package com.wineff.akonmoney.data.report
 
 import com.wineff.akonmoney.data.core.parseDateOrNull
+import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.Baseline
 import com.wineff.akonmoney.domain.report.Bucket
 import com.wineff.akonmoney.domain.report.CategoryComparison
 import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.Consistency
 import com.wineff.akonmoney.domain.report.DailyPoint
 import com.wineff.akonmoney.domain.report.DayTotal
+import com.wineff.akonmoney.domain.report.DrillDown
+import com.wineff.akonmoney.domain.report.DrillFilter
+import com.wineff.akonmoney.domain.report.DrillTag
 import com.wineff.akonmoney.domain.report.Gap
+import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.GroupTotal
+import com.wineff.akonmoney.domain.report.Growth
 import com.wineff.akonmoney.domain.report.Highlight
 import com.wineff.akonmoney.domain.report.MonthChange
 import com.wineff.akonmoney.domain.report.MonthPace
+import com.wineff.akonmoney.domain.report.MonthValue
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.StackedMonthly
 import com.wineff.akonmoney.domain.report.Streak
@@ -24,11 +32,16 @@ import com.wineff.akonmoney.ffi.BucketOut
 import com.wineff.akonmoney.ffi.CategoryComparisonOut
 import com.wineff.akonmoney.ffi.CategorySeriesOut
 import com.wineff.akonmoney.ffi.CategoryTotalOut
+import com.wineff.akonmoney.ffi.DrillDownOut
+import com.wineff.akonmoney.ffi.DrillFilterInput
+import com.wineff.akonmoney.ffi.GroupByInput
 import com.wineff.akonmoney.ffi.HighlightOut
 import com.wineff.akonmoney.ffi.MonthPaceOut
 import com.wineff.akonmoney.ffi.OverviewOut
 import com.wineff.akonmoney.ffi.StackedMonthlyOut
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeParseException
 
 internal fun MonthPaceOut.toDomain(): MonthPace = MonthPace(
     month = month,
@@ -99,4 +112,44 @@ internal fun AnalyticsReportOut.toDomain(): AnalyticsReport = AnalyticsReport(
     dailyPoints = dailyPoints.map { DailyPoint(it.date, it.total, it.avg7, it.avg30) },
     monthCount = monthCount,
     hasEnoughHistory = hasEnoughHistory,
+    consistency =
+    consistency.map {
+        Consistency(it.name, it.presencePct, it.monthlyAvgAll, it.monthlyAvgActive, it.cvAllMonths, it.total, it.color)
+    },
+    growth =
+    growth.map {
+        Growth(it.name, it.firstHalfAvg, it.secondHalfAvg, it.growthPct, it.slopePerMonth, it.total, it.color)
+    },
 )
+
+internal fun DrillFilter.toInput(): DrillFilterInput = when (this) {
+    is DrillFilter.Group -> DrillFilterInput.Group(groupBy.toInput(), name)
+    is DrillFilter.Weekday -> DrillFilterInput.Weekday(day.value)
+    is DrillFilter.Month -> DrillFilterInput.Month(month.toString())
+    is DrillFilter.Tier -> DrillFilterInput.Tier(label)
+}
+
+internal fun GroupBy.toInput(): GroupByInput = when (this) {
+    GroupBy.Category -> GroupByInput.CATEGORY
+    GroupBy.Tag -> GroupByInput.TAG
+}
+
+internal fun DrillDownOut.toDomain(fallback: LocalDate, expenses: List<Expense>): DrillDown = DrillDown(
+    from = parseDateOrNull(from) ?: fallback,
+    to = parseDateOrNull(to) ?: fallback,
+    total = total,
+    count = count,
+    avgPerTx = avgPerTx,
+    sharePct = sharePct,
+    baseline = baseline,
+    changePct = changePct,
+    months = months.mapNotNull { value -> monthOrNull(value.month)?.let { MonthValue(it, value.total) } },
+    tags = tags.map { DrillTag(it.id, it.name, it.color, it.total, it.count) },
+    expenses = expenses,
+)
+
+private fun monthOrNull(text: String): YearMonth? = try {
+    YearMonth.parse(text)
+} catch (_: DateTimeParseException) {
+    null
+}

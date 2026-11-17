@@ -20,6 +20,7 @@ import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
@@ -213,6 +214,8 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setHistoryStartPage(page: HistoryPage) = prefs.update { it.copy(historyStartPage = page) }
 
     override suspend fun setInsightsGroupBy(groupBy: GroupBy) = prefs.update { it.copy(insightsGroupBy = groupBy) }
+
+    override suspend fun setInsightsPeriod(period: InsightsPeriod) = prefs.update { it.copy(insightsPeriod = period) }
 
     override suspend fun setShowTransactionIds(enabled: Boolean) =
         prefs.update { it.copy(showTransactionIds = enabled) }

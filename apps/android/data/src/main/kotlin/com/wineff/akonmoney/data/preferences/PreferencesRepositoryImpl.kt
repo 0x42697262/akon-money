@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
@@ -43,6 +44,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
         store.putAppState(PreferenceKeys.DASHBOARD_FILTER, PreferenceCodec.withGroupBy(saved, groupBy))
         Unit
     }
+
+    override suspend fun setInsightsPeriod(period: InsightsPeriod) =
+        put(PreferenceKeys.INSIGHTS_PERIOD, PreferenceCodec.encodeInsightsPeriod(period))
 
     override suspend fun setShowTransactionIds(enabled: Boolean) =
         putBoolean(PreferenceKeys.SHOW_TRANSACTION_IDS, enabled)

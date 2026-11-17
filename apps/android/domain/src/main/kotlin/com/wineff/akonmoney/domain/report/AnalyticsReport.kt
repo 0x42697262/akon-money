@@ -49,6 +49,26 @@ data class DayTotal(val date: String, val total: Double, val count: Long)
 
 data class TopTransaction(val id: Long, val date: String, val amount: Double, val category: String, val color: String)
 
+data class Consistency(
+    val name: String,
+    val presencePct: Double,
+    val monthlyAvgAll: Double,
+    val monthlyAvgActive: Double,
+    val cvAllMonths: Double,
+    val total: Double,
+    val color: String,
+)
+
+data class Growth(
+    val name: String,
+    val firstHalfAvg: Double,
+    val secondHalfAvg: Double,
+    val growthPct: Double?,
+    val slopePerMonth: Double,
+    val total: Double,
+    val color: String,
+)
+
 data class DailyPoint(val date: String, val total: Double, val avg7: Double, val avg30: Double)
 
 data class AnalyticsReport(
@@ -68,4 +88,6 @@ data class AnalyticsReport(
     val dailyPoints: List<DailyPoint>,
     val monthCount: Long,
     val hasEnoughHistory: Boolean,
+    val consistency: List<Consistency> = emptyList(),
+    val growth: List<Growth> = emptyList(),
 )

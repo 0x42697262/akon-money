@@ -3,6 +3,8 @@ package com.wineff.akonmoney.data.preferences
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.InsightsPeriod
+import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
@@ -18,6 +20,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 object PreferenceKeys {
     const val SHOW_TRANSACTION_IDS = "akon-money.showTransactionIds"
@@ -41,6 +45,7 @@ object PreferenceKeys {
     const val MOST_USED_TAGS = "akon-money:most-used-tags:v1"
     const val HOME_LAST_PAGE = "akon-money:home-last-page:v1"
     const val HISTORY_LAST_PAGE = "akon-money:history-last-page:v1"
+    const val INSIGHTS_PERIOD = "akon-money:insights-period:v1"
 }
 
 internal object PreferenceFields {
@@ -55,6 +60,9 @@ internal object PreferenceFields {
     const val FILTER_DEFAULT_PRESET = "all"
     const val GROUP_BY_CATEGORY = "category"
     const val GROUP_BY_TAG = "tag"
+    const val PERIOD_RANGE = "range"
+    const val PERIOD_FROM = "from"
+    const val PERIOD_TO = "to"
 }
 
 object PreferenceCodec {
@@ -83,6 +91,14 @@ object PreferenceCodec {
         mapOf(HomePage.Pace to "pace", HomePage.Breakdown to "breakdown", HomePage.Calendar to "calendar")
     private val historyPages = mapOf(HistoryPage.Timeline to "timeline", HistoryPage.Months to "months")
     private val weekStarts = mapOf(WeekStart.Monday to "monday", WeekStart.Sunday to "sunday")
+    private val insightsRanges =
+        mapOf(
+            InsightsRange.ThisMonth to "this-month",
+            InsightsRange.LastMonth to "last-month",
+            InsightsRange.ThreeMonths to "3-months",
+            InsightsRange.TwelveMonths to "12-months",
+            InsightsRange.Custom to "custom",
+        )
     private val groupings =
         mapOf(GroupBy.Category to PreferenceFields.GROUP_BY_CATEGORY, GroupBy.Tag to PreferenceFields.GROUP_BY_TAG)
 
@@ -100,6 +116,7 @@ object PreferenceCodec {
             historyStartLastViewed = raw[PreferenceKeys.HISTORY_START_PAGE] == LAST_VIEWED,
             historyLastPage = historyPages.decode(raw[PreferenceKeys.HISTORY_LAST_PAGE], defaults.historyLastPage),
             insightsGroupBy = decodeGroupBy(raw[PreferenceKeys.DASHBOARD_FILTER], defaults.insightsGroupBy),
+            insightsPeriod = decodeInsightsPeriod(raw[PreferenceKeys.INSIGHTS_PERIOD], defaults.insightsPeriod),
             showTransactionIds = decodeBoolean(raw[PreferenceKeys.SHOW_TRANSACTION_IDS], defaults.showTransactionIds),
             modifiableTagIds = decodeBoolean(raw[PreferenceKeys.MODIFIABLE_TAG_IDS], defaults.modifiableTagIds),
             categories = decodeCategories(raw[PreferenceKeys.CATEGORIES]),
@@ -146,6 +163,14 @@ object PreferenceCodec {
         ),
     ).toString()
 
+    fun encodeInsightsPeriod(period: InsightsPeriod): String = JsonObject(
+        mapOf(
+            PreferenceFields.PERIOD_RANGE to JsonPrimitive(insightsRanges.getValue(period.range)),
+            PreferenceFields.PERIOD_FROM to JsonPrimitive(period.from?.toString().orEmpty()),
+            PreferenceFields.PERIOD_TO to JsonPrimitive(period.to?.toString().orEmpty()),
+        ),
+    ).toString()
+
     fun withGroupBy(savedFilter: String?, groupBy: GroupBy): String {
         val base =
             parseObject(savedFilter) ?: JsonObject(
@@ -172,6 +197,22 @@ object PreferenceCodec {
 
     private fun decodeGroupBy(rawFilter: String?, default: GroupBy): GroupBy =
         groupings.decode(parseObject(rawFilter)?.get(PreferenceFields.FILTER_GROUP_BY).text(), default)
+
+    private fun decodeInsightsPeriod(raw: String?, default: InsightsPeriod): InsightsPeriod {
+        val saved = parseObject(raw) ?: return default
+        val range = insightsRanges.decode(saved[PreferenceFields.PERIOD_RANGE].text(), default.range)
+        return InsightsPeriod(
+            range = range,
+            from = saved[PreferenceFields.PERIOD_FROM].text()?.let(::dateOrNull),
+            to = saved[PreferenceFields.PERIOD_TO].text()?.let(::dateOrNull),
+        )
+    }
+
+    private fun dateOrNull(text: String): LocalDate? = try {
+        LocalDate.parse(text)
+    } catch (_: DateTimeParseException) {
+        null
+    }
 
     private fun decodeCategories(raw: String?): List<String> {
         val array = parse(raw) as? JsonArray

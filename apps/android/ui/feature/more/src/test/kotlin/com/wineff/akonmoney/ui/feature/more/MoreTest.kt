@@ -20,6 +20,7 @@ import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
@@ -132,6 +133,8 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setHistoryStartPage(page: HistoryPage) = Unit
 
     override suspend fun setInsightsGroupBy(groupBy: GroupBy) = Unit
+
+    override suspend fun setInsightsPeriod(period: InsightsPeriod) = Unit
 
     override suspend fun setShowTransactionIds(enabled: Boolean) = Unit
 

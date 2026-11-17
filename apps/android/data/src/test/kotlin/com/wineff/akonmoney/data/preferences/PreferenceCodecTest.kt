@@ -5,6 +5,8 @@ import com.wineff.akonmoney.data.fakeRunner
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.InsightsPeriod
+import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
@@ -15,6 +17,7 @@ import com.wineff.akonmoney.domain.report.UnusualDayRule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -26,6 +29,24 @@ class PreferenceCodecTest {
         assertEquals("akon-money.categories", PreferenceKeys.CATEGORIES)
         assertEquals("akon-money:income:v1", PreferenceKeys.INCOME)
         assertEquals("akon-money:dashboard:filter:v1", PreferenceKeys.DASHBOARD_FILTER)
+    }
+
+    @Test
+    fun `the insights period round-trips through its own key`() {
+        assertEquals("akon-money:insights-period:v1", PreferenceKeys.INSIGHTS_PERIOD)
+        val custom = InsightsPeriod(InsightsRange.Custom, LocalDate.parse("2026-01-10"), LocalDate.parse("2026-02-20"))
+        val encoded = PreferenceCodec.encodeInsightsPeriod(custom)
+        assertEquals("""{"range":"custom","from":"2026-01-10","to":"2026-02-20"}""", encoded)
+        assertEquals(custom, PreferenceCodec.decode(mapOf(PreferenceKeys.INSIGHTS_PERIOD to encoded)).insightsPeriod)
+        val twelve = PreferenceCodec.encodeInsightsPeriod(InsightsPeriod(InsightsRange.TwelveMonths))
+        assertEquals(
+            InsightsPeriod(InsightsRange.TwelveMonths),
+            PreferenceCodec.decode(mapOf(PreferenceKeys.INSIGHTS_PERIOD to twelve)).insightsPeriod,
+        )
+        assertEquals(
+            InsightsPeriod(),
+            PreferenceCodec.decode(mapOf(PreferenceKeys.INSIGHTS_PERIOD to "nonsense")).insightsPeriod,
+        )
     }
 
     @Test

@@ -105,6 +105,7 @@ internal fun ExpenseQuery.toInput(): ExpenseQueryInput = ExpenseQueryInput(
     to = range.to?.toString(),
     minAmountMinor = amount.minMinor,
     maxAmountMinor = amount.maxMinor,
+    weekdays = weekdays,
     sort = sort.toInput(),
     page = page.toLong().coerceAtLeast(0),
     pageSize = pageSize.coerceIn(1, DomainConstants.MAX_PAGE_SIZE).toLong(),

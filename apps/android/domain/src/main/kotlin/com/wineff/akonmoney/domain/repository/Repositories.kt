@@ -22,12 +22,15 @@ import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.DrillDown
+import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
@@ -82,6 +85,10 @@ interface ReportRepository {
     fun analyze(range: DateRange): Flow<AnalyticsReport>
 
     fun categorySeries(name: String, range: DateRange): Flow<CategorySeries>
+
+    fun analyzeSpending(range: DateRange): Flow<AnalyticsReport>
+
+    fun drillDown(filter: DrillFilter, from: LocalDate, to: LocalDate, today: LocalDate): Flow<DrillDown>
 }
 
 interface BackupRepository {
@@ -143,6 +150,8 @@ interface PreferencesRepository {
     suspend fun setHistoryStartPage(page: HistoryPage)
 
     suspend fun setInsightsGroupBy(groupBy: GroupBy)
+
+    suspend fun setInsightsPeriod(period: InsightsPeriod)
 
     suspend fun setShowTransactionIds(enabled: Boolean)
 

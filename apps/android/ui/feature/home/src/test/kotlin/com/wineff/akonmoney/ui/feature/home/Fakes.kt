@@ -22,6 +22,7 @@ import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
@@ -29,6 +30,8 @@ import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategoryComparison
 import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.DrillDown
+import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
@@ -168,6 +171,11 @@ class FakeReportRepository : ReportRepository {
     override fun analyze(range: DateRange): Flow<AnalyticsReport> = emptyFlow()
 
     override fun categorySeries(name: String, range: DateRange): Flow<CategorySeries> = emptyFlow()
+
+    override fun analyzeSpending(range: DateRange): Flow<AnalyticsReport> = emptyFlow()
+
+    override fun drillDown(filter: DrillFilter, from: LocalDate, to: LocalDate, today: LocalDate): Flow<DrillDown> =
+        emptyFlow()
 }
 
 class FakePreferencesRepository(initial: Preferences = Preferences()) : PreferencesRepository {
@@ -190,6 +198,8 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setHistoryStartPage(page: HistoryPage) = prefs.update { it.copy(historyStartPage = page) }
 
     override suspend fun setInsightsGroupBy(groupBy: GroupBy) = prefs.update { it.copy(insightsGroupBy = groupBy) }
+
+    override suspend fun setInsightsPeriod(period: InsightsPeriod) = prefs.update { it.copy(insightsPeriod = period) }
 
     override suspend fun setShowTransactionIds(enabled: Boolean) =
         prefs.update { it.copy(showTransactionIds = enabled) }

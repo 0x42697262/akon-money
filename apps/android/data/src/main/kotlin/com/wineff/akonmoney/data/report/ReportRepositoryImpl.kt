@@ -1,14 +1,16 @@
 package com.wineff.akonmoney.data.report
 
 import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.DrillDown
+import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.repository.ReportRepository
-import com.wineff.akonmoney.ffi.GroupByInput
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -32,13 +34,23 @@ internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepo
 
     override fun categorySeries(name: String, range: DateRange): Flow<CategorySeries> =
         runner.observe { store.categorySeries(name, range.fromText(), range.toText(), zoneMinutes()).toDomain() }
+
+    override fun analyzeSpending(range: DateRange): Flow<AnalyticsReport> =
+        runner.observe { store.analyzeSpending(range.fromText(), range.toText(), zoneMinutes()).toDomain() }
+
+    override fun drillDown(filter: DrillFilter, from: LocalDate, to: LocalDate, today: LocalDate): Flow<DrillDown> =
+        runner.observe {
+            val drill = store.drillDown(
+                filter.toInput(),
+                from.toString(),
+                to.toString(),
+                today.toString(),
+                zoneMinutes(),
+            )
+            drill.toDomain(from, drill.expenses.map { it.toDomain(currencies, zone) })
+        }
 }
 
 private fun DateRange.fromText(): String = from?.toString().orEmpty()
 
 private fun DateRange.toText(): String = to?.toString().orEmpty()
-
-private fun GroupBy.toInput(): GroupByInput = when (this) {
-    GroupBy.Category -> GroupByInput.CATEGORY
-    GroupBy.Tag -> GroupByInput.TAG
-}

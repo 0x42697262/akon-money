@@ -12,6 +12,8 @@ import com.wineff.akonmoney.ffi.CurrencyOut
 import com.wineff.akonmoney.ffi.CurrencyRateInput
 import com.wineff.akonmoney.ffi.DaySummaryOut
 import com.wineff.akonmoney.ffi.DbStatsOut
+import com.wineff.akonmoney.ffi.DrillDownOut
+import com.wineff.akonmoney.ffi.DrillFilterInput
 import com.wineff.akonmoney.ffi.ExpensePageOut
 import com.wineff.akonmoney.ffi.ExpenseQueryInput
 import com.wineff.akonmoney.ffi.ExpenseRecordOut
@@ -51,6 +53,16 @@ open class FakeStore : StoreInterface {
     private fun unsupported(): Nothing = throw UnsupportedOperationException()
 
     override fun analyze(from: String, to: String, zoneMinutes: Int): AnalyticsReportOut = unsupported()
+
+    override fun analyzeSpending(from: String, to: String, zoneMinutes: Int): AnalyticsReportOut = unsupported()
+
+    override fun drillDown(
+        filter: DrillFilterInput,
+        fromDate: String,
+        toDate: String,
+        today: String,
+        zoneMinutes: Int,
+    ): DrillDownOut = unsupported()
 
     override fun applyRate(fromCode: String, rate: RateInputRecord): Long = unsupported()
 

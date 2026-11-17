@@ -73,6 +73,7 @@ data class ExpenseQuery(
     val tagFilters: Map<Long, TagFilterState> = emptyMap(),
     val range: DateRange = DateRange(),
     val amount: AmountRange = AmountRange(),
+    val weekdays: List<Int> = emptyList(),
     val sort: ExpenseSort = ExpenseSort.Newest,
     val page: Int = 0,
     val pageSize: Int = DomainConstants.DEFAULT_PAGE_SIZE,
