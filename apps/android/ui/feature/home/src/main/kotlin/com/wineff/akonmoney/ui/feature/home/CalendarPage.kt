@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.DayHeader
 import com.wineff.akonmoney.ui.core.format.FormatConstants
@@ -60,6 +61,9 @@ private val weekdayLabels =
         R.string.home_weekday_saturday,
         R.string.home_weekday_sunday,
     )
+
+private fun orderedWeekdays(weekStart: WeekStart): List<Int> =
+    if (weekStart == WeekStart.Sunday) listOf(weekdayLabels.last()) + weekdayLabels.dropLast(1) else weekdayLabels
 
 @Composable
 internal fun CalendarPage(state: HomeState, actions: HomeActions, contentPadding: PaddingValues) {
@@ -107,7 +111,7 @@ private fun CalendarGrid(calendar: CalendarMonth, actions: HomeActions) {
         verticalArrangement = Arrangement.spacedBy(CellGap),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(CellGap)) {
-            weekdayLabels.forEach { label ->
+            orderedWeekdays(calendar.weekStart).forEach { label ->
                 Text(
                     text = stringResource(label),
                     modifier = Modifier.weight(1f),

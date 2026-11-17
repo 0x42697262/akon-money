@@ -9,7 +9,9 @@ import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.UnusualDayRule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -126,6 +128,112 @@ class PreferenceCodecTest {
         assertEquals(true, decoded.dynamicColor)
         assertEquals(HomePage.Calendar, decoded.homeStartPage)
         assertEquals(HistoryPage.Months, decoded.historyStartPage)
+    }
+
+    @Test
+    fun `new keys follow the versioned pattern`() {
+        assertEquals("akon-money:unusual-day-factor:v1", PreferenceKeys.UNUSUAL_DAY_FACTOR)
+        assertEquals("akon-money:unusual-day-max:v1", PreferenceKeys.UNUSUAL_DAY_MAX)
+        assertEquals("akon-money:week-start:v1", PreferenceKeys.WEEK_START)
+        assertEquals("akon-money:most-used-tags:v1", PreferenceKeys.MOST_USED_TAGS)
+        assertEquals("akon-money:home-last-page:v1", PreferenceKeys.HOME_LAST_PAGE)
+        assertEquals("akon-money:history-last-page:v1", PreferenceKeys.HISTORY_LAST_PAGE)
+    }
+
+    @Test
+    fun `unusual days store a plain decimal factor and an integer limit`() {
+        assertEquals("3", PreferenceCodec.encodeFactor(3.0))
+        assertEquals("2.5", PreferenceCodec.encodeFactor(2.5))
+        assertEquals("0", PreferenceCodec.encodeCount(0))
+        assertEquals("5", PreferenceCodec.encodeCount(5))
+        val decoded =
+            PreferenceCodec.decode(
+                mapOf(PreferenceKeys.UNUSUAL_DAY_FACTOR to "4", PreferenceKeys.UNUSUAL_DAY_MAX to "0"),
+            )
+        assertEquals(UnusualDayRule(4.0, 0), decoded.unusualDays)
+        assertEquals(UnusualDayRule(3.0, 2), PreferenceCodec.decode(emptyMap()).unusualDays)
+        listOf("x", "-1", "0", "NaN", "").forEach { raw ->
+            val bad = PreferenceCodec.decode(mapOf(PreferenceKeys.UNUSUAL_DAY_FACTOR to raw))
+            assertEquals(UnusualDayRule.DEFAULT.factor, bad.unusualDays.factor, raw)
+        }
+        listOf("x", "-1", "1.5").forEach { raw ->
+            val bad = PreferenceCodec.decode(mapOf(PreferenceKeys.UNUSUAL_DAY_MAX to raw))
+            assertEquals(UnusualDayRule.DEFAULT.maxPerMonth, bad.unusualDays.maxPerMonth, raw)
+        }
+    }
+
+    @Test
+    fun `week start and most-used count decode with fallbacks`() {
+        assertEquals("monday", PreferenceCodec.encodeWeekStart(WeekStart.Monday))
+        assertEquals("sunday", PreferenceCodec.encodeWeekStart(WeekStart.Sunday))
+        val decoded =
+            PreferenceCodec.decode(
+                mapOf(
+                    PreferenceKeys.WEEK_START to "sunday",
+                    PreferenceKeys.MOST_USED_TAGS to "12",
+                ),
+            )
+        assertEquals(WeekStart.Sunday, decoded.weekStart)
+        assertEquals(12, decoded.mostUsedTagCount)
+        val fallback =
+            PreferenceCodec.decode(
+                mapOf(
+                    PreferenceKeys.WEEK_START to "friday",
+                    PreferenceKeys.MOST_USED_TAGS to "0",
+                ),
+            )
+        assertEquals(WeekStart.Monday, fallback.weekStart)
+        assertEquals(8, fallback.mostUsedTagCount)
+    }
+
+    @Test
+    fun `start pages accept last viewed and remember the last page separately`() {
+        assertEquals("last-viewed", PreferenceCodec.LAST_VIEWED)
+        val decoded =
+            PreferenceCodec.decode(
+                mapOf(
+                    PreferenceKeys.HOME_START_PAGE to "last-viewed",
+                    PreferenceKeys.HOME_LAST_PAGE to "breakdown",
+                    PreferenceKeys.HISTORY_START_PAGE to "last-viewed",
+                    PreferenceKeys.HISTORY_LAST_PAGE to "months",
+                ),
+            )
+        assertEquals(true, decoded.homeStartLastViewed)
+        assertEquals(HomePage.Pace, decoded.homeStartPage)
+        assertEquals(HomePage.Breakdown, decoded.homeOpensOn)
+        assertEquals(true, decoded.historyStartLastViewed)
+        assertEquals(HistoryPage.Months, decoded.historyOpensOn)
+        val fixed = PreferenceCodec.decode(mapOf(PreferenceKeys.HOME_START_PAGE to "calendar"))
+        assertEquals(false, fixed.homeStartLastViewed)
+        assertEquals(HomePage.Calendar, fixed.homeOpensOn)
+    }
+
+    @Test
+    fun `new setters write exact strings`() = runTest {
+        val store = FakeStore()
+        val repository = PreferencesRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+
+        repository.setUnusualDayFactor(2.0)
+        repository.setUnusualDayMax(5)
+        repository.setWeekStart(WeekStart.Sunday)
+        repository.setMostUsedTagCount(10)
+        repository.setHomeStartLastViewed()
+        repository.setHomeLastPage(HomePage.Calendar)
+        repository.setHistoryStartPage(HistoryPage.Months)
+        repository.setHistoryLastPage(HistoryPage.Timeline)
+
+        assertEquals("2", store.appState[PreferenceKeys.UNUSUAL_DAY_FACTOR])
+        assertEquals("5", store.appState[PreferenceKeys.UNUSUAL_DAY_MAX])
+        assertEquals("sunday", store.appState[PreferenceKeys.WEEK_START])
+        assertEquals("10", store.appState[PreferenceKeys.MOST_USED_TAGS])
+        assertEquals("last-viewed", store.appState[PreferenceKeys.HOME_START_PAGE])
+        assertEquals("calendar", store.appState[PreferenceKeys.HOME_LAST_PAGE])
+        assertEquals("months", store.appState[PreferenceKeys.HISTORY_START_PAGE])
+        assertEquals("timeline", store.appState[PreferenceKeys.HISTORY_LAST_PAGE])
+        val prefs = repository.preferences().first()
+        assertEquals(UnusualDayRule(2.0, 5), prefs.unusualDays)
+        assertEquals(HomePage.Calendar, prefs.homeOpensOn)
+        assertEquals(HistoryPage.Months, prefs.historyOpensOn)
     }
 
     @Test

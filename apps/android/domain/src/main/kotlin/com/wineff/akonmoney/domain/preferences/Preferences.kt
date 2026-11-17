@@ -1,6 +1,8 @@
 package com.wineff.akonmoney.domain.preferences
 
+import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.UnusualDayRule
 
 enum class ThemeMode {
     Light,
@@ -36,6 +38,11 @@ enum class HistoryPage {
     Months,
 }
 
+enum class WeekStart {
+    Monday,
+    Sunday,
+}
+
 data class Income(val before: String, val now: String)
 
 object PreferenceDefaults {
@@ -50,7 +57,11 @@ data class Preferences(
     val pureBlack: Boolean = false,
     val dynamicColor: Boolean = false,
     val homeStartPage: HomePage = HomePage.Pace,
+    val homeStartLastViewed: Boolean = false,
+    val homeLastPage: HomePage = HomePage.Pace,
     val historyStartPage: HistoryPage = HistoryPage.Timeline,
+    val historyStartLastViewed: Boolean = false,
+    val historyLastPage: HistoryPage = HistoryPage.Timeline,
     val insightsGroupBy: GroupBy = GroupBy.Category,
     val showTransactionIds: Boolean = false,
     val modifiableTagIds: Boolean = false,
@@ -58,4 +69,11 @@ data class Preferences(
     val tagOrder: List<Long> = emptyList(),
     val income: Income = PreferenceDefaults.income,
     val onlineRates: Boolean = true,
-)
+    val unusualDays: UnusualDayRule = UnusualDayRule.DEFAULT,
+    val weekStart: WeekStart = WeekStart.Monday,
+    val mostUsedTagCount: Int = DomainConstants.DEFAULT_MOST_USED_TAGS,
+) {
+    val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage
+
+    val historyOpensOn: HistoryPage get() = if (historyStartLastViewed) historyLastPage else historyStartPage
+}

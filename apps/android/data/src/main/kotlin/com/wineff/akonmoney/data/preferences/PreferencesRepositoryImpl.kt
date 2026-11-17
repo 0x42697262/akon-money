@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import kotlinx.coroutines.flow.Flow
@@ -57,6 +58,29 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
     override suspend fun setIncome(income: Income) = put(PreferenceKeys.INCOME, PreferenceCodec.encodeIncome(income))
 
     override suspend fun setOnlineRates(enabled: Boolean) = putBoolean(PreferenceKeys.ONLINE_RATES, enabled)
+
+    override suspend fun setHomeStartLastViewed() = put(PreferenceKeys.HOME_START_PAGE, PreferenceCodec.LAST_VIEWED)
+
+    override suspend fun setHomeLastPage(page: HomePage) =
+        put(PreferenceKeys.HOME_LAST_PAGE, PreferenceCodec.encodeHomePage(page))
+
+    override suspend fun setHistoryStartLastViewed() =
+        put(PreferenceKeys.HISTORY_START_PAGE, PreferenceCodec.LAST_VIEWED)
+
+    override suspend fun setHistoryLastPage(page: HistoryPage) =
+        put(PreferenceKeys.HISTORY_LAST_PAGE, PreferenceCodec.encodeHistoryPage(page))
+
+    override suspend fun setUnusualDayFactor(factor: Double) =
+        put(PreferenceKeys.UNUSUAL_DAY_FACTOR, PreferenceCodec.encodeFactor(factor))
+
+    override suspend fun setUnusualDayMax(maxPerMonth: Int) =
+        put(PreferenceKeys.UNUSUAL_DAY_MAX, PreferenceCodec.encodeCount(maxPerMonth))
+
+    override suspend fun setWeekStart(weekStart: WeekStart) =
+        put(PreferenceKeys.WEEK_START, PreferenceCodec.encodeWeekStart(weekStart))
+
+    override suspend fun setMostUsedTagCount(count: Int) =
+        put(PreferenceKeys.MOST_USED_TAGS, PreferenceCodec.encodeCount(count))
 
     private suspend fun putBoolean(key: String, value: Boolean) = put(key, PreferenceCodec.encodeBoolean(value))
 

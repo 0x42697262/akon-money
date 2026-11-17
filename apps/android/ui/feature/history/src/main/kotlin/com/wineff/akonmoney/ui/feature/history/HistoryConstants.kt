@@ -7,8 +7,6 @@ object HistoryConstants {
     const val LOAD_AHEAD = 20
     const val THREE_MONTHS_BACK = 2L
     const val QUICK_TAGS = 5
-    const val HIGH_DAY_FACTOR = 2.0
-    const val MEDIAN_HALF = 2
     const val FILTER_STATE_KEY = "filter"
     const val DAY_KEY_PREFIX = "day:"
     const val ROW_KEY_PREFIX = "row:"

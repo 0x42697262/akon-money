@@ -4,6 +4,8 @@ import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.report.UnusualDayRule
+import com.wineff.akonmoney.domain.report.UnusualDays
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.dayLabel
@@ -59,8 +61,14 @@ internal fun monthTotals(days: List<DaySummary>, currency: CurrencyFormat): Map<
     .groupBy { YearMonth.from(it.date) }
     .mapValues { (_, list) -> formatMoney(list.sumOf { it.spentMinor }, currency, FractionMode.Never) }
 
-internal fun monthCards(days: List<DaySummary>, today: LocalDate, currency: CurrencyFormat): List<MonthCard> {
+internal fun monthCards(
+    days: List<DaySummary>,
+    today: LocalDate,
+    currency: CurrencyFormat,
+    rule: UnusualDayRule = UnusualDayRule.DEFAULT,
+): List<MonthCard> {
     val byMonth = days.groupBy { YearMonth.from(it.date) }
+    val unusual = UnusualDays.markSummaries(days, rule)
     val currentMonth = YearMonth.from(today)
     return byMonth.keys.sortedDescending().map { month ->
         val list = byMonth.getValue(month)
@@ -86,18 +94,17 @@ internal fun monthCards(days: List<DaySummary>, today: LocalDate, currency: Curr
                 ratio > 0 -> Trend.Up
                 else -> Trend.Down
             },
-            bars = dayBars(month, list, today),
+            bars = dayBars(month, list, today, unusual),
         )
     }
 }
 
-private fun dayBars(month: YearMonth, days: List<DaySummary>, today: LocalDate): List<DayBar> {
+private fun dayBars(month: YearMonth, days: List<DaySummary>, today: LocalDate, unusual: Set<LocalDate>): List<DayBar> {
     val byDay = days.associateBy { it.date }
     val scale =
         days.maxOfOrNull { it.everydayMinor }?.takeIf { it > 0 }
             ?: days.maxOfOrNull { it.spentMinor + it.transferMinor }?.takeIf { it > 0 }
             ?: 1L
-    val typical = median(days.map { it.everydayMinor }.filter { it > 0 })
     return (1..month.lengthOfMonth()).map { dayOfMonth ->
         val date = month.atDay(dayOfMonth)
         val summary = byDay[date]
@@ -108,26 +115,13 @@ private fun dayBars(month: YearMonth, days: List<DaySummary>, today: LocalDate):
             date = date,
             fraction = colored + muted,
             mutedFraction = muted,
-            isHigh = typical > 0 && everyday >= typical * HistoryConstants.HIGH_DAY_FACTOR,
+            isHigh = date in unusual,
             isFuture = date.isAfter(today),
         )
     }
 }
 
 private val DaySummary.mutedMinor: Long get() = recurringMinor + transferMinor
-
-private val DaySummary.everydayMinor: Long get() = (spentMinor - recurringMinor).coerceAtLeast(0)
-
-private fun median(values: List<Long>): Double {
-    if (values.isEmpty()) return 0.0
-    val sorted = values.sorted()
-    val middle = sorted.size / HistoryConstants.MEDIAN_HALF
-    return if (sorted.size % HistoryConstants.MEDIAN_HALF == 0) {
-        (sorted[middle - 1] + sorted[middle]) / HistoryConstants.MEDIAN_HALF.toDouble()
-    } else {
-        sorted[middle].toDouble()
-    }
-}
 
 internal fun activeFilters(filter: HistoryFilter, tags: Map<Long, Tag>, currency: CurrencyFormat): List<ActiveFilter> =
     buildList {

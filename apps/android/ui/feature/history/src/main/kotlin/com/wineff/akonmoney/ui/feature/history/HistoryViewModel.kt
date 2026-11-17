@@ -11,6 +11,7 @@ import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
@@ -44,7 +45,7 @@ class HistoryViewModel(
     private val expenses: ExpenseRepository,
     tags: TagRepository,
     currency: CurrencyRepository,
-    preferences: PreferencesRepository,
+    private val preferences: PreferencesRepository,
     private val clock: Clock,
 ) : ViewModel() {
     private val today: LocalDate = LocalDate.now(clock)
@@ -91,6 +92,13 @@ class HistoryViewModel(
                 SharingStarted.WhileSubscribed(HistoryConstants.STOP_TIMEOUT_MILLIS),
                 HistoryState(today = today),
             )
+
+    fun onPageShown(page: HistoryPage) {
+        viewModelScope.launch {
+            val prefs = preferences.preferences().first()
+            if (prefs.historyStartLastViewed && prefs.historyLastPage != page) preferences.setHistoryLastPage(page)
+        }
+    }
 
     fun loadMore() {
         if (loadedCount >= pages.value * HistoryConstants.PAGE_SIZE && loadedCount < matchingCount) {
@@ -253,7 +261,7 @@ class HistoryViewModel(
             today = today,
             loading = false,
             hasExpenses = meta.hasExpenses,
-            startPage = meta.preferences.historyStartPage,
+            startPage = meta.preferences.historyOpensOn,
             showTransactionIds = meta.preferences.showTransactionIds,
             filter = data.filter,
             activeFilters = activeFilters(data.filter, tagsById, format),
@@ -262,7 +270,7 @@ class HistoryViewModel(
             total = data.loaded.total,
             canLoadMore = items.size < data.loaded.total,
             monthTotals = monthTotals(data.summaries, format),
-            months = monthCards(data.summaries, today, format),
+            months = monthCards(data.summaries, today, format, meta.preferences.unusualDays),
             options =
             FilterOptions(
                 quickTags = quickTags(data.filter, mostUsed, allTags),

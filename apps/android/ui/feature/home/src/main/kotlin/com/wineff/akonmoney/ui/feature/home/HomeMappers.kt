@@ -1,16 +1,21 @@
 package com.wineff.akonmoney.ui.feature.home
 
 import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.report.UnusualDays
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatCompact
 import com.wineff.akonmoney.ui.core.format.formatMajor
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.format.formatSignedPercent
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.OffsetDateTime
@@ -105,24 +110,20 @@ private fun breakdownTrend(changePct: Double): Trend =
 
 private fun percentText(changePct: Double): String = formatSignedPercent(changePct / HomeConstants.PERCENT)
 
-internal fun dayTotals(expenses: List<Expense>): Map<LocalDate, Long> = expenses
-    .filter { it.isSpending() }
-    .groupBy { it.spentOn }
-    .mapValues { (_, list) -> list.sumOf { it.mainAmountMinor } }
-
 internal fun calendarMonth(
     month: YearMonth,
     today: LocalDate,
     expenses: List<Expense>,
+    summaries: List<DaySummary>,
     selectedDay: LocalDate?,
     currency: Currency,
     zone: ZoneId,
+    preferences: Preferences,
 ): CalendarMonth {
-    val totals = dayTotals(expenses)
+    val totals = summaries.associate { it.date to it.spentMinor }
+    val unusual = UnusualDays.markSummaries(summaries, preferences.unusualDays)
     val divisor = HomeConstants.DECIMAL_BASE.pow(currency.exponent)
-    val nonZero = totals.values.filter { it > 0 }.sorted()
-    val max = nonZero.maxOrNull() ?: 0L
-    val typical = median(nonZero)
+    val max = totals.values.maxOrNull()?.coerceAtLeast(0) ?: 0L
     val days =
         (1..month.lengthOfMonth()).map { day ->
             val date = month.atDay(day)
@@ -131,7 +132,7 @@ internal fun calendarMonth(
                 date = date,
                 total = if (total > 0) formatCompact(total / divisor) else null,
                 level = if (max > 0) total.toFloat() / max else 0f,
-                isHigh = typical > 0 && total >= typical * HomeConstants.HIGH_DAY_FACTOR,
+                isHigh = date in unusual,
                 isFuture = date.isAfter(today),
                 isToday = date == today,
             )
@@ -140,7 +141,8 @@ internal fun calendarMonth(
     val selectedTotal = selected.filter { it.isSpending() }.sumOf { it.mainAmountMinor }
     return CalendarMonth(
         month = month,
-        leadingBlanks = month.atDay(1).dayOfWeek.value - 1,
+        weekStart = preferences.weekStart,
+        leadingBlanks = leadingBlanks(month, preferences.weekStart),
         days = days,
         selectedDay = selectedDay,
         selectedExpenses = selected.map { it.toItem(zone) },
@@ -148,15 +150,10 @@ internal fun calendarMonth(
     )
 }
 
-private fun median(sorted: List<Long>): Double = when {
-    sorted.isEmpty() -> 0.0
-
-    sorted.size % HomeConstants.MEDIAN_HALF == 1 -> sorted[sorted.size / HomeConstants.MEDIAN_HALF].toDouble()
-
-    else -> {
-        val upper = sorted.size / HomeConstants.MEDIAN_HALF
-        (sorted[upper - 1] + sorted[upper]) / HomeConstants.MEDIAN_HALF.toDouble()
-    }
+internal fun leadingBlanks(month: YearMonth, weekStart: WeekStart): Int {
+    val first = month.atDay(1).dayOfWeek
+    val start = if (weekStart == WeekStart.Sunday) DayOfWeek.SUNDAY else DayOfWeek.MONDAY
+    return (first.value - start.value + HomeConstants.DAYS_PER_WEEK) % HomeConstants.DAYS_PER_WEEK
 }
 
 internal fun todayLine(expenses: List<Expense>, today: LocalDate, zone: ZoneId): List<ExpenseItem> =

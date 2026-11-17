@@ -16,6 +16,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -124,6 +125,22 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setIncome(income: Income) = Unit
 
     override suspend fun setOnlineRates(enabled: Boolean) = Unit
+
+    override suspend fun setHomeStartLastViewed() = Unit
+
+    override suspend fun setHomeLastPage(page: HomePage) = Unit
+
+    override suspend fun setHistoryStartLastViewed() = Unit
+
+    override suspend fun setHistoryLastPage(page: HistoryPage) = Unit
+
+    override suspend fun setUnusualDayFactor(factor: Double) = Unit
+
+    override suspend fun setUnusualDayMax(maxPerMonth: Int) = Unit
+
+    override suspend fun setWeekStart(weekStart: WeekStart) = Unit
+
+    override suspend fun setMostUsedTagCount(count: Int) = Unit
 }
 
 @RunWith(AndroidJUnit4::class)

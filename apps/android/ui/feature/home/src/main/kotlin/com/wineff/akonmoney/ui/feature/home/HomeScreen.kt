@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.domain.preferences.HomePage
@@ -42,6 +43,11 @@ fun HomeScreen() {
         if (!state.loading && !startPageApplied) {
             pagerState.scrollToPage(state.startPage.ordinal)
             startPageApplied = true
+        }
+    }
+    LaunchedEffect(pagerState, startPageApplied) {
+        if (startPageApplied) {
+            snapshotFlow { pagerState.settledPage }.collect { viewModel.onPageShown(HomePage.entries[it]) }
         }
     }
     HomeEventEffect(viewModel, snackbarHostState)

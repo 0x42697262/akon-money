@@ -51,7 +51,9 @@ data class DaySummary(
     val transferCount: Int,
     val transferMinor: Long = 0,
     val recurringMinor: Long = 0,
-)
+) {
+    val everydayMinor: Long get() = (spentMinor - recurringMinor).coerceAtLeast(0)
+}
 
 enum class ExpenseSort {
     Newest,

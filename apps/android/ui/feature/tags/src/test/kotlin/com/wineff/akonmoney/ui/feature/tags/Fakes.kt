@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
@@ -122,4 +123,22 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setIncome(income: Income) = prefs.update { it.copy(income = income) }
 
     override suspend fun setOnlineRates(enabled: Boolean) = prefs.update { it.copy(onlineRates = enabled) }
+
+    override suspend fun setHomeStartLastViewed() = prefs.update { it.copy(homeStartLastViewed = true) }
+
+    override suspend fun setHomeLastPage(page: HomePage) = prefs.update { it.copy(homeLastPage = page) }
+
+    override suspend fun setHistoryStartLastViewed() = prefs.update { it.copy(historyStartLastViewed = true) }
+
+    override suspend fun setHistoryLastPage(page: HistoryPage) = prefs.update { it.copy(historyLastPage = page) }
+
+    override suspend fun setUnusualDayFactor(factor: Double) =
+        prefs.update { it.copy(unusualDays = it.unusualDays.copy(factor = factor)) }
+
+    override suspend fun setUnusualDayMax(maxPerMonth: Int) =
+        prefs.update { it.copy(unusualDays = it.unusualDays.copy(maxPerMonth = maxPerMonth)) }
+
+    override suspend fun setWeekStart(weekStart: WeekStart) = prefs.update { it.copy(weekStart = weekStart) }
+
+    override suspend fun setMostUsedTagCount(count: Int) = prefs.update { it.copy(mostUsedTagCount = count) }
 }

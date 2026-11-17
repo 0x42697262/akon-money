@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.TagFilterState
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.ui.core.format.DayLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -397,6 +398,7 @@ class HistoryViewModelTest {
 
     @Test
     fun `months list newest first with totals, counts, change and day bars`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(unusualDays = UnusualDayRule(factor = 2.0, maxPerMonth = 2))
         val months = started().state.value.months
 
         assertEquals(listOf(YearMonth.of(2026, 11), YearMonth.of(2026, 10)), months.map { it.month })
@@ -446,5 +448,35 @@ class HistoryViewModelTest {
         assertEquals(listOf(COFFEE, FOOD, TRANSPORT, SAVINGS), state.options.quickTags)
         assertEquals(listOf("Food", "Banking", "Other"), state.options.groups.map { it.category })
         assertEquals(4, state.options.tagCount)
+    }
+
+    @Test
+    fun `red days follow the unusual day preference`() = runTest(dispatcher) {
+        val viewModel = started()
+        val dayBefore = TODAY.minusDays(1)
+        assertFalse(viewModel.state.value.months[0].bars.first { it.date == dayBefore }.isHigh)
+
+        preferences.setUnusualDayFactor(2.0)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.months[0].bars.first { it.date == dayBefore }.isHigh)
+
+        preferences.setUnusualDayMax(0)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.months.flatMap { it.bars }.none { it.isHigh })
+    }
+
+    @Test
+    fun `last viewed opens the remembered page and remembers new pages only when chosen`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.onPageShown(HistoryPage.Months)
+        advanceUntilIdle()
+        assertEquals(HistoryPage.Timeline, preferences.prefs.value.historyLastPage)
+
+        preferences.setHistoryStartLastViewed()
+        advanceUntilIdle()
+        viewModel.onPageShown(HistoryPage.Months)
+        advanceUntilIdle()
+        assertEquals(HistoryPage.Months, preferences.prefs.value.historyLastPage)
+        assertEquals(HistoryPage.Months, started().state.value.startPage)
     }
 }

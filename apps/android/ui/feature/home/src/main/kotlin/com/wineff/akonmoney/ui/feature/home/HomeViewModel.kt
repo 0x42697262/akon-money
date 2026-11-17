@@ -6,9 +6,11 @@ import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
+import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.repository.BackupRepository
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -63,13 +66,9 @@ class HomeViewModel(
         }
     private val calendarExpenses =
         calendarMonth.flatMapLatest { month ->
-            if (month ==
-                currentMonth
-            ) {
-                currentMonthExpenses.map { month to it }
-            } else {
-                expensesIn(month).map { month to it }
-            }
+            val monthExpenses = if (month == currentMonth) currentMonthExpenses else expensesIn(month)
+            val summaries = expenses.daySummaries(ExpenseQuery(range = monthRange(month)))
+            combine(monthExpenses, summaries) { list, days -> CalendarData(month, list, days) }
         }
 
     private val base =
@@ -90,14 +89,24 @@ class HomeViewModel(
                 today = today,
                 loading = false,
                 isEmpty = !base.hasExpenses,
-                startPage = base.preferences.homeStartPage,
+                startPage = base.preferences.homeOpensOn,
                 showTransactionIds = base.preferences.showTransactionIds,
                 pace = paceSummary(monthPace, main),
                 whereItWent = whereItWent(categories, main),
                 todayExpenses = todayItems,
                 todayTotal = todayTotal(monthExpenses, today, main),
                 breakdown = breakdown(overview, group, biggest, main),
-                calendar = calendarMonth(calendarData.first, today, calendarData.second, selected, main, zone),
+                calendar =
+                calendarMonth(
+                    month = calendarData.month,
+                    today = today,
+                    expenses = calendarData.expenses,
+                    summaries = calendarData.summaries,
+                    selectedDay = selected,
+                    currency = main,
+                    zone = zone,
+                    preferences = base.preferences,
+                ),
                 restoring = transient.restoring,
                 dialog = transient.dialog,
             )
@@ -106,6 +115,13 @@ class HomeViewModel(
             SharingStarted.WhileSubscribed(HomeConstants.STOP_TIMEOUT_MILLIS),
             HomeState(today = today),
         )
+
+    fun onPageShown(page: HomePage) {
+        viewModelScope.launch {
+            val current = prefs.first()
+            if (current.homeStartLastViewed && current.homeLastPage != page) preferences.setHomeLastPage(page)
+        }
+    }
 
     fun setGroupBy(groupBy: GroupBy) {
         viewModelScope.launch { preferences.setInsightsGroupBy(groupBy) }
@@ -178,11 +194,7 @@ class HomeViewModel(
     }
 
     private fun expensesIn(month: YearMonth): Flow<List<Expense>> {
-        val query =
-            ExpenseQuery(
-                range = DateRange(month.atDay(1), month.atEndOfMonth()),
-                pageSize = DomainConstants.MAX_PAGE_SIZE,
-            )
+        val query = ExpenseQuery(range = monthRange(month), pageSize = DomainConstants.MAX_PAGE_SIZE)
         return expenses.expenses(query).flatMapLatest { first ->
             val pageSize = first.pageSize.coerceAtLeast(1)
             val pages = ((first.total + pageSize - 1) / pageSize).toInt()
@@ -195,6 +207,10 @@ class HomeViewModel(
             }
         }
     }
+
+    private fun monthRange(month: YearMonth) = DateRange(month.atDay(1), month.atEndOfMonth())
+
+    private data class CalendarData(val month: YearMonth, val expenses: List<Expense>, val summaries: List<DaySummary>)
 
     private data class Base(val hasExpenses: Boolean, val preferences: Preferences, val currency: Currency)
 

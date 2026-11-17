@@ -23,6 +23,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
 import com.wineff.akonmoney.domain.report.GroupBy
@@ -150,4 +151,20 @@ interface PreferencesRepository {
     suspend fun setIncome(income: Income)
 
     suspend fun setOnlineRates(enabled: Boolean)
+
+    suspend fun setHomeStartLastViewed()
+
+    suspend fun setHomeLastPage(page: HomePage)
+
+    suspend fun setHistoryStartLastViewed()
+
+    suspend fun setHistoryLastPage(page: HistoryPage)
+
+    suspend fun setUnusualDayFactor(factor: Double)
+
+    suspend fun setUnusualDayMax(maxPerMonth: Int)
+
+    suspend fun setWeekStart(weekStart: WeekStart)
+
+    suspend fun setMostUsedTagCount(count: Int)
 }

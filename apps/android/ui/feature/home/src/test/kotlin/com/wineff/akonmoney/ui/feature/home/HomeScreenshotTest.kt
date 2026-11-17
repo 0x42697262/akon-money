@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.format.formatCompact
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
@@ -42,6 +43,7 @@ private fun sampleCalendar(): CalendarMonth {
     val max = dayTotals.values.max()
     return CalendarMonth(
         month = month,
+        weekStart = WeekStart.Monday,
         leadingBlanks = month.atDay(1).dayOfWeek.value - 1,
         days =
         (1..month.lengthOfMonth()).map { day ->

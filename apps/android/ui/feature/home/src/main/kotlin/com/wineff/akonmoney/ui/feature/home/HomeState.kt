@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import java.time.LocalDate
 import java.time.LocalTime
@@ -83,6 +84,7 @@ data class CalendarDay(
 @Immutable
 data class CalendarMonth(
     val month: YearMonth,
+    val weekStart: WeekStart,
     val leadingBlanks: Int,
     val days: List<CalendarDay>,
     val selectedDay: LocalDate?,

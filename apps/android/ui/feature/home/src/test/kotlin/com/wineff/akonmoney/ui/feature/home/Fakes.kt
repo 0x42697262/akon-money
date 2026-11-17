@@ -23,6 +23,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategoryComparison
 import com.wineff.akonmoney.domain.report.CategorySeries
@@ -36,6 +37,7 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -70,6 +72,7 @@ fun expense(id: Long, day: String, minor: Long, note: String, vararg tags: Tag, 
 class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepository {
     val items = MutableStateFlow(initial)
     val restored = mutableListOf<Expense>()
+    val recurring = MutableStateFlow<Set<Long>>(emptySet())
     private var nextId = (initial.maxOfOrNull { it.id } ?: 0) + 1
 
     override fun expenses(query: ExpenseQuery): Flow<Page<Expense>> = items.map { all ->
@@ -81,7 +84,21 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
 
     override fun expense(id: Long): Flow<Expense> = items.map { all -> all.first { it.id == id } }
 
-    override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = flowOf(emptyList())
+    override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = combine(items, recurring) { all, ids ->
+        all.filter { inRange(it.spentOn, query.range) }
+            .groupBy { it.spentOn }
+            .map { (day, rows) ->
+                val (transfers, spending) = rows.partition { row -> row.tags.any { it.isTransfer } }
+                DaySummary(
+                    day,
+                    spending.sumOf { it.mainAmountMinor },
+                    spending.size,
+                    transfers.size,
+                    transferMinor = transfers.sumOf { it.mainAmountMinor },
+                    recurringMinor = spending.filter { it.id in ids }.sumOf { it.mainAmountMinor },
+                )
+            }.sortedByDescending { it.date }
+    }
 
     override suspend fun get(id: Long): Expense = items.value.first { it.id == id }
 
@@ -184,6 +201,24 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setIncome(income: Income) = prefs.update { it.copy(income = income) }
 
     override suspend fun setOnlineRates(enabled: Boolean) = prefs.update { it.copy(onlineRates = enabled) }
+
+    override suspend fun setHomeStartLastViewed() = prefs.update { it.copy(homeStartLastViewed = true) }
+
+    override suspend fun setHomeLastPage(page: HomePage) = prefs.update { it.copy(homeLastPage = page) }
+
+    override suspend fun setHistoryStartLastViewed() = prefs.update { it.copy(historyStartLastViewed = true) }
+
+    override suspend fun setHistoryLastPage(page: HistoryPage) = prefs.update { it.copy(historyLastPage = page) }
+
+    override suspend fun setUnusualDayFactor(factor: Double) =
+        prefs.update { it.copy(unusualDays = it.unusualDays.copy(factor = factor)) }
+
+    override suspend fun setUnusualDayMax(maxPerMonth: Int) =
+        prefs.update { it.copy(unusualDays = it.unusualDays.copy(maxPerMonth = maxPerMonth)) }
+
+    override suspend fun setWeekStart(weekStart: WeekStart) = prefs.update { it.copy(weekStart = weekStart) }
+
+    override suspend fun setMostUsedTagCount(count: Int) = prefs.update { it.copy(mostUsedTagCount = count) }
 }
 
 class FakeCurrencyRepository : CurrencyRepository {

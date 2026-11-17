@@ -7,7 +7,9 @@ import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.UnusualDayRule
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -15,6 +17,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.math.BigDecimal
 
 object PreferenceKeys {
     const val SHOW_TRANSACTION_IDS = "akon-money.showTransactionIds"
@@ -31,6 +34,12 @@ object PreferenceKeys {
     const val HISTORY_START_PAGE = "akon-money:history-start-page:v1"
     const val ONLINE_RATES = "akon-money:online-rates:v1"
     const val TAG_ORDER = "akon-money:tag-order:v1"
+    const val UNUSUAL_DAY_FACTOR = "akon-money:unusual-day-factor:v1"
+    const val UNUSUAL_DAY_MAX = "akon-money:unusual-day-max:v1"
+    const val WEEK_START = "akon-money:week-start:v1"
+    const val MOST_USED_TAGS = "akon-money:most-used-tags:v1"
+    const val HOME_LAST_PAGE = "akon-money:home-last-page:v1"
+    const val HISTORY_LAST_PAGE = "akon-money:history-last-page:v1"
 }
 
 internal object PreferenceFields {
@@ -48,6 +57,8 @@ internal object PreferenceFields {
 }
 
 object PreferenceCodec {
+    const val LAST_VIEWED = "last-viewed"
+
     private val themeModes =
         mapOf(ThemeMode.Light to "light", ThemeMode.System to "system", ThemeMode.Dark to "dark")
     private val themePresets =
@@ -70,6 +81,7 @@ object PreferenceCodec {
     private val homePages =
         mapOf(HomePage.Pace to "pace", HomePage.Breakdown to "breakdown", HomePage.Calendar to "calendar")
     private val historyPages = mapOf(HistoryPage.Timeline to "timeline", HistoryPage.Months to "months")
+    private val weekStarts = mapOf(WeekStart.Monday to "monday", WeekStart.Sunday to "sunday")
     private val groupings =
         mapOf(GroupBy.Category to PreferenceFields.GROUP_BY_CATEGORY, GroupBy.Tag to PreferenceFields.GROUP_BY_TAG)
 
@@ -81,7 +93,11 @@ object PreferenceCodec {
             pureBlack = decodeBoolean(raw[PreferenceKeys.PURE_BLACK], defaults.pureBlack),
             dynamicColor = decodeBoolean(raw[PreferenceKeys.DYNAMIC_COLOR], defaults.dynamicColor),
             homeStartPage = homePages.decode(raw[PreferenceKeys.HOME_START_PAGE], defaults.homeStartPage),
+            homeStartLastViewed = raw[PreferenceKeys.HOME_START_PAGE] == LAST_VIEWED,
+            homeLastPage = homePages.decode(raw[PreferenceKeys.HOME_LAST_PAGE], defaults.homeLastPage),
             historyStartPage = historyPages.decode(raw[PreferenceKeys.HISTORY_START_PAGE], defaults.historyStartPage),
+            historyStartLastViewed = raw[PreferenceKeys.HISTORY_START_PAGE] == LAST_VIEWED,
+            historyLastPage = historyPages.decode(raw[PreferenceKeys.HISTORY_LAST_PAGE], defaults.historyLastPage),
             insightsGroupBy = decodeGroupBy(raw[PreferenceKeys.DASHBOARD_FILTER], defaults.insightsGroupBy),
             showTransactionIds = decodeBoolean(raw[PreferenceKeys.SHOW_TRANSACTION_IDS], defaults.showTransactionIds),
             modifiableTagIds = decodeBoolean(raw[PreferenceKeys.MODIFIABLE_TAG_IDS], defaults.modifiableTagIds),
@@ -89,8 +105,21 @@ object PreferenceCodec {
             tagOrder = decodeTagOrder(raw[PreferenceKeys.TAG_ORDER]),
             income = decodeIncome(raw[PreferenceKeys.INCOME]),
             onlineRates = decodeBoolean(raw[PreferenceKeys.ONLINE_RATES], defaults.onlineRates),
+            unusualDays =
+            UnusualDayRule(
+                factor = decodeFactor(raw[PreferenceKeys.UNUSUAL_DAY_FACTOR], defaults.unusualDays.factor),
+                maxPerMonth = decodeCount(raw[PreferenceKeys.UNUSUAL_DAY_MAX], 0, defaults.unusualDays.maxPerMonth),
+            ),
+            weekStart = weekStarts.decode(raw[PreferenceKeys.WEEK_START], defaults.weekStart),
+            mostUsedTagCount = decodeCount(raw[PreferenceKeys.MOST_USED_TAGS], 1, defaults.mostUsedTagCount),
         )
     }
+
+    fun encodeFactor(factor: Double): String = BigDecimal.valueOf(factor).stripTrailingZeros().toPlainString()
+
+    fun encodeCount(count: Int): String = count.toString()
+
+    fun encodeWeekStart(weekStart: WeekStart): String = weekStarts.getValue(weekStart)
 
     fun encodeBoolean(value: Boolean): String = if (value) PreferenceFields.TRUE else PreferenceFields.FALSE
 
@@ -149,6 +178,12 @@ object PreferenceCodec {
             names.filterNotNull()
         }
     }
+
+    private fun decodeFactor(raw: String?, default: Double): Double =
+        raw?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: default
+
+    private fun decodeCount(raw: String?, minimum: Int, default: Int): Int =
+        raw?.toIntOrNull()?.takeIf { it >= minimum } ?: default
 
     private fun decodeTagOrder(raw: String?): List<Long> = (parse(raw) as? JsonArray)
         ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { primitive -> !primitive.isString }?.longOrNull }

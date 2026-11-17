@@ -5,7 +5,9 @@ import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.UnusualDayRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -107,6 +109,7 @@ class HomeViewModelTest {
 
     @Test
     fun `calendar selects a day, excludes transfers and changes month`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(unusualDays = UnusualDayRule(factor = 2.0, maxPerMonth = 2))
         val viewModel = viewModel()
         collecting(viewModel)
         val initial = requireNotNull(viewModel.loaded().calendar)
@@ -139,6 +142,63 @@ class HomeViewModelTest {
         expenses.items.value = emptyList()
         val state = viewModel().loaded()
         assertTrue(state.isEmpty)
+    }
+
+    @Test
+    fun `calendar marks unusual everyday days with the configured rule`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        fun high() = requireNotNull(viewModel.state.value.calendar).days.filter { it.isHigh }.map { it.date.dayOfMonth }
+        viewModel.loaded()
+        assertEquals(emptyList(), high())
+
+        preferences.setUnusualDayFactor(2.0)
+        advanceUntilIdle()
+        assertEquals(listOf(3), high())
+
+        expenses.recurring.value = setOf(4L)
+        advanceUntilIdle()
+        assertEquals(listOf(8), high())
+        assertEquals(
+            "4.1k",
+            requireNotNull(viewModel.state.value.calendar).days.first {
+                it.date.dayOfMonth == 3
+            }.total,
+        )
+
+        preferences.setUnusualDayMax(0)
+        advanceUntilIdle()
+        assertEquals(emptyList(), high())
+    }
+
+    @Test
+    fun `calendar weeks start on the chosen weekday`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        assertEquals(6, requireNotNull(viewModel.loaded().calendar).leadingBlanks)
+        assertEquals(WeekStart.Monday, viewModel.state.value.calendar?.weekStart)
+
+        preferences.setWeekStart(WeekStart.Sunday)
+        advanceUntilIdle()
+        val sunday = requireNotNull(viewModel.state.value.calendar)
+        assertEquals(0, sunday.leadingBlanks)
+        assertEquals(WeekStart.Sunday, sunday.weekStart)
+    }
+
+    @Test
+    fun `last viewed opens the remembered page`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        viewModel.loaded()
+        viewModel.onPageShown(HomePage.Calendar)
+        advanceUntilIdle()
+        assertEquals(HomePage.Pace, preferences.prefs.value.homeLastPage)
+
+        preferences.setHomeStartLastViewed()
+        viewModel.onPageShown(HomePage.Breakdown)
+        advanceUntilIdle()
+        assertEquals(HomePage.Breakdown, preferences.prefs.value.homeLastPage)
+        assertEquals(HomePage.Breakdown, viewModel().loaded().startPage)
     }
 
     @Test
