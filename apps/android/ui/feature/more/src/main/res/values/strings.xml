@@ -16,7 +16,6 @@
         <item quantity="other">%d categories</item>
     </plurals>
     <string name="more_income">Income</string>
-    <string name="more_income_summary">Used by Lifestyle inflation</string>
     <string name="more_backup">Backup and restore</string>
     <string name="more_backup_summary">Database file, CSV import and export</string>
     <string name="more_settings">Settings</string>

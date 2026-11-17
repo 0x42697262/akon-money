@@ -66,15 +66,6 @@ fun MoreContent(
             }
             item {
                 MoreRow(
-                    MoreItem.Income,
-                    stringResource(R.string.more_income),
-                    stringResource(R.string.more_income_summary),
-                    AkonIcons.AccountBalanceWallet,
-                    actions,
-                )
-            }
-            item {
-                MoreRow(
                     MoreItem.Backup,
                     stringResource(R.string.more_backup),
                     stringResource(R.string.more_backup_summary),
