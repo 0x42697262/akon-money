@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.ui.core.format.DayLabel
+import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -20,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -478,5 +480,29 @@ class HistoryViewModelTest {
         advanceUntilIdle()
         assertEquals(HistoryPage.Months, preferences.prefs.value.historyLastPage)
         assertEquals(HistoryPage.Months, started().state.value.startPage)
+    }
+
+    @Test
+    fun `a seed from Insights replaces the filter and a weekday chip can be removed`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.applySeed(
+            HistorySeed(
+                tagIds = listOf(FOOD.id),
+                from = LocalDate.of(2026, 11, 1),
+                to = LocalDate.of(2026, 11, 30),
+                weekdays = listOf(DayOfWeek.FRIDAY.value),
+            ),
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf(4L, 5), state.rowIds())
+        assertEquals(listOf(DayOfWeek.FRIDAY.value), expenses.queries.last().weekdays)
+        val weekdays = state.activeFilters.filterIsInstance<ActiveFilter.Weekdays>().single()
+        assertEquals(listOf(DayOfWeek.FRIDAY), weekdays.days)
+
+        viewModel.remove(weekdays)
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 4, 5), viewModel.state.value.rowIds())
     }
 }

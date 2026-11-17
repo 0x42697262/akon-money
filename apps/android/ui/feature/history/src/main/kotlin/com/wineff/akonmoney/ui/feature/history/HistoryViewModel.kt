@@ -20,6 +20,7 @@ import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,6 +131,8 @@ class HistoryViewModel(
     fun resetFilters() = updateFilter { it.reset() }
 
     fun remove(active: ActiveFilter) = updateFilter { it.without(active) }
+
+    fun applySeed(seed: HistorySeed) = updateFilter { HistoryFilter.of(seed).copy(search = null) }
 
     fun showMonth(month: YearMonth) {
         updateFilter { it.withMonth(month) }

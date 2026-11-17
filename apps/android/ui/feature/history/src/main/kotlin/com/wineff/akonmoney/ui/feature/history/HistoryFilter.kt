@@ -5,6 +5,7 @@ import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.TagFilterState
+import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.YearMonth
@@ -20,6 +21,7 @@ data class HistoryFilter(
     val excludeTagIds: List<Long> = emptyList(),
     val minAmountMinor: Long? = null,
     val maxAmountMinor: Long? = null,
+    val weekdays: List<Int> = emptyList(),
     val sort: ExpenseSort = ExpenseSort.Newest,
 ) : Serializable {
     val isGrouped: Boolean get() = sort == ExpenseSort.Newest || sort == ExpenseSort.Oldest
@@ -31,6 +33,7 @@ data class HistoryFilter(
                 excludeTagIds.isNotEmpty() ||
                 minAmountMinor != null ||
                 maxAmountMinor != null ||
+                weekdays.isNotEmpty() ||
                 sort != ExpenseSort.Newest
 
     fun tagState(tagId: Long): TagFilterState = when (tagId) {
@@ -57,6 +60,20 @@ data class HistoryFilter(
 
     fun reset(): HistoryFilter = HistoryFilter(search = search)
 
+    companion object {
+        private const val serialVersionUID: Long = 1L
+
+        fun of(seed: HistorySeed): HistoryFilter = HistoryFilter(
+            period = if (seed.from != null || seed.to != null) Period.Custom else Period.All,
+            from = seed.from,
+            to = seed.to,
+            includeTagIds = ArrayList(seed.tagIds),
+            minAmountMinor = seed.minAmountMinor,
+            maxAmountMinor = seed.maxAmountMinor,
+            weekdays = ArrayList(seed.weekdays),
+        )
+    }
+
     fun range(today: LocalDate): DateRange {
         val month = YearMonth.from(today)
         return when (period) {
@@ -80,11 +97,8 @@ data class HistoryFilter(
             excludeTagIds.associateWith { TagFilterState.Exclude },
         range = range(today),
         amount = AmountRange(minAmountMinor, maxAmountMinor),
+        weekdays = weekdays,
         sort = sort,
         pageSize = HistoryConstants.PAGE_SIZE,
     )
-
-    private companion object {
-        private const val serialVersionUID: Long = 1L
-    }
 }

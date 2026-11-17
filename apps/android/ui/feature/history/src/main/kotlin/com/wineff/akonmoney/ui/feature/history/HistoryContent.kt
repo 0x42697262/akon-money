@@ -54,9 +54,11 @@ import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 
 private val ChipSpacing = 8.dp
 private val ChipIconSize = 18.dp
@@ -199,6 +201,8 @@ private fun HistoryPages(
     }
 }
 
+private const val WEEKDAY_SEPARATOR = ", "
+
 @Composable
 private fun ActiveFilterChips(state: HistoryState, actions: HistoryActions) {
     Row(
@@ -253,7 +257,15 @@ internal fun activeFilterLabel(active: ActiveFilter, today: LocalDate): String =
 
     is ActiveFilter.Amount -> amountLabel(active.low, active.high)
 
+    is ActiveFilter.Weekdays -> weekdaysLabel(active.days)
+
     is ActiveFilter.Sorted -> sortLabel(active.sort)
+}
+
+@Composable
+private fun weekdaysLabel(days: List<DayOfWeek>): String {
+    val locale = currentLocale()
+    return days.joinToString(WEEKDAY_SEPARATOR) { it.getDisplayName(TextStyle.SHORT, locale) }
 }
 
 @Composable

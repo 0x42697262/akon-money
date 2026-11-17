@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.DayLabel
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
@@ -79,6 +80,10 @@ sealed interface ActiveFilter {
 
     data class Amount(val low: String, val high: String?) : ActiveFilter {
         override val key: String get() = "amount"
+    }
+
+    data class Weekdays(val days: List<DayOfWeek>) : ActiveFilter {
+        override val key: String get() = "weekdays"
     }
 
     data class Sorted(val sort: ExpenseSort) : ActiveFilter {

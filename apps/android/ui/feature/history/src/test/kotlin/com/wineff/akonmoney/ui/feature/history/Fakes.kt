@@ -160,7 +160,8 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
                     (query.range.from?.let { !row.spentOn.isBefore(it) } ?: true) &&
                     (query.range.to?.let { !row.spentOn.isAfter(it) } ?: true) &&
                     (query.amount.minMinor?.let { row.mainAmountMinor >= it } ?: true) &&
-                    (query.amount.maxMinor?.let { row.mainAmountMinor <= it } ?: true)
+                    (query.amount.maxMinor?.let { row.mainAmountMinor <= it } ?: true) &&
+                    (query.weekdays.isEmpty() || row.spentOn.dayOfWeek.value in query.weekdays)
             }
         return when (query.sort) {
             ExpenseSort.Newest -> filtered.sortedWith(

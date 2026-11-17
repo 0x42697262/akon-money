@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
 import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
+import com.wineff.akonmoney.ui.core.navigation.LocalHistorySeed
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
@@ -53,6 +54,14 @@ fun HistoryScreen() {
             shownFilter = state.filter
             listState.scrollToItem(0)
         }
+    }
+    val pendingSeed = LocalHistorySeed.current
+    LaunchedEffect(pendingSeed.value, startPageApplied) {
+        val seed = pendingSeed.value ?: return@LaunchedEffect
+        if (!startPageApplied) return@LaunchedEffect
+        viewModel.applySeed(seed)
+        pendingSeed.value = null
+        pagerState.scrollToPage(HistoryPage.Timeline.ordinal)
     }
     SelectionEffects(state.selection != null, viewModel::clearSelection)
     HistoryEventEffect(viewModel, pagerState, listState, snackbarHostState)

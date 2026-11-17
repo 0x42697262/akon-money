@@ -17,6 +17,19 @@ data class ExpenseSeed(
     }
 }
 
+data class HistorySeed(
+    val tagIds: List<Long> = emptyList(),
+    val from: LocalDate? = null,
+    val to: LocalDate? = null,
+    val minAmountMinor: Long? = null,
+    val maxAmountMinor: Long? = null,
+    val weekdays: List<Int> = emptyList(),
+) : Serializable {
+    private companion object {
+        private const val serialVersionUID: Long = 1L
+    }
+}
+
 sealed interface Route : Serializable {
     data object Home : Route
 
@@ -47,6 +60,10 @@ sealed interface Route : Serializable {
     data object About : Route
 
     data object Backup : Route
+
+    data class HistoryFiltered(val seed: HistorySeed) : Route
+
+    data class InsightDetail(val detail: InsightDrill) : Route
 
     data class AddExpense(val seed: ExpenseSeed = ExpenseSeed()) : Route
 

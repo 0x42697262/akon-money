@@ -12,6 +12,7 @@ import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.format.formatSignedPercent
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.YearMonth
@@ -138,6 +139,7 @@ internal fun activeFilters(filter: HistoryFilter, tags: Map<Long, Tag>, currency
                 ),
             )
         }
+        if (filter.weekdays.isNotEmpty()) add(ActiveFilter.Weekdays(filter.weekdays.map(DayOfWeek::of)))
         if (filter.sort != ExpenseSort.Newest) add(ActiveFilter.Sorted(filter.sort))
     }
 
@@ -146,6 +148,7 @@ internal fun HistoryFilter.without(filter: ActiveFilter): HistoryFilter = when (
     is ActiveFilter.Include -> copy(includeTagIds = emptyList())
     is ActiveFilter.Exclude -> copy(excludeTagIds = emptyList())
     is ActiveFilter.Amount -> copy(minAmountMinor = null, maxAmountMinor = null)
+    is ActiveFilter.Weekdays -> copy(weekdays = emptyList())
     is ActiveFilter.Sorted -> copy(sort = ExpenseSort.Newest)
 }
 

@@ -42,6 +42,8 @@ val LocalExpenseUndo = staticCompositionLocalOf { ExpenseUndo {} }
 
 val LocalBottomBarHidden = staticCompositionLocalOf<MutableState<Boolean>> { mutableStateOf(false) }
 
+val LocalHistorySeed = staticCompositionLocalOf<MutableState<HistorySeed?>> { mutableStateOf(null) }
+
 val LocalSnackbarHostState = staticCompositionLocalOf { SnackbarHostState() }
 
 val LocalViewModelFactory =
