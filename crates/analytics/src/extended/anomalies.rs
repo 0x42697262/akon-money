@@ -212,7 +212,7 @@ pub fn z_score_report(txns: &[Txn]) -> ZScoreReport {
             None => category_counts.push((anomaly.category.clone(), 1)),
         }
     }
-    category_counts.sort_by(|left, right| right.1.cmp(&left.1));
+    category_counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
     let heatmap_categories: Vec<String> =
         category_counts.into_iter().map(|(category, _)| category).take(HEATMAP_MAX_CATEGORIES).collect();
     let heatmap = heatmap_categories
@@ -349,7 +349,7 @@ pub fn rolling_report(txns: &[Txn]) -> RollingReport {
 
     anomalies.sort_by(|left, right| newest_first((left.day_index, left.id), (right.day_index, right.id)));
     let mut by_size: Vec<(&String, usize)> = groups.iter().map(|(category, rows)| (category, rows.len())).collect();
-    by_size.sort_by(|left, right| right.1.cmp(&left.1));
+    by_size.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
     reactivations.sort_by(|left: &ReactivationLane, right: &ReactivationLane| {
         right.marks.len().cmp(&left.marks.len()).then_with(|| locale_compare(&left.category, &right.category))
     });

@@ -275,7 +275,7 @@ pub fn year_end_report(txns: &[Txn]) -> Option<YearEndReport> {
             label: day.to_string(),
             current: (day <= as_of_day).then(|| current_cum.get(day as usize).copied().unwrap_or_default()),
             prior: prior_cum.get(day as usize).copied(),
-            projection: (day >= as_of_day).then(|| ytd + daily_run_rate * (day as f64 - as_of_day as f64)),
+            projection: (day >= as_of_day).then_some(ytd + daily_run_rate * (day as f64 - as_of_day as f64)),
         })
         .collect();
     if pace.last().map(|point| point.label.as_str()) != Some(year_days.to_string().as_str()) {
