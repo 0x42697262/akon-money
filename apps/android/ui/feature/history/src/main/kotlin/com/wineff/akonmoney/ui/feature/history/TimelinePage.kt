@@ -25,6 +25,7 @@ import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.DayHeader
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
 import com.wineff.akonmoney.ui.core.components.EmptyScreenAction
+import com.wineff.akonmoney.ui.core.components.PinToTopOnInsert
 import com.wineff.akonmoney.ui.core.components.Scroller
 import com.wineff.akonmoney.ui.core.components.SwipeToDeleteBox
 import com.wineff.akonmoney.ui.core.components.VerticalFastScroller
@@ -63,6 +64,7 @@ internal fun TimelinePage(
     val monthTotals by rememberUpdatedState(state.monthTotals)
     val grouped = state.group != TimelineGroup.None
     val monthFormatter = DateTimeFormatter.ofPattern(HistoryConstants.MONTH_PATTERN, locale)
+    PinToTopOnInsert(listState, state.entries.firstOrNull()?.let(::entryListKey))
     VerticalFastScroller(
         listState = listState,
         bottomContentPadding = contentPadding.calculateBottomPadding(),
@@ -84,20 +86,25 @@ internal fun TimelinePage(
                 when (entry) {
                     is TimelineEntry.Day ->
                         stickyHeader(
-                            key = Scroller.STICKY_HEADER_KEY_PREFIX + entry.key,
+                            key = entryListKey(entry),
                             contentType = DAY_CONTENT_TYPE,
                         ) {
                             GroupHeader(entry, state.headerTapFilter, actions)
                         }
 
                     is TimelineEntry.Row ->
-                        item(key = entry.key, contentType = ROW_CONTENT_TYPE) {
+                        item(key = entryListKey(entry), contentType = ROW_CONTENT_TYPE) {
                             HistoryRow(entry.item, state, actions)
                         }
                 }
             }
         }
     }
+}
+
+private fun entryListKey(entry: TimelineEntry): Any = when (entry) {
+    is TimelineEntry.Day -> Scroller.STICKY_HEADER_KEY_PREFIX + entry.key
+    is TimelineEntry.Row -> entry.key
 }
 
 @Composable

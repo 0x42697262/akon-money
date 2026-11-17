@@ -126,6 +126,7 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
 
 class FakeExpenseRepository(initial: List<Expense>) : ExpenseRepository {
     val items = MutableStateFlow(initial)
+    private var nextId = (initial.maxOfOrNull { it.id } ?: 0) + 1
 
     override fun expenses(query: ExpenseQuery): Flow<Page<Expense>> = items.map { all ->
         val filtered = matching(all, query)
@@ -167,8 +168,9 @@ class FakeExpenseRepository(initial: List<Expense>) : ExpenseRepository {
     }
 
     override suspend fun restore(deleted: Expense): Expense {
-        items.update { it + deleted }
-        return deleted
+        val copy = deleted.copy(id = nextId++)
+        items.update { it + copy }
+        return copy
     }
 
     override suspend fun deleteMany(ids: List<Long>): List<Expense> = ids.map { delete(it) }
