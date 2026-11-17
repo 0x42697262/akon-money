@@ -55,8 +55,6 @@
         #        emulator then runs it under QEMU software translation (TCG). No
         #        /dev/kvm needed, but boot is slow. (emu-start already uses
         #        software GL, so no GPU passthrough is required either way.)
-        #   Or skip the emulator entirely and develop against the desktop target
-        #   (`pnpm tauri dev`, webkitgtk) — no KVM involved.
         avdApi = "34";
         systemImageType = "google_apis";
         systemImageAbi = "x86_64";
@@ -78,44 +76,6 @@
         };
         androidSdk = androidComposition.androidsdk;
         androidSdkRoot = "${androidSdk}/libexec/android-sdk";
-
-        # ── Project-local Postgres helpers ─────────────────────────────────────
-        # A throwaway cluster under ./.pg on a non-default port, so it never
-        # collides with a system Postgres. Data + socket are inside the repo.
-        pgPort = "5433";
-        pgDb = "akon_money";
-
-        pg-start = pkgs.writeShellScriptBin "pg-start" ''
-          set -euo pipefail
-          : "''${PGDATA:?run inside the nix devshell}"
-          mkdir -p "$PGHOST"
-          if [ ! -s "$PGDATA/PG_VERSION" ]; then
-            echo "initdb: creating cluster in $PGDATA"
-            initdb --auth=trust --username=postgres --encoding=UTF8 --no-locale "$PGDATA" >/dev/null
-          fi
-          if ${pkgs.postgresql_16}/bin/pg_ctl status -D "$PGDATA" >/dev/null 2>&1; then
-            echo "postgres already running"
-          else
-            pg_ctl start -D "$PGDATA" -l "$PGDATA/server.log" \
-              -o "-p ${pgPort} -k $PGHOST -c listen_addresses=127.0.0.1"
-          fi
-          createdb -h "$PGHOST" -p ${pgPort} -U postgres ${pgDb} 2>/dev/null || true
-          echo "postgres up · 127.0.0.1:${pgPort} · socket $PGHOST · db ${pgDb}"
-        '';
-
-        pg-stop = pkgs.writeShellScriptBin "pg-stop" ''
-          set -euo pipefail
-          : "''${PGDATA:?run inside the nix devshell}"
-          pg_ctl stop -D "$PGDATA" -m fast || true
-        '';
-
-        pg-reset = pkgs.writeShellScriptBin "pg-reset" ''
-          set -euo pipefail
-          : "''${PGDATA:?run inside the nix devshell}"
-          pg_ctl stop -D "$PGDATA" -m immediate 2>/dev/null || true
-          rm -rf "$PGDATA"
-          echo "wiped $PGDATA — run pg-start to reinitialize"
-        '';
 
         # ── Android emulator helpers ───────────────────────────────────────────
         # AVDs live in ~/.android/avd (writable home, not the read-only store).
@@ -139,7 +99,7 @@
           # Refuse to start a second instance of the same AVD (that aborts with a
           # confusing FATAL). Reuse the running one instead.
           if adb devices 2>/dev/null | grep -q '^emulator-'; then
-            echo "an emulator is already running — reuse it (emu-view / tauri android dev):"
+            echo "an emulator is already running — reuse it (emu-view / ./gradlew installDebug):"
             adb devices | grep '^emulator-'
             echo "to restart it: adb -s <id> emu kill"
             exit 0
@@ -170,8 +130,8 @@
         # signature and breaks updates for anyone who installed the old build.
         android-keygen = pkgs.writeShellScriptBin "android-keygen" ''
           set -euo pipefail
-          ks="src-tauri/gen/android/release.keystore"
-          props="src-tauri/gen/android/keystore.properties"
+          ks="apps/android/release.keystore"
+          props="apps/android/keystore.properties"
           alias="''${1:-akon}"
           if [ -f "$ks" ]; then
             echo "keystore already exists at $ks — refusing to overwrite"
@@ -193,52 +153,18 @@
           echo "wrote $ks and $props (both gitignored)"
         '';
 
-        # ── One-command local release ──────────────────────────────────────────
-        # Runs the same steps CI would: build the signed arm64 APK and cut a
-        # release via semantic-release (--no-ci lets it run outside a pipeline).
-        # Needs GITLAB_TOKEN in the env and a keystore from `android-keygen`.
-        # Pass --dry-run to preview the next version without pushing anything.
-        release = pkgs.writeShellScriptBin "release" ''
-          set -euo pipefail
-          : "''${GITLAB_TOKEN:?set GITLAB_TOKEN (a project access token with api + write_repository)}"
-          export GITLAB_URL="''${GITLAB_URL:-https://seggs.wineff.net}"
-          pnpm install --frozen-lockfile
-   	  pnpm exec semantic-release --no-ci "$@"
-
-        '';
       in
       {
         devShells.default = pkgs.mkShell {
-          # pkg-config must be a native input so the desktop Tauri build can
-          # discover webkitgtk/gtk/soup via PKG_CONFIG_PATH.
-          nativeBuildInputs = [ pkgs.pkg-config ];
-
-          # Runtime libs for `tauri dev` on the Linux desktop (the webview host).
-          buildInputs = [
-            pkgs.webkitgtk_4_1
-            pkgs.gtk3
-            pkgs.libsoup_3
-            pkgs.glib
-            pkgs.openssl
-            pkgs.librsvg
-          ];
-
           packages = [
             rustToolchain
             androidSdk
 
-            pkgs.nodejs_22
-            pkgs.pnpm
             pkgs.jdk17
 
-            pkgs.postgresql_16
-            pkgs.sqlx-cli
             pkgs.cargo-nextest
             pkgs.cargo-ndk
 
-            pg-start
-            pg-stop
-            pg-reset
 
             avd-create
             emu-start
@@ -246,7 +172,6 @@
             pkgs.scrcpy
 
             android-keygen
-            release
           ];
 
           shellHook = ''
@@ -261,18 +186,12 @@
             # Put adb / emulator / avdmanager on PATH (they live under the SDK dir).
             export PATH="${androidSdkRoot}/platform-tools:${androidSdkRoot}/emulator:${androidSdkRoot}/cmdline-tools/latest/bin:$PATH"
 
-            # ── Project-local Postgres ──
-            export PGDATA="$PWD/.pg/data"
-            export PGHOST="$PWD/.pg/socket"
-            export PGPORT="${pgPort}"
-            export DATABASE_URL="postgres://postgres@127.0.0.1:${pgPort}/${pgDb}"
-
             echo "akon-money devshell ready"
-            echo "  rust    $(rustc --version 2>/dev/null | cut -d' ' -f2)   node $(node --version)"
-            echo "  postgres: pg-start / pg-stop / pg-reset   DATABASE_URL set"
+            echo "  rust    $(rustc --version 2>/dev/null | cut -d' ' -f2)   java $(java -version 2>&1 | head -1 | cut -d'"' -f2)"
             echo "  android : ANDROID_HOME + NDK_HOME set"
             echo "  emulator: avd-create · emu-start (headless) · emu-view (scrcpy window)"
-            echo "  release : android-keygen (once) · release (build signed APK + cut release)"
+            echo "  app     : cd apps/android && ./gradlew verify"
+            echo "  release : scripts/release-android.sh (android-keygen only for a brand-new key)"
             if [ ! -w /dev/kvm ]; then
               echo "  ⚠ /dev/kvm not writable — emulator will be slow or fail."
               echo "    add yourself to the 'kvm' group (or fix its perms) and re-log."
@@ -280,15 +199,10 @@
           '';
         };
 
-        # Lean shell for CI test/lint jobs: Rust (cargo tests) + node/pnpm
-        # (frontend). No Android SDK, emulator, JDK or Postgres -- the Android
-        # release job uses the full default shell, which already sets up the
-        # SDK/NDK/JDK env in its shellHook.
+        # Lean shell for Rust-only checks (cargo test / clippy); no Android SDK.
         devShells.ci = pkgs.mkShell {
           packages = [
             rustToolchain
-            pkgs.nodejs_22
-            pkgs.pnpm
           ];
         };
       });
