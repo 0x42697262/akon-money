@@ -284,38 +284,33 @@ internal fun amountLabel(low: String, high: String?): String = if (high == null)
 }
 
 @Composable
-internal fun periodLabel(period: Period, from: LocalDate?, to: LocalDate?, today: LocalDate): String {
+internal fun periodLabel(period: Period, from: LocalDate?, to: LocalDate?, today: LocalDate): String = when (period) {
+    Period.All -> stringResource(R.string.history_period_all)
+
+    Period.ThisMonth -> stringResource(R.string.history_period_this_month)
+
+    Period.LastMonth -> stringResource(R.string.history_period_last_month)
+
+    Period.ThreeMonths -> stringResource(R.string.history_period_three_months)
+
+    Period.Month, Period.Week, Period.Day, Period.Custom ->
+        rangeLabel(period, from, to, today) ?: stringResource(R.string.history_period_custom)
+}
+
+@Composable
+private fun rangeLabel(period: Period, from: LocalDate?, to: LocalDate?, today: LocalDate): String? {
     val locale = currentLocale()
+    if (from == null) return null
     return when (period) {
-        Period.All -> stringResource(R.string.history_period_all)
+        Period.Month -> monthLabel(from, locale)
 
-        Period.ThisMonth -> stringResource(R.string.history_period_this_month)
+        Period.Day -> dayLabelText(dayLabel(from, today, locale))
 
-        Period.LastMonth -> stringResource(R.string.history_period_last_month)
+        Period.Week -> to?.let { weekLabel(from, it, today, locale) }
 
-        Period.ThreeMonths -> stringResource(R.string.history_period_three_months)
-
-        Period.Month ->
-            from?.format(DateTimeFormatter.ofPattern(HistoryConstants.MONTH_TITLE_PATTERN, locale))
-                ?: stringResource(R.string.history_period_custom)
-
-        Period.Day -> from?.let { dayLabelText(dayLabel(it, today, locale)) }
-            ?: stringResource(R.string.history_period_custom)
-
-        Period.Week ->
-            if (from != null && to != null) {
-                weekLabel(from, to, today, locale)
-            } else {
-                stringResource(R.string.history_period_custom)
-            }
-
-        Period.Custom -> {
+        else -> to?.let {
             val formatter = DateTimeFormatter.ofPattern(HistoryConstants.DAY_PATTERN, locale)
-            if (from != null && to != null) {
-                stringResource(R.string.history_chip_range, from.format(formatter), to.format(formatter))
-            } else {
-                stringResource(R.string.history_period_custom)
-            }
+            stringResource(R.string.history_chip_range, from.format(formatter), it.format(formatter))
         }
     }
 }
