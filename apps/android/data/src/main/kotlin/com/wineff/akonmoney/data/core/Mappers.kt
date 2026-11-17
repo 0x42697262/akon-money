@@ -34,7 +34,8 @@ internal fun DaySummaryOut.toDomain(): DaySummary? = parseDateOrNull(date)?.let 
     DaySummary(it, spentMinor, count.toInt(), transferCount.toInt(), transferMinor, recurringMinor)
 }
 
-internal fun DbStatsOut.toDomain(): DbStats = DbStats(sizeBytes, expenseCount, tagCount)
+internal fun DbStatsOut.toDomain(schemaVersion: Long): DbStats =
+    DbStats(sizeBytes, expenseCount, tagCount, schemaVersion)
 
 internal fun parseDateOrNull(text: String): LocalDate? =
     text.trim().takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }

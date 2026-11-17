@@ -246,7 +246,7 @@ class FakeBackupRepository : BackupRepository {
     val restored = mutableListOf<FileLocation>()
     var failValidation: Exception? = null
 
-    override fun stats(): Flow<DbStats> = flowOf(DbStats(0, 0, 0))
+    override fun stats(): Flow<DbStats> = flowOf(DbStats(0, 0, 0, 0))
 
     override suspend fun validate(source: FileLocation) {
         failValidation?.let { throw it }

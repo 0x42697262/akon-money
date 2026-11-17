@@ -1,6 +1,6 @@
 package com.wineff.akonmoney.domain.model
 
-data class DbStats(val sizeBytes: Long, val expenseCount: Long, val tagCount: Long)
+data class DbStats(val sizeBytes: Long, val expenseCount: Long, val tagCount: Long, val schemaVersion: Long)
 
 data class AppStateEntry(val key: String, val version: Long, val value: String, val updatedAt: String)
 

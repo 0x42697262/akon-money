@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.dp
 private const val ICON_SIZE = 24f
 private const val VIEWPORT_SIZE = 960f
 
-private fun symbol(name: String, autoMirror: Boolean, pathData: String): ImageVector = ImageVector
+internal fun symbol(name: String, autoMirror: Boolean, pathData: String): ImageVector = ImageVector
     .Builder(
         name = name,
         defaultWidth = ICON_SIZE.dp,

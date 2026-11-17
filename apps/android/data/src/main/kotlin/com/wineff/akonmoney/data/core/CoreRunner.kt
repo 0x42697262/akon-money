@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.data.core
 
 import com.wineff.akonmoney.data.DataConstants
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.ffi.StoreInterface
 import kotlinx.coroutines.CoroutineDispatcher
@@ -38,8 +39,12 @@ internal class CoreSession(val core: AkonCore, val currencies: CurrencyTable, pr
         .totalSeconds / DataConstants.SECONDS_PER_MINUTE
 }
 
-internal class CoreRunner(private val open: () -> AkonCore, val dispatcher: CoroutineDispatcher, val clock: Clock) :
-    AutoCloseable {
+internal class CoreRunner(
+    private val open: () -> AkonCore,
+    val dispatcher: CoroutineDispatcher,
+    val clock: Clock,
+    private val onError: (DomainError) -> Unit = {},
+) : AutoCloseable {
     private val opened = lazy(open)
     private val session by lazy {
         val core = opened.value
@@ -50,11 +55,20 @@ internal class CoreRunner(private val open: () -> AkonCore, val dispatcher: Coro
 
     val changes: SharedFlow<Unit> = changeSignal.asSharedFlow()
 
-    suspend fun <T> call(block: CoreSession.() -> T): T = withContext(dispatcher) { mappingErrors { session.block() } }
+    suspend fun <T> call(block: CoreSession.() -> T): T = withContext(dispatcher) {
+        reporting { mappingErrors { session.block() } }
+    }
 
     suspend fun <T> write(block: CoreSession.() -> T): T = call(block).also { changeSignal.emit(Unit) }
 
-    suspend fun <T> io(block: () -> T): T = withContext(dispatcher) { mappingErrors(block) }
+    suspend fun <T> io(block: () -> T): T = withContext(dispatcher) { reporting { mappingErrors(block) } }
+
+    private inline fun <T> reporting(block: () -> T): T = try {
+        block()
+    } catch (error: DomainError) {
+        onError(error)
+        throw error
+    }
 
     suspend fun cleanup(block: () -> Unit) = withContext(dispatcher + NonCancellable) { block() }
 

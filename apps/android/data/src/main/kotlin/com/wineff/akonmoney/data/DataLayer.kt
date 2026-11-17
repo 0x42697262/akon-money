@@ -6,6 +6,8 @@ import com.wineff.akonmoney.data.backup.ContentResolverStreams
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.FfiCore
 import com.wineff.akonmoney.data.currency.CurrencyRepositoryImpl
+import com.wineff.akonmoney.data.debuglog.DebugLogFile
+import com.wineff.akonmoney.data.debuglog.DebugLogRepositoryImpl
 import com.wineff.akonmoney.data.expense.ExpenseRepositoryImpl
 import com.wineff.akonmoney.data.preferences.PreferencesRepositoryImpl
 import com.wineff.akonmoney.data.rates.FrankfurterRateSource
@@ -14,6 +16,7 @@ import com.wineff.akonmoney.data.report.ReportRepositoryImpl
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
@@ -31,11 +34,25 @@ class DataLayer(
     databaseName: String = DataConstants.DATABASE_FILE_NAME,
 ) : AutoCloseable {
     private val appContext: Context = context.applicationContext
+    private val streams = ContentResolverStreams(appContext.contentResolver)
+    private val log =
+        DebugLogRepositoryImpl(
+            DebugLogFile(
+                log = File(appContext.filesDir, DebugLogConstants.LOG_FILE_NAME),
+                flag = File(appContext.filesDir, DebugLogConstants.FLAG_FILE_NAME),
+                clock = clock,
+                maxBytes = DebugLogConstants.MAX_LOG_BYTES,
+                trimToBytes = DebugLogConstants.TRIM_TO_BYTES,
+            ),
+            dispatcher.limitedParallelism(1),
+            streams,
+        )
     private val runner =
         CoreRunner(
             open = { FfiCore(databaseFile(appContext, databaseName).path) },
             dispatcher = dispatcher,
             clock = clock,
+            onError = log::recordError,
         )
 
     val expenses: ExpenseRepository = ExpenseRepositoryImpl(runner)
@@ -44,7 +61,8 @@ class DataLayer(
     val currency: CurrencyRepository = CurrencyRepositoryImpl(runner, rateSource)
     val preferences: PreferencesRepository = PreferencesRepositoryImpl(runner)
     val backup: BackupRepository =
-        BackupRepositoryImpl(runner, ContentResolverStreams(appContext.contentResolver), appContext.cacheDir)
+        BackupRepositoryImpl(runner, streams, appContext.cacheDir)
+    val debugLog: DebugLogRepository = log
 
     override fun close() = runner.close()
 }

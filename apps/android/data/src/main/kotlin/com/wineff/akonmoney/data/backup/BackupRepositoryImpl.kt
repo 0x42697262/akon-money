@@ -38,7 +38,7 @@ internal class BackupRepositoryImpl(
     private val streams: DocumentStreams,
     private val tempDir: File,
 ) : BackupRepository {
-    override fun stats(): Flow<DbStats> = runner.observe { store.dbStats().toDomain() }
+    override fun stats(): Flow<DbStats> = runner.observe { store.dbStats().toDomain(store.schemaVersion()) }
 
     override suspend fun validate(source: FileLocation) =
         withLocalCopy(source, DataConstants.TEMP_DB_SUFFIX) { path -> runner.call { core.validateBackup(path) } }

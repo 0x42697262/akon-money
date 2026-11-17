@@ -2,6 +2,7 @@ package com.wineff.akonmoney.data
 
 import com.wineff.akonmoney.data.core.AkonCore
 import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.ffi.AnalyticsReportOut
 import com.wineff.akonmoney.ffi.AppStateEntryOut
 import com.wineff.akonmoney.ffi.CategorySeriesOut
@@ -162,4 +163,5 @@ internal fun fakeRunner(
     store: StoreInterface,
     dispatcher: CoroutineDispatcher,
     clock: Clock = clockAt("2026-11-15T04:00:00Z"),
-): CoreRunner = CoreRunner({ FakeCore(store) }, dispatcher, clock)
+    onError: (DomainError) -> Unit = {},
+): CoreRunner = CoreRunner({ FakeCore(store) }, dispatcher, clock, onError)
