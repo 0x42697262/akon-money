@@ -27,7 +27,7 @@ class MonthsPageTest {
     val compose = createComposeRule()
 
     @Test
-    fun `tapping a day bar selects it in place instead of opening the month`() {
+    fun `a day bar selects in place and only the month header opens the month`() {
         val selected = mutableListOf<LocalDate?>()
         val opened = mutableListOf<YearMonth>()
         val day = TODAY.minusDays(1)
@@ -57,5 +57,9 @@ class MonthsPageTest {
 
         assertEquals(listOf<LocalDate?>(day), selected)
         assertEquals(emptyList(), opened)
+
+        compose.onNodeWithTag(TestTags.HISTORY_MONTH_PREFIX + YearMonth.from(TODAY)).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(YearMonth.from(TODAY)), opened)
     }
 }

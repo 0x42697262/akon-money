@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.history
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -73,44 +74,53 @@ internal fun MonthsPage(state: HistoryState, actions: HistoryActions, contentPad
 private fun MonthCardView(card: MonthCard, state: HistoryState, actions: HistoryActions) {
     val day = card.selectedDay
     Surface(
-        onClick = { actions.onShowMonth(card.month) },
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = MaterialTheme.padding.medium)
-            .testTag(TestTags.HISTORY_MONTH_PREFIX + card.month),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
         shape = CardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(modifier = Modifier.padding(CardPadding)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (day != null) AnnotatedString(dayTitle(day, state)) else monthTitle(card),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                card.change?.takeIf { day == null }?.let { change ->
+        Column(modifier = Modifier.padding(bottom = CardPadding)) {
+            Column(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { actions.onShowMonth(card.month) }
+                    .padding(start = CardPadding, end = CardPadding, top = CardPadding)
+                    .testTag(TestTags.HISTORY_MONTH_PREFIX + card.month),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = change,
-                        style = MaterialTheme.typography.labelMedium,
-                        color =
-                        when (card.trend) {
-                            Trend.Up -> MaterialTheme.akonColors.warn
-                            Trend.Down -> MaterialTheme.akonColors.good
-                            Trend.Flat -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        text = if (day != null) AnnotatedString(dayTitle(day, state)) else monthTitle(card),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    card.change?.takeIf { day == null }?.let { change -> ChangeLabel(change, card.trend) }
                 }
+                AmountText(
+                    text = day?.total ?: card.total,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace),
+                )
             }
-            AmountText(
-                text = day?.total ?: card.total,
-                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace),
-            )
-            DayBars(card, actions)
+            Column(modifier = Modifier.padding(horizontal = CardPadding)) {
+                DayBars(card, actions)
+            }
             if (day != null) DayDetail(day, actions)
         }
     }
+}
+
+@Composable
+private fun ChangeLabel(change: String, trend: Trend) {
+    Text(
+        text = change,
+        style = MaterialTheme.typography.labelMedium,
+        color =
+        when (trend) {
+            Trend.Up -> MaterialTheme.akonColors.warn
+            Trend.Down -> MaterialTheme.akonColors.good
+            Trend.Flat -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+    )
 }
 
 @Composable
