@@ -34,7 +34,7 @@ import com.wineff.akonmoney.ui.core.components.ExpenseRow
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.color
-import com.wineff.akonmoney.ui.core.components.icon
+import com.wineff.akonmoney.ui.core.components.glyph
 import com.wineff.akonmoney.ui.core.components.tagColor
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
@@ -225,7 +225,7 @@ private fun DrillRowItem(row: DrillRow, onExpense: (Long) -> Unit) {
         subtitle = time?.let { stringResource(R.string.drill_row_meta, tags, it) } ?: tags,
         amount = row.amount,
         avatarColor = row.firstTag?.color() ?: MaterialTheme.colorScheme.surfaceContainerHighest,
-        icon = row.firstTag?.icon(),
+        icon = row.firstTag?.glyph(),
         modifier = Modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + row.id),
         onClick = { onExpense(row.id) },
     )

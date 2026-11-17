@@ -28,7 +28,7 @@ import com.wineff.akonmoney.ui.core.components.Scroller
 import com.wineff.akonmoney.ui.core.components.SwipeToDeleteBox
 import com.wineff.akonmoney.ui.core.components.VerticalFastScroller
 import com.wineff.akonmoney.ui.core.components.color
-import com.wineff.akonmoney.ui.core.components.icon
+import com.wineff.akonmoney.ui.core.components.tagGlyph
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
@@ -124,7 +124,7 @@ private fun HistoryRow(item: HistoryItem, state: HistoryState, actions: HistoryA
             subtitle = rowSubtitle(item, state),
             amount = item.amount,
             avatarColor = tag?.color() ?: FallbackTagColor,
-            icon = tag?.icon() ?: AkonIcons.Label,
+            icon = tagGlyph(tag),
             muted = item.isTransfer,
             selected = selected,
             onClick = { if (selection != null) actions.onToggle(item) else actions.onOpen(item.id) },

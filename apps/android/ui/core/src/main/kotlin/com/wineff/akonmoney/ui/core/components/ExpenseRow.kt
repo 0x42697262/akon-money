@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -38,7 +37,7 @@ fun ExpenseRow(
     subtitle: String,
     amount: String,
     avatarColor: Color,
-    icon: ImageVector?,
+    icon: TagGlyph?,
     modifier: Modifier = Modifier,
     muted: Boolean = false,
     selected: Boolean = false,
@@ -105,14 +104,14 @@ private fun ExpenseRowPreview() {
                     subtitle = stringResource(R.string.sample_expense_lunch_meta),
                     amount = stringResource(R.string.sample_expense_lunch_amount),
                     avatarColor = SampleColors.food,
-                    icon = AkonIcons.Restaurant,
+                    icon = TagGlyph.Vector(AkonIcons.Restaurant),
                 )
                 ExpenseRow(
                     title = stringResource(R.string.sample_expense_savings),
                     subtitle = stringResource(R.string.sample_expense_savings_meta),
                     amount = stringResource(R.string.sample_expense_savings_amount),
                     avatarColor = SampleColors.savings,
-                    icon = AkonIcons.Savings,
+                    icon = TagGlyph.Vector(AkonIcons.Savings),
                     muted = true,
                 )
             }

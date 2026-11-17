@@ -18,8 +18,7 @@ import com.wineff.akonmoney.ui.core.components.ExpenseRow
 import com.wineff.akonmoney.ui.core.components.FallbackTagColor
 import com.wineff.akonmoney.ui.core.components.SwipeToDeleteBox
 import com.wineff.akonmoney.ui.core.components.color
-import com.wineff.akonmoney.ui.core.components.icon
-import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.components.tagGlyph
 import com.wineff.akonmoney.ui.core.theme.padding
 import java.time.format.DateTimeFormatter
 
@@ -77,7 +76,7 @@ internal fun StaticExpenseRow(
         subtitle = expenseSubtitle(item, trailing, showId),
         amount = item.amount,
         avatarColor = tag?.color() ?: FallbackTagColor,
-        icon = tag?.icon() ?: AkonIcons.Label,
+        icon = tagGlyph(tag),
         modifier = modifier,
         muted = item.isTransfer,
         onClick = { onOpen(item.id) },

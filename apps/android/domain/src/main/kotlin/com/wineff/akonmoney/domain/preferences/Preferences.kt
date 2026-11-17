@@ -87,6 +87,7 @@ data class Preferences(
     val mostUsedTagCount: Int = DomainConstants.DEFAULT_MOST_USED_TAGS,
     val swipeDelete: SwipeDelete = SwipeDelete.Left,
     val insightsMonthlyRange: MonthlyTotalsRange = MonthlyTotalsRange.LastTwelveMonths,
+    val tagIcons: Map<Long, String> = emptyMap(),
 ) {
     val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage
 

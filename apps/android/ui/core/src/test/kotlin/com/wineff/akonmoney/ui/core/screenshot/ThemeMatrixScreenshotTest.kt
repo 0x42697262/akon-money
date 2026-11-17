@@ -17,6 +17,7 @@ import com.wineff.akonmoney.ui.core.components.ExpenseRow
 import com.wineff.akonmoney.ui.core.components.PaceCard
 import com.wineff.akonmoney.ui.core.components.PaceTrend
 import com.wineff.akonmoney.ui.core.components.SampleColors
+import com.wineff.akonmoney.ui.core.components.TagGlyph
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
@@ -78,21 +79,21 @@ private fun HomeSample() {
             subtitle = stringResource(R.string.sample_expense_lunch_meta),
             amount = formatMoney(18_900, peso),
             avatarColor = SampleColors.food,
-            icon = AkonIcons.Restaurant,
+            icon = TagGlyph.Vector(AkonIcons.Restaurant),
         )
         ExpenseRow(
             title = stringResource(R.string.sample_expense_grab),
             subtitle = stringResource(R.string.sample_expense_grab_meta),
             amount = formatMoney(24_500, peso),
             avatarColor = SampleColors.transport,
-            icon = AkonIcons.DirectionsCar,
+            icon = TagGlyph.Vector(AkonIcons.DirectionsCar),
         )
         ExpenseRow(
             title = stringResource(R.string.sample_expense_savings),
             subtitle = stringResource(R.string.sample_expense_savings_meta),
             amount = formatMoney(500_000, peso),
             avatarColor = SampleColors.savings,
-            icon = AkonIcons.Savings,
+            icon = TagGlyph.Vector(AkonIcons.Savings),
             muted = true,
         )
     }

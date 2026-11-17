@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.ui.core.icons.IconGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -262,6 +263,79 @@ class TagsViewModelTest {
         assertNull(viewModel.state.value.dialog)
         assertEquals(listOf("Daily Food", "Grocery"), viewModel.state.value.sections[0].rows.map { it.tag.name })
     }
+
+    @Test
+    fun `the icon picker searches and filters by group, then the pick saves with the tag`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openEdit(COFFEE.id)
+        assertNull(viewModel.form().icon)
+
+        viewModel.openIconPicker()
+        val picker = assertIs<TagsDialog.IconPicker>(viewModel.state.value.dialog)
+        assertEquals(IconPickerState(), picker.picker)
+        assertEquals("Coffee", picker.form.name)
+
+        viewModel.selectIconGroup(IconGroup.Food)
+        assertEquals(IconGroup.Food, viewModel.picker().group)
+        viewModel.searchIcons("cof")
+        assertEquals(IconPickerState(query = "cof", group = IconGroup.Food), viewModel.picker())
+        viewModel.selectIconGroup(null)
+        assertEquals(IconPickerState(query = "cof"), viewModel.picker())
+
+        viewModel.pickIcon("coffee_maker")
+        assertEquals("coffee_maker", viewModel.form().icon)
+        assertTrue(preferences.prefs.value.tagIcons.isEmpty())
+
+        viewModel.saveTag()
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.dialog)
+        assertEquals(mapOf(COFFEE.id to "coffee_maker"), preferences.prefs.value.tagIcons)
+
+        viewModel.openEdit(COFFEE.id)
+        assertEquals("coffee_maker", viewModel.form().icon)
+        viewModel.openIconPicker()
+        viewModel.closeIconPicker()
+        assertEquals("coffee_maker", viewModel.form().icon)
+        viewModel.openIconPicker()
+        viewModel.resetIcon()
+        assertNull(viewModel.form().icon)
+        viewModel.saveTag()
+        advanceUntilIdle()
+        assertEquals(emptyMap(), preferences.prefs.value.tagIcons)
+    }
+
+    @Test
+    fun `a new tag keeps its picked icon under the id it gets`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openNew()
+        viewModel.updateForm(viewModel.form().copy(name = "Milk tea"))
+        viewModel.openIconPicker()
+        viewModel.pickIcon("emoji_food_beverage")
+        viewModel.saveTag()
+        advanceUntilIdle()
+
+        assertEquals(mapOf(81L to "emoji_food_beverage"), preferences.prefs.value.tagIcons)
+    }
+
+    @Test
+    fun `renumbering or deleting a tag moves or removes its icon entry`() = runTest(dispatcher) {
+        preferences.prefs.value =
+            Preferences(modifiableTagIds = true, tagIcons = mapOf(COFFEE.id to "coffee", ELECTRICITY.id to "bolt"))
+        val viewModel = started()
+        viewModel.openEdit(ELECTRICITY.id)
+        viewModel.updateForm(viewModel.form().copy(idText = "112"))
+        viewModel.saveTag()
+        advanceUntilIdle()
+        assertEquals(mapOf(COFFEE.id to "coffee", 112L to "bolt"), preferences.prefs.value.tagIcons)
+
+        viewModel.openEdit(COFFEE.id)
+        viewModel.askDeleteTag()
+        viewModel.confirmDeleteTag()
+        advanceUntilIdle()
+        assertEquals(mapOf(112L to "bolt"), preferences.prefs.value.tagIcons)
+    }
+
+    private fun TagsViewModel.picker(): IconPickerState = assertIs<TagsDialog.IconPicker>(state.value.dialog).picker
 
     @Test
     fun `adding a category rejects blanks and duplicates ignoring case`() = runTest(dispatcher) {

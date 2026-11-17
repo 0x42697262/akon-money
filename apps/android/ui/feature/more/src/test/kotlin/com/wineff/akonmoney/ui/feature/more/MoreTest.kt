@@ -173,6 +173,8 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setSwipeDelete(swipe: SwipeDelete) = Unit
 
     override suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange) = Unit
+
+    override suspend fun setTagIcon(tagId: Long, icon: String?) = Unit
 }
 
 private class PesoCurrency : CurrencyRepository {

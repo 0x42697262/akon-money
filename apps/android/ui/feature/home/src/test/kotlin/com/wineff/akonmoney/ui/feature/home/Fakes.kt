@@ -243,6 +243,8 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange) = prefs.update {
         it.copy(insightsMonthlyRange = range)
     }
+
+    override suspend fun setTagIcon(tagId: Long, icon: String?) = Unit
 }
 
 class FakeCurrencyRepository : CurrencyRepository {

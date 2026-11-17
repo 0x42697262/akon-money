@@ -16,6 +16,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +32,10 @@ import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
+import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
+import com.wineff.akonmoney.ui.core.icons.LocalTagIcons
+import com.wineff.akonmoney.ui.core.icons.MaterialSymbolTable
+import com.wineff.akonmoney.ui.core.icons.MaterialSymbols
 import com.wineff.akonmoney.ui.core.navigation.ExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
@@ -53,6 +58,8 @@ import com.wineff.akonmoney.ui.core.R as CoreR
 fun AkonApp(container: AppContainer) {
     val preferencesFlow = remember(container) { container.preferences.preferences() }
     val preferences by preferencesFlow.collectAsStateWithLifecycle(initialValue = null)
+    val resources = LocalResources.current
+    val symbols by produceState(MaterialSymbolTable.Empty, resources) { value = MaterialSymbols.load(resources) }
     val current = preferences ?: return
     val themeMode = ThemeMode.valueOf(current.themeMode.name)
     SystemBarsEffect(themeMode)
@@ -62,7 +69,11 @@ fun AkonApp(container: AppContainer) {
         pureBlack = current.pureBlack,
         dynamicColor = current.dynamicColor,
     ) {
-        CompositionLocalProvider(LocalSwipeDelete provides current.swipeDelete) {
+        CompositionLocalProvider(
+            LocalSwipeDelete provides current.swipeDelete,
+            LocalTagIcons provides current.tagIcons,
+            LocalMaterialSymbols provides symbols,
+        ) {
             AppShell(container)
         }
     }

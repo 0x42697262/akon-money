@@ -38,8 +38,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
+import com.wineff.akonmoney.ui.core.components.TagAvatar
+import com.wineff.akonmoney.ui.core.components.TagGlyph
 import com.wineff.akonmoney.ui.core.components.tagColor
+import com.wineff.akonmoney.ui.core.components.tagIcon
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.text.NumberFormat
@@ -83,6 +87,7 @@ fun TagEditorContent(
         if (form.showId) IdField(form, actions)
         CategoryPicker(form, categories, actions)
         ColorPicker(form, actions)
+        IconRow(form, actions)
         TransferRow(form, actions)
         StoreError(form)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -275,6 +280,36 @@ private fun Swatch(hex: String?, selected: Boolean, modifier: Modifier, onClick:
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun IconRow(form: TagForm, actions: TagsActions) {
+    val chosen = form.icon?.let(LocalMaterialSymbols.current::symbolOf)
+    val glyph = chosen?.let(TagGlyph::Symbol) ?: TagGlyph.Vector(tagIcon(form.name, form.category))
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = actions.onOpenIconPicker)
+            .testTag(TestTags.TAG_EDITOR_ICON),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+    ) {
+        TagAvatar(color = tagColor(form.color), icon = glyph)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = stringResource(R.string.tag_editor_icon), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = chosen?.label ?: stringResource(R.string.tag_editor_icon_automatic),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = AkonIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

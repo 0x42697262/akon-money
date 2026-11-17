@@ -50,6 +50,7 @@ object PreferenceKeys {
     const val INSIGHTS_PERIOD = "akon-money:insights-period:v1"
     const val SWIPE_DELETE = "akon-money:swipe-delete:v1"
     const val INSIGHTS_MONTHLY_RANGE = "akon-money:insights-monthly-range:v1"
+    const val TAG_ICONS = "akon-money:tag-icons:v1"
 }
 
 internal object PreferenceFields {
@@ -144,6 +145,7 @@ object PreferenceCodec {
                 raw[PreferenceKeys.INSIGHTS_MONTHLY_RANGE],
                 defaults.insightsMonthlyRange,
             ),
+            tagIcons = decodeTagIcons(raw[PreferenceKeys.TAG_ICONS]),
         )
     }
 
@@ -172,6 +174,16 @@ object PreferenceCodec {
     fun encodeCodes(codes: List<String>): String = JsonArray(codes.map(::JsonPrimitive)).toString()
 
     fun encodeTagOrder(tagIds: List<Long>): String = JsonArray(tagIds.map(::JsonPrimitive)).toString()
+
+    fun encodeTagIcons(icons: Map<Long, String>): String = JsonObject(
+        icons.toSortedMap().entries.associate { (id, name) -> id.toString() to JsonPrimitive(name) },
+    ).toString()
+
+    fun withTagIcon(saved: String?, tagId: Long, icon: String?): String? {
+        val icons = decodeTagIcons(saved)
+        val updated = if (icon == null) icons - tagId else icons + (tagId to icon)
+        return if (updated == icons) null else encodeTagIcons(updated)
+    }
 
     fun encodeIncome(income: Income): String = JsonObject(
         mapOf(
@@ -255,6 +267,14 @@ object PreferenceCodec {
     private fun decodeTagOrder(raw: String?): List<Long> = (parse(raw) as? JsonArray)
         ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { primitive -> !primitive.isString }?.longOrNull }
         ?.distinct()
+        .orEmpty()
+
+    private fun decodeTagIcons(raw: String?): Map<Long, String> = parseObject(raw)
+        ?.mapNotNull { (key, value) ->
+            val id = key.toLongOrNull() ?: return@mapNotNull null
+            val name = (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+            name?.let { id to it }
+        }?.toMap()
         .orEmpty()
 
     private fun decodeIncome(raw: String?): Income {

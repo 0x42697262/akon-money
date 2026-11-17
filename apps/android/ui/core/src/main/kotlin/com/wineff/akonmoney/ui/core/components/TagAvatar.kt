@@ -10,9 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.icons.SymbolIcon
 import com.wineff.akonmoney.ui.core.theme.akonColors
 
 private val DefaultAvatarSize = 38.dp
@@ -21,7 +22,7 @@ private val DefaultAvatarIconSize = 20.dp
 @Composable
 fun TagAvatar(
     color: Color,
-    icon: ImageVector?,
+    icon: TagGlyph?,
     modifier: Modifier = Modifier,
     size: Dp = DefaultAvatarSize,
     iconSize: Dp = DefaultAvatarIconSize,
@@ -30,13 +31,25 @@ fun TagAvatar(
         modifier = modifier.size(size).background(color, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(iconSize),
-                tint = MaterialTheme.akonColors.avatarContent,
-            )
+        val tint = MaterialTheme.akonColors.avatarContent
+        when (icon) {
+            is TagGlyph.Vector ->
+                Icon(
+                    imageVector = icon.image,
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize),
+                    tint = tint,
+                )
+
+            is TagGlyph.Symbol ->
+                SymbolIcon(
+                    symbol = icon.symbol,
+                    size = iconSize,
+                    tint = tint,
+                    testTag = TestTags.TAG_AVATAR_SYMBOL_PREFIX + icon.symbol.name,
+                )
+
+            null -> Unit
         }
     }
 }

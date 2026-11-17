@@ -97,6 +97,12 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
     override suspend fun setSwipeDelete(swipe: SwipeDelete) =
         put(PreferenceKeys.SWIPE_DELETE, PreferenceCodec.encodeSwipeDelete(swipe))
 
+    override suspend fun setTagIcon(tagId: Long, icon: String?) = runner.write {
+        PreferenceCodec.withTagIcon(appStateValues()[PreferenceKeys.TAG_ICONS], tagId, icon)
+            ?.let { store.putAppState(PreferenceKeys.TAG_ICONS, it) }
+        Unit
+    }
+
     private suspend fun putBoolean(key: String, value: Boolean) = put(key, PreferenceCodec.encodeBoolean(value))
 
     private suspend fun put(key: String, value: String) {

@@ -34,6 +34,7 @@ import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.SampleColors
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.SearchToolbar
+import com.wineff.akonmoney.ui.core.components.TagGlyph
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.DayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
@@ -180,7 +181,7 @@ private fun LazyListScope.sampleExpenses() {
             subtitle = stringResource(CoreR.string.sample_expense_lunch_meta),
             amount = formatMoney(LUNCH_MINOR, Peso),
             avatarColor = SampleColors.food,
-            icon = AkonIcons.Restaurant,
+            icon = TagGlyph.Vector(AkonIcons.Restaurant),
             onClick = {},
         )
     }
@@ -190,7 +191,7 @@ private fun LazyListScope.sampleExpenses() {
             subtitle = stringResource(CoreR.string.sample_expense_grab_meta),
             amount = formatMoney(GRAB_MINOR, Peso),
             avatarColor = SampleColors.transport,
-            icon = AkonIcons.DirectionsCar,
+            icon = TagGlyph.Vector(AkonIcons.DirectionsCar),
             onClick = {},
         )
     }
@@ -200,7 +201,7 @@ private fun LazyListScope.sampleExpenses() {
             subtitle = stringResource(CoreR.string.sample_expense_coffee_meta),
             amount = formatMoney(COFFEE_MINOR, Peso),
             avatarColor = SampleColors.coffee,
-            icon = AkonIcons.Coffee,
+            icon = TagGlyph.Vector(AkonIcons.Coffee),
             onClick = {},
         )
     }
@@ -211,7 +212,7 @@ private fun LazyListScope.sampleExpenses() {
             subtitle = stringResource(CoreR.string.sample_expense_market_meta),
             amount = formatMoney(MARKET_MINOR, Peso),
             avatarColor = SampleColors.grocery,
-            icon = AkonIcons.ShoppingCart,
+            icon = TagGlyph.Vector(AkonIcons.ShoppingCart),
             onClick = {},
         )
     }
@@ -221,7 +222,7 @@ private fun LazyListScope.sampleExpenses() {
             subtitle = stringResource(CoreR.string.sample_expense_savings_meta),
             amount = formatMoney(SAVINGS_MINOR, Peso),
             avatarColor = SampleColors.savings,
-            icon = AkonIcons.Savings,
+            icon = TagGlyph.Vector(AkonIcons.Savings),
             muted = true,
             onClick = {},
         )

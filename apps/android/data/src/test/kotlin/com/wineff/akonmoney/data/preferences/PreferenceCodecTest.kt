@@ -72,6 +72,38 @@ class PreferenceCodecTest {
     }
 
     @Test
+    fun `tag icons are a JSON object of tag id to icon name under their own key`() = runTest {
+        assertEquals("akon-money:tag-icons:v1", PreferenceKeys.TAG_ICONS)
+        assertEquals(
+            """{"3":"coffee","12":"local_cafe"}""",
+            PreferenceCodec.encodeTagIcons(mapOf(12L to "local_cafe", 3L to "coffee")),
+        )
+        assertEquals("{}", PreferenceCodec.encodeTagIcons(emptyMap()))
+        fun decoded(raw: String?) =
+            PreferenceCodec.decode(raw?.let { mapOf(PreferenceKeys.TAG_ICONS to it) }.orEmpty()).tagIcons
+        assertEquals(emptyMap(), decoded(null))
+        assertEquals(emptyMap(), decoded("nonsense"))
+        assertEquals(emptyMap(), decoded("[1,2]"))
+        assertEquals(
+            mapOf(3L to "coffee"),
+            decoded("""{"3":"coffee","x":"cafe","4":5,"5":"","6":null}"""),
+        )
+
+        val store = FakeStore()
+        val repository = PreferencesRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+        repository.setTagIcon(7, null)
+        assertEquals(null, store.appState[PreferenceKeys.TAG_ICONS])
+        repository.setTagIcon(12, "local_cafe")
+        repository.setTagIcon(3, "coffee")
+        assertEquals("""{"3":"coffee","12":"local_cafe"}""", store.appState[PreferenceKeys.TAG_ICONS])
+        repository.setTagIcon(12, null)
+        assertEquals("""{"3":"coffee"}""", store.appState[PreferenceKeys.TAG_ICONS])
+        assertEquals(mapOf(3L to "coffee"), repository.preferences().first().tagIcons)
+        repository.setTagIcon(3, null)
+        assertEquals("{}", store.appState[PreferenceKeys.TAG_ICONS])
+    }
+
+    @Test
     fun `swipe to delete defaults to swipe left`() = runTest {
         assertEquals("akon-money:swipe-delete:v1", PreferenceKeys.SWIPE_DELETE)
         fun decoded(raw: String?) =

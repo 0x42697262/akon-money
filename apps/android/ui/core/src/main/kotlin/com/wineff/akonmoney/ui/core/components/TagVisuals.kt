@@ -1,9 +1,14 @@
 package com.wineff.akonmoney.ui.core.components
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
+import com.wineff.akonmoney.ui.core.icons.LocalTagIcons
+import com.wineff.akonmoney.ui.core.icons.MaterialSymbol
 
 private const val HEX_PREFIX = '#'
 private const val RGB_DIGITS = 6
@@ -46,3 +51,21 @@ fun tagIcon(name: String, category: String): ImageVector {
 fun Tag.color(): Color = tagColor(color)
 
 fun Tag.icon(): ImageVector = tagIcon(name, category)
+
+@Immutable
+sealed interface TagGlyph {
+    @Immutable
+    data class Vector(val image: ImageVector) : TagGlyph
+
+    @Immutable
+    data class Symbol(val symbol: MaterialSymbol) : TagGlyph
+}
+
+@Composable
+fun Tag.glyph(): TagGlyph {
+    val chosen = LocalTagIcons.current[id]?.let(LocalMaterialSymbols.current::symbolOf)
+    return chosen?.let(TagGlyph::Symbol) ?: TagGlyph.Vector(icon())
+}
+
+@Composable
+fun tagGlyph(tag: Tag?): TagGlyph = tag?.glyph() ?: TagGlyph.Vector(AkonIcons.Label)

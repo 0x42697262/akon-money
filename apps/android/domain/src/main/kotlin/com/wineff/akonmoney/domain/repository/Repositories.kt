@@ -189,4 +189,6 @@ interface PreferencesRepository {
     suspend fun setSwipeDelete(swipe: SwipeDelete)
 
     suspend fun setInsightsMonthlyRange(range: MonthlyTotalsRange)
+
+    suspend fun setTagIcon(tagId: Long, icon: String?)
 }

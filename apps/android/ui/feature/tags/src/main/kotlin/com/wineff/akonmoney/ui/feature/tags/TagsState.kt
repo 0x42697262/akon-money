@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.tags
 
 import androidx.compose.runtime.Immutable
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.ui.core.icons.IconGroup
 
 @Immutable
 data class TagRow(val tag: Tag, val uses: Long)
@@ -52,6 +53,7 @@ data class TagForm(
     val uses: Long = 0,
     val newCategory: String? = null,
     val customColor: String? = null,
+    val icon: String? = null,
     val error: TagFormError? = null,
     val saving: Boolean = false,
 ) {
@@ -66,8 +68,13 @@ sealed interface CategoryNameError {
     data class Store(val message: String) : CategoryNameError
 }
 
+@Immutable
+data class IconPickerState(val query: String = "", val group: IconGroup? = null)
+
 sealed interface TagsDialog {
     data class Editor(val form: TagForm) : TagsDialog
+
+    data class IconPicker(val form: TagForm, val picker: IconPickerState = IconPickerState()) : TagsDialog
 
     data class ConfirmDeleteTag(val form: TagForm) : TagsDialog
 

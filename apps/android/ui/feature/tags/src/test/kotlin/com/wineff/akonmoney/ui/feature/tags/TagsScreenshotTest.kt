@@ -3,15 +3,24 @@ package com.wineff.akonmoney.ui.feature.tags
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
+import com.wineff.akonmoney.ui.core.icons.IconGroup
+import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
+import com.wineff.akonmoney.ui.core.icons.LocalTagIcons
+import com.wineff.akonmoney.ui.core.icons.MaterialSymbolTable
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+private val SYMBOLS =
+    MaterialSymbolTable.parse(File("../../core/src/main/res/raw/material_symbols_codepoints.txt").readText())
 
 private val MOCKUP_ORDER = listOf(0L, 3, 1)
 
@@ -74,6 +83,53 @@ class TagsScreenshotTest {
                 categories = sampleState().categories,
                 actions = TagsActions(),
             )
+        }
+    }
+
+    @Test
+    fun iconPicker() = capture("t056-icon-picker") {
+        Surface {
+            IconPickerContent(
+                form = COFFEE_FORM.copy(icon = "coffee"),
+                picker = IconPickerState(query = "cof"),
+                table = SYMBOLS,
+                actions = TagsActions(),
+            )
+        }
+    }
+
+    @Test
+    fun iconPickerGroup() = capture("t056-icon-picker-food") {
+        Surface {
+            IconPickerContent(
+                form = COFFEE_FORM,
+                picker = IconPickerState(group = IconGroup.Food),
+                table = SYMBOLS,
+                actions = TagsActions(),
+            )
+        }
+    }
+
+    @Test
+    fun tagsWithCustomIcon() = capture("t056-tags-custom-icon") {
+        CompositionLocalProvider(
+            LocalMaterialSymbols provides SYMBOLS,
+            LocalTagIcons provides mapOf(COFFEE.id to "coffee_maker", GROCERY.id to "shopping_basket"),
+        ) {
+            TagsContent(state = sampleState(), actions = TagsActions(), snackbarHostState = SnackbarHostState())
+        }
+    }
+
+    @Test
+    fun tagEditorCustomIcon() = capture("t056-tag-editor-icon") {
+        CompositionLocalProvider(LocalMaterialSymbols provides SYMBOLS) {
+            Surface {
+                TagEditorContent(
+                    form = COFFEE_FORM.copy(icon = "coffee_maker"),
+                    categories = sampleState().categories,
+                    actions = TagsActions(),
+                )
+            }
         }
     }
 

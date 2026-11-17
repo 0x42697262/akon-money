@@ -58,6 +58,12 @@ private fun rememberTagsActions(viewModel: TagsViewModel): TagsActions {
             onConfirmDeleteCategory = viewModel::confirmDeleteCategory,
             onBackToCategories = viewModel::backToCategories,
             onDismiss = viewModel::dismissDialog,
+            onOpenIconPicker = viewModel::openIconPicker,
+            onIconSearch = viewModel::searchIcons,
+            onIconGroup = viewModel::selectIconGroup,
+            onPickIcon = viewModel::pickIcon,
+            onResetIcon = viewModel::resetIcon,
+            onCloseIconPicker = viewModel::closeIconPicker,
         )
     }
 }

@@ -8,6 +8,7 @@ import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.icons.IconGroup
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +80,7 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
                     idText = tag.id.toString(),
                     showId = latest.preferences.modifiableTagIds,
                     uses = row.uses,
+                    icon = latest.preferences.tagIcons[tag.id],
                 ),
             )
     }
@@ -100,7 +102,9 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
             try {
                 val draft = TagDraft(form.name.trim(), normalizedHex(form.color), category, form.isTransfer, id)
                 val editingId = form.editingId
-                if (editingId == null) tags.create(draft) else tags.update(editingId, draft)
+                val saved = if (editingId == null) tags.create(draft) else tags.update(editingId, draft)
+                if (editingId != null && editingId != saved.id) preferences.setTagIcon(editingId, null)
+                if (latest.preferences.tagIcons[saved.id] != form.icon) preferences.setTagIcon(saved.id, form.icon)
                 if (category !in latest.categories) preferences.setCategories(latest.categories + category)
                 pendingOrder.value = null
                 dialog.value = null
@@ -111,6 +115,34 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
                 eventChannel.send(TagsEvent.Error(error.message))
             }
         }
+    }
+
+    fun openIconPicker() {
+        val form = (dialog.value as? TagsDialog.Editor)?.form ?: return
+        dialog.value = TagsDialog.IconPicker(form)
+    }
+
+    fun searchIcons(query: String) {
+        dialog.update { current ->
+            (current as? TagsDialog.IconPicker)?.let { it.copy(picker = it.picker.copy(query = query)) } ?: current
+        }
+    }
+
+    fun selectIconGroup(group: IconGroup?) {
+        dialog.update { current ->
+            (current as? TagsDialog.IconPicker)?.let { it.copy(picker = it.picker.copy(group = group)) } ?: current
+        }
+    }
+
+    fun pickIcon(name: String) = closePicker { it.copy(icon = name) }
+
+    fun resetIcon() = closePicker { it.copy(icon = null) }
+
+    fun closeIconPicker() = closePicker { it }
+
+    private fun closePicker(change: (TagForm) -> TagForm) {
+        val form = (dialog.value as? TagsDialog.IconPicker)?.form ?: return
+        dialog.value = TagsDialog.Editor(change(form))
     }
 
     fun askDeleteTag() {
@@ -130,6 +162,7 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
         viewModelScope.launch {
             failing {
                 tags.delete(id)
+                preferences.setTagIcon(id, null)
                 eventChannel.send(TagsEvent.TagDeleted(form.name))
             }
         }

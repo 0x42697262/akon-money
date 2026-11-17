@@ -40,8 +40,10 @@ import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.SearchToolbar
 import com.wineff.akonmoney.ui.core.components.TagAvatar
 import com.wineff.akonmoney.ui.core.components.color
-import com.wineff.akonmoney.ui.core.components.icon
+import com.wineff.akonmoney.ui.core.components.glyph
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.icons.IconGroup
+import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -76,6 +78,12 @@ class TagsActions(
     val onConfirmDeleteCategory: () -> Unit = {},
     val onBackToCategories: () -> Unit = {},
     val onDismiss: () -> Unit = {},
+    val onOpenIconPicker: () -> Unit = {},
+    val onIconSearch: (String) -> Unit = {},
+    val onIconGroup: (IconGroup?) -> Unit = {},
+    val onPickIcon: (String) -> Unit = {},
+    val onResetIcon: () -> Unit = {},
+    val onCloseIconPicker: () -> Unit = {},
 )
 
 @Composable
@@ -225,7 +233,7 @@ private fun ReorderableCollectionItemScope.TagRowView(row: TagRow, canReorder: B
             .padding(start = MaterialTheme.padding.medium, top = RowVerticalPadding, bottom = RowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TagAvatar(color = tag.color(), icon = tag.icon())
+        TagAvatar(color = tag.color(), icon = tag.glyph())
         Spacer(modifier = Modifier.width(MaterialTheme.padding.medium))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -284,6 +292,7 @@ private fun TagsDialogs(state: TagsState, actions: TagsActions) {
             else -> null
         }
     if (form != null) TagEditorSheet(form, state.categories, actions)
+    if (dialog is TagsDialog.IconPicker) IconPickerSheet(dialog, LocalMaterialSymbols.current, actions)
     if (dialog is TagsDialog.ConfirmDeleteTag) DeleteTagDialog(dialog.form, actions)
     val managing =
         dialog is TagsDialog.Categories ||
