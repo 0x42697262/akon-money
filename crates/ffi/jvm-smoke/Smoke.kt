@@ -67,6 +67,21 @@ fun main(args: Array<String>) {
     val overview = store.overview("2026-11-01", "2026-11-30", "2026-11-14", com.wineff.akonmoney.ffi.GroupByInput.CATEGORY, 480)
     check(overview.total == 189.0) { overview.total }
 
+    val extended = store.extendedMetrics(
+        "", "",
+        com.wineff.akonmoney.ffi.ExtendedOptionsInput(null, listOf(), com.wineff.akonmoney.ffi.ProjectionMethodInput.WEIGHTED),
+        480
+    )
+    check(extended.transactionCount == 1L) { extended.transactionCount }
+    check(extended.projection.nextMonth?.month == "2026-12") { extended.projection }
+    val impact = com.wineff.akonmoney.ffi.applyScenario(
+        extended.scenarios.categories,
+        extended.scenarios.categories.map {
+            com.wineff.akonmoney.ffi.ScenarioRuleRecord(it.category, com.wineff.akonmoney.ffi.ScenarioRuleTypeRecord.MULTIPLIER, 0.5)
+        }
+    )
+    check(impact.savings == 189.0 * 12 / 2) { impact.savings }
+
     val tiers = com.wineff.akonmoney.ffi.spendingTiers(2u)
     check(tiers.map { it.label } == listOf("Micro", "Small", "Medium", "Large", "Major", "Massive")) { tiers }
     check(tiers[2].minMinor == 10_001L && tiers[2].maxMinor == 50_000L) { tiers[2] }

@@ -8,6 +8,7 @@ use chrono::NaiveDate;
 use rusqlite::Connection;
 
 use crate::error::FfiError;
+use crate::extended::{ExtendedOptionsInput, ExtendedReportOut};
 use crate::records::{
     AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvImportOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
     CurrencyOut, CurrencyRateInput, DrillFilterInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
@@ -340,6 +341,20 @@ impl Store {
         let clipped = filter_by_date_range(&records, &from, &to, zone);
         Ok(analytics::drill::category_series(&clipped, &name, zone).into())
     }
+
+    pub fn extended_metrics(
+        &self,
+        from: String,
+        to: String,
+        options: ExtendedOptionsInput,
+        zone_minutes: i32,
+    ) -> Result<ExtendedReportOut, FfiError> {
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let zone = zone_of(zone_minutes)?;
+        let options = options.into_options(from, to);
+        Ok(analytics::extended::extended_metrics(&records, &options, zone).into())
+    }
 }
 
 impl Store {
@@ -385,6 +400,7 @@ mod tests {
     use std::path::PathBuf;
 
     use crate::records::{CsvColumnKeyInput, ExpenseQueryInput, GroupByInput, NewExpenseInput, NewTagInput, SortInput};
+    use crate::extended::{ExtendedOptionsInput, ProjectionMethodInput};
     use crate::store_object::Store;
 
     const MANILA_MINUTES: i32 = 480;
@@ -587,6 +603,25 @@ mod tests {
 
         let series = store.category_series("Daily Food".into(), "".into(), "".into(), MANILA_MINUTES).unwrap();
         assert_eq!(series.txn_count, 8);
+
+        let options = ExtendedOptionsInput {
+            impulse_threshold: None,
+            impulse_categories: vec![],
+            projection_method: ProjectionMethodInput::Weighted,
+        };
+        let extended = store.extended_metrics("".into(), "".into(), options, MANILA_MINUTES).unwrap();
+        assert_eq!(extended.transaction_count, 8);
+        assert_eq!(extended.projection.next_month.unwrap().month, "2026-12");
+        assert_eq!(extended.year_end.unwrap().year, 2026);
+        let clipped = ExtendedOptionsInput {
+            impulse_threshold: Some(500.0),
+            impulse_categories: vec!["Daily Food".into()],
+            projection_method: ProjectionMethodInput::Linear,
+        };
+        let window = store.extended_metrics("2026-10-01".into(), "2026-11-30".into(), clipped, MANILA_MINUTES).unwrap();
+        assert_eq!(window.transaction_count, 2);
+        assert_eq!(window.impulse.threshold, 500.0);
+        assert_eq!(window.rolling.first_date.as_deref(), Some("2026-10-05"));
 
         drop(store);
         let _ = fs::remove_file(&path);
