@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.DomainConstants
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
@@ -135,6 +136,8 @@ class SettingsViewModel(private val preferences: PreferencesRepository) : ViewMo
     fun setTagIconsMode(mode: TagIconsMode) = launch { preferences.setTagIconsMode(mode) }
 
     fun setRepeatLabel(value: RepeatLabel) = launch { preferences.setRepeatLabel(value) }
+
+    fun setChartSelectMode(value: ChartSelectMode) = launch { preferences.setChartSelectMode(value) }
 
     fun setEmptyNoteMode(mode: EmptyNoteMode) = launch { preferences.setEmptyNoteMode(mode) }
 

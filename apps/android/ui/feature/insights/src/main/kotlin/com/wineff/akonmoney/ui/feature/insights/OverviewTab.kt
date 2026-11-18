@@ -46,7 +46,7 @@ internal fun LazyListScope.overviewTab(overview: OverviewUi, state: InsightsStat
     }
     item(key = KEY_MONTHS) {
         InsightCard(title = stringResource(R.string.insights_last_twelve_months)) {
-            MonthBars(overview.lastTwelveMonths, state.selectedMonth, actions.onSelectMonth)
+            MonthBars(overview.lastTwelveMonths, state.monthSelection, actions.onSelectMonths)
         }
     }
 }

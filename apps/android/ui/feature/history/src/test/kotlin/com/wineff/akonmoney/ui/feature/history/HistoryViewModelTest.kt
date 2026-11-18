@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.UnusualDayRule
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.format.DayLabel
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import kotlinx.coroutines.Dispatchers
@@ -563,25 +564,50 @@ class HistoryViewModelTest {
     }
 
     @Test
-    fun `selecting a day bar shows that day's total and expenses inside its month card`() = runTest(dispatcher) {
+    fun `two selected day bars combine their totals and expenses inside the month card`() = runTest(dispatcher) {
         val handle = SavedStateHandle()
         val viewModel = started(handle)
-        viewModel.selectDay(TODAY.minusDays(1))
+        val november = YearMonth.of(2026, 11)
+        viewModel.selectDays(november, BarSelection(included = setOf("2026-11-13", "2026-11-12")))
         advanceUntilIdle()
 
         val months = viewModel.state.value.months
-        val day = checkNotNull(months[0].selectedDay)
-        assertEquals(TODAY.minusDays(1), day.date)
-        assertEquals("₱1,223.75", day.total)
-        assertEquals(listOf(4L, 5, 6), day.items.map { it.id })
-        assertNull(months[1].selectedDay)
+        val days = checkNotNull(months[0].selectedDays)
+        assertEquals(listOf(LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 12)), days.days)
+        assertEquals("₱1,523.75", days.total)
+        assertEquals(listOf(4L, 5, 6, 7), days.items.map { it.id })
+        assertEquals(setOf("2026-11-13", "2026-11-12"), months[0].selection.included)
+        assertNull(months[1].selectedDays)
         assertEquals(listOf(1L, 2, 3, 4, 5, 6, 7, 8, 9), viewModel.state.value.rowIds())
-        assertEquals("₱1,223.75", months[0].bars.first { it.date == TODAY.minusDays(1) }.amount)
-        assertEquals(TODAY.minusDays(1), started(handle).state.value.months[0].selectedDay?.date)
+        assertEquals(days, started(handle).state.value.months[0].selectedDays)
 
-        viewModel.selectDay(null)
+        viewModel.selectDays(november, BarSelection())
         advanceUntilIdle()
-        assertNull(viewModel.state.value.months[0].selectedDay)
+        assertNull(viewModel.state.value.months[0].selectedDays)
+    }
+
+    @Test
+    fun `an excluded day bar leaves every other day of the month in the card`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.selectDays(YearMonth.of(2026, 11), BarSelection(excluded = setOf("2026-11-14")))
+        advanceUntilIdle()
+
+        val days = checkNotNull(viewModel.state.value.months[0].selectedDays)
+        assertEquals(listOf(LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 12)), days.days)
+        assertEquals("₱1,523.75", days.total)
+        assertEquals(listOf(4L, 5, 6, 7), days.items.map { it.id })
+    }
+
+    @Test
+    fun `a selection in another month replaces the earlier one`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.selectDays(YearMonth.of(2026, 11), BarSelection(included = setOf("2026-11-13")))
+        viewModel.selectDays(YearMonth.of(2026, 10), BarSelection(included = setOf("2026-10-20")))
+        advanceUntilIdle()
+
+        val months = viewModel.state.value.months
+        assertNull(months[0].selectedDays)
+        assertEquals(listOf(8L), checkNotNull(months[1].selectedDays).items.map { it.id })
     }
 
     @Test

@@ -72,6 +72,11 @@ enum class EmptyNoteMode {
     Custom,
 }
 
+enum class ChartSelectMode {
+    Multi,
+    Tri,
+}
+
 enum class RepeatLabel {
     FirstTag,
     Note,
@@ -125,6 +130,7 @@ data class Preferences(
     val historyGroup: HistoryGroup = HistoryGroup.None,
     val headerTapFilter: Boolean = true,
     val repeatLabel: RepeatLabel = RepeatLabel.FirstTag,
+    val chartSelectMode: ChartSelectMode = ChartSelectMode.Multi,
 ) {
     val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage
 

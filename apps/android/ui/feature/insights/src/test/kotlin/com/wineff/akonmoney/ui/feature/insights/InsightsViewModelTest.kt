@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Highlight
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
@@ -43,6 +44,9 @@ private val NOV_30: LocalDate = LocalDate.parse("2026-11-30")
 private val TODAY: LocalDate = LocalDate.parse("2026-11-14")
 private val OCT_1: LocalDate = LocalDate.parse("2026-10-01")
 private val OCT_31: LocalDate = LocalDate.parse("2026-10-31")
+private val SEP_1: LocalDate = LocalDate.parse("2026-09-01")
+private val SEP_30: LocalDate = LocalDate.parse("2026-09-30")
+private val DEC_1_2025: LocalDate = LocalDate.parse("2025-12-01")
 
 class InsightsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -278,11 +282,11 @@ class InsightsViewModelTest {
     fun `selecting a month bar switches the stats and lists to that month in place`() = runTest(dispatcher) {
         val handle = SavedStateHandle()
         val viewModel = started(handle)
-        viewModel.selectMonth("2026-10")
+        viewModel.selectMonths(BarSelection(included = setOf("2026-10")))
         advanceUntilIdle()
 
         val state = viewModel.state.value
-        assertEquals(YearMonth.of(2026, 10), state.selectedMonth)
+        assertEquals(listOf(YearMonth.of(2026, 10)), state.selectedMonths)
         assertEquals(OCT_1 to OCT_31, state.from to state.to)
         assertEquals(OverviewCall(OCT_1, OCT_31, GroupBy.Category), reports.overviews.last())
         assertTrue(DateRange(OCT_1, OCT_31) in reports.ranges)
@@ -291,11 +295,11 @@ class InsightsViewModelTest {
         val months = checkNotNull(state.overview).lastTwelveMonths
         assertEquals(12, months.size)
         assertEquals("2026-11", months.last().key)
-        assertEquals(YearMonth.of(2026, 10), started(handle).state.value.selectedMonth)
+        assertEquals(listOf(YearMonth.of(2026, 10)), started(handle).state.value.selectedMonths)
 
-        viewModel.selectMonth(null)
+        viewModel.selectMonths(BarSelection())
         advanceUntilIdle()
-        assertNull(viewModel.state.value.selectedMonth)
+        assertTrue(viewModel.state.value.selectedMonths.isEmpty())
         assertEquals(NOV_1 to TODAY, viewModel.state.value.from to viewModel.state.value.to)
     }
 
@@ -314,34 +318,102 @@ class InsightsViewModelTest {
                 insightsMonthlyRange = MonthlyTotalsRange.SelectedPeriod,
             )
         val viewModel = started()
-        viewModel.selectMonth("2026-10")
+        viewModel.selectMonths(BarSelection(included = setOf("2026-10")))
         advanceUntilIdle()
         assertEquals(3, checkNotNull(viewModel.state.value.trends).months.size)
         assertEquals(OCT_1, viewModel.state.value.from)
 
         viewModel.setRange(InsightsRange.LastMonth)
         advanceUntilIdle()
-        assertNull(viewModel.state.value.selectedMonth)
+        assertTrue(viewModel.state.value.selectedMonths.isEmpty())
+        assertTrue(viewModel.state.value.monthSelection.isEmpty)
+    }
+
+    @Test
+    fun `two separate month bars add up the stats and lists of both months`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val viewModel = started(handle)
+        viewModel.selectMonths(BarSelection(included = setOf("2026-09", "2026-11")))
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf(YearMonth.of(2026, 9), YearMonth.of(2026, 11)), state.selectedMonths)
+        assertTrue(OverviewCall(SEP_1, SEP_30, GroupBy.Category) in reports.overviews)
+        assertTrue(OverviewCall(NOV_1, NOV_30, GroupBy.Category) in reports.overviews)
+        val overview = checkNotNull(state.overview)
+        assertEquals(
+            listOf("₱36,840", "82", "₱1,316", InsightsConstants.UNKNOWN_VALUE),
+            overview.stats.map { it.value },
+        )
+        assertEquals(listOf("₱14,420", "₱10,800", "₱4,260", "₱1,800"), overview.comparisons.map { it.amount })
+        assertTrue(overview.comparisons.all { it.change == ChangeLabel.None })
+        assertEquals(listOf("₱14,420", "₱10,800"), state.categories.map { it.total })
+        assertEquals(SEP_1 to TODAY, state.from to state.to)
+        assertEquals(state.selectedMonths, started(handle).state.value.selectedMonths)
+    }
+
+    @Test
+    fun `next to each other month bars read as one range and excluding a month keeps the rest`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.selectMonths(BarSelection(included = setOf("2026-09", "2026-10")))
+        advanceUntilIdle()
+        assertEquals(OverviewCall(SEP_1, OCT_31, GroupBy.Category), reports.overviews.last())
+        assertEquals("₱18,420", checkNotNull(viewModel.state.value.overview).stats.first().value)
+
+        viewModel.selectMonths(BarSelection(excluded = setOf("2026-11")))
+        advanceUntilIdle()
+        assertEquals(OverviewCall(DEC_1_2025, OCT_31, GroupBy.Category), reports.overviews.last())
+        assertEquals(11, viewModel.state.value.selectedMonths.size)
+        assertEquals(setOf("2026-11"), viewModel.state.value.monthSelection.excluded)
+    }
+
+    @Test
+    fun `two weekday bars combine their top days and expenses`() = runTest(dispatcher) {
+        reports.drillOf = { call ->
+            val friday = call.filter == DrillFilter.Weekday(DayOfWeek.FRIDAY)
+            sampleDrill(call.from, call.to).copy(
+                expenses =
+                listOf(
+                    if (friday) {
+                        sampleExpense(7, "2026-11-13", 50_000, "Friday dinner", FOOD_TAG)
+                    } else {
+                        sampleExpense(8, "2026-11-14", 70_000, "Saturday market", GROCERY_TAG)
+                    },
+                ),
+            )
+        }
+        val viewModel = started()
+        viewModel.selectWeekdays(BarSelection(included = setOf("5", "6")))
+        advanceUntilIdle()
+
+        val days = checkNotNull(viewModel.state.value.days)
+        assertEquals(listOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY), viewModel.state.value.selectedWeekdays)
+        assertEquals(listOf("2026-11-14", "2026-11-13"), days.topDays.map { it.key })
+        assertEquals(listOf("8", "7"), days.topTransactions.map { it.key })
+
+        viewModel.selectWeekdays(BarSelection(included = setOf("5", "6"), excluded = setOf("6")))
+        advanceUntilIdle()
+        assertEquals(listOf("7"), checkNotNull(viewModel.state.value.days).topTransactions.map { it.key })
     }
 
     @Test
     fun `selecting a weekday bar lists that weekday's top days and expenses in place`() = runTest(dispatcher) {
         val viewModel = started()
         val before = checkNotNull(viewModel.state.value.days)
-        viewModel.selectWeekday("5")
+        viewModel.selectWeekdays(BarSelection(included = setOf("5")))
         advanceUntilIdle()
 
         assertEquals(DrillCall(DrillFilter.Weekday(DayOfWeek.FRIDAY), NOV_1, NOV_30), reports.drills.last())
         val state = viewModel.state.value
-        assertEquals(DayOfWeek.FRIDAY, state.selectedWeekday)
+        assertEquals(listOf(DayOfWeek.FRIDAY), state.selectedWeekdays)
         val days = checkNotNull(state.days)
         assertEquals(listOf("2026-11-13", "2026-11-14"), days.topDays.map { it.key })
         assertEquals(listOf("2", "3", "1"), days.topTransactions.map { it.key })
         assertEquals(before.weekdays, days.weekdays)
 
-        viewModel.selectWeekday(null)
+        viewModel.selectWeekdays(BarSelection())
         advanceUntilIdle()
-        assertNull(viewModel.state.value.selectedWeekday)
+        assertTrue(viewModel.state.value.selectedWeekdays.isEmpty())
         assertEquals(before.topDays, checkNotNull(viewModel.state.value.days).topDays)
     }
 

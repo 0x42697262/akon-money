@@ -8,10 +8,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 object ChartSelection {
-    fun tap(selected: String?, tapped: String?): String? = tapped?.takeIf { it != selected }
-
-    fun scrub(selected: String?, under: String?): String? = under ?: selected
-
     fun slotAt(x: Float, width: Float, count: Int): Int? =
         if (count <= 0 || width <= 0f) null else (x / width * count).toInt().coerceIn(0, count - 1)
 

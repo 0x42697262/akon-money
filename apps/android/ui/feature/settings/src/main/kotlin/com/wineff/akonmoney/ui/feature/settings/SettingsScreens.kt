@@ -71,6 +71,7 @@ private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNaviga
     onRowStyle = viewModel::setRowStyle,
     onTagIcons = viewModel::setTagIconsMode,
     onRepeatLabel = viewModel::setRepeatLabel,
+    onChartSelectMode = viewModel::setChartSelectMode,
     onEmptyNoteMode = viewModel::setEmptyNoteMode,
     onEmptyNoteText = viewModel::setEmptyNoteText,
     onHeaderTapFilter = viewModel::setHeaderTapFilter,

@@ -36,6 +36,7 @@ import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.InsightIcons
 import com.wineff.akonmoney.ui.core.theme.padding
@@ -60,8 +61,8 @@ class InsightsActions(
     val onDismiss: () -> Unit = {},
     val onGroupBy: (GroupBy) -> Unit = {},
     val onOpen: (InsightTarget) -> Unit = {},
-    val onSelectMonth: (String?) -> Unit = {},
-    val onSelectWeekday: (String?) -> Unit = {},
+    val onSelectMonths: (BarSelection) -> Unit = {},
+    val onSelectWeekdays: (BarSelection) -> Unit = {},
     val onSelectDay: (LocalDate?) -> Unit = {},
 )
 
@@ -166,10 +167,15 @@ private fun LazyListScope.tabContent(state: InsightsState, actions: InsightsActi
 
 @Composable
 private fun periodLine(state: InsightsState): String {
-    val month = state.selectedMonth
-    if (month != null) {
-        val name = month.format(DateTimeFormatter.ofPattern(InsightsConstants.MONTH_YEAR_PATTERN, currentLocale()))
-        return stringResource(R.string.insights_selected_month, name)
+    val months = state.selectedMonths
+    if (months.isNotEmpty()) {
+        val pattern =
+            if (months.size == 1) InsightsConstants.MONTH_YEAR_PATTERN else InsightsConstants.MONTH_SHORT_YEAR_PATTERN
+        val format = DateTimeFormatter.ofPattern(pattern, currentLocale())
+        return stringResource(
+            R.string.insights_selected_month,
+            months.joinToString(InsightsConstants.LIST_SEPARATOR) { it.format(format) },
+        )
     }
     return stringResource(R.string.insights_period_line, stringResource(state.range.title()), span(state))
 }

@@ -32,6 +32,7 @@ import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.DayHeader
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
 import com.wineff.akonmoney.ui.core.components.row.ExpenseRowData
 import com.wineff.akonmoney.ui.core.components.row.clockTime
@@ -67,7 +68,7 @@ class DrillActions(
     val onBack: () -> Unit = {},
     val onHistory: () -> Unit = {},
     val onTag: (Long?) -> Unit = {},
-    val onSelectMonth: (String?) -> Unit = {},
+    val onSelectMonths: (BarSelection) -> Unit = {},
 )
 
 @Composable
@@ -96,7 +97,7 @@ fun DrillContent(state: DrillState, actions: DrillActions) {
             modifier = Modifier.fillMaxSize().testTag(TestTags.DRILL_LIST),
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = ListBottom),
         ) {
-            item(key = KEY_SUMMARY) { Summary(state, actions.onSelectMonth) }
+            item(key = KEY_SUMMARY) { Summary(state, actions.onSelectMonths) }
             if (state.tags.isNotEmpty()) item(key = KEY_TAGS) { TagChips(state, actions.onTag) }
             if (state.days.isEmpty()) item(key = KEY_EMPTY) { EmptyLine() }
             state.days.forEach { day ->
@@ -119,7 +120,7 @@ private fun drillTitle(state: DrillState): String {
                 drill.key.toIntOrNull()?.let { DayOfWeek.of(it).getDisplayName(TextStyle.FULL, locale) } ?: drill.key
 
             InsightDrillKind.Month ->
-                (state.selectedMonth ?: monthOrNull(drill.key))
+                (state.selectedMonths.singleOrNull() ?: monthOrNull(drill.key))
                     ?.format(DateTimeFormatter.ofPattern(InsightsConstants.MONTH_YEAR_PATTERN, locale))
                     ?: drill.key
 
@@ -138,7 +139,7 @@ private fun drillTitle(state: DrillState): String {
 }
 
 @Composable
-private fun Summary(state: DrillState, onSelectMonth: (String?) -> Unit) {
+private fun Summary(state: DrillState, onSelectMonths: (BarSelection) -> Unit) {
     InsightCard {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -172,7 +173,7 @@ private fun Summary(state: DrillState, onSelectMonth: (String?) -> Unit) {
                 state.average,
             ),
         )
-        MonthBars(state.months, state.selectedMonth, onSelectMonth, TestTags.DRILL_BAR_PREFIX)
+        MonthBars(state.months, state.monthSelection, onSelectMonths, TestTags.DRILL_BAR_PREFIX)
     }
 }
 

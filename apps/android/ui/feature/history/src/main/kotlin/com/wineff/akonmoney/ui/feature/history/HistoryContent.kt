@@ -49,6 +49,7 @@ import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.SearchToolbar
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
@@ -86,7 +87,7 @@ class HistoryActions(
     val onClearAll: () -> Unit = {},
     val onRemoveFilter: (ActiveFilter) -> Unit = {},
     val onShowMonth: (YearMonth) -> Unit = {},
-    val onSelectDay: (LocalDate?) -> Unit = {},
+    val onSelectDays: (YearMonth, BarSelection) -> Unit = { _, _ -> },
     val onSelectAll: () -> Unit = {},
     val onClearSelection: () -> Unit = {},
     val onAddTags: () -> Unit = {},

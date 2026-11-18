@@ -5,6 +5,7 @@ import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.DayLabel
 import java.time.DayOfWeek
@@ -79,7 +80,7 @@ data class DayBar(
 )
 
 @Immutable
-data class SelectedDay(val date: LocalDate, val total: String, val items: List<HistoryItem>)
+data class SelectedDays(val days: List<LocalDate>, val total: String, val items: List<HistoryItem>)
 
 enum class Trend { Up, Down, Flat }
 
@@ -92,7 +93,8 @@ data class MonthCard(
     val change: String?,
     val trend: Trend,
     val bars: List<DayBar>,
-    val selectedDay: SelectedDay? = null,
+    val selection: BarSelection = BarSelection(),
+    val selectedDays: SelectedDays? = null,
 )
 
 sealed interface ActiveFilter {

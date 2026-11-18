@@ -8,24 +8,6 @@ class ChartSelectionTest {
     private val keys = listOf("2026-09", "2026-10", "2026-11")
 
     @Test
-    fun `tapping a bar selects it and tapping it again clears`() {
-        assertEquals("2026-10", ChartSelection.tap(null, "2026-10"))
-        assertEquals("2026-11", ChartSelection.tap("2026-10", "2026-11"))
-        assertNull(ChartSelection.tap("2026-10", "2026-10"))
-    }
-
-    @Test
-    fun `tapping outside the bars clears`() {
-        assertNull(ChartSelection.tap("2026-10", null))
-    }
-
-    @Test
-    fun `scrubbing selects whatever bar is under the finger`() {
-        assertEquals("2026-10", ChartSelection.scrub("2026-09", "2026-10"))
-        assertEquals("2026-09", ChartSelection.scrub("2026-09", null))
-    }
-
-    @Test
     fun `a slot chart maps x to the bar under it and clamps the edges`() {
         assertEquals(0, ChartSelection.slotAt(10f, 300f, keys.size))
         assertEquals(1, ChartSelection.slotAt(150f, 300f, keys.size))

@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
@@ -180,6 +181,7 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions, editingEmptyN
             ),
             swipeDeletePreference(prefs.swipeDelete, actions.onSwipeDelete),
             repeatLabelPreference(prefs.repeatLabel, actions.onRepeatLabel),
+            chartSelectPreference(prefs.chartSelectMode, actions.onChartSelectMode),
             Preference.PreferenceItem.SwitchPreference(
                 title = stringResource(R.string.settings_header_tap),
                 subtitle = stringResource(R.string.settings_header_tap_summary),
@@ -224,6 +226,24 @@ private fun swipeDeletePreference(value: SwipeDelete, onChange: (SwipeDelete) ->
         value = value,
         entries = swipeDeleteEntries(),
         entrySummaries = swipeDeleteSummaries(),
+        onValueChange = onChange,
+    )
+
+@Composable
+private fun chartSelectPreference(value: ChartSelectMode, onChange: (ChartSelectMode) -> Unit) =
+    Preference.PreferenceItem.ListPreference(
+        title = stringResource(R.string.settings_chart_select),
+        value = value,
+        entries =
+        mapOf(
+            ChartSelectMode.Multi to stringResource(R.string.settings_chart_select_multi),
+            ChartSelectMode.Tri to stringResource(R.string.settings_chart_select_tri),
+        ),
+        entrySummaries =
+        mapOf(
+            ChartSelectMode.Multi to stringResource(R.string.settings_chart_select_multi_summary),
+            ChartSelectMode.Tri to stringResource(R.string.settings_chart_select_tri_summary),
+        ),
         onValueChange = onChange,
     )
 

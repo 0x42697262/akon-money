@@ -7,12 +7,17 @@ import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.format
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +35,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
-private val WEEKDAYS = DayOfWeek.MONDAY.value..DayOfWeek.SUNDAY.value
+private val WEEKDAY_KEYS = (DayOfWeek.MONDAY.value..DayOfWeek.SUNDAY.value).map { it.toString() }
 
 class InsightsViewModel(
     private val savedState: SavedStateHandle,
@@ -51,25 +56,38 @@ class InsightsViewModel(
     private val year = reports.analyzeSpending(yearRange)
 
     private val firstSpentOn = reports.firstSpentOn().distinctUntilChanged()
-    private val selectedMonth =
-        savedState.getStateFlow<String?>(InsightsConstants.MONTH_STATE_KEY, null).map { it?.let(::monthOrNull) }
-    private val selectedWeekday =
-        savedState.getStateFlow<Int?>(InsightsConstants.WEEKDAY_STATE_KEY, null).map { it?.let(DayOfWeek::of) }
+    private val twelveMonthKeys =
+        (InsightsConstants.MONTHS_SHOWN - 1 downTo 0).map { YearMonth.from(today).minusMonths(it).toString() }
+    private val monthSelection =
+        savedState.getStateFlow<SavedBarSelection?>(InsightsConstants.MONTH_STATE_KEY, null).map(BarSelection::restore)
+    private val selectedMonths =
+        monthSelection.map { chosen ->
+            val keys = (twelveMonthKeys + chosen.included).distinct().sorted()
+            chosen.effective(keys).orEmpty().mapNotNull(::monthOrNull)
+        }
+    private val weekdaySelection =
+        savedState.getStateFlow<SavedBarSelection?>(
+            InsightsConstants.WEEKDAY_STATE_KEY,
+            null,
+        ).map(BarSelection::restore)
+    private val selectedWeekdays =
+        weekdaySelection.map { chosen -> chosen.effective(WEEKDAY_KEYS).orEmpty().map { DayOfWeek.of(it.toInt()) } }
     private val selectedDay =
         savedState.getStateFlow<String?>(InsightsConstants.DAY_STATE_KEY, null).map { it?.let(::dateOrNull) }
 
     private val data =
-        combine(period, groupBy, monthlyRange, firstSpentOn, selectedMonth, ::Inputs).flatMapLatest { inputs ->
+        combine(period, groupBy, monthlyRange, firstSpentOn, selectedMonths, ::Inputs).flatMapLatest { inputs ->
             val periodRange = inputs.period.resolve(today, inputs.firstSpentOn)
-            val month = inputs.selectedMonth
-            val range = month?.let { DateRange(it.atDay(1), it.atEndOfMonth()) } ?: periodRange
-            val from = checkNotNull(range.from)
-            val to = checkNotNull(range.to)
-            val report = reports.analyzeSpending(range)
-            val periodReport = if (month == null) flowOf(null) else reports.analyzeSpending(periodRange)
+            val months = inputs.selectedMonths
+            val ranges =
+                monthRuns(months).map { run -> DateRange(run.first().atDay(1), run.last().atEndOfMonth()) }
+                    .ifEmpty { listOf(periodRange) }
+            val from = checkNotNull(ranges.first().from)
+            val to = checkNotNull(ranges.last().to)
+            val periodReport = if (months.isEmpty()) flowOf(null) else reports.analyzeSpending(periodRange)
             combine(
-                reports.overview(from, to, today, inputs.groupBy),
-                report,
+                mergedOverview(ranges, inputs.groupBy),
+                mergedReport(ranges),
                 periodReport,
                 year,
                 currency.mainCurrency(),
@@ -82,41 +100,44 @@ class InsightsViewModel(
                     from = from,
                     to = minOf(to, today).coerceAtLeast(from),
                     groupBy = inputs.groupBy,
-                    empty = year.monthly.isEmpty() && overview.count == 0L && month == null,
+                    empty = year.monthly.isEmpty() && overview.count == 0L && months.isEmpty(),
                     overview = overviewUi(overview, report, year, inputs.groupBy, window, today, format),
                     categories = groupRows(report, inputs.groupBy, window, format),
                     trends =
                     trendsUi(report, year, inputs.monthlyRange, window, today, format, periodReport ?: report),
                     days = daysUi(report, window, format),
-                    selectedMonth = month,
+                    selectedMonths = months,
                 )
             }
         }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS), replay = 1)
 
     private val weekdayLists =
-        combine(data, selectedWeekday, currency.mainCurrency(), ::Triple).flatMapLatest { (loaded, weekday, main) ->
+        combine(data, selectedWeekdays, currency.mainCurrency(), ::Triple).flatMapLatest { (loaded, weekdays, main) ->
             val window = loaded.first
-            if (weekday == null) {
+            if (weekdays.isEmpty()) {
                 flowOf(null)
             } else {
-                reports.drillDown(DrillFilter.Weekday(weekday), window.from, window.to, today).map {
-                    weekdayLists(it, main.format())
-                }
+                combine(
+                    weekdays.map { day -> reports.drillDown(DrillFilter.Weekday(day), window.from, window.to, today) },
+                ) { drills -> weekdayLists(drills.flatMap { it.expenses }, main.format()) }
             }
         }
+    private val selections = combine(monthSelection, weekdaySelection, selectedWeekdays, ::Triple)
 
     val state: StateFlow<InsightsState> =
-        combine(data, weekdayLists, selectedWeekday, selectedDay, combine(tab, dialog, ::Pair)) {
+        combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, ::Pair)) {
                 (_, data),
                 lists,
-                weekday,
+                (months, weekdays, chosenDays),
                 day,
                 (tab, dialog),
             ->
             data.copy(
                 tab = tab,
                 dialog = dialog,
-                selectedWeekday = weekday,
+                monthSelection = months,
+                weekdaySelection = weekdays,
+                selectedWeekdays = chosenDays,
                 selectedDay = day,
                 days =
                 data.days?.let { days ->
@@ -131,15 +152,23 @@ class InsightsViewModel(
             InsightsState(),
         )
 
-    fun selectMonth(key: String?) {
-        savedState[InsightsConstants.MONTH_STATE_KEY] = key?.takeIf { monthOrNull(it) != null }
+    fun selectMonths(selection: BarSelection) {
+        savedState[InsightsConstants.MONTH_STATE_KEY] = selection.takeUnless { it.isEmpty }?.save()
         savedState[InsightsConstants.DAY_STATE_KEY] = null
     }
 
-    fun selectWeekday(key: String?) {
-        val day = key?.toIntOrNull()
-        savedState[InsightsConstants.WEEKDAY_STATE_KEY] = day?.takeIf { it in WEEKDAYS }
+    fun selectWeekdays(selection: BarSelection) {
+        savedState[InsightsConstants.WEEKDAY_STATE_KEY] = selection.takeUnless { it.isEmpty }?.save()
     }
+
+    private fun mergedOverview(ranges: List<DateRange>, groupBy: GroupBy): Flow<Overview> = combine(
+        ranges.map { reports.overview(checkNotNull(it.from), checkNotNull(it.to), today, groupBy) },
+    ) { parts -> parts.singleOrNull() ?: mergeOverviews(parts.toList()) }
+
+    private fun mergedReport(ranges: List<DateRange>): Flow<AnalyticsReport> =
+        combine(ranges.map { reports.analyzeSpending(it) }) { parts ->
+            parts.singleOrNull() ?: mergeReports(parts.toList())
+        }
 
     fun selectDay(date: LocalDate?) {
         savedState[InsightsConstants.DAY_STATE_KEY] = date?.toString()
@@ -191,6 +220,6 @@ class InsightsViewModel(
         val groupBy: GroupBy,
         val monthlyRange: MonthlyTotalsRange,
         val firstSpentOn: LocalDate?,
-        val selectedMonth: YearMonth?,
+        val selectedMonths: List<YearMonth>,
     )
 }

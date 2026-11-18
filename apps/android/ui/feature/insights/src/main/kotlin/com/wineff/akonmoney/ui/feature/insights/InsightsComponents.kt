@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.BarTone
 import com.wineff.akonmoney.ui.core.components.chart.ChartCallout
 import com.wineff.akonmoney.ui.core.components.chart.ChartLabelStyle
@@ -218,8 +219,8 @@ internal fun ChangeText(change: ChangeLabel, modifier: Modifier = Modifier) {
 @Composable
 internal fun MonthBars(
     bars: List<ChartBar>,
-    selected: YearMonth?,
-    onSelect: (String?) -> Unit,
+    selection: BarSelection,
+    onSelection: (BarSelection) -> Unit,
     testTagPrefix: String = TestTags.INSIGHTS_BAR_PREFIX,
 ) {
     val locale = currentLocale()
@@ -238,15 +239,15 @@ internal fun MonthBars(
                 tone = if (!anyHighlight || bar.highlighted) BarTone.Normal else BarTone.Dim,
             )
         },
-        selectedKey = selected?.toString(),
-        onSelect = onSelect,
+        selection = selection,
+        onSelection = onSelection,
         labelStyle = ChartLabelStyle.Months,
         testTagPrefix = testTagPrefix,
     )
 }
 
 @Composable
-internal fun WeekdayBars(bars: List<ChartBar>, selected: DayOfWeek?, onSelect: (String?) -> Unit) {
+internal fun WeekdayBars(bars: List<ChartBar>, selection: BarSelection, onSelection: (BarSelection) -> Unit) {
     val locale = currentLocale()
     SelectableBarChart(
         bars =
@@ -260,8 +261,8 @@ internal fun WeekdayBars(bars: List<ChartBar>, selected: DayOfWeek?, onSelect: (
                 amount = bar.amount,
             )
         },
-        selectedKey = selected?.value?.toString(),
-        onSelect = onSelect,
+        selection = selection,
+        onSelection = onSelection,
         labelStyle = ChartLabelStyle.Weekdays,
         testTagPrefix = TestTags.INSIGHTS_BAR_PREFIX,
     )

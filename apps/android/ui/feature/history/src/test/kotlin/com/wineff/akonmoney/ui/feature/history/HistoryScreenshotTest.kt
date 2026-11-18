@@ -5,6 +5,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -12,9 +13,12 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
@@ -134,6 +138,8 @@ private fun sampleState(
     )
 }
 
+private val DAY_13 = LocalDate.of(2026, 11, 13).toString()
+
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
@@ -234,24 +240,55 @@ class HistoryScreenshotTest {
     fun s11Months() = capture("s11-history-months", sampleState(), HistoryPage.Months)
 
     @Test
-    fun monthsSelectedDay() {
+    fun monthsSelectedDay() = captureMonths("t056-history-months-selected-day", BarSelection(included = setOf(DAY_13)))
+
+    @Test
+    fun monthsTwoDays() = captureMonths(
+        "t070-history-months-two-days",
+        BarSelection(included = setOf(DAY_13, TODAY.minusDays(2).toString())),
+    )
+
+    @Test
+    fun monthsExcludedDay() = captureMonths(
+        "t070-history-months-include-exclude",
+        BarSelection(included = setOf(DAY_13), excluded = setOf(TODAY.minusDays(2).toString())),
+        ChartSelectMode.Tri,
+    )
+
+    private fun captureMonths(name: String, selection: BarSelection, mode: ChartSelectMode = ChartSelectMode.Multi) {
         val state = sampleState()
-        val day = TODAY.minusDays(1)
+        val days = selection.effective(
+            state.months[0].bars.filter {
+                it.fraction > 0f && !it.isFuture
+            }.map { it.date.toString() },
+        )
+            .orEmpty().map(LocalDate::parse)
         val months =
             state.months.mapIndexed { index, card ->
                 if (index == 0) {
                     card.copy(
-                        selectedDay =
-                        SelectedDay(day, card.bars.first { it.date == day }.amount, ITEMS.filter { it.date == day }),
+                        selection = selection,
+                        selectedDays =
+                        SelectedDays(
+                            days,
+                            card.bars.first { it.date == days.first() }.amount,
+                            ITEMS.filter { it.date in days },
+                        ),
                     )
                 } else {
                     card
                 }
             }
-        capture("t056-history-months-selected-day", state.copy(months = months), HistoryPage.Months)
+        capture(name, state.copy(months = months), HistoryPage.Months, mode = mode)
     }
 
-    private fun capture(name: String, state: HistoryState, page: HistoryPage, snackbar: Boolean = false) {
+    private fun capture(
+        name: String,
+        state: HistoryState,
+        page: HistoryPage,
+        snackbar: Boolean = false,
+        mode: ChartSelectMode = ChartSelectMode.Multi,
+    ) {
         captureRoboImage("src/test/screenshots/$name.png") {
             AkonTheme(themeMode = ThemeMode.Dark) {
                 val pagerState = rememberPagerState(initialPage = page.ordinal) { HistoryPage.entries.size }
@@ -265,13 +302,15 @@ class HistoryScreenshotTest {
                         )
                     }
                 }
-                HistoryContent(
-                    state = state,
-                    pagerState = pagerState,
-                    listState = rememberLazyListState(),
-                    actions = HistoryActions(),
-                    snackbarHostState = snackbarHostState,
-                )
+                CompositionLocalProvider(LocalChartSelectMode provides mode) {
+                    HistoryContent(
+                        state = state,
+                        pagerState = pagerState,
+                        listState = rememberLazyListState(),
+                        actions = HistoryActions(),
+                        snackbarHostState = snackbarHostState,
+                    )
+                }
             }
         }
     }

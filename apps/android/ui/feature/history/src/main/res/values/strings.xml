@@ -84,6 +84,10 @@
         <item quantity="other">%2$s · %1$d expenses</item>
     </plurals>
     <string name="history_months_empty">No months to show</string>
+    <plurals name="history_selected_days">
+        <item quantity="one">%d day selected</item>
+        <item quantity="other">%d days selected</item>
+    </plurals>
     <plurals name="history_summary_spent">
         <item quantity="one">Spent · %d expense</item>
         <item quantity="other">Spent · %d expenses</item>

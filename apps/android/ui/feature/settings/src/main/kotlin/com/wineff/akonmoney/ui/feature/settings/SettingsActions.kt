@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.settings
 
 import androidx.compose.runtime.Stable
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
@@ -33,6 +34,7 @@ class SettingsActions(
     val onRowStyle: (RowStyle) -> Unit = {},
     val onTagIcons: (TagIconsMode) -> Unit = {},
     val onRepeatLabel: (RepeatLabel) -> Unit = {},
+    val onChartSelectMode: (ChartSelectMode) -> Unit = {},
     val onEmptyNoteMode: (EmptyNoteMode) -> Unit = {},
     val onEmptyNoteText: (String) -> Unit = {},
     val onHeaderTapFilter: (Boolean) -> Unit = {},

@@ -94,4 +94,7 @@
     <string name="sample_pref_return_summary">Back to the screen you came from</string>
     <string name="chart_callout">%1$s · %2$s</string>
     <string name="chart_bar_description">%1$s, %2$s</string>
+    <string name="chart_bar_included">%1$s, %2$s, included</string>
+    <string name="chart_bar_excluded">%1$s, %2$s, excluded</string>
+    <string name="chart_clear">Clear</string>
 </resources>

@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.insights
 import androidx.compose.runtime.Immutable
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
@@ -133,7 +134,9 @@ data class InsightsState(
     val days: DaysUi? = null,
     val reports: List<ReportKind> = ReportKind.entries,
     val dialog: InsightsDialog? = null,
-    val selectedMonth: YearMonth? = null,
-    val selectedWeekday: DayOfWeek? = null,
+    val monthSelection: BarSelection = BarSelection(),
+    val selectedMonths: List<YearMonth> = emptyList(),
+    val weekdaySelection: BarSelection = BarSelection(),
+    val selectedWeekdays: List<DayOfWeek> = emptyList(),
     val selectedDay: LocalDate? = null,
 )

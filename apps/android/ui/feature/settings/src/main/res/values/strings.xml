@@ -32,6 +32,11 @@
     <string name="settings_week_monday">Monday</string>
     <string name="settings_week_sunday">Sunday</string>
     <string name="settings_swipe_delete">Swipe to delete</string>
+    <string name="settings_chart_select">Chart bar taps</string>
+    <string name="settings_chart_select_multi">Multi-select</string>
+    <string name="settings_chart_select_tri">Include / exclude</string>
+    <string name="settings_chart_select_multi_summary">Tap bars to add them; Clear resets</string>
+    <string name="settings_chart_select_tri_summary">Tap cycles include, exclude, off</string>
     <string name="settings_repeat_label">Repeat shows</string>
     <string name="settings_repeat_label_tag">First tag</string>
     <string name="settings_repeat_label_note">Note</string>

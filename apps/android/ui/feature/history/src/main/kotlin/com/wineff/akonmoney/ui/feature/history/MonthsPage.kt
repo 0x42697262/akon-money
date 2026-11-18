@@ -36,6 +36,7 @@ import com.wineff.akonmoney.ui.core.components.chart.SelectableBarChart
 import com.wineff.akonmoney.ui.core.components.chart.dayAxisLabel
 import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
 import com.wineff.akonmoney.ui.core.components.row.clockTime
+import com.wineff.akonmoney.ui.core.components.row.weekdayTime
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.theme.akonColors
@@ -43,6 +44,7 @@ import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val CardShape = RoundedCornerShape(16.dp)
 private val CardPadding = 16.dp
@@ -69,7 +71,7 @@ internal fun MonthsPage(state: HistoryState, actions: HistoryActions, contentPad
 
 @Composable
 private fun MonthCardView(card: MonthCard, state: HistoryState, actions: HistoryActions) {
-    val day = card.selectedDay
+    val day = card.selectedDays
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
         shape = CardShape,
@@ -140,8 +142,9 @@ private fun monthTitle(card: MonthCard) = buildAnnotatedString {
 }
 
 @Composable
-private fun dayTitle(day: SelectedDay, state: HistoryState): String =
-    dayLabelText(dayLabel(day.date, state.today, currentLocale()))
+private fun dayTitle(day: SelectedDays, state: HistoryState): String = day.days.singleOrNull()?.let {
+    dayLabelText(dayLabel(it, state.today, currentLocale()))
+} ?: pluralStringResource(R.plurals.history_selected_days, day.days.size, day.days.size)
 
 @Composable
 private fun DayBars(card: MonthCard, actions: HistoryActions) {
@@ -160,8 +163,8 @@ private fun DayBars(card: MonthCard, actions: HistoryActions) {
                 enabled = !bar.isFuture && bar.fraction > 0f,
             )
         },
-        selectedKey = card.selectedDay?.date?.toString(),
-        onSelect = { key -> actions.onSelectDay(key?.let(LocalDate::parse)) },
+        selection = card.selection,
+        onSelection = { actions.onSelectDays(card.month, it) },
         labelStyle = ChartLabelStyle.Days,
         testTagPrefix = TestTags.HISTORY_DAY_BAR_PREFIX,
         modifier = Modifier.padding(top = BarsTopPadding),
@@ -171,14 +174,23 @@ private fun DayBars(card: MonthCard, actions: HistoryActions) {
 }
 
 @Composable
-private fun DayDetail(day: SelectedDay) {
+private fun DayDetail(day: SelectedDays) {
     val locale = currentLocale()
-    Column(modifier = Modifier.fillMaxWidth().testTag(TestTags.HISTORY_DAY_DETAIL_PREFIX + day.date)) {
+    val tag = TestTags.HISTORY_DAY_DETAIL_PREFIX + day.days.joinToString(DAY_TAG_SEPARATOR)
+    Column(modifier = Modifier.fillMaxWidth().testTag(tag)) {
         day.items.forEach { item ->
             ExpenseListRow(
-                data = item.toRow(item.time?.let { clockTime(it, locale) }),
+                data = item.toRow(rowTime(item, day, locale)),
                 modifier = Modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + item.id),
             )
         }
     }
+}
+
+private const val DAY_TAG_SEPARATOR = "_"
+
+private fun rowTime(item: HistoryItem, day: SelectedDays, locale: Locale): String? = if (day.days.size > 1) {
+    weekdayTime(item.date, item.time, locale)
+} else {
+    item.time?.let { clockTime(it, locale) }
 }

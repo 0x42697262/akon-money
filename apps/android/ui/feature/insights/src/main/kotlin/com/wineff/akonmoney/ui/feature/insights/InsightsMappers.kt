@@ -1,9 +1,9 @@
 package com.wineff.akonmoney.ui.feature.insights
 
+import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategoryComparison
-import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.GroupTotal
 import com.wineff.akonmoney.domain.report.Highlight
@@ -145,7 +145,11 @@ internal fun overviewUi(
         StatTile(StatKind.Spent, money(overview.total, currency)),
         StatTile(StatKind.Expenses, overview.count.toString()),
         StatTile(StatKind.PerDay, money(if (overview.days > 0) overview.total / overview.days else 0.0, currency)),
-        StatTile(StatKind.Median, money(report.baseline.median, currency)),
+        StatTile(
+            StatKind.Median,
+            report.baseline.median.takeUnless { it.isNaN() }?.let { money(it, currency) }
+                ?: InsightsConstants.UNKNOWN_VALUE,
+        ),
     ),
     highlights = overview.highlights.map { highlightItem(it, groupBy, window, currency) },
     comparisons = comparisonRows(overview.categories, groupBy, window, currency),
@@ -248,9 +252,9 @@ internal fun daysUi(report: AnalyticsReport, window: Window, currency: CurrencyF
     longestGap = report.gaps.maxByOrNull { it.days }?.let { span(it.days, it.from, it.to) },
 )
 
-internal fun weekdayLists(drill: DrillDown, currency: CurrencyFormat): Pair<List<ListRowUi>, List<ListRowUi>> {
+internal fun weekdayLists(expenses: List<Expense>, currency: CurrencyFormat): Pair<List<ListRowUi>, List<ListRowUi>> {
     val days =
-        drill.expenses
+        expenses
             .groupBy { it.spentOn }
             .map { (date, rows) -> Triple(date, rows.size, rows.sumOf { it.mainAmountMinor }) }
             .sortedByDescending { it.third }
@@ -265,7 +269,7 @@ internal fun weekdayLists(drill: DrillDown, currency: CurrencyFormat): Pair<List
                 )
             }
     val transactions =
-        drill.expenses
+        expenses
             .sortedByDescending { it.mainAmountMinor }
             .take(InsightsConstants.TOP_ROWS)
             .map { expense ->

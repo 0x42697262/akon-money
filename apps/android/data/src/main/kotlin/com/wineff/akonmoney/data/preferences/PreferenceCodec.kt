@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.data.preferences
 
 import com.wineff.akonmoney.domain.DomainConstants
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -64,6 +65,7 @@ object PreferenceKeys {
     const val HISTORY_GROUP = "akon-money:history-group:v1"
     const val HEADER_TAP_FILTER = "akon-money:header-tap-filter:v1"
     const val REPEAT_LABEL = "akon-money:repeat-label:v1"
+    const val CHART_SELECT_MODE = "akon-money:chart-select-mode:v1"
 }
 
 internal object PreferenceFields {
@@ -122,6 +124,7 @@ object PreferenceCodec {
         mapOf(MonthlyTotalsRange.LastTwelveMonths to "last-12", MonthlyTotalsRange.SelectedPeriod to "period")
     private val swipeDeletes =
         mapOf(SwipeDelete.Left to "left", SwipeDelete.Right to "right", SwipeDelete.Off to "off")
+    private val chartSelectModes = mapOf(ChartSelectMode.Multi to "multi", ChartSelectMode.Tri to "tri")
     private val repeatLabels = mapOf(RepeatLabel.FirstTag to "tag", RepeatLabel.Note to "note")
     private val rowStyles = mapOf(RowStyle.TagsFirst to "tags", RowStyle.NotesFirst to "notes")
     private val tagIconsModes =
@@ -187,6 +190,7 @@ object PreferenceCodec {
             historyGroup = decodeHistoryGroup(raw[PreferenceKeys.HISTORY_GROUP], defaults.historyGroup),
             headerTapFilter = decodeBoolean(raw[PreferenceKeys.HEADER_TAP_FILTER], defaults.headerTapFilter),
             repeatLabel = repeatLabels.decode(raw[PreferenceKeys.REPEAT_LABEL], defaults.repeatLabel),
+            chartSelectMode = chartSelectModes.decode(raw[PreferenceKeys.CHART_SELECT_MODE], defaults.chartSelectMode),
         )
     }
 
@@ -199,6 +203,8 @@ object PreferenceCodec {
     fun encodeMonthlyTotalsRange(value: MonthlyTotalsRange): String = monthlyRanges.getValue(value)
 
     fun encodeSwipeDelete(value: SwipeDelete): String = swipeDeletes.getValue(value)
+
+    fun encodeChartSelectMode(value: ChartSelectMode): String = chartSelectModes.getValue(value)
 
     fun encodeRepeatLabel(value: RepeatLabel): String = repeatLabels.getValue(value)
 

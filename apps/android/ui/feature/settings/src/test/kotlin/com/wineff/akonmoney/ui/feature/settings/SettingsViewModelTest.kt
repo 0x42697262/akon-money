@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.settings
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
@@ -69,6 +70,15 @@ class SettingsViewModelTest {
         assertEquals(ThemePreset.Nord, prefs.themePreset)
         assertFalse(prefs.dynamicColor)
         assertTrue(prefs.pureBlack)
+    }
+
+    @Test
+    fun `general writes the chart bar tap mode`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(ChartSelectMode.Multi, viewModel.state.value.preferences.chartSelectMode)
+        viewModel.setChartSelectMode(ChartSelectMode.Tri)
+        advanceUntilIdle()
+        assertEquals(ChartSelectMode.Tri, viewModel.state.value.preferences.chartSelectMode)
     }
 
     @Test

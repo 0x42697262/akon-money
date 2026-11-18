@@ -5,6 +5,7 @@ import com.wineff.akonmoney.data.core.CoreSession
 import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -125,6 +126,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
         put(PreferenceKeys.HISTORY_GROUP, PreferenceCodec.encodeHistoryGroup(group))
 
     override suspend fun setHeaderTapFilter(enabled: Boolean) = putBoolean(PreferenceKeys.HEADER_TAP_FILTER, enabled)
+
+    override suspend fun setChartSelectMode(value: ChartSelectMode) =
+        put(PreferenceKeys.CHART_SELECT_MODE, PreferenceCodec.encodeChartSelectMode(value))
 
     override suspend fun setRepeatLabel(value: RepeatLabel) =
         put(PreferenceKeys.REPEAT_LABEL, PreferenceCodec.encodeRepeatLabel(value))

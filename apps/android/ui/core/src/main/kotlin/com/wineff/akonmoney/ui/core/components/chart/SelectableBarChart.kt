@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -25,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
@@ -41,8 +46,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.ui.core.R
 import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import kotlin.math.roundToInt
 
 private val DefaultChartHeight = 96.dp
@@ -57,6 +64,10 @@ private val CalloutPaddingH = 8.dp
 private val CalloutPaddingV = 4.dp
 private const val MIN_BAR_FRACTION = 0.03f
 private const val DIM_ALPHA = 0.25f
+private const val EXCLUDED_WASH_ALPHA = 0.35f
+private val ExcludedBorder = 1.5.dp
+private val CalloutRowHeight = 36.dp
+private val ClearIconSize = 16.dp
 
 enum class BarTone { Normal, Alert, Dim }
 
@@ -81,34 +92,48 @@ private data class BarColors(
     val muted: Color,
     val label: Color,
     val selectedLabel: Color,
+    val excludedWash: Color,
 )
 
 @Composable
 fun SelectableBarChart(
     bars: List<SelectableBar>,
-    selectedKey: String?,
-    onSelect: (String?) -> Unit,
+    selection: BarSelection,
+    onSelection: (BarSelection) -> Unit,
     labelStyle: ChartLabelStyle,
     testTagPrefix: String,
     modifier: Modifier = Modifier,
     height: Dp = DefaultChartHeight,
     maxValue: Double? = null,
     color: Color = MaterialTheme.colorScheme.primary,
+    mode: ChartSelectMode = LocalChartSelectMode.current,
 ) {
     val currentBars by rememberUpdatedState(bars)
-    val currentSelected by rememberUpdatedState(selectedKey)
-    val currentOnSelect by rememberUpdatedState(onSelect)
-    val selectedIndex = bars.indexOfFirst { it.key == selectedKey }.takeIf { it >= 0 }
+    val currentSelection by rememberUpdatedState(selection)
+    val currentOnSelection by rememberUpdatedState(onSelection)
+    val currentMode by rememberUpdatedState(mode)
+    val states = bars.map { selection.stateOf(it.key) }
+    val firstIncluded = states.indexOfFirst { it == BarState.Included }.takeIf { it >= 0 }
+    val single = firstIncluded?.takeIf { selection.included.size == 1 && selection.excluded.isEmpty() }
     val colors = barColors(color)
     val labelStyleText = MaterialTheme.typography.labelSmall
     val measurer = rememberTextMeasurer()
+    val tap: (String) -> Unit = { key -> currentOnSelection(currentSelection.tap(key, currentMode)) }
     Column(modifier = modifier.fillMaxWidth()) {
-        ChartCallout(
-            text = selectedIndex?.let { stringResource(R.string.chart_callout, bars[it].title, bars[it].amount) },
-            center = selectedIndex?.let { (it + HALF) / bars.size },
-            onClear = { currentOnSelect(null) },
-            testTag = TestTags.CHART_CALLOUT_PREFIX + testTagPrefix,
-        )
+        Box(modifier = Modifier.fillMaxWidth().height(CalloutRowHeight)) {
+            ChartCallout(
+                text = single?.let { stringResource(R.string.chart_callout, bars[it].title, bars[it].amount) },
+                center = single?.let { (it + HALF) / bars.size },
+                onClear = { currentOnSelection(BarSelection()) },
+                testTag = TestTags.CHART_CALLOUT_PREFIX + testTagPrefix,
+            )
+            if (!selection.isEmpty) {
+                ClearChip(
+                    onClear = { currentOnSelection(BarSelection()) },
+                    modifier = Modifier.align(Alignment.CenterEnd).testTag(TestTags.CHART_CLEAR_PREFIX + testTagPrefix),
+                )
+            }
+        }
         Box(
             modifier =
             Modifier
@@ -118,26 +143,33 @@ fun SelectableBarChart(
                     detectChartGestures(
                         indexAt = { x, width -> ChartSelection.slotAt(x, width, currentBars.size) },
                         onTap = { index ->
-                            val bar = index?.let(currentBars::getOrNull)?.takeIf { it.enabled }
-                            currentOnSelect(ChartSelection.tap(currentSelected, bar?.key))
+                            index?.let(currentBars::getOrNull)?.takeIf { it.enabled }?.let { tap(it.key) }
                         },
                         onScrub = { index ->
                             val bar = currentBars.getOrNull(index)?.takeIf { it.enabled }
-                            val next = ChartSelection.scrub(currentSelected, bar?.key)
-                            if (next != currentSelected) currentOnSelect(next)
+                            val next = currentSelection.scrub(bar?.key)
+                            if (next != currentSelection) currentOnSelection(next)
                         },
                     )
                 },
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                drawBars(bars, selectedIndex, maxValue, colors)
-                drawLabels(bars, selectedIndex, labelStyle, measurer, labelStyleText, colors)
+                drawBars(bars, states, maxValue, colors)
+                drawLabels(bars, states, firstIncluded, labelStyle, measurer, labelStyleText, colors)
             }
-            BarNodes(bars, selectedKey, testTagPrefix) { key ->
-                currentOnSelect(ChartSelection.tap(currentSelected, key))
-            }
+            BarNodes(bars, states, testTagPrefix, tap)
         }
     }
+}
+
+@Composable
+private fun ClearChip(onClear: () -> Unit, modifier: Modifier = Modifier) {
+    AssistChip(
+        onClick = onClear,
+        modifier = modifier,
+        label = { Text(text = stringResource(R.string.chart_clear)) },
+        leadingIcon = { Icon(AkonIcons.Close, contentDescription = null, modifier = Modifier.size(ClearIconSize)) },
+    )
 }
 
 private const val HALF = 0.5f
@@ -151,20 +183,31 @@ private fun barColors(main: Color): BarColors = BarColors(
     muted = MaterialTheme.colorScheme.outline,
     label = MaterialTheme.colorScheme.onSurfaceVariant,
     selectedLabel = MaterialTheme.colorScheme.onSurface,
+    excludedWash = MaterialTheme.colorScheme.error.copy(alpha = EXCLUDED_WASH_ALPHA),
 )
 
 @Composable
-private fun BarNodes(bars: List<SelectableBar>, selectedKey: String?, testTagPrefix: String, onTap: (String) -> Unit) {
+private fun BarNodes(
+    bars: List<SelectableBar>,
+    states: List<BarState>,
+    testTagPrefix: String,
+    onTap: (String) -> Unit,
+) {
     Layout(
         content = {
-            bars.forEach { bar ->
-                val description = stringResource(R.string.chart_bar_description, bar.title, bar.amount)
+            bars.forEachIndexed { index, bar ->
+                val description =
+                    when (states[index]) {
+                        BarState.Included -> stringResource(R.string.chart_bar_included, bar.title, bar.amount)
+                        BarState.Excluded -> stringResource(R.string.chart_bar_excluded, bar.title, bar.amount)
+                        BarState.Off -> stringResource(R.string.chart_bar_description, bar.title, bar.amount)
+                    }
                 Box(
                     modifier =
                     Modifier
                         .semantics(mergeDescendants = true) {
                             contentDescription = description
-                            selected = bar.key == selectedKey
+                            selected = states[index] == BarState.Included
                             if (bar.enabled) {
                                 onClick {
                                     onTap(bar.key)
@@ -228,32 +271,45 @@ fun ChartCallout(text: String?, center: Float?, onClear: () -> Unit, testTag: St
     }
 }
 
-private fun DrawScope.drawBars(bars: List<SelectableBar>, selectedIndex: Int?, maxValue: Double?, colors: BarColors) {
+private fun DrawScope.drawBars(
+    bars: List<SelectableBar>,
+    states: List<BarState>,
+    maxValue: Double?,
+    colors: BarColors,
+) {
     if (bars.isEmpty()) return
     val largest = (maxValue ?: bars.maxOf { it.value }).takeIf { it > 0 } ?: 1.0
     val barsHeight = size.height - LabelAreaHeight.toPx()
     val slot = size.width / bars.size
     val width = minOf(slot - BarGap.toPx(), MaxBarWidth.toPx()).coerceAtLeast(1f)
     val corner = CornerRadius(BarCorner.toPx())
+    val anyIncluded = states.any { it == BarState.Included }
     bars.forEachIndexed { index, bar ->
         val fraction = (bar.value / largest).toFloat().coerceIn(0f, 1f)
         val left = index * slot + (slot - width) / 2
         val top = barsHeight - fraction.coerceAtLeast(MIN_BAR_FRACTION) * barsHeight
         val active = bar.enabled && bar.value > 0
-        val fill =
-            when {
-                !active -> colors.inactive
-                selectedIndex != null && index != selectedIndex -> colors.dim
-                bar.tone == BarTone.Alert -> colors.alert
-                bar.tone == BarTone.Dim && selectedIndex == null -> colors.dim
-                else -> colors.main
-            }
-        drawPath(topRounded(left, top, left + width, barsHeight, corner), fill)
+        val state = states[index]
+        val fill = if (active) colors.fillFor(bar.tone, state, anyIncluded) else colors.inactive
+        val shape = topRounded(left, top, left + width, barsHeight, corner)
+        drawPath(shape, fill)
+        if (state == BarState.Excluded) {
+            drawPath(shape, colors.excludedWash)
+            drawPath(shape, colors.alert, style = Stroke(ExcludedBorder.toPx()))
+        }
         val muted = (bar.mutedValue / largest).toFloat().coerceIn(0f, fraction)
         if (active && muted > 0f) {
             drawRect(colors.muted, Offset(left, barsHeight - muted * barsHeight), Size(width, muted * barsHeight))
         }
     }
+}
+
+private fun BarColors.fillFor(tone: BarTone, state: BarState, anyIncluded: Boolean): Color = when {
+    state == BarState.Excluded -> dim
+    anyIncluded && state != BarState.Included -> dim
+    tone == BarTone.Alert -> alert
+    tone == BarTone.Dim && !anyIncluded -> dim
+    else -> main
 }
 
 private fun topRounded(left: Float, top: Float, right: Float, bottom: Float, corner: CornerRadius): Path =
@@ -263,6 +319,7 @@ private fun topRounded(left: Float, top: Float, right: Float, bottom: Float, cor
 
 private fun DrawScope.drawLabels(
     bars: List<SelectableBar>,
+    states: List<BarState>,
     selectedIndex: Int?,
     style: ChartLabelStyle,
     measurer: TextMeasurer,
@@ -273,7 +330,7 @@ private fun DrawScope.drawLabels(
     val slot = size.width / bars.size
     val top = size.height - LabelAreaHeight.toPx() + LabelTopGap.toPx()
     ChartLabels.visible(bars.size, selectedIndex, style, size.width.toDp().value).forEach { index ->
-        val isSelected = index == selectedIndex
+        val isSelected = states[index] == BarState.Included
         val layout =
             measurer.measure(
                 bars[index].axisLabel,

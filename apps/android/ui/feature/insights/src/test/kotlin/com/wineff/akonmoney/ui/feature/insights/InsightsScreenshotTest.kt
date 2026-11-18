@@ -1,12 +1,16 @@
 package com.wineff.akonmoney.ui.feature.insights
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Highlight
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
@@ -120,20 +124,60 @@ class InsightsScreenshotTest {
 
     @Test
     fun overviewSelectedMonth() = capture("overview-selected-month", "t056") {
-        InsightsContent(loaded(InsightsTab.Overview).copy(selectedMonth = YearMonth.of(2026, 10)), InsightsActions())
+        InsightsContent(
+            loaded(InsightsTab.Overview).copy(
+                monthSelection = BarSelection(included = setOf("2026-10")),
+                selectedMonths = listOf(YearMonth.of(2026, 10)),
+            ),
+            InsightsActions(),
+        )
     }
 
     @Test
     fun trendsSelectedDay() = capture("trends-selected-day", "t056") {
         InsightsContent(
-            loaded(InsightsTab.Trends).copy(selectedMonth = YearMonth.of(2026, 11), selectedDay = SELECTED_DAY),
+            loaded(InsightsTab.Trends).copy(
+                monthSelection = BarSelection(included = setOf("2026-11")),
+                selectedMonths = listOf(YearMonth.of(2026, 11)),
+                selectedDay = SELECTED_DAY,
+            ),
             InsightsActions(),
         )
     }
 
     @Test
     fun daysSelectedWeekday() = capture("days-selected-weekday", "t056") {
-        InsightsContent(loaded(InsightsTab.Days).copy(selectedWeekday = DayOfWeek.SATURDAY), InsightsActions())
+        InsightsContent(
+            loaded(InsightsTab.Days).copy(
+                weekdaySelection = BarSelection(included = setOf("6")),
+                selectedWeekdays = listOf(DayOfWeek.SATURDAY),
+            ),
+            InsightsActions(),
+        )
+    }
+
+    @Test
+    fun overviewTwoMonths() = capture("overview-two-months", "t070") {
+        InsightsContent(
+            loaded(InsightsTab.Overview).copy(
+                monthSelection = BarSelection(included = setOf("2026-09", "2026-11")),
+                selectedMonths = listOf(YearMonth.of(2026, 9), YearMonth.of(2026, 11)),
+            ),
+            InsightsActions(),
+        )
+    }
+
+    @Test
+    fun daysIncludeExclude() = capture("days-include-exclude", "t070") {
+        CompositionLocalProvider(LocalChartSelectMode provides ChartSelectMode.Tri) {
+            InsightsContent(
+                loaded(InsightsTab.Days).copy(
+                    weekdaySelection = BarSelection(included = setOf("5", "6"), excluded = setOf("1")),
+                    selectedWeekdays = listOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY),
+                ),
+                InsightsActions(),
+            )
+        }
     }
 
     @Test
@@ -143,7 +187,8 @@ class InsightsScreenshotTest {
     fun drillDownSelectedMonth() = capture("drill-selected-month", "t056") {
         DrillContent(
             drillState().copy(
-                selectedMonth = YearMonth.of(2026, 10),
+                monthSelection = BarSelection(included = setOf("2026-10")),
+                selectedMonths = listOf(YearMonth.of(2026, 10)),
                 from = LocalDate.parse("2026-10-01"),
                 to = LocalDate.parse("2026-10-31"),
                 total = "₱5,120",

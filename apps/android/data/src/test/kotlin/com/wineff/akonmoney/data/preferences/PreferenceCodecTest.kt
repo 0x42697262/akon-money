@@ -2,6 +2,7 @@ package com.wineff.akonmoney.data.preferences
 
 import com.wineff.akonmoney.data.FakeStore
 import com.wineff.akonmoney.data.fakeRunner
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -262,6 +263,24 @@ class PreferenceCodecTest {
         assertEquals(
             RepeatLabel.FirstTag,
             PreferenceCodec.decode(mapOf(PreferenceKeys.REPEAT_LABEL to "first")).repeatLabel,
+        )
+    }
+
+    @Test
+    fun `chart bar taps use their own key and default to multi-select`() = runTest {
+        assertEquals("akon-money:chart-select-mode:v1", PreferenceKeys.CHART_SELECT_MODE)
+        val store = FakeStore()
+        val repository = PreferencesRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+        assertEquals(ChartSelectMode.Multi, repository.preferences().first().chartSelectMode)
+
+        repository.setChartSelectMode(ChartSelectMode.Tri)
+        assertEquals("tri", store.appState[PreferenceKeys.CHART_SELECT_MODE])
+        assertEquals(ChartSelectMode.Tri, repository.preferences().first().chartSelectMode)
+        repository.setChartSelectMode(ChartSelectMode.Multi)
+        assertEquals("multi", store.appState[PreferenceKeys.CHART_SELECT_MODE])
+        assertEquals(
+            ChartSelectMode.Multi,
+            PreferenceCodec.decode(mapOf(PreferenceKeys.CHART_SELECT_MODE to "single")).chartSelectMode,
         )
     }
 

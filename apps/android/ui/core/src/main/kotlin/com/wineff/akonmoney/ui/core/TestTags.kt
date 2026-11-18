@@ -152,6 +152,7 @@ object TestTags {
     const val DRILL_TAG_PREFIX = "drill_tag_"
     const val DRILL_BAR_PREFIX = "drill_bar_"
     const val CHART_CALLOUT_PREFIX = "chart_callout_"
+    const val CHART_CLEAR_PREFIX = "chart_clear_"
     const val INSIGHTS_DAILY_CHART = "insights_daily_chart"
     const val HISTORY_DAY_DETAIL_PREFIX = "history_day_detail_"
 }

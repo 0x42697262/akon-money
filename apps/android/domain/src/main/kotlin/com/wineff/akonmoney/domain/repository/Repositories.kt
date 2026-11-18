@@ -20,6 +20,7 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -215,4 +216,6 @@ interface PreferencesRepository {
     suspend fun setHeaderTapFilter(enabled: Boolean)
 
     suspend fun setRepeatLabel(value: RepeatLabel)
+
+    suspend fun setChartSelectMode(value: ChartSelectMode)
 }

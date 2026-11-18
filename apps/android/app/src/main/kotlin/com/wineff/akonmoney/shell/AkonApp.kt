@@ -32,6 +32,7 @@ import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
+import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
 import com.wineff.akonmoney.ui.core.components.row.LocalRowAppearance
 import com.wineff.akonmoney.ui.core.components.row.RowAppearance
 import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
@@ -73,6 +74,7 @@ fun AkonApp(container: AppContainer) {
     ) {
         CompositionLocalProvider(
             LocalSwipeDelete provides current.swipeDelete,
+            LocalChartSelectMode provides current.chartSelectMode,
             LocalTagIcons provides current.tagIcons,
             LocalRowAppearance provides RowAppearance.of(current),
             LocalMaterialSymbols provides symbols,

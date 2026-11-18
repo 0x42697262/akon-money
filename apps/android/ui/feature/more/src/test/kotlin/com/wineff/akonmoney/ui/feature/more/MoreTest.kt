@@ -17,6 +17,7 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -182,6 +183,8 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setRowStyle(style: RowStyle) = Unit
 
     override suspend fun setTagIconsMode(mode: TagIconsMode) = Unit
+
+    override suspend fun setChartSelectMode(value: ChartSelectMode) = Unit
 
     override suspend fun setRepeatLabel(value: RepeatLabel) = Unit
 

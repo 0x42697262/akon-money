@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.SpendingTier
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
@@ -28,12 +29,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private val NOV_1: LocalDate = LocalDate.parse("2026-11-01")
 private val NOV_30: LocalDate = LocalDate.parse("2026-11-30")
 private val TODAY: LocalDate = LocalDate.parse("2026-11-14")
 private val OCT_1: LocalDate = LocalDate.parse("2026-10-01")
 private val OCT_31: LocalDate = LocalDate.parse("2026-10-31")
+private val SEP_1: LocalDate = LocalDate.parse("2026-09-01")
 private val MANILA: ZoneId = ZoneId.of("Asia/Manila")
 
 class DrillViewModelTest {
@@ -105,12 +108,12 @@ class DrillViewModelTest {
         }
         val handle = SavedStateHandle()
         val viewModel = started(food(), handle)
-        viewModel.selectMonth("2026-10")
+        viewModel.selectMonths(BarSelection(included = setOf("2026-10")))
         advanceUntilIdle()
 
         val state = viewModel.state.value
         assertEquals(DrillCall(DrillFilter.Group(GroupBy.Category, "Food"), OCT_1, OCT_31), reports.drills.last())
-        assertEquals(YearMonth.of(2026, 10), state.selectedMonth)
+        assertEquals(listOf(YearMonth.of(2026, 10)), state.selectedMonths)
         assertEquals("₱11,742" to 36L, state.total to state.count)
         assertEquals(OCT_1 to OCT_31, state.from to state.to)
         assertEquals(listOf(9L), state.days.flatMap { day -> day.rows.map { it.id } })
@@ -119,20 +122,68 @@ class DrillViewModelTest {
             HistorySeed(tagIds = listOf(FOOD_TAG.id, GROCERY_TAG.id), from = OCT_1, to = OCT_31),
             state.history,
         )
-        assertEquals(YearMonth.of(2026, 10), started(food(), handle).state.value.selectedMonth)
+        assertEquals(listOf(YearMonth.of(2026, 10)), started(food(), handle).state.value.selectedMonths)
 
-        viewModel.selectMonth(null)
+        viewModel.selectMonths(BarSelection())
         advanceUntilIdle()
-        assertNull(viewModel.state.value.selectedMonth)
+        assertTrue(viewModel.state.value.selectedMonths.isEmpty())
         assertEquals("₱7,210" to NOV_1, viewModel.state.value.total to viewModel.state.value.from)
     }
 
     @Test
     fun `a month drill selects other months under the same month filter`() = runTest(dispatcher) {
         val viewModel = started(InsightDrill(InsightDrillKind.Month, "2026-11", NOV_1, NOV_30))
-        viewModel.selectMonth("2026-10")
+        viewModel.selectMonths(BarSelection(included = setOf("2026-10")))
         advanceUntilIdle()
         assertEquals(DrillCall(DrillFilter.Month(YearMonth.of(2026, 10)), OCT_1, OCT_31), reports.drills.last())
+    }
+
+    @Test
+    fun `two month bars add up the header and list both months`() = runTest(dispatcher) {
+        reports.drillOf = { call ->
+            when (call.from) {
+                OCT_1 ->
+                    sampleDrill(call.from, call.to).copy(
+                        total = 11_742.0,
+                        count = 36,
+                        sharePct = 40.0,
+                        expenses = listOf(sampleExpense(9, "2026-10-31", 41_200, "Samgyup with team", FOOD_TAG)),
+                    )
+
+                SEP_1 ->
+                    sampleDrill(call.from, call.to).copy(
+                        total = 5_000.0,
+                        count = 14,
+                        sharePct = 25.0,
+                        expenses = listOf(sampleExpense(8, "2026-09-02", 12_000, "Groceries", GROCERY_TAG)),
+                    )
+
+                else -> sampleDrill(call.from, minOf(call.to, TODAY))
+            }
+        }
+        val viewModel = started(food())
+        viewModel.selectMonths(BarSelection(included = setOf("2026-09", "2026-10")))
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf(YearMonth.of(2026, 9), YearMonth.of(2026, 10)), state.selectedMonths)
+        assertEquals("₱16,742" to 50L, state.total to state.count)
+        assertEquals(SEP_1 to OCT_31, state.from to state.to)
+        assertEquals(listOf(9L, 8L), state.days.flatMap { day -> day.rows.map { it.id } })
+        assertEquals(ChangeLabel.None, state.change)
+        assertEquals(34, state.share)
+    }
+
+    @Test
+    fun `an excluded month bar leaves the other months in the header and list`() = runTest(dispatcher) {
+        val viewModel = started(food())
+        viewModel.selectMonths(BarSelection(excluded = setOf("2026-11")))
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(11, state.selectedMonths.size)
+        assertEquals(YearMonth.of(2025, 12), state.selectedMonths.first())
+        assertEquals("₱79,310", state.total)
     }
 
     @Test

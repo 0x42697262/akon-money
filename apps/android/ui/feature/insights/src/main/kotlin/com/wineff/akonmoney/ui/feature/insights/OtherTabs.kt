@@ -96,7 +96,7 @@ private fun GroupRow(row: GroupRowUi, onOpen: (InsightTarget) -> Unit) {
 internal fun LazyListScope.trendsTab(trends: TrendsUi, state: InsightsState, actions: InsightsActions) {
     item(key = KEY_MONTHLY) {
         InsightCard(title = stringResource(R.string.insights_monthly_totals)) {
-            MonthBars(trends.months, state.selectedMonth, actions.onSelectMonth)
+            MonthBars(trends.months, state.monthSelection, actions.onSelectMonths)
             if (trends.monthChange is ChangeLabel.Percent) {
                 Text(
                     text = stringResource(R.string.insights_month_change, trends.monthChange.text),
@@ -116,7 +116,7 @@ internal fun LazyListScope.trendsTab(trends: TrendsUi, state: InsightsState, act
 internal fun LazyListScope.daysTab(days: DaysUi, state: InsightsState, actions: InsightsActions) {
     item(key = KEY_WEEKDAYS) {
         InsightCard(title = stringResource(R.string.insights_by_weekday)) {
-            WeekdayBars(days.weekdays, state.selectedWeekday, actions.onSelectWeekday)
+            WeekdayBars(days.weekdays, state.weekdaySelection, actions.onSelectWeekdays)
         }
     }
     item(key = KEY_TOP_DAYS) {

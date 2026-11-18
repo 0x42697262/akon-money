@@ -14,6 +14,8 @@ import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
@@ -24,6 +26,7 @@ import com.wineff.akonmoney.ui.feature.insights.ChangeLabel
 import com.wineff.akonmoney.ui.feature.insights.ChartBar
 import com.wineff.akonmoney.ui.feature.insights.InsightsConstants
 import com.wineff.akonmoney.ui.feature.insights.changeOf
+import com.wineff.akonmoney.ui.feature.insights.mergeDrills
 import com.wineff.akonmoney.ui.feature.insights.money
 import com.wineff.akonmoney.ui.feature.insights.monthOrNull
 import kotlinx.coroutines.flow.SharingStarted
@@ -68,7 +71,8 @@ data class DrillState(
     val selectedTag: Long? = null,
     val days: List<DrillDay> = emptyList(),
     val history: HistorySeed? = null,
-    val selectedMonth: YearMonth? = null,
+    val monthSelection: BarSelection = BarSelection(),
+    val selectedMonths: List<YearMonth> = emptyList(),
 )
 
 class DrillViewModel(
@@ -81,17 +85,22 @@ class DrillViewModel(
     today: LocalDate,
 ) : ViewModel() {
     private val selectedTag = savedState.getStateFlow<Long?>(InsightsConstants.TAG_STATE_KEY, null)
-    private val selectedMonth =
-        savedState.getStateFlow<String?>(InsightsConstants.DRILL_MONTH_STATE_KEY, null).map { it?.let(::monthOrNull) }
+    private val monthSelection =
+        savedState
+            .getStateFlow<SavedBarSelection?>(InsightsConstants.DRILL_MONTH_STATE_KEY, null)
+            .map(BarSelection::restore)
     private val base = reports.drillDown(filterOf(drill), drill.from, drill.to, today)
     private val detail =
-        selectedMonth.flatMapLatest { month ->
-            if (month == null) {
+        combine(base, monthSelection, ::Pair).flatMapLatest { (base, chosen) ->
+            val months = chosen.effective(base.months.map { it.month.toString() }).orEmpty().mapNotNull(::monthOrNull)
+            if (months.isEmpty()) {
                 flowOf(null)
             } else {
-                reports.drillDown(filterFor(drill, month), month.atDay(1), month.atEndOfMonth(), today).map {
-                    month to it
-                }
+                combine(
+                    months.map { month ->
+                        reports.drillDown(filterFor(drill, month), month.atDay(1), month.atEndOfMonth(), today)
+                    },
+                ) { parts -> Detail(chosen, months, parts.singleOrNull() ?: mergeDrills(parts.toList(), base)) }
             }
         }
 
@@ -99,8 +108,14 @@ class DrillViewModel(
         currency.mainCurrency().flatMapLatest { main -> reports.spendingTiers(main.exponent).map { main to it } }
 
     val state: StateFlow<DrillState> =
-        combine(base, detail, tags.tags(), money, selectedTag) { base, detail, allTags, (main, tiers), tag ->
-            drillState(base, detail, allTags, main, tiers, tag, today)
+        combine(base, detail, tags.tags(), money, combine(selectedTag, monthSelection, ::Pair)) {
+                base,
+                detail,
+                allTags,
+                (main, tiers),
+                (tag, chosen),
+            ->
+            drillState(base, detail, allTags, main, tiers, tag, today).copy(monthSelection = chosen)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS),
@@ -111,13 +126,15 @@ class DrillViewModel(
         savedState[InsightsConstants.TAG_STATE_KEY] = id?.takeIf { it != selectedTag.value }
     }
 
-    fun selectMonth(key: String?) {
-        savedState[InsightsConstants.DRILL_MONTH_STATE_KEY] = key?.takeIf { monthOrNull(it) != null }
+    fun selectMonths(selection: BarSelection) {
+        savedState[InsightsConstants.DRILL_MONTH_STATE_KEY] = selection.takeUnless { it.isEmpty }?.save()
     }
+
+    private data class Detail(val selection: BarSelection, val months: List<YearMonth>, val result: DrillDown)
 
     private fun drillState(
         base: DrillDown,
-        detail: Pair<YearMonth, DrillDown>?,
+        detail: Detail?,
         allTags: List<Tag>,
         main: Currency,
         tiers: List<SpendingTier>,
@@ -125,8 +142,9 @@ class DrillViewModel(
         today: LocalDate,
     ): DrillState {
         val format = main.format()
-        val result = detail?.second ?: base
-        val month = detail?.first
+        val result = detail?.result ?: base
+        val months = detail?.months.orEmpty()
+        val month = months.singleOrNull()
         val shown = result.expenses.filter { expense -> selected == null || expense.tags.any { it.id == selected } }
         return DrillState(
             loading = false,
@@ -158,8 +176,16 @@ class DrillViewModel(
                     rows = rows.map { it.toRow(main) },
                 )
             },
-            history = historySeed(month?.let { drillFor(drill, it) } ?: drill, result, allTags, tiers),
-            selectedMonth = month,
+            history =
+            historySeed(
+                month?.let { drillFor(drill, it) }
+                    ?: detail?.let { drill.copy(from = result.from, to = result.to) }
+                    ?: drill,
+                result,
+                allTags,
+                tiers,
+            ),
+            selectedMonths = months,
         )
     }
 

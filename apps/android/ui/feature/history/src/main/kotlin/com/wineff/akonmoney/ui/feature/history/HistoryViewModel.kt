@@ -19,6 +19,8 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
@@ -89,17 +91,24 @@ class HistoryViewModel(
     private val tagData = combine(tags.tags(), tags.mostUsed(HistoryConstants.QUICK_TAGS), ::Pair)
     private val data = combine(loaded, summaries, currency.mainCurrency(), filter, ::Data)
     private val meta = combine(hasExpenses, maxAmount, tagData, preferences.preferences(), ::Meta)
-    private val selectedDay =
-        savedState.getStateFlow<String?>(HistoryConstants.SELECTED_DAY_STATE_KEY, null).map {
-            it?.let(LocalDate::parse)
-        }
+    private val daySelection =
+        combine(
+            savedState.getStateFlow<String?>(HistoryConstants.SELECTED_MONTH_STATE_KEY, null),
+            savedState.getStateFlow<SavedBarSelection?>(HistoryConstants.DAY_SELECTION_STATE_KEY, null),
+        ) { month, saved -> month?.let { MonthSelection(YearMonth.parse(it), BarSelection.restore(saved)) } }
     private val dayExpenses =
-        combine(filter, selectedDay, ::Pair).flatMapLatest { (filter, day) ->
-            if (day == null) {
-                flowOf(null)
+        combine(filter, daySelection, summaries, ::Triple).flatMapLatest { (filter, chosen, days) ->
+            val dates = chosen?.let { effectiveDays(it, days) }
+            if (chosen == null || dates.isNullOrEmpty()) {
+                flowOf(chosen?.let { SelectedExpenses(it, emptyList(), emptyList()) })
             } else {
-                val query = filter.withDay(day).toQuery(today).copy(pageSize = DomainConstants.MAX_PAGE_SIZE)
-                expenses.expenses(query).map { page -> day to page.items }
+                combine(
+                    dates.map { day ->
+                        expenses.expenses(
+                            filter.withDay(day).toQuery(today).copy(pageSize = DomainConstants.MAX_PAGE_SIZE),
+                        )
+                    },
+                ) { pages -> SelectedExpenses(chosen, dates, pages.flatMap { it.items }) }
             }
         }
     private val ui = combine(selected, dialog, dayExpenses, ::Triple)
@@ -175,8 +184,20 @@ class HistoryViewModel(
         viewModelScope.launch { eventChannel.send(HistoryEvent.ShowTimeline) }
     }
 
-    fun selectDay(day: LocalDate?) {
-        savedState[HistoryConstants.SELECTED_DAY_STATE_KEY] = day?.toString()
+    fun selectDays(month: YearMonth, selection: BarSelection) {
+        val keep = !selection.isEmpty
+        savedState[HistoryConstants.SELECTED_MONTH_STATE_KEY] = month.toString().takeIf { keep }
+        savedState[HistoryConstants.DAY_SELECTION_STATE_KEY] = selection.save().takeIf { keep }
+    }
+
+    private fun effectiveDays(chosen: MonthSelection, days: List<DaySummary>): List<LocalDate> {
+        val keys =
+            days
+                .filter { YearMonth.from(it.date) == chosen.month && !it.date.isAfter(today) }
+                .filter { it.spentMinor + it.transferMinor > 0 }
+                .sortedByDescending { it.date }
+                .map { it.date.toString() }
+        return chosen.selection.effective(keys).orEmpty().map(LocalDate::parse)
     }
 
     fun toggleSelection(item: HistoryItem) {
@@ -298,7 +319,7 @@ class HistoryViewModel(
         meta: Meta,
         selection: Map<Long, SelectedRow>,
         dialog: HistoryDialog?,
-        day: Pair<LocalDate, List<Expense>>?,
+        day: SelectedExpenses?,
     ): HistoryState {
         val format = data.currency.format()
         val (allTags, mostUsed) = meta.tags
@@ -325,8 +346,11 @@ class HistoryViewModel(
             monthTotals = monthTotals(data.summaries, format),
             months =
             monthCards(data.summaries, today, format, meta.preferences.unusualDays).map { card ->
-                if (day != null && YearMonth.from(day.first) == card.month) {
-                    card.copy(selectedDay = selectedDayOf(day, data.summaries, format))
+                if (day != null && day.chosen.month == card.month) {
+                    card.copy(
+                        selection = day.chosen.selection,
+                        selectedDays = selectedDaysOf(day, data.summaries, format),
+                    )
                 } else {
                     card
                 }
@@ -363,21 +387,23 @@ class HistoryViewModel(
         timelineEntries(items, group, data.summaries.associateBy { it.date }, today, format, weekStart)
     }
 
-    private fun selectedDayOf(
-        day: Pair<LocalDate, List<Expense>>,
+    private fun selectedDaysOf(
+        day: SelectedExpenses,
         summaries: List<DaySummary>,
         format: CurrencyFormat,
-    ): SelectedDay = SelectedDay(
-        date = day.first,
-        total = formatMoney(
-            summaries.firstOrNull {
-                it.date == day.first
-            }?.spentMinor ?: 0L,
-            format,
-            FractionMode.Auto,
-        ),
-        items = day.second.map { it.toItem(clock.zone, format) },
-    )
+    ): SelectedDays? = day.days.takeIf { it.isNotEmpty() }?.let { days ->
+        SelectedDays(
+            days = days,
+            total = formatMoney(
+                summaries.filter {
+                    it.date in days
+                }.sumOf { it.spentMinor },
+                format,
+                FractionMode.Auto,
+            ),
+            items = day.items.map { it.toItem(clock.zone, format) },
+        )
+    }
 
     private fun selectionOf(rows: Map<Long, SelectedRow>, tags: Map<Long, Tag>, currency: Currency): Selection? {
         if (rows.isEmpty()) return null
@@ -396,6 +422,10 @@ class HistoryViewModel(
             private const val serialVersionUID: Long = 1L
         }
     }
+
+    private data class MonthSelection(val month: YearMonth, val selection: BarSelection)
+
+    private data class SelectedExpenses(val chosen: MonthSelection, val days: List<LocalDate>, val items: List<Expense>)
 
     private data class Loaded(val items: List<Expense>, val total: Long)
 
