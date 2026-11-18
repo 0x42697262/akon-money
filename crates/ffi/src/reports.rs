@@ -3,6 +3,9 @@ use std::collections::HashMap;
 use analytics::drill::CategorySeries;
 use analytics::drill_down::DrillDown as RustDrillDown;
 use analytics::inflation::InflationTier as RustInflationTier;
+use analytics::inflation_steps::{
+    is_month_key, IncomeStep as RustIncomeStep, StepsInflation as RustStepsInflation, StepsInflationResult,
+};
 use analytics::tiers::TierBounds as RustTierBounds;
 use analytics::overview::{
     CategoryComparison as RustCategoryComparison, Highlight as RustHighlight, MonthPace as RustMonthPace,
@@ -453,6 +456,101 @@ impl From<RustInflationTier> for InflationTierOut {
             RustInflationTier::Moderate => InflationTierOut::Moderate,
             RustInflationTier::HighCreep => InflationTierOut::HighCreep,
             RustInflationTier::Overshoot => InflationTierOut::Overshoot,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct IncomeStepInput {
+    pub from: String,
+    pub amount_minor: i64,
+}
+
+impl IncomeStepInput {
+    pub(crate) fn into_step(self) -> Result<RustIncomeStep, crate::error::FfiError> {
+        if !is_month_key(&self.from) {
+            return Err(crate::error::FfiError::Validation { detail: format!("invalid income month: {}", self.from) });
+        }
+        if self.amount_minor <= 0 {
+            return Err(crate::error::FfiError::Validation { detail: "income must be positive".into() });
+        }
+        Ok(RustIncomeStep { from: self.from, amount_minor: self.amount_minor })
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct MonthSpendingOut {
+    pub month: String,
+    pub spent_minor: i64,
+}
+
+#[derive(uniffi::Record)]
+pub struct StepsInflationOut {
+    pub change_month: String,
+    pub before_months: i64,
+    pub after_months: i64,
+    pub before_avg_minor: i64,
+    pub after_avg_minor: i64,
+    pub income_before_minor: i64,
+    pub income_after_minor: i64,
+    pub spending_multiplier: f64,
+    pub income_multiplier: f64,
+    pub inflation_ratio: f64,
+    pub tier: InflationTierOut,
+    pub extra_spending_per_month_minor: i64,
+    pub raise_per_month_minor: i64,
+    pub share_of_raise: Option<f64>,
+    pub months: Vec<MonthSpendingOut>,
+    pub change_index: i64,
+}
+
+impl From<RustStepsInflation> for StepsInflationOut {
+    fn from(value: RustStepsInflation) -> Self {
+        Self {
+            change_month: value.change_month,
+            before_months: i64::from(value.before_months),
+            after_months: i64::from(value.after_months),
+            before_avg_minor: value.before_avg_minor,
+            after_avg_minor: value.after_avg_minor,
+            income_before_minor: value.income_before_minor,
+            income_after_minor: value.income_after_minor,
+            spending_multiplier: value.spending_multiplier,
+            income_multiplier: value.income_multiplier,
+            inflation_ratio: value.inflation_ratio,
+            tier: value.tier.into(),
+            extra_spending_per_month_minor: value.extra_spending_per_month_minor,
+            raise_per_month_minor: value.raise_per_month_minor,
+            share_of_raise: value.share_of_raise,
+            months: value
+                .months
+                .into_iter()
+                .map(|month| MonthSpendingOut { month: month.month, spent_minor: month.spent_minor })
+                .collect(),
+            change_index: i64::from(value.change_index),
+        }
+    }
+}
+
+#[derive(uniffi::Enum)]
+pub enum LifestyleInflationOut {
+    NeedsIncome,
+    NotEnoughData { change_month: String, before_months: i64, after_months: i64, months_missing: i64 },
+    Ready { report: StepsInflationOut },
+}
+
+impl From<StepsInflationResult> for LifestyleInflationOut {
+    fn from(value: StepsInflationResult) -> Self {
+        match value {
+            StepsInflationResult::NeedsIncome => LifestyleInflationOut::NeedsIncome,
+            StepsInflationResult::NotEnoughData { change_month, before_months, after_months, months_missing } => {
+                LifestyleInflationOut::NotEnoughData {
+                    change_month,
+                    before_months: i64::from(before_months),
+                    after_months: i64::from(after_months),
+                    months_missing: i64::from(months_missing),
+                }
+            }
+            StepsInflationResult::Ready(report) => LifestyleInflationOut::Ready { report: report.into() },
         }
     }
 }

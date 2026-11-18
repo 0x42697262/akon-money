@@ -14,7 +14,10 @@ use crate::records::{
     CurrencyOut, CurrencyRateInput, DrillFilterInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
     StoredRateOut, TagOut, TagUsageOut,
 };
-use crate::reports::{AnalyticsReportOut, CategorySeriesOut, DrillDownOut, MonthPaceOut, OverviewOut, SpendingTierOut};
+use crate::reports::{
+    AnalyticsReportOut, CategorySeriesOut, DrillDownOut, IncomeStepInput, LifestyleInflationOut, MonthPaceOut, OverviewOut,
+    SpendingTierOut,
+};
 
 const POISONED_MESSAGE: &str = "database connection is unavailable after an earlier failure";
 
@@ -354,6 +357,19 @@ impl Store {
         let zone = zone_of(zone_minutes)?;
         let options = options.into_options(from, to);
         Ok(analytics::extended::extended_metrics(&records, &options, zone).into())
+    }
+
+    pub fn lifestyle_inflation_steps(
+        &self,
+        steps: Vec<IncomeStepInput>,
+        as_of: String,
+        zone_minutes: i32,
+    ) -> Result<LifestyleInflationOut, FfiError> {
+        let steps = steps.into_iter().map(IncomeStepInput::into_step).collect::<Result<Vec<_>, _>>()?;
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let zone = zone_of(zone_minutes)?;
+        Ok(analytics::inflation_steps::lifestyle_inflation_steps(&records, &steps, date_of(&as_of)?, zone).into())
     }
 }
 
@@ -750,6 +766,41 @@ mod tests {
 
         let page = store.list_expenses(ExpenseQueryInput { weekdays: vec![1], ..all_pages() }).unwrap();
         assert_eq!(page.total, 2);
+        drop(store);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn lifestyle_inflation_steps_cross_the_boundary() {
+        use crate::reports::{IncomeStepInput, InflationTierOut, LifestyleInflationOut};
+        let (store, path) = new_store("inflation-steps.db");
+        for (month, amount) in [("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", 1_420_000), ("2026-04", 1_420_000)] {
+            store.create_expense(expense(amount, &format!("{month}-05"), &[0])).unwrap();
+        }
+        let steps = || {
+            vec![
+                IncomeStepInput { from: "2025-01".into(), amount_minor: 4_000_000 },
+                IncomeStepInput { from: "2026-03".into(), amount_minor: 5_000_000 },
+            ]
+        };
+        let LifestyleInflationOut::Ready { report } =
+            store.lifestyle_inflation_steps(steps(), "2026-05-02".into(), MANILA_MINUTES).unwrap()
+        else {
+            panic!("expected a report");
+        };
+        assert_eq!((report.before_avg_minor, report.after_avg_minor), (1_000_000, 1_420_000));
+        assert_eq!((report.extra_spending_per_month_minor, report.raise_per_month_minor), (420_000, 1_000_000));
+        assert!(matches!(report.tier, InflationTierOut::Overshoot));
+        assert_eq!(report.share_of_raise, Some(0.42));
+        assert_eq!(report.months.len(), 4);
+        assert_eq!(report.change_index, 2);
+
+        let early = store.lifestyle_inflation_steps(steps(), "2026-04-02".into(), MANILA_MINUTES).unwrap();
+        assert!(matches!(early, LifestyleInflationOut::NotEnoughData { months_missing: 1, .. }));
+        let none = store.lifestyle_inflation_steps(vec![], "2026-04-02".into(), MANILA_MINUTES).unwrap();
+        assert!(matches!(none, LifestyleInflationOut::NeedsIncome));
+        let bad = vec![IncomeStepInput { from: "March".into(), amount_minor: 1 }];
+        assert!(store.lifestyle_inflation_steps(bad, "2026-04-02".into(), MANILA_MINUTES).is_err());
         drop(store);
         let _ = fs::remove_file(&path);
     }

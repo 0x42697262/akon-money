@@ -87,6 +87,16 @@ fun main(args: Array<String>) {
     check(tiers[2].minMinor == 10_001L && tiers[2].maxMinor == 50_000L) { tiers[2] }
     check(tiers.last().maxMinor == null) { tiers.last() }
 
+    val inflation = store.lifestyleInflationSteps(
+        listOf(
+            com.wineff.akonmoney.ffi.IncomeStepInput("2026-01", 4_000_000L),
+            com.wineff.akonmoney.ffi.IncomeStepInput("2026-10", 5_200_000L)
+        ),
+        "2026-11-14",
+        480
+    )
+    check(inflation is com.wineff.akonmoney.ffi.LifestyleInflationOut.NotEnoughData && inflation.monthsMissing == 3L) { inflation }
+
     store.close()
     File(dbPath).delete()
     println("jvm smoke ok")
