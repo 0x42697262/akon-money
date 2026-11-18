@@ -218,4 +218,6 @@ interface PreferencesRepository {
     suspend fun setRepeatLabel(value: RepeatLabel)
 
     suspend fun setChartSelectMode(value: ChartSelectMode)
+
+    suspend fun setRecentColors(colors: List<String>)
 }

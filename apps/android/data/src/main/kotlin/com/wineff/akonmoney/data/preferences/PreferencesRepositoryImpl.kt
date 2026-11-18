@@ -130,6 +130,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
     override suspend fun setChartSelectMode(value: ChartSelectMode) =
         put(PreferenceKeys.CHART_SELECT_MODE, PreferenceCodec.encodeChartSelectMode(value))
 
+    override suspend fun setRecentColors(colors: List<String>) =
+        put(PreferenceKeys.RECENT_COLORS, PreferenceCodec.encodeCodes(colors))
+
     override suspend fun setRepeatLabel(value: RepeatLabel) =
         put(PreferenceKeys.REPEAT_LABEL, PreferenceCodec.encodeRepeatLabel(value))
 

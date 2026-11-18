@@ -131,6 +131,7 @@ data class Preferences(
     val headerTapFilter: Boolean = true,
     val repeatLabel: RepeatLabel = RepeatLabel.FirstTag,
     val chartSelectMode: ChartSelectMode = ChartSelectMode.Multi,
+    val recentColors: List<String> = emptyList(),
 ) {
     val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage
 

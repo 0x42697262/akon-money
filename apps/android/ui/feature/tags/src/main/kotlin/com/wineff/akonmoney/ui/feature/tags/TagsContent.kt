@@ -33,6 +33,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.wineff.akonmoney.domain.color.Hsv
+import com.wineff.akonmoney.domain.color.Rgb
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBarTitle
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
@@ -84,6 +86,13 @@ class TagsActions(
     val onPickIcon: (String) -> Unit = {},
     val onResetIcon: () -> Unit = {},
     val onCloseIconPicker: () -> Unit = {},
+    val onOpenColorPicker: () -> Unit = {},
+    val onColorSegment: (ColorSegment) -> Unit = {},
+    val onPickColor: (Rgb) -> Unit = {},
+    val onSpectrum: (Hsv) -> Unit = {},
+    val onHexChange: (String) -> Unit = {},
+    val onApplyColor: () -> Unit = {},
+    val onCancelColor: () -> Unit = {},
 )
 
 @Composable
@@ -291,8 +300,9 @@ private fun TagsDialogs(state: TagsState, actions: TagsActions) {
             is TagsDialog.ConfirmDeleteTag -> dialog.form
             else -> null
         }
-    if (form != null) TagEditorSheet(form, state.categories, actions)
+    if (form != null) TagEditorSheet(form, state.categories, state.recentColors, actions)
     if (dialog is TagsDialog.IconPicker) IconPickerSheet(dialog, LocalMaterialSymbols.current, actions)
+    if (dialog is TagsDialog.ColorPicker) ColorPickerSheet(dialog, actions)
     if (dialog is TagsDialog.ConfirmDeleteTag) DeleteTagDialog(dialog.form, actions)
     val managing =
         dialog is TagsDialog.Categories ||

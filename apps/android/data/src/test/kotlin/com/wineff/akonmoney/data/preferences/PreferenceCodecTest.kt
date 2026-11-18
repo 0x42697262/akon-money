@@ -285,6 +285,25 @@ class PreferenceCodecTest {
     }
 
     @Test
+    fun `recent custom colors are a json array of hex strings under their own key`() = runTest {
+        assertEquals("akon-money:recent-colors:v1", PreferenceKeys.RECENT_COLORS)
+        val store = FakeStore()
+        val repository = PreferencesRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+        assertEquals(emptyList(), repository.preferences().first().recentColors)
+
+        repository.setRecentColors(listOf("#ABCDEF", "#123456"))
+        assertEquals("[\"#ABCDEF\",\"#123456\"]", store.appState[PreferenceKeys.RECENT_COLORS])
+        assertEquals(listOf("#ABCDEF", "#123456"), repository.preferences().first().recentColors)
+        assertEquals(
+            listOf("#ABCDEF", "#123456"),
+            PreferenceCodec.decode(
+                mapOf(PreferenceKeys.RECENT_COLORS to "[\"#abcdef\",\"nope\",7,\"#123456\",\"#ABCDEF\"]"),
+            ).recentColors,
+        )
+        assertEquals(emptyList(), PreferenceCodec.decode(mapOf(PreferenceKeys.RECENT_COLORS to "{")).recentColors)
+    }
+
+    @Test
     fun `missing rows decode to defaults`() {
         assertEquals(Preferences(), PreferenceCodec.decode(emptyMap()))
     }

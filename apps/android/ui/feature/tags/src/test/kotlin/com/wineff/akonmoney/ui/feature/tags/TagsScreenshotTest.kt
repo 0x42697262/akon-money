@@ -6,6 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.wineff.akonmoney.domain.color.ColorMath
+import com.wineff.akonmoney.domain.color.Hsv
+import com.wineff.akonmoney.domain.color.Rgb
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.ui.core.icons.IconGroup
 import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
@@ -132,6 +135,53 @@ class TagsScreenshotTest {
             }
         }
     }
+
+    @Test
+    fun tagEditorRecentColors() = capture("t074-tag-editor-recent-colors") {
+        Surface {
+            TagEditorContent(
+                form = COFFEE_FORM.copy(color = "#7A1FA2"),
+                categories = sampleState().categories,
+                actions = TagsActions(),
+                recentColors = listOf("#0F766E", "#FF9500", "#E11D48"),
+            )
+        }
+    }
+
+    @Test
+    fun colorPickerGrid() = capture("t074-color-picker-grid") {
+        Surface { ColorPickerContent(COFFEE_FORM, picker(ColorMath.grid()[6][2], ColorSegment.Grid), TagsActions()) }
+    }
+
+    @Test
+    fun colorPickerSpectrum() = capture("t074-color-picker-spectrum") {
+        Surface {
+            ColorPickerContent(
+                COFFEE_FORM,
+                ColorPickerState.of("#2B6FF0").dragging(Hsv(200f, 0.7f, 0.8f)).copy(segment = ColorSegment.Spectrum),
+                TagsActions(),
+            )
+        }
+    }
+
+    @Test
+    fun colorPickerSliders() = capture("t074-color-picker-sliders") {
+        Surface { ColorPickerContent(COFFEE_FORM, picker(Rgb(255, 149, 0), ColorSegment.Sliders), TagsActions()) }
+    }
+
+    @Test
+    fun colorPickerInvalidHex() = capture("t074-color-picker-invalid-hex") {
+        Surface {
+            ColorPickerContent(
+                TagForm(),
+                picker(Rgb(255, 149, 0), ColorSegment.Sliders).typing("#FF95"),
+                TagsActions(),
+            )
+        }
+    }
+
+    private fun picker(rgb: Rgb, segment: ColorSegment): ColorPickerState =
+        ColorPickerState.of(TagsConstants.DEFAULT_COLOR).picking(rgb).copy(segment = segment)
 
     @Test
     fun categoryManager() = capture("t046-category-manager") {

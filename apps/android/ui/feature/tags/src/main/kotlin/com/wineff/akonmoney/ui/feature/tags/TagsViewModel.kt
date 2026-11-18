@@ -2,6 +2,9 @@ package com.wineff.akonmoney.ui.feature.tags
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.color.Hsv
+import com.wineff.akonmoney.domain.color.RecentColors
+import com.wineff.akonmoney.domain.color.Rgb
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
@@ -143,6 +146,40 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
     private fun closePicker(change: (TagForm) -> TagForm) {
         val form = (dialog.value as? TagsDialog.IconPicker)?.form ?: return
         dialog.value = TagsDialog.Editor(change(form))
+    }
+
+    fun openColorPicker() {
+        val form = (dialog.value as? TagsDialog.Editor)?.form ?: return
+        dialog.value = TagsDialog.ColorPicker(form, ColorPickerState.of(form.color))
+    }
+
+    fun selectColorSegment(segment: ColorSegment) = updatePicker { it.copy(segment = segment) }
+
+    fun pickColor(color: Rgb) = updatePicker { it.picking(color) }
+
+    fun pickSpectrum(target: Hsv) = updatePicker { it.dragging(target) }
+
+    fun editHex(text: String) = updatePicker { it.typing(text) }
+
+    fun applyColor() {
+        val current = (dialog.value as? TagsDialog.ColorPicker)?.takeIf { it.picker.hexValid } ?: return
+        val hex = current.picker.hex
+        dialog.value = TagsDialog.Editor(current.form.copy(color = hex, customColor = null, error = null))
+        val saved = latest.preferences.recentColors
+        val preset = TagsConstants.PALETTE.any { it.equals(hex, ignoreCase = true) }
+        val recent = if (preset) saved else RecentColors.adding(saved, hex)
+        if (recent != saved) viewModelScope.launch { failing { preferences.setRecentColors(recent) } }
+    }
+
+    fun cancelColorPicker() {
+        val form = (dialog.value as? TagsDialog.ColorPicker)?.form ?: return
+        dialog.value = TagsDialog.Editor(form)
+    }
+
+    private fun updatePicker(change: (ColorPickerState) -> ColorPickerState) {
+        dialog.update { current ->
+            (current as? TagsDialog.ColorPicker)?.let { it.copy(picker = change(it.picker)) } ?: current
+        }
     }
 
     fun askDeleteTag() {
@@ -299,6 +336,7 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
             sections = sections.matching(query),
             categories = categories.map { CategoryInfo(it, counts[it] ?: 0) },
             tagCount = source.tags.size,
+            recentColors = source.preferences.recentColors,
             dialog = dialog,
         )
     }

@@ -261,6 +261,8 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
 
     override suspend fun setChartSelectMode(value: ChartSelectMode) = prefs.update { it.copy(chartSelectMode = value) }
 
+    override suspend fun setRecentColors(colors: List<String>) = prefs.update { it.copy(recentColors = colors) }
+
     override suspend fun setRepeatLabel(value: RepeatLabel) = prefs.update { it.copy(repeatLabel = value) }
 
     override suspend fun setEmptyNoteMode(mode: EmptyNoteMode) = prefs.update { it.copy(emptyNoteMode = mode) }

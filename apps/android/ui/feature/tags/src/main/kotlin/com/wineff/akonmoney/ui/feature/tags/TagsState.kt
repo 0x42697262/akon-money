@@ -1,6 +1,9 @@
 package com.wineff.akonmoney.ui.feature.tags
 
 import androidx.compose.runtime.Immutable
+import com.wineff.akonmoney.domain.color.ColorMath
+import com.wineff.akonmoney.domain.color.Hsv
+import com.wineff.akonmoney.domain.color.Rgb
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.ui.core.icons.IconGroup
 
@@ -71,10 +74,49 @@ sealed interface CategoryNameError {
 @Immutable
 data class IconPickerState(val query: String = "", val group: IconGroup? = null)
 
+enum class ColorSegment { Grid, Spectrum, Sliders }
+
+@Immutable
+data class ColorPickerState(
+    val rgb: Rgb,
+    val hsv: Hsv,
+    val hexText: String,
+    val segment: ColorSegment = ColorSegment.Grid,
+) {
+    val hexValid: Boolean get() = ColorMath.parseHex(hexText) != null
+
+    val hex: String get() = ColorMath.hex(rgb)
+
+    fun picking(color: Rgb): ColorPickerState {
+        val next = ColorMath.hsv(color)
+        val hue = if (next.saturation == 0f) hsv.hue else next.hue
+        val saturation = if (next.value == 0f) hsv.saturation else next.saturation
+        return copy(rgb = color, hsv = Hsv(hue, saturation, next.value), hexText = ColorMath.hex(color))
+    }
+
+    fun dragging(target: Hsv): ColorPickerState {
+        val clamped = Hsv.clamped(target.hue, target.saturation, target.value)
+        val color = ColorMath.rgb(clamped)
+        return copy(rgb = color, hsv = clamped, hexText = ColorMath.hex(color))
+    }
+
+    fun typing(text: String): ColorPickerState =
+        ColorMath.parseHex(text)?.let { picking(it).copy(hexText = text) } ?: copy(hexText = text)
+
+    companion object {
+        fun of(hex: String): ColorPickerState {
+            val color = ColorMath.parseHex(hex) ?: checkNotNull(ColorMath.parseHex(TagsConstants.DEFAULT_COLOR))
+            return ColorPickerState(color, ColorMath.hsv(color), ColorMath.hex(color))
+        }
+    }
+}
+
 sealed interface TagsDialog {
     data class Editor(val form: TagForm) : TagsDialog
 
     data class IconPicker(val form: TagForm, val picker: IconPickerState = IconPickerState()) : TagsDialog
+
+    data class ColorPicker(val form: TagForm, val picker: ColorPickerState) : TagsDialog
 
     data class ConfirmDeleteTag(val form: TagForm) : TagsDialog
 
@@ -93,6 +135,7 @@ data class TagsState(
     val sections: List<TagSection> = emptyList(),
     val categories: List<CategoryInfo> = emptyList(),
     val tagCount: Int = 0,
+    val recentColors: List<String> = emptyList(),
     val dialog: TagsDialog? = null,
 ) {
     val canReorder: Boolean get() = search.isNullOrBlank()

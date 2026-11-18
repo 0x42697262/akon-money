@@ -64,6 +64,13 @@ private fun rememberTagsActions(viewModel: TagsViewModel): TagsActions {
             onPickIcon = viewModel::pickIcon,
             onResetIcon = viewModel::resetIcon,
             onCloseIconPicker = viewModel::closeIconPicker,
+            onOpenColorPicker = viewModel::openColorPicker,
+            onColorSegment = viewModel::selectColorSegment,
+            onPickColor = viewModel::pickColor,
+            onSpectrum = viewModel::pickSpectrum,
+            onHexChange = viewModel::editHex,
+            onApplyColor = viewModel::applyColor,
+            onCancelColor = viewModel::cancelColorPicker,
         )
     }
 }

@@ -1,6 +1,8 @@
 package com.wineff.akonmoney.data.preferences
 
 import com.wineff.akonmoney.domain.DomainConstants
+import com.wineff.akonmoney.domain.color.ColorMath
+import com.wineff.akonmoney.domain.color.RecentColors
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
@@ -66,6 +68,7 @@ object PreferenceKeys {
     const val HEADER_TAP_FILTER = "akon-money:header-tap-filter:v1"
     const val REPEAT_LABEL = "akon-money:repeat-label:v1"
     const val CHART_SELECT_MODE = "akon-money:chart-select-mode:v1"
+    const val RECENT_COLORS = "akon-money:recent-colors:v1"
 }
 
 internal object PreferenceFields {
@@ -191,6 +194,7 @@ object PreferenceCodec {
             headerTapFilter = decodeBoolean(raw[PreferenceKeys.HEADER_TAP_FILTER], defaults.headerTapFilter),
             repeatLabel = repeatLabels.decode(raw[PreferenceKeys.REPEAT_LABEL], defaults.repeatLabel),
             chartSelectMode = chartSelectModes.decode(raw[PreferenceKeys.CHART_SELECT_MODE], defaults.chartSelectMode),
+            recentColors = decodeColors(raw[PreferenceKeys.RECENT_COLORS]),
         )
     }
 
@@ -317,6 +321,11 @@ object PreferenceCodec {
         ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { primitive -> primitive.isString }?.content }
         ?.distinct()
         .orEmpty()
+
+    private fun decodeColors(raw: String?): List<String> = decodeCodes(raw)
+        .mapNotNull { ColorMath.parseHex(it)?.let(ColorMath::hex) }
+        .distinct()
+        .take(RecentColors.MAX_COUNT)
 
     private fun decodeFactor(raw: String?, default: Double): Double =
         raw?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: default

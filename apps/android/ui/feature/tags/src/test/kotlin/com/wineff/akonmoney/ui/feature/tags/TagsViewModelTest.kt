@@ -1,6 +1,8 @@
 package com.wineff.akonmoney.ui.feature.tags
 
 import app.cash.turbine.test
+import com.wineff.akonmoney.domain.color.Hsv
+import com.wineff.akonmoney.domain.color.Rgb
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
@@ -240,6 +242,115 @@ class TagsViewModelTest {
         viewModel.saveTag()
         advanceUntilIdle()
         assertEquals("#123ABC", tags.updated.single().second.color)
+    }
+
+    private fun TagsViewModel.colorPicker(): ColorPickerState =
+        assertIs<TagsDialog.ColorPicker>(state.value.dialog).picker
+
+    @Test
+    fun `the custom color sheet opens on the tag color and Done applies it and remembers it`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openEdit(COFFEE.id)
+        viewModel.openColorPicker()
+        assertEquals(Rgb(162, 132, 94), viewModel.colorPicker().rgb)
+        assertEquals("#A2845E", viewModel.colorPicker().hexText)
+        assertEquals(ColorSegment.Grid, viewModel.colorPicker().segment)
+
+        viewModel.selectColorSegment(ColorSegment.Sliders)
+        viewModel.pickColor(Rgb(18, 52, 86))
+        assertEquals(ColorSegment.Sliders, viewModel.colorPicker().segment)
+        assertEquals("#123456", viewModel.colorPicker().hexText)
+        viewModel.applyColor()
+        advanceUntilIdle()
+
+        assertEquals("#123456", viewModel.form().color)
+        assertNull(viewModel.form().customColor)
+        assertEquals(listOf("#123456"), preferences.prefs.value.recentColors)
+        assertEquals(listOf("#123456"), viewModel.state.value.recentColors)
+        viewModel.saveTag()
+        advanceUntilIdle()
+        assertEquals("#123456", tags.updated.single().second.color)
+    }
+
+    @Test
+    fun `Cancel closes the color sheet and keeps the color the tag had`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openEdit(COFFEE.id)
+        viewModel.openColorPicker()
+        viewModel.pickColor(Rgb(1, 2, 3))
+        assertEquals("#010203", viewModel.colorPicker().hex)
+        viewModel.cancelColorPicker()
+        advanceUntilIdle()
+
+        assertEquals(COFFEE.color, viewModel.form().color)
+        assertTrue(preferences.prefs.value.recentColors.isEmpty())
+    }
+
+    @Test
+    fun `typed hex changes the color only when valid and Done waits for a valid hex`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openNew()
+        viewModel.openColorPicker()
+
+        viewModel.editHex(" ff9500 ")
+        assertEquals(Rgb(255, 149, 0), viewModel.colorPicker().rgb)
+        assertTrue(viewModel.colorPicker().hexValid)
+        viewModel.editHex("#12")
+        assertEquals("#12", viewModel.colorPicker().hexText)
+        assertEquals(Rgb(255, 149, 0), viewModel.colorPicker().rgb)
+        assertFalse(viewModel.colorPicker().hexValid)
+        viewModel.applyColor()
+        assertIs<TagsDialog.ColorPicker>(viewModel.state.value.dialog)
+
+        viewModel.editHex("#00ff7f")
+        viewModel.applyColor()
+        advanceUntilIdle()
+        assertEquals("#00FF7F", viewModel.form().color)
+    }
+
+    @Test
+    fun `spectrum drags keep their hue through greys and the sliders follow`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openNew()
+        viewModel.openColorPicker()
+
+        viewModel.pickSpectrum(Hsv(200f, 0f, 128f / 255f))
+        assertEquals(Rgb(128, 128, 128), viewModel.colorPicker().rgb)
+        assertEquals(200f, viewModel.colorPicker().hsv.hue)
+        assertEquals("#808080", viewModel.colorPicker().hexText)
+
+        viewModel.pickColor(Rgb(64, 64, 64))
+        assertEquals(200f, viewModel.colorPicker().hsv.hue)
+        viewModel.pickColor(Rgb(0, 0, 0))
+        assertEquals(200f, viewModel.colorPicker().hsv.hue)
+        assertEquals(0f, viewModel.colorPicker().hsv.value)
+        viewModel.pickColor(Rgb(255, 0, 0))
+        assertEquals(Hsv(0f, 1f, 1f), viewModel.colorPicker().hsv)
+    }
+
+    @Test
+    fun `recent colors list newest first, skip presets and keep six`() = runTest(dispatcher) {
+        val saved = listOf("#111111", "#222222", "#333333", "#444444", "#555555", "#666666")
+        preferences.prefs.value = Preferences(recentColors = saved)
+        val viewModel = started()
+        assertEquals(saved, viewModel.state.value.recentColors)
+
+        viewModel.openNew()
+        viewModel.openColorPicker()
+        viewModel.pickColor(Rgb(255, 149, 0))
+        viewModel.applyColor()
+        advanceUntilIdle()
+        assertEquals("#FF9500", viewModel.form().color)
+        assertEquals(saved, preferences.prefs.value.recentColors)
+
+        viewModel.openColorPicker()
+        viewModel.editHex("333333")
+        viewModel.applyColor()
+        advanceUntilIdle()
+        assertEquals(
+            listOf("#333333", "#111111", "#222222", "#444444", "#555555", "#666666"),
+            preferences.prefs.value.recentColors,
+        )
     }
 
     @Test
