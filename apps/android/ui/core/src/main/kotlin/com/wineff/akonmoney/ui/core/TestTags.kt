@@ -129,8 +129,6 @@ object TestTags {
     const val DEBUG_LOG_EXPORT = "debug_log_export"
     const val DEBUG_LOG_CLEAR = "debug_log_clear"
     const val DEBUG_LOG_CLEAR_CONFIRM = "debug_log_clear_confirm"
-    const val INCOME_BEFORE = "income_before"
-    const val INCOME_NOW = "income_now"
     const val INFLATION_LIST = "inflation_list"
     const val INFLATION_HEADLINE = "inflation_headline"
     const val INFLATION_BAR_PREFIX = "inflation_bar_"

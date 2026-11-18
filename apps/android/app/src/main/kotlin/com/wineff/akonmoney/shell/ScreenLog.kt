@@ -22,7 +22,6 @@ private val screenNames: Map<Route, String> =
         Route.SettingsAdvanced to "settings_advanced",
         Route.SettingsCurrency to "settings_currency",
         Route.DebugLog to "debug_log",
-        Route.Income to "income",
         Route.LifestyleInflation to "lifestyle_inflation",
         Route.About to "about",
         Route.Backup to "backup",

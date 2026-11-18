@@ -16,7 +16,6 @@ import com.wineff.akonmoney.ui.feature.insights.InsightsViewModel
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
 import com.wineff.akonmoney.ui.feature.more.MoreViewModel
-import com.wineff.akonmoney.ui.feature.more.income.IncomeViewModel
 import com.wineff.akonmoney.ui.feature.settings.SettingsViewModel
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
 import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogViewModel
@@ -36,7 +35,6 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             TagsViewModel::class.java to { _, _ -> TagsViewModel(container.tags, container.preferences) },
             MoreViewModel::class.java to
                 { _, _ -> MoreViewModel(container.expenses, container.tags, container.preferences) },
-            IncomeViewModel::class.java to { _, _ -> IncomeViewModel(container.preferences, container.currency) },
             SettingsViewModel::class.java to { _, _ -> SettingsViewModel(container.preferences) },
             CurrencySettingsViewModel::class.java to { _, _ ->
                 CurrencySettingsViewModel(container.currency, container.preferences, container.backup)

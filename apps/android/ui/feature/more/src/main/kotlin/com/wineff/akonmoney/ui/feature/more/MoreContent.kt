@@ -177,7 +177,6 @@ private fun ComingSoonDialog(item: MoreItem, actions: MoreActions) {
 private fun titleOf(item: MoreItem): String = stringResource(
     when (item) {
         MoreItem.Tags -> R.string.more_tags
-        MoreItem.Income -> R.string.more_income
         MoreItem.Backup -> R.string.more_backup
         MoreItem.Settings -> R.string.more_settings
         MoreItem.DebugLog -> R.string.more_debug_log

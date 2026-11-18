@@ -55,8 +55,6 @@ sealed interface Route : Serializable {
 
     data object DebugLog : Route
 
-    data object Income : Route
-
     data object LifestyleInflation : Route
 
     data object About : Route

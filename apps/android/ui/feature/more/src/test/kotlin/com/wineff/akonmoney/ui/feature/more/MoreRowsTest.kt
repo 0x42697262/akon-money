@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.more
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
@@ -19,7 +20,7 @@ class MoreRowsTest {
     val compose = createComposeRule()
 
     @Test
-    fun `income stays hidden until lifestyle inflation ships`() {
+    fun `income lives in the lifestyle inflation report, not in More`() {
         compose.setContent {
             AkonTheme {
                 MoreContent(
@@ -30,7 +31,7 @@ class MoreRowsTest {
                 )
             }
         }
-        compose.onNodeWithTag(TestTags.MORE_ROW_PREFIX + MoreItem.Income.name.lowercase()).assertDoesNotExist()
+        compose.onNodeWithText("Income").assertDoesNotExist()
         listOf(MoreItem.Tags, MoreItem.Backup, MoreItem.Settings, MoreItem.DebugLog, MoreItem.About).forEach {
             compose.onNodeWithTag(TestTags.MORE_ROW_PREFIX + it.name.lowercase()).assertExists()
         }

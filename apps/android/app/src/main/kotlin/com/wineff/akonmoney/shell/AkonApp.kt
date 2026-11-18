@@ -163,8 +163,6 @@ private class AppRouteNavigator(
 
             Route.DebugLog -> navigator.push(DebugLogRouteScreen)
 
-            Route.Income -> navigator.push(IncomeRouteScreen)
-
             Route.LifestyleInflation -> navigator.push(LifestyleInflationRouteScreen)
 
             Route.About -> navigator.push(AboutRouteScreen)
