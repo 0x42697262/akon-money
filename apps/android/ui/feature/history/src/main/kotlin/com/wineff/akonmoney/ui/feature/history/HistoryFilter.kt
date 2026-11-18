@@ -13,7 +13,16 @@ import java.time.YearMonth
 
 enum class Period { All, ThisMonth, LastMonth, ThreeMonths, Custom, Month, Day, Week }
 
-enum class TimelineGroup { Day, Week, Month, None }
+enum class TimelineGroup {
+    Month,
+    Week,
+    Day,
+    Timeline,
+    Plain,
+    ;
+
+    val isSummary: Boolean get() = this == Month || this == Week || this == Day
+}
 
 data class DrillStep(val period: Period, val from: LocalDate?, val to: LocalDate?, val group: TimelineGroup?) :
     Serializable {
@@ -67,7 +76,7 @@ data class HistoryFilter(
         copy(period = next, from = from, to = to, groupOverride = null, drillSteps = emptyList())
 
     fun timelineGroup(preferred: HistoryGroup): TimelineGroup = when {
-        !isGrouped -> TimelineGroup.None
+        !isGrouped -> TimelineGroup.Plain
         else -> groupOverride ?: preferred.toTimeline()
     }
 
@@ -93,15 +102,18 @@ data class HistoryFilter(
         )
     }
 
-    fun withMonth(month: YearMonth): HistoryFilter =
-        drillInto(TimelineGroup.Month, month.atDay(1), month.atEndOfMonth())
+    fun withMonth(month: YearMonth): HistoryFilter = drillInto(
+        TimelineGroup.Month,
+        month.atDay(1),
+        month.atEndOfMonth(),
+    ).copy(groupOverride = TimelineGroup.Timeline)
 
     fun withDay(day: LocalDate): HistoryFilter = withPeriod(Period.Day, day, day)
 
     fun reset(): HistoryFilter = HistoryFilter(search = search)
 
     companion object {
-        private const val serialVersionUID: Long = 2L
+        private const val serialVersionUID: Long = 3L
 
         fun of(seed: HistorySeed): HistoryFilter = HistoryFilter(
             period = if (seed.from != null || seed.to != null) Period.Custom else Period.All,
@@ -144,6 +156,7 @@ data class HistoryFilter(
 }
 
 fun HistoryGroup.toTimeline(): TimelineGroup = when (this) {
+    HistoryGroup.None -> TimelineGroup.Timeline
     HistoryGroup.Day -> TimelineGroup.Day
     HistoryGroup.Week -> TimelineGroup.Week
     HistoryGroup.Month -> TimelineGroup.Month
@@ -152,11 +165,11 @@ fun HistoryGroup.toTimeline(): TimelineGroup = when (this) {
 private fun periodOf(kind: TimelineGroup): Period = when (kind) {
     TimelineGroup.Month -> Period.Month
     TimelineGroup.Week -> Period.Week
-    TimelineGroup.Day, TimelineGroup.None -> Period.Day
+    TimelineGroup.Day, TimelineGroup.Timeline, TimelineGroup.Plain -> Period.Day
 }
 
 private fun stepDown(kind: TimelineGroup): TimelineGroup = when (kind) {
     TimelineGroup.Month -> TimelineGroup.Week
     TimelineGroup.Week -> TimelineGroup.Day
-    TimelineGroup.Day, TimelineGroup.None -> TimelineGroup.None
+    TimelineGroup.Day, TimelineGroup.Timeline, TimelineGroup.Plain -> TimelineGroup.Plain
 }

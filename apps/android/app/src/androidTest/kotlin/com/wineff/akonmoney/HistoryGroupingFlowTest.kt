@@ -76,11 +76,11 @@ class HistoryGroupingFlowTest {
     @After
     fun close() {
         scenario?.close()
-        runBlocking { TestData.container.preferences.setHistoryGroup(HistoryGroup.Day) }
+        runBlocking { TestData.container.preferences.setHistoryGroup(HistoryGroup.None) }
     }
 
     @Test
-    fun monthHeaderStepsToWeeksThenDaysAndBackReturnsToWeeks() {
+    fun monthSummaryStepsToWeeksThenDaysAndBackReturnsToWeeks() {
         compose.waitForTag(TestTags.NAV_PREFIX + HISTORY_TAB)
         compose.onNodeWithTag(TestTags.NAV_PREFIX + HISTORY_TAB).performClick()
         compose.waitForTag(TestTags.HISTORY_FILTER)
@@ -89,21 +89,21 @@ class HistoryGroupingFlowTest {
         compose.onNodeWithTag(TestTags.HISTORY_GROUP_PREFIX + GROUP_MONTH).performClick()
         compose.onNodeWithTag(TestTags.HISTORY_SHOW_RESULTS).performClick()
 
-        val monthHeader = TestTags.HISTORY_HEADER_PREFIX + MONTH + month.atDay(1)
-        compose.waitForTag(monthHeader)
-        compose.onNodeWithTag(monthHeader).performClick()
+        val monthRow = TestTags.HISTORY_SUMMARY_PREFIX + MONTH + month.atDay(1)
+        compose.waitForTag(monthRow)
+        compose.onNodeWithTag(monthRow).performClick()
 
-        val weekHeader = TestTags.HISTORY_HEADER_PREFIX + WEEK + weekStart
-        compose.waitForTag(weekHeader)
+        val weekRow = TestTags.HISTORY_SUMMARY_PREFIX + WEEK + weekStart
+        compose.waitForTag(weekRow)
         compose.onNodeWithTag(TestTags.HISTORY_CHIP_PREFIX + PERIOD_CHIP).assertIsDisplayed()
-        compose.onNodeWithTag(weekHeader).performClick()
+        compose.onNodeWithTag(weekRow).performClick()
 
-        val dayHeader = TestTags.HISTORY_HEADER_PREFIX + DAY + lateDay
-        compose.waitForTag(dayHeader)
+        val dayRow = TestTags.HISTORY_SUMMARY_PREFIX + DAY + lateDay
+        compose.waitForTag(dayRow)
 
         checkNotNull(scenario).onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        compose.waitForTag(weekHeader)
-        compose.waitUntil(TIMEOUT_MILLIS) { compose.onAllNodesWithTag(dayHeader).fetchSemanticsNodes().isEmpty() }
+        compose.waitForTag(weekRow)
+        compose.waitUntil(TIMEOUT_MILLIS) { compose.onAllNodesWithTag(dayRow).fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithTag(TestTags.NAV_PREFIX + HISTORY_TAB).assertIsDisplayed()
     }
 

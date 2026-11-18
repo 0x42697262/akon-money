@@ -78,6 +78,7 @@ enum class RepeatLabel {
 }
 
 enum class HistoryGroup {
+    None,
     Day,
     Week,
     Month,
@@ -121,7 +122,7 @@ data class Preferences(
     val tagIconsMode: TagIconsMode = TagIconsMode.Circle,
     val emptyNoteMode: EmptyNoteMode = EmptyNoteMode.Default,
     val emptyNoteText: String = "",
-    val historyGroup: HistoryGroup = HistoryGroup.Day,
+    val historyGroup: HistoryGroup = HistoryGroup.None,
     val headerTapFilter: Boolean = true,
     val repeatLabel: RepeatLabel = RepeatLabel.FirstTag,
 ) {

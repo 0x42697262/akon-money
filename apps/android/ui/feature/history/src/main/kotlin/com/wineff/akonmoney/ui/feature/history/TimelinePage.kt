@@ -32,7 +32,6 @@ import com.wineff.akonmoney.ui.core.components.VerticalFastScroller
 import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
 import com.wineff.akonmoney.ui.core.components.row.ExpenseRowData
 import com.wineff.akonmoney.ui.core.components.row.clockTime
-import com.wineff.akonmoney.ui.core.components.row.weekdayTime
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
@@ -44,6 +43,8 @@ import java.time.format.DateTimeFormatter
 
 private const val ROW_CONTENT_TYPE = "row"
 private const val DAY_CONTENT_TYPE = "day"
+private const val SUMMARY_CONTENT_TYPE = "summary"
+private const val SUMMARY_CARD_KEY = "summary_card"
 private val HeaderIconSize = 16.dp
 
 @Composable
@@ -62,7 +63,7 @@ internal fun TimelinePage(
     val locale = currentLocale()
     val entries by rememberUpdatedState(state.entries)
     val monthTotals by rememberUpdatedState(state.monthTotals)
-    val grouped = state.group != TimelineGroup.None
+    val grouped = state.group == TimelineGroup.Timeline
     val monthFormatter = DateTimeFormatter.ofPattern(HistoryConstants.MONTH_PATTERN, locale)
     PinToTopOnInsert(listState, state.entries.firstOrNull()?.let(::entryListKey))
     VerticalFastScroller(
@@ -83,8 +84,16 @@ internal fun TimelinePage(
             modifier = Modifier.fillMaxSize().testTag(TestTags.HISTORY_LIST),
             contentPadding = contentPadding,
         ) {
+            state.summary?.let { summary ->
+                item(key = SUMMARY_CARD_KEY, contentType = SUMMARY_CARD_KEY) { SummaryCard(summary) }
+            }
             state.entries.forEach { entry ->
                 when (entry) {
+                    is TimelineEntry.Summary ->
+                        item(key = entryListKey(entry), contentType = SUMMARY_CONTENT_TYPE) {
+                            SummaryRowItem(entry.row, actions.onDrill)
+                        }
+
                     is TimelineEntry.Day ->
                         stickyHeader(
                             key = entryListKey(entry),
@@ -105,7 +114,7 @@ internal fun TimelinePage(
 
 private fun entryListKey(entry: TimelineEntry): Any = when (entry) {
     is TimelineEntry.Day -> Scroller.STICKY_HEADER_KEY_PREFIX + entry.key
-    is TimelineEntry.Row -> entry.key
+    is TimelineEntry.Row, is TimelineEntry.Summary -> entry.key
 }
 
 @Composable
@@ -143,7 +152,8 @@ private fun HistoryRow(item: HistoryItem, state: HistoryState, actions: HistoryA
 }
 
 @Composable
-private fun GroupHeader(entry: TimelineEntry.Day, tappable: Boolean, actions: HistoryActions) {
+private fun GroupHeader(entry: TimelineEntry.Day, tapFilter: Boolean, actions: HistoryActions) {
+    val tappable = tapFilter && entry.kind == TimelineGroup.Timeline
     val label = dayLabelText(entry.label)
     val description = stringResource(R.string.history_header_filter, label)
     DayHeader(
@@ -155,7 +165,7 @@ private fun GroupHeader(entry: TimelineEntry.Day, tappable: Boolean, actions: Hi
             .then(
                 if (tappable) {
                     Modifier
-                        .clickable(onClickLabel = description) { actions.onHeader(entry.kind, entry.date, entry.to) }
+                        .clickable(onClickLabel = description) { actions.onDrill(entry.kind, entry.date, entry.to) }
                         .testTag(TestTags.HISTORY_HEADER_PREFIX + entry.kind.name.lowercase() + "_" + entry.date)
                 } else {
                     Modifier
@@ -180,16 +190,10 @@ private fun GroupHeader(entry: TimelineEntry.Day, tappable: Boolean, actions: Hi
 @Composable
 private fun rowTime(item: HistoryItem, state: HistoryState): String? {
     val locale = currentLocale()
-    return when {
-        !state.filter.isGrouped -> dayLabelText(dayLabel(item.date, state.today, locale))
-
-        state.group == TimelineGroup.Week || state.group == TimelineGroup.Month -> weekdayTime(
-            item.date,
-            item.time,
-            locale,
-        )
-
-        else -> item.time?.let { clockTime(it, locale) }
+    return if (state.filter.isGrouped) {
+        item.time?.let { clockTime(it, locale) }
+    } else {
+        dayLabelText(dayLabel(item.date, state.today, locale))
     }
 }
 

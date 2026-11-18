@@ -153,7 +153,7 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             onApplyTag = viewModel::applyTag,
             onConfirmDelete = viewModel::confirmDelete,
             onGroup = viewModel::setGroup,
-            onHeader = viewModel::openHeader,
+            onDrill = viewModel::drillInto,
         )
     }
 }

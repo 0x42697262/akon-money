@@ -79,10 +79,15 @@ private val SEPTEMBER_DAYS =
 private fun sampleState(
     filter: HistoryFilter = HistoryFilter(),
     selection: Selection? = null,
-    preferred: HistoryGroup = HistoryGroup.Day,
+    preferred: HistoryGroup = HistoryGroup.None,
 ): HistoryState {
     val group = filter.timelineGroup(preferred)
     val days = NOVEMBER_DAYS + OCTOBER_DAYS + SEPTEMBER_DAYS
+    val range = filter.range(TODAY)
+    val inRange =
+        days.filter { day ->
+            (range.from == null || !day.date.isBefore(range.from)) && (range.to == null || !day.date.isAfter(range.to))
+        }
     val summaries =
         listOf(
             DaySummary(TODAY, 52_000, 3, 0),
@@ -95,16 +100,25 @@ private fun sampleState(
         filter = filter,
         group = group,
         activeFilters = activeFilters(filter, SAMPLE_TAGS.associateBy { it.id }, PESO, group),
+        summary = timelineSummary(inRange, PESO).takeIf { group.isSummary || filter.drillSteps.isNotEmpty() },
         entries =
-        timelineEntries(
-            ITEMS.filter { filter.includeTagIds.isEmpty() || it.tags.any { tag -> tag.id in filter.includeTagIds } },
-            group,
-            summaries.associateBy { it.date },
-            TODAY,
-            PESO,
-            WeekStart.Monday,
-            Locale.US,
-        ),
+        if (group.isSummary) {
+            summaryRows(inRange, group, TODAY, PESO, WeekStart.Monday, Locale.US).map(TimelineEntry::Summary)
+        } else {
+            timelineEntries(
+                ITEMS.filter {
+                    (filter.includeTagIds.isEmpty() || it.tags.any { tag -> tag.id in filter.includeTagIds }) &&
+                        (range.from == null || !it.date.isBefore(range.from)) &&
+                        (range.to == null || !it.date.isAfter(range.to))
+                },
+                group,
+                summaries.associateBy { it.date },
+                TODAY,
+                PESO,
+                WeekStart.Monday,
+                Locale.US,
+            )
+        },
         total = 41,
         monthTotals = mapOf(YearMonth.from(TODAY) to "₱18,420"),
         months = monthCards(days, TODAY, PESO),
@@ -173,25 +187,45 @@ class HistoryScreenshotTest {
     )
 
     @Test
-    fun groupedByWeek() = capture(
-        "t058-history-grouped-week",
-        sampleState(preferred = HistoryGroup.Week),
-        HistoryPage.Timeline,
-    )
-
-    @Test
     fun groupedByMonth() = capture(
-        "t058-history-grouped-month",
+        "t071-history-group-month",
         sampleState(preferred = HistoryGroup.Month),
         HistoryPage.Timeline,
     )
 
     @Test
-    fun drilledIntoAWeek() = capture(
-        "t058-history-drill-week",
+    fun groupedByWeek() = capture(
+        "t071-history-group-week",
+        sampleState(preferred = HistoryGroup.Week),
+        HistoryPage.Timeline,
+    )
+
+    @Test
+    fun groupedByDay() = capture(
+        "t071-history-group-day",
+        sampleState(preferred = HistoryGroup.Day),
+        HistoryPage.Timeline,
+    )
+
+    @Test
+    fun drilledIntoAMonth() = capture(
+        "t071-history-drill-month",
         sampleState(
-            HistoryFilter().drillInto(TimelineGroup.Week, LocalDate.of(2026, 11, 9), LocalDate.of(2026, 11, 15)),
-            preferred = HistoryGroup.Week,
+            HistoryFilter().drillInto(TimelineGroup.Month, TODAY.withDayOfMonth(1), TODAY.withDayOfMonth(30)),
+            preferred = HistoryGroup.Month,
+        ),
+        HistoryPage.Timeline,
+    )
+
+    @Test
+    fun drilledIntoADay() = capture(
+        "t071-history-drill-day",
+        sampleState(
+            HistoryFilter()
+                .drillInto(TimelineGroup.Month, TODAY.withDayOfMonth(1), TODAY.withDayOfMonth(30))
+                .drillInto(TimelineGroup.Week, LocalDate.of(2026, 11, 9), LocalDate.of(2026, 11, 15))
+                .drillInto(TimelineGroup.Day, TODAY.minusDays(1), TODAY.minusDays(1)),
+            preferred = HistoryGroup.Month,
         ),
         HistoryPage.Timeline,
     )

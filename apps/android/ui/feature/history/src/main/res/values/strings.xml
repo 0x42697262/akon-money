@@ -47,9 +47,11 @@
     <string name="history_amount_range">%1$s – %2$s</string>
     <string name="history_amount_from">%1$s+</string>
     <string name="history_group">Group</string>
+    <string name="history_group_none">None</string>
     <string name="history_group_day">Day</string>
     <string name="history_group_week">Week</string>
     <string name="history_group_month">Month</string>
+    <string name="history_grouped_day">Grouped by day</string>
     <string name="history_grouped_week">Grouped by week</string>
     <string name="history_grouped_month">Grouped by month</string>
     <string name="history_header_filter">Filter to %1$s</string>
@@ -82,4 +84,18 @@
         <item quantity="other">%2$s · %1$d expenses</item>
     </plurals>
     <string name="history_months_empty">No months to show</string>
+    <plurals name="history_summary_spent">
+        <item quantity="one">Spent · %d expense</item>
+        <item quantity="other">Spent · %d expenses</item>
+    </plurals>
+    <plurals name="history_summary_expenses">
+        <item quantity="one">%d expense</item>
+        <item quantity="other">%d expenses</item>
+    </plurals>
+    <plurals name="history_summary_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="history_summary_line">%1$s · %2$s</string>
+    <string name="history_summary_open">Show %1$s</string>
 </resources>

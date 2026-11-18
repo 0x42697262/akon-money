@@ -47,6 +47,8 @@ object TestTags {
     const val HISTORY_CHIP_PREFIX = "history_chip_"
     const val HISTORY_GROUP_PREFIX = "history_group_"
     const val HISTORY_HEADER_PREFIX = "history_header_"
+    const val HISTORY_SUMMARY_PREFIX = "history_summary_"
+    const val HISTORY_SUMMARY_CARD = "history_summary_card"
     const val HISTORY_SELECT_ALL = "history_select_all"
     const val HISTORY_ADD_TAGS = "history_add_tags"
     const val HISTORY_REMOVE_TAGS = "history_remove_tags"

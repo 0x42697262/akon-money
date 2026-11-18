@@ -83,6 +83,10 @@ class HistoryViewModelTest {
 
     private fun HistoryState.days(): List<TimelineEntry.Day> = entries.filterIsInstance<TimelineEntry.Day>()
 
+    private fun HistoryState.summaries(): List<SummaryRow> = entries.filterIsInstance<TimelineEntry.Summary>().map {
+        it.row
+    }
+
     @Test
     fun `groups rows by local day with day totals that leave transfers out`() = runTest(dispatcher) {
         val state = started().state.value
@@ -450,39 +454,50 @@ class HistoryViewModelTest {
             advanceUntilIdle()
             assertEquals(HistoryEvent.ShowTimeline, awaitItem())
             assertEquals(listOf(8L, 9), viewModel.state.value.rowIds())
+            assertEquals(TimelineGroup.Timeline, viewModel.state.value.group)
+            assertEquals(TimelineSummary("₱600", 2), viewModel.state.value.summary)
         }
     }
 
     @Test
-    fun `grouping comes from preferences and header taps step down one level with back undoing one`() =
+    fun `summary grouping comes from preferences and summary taps step down with back undoing one`() =
         runTest(dispatcher) {
             preferences.prefs.value = Preferences(historyGroup = HistoryGroup.Month)
             val viewModel = started()
             viewModel.cycleTag(FOOD.id)
             advanceUntilIdle()
-            assertEquals(TimelineGroup.Month, viewModel.state.value.group)
-            assertEquals(listOf("include", "group"), viewModel.state.value.activeFilters.map { it.key })
+            val top = viewModel.state.value
+            assertEquals(TimelineGroup.Month, top.group)
+            assertEquals(listOf("include", "group"), top.activeFilters.map { it.key })
+            assertTrue(top.rowIds().isEmpty())
+            assertEquals(listOf("November 2026", "October 2026"), top.summaries().map { it.label })
+            assertEquals(listOf("₱1,412.75", "₱400"), top.summaries().map { it.total })
+            assertEquals(listOf(3, 1), top.summaries().map { it.count })
+            assertEquals(TimelineSummary("₱1,812.75", 4), top.summary)
 
-            viewModel.openHeader(TimelineGroup.Month, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30))
+            viewModel.drillInto(TimelineGroup.Month, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30))
             advanceUntilIdle()
             val month = viewModel.state.value
             assertEquals(TimelineGroup.Week, month.group)
-            assertEquals(listOf(1L, 4, 5), month.rowIds())
             assertEquals(
                 listOf(ActiveFilter.Dates(Period.Month, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30))),
                 month.activeFilters.filterIsInstance<ActiveFilter.Dates>(),
             )
             assertTrue(ActiveFilter.Grouped(TimelineGroup.Week) in month.activeFilters)
-            assertEquals(LocalDate.of(2026, 11, 9), month.days().first().date)
-            assertEquals("₱1,412.75", month.days().first().total)
+            assertEquals(LocalDate.of(2026, 11, 9), month.summaries().single().from)
+            assertEquals("₱1,412.75", month.summaries().single().total)
 
-            viewModel.openHeader(TimelineGroup.Week, LocalDate.of(2026, 11, 9), LocalDate.of(2026, 11, 15))
-            viewModel.openHeader(TimelineGroup.Day, LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 13))
+            viewModel.drillInto(TimelineGroup.Week, LocalDate.of(2026, 11, 9), LocalDate.of(2026, 11, 15))
+            advanceUntilIdle()
+            assertEquals(listOf("Sat, Nov 14", "Fri, Nov 13"), viewModel.state.value.summaries().map { it.label })
+            viewModel.drillInto(TimelineGroup.Day, LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 13))
             advanceUntilIdle()
             val day = viewModel.state.value
-            assertEquals(TimelineGroup.None, day.group)
+            assertEquals(TimelineGroup.Plain, day.group)
             assertTrue(day.days().isEmpty())
+            assertTrue(day.summaries().isEmpty())
             assertEquals(listOf(4L, 5), day.rowIds())
+            assertEquals(TimelineSummary("₱1,223.75", 2), day.summary)
 
             viewModel.drillBack()
             advanceUntilIdle()
@@ -498,9 +513,23 @@ class HistoryViewModelTest {
         }
 
     @Test
+    fun `summaries respect search and amount filters and leave transfers out of totals`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(historyGroup = HistoryGroup.Day)
+        val viewModel = started()
+        assertEquals("₱1,223.75", viewModel.state.value.summaries().first { it.from == TODAY.minusDays(1) }.total)
+        assertEquals(3, viewModel.state.value.summaries().first { it.from == TODAY.minusDays(1) }.count)
+
+        viewModel.setAmount(50_000, null)
+        advanceUntilIdle()
+        assertEquals(listOf(TODAY.minusDays(1)), viewModel.state.value.summaries().map { it.from })
+        assertEquals("₱1,128.75", viewModel.state.value.summaries().single().total)
+    }
+
+    @Test
     fun `the group control and the grouped chip write the remembered grouping`() = runTest(dispatcher) {
         val viewModel = started()
-        assertEquals(TimelineGroup.Day, viewModel.state.value.group)
+        assertEquals(TimelineGroup.Timeline, viewModel.state.value.group)
+        assertNull(viewModel.state.value.summary)
         viewModel.setGroup(HistoryGroup.Week)
         advanceUntilIdle()
         assertEquals(HistoryGroup.Week, preferences.prefs.value.historyGroup)
@@ -508,26 +537,26 @@ class HistoryViewModelTest {
 
         viewModel.remove(ActiveFilter.Grouped(TimelineGroup.Week))
         advanceUntilIdle()
-        assertEquals(HistoryGroup.Day, preferences.prefs.value.historyGroup)
-        assertEquals(TimelineGroup.Day, viewModel.state.value.group)
+        assertEquals(HistoryGroup.None, preferences.prefs.value.historyGroup)
+        assertEquals(TimelineGroup.Timeline, viewModel.state.value.group)
 
         viewModel.showMonth(YearMonth.of(2026, 11))
         advanceUntilIdle()
-        assertEquals(TimelineGroup.Week, viewModel.state.value.group)
+        assertEquals(TimelineGroup.Timeline, viewModel.state.value.group)
         viewModel.setSort(ExpenseSort.HighestAmount)
         advanceUntilIdle()
-        assertEquals(TimelineGroup.None, viewModel.state.value.group)
+        assertEquals(TimelineGroup.Plain, viewModel.state.value.group)
     }
 
     @Test
     fun `a drill survives a new view model on the same saved state`() = runTest(dispatcher) {
         val handle = SavedStateHandle()
         val first = started(handle)
-        first.openHeader(TimelineGroup.Day, TODAY, TODAY)
+        first.drillInto(TimelineGroup.Timeline, TODAY, TODAY)
         advanceUntilIdle()
 
         val restored = started(handle)
-        assertEquals(TimelineGroup.None, restored.state.value.group)
+        assertEquals(TimelineGroup.Plain, restored.state.value.group)
         restored.drillBack()
         advanceUntilIdle()
         assertEquals(HistoryFilter(), restored.state.value.filter)

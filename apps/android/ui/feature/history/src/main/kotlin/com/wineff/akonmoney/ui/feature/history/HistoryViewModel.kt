@@ -14,6 +14,7 @@ import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -154,7 +155,7 @@ class HistoryViewModel(
     fun resetFilters() = updateFilter { it.reset() }
 
     fun remove(active: ActiveFilter) {
-        if (active is ActiveFilter.Grouped) viewModelScope.launch { preferences.setHistoryGroup(HistoryGroup.Day) }
+        if (active is ActiveFilter.Grouped) viewModelScope.launch { preferences.setHistoryGroup(HistoryGroup.None) }
         updateFilter { it.without(active) }
     }
 
@@ -163,7 +164,7 @@ class HistoryViewModel(
         updateFilter { it.copy(groupOverride = null) }
     }
 
-    fun openHeader(kind: TimelineGroup, from: LocalDate, to: LocalDate) = updateFilter { it.drillInto(kind, from, to) }
+    fun drillInto(kind: TimelineGroup, from: LocalDate, to: LocalDate) = updateFilter { it.drillInto(kind, from, to) }
 
     fun drillBack() = updateFilter { it.drillBack() ?: it }
 
@@ -314,17 +315,13 @@ class HistoryViewModel(
             group = group,
             filter = data.filter,
             activeFilters = activeFilters(data.filter, tagsById, format, group),
-            entries =
-            timelineEntries(
-                items,
-                group,
-                data.summaries.associateBy { it.date },
-                today,
-                format,
-                meta.preferences.weekStart,
-            ),
+            summary = timelineSummary(data.summaries, format).takeIf {
+                group.isSummary ||
+                    data.filter.drillSteps.isNotEmpty()
+            },
+            entries = entriesOf(items, group, data, format, meta.preferences.weekStart),
             total = data.loaded.total,
-            canLoadMore = items.size < data.loaded.total,
+            canLoadMore = !group.isSummary && items.size < data.loaded.total,
             monthTotals = monthTotals(data.summaries, format),
             months =
             monthCards(data.summaries, today, format, meta.preferences.unusualDays).map { card ->
@@ -345,6 +342,25 @@ class HistoryViewModel(
             selection = selectionOf(selection, tagsById, data.currency),
             dialog = dialog,
         )
+    }
+
+    private fun entriesOf(
+        items: List<HistoryItem>,
+        group: TimelineGroup,
+        data: Data,
+        format: CurrencyFormat,
+        weekStart: WeekStart,
+    ): List<TimelineEntry> = if (group.isSummary) {
+        summaryRows(
+            data.summaries,
+            group,
+            today,
+            format,
+            weekStart,
+            oldestFirst = data.filter.sort == ExpenseSort.Oldest,
+        ).map(TimelineEntry::Summary)
+    } else {
+        timelineEntries(items, group, data.summaries.associateBy { it.date }, today, format, weekStart)
     }
 
     private fun selectedDayOf(

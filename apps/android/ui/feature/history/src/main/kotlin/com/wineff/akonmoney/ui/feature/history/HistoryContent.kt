@@ -95,7 +95,7 @@ class HistoryActions(
     val onApplyTag: (Long) -> Unit = {},
     val onConfirmDelete: () -> Unit = {},
     val onGroup: (HistoryGroup) -> Unit = {},
-    val onHeader: (TimelineGroup, LocalDate, LocalDate) -> Unit = { _, _, _ -> },
+    val onDrill: (TimelineGroup, LocalDate, LocalDate) -> Unit = { _, _, _ -> },
 )
 
 @Composable
@@ -267,7 +267,11 @@ internal fun activeFilterLabel(active: ActiveFilter, today: LocalDate): String =
 
     is ActiveFilter.Grouped ->
         stringResource(
-            if (active.group == TimelineGroup.Month) R.string.history_grouped_month else R.string.history_grouped_week,
+            when (active.group) {
+                TimelineGroup.Month -> R.string.history_grouped_month
+                TimelineGroup.Week -> R.string.history_grouped_week
+                else -> R.string.history_grouped_day
+            },
         )
 }
 

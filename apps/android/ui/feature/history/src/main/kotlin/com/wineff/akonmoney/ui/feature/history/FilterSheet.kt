@@ -65,7 +65,7 @@ private val SheetBottomPadding = 16.dp
 private val PERIODS = listOf(Period.All, Period.ThisMonth, Period.LastMonth, Period.ThreeMonths)
 private val SORTS = ExpenseSort.entries
 private val CUSTOM_PERIODS = setOf(Period.Custom, Period.Month, Period.Week, Period.Day)
-private val GROUPS = HistoryGroup.entries
+private val GROUPS = listOf(HistoryGroup.None, HistoryGroup.Month, HistoryGroup.Week, HistoryGroup.Day)
 
 @Composable
 internal fun FilterSheet(state: HistoryState, actions: HistoryActions) {
@@ -312,7 +312,7 @@ private fun GroupSection(group: TimelineGroup, actions: HistoryActions) {
             GROUPS.forEachIndexed { index, option ->
                 SegmentedButton(
                     selected =
-                    group == option.toTimeline() || (group == TimelineGroup.None && option == HistoryGroup.Day),
+                    group == option.toTimeline() || (group == TimelineGroup.Plain && option == HistoryGroup.None),
                     onClick = { actions.onGroup(option) },
                     shape = SegmentedButtonDefaults.itemShape(index, GROUPS.size),
                     modifier = Modifier.testTag(TestTags.HISTORY_GROUP_PREFIX + option.name.lowercase()),
@@ -326,6 +326,7 @@ private fun GroupSection(group: TimelineGroup, actions: HistoryActions) {
 @Composable
 private fun groupLabel(group: HistoryGroup): String = stringResource(
     when (group) {
+        HistoryGroup.None -> R.string.history_group_none
         HistoryGroup.Day -> R.string.history_group_day
         HistoryGroup.Week -> R.string.history_group_week
         HistoryGroup.Month -> R.string.history_group_month

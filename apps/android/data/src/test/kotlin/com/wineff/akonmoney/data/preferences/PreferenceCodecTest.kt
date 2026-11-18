@@ -166,7 +166,7 @@ class PreferenceCodecTest {
         assertEquals(TagIconsMode.Circle, defaults.tagIconsMode)
         assertEquals(EmptyNoteMode.Default, defaults.emptyNoteMode)
         assertEquals("", defaults.emptyNoteText)
-        assertEquals(HistoryGroup.Day, defaults.historyGroup)
+        assertEquals(HistoryGroup.None, defaults.historyGroup)
         assertEquals(true, defaults.headerTapFilter)
 
         repository.setRowStyle(RowStyle.NotesFirst)
@@ -204,7 +204,25 @@ class PreferenceCodecTest {
         repository.setHistoryGroup(HistoryGroup.Day)
         assertEquals("off", store.appState[PreferenceKeys.TAG_ICONS_MODE])
         assertEquals("default", store.appState[PreferenceKeys.EMPTY_NOTE_MODE])
-        assertEquals("day", store.appState[PreferenceKeys.HISTORY_GROUP])
+        assertEquals("days", store.appState[PreferenceKeys.HISTORY_GROUP])
+        assertEquals(HistoryGroup.Day, repository.preferences().first().historyGroup)
+        repository.setHistoryGroup(HistoryGroup.None)
+        assertEquals("none", store.appState[PreferenceKeys.HISTORY_GROUP])
+        assertEquals(HistoryGroup.None, repository.preferences().first().historyGroup)
+    }
+
+    @Test
+    fun `the old day grouping value reads as the day-headed timeline`() {
+        val decoded = PreferenceCodec.decode(mapOf(PreferenceKeys.HISTORY_GROUP to "day"))
+        assertEquals(HistoryGroup.None, decoded.historyGroup)
+        assertEquals(
+            HistoryGroup.Week,
+            PreferenceCodec.decode(mapOf(PreferenceKeys.HISTORY_GROUP to "week")).historyGroup,
+        )
+        assertEquals(
+            HistoryGroup.Month,
+            PreferenceCodec.decode(mapOf(PreferenceKeys.HISTORY_GROUP to "month")).historyGroup,
+        )
     }
 
     @Test
@@ -224,7 +242,7 @@ class PreferenceCodecTest {
         assertEquals(TagIconsMode.Circle, decoded.tagIconsMode)
         assertEquals(EmptyNoteMode.Default, decoded.emptyNoteMode)
         assertEquals("x".repeat(64), decoded.emptyNoteText)
-        assertEquals(HistoryGroup.Day, decoded.historyGroup)
+        assertEquals(HistoryGroup.None, decoded.historyGroup)
         assertEquals(false, decoded.headerTapFilter)
     }
 

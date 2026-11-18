@@ -134,7 +134,13 @@ object PreferenceCodec {
     private val emptyNoteModes =
         mapOf(EmptyNoteMode.Default to "default", EmptyNoteMode.Empty to "empty", EmptyNoteMode.Custom to "custom")
     private val historyGroups =
-        mapOf(HistoryGroup.Day to "day", HistoryGroup.Week to "week", HistoryGroup.Month to "month")
+        mapOf(
+            HistoryGroup.None to "none",
+            HistoryGroup.Day to "days",
+            HistoryGroup.Week to "week",
+            HistoryGroup.Month to "month",
+        )
+    private const val LEGACY_DAY_HEADERS = "day"
     private val groupings =
         mapOf(GroupBy.Category to PreferenceFields.GROUP_BY_CATEGORY, GroupBy.Tag to PreferenceFields.GROUP_BY_TAG)
 
@@ -178,7 +184,7 @@ object PreferenceCodec {
             emptyNoteMode = emptyNoteModes.decode(raw[PreferenceKeys.EMPTY_NOTE_MODE], defaults.emptyNoteMode),
             emptyNoteText =
             raw[PreferenceKeys.EMPTY_NOTE_TEXT]?.take(DomainConstants.MAX_NOTE_LENGTH) ?: defaults.emptyNoteText,
-            historyGroup = historyGroups.decode(raw[PreferenceKeys.HISTORY_GROUP], defaults.historyGroup),
+            historyGroup = decodeHistoryGroup(raw[PreferenceKeys.HISTORY_GROUP], defaults.historyGroup),
             headerTapFilter = decodeBoolean(raw[PreferenceKeys.HEADER_TAP_FILTER], defaults.headerTapFilter),
             repeatLabel = repeatLabels.decode(raw[PreferenceKeys.REPEAT_LABEL], defaults.repeatLabel),
         )
@@ -259,6 +265,9 @@ object PreferenceCodec {
     }
 
     fun decodeBoolean(raw: String?, default: Boolean): Boolean = raw?.let { it == PreferenceFields.TRUE } ?: default
+
+    private fun decodeHistoryGroup(raw: String?, default: HistoryGroup): HistoryGroup =
+        if (raw == LEGACY_DAY_HEADERS) HistoryGroup.None else historyGroups.decode(raw, default)
 
     private fun <T> Map<T, String>.decode(raw: String?, default: T): T =
         entries.firstOrNull { it.value == raw }?.key ?: default

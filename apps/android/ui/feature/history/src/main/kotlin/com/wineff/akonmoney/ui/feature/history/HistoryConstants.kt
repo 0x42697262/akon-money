@@ -14,6 +14,8 @@ object HistoryConstants {
     const val DAY_TITLE_PATTERN = "EEE, MMM d"
     const val DAY_KEY_PREFIX = "day:"
     const val ROW_KEY_PREFIX = "row:"
+    const val SUMMARY_KEY_PREFIX = "summary:"
+    const val DAY_TITLE_YEAR_PATTERN = "EEE, MMM d, yyyy"
     const val MONTH_KEY_PREFIX = "month:"
     const val TIME_PATTERN = "HH:mm"
     const val MONTH_PATTERN = "MMM yyyy"

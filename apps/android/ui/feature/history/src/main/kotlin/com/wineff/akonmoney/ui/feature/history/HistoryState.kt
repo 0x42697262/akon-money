@@ -34,10 +34,16 @@ sealed interface TimelineEntry {
         override val date: LocalDate,
         val label: DayLabel,
         val total: String?,
-        val kind: TimelineGroup = TimelineGroup.Day,
+        val kind: TimelineGroup = TimelineGroup.Timeline,
         val to: LocalDate = date,
     ) : TimelineEntry {
         override val key: String get() = HistoryConstants.DAY_KEY_PREFIX + kind + date
+    }
+
+    @Immutable
+    data class Summary(val row: SummaryRow) : TimelineEntry {
+        override val key: String get() = HistoryConstants.SUMMARY_KEY_PREFIX + row.level + row.from
+        override val date: LocalDate get() = row.from
     }
 
     @Immutable
@@ -46,6 +52,21 @@ sealed interface TimelineEntry {
         override val date: LocalDate get() = item.date
     }
 }
+
+@Immutable
+data class SummaryRow(
+    val level: TimelineGroup,
+    val from: LocalDate,
+    val to: LocalDate,
+    val label: String,
+    val count: Int,
+    val days: Int,
+    val total: String,
+    val fraction: Float,
+)
+
+@Immutable
+data class TimelineSummary(val total: String, val count: Int)
 
 @Immutable
 data class DayBar(
@@ -139,7 +160,8 @@ data class HistoryState(
     val startPage: HistoryPage = HistoryPage.Timeline,
     val showTransactionIds: Boolean = false,
     val headerTapFilter: Boolean = true,
-    val group: TimelineGroup = TimelineGroup.Day,
+    val group: TimelineGroup = TimelineGroup.Timeline,
+    val summary: TimelineSummary? = null,
     val filter: HistoryFilter = HistoryFilter(),
     val activeFilters: List<ActiveFilter> = emptyList(),
     val entries: List<TimelineEntry> = emptyList(),
