@@ -3,7 +3,6 @@ package com.wineff.akonmoney.ui.feature.editor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,13 +52,11 @@ import java.time.ZoneOffset
 import com.wineff.akonmoney.ui.core.R as CoreR
 
 private val ListRowPadding = 12.dp
-private val GroupSpacing = 8.dp
 
 @Stable
 class EditorDialogActions(
     val onDismiss: () -> Unit = {},
     val onCurrency: (Currency) -> Unit = {},
-    val onToggleTag: (Long) -> Unit = {},
     val onDate: (LocalDate) -> Unit = {},
     val onTime: (LocalTime) -> Unit = {},
     val onConfirmRate: (String) -> Unit = {},
@@ -70,12 +68,37 @@ internal fun EditorDialogHost(
     draft: Draft,
     currencies: List<Currency>,
     tagGroups: List<TagGroup>,
+    picker: TagPickerState?,
+    viewModel: DraftViewModel,
+) {
+    val actions =
+        remember(viewModel) {
+            EditorDialogActions(
+                onDismiss = viewModel::dismissDialog,
+                onCurrency = viewModel::setCurrency,
+                onDate = viewModel::setDate,
+                onTime = viewModel::setTime,
+                onConfirmRate = viewModel::confirmManualRate,
+            )
+        }
+    val pickerActions = remember(viewModel) { tagPickerActions(viewModel) }
+    EditorDialogHost(dialog, draft, currencies, tagGroups, picker, actions, pickerActions)
+}
+
+@Composable
+internal fun EditorDialogHost(
+    dialog: EditorDialog?,
+    draft: Draft,
+    currencies: List<Currency>,
+    tagGroups: List<TagGroup>,
+    picker: TagPickerState?,
     actions: EditorDialogActions,
+    pickerActions: TagPickerActions,
 ) {
     when (dialog) {
         EditorDialog.CurrencyPicker -> CurrencyPickerDialog(currencies, draft.currency, actions)
 
-        EditorDialog.TagPicker -> TagPickerDialog(tagGroups, draft.tagIds, actions)
+        EditorDialog.TagPicker -> TagPickerSheet(tagGroups, picker ?: TagPickerState(draft.tagIds), pickerActions)
 
         EditorDialog.DatePicker -> DatePickerDialog(draft.date, actions)
 
@@ -120,37 +143,6 @@ private fun CurrencyPickerDialog(currencies: List<Currency>, selected: Currency,
         },
         confirmButton = {
             TextButton(onClick = actions.onDismiss) { Text(text = stringResource(CoreR.string.action_cancel)) }
-        },
-    )
-}
-
-@Composable
-private fun TagPickerDialog(groups: List<TagGroup>, selected: List<Long>, actions: EditorDialogActions) {
-    AlertDialog(
-        onDismissRequest = actions.onDismiss,
-        title = { Text(text = stringResource(R.string.editor_tags)) },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(GroupSpacing)) {
-                items(groups, key = { it.category }) { group ->
-                    Column {
-                        Text(
-                            text = group.category,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(GroupSpacing)) {
-                            group.tags.forEach { tag ->
-                                TagChip(tag = tag, selected = tag.id in selected, onClick = {
-                                    actions.onToggleTag(tag.id)
-                                })
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = actions.onDismiss) { Text(text = stringResource(R.string.editor_done)) }
         },
     )
 }

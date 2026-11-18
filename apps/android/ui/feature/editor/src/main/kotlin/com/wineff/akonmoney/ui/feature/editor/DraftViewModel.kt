@@ -18,6 +18,8 @@ import com.wineff.akonmoney.ui.core.format.formatMoney
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -45,6 +47,9 @@ abstract class DraftViewModel(
     protected val dialog =
         MutableStateFlow(savedState.get<SavedDialog>(EditorConstants.DIALOG_STATE_KEY)?.dialog)
     protected val saving = MutableStateFlow(false)
+    private val picker =
+        MutableStateFlow(savedState.get<SavedTagPicker>(EditorConstants.PICKER_STATE_KEY)?.toState())
+    val tagPicker: StateFlow<TagPickerState?> = picker.asStateFlow()
     protected val eventChannel = Channel<EditorEvent>(Channel.BUFFERED)
     protected val mainCurrency: Flow<Currency> = currencyRepository.mainCurrency()
     private var saveAfterRate = false
@@ -85,6 +90,9 @@ abstract class DraftViewModel(
         viewModelScope.launch {
             dialog.collect { savedState[EditorConstants.DIALOG_STATE_KEY] = SavedDialog.of(it) }
         }
+        viewModelScope.launch {
+            picker.collect { savedState[EditorConstants.PICKER_STATE_KEY] = it?.let(SavedTagPicker::of) }
+        }
     }
 
     fun setCurrency(currency: Currency) {
@@ -108,6 +116,29 @@ abstract class DraftViewModel(
         }
     }
 
+    fun openTagPicker() {
+        picker.value = TagPickerState(draft.value?.tagIds.orEmpty())
+        dialog.value = EditorDialog.TagPicker
+    }
+
+    fun pickerToggle(tagId: Long) = editPicker { it.toggle(tagId) }
+
+    fun pickerRemove(tagId: Long) = editPicker { it.remove(tagId) }
+
+    fun pickerQuery(query: String) = editPicker { it.withQuery(query) }
+
+    fun pickerCategory(category: String?) = editPicker { it.withCategory(category) }
+
+    private fun editPicker(change: (TagPickerState) -> TagPickerState) =
+        picker.update { change(it ?: TagPickerState(draft.value?.tagIds.orEmpty())) }
+
+    open fun confirmTags() {
+        val picked = picker.value ?: TagPickerState(draft.value?.tagIds.orEmpty())
+        draft.update { it?.copy(tagIds = picked.selected) }
+        picker.value = null
+        dialog.value = null
+    }
+
     open fun setNote(note: String) {
         draft.update { it?.copy(note = note.take(EditorConstants.NOTE_MAX_LENGTH)) }
     }
@@ -118,6 +149,7 @@ abstract class DraftViewModel(
 
     open fun dismissDialog() {
         saveAfterRate = false
+        picker.value = null
         dialog.value = null
     }
 

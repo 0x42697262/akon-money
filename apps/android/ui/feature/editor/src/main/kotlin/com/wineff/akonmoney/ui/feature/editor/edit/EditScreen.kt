@@ -14,7 +14,6 @@ import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
 import com.wineff.akonmoney.ui.feature.editor.AmountPreview
 import com.wineff.akonmoney.ui.feature.editor.EditorDialog
-import com.wineff.akonmoney.ui.feature.editor.EditorDialogActions
 import com.wineff.akonmoney.ui.feature.editor.EditorDialogHost
 import com.wineff.akonmoney.ui.feature.editor.EditorEvent
 import com.wineff.akonmoney.ui.feature.editor.R
@@ -24,6 +23,7 @@ import com.wineff.akonmoney.ui.feature.editor.RateState
 fun EditExpenseScreen(route: Route) {
     val viewModel = routeViewModel<EditViewModel>(route)
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val picker by viewModel.tagPicker.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     EditEventEffect(viewModel, snackbarHostState)
     BackHandler(onBack = viewModel::back)
@@ -37,7 +37,7 @@ fun EditExpenseScreen(route: Route) {
                 onCurrency = { viewModel.openDialog(EditorDialog.CurrencyPicker) },
                 onEditRate = { viewModel.editRateFrom(viewModel.state.value) },
                 onRemoveTag = viewModel::removeTag,
-                onAddTag = { viewModel.openDialog(EditorDialog.TagPicker) },
+                onAddTag = viewModel::openTagPicker,
                 onNote = viewModel::setNote,
                 onPickDate = { viewModel.openDialog(EditorDialog.DatePicker) },
                 onPickTime = { viewModel.openDialog(EditorDialog.TimePicker) },
@@ -47,20 +47,9 @@ fun EditExpenseScreen(route: Route) {
                 onKeepEditing = viewModel::dismissDialog,
             )
         }
-    val dialogActions =
-        remember(viewModel) {
-            EditorDialogActions(
-                onDismiss = viewModel::dismissDialog,
-                onCurrency = viewModel::setCurrency,
-                onToggleTag = viewModel::toggleTag,
-                onDate = viewModel::setDate,
-                onTime = viewModel::setTime,
-                onConfirmRate = viewModel::confirmManualRate,
-            )
-        }
     EditContent(state = state, actions = actions, snackbarHostState = snackbarHostState)
     state.draft?.let { draft ->
-        EditorDialogHost(state.dialog, draft, state.currencies, state.tagGroups, dialogActions)
+        EditorDialogHost(state.dialog, draft, state.currencies, state.tagGroups, picker, viewModel)
     }
 }
 

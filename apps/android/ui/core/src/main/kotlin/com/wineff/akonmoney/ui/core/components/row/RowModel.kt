@@ -126,16 +126,15 @@ private fun tagsFirst(
     )
 }
 
+fun RowAppearance.emptyNoteLabel(noNote: String): String? = when (emptyNote) {
+    EmptyNoteMode.Default -> noNote
+    EmptyNoteMode.Empty -> null
+    EmptyNoteMode.Custom -> emptyNoteText.takeIf { it.isNotBlank() } ?: noNote
+}
+
 private fun noteOf(note: String, appearance: RowAppearance, labels: RowLabels): RowNote? {
     if (note.isNotBlank()) return RowNote(note, placeholder = false)
-    return when (appearance.emptyNote) {
-        EmptyNoteMode.Default -> RowNote(labels.noNote, placeholder = true)
-
-        EmptyNoteMode.Empty -> null
-
-        EmptyNoteMode.Custom ->
-            RowNote(appearance.emptyNoteText.takeIf { it.isNotBlank() } ?: labels.noNote, placeholder = true)
-    }
+    return appearance.emptyNoteLabel(labels.noNote)?.let { RowNote(it, placeholder = true) }
 }
 
 private fun notesFirst(data: ExpenseRowData, showId: Boolean, labels: RowLabels): RowLines.NotesFirst {

@@ -69,6 +69,7 @@ data class RepeatItem(
     val currency: Currency,
     val amountText: String,
     val tags: List<Tag>,
+    val label: RepeatChipLabel,
 )
 
 @Immutable

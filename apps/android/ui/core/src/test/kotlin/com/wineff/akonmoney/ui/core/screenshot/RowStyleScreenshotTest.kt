@@ -95,6 +95,9 @@ class RowStyleScreenshotTest {
     fun overflowingPills() = capture("tags-overflow", RowAppearance(), rows = listOf(OVERFLOWING))
 
     @Test
+    fun centeredRows() = capture("centered", RowAppearance(), rows = listOf(ROWS[2], ROWS[1]))
+
+    @Test
     fun idsAndSelection() = capture("ids-selecting", RowAppearance(), showId = true, selecting = true)
 
     private fun capture(

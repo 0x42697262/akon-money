@@ -15,7 +15,6 @@ import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
 import com.wineff.akonmoney.ui.feature.editor.AmountPreview
 import com.wineff.akonmoney.ui.feature.editor.EditorDialog
-import com.wineff.akonmoney.ui.feature.editor.EditorDialogActions
 import com.wineff.akonmoney.ui.feature.editor.EditorDialogHost
 import com.wineff.akonmoney.ui.feature.editor.EditorEvent
 import com.wineff.akonmoney.ui.feature.editor.R
@@ -25,6 +24,7 @@ import com.wineff.akonmoney.ui.feature.editor.RateState
 fun AddExpenseSheet(route: Route.AddExpense, onDismiss: () -> Unit) {
     val viewModel = routeViewModel<AddViewModel>(route)
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val picker by viewModel.tagPicker.collectAsStateWithLifecycle()
     val navigator = LocalRouteNavigator.current
     val resources = LocalResources.current
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -60,22 +60,11 @@ fun AddExpenseSheet(route: Route.AddExpense, onDismiss: () -> Unit) {
                 onPickDate = { viewModel.openDialog(EditorDialog.DatePicker) },
                 onPickTime = { viewModel.openDialog(EditorDialog.TimePicker) },
                 onToggleTag = viewModel::toggleTag,
-                onAllTags = { viewModel.openDialog(EditorDialog.TagPicker) },
+                onAllTags = viewModel::openTagPicker,
                 onNote = viewModel::setNote,
                 onRepeat = viewModel::repeat,
                 onEditRate = { viewModel.editRateFrom(viewModel.state.value) },
                 onSave = viewModel::save,
-            )
-        }
-    val dialogActions =
-        remember(viewModel) {
-            EditorDialogActions(
-                onDismiss = viewModel::dismissDialog,
-                onCurrency = viewModel::setCurrency,
-                onToggleTag = viewModel::toggleTag,
-                onDate = viewModel::setDate,
-                onTime = viewModel::setTime,
-                onConfirmRate = viewModel::confirmManualRate,
             )
         }
 
@@ -83,7 +72,7 @@ fun AddExpenseSheet(route: Route.AddExpense, onDismiss: () -> Unit) {
         AddContent(state = state, actions = actions, error = error)
     }
     state.draft?.let { draft ->
-        EditorDialogHost(state.dialog, draft, state.currencies, state.tagGroups, dialogActions)
+        EditorDialogHost(state.dialog, draft, state.currencies, state.tagGroups, picker, viewModel)
     }
 }
 

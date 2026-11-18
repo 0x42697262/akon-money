@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +20,10 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
+import com.wineff.akonmoney.domain.preferences.TagIconsMode
+import com.wineff.akonmoney.ui.core.components.row.LocalRowAppearance
+import com.wineff.akonmoney.ui.core.components.row.RowAppearance
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.editor.add.AddActions
@@ -42,8 +47,15 @@ private val EATING_OUT = Tag(5, "Eating Out", "#FF9500", "Food", false)
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private const val SCRIM_ALPHA = 0.5f
 
-private fun repeatItem(note: String, minor: Long, text: String, tag: Tag) =
-    RepeatItem(note = note, amountMinor = minor, currency = PHP, amountText = text, tags = listOf(tag))
+private fun repeatItem(note: String, minor: Long, text: String, tag: Tag, mode: RepeatLabel = RepeatLabel.FirstTag) =
+    RepeatItem(
+        note = note,
+        amountMinor = minor,
+        currency = PHP,
+        amountText = text,
+        tags = listOf(tag),
+        label = repeatChipLabel(note, listOf(tag), text, mode),
+    )
 
 private fun s3State() = AddState(
     today = TODAY,
@@ -122,6 +134,24 @@ private fun s4State(showIds: Boolean) = EditState(
     canSave = true,
 )
 
+private val COOKIES = Tag(6, "Cookies", "#FF9500", "Food", false)
+private val CONDO = Tag(7, "Condo dues", "#30B0C7", "Bills", false)
+private val POWER = Tag(8, "Electricity", "#30B0C7", "Bills", false)
+private val PICKER_GROUPS =
+    listOf(
+        TagGroup("Food", listOf(COFFEE, COOKIES, FOOD, EATING_OUT)),
+        TagGroup("Bills", listOf(CONDO, POWER)),
+        TagGroup("Other", listOf(TRANSPORT, DATE)),
+    )
+
+private fun noteRepeatState() = s3State().copy(
+    recent =
+    listOf(
+        repeatItem("Grab to office", 24_500, "₱245", TRANSPORT, RepeatLabel.Note),
+        repeatItem("", 9_500, "₱95", FOOD, RepeatLabel.Note),
+    ),
+)
+
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
@@ -162,6 +192,41 @@ class EditorScreenshotTest {
             snackbarHostState = remember { SnackbarHostState() },
             menuExpanded = true,
         )
+    }
+
+    @Test
+    fun t075PickerSearch() = capture("t075-tag-picker-search") {
+        Sheet {
+            TagPickerContent(
+                PICKER_GROUPS,
+                TagPickerState(listOf(COFFEE.id, TRANSPORT.id), query = "co"),
+                TagPickerActions(),
+            )
+        }
+    }
+
+    @Test
+    fun t075PickerCategory() = capture("t075-tag-picker-category") {
+        Sheet {
+            TagPickerContent(PICKER_GROUPS, TagPickerState(listOf(FOOD.id), category = "Food"), TagPickerActions())
+        }
+    }
+
+    @Test
+    fun t075PickerAll() = capture("t075-tag-picker-all") {
+        Sheet { TagPickerContent(PICKER_GROUPS, TagPickerState(emptyList()), TagPickerActions()) }
+    }
+
+    @Test
+    fun t075ChipsWithIconsOff() = capture("t075-add-chips-icons-off") {
+        CompositionLocalProvider(LocalRowAppearance provides RowAppearance(tagIcons = TagIconsMode.Off)) {
+            Sheet { AddContent(state = s3State(), actions = AddActions()) }
+        }
+    }
+
+    @Test
+    fun t075RepeatByNote() = capture("t075-add-repeat-note") {
+        Sheet { AddContent(state = noteRepeatState(), actions = AddActions()) }
     }
 
     private fun capture(name: String, content: @Composable () -> Unit) {

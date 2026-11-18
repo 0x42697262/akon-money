@@ -84,6 +84,29 @@ class EditViewModelTest {
     }
 
     @Test
+    fun `the tag picker edits the selection only on done`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.openTagPicker()
+        viewModel.pickerToggle(FOOD.id)
+        viewModel.dismissDialog()
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPORT), viewModel.state.value.selectedTags)
+        assertFalse(viewModel.state.value.dirty)
+
+        viewModel.openTagPicker()
+        viewModel.pickerToggle(FOOD.id)
+        viewModel.pickerToggle(TRANSPORT.id)
+        viewModel.pickerToggle(TRANSPORT.id)
+        viewModel.confirmTags()
+        advanceUntilIdle()
+        assertEquals(listOf(FOOD, TRANSPORT), viewModel.state.value.selectedTags)
+        assertTrue(viewModel.state.value.dirty)
+    }
+
+    @Test
     fun `the transaction id line follows the preference`() = runTest(dispatcher) {
         preferences.prefs.value = Preferences(showTransactionIds = true)
         val state = viewModel().loaded()

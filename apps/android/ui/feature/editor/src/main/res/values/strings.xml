@@ -27,6 +27,9 @@
     <string name="editor_invalid_amount">Check the amount</string>
     <string name="editor_tags">Tags</string>
     <string name="editor_done">Done</string>
+    <string name="editor_picker_search">Search tags or categories</string>
+    <string name="editor_picker_all">All</string>
+    <string name="editor_picker_empty">No tags match</string>
     <string name="editor_ok">OK</string>
     <string name="editor_error">Something went wrong</string>
 

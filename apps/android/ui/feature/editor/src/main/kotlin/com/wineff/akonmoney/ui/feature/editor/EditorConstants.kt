@@ -10,6 +10,7 @@ object EditorConstants {
     const val DRAFT_STATE_KEY = "draft"
     const val DIALOG_STATE_KEY = "dialog"
     const val TAGS_TOUCHED_STATE_KEY = "tags_touched"
+    const val PICKER_STATE_KEY = "tag_picker"
     const val DOUBLE_ZERO = "00"
     const val DECIMAL_POINT = '.'
     const val OPEN_PAREN = '('

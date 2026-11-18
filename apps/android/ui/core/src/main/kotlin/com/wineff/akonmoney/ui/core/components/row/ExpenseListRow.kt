@@ -162,7 +162,7 @@ private fun TagsFirstRow(
                 )
             }
         }
-        Column(horizontalAlignment = Alignment.End) {
+        Column(modifier = Modifier.testTag(TestTags.ROW_AMOUNT), horizontalAlignment = Alignment.End) {
             AmountText(
                 text = data.amount,
                 style = MaterialTheme.typography.amount,

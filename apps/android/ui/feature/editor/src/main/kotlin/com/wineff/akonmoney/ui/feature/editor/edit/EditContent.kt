@@ -51,6 +51,7 @@ import com.wineff.akonmoney.ui.feature.editor.Draft
 import com.wineff.akonmoney.ui.feature.editor.EditorDialog
 import com.wineff.akonmoney.ui.feature.editor.NoteField
 import com.wineff.akonmoney.ui.feature.editor.R
+import com.wineff.akonmoney.ui.feature.editor.TagChipIcon
 import com.wineff.akonmoney.ui.feature.editor.amountMedium
 import com.wineff.akonmoney.ui.feature.editor.conversionColor
 import com.wineff.akonmoney.ui.feature.editor.conversionText
@@ -273,7 +274,8 @@ private fun TagsSection(state: EditState, actions: EditActions) {
                     onClick = { actions.onRemoveTag(tag.id) },
                     modifier = Modifier.testTag(TestTags.TAG_CHIP_PREFIX + tag.id),
                     label = { Text(text = tag.name) },
-                    leadingIcon = {
+                    leadingIcon = { TagChipIcon(tag) },
+                    trailingIcon = {
                         Icon(
                             AkonIcons.Close,
                             contentDescription = stringResource(R.string.edit_remove_tag, tag.name),

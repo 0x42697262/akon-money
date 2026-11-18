@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.feature.editor.add.AddState
 import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel
@@ -220,6 +221,81 @@ class AddViewModelTest {
         assertEquals("Grab to office", draft.note)
         assertEquals(listOf(TRANSPORT.id), draft.tagIds)
         assertTrue(viewModel.state.value.canSave)
+    }
+
+    @Test
+    fun `the tag picker applies picks in picking order only on done`() = runTest(dispatcher) {
+        val viewModel = viewModel(ExpenseSeed(tagIds = listOf(TRANSPORT.id)))
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.openTagPicker()
+        advanceUntilIdle()
+        assertEquals(EditorDialog.TagPicker, viewModel.state.value.dialog)
+        assertEquals(listOf(TRANSPORT.id), viewModel.tagPicker.value?.selected)
+        viewModel.pickerQuery("co")
+        viewModel.pickerToggle(COFFEE.id)
+        viewModel.pickerToggle(FOOD.id)
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPORT.id), viewModel.state.value.draft?.tagIds)
+
+        viewModel.confirmTags()
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPORT.id, COFFEE.id, FOOD.id), viewModel.state.value.draft?.tagIds)
+        assertNull(viewModel.state.value.dialog)
+        assertNull(viewModel.tagPicker.value)
+    }
+
+    @Test
+    fun `closing the tag picker without done keeps the earlier selection`() = runTest(dispatcher) {
+        val viewModel = viewModel(ExpenseSeed(tagIds = listOf(FOOD.id)))
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.openTagPicker()
+        viewModel.pickerToggle(FOOD.id)
+        viewModel.pickerToggle(COFFEE.id)
+        viewModel.pickerCategory("Food")
+        viewModel.dismissDialog()
+        advanceUntilIdle()
+
+        assertEquals(listOf(FOOD.id), viewModel.state.value.draft?.tagIds)
+        assertNull(viewModel.tagPicker.value)
+        viewModel.openTagPicker()
+        assertEquals(TagPickerState(listOf(FOOD.id)), viewModel.tagPicker.value)
+    }
+
+    @Test
+    fun `tags picked in the sheet stop a typed note from replacing them`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.openTagPicker()
+        viewModel.pickerToggle(COFFEE.id)
+        viewModel.confirmTags()
+        viewModel.setNote("Jollibee")
+        advanceUntilIdle()
+
+        assertEquals(listOf(COFFEE.id), viewModel.state.value.draft?.tagIds)
+    }
+
+    @Test
+    fun `repeat chips follow the repeat label setting`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+        assertEquals(
+            listOf(RepeatChipLabel.FirstTag(TRANSPORT, "₱245"), RepeatChipLabel.FirstTag(FOOD, "₱189")),
+            viewModel.state.value.recent.map { it.label },
+        )
+
+        preferences.prefs.value = Preferences(repeatLabel = RepeatLabel.Note)
+        advanceUntilIdle()
+        assertEquals(
+            listOf(RepeatChipLabel.Note("Grab to office", "₱245"), RepeatChipLabel.Note("Jollibee", "₱189")),
+            viewModel.state.value.recent.map { it.label },
+        )
     }
 
     @Test

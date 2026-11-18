@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -32,6 +33,7 @@ import com.wineff.akonmoney.ui.feature.editor.RateState
 import com.wineff.akonmoney.ui.feature.editor.RepeatItem
 import com.wineff.akonmoney.ui.feature.editor.TagGroup
 import com.wineff.akonmoney.ui.feature.editor.conversionOf
+import com.wineff.akonmoney.ui.feature.editor.repeatChipLabel
 import com.wineff.akonmoney.ui.feature.editor.tagGroups
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -119,7 +121,7 @@ class AddViewModel(
                 tagGroups = lists.tags.groups,
                 currencies =
                 orderedCurrencies(main, lists.currencies, lists.recent, lists.prefs.addSheetCurrencies(main.code)),
-                recent = repeatItems(lists.recent),
+                recent = repeatItems(lists.recent, lists.prefs.repeatLabel),
                 canSave = amount is AmountPreview.Value && amount.minor > 0 && !flags.second,
                 saving = flags.second,
                 dialog = flags.first,
@@ -165,6 +167,11 @@ class AddViewModel(
         if (tagsTouched || note.isBlank()) return
         val match = recentExpenses.value.firstOrNull { it.notes.trim().equals(note.trim(), ignoreCase = true) }
         if (match != null) draft.update { it?.copy(tagIds = match.tags.map { tag -> tag.id }) }
+    }
+
+    override fun confirmTags() {
+        tagsTouched = true
+        super.confirmTags()
     }
 
     fun repeat(item: RepeatItem) {
@@ -251,15 +258,17 @@ internal fun orderedCurrencies(
     return front + all.filterNot { currency -> front.any { it.code == currency.code } }
 }
 
-internal fun repeatItems(recent: List<Expense>): List<RepeatItem> = recent
+internal fun repeatItems(recent: List<Expense>, mode: RepeatLabel): List<RepeatItem> = recent
     .distinctBy { listOf(it.notes.trim().lowercase(), it.amountMinor, it.currency.code, it.tags.map { tag -> tag.id }) }
     .take(EditorConstants.REPEAT_CHOICES)
     .map {
+        val amountText = formatMoney(it.amountMinor, it.currency.format(), FractionMode.Auto)
         RepeatItem(
             note = it.notes,
             amountMinor = it.amountMinor,
             currency = it.currency,
-            amountText = formatMoney(it.amountMinor, it.currency.format(), FractionMode.Auto),
+            amountText = amountText,
             tags = it.tags,
+            label = repeatChipLabel(it.notes, it.tags, amountText, mode),
         )
     }

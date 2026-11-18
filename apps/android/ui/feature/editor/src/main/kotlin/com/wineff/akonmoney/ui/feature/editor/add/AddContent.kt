@@ -47,6 +47,7 @@ import com.wineff.akonmoney.ui.feature.editor.Draft
 import com.wineff.akonmoney.ui.feature.editor.KeypadKey
 import com.wineff.akonmoney.ui.feature.editor.NoteField
 import com.wineff.akonmoney.ui.feature.editor.R
+import com.wineff.akonmoney.ui.feature.editor.RepeatChip
 import com.wineff.akonmoney.ui.feature.editor.RepeatItem
 import com.wineff.akonmoney.ui.feature.editor.TagChip
 import com.wineff.akonmoney.ui.feature.editor.amountMedium
@@ -302,20 +303,11 @@ private fun RepeatRow(recent: List<RepeatItem>, actions: AddActions) {
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(ChipSpacing),
         ) {
-            recent.forEach { item ->
-                AssistChip(
+            recent.forEachIndexed { index, item ->
+                RepeatChip(
+                    item = item,
                     onClick = { actions.onRepeat(item) },
-                    label = {
-                        Text(
-                            text =
-                            stringResource(
-                                R.string.editor_repeat_item,
-                                item.note.ifBlank { stringResource(R.string.editor_no_note) },
-                                item.amountText,
-                            ),
-                        )
-                    },
-                    leadingIcon = { Icon(AkonIcons.Replay, contentDescription = null) },
+                    modifier = Modifier.testTag(TestTags.REPEAT_CHIP_PREFIX + index),
                 )
             }
         }
