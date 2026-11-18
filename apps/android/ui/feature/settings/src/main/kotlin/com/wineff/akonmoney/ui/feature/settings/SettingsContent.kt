@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.ui.core.TestTags
@@ -177,13 +178,8 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions, editingEmptyN
                 ),
                 onValueChange = actions.onWeekStart,
             ),
-            Preference.PreferenceItem.ListPreference(
-                title = stringResource(R.string.settings_swipe_delete),
-                value = prefs.swipeDelete,
-                entries = swipeDeleteEntries(),
-                entrySummaries = swipeDeleteSummaries(),
-                onValueChange = actions.onSwipeDelete,
-            ),
+            swipeDeletePreference(prefs.swipeDelete, actions.onSwipeDelete),
+            repeatLabelPreference(prefs.repeatLabel, actions.onRepeatLabel),
             Preference.PreferenceItem.SwitchPreference(
                 title = stringResource(R.string.settings_header_tap),
                 subtitle = stringResource(R.string.settings_header_tap_summary),
@@ -220,6 +216,29 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions, editingEmptyN
         )
     }
 }
+
+@Composable
+private fun swipeDeletePreference(value: SwipeDelete, onChange: (SwipeDelete) -> Unit) =
+    Preference.PreferenceItem.ListPreference(
+        title = stringResource(R.string.settings_swipe_delete),
+        value = value,
+        entries = swipeDeleteEntries(),
+        entrySummaries = swipeDeleteSummaries(),
+        onValueChange = onChange,
+    )
+
+@Composable
+private fun repeatLabelPreference(value: RepeatLabel, onChange: (RepeatLabel) -> Unit) =
+    Preference.PreferenceItem.ListPreference(
+        title = stringResource(R.string.settings_repeat_label),
+        value = value,
+        entries =
+        mapOf(
+            RepeatLabel.FirstTag to stringResource(R.string.settings_repeat_label_tag),
+            RepeatLabel.Note to stringResource(R.string.settings_repeat_label_note),
+        ),
+        onValueChange = onChange,
+    )
 
 @Composable
 internal fun swipeDeleteEntries(): Map<SwipeDelete, String> = mapOf(

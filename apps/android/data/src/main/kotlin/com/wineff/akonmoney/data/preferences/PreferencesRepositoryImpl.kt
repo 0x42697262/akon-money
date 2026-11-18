@@ -13,6 +13,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
@@ -124,6 +125,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
         put(PreferenceKeys.HISTORY_GROUP, PreferenceCodec.encodeHistoryGroup(group))
 
     override suspend fun setHeaderTapFilter(enabled: Boolean) = putBoolean(PreferenceKeys.HEADER_TAP_FILTER, enabled)
+
+    override suspend fun setRepeatLabel(value: RepeatLabel) =
+        put(PreferenceKeys.REPEAT_LABEL, PreferenceCodec.encodeRepeatLabel(value))
 
     private suspend fun putBoolean(key: String, value: Boolean) = put(key, PreferenceCodec.encodeBoolean(value))
 

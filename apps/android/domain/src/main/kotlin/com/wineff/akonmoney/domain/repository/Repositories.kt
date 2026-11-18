@@ -28,6 +28,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
@@ -212,4 +213,6 @@ interface PreferencesRepository {
     suspend fun setHistoryGroup(group: HistoryGroup)
 
     suspend fun setHeaderTapFilter(enabled: Boolean)
+
+    suspend fun setRepeatLabel(value: RepeatLabel)
 }

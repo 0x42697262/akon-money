@@ -25,6 +25,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
@@ -181,6 +182,8 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setRowStyle(style: RowStyle) = Unit
 
     override suspend fun setTagIconsMode(mode: TagIconsMode) = Unit
+
+    override suspend fun setRepeatLabel(value: RepeatLabel) = Unit
 
     override suspend fun setEmptyNoteMode(mode: EmptyNoteMode) = Unit
 

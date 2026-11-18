@@ -5,6 +5,7 @@ import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
@@ -31,6 +32,7 @@ class SettingsActions(
     val onMonthlyRange: (MonthlyTotalsRange) -> Unit = {},
     val onRowStyle: (RowStyle) -> Unit = {},
     val onTagIcons: (TagIconsMode) -> Unit = {},
+    val onRepeatLabel: (RepeatLabel) -> Unit = {},
     val onEmptyNoteMode: (EmptyNoteMode) -> Unit = {},
     val onEmptyNoteText: (String) -> Unit = {},
     val onHeaderTapFilter: (Boolean) -> Unit = {},

@@ -72,6 +72,11 @@ enum class EmptyNoteMode {
     Custom,
 }
 
+enum class RepeatLabel {
+    FirstTag,
+    Note,
+}
+
 enum class HistoryGroup {
     Day,
     Week,
@@ -118,6 +123,7 @@ data class Preferences(
     val emptyNoteText: String = "",
     val historyGroup: HistoryGroup = HistoryGroup.Day,
     val headerTapFilter: Boolean = true,
+    val repeatLabel: RepeatLabel = RepeatLabel.FirstTag,
 ) {
     val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage
 

@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
@@ -68,6 +69,15 @@ class SettingsViewModelTest {
         assertEquals(ThemePreset.Nord, prefs.themePreset)
         assertFalse(prefs.dynamicColor)
         assertTrue(prefs.pureBlack)
+    }
+
+    @Test
+    fun `general writes the repeat label`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(RepeatLabel.FirstTag, viewModel.state.value.preferences.repeatLabel)
+        viewModel.setRepeatLabel(RepeatLabel.Note)
+        advanceUntilIdle()
+        assertEquals(RepeatLabel.Note, viewModel.state.value.preferences.repeatLabel)
     }
 
     @Test

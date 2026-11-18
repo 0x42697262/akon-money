@@ -11,6 +11,7 @@ import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
@@ -62,6 +63,7 @@ object PreferenceKeys {
     const val EMPTY_NOTE_TEXT = "akon-money:empty-note-text:v1"
     const val HISTORY_GROUP = "akon-money:history-group:v1"
     const val HEADER_TAP_FILTER = "akon-money:header-tap-filter:v1"
+    const val REPEAT_LABEL = "akon-money:repeat-label:v1"
 }
 
 internal object PreferenceFields {
@@ -120,6 +122,7 @@ object PreferenceCodec {
         mapOf(MonthlyTotalsRange.LastTwelveMonths to "last-12", MonthlyTotalsRange.SelectedPeriod to "period")
     private val swipeDeletes =
         mapOf(SwipeDelete.Left to "left", SwipeDelete.Right to "right", SwipeDelete.Off to "off")
+    private val repeatLabels = mapOf(RepeatLabel.FirstTag to "tag", RepeatLabel.Note to "note")
     private val rowStyles = mapOf(RowStyle.TagsFirst to "tags", RowStyle.NotesFirst to "notes")
     private val tagIconsModes =
         mapOf(
@@ -177,6 +180,7 @@ object PreferenceCodec {
             raw[PreferenceKeys.EMPTY_NOTE_TEXT]?.take(DomainConstants.MAX_NOTE_LENGTH) ?: defaults.emptyNoteText,
             historyGroup = historyGroups.decode(raw[PreferenceKeys.HISTORY_GROUP], defaults.historyGroup),
             headerTapFilter = decodeBoolean(raw[PreferenceKeys.HEADER_TAP_FILTER], defaults.headerTapFilter),
+            repeatLabel = repeatLabels.decode(raw[PreferenceKeys.REPEAT_LABEL], defaults.repeatLabel),
         )
     }
 
@@ -189,6 +193,8 @@ object PreferenceCodec {
     fun encodeMonthlyTotalsRange(value: MonthlyTotalsRange): String = monthlyRanges.getValue(value)
 
     fun encodeSwipeDelete(value: SwipeDelete): String = swipeDeletes.getValue(value)
+
+    fun encodeRepeatLabel(value: RepeatLabel): String = repeatLabels.getValue(value)
 
     fun encodeRowStyle(value: RowStyle): String = rowStyles.getValue(value)
 

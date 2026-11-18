@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
@@ -132,6 +133,8 @@ class SettingsViewModel(private val preferences: PreferencesRepository) : ViewMo
     fun setRowStyle(style: RowStyle) = launch { preferences.setRowStyle(style) }
 
     fun setTagIconsMode(mode: TagIconsMode) = launch { preferences.setTagIconsMode(mode) }
+
+    fun setRepeatLabel(value: RepeatLabel) = launch { preferences.setRepeatLabel(value) }
 
     fun setEmptyNoteMode(mode: EmptyNoteMode) = launch { preferences.setEmptyNoteMode(mode) }
 

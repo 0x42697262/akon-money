@@ -32,6 +32,9 @@
     <string name="settings_week_monday">Monday</string>
     <string name="settings_week_sunday">Sunday</string>
     <string name="settings_swipe_delete">Swipe to delete</string>
+    <string name="settings_repeat_label">Repeat shows</string>
+    <string name="settings_repeat_label_tag">First tag</string>
+    <string name="settings_repeat_label_note">Note</string>
     <string name="settings_swipe_left">Swipe left</string>
     <string name="settings_swipe_right">Swipe right</string>
     <string name="settings_swipe_off">Off</string>

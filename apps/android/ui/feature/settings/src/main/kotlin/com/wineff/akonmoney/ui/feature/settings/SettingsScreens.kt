@@ -70,6 +70,7 @@ private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNaviga
     onMonthlyRange = viewModel::setInsightsMonthlyRange,
     onRowStyle = viewModel::setRowStyle,
     onTagIcons = viewModel::setTagIconsMode,
+    onRepeatLabel = viewModel::setRepeatLabel,
     onEmptyNoteMode = viewModel::setEmptyNoteMode,
     onEmptyNoteText = viewModel::setEmptyNoteText,
     onHeaderTapFilter = viewModel::setHeaderTapFilter,

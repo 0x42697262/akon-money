@@ -12,6 +12,7 @@ import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
@@ -225,6 +226,25 @@ class PreferenceCodecTest {
         assertEquals("x".repeat(64), decoded.emptyNoteText)
         assertEquals(HistoryGroup.Day, decoded.historyGroup)
         assertEquals(false, decoded.headerTapFilter)
+    }
+
+    @Test
+    fun `the repeat label uses its own key and falls back to the first tag`() = runTest {
+        assertEquals("akon-money:repeat-label:v1", PreferenceKeys.REPEAT_LABEL)
+        val store = FakeStore()
+        val repository = PreferencesRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+        assertEquals(RepeatLabel.FirstTag, repository.preferences().first().repeatLabel)
+
+        repository.setRepeatLabel(RepeatLabel.Note)
+        assertEquals("note", store.appState[PreferenceKeys.REPEAT_LABEL])
+        assertEquals(RepeatLabel.Note, repository.preferences().first().repeatLabel)
+
+        repository.setRepeatLabel(RepeatLabel.FirstTag)
+        assertEquals("tag", store.appState[PreferenceKeys.REPEAT_LABEL])
+        assertEquals(
+            RepeatLabel.FirstTag,
+            PreferenceCodec.decode(mapOf(PreferenceKeys.REPEAT_LABEL to "first")).repeatLabel,
+        )
     }
 
     @Test
