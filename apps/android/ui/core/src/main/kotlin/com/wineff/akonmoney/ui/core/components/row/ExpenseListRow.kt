@@ -19,17 +19,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wineff.akonmoney.domain.model.Tag
@@ -181,6 +186,14 @@ private fun TagsFirstRow(
     }
 }
 
+private val KeepPillDragInStrip =
+    object : NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+            Offset(available.x, 0f)
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity(available.x, 0f)
+    }
+
 @Composable
 private fun PillLine(pills: List<RowPill>) {
     val scroll = rememberScrollState()
@@ -204,7 +217,8 @@ private fun PillLine(pills: List<RowPill>) {
                         blendMode = BlendMode.DstIn,
                     )
                 }
-            }.horizontalScroll(scroll, enabled = scroll.maxValue > 0),
+            }.then(if (scroll.maxValue > 0) Modifier.nestedScroll(KeepPillDragInStrip) else Modifier)
+            .horizontalScroll(scroll, enabled = scroll.maxValue > 0),
         horizontalArrangement = Arrangement.spacedBy(PillSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
