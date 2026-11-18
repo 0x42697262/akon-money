@@ -29,7 +29,7 @@ pub struct LifestyleInflation {
     pub tier: InflationTier,
 }
 
-fn tier_for(ratio: f64) -> InflationTier {
+pub(crate) fn tier_for(ratio: f64) -> InflationTier {
     if ratio < INFLATION_EXCELLENT_BELOW {
         InflationTier::Excellent
     } else if ratio < INFLATION_GOOD_BELOW {

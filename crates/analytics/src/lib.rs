@@ -4,6 +4,7 @@ pub mod drill;
 pub mod extended;
 pub mod drill_down;
 pub mod inflation;
+pub mod inflation_steps;
 pub mod input;
 pub mod normalize;
 pub mod ordered;
