@@ -41,6 +41,9 @@ import com.wineff.akonmoney.domain.report.CategorySeries
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.IncomeStep
+import com.wineff.akonmoney.domain.report.IncomeSteps
+import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.SpendingTier
@@ -103,6 +106,14 @@ interface ReportRepository {
     fun drillDown(filter: DrillFilter, from: LocalDate, to: LocalDate, today: LocalDate): Flow<DrillDown>
 
     fun spendingTiers(exponent: Int): Flow<List<SpendingTier>>
+}
+
+interface IncomeRepository {
+    fun incomeSteps(): Flow<IncomeSteps>
+
+    suspend fun setIncomeSteps(steps: List<IncomeStep>)
+
+    fun lifestyleInflation(asOf: LocalDate): Flow<LifestyleInflation>
 }
 
 interface BackupRepository {

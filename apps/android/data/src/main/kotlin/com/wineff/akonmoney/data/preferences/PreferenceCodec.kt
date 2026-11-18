@@ -39,6 +39,7 @@ object PreferenceKeys {
     const val MODIFIABLE_TAG_IDS = "akon-money.modifiableTagIds"
     const val CATEGORIES = "akon-money.categories"
     const val INCOME = "akon-money:income:v1"
+    const val INCOME_STEPS = "akon-money:income-steps:v1"
     const val DASHBOARD_FILTER = "akon-money:dashboard:filter:v1"
     const val MAIN_CURRENCY = "akon-money:main-currency:v1"
     const val THEME_MODE = "akon-money:theme-mode:v1"
