@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Local release build of the Kotlin app (D-49): signed arm64 APK in dist/.
-# Usage: scripts/release-android.sh [version]   (default 0.4.0)
+# Local release build of the Kotlin app (D-49): signed arm64 APK in dist/ and an annotated tag vVERSION on HEAD.
+# Usage: scripts/release-android.sh VERSION [--no-tag]
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,10 +10,26 @@ if [ -z "${IN_NIX_SHELL:-}" ]; then
   exec nix --extra-experimental-features 'nix-command flakes' develop --command bash "$0" "$@"
 fi
 
-version="${1:-0.4.0}"
+version="${1:-}"
+tag_release=1
+if [ "${2:-}" = "--no-tag" ]; then
+  tag_release=0
+fi
 if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "ERROR: version must be MAJOR.MINOR.PATCH, got '$version'" >&2
   exit 1
+fi
+
+tag="v$version"
+if [ "$tag_release" = 1 ]; then
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "ERROR: tracked files have uncommitted changes; commit them before tagging $tag" >&2
+    exit 1
+  fi
+  if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+    echo "ERROR: tag $tag already exists" >&2
+    exit 1
+  fi
 fi
 
 expected_cert_prefix="${AKON_CERT_SHA256_PREFIX:-63ffb0808bd91818}"
@@ -53,3 +69,8 @@ echo "packaged: $dest"
 echo "$badging"
 grep -m1 "certificate DN:" <<<"$certs"
 echo "certificate SHA-256 digest: ${digest:0:16}…"
+
+if [ "$tag_release" = 1 ]; then
+  git tag -a "$tag" -m "akon-money $version" -m "Signed arm64 APK: $(basename "$dest") (certificate SHA-256 ${digest:0:16}…)"
+  echo "tagged: $tag on $(git rev-parse --short HEAD) (push it with: git push origin $tag)"
+fi
