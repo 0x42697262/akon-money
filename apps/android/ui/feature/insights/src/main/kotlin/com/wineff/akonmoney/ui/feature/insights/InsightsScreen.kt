@@ -13,6 +13,14 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillActions
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillContent
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillState
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationActions
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationContent
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
+
+fun routeOf(report: ReportKind): Route? = when (report) {
+    ReportKind.LifestyleInflation -> Route.LifestyleInflation
+    else -> null
+}
 
 fun routeOf(target: InsightTarget): Route = when (target) {
     is InsightTarget.Drill -> Route.InsightDetail(target.drill)
@@ -37,9 +45,37 @@ fun InsightsScreen() {
                 onSelectMonths = viewModel::selectMonths,
                 onSelectWeekdays = viewModel::selectWeekdays,
                 onSelectDay = viewModel::selectDay,
+                onOpenReport = { report -> routeOf(report)?.let(navigator::navigate) },
             )
         }
     InsightsContent(state, actions, LocalSnackbarHostState.current)
+}
+
+@Composable
+fun LifestyleInflationScreen() {
+    val viewModel = routeViewModel<InflationViewModel>(Route.LifestyleInflation)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalRouteNavigator.current
+    val actions =
+        remember(viewModel, navigator) {
+            InflationActions(
+                onBack = navigator::back,
+                onSelectMonths = viewModel::selectMonths,
+                onAddStep = viewModel::openAddStep,
+                onEditStep = viewModel::openEditStep,
+                onStepMonth = viewModel::setStepMonth,
+                onStepAmount = viewModel::setStepAmount,
+                onSaveStep = viewModel::saveStep,
+                onDeleteStep = viewModel::deleteStep,
+                onDismissSheet = viewModel::dismissSheet,
+                onOpenMigration = viewModel::openMigration,
+                onMigrationBefore = viewModel::setMigrationBefore,
+                onMigrationNow = viewModel::setMigrationNow,
+                onAcceptMigration = viewModel::acceptMigration,
+                onDismissMigration = viewModel::dismissMigration,
+            )
+        }
+    InflationContent(state, actions)
 }
 
 @Composable

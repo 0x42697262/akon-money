@@ -165,6 +165,8 @@ private class AppRouteNavigator(
 
             Route.Income -> navigator.push(IncomeRouteScreen)
 
+            Route.LifestyleInflation -> navigator.push(LifestyleInflationRouteScreen)
+
             Route.About -> navigator.push(AboutRouteScreen)
 
             Route.Backup -> navigator.push(BackupRouteScreen)

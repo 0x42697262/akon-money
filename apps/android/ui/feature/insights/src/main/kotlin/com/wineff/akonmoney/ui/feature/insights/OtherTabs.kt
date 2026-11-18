@@ -26,10 +26,13 @@ import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
 import com.wineff.akonmoney.ui.core.components.Pill
 import com.wineff.akonmoney.ui.core.components.tagColor
+import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.InsightIcons
 import com.wineff.akonmoney.ui.core.settings.widget.PreferenceGroupHeader
 import com.wineff.akonmoney.ui.core.theme.DISABLED_ALPHA
 import com.wineff.akonmoney.ui.core.theme.padding
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
+import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummaryText
 
 private val RowPadding = 8.dp
 private const val KEY_GROUP_HEADER = "group_header"
@@ -196,9 +199,44 @@ private fun SpanRow(span: SpanUi, label: Int, onOpen: (InsightTarget) -> Unit) {
     }
 }
 
-internal fun LazyListScope.reportsTab(reports: List<ReportKind>) {
+internal fun LazyListScope.reportsTab(
+    reports: List<ReportKind>,
+    inflation: InflationSummary,
+    onOpenReport: (ReportKind) -> Unit,
+) {
     item(key = KEY_REPORTS_HEADER) { PreferenceGroupHeader(stringResource(R.string.insights_tab_reports)) }
-    items(reports, key = { it.name }) { report -> ReportRow(report) }
+    items(reports, key = { it.name }) { report ->
+        if (report == ReportKind.LifestyleInflation) {
+            LiveReportRow(report, inflationSummaryText(inflation), onOpenReport)
+        } else {
+            ReportRow(report)
+        }
+    }
+}
+
+@Composable
+private fun LiveReportRow(report: ReportKind, subtitle: String, onOpenReport: (ReportKind) -> Unit) {
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .clickable { onOpenReport(report) }
+            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.medium)
+            .testTag(TestTags.INSIGHTS_REPORT_PREFIX + report.name.lowercase()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+    ) {
+        Icon(report.icon(), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = stringResource(report.title()), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(AkonIcons.ChevronRight, contentDescription = null)
+    }
 }
 
 @Composable

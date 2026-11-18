@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
@@ -20,6 +21,7 @@ interface AppContainer {
     val reports: ReportRepository
     val currency: CurrencyRepository
     val preferences: PreferencesRepository
+    val income: IncomeRepository
     val backup: BackupRepository
     val debugLog: DebugLogRepository
     val rateRefresher: ProvisionalRateRefresher
@@ -34,6 +36,7 @@ class DataAppContainer(context: Context) : AppContainer {
     override val reports: ReportRepository get() = data.reports
     override val currency: CurrencyRepository get() = data.currency
     override val preferences: PreferencesRepository get() = data.preferences
+    override val income: IncomeRepository get() = data.income
     override val backup: BackupRepository get() = data.backup
     override val debugLog: DebugLogRepository get() = data.debugLog
     override val rateRefresher: ProvisionalRateRefresher =

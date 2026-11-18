@@ -33,10 +33,14 @@ import com.wineff.akonmoney.domain.report.CategorySeries
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.IncomeStep
+import com.wineff.akonmoney.domain.report.IncomeSteps
+import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
@@ -216,13 +220,14 @@ class FakeCurrencyRepository(main: Currency = PHP) : CurrencyRepository {
     val requested = mutableListOf<String>()
     var change: (String) -> Flow<MainCurrencyChange> = { flowOf() }
     var refreshes = 0
+    var evaluate: (String, String) -> Long = { _, _ -> throw UnsupportedOperationException() }
 
     override suspend fun currencies(): List<Currency> = listOf(PHP)
 
     override fun mainCurrency(): Flow<Currency> = main
 
     override suspend fun evaluateAmount(expression: String, currencyCode: String): Long =
-        throw UnsupportedOperationException()
+        evaluate(expression, currencyCode)
 
     override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution =
         throw UnsupportedOperationException()
@@ -243,5 +248,27 @@ class FakeCurrencyRepository(main: Currency = PHP) : CurrencyRepository {
     ): Flow<MainCurrencyChange> {
         requested += currencyCode
         return change(currencyCode)
+    }
+}
+
+class FakeIncomeRepository(
+    initial: IncomeSteps = IncomeSteps(),
+    result: LifestyleInflation = LifestyleInflation.NeedsIncome,
+) : IncomeRepository {
+    val steps = MutableStateFlow(initial)
+    val result = MutableStateFlow(result)
+    val saved = mutableListOf<List<IncomeStep>>()
+    val asOf = mutableListOf<LocalDate>()
+
+    override fun incomeSteps(): Flow<IncomeSteps> = steps
+
+    override suspend fun setIncomeSteps(steps: List<IncomeStep>) {
+        saved += steps
+        this.steps.value = IncomeSteps(steps, saved = true)
+    }
+
+    override fun lifestyleInflation(asOf: LocalDate): Flow<LifestyleInflation> {
+        this.asOf += asOf
+        return result
     }
 }

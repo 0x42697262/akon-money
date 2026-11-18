@@ -12,11 +12,13 @@ import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +43,7 @@ class InsightsViewModel(
     private val savedState: SavedStateHandle,
     private val reports: ReportRepository,
     private val preferences: PreferencesRepository,
+    income: IncomeRepository,
     currency: CurrencyRepository,
     clock: Clock,
 ) : ViewModel() {
@@ -123,18 +126,23 @@ class InsightsViewModel(
             }
         }
     private val selections = combine(monthSelection, weekdaySelection, selectedWeekdays, ::Triple)
+    private val inflation =
+        combine(income.lifestyleInflation(today), currency.mainCurrency()) { result, main ->
+            inflationSummary(result, main.format())
+        }
 
     val state: StateFlow<InsightsState> =
-        combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, ::Pair)) {
+        combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, inflation, ::Triple)) {
                 (_, data),
                 lists,
                 (months, weekdays, chosenDays),
                 day,
-                (tab, dialog),
+                (tab, dialog, inflation),
             ->
             data.copy(
                 tab = tab,
                 dialog = dialog,
+                inflation = inflation,
                 monthSelection = months,
                 weekdaySelection = weekdays,
                 selectedWeekdays = chosenDays,

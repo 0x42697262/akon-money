@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Highlight
+import com.wineff.akonmoney.domain.report.InflationTier
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
@@ -23,6 +24,8 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillDay
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillRow
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillState
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillTagChip
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -116,6 +119,13 @@ class InsightsScreenshotTest {
 
     @Test
     fun reports() = capture("reports") { InsightsContent(loaded(InsightsTab.Reports), InsightsActions()) }
+
+    @Test
+    fun reportsWithInflation() = capture("reports-entry", prefix = "t082") {
+        val summary =
+            InflationSummary.Ready(InflationTier.Moderate, InflationHeadline.ShareOfRaise("42%", "₱5,040", "₱12,000"))
+        InsightsContent(loaded(InsightsTab.Reports).copy(inflation = summary), InsightsActions())
+    }
 
     @Test
     fun empty() = capture("empty") {

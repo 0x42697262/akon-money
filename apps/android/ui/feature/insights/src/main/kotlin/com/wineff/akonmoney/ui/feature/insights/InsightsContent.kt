@@ -64,6 +64,7 @@ class InsightsActions(
     val onSelectMonths: (BarSelection) -> Unit = {},
     val onSelectWeekdays: (BarSelection) -> Unit = {},
     val onSelectDay: (LocalDate?) -> Unit = {},
+    val onOpenReport: (ReportKind) -> Unit = {},
 )
 
 @Composable
@@ -161,7 +162,7 @@ private fun LazyListScope.tabContent(state: InsightsState, actions: InsightsActi
         InsightsTab.Categories -> categoriesTab(state.categories, state.groupBy, actions)
         InsightsTab.Trends -> state.trends?.let { trendsTab(it, state, actions) }
         InsightsTab.Days -> state.days?.let { daysTab(it, state, actions) }
-        InsightsTab.Reports -> reportsTab(state.reports)
+        InsightsTab.Reports -> reportsTab(state.reports, state.inflation, actions.onOpenReport)
     }
 }
 

@@ -9,12 +9,19 @@ import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Highlight
+import com.wineff.akonmoney.domain.report.InflationReport
+import com.wineff.akonmoney.domain.report.InflationTier
+import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.core.navigation.Route
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
+import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingChange
+import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingTrend
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -52,6 +59,7 @@ class InsightsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val reports = FakeReportRepository()
     private val preferences = FakePreferencesRepository()
+    private val income = FakeIncomeRepository()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -60,7 +68,7 @@ class InsightsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.started(handle: SavedStateHandle = SavedStateHandle()): InsightsViewModel {
-        val viewModel = InsightsViewModel(handle, reports, preferences, FakeCurrencyRepository(), CLOCK)
+        val viewModel = InsightsViewModel(handle, reports, preferences, income, FakeCurrencyRepository(), CLOCK)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
@@ -454,6 +462,62 @@ class InsightsViewModelTest {
         reports.reportOf = { sampleReport().copy(monthly = emptyList()) }
         assertTrue(started().state.value.empty)
     }
+
+    @Test
+    fun `lifestyle inflation is a live report entry with its headline`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(InflationSummary.NeedsIncome, viewModel.state.value.inflation)
+        assertEquals(ReportKind.LifestyleInflation, viewModel.state.value.reports.first())
+        assertEquals(listOf(TODAY), income.asOf.distinct())
+
+        income.result.value = LifestyleInflation.NotEnoughData(YearMonth.parse("2026-10"), 12, 0, 2)
+        advanceUntilIdle()
+        assertEquals(InflationSummary.NotEnoughData, viewModel.state.value.inflation)
+
+        income.result.value = LifestyleInflation.Ready(inflationReport(shareOfRaise = 0.42))
+        advanceUntilIdle()
+        assertEquals(
+            InflationSummary.Ready(InflationTier.Moderate, InflationHeadline.ShareOfRaise("42%", "₱5,040", "₱12,000")),
+            viewModel.state.value.inflation,
+        )
+
+        income.result.value =
+            LifestyleInflation.Ready(
+                inflationReport(shareOfRaise = null, raise = -500_000, spending = 0.97, income = 0.9),
+            )
+        advanceUntilIdle()
+        assertEquals(
+            InflationSummary.Ready(
+                InflationTier.Moderate,
+                InflationHeadline.IncomeDown("10%", SpendingChange(SpendingTrend.Down, "3%")),
+            ),
+            viewModel.state.value.inflation,
+        )
+    }
+
+    private fun inflationReport(
+        shareOfRaise: Double?,
+        raise: Long = 1_200_000,
+        spending: Double = 1.504,
+        income: Double = 1.3,
+    ) = InflationReport(
+        changeMonth = YearMonth.parse("2026-03"),
+        beforeMonths = 2,
+        afterMonths = 2,
+        beforeAvgMinor = 1_000_000,
+        afterAvgMinor = 1_504_000,
+        incomeBeforeMinor = 4_000_000,
+        incomeAfterMinor = 4_000_000 + raise,
+        spendingMultiplier = spending,
+        incomeMultiplier = income,
+        inflationRatio = 0.7,
+        tier = InflationTier.Moderate,
+        extraSpendingPerMonthMinor = 504_000,
+        raisePerMonthMinor = raise,
+        shareOfRaise = shareOfRaise,
+        months = emptyList(),
+        changeIndex = 0,
+    )
 
     private fun drill(kind: InsightDrillKind, key: String) = InsightDrill(kind, key, NOV_1, NOV_30)
 

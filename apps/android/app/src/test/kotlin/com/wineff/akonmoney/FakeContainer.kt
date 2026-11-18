@@ -44,6 +44,9 @@ import com.wineff.akonmoney.domain.report.CategorySeries
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.IncomeStep
+import com.wineff.akonmoney.domain.report.IncomeSteps
+import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.SpendingTier
@@ -52,6 +55,7 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
@@ -120,10 +124,23 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val reports: ReportRepository = FakeReportRepository()
     override val currency: CurrencyRepository = FakeCurrencyRepository()
     override val preferences = FakePreferencesRepository()
+    override val income: IncomeRepository = FakeIncomeRepository()
     override val backup: BackupRepository = FakeBackupRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
     override val rateRefresher: ProvisionalRateRefresher =
         ProvisionalRateRefresher(refresh = { 0 }, scope = CoroutineScope(Dispatchers.Unconfined), now = { 0L })
+}
+
+class FakeIncomeRepository : IncomeRepository {
+    private val steps = MutableStateFlow(IncomeSteps())
+
+    override fun incomeSteps(): Flow<IncomeSteps> = steps
+
+    override suspend fun setIncomeSteps(steps: List<IncomeStep>) {
+        this.steps.value = IncomeSteps(steps, saved = true)
+    }
+
+    override fun lifestyleInflation(asOf: LocalDate): Flow<LifestyleInflation> = flowOf(LifestyleInflation.NeedsIncome)
 }
 
 class FakeExpenseRepository(initial: List<Expense>) : ExpenseRepository {

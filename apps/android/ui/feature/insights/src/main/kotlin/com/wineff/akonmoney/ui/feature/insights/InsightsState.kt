@@ -7,6 +7,7 @@ import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -113,7 +114,7 @@ data class DaysUi(
     val longestGap: SpanUi?,
 )
 
-enum class ReportKind { Projection, CompareTags, Unusual, Impulse, Scenarios, Momentum, LifestyleInflation }
+enum class ReportKind { LifestyleInflation, Projection, CompareTags, Unusual, Impulse, Scenarios, Momentum }
 
 sealed interface InsightsDialog {
     data object CustomRange : InsightsDialog
@@ -133,6 +134,7 @@ data class InsightsState(
     val trends: TrendsUi? = null,
     val days: DaysUi? = null,
     val reports: List<ReportKind> = ReportKind.entries,
+    val inflation: InflationSummary = InflationSummary.NeedsIncome,
     val dialog: InsightsDialog? = null,
     val monthSelection: BarSelection = BarSelection(),
     val selectedMonths: List<YearMonth> = emptyList(),
