@@ -92,7 +92,7 @@ cd apps/android
 ./gradlew :core:ffi:connectedDebugAndroidTest :data:connectedDebugAndroidTest :app:connectedDebugAndroidTest
 ./gradlew -Pakon.abis=arm64-v8a :app:assemblePreview   # release-optimized .next build for the phone
 
-scripts/release-android.sh 0.4.0             # signed arm64 release APK → dist/ (refuses the debug key)
+scripts/release-android.sh 0.4.1             # signed arm64 release APK → dist/ + annotated tag v0.4.1 (refuses the debug key)
 cargo run -p fixtures                        # regenerate tests/fixtures/synthetic-* (byte-reproducible)
 ```
 
@@ -101,6 +101,13 @@ is tight: build only the ABIs you need and delete scratch outputs.
 
 ## Releases
 
-Local only (no CI). Versions continue the old app's line: 0.4.0 = versionCode 4000
-(major·10⁶ + minor·10³ + patch), so it installs over the old app's 0.3.0 (3000) with the same key.
-Before installing a release over the old app, export a backup from it.
+Local only (no CI). Versions continue the old app's 0.3.x line; versionCode = major·10⁶ + minor·10³ +
+patch (0.4.1 = 4001), so a release installs over the previous one with the same key. 0.4.1 is the
+first Kotlin release (0.4.0 was never shipped); each later M6 report ships as the next patch.
+
+1. Commit everything; run the gates.
+2. `scripts/release-android.sh X.Y.Z`: builds and verifies the signed APK, then creates the annotated
+   tag `vX.Y.Z` on HEAD (refuses a dirty tree or an existing tag; `--no-tag` for a dry build).
+3. The owner pushes the commit and the tag (`git push origin main vX.Y.Z`); agents never push.
+
+Before installing over the old Tauri app, export a `.db` backup from it and restore it afterwards.

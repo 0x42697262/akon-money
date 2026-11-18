@@ -14,7 +14,7 @@ Apache-2.0) on a Rust core (rusqlite + UniFFI). Exchange rates come from the ECB
 ```sh
 nix develop
 cd apps/android && ./gradlew verify :app:assembleDebug
-scripts/release-android.sh 0.4.0   # signed release APK in dist/
+scripts/release-android.sh 0.4.1   # signed release APK in dist/ + tag v0.4.1
 ```
 
 See `AGENTS.md` for the layout, rules and every test command.
