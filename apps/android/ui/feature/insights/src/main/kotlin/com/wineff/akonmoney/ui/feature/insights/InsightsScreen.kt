@@ -16,9 +16,13 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationActions
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationContent
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionActions
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionContent
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionViewModel
 
 fun routeOf(report: ReportKind): Route? = when (report) {
     ReportKind.LifestyleInflation -> Route.LifestyleInflation
+    ReportKind.Projection -> Route.Projection
     else -> null
 }
 
@@ -76,6 +80,23 @@ fun LifestyleInflationScreen() {
             )
         }
     InflationContent(state, actions)
+}
+
+@Composable
+fun ProjectionScreen() {
+    val viewModel = routeViewModel<ProjectionViewModel>(Route.Projection)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalRouteNavigator.current
+    val actions =
+        remember(viewModel, navigator) {
+            ProjectionActions(
+                onBack = navigator::back,
+                onTab = viewModel::selectTab,
+                onMethod = viewModel::setMethod,
+                onRecord = viewModel::recordCurrent,
+            )
+        }
+    ProjectionContent(state, actions)
 }
 
 @Composable

@@ -14,11 +14,13 @@ import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
+import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,6 +46,7 @@ class InsightsViewModel(
     private val reports: ReportRepository,
     private val preferences: PreferencesRepository,
     income: IncomeRepository,
+    projection: ProjectionRepository,
     currency: CurrencyRepository,
     clock: Clock,
 ) : ViewModel() {
@@ -130,19 +133,25 @@ class InsightsViewModel(
         combine(income.lifestyleInflation(today), currency.mainCurrency()) { result, main ->
             inflationSummary(result, main.format())
         }
+    private val projectionEntry =
+        combine(projection.projection(), currency.mainCurrency()) { data, main ->
+            projectionSummary(data, main.format())
+        }
+    private val reportEntries = combine(inflation, projectionEntry, ::Pair)
 
     val state: StateFlow<InsightsState> =
-        combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, inflation, ::Triple)) {
+        combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, reportEntries, ::Triple)) {
                 (_, data),
                 lists,
                 (months, weekdays, chosenDays),
                 day,
-                (tab, dialog, inflation),
+                (tab, dialog, entries),
             ->
             data.copy(
                 tab = tab,
                 dialog = dialog,
-                inflation = inflation,
+                inflation = entries.first,
+                projection = entries.second,
                 monthSelection = months,
                 weekdaySelection = weekdays,
                 selectedWeekdays = chosenDays,

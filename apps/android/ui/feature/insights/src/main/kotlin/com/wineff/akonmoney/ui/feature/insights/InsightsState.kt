@@ -8,6 +8,7 @@ import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -135,6 +136,7 @@ data class InsightsState(
     val days: DaysUi? = null,
     val reports: List<ReportKind> = ReportKind.entries,
     val inflation: InflationSummary = InflationSummary.NeedsIncome,
+    val projection: ProjectionSummary = ProjectionSummary.Empty,
     val dialog: InsightsDialog? = null,
     val monthSelection: BarSelection = BarSelection(),
     val selectedMonths: List<YearMonth> = emptyList(),

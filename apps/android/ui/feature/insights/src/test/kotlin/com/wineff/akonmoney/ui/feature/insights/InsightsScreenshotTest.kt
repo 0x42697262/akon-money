@@ -26,6 +26,7 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillState
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillTagChip
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -125,6 +126,12 @@ class InsightsScreenshotTest {
         val summary =
             InflationSummary.Ready(InflationTier.Moderate, InflationHeadline.ShareOfRaise("42%", "₱5,040", "₱12,000"))
         InsightsContent(loaded(InsightsTab.Reports).copy(inflation = summary), InsightsActions())
+    }
+
+    @Test
+    fun reportsWithProjection() = capture("reports-entry", prefix = "t094") {
+        val projection = ProjectionSummary.Ready("₱29,481", "₱36,760", 2026, "₱365,000")
+        InsightsContent(loaded(InsightsTab.Reports).copy(projection = projection), InsightsActions())
     }
 
     @Test

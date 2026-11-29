@@ -22,6 +22,8 @@ import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingChange
 import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingTrend
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.projection.projectionData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -60,6 +62,7 @@ class InsightsViewModelTest {
     private val reports = FakeReportRepository()
     private val preferences = FakePreferencesRepository()
     private val income = FakeIncomeRepository()
+    private val projection = FakeProjectionRepository()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -68,7 +71,8 @@ class InsightsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.started(handle: SavedStateHandle = SavedStateHandle()): InsightsViewModel {
-        val viewModel = InsightsViewModel(handle, reports, preferences, income, FakeCurrencyRepository(), CLOCK)
+        val viewModel =
+            InsightsViewModel(handle, reports, preferences, income, projection, FakeCurrencyRepository(), CLOCK)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
@@ -493,6 +497,18 @@ class InsightsViewModelTest {
             ),
             viewModel.state.value.inflation,
         )
+    }
+
+    @Test
+    fun `projection and year-end is a live report entry with its headline numbers`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(ProjectionSummary.Empty, viewModel.state.value.projection)
+        assertEquals(Route.Projection, routeOf(ReportKind.Projection))
+
+        projection.data.value = projectionData()
+        advanceUntilIdle()
+
+        assertEquals(ProjectionSummary.Ready("₱29,481", "₱36,760", 2026, "₱365,000"), viewModel.state.value.projection)
     }
 
     private fun inflationReport(

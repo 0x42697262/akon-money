@@ -162,7 +162,7 @@ private fun LazyListScope.tabContent(state: InsightsState, actions: InsightsActi
         InsightsTab.Categories -> categoriesTab(state.categories, state.groupBy, actions)
         InsightsTab.Trends -> state.trends?.let { trendsTab(it, state, actions) }
         InsightsTab.Days -> state.days?.let { daysTab(it, state, actions) }
-        InsightsTab.Reports -> reportsTab(state.reports, state.inflation, actions.onOpenReport)
+        InsightsTab.Reports -> reportsTab(state.reports, state.inflation, state.projection, actions.onOpenReport)
     }
 }
 

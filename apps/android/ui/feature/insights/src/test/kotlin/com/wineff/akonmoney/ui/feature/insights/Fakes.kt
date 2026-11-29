@@ -38,10 +38,15 @@ import com.wineff.akonmoney.domain.report.IncomeSteps
 import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.report.ProjectionData
+import com.wineff.akonmoney.domain.report.ProjectionMethod
+import com.wineff.akonmoney.domain.report.ProjectionReport
 import com.wineff.akonmoney.domain.report.SpendingTier
+import com.wineff.akonmoney.domain.report.StoredProjection
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import kotlinx.coroutines.flow.Flow
@@ -272,5 +277,32 @@ class FakeIncomeRepository(
     override fun lifestyleInflation(asOf: LocalDate): Flow<LifestyleInflation> {
         this.asOf += asOf
         return result
+    }
+}
+
+val EMPTY_PROJECTION =
+    ProjectionData(
+        method = ProjectionMethod.Weighted,
+        recorded = emptyList(),
+        transactionCount = 0,
+        report = ProjectionReport(ProjectionMethod.Weighted, emptyList(), emptyList(), null, 0.0, 0.0, emptyList()),
+        yearEnd = null,
+    )
+
+class FakeProjectionRepository(initial: ProjectionData = EMPTY_PROJECTION) : ProjectionRepository {
+    val data = MutableStateFlow(initial)
+    val methods = mutableListOf<ProjectionMethod>()
+    val saved = mutableListOf<List<StoredProjection>>()
+
+    override fun projection(): Flow<ProjectionData> = data
+
+    override suspend fun setMethod(method: ProjectionMethod) {
+        methods += method
+        data.value = data.value.copy(method = method, report = data.value.report.copy(method = method))
+    }
+
+    override suspend fun setRecorded(recorded: List<StoredProjection>) {
+        saved += recorded
+        data.value = data.value.copy(recorded = recorded)
     }
 }
