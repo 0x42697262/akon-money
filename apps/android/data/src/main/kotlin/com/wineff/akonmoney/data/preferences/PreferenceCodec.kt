@@ -42,6 +42,8 @@ object PreferenceKeys {
     const val INCOME_STEPS = "akon-money:income-steps:v1"
     const val PROJECTION_METHOD = "akon-money:metrics:projection-method:v1"
     const val PROJECTION_STORE = "akon-money:metrics:projection-store:v1"
+    const val COMPARE_TAGS = "akon-money:metrics:compare-tags:v1"
+    const val COMPARE_PERIOD = "akon-money:compare-period:v1"
     const val DASHBOARD_FILTER = "akon-money:dashboard:filter:v1"
     const val MAIN_CURRENCY = "akon-money:main-currency:v1"
     const val THEME_MODE = "akon-money:theme-mode:v1"
@@ -298,7 +300,7 @@ object PreferenceCodec {
     private fun decodeGroupBy(rawFilter: String?, default: GroupBy): GroupBy =
         groupings.decode(parseObject(rawFilter)?.get(PreferenceFields.FILTER_GROUP_BY).text(), default)
 
-    private fun decodeInsightsPeriod(raw: String?, default: InsightsPeriod): InsightsPeriod {
+    fun decodeInsightsPeriod(raw: String?, default: InsightsPeriod): InsightsPeriod {
         val saved = parseObject(raw) ?: return default
         val range = insightsRanges.decode(saved[PreferenceFields.PERIOD_RANGE].text(), default.range)
         return InsightsPeriod(

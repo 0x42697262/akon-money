@@ -38,6 +38,7 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
@@ -51,6 +52,7 @@ import com.wineff.akonmoney.domain.report.ProjectionData
 import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
+import com.wineff.akonmoney.domain.report.TagComparison
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -128,6 +130,16 @@ interface ProjectionRepository {
     suspend fun setMethod(method: ProjectionMethod)
 
     suspend fun setRecorded(recorded: List<StoredProjection>)
+}
+
+interface CompareRepository {
+    fun selection(): Flow<CompareSelection>
+
+    fun compare(tagIds: List<Long>, range: DateRange): Flow<TagComparison>
+
+    suspend fun setTagIds(tagIds: List<Long>)
+
+    suspend fun setPeriod(period: InsightsPeriod)
 }
 
 interface BackupRepository {

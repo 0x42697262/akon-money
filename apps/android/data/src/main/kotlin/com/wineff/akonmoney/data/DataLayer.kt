@@ -3,6 +3,7 @@ package com.wineff.akonmoney.data
 import android.content.Context
 import com.wineff.akonmoney.data.backup.BackupRepositoryImpl
 import com.wineff.akonmoney.data.backup.ContentResolverStreams
+import com.wineff.akonmoney.data.compare.CompareRepositoryImpl
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.FfiCore
 import com.wineff.akonmoney.data.currency.CurrencyRepositoryImpl
@@ -17,6 +18,7 @@ import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.data.report.ReportRepositoryImpl
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
 import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
@@ -66,6 +68,7 @@ class DataLayer(
     val preferences: PreferencesRepository = PreferencesRepositoryImpl(runner)
     val income: IncomeRepository = IncomeRepositoryImpl(runner)
     val projection: ProjectionRepository = ProjectionRepositoryImpl(runner)
+    val compare: CompareRepository = CompareRepositoryImpl(runner)
     val backup: BackupRepository =
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)
     val debugLog: DebugLogRepository = log
