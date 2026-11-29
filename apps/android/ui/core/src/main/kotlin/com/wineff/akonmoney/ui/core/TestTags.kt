@@ -53,7 +53,6 @@ object TestTags {
     const val HISTORY_ADD_TAGS = "history_add_tags"
     const val HISTORY_REMOVE_TAGS = "history_remove_tags"
     const val HISTORY_DELETE = "history_delete"
-    const val HISTORY_PICK_TAG_PREFIX = "history_pick_tag_"
     const val HISTORY_MONTH_PREFIX = "history_month_"
     const val HISTORY_DAY_BAR_PREFIX = "history_day_bar_"
     const val MORE_LIST = "more_list"

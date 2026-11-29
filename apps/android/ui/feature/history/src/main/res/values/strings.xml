@@ -26,8 +26,6 @@
         <item quantity="other">Delete %d expenses?</item>
     </plurals>
     <string name="history_delete_text">You can undo this right after.</string>
-    <string name="history_pick_add_title">Add a tag</string>
-    <string name="history_pick_remove_title">Remove a tag</string>
     <string name="history_pick_none">These expenses have no tags.</string>
 
     <string name="history_filter_title">Filter</string>

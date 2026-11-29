@@ -257,12 +257,6 @@ internal fun HistoryFilter.without(filter: ActiveFilter): HistoryFilter = when (
     is ActiveFilter.Grouped -> copy(groupOverride = null)
 }
 
-internal fun tagGroups(tags: List<Tag>, categoryOrder: List<String>): List<TagGroup> {
-    val byCategory = tags.groupBy { it.category }
-    val ordered = categoryOrder.filter { it in byCategory } + byCategory.keys.filterNot { it in categoryOrder }.sorted()
-    return ordered.map { TagGroup(it, byCategory.getValue(it).sortedBy { tag -> tag.name.lowercase() }) }
-}
-
 internal fun quickTags(filter: HistoryFilter, mostUsed: List<Tag>, all: List<Tag>): List<Tag> {
     val byId = all.associateBy { it.id }
     val chosen = (filter.includeTagIds + filter.excludeTagIds).mapNotNull { byId[it] }

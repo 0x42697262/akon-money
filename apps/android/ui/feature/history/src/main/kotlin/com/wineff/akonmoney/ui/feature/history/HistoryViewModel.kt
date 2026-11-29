@@ -21,6 +21,10 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
+import com.wineff.akonmoney.ui.core.components.tagpicker.SavedTagPicker
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
+import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
@@ -62,6 +66,8 @@ class HistoryViewModel(
     private val selected: StateFlow<Map<Long, SelectedRow>> =
         savedState.getStateFlow(HistoryConstants.SELECTION_STATE_KEY, LinkedHashMap())
     private val dialog = MutableStateFlow<HistoryDialog?>(null)
+    private val picker: StateFlow<SavedBulkPicker?> =
+        savedState.getStateFlow(HistoryConstants.TAG_PICKER_STATE_KEY, null)
     private val eventChannel = Channel<HistoryEvent>(Channel.BUFFERED)
     private var loadedCount = 0
     private var matchingCount = 0L
@@ -111,10 +117,14 @@ class HistoryViewModel(
                 ) { pages -> SelectedExpenses(chosen, dates, pages.flatMap { it.items }) }
             }
         }
-    private val ui = combine(selected, dialog, dayExpenses, ::Triple)
+    private val shownDialog =
+        combine(dialog, picker) { open, bulk ->
+            bulk?.let { if (it.removing) HistoryDialog.RemoveTags else HistoryDialog.AddTags } ?: open
+        }
+    private val ui = combine(selected, shownDialog, dayExpenses, picker, ::Ui)
 
     val state: StateFlow<HistoryState> =
-        combine(data, meta, ui) { data, meta, ui -> buildState(data, meta, ui.first, ui.second, ui.third) }
+        combine(data, meta, ui, ::buildState)
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(HistoryConstants.STOP_TIMEOUT_MILLIS),
@@ -148,6 +158,7 @@ class HistoryViewModel(
 
     fun dismissDialog() {
         dialog.value = null
+        setPicker(null)
     }
 
     fun cycleTag(tagId: Long) = updateFilter { it.cycleTag(tagId) }
@@ -226,36 +237,52 @@ class HistoryViewModel(
         setSelection(emptyMap())
     }
 
-    fun openAddTags() {
-        if (selected.value.isNotEmpty()) dialog.value = HistoryDialog.AddTags
-    }
+    fun openAddTags() = openPicker(removing = false)
 
-    fun openRemoveTags() {
-        if (selected.value.isNotEmpty()) dialog.value = HistoryDialog.RemoveTags
-    }
+    fun openRemoveTags() = openPicker(removing = true)
 
-    fun askDelete() {
-        val count = selected.value.size
-        if (count > 0) dialog.value = HistoryDialog.ConfirmDelete(count)
-    }
-
-    fun applyTag(tagId: Long) {
-        val ids = selected.value.keys.sorted()
-        val removing = dialog.value == HistoryDialog.RemoveTags
-        if (ids.isEmpty()) return
+    private fun openPicker(removing: Boolean) {
+        if (selected.value.isEmpty()) return
         dialog.value = null
+        setPicker(SavedBulkPicker(removing, SavedTagPicker.of(TagPickerState(emptyList()))))
+    }
+
+    fun pickerToggle(tagId: Long) = editPicker { it.toggle(tagId) }
+
+    fun pickerRemove(tagId: Long) = editPicker { it.remove(tagId) }
+
+    fun pickerQuery(query: String) = editPicker { it.withQuery(query) }
+
+    fun pickerCategory(category: String?) = editPicker { it.withCategory(category) }
+
+    private fun editPicker(change: (TagPickerState) -> TagPickerState) {
+        val bulk = picker.value ?: return
+        setPicker(bulk.copy(picker = SavedTagPicker.of(change(bulk.picker.toState()))))
+    }
+
+    fun confirmTags() {
+        val bulk = picker.value ?: return
+        val ids = selected.value.keys.sorted()
+        val picked = bulk.picker.toState().selected
+        setPicker(null)
+        if (ids.isEmpty() || picked.isEmpty()) return
         viewModelScope.launch {
             try {
-                if (removing) {
-                    expenses.retag(ids, emptyList(), listOf(tagId))
+                if (bulk.removing) {
+                    expenses.retag(ids, emptyList(), picked)
                 } else {
-                    expenses.retag(ids, listOf(tagId), emptyList())
+                    expenses.retag(ids, picked, emptyList())
                 }
                 setSelection(emptyMap())
             } catch (error: DomainError) {
                 eventChannel.send(HistoryEvent.Error(error.message))
             }
         }
+    }
+
+    fun askDelete() {
+        val count = selected.value.size
+        if (count > 0) dialog.value = HistoryDialog.ConfirmDelete(count)
     }
 
     fun confirmDelete() {
@@ -294,6 +321,10 @@ class HistoryViewModel(
         savedState[HistoryConstants.PAGES_STATE_KEY] = count
     }
 
+    private fun setPicker(bulk: SavedBulkPicker?) {
+        savedState[HistoryConstants.TAG_PICKER_STATE_KEY] = bulk
+    }
+
     private fun setSelection(rows: Map<Long, SelectedRow>) {
         savedState[HistoryConstants.SELECTION_STATE_KEY] = LinkedHashMap(rows)
     }
@@ -314,16 +345,13 @@ class HistoryViewModel(
         return rows
     }
 
-    private fun buildState(
-        data: Data,
-        meta: Meta,
-        selection: Map<Long, SelectedRow>,
-        dialog: HistoryDialog?,
-        day: SelectedExpenses?,
-    ): HistoryState {
+    private fun buildState(data: Data, meta: Meta, ui: Ui): HistoryState {
         val format = data.currency.format()
         val (allTags, mostUsed) = meta.tags
         val tagsById = allTags.associateBy { it.id }
+        val day = ui.day
+        val allGroups = tagGroups(allTags, meta.preferences.categories)
+        val selection = selectionOf(ui.selection, tagsById, data.currency)
         val items = data.loaded.items.map { it.toItem(clock.zone, format) }
         val group = data.filter.timelineGroup(meta.preferences.historyGroup)
         return HistoryState(
@@ -358,14 +386,25 @@ class HistoryViewModel(
             options =
             FilterOptions(
                 quickTags = quickTags(data.filter, mostUsed, allTags),
-                groups = tagGroups(allTags, meta.preferences.categories),
+                groups = allGroups,
                 tagCount = allTags.size,
                 maxAmountMinor = meta.maxAmount,
                 currency = format,
             ),
-            selection = selectionOf(selection, tagsById, data.currency),
-            dialog = dialog,
+            selection = selection,
+            dialog = ui.dialog,
+            tagPicker = ui.picker?.let { bulkPickerOf(it, allGroups, selection, meta.preferences.categories) },
         )
+    }
+
+    private fun bulkPickerOf(
+        bulk: SavedBulkPicker,
+        allGroups: List<TagGroup>,
+        selection: Selection?,
+        categories: List<String>,
+    ): BulkTagPicker {
+        val groups = if (bulk.removing) tagGroups(selection?.tags.orEmpty(), categories) else allGroups
+        return BulkTagPicker(groups, bulk.picker.toState())
     }
 
     private fun entriesOf(
@@ -422,6 +461,19 @@ class HistoryViewModel(
             private const val serialVersionUID: Long = 1L
         }
     }
+
+    private data class SavedBulkPicker(val removing: Boolean, val picker: SavedTagPicker) : Serializable {
+        private companion object {
+            private const val serialVersionUID: Long = 1L
+        }
+    }
+
+    private data class Ui(
+        val selection: Map<Long, SelectedRow>,
+        val dialog: HistoryDialog?,
+        val day: SelectedExpenses?,
+        val picker: SavedBulkPicker?,
+    )
 
     private data class MonthSelection(val month: YearMonth, val selection: BarSelection)
 

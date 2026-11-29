@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.DayLabel
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import kotlinx.coroutines.Dispatchers
@@ -296,7 +297,8 @@ class HistoryViewModelTest {
         viewModel.openAddTags()
         advanceUntilIdle()
         assertEquals(HistoryDialog.AddTags, viewModel.state.value.dialog)
-        viewModel.applyTag(COFFEE.id)
+        viewModel.pickerToggle(COFFEE.id)
+        viewModel.confirmTags()
         advanceUntilIdle()
 
         assertEquals(listOf(Triple(listOf(1L, 2L), listOf(COFFEE.id), emptyList<Long>())), expenses.retags)
@@ -313,10 +315,117 @@ class HistoryViewModelTest {
         viewModel.toggleSelection(rows.first { it.id == 1L })
         viewModel.toggleSelection(rows.first { it.id == 4L })
         viewModel.openRemoveTags()
-        viewModel.applyTag(FOOD.id)
+        viewModel.pickerToggle(FOOD.id)
+        viewModel.confirmTags()
         advanceUntilIdle()
 
         assertEquals(listOf(Triple(listOf(1L, 4L), emptyList<Long>(), listOf(FOOD.id))), expenses.retags)
+    }
+
+    private fun TestScope.withSelection(
+        vararg ids: Long,
+        handle: SavedStateHandle = SavedStateHandle(),
+    ): HistoryViewModel {
+        val viewModel = started(handle)
+        val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
+        ids.forEach { id -> viewModel.toggleSelection(rows.first { it.id == id }) }
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun `bulk add tags applies every picked tag in one call and clears the selection`() = runTest(dispatcher) {
+        val viewModel = withSelection(1, 2)
+
+        viewModel.openAddTags()
+        advanceUntilIdle()
+        val picker = requireNotNull(viewModel.state.value.tagPicker)
+        assertEquals(ALL_TAGS.toSet(), picker.groups.flatMap { it.tags }.toSet())
+        assertEquals(TagPickerState(emptyList()), picker.state)
+        viewModel.pickerToggle(COFFEE.id)
+        viewModel.pickerToggle(SAVINGS.id)
+        advanceUntilIdle()
+        assertEquals(listOf(COFFEE.id, SAVINGS.id), viewModel.state.value.tagPicker?.state?.selected)
+        viewModel.confirmTags()
+        advanceUntilIdle()
+
+        assertEquals(listOf(Triple(listOf(1L, 2L), listOf(COFFEE.id, SAVINGS.id), emptyList<Long>())), expenses.retags)
+        assertNull(viewModel.state.value.selection)
+        assertNull(viewModel.state.value.dialog)
+        assertNull(viewModel.state.value.tagPicker)
+    }
+
+    @Test
+    fun `dismissing the bulk tag picker changes nothing`() = runTest(dispatcher) {
+        val viewModel = withSelection(1, 2)
+
+        viewModel.openAddTags()
+        viewModel.pickerToggle(COFFEE.id)
+        viewModel.pickerToggle(SAVINGS.id)
+        viewModel.dismissDialog()
+        advanceUntilIdle()
+
+        assertTrue(expenses.retags.isEmpty())
+        assertEquals(setOf(1L, 2L), viewModel.state.value.selection?.ids)
+        assertNull(viewModel.state.value.dialog)
+        assertNull(viewModel.state.value.tagPicker)
+
+        viewModel.openAddTags()
+        advanceUntilIdle()
+        assertEquals(TagPickerState(emptyList()), viewModel.state.value.tagPicker?.state)
+    }
+
+    @Test
+    fun `the remove picker offers only tags present on the selection`() = runTest(dispatcher) {
+        val viewModel = withSelection(1, 2, 4)
+
+        viewModel.openRemoveTags()
+        advanceUntilIdle()
+
+        assertEquals(HistoryDialog.RemoveTags, viewModel.state.value.dialog)
+        val groups = requireNotNull(viewModel.state.value.tagPicker).groups
+        assertEquals(listOf("Food", "Other"), groups.map { it.category })
+        assertEquals(listOf(FOOD, TRANSPORT), groups.flatMap { it.tags })
+    }
+
+    @Test
+    fun `bulk remove takes every picked tag off in one call`() = runTest(dispatcher) {
+        val viewModel = withSelection(1, 2, 4)
+
+        viewModel.openRemoveTags()
+        viewModel.pickerToggle(TRANSPORT.id)
+        viewModel.pickerToggle(FOOD.id)
+        viewModel.confirmTags()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(Triple(listOf(1L, 2L, 4L), emptyList<Long>(), listOf(TRANSPORT.id, FOOD.id))),
+            expenses.retags,
+        )
+        assertNull(viewModel.state.value.selection)
+        assertNull(viewModel.state.value.tagPicker)
+    }
+
+    @Test
+    fun `the bulk tag picker survives a new view model on the same saved state`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = withSelection(1, 2, handle = handle)
+        first.openRemoveTags()
+        first.pickerToggle(TRANSPORT.id)
+        first.pickerQuery("tra")
+        first.pickerCategory("Other")
+        advanceUntilIdle()
+
+        val second = started(handle)
+
+        assertEquals(HistoryDialog.RemoveTags, second.state.value.dialog)
+        assertEquals(TagPickerState(listOf(TRANSPORT.id), "tra", "Other"), second.state.value.tagPicker?.state)
+        assertEquals(listOf(FOOD, TRANSPORT), second.state.value.tagPicker?.groups?.flatMap { it.tags })
+        second.pickerRemove(TRANSPORT.id)
+        second.pickerToggle(FOOD.id)
+        second.confirmTags()
+        advanceUntilIdle()
+        assertEquals(listOf(Triple(listOf(1L, 2L), emptyList<Long>(), listOf(FOOD.id))), expenses.retags)
     }
 
     @Test

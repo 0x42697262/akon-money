@@ -42,6 +42,7 @@ import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.AppBarTitle
 import com.wineff.akonmoney.ui.core.components.ConfirmDialog
@@ -50,6 +51,9 @@ import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.SearchToolbar
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerContent
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
@@ -61,6 +65,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 private val ChipSpacing = 8.dp
 private val ChipIconSize = 18.dp
@@ -93,7 +98,7 @@ class HistoryActions(
     val onAddTags: () -> Unit = {},
     val onRemoveTags: () -> Unit = {},
     val onAskDelete: () -> Unit = {},
-    val onApplyTag: (Long) -> Unit = {},
+    val tagPicker: TagPickerActions = TagPickerActions(),
     val onConfirmDelete: () -> Unit = {},
     val onGroup: (HistoryGroup) -> Unit = {},
     val onDrill: (TimelineGroup, LocalDate, LocalDate) -> Unit = { _, _, _ -> },
@@ -379,25 +384,36 @@ private fun SelectionAction(
 }
 
 @Composable
+private fun BulkTagPickerSheet(dialog: HistoryDialog, picker: BulkTagPicker?, actions: HistoryActions) {
+    AdaptiveSheet(onDismissRequest = actions.tagPicker.onDismiss) {
+        BulkTagPickerContent(dialog, picker, actions)
+    }
+}
+
+@Composable
+internal fun BulkTagPickerContent(dialog: HistoryDialog, picker: BulkTagPicker?, actions: HistoryActions) {
+    val removing = dialog == HistoryDialog.RemoveTags
+    val groups = picker?.groups.orEmpty()
+    TagPickerContent(
+        title = stringResource(if (removing) R.string.history_remove_tags else R.string.history_add_tags),
+        groups = groups,
+        state = picker?.state ?: TagPickerState(emptyList()),
+        actions = actions.tagPicker,
+        emptyLabel =
+        if (removing && groups.isEmpty()) {
+            stringResource(R.string.history_pick_none)
+        } else {
+            stringResource(CoreR.string.tag_picker_empty)
+        },
+    )
+}
+
+@Composable
 private fun HistoryDialogHost(state: HistoryState, actions: HistoryActions) {
     when (val dialog = state.dialog) {
         HistoryDialog.Filter -> FilterSheet(state, actions)
 
-        HistoryDialog.AddTags ->
-            TagPickDialog(
-                title = stringResource(R.string.history_pick_add_title),
-                groups = state.options.groups,
-                onPick = actions.onApplyTag,
-                onDismiss = actions.onDismissDialog,
-            )
-
-        HistoryDialog.RemoveTags ->
-            TagPickDialog(
-                title = stringResource(R.string.history_pick_remove_title),
-                groups = state.selection?.tags?.let { listOf(TagGroup("", it)) }.orEmpty(),
-                onPick = actions.onApplyTag,
-                onDismiss = actions.onDismissDialog,
-            )
+        HistoryDialog.AddTags, HistoryDialog.RemoveTags -> BulkTagPickerSheet(dialog, state.tagPicker, actions)
 
         is HistoryDialog.ConfirmDelete ->
             ConfirmDialog(

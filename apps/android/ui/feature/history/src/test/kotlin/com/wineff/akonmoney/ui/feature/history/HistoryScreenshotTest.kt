@@ -19,6 +19,8 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
+import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
@@ -170,6 +172,34 @@ class HistoryScreenshotTest {
         sampleState(selection = Selection(3, "₱520", setOf(1L, 2L, 3L), listOf(FOOD, TRANSPORT, COFFEE))),
         HistoryPage.Timeline,
     )
+
+    @Test
+    fun bulkAddTagsPicker() = captureTagPicker(
+        "t088-history-add-tags-picker",
+        HistoryDialog.AddTags,
+        BulkTagPicker(
+            tagGroups(SAMPLE_TAGS, listOf("Food", "Banking", "Other")),
+            TagPickerState(listOf(COFFEE.id, TRANSPORT.id), query = "co", category = "Food"),
+        ),
+    )
+
+    @Test
+    fun bulkRemoveTagsPicker() = captureTagPicker(
+        "t088-history-remove-tags-picker",
+        HistoryDialog.RemoveTags,
+        BulkTagPicker(
+            tagGroups(listOf(FOOD, TRANSPORT, COFFEE), listOf("Food", "Banking", "Other")),
+            TagPickerState(listOf(FOOD.id)),
+        ),
+    )
+
+    private fun captureTagPicker(name: String, dialog: HistoryDialog, picker: BulkTagPicker) {
+        captureRoboImage("src/test/screenshots/$name.png") {
+            AkonTheme(themeMode = ThemeMode.Dark) {
+                Surface { BulkTagPickerContent(dialog, picker, HistoryActions()) }
+            }
+        }
+    }
 
     @Test
     fun s8Chips() = capture(

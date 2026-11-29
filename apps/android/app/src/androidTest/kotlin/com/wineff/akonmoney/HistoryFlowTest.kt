@@ -90,8 +90,9 @@ class HistoryFlowTest {
         compose.waitForTag(TestTags.HISTORY_ADD_TAGS)
         compose.onNodeWithTag(TestTags.EXPENSE_ROW_PREFIX + dinner.id).performClick()
         compose.onNodeWithTag(TestTags.HISTORY_ADD_TAGS).performClick()
-        compose.waitForTag(TestTags.HISTORY_PICK_TAG_PREFIX + snacks.id)
-        compose.onNodeWithTag(TestTags.HISTORY_PICK_TAG_PREFIX + snacks.id).performClick()
+        compose.waitForTag(TestTags.TAG_PICKER_ROW_PREFIX + snacks.id)
+        compose.onNodeWithTag(TestTags.TAG_PICKER_ROW_PREFIX + snacks.id).performClick()
+        compose.onNodeWithTag(TestTags.TAG_PICKER_DONE).performClick()
 
         listOf(lunch, dinner).forEach { expense ->
             compose.waitUntil(TIMEOUT_MILLIS) {

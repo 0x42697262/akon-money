@@ -19,6 +19,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
 import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.LocalHistorySeed
@@ -150,7 +151,15 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             onAddTags = viewModel::openAddTags,
             onRemoveTags = viewModel::openRemoveTags,
             onAskDelete = viewModel::askDelete,
-            onApplyTag = viewModel::applyTag,
+            tagPicker =
+            TagPickerActions(
+                onToggle = viewModel::pickerToggle,
+                onRemove = viewModel::pickerRemove,
+                onQuery = viewModel::pickerQuery,
+                onCategory = viewModel::pickerCategory,
+                onDone = viewModel::confirmTags,
+                onDismiss = viewModel::dismissDialog,
+            ),
             onConfirmDelete = viewModel::confirmDelete,
             onGroup = viewModel::setGroup,
             onDrill = viewModel::drillInto,

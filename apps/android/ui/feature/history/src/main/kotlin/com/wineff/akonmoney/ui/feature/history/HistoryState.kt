@@ -6,6 +6,8 @@ import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.DayLabel
 import java.time.DayOfWeek
@@ -130,7 +132,7 @@ sealed interface ActiveFilter {
 }
 
 @Immutable
-data class TagGroup(val category: String, val tags: List<Tag>)
+data class BulkTagPicker(val groups: List<TagGroup>, val state: TagPickerState)
 
 @Immutable
 data class FilterOptions(
@@ -174,6 +176,7 @@ data class HistoryState(
     val options: FilterOptions = FilterOptions(),
     val selection: Selection? = null,
     val dialog: HistoryDialog? = null,
+    val tagPicker: BulkTagPicker? = null,
 )
 
 sealed interface HistoryEvent {
