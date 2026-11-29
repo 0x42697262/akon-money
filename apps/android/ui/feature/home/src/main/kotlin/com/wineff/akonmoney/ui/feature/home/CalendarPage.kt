@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,11 +19,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -43,6 +47,7 @@ private val CellShape = RoundedCornerShape(8.dp)
 private val SelectedBorder = 2.dp
 private val TotalTextSize = 9.sp
 private val GridBottomGap = 8.dp
+private val MonthSwipeThreshold = 48.dp
 private const val CELL_ASPECT = 1.05f
 private const val HEAT_MIN_ALPHA = 0.12f
 private const val HEAT_RANGE_ALPHA = 0.5f
@@ -102,10 +107,32 @@ internal fun CalendarPage(state: HomeState, actions: HomeActions, contentPadding
 @Composable
 private fun CalendarGrid(calendar: CalendarMonth, actions: HomeActions) {
     val cells: List<CalendarDay?> = List(calendar.leadingBlanks) { null } + calendar.days
+    val onNext by rememberUpdatedState(actions.onNextMonth)
+    val onPrevious by rememberUpdatedState(actions.onPreviousMonth)
     Column(
-        modifier = Modifier.fillMaxWidth().padding(
-            horizontal = MaterialTheme.padding.medium,
-        ).padding(bottom = GridBottomGap),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MaterialTheme.padding.medium)
+            .padding(bottom = GridBottomGap)
+            .pointerInput(Unit) {
+                var dragged = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onDragEnd = {
+                        val threshold = MonthSwipeThreshold.toPx()
+                        when {
+                            dragged <= -threshold -> onNext()
+                            dragged >= threshold -> onPrevious()
+                        }
+                    },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        dragged += amount
+                    },
+                )
+            }
+            .testTag(TestTags.HOME_CALENDAR_GRID),
         verticalArrangement = Arrangement.spacedBy(CellGap),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(CellGap)) {
