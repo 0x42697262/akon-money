@@ -183,16 +183,7 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions, editingEmptyN
             swipeDeletePreference(prefs.swipeDelete, actions.onSwipeDelete),
             repeatLabelPreference(prefs.repeatLabel, actions.onRepeatLabel),
             chartSelectPreference(prefs.chartSelectMode, actions.onChartSelectMode),
-            Preference.PreferenceItem.ListPreference(
-                title = stringResource(R.string.settings_breakdown_group),
-                value = prefs.breakdownGroupBy,
-                entries =
-                mapOf(
-                    GroupBy.Tag to stringResource(R.string.settings_breakdown_group_tags),
-                    GroupBy.Category to stringResource(R.string.settings_breakdown_group_categories),
-                ),
-                onValueChange = actions.onBreakdownGroupBy,
-            ),
+            breakdownGroupPreference(prefs.breakdownGroupBy, actions.onBreakdownGroupBy),
             Preference.PreferenceItem.SwitchPreference(
                 title = stringResource(R.string.settings_header_tap),
                 subtitle = stringResource(R.string.settings_header_tap_summary),
@@ -237,6 +228,19 @@ private fun swipeDeletePreference(value: SwipeDelete, onChange: (SwipeDelete) ->
         value = value,
         entries = swipeDeleteEntries(),
         entrySummaries = swipeDeleteSummaries(),
+        onValueChange = onChange,
+    )
+
+@Composable
+private fun breakdownGroupPreference(value: GroupBy, onChange: (GroupBy) -> Unit) =
+    Preference.PreferenceItem.ListPreference(
+        title = stringResource(R.string.settings_breakdown_group),
+        value = value,
+        entries =
+        mapOf(
+            GroupBy.Tag to stringResource(R.string.settings_breakdown_group_tags),
+            GroupBy.Category to stringResource(R.string.settings_breakdown_group_categories),
+        ),
         onValueChange = onChange,
     )
 
