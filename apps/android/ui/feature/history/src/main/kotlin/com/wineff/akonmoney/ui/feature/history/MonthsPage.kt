@@ -30,9 +30,9 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
 import com.wineff.akonmoney.ui.core.components.chart.BarTone
-import com.wineff.akonmoney.ui.core.components.chart.ChartLabelStyle
+import com.wineff.akonmoney.ui.core.components.chart.MonthLine
+import com.wineff.akonmoney.ui.core.components.chart.MonthLineChart
 import com.wineff.akonmoney.ui.core.components.chart.SelectableBar
-import com.wineff.akonmoney.ui.core.components.chart.SelectableBarChart
 import com.wineff.akonmoney.ui.core.components.chart.dayAxisLabel
 import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
 import com.wineff.akonmoney.ui.core.components.row.clockTime
@@ -49,8 +49,8 @@ import java.util.Locale
 private val CardShape = RoundedCornerShape(16.dp)
 private val CardPadding = 16.dp
 private val CardSpacing = 12.dp
-private val BarsHeight = 44.dp
-private val BarsTopPadding = 8.dp
+private val ChartTopPadding = 8.dp
+private val StatsTopPadding = 10.dp
 
 @Composable
 internal fun MonthsPage(state: HistoryState, actions: HistoryActions, contentPadding: PaddingValues) {
@@ -72,6 +72,7 @@ internal fun MonthsPage(state: HistoryState, actions: HistoryActions, contentPad
 @Composable
 private fun MonthCardView(card: MonthCard, state: HistoryState, actions: HistoryActions) {
     val day = card.selectedDays
+    val compact = !card.isCurrent
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
         shape = CardShape,
@@ -101,7 +102,8 @@ private fun MonthCardView(card: MonthCard, state: HistoryState, actions: History
                 )
             }
             Column(modifier = Modifier.padding(horizontal = CardPadding)) {
-                DayBars(card, actions)
+                MonthChart(card, compact, actions)
+                if (!compact) card.curve?.let { MonthStats(it) }
             }
             if (day != null) DayDetail(day)
         }
@@ -111,7 +113,7 @@ private fun MonthCardView(card: MonthCard, state: HistoryState, actions: History
 @Composable
 private fun ChangeLabel(change: String, trend: Trend) {
     Text(
-        text = change,
+        text = stringResource(R.string.history_vs_normal, change),
         style = MaterialTheme.typography.labelMedium,
         color =
         when (trend) {
@@ -147,30 +149,97 @@ private fun dayTitle(day: SelectedDays, state: HistoryState): String = day.days.
 } ?: pluralStringResource(R.plurals.history_selected_days, day.days.size, day.days.size)
 
 @Composable
-private fun DayBars(card: MonthCard, actions: HistoryActions) {
+private fun MonthChart(card: MonthCard, compact: Boolean, actions: HistoryActions) {
     val titleFormat = DateTimeFormatter.ofPattern(HistoryConstants.DAY_TITLE_PATTERN, currentLocale())
-    SelectableBarChart(
-        bars =
-        card.bars.map { bar ->
-            SelectableBar(
-                key = bar.date.toString(),
-                value = bar.fraction.toDouble(),
-                axisLabel = dayAxisLabel(bar.date),
-                title = bar.date.format(titleFormat),
-                amount = bar.amount,
-                tone = if (bar.isHigh) BarTone.Alert else BarTone.Normal,
-                mutedValue = bar.mutedFraction.toDouble(),
-                enabled = !bar.isFuture && bar.fraction > 0f,
-            )
-        },
+    val curve = card.curve
+    val line =
+        MonthLine(
+            days =
+            card.bars.map { bar ->
+                SelectableBar(
+                    key = bar.date.toString(),
+                    value = bar.fraction.toDouble(),
+                    axisLabel = dayAxisLabel(bar.date),
+                    title = bar.date.format(titleFormat),
+                    amount = bar.amount,
+                    tone = if (bar.isHigh) BarTone.Alert else BarTone.Normal,
+                    enabled = !bar.isFuture && bar.fraction > 0f,
+                )
+            },
+            cumulative = curve?.cumulative.orEmpty(),
+            median = curve?.median.orEmpty(),
+            low = curve?.low.orEmpty(),
+            high = curve?.high.orEmpty(),
+            lastMonth = curve?.lastMonth.orEmpty(),
+            projection = curve?.projection.orEmpty(),
+            projectionLabel = curve?.projectedShort?.let { stringResource(R.string.history_chart_estimate, it) },
+            showToday = card.isCurrent,
+        )
+    MonthLineChart(
+        line = line,
         selection = card.selection,
         onSelection = { actions.onSelectDays(card.month, it) },
-        labelStyle = ChartLabelStyle.Days,
         testTagPrefix = TestTags.HISTORY_DAY_BAR_PREFIX,
-        modifier = Modifier.padding(top = BarsTopPadding),
-        height = BarsHeight,
-        maxValue = 1.0,
+        description = chartDescription(card),
+        chartTestTag = TestTags.HISTORY_MONTH_CHART_PREFIX + card.month,
+        modifier = Modifier.padding(top = ChartTopPadding),
+        compact = compact,
     )
+}
+
+@Composable
+private fun chartDescription(card: MonthCard): String {
+    val curve = card.curve ?: return monthTitle(card).text
+    val locale = currentLocale()
+    val spent =
+        if (card.isCurrent) {
+            stringResource(
+                R.string.history_chart_spent_by,
+                card.total,
+                curve.lastDay.format(DateTimeFormatter.ofPattern(HistoryConstants.DAY_PATTERN, locale)),
+            )
+        } else {
+            stringResource(
+                R.string.history_chart_spent_in,
+                card.total,
+                card.month.format(DateTimeFormatter.ofPattern(HistoryConstants.MONTH_TITLE_PATTERN, locale)),
+            )
+        }
+    val versus =
+        curve.changePercent?.let { percent ->
+            when (card.trend) {
+                Trend.Up -> stringResource(R.string.history_chart_above, percent)
+                Trend.Down -> stringResource(R.string.history_chart_below, percent)
+                Trend.Flat -> stringResource(R.string.history_chart_level)
+            }
+        }
+    val projected = curve.projectedTotal?.let { stringResource(R.string.history_chart_projected, it) }
+    return listOfNotNull(spent, versus, projected).joinToString(stringResource(R.string.history_chart_separator))
+}
+
+@Composable
+private fun MonthStats(curve: MonthCurveUi) {
+    Row(modifier = Modifier.fillMaxWidth().padding(top = StatsTopPadding)) {
+        Stat(stringResource(R.string.history_stat_per_day), curve.perDay, Modifier.weight(1f))
+        Stat(stringResource(R.string.history_stat_median_day), curve.medianDay, Modifier.weight(1f))
+        Stat(stringResource(R.string.history_stat_biggest), curve.biggest, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
 }
 
 @Composable

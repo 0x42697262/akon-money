@@ -6,13 +6,17 @@ import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.domain.report.UnusualDays
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.format.FormatConstants
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.dayLabel
+import com.wineff.akonmoney.ui.core.format.formatCompact
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.format.formatSignedPercent
+import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -161,22 +165,18 @@ internal fun monthCards(
     today: LocalDate,
     currency: CurrencyFormat,
     rule: UnusualDayRule = UnusualDayRule.DEFAULT,
+    curves: List<MonthCurve> = emptyList(),
 ): List<MonthCard> {
     val byMonth = days.groupBy { YearMonth.from(it.date) }
     val unusual = UnusualDays.markSummaries(days, rule)
     val currentMonth = YearMonth.from(today)
+    val curveOf = curves.associateBy { it.month }
     return byMonth.keys.sortedDescending().map { month ->
         val list = byMonth.getValue(month)
         val total = list.sumOf { it.spentMinor }
         val isCurrent = month == currentMonth
-        val previous = byMonth[month.minusMonths(1)].orEmpty()
-        val baseline =
-            if (isCurrent) {
-                previous.filter { it.date.dayOfMonth <= today.dayOfMonth }.sumOf { it.spentMinor }
-            } else {
-                previous.sumOf { it.spentMinor }
-            }
-        val ratio = if (baseline > 0) (total - baseline).toDouble() / baseline else null
+        val curve = curveOf[month]
+        val ratio = curve?.changeVsNormal
         MonthCard(
             month = month,
             total = formatMoney(total, currency, FractionMode.Never),
@@ -190,9 +190,34 @@ internal fun monthCards(
                 else -> Trend.Down
             },
             bars = dayBars(month, list, today, unusual, currency),
+            curve = curve?.toUi(currency),
         )
     }
 }
+
+private fun MonthCurve.toUi(currency: CurrencyFormat): MonthCurveUi = MonthCurveUi(
+    cumulative = cumulative,
+    median = normal?.median.orEmpty(),
+    low = normal?.low.orEmpty(),
+    high = normal?.high.orEmpty(),
+    lastMonth = lastMonth,
+    projection = projection,
+    projectedTotal = projectedTotalMinor?.let { formatMoney(it, currency, FractionMode.Never) },
+    projectedShort =
+    projectedTotalMinor?.let {
+        currency.symbol + formatCompact(BigDecimal.valueOf(it, currency.exponent).toDouble())
+    },
+    perDay = formatMoney(perDayMinor, currency, FractionMode.Never),
+    medianDay = formatMoney(medianDayMinor, currency, FractionMode.Never),
+    biggest = formatMoney(biggestDayMinor, currency, FractionMode.Never),
+    changePercent =
+    changeVsNormal?.let {
+        formatSignedPercent(it)
+            .removePrefix(FormatConstants.PLUS_SIGN.toString())
+            .removePrefix(FormatConstants.MINUS_SIGN.toString())
+    },
+    lastDay = month.atDay(elapsedDays.coerceIn(1, month.lengthOfMonth())),
+)
 
 private fun dayBars(
     month: YearMonth,

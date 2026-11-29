@@ -163,7 +163,7 @@ fun SelectableBarChart(
 }
 
 @Composable
-private fun ClearChip(onClear: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ClearChip(onClear: () -> Unit, modifier: Modifier = Modifier) {
     AssistChip(
         onClick = onClear,
         modifier = modifier,
@@ -187,7 +187,7 @@ private fun barColors(main: Color): BarColors = BarColors(
 )
 
 @Composable
-private fun BarNodes(
+internal fun BarNodes(
     bars: List<SelectableBar>,
     states: List<BarState>,
     testTagPrefix: String,

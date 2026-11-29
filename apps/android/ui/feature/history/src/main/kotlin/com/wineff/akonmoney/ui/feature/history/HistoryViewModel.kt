@@ -15,6 +15,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -89,13 +90,14 @@ class HistoryViewModel(
                 matchingCount = it.total
             }
     private val summaries = query.flatMapLatest { expenses.daySummaries(it) }
+    private val curves = query.flatMapLatest { expenses.monthCurves(it, today) }
     private val hasExpenses = expenses.expenses(ExpenseQuery(pageSize = 1)).map { it.total > 0 }
     private val maxAmount =
         expenses
             .expenses(ExpenseQuery(sort = ExpenseSort.HighestAmount, pageSize = 1))
             .map { page -> page.items.firstOrNull()?.mainAmountMinor ?: 0L }
     private val tagData = combine(tags.tags(), tags.mostUsed(HistoryConstants.QUICK_TAGS), ::Pair)
-    private val data = combine(loaded, summaries, currency.mainCurrency(), filter, ::Data)
+    private val data = combine(loaded, summaries, currency.mainCurrency(), filter, curves, ::Data)
     private val meta = combine(hasExpenses, maxAmount, tagData, preferences.preferences(), ::Meta)
     private val daySelection =
         combine(
@@ -373,7 +375,7 @@ class HistoryViewModel(
             canLoadMore = !group.isSummary && items.size < data.loaded.total,
             monthTotals = monthTotals(data.summaries, format),
             months =
-            monthCards(data.summaries, today, format, meta.preferences.unusualDays).map { card ->
+            monthCards(data.summaries, today, format, meta.preferences.unusualDays, data.curves).map { card ->
                 if (day != null && day.chosen.month == card.month) {
                     card.copy(
                         selection = day.chosen.selection,
@@ -486,6 +488,7 @@ class HistoryViewModel(
         val summaries: List<DaySummary>,
         val currency: Currency,
         val filter: HistoryFilter,
+        val curves: List<MonthCurve>,
     )
 
     private data class Meta(

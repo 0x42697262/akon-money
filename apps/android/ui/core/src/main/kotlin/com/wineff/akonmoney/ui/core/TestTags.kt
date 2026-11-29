@@ -55,6 +55,7 @@ object TestTags {
     const val HISTORY_DELETE = "history_delete"
     const val HISTORY_MONTH_PREFIX = "history_month_"
     const val HISTORY_DAY_BAR_PREFIX = "history_day_bar_"
+    const val HISTORY_MONTH_CHART_PREFIX = "history_month_chart_"
     const val MORE_LIST = "more_list"
     const val MORE_ROW_PREFIX = "more_row_"
     const val MORE_COMING_SOON = "more_coming_soon"

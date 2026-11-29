@@ -82,6 +82,31 @@ private val OCTOBER_DAYS =
 private val SEPTEMBER_DAYS =
     (1..30).map { day -> DaySummary(LocalDate.of(2026, 9, day), 70_000L + (day * 46_133L) % 170_000, 3, 0) }
 
+private const val NOVEMBER_NORMAL_DAILY = 160_000L
+private const val OCTOBER_NORMAL_DAILY = 150_000L
+private const val NOVEMBER_CHANGE = 0.18
+private const val OCTOBER_CHANGE = -0.05
+private val SAMPLE_CURVES =
+    listOf(
+        sampleCurve(
+            YearMonth.from(TODAY),
+            NOVEMBER_DAYS.map { it.spentMinor },
+            TODAY,
+            NOVEMBER_NORMAL_DAILY,
+            NOVEMBER_CHANGE,
+        ),
+        sampleCurve(
+            YearMonth.of(2026, 10),
+            OCTOBER_DAYS.map {
+                it.spentMinor
+            },
+            TODAY,
+            OCTOBER_NORMAL_DAILY,
+            OCTOBER_CHANGE,
+        ),
+        sampleCurve(YearMonth.of(2026, 9), SEPTEMBER_DAYS.map { it.spentMinor }, TODAY),
+    )
+
 private fun sampleState(
     filter: HistoryFilter = HistoryFilter(),
     selection: Selection? = null,
@@ -127,7 +152,7 @@ private fun sampleState(
         },
         total = 41,
         monthTotals = mapOf(YearMonth.from(TODAY) to "₱18,420"),
-        months = monthCards(days, TODAY, PESO),
+        months = monthCards(days, TODAY, PESO, curves = SAMPLE_CURVES),
         options =
         FilterOptions(
             quickTags = SAMPLE_TAGS,
@@ -268,6 +293,17 @@ class HistoryScreenshotTest {
 
     @Test
     fun s11Months() = capture("s11-history-months", sampleState(), HistoryPage.Months)
+
+    @Test
+    fun monthsWithoutEnoughHistory() {
+        val young = SAMPLE_CURVES.map { it.copy(normal = null, lastMonth = emptyList(), changeVsNormal = null) }
+        val days = NOVEMBER_DAYS + OCTOBER_DAYS + SEPTEMBER_DAYS
+        capture(
+            "t091-history-months-not-enough-history",
+            sampleState().copy(months = monthCards(days, TODAY, PESO, curves = young)),
+            HistoryPage.Months,
+        )
+    }
 
     @Test
     fun monthsSelectedDay() = captureMonths("t056-history-months-selected-day", BarSelection(included = setOf(DAY_13)))

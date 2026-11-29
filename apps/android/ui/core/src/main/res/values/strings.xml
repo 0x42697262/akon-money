@@ -103,4 +103,9 @@
     <string name="chart_bar_included">%1$s, %2$s, included</string>
     <string name="chart_bar_excluded">%1$s, %2$s, excluded</string>
     <string name="chart_clear">Clear</string>
+    <string name="chart_today">today</string>
+    <string name="chart_legend_this_month">this month</string>
+    <string name="chart_legend_normal">normal</string>
+    <string name="chart_legend_last_month">last month</string>
+    <string name="chart_legend_projection">projection</string>
 </resources>

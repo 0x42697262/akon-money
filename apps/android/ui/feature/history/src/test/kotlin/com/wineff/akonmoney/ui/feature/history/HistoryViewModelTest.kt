@@ -535,6 +535,11 @@ class HistoryViewModelTest {
     @Test
     fun `months list newest first with totals, counts, change and day bars`() = runTest(dispatcher) {
         preferences.prefs.value = Preferences(unusualDays = UnusualDayRule(factor = 2.0, maxPerMonth = 2))
+        expenses.curves.value =
+            listOf(
+                sampleCurve(YearMonth.of(2026, 10), listOf(60_000), TODAY),
+                sampleCurve(YearMonth.of(2026, 11), listOf(204_400), TODAY, normalDaily = 10_000, change = 9.22),
+            )
         val months = started().state.value.months
 
         assertEquals(listOf(YearMonth.of(2026, 11), YearMonth.of(2026, 10)), months.map { it.month })
@@ -553,6 +558,19 @@ class HistoryViewModelTest {
         assertEquals("₱600", october.total)
         assertEquals(2, october.count)
         assertNull(october.change)
+    }
+
+    @Test
+    fun `month curves follow the History filter as of today`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(TODAY, expenses.curveCalls.last().second)
+
+        viewModel.cycleTag(FOOD.id)
+        advanceUntilIdle()
+
+        val (query, asOf) = expenses.curveCalls.last()
+        assertEquals(listOf(FOOD.id), query.includeTagIds)
+        assertEquals(TODAY, asOf)
     }
 
     @Test

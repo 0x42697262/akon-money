@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -25,6 +26,11 @@ private val TODAY = LocalDate.of(2026, 11, 14)
 private val PESO = CurrencyFormat("₱", 2)
 private const val ROW_ID = 42L
 private const val ROW_MINOR = 18_900L
+private const val DAILY_MINOR = 211_714L
+private const val TOTAL_MINOR = 2_964_000L
+private const val NORMAL_DAILY = 180_000L
+private const val ABOVE = 0.18
+private const val PROJECTED_MINOR = 5_890_000L
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w320dp-h640dp")
@@ -70,6 +76,27 @@ class MonthsPageTest {
         compose.onNodeWithTag(TestTags.HISTORY_MONTH_PREFIX + YearMonth.from(TODAY)).performClick()
         compose.waitForIdle()
         assertEquals(listOf(YearMonth.from(TODAY)), opened)
+    }
+
+    @Test
+    fun `the month chart describes the running total against the normal month`() {
+        val curve =
+            sampleCurve(YearMonth.from(TODAY), List(TODAY.dayOfMonth) { DAILY_MINOR }, TODAY, NORMAL_DAILY, ABOVE)
+                .copy(projectedTotalMinor = PROJECTED_MINOR)
+        val cards = monthCards(listOf(DaySummary(TODAY, TOTAL_MINOR, 1, 0)), TODAY, PESO, curves = listOf(curve))
+        compose.setContent {
+            AkonTheme {
+                MonthsPage(
+                    HistoryState(today = TODAY, loading = false, months = cards),
+                    HistoryActions(),
+                    PaddingValues(),
+                )
+            }
+        }
+
+        compose
+            .onNodeWithTag(TestTags.HISTORY_MONTH_CHART_PREFIX + YearMonth.from(TODAY))
+            .assertContentDescriptionEquals("Spent ₱29,640 by Nov 14, 18% above your normal month, projected ₱58,900")
     }
 
     @Test

@@ -87,6 +87,23 @@ data class SelectedDays(val days: List<LocalDate>, val total: String, val items:
 enum class Trend { Up, Down, Flat }
 
 @Immutable
+data class MonthCurveUi(
+    val cumulative: List<Long>,
+    val median: List<Long>,
+    val low: List<Long>,
+    val high: List<Long>,
+    val lastMonth: List<Long>,
+    val projection: List<Long>,
+    val projectedTotal: String?,
+    val projectedShort: String?,
+    val perDay: String,
+    val medianDay: String,
+    val biggest: String,
+    val changePercent: String?,
+    val lastDay: LocalDate,
+)
+
+@Immutable
 data class MonthCard(
     val month: YearMonth,
     val total: String,
@@ -95,6 +112,7 @@ data class MonthCard(
     val change: String?,
     val trend: Trend,
     val bars: List<DayBar>,
+    val curve: MonthCurveUi? = null,
     val selection: BarSelection = BarSelection(),
     val selectedDays: SelectedDays? = null,
 )

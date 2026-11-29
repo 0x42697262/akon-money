@@ -77,6 +77,18 @@
     <string name="history_remove_filter">Remove filter</string>
 
     <string name="history_month_so_far">%1$s · so far</string>
+    <string name="history_vs_normal">%1$s vs normal</string>
+    <string name="history_stat_per_day">Per day</string>
+    <string name="history_stat_median_day">Median day</string>
+    <string name="history_stat_biggest">Biggest</string>
+    <string name="history_chart_estimate">%1$s est.</string>
+    <string name="history_chart_spent_by">Spent %1$s by %2$s</string>
+    <string name="history_chart_spent_in">Spent %1$s in %2$s</string>
+    <string name="history_chart_above">%1$s above your normal month</string>
+    <string name="history_chart_below">%1$s below your normal month</string>
+    <string name="history_chart_level">same as your normal month</string>
+    <string name="history_chart_projected">projected %1$s</string>
+    <string name="history_chart_separator">", "</string>
     <plurals name="history_month_count">
         <item quantity="one">%2$s · %1$d expense</item>
         <item quantity="other">%2$s · %1$d expenses</item>
