@@ -156,15 +156,21 @@ internal fun BarRowItem(row: BarRow, onOpen: (InsightTarget) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RowGap),
     ) {
-        Text(
-            text = row.label,
-            modifier = Modifier.width(NameWidth),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        FillBar(row.fraction, row.color?.let(::tagColor) ?: MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-        AmountText(text = row.amount, modifier = Modifier.width(AmountWidth))
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RowGap),
+        ) {
+            Text(
+                text = row.label,
+                modifier = Modifier.width(NameWidth),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FillBar(row.fraction, row.color?.let(::tagColor) ?: MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+        }
+        AmountText(text = row.amount, modifier = Modifier.widthIn(min = AmountWidth))
         if (row.change != ChangeLabel.None) ChangeText(row.change, Modifier.width(ChangeWidth))
     }
 }

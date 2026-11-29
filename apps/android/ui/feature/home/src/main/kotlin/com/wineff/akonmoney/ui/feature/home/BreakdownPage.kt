@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -144,31 +145,37 @@ private fun BreakdownRowItem(row: BreakdownRow, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RowGap),
     ) {
-        Text(
-            text = row.name,
-            modifier = Modifier.width(NameWidth),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Box(
-            modifier =
-            Modifier
-                .weight(1f)
-                .height(BarHeight)
-                .clip(BarShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RowGap),
         ) {
+            Text(
+                text = row.name,
+                modifier = Modifier.width(NameWidth),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Box(
                 modifier =
                 Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(row.fraction.coerceIn(0f, 1f))
+                    .weight(1f)
+                    .height(BarHeight)
                     .clip(BarShape)
-                    .background(tagColor(row.color)),
-            )
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                Box(
+                    modifier =
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(row.fraction.coerceIn(0f, 1f))
+                        .clip(BarShape)
+                        .background(tagColor(row.color)),
+                )
+            }
         }
-        AmountText(text = row.amount, modifier = Modifier.width(AmountWidth))
+        AmountText(text = row.amount, modifier = Modifier.widthIn(min = AmountWidth))
         ChangeText(row.change)
     }
 }
