@@ -23,6 +23,7 @@ import com.wineff.akonmoney.ffi.ExtendedReportOut
 import com.wineff.akonmoney.ffi.GroupByInput
 import com.wineff.akonmoney.ffi.IncomeStepInput
 import com.wineff.akonmoney.ffi.LifestyleInflationOut
+import com.wineff.akonmoney.ffi.MonthCurveOut
 import com.wineff.akonmoney.ffi.MonthPaceOut
 import com.wineff.akonmoney.ffi.NewExpenseInput
 import com.wineff.akonmoney.ffi.NewTagInput
@@ -132,6 +133,9 @@ open class FakeStore : StoreInterface {
     override fun mainCurrency(): CurrencyOut = TEST_CURRENCIES.first { it.code == mainCode }
 
     override fun monthPace(today: String, zoneMinutes: Int): MonthPaceOut = unsupported()
+
+    override fun monthCurves(query: ExpenseQueryInput, asOf: String, zoneMinutes: Int): List<MonthCurveOut> =
+        unsupported()
 
     override fun lifestyleInflationSteps(
         steps: List<IncomeStepInput>,
