@@ -11,7 +11,6 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.ui.core.TestTags
-import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import org.junit.Rule
@@ -40,7 +39,7 @@ class MonthsPageTest {
 
     @Test
     fun `a day bar selects in place and only the month header opens the month`() {
-        val selected = mutableListOf<Pair<YearMonth, BarSelection>>()
+        val selected = mutableListOf<Pair<YearMonth, DayRange?>>()
         val opened = mutableListOf<YearMonth>()
         val day = TODAY.minusDays(1)
         val state =
@@ -58,7 +57,7 @@ class MonthsPageTest {
             AkonTheme {
                 MonthsPage(
                     state,
-                    HistoryActions(onSelectDays = { month, chosen -> selected += month to chosen }, onShowMonth = {
+                    HistoryActions(onSelectRange = { month, chosen -> selected += month to chosen }, onShowMonth = {
                         opened +=
                             it
                     }),
@@ -70,7 +69,7 @@ class MonthsPageTest {
         compose.onNodeWithTag(TestTags.HISTORY_DAY_BAR_PREFIX + day).performClick()
         compose.waitForIdle()
 
-        assertEquals(listOf(YearMonth.from(day) to BarSelection(included = setOf(day.toString()))), selected)
+        assertEquals(listOf<Pair<YearMonth, DayRange?>>(YearMonth.from(day) to DayRange(day, day)), selected)
         assertEquals(emptyList(), opened)
 
         compose.onNodeWithTag(TestTags.HISTORY_MONTH_PREFIX + YearMonth.from(TODAY)).performClick()
@@ -104,7 +103,10 @@ class MonthsPageTest {
         val opened = mutableListOf<Long>()
         val item = HistoryItem(ROW_ID, "Lunch", emptyList(), TODAY, null, "₱189", ROW_MINOR, false)
         val cards = monthCards(listOf(DaySummary(TODAY, ROW_MINOR, 1, 0)), TODAY, PESO)
-        val withDay = cards.map { it.copy(selectedDays = SelectedDays(listOf(TODAY), "₱189", listOf(item))) }
+        val withDay =
+            cards.map {
+                it.copy(selectedDays = SelectedDays(DayRange(TODAY, TODAY), listOf(TODAY), "₱189", listOf(item)))
+            }
         compose.setContent {
             AkonTheme {
                 MonthsPage(
