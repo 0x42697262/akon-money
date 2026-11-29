@@ -33,6 +33,7 @@ import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -94,6 +95,8 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
     }
 
     override fun expense(id: Long): Flow<Expense> = items.map { all -> all.first { it.id == id } }
+
+    override fun monthCurves(query: ExpenseQuery, asOf: LocalDate): Flow<List<MonthCurve>> = flowOf(emptyList())
 
     override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = flowOf(emptyList())
 

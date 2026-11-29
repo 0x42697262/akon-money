@@ -27,6 +27,7 @@ import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
@@ -49,6 +50,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -70,6 +72,8 @@ private class CountingExpenses(total: Long) : ExpenseRepository {
         total.map { Page(emptyList(), it, query.page, query.pageSize) }
 
     override fun expense(id: Long): Flow<Expense> = error("not used")
+
+    override fun monthCurves(query: ExpenseQuery, asOf: LocalDate): Flow<List<MonthCurve>> = flowOf(emptyList())
 
     override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = flowOf(emptyList())
 

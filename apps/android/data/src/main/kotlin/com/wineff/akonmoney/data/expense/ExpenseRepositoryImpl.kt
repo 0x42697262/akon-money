@@ -15,11 +15,13 @@ import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Page
 import com.wineff.akonmoney.domain.model.RateOrigin
+import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.ffi.ExpenseQueryInput
 import com.wineff.akonmoney.ffi.NewExpenseInput
 import com.wineff.akonmoney.ffi.SortInput
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 internal class ExpenseRepositoryImpl(private val runner: CoreRunner) : ExpenseRepository {
@@ -30,6 +32,10 @@ internal class ExpenseRepositoryImpl(private val runner: CoreRunner) : ExpenseRe
 
     override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = runner.observe {
         store.daySummaries(query.toInput(), zoneMinutes()).mapNotNull { it.toDomain() }
+    }
+
+    override fun monthCurves(query: ExpenseQuery, asOf: LocalDate): Flow<List<MonthCurve>> = runner.observe {
+        store.monthCurves(query.toInput(), asOf.toString(), zoneMinutes()).mapNotNull { it.toDomain() }
     }
 
     override suspend fun get(id: Long): Expense = runner.call { store.getExpense(id).toDomain(currencies, zone) }

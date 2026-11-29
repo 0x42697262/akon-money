@@ -34,6 +34,7 @@ import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -76,6 +77,8 @@ fun expense(id: Long, day: String, minor: Long, note: String, vararg tags: Tag, 
 class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepository {
     val items = MutableStateFlow(initial)
     val queries = mutableListOf<ExpenseQuery>()
+    val curves = MutableStateFlow<List<MonthCurve>>(emptyList())
+    val curveCalls = mutableListOf<Pair<ExpenseQuery, LocalDate>>()
     val retags = mutableListOf<Triple<List<Long>, List<Long>, List<Long>>>()
     val bulkDeletes = mutableListOf<List<Long>>()
     var failNextBulkDelete = false
@@ -89,6 +92,11 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
     }
 
     override fun expense(id: Long): Flow<Expense> = items.map { all -> all.first { it.id == id } }
+
+    override fun monthCurves(query: ExpenseQuery, asOf: LocalDate): Flow<List<MonthCurve>> {
+        curveCalls += query to asOf
+        return curves
+    }
 
     override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = items.map { all ->
         matching(all, query)

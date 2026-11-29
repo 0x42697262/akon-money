@@ -10,18 +10,22 @@ import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.Page
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.report.MonthCurve
+import com.wineff.akonmoney.domain.report.NormalMonth
 import com.wineff.akonmoney.ffi.AppStateEntryOut
 import com.wineff.akonmoney.ffi.CurrencyOut
 import com.wineff.akonmoney.ffi.DaySummaryOut
 import com.wineff.akonmoney.ffi.DbStatsOut
 import com.wineff.akonmoney.ffi.ExpensePageOut
 import com.wineff.akonmoney.ffi.ExpenseRecordOut
+import com.wineff.akonmoney.ffi.MonthCurveOut
 import com.wineff.akonmoney.ffi.RateInputRecord
 import com.wineff.akonmoney.ffi.RateSourceInput
 import com.wineff.akonmoney.ffi.StoredRateOut
 import com.wineff.akonmoney.ffi.TagOut
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 
 internal fun CurrencyOut.toDomain(): Currency = Currency(code, symbol, exponent.toInt(), onlineRates)
@@ -80,3 +84,24 @@ internal fun RateOrigin.toInput(): RateSourceInput = when (this) {
 }
 
 internal fun ExchangeRate.toInput(): RateInputRecord = RateInputRecord(rate, source.toInput(), date.toString())
+
+internal fun MonthCurveOut.toDomain(): MonthCurve? = runCatching { YearMonth.parse(month) }.getOrNull()?.let {
+    MonthCurve(
+        month = it,
+        daysInMonth = daysInMonth.toInt(),
+        elapsedDays = elapsedDays.toInt(),
+        isCurrent = isCurrent,
+        daily = daily,
+        cumulative = cumulative,
+        totalMinor = totalMinor,
+        normal = normal?.let { band -> NormalMonth(band.months.toInt(), band.median, band.low, band.high) },
+        lastMonth = lastMonth,
+        projection = projection,
+        projectedTotalMinor = projectedTotalMinor,
+        changeVsNormal = changeVsNormal,
+        perDayMinor = perDayMinor,
+        medianDayMinor = medianDayMinor,
+        biggestDayMinor = biggestDayMinor,
+        biggestDay = biggestDay?.toInt(),
+    )
+}
