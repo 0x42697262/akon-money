@@ -16,7 +16,7 @@ use crate::records::{
 };
 use crate::reports::{
     AnalyticsReportOut, CategorySeriesOut, DrillDownOut, IncomeStepInput, LifestyleInflationOut, MonthCurveOut, MonthPaceOut,
-    OverviewOut, SpendingTierOut,
+    OverviewOut, SpendingTierOut, TagComparisonOut,
 };
 
 const MONTH_KEY_LENGTH: usize = analytics::calendar::MONTH_KEY_LENGTH;
@@ -346,6 +346,28 @@ impl Store {
         Ok(analytics::drill::category_series(&clipped, &name, zone).into())
     }
 
+    pub fn compare_tags(
+        &self,
+        tag_ids: Vec<i64>,
+        from: String,
+        to: String,
+        zone_minutes: i32,
+    ) -> Result<TagComparisonOut, FfiError> {
+        let conn = self.conn()?;
+        let by_id: HashMap<i64, store::models::Tag> =
+            store::read::tags::list(&conn)?.into_iter().map(|tag| (tag.id, tag)).collect();
+        let tags: Vec<analytics::drill::CompareTag> = tag_ids
+            .iter()
+            .filter_map(|id| by_id.get(id))
+            .map(|tag| analytics::drill::CompareTag { id: tag.id, name: tag.name.clone(), color: tag.color.clone() })
+            .collect();
+        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let zone = zone_of(zone_minutes)?;
+        let mut clipped = filter_by_date_range(&records, &from, &to, zone);
+        clipped.sort_by_key(|record| zone.local_date_key(&record.spent_at));
+        Ok(analytics::drill::compare_tags(&clipped, &tags, zone).into())
+    }
+
     pub fn extended_metrics(
         &self,
         from: String,
@@ -673,6 +695,44 @@ mod tests {
         assert_eq!(window.transaction_count, 2);
         assert_eq!(window.impulse.threshold, 500.0);
         assert_eq!(window.rolling.first_date.as_deref(), Some("2026-10-05"));
+
+        drop(store);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn compare_tags_counts_the_full_amount_of_every_expense_a_tag_is_on() {
+        let (store, path) = new_store("compare.db");
+        let tag = |name: &str, color: &str| NewTagInput {
+            id: None,
+            name: name.into(),
+            color: color.into(),
+            category: "Food".into(),
+            is_transfer: false,
+        };
+        let coffee = store.create_tag(tag("Matcha", "#A2845E")).unwrap();
+        let snacks = store.create_tag(tag("Pastry", "#FF9500")).unwrap();
+        store.create_expense(expense(10_000, "2026-10-05", &[coffee.id])).unwrap();
+        store.create_expense(expense(30_000, "2026-11-05", &[coffee.id, snacks.id])).unwrap();
+        store.create_expense(expense(20_000, "2026-11-06", &[snacks.id])).unwrap();
+
+        let all = store.compare_tags(vec![snacks.id, 9_999, coffee.id], "".into(), "".into(), MANILA_MINUTES).unwrap();
+        assert_eq!(all.months, vec!["2026-10".to_string(), "2026-11".to_string()]);
+        assert_eq!(all.grand_total, 600.0);
+        assert_eq!(all.rows.iter().map(|row| row.id).collect::<Vec<_>>(), vec![snacks.id, coffee.id]);
+        let first = &all.rows[0];
+        assert_eq!((first.name.as_str(), first.color.as_str()), ("Pastry", "#FF9500"));
+        assert_eq!((first.total, first.count, first.avg), (500.0, 2, 250.0));
+        assert!((first.share - 500.0 / 600.0 * 100.0).abs() < 1e-9);
+        assert_eq!(first.values, vec![0.0, 500.0]);
+        assert_eq!(all.rows[1].values, vec![100.0, 300.0]);
+
+        let november = store
+            .compare_tags(vec![coffee.id], "2026-11-01".into(), "2026-11-30".into(), MANILA_MINUTES)
+            .unwrap();
+        assert_eq!(november.months, vec!["2026-11".to_string()]);
+        assert_eq!((november.rows[0].total, november.rows[0].count), (300.0, 1));
+        assert_eq!(november.grand_total, 500.0);
 
         drop(store);
         let _ = fs::remove_file(&path);

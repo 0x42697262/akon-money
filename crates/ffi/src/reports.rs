@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use analytics::drill::CategorySeries;
+use analytics::drill::{CategorySeries, TagComparison};
 use analytics::drill_down::DrillDown as RustDrillDown;
 use analytics::inflation::InflationTier as RustInflationTier;
 use analytics::inflation_steps::{
@@ -577,6 +577,48 @@ impl From<CategorySeries> for CategorySeriesOut {
             presence_pct: value.presence_pct,
             cv_all_months: value.cv_all_months,
             monthly_avg_active: value.monthly_avg_active,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct TagComparisonRowOut {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub total: f64,
+    pub count: i64,
+    pub avg: f64,
+    pub share: f64,
+    pub values: Vec<f64>,
+}
+
+#[derive(uniffi::Record)]
+pub struct TagComparisonOut {
+    pub months: Vec<String>,
+    pub rows: Vec<TagComparisonRowOut>,
+    pub grand_total: f64,
+}
+
+impl From<TagComparison> for TagComparisonOut {
+    fn from(value: TagComparison) -> Self {
+        Self {
+            months: value.months,
+            rows: value
+                .rows
+                .into_iter()
+                .map(|row| TagComparisonRowOut {
+                    id: row.id,
+                    name: row.name,
+                    color: row.color,
+                    total: row.total,
+                    count: row.count as i64,
+                    avg: row.avg,
+                    share: row.share,
+                    values: row.values,
+                })
+                .collect(),
+            grand_total: value.grand_total,
         }
     }
 }
