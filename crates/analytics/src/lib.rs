@@ -6,6 +6,7 @@ pub mod drill_down;
 pub mod inflation;
 pub mod inflation_steps;
 pub mod input;
+pub mod month_curves;
 pub mod normalize;
 pub mod ordered;
 pub mod overview;
