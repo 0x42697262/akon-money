@@ -1,10 +1,7 @@
 package com.wineff.akonmoney.ui.feature.editor
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
@@ -26,15 +23,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.Tag
-import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.ui.core.TestTags
-import com.wineff.akonmoney.ui.core.components.TagAvatar
-import com.wineff.akonmoney.ui.core.components.color
-import com.wineff.akonmoney.ui.core.components.glyph
+import com.wineff.akonmoney.ui.core.components.TagChipIcon
 import com.wineff.akonmoney.ui.core.components.row.LocalRowAppearance
-import com.wineff.akonmoney.ui.core.components.row.color
 import com.wineff.akonmoney.ui.core.components.row.emptyNoteLabel
-import com.wineff.akonmoney.ui.core.components.row.pillTextColor
 import com.wineff.akonmoney.ui.core.format.FormatConstants
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.util.currentLocale
@@ -43,9 +35,6 @@ import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 
-private val TagDotSize = 8.dp
-private val ChipIconSize = 20.dp
-private val ChipGlyphSize = 13.dp
 private const val SHORT_DATE_PATTERN = "MMM d"
 private const val INFO_PATTERN = "MMM d, HH:mm"
 
@@ -58,22 +47,6 @@ internal fun TagChip(tag: Tag, selected: Boolean, onClick: () -> Unit, modifier:
         label = { Text(text = tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { TagChipIcon(tag) },
     )
-}
-
-@Composable
-internal fun TagChipIcon(tag: Tag) {
-    val color = tag.color()
-    if (LocalRowAppearance.current.tagIcons == TagIconsMode.Off) {
-        Box(modifier = Modifier.size(TagDotSize).background(color, CircleShape))
-    } else {
-        TagAvatar(
-            color = color,
-            icon = tag.glyph(),
-            size = ChipIconSize,
-            iconSize = ChipGlyphSize,
-            tint = pillTextColor(color).color(),
-        )
-    }
 }
 
 @Composable

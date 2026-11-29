@@ -1,9 +1,11 @@
-package com.wineff.akonmoney.ui.feature.editor
+package com.wineff.akonmoney.ui.core.components.tagpicker
 
 import androidx.compose.runtime.Immutable
 import com.wineff.akonmoney.domain.model.Tag
-import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import java.io.Serializable
+
+@Immutable
+data class TagGroup(val category: String, val tags: List<Tag>)
 
 @Immutable
 data class TagPickerState(val selected: List<Long>, val query: String = "", val category: String? = null) {
@@ -28,6 +30,12 @@ data class SavedTagPicker(val selected: ArrayList<Long>, val query: String, val 
     }
 }
 
+fun tagGroups(tags: List<Tag>, categoryOrder: List<String>): List<TagGroup> {
+    val byCategory = tags.groupBy { it.category }
+    val ordered = categoryOrder.filter { it in byCategory } + byCategory.keys.filterNot { it in categoryOrder }.sorted()
+    return ordered.map { TagGroup(it, byCategory.getValue(it).sortedBy { tag -> tag.name.lowercase() }) }
+}
+
 fun pickerCategories(groups: List<TagGroup>): List<String> =
     groups.filter { it.tags.isNotEmpty() }.map { it.category }.takeIf { it.size > 1 }.orEmpty()
 
@@ -49,22 +57,4 @@ fun pickerSections(groups: List<TagGroup>, state: TagPickerState): List<TagGroup
 fun pickedTags(groups: List<TagGroup>, state: TagPickerState): List<Tag> {
     val byId = groups.flatMap { it.tags }.associateBy { it.id }
     return state.selected.mapNotNull { byId[it] }
-}
-
-@Immutable
-sealed interface RepeatChipLabel {
-    val amount: String
-
-    data class FirstTag(val tag: Tag, override val amount: String) : RepeatChipLabel
-
-    data class Note(val note: String?, override val amount: String) : RepeatChipLabel
-}
-
-fun repeatChipLabel(note: String, tags: List<Tag>, amount: String, mode: RepeatLabel): RepeatChipLabel {
-    val first = tags.firstOrNull()
-    return if (mode == RepeatLabel.FirstTag && first != null) {
-        RepeatChipLabel.FirstTag(first, amount)
-    } else {
-        RepeatChipLabel.Note(note.trim().ifBlank { null }, amount)
-    }
 }

@@ -8,6 +8,7 @@ import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.feature.editor.add.AddState
 import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel

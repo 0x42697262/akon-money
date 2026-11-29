@@ -43,6 +43,7 @@ import com.wineff.akonmoney.ui.core.components.ConfirmDialog
 import com.wineff.akonmoney.ui.core.components.DropdownMenu
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
+import com.wineff.akonmoney.ui.core.components.TagChipIcon
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.editor.AmountPreview
@@ -51,7 +52,6 @@ import com.wineff.akonmoney.ui.feature.editor.Draft
 import com.wineff.akonmoney.ui.feature.editor.EditorDialog
 import com.wineff.akonmoney.ui.feature.editor.NoteField
 import com.wineff.akonmoney.ui.feature.editor.R
-import com.wineff.akonmoney.ui.feature.editor.TagChipIcon
 import com.wineff.akonmoney.ui.feature.editor.amountMedium
 import com.wineff.akonmoney.ui.feature.editor.conversionColor
 import com.wineff.akonmoney.ui.feature.editor.conversionText

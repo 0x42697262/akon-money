@@ -39,6 +39,10 @@ import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AlertDialogContent
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerSheet
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
@@ -60,6 +64,15 @@ class EditorDialogActions(
     val onDate: (LocalDate) -> Unit = {},
     val onTime: (LocalTime) -> Unit = {},
     val onConfirmRate: (String) -> Unit = {},
+)
+
+internal fun tagPickerActions(viewModel: DraftViewModel) = TagPickerActions(
+    onToggle = viewModel::pickerToggle,
+    onRemove = viewModel::pickerRemove,
+    onQuery = viewModel::pickerQuery,
+    onCategory = viewModel::pickerCategory,
+    onDone = viewModel::confirmTags,
+    onDismiss = viewModel::dismissDialog,
 )
 
 @Composable
@@ -98,7 +111,13 @@ internal fun EditorDialogHost(
     when (dialog) {
         EditorDialog.CurrencyPicker -> CurrencyPickerDialog(currencies, draft.currency, actions)
 
-        EditorDialog.TagPicker -> TagPickerSheet(tagGroups, picker ?: TagPickerState(draft.tagIds), pickerActions)
+        EditorDialog.TagPicker ->
+            TagPickerSheet(
+                stringResource(R.string.editor_tags),
+                tagGroups,
+                picker ?: TagPickerState(draft.tagIds),
+                pickerActions,
+            )
 
         EditorDialog.DatePicker -> DatePickerDialog(draft.date, actions)
 

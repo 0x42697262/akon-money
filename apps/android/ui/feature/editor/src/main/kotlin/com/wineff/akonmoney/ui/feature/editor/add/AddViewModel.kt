@@ -14,6 +14,8 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
+import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
@@ -31,10 +33,8 @@ import com.wineff.akonmoney.ui.feature.editor.ExpressionInput
 import com.wineff.akonmoney.ui.feature.editor.KeypadKey
 import com.wineff.akonmoney.ui.feature.editor.RateState
 import com.wineff.akonmoney.ui.feature.editor.RepeatItem
-import com.wineff.akonmoney.ui.feature.editor.TagGroup
 import com.wineff.akonmoney.ui.feature.editor.conversionOf
 import com.wineff.akonmoney.ui.feature.editor.repeatChipLabel
-import com.wineff.akonmoney.ui.feature.editor.tagGroups
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

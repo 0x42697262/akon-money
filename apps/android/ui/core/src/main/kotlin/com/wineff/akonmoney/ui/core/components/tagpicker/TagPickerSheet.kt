@@ -1,4 +1,4 @@
-package com.wineff.akonmoney.ui.feature.editor
+package com.wineff.akonmoney.ui.core.components.tagpicker
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,9 +34,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.ui.core.R
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
 import com.wineff.akonmoney.ui.core.components.TagAvatar
+import com.wineff.akonmoney.ui.core.components.TagChipIcon
 import com.wineff.akonmoney.ui.core.components.color
 import com.wineff.akonmoney.ui.core.components.glyph
 import com.wineff.akonmoney.ui.core.components.row.color
@@ -64,28 +66,27 @@ class TagPickerActions(
     val onDismiss: () -> Unit = {},
 )
 
-fun tagPickerActions(viewModel: DraftViewModel) = TagPickerActions(
-    onToggle = viewModel::pickerToggle,
-    onRemove = viewModel::pickerRemove,
-    onQuery = viewModel::pickerQuery,
-    onCategory = viewModel::pickerCategory,
-    onDone = viewModel::confirmTags,
-    onDismiss = viewModel::dismissDialog,
-)
-
 @Composable
-internal fun TagPickerSheet(groups: List<TagGroup>, state: TagPickerState, actions: TagPickerActions) {
+fun TagPickerSheet(
+    title: String,
+    groups: List<TagGroup>,
+    state: TagPickerState,
+    actions: TagPickerActions,
+    emptyLabel: String = stringResource(R.string.tag_picker_empty),
+) {
     AdaptiveSheet(onDismissRequest = actions.onDismiss) {
-        TagPickerContent(groups, state, actions)
+        TagPickerContent(title, groups, state, actions, emptyLabel = emptyLabel)
     }
 }
 
 @Composable
 fun TagPickerContent(
+    title: String,
     groups: List<TagGroup>,
     state: TagPickerState,
     actions: TagPickerActions,
     modifier: Modifier = Modifier,
+    emptyLabel: String = stringResource(R.string.tag_picker_empty),
 ) {
     val sections = pickerSections(groups, state)
     val picked = pickedTags(groups, state)
@@ -99,12 +100,12 @@ fun TagPickerContent(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = stringResource(R.string.editor_tags),
+                text = title,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge,
             )
             Button(onClick = actions.onDone, modifier = Modifier.testTag(TestTags.TAG_PICKER_DONE)) {
-                Text(text = stringResource(R.string.editor_done))
+                Text(text = stringResource(R.string.tag_picker_done))
             }
         }
         OutlinedTextField(
@@ -113,7 +114,7 @@ fun TagPickerContent(
             modifier = Modifier.fillMaxWidth().testTag(TestTags.TAG_PICKER_SEARCH),
             singleLine = true,
             leadingIcon = { Icon(AkonIcons.Search, contentDescription = null) },
-            placeholder = { Text(text = stringResource(R.string.editor_picker_search)) },
+            placeholder = { Text(text = stringResource(R.string.tag_picker_search)) },
         )
         CategoryChips(pickerCategories(groups), state.category, actions.onCategory)
         if (picked.isNotEmpty()) PinnedTags(picked, actions.onRemove)
@@ -121,7 +122,7 @@ fun TagPickerContent(
             if (sections.isEmpty()) {
                 item {
                     Text(
-                        text = stringResource(R.string.editor_picker_empty),
+                        text = emptyLabel,
                         modifier = Modifier.padding(vertical = MaterialTheme.padding.medium),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -154,7 +155,7 @@ private fun CategoryChips(categories: List<String>, selected: String?, onCategor
         FilterChip(
             selected = selected == null,
             onClick = { onCategory(null) },
-            label = { Text(text = stringResource(R.string.editor_picker_all)) },
+            label = { Text(text = stringResource(R.string.tag_picker_all)) },
         )
         categories.forEach { category ->
             FilterChip(
@@ -180,7 +181,7 @@ private fun PinnedTags(picked: List<Tag>, onRemove: (Long) -> Unit) {
                 trailingIcon = {
                     Icon(
                         AkonIcons.Close,
-                        contentDescription = stringResource(R.string.edit_remove_tag, tag.name),
+                        contentDescription = stringResource(R.string.tag_picker_remove, tag.name),
                         modifier = Modifier.size(ChipIconSize),
                     )
                 },

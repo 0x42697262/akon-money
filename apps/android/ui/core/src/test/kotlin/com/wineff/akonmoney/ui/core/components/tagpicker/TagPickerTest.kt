@@ -1,10 +1,12 @@
-package com.wineff.akonmoney.ui.feature.editor
+package com.wineff.akonmoney.ui.core.components.tagpicker
 
 import com.wineff.akonmoney.domain.model.Tag
-import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+private val FOOD = Tag(1, "Daily Food", "#FF9500", "Food", false)
+private val TRANSPORT = Tag(2, "Transport", "#30B0C7", "Other", false)
+private val COFFEE = Tag(3, "Coffee", "#A2845E", "Food", false)
 private val COOKIES = Tag(10, "Cookies", "#FF9500", "Food", false)
 private val CONDO = Tag(11, "Condo dues", "#30B0C7", "Bills", false)
 private val POWER = Tag(12, "Electricity", "#30B0C7", "Bills", false)
@@ -62,22 +64,5 @@ class TagPickerTest {
     fun `the saved picker survives a round trip`() {
         val state = TagPickerState(listOf(3, 1), "co", "Food")
         assertEquals(state, SavedTagPicker.of(state).toState())
-    }
-
-    @Test
-    fun `repeat chips use the first tag by default and the note otherwise`() {
-        assertEquals(
-            RepeatChipLabel.FirstTag(TRANSPORT, "₱245"),
-            repeatChipLabel("Grab to office", listOf(TRANSPORT, FOOD), "₱245", RepeatLabel.FirstTag),
-        )
-        assertEquals(
-            RepeatChipLabel.Note("Grab to office", "₱245"),
-            repeatChipLabel("Grab to office", listOf(TRANSPORT), "₱245", RepeatLabel.Note),
-        )
-        assertEquals(
-            RepeatChipLabel.Note("Lunch", "₱95"),
-            repeatChipLabel("Lunch", emptyList(), "₱95", RepeatLabel.FirstTag),
-        )
-        assertEquals(RepeatChipLabel.Note(null, "₱95"), repeatChipLabel("  ", emptyList(), "₱95", RepeatLabel.FirstTag))
     }
 }

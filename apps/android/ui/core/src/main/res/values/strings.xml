@@ -33,6 +33,12 @@
     <string name="row_rate_pending">rate pending</string>
     <string name="row_id">#%1$d</string>
 
+    <string name="tag_picker_done">Done</string>
+    <string name="tag_picker_search">Search tags or categories</string>
+    <string name="tag_picker_all">All</string>
+    <string name="tag_picker_empty">No tags match</string>
+    <string name="tag_picker_remove">Remove %1$s</string>
+
     <string name="day_today">Today</string>
     <string name="day_yesterday">Yesterday</string>
 

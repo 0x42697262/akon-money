@@ -72,9 +72,6 @@ data class RepeatItem(
     val label: RepeatChipLabel,
 )
 
-@Immutable
-data class TagGroup(val category: String, val tags: List<Tag>)
-
 sealed interface EditorDialog {
     data object CurrencyPicker : EditorDialog
 

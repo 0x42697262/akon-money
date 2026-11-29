@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -24,6 +25,10 @@ import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.ui.core.components.row.LocalRowAppearance
 import com.wineff.akonmoney.ui.core.components.row.RowAppearance
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerContent
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.editor.add.AddActions
@@ -198,6 +203,7 @@ class EditorScreenshotTest {
     fun t075PickerSearch() = capture("t075-tag-picker-search") {
         Sheet {
             TagPickerContent(
+                stringResource(R.string.editor_tags),
                 PICKER_GROUPS,
                 TagPickerState(listOf(COFFEE.id, TRANSPORT.id), query = "co"),
                 TagPickerActions(),
@@ -208,13 +214,25 @@ class EditorScreenshotTest {
     @Test
     fun t075PickerCategory() = capture("t075-tag-picker-category") {
         Sheet {
-            TagPickerContent(PICKER_GROUPS, TagPickerState(listOf(FOOD.id), category = "Food"), TagPickerActions())
+            TagPickerContent(
+                stringResource(R.string.editor_tags),
+                PICKER_GROUPS,
+                TagPickerState(listOf(FOOD.id), category = "Food"),
+                TagPickerActions(),
+            )
         }
     }
 
     @Test
     fun t075PickerAll() = capture("t075-tag-picker-all") {
-        Sheet { TagPickerContent(PICKER_GROUPS, TagPickerState(emptyList()), TagPickerActions()) }
+        Sheet {
+            TagPickerContent(
+                stringResource(R.string.editor_tags),
+                PICKER_GROUPS,
+                TagPickerState(emptyList()),
+                TagPickerActions(),
+            )
+        }
     }
 
     @Test

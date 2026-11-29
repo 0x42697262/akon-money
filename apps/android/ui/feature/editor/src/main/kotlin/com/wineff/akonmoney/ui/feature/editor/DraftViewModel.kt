@@ -10,8 +10,9 @@ import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.ExpenseDraft
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
-import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.ui.core.components.tagpicker.SavedTagPicker
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
@@ -292,9 +293,3 @@ internal fun convertMinor(minor: Long, fromExponent: Int, rate: String, main: Cu
     .setScale(main.exponent, RoundingMode.HALF_UP)
     .unscaledValue()
     .toLong()
-
-internal fun tagGroups(tags: List<Tag>, categoryOrder: List<String>): List<TagGroup> {
-    val byCategory = tags.groupBy { it.category }
-    val ordered = categoryOrder.filter { it in byCategory } + byCategory.keys.filterNot { it in categoryOrder }.sorted()
-    return ordered.map { TagGroup(it, byCategory.getValue(it).sortedBy { tag -> tag.name.lowercase() }) }
-}
