@@ -6,6 +6,7 @@ use analytics::inflation::InflationTier as RustInflationTier;
 use analytics::inflation_steps::{
     is_month_key, IncomeStep as RustIncomeStep, StepsInflation as RustStepsInflation, StepsInflationResult,
 };
+use analytics::month_curves::MonthCurve as RustMonthCurve;
 use analytics::tiers::TierBounds as RustTierBounds;
 use analytics::overview::{
     CategoryComparison as RustCategoryComparison, Highlight as RustHighlight, MonthPace as RustMonthPace,
@@ -634,6 +635,62 @@ impl DrillDownOut {
                 })
                 .collect(),
             expenses,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct NormalMonthOut {
+    pub months: i64,
+    pub median: Vec<i64>,
+    pub low: Vec<i64>,
+    pub high: Vec<i64>,
+}
+
+#[derive(uniffi::Record)]
+pub struct MonthCurveOut {
+    pub month: String,
+    pub days_in_month: i64,
+    pub elapsed_days: i64,
+    pub is_current: bool,
+    pub daily: Vec<i64>,
+    pub cumulative: Vec<i64>,
+    pub total_minor: i64,
+    pub normal: Option<NormalMonthOut>,
+    pub last_month: Vec<i64>,
+    pub projection: Vec<i64>,
+    pub projected_total_minor: Option<i64>,
+    pub change_vs_normal: Option<f64>,
+    pub per_day_minor: i64,
+    pub median_day_minor: i64,
+    pub biggest_day_minor: i64,
+    pub biggest_day: Option<i64>,
+}
+
+impl From<RustMonthCurve> for MonthCurveOut {
+    fn from(value: RustMonthCurve) -> Self {
+        Self {
+            month: value.month,
+            days_in_month: i64::from(value.days_in_month),
+            elapsed_days: i64::from(value.elapsed_days),
+            is_current: value.is_current,
+            daily: value.daily,
+            cumulative: value.cumulative,
+            total_minor: value.total_minor,
+            normal: value.normal.map(|normal| NormalMonthOut {
+                months: i64::from(normal.months),
+                median: normal.median,
+                low: normal.low,
+                high: normal.high,
+            }),
+            last_month: value.last_month,
+            projection: value.projection,
+            projected_total_minor: value.projected_total_minor,
+            change_vs_normal: value.change_vs_normal,
+            per_day_minor: value.per_day_minor,
+            median_day_minor: value.median_day_minor,
+            biggest_day_minor: value.biggest_day_minor,
+            biggest_day: value.biggest_day.map(i64::from),
         }
     }
 }

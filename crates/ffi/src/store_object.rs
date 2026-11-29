@@ -15,10 +15,11 @@ use crate::records::{
     StoredRateOut, TagOut, TagUsageOut,
 };
 use crate::reports::{
-    AnalyticsReportOut, CategorySeriesOut, DrillDownOut, IncomeStepInput, LifestyleInflationOut, MonthPaceOut, OverviewOut,
-    SpendingTierOut,
+    AnalyticsReportOut, CategorySeriesOut, DrillDownOut, IncomeStepInput, LifestyleInflationOut, MonthCurveOut, MonthPaceOut,
+    OverviewOut, SpendingTierOut,
 };
 
+const MONTH_KEY_LENGTH: usize = analytics::calendar::MONTH_KEY_LENGTH;
 const POISONED_MESSAGE: &str = "database connection is unavailable after an earlier failure";
 
 #[derive(uniffi::Object)]
@@ -370,6 +371,40 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
         Ok(analytics::inflation_steps::lifestyle_inflation_steps(&records, &steps, date_of(&as_of)?, zone).into())
+    }
+
+    pub fn month_curves(
+        &self,
+        query: ExpenseQueryInput,
+        as_of: String,
+        zone_minutes: i32,
+    ) -> Result<Vec<MonthCurveOut>, FfiError> {
+        let as_of = date_of(&as_of)?;
+        let zone = zone_of(zone_minutes)?;
+        let bounded: store::models::ExpenseQuery = query.into();
+        let history = store::models::ExpenseQuery { from: None, to: None, ..bounded.clone() };
+        let conn = self.conn()?;
+        let ids = store::read::expenses::ids(&conn, &history)?;
+        let records: Vec<analytics::input::Expense> = analytics_records(store::read::expenses::all(&conn)?)
+            .into_iter()
+            .filter(|record| ids.contains(&record.id))
+            .collect();
+        let first_spending = records
+            .iter()
+            .filter(|record| analytics::normalize::is_spending_expense(record))
+            .filter_map(|record| zone.local_date(&record.spent_at))
+            .min();
+        let first = match (&bounded.from, first_spending) {
+            (Some(from), _) => date_of(from)?,
+            (None, Some(date)) => date,
+            (None, None) => return Ok(Vec::new()),
+        };
+        let last = bounded.to.as_deref().map(date_of).transpose()?.unwrap_or(as_of);
+        let month_key = |date: NaiveDate| analytics::calendar::format_date(date)[..MONTH_KEY_LENGTH].to_string();
+        Ok(analytics::month_curves::month_curves(&records, &month_key(first), &month_key(last), as_of, zone)
+            .into_iter()
+            .map(MonthCurveOut::from)
+            .collect())
     }
 }
 
@@ -801,6 +836,36 @@ mod tests {
         assert!(matches!(none, LifestyleInflationOut::NeedsIncome));
         let bad = vec![IncomeStepInput { from: "March".into(), amount_minor: 1 }];
         assert!(store.lifestyle_inflation_steps(bad, "2026-04-02".into(), MANILA_MINUTES).is_err());
+        drop(store);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn month_curves_cross_the_boundary_with_the_query_filters() {
+        let (store, path) = new_store("month-curves.db");
+        for month in ["2026-07", "2026-08", "2026-09", "2026-10"] {
+            store.create_expense(expense(10_000, &format!("{month}-05"), &[0])).unwrap();
+            store.create_expense(expense(70_000, &format!("{month}-06"), &[72])).unwrap();
+        }
+        store.create_expense(expense(4_000, "2026-11-02", &[0])).unwrap();
+        store.create_expense(expense(99_000, "2026-11-03", &[0])).unwrap();
+        let query = ExpenseQueryInput { from: Some("2026-10-01".into()), max_amount_minor: Some(50_000), ..all_pages() };
+        let curves = store.month_curves(query, "2026-11-10".into(), MANILA_MINUTES).unwrap();
+        assert_eq!(curves.iter().map(|curve| curve.month.as_str()).collect::<Vec<_>>(), vec!["2026-10", "2026-11"]);
+        let november = &curves[1];
+        assert!(november.is_current);
+        assert_eq!((november.elapsed_days, november.total_minor), (10, 4_000));
+        let normal = november.normal.as_ref().expect("normal from months before the query range");
+        assert_eq!(normal.months, 4);
+        assert_eq!(normal.median.last().copied(), Some(10_000));
+        assert_eq!(november.last_month.len(), 30);
+        assert!(november.projected_total_minor.is_some());
+        assert!(curves[0].normal.is_some());
+        let empty = store
+            .month_curves(ExpenseQueryInput { search: Some("nothing".into()), ..all_pages() }, "2026-11-10".into(), MANILA_MINUTES)
+            .unwrap();
+        assert!(empty.is_empty());
+        assert!(store.month_curves(all_pages(), "November".into(), MANILA_MINUTES).is_err());
         drop(store);
         let _ = fs::remove_file(&path);
     }

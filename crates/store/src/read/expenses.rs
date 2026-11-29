@@ -186,6 +186,16 @@ pub fn day_summaries(conn: &Connection, q: &ExpenseQuery, zone_minutes: i32) -> 
     Ok(days.into_values().rev().collect())
 }
 
+/// Ids of every row `q` matches, ignoring its sort and paging.
+pub fn ids(conn: &Connection, q: &ExpenseQuery) -> Result<HashSet<i64>, StoreError> {
+    let (where_sql, args) = filter_sql(q);
+    let mut stmt = conn.prepare(&format!("SELECT id FROM expenses {where_sql}"))?;
+    let ids = stmt
+        .query_map(params_from_iter(args.iter()), |row| row.get::<_, i64>(0))?
+        .collect::<rusqlite::Result<HashSet<_>>>()?;
+    Ok(ids)
+}
+
 const IS_TRANSFER_SQL: &str = "EXISTS (SELECT 1 FROM expense_tags et JOIN tags t ON t.id = et.tag_id \
      WHERE et.expense_id = expenses.id AND t.is_transfer = 1)";
 
@@ -624,6 +634,21 @@ mod tests {
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].spent_minor, 30_000);
         assert_eq!(summaries[0].count, 2);
+    }
+
+    #[test]
+    fn ids_follow_the_query_filters_without_paging() {
+        let mut conn = mem();
+        seed_amounts(&mut conn);
+        let mut q = query();
+        q.page_size = 1;
+        assert_eq!(ids(&conn, &q).unwrap().len(), list(&conn, &q).unwrap().total as usize);
+        q.min_amount_minor = Some(10_000);
+        q.tag_ids = vec![0];
+        let page = list(&conn, &ExpenseQuery { page_size: 200, ..q.clone() }).unwrap();
+        let expected: HashSet<i64> = page.items.iter().map(|item| item.id).collect();
+        assert_eq!(expected.len(), 2);
+        assert_eq!(ids(&conn, &q).unwrap(), expected);
     }
 
     fn create_at(conn: &mut Connection, amount: u64, tags: Vec<i64>, at: &str) {
