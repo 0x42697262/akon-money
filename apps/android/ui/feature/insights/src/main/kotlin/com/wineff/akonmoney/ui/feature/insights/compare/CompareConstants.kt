@@ -9,6 +9,4 @@ object CompareConstants {
     const val PERCENT = 100.0
     const val PERCENT_SIGN = "%"
     const val MONTH_YEAR_PATTERN = "MMM yyyy"
-    const val DATE_PATTERN = "MMM d"
-    const val DATE_YEAR_PATTERN = "MMM d, yyyy"
 }

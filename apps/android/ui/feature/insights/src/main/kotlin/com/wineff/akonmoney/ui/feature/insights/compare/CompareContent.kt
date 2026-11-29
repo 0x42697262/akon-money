@@ -16,17 +16,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,11 +30,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
 import com.wineff.akonmoney.ui.core.components.AppBar
-import com.wineff.akonmoney.ui.core.components.DropdownMenu
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.TagAvatar
@@ -60,8 +52,10 @@ import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.insights.HintText
 import com.wineff.akonmoney.ui.feature.insights.InsightCard
+import com.wineff.akonmoney.ui.feature.insights.PeriodChip
+import com.wineff.akonmoney.ui.feature.insights.PeriodRangeDialog
 import com.wineff.akonmoney.ui.feature.insights.R
-import com.wineff.akonmoney.ui.feature.insights.title
+import com.wineff.akonmoney.ui.feature.insights.periodLabel
 
 private val ListBottom = 16.dp
 private val ChipSpacing = 8.dp
@@ -98,7 +92,15 @@ fun CompareContent(state: CompareState, actions: CompareActions, initialTrendPoi
             modifier = Modifier.fillMaxSize().testTag(TestTags.COMPARE_LIST),
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = ListBottom),
         ) {
-            item(key = KEY_PERIOD) { PeriodChip(state, actions.onRange) }
+            item(key = KEY_PERIOD) {
+                PeriodChip(
+                    label = periodLabel(state.period, state.from, state.to),
+                    range = state.period.range,
+                    onRange = actions.onRange,
+                    chipTestTag = TestTags.COMPARE_PERIOD,
+                    rangeTestTagPrefix = TestTags.COMPARE_RANGE_PREFIX,
+                )
+            }
             item(key = KEY_TAGS) { TagChips(state, actions) }
             if (state.empty) {
                 item(key = KEY_EMPTY) { EmptyCard() }
@@ -118,40 +120,6 @@ private fun LazyListScope.comparison(state: CompareState, initialTrendPoint: Int
         }
     }
     state.trend?.let { trend -> item(key = KEY_TREND) { TrendCard(trend, initialTrendPoint) } }
-}
-
-@Composable
-private fun PeriodChip(state: CompareState, onRange: (InsightsRange) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium)) {
-        FilterChip(
-            selected = true,
-            onClick = { open = true },
-            modifier = Modifier.testTag(TestTags.COMPARE_PERIOD),
-            label = { Text(text = periodChipLabel(state)) },
-            leadingIcon = {
-                Icon(AkonIcons.DateRange, contentDescription = null, modifier = Modifier.size(ChipIconSize))
-            },
-            trailingIcon = {
-                Icon(AkonIcons.ExpandMore, contentDescription = null, modifier = Modifier.size(ChipIconSize))
-            },
-        )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            InsightsRange.entries.forEach { range ->
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(range.title())) },
-                    onClick = {
-                        open = false
-                        onRange(range)
-                    },
-                    modifier = Modifier.testTag(TestTags.COMPARE_RANGE_PREFIX + range.name.lowercase()),
-                    trailingIcon = {
-                        if (range == state.period.range) Icon(AkonIcons.Check, contentDescription = null)
-                    },
-                )
-            }
-        }
-    }
 }
 
 @Composable
@@ -281,7 +249,7 @@ private fun CompareDialogs(state: CompareState, actions: CompareActions) {
                 actions = actions.picker,
             )
 
-        CompareDialog.CustomRange -> CompareRangeDialog(state.from, state.to, actions)
+        CompareDialog.CustomRange -> PeriodRangeDialog(state.from, state.to, actions.onCustomRange, actions.onDismiss)
 
         null -> Unit
     }
