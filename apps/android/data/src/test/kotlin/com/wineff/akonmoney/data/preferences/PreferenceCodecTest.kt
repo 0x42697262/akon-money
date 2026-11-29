@@ -388,6 +388,17 @@ class PreferenceCodecTest {
     }
 
     @Test
+    fun `an old app backup grouping Insights by category still groups where it went by tags`() {
+        val restored =
+            PreferenceCodec.decode(
+                mapOf(PreferenceKeys.DASHBOARD_FILTER to """{"preset":"30d","from":"","to":"","groupBy":"category"}"""),
+            )
+
+        assertEquals(GroupBy.Category, restored.insightsGroupBy)
+        assertEquals(GroupBy.Tag, restored.breakdownGroupBy)
+    }
+
+    @Test
     fun `group by lives in the legacy dashboard filter and keeps its other fields`() {
         val saved = """{"preset":"30d","from":"","to":"","groupBy":"category"}"""
 

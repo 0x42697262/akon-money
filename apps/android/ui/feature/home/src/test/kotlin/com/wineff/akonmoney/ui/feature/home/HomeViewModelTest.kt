@@ -80,8 +80,8 @@ class HomeViewModelTest {
         assertEquals(YearMonth.of(2026, 10), pace.previousMonth)
         assertEquals(listOf(1L, 2L, 3L).toSet(), state.todayExpenses.map { it.id }.toSet())
         assertEquals("₱434", state.todayTotal)
-        assertEquals(listOf("Food", "Bills", "Shopping", "Health"), state.whereItWent.slices.map { it.name })
-        assertTrue(state.whereItWent.restFraction > 0f)
+        assertEquals(listOf("Daily Food", "Transport"), state.whereItWent.slices.map { it.name })
+        assertEquals(0f, state.whereItWent.restFraction)
         assertEquals(false, state.isEmpty)
         assertEquals(HomePage.Pace, state.startPage)
     }
@@ -130,6 +130,50 @@ class HomeViewModelTest {
         val third = viewModel()
         collecting(third)
         assertEquals(GroupBy.Category, third.loaded().breakdown?.groupBy)
+    }
+
+    @Test
+    fun `where it went on the pace page groups by tags by default like the breakdown page`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        val state = viewModel.loaded()
+
+        assertEquals(listOf("Daily Food", "Transport"), state.whereItWent.slices.map { it.name })
+        assertEquals(listOf("Daily Food", "Transport"), state.breakdown?.rows?.map { it.name })
+        assertTrue(GroupBy.Category !in reports.overviewCalls)
+
+        viewModel.setGroupBy(GroupBy.Category)
+        advanceUntilIdle()
+        assertEquals(
+            listOf("Food", "Bills", "Shopping", "Health"),
+            viewModel.state.value.whereItWent.slices.map {
+                it.name
+            },
+        )
+        assertEquals(GroupBy.Tag, preferences.prefs.value.breakdownGroupBy)
+
+        val again = viewModel()
+        collecting(again)
+        assertEquals(listOf("Daily Food", "Transport"), again.loaded().whereItWent.slices.map { it.name })
+    }
+
+    @Test
+    fun `where it went follows the category setting on both pages`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(breakdownGroupBy = GroupBy.Category)
+        val state = viewModel().loaded()
+
+        assertEquals(listOf("Food", "Bills", "Shopping", "Health"), state.whereItWent.slices.map { it.name })
+        assertEquals(GroupBy.Category, state.breakdown?.groupBy)
+        assertTrue(state.whereItWent.restFraction > 0f)
+    }
+
+    @Test
+    fun `an old Insights grouping by category does not turn where it went into categories`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(insightsGroupBy = GroupBy.Category)
+        val state = viewModel().loaded()
+
+        assertEquals(listOf("Daily Food", "Transport"), state.whereItWent.slices.map { it.name })
+        assertEquals(GroupBy.Tag, state.breakdown?.groupBy)
     }
 
     @Test
