@@ -53,6 +53,7 @@ import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
 import com.wineff.akonmoney.domain.report.TagComparison
+import com.wineff.akonmoney.domain.report.UnusualSpending
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -140,6 +141,10 @@ interface CompareRepository {
     suspend fun setTagIds(tagIds: List<Long>)
 
     suspend fun setPeriod(period: InsightsPeriod)
+}
+
+interface UnusualRepository {
+    fun report(range: DateRange): Flow<UnusualSpending>
 }
 
 interface BackupRepository {

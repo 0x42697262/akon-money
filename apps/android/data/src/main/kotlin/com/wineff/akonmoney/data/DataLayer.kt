@@ -17,6 +17,7 @@ import com.wineff.akonmoney.data.rates.FrankfurterRateSource
 import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.data.report.ReportRepositoryImpl
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
+import com.wineff.akonmoney.data.unusual.UnusualRepositoryImpl
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
@@ -27,6 +28,7 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.repository.UnusualRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import java.io.File
@@ -69,6 +71,7 @@ class DataLayer(
     val income: IncomeRepository = IncomeRepositoryImpl(runner)
     val projection: ProjectionRepository = ProjectionRepositoryImpl(runner)
     val compare: CompareRepository = CompareRepositoryImpl(runner)
+    val unusual: UnusualRepository = UnusualRepositoryImpl(runner)
     val backup: BackupRepository =
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)
     val debugLog: DebugLogRepository = log
