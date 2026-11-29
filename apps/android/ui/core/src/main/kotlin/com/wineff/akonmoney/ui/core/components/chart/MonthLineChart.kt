@@ -128,9 +128,6 @@ fun MonthLineChart(
     val currentOnSelection by rememberUpdatedState(onSelection)
     val currentMode by rememberUpdatedState(mode)
     val states = line.days.map { selection.stateOf(it.key) }
-    val single =
-        states.indexOfFirst { it == BarState.Included }
-            .takeIf { it >= 0 && selection.included.size == SINGLE_SELECTION && selection.excluded.isEmpty() }
     val colors = lineColors()
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.label)
@@ -139,20 +136,7 @@ fun MonthLineChart(
     val height: Dp = if (compact) CompactChartHeight else FullChartHeight
     Column(modifier = modifier.fillMaxWidth()) {
         if (!selection.isEmpty) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                ChartCallout(
-                    text = single?.let {
-                        stringResource(R.string.chart_callout, line.days[it].title, line.days[it].amount)
-                    },
-                    center = single?.let { (it + HALF_SLOT) / line.days.size },
-                    onClear = { currentOnSelection(BarSelection()) },
-                    testTag = TestTags.CHART_CALLOUT_PREFIX + testTagPrefix,
-                )
-                ClearChip(
-                    onClear = { currentOnSelection(BarSelection()) },
-                    modifier = Modifier.align(Alignment.CenterEnd).testTag(TestTags.CHART_CLEAR_PREFIX + testTagPrefix),
-                )
-            }
+            SelectionRow(line.days, states, selection, testTagPrefix) { currentOnSelection(BarSelection()) }
         }
         Box(
             modifier =
@@ -190,6 +174,31 @@ fun MonthLineChart(
             BarNodes(line.days, states, testTagPrefix, tap)
         }
         if (!compact) Legend(line, colors)
+    }
+}
+
+@Composable
+private fun SelectionRow(
+    days: List<SelectableBar>,
+    states: List<BarState>,
+    selection: BarSelection,
+    testTagPrefix: String,
+    onClear: () -> Unit,
+) {
+    val single =
+        states.indexOfFirst { it == BarState.Included }
+            .takeIf { it >= 0 && selection.included.size == SINGLE_SELECTION && selection.excluded.isEmpty() }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        ChartCallout(
+            text = single?.let { stringResource(R.string.chart_callout, days[it].title, days[it].amount) },
+            center = single?.let { (it + HALF_SLOT) / days.size },
+            onClear = onClear,
+            testTag = TestTags.CHART_CALLOUT_PREFIX + testTagPrefix,
+        )
+        ClearChip(
+            onClear = onClear,
+            modifier = Modifier.align(Alignment.CenterEnd).testTag(TestTags.CHART_CLEAR_PREFIX + testTagPrefix),
+        )
     }
 }
 
