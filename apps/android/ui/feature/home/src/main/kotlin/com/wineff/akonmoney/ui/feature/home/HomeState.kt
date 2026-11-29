@@ -83,6 +83,9 @@ data class CalendarDay(
 )
 
 @Immutable
+data class MonthGrid(val month: YearMonth, val leadingBlanks: Int, val days: List<CalendarDay>)
+
+@Immutable
 data class CalendarMonth(
     val month: YearMonth,
     val weekStart: WeekStart,
@@ -91,7 +94,11 @@ data class CalendarMonth(
     val selectedDay: LocalDate?,
     val selectedExpenses: List<ExpenseItem>,
     val selectedTotal: String?,
-)
+    val previous: MonthGrid? = null,
+    val next: MonthGrid? = null,
+) {
+    val grid: MonthGrid get() = MonthGrid(month, leadingBlanks, days)
+}
 
 sealed interface HomeDialog {
     data class ConfirmRestore(val uri: String, val summary: BackupSummary) : HomeDialog

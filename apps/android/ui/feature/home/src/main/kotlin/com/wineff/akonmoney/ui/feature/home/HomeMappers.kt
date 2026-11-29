@@ -121,24 +121,9 @@ internal fun calendarMonth(
     currency: Currency,
     zone: ZoneId,
     preferences: Preferences,
+    neighbors: Pair<List<DaySummary>, List<DaySummary>>? = null,
 ): CalendarMonth {
-    val totals = summaries.associate { it.date to it.spentMinor }
-    val unusual = UnusualDays.markSummaries(summaries, preferences.unusualDays)
-    val divisor = HomeConstants.DECIMAL_BASE.pow(currency.exponent)
-    val max = totals.values.maxOrNull()?.coerceAtLeast(0) ?: 0L
-    val days =
-        (1..month.lengthOfMonth()).map { day ->
-            val date = month.atDay(day)
-            val total = totals[date] ?: 0L
-            CalendarDay(
-                date = date,
-                total = if (total > 0) formatCompact(total / divisor) else null,
-                level = if (max > 0) total.toFloat() / max else 0f,
-                isHigh = date in unusual,
-                isFuture = date.isAfter(today),
-                isToday = date == today,
-            )
-        }
+    val days = monthDays(month, today, summaries, currency, preferences)
     val selected = expenses.filter { it.spentOn == selectedDay }
     val selectedTotal = selected.filter { it.isSpending() }.sumOf { it.mainAmountMinor }
     return CalendarMonth(
@@ -149,7 +134,46 @@ internal fun calendarMonth(
         selectedDay = selectedDay,
         selectedExpenses = selected.map { it.toItem(zone) },
         selectedTotal = selectedDay?.let { formatMoney(selectedTotal, currency.format(), FractionMode.Auto) },
+        previous = neighbors?.let { monthGrid(month.minusMonths(1), today, it.first, currency, preferences) },
+        next = neighbors?.let { monthGrid(month.plusMonths(1), today, it.second, currency, preferences) },
     )
+}
+
+private fun monthGrid(
+    month: YearMonth,
+    today: LocalDate,
+    summaries: List<DaySummary>,
+    currency: Currency,
+    preferences: Preferences,
+): MonthGrid = MonthGrid(
+    month = month,
+    leadingBlanks = leadingBlanks(month, preferences.weekStart),
+    days = monthDays(month, today, summaries, currency, preferences),
+)
+
+private fun monthDays(
+    month: YearMonth,
+    today: LocalDate,
+    summaries: List<DaySummary>,
+    currency: Currency,
+    preferences: Preferences,
+): List<CalendarDay> {
+    val totals = summaries.associate { it.date to it.spentMinor }
+    val unusual = UnusualDays.markSummaries(summaries, preferences.unusualDays)
+    val divisor = HomeConstants.DECIMAL_BASE.pow(currency.exponent)
+    val max = totals.values.maxOrNull()?.coerceAtLeast(0) ?: 0L
+    return (1..month.lengthOfMonth()).map { day ->
+        val date = month.atDay(day)
+        val total = totals[date] ?: 0L
+        CalendarDay(
+            date = date,
+            total = if (total > 0) formatCompact(total / divisor) else null,
+            level = if (max > 0) total.toFloat() / max else 0f,
+            isHigh = date in unusual,
+            isFuture = date.isAfter(today),
+            isToday = date == today,
+        )
+    }
 }
 
 internal fun leadingBlanks(month: YearMonth, weekStart: WeekStart): Int {

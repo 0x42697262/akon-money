@@ -80,7 +80,15 @@ class HomeViewModel(
         calendarMonth.flatMapLatest { month ->
             val monthExpenses = if (month == currentMonth) currentMonthExpenses else expensesIn(month)
             val summaries = expenses.daySummaries(ExpenseQuery(range = monthRange(month)))
-            combine(monthExpenses, summaries) { list, days -> CalendarData(month, list, days) }
+            val neighbors =
+                combine(
+                    expenses.daySummaries(ExpenseQuery(range = monthRange(month.minusMonths(1)))),
+                    expenses.daySummaries(ExpenseQuery(range = monthRange(month.plusMonths(1)))),
+                    ::Pair,
+                )
+            combine(monthExpenses, summaries, neighbors) { list, days, around ->
+                CalendarData(month, list, days, around)
+            }
         }
 
     private val base =
@@ -118,6 +126,7 @@ class HomeViewModel(
                     currency = main,
                     zone = zone,
                     preferences = base.preferences,
+                    neighbors = calendarData.neighbors,
                 ),
                 restoring = transient.restoring,
                 dialog = transient.dialog,
@@ -208,7 +217,12 @@ class HomeViewModel(
 
     private fun monthRange(month: YearMonth) = DateRange(month.atDay(1), month.atEndOfMonth())
 
-    private data class CalendarData(val month: YearMonth, val expenses: List<Expense>, val summaries: List<DaySummary>)
+    private data class CalendarData(
+        val month: YearMonth,
+        val expenses: List<Expense>,
+        val summaries: List<DaySummary>,
+        val neighbors: Pair<List<DaySummary>, List<DaySummary>>,
+    )
 
     private data class Base(val hasExpenses: Boolean, val preferences: Preferences, val currency: Currency)
 

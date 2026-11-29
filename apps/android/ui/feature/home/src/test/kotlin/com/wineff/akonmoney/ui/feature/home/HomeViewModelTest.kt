@@ -163,6 +163,29 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `calendar carries both neighbor months so the swipe can show them`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        val november = requireNotNull(viewModel.loaded().calendar)
+
+        val october = requireNotNull(november.previous)
+        assertEquals(YearMonth.of(2026, 10), october.month)
+        assertEquals(3, october.leadingBlanks)
+        assertEquals(31, october.days.size)
+        assertEquals("900", october.days.first { it.date.dayOfMonth == 2 }.total)
+        val december = requireNotNull(november.next)
+        assertEquals(YearMonth.of(2026, 12), december.month)
+        assertTrue(december.days.all { it.isFuture && it.total == null })
+
+        viewModel.previousMonth()
+        advanceUntilIdle()
+        val shown = requireNotNull(viewModel.state.value.calendar)
+        assertEquals(YearMonth.of(2026, 9), shown.previous?.month)
+        assertEquals(YearMonth.of(2026, 11), shown.next?.month)
+        assertEquals("4.1k", shown.next?.days?.first { it.date.dayOfMonth == 3 }?.total)
+    }
+
+    @Test
     fun `calendar month and selected day come back from saved state`() = runTest(dispatcher) {
         val savedState = SavedStateHandle()
         val first = viewModel(savedState)
