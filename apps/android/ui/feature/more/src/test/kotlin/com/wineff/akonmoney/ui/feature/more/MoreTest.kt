@@ -167,6 +167,8 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
 
     override suspend fun setChartSelectMode(value: ChartSelectMode) = Unit
 
+    override suspend fun setBreakdownGroupBy(groupBy: GroupBy) = Unit
+
     override suspend fun setRecentColors(colors: List<String>) = Unit
 
     override suspend fun setRepeatLabel(value: RepeatLabel) = Unit

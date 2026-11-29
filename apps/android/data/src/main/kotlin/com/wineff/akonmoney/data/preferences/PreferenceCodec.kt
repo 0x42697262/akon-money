@@ -69,6 +69,7 @@ object PreferenceKeys {
     const val HEADER_TAP_FILTER = "akon-money:header-tap-filter:v1"
     const val REPEAT_LABEL = "akon-money:repeat-label:v1"
     const val CHART_SELECT_MODE = "akon-money:chart-select-mode:v1"
+    const val BREAKDOWN_GROUP = "akon-money:breakdown-group:v1"
     const val RECENT_COLORS = "akon-money:recent-colors:v1"
 }
 
@@ -165,6 +166,7 @@ object PreferenceCodec {
             historyStartLastViewed = raw[PreferenceKeys.HISTORY_START_PAGE] == LAST_VIEWED,
             historyLastPage = historyPages.decode(raw[PreferenceKeys.HISTORY_LAST_PAGE], defaults.historyLastPage),
             insightsGroupBy = decodeGroupBy(raw[PreferenceKeys.DASHBOARD_FILTER], defaults.insightsGroupBy),
+            breakdownGroupBy = groupings.decode(raw[PreferenceKeys.BREAKDOWN_GROUP], defaults.breakdownGroupBy),
             insightsPeriod = decodeInsightsPeriod(raw[PreferenceKeys.INSIGHTS_PERIOD], defaults.insightsPeriod),
             showTransactionIds = decodeBoolean(raw[PreferenceKeys.SHOW_TRANSACTION_IDS], defaults.showTransactionIds),
             modifiableTagIds = decodeBoolean(raw[PreferenceKeys.MODIFIABLE_TAG_IDS], defaults.modifiableTagIds),
@@ -210,6 +212,8 @@ object PreferenceCodec {
     fun encodeSwipeDelete(value: SwipeDelete): String = swipeDeletes.getValue(value)
 
     fun encodeChartSelectMode(value: ChartSelectMode): String = chartSelectModes.getValue(value)
+
+    fun encodeBreakdownGroup(groupBy: GroupBy): String = groupings.getValue(groupBy)
 
     fun encodeRepeatLabel(value: RepeatLabel): String = repeatLabels.getValue(value)
 

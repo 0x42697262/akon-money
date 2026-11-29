@@ -87,7 +87,8 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `breakdown follows the group-by preference and marks new categories`() = runTest(dispatcher) {
+    fun `breakdown starts from its setting, toggles in place and marks new categories`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(breakdownGroupBy = GroupBy.Category)
         val viewModel = viewModel()
         viewModel.state.test {
             var first = awaitItem()
@@ -106,7 +107,29 @@ class HomeViewModelTest {
             assertEquals(BreakdownChange.None, toggled.breakdown?.rows?.last()?.change)
             cancelAndIgnoreRemainingEvents()
         }
-        assertEquals(GroupBy.Tag, preferences.prefs.value.insightsGroupBy)
+        assertEquals(Preferences(breakdownGroupBy = GroupBy.Category), preferences.prefs.value)
+    }
+
+    @Test
+    fun `breakdown groups by tags by default and every visit starts from the setting`() = runTest(dispatcher) {
+        val first = viewModel()
+        collecting(first)
+        assertEquals(GroupBy.Tag, first.loaded().breakdown?.groupBy)
+        assertEquals(listOf("Daily Food", "Transport"), first.loaded().breakdown?.rows?.map { it.name })
+
+        first.setGroupBy(GroupBy.Category)
+        advanceUntilIdle()
+        assertEquals(GroupBy.Category, first.state.value.breakdown?.groupBy)
+        assertEquals(GroupBy.Tag, preferences.prefs.value.breakdownGroupBy)
+
+        val second = viewModel()
+        collecting(second)
+        assertEquals(GroupBy.Tag, second.loaded().breakdown?.groupBy)
+
+        preferences.setBreakdownGroupBy(GroupBy.Category)
+        val third = viewModel()
+        collecting(third)
+        assertEquals(GroupBy.Category, third.loaded().breakdown?.groupBy)
     }
 
     @Test

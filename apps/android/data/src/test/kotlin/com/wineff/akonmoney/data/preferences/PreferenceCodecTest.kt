@@ -285,6 +285,29 @@ class PreferenceCodecTest {
     }
 
     @Test
+    fun `where it went grouping uses its own key and defaults to tags`() = runTest {
+        assertEquals("akon-money:breakdown-group:v1", PreferenceKeys.BREAKDOWN_GROUP)
+        val store = FakeStore()
+        val repository = PreferencesRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+        assertEquals(GroupBy.Tag, repository.preferences().first().breakdownGroupBy)
+
+        repository.setBreakdownGroupBy(GroupBy.Category)
+        assertEquals("category", store.appState[PreferenceKeys.BREAKDOWN_GROUP])
+        assertEquals(GroupBy.Category, repository.preferences().first().breakdownGroupBy)
+        assertEquals(null, store.appState[PreferenceKeys.DASHBOARD_FILTER])
+        repository.setBreakdownGroupBy(GroupBy.Tag)
+        assertEquals("tag", store.appState[PreferenceKeys.BREAKDOWN_GROUP])
+        assertEquals(
+            GroupBy.Tag,
+            PreferenceCodec.decode(mapOf(PreferenceKeys.BREAKDOWN_GROUP to "categories")).breakdownGroupBy,
+        )
+        assertEquals(
+            GroupBy.Category,
+            PreferenceCodec.decode(mapOf(PreferenceKeys.BREAKDOWN_GROUP to "category")).breakdownGroupBy,
+        )
+    }
+
+    @Test
     fun `recent custom colors are a json array of hex strings under their own key`() = runTest {
         assertEquals("akon-money:recent-colors:v1", PreferenceKeys.RECENT_COLORS)
         val store = FakeStore()

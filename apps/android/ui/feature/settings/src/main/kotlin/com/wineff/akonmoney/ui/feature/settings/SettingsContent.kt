@@ -25,6 +25,7 @@ import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.Scaffold
@@ -182,6 +183,16 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions, editingEmptyN
             swipeDeletePreference(prefs.swipeDelete, actions.onSwipeDelete),
             repeatLabelPreference(prefs.repeatLabel, actions.onRepeatLabel),
             chartSelectPreference(prefs.chartSelectMode, actions.onChartSelectMode),
+            Preference.PreferenceItem.ListPreference(
+                title = stringResource(R.string.settings_breakdown_group),
+                value = prefs.breakdownGroupBy,
+                entries =
+                mapOf(
+                    GroupBy.Tag to stringResource(R.string.settings_breakdown_group_tags),
+                    GroupBy.Category to stringResource(R.string.settings_breakdown_group_categories),
+                ),
+                onValueChange = actions.onBreakdownGroupBy,
+            ),
             Preference.PreferenceItem.SwitchPreference(
                 title = stringResource(R.string.settings_header_tap),
                 subtitle = stringResource(R.string.settings_header_tap_summary),

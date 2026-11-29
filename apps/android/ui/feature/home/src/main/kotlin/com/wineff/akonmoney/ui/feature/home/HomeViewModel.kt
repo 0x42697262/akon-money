@@ -68,7 +68,10 @@ class HomeViewModel(
     private val hasExpenses = expenses.expenses(ExpenseQuery(pageSize = 1)).map { it.total > 0 }
     private val currentMonthExpenses = expensesIn(currentMonth)
     private val categoryOverview = reports.overview(currentMonth.atDay(1), today, today, GroupBy.Category)
-    private val groupBy = prefs.map { it.insightsGroupBy }.distinctUntilChanged()
+    private val groupOverride = MutableStateFlow<GroupBy?>(null)
+    private val groupBy =
+        combine(prefs.map { it.breakdownGroupBy }, groupOverride) { saved, picked -> picked ?: saved }
+            .distinctUntilChanged()
     private val groupedOverview =
         groupBy.flatMapLatest { group ->
             reports.overview(currentMonth.atDay(1), today, today, group).map { group to it }
@@ -133,7 +136,7 @@ class HomeViewModel(
     }
 
     fun setGroupBy(groupBy: GroupBy) {
-        viewModelScope.launch { preferences.setInsightsGroupBy(groupBy) }
+        groupOverride.value = groupBy
     }
 
     fun previousMonth() = showMonth(shownMonth().minusMonths(1))

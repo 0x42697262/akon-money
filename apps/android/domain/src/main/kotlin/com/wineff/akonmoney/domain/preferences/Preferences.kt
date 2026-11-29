@@ -109,6 +109,7 @@ data class Preferences(
     val historyStartLastViewed: Boolean = false,
     val historyLastPage: HistoryPage = HistoryPage.Timeline,
     val insightsGroupBy: GroupBy = GroupBy.Category,
+    val breakdownGroupBy: GroupBy = GroupBy.Tag,
     val insightsPeriod: InsightsPeriod = InsightsPeriod(),
     val showTransactionIds: Boolean = false,
     val modifiableTagIds: Boolean = false,

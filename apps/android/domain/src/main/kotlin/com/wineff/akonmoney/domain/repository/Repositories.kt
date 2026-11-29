@@ -230,5 +230,7 @@ interface PreferencesRepository {
 
     suspend fun setChartSelectMode(value: ChartSelectMode)
 
+    suspend fun setBreakdownGroupBy(groupBy: GroupBy)
+
     suspend fun setRecentColors(colors: List<String>)
 }

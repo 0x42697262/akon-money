@@ -127,6 +127,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
 
     override suspend fun setHeaderTapFilter(enabled: Boolean) = putBoolean(PreferenceKeys.HEADER_TAP_FILTER, enabled)
 
+    override suspend fun setBreakdownGroupBy(groupBy: GroupBy) =
+        put(PreferenceKeys.BREAKDOWN_GROUP, PreferenceCodec.encodeBreakdownGroup(groupBy))
+
     override suspend fun setChartSelectMode(value: ChartSelectMode) =
         put(PreferenceKeys.CHART_SELECT_MODE, PreferenceCodec.encodeChartSelectMode(value))
 

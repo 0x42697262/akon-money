@@ -17,6 +17,7 @@ import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -138,6 +139,8 @@ class SettingsViewModel(private val preferences: PreferencesRepository) : ViewMo
     fun setRepeatLabel(value: RepeatLabel) = launch { preferences.setRepeatLabel(value) }
 
     fun setChartSelectMode(value: ChartSelectMode) = launch { preferences.setChartSelectMode(value) }
+
+    fun setBreakdownGroupBy(groupBy: GroupBy) = launch { preferences.setBreakdownGroupBy(groupBy) }
 
     fun setEmptyNoteMode(mode: EmptyNoteMode) = launch { preferences.setEmptyNoteMode(mode) }
 

@@ -15,6 +15,7 @@ import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
 import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogEvent
@@ -79,6 +80,15 @@ class SettingsViewModelTest {
         viewModel.setChartSelectMode(ChartSelectMode.Tri)
         advanceUntilIdle()
         assertEquals(ChartSelectMode.Tri, viewModel.state.value.preferences.chartSelectMode)
+    }
+
+    @Test
+    fun `general writes where it went grouping`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(GroupBy.Tag, viewModel.state.value.preferences.breakdownGroupBy)
+        viewModel.setBreakdownGroupBy(GroupBy.Category)
+        advanceUntilIdle()
+        assertEquals(GroupBy.Category, viewModel.state.value.preferences.breakdownGroupBy)
     }
 
     @Test

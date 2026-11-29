@@ -12,6 +12,7 @@ import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.WeekStart
+import com.wineff.akonmoney.domain.report.GroupBy
 
 @Stable
 class SettingsActions(
@@ -35,6 +36,7 @@ class SettingsActions(
     val onTagIcons: (TagIconsMode) -> Unit = {},
     val onRepeatLabel: (RepeatLabel) -> Unit = {},
     val onChartSelectMode: (ChartSelectMode) -> Unit = {},
+    val onBreakdownGroupBy: (GroupBy) -> Unit = {},
     val onEmptyNoteMode: (EmptyNoteMode) -> Unit = {},
     val onEmptyNoteText: (String) -> Unit = {},
     val onHeaderTapFilter: (Boolean) -> Unit = {},
