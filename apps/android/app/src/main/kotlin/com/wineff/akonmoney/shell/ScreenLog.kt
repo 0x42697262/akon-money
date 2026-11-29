@@ -25,6 +25,7 @@ private val screenNames: Map<Route, String> =
         Route.LifestyleInflation to "lifestyle_inflation",
         Route.Projection to "projection",
         Route.CompareTags to "compare_tags",
+        Route.UnusualSpending to "unusual_spending",
         Route.About to "about",
         Route.Backup to "backup",
     )

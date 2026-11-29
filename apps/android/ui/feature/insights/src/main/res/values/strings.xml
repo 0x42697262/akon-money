@@ -205,4 +205,61 @@
     <string name="compare_trend_title">Monthly trend</string>
     <string name="compare_trend_hint">Tap or drag across the chart to see each month.</string>
     <string name="compare_trend_description">Monthly spending for %1$d tags over %2$d months</string>
+    <string name="unusual_title">Unusual spending</string>
+    <plurals name="unusual_entry_this_month">
+        <item quantity="one">%1$d unusual expense this month</item>
+        <item quantity="other">%1$d unusual expenses this month</item>
+    </plurals>
+    <string name="unusual_entry_quiet">Nothing unusual lately</string>
+    <string name="unusual_entry_empty">Needs some spending first</string>
+    <string name="unusual_tab_expenses">Unusual expenses</string>
+    <string name="unusual_tab_spikes">Spikes</string>
+    <string name="unusual_empty">No spending in this range. Widen the range or add expenses that aren\'t transfers.</string>
+    <string name="unusual_feed_title">Unusual expenses</string>
+    <string name="unusual_feed_hint">Newest first, compared with what you usually spend on each tag.</string>
+    <plurals name="unusual_flagged">
+        <item quantity="one">%1$d flagged</item>
+        <item quantity="other">%1$d flagged</item>
+    </plurals>
+    <string name="unusual_feed_empty">Nothing unusual in this range.</string>
+    <string name="unusual_badge_notable">Notable</string>
+    <string name="unusual_badge_unusual">Unusual</string>
+    <string name="unusual_badge_extreme">Extreme</string>
+    <string name="unusual_multiple">%1$s× your typical %2$s · median %3$s</string>
+    <string name="unusual_larger">Larger than usual for %1$s · median %2$s</string>
+    <string name="unusual_row_line">%1$s · %2$s</string>
+    <plurals name="unusual_show_more">
+        <item quantity="one">Show %1$d more</item>
+        <item quantity="other">Show %1$d more</item>
+    </plurals>
+    <string name="unusual_show_less">Show less</string>
+    <string name="unusual_rate_title">Unusual rate by month</string>
+    <string name="unusual_rate_legend">Unusual rate</string>
+    <string name="unusual_rate_baseline">%1$s baseline</string>
+    <string name="unusual_rate_hint">A rising rate means spending is getting less predictable, often before totals rise.</string>
+    <string name="unusual_rate_description">Share of expenses flagged as unusual over %1$d months, latest %2$s, against a %3$s baseline</string>
+    <string name="unusual_heatmap_title">Where they cluster</string>
+    <string name="unusual_heatmap_empty">No tag or month stands out yet.</string>
+    <string name="unusual_heatmap_description">Unusual expenses by tag and month for %1$d tags over %2$d months; most in %3$s</string>
+    <string name="unusual_spikes_title">Spikes</string>
+    <string name="unusual_spikes_hint">Compared with the last 30 days of the same tag, or back after 30 or more quiet days.</string>
+    <string name="unusual_spikes_empty">No spikes against the recent baseline.</string>
+    <string name="unusual_kind_spike">Spike</string>
+    <string name="unusual_kind_fresh_return">Fresh return</string>
+    <string name="unusual_kind_fresh_spike">Fresh spike</string>
+    <string name="unusual_rare">Rare</string>
+    <string name="unusual_spike_ratio">%1$s× the 30-day median (%2$s)</string>
+    <plurals name="unusual_spike_return">
+        <item quantity="one">First in %1$d day</item>
+        <item quantity="other">First in %1$d days</item>
+    </plurals>
+    <string name="unusual_spike_both">%1$s · %2$s</string>
+    <string name="unusual_rare_hint">Rare: also unusual against your whole history for that tag.</string>
+    <string name="unusual_returns_title">Comebacks</string>
+    <string name="unusual_returns_hint">Bars are active stretches; red dots mark a return after 30 or more quiet days.</string>
+    <string name="unusual_returns_empty">No tag came back after a 30-day gap.</string>
+    <plurals name="unusual_returns_description">
+        <item quantity="one">%1$d tag came back after a long gap; latest %2$s on %3$s</item>
+        <item quantity="other">%1$d tags came back after a long gap; latest %2$s on %3$s</item>
+    </plurals>
 </resources>

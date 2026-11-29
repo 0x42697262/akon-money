@@ -46,6 +46,7 @@ import com.wineff.akonmoney.ui.feature.insights.InsightDetailScreen
 import com.wineff.akonmoney.ui.feature.insights.InsightsScreen
 import com.wineff.akonmoney.ui.feature.insights.LifestyleInflationScreen
 import com.wineff.akonmoney.ui.feature.insights.ProjectionScreen
+import com.wineff.akonmoney.ui.feature.insights.UnusualSpendingScreen
 import com.wineff.akonmoney.ui.feature.more.AboutScreen
 import com.wineff.akonmoney.ui.feature.more.MoreScreen
 import com.wineff.akonmoney.ui.feature.more.about.AboutVersion
@@ -204,6 +205,11 @@ data object ProjectionRouteScreen : Screen {
 data object CompareTagsRouteScreen : Screen {
     @Composable
     override fun Content() = CompareTagsScreen()
+}
+
+data object UnusualSpendingRouteScreen : Screen {
+    @Composable
+    override fun Content() = UnusualSpendingScreen()
 }
 
 data object AboutRouteScreen : Screen {

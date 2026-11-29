@@ -13,6 +13,7 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.repository.UnusualRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +27,7 @@ interface AppContainer {
     val income: IncomeRepository
     val projection: ProjectionRepository
     val compare: CompareRepository
+    val unusual: UnusualRepository
     val backup: BackupRepository
     val debugLog: DebugLogRepository
     val rateRefresher: ProvisionalRateRefresher
@@ -43,6 +45,7 @@ class DataAppContainer(context: Context) : AppContainer {
     override val income: IncomeRepository get() = data.income
     override val projection: ProjectionRepository get() = data.projection
     override val compare: CompareRepository get() = data.compare
+    override val unusual: UnusualRepository get() = data.unusual
     override val backup: BackupRepository get() = data.backup
     override val debugLog: DebugLogRepository get() = data.debugLog
     override val rateRefresher: ProvisionalRateRefresher =

@@ -28,6 +28,7 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillTagChip
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -139,6 +140,11 @@ class InsightsScreenshotTest {
     fun reportsWithCompare() = capture("reports-entry", prefix = "t061") {
         val compare = CompareSummary.Ready(listOf("Coffee", "Snacks", "Eating Out"))
         InsightsContent(loaded(InsightsTab.Reports).copy(compare = compare), InsightsActions())
+    }
+
+    @Test
+    fun reportsWithUnusual() = capture("reports-entry", prefix = "t062") {
+        InsightsContent(loaded(InsightsTab.Reports).copy(unusual = UnusualSummary.ThisMonth(3)), InsightsActions())
     }
 
     @Test

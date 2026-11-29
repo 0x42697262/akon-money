@@ -23,11 +23,15 @@ import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionActions
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionContent
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionViewModel
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualActions
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualContent
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualViewModel
 
 fun routeOf(report: ReportKind): Route? = when (report) {
     ReportKind.LifestyleInflation -> Route.LifestyleInflation
     ReportKind.Projection -> Route.Projection
     ReportKind.CompareTags -> Route.CompareTags
+    ReportKind.Unusual -> Route.UnusualSpending
     else -> null
 }
 
@@ -130,6 +134,25 @@ fun CompareTagsScreen() {
             )
         }
     CompareContent(state, actions)
+}
+
+@Composable
+fun UnusualSpendingScreen() {
+    val viewModel = routeViewModel<UnusualViewModel>(Route.UnusualSpending)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalRouteNavigator.current
+    val actions =
+        remember(viewModel, navigator) {
+            UnusualActions(
+                onBack = navigator::back,
+                onTab = viewModel::selectTab,
+                onRange = viewModel::setRange,
+                onCustomRange = viewModel::setCustomRange,
+                onDismiss = viewModel::dismissDialog,
+                onOpenDay = { seed -> navigator.navigate(routeOf(InsightTarget.History(seed))) },
+            )
+        }
+    UnusualContent(state, actions)
 }
 
 @Composable

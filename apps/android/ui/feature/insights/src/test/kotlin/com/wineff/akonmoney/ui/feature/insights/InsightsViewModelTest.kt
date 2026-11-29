@@ -30,6 +30,8 @@ import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingChange
 import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingTrend
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.projectionData
+import com.wineff.akonmoney.ui.feature.insights.unusual.SAMPLE_UNUSUAL
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -71,6 +73,7 @@ class InsightsViewModelTest {
     private val projection = FakeProjectionRepository()
     private val compare = FakeCompareRepository()
     private val tags = FakeTagRepository(COMPARE_TAGS)
+    private val unusual = FakeUnusualRepository()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -84,7 +87,7 @@ class InsightsViewModelTest {
                 handle,
                 reports,
                 preferences,
-                ReportSources(income, projection, compare, tags),
+                ReportSources(income, projection, compare, tags, unusual),
                 FakeCurrencyRepository(),
                 CLOCK,
             )
@@ -536,6 +539,28 @@ class InsightsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(CompareSummary.Ready(listOf("Coffee", "Snacks", "Eating Out")), viewModel.state.value.compare)
+    }
+
+    @Test
+    fun `unusual spending is a live report entry counting this month's flagged expenses over all time`() =
+        runTest(dispatcher) {
+            val viewModel = started()
+            assertEquals(UnusualSummary.NotEnoughData, viewModel.state.value.unusual)
+            assertEquals(Route.UnusualSpending, routeOf(ReportKind.Unusual))
+            assertEquals(listOf(DateRange()), unusual.ranges)
+
+            unusual.reportOf = { SAMPLE_UNUSUAL }
+            unusual.changes.value += 1
+            advanceUntilIdle()
+
+            assertEquals(UnusualSummary.ThisMonth(3), viewModel.state.value.unusual)
+        }
+
+    @Test
+    fun `unusual spending says nothing unusual when this month has no flags`() = runTest(dispatcher) {
+        unusual.reportOf = { SAMPLE_UNUSUAL.copy(expenses = SAMPLE_UNUSUAL.expenses.drop(3)) }
+
+        assertEquals(UnusualSummary.Quiet, started().state.value.unusual)
     }
 
     private fun inflationReport(

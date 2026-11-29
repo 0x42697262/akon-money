@@ -61,6 +61,8 @@ sealed interface Route : Serializable {
 
     data object CompareTags : Route
 
+    data object UnusualSpending : Route
+
     data object About : Route
 
     data object Backup : Route

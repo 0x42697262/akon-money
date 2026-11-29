@@ -57,6 +57,7 @@ import com.wineff.akonmoney.domain.report.ProjectionReport
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
 import com.wineff.akonmoney.domain.report.TagComparison
+import com.wineff.akonmoney.domain.report.UnusualSpending
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
@@ -69,6 +70,7 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.repository.UnusualRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -136,10 +138,15 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val income: IncomeRepository = FakeIncomeRepository()
     override val projection: ProjectionRepository = FakeProjectionRepository()
     override val compare: CompareRepository = FakeCompareRepository()
+    override val unusual: UnusualRepository = FakeUnusualRepository()
     override val backup: BackupRepository = FakeBackupRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
     override val rateRefresher: ProvisionalRateRefresher =
         ProvisionalRateRefresher(refresh = { 0 }, scope = CoroutineScope(Dispatchers.Unconfined), now = { 0L })
+}
+
+class FakeUnusualRepository : UnusualRepository {
+    override fun report(range: DateRange): Flow<UnusualSpending> = flowOf(UnusualSpending.EMPTY)
 }
 
 class FakeCompareRepository : CompareRepository {

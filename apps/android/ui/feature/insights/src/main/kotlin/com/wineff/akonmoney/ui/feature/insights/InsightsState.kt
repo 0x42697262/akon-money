@@ -10,6 +10,7 @@ import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -139,6 +140,7 @@ data class InsightsState(
     val inflation: InflationSummary = InflationSummary.NeedsIncome,
     val projection: ProjectionSummary = ProjectionSummary.Empty,
     val compare: CompareSummary = CompareSummary.Empty,
+    val unusual: UnusualSummary = UnusualSummary.NotEnoughData,
     val dialog: InsightsDialog? = null,
     val monthSelection: BarSelection = BarSelection(),
     val selectedMonths: List<YearMonth> = emptyList(),

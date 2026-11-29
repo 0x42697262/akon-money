@@ -163,6 +163,7 @@ private class AppRouteNavigator(
             Route.LifestyleInflation,
             Route.Projection,
             Route.CompareTags,
+            Route.UnusualSpending,
             Route.About,
             Route.Backup,
             -> fixedScreen(route)?.let(navigator::push)
@@ -195,6 +196,7 @@ private fun fixedScreen(route: Route): Screen? = when (route) {
     Route.LifestyleInflation -> LifestyleInflationRouteScreen
     Route.Projection -> ProjectionRouteScreen
     Route.CompareTags -> CompareTagsRouteScreen
+    Route.UnusualSpending -> UnusualSpendingRouteScreen
     Route.About -> AboutRouteScreen
     Route.Backup -> BackupRouteScreen
     else -> null

@@ -45,6 +45,7 @@ import com.wineff.akonmoney.domain.report.ProjectionReport
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
 import com.wineff.akonmoney.domain.report.TagComparison
+import com.wineff.akonmoney.domain.report.UnusualSpending
 import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
@@ -52,6 +53,7 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.repository.UnusualRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -330,4 +332,18 @@ class FakeCompareRepository(
     override suspend fun setTagIds(tagIds: List<Long>) = saved.update { it.copy(tagIds = tagIds) }
 
     override suspend fun setPeriod(period: InsightsPeriod) = saved.update { it.copy(period = period) }
+}
+
+class FakeUnusualRepository(
+    var reportOf: (DateRange) -> UnusualSpending = {
+        UnusualSpending.EMPTY
+    },
+) : UnusualRepository {
+    val ranges = mutableListOf<DateRange>()
+    val changes = MutableStateFlow(0)
+
+    override fun report(range: DateRange): Flow<UnusualSpending> {
+        ranges += range
+        return changes.map { reportOf(range) }
+    }
 }

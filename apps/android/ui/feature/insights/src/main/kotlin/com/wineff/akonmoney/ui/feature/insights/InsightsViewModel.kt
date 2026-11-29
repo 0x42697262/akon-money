@@ -18,12 +18,18 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.repository.UnusualRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.compare.compareSummary
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.unusualSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,6 +53,7 @@ class ReportSources(
     val projection: ProjectionRepository,
     val compare: CompareRepository,
     val tags: TagRepository,
+    val unusual: UnusualRepository,
 )
 
 private val WEEKDAY_KEYS = (DayOfWeek.MONDAY.value..DayOfWeek.SUNDAY.value).map { it.toString() }
@@ -147,7 +154,8 @@ class InsightsViewModel(
             projectionSummary(data, main.format())
         }
     private val compareEntry = combine(sources.compare.selection(), sources.tags.tags(), ::compareSummary)
-    private val reportEntries = combine(inflation, projectionEntry, compareEntry, ::Triple)
+    private val unusualEntry = sources.unusual.report(DateRange()).map { unusualSummary(it, today) }
+    private val reportEntries = combine(inflation, projectionEntry, compareEntry, unusualEntry, ::ReportEntries)
 
     val state: StateFlow<InsightsState> =
         combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, reportEntries, ::Triple)) {
@@ -160,9 +168,10 @@ class InsightsViewModel(
             data.copy(
                 tab = tab,
                 dialog = dialog,
-                inflation = entries.first,
-                projection = entries.second,
-                compare = entries.third,
+                inflation = entries.inflation,
+                projection = entries.projection,
+                compare = entries.compare,
+                unusual = entries.unusual,
                 monthSelection = months,
                 weekdaySelection = weekdays,
                 selectedWeekdays = chosenDays,
@@ -242,6 +251,13 @@ class InsightsViewModel(
     fun dismissDialog() {
         dialog.value = null
     }
+
+    private data class ReportEntries(
+        val inflation: InflationSummary,
+        val projection: ProjectionSummary,
+        val compare: CompareSummary,
+        val unusual: UnusualSummary,
+    )
 
     private data class Inputs(
         val period: InsightsPeriod,

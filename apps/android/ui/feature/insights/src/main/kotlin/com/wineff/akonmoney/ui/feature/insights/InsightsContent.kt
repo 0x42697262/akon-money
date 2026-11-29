@@ -167,7 +167,14 @@ private fun LazyListScope.tabContent(state: InsightsState, actions: InsightsActi
         InsightsTab.Days -> state.days?.let { daysTab(it, state, actions) }
 
         InsightsTab.Reports ->
-            reportsTab(state.reports, state.inflation, state.projection, state.compare, actions.onOpenReport)
+            reportsTab(
+                state.reports,
+                state.inflation,
+                state.projection,
+                state.compare,
+                state.unusual,
+                actions.onOpenReport,
+            )
     }
 }
 

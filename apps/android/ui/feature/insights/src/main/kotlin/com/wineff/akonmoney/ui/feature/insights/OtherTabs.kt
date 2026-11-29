@@ -37,6 +37,8 @@ import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummaryText
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummaryText
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.unusualSummaryText
 
 private val RowPadding = 8.dp
 private const val KEY_GROUP_HEADER = "group_header"
@@ -208,6 +210,7 @@ internal fun LazyListScope.reportsTab(
     inflation: InflationSummary,
     projection: ProjectionSummary,
     compare: CompareSummary,
+    unusual: UnusualSummary,
     onOpenReport: (ReportKind) -> Unit,
 ) {
     item(key = KEY_REPORTS_HEADER) { PreferenceGroupHeader(stringResource(R.string.insights_tab_reports)) }
@@ -216,6 +219,7 @@ internal fun LazyListScope.reportsTab(
             ReportKind.LifestyleInflation -> LiveReportRow(report, inflationSummaryText(inflation), onOpenReport)
             ReportKind.Projection -> LiveReportRow(report, projectionSummaryText(projection), onOpenReport)
             ReportKind.CompareTags -> LiveReportRow(report, compareSummaryText(compare), onOpenReport)
+            ReportKind.Unusual -> LiveReportRow(report, unusualSummaryText(unusual), onOpenReport)
             else -> ReportRow(report)
         }
     }
