@@ -11,6 +11,7 @@ import com.wineff.akonmoney.data.debuglog.DebugLogRepositoryImpl
 import com.wineff.akonmoney.data.expense.ExpenseRepositoryImpl
 import com.wineff.akonmoney.data.income.IncomeRepositoryImpl
 import com.wineff.akonmoney.data.preferences.PreferencesRepositoryImpl
+import com.wineff.akonmoney.data.projection.ProjectionRepositoryImpl
 import com.wineff.akonmoney.data.rates.FrankfurterRateSource
 import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.data.report.ReportRepositoryImpl
@@ -21,6 +22,7 @@ import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -63,6 +65,7 @@ class DataLayer(
     val currency: CurrencyRepository = CurrencyRepositoryImpl(runner, rateSource)
     val preferences: PreferencesRepository = PreferencesRepositoryImpl(runner)
     val income: IncomeRepository = IncomeRepositoryImpl(runner)
+    val projection: ProjectionRepository = ProjectionRepositoryImpl(runner)
     val backup: BackupRepository =
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)
     val debugLog: DebugLogRepository = log

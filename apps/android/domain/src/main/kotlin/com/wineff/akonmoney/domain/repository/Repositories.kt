@@ -47,7 +47,10 @@ import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.report.ProjectionData
+import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.SpendingTier
+import com.wineff.akonmoney.domain.report.StoredProjection
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -117,6 +120,14 @@ interface IncomeRepository {
     suspend fun setIncomeSteps(steps: List<IncomeStep>)
 
     fun lifestyleInflation(asOf: LocalDate): Flow<LifestyleInflation>
+}
+
+interface ProjectionRepository {
+    fun projection(): Flow<ProjectionData>
+
+    suspend fun setMethod(method: ProjectionMethod)
+
+    suspend fun setRecorded(recorded: List<StoredProjection>)
 }
 
 interface BackupRepository {

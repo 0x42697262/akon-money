@@ -40,6 +40,8 @@ object PreferenceKeys {
     const val CATEGORIES = "akon-money.categories"
     const val INCOME = "akon-money:income:v1"
     const val INCOME_STEPS = "akon-money:income-steps:v1"
+    const val PROJECTION_METHOD = "akon-money:metrics:projection-method:v1"
+    const val PROJECTION_STORE = "akon-money:metrics:projection-store:v1"
     const val DASHBOARD_FILTER = "akon-money:dashboard:filter:v1"
     const val MAIN_CURRENCY = "akon-money:main-currency:v1"
     const val THEME_MODE = "akon-money:theme-mode:v1"
