@@ -13,6 +13,8 @@ import com.wineff.akonmoney.ui.feature.editor.edit.EditViewModel
 import com.wineff.akonmoney.ui.feature.history.HistoryViewModel
 import com.wineff.akonmoney.ui.feature.home.HomeViewModel
 import com.wineff.akonmoney.ui.feature.insights.InsightsViewModel
+import com.wineff.akonmoney.ui.feature.insights.ReportSources
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareViewModel
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionViewModel
@@ -48,8 +50,17 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
                     extras.createSavedStateHandle(),
                     container.reports,
                     container.preferences,
-                    container.income,
-                    container.projection,
+                    ReportSources(container.income, container.projection, container.compare, container.tags),
+                    container.currency,
+                    clock,
+                )
+            },
+            CompareViewModel::class.java to { extras, _ ->
+                CompareViewModel(
+                    extras.createSavedStateHandle(),
+                    container.compare,
+                    container.tags,
+                    container.preferences,
                     container.currency,
                     clock,
                 )

@@ -11,14 +11,17 @@ import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.feature.insights.compare.compareSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummary
 import kotlinx.coroutines.flow.Flow
@@ -39,14 +42,20 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
+class ReportSources(
+    val income: IncomeRepository,
+    val projection: ProjectionRepository,
+    val compare: CompareRepository,
+    val tags: TagRepository,
+)
+
 private val WEEKDAY_KEYS = (DayOfWeek.MONDAY.value..DayOfWeek.SUNDAY.value).map { it.toString() }
 
 class InsightsViewModel(
     private val savedState: SavedStateHandle,
     private val reports: ReportRepository,
     private val preferences: PreferencesRepository,
-    income: IncomeRepository,
-    projection: ProjectionRepository,
+    sources: ReportSources,
     currency: CurrencyRepository,
     clock: Clock,
 ) : ViewModel() {
@@ -130,14 +139,15 @@ class InsightsViewModel(
         }
     private val selections = combine(monthSelection, weekdaySelection, selectedWeekdays, ::Triple)
     private val inflation =
-        combine(income.lifestyleInflation(today), currency.mainCurrency()) { result, main ->
+        combine(sources.income.lifestyleInflation(today), currency.mainCurrency()) { result, main ->
             inflationSummary(result, main.format())
         }
     private val projectionEntry =
-        combine(projection.projection(), currency.mainCurrency()) { data, main ->
+        combine(sources.projection.projection(), currency.mainCurrency()) { data, main ->
             projectionSummary(data, main.format())
         }
-    private val reportEntries = combine(inflation, projectionEntry, ::Pair)
+    private val compareEntry = combine(sources.compare.selection(), sources.tags.tags(), ::compareSummary)
+    private val reportEntries = combine(inflation, projectionEntry, compareEntry, ::Triple)
 
     val state: StateFlow<InsightsState> =
         combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, reportEntries, ::Triple)) {
@@ -152,6 +162,7 @@ class InsightsViewModel(
                 dialog = dialog,
                 inflation = entries.first,
                 projection = entries.second,
+                compare = entries.third,
                 monthSelection = months,
                 weekdaySelection = weekdays,
                 selectedWeekdays = chosenDays,

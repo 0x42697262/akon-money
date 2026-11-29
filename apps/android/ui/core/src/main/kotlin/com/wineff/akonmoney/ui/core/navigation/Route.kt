@@ -59,6 +59,8 @@ sealed interface Route : Serializable {
 
     data object Projection : Route
 
+    data object CompareTags : Route
+
     data object About : Route
 
     data object Backup : Route

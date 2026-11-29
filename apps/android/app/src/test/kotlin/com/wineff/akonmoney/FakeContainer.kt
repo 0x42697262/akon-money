@@ -41,6 +41,7 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
@@ -55,7 +56,9 @@ import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.ProjectionReport
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
+import com.wineff.akonmoney.domain.report.TagComparison
 import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
@@ -132,10 +135,27 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val preferences = FakePreferencesRepository()
     override val income: IncomeRepository = FakeIncomeRepository()
     override val projection: ProjectionRepository = FakeProjectionRepository()
+    override val compare: CompareRepository = FakeCompareRepository()
     override val backup: BackupRepository = FakeBackupRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
     override val rateRefresher: ProvisionalRateRefresher =
         ProvisionalRateRefresher(refresh = { 0 }, scope = CoroutineScope(Dispatchers.Unconfined), now = { 0L })
+}
+
+class FakeCompareRepository : CompareRepository {
+    private val saved = MutableStateFlow(CompareSelection())
+
+    override fun selection(): Flow<CompareSelection> = saved
+
+    override fun compare(tagIds: List<Long>, range: DateRange): Flow<TagComparison> = flowOf(TagComparison.EMPTY)
+
+    override suspend fun setTagIds(tagIds: List<Long>) {
+        saved.value = saved.value.copy(tagIds = tagIds)
+    }
+
+    override suspend fun setPeriod(period: InsightsPeriod) {
+        saved.value = saved.value.copy(period = period)
+    }
 }
 
 class FakeProjectionRepository : ProjectionRepository {

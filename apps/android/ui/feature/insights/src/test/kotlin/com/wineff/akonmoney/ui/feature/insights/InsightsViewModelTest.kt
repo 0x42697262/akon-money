@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Highlight
@@ -18,6 +19,11 @@ import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.core.navigation.Route
+import com.wineff.akonmoney.ui.feature.insights.compare.COFFEE
+import com.wineff.akonmoney.ui.feature.insights.compare.COMPARE_TAGS
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
+import com.wineff.akonmoney.ui.feature.insights.compare.EATING_OUT
+import com.wineff.akonmoney.ui.feature.insights.compare.SNACKS
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingChange
@@ -63,6 +69,8 @@ class InsightsViewModelTest {
     private val preferences = FakePreferencesRepository()
     private val income = FakeIncomeRepository()
     private val projection = FakeProjectionRepository()
+    private val compare = FakeCompareRepository()
+    private val tags = FakeTagRepository(COMPARE_TAGS)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -72,7 +80,14 @@ class InsightsViewModelTest {
 
     private fun TestScope.started(handle: SavedStateHandle = SavedStateHandle()): InsightsViewModel {
         val viewModel =
-            InsightsViewModel(handle, reports, preferences, income, projection, FakeCurrencyRepository(), CLOCK)
+            InsightsViewModel(
+                handle,
+                reports,
+                preferences,
+                ReportSources(income, projection, compare, tags),
+                FakeCurrencyRepository(),
+                CLOCK,
+            )
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
@@ -509,6 +524,18 @@ class InsightsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(ProjectionSummary.Ready("₱29,481", "₱36,760", 2026, "₱365,000"), viewModel.state.value.projection)
+    }
+
+    @Test
+    fun `compare tags is a live report entry naming the saved tags`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(CompareSummary.Empty, viewModel.state.value.compare)
+        assertEquals(Route.CompareTags, routeOf(ReportKind.CompareTags))
+
+        compare.saved.value = CompareSelection(listOf(COFFEE.id, SNACKS.id, EATING_OUT.id))
+        advanceUntilIdle()
+
+        assertEquals(CompareSummary.Ready(listOf("Coffee", "Snacks", "Eating Out")), viewModel.state.value.compare)
     }
 
     private fun inflationReport(

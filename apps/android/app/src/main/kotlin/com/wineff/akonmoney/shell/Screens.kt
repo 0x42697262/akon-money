@@ -41,6 +41,7 @@ import com.wineff.akonmoney.ui.feature.backup.BackupScreen
 import com.wineff.akonmoney.ui.feature.editor.edit.EditExpenseScreen
 import com.wineff.akonmoney.ui.feature.history.HistoryScreen
 import com.wineff.akonmoney.ui.feature.home.HomeScreen
+import com.wineff.akonmoney.ui.feature.insights.CompareTagsScreen
 import com.wineff.akonmoney.ui.feature.insights.InsightDetailScreen
 import com.wineff.akonmoney.ui.feature.insights.InsightsScreen
 import com.wineff.akonmoney.ui.feature.insights.LifestyleInflationScreen
@@ -198,6 +199,11 @@ data object LifestyleInflationRouteScreen : Screen {
 data object ProjectionRouteScreen : Screen {
     @Composable
     override fun Content() = ProjectionScreen()
+}
+
+data object CompareTagsRouteScreen : Screen {
+    @Composable
+    override fun Content() = CompareTagsScreen()
 }
 
 data object AboutRouteScreen : Screen {

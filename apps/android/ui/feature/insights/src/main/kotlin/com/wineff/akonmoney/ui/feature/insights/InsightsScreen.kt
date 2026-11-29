@@ -4,11 +4,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.RouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareActions
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareContent
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareViewModel
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillActions
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillContent
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillState
@@ -23,6 +27,7 @@ import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionViewModel
 fun routeOf(report: ReportKind): Route? = when (report) {
     ReportKind.LifestyleInflation -> Route.LifestyleInflation
     ReportKind.Projection -> Route.Projection
+    ReportKind.CompareTags -> Route.CompareTags
     else -> null
 }
 
@@ -97,6 +102,34 @@ fun ProjectionScreen() {
             )
         }
     ProjectionContent(state, actions)
+}
+
+@Composable
+fun CompareTagsScreen() {
+    val viewModel = routeViewModel<CompareViewModel>(Route.CompareTags)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalRouteNavigator.current
+    val actions =
+        remember(viewModel, navigator) {
+            CompareActions(
+                onBack = navigator::back,
+                onAddTags = viewModel::openPicker,
+                onRemoveTag = viewModel::removeTag,
+                onRange = viewModel::setRange,
+                onCustomRange = viewModel::setCustomRange,
+                onDismiss = viewModel::dismissDialog,
+                picker =
+                TagPickerActions(
+                    onToggle = viewModel::pickerToggle,
+                    onRemove = viewModel::pickerRemove,
+                    onQuery = viewModel::pickerQuery,
+                    onCategory = viewModel::pickerCategory,
+                    onDone = viewModel::confirmPicker,
+                    onDismiss = viewModel::dismissDialog,
+                ),
+            )
+        }
+    CompareContent(state, actions)
 }
 
 @Composable

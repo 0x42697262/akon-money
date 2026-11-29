@@ -31,6 +31,8 @@ import com.wineff.akonmoney.ui.core.icons.InsightIcons
 import com.wineff.akonmoney.ui.core.settings.widget.PreferenceGroupHeader
 import com.wineff.akonmoney.ui.core.theme.DISABLED_ALPHA
 import com.wineff.akonmoney.ui.core.theme.padding
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
+import com.wineff.akonmoney.ui.feature.insights.compare.compareSummaryText
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummaryText
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
@@ -205,6 +207,7 @@ internal fun LazyListScope.reportsTab(
     reports: List<ReportKind>,
     inflation: InflationSummary,
     projection: ProjectionSummary,
+    compare: CompareSummary,
     onOpenReport: (ReportKind) -> Unit,
 ) {
     item(key = KEY_REPORTS_HEADER) { PreferenceGroupHeader(stringResource(R.string.insights_tab_reports)) }
@@ -212,6 +215,7 @@ internal fun LazyListScope.reportsTab(
         when (report) {
             ReportKind.LifestyleInflation -> LiveReportRow(report, inflationSummaryText(inflation), onOpenReport)
             ReportKind.Projection -> LiveReportRow(report, projectionSummaryText(projection), onOpenReport)
+            ReportKind.CompareTags -> LiveReportRow(report, compareSummaryText(compare), onOpenReport)
             else -> ReportRow(report)
         }
     }

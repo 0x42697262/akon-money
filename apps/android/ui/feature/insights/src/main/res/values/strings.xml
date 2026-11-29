@@ -189,4 +189,20 @@
     <string name="projection_entry_year">Next month %1$s – %2$s · %3$d on pace for %4$s</string>
     <string name="projection_entry">Next month %1$s – %2$s</string>
     <string name="projection_entry_empty">Needs some spending first</string>
+    <string name="compare_title">Compare tags</string>
+    <string name="compare_entry_empty">Pick tags to compare</string>
+    <string name="compare_entry_separator">" vs "</string>
+    <string name="compare_add_tags">Add tags</string>
+    <string name="compare_remove_tag">Remove %1$s</string>
+    <string name="compare_picker_title">Tags to compare</string>
+    <string name="compare_row_detail">%1$s avg · %2$s · %3$s share</string>
+    <plurals name="compare_expense_count">
+        <item quantity="one">%d expense</item>
+        <item quantity="other">%d expenses</item>
+    </plurals>
+    <string name="compare_share_note" formatted="false">Each tag counts the full amount of every expense it\'s on, so shares can add up past 100%.</string>
+    <string name="compare_empty">Pick two or more tags above to compare them.</string>
+    <string name="compare_trend_title">Monthly trend</string>
+    <string name="compare_trend_hint">Tap or drag across the chart to see each month.</string>
+    <string name="compare_trend_description">Monthly spending for %1$d tags over %2$d months</string>
 </resources>

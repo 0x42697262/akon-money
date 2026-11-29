@@ -4,6 +4,7 @@ import android.content.Context
 import com.wineff.akonmoney.data.DataLayer
 import com.wineff.akonmoney.domain.currency.ProvisionalRateRefresher
 import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
@@ -24,6 +25,7 @@ interface AppContainer {
     val preferences: PreferencesRepository
     val income: IncomeRepository
     val projection: ProjectionRepository
+    val compare: CompareRepository
     val backup: BackupRepository
     val debugLog: DebugLogRepository
     val rateRefresher: ProvisionalRateRefresher
@@ -40,6 +42,7 @@ class DataAppContainer(context: Context) : AppContainer {
     override val preferences: PreferencesRepository get() = data.preferences
     override val income: IncomeRepository get() = data.income
     override val projection: ProjectionRepository get() = data.projection
+    override val compare: CompareRepository get() = data.compare
     override val backup: BackupRepository get() = data.backup
     override val debugLog: DebugLogRepository get() = data.debugLog
     override val rateRefresher: ProvisionalRateRefresher =

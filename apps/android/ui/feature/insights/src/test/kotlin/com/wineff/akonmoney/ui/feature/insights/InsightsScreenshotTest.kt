@@ -18,6 +18,7 @@ import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillActions
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillContent
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillDay
@@ -132,6 +133,12 @@ class InsightsScreenshotTest {
     fun reportsWithProjection() = capture("reports-entry", prefix = "t094") {
         val projection = ProjectionSummary.Ready("₱29,481", "₱36,760", 2026, "₱365,000")
         InsightsContent(loaded(InsightsTab.Reports).copy(projection = projection), InsightsActions())
+    }
+
+    @Test
+    fun reportsWithCompare() = capture("reports-entry", prefix = "t061") {
+        val compare = CompareSummary.Ready(listOf("Coffee", "Snacks", "Eating Out"))
+        InsightsContent(loaded(InsightsTab.Reports).copy(compare = compare), InsightsActions())
     }
 
     @Test

@@ -30,6 +30,7 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
@@ -43,6 +44,8 @@ import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.ProjectionReport
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
+import com.wineff.akonmoney.domain.report.TagComparison
+import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -305,4 +308,26 @@ class FakeProjectionRepository(initial: ProjectionData = EMPTY_PROJECTION) : Pro
         saved += recorded
         data.value = data.value.copy(recorded = recorded)
     }
+}
+
+data class CompareCall(val tagIds: List<Long>, val range: DateRange)
+
+class FakeCompareRepository(
+    initial: CompareSelection = CompareSelection(),
+    var comparisonOf: (CompareCall) -> TagComparison = { TagComparison.EMPTY },
+) : CompareRepository {
+    val saved = MutableStateFlow(initial)
+    val calls = mutableListOf<CompareCall>()
+
+    override fun selection(): Flow<CompareSelection> = saved
+
+    override fun compare(tagIds: List<Long>, range: DateRange): Flow<TagComparison> {
+        val call = CompareCall(tagIds, range)
+        calls += call
+        return flowOf(comparisonOf(call))
+    }
+
+    override suspend fun setTagIds(tagIds: List<Long>) = saved.update { it.copy(tagIds = tagIds) }
+
+    override suspend fun setPeriod(period: InsightsPeriod) = saved.update { it.copy(period = period) }
 }
