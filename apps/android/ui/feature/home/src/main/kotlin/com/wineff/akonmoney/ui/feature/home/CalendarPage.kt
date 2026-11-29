@@ -107,31 +107,13 @@ internal fun CalendarPage(state: HomeState, actions: HomeActions, contentPadding
 @Composable
 private fun CalendarGrid(calendar: CalendarMonth, actions: HomeActions) {
     val cells: List<CalendarDay?> = List(calendar.leadingBlanks) { null } + calendar.days
-    val onNext by rememberUpdatedState(actions.onNextMonth)
-    val onPrevious by rememberUpdatedState(actions.onPreviousMonth)
     Column(
         modifier =
         Modifier
             .fillMaxWidth()
             .padding(horizontal = MaterialTheme.padding.medium)
             .padding(bottom = GridBottomGap)
-            .pointerInput(Unit) {
-                var dragged = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { dragged = 0f },
-                    onDragEnd = {
-                        val threshold = MonthSwipeThreshold.toPx()
-                        when {
-                            dragged <= -threshold -> onNext()
-                            dragged >= threshold -> onPrevious()
-                        }
-                    },
-                    onHorizontalDrag = { change, amount ->
-                        change.consume()
-                        dragged += amount
-                    },
-                )
-            }
+            .monthSwipe(actions.onNextMonth, actions.onPreviousMonth)
             .testTag(TestTags.HOME_CALENDAR_GRID),
         verticalArrangement = Arrangement.spacedBy(CellGap),
     ) {
@@ -166,6 +148,29 @@ private fun CalendarGrid(calendar: CalendarMonth, actions: HomeActions) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Modifier.monthSwipe(onNextMonth: () -> Unit, onPreviousMonth: () -> Unit): Modifier {
+    val onNext by rememberUpdatedState(onNextMonth)
+    val onPrevious by rememberUpdatedState(onPreviousMonth)
+    return pointerInput(Unit) {
+        var dragged = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { dragged = 0f },
+            onDragEnd = {
+                val threshold = MonthSwipeThreshold.toPx()
+                when {
+                    dragged <= -threshold -> onNext()
+                    dragged >= threshold -> onPrevious()
+                }
+            },
+            onHorizontalDrag = { change, amount ->
+                change.consume()
+                dragged += amount
+            },
+        )
     }
 }
 
