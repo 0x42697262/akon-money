@@ -106,7 +106,7 @@ private val SAMPLE_CURVES =
         sampleCurve(YearMonth.of(2026, 9), SEPTEMBER_DAYS.map { it.spentMinor }, TODAY),
     )
 
-private fun sampleState(
+internal fun sampleState(
     filter: HistoryFilter = HistoryFilter(),
     selection: Selection? = null,
     preferred: HistoryGroup = HistoryGroup.None,

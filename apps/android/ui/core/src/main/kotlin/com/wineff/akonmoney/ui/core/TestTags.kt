@@ -101,6 +101,7 @@ object TestTags {
     const val ICON_PICKER_SEARCH = "icon_picker_search"
     const val ICON_PICKER_RESET = "icon_picker_reset"
     const val ICON_PICKER_RESULTS = "icon_picker_results"
+    const val ICON_PICKER_COUNT = "icon_picker_count"
     const val ICON_PICKER_GROUP_PREFIX = "icon_picker_group_"
     const val ICON_PICKER_ITEM_PREFIX = "icon_picker_item_"
     const val CATEGORY_MANAGER = "category_manager"

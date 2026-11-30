@@ -3,6 +3,8 @@ package com.wineff.akonmoney.ui.feature.editor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -10,10 +12,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,6 +29,7 @@ import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
+import com.wineff.akonmoney.ui.core.components.AdaptiveSheetContent
 import com.wineff.akonmoney.ui.core.components.row.LocalRowAppearance
 import com.wineff.akonmoney.ui.core.components.row.RowAppearance
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
@@ -51,6 +58,7 @@ private val DATE = Tag(4, "Date", "#AF52DE", "Food", false)
 private val EATING_OUT = Tag(5, "Eating Out", "#FF9500", "Food", false)
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private const val SCRIM_ALPHA = 0.5f
+private val KeyboardHeight = 300.dp
 
 private fun repeatItem(note: String, minor: Long, text: String, tag: Tag, mode: RepeatLabel = RepeatLabel.FirstTag) =
     RepeatItem(
@@ -62,7 +70,7 @@ private fun repeatItem(note: String, minor: Long, text: String, tag: Tag, mode: 
         label = repeatChipLabel(note, listOf(tag), text, mode),
     )
 
-private fun s3State() = AddState(
+internal fun s3State() = AddState(
     today = TODAY,
     loading = false,
     draft =
@@ -114,7 +122,7 @@ private fun s14Dialog() = EditorDialog.ManualRate(
     reason = RatePromptReason.NoOnlineRate,
 )
 
-private fun s4State(showIds: Boolean) = EditState(
+internal fun s4State(showIds: Boolean) = EditState(
     today = TODAY,
     loading = false,
     draft =
@@ -142,7 +150,7 @@ private fun s4State(showIds: Boolean) = EditState(
 private val COOKIES = Tag(6, "Cookies", "#FF9500", "Food", false)
 private val CONDO = Tag(7, "Condo dues", "#30B0C7", "Bills", false)
 private val POWER = Tag(8, "Electricity", "#30B0C7", "Bills", false)
-private val PICKER_GROUPS =
+internal val PICKER_GROUPS =
     listOf(
         TagGroup("Food", listOf(COFFEE, COOKIES, FOOD, EATING_OUT)),
         TagGroup("Bills", listOf(CONDO, POWER)),
@@ -247,6 +255,20 @@ class EditorScreenshotTest {
         Sheet { AddContent(state = noteRepeatState(), actions = AddActions()) }
     }
 
+    @Test
+    fun d98PickerAboveKeyboard() = capture("d98-tag-picker-keyboard") {
+        KeyboardShown {
+            AdaptiveSheetContent(isTabletUi = false, enableImplicitDismiss = true, onDismissRequest = {}) {
+                TagPickerContent(
+                    stringResource(R.string.editor_tags),
+                    PICKER_GROUPS,
+                    TagPickerState(listOf(COFFEE.id), query = ""),
+                    TagPickerActions(),
+                )
+            }
+        }
+    }
+
     private fun capture(name: String, content: @Composable () -> Unit) {
         captureRoboImage("src/test/screenshots/$name.png") {
             AkonTheme(themeMode = ThemeMode.Dark) {
@@ -264,5 +286,26 @@ private fun Sheet(content: @Composable () -> Unit) {
             shape = SheetShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) { content() }
+    }
+}
+
+@Composable
+private fun KeyboardShown(content: @Composable () -> Unit) {
+    val view = LocalView.current
+    val heightPx = with(LocalDensity.current) { KeyboardHeight.roundToPx() }
+    LaunchedEffect(view) {
+        withFrameNanos {}
+        view.post { view.dispatchKeyboard(heightPx) }
+    }
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA))) {
+        content()
+        Box(
+            modifier =
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(KeyboardHeight)
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = SCRIM_ALPHA)),
+        )
     }
 }

@@ -125,6 +125,7 @@ fun HistoryContent(
                 }
             }
         },
+        keyboardAware = state.filter.search != null,
     ) { padding ->
         if (state.loading) {
             LoadingScreen(Modifier.padding(padding))

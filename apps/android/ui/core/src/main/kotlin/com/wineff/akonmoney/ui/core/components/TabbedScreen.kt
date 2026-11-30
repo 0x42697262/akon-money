@@ -52,6 +52,7 @@ fun TabbedScreen(
             )
         },
         snackbarHostState = snackbarHostState,
+        keyboardAware = searchQuery != null,
     ) { contentPadding ->
         val layoutDirection = LocalLayoutDirection.current
         Column(
