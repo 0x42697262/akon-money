@@ -60,8 +60,18 @@ The previous release cannot read anything the new release wrote, so only the bac
 A CSV shortcut exists but needs care:
 
 - Export CSV… always exports **every** expense, so importing the whole file into the restored
-  database duplicates everything from before the upgrade. Before importing, delete every row dated
-  on or before the day of the pre-upgrade backup.
+  database duplicates everything from before the upgrade. Filter by `id`, not by date:
+  1. Before uninstalling, export a CSV from the new app with the `id` column on (it is the first
+     column by default).
+  2. After restoring, export a CSV from the restored app too and note the largest value in its
+     `id` column.
+  3. Delete from the new app's CSV every row whose `id` is at or below that number. Expense IDs are
+     `AUTOINCREMENT`, so they only grow and are never reused: what is left is exactly what was
+     added after the backup. Import ignores the `id` column and other extra columns.
+- Edits and deletions made after the upgrade to rows that were already in the backup are not
+  carried over; redo them by hand. An older row deleted and brought back with **UNDO** after the
+  upgrade gets a new, larger ID, so it survives the filter while the backup still holds the
+  original; remove it from the file by hand.
 - Import CSV… in the current releases ignores `currency_code`: each row's `amount_minor` is stored
   as the main currency, so a non-main-currency expense comes back with the wrong value. Remove those
   rows from the file and re-enter them by hand. Once fix/store-gaps lands, Import CSV refuses a
