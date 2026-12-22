@@ -3,8 +3,12 @@ package com.wineff.akonmoney.ui.feature.backup
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.CsvColumnKey
+import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -39,6 +43,30 @@ class BackupViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    @Test
+    fun `a core error keeps backup and restore usable and retry loads the stats again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val guarded =
+            object : BackupRepository by backup {
+                override fun stats(): Flow<DbStats> = failure.guard(backup.stats())
+            }
+        val viewModel = BackupViewModel(guarded, CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+        assertNull(viewModel.state.value.stats)
+        viewModel.openCsvExport()
+        advanceUntilIdle()
+        assertIs<BackupDialog.CsvExport>(viewModel.state.value.dialog)
+        viewModel.dismiss()
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+        assertEquals(backup.stats.value, viewModel.state.value.stats)
+    }
+
     private fun TestScope.started(): BackupViewModel {
         val viewModel = BackupViewModel(backup, CLOCK)
         backgroundScope.launch { viewModel.state.collect {} }
@@ -52,7 +80,7 @@ class BackupViewModelTest {
     fun `the screen shows the database stats and the default csv size`() = runTest(dispatcher) {
         val viewModel = started()
         val state = viewModel.state.value
-        assertFalse(state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals(2_169, state.stats?.expenseCount)
         assertEquals(FakeBackupRepository.sizeFor(DEFAULT_COLUMNS).toLong(), state.defaultCsvSize)
     }

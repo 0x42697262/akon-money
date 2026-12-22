@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -134,6 +135,7 @@ fun MonthLineChart(
     val todayText = stringResource(R.string.chart_today)
     val tap: (String) -> Unit = { key -> currentOnSelection(currentSelection.tap(key, currentMode)) }
     val height: Dp = if (compact) CompactChartHeight else FullChartHeight
+    val labelHeight = labelArea(LineLabelArea, LocalDensity.current.fontScale)
     Column(modifier = modifier.fillMaxWidth()) {
         if (!selection.isEmpty) {
             SelectionRow(line.days, states, selection, testTagPrefix) { currentOnSelection(BarSelection()) }
@@ -142,7 +144,7 @@ fun MonthLineChart(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .height(height + LineLabelArea)
+                .height(height + labelHeight)
                 .pointerInput(Unit) {
                     detectChartGestures(
                         indexAt = { x, width -> ChartSelection.slotAt(x, width, currentDays.size) },
@@ -164,7 +166,7 @@ fun MonthLineChart(
                     .semantics { contentDescription = description }
                     .testTag(chartTestTag),
             ) {
-                val plot = Plot(this, line, compact)
+                val plot = Plot(this, line, compact, labelHeight.toPx())
                 drawBand(plot, line, colors)
                 if (!compact) drawGuides(plot, line, colors, measurer, labelStyle, todayText)
                 drawSeries(plot, line, colors, compact)
@@ -202,11 +204,11 @@ private fun SelectionRow(
     }
 }
 
-private class Plot(scope: DrawScope, line: MonthLine, compact: Boolean) {
+private class Plot(scope: DrawScope, line: MonthLine, compact: Boolean, labelPx: Float) {
     val count = maxOf(1, line.days.size)
     val slot = scope.size.width / count
     val top = with(scope) { (if (compact) CompactTopRoom else TopRoom).toPx() }
-    val bottom = scope.size.height - with(scope) { LineLabelArea.toPx() }
+    val bottom = scope.size.height - labelPx
     private val largest =
         listOf(line.cumulative, line.high, line.median, line.lastMonth, line.projection)
             .flatten()

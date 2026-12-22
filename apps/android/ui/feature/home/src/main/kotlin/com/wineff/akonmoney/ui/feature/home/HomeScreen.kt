@@ -21,7 +21,9 @@ import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
+import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.launch
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 private const val ANY_DOCUMENT = "*/*"
 
@@ -38,8 +40,8 @@ fun HomeScreen() {
             uri?.let { viewModel.onBackupPicked(it.toString()) }
         }
 
-    LaunchedEffect(state.loading) {
-        if (!state.loading && !startPageApplied) {
+    LaunchedEffect(state.load) {
+        if (state.load == LoadState.Content && !startPageApplied) {
             pagerState.scrollToPage(state.startPage.ordinal)
             startPageApplied = true
         }
@@ -65,6 +67,7 @@ fun HomeScreen() {
                 onRestore = { picker.launch(arrayOf(ANY_DOCUMENT)) },
                 onConfirmRestore = viewModel::confirmRestore,
                 onDismissDialog = viewModel::dismissDialog,
+                onRetry = viewModel::retry,
             )
         }
     HomeContent(state = state, pagerState = pagerState, actions = actions, snackbarHostState = snackbarHostState)
@@ -84,6 +87,9 @@ private fun HomeEventEffect(viewModel: HomeViewModel, snackbarHostState: Snackba
                     scope.launch {
                         snackbarHostState.showSnackbar(event.message ?: resources.getString(R.string.home_error))
                     }
+
+                is HomeEvent.SaveFailed ->
+                    scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
             }
         }
     }

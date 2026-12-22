@@ -10,6 +10,8 @@ import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.domain.report.UnusualDays
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.format.FormatConstants
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.dayLabel
@@ -22,7 +24,6 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
@@ -128,28 +129,28 @@ private fun summaryLabel(group: TimelineGroup, from: LocalDate, to: LocalDate, t
     }
 
 internal fun dayTitle(date: LocalDate, today: LocalDate, locale: Locale): String = date.format(
-    DateTimeFormatter.ofPattern(
-        if (date.year == today.year) HistoryConstants.DAY_TITLE_PATTERN else HistoryConstants.DAY_TITLE_YEAR_PATTERN,
+    DateFormats.formatter(
+        if (date.year == today.year) DateSkeleton.WeekdayDay else DateSkeleton.WeekdayDayYear,
         locale,
     ),
 )
 
 internal fun monthLabel(date: LocalDate, locale: Locale): String =
-    date.format(DateTimeFormatter.ofPattern(HistoryConstants.MONTH_TITLE_PATTERN, locale))
+    date.format(DateFormats.formatter(DateSkeleton.MonthYear, locale))
 
 internal fun weekLabel(from: LocalDate, to: LocalDate, today: LocalDate, locale: Locale): String {
     val withYear = from.year != to.year || from.year != today.year
     val start =
-        DateTimeFormatter.ofPattern(
-            if (withYear) HistoryConstants.DAY_YEAR_PATTERN else HistoryConstants.DAY_PATTERN,
+        DateFormats.formatter(
+            if (withYear) DateSkeleton.DayYear else DateSkeleton.Day,
             locale,
         )
     val end =
-        DateTimeFormatter.ofPattern(
+        DateFormats.formatter(
             when {
-                withYear -> HistoryConstants.DAY_YEAR_PATTERN
-                from.month == to.month -> HistoryConstants.DAY_OF_MONTH_PATTERN
-                else -> HistoryConstants.DAY_PATTERN
+                withYear -> DateSkeleton.DayYear
+                from.month == to.month -> DateSkeleton.DayOfMonth
+                else -> DateSkeleton.Day
             },
             locale,
         )

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.DayHeader
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
@@ -37,10 +38,14 @@ import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
 import com.wineff.akonmoney.ui.core.components.row.ExpenseRowData
 import com.wineff.akonmoney.ui.core.components.row.clockTime
 import com.wineff.akonmoney.ui.core.components.tagColor
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
+import com.wineff.akonmoney.ui.core.format.is24HourClock
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.insights.ChangeLabel
@@ -53,7 +58,6 @@ import com.wineff.akonmoney.ui.feature.insights.changeColor
 import com.wineff.akonmoney.ui.feature.insights.monthOrNull
 import com.wineff.akonmoney.ui.feature.insights.shortDate
 import java.time.DayOfWeek
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 
 private val ChipDot = 8.dp
@@ -69,6 +73,7 @@ class DrillActions(
     val onHistory: () -> Unit = {},
     val onTag: (Long?) -> Unit = {},
     val onSelectMonths: (BarSelection) -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 @Composable
@@ -89,23 +94,28 @@ fun DrillContent(state: DrillState, actions: DrillActions) {
             )
         },
     ) { padding ->
-        if (state.loading) {
-            LoadingScreen(Modifier.padding(padding))
-            return@Scaffold
+        when (state.load) {
+            LoadState.Loading -> LoadingScreen(Modifier.padding(padding))
+            LoadState.Error -> ErrorScreen(actions.onRetry, Modifier.padding(padding))
+            LoadState.Content, LoadState.Empty -> DrillList(state, actions, padding)
         }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().testTag(TestTags.DRILL_LIST),
-            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = ListBottom),
-        ) {
-            item(key = KEY_SUMMARY) { Summary(state, actions.onSelectMonths) }
-            if (state.tags.isNotEmpty()) item(key = KEY_TAGS) { TagChips(state, actions.onTag) }
-            if (state.days.isEmpty()) item(key = KEY_EMPTY) { EmptyLine() }
-            state.days.forEach { day ->
-                item(key = "day_" + day.date) {
-                    DayHeader(label = dayLabelText(dayLabel(day.date, state.today, currentLocale())), total = day.total)
-                }
-                items(day.rows, key = { "row_" + it.id }) { row -> DrillRowItem(row) }
+    }
+}
+
+@Composable
+private fun DrillList(state: DrillState, actions: DrillActions, padding: PaddingValues) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().testTag(TestTags.DRILL_LIST),
+        contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = ListBottom),
+    ) {
+        item(key = KEY_SUMMARY) { Summary(state, actions.onSelectMonths) }
+        if (state.tags.isNotEmpty()) item(key = KEY_TAGS) { TagChips(state, actions.onTag) }
+        if (state.days.isEmpty()) item(key = KEY_EMPTY) { EmptyLine() }
+        state.days.forEach { day ->
+            item(key = "day_" + day.date) {
+                DayHeader(label = dayLabelText(dayLabel(day.date, state.today, currentLocale())), total = day.total)
             }
+            items(day.rows, key = { "row_" + it.id }) { row -> DrillRowItem(row) }
         }
     }
 }
@@ -121,7 +131,7 @@ private fun drillTitle(state: DrillState): String {
 
             InsightDrillKind.Month ->
                 (state.selectedMonths.singleOrNull() ?: monthOrNull(drill.key))
-                    ?.format(DateTimeFormatter.ofPattern(InsightsConstants.MONTH_YEAR_PATTERN, locale))
+                    ?.format(DateFormats.formatter(DateSkeleton.MonthYear, locale))
                     ?: drill.key
 
             InsightDrillKind.Tier -> stringResource(R.string.drill_tier, drill.key)
@@ -131,7 +141,7 @@ private fun drillTitle(state: DrillState): String {
     if (drill.kind == InsightDrillKind.Month) return name
     val period =
         if (state.from.month == state.to.month && state.from.year == state.to.year) {
-            state.from.format(DateTimeFormatter.ofPattern(InsightsConstants.MONTH_PATTERN, locale))
+            state.from.format(DateFormats.formatter(DateSkeleton.Month, locale))
         } else {
             stringResource(R.string.insights_period_span, shortDate(state.from), shortDate(state.to))
         }
@@ -215,6 +225,7 @@ private fun EmptyLine() {
 @Composable
 private fun DrillRowItem(row: DrillRow) {
     val locale = currentLocale()
+    val is24Hour = is24HourClock()
     ExpenseListRow(
         data =
         ExpenseRowData(
@@ -222,7 +233,7 @@ private fun DrillRowItem(row: DrillRow) {
             note = row.note,
             tags = row.tags,
             amount = row.amount,
-            time = row.time?.let { clockTime(it, locale) },
+            time = row.time?.let { clockTime(it, locale, is24Hour) },
             isTransfer = false,
         ),
         modifier = Modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + row.id),

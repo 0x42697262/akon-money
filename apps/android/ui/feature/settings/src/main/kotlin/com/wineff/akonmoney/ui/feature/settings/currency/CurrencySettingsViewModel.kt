@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.settings.currency
 
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
@@ -11,6 +12,9 @@ import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import com.wineff.akonmoney.ui.feature.settings.SettingsConstants
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -50,11 +54,13 @@ sealed interface CurrencyDialog {
 
 sealed interface CurrencyEvent {
     data class Switched(val currency: Currency, val updated: Int) : CurrencyEvent
+
+    data class SaveFailed(val cause: DomainError) : CurrencyEvent
 }
 
 @Immutable
 data class CurrencySettingsState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val main: Currency? = null,
     val currencies: List<Currency> = emptyList(),
     val onlineRates: Boolean = true,
@@ -65,13 +71,20 @@ data class CurrencySettingsState(
 )
 
 class CurrencySettingsViewModel(
+    private val savedState: SavedStateHandle,
     private val currency: CurrencyRepository,
     private val preferences: PreferencesRepository,
     backup: BackupRepository,
 ) : ViewModel() {
-    private val dialog = MutableStateFlow<CurrencyDialog?>(null)
+    private val dialog =
+        MutableStateFlow<CurrencyDialog?>(
+            savedState.get<ArrayList<String>>(SettingsConstants.ADD_SHEET_STATE_KEY)?.let {
+                CurrencyDialog.AddSheetPicker(it.toList())
+            },
+        )
     private val eventChannel = Channel<CurrencyEvent>(Channel.BUFFERED)
     private var switchJob: Job? = null
+    private val loadRetry = LoadRetry()
 
     val events: Flow<CurrencyEvent> = eventChannel.receiveAsFlow()
 
@@ -91,7 +104,7 @@ class CurrencySettingsViewModel(
             dialog,
         ) { (main, list), prefs, saved, count, open ->
             CurrencySettingsState(
-                loading = false,
+                load = LoadState.Content,
                 main = main,
                 currencies = list,
                 onlineRates = prefs.onlineRates,
@@ -100,11 +113,33 @@ class CurrencySettingsViewModel(
                 expenseCount = count,
                 dialog = open,
             )
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
-            CurrencySettingsState(),
-        )
+        }.recoverLoad(loadRetry) { CurrencySettingsState(load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
+                CurrencySettingsState(),
+            )
+
+    init {
+        viewModelScope.launch {
+            dialog.collect { open ->
+                savedState[SettingsConstants.ADD_SHEET_STATE_KEY] =
+                    (open as? CurrencyDialog.AddSheetPicker)?.selected?.let(::ArrayList)
+            }
+        }
+    }
+
+    fun retry() = loadRetry.retry()
+
+    private fun saving(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (error: DomainError) {
+                eventChannel.send(CurrencyEvent.SaveFailed(error))
+            }
+        }
+    }
 
     fun openMainPicker() {
         dialog.value = CurrencyDialog.MainPicker
@@ -142,7 +177,7 @@ class CurrencySettingsViewModel(
     }
 
     fun setOnlineRates(enabled: Boolean) {
-        viewModelScope.launch { preferences.setOnlineRates(enabled) }
+        saving { preferences.setOnlineRates(enabled) }
     }
 
     fun openAddSheetPicker() {
@@ -161,7 +196,7 @@ class CurrencySettingsViewModel(
         val picked = (dialog.value as? CurrencyDialog.AddSheetPicker)?.selected ?: return
         val ordered = state.value.currencies.map { it.code }.filter { it in picked }
         dialog.value = null
-        viewModelScope.launch { preferences.setAddSheetCurrencies(ordered) }
+        saving { preferences.setAddSheetCurrencies(ordered) }
     }
 
     private suspend fun onStep(target: Currency, step: MainCurrencyChange) {

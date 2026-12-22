@@ -26,17 +26,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.format.formatBytes
 import com.wineff.akonmoney.ui.core.icons.SettingsIcons
 import com.wineff.akonmoney.ui.core.settings.Preference
 import com.wineff.akonmoney.ui.core.settings.widget.SwitchPreferenceWidget
 import com.wineff.akonmoney.ui.core.settings.widget.TextPreferenceWidget
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.settings.R
 import com.wineff.akonmoney.ui.feature.settings.SettingsPage
 import com.wineff.akonmoney.ui.feature.settings.SettingsScaffold
 import java.text.NumberFormat
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 private val LogTextSize = 11.sp
 private val LogLineHeight = 15.sp
@@ -46,6 +49,7 @@ class AdvancedActions(
     val onBack: () -> Unit = {},
     val onLogging: (Boolean) -> Unit = {},
     val onOpenLog: () -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 @Stable
@@ -56,6 +60,7 @@ class DebugLogActions(
     val onAskClear: () -> Unit = {},
     val onDismissClear: () -> Unit = {},
     val onConfirmClear: () -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 @Composable
@@ -63,8 +68,7 @@ private fun logSummary(info: DebugLogInfo): String =
     pluralStringResource(R.plurals.settings_debug_info, info.entries, info.entries, formatBytes(info.sizeBytes))
 
 @Composable
-fun AdvancedContent(state: AdvancedState, actions: AdvancedActions) {
-    val number = NumberFormat.getIntegerInstance(currentLocale())
+fun AdvancedContent(state: AdvancedState, actions: AdvancedActions, snackbarHostState: SnackbarHostState? = null) {
     val log = state.log
     val stats = state.stats
     val items =
@@ -92,19 +96,7 @@ fun AdvancedContent(state: AdvancedState, actions: AdvancedActions) {
                 title = stringResource(R.string.settings_database_group),
                 preferenceItems =
                 listOf(
-                    Preference.PreferenceItem.TextPreference(
-                        title = stringResource(R.string.settings_database),
-                        subtitle =
-                        stats?.let {
-                            stringResource(
-                                R.string.settings_database_summary,
-                                number.format(it.expenseCount),
-                                number.format(it.tagCount),
-                                formatBytes(it.sizeBytes),
-                            )
-                        },
-                        icon = SettingsIcons.Database,
-                    ),
+                    databaseItem(state, actions.onRetry),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(R.string.settings_schema_version),
                         subtitle = stats?.schemaVersion?.toString(),
@@ -112,7 +104,33 @@ fun AdvancedContent(state: AdvancedState, actions: AdvancedActions) {
                 ),
             ),
         )
-    SettingsPage(stringResource(R.string.settings_advanced), actions.onBack, items)
+    SettingsPage(stringResource(R.string.settings_advanced), actions.onBack, items, snackbarHostState)
+}
+
+@Composable
+private fun databaseItem(state: AdvancedState, onRetry: () -> Unit): Preference.PreferenceItem.TextPreference {
+    val number = NumberFormat.getIntegerInstance(currentLocale())
+    if (state.load == LoadState.Error) {
+        return Preference.PreferenceItem.TextPreference(
+            title = stringResource(R.string.settings_database),
+            subtitle = stringResource(CoreR.string.error_load_row),
+            icon = SettingsIcons.Database,
+            onClick = onRetry,
+        )
+    }
+    return Preference.PreferenceItem.TextPreference(
+        title = stringResource(R.string.settings_database),
+        subtitle =
+        state.stats?.let {
+            stringResource(
+                R.string.settings_database_summary,
+                number.format(it.expenseCount),
+                number.format(it.tagCount),
+                formatBytes(it.sizeBytes),
+            )
+        },
+        icon = SettingsIcons.Database,
+    )
 }
 
 @Composable
@@ -128,6 +146,10 @@ fun DebugLogContent(
         snackbarHostState = snackbarHostState,
         actions = { DebugLogToolbar(state, actions) },
     ) { padding ->
+        if (state.load == LoadState.Error) {
+            ErrorScreen(actions.onRetry, Modifier.padding(padding))
+            return@SettingsScaffold
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(TestTags.DEBUG_LOG_LIST),
             state = listState,
@@ -143,7 +165,7 @@ fun DebugLogContent(
                 )
             }
             item(key = KEY_DIVIDER) { HorizontalDivider() }
-            if (state.lines.isEmpty() && !state.loading) {
+            if (state.lines.isEmpty() && state.load == LoadState.Content) {
                 item(key = KEY_EMPTY) {
                     TextPreferenceWidget(
                         subtitle =

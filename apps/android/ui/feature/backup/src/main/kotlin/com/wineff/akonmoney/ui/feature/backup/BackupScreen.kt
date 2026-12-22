@@ -63,16 +63,27 @@ fun BackupScreen() {
                 onMoveColumn = viewModel::moveColumn,
                 onFlag = viewModel::setFlag,
                 onExportCsv = { createCsv.launch(viewModel.csvFileName()) },
+                onRetry = viewModel::retry,
             )
         }
     BackupContent(state, actions, snackbarHostState)
 }
 
 private fun messageOf(event: BackupEvent, resources: Resources): String = when (event) {
-    is BackupEvent.BackupCreated -> resources.getString(R.string.backup_created, formatBytes(event.sizeBytes))
+    is BackupEvent.BackupCreated -> resources.getString(
+        R.string.backup_created,
+        formatBytes(event.sizeBytes, resources),
+    )
+
     BackupEvent.Restored -> resources.getString(R.string.backup_restored)
-    is BackupEvent.CsvExported -> resources.getString(R.string.backup_csv_exported, formatBytes(event.sizeBytes))
+
+    is BackupEvent.CsvExported -> resources.getString(
+        R.string.backup_csv_exported,
+        formatBytes(event.sizeBytes, resources),
+    )
+
     is BackupEvent.CsvImported -> importedMessage(event, resources)
+
     is BackupEvent.Failed -> event.message ?: resources.getString(CoreR.string.error_generic)
 }
 

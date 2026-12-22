@@ -26,6 +26,7 @@ fun TagsScreen() {
                 when (event) {
                     is TagsEvent.TagDeleted -> resources.getString(R.string.tags_deleted, event.name)
                     is TagsEvent.Error -> event.message ?: resources.getString(R.string.tags_error)
+                    is TagsEvent.SavedWithoutSettings -> resources.getString(R.string.tags_saved_without_settings)
                 }
             scope.launch { snackbarHostState.showSnackbar(message) }
         }
@@ -39,6 +40,7 @@ private fun rememberTagsActions(viewModel: TagsViewModel): TagsActions {
     return remember(viewModel, navigator) {
         TagsActions(
             onBack = navigator::back,
+            onRetry = viewModel::retry,
             onSearch = viewModel::setSearch,
             onMove = viewModel::move,
             onDrop = viewModel::commitOrder,

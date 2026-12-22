@@ -12,6 +12,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import org.junit.Rule
@@ -80,7 +81,7 @@ private fun bigTiers(): InsightsState {
             }
         }
     return InsightsState(
-        loading = false,
+        load = LoadState.Content,
         from = NOV_1,
         to = TODAY,
         tab = InsightsTab.Days,

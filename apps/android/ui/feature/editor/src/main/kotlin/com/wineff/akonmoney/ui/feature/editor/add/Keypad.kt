@@ -5,10 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.DISABLED_ALPHA
@@ -29,6 +30,7 @@ import com.wineff.akonmoney.ui.feature.editor.KeypadKey
 import com.wineff.akonmoney.ui.feature.editor.R
 
 private val KeyHeight = 52.dp
+private val SaveMinFontSize = 10.sp
 private val KeySpacing = 8.dp
 private const val DISABLED_CONTAINER_ALPHA = 0.12f
 
@@ -53,22 +55,38 @@ private val rows: List<List<Pad>> =
             digit('7'),
             digit('8'),
             digit('9'),
-            operator(EditorConstants.DIVIDE, "divide"),
-            Pad.Input(KeypadKey.Backspace, "", "backspace", KeyStyle.Function),
+            operator(EditorConstants.DIVIDE, TestTags.ADD_KEY_DIVIDE_SUFFIX),
+            Pad.Input(KeypadKey.Backspace, "", TestTags.ADD_KEY_BACKSPACE_SUFFIX, KeyStyle.Function),
         ),
         listOf(
             digit('4'),
             digit('5'),
             digit('6'),
-            operator(EditorConstants.TIMES, "times"),
-            Pad.Input(KeypadKey.Parenthesis, "", "paren", KeyStyle.Function),
+            operator(EditorConstants.TIMES, TestTags.ADD_KEY_TIMES_SUFFIX),
+            Pad.Input(KeypadKey.Parenthesis, "", TestTags.ADD_KEY_PAREN_SUFFIX, KeyStyle.Function),
         ),
-        listOf(digit('1'), digit('2'), digit('3'), operator(EditorConstants.MINUS, "minus"), Pad.Note),
         listOf(
-            Pad.Input(KeypadKey.Point, EditorConstants.DECIMAL_POINT.toString(), "point", KeyStyle.Digit),
+            digit('1'),
+            digit('2'),
+            digit('3'),
+            operator(EditorConstants.MINUS, TestTags.ADD_KEY_MINUS_SUFFIX),
+            Pad.Note,
+        ),
+        listOf(
+            Pad.Input(
+                KeypadKey.Point,
+                EditorConstants.DECIMAL_POINT.toString(),
+                TestTags.ADD_KEY_POINT_SUFFIX,
+                KeyStyle.Digit,
+            ),
             digit('0'),
-            Pad.Input(KeypadKey.DoubleZero, EditorConstants.DOUBLE_ZERO, "00", KeyStyle.Digit),
-            operator(EditorConstants.PLUS, "plus"),
+            Pad.Input(
+                KeypadKey.DoubleZero,
+                EditorConstants.DOUBLE_ZERO,
+                TestTags.ADD_KEY_DOUBLE_ZERO_SUFFIX,
+                KeyStyle.Digit,
+            ),
+            operator(EditorConstants.PLUS, TestTags.ADD_KEY_PLUS_SUFFIX),
             Pad.Save,
         ),
     )
@@ -91,7 +109,7 @@ internal fun Keypad(
                         Pad.Note ->
                             Key(
                                 style = KeyStyle.Function,
-                                tag = "note",
+                                tag = TestTags.ADD_KEY_NOTE_SUFFIX,
                                 onClick = onNote,
                             ) { KeyIcon(AkonIcons.Notes, stringResource(R.string.editor_note_key)) }
 
@@ -103,10 +121,7 @@ internal fun Keypad(
                                 enabled = canSave,
                                 modifier = Modifier.testTag(TestTags.ADD_SAVE),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.editor_save),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
+                                SaveLabel(stringResource(R.string.editor_save))
                             }
                     }
                 }
@@ -142,13 +157,13 @@ private fun RowScope.Key(
         modifier =
         modifier
             .weight(1f)
-            .height(KeyHeight)
+            .heightIn(min = KeyHeight)
             .then(if (tag != null) Modifier.testTag(TestTags.ADD_KEY_PREFIX + tag) else Modifier),
         shape = CircleShape,
         color = if (enabled) container else MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTAINER_ALPHA),
         contentColor = if (enabled) contentColor else MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA),
     ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { content() }
     }
 }
 
@@ -161,6 +176,17 @@ private fun keyColors(style: KeyStyle): Pair<Color, Color> {
         KeyStyle.Function -> scheme.secondaryContainer to scheme.onSecondaryContainer
         KeyStyle.Save -> scheme.primary to scheme.onPrimary
     }
+}
+
+@Composable
+private fun SaveLabel(text: String) {
+    val style = MaterialTheme.typography.titleMedium
+    Text(
+        text = text,
+        style = style,
+        maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = SaveMinFontSize, maxFontSize = style.fontSize),
+    )
 }
 
 @Composable

@@ -376,9 +376,9 @@ private class MeasuredListScrollIndicatorState(private val state: LazyListState)
     fun itemAt(offset: Int): Pair<Int, Int> {
         sync()
         var start = 0
-        for (i in sizes.indices) {
-            val size = sizeAt(i)
-            if (start + size > offset || i == sizes.lastIndex) return i to (offset - start).coerceAtLeast(0)
+        for (index in sizes.indices) {
+            val size = sizeAt(index)
+            if (start + size > offset || index == sizes.lastIndex) return index to (offset - start).coerceAtLeast(0)
             start += size
         }
         return 0 to 0
@@ -410,14 +410,14 @@ private class MeasuredListScrollIndicatorState(private val state: LazyListState)
             .coerceAtMost(Int.MAX_VALUE - 1L)
             .toInt()
         var start = 0
-        for (i in 0..<first.index) start += sizeAt(i)
+        for (index in 0..<first.index) start += sizeAt(index)
         val offset = start - first.offset
         _scrollOffset = if (layoutInfo.reverseLayout) _contentSize - _viewportSize - offset else offset
     }
 
     private fun resize(count: Int) {
         if (count == sizes.size) return
-        for (i in count..<sizes.size) forget(i)
+        for (index in count..<sizes.size) forget(index)
         sizes = sizes.copyOf(count)
         types = types.copyOf(count)
     }

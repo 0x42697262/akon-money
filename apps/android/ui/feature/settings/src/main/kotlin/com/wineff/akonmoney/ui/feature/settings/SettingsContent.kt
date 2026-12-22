@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.settings
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarHostState
@@ -28,9 +29,11 @@ import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.SettingsIcons
+import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.settings.Preference
 import com.wineff.akonmoney.ui.core.settings.PreferenceScreen
 import com.wineff.akonmoney.ui.core.settings.widget.TextPreferenceWidget
@@ -365,8 +368,20 @@ fun TagsSettingsContent(state: SettingsState, actions: SettingsActions) {
 }
 
 @Composable
-internal fun SettingsPage(title: String, onBack: () -> Unit, items: List<Preference>) {
-    SettingsScaffold(title, onBack, null) { padding ->
+fun SettingsErrorContent(actions: SettingsActions) {
+    SettingsScaffold(stringResource(R.string.settings_title), actions.onBack, null) { padding ->
+        ErrorScreen(actions.onRetry, Modifier.padding(padding))
+    }
+}
+
+@Composable
+internal fun SettingsPage(
+    title: String,
+    onBack: () -> Unit,
+    items: List<Preference>,
+    snackbarHostState: SnackbarHostState? = LocalSnackbarHostState.current,
+) {
+    SettingsScaffold(title, onBack, snackbarHostState) { padding ->
         PreferenceScreen(items = items, modifier = Modifier.fillMaxSize(), contentPadding = padding)
     }
 }

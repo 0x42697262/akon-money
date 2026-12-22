@@ -14,6 +14,7 @@ import com.wineff.akonmoney.ui.core.icons.IconGroup
 import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
 import com.wineff.akonmoney.ui.core.icons.LocalTagIcons
 import com.wineff.akonmoney.ui.core.icons.MaterialSymbolTable
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import org.junit.Test
@@ -31,7 +32,7 @@ private fun sampleState(): TagsState {
     val categories = orderedCategories(PreferenceDefaults.categories, SAMPLE_TAGS)
     val counts = SAMPLE_TAGS.groupingBy { it.category }.eachCount()
     return TagsState(
-        loading = false,
+        load = LoadState.Content,
         sections = tagSections(SAMPLE_TAGS, categories, MOCKUP_ORDER, SAMPLE_USAGE),
         categories = categories.map { CategoryInfo(it, counts[it] ?: 0) },
         tagCount = SAMPLE_TAGS.size,

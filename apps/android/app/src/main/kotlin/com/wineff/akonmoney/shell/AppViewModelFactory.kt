@@ -32,12 +32,19 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
                 { extras, route -> add(extras, route as? Route.AddExpense ?: Route.AddExpense()) },
             EditViewModel::class.java to { extras, route -> edit(extras, route) },
             HistoryViewModel::class.java to { extras, _ -> history(extras) },
-            TagsViewModel::class.java to { _, _ -> TagsViewModel(container.tags, container.preferences) },
+            TagsViewModel::class.java to { extras, _ ->
+                TagsViewModel(extras.createSavedStateHandle(), container.tags, container.preferences)
+            },
             MoreViewModel::class.java to
                 { _, _ -> MoreViewModel(container.expenses, container.tags, container.preferences) },
             SettingsViewModel::class.java to { _, _ -> SettingsViewModel(container.preferences) },
-            CurrencySettingsViewModel::class.java to { _, _ ->
-                CurrencySettingsViewModel(container.currency, container.preferences, container.backup)
+            CurrencySettingsViewModel::class.java to { extras, _ ->
+                CurrencySettingsViewModel(
+                    extras.createSavedStateHandle(),
+                    container.currency,
+                    container.preferences,
+                    container.backup,
+                )
             },
             AdvancedViewModel::class.java to { _, _ -> AdvancedViewModel(container.backup, container.debugLog) },
             DebugLogViewModel::class.java to { _, _ -> DebugLogViewModel(container.debugLog) },

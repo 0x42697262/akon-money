@@ -34,7 +34,8 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
 - Search notes and tags. **Filter** by period (All, This month, Last month, 3 months, Custom), tags
   (include or exclude), and amount range. **Group** by none, day, week or month. **Sort** by newest,
   oldest, highest or lowest.
-- Long-press rows to select several, then **Add tags**, **Remove tags** or **Delete** them.
+- Long-press rows to select several, then **Add tags**, **Remove tags** or **Delete** them. Delete
+  happens at once, with no dialog, and offers **UNDO**.
 - Swipe to delete (direction set in Settings). Deletes from History or the editor offer **UNDO**.
 
 ### Insights
@@ -86,7 +87,7 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   (Catppuccin, Nord, Tokyo Night, and more). Also **Pure black dark mode** and which page Home and
   History open on.
 - **General**: week start, swipe to delete, chart bar taps, **Breakdown groups by** (renamed from
-  Where it went groups by; lands with fix/ui-gaps), the saved grouping of the Home Breakdown page;
+  Where it went groups by), the saved grouping of the Home Breakdown page;
   row style, tag icons, empty note text, tapping date headers to filter, showing transaction IDs, and
   **Unusual days** (red days in History Months and the Home calendar).
 - **Tags**: editable tag IDs, most-used count. **Currency**: main currency, online rates, Add sheet currencies.

@@ -27,7 +27,9 @@ import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
+import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.launch
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 @Composable
 fun HistoryScreen() {
@@ -39,8 +41,8 @@ fun HistoryScreen() {
     var startPageApplied by rememberSaveable { mutableStateOf(false) }
     var shownFilter by rememberSaveable { mutableStateOf(state.filter) }
 
-    LaunchedEffect(state.loading) {
-        if (!state.loading && !startPageApplied) {
+    LaunchedEffect(state.load) {
+        if (state.load == LoadState.Content && !startPageApplied) {
             pagerState.scrollToPage(state.startPage.ordinal)
             startPageApplied = true
         }
@@ -50,8 +52,8 @@ fun HistoryScreen() {
             snapshotFlow { pagerState.settledPage }.collect { viewModel.onPageShown(HistoryPage.entries[it]) }
         }
     }
-    LaunchedEffect(state.filter, state.loading) {
-        if (!state.loading && state.filter != shownFilter) {
+    LaunchedEffect(state.filter, state.load) {
+        if (state.load == LoadState.Content && state.filter != shownFilter) {
             shownFilter = state.filter
             listState.scrollToItem(0)
         }
@@ -114,6 +116,9 @@ private fun HistoryEventEffect(
                     scope.launch {
                         snackbarHostState.showSnackbar(event.message ?: resources.getString(R.string.history_error))
                     }
+
+                is HistoryEvent.SaveFailed ->
+                    scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
             }
         }
     }
@@ -150,7 +155,7 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             onClearSelection = viewModel::clearSelection,
             onAddTags = viewModel::openAddTags,
             onRemoveTags = viewModel::openRemoveTags,
-            onAskDelete = viewModel::askDelete,
+            onDeleteSelected = viewModel::deleteSelected,
             tagPicker =
             TagPickerActions(
                 onToggle = viewModel::pickerToggle,
@@ -160,9 +165,9 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
                 onDone = viewModel::confirmTags,
                 onDismiss = viewModel::dismissDialog,
             ),
-            onConfirmDelete = viewModel::confirmDelete,
             onGroup = viewModel::setGroup,
             onDrill = viewModel::drillInto,
+            onRetry = viewModel::retry,
         )
     }
 }

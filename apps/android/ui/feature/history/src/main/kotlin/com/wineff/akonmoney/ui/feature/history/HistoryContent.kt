@@ -45,7 +45,7 @@ import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.AppBarTitle
-import com.wineff.akonmoney.ui.core.components.ConfirmDialog
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.Scaffold
@@ -54,16 +54,18 @@ import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerContent
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import com.wineff.akonmoney.ui.core.R as CoreR
 
@@ -97,11 +99,11 @@ class HistoryActions(
     val onClearSelection: () -> Unit = {},
     val onAddTags: () -> Unit = {},
     val onRemoveTags: () -> Unit = {},
-    val onAskDelete: () -> Unit = {},
+    val onDeleteSelected: () -> Unit = {},
     val tagPicker: TagPickerActions = TagPickerActions(),
-    val onConfirmDelete: () -> Unit = {},
     val onGroup: (HistoryGroup) -> Unit = {},
     val onDrill: (TimelineGroup, LocalDate, LocalDate) -> Unit = { _, _, _ -> },
+    val onRetry: () -> Unit = {},
 )
 
 @Composable
@@ -120,17 +122,17 @@ fun HistoryContent(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = { if (selection != null) SelectionBar(actions) },
         floatingActionButton = {
-            if (selection == null && !state.loading) {
+            if (selection == null && state.load == LoadState.Content) {
                 FloatingActionButton(onClick = actions.onAdd) {
                     Icon(AkonIcons.Add, contentDescription = stringResource(R.string.history_add))
                 }
             }
         },
     ) { padding ->
-        if (state.loading) {
-            LoadingScreen(Modifier.padding(padding))
-        } else {
-            HistoryPages(state, pagerState, listState, actions, padding)
+        when (state.load) {
+            LoadState.Loading -> LoadingScreen(Modifier.padding(padding))
+            LoadState.Error -> ErrorScreen(actions.onRetry, Modifier.padding(padding))
+            LoadState.Content, LoadState.Empty -> HistoryPages(state, pagerState, listState, actions, padding)
         }
     }
     HistoryDialogHost(state, actions)
@@ -320,7 +322,7 @@ private fun rangeLabel(period: Period, from: LocalDate?, to: LocalDate?, today: 
         Period.Week -> to?.let { weekLabel(from, it, today, locale) }
 
         else -> to?.let {
-            val formatter = DateTimeFormatter.ofPattern(HistoryConstants.DAY_PATTERN, locale)
+            val formatter = DateFormats.formatter(DateSkeleton.Day, locale)
             stringResource(R.string.history_chip_range, from.format(formatter), it.format(formatter))
         }
     }
@@ -359,7 +361,7 @@ private fun SelectionBar(actions: HistoryActions) {
                 AkonIcons.Delete,
                 stringResource(R.string.history_delete),
                 TestTags.HISTORY_DELETE,
-                actions.onAskDelete,
+                actions.onDeleteSelected,
                 destructive = true,
             )
         }
@@ -412,18 +414,7 @@ internal fun BulkTagPickerContent(dialog: HistoryDialog, picker: BulkTagPicker?,
 private fun HistoryDialogHost(state: HistoryState, actions: HistoryActions) {
     when (val dialog = state.dialog) {
         HistoryDialog.Filter -> FilterSheet(state, actions)
-
         HistoryDialog.AddTags, HistoryDialog.RemoveTags -> BulkTagPickerSheet(dialog, state.tagPicker, actions)
-
-        is HistoryDialog.ConfirmDelete ->
-            ConfirmDialog(
-                title = pluralStringResource(R.plurals.history_delete_title, dialog.count, dialog.count),
-                text = stringResource(R.string.history_delete_text),
-                confirmLabel = stringResource(R.string.history_delete),
-                onConfirm = actions.onConfirmDelete,
-                onDismissRequest = actions.onDismissDialog,
-            )
-
         null -> Unit
     }
 }

@@ -16,6 +16,7 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.state.LoadRetry
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +49,8 @@ abstract class DraftViewModel(
     protected val dialog =
         MutableStateFlow(savedState.get<SavedDialog>(EditorConstants.DIALOG_STATE_KEY)?.dialog)
     protected val saving = MutableStateFlow(false)
+    protected val loadRetry = LoadRetry()
+    protected val loadError = MutableStateFlow<DomainError?>(null)
     private val picker =
         MutableStateFlow(savedState.get<SavedTagPicker>(EditorConstants.PICKER_STATE_KEY)?.toState())
     val tagPicker: StateFlow<TagPickerState?> = picker.asStateFlow()
@@ -94,6 +97,11 @@ abstract class DraftViewModel(
         viewModelScope.launch {
             picker.collect { savedState[EditorConstants.PICKER_STATE_KEY] = it?.let(SavedTagPicker::of) }
         }
+    }
+
+    open fun retry() {
+        loadError.value = null
+        loadRetry.retry()
     }
 
     fun setCurrency(currency: Currency) {
@@ -244,7 +252,7 @@ abstract class DraftViewModel(
             is RateResolution.Resolved -> RateState.Resolved(resolution.rate)
             is RateResolution.NeedsManualRate -> RateState.Missing(resolution.lastKnown)
         }
-    } catch (ignored: DomainError) {
+    } catch (_: DomainError) {
         RateState.Missing(null)
     }
 

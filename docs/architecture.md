@@ -27,7 +27,7 @@ rate lookup.
 | `:data` SAF files | `apps/android/data/.../data/backup/BackupRepositoryImpl.kt` | `ContentResolverStreams` (`DocumentStreams`) opens `content://` URIs; temp copies in `cacheDir`. |
 | `:data` debug log | `apps/android/data/.../data/debuglog/` | `DebugLogFile` (size-capped file in `filesDir`; lines it fails to write are counted and reported once as `debug_log_write_failed dropped=N kind=<class>` with the next line that succeeds), `DebugLogRepositoryImpl` (writes on the application scope; `recordError`). |
 | `:data` preferences | `apps/android/data/.../data/preferences/` | `PreferenceKeys`, `PreferenceCodec`, `PreferencesRepositoryImpl` over `app_state`, `StoredValueAudit` (malformed-value log). |
-| `:ui:core` | `apps/android/ui/core/src/main/kotlin/.../ui/core/` | Theme presets, components (charts, tag picker, rows), settings DSL, icons, `format/` (`formatMoney`, `formatMajor`), `navigation/Route.kt`, `TestTags`. |
+| `:ui:core` | `apps/android/ui/core/src/main/kotlin/.../ui/core/` | Theme presets, components (charts, tag picker, rows, `ErrorScreen`), settings DSL, icons, `format/` (`formatMoney`, `formatMajor`, `DateFormats`, `formatBytes`), `state/` (`LoadState`, `LoadRetry`, `recoverLoad`), `navigation/Route.kt`, `TestTags`. |
 | `:ui:feature:home` | `apps/android/ui/feature/home/` | `HomeScreen`/`HomeViewModel`: pace, breakdown, calendar pages. |
 | `:ui:feature:editor` | `apps/android/ui/feature/editor/` | `add/` (keypad sheet, `AddViewModel`), `edit/` (`EditViewModel`), shared `DraftViewModel`. |
 | `:ui:feature:history` | `apps/android/ui/feature/history/` | `HistoryViewModel`: timeline and months pages, filter sheet. |
@@ -175,6 +175,21 @@ rate lookup.
   call) and passes it to `DataLayer` and `AppViewModelFactory`. The Konsist rule
   `only AppContainer reads the system clock` bans `Clock.system*`, `System.currentTimeMillis`,
   `ZoneId.systemDefault` and argument-less `now()` elsewhere in `src/main`.
+- **UI error and load states**: every screen state carries `load: LoadState` (`Loading`,
+  `Content`, `Empty`, `Error`; `ui/core/state/LoadState.kt`). Each view model ends its repository
+  flows with `recoverLoad(loadRetry) { … LoadState.Error … }` before `stateIn`/`shareIn`
+  (`ui/core/state/LoadRetry.kt`), so a `DomainError` (including the `Storage` errors of the strict
+  mappers) becomes the error state instead of a crash; `retry()` collects the flows again. Content shows `ErrorScreen`
+  (`ui/core/components/ErrorScreen.kt`, generic text, **Try again**). Backup, More and
+  Settings › Advanced keep their actions and show an inline retry row instead. Failed preference
+  writes send a `SaveFailed(cause)` event and a generic "Couldn’t save that change" snackbar;
+  mapping causes to specific strings is phase 2.
+- **Dates and times**: `ui/core/format/DateFormats.kt` is the only place that builds date
+  patterns (`DateSkeleton` → `DateFormat.getBestDateTimePattern`, so day/month order follows the
+  locale); times follow the phone's 12/24-hour setting through `is24HourClock()`. Plain-JVM unit
+  tests (no Android runtime, `Build.VERSION.SDK_INT == 0`) fall back to fixed English patterns;
+  Robolectric and Roborazzi tests use `getBestDateTimePattern` like a device. Konsist bans
+  `ofPattern(` in `ui/` outside `ui/core/format/`.
 - **Settings**: stored as strings in the `app_state` table (v6) through `store.putAppState` / `listAppState`;
   keys in `PreferenceKeys` (`data/preferences/PreferenceCodec.kt`), decoded by `PreferenceCodec.decode`.
   A stored value that does not parse still reads as before (usually the default), and
@@ -183,11 +198,14 @@ rate lookup.
   `setInsightsGroupBy` refuse to overwrite a value that is not a JSON object
   (`DomainError.Storage`) and keep entries they do not understand. The way out is an explicit reset,
   `resetTagIcons()` / `resetInsightsFilter()`, which writes the codec default (`{}`,
-  `{"preset":"all","from":"","to":""}`) and logs `stored_value_reset key=<key>`.
+  `{"preset":"all","from":"","to":""}`) and logs `stored_value_reset key=<key>`. A refused merge
+  reaches the view model as a failed preference write (`SaveFailed`); no screen offers the reset yet.
   Backups carry them because snapshots copy the whole database.
 - **Dependency rules** (`apps/android/konsist/src/test/kotlin/com/wineff/akonmoney/konsist/CodeRulesTest.kt`):
   `domain stays free of Android and generated bindings`, `only the data layer touches the generated bindings`,
   `feature modules do not depend on each other`,
   `feature modules never import the data layer or the generated bindings`, plus no-comments,
-  string-resource, catch-name (no `catch (ignored…)` in `data`, `domain`, `app`, `core/ffi`), clock and
-  scope rules. Each `ui/feature/*/build.gradle.kts` depends only on `:domain` and `:ui:core`.
+  string-resource, `TestTags`-only test tags, no literal content descriptions or labels, no
+  one-letter names (except drawing `x`/`y`), date-pattern, catch-name (no `catch (ignored…)` in
+  `data`, `domain`, `app`, `core/ffi`), clock and scope rules. Each `ui/feature/*/build.gradle.kts`
+  depends only on `:domain` and `:ui:core`.

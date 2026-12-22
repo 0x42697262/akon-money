@@ -16,6 +16,7 @@ import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillActions
@@ -51,7 +52,7 @@ private fun loaded(
     val report = sampleReport()
     val overview = sampleOverview(NOV_1, NOV_30)
     return InsightsState(
-        loading = false,
+        load = LoadState.Content,
         from = NOV_1,
         to = TODAY,
         tab = tab,
@@ -62,6 +63,9 @@ private fun loaded(
         days = daysUi(report, window, PESO),
     )
 }
+
+private const val LARGE_TEXT_SCALE = 2f
+private const val LARGE_TEXT_QUALIFIERS = "w360dp-h1600dp-night-xhdpi"
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -77,6 +81,12 @@ class InsightsScreenshotTest {
     fun overview() = capture("overview") { InsightsContent(loaded(InsightsTab.Overview), InsightsActions()) }
 
     @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun trendsLargeText() = capture("trends-font-200") {
+        InsightsContent(loaded(InsightsTab.Trends), InsightsActions())
+    }
+
+    @Test
     fun overviewAll() = capture("overview-all") {
         val window = Window(FIRST_SPENT, TODAY)
         val report = sampleReport()
@@ -88,7 +98,7 @@ class InsightsScreenshotTest {
             )
         InsightsContent(
             InsightsState(
-                loading = false,
+                load = LoadState.Content,
                 range = InsightsRange.All,
                 from = FIRST_SPENT,
                 to = TODAY,
@@ -129,7 +139,10 @@ class InsightsScreenshotTest {
 
     @Test
     fun empty() = capture("empty") {
-        InsightsContent(InsightsState(loading = false, empty = true, from = NOV_1, to = TODAY), InsightsActions())
+        InsightsContent(
+            InsightsState(load = LoadState.Content, empty = true, from = NOV_1, to = TODAY),
+            InsightsActions(),
+        )
     }
 
     @Test
@@ -211,7 +224,7 @@ class InsightsScreenshotTest {
     private fun drillState(): DrillState {
         val drill = sampleDrill(NOV_1, TODAY)
         return DrillState(
-            loading = false,
+            load = LoadState.Content,
             drill = InsightDrill(InsightDrillKind.Category, "Food", NOV_1, NOV_30),
             today = TODAY,
             from = NOV_1,

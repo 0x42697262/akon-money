@@ -14,5 +14,4 @@ object InflationConstants {
     const val BEFORE_MONTH_KEY = "inflation_before_month"
     const val AMOUNT_KEY = "inflation_amount"
     const val SELECTION_KEY = "inflation_month_selection"
-    const val MONTH_YEAR_PATTERN = "MMM yyyy"
 }

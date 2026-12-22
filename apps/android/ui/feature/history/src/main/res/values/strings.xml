@@ -21,11 +21,6 @@
     <string name="history_add_tags">Add tags</string>
     <string name="history_remove_tags">Remove tags</string>
     <string name="history_delete">Delete</string>
-    <plurals name="history_delete_title">
-        <item quantity="one">Delete %d expense?</item>
-        <item quantity="other">Delete %d expenses?</item>
-    </plurals>
-    <string name="history_delete_text">You can undo this right after.</string>
     <string name="history_pick_none">These expenses have no tags.</string>
 
     <string name="history_filter_title">Filter</string>

@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.format.formatCompact
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import org.junit.Test
@@ -65,7 +66,7 @@ private fun sampleCalendar(): CalendarMonth {
 
 internal fun sampleState(): HomeState = HomeState(
     today = TODAY,
-    loading = false,
+    load = LoadState.Content,
     pace =
     PaceSummary(
         dayOfMonth = 14,
@@ -111,6 +112,9 @@ internal fun sampleState(): HomeState = HomeState(
     calendar = sampleCalendar(),
 )
 
+private const val LARGE_TEXT_SCALE = 2f
+private const val LARGE_TEXT_QUALIFIERS = "w360dp-h1600dp-xhdpi"
+
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
@@ -119,10 +123,14 @@ class HomeScreenshotTest {
     fun s1Pace() = capture("s1-home-pace", sampleState(), HomePage.Pace)
 
     @Test
-    fun s2Empty() = capture("s2-home-empty", HomeState(today = TODAY, loading = false, isEmpty = true), HomePage.Pace)
+    fun s2Empty() = capture("s2-home-empty", HomeState(today = TODAY, load = LoadState.Empty), HomePage.Pace)
 
     @Test
     fun s9Breakdown() = capture("s9-home-breakdown", sampleState(), HomePage.Breakdown)
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun s9BreakdownLargeText() = capture("s9-home-breakdown-font-200", sampleState(), HomePage.Breakdown)
 
     @Test
     fun s10Calendar() = capture("s10-home-calendar", sampleState(), HomePage.Calendar)

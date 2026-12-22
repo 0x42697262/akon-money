@@ -5,15 +5,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.wineff.akonmoney.domain.report.InflationTier
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.insights.R
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 
 @Composable
 internal fun monthLabel(month: YearMonth): String =
-    month.format(DateTimeFormatter.ofPattern(InflationConstants.MONTH_YEAR_PATTERN, currentLocale()))
+    month.format(DateFormats.formatter(DateSkeleton.ShortMonthYear, currentLocale()))
 
 @Composable
 internal fun tierLabel(tier: InflationTier): String = stringResource(

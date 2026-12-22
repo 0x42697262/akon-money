@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.settings
 
 import app.cash.turbine.test
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
@@ -8,6 +9,7 @@ import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
@@ -17,10 +19,15 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.UnusualDayRule
+import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.DebugLogRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
 import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogEvent
 import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -33,8 +40,11 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+
+private const val SYNTHETIC_LOG_FAILURE = "synthetic log failure"
 
 class SettingsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -45,6 +55,43 @@ class SettingsViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a refused settings write reports a save failure instead of crashing`() = runTest(dispatcher) {
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setBreakdownGroupBy(groupBy: GroupBy): Unit =
+                    throw DomainError.Storage(SYNTHETIC_LOG_FAILURE)
+            }
+        val viewModel = SettingsViewModel(refusing)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setBreakdownGroupBy(GroupBy.Category)
+            advanceUntilIdle()
+            assertIs<SettingsEvent.SaveFailed>(awaitItem())
+        }
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
+    @Test
+    fun `a core error shows the error state and retry loads the settings again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val guarded =
+            object : PreferencesRepository by preferences {
+                override fun preferences(): Flow<Preferences> = failure.guard(preferences.preferences())
+            }
+        val viewModel = SettingsViewModel(guarded)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
 
     private fun TestScope.started(): SettingsViewModel {
         val viewModel = SettingsViewModel(preferences)
@@ -83,7 +130,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `general writes where it went grouping`() = runTest(dispatcher) {
+    fun `general writes the breakdown grouping`() = runTest(dispatcher) {
         val viewModel = started()
         assertEquals(GroupBy.Tag, viewModel.state.value.preferences.breakdownGroupBy)
         viewModel.setBreakdownGroupBy(GroupBy.Category)
@@ -206,6 +253,65 @@ class AdvancedViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a refused logging switch reports the failure instead of swallowing it`() = runTest(dispatcher) {
+        val log = FakeDebugLog()
+        val refusing =
+            object : DebugLogRepository by log {
+                override suspend fun setEnabled(enabled: Boolean): Unit =
+                    throw DomainError.Storage(SYNTHETIC_LOG_FAILURE)
+            }
+        val viewModel = AdvancedViewModel(FakeBackup(DbStats(1_258_291, 2_814, 48, 7)), refusing)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setLogging(true)
+            advanceUntilIdle()
+            assertEquals(DebugLogEvent.Failed, awaitItem())
+        }
+        assertEquals(false, viewModel.state.value.log?.enabled)
+    }
+
+    @Test
+    fun `a core error on advanced shows the error state and retry loads it again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val backup = FakeBackup(DbStats(1_258_291, 2_814, 48, 7))
+        val guarded =
+            object : BackupRepository by backup {
+                override fun stats(): Flow<DbStats> = failure.guard(backup.stats())
+            }
+        val viewModel = AdvancedViewModel(guarded, FakeDebugLog())
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
+    @Test
+    fun `a failing debug log shows the error state and retry loads it again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val log = FakeDebugLog(listOf("a"))
+        val guarded =
+            object : DebugLogRepository by log {
+                override fun lines(): Flow<List<String>> = failure.guard(log.lines())
+            }
+        val viewModel = DebugLogViewModel(guarded)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+        assertEquals(listOf("a"), viewModel.state.value.lines)
+    }
 
     @Test
     fun `advanced shows database info and toggles logging`() = runTest(dispatcher) {

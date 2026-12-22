@@ -5,8 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.CsvColumnKey
+import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +34,7 @@ class BackupViewModel(private val backup: BackupRepository, private val clock: C
     private val restore = MutableStateFlow<BackupDialog.ConfirmRestore?>(null)
     private val csvColumns = MutableStateFlow<List<CsvColumnDraft>?>(null)
     private val eventChannel = Channel<BackupEvent>(Channel.BUFFERED)
+    private val loadRetry = LoadRetry()
 
     val events: Flow<BackupEvent> = eventChannel.receiveAsFlow()
 
@@ -59,12 +64,16 @@ class BackupViewModel(private val backup: BackupRepository, private val clock: C
     private val defaultSize =
         stats.mapLatest { (sizeOf(backup.defaultCsvColumns()) as? CsvSize.Known)?.bytes }.onStart { emit(null) }
 
+    private val database =
+        combine(stats, defaultSize) { stats, size -> Database(LoadState.Content, stats, size) }
+            .recoverLoad(loadRetry) { Database(LoadState.Error, stats = null, csvSize = null) }
+
     val state: StateFlow<BackupState> =
-        combine(stats, defaultSize, task, restore, csvDialog) { stats, size, task, restore, csv ->
+        combine(database, task, restore, csvDialog) { database, task, restore, csv ->
             BackupState(
-                loading = false,
-                stats = stats,
-                defaultCsvSize = size,
+                load = database.load,
+                stats = database.stats,
+                defaultCsvSize = database.csvSize,
                 task = task,
                 dialog = restore ?: csv,
             )
@@ -73,6 +82,8 @@ class BackupViewModel(private val backup: BackupRepository, private val clock: C
             SharingStarted.WhileSubscribed(BackupConstants.STOP_TIMEOUT_MILLIS),
             BackupState(),
         )
+
+    fun retry() = loadRetry.retry()
 
     fun backupFileName(): String = BackupConstants.BACKUP_FILE_PREFIX + today() + BackupConstants.BACKUP_FILE_SUFFIX
 
@@ -164,4 +175,6 @@ class BackupViewModel(private val backup: BackupRepository, private val clock: C
             }
         }
     }
+
+    private data class Database(val load: LoadState, val stats: DbStats?, val csvSize: Long?)
 }

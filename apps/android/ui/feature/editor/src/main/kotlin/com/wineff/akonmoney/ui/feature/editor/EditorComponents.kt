@@ -27,16 +27,14 @@ import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.TagChipIcon
 import com.wineff.akonmoney.ui.core.components.row.LocalRowAppearance
 import com.wineff.akonmoney.ui.core.components.row.emptyNoteLabel
-import com.wineff.akonmoney.ui.core.format.FormatConstants
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
+import com.wineff.akonmoney.ui.core.format.is24HourClock
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-
-private const val SHORT_DATE_PATTERN = "MMM d"
-private const val INFO_PATTERN = "MMM d, HH:mm"
 
 @Composable
 internal fun TagChip(tag: Tag, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -154,14 +152,15 @@ internal fun conversionColor(conversion: Conversion): Color =
 
 @Composable
 internal fun dayText(date: LocalDate): String =
-    date.format(DateTimeFormatter.ofPattern(FormatConstants.DAY_PATTERN, currentLocale()))
+    date.format(DateFormats.formatter(DateSkeleton.WeekdayDay, currentLocale()))
 
 @Composable
 internal fun shortDateText(date: LocalDate): String =
-    date.format(DateTimeFormatter.ofPattern(SHORT_DATE_PATTERN, currentLocale()))
+    date.format(DateFormats.formatter(DateSkeleton.Day, currentLocale()))
 
 @Composable
 internal fun infoText(dateTime: OffsetDateTime): String =
-    dateTime.format(DateTimeFormatter.ofPattern(INFO_PATTERN, currentLocale()))
+    DateFormats.dayTime(dateTime, currentLocale(), is24HourClock())
 
-internal fun timeText(time: LocalTime): String = time.format(DateTimeFormatter.ofPattern(EditorConstants.TIME_PATTERN))
+@Composable
+internal fun timeText(time: LocalTime): String = DateFormats.time(time, currentLocale(), is24HourClock())

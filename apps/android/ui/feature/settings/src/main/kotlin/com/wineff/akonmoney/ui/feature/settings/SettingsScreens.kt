@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +16,7 @@ import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.RouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedActions
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedContent
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
@@ -27,6 +29,9 @@ import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsActions
 import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsContent
 import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsViewModel
 import kotlinx.coroutines.launch
+import com.wineff.akonmoney.ui.core.R as CoreR
+
+private val PreferencePages = setOf(Route.SettingsAppearance, Route.SettingsGeneral, Route.SettingsTags)
 
 @Composable
 fun SettingsScreen(route: Route) {
@@ -34,16 +39,36 @@ fun SettingsScreen(route: Route) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val navigator = LocalRouteNavigator.current
     val actions = remember(viewModel, navigator) { settingsActions(viewModel, navigator) }
-    when (route) {
-        Route.SettingsAppearance -> AppearanceContent(state, actions)
-        Route.SettingsGeneral -> GeneralContent(state, actions)
-        Route.SettingsTags -> TagsSettingsContent(state, actions)
-        else -> SettingsRootContent(state, actions, LocalSnackbarHostState.current)
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect {
+            scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
+        }
+    }
+    SettingsRouteContent(route, state, actions, snackbarHostState)
+}
+
+@Composable
+internal fun SettingsRouteContent(
+    route: Route,
+    state: SettingsState,
+    actions: SettingsActions,
+    snackbarHostState: SnackbarHostState? = null,
+) {
+    when {
+        route !in PreferencePages -> SettingsRootContent(state, actions, snackbarHostState)
+        state.load == LoadState.Error -> SettingsErrorContent(actions)
+        route == Route.SettingsAppearance -> AppearanceContent(state, actions)
+        route == Route.SettingsGeneral -> GeneralContent(state, actions)
+        else -> TagsSettingsContent(state, actions)
     }
 }
 
 private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavigator) = SettingsActions(
     onBack = navigator::back,
+    onRetry = viewModel::retry,
     onOpen = { item ->
         when (item) {
             SettingsItem.Appearance -> navigator.navigate(Route.SettingsAppearance)
@@ -99,6 +124,9 @@ fun CurrencySettingsScreen() {
                         )
                     scope.launch { snackbarHostState.showSnackbar(message) }
                 }
+
+                is CurrencyEvent.SaveFailed ->
+                    scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
             }
         }
     }
@@ -115,6 +143,7 @@ fun CurrencySettingsScreen() {
                 onOpenAddSheetPicker = viewModel::openAddSheetPicker,
                 onToggleAddSheet = viewModel::toggleAddSheet,
                 onSaveAddSheet = viewModel::saveAddSheet,
+                onRetry = viewModel::retry,
             )
         }
     CurrencySettingsContent(state, actions, snackbarHostState)
@@ -131,9 +160,18 @@ fun AdvancedScreen() {
                 onBack = navigator::back,
                 onLogging = viewModel::setLogging,
                 onOpenLog = { navigator.navigate(Route.DebugLog) },
+                onRetry = viewModel::retry,
             )
         }
-    AdvancedContent(state, actions)
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect {
+            scope.launch { snackbarHostState.showSnackbar(resources.getString(R.string.settings_debug_switch_error)) }
+        }
+    }
+    AdvancedContent(state, actions, snackbarHostState)
 }
 
 @Composable
@@ -172,6 +210,7 @@ fun DebugLogScreen() {
                 onAskClear = viewModel::askClear,
                 onDismissClear = viewModel::dismissClear,
                 onConfirmClear = viewModel::confirmClear,
+                onRetry = viewModel::retry,
             )
         }
     DebugLogContent(state, actions, snackbarHostState, listState)

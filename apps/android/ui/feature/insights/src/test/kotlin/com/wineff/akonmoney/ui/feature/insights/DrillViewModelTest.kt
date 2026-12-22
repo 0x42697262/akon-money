@@ -1,16 +1,20 @@
 package com.wineff.akonmoney.ui.feature.insights
 
 import androidx.lifecycle.SavedStateHandle
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.SpendingTier
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 import com.wineff.akonmoney.ui.feature.insights.drill.tierSeed
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -49,6 +53,26 @@ class DrillViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    @Test
+    fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val fake = FakeCurrencyRepository()
+        val currency =
+            object : CurrencyRepository by fake {
+                override fun mainCurrency(): Flow<Currency> = failure.guard(fake.mainCurrency())
+            }
+        val viewModel =
+            DrillViewModel(SavedStateHandle(), food(), reports, FakeTagRepository(), currency, MANILA, TODAY)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
     private fun TestScope.started(drill: InsightDrill, handle: SavedStateHandle = SavedStateHandle()): DrillViewModel {
         val viewModel =
             DrillViewModel(handle, drill, reports, FakeTagRepository(), FakeCurrencyRepository(), MANILA, TODAY)
@@ -64,7 +88,7 @@ class DrillViewModelTest {
         val state = started(food()).state.value
 
         assertEquals(DrillCall(DrillFilter.Group(GroupBy.Category, "Food"), NOV_1, NOV_30), reports.drills.single())
-        assertFalse(state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals("₱7,210", state.total)
         assertEquals(ChangeLabel.Percent("+32%", Trend.Up), state.change)
         assertEquals(Triple(39, 3L, "₱328"), Triple(state.share, state.count, state.average))

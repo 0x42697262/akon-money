@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -26,17 +27,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
 import com.wineff.akonmoney.ui.core.components.tagColor
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
-import java.time.format.DateTimeFormatter
+import com.wineff.akonmoney.ui.core.util.currentLocale
 
 private val RowVerticalPadding = 10.dp
 private val RowGap = 12.dp
@@ -48,7 +53,6 @@ private val BarShape = RoundedCornerShape(5.dp)
 private val ToggleWidth = 176.dp
 private val ToggleHeight = 36.dp
 private val SectionGap = 14.dp
-private const val DATE_PATTERN = "MMM d"
 private const val KEY_HEADER = "header"
 private const val KEY_NOTE = "note"
 private const val KEY_BIGGEST = "biggest"
@@ -85,7 +89,7 @@ internal fun BreakdownPage(breakdown: Breakdown?, actions: HomeActions, contentP
                         HomeExpenseRow(
                             item = biggest,
                             showId = false,
-                            trailing = biggest.date.format(DateTimeFormatter.ofPattern(DATE_PATTERN)),
+                            trailing = DateFormats.format(biggest.date, DateSkeleton.Day, currentLocale()),
                             modifier = Modifier.padding(top = RowGap / 2),
                         )
                     }
@@ -113,11 +117,12 @@ private fun BreakdownHeader(breakdown: Breakdown, onGroupBy: (GroupBy) -> Unit) 
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.width(ToggleWidth).height(ToggleHeight)) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.width(ToggleWidth).heightIn(min = ToggleHeight)) {
             GroupBy.entries.forEachIndexed { index, group ->
                 SegmentedButton(
                     selected = breakdown.groupBy == group,
                     onClick = { onGroupBy(group) },
+                    modifier = Modifier.testTag(TestTags.HOME_GROUP_PREFIX + group.name.lowercase()),
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = GroupBy.entries.size),
                     icon = {},
                 ) {
@@ -127,6 +132,8 @@ private fun BreakdownHeader(breakdown: Breakdown, onGroupBy: (GroupBy) -> Unit) 
                             if (group == GroupBy.Category) R.string.home_group_category else R.string.home_group_tag,
                         ),
                         style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -200,7 +207,7 @@ private fun ChangeText(change: BreakdownChange) {
         }
     Text(
         text = text,
-        modifier = Modifier.width(ChangeWidth),
+        modifier = Modifier.widthIn(min = ChangeWidth),
         style = MaterialTheme.typography.labelSmall,
         color = color,
         textAlign = TextAlign.End,

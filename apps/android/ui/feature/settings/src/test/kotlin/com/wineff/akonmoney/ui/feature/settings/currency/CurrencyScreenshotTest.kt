@@ -6,6 +6,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.SavedRate
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.settings.AED
@@ -21,7 +22,7 @@ import java.time.LocalDate
 
 private val LOADED =
     CurrencySettingsState(
-        loading = false,
+        load = LoadState.Content,
         main = PHP,
         currencies = listOf(PHP, EUR, USD, JPY, AED),
         onlineRates = true,

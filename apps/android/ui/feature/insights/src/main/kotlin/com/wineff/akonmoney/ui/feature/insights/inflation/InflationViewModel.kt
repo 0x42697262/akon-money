@@ -16,6 +16,10 @@ import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.minorToInput
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +29,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -58,6 +63,10 @@ class InflationViewModel(
 ) : ViewModel() {
     private val thisMonth: YearMonth = YearMonth.from(LocalDate.now(clock))
     private val error = MutableStateFlow<StepError?>(null)
+    private val loadRetry = LoadRetry()
+    private val eventChannel = Channel<InflationEvent>(Channel.BUFFERED)
+
+    val events: Flow<InflationEvent> = eventChannel.receiveAsFlow()
     private var loaded: Loaded? = null
 
     private val main = currency.mainCurrency().distinctUntilChanged()
@@ -92,7 +101,7 @@ class InflationViewModel(
             val format = loaded.main.format()
             val legacy = loaded.legacy?.takeUnless { loaded.steps.saved }
             InflationState(
-                loading = false,
+                load = LoadState.Content,
                 currencySymbol = loaded.main.symbol,
                 body = inflationBody(loaded.result, format),
                 steps = stepRows(loaded.steps.steps, format),
@@ -100,11 +109,12 @@ class InflationViewModel(
                 sheet = sheetOf(draft, error, legacy),
                 monthSelection = selection,
             )
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(InflationConstants.STOP_TIMEOUT_MILLIS),
-            InflationState(),
-        )
+        }.recoverLoad(loadRetry) { InflationState(load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(InflationConstants.STOP_TIMEOUT_MILLIS),
+                InflationState(),
+            )
 
     private fun sheetOf(draft: Draft, error: StepError?, legacy: LegacyIncome?): InflationSheet? = when (draft.sheet) {
         InflationConstants.SHEET_STEP ->
@@ -136,6 +146,16 @@ class InflationViewModel(
         currency.evaluateAmount(text, main.code).takeIf { it > 0 }
     } catch (_: DomainError) {
         null
+    }
+
+    fun retry() = loadRetry.retry()
+
+    private suspend fun saving(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (error: DomainError) {
+            eventChannel.send(InflationEvent.SaveFailed(error))
+        }
     }
 
     fun selectMonths(selection: BarSelection) {
@@ -175,16 +195,22 @@ class InflationViewModel(
                 error.value = StepError.InvalidAmount
                 return@launch
             }
-            closeSheet()
-            income.setIncomeSteps(current.steps.with(IncomeStep(month, amount), replacing = editing))
+            saving {
+                income.setIncomeSteps(current.steps.with(IncomeStep(month, amount), replacing = editing))
+                closeSheet()
+            }
         }
     }
 
     fun deleteStep() {
         val current = loaded ?: return
         val editing = savedMonth(InflationConstants.EDITING_KEY) ?: return
-        closeSheet()
-        viewModelScope.launch { income.setIncomeSteps(current.steps.without(editing)) }
+        viewModelScope.launch {
+            saving {
+                income.setIncomeSteps(current.steps.without(editing))
+                closeSheet()
+            }
+        }
     }
 
     fun dismissSheet() = closeSheet()
@@ -212,15 +238,17 @@ class InflationViewModel(
             error.value = StepError.MonthOrder
             return
         }
-        closeSheet()
         viewModelScope.launch {
-            income.setIncomeSteps(listOf(IncomeStep(before, legacy.beforeMinor), IncomeStep(now, legacy.nowMinor)))
+            saving {
+                income.setIncomeSteps(listOf(IncomeStep(before, legacy.beforeMinor), IncomeStep(now, legacy.nowMinor)))
+                closeSheet()
+            }
         }
     }
 
     fun dismissMigration() {
         closeSheet()
-        viewModelScope.launch { income.setIncomeSteps(emptyList()) }
+        viewModelScope.launch { saving { income.setIncomeSteps(emptyList()) } }
     }
 
     private fun defaultBeforeMonth(): YearMonth = thisMonth.minusMonths(InflationConstants.MIGRATION_LOOKBACK_MONTHS)

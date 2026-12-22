@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.report.InflationReport
 import com.wineff.akonmoney.domain.report.InflationTier
 import com.wineff.akonmoney.domain.report.MonthSpending
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import org.junit.Test
@@ -60,7 +61,7 @@ private fun sampleReport(): InflationReport {
 }
 
 private fun loaded(body: InflationBody, migration: MigrationUi? = null) = InflationState(
-    loading = false,
+    load = LoadState.Content,
     currencySymbol = "₱",
     body = body,
     steps = if (migration == null) stepRows(STEPS, PESO) else emptyList(),

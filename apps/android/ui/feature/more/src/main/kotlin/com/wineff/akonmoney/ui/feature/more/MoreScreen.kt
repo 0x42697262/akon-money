@@ -30,6 +30,7 @@ fun MoreScreen(versionName: String, onOpenGallery: (() -> Unit)?) {
                     }
                 },
                 onDismiss = viewModel::dismiss,
+                onRetry = viewModel::retry,
             )
         }
     MoreContent(

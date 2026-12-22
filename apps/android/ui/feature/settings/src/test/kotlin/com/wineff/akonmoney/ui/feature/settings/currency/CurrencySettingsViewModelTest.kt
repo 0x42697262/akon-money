@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.settings.currency
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.DbStats
@@ -9,17 +10,23 @@ import com.wineff.akonmoney.domain.model.RateNeed
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.settings.AED
 import com.wineff.akonmoney.ui.feature.settings.EUR
+import com.wineff.akonmoney.ui.feature.settings.FailureSwitch
 import com.wineff.akonmoney.ui.feature.settings.FakeBackup
 import com.wineff.akonmoney.ui.feature.settings.FakeCurrencyRepository
 import com.wineff.akonmoney.ui.feature.settings.FakePreferencesRepository
 import com.wineff.akonmoney.ui.feature.settings.JPY
 import com.wineff.akonmoney.ui.feature.settings.PHP
 import com.wineff.akonmoney.ui.feature.settings.USD
+import com.wineff.akonmoney.ui.feature.settings.afterProcessDeath
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onCompletion
@@ -43,6 +50,8 @@ import kotlin.test.assertTrue
 private val NOV_13: LocalDate = LocalDate.parse("2026-11-13")
 private val NOV_14: LocalDate = LocalDate.parse("2026-11-14")
 
+private const val SYNTHETIC_WRITE_FAILURE = "synthetic write failure"
+
 class CurrencySettingsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val currency = FakeCurrencyRepository()
@@ -55,8 +64,72 @@ class CurrencySettingsViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.started(): CurrencySettingsViewModel {
-        val viewModel = CurrencySettingsViewModel(currency, preferences, backup)
+    @Test
+    fun `a refused online-rates write reports a save failure instead of crashing`() = runTest(dispatcher) {
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setOnlineRates(enabled: Boolean): Unit =
+                    throw DomainError.Storage(SYNTHETIC_WRITE_FAILURE)
+            }
+        val viewModel = CurrencySettingsViewModel(SavedStateHandle(), currency, refusing, backup)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setOnlineRates(false)
+            advanceUntilIdle()
+            assertIs<CurrencyEvent.SaveFailed>(awaitItem())
+        }
+    }
+
+    @Test
+    fun `the add sheet currency selection survives process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openAddSheetPicker()
+        first.toggleAddSheet("JPY")
+        first.toggleAddSheet("USD")
+        advanceUntilIdle()
+
+        val restored = started(handle.afterProcessDeath())
+
+        assertEquals(CurrencyDialog.AddSheetPicker(listOf("PHP", "JPY")), restored.state.value.dialog)
+        restored.saveAddSheet()
+        advanceUntilIdle()
+        assertEquals(listOf("PHP", "JPY"), preferences.prefs.value.addSheetCurrencyCodes)
+    }
+
+    @Test
+    fun `a closed add sheet stays closed after process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openAddSheetPicker()
+        first.dismiss()
+        advanceUntilIdle()
+
+        assertNull(started(handle.afterProcessDeath()).state.value.dialog)
+    }
+
+    @Test
+    fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val guarded =
+            object : CurrencyRepository by currency {
+                override fun savedRates(): Flow<List<SavedRate>> = failure.guard(currency.savedRates())
+            }
+        val viewModel = CurrencySettingsViewModel(SavedStateHandle(), guarded, preferences, backup)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
+    private fun TestScope.started(handle: SavedStateHandle = SavedStateHandle()): CurrencySettingsViewModel {
+        val viewModel = CurrencySettingsViewModel(handle, currency, preferences, backup)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
@@ -68,7 +141,7 @@ class CurrencySettingsViewModelTest {
         currency.saved.value = listOf(usdRate)
         val state = started().state.value
 
-        assertFalse(state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals(PHP, state.main)
         assertEquals(listOf(PHP, EUR, USD, JPY, AED), state.currencies)
         assertEquals(listOf("PHP", "USD"), state.addSheetCodes)

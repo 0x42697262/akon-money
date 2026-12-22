@@ -1,11 +1,13 @@
 package com.wineff.akonmoney.ui.feature.home
 
 import androidx.compose.runtime.Immutable
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.ui.core.state.LoadState
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
@@ -100,8 +102,7 @@ sealed interface HomeDialog {
 @Immutable
 data class HomeState(
     val today: LocalDate,
-    val loading: Boolean = true,
-    val isEmpty: Boolean = false,
+    val load: LoadState = LoadState.Loading,
     val startPage: HomePage = HomePage.Pace,
     val showTransactionIds: Boolean = false,
     val pace: PaceSummary? = null,
@@ -119,4 +120,6 @@ sealed interface HomeEvent {
     data object Restored : HomeEvent
 
     data class Error(val message: String?) : HomeEvent
+
+    data class SaveFailed(val cause: DomainError) : HomeEvent
 }
