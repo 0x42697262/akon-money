@@ -962,6 +962,27 @@ mod tests {
     }
 
     #[test]
+    fn a_picked_month_where_the_group_spent_nothing_still_counts_toward_the_share() {
+        let (store, path) = new_store("zero-month-share.db");
+        store.create_expense(expense(30_000, "2026-09-02", &[0])).unwrap();
+        store.create_expense(expense(100_000, "2026-09-03", &[10])).unwrap();
+        store.create_expense(expense(50_000, "2026-10-04", &[10])).unwrap();
+        let food = |from: &str, to: &str| crate::records::DrillPartInput {
+            filter: crate::records::DrillFilterInput::Group { by: GroupByInput::Category, name: "Food".into() },
+            from: from.into(),
+            to: to.into(),
+        };
+        let parts = vec![food("2026-09-01", "2026-09-30"), food("2026-10-01", "2026-10-31")];
+        let drill = store.drill_down_parts(parts, "2026-10-31".into(), MANILA_MINUTES).unwrap();
+
+        assert_eq!(drill.total_minor, 30_000);
+        assert_eq!(drill.share_pct, 30_000.0 / 180_000.0 * 100.0);
+        assert_eq!(drill.share_pct.round(), 17.0);
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
     fn ranges_need_at_least_one_range() {
         let (store, path) = new_store("no-ranges.db");
         assert!(store.analyze_spending_ranges(vec![], MANILA_MINUTES).is_err());
