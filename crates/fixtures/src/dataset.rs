@@ -116,9 +116,10 @@ pub fn populate(conn: &mut Connection) -> Result<Summary, FixtureError> {
     )?;
 
     let mut rng = SplitMix64::new(SEED);
-    let first = date(FIRST_DAY);
+    let first = date(FIRST_DAY)?;
+    let last = date(LAST_DAY)?;
     let mut expenses = 0;
-    for day in first.iter_days().take_while(|day| *day <= date(LAST_DAY)) {
+    for day in first.iter_days().take_while(|day| *day <= last) {
         let months_since_start = months_between(first, day);
         let mut planned: Vec<Planned> = RULES
             .iter()
@@ -186,14 +187,14 @@ fn matches(rule: &Rule, day: NaiveDate) -> bool {
         When::Weekdays => !matches!(day.weekday(), Weekday::Sat | Weekday::Sun),
         When::On(weekday) => day.weekday() == weekday,
         When::DayOfMonth(day_of_month) => day.day() == day_of_month,
-        When::OnDates(dates) => dates.iter().any(|candidate| date(*candidate) == day),
+        When::OnDates(dates) => dates.contains(&day_key(day)),
     }
 }
 
 fn on_vacation(day: NaiveDate) -> bool {
     VACATIONS
         .iter()
-        .any(|(start, end)| date(*start) <= day && day <= date(*end))
+        .any(|(start, end)| (start..=end).contains(&&day_key(day)))
 }
 
 fn local_time(day: NaiveDate, hours: (u64, u64), rng: &mut SplitMix64) -> NaiveDateTime {
@@ -201,9 +202,11 @@ fn local_time(day: NaiveDate, hours: (u64, u64), rng: &mut SplitMix64) -> NaiveD
     let minute = rng.below(MINUTES_PER_HOUR);
     let second = rng.below(SECONDS_PER_MINUTE);
     let millis = rng.below(MILLIS_PER_SECOND);
-    let time = NaiveTime::from_hms_milli_opt(hour as u32, minute as u32, second as u32, millis as u32)
-        .expect("generated time is in range");
-    day.and_time(time)
+    day.and_time(NaiveTime::MIN)
+        + Duration::hours(hour as i64)
+        + Duration::minutes(minute as i64)
+        + Duration::seconds(second as i64)
+        + Duration::milliseconds(millis as i64)
 }
 
 fn spent_at(local: NaiveDateTime, rng: &mut SplitMix64) -> String {
@@ -224,6 +227,11 @@ fn months_between(first: NaiveDate, day: NaiveDate) -> u64 {
     (day_index - first_index) as u64
 }
 
-fn date((year, month, day): Day) -> NaiveDate {
-    NaiveDate::from_ymd_opt(year, month, day).expect("fixture date constant is valid")
+fn date(constant: Day) -> Result<NaiveDate, FixtureError> {
+    let (year, month, day) = constant;
+    NaiveDate::from_ymd_opt(year, month, day).ok_or(FixtureError::InvalidDay(constant))
+}
+
+fn day_key(day: NaiveDate) -> Day {
+    (day.year(), day.month(), day.day())
 }

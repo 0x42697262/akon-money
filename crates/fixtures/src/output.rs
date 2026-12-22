@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
@@ -26,7 +27,7 @@ pub fn default_dir() -> PathBuf {
 pub fn write_all(dir: &Path) -> Result<Summary, FixtureError> {
     fs::create_dir_all(dir)?;
     let build = dir.join(BUILD_DB_FILE);
-    remove_db_files(&build);
+    remove_db_files(&build)?;
 
     let mut conn = store::db::open(&path_text(&build), dataset::fixed_now()?)?;
     let summary = dataset::populate(&mut conn)?;
@@ -37,16 +38,16 @@ pub fn write_all(dir: &Path) -> Result<Summary, FixtureError> {
     drop(conn);
 
     let current = dir.join(CURRENT_DB_FILE);
-    remove_db_files(&current);
+    remove_db_files(&current)?;
     fs::rename(&build, &current)?;
 
     let v6 = dir.join(V6_DB_FILE);
-    remove_db_files(&v6);
+    remove_db_files(&v6)?;
     fs::copy(&current, &v6)?;
     downgrade(&v6, DOWNGRADE_TO_V6, V6_SCHEMA_VERSION)?;
 
     let v5 = dir.join(V5_DB_FILE);
-    remove_db_files(&v5);
+    remove_db_files(&v5)?;
     fs::copy(&v6, &v5)?;
     downgrade(&v5, DOWNGRADE_TO_V5, V5_SCHEMA_VERSION)?;
 
@@ -105,12 +106,20 @@ fn downgrade(path: &Path, statements: &str, version: i64) -> Result<(), FixtureE
     Ok(())
 }
 
-fn remove_db_files(path: &Path) {
-    let _ = fs::remove_file(path);
+fn remove_db_files(path: &Path) -> Result<(), FixtureError> {
+    remove_if_present(path)?;
     for suffix in SQLITE_SIDE_FILE_SUFFIXES {
         let mut side = path.as_os_str().to_owned();
         side.push(suffix);
-        let _ = fs::remove_file(PathBuf::from(side));
+        remove_if_present(&PathBuf::from(side))?;
+    }
+    Ok(())
+}
+
+fn remove_if_present(path: &Path) -> Result<(), FixtureError> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
     }
 }
 
