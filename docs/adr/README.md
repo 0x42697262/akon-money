@@ -25,7 +25,7 @@ New decisions get the next number here instead of a planning-note ID.
 | [0012](0012-tag-sheet-chip-icons-repeat-label.md) | Searchable tag sheet, tag icons on chips and the repeat label |
 | [0013](0013-remove-more-income.md) | Remove More → Income |
 | [0014](0014-shared-tag-picker-for-history.md) | History bulk Add tags / Remove tags use the shared tag picker |
-| [0015](0015-where-it-went-grouping-setting.md) | Where it went groups by tags by default, chosen in Settings |
+| [0015](0015-where-it-went-grouping-setting.md) | Breakdown groups by tags by default, chosen in Settings |
 | [0016](0016-home-calendar-swipe-month.md) | Swipe the Home calendar grid to change month |
 | [0017](0017-history-month-running-total.md) | History months show the running total against the normal month |
 | [0018](0018-amounts-never-cut.md) | Keep every digit of breakdown and tier amounts |
