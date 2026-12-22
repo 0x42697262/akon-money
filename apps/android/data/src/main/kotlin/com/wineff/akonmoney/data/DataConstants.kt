@@ -3,7 +3,6 @@ package com.wineff.akonmoney.data
 object DataConstants {
     const val DATABASE_FILE_NAME = "akon-money.db"
     const val SPENT_AT_PATTERN = "yyyy-MM-dd'T'HH:mm:ssXXX"
-    const val ISO_DATE_LENGTH = 10
     const val FALLBACK_EXPONENT = 2
     const val TEMP_FILE_PREFIX = "akon-money-"
     const val TEMP_DB_SUFFIX = ".db"

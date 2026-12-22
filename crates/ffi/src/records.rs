@@ -1,3 +1,4 @@
+use analytics::normalize::LocalZone;
 use store::models;
 
 #[derive(uniffi::Record)]
@@ -41,6 +42,7 @@ pub struct ExpenseRecordOut {
     pub currency_exponent: i64,
     pub notes: String,
     pub spent_at: String,
+    pub spent_on: String,
     pub created_at: String,
     pub updated_at: String,
     pub tags: Vec<TagOut>,
@@ -53,8 +55,10 @@ pub struct ExpenseRecordOut {
     pub rate_date: String,
 }
 
-impl From<models::ExpenseRecord> for ExpenseRecordOut {
-    fn from(record: models::ExpenseRecord) -> Self {
+impl ExpenseRecordOut {
+    /// `record` with `spent_on` set to the date its `spent_at` falls on in `zone` (empty if unreadable).
+    pub fn in_zone(record: models::ExpenseRecord, zone: &LocalZone) -> Self {
+        let spent_on = zone.local_date_key(&record.spent_at).unwrap_or_default();
         Self {
             id: record.id,
             amount_minor: record.amount_minor as i64,
@@ -62,6 +66,7 @@ impl From<models::ExpenseRecord> for ExpenseRecordOut {
             currency_exponent: record.currency_exponent as i64,
             notes: record.notes,
             spent_at: record.spent_at,
+            spent_on,
             created_at: record.created_at,
             updated_at: record.updated_at,
             tags: record.tags.into_iter().map(TagOut::from).collect(),
@@ -266,10 +271,11 @@ pub struct ExpensePageOut {
     pub page_size: i64,
 }
 
-impl From<models::Page<models::ExpenseRecord>> for ExpensePageOut {
-    fn from(page: models::Page<models::ExpenseRecord>) -> Self {
+impl ExpensePageOut {
+    /// `page` with each record's `spent_on` read in `zone`.
+    pub fn in_zone(page: models::Page<models::ExpenseRecord>, zone: &LocalZone) -> Self {
         Self {
-            items: page.items.into_iter().map(ExpenseRecordOut::from).collect(),
+            items: page.items.into_iter().map(|record| ExpenseRecordOut::in_zone(record, zone)).collect(),
             total: page.total as i64,
             page: page.page as i64,
             page_size: page.page_size as i64,

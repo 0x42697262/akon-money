@@ -91,7 +91,7 @@ open class FakeStore : StoreInterface {
     override fun categorySeries(name: String, from: String, to: String, zoneId: String): CategorySeriesOut =
         unsupported()
 
-    override fun createExpense(input: NewExpenseInput): ExpenseRecordOut = unsupported()
+    override fun createExpense(input: NewExpenseInput, zoneId: String): ExpenseRecordOut = unsupported()
 
     override fun createTag(input: NewTagInput): TagOut = unsupported()
 
@@ -101,9 +101,9 @@ open class FakeStore : StoreInterface {
 
     override fun deleteExpense(id: Long): Unit = unsupported()
 
-    override fun deleteExpenses(ids: List<Long>): List<ExpenseRecordOut> = unsupported()
+    override fun deleteExpenses(ids: List<Long>, zoneId: String): List<ExpenseRecordOut> = unsupported()
 
-    override fun restoreExpenses(inputs: List<NewExpenseInput>): List<ExpenseRecordOut> = unsupported()
+    override fun restoreExpenses(inputs: List<NewExpenseInput>, zoneId: String): List<ExpenseRecordOut> = unsupported()
 
     override fun deleteTag(id: Long): Unit = unsupported()
 
@@ -113,7 +113,7 @@ open class FakeStore : StoreInterface {
 
     override fun exportCsv(columns: List<CsvColumnConfigOut>): ByteArray = unsupported()
 
-    override fun getExpense(id: Long): ExpenseRecordOut = unsupported()
+    override fun getExpense(id: Long, zoneId: String): ExpenseRecordOut = unsupported()
 
     override fun importCsv(bytes: ByteArray): Long = unsupported()
 
@@ -185,7 +185,7 @@ open class FakeStore : StoreInterface {
 
     override fun snapshotDb(destPath: String): Long = unsupported()
 
-    override fun updateExpense(id: Long, input: NewExpenseInput): ExpenseRecordOut = unsupported()
+    override fun updateExpense(id: Long, input: NewExpenseInput, zoneId: String): ExpenseRecordOut = unsupported()
 
     override fun updateTag(id: Long, input: NewTagInput): TagOut = unsupported()
 

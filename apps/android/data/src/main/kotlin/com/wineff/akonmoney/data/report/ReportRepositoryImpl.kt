@@ -22,7 +22,7 @@ import java.time.LocalDate
 internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepository {
     override fun firstSpentOn(): Flow<LocalDate?> = runner.observe {
         store.listExpenses(FIRST_EXPENSE_QUERY.toInput(), zoneId())
-            .toDomain(currencies, zone)
+            .toDomain(currencies)
             .items
             .firstOrNull()
             ?.spentOn
@@ -60,7 +60,7 @@ internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepo
                 today.toString(),
                 zoneId(),
             )
-            drill.toDomain(drill.expenses.map { it.toDomain(currencies, zone) })
+            drill.toDomain(drill.expenses.map { it.toDomain(currencies) })
         }
 
     override fun spendingTiers(exponent: Int): Flow<List<SpendingTier>> = flow {

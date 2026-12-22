@@ -241,7 +241,14 @@ mod tests {
 
     #[test]
     fn unreadable_values_have_no_date() {
-        for text in ["", "yesterday", "2026/07/07", "2026-13-01"] {
+        for text in [
+            "",
+            "yesterday",
+            "2026/07/07",
+            "2026-13-01",
+            "+999999999-12-31T23:59:59-10:00",
+            "-999999999-01-01T00:00:00+14:00",
+        ] {
             assert_eq!(date("Asia/Manila", text), None, "{text}");
         }
     }

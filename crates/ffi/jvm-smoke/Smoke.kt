@@ -12,7 +12,8 @@ fun main(args: Array<String>) {
     check(store.schemaVersion() == 7L) { "schema version" }
 
     val created = store.createExpense(
-        NewExpenseInput(amountMinor = 18_900, notes = "Jollibee", spentAt = "2026-11-14T12:20:00+08:00", tagIds = listOf(0), currencyCode = null, rate = null)
+        NewExpenseInput(amountMinor = 18_900, notes = "Jollibee", spentAt = "2026-11-14T12:20:00+08:00", tagIds = listOf(0), currencyCode = null, rate = null),
+        "Asia/Manila"
     )
     check(created.amountDisplay == "₱189.00") { created.amountDisplay }
 
@@ -45,18 +46,20 @@ fun main(args: Array<String>) {
     check(days.single().recurringMinor == 0L) { days }
 
     val extra = store.createExpense(
-        NewExpenseInput(amountMinor = 500, notes = "Gum", spentAt = "2026-11-14", tagIds = listOf(), currencyCode = null, rate = null)
+        NewExpenseInput(amountMinor = 500, notes = "Gum", spentAt = "2026-11-14", tagIds = listOf(), currencyCode = null, rate = null),
+        "Asia/Manila"
     )
-    val removed = store.deleteExpenses(listOf(extra.id))
+    val removed = store.deleteExpenses(listOf(extra.id), "Asia/Manila")
     check(removed.single().notes == "Gum") { removed }
     val back = store.restoreExpenses(
-        listOf(NewExpenseInput(amountMinor = 500, notes = "Gum", spentAt = "2026-11-14", tagIds = listOf(), currencyCode = null, rate = null))
+        listOf(NewExpenseInput(amountMinor = 500, notes = "Gum", spentAt = "2026-11-14", tagIds = listOf(), currencyCode = null, rate = null)),
+        "Asia/Manila"
     )
     check(back.single().amountMinor == 500L) { back }
-    store.deleteExpenses(listOf(back.single().id))
+    store.deleteExpenses(listOf(back.single().id), "Asia/Manila")
 
     try {
-        store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf(), null, null))
+        store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf(), null, null), "Asia/Manila")
         error("expected validation error")
     } catch (validation: FfiException.Validation) {
         check(validation.detail == "amount must be positive") { validation.detail }

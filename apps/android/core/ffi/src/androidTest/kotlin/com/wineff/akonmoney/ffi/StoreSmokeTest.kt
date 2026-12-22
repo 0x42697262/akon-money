@@ -54,8 +54,10 @@ class StoreSmokeTest {
                     null,
                     null,
                 ),
+                MANILA_ZONE_ID,
             )
             assertEquals("₱189.00", created.amountDisplay)
+            assertEquals("2026-11-14", created.spentOn)
 
             val page = store.listExpenses(
                 ExpenseQueryInput(
@@ -92,7 +94,7 @@ class StoreSmokeTest {
     fun validationErrorsCrossTheBoundaryWithTheirText() {
         Store.open(dbFile.path).use { store ->
             val error = assertFailsWith<FfiException.Validation> {
-                store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf(), null, null))
+                store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf(), null, null), MANILA_ZONE_ID)
             }
             assertEquals("amount must be positive", error.detail)
         }

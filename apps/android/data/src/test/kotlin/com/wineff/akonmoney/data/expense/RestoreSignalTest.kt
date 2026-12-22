@@ -41,10 +41,12 @@ private class ListStore : FakeStore() {
     }
 
     @Synchronized
-    override fun deleteExpenses(ids: List<Long>): List<ExpenseRecordOut> = ids.mapNotNull { rows.remove(it) }
+    override fun deleteExpenses(ids: List<Long>, zoneId: String): List<ExpenseRecordOut> =
+        ids.mapNotNull { rows.remove(it) }
 
     @Synchronized
-    override fun restoreExpenses(inputs: List<NewExpenseInput>): List<ExpenseRecordOut> = inputs.map { add(it.notes) }
+    override fun restoreExpenses(inputs: List<NewExpenseInput>, zoneId: String): List<ExpenseRecordOut> =
+        inputs.map { add(it.notes) }
 
     private fun record(id: Long, notes: String) = ExpenseRecordOut(
         id = id,
@@ -53,6 +55,7 @@ private class ListStore : FakeStore() {
         currencyExponent = 2,
         notes = notes,
         spentAt = "2026-11-14T12:00:00+08:00",
+        spentOn = "2026-11-14",
         createdAt = "c",
         updatedAt = "u",
         tags = listOf(),

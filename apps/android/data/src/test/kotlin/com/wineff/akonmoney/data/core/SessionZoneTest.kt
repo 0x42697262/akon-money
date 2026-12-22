@@ -21,6 +21,7 @@ import kotlin.test.assertEquals
 
 private val MANILA_ZONE: ZoneId = ZoneId.of("Asia/Manila")
 private val NEW_YORK: ZoneId = ZoneId.of("America/New_York")
+private val SPENT_ON_BY_ZONE = mapOf(MANILA_ZONE.id to "2026-11-15", NEW_YORK.id to "2026-11-14")
 
 private class MovingZoneClock(private val now: Instant, var current: ZoneId) : Clock() {
     override fun getZone(): ZoneId = current
@@ -33,13 +34,14 @@ private class MovingZoneClock(private val now: Instant, var current: ZoneId) : C
 private class ZoneRecordingStore : FakeStore() {
     val zones = mutableListOf<String>()
 
-    override fun getExpense(id: Long): ExpenseRecordOut = ExpenseRecordOut(
+    override fun getExpense(id: Long, zoneId: String): ExpenseRecordOut = ExpenseRecordOut(
         id = id,
         amountMinor = 2_000,
         currencyCode = "PHP",
         currencyExponent = 2,
         notes = "Coffee",
         spentAt = "2026-11-14T17:30:00Z",
+        spentOn = SPENT_ON_BY_ZONE.getValue(zoneId),
         createdAt = "c",
         updatedAt = "u",
         tags = listOf(),

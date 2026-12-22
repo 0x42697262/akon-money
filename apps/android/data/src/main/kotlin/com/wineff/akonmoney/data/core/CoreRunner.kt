@@ -18,7 +18,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.ZoneOffset
 
 internal class CurrencyTable(currencies: List<Currency>) {
@@ -32,8 +31,6 @@ internal class CurrencyTable(currencies: List<Currency>) {
 
 internal class CoreSession(val core: AkonCore, val currencies: CurrencyTable, private val clock: Clock) {
     val store: StoreInterface get() = core.store
-
-    val zone: ZoneId get() = clock.zone
 
     fun today(): LocalDate = LocalDate.now(clock)
 
