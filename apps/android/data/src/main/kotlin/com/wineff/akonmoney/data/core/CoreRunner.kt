@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.LocalDate
@@ -51,6 +53,7 @@ internal class CoreRunner(
         val core = opened.value
         CoreSession(core, CurrencyTable(core.currencies().map { it.toDomain() }), clock)
     }
+    private val writeLock = Mutex()
     private val changeSignal =
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -60,7 +63,8 @@ internal class CoreRunner(
         reporting { mappingErrors { session.block() } }
     }
 
-    suspend fun <T> write(block: CoreSession.() -> T): T = call(block).also { changeSignal.emit(Unit) }
+    suspend fun <T> write(block: CoreSession.() -> T): T =
+        writeLock.withLock { call(block) }.also { changeSignal.emit(Unit) }
 
     suspend fun <T> io(block: () -> T): T = withContext(dispatcher) { reporting { mappingErrors(block) } }
 
