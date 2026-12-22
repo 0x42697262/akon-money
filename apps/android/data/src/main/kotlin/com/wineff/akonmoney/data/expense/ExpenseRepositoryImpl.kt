@@ -26,16 +26,16 @@ import java.time.format.DateTimeFormatter
 
 internal class ExpenseRepositoryImpl(private val runner: CoreRunner) : ExpenseRepository {
     override fun expenses(query: ExpenseQuery): Flow<Page<Expense>> =
-        runner.observe { store.listExpenses(query.toInput(), zoneMinutes()).toDomain(currencies, zone) }
+        runner.observe { store.listExpenses(query.toInput(), zoneId()).toDomain(currencies, zone) }
 
     override fun expense(id: Long): Flow<Expense> = runner.observe { store.getExpense(id).toDomain(currencies, zone) }
 
     override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = runner.observe {
-        store.daySummaries(query.toInput(), zoneMinutes()).map { it.toDomain() }
+        store.daySummaries(query.toInput(), zoneId()).map { it.toDomain() }
     }
 
     override fun monthCurves(query: ExpenseQuery, asOf: LocalDate): Flow<List<MonthCurve>> = runner.observe {
-        store.monthCurves(query.toInput(), asOf.toString(), zoneMinutes()).map { it.toDomain() }
+        store.monthCurves(query.toInput(), asOf.toString(), zoneId()).map { it.toDomain() }
     }
 
     override suspend fun get(id: Long): Expense = runner.call { store.getExpense(id).toDomain(currencies, zone) }

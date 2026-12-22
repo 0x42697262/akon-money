@@ -172,13 +172,13 @@ class RateRulesTest {
             object : FakeStore() {
                 var rebased: List<CurrencyRateInput>? = null
 
-                override fun rebaseRateNeeds(newMainCode: String, zoneMinutes: Int) =
+                override fun rebaseRateNeeds(newMainCode: String, zoneId: String) =
                     listOf(RateNeedOut("PHP", "2026-11-13"), RateNeedOut("VND", "2026-11-13"))
 
                 override fun rebaseMainCurrency(
                     newMainCode: String,
                     rates: List<CurrencyRateInput>,
-                    zoneMinutes: Int,
+                    zoneId: String,
                 ): Long {
                     rebased = rates
                     return rates.size.toLong()

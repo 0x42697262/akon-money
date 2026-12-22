@@ -13,7 +13,7 @@ import kotlin.test.assertFailsWith
 private const val CURRENT_SCHEMA_VERSION = 7L
 private const val LUNCH_MINOR = 18_900L
 private const val DAILY_FOOD_TAG_ID = 0L
-private const val MANILA_OFFSET_MINUTES = 480
+private const val MANILA_ZONE_ID = "Asia/Manila"
 private const val PAGE_SIZE = 20L
 private const val DB_FILE_NAME = "ffi-smoke.db"
 private const val MINOR_PER_PESO = 100.0
@@ -71,11 +71,11 @@ class StoreSmokeTest {
                     0,
                     PAGE_SIZE,
                 ),
-                MANILA_OFFSET_MINUTES,
+                MANILA_ZONE_ID,
             )
             assertEquals(1L, page.total)
 
-            val pace = store.monthPace("2026-11-14", MANILA_OFFSET_MINUTES)
+            val pace = store.monthPace("2026-11-14", MANILA_ZONE_ID)
             assertEquals(LUNCH_MINOR / MINOR_PER_PESO, pace.spent)
         }
     }

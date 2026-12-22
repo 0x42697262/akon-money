@@ -67,28 +67,28 @@ open class FakeStore : StoreInterface {
 
     private fun unsupported(): Nothing = throw UnsupportedOperationException()
 
-    override fun analyze(from: String, to: String, zoneMinutes: Int): AnalyticsReportOut = unsupported()
+    override fun analyze(from: String, to: String, zoneId: String): AnalyticsReportOut = unsupported()
 
-    override fun analyzeSpending(from: String, to: String, zoneMinutes: Int): AnalyticsReportOut = unsupported()
+    override fun analyzeSpending(from: String, to: String, zoneId: String): AnalyticsReportOut = unsupported()
 
     override fun drillDown(
         filter: DrillFilterInput,
         fromDate: String,
         toDate: String,
         today: String,
-        zoneMinutes: Int,
+        zoneId: String,
     ): DrillDownOut = unsupported()
 
     override fun extendedMetrics(
         from: String,
         to: String,
         options: ExtendedOptionsInput,
-        zoneMinutes: Int,
+        zoneId: String,
     ): ExtendedReportOut = unsupported()
 
     override fun applyRate(fromCode: String, rate: RateInputRecord): Long = unsupported()
 
-    override fun categorySeries(name: String, from: String, to: String, zoneMinutes: Int): CategorySeriesOut =
+    override fun categorySeries(name: String, from: String, to: String, zoneId: String): CategorySeriesOut =
         unsupported()
 
     override fun createExpense(input: NewExpenseInput): ExpenseRecordOut = unsupported()
@@ -126,23 +126,23 @@ open class FakeStore : StoreInterface {
     override fun listAppState(): List<AppStateEntryOut> =
         appState.map { (key, value) -> AppStateEntryOut(key, 1, value, "2026-11-15T00:00:00Z") }
 
-    override fun listExpenses(query: ExpenseQueryInput, zoneMinutes: Int): ExpensePageOut = unsupported()
+    override fun listExpenses(query: ExpenseQueryInput, zoneId: String): ExpensePageOut = unsupported()
 
-    override fun daySummaries(query: ExpenseQueryInput, zoneMinutes: Int): List<DaySummaryOut> = unsupported()
+    override fun daySummaries(query: ExpenseQueryInput, zoneId: String): List<DaySummaryOut> = unsupported()
 
     override fun listTags(): List<TagOut> = unsupported()
 
     override fun mainCurrency(): CurrencyOut = TEST_CURRENCIES.first { it.code == mainCode }
 
-    override fun monthPace(today: String, zoneMinutes: Int): MonthPaceOut = unsupported()
+    override fun monthPace(today: String, zoneId: String): MonthPaceOut = unsupported()
 
-    override fun monthCurves(query: ExpenseQueryInput, asOf: String, zoneMinutes: Int): List<MonthCurveOut> =
+    override fun monthCurves(query: ExpenseQueryInput, asOf: String, zoneId: String): List<MonthCurveOut> =
         unsupported()
 
     override fun lifestyleInflationSteps(
         steps: List<IncomeStepInput>,
         asOf: String,
-        zoneMinutes: Int,
+        zoneId: String,
     ): LifestyleInflationOut = unsupported()
 
     override fun mostUsedTags(limit: Long): List<TagOut> = unsupported()
@@ -152,7 +152,7 @@ open class FakeStore : StoreInterface {
         toDate: String,
         today: String,
         groupBy: GroupByInput,
-        zoneMinutes: Int,
+        zoneId: String,
     ): OverviewOut = unsupported()
 
     override fun provisionalRateNeeds(): List<RateNeedOut> = unsupported()
@@ -162,10 +162,10 @@ open class FakeStore : StoreInterface {
         return AppStateEntryOut(key, 1, value, "2026-11-15T00:00:00Z")
     }
 
-    override fun rebaseMainCurrency(newMainCode: String, rates: List<CurrencyRateInput>, zoneMinutes: Int): Long =
+    override fun rebaseMainCurrency(newMainCode: String, rates: List<CurrencyRateInput>, zoneId: String): Long =
         unsupported()
 
-    override fun rebaseRateNeeds(newMainCode: String, zoneMinutes: Int): List<RateNeedOut> = unsupported()
+    override fun rebaseRateNeeds(newMainCode: String, zoneId: String): List<RateNeedOut> = unsupported()
 
     override fun rememberRate(fromCode: String, toCode: String, rate: RateInputRecord) {
         val source =

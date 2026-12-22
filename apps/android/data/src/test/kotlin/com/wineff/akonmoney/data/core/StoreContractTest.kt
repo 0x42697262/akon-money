@@ -134,7 +134,7 @@ class StoreContractTest {
                 override fun lifestyleInflationSteps(
                     steps: List<IncomeStepInput>,
                     asOf: String,
-                    zoneMinutes: Int,
+                    zoneId: String,
                 ): LifestyleInflationOut = LifestyleInflationOut.NotEnoughData("March", 12, 1, 1)
             }
         val income = IncomeRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))

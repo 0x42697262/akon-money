@@ -75,7 +75,7 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         val (target, needs) =
             runner.call {
                 currencies.of(currencyCode) to
-                    store.rebaseRateNeeds(currencyCode, zoneMinutes()).map { need ->
+                    store.rebaseRateNeeds(currencyCode, zoneId()).map { need ->
                         RateNeed(need.fromCode, storeDate(need.rateDate))
                     }
             }
@@ -91,7 +91,7 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         if (missing.isNotEmpty()) {
             emit(MainCurrencyChange.NeedsManualRates(missing))
         } else {
-            val updated = runner.write { store.rebaseMainCurrency(target.code, resolved, zoneMinutes()) }
+            val updated = runner.write { store.rebaseMainCurrency(target.code, resolved, zoneId()) }
             emit(MainCurrencyChange.Done(updated.toInt(), target))
         }
     }

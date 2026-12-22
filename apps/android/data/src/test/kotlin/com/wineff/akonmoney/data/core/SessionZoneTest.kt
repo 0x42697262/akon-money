@@ -29,7 +29,7 @@ private class MovingZoneClock(private val now: Instant, var current: ZoneId) : C
 }
 
 private class ZoneRecordingStore : FakeStore() {
-    val zones = mutableListOf<Int>()
+    val zones = mutableListOf<String>()
 
     override fun getExpense(id: Long): ExpenseRecordOut = ExpenseRecordOut(
         id = id,
@@ -50,8 +50,8 @@ private class ZoneRecordingStore : FakeStore() {
         rateDate = "",
     )
 
-    override fun daySummaries(query: ExpenseQueryInput, zoneMinutes: Int): List<DaySummaryOut> {
-        zones += zoneMinutes
+    override fun daySummaries(query: ExpenseQueryInput, zoneId: String): List<DaySummaryOut> {
+        zones += zoneId
         return listOf()
     }
 }
@@ -69,6 +69,19 @@ class SessionZoneTest {
         assertEquals(LocalDate.parse("2026-11-14"), expenses.get(7).spentOn)
         expenses.daySummaries(ExpenseQuery()).first()
 
-        assertEquals(listOf(480, -300), store.zones)
+        assertEquals(listOf("Asia/Manila", "America/New_York"), store.zones)
+    }
+
+    @Test
+    fun `a fixed-offset device zone reaches the store as its offset`() = runTest {
+        val clock = MovingZoneClock(Instant.parse("2026-11-15T04:00:00Z"), ZoneId.of("GMT+08:00"))
+        val store = ZoneRecordingStore()
+        val expenses = ExpenseRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler), clock))
+
+        expenses.daySummaries(ExpenseQuery()).first()
+        clock.current = ZoneId.of("UTC")
+        expenses.daySummaries(ExpenseQuery()).first()
+
+        assertEquals(listOf("+08:00", "Z"), store.zones)
     }
 }

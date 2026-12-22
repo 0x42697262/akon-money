@@ -33,7 +33,7 @@ private class ListStore : FakeStore() {
     fun add(notes: String): ExpenseRecordOut = record(nextId++, notes).also { rows[it.id] = it }
 
     @Synchronized
-    override fun listExpenses(query: ExpenseQueryInput, zoneMinutes: Int): ExpensePageOut {
+    override fun listExpenses(query: ExpenseQueryInput, zoneId: String): ExpensePageOut {
         Thread.sleep(1)
         val all = rows.values.sortedByDescending { it.id }
         val items = all.drop((query.page * query.pageSize).toInt()).take(query.pageSize.toInt())

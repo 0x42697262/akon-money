@@ -20,7 +20,8 @@ fun main(args: Array<String>) {
         ExpenseQueryInput(
             search = null, tagIds = listOf(), excludeTagIds = listOf(), from = null, to = null,
             minAmountMinor = null, maxAmountMinor = null, weekdays = listOf(), sort = SortInput.OLDEST, page = 0, pageSize = 20
-        )
+        ),
+        "Asia/Manila"
     )
     check(page.total == 1L) { page.total }
 
@@ -28,7 +29,8 @@ fun main(args: Array<String>) {
         ExpenseQueryInput(
             search = null, tagIds = listOf(), excludeTagIds = listOf(), from = null, to = null,
             minAmountMinor = 18_901, maxAmountMinor = null, weekdays = listOf(), sort = SortInput.OLDEST, page = 0, pageSize = 20
-        )
+        ),
+        "Asia/Manila"
     )
     check(outside.total == 0L) { outside.total }
 
@@ -37,7 +39,7 @@ fun main(args: Array<String>) {
             search = null, tagIds = listOf(), excludeTagIds = listOf(), from = null, to = null,
             minAmountMinor = null, maxAmountMinor = null, weekdays = listOf(), sort = SortInput.OLDEST, page = 0, pageSize = 20
         ),
-        480
+        "Asia/Manila"
     )
     check(days.single().spentMinor == 18_900L) { days }
     check(days.single().recurringMinor == 0L) { days }
@@ -60,17 +62,17 @@ fun main(args: Array<String>) {
         check(validation.detail == "amount must be positive") { validation.detail }
     }
 
-    val report = store.analyze("", "", 480)
+    val report = store.analyze("", "", "Asia/Manila")
     check(report.monthCount == 1L) { report.monthCount }
-    val pace = store.monthPace("2026-11-14", 480)
+    val pace = store.monthPace("2026-11-14", "Asia/Manila")
     check(pace.month == "2026-11") { pace.month }
-    val overview = store.overview("2026-11-01", "2026-11-30", "2026-11-14", com.wineff.akonmoney.ffi.GroupByInput.CATEGORY, 480)
+    val overview = store.overview("2026-11-01", "2026-11-30", "2026-11-14", com.wineff.akonmoney.ffi.GroupByInput.CATEGORY, "Asia/Manila")
     check(overview.total == 189.0) { overview.total }
 
     val extended = store.extendedMetrics(
         "", "",
         com.wineff.akonmoney.ffi.ExtendedOptionsInput(null, listOf(), com.wineff.akonmoney.ffi.ProjectionMethodInput.WEIGHTED),
-        480
+        "Asia/Manila"
     )
     check(extended.transactionCount == 1L) { extended.transactionCount }
     check(extended.projection.nextMonth?.month == "2026-12") { extended.projection }
@@ -93,7 +95,7 @@ fun main(args: Array<String>) {
             com.wineff.akonmoney.ffi.IncomeStepInput("2026-10", 5_200_000L)
         ),
         "2026-11-14",
-        480
+        "Asia/Manila"
     )
     check(inflation is com.wineff.akonmoney.ffi.LifestyleInflationOut.NotEnoughData && inflation.monthsMissing == 3L) { inflation }
 

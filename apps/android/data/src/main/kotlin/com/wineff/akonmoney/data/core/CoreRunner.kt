@@ -36,9 +36,7 @@ internal class CoreSession(val core: AkonCore, val currencies: CurrencyTable, pr
 
     fun today(): LocalDate = LocalDate.now(clock)
 
-    fun zoneMinutes(): Int = clock.zone.rules
-        .getOffset(clock.instant())
-        .totalSeconds / DataConstants.SECONDS_PER_MINUTE
+    fun zoneId(): String = clock.zone.normalized().id
 }
 
 internal class CoreRunner(

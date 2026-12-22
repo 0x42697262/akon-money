@@ -5,7 +5,6 @@ object DataConstants {
     const val SPENT_AT_PATTERN = "yyyy-MM-dd'T'HH:mm:ssXXX"
     const val ISO_DATE_LENGTH = 10
     const val FALLBACK_EXPONENT = 2
-    const val SECONDS_PER_MINUTE = 60
     const val TEMP_FILE_PREFIX = "akon-money-"
     const val TEMP_DB_SUFFIX = ".db"
     const val TEMP_CSV_SUFFIX = ".csv"
