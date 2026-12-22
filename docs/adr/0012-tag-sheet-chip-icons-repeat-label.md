@@ -5,8 +5,9 @@
 
 ## Context
 
-Add and Edit picked tags in a dialog of grouped tag chips (`TagPickerDialog`). Reason for the redesign: not recorded. "S23a" in later
-commits is the plan's screen ID for this sheet (not recoverable).
+Add and Edit picked tags in a dialog of grouped tag chips (`TagPickerDialog`). Reason for the
+redesign: not recorded. "S23a" in later commits is the plan's screen ID for this sheet (not
+recoverable).
 
 ## Decision
 

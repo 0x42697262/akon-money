@@ -91,7 +91,8 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   "On pace for ₱…" and "<Month> total ₱…". With no prior month: "Nothing last month to compare with".
 - [ ] "Where it went" on the Pace page lists categories (it ignores the grouping setting); the
   **Insights** link opens Insights.
-- [ ] **Breakdown**: groups by Tags by default; % vs average rows, the "% = vs. your average …" footnote, "Biggest this month".
+- [ ] **Breakdown**: groups by Tags by default; % vs average rows, the
+  "% = vs. your average …" footnote, "Biggest this month".
 - [ ] **Calendar** page: tap a day to list its expenses; long-press a day opens Add dated that day.
   Swipe left/right on the grid (or the chevrons) moves to the next/previous month; the title updates.
 
@@ -125,9 +126,10 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 
 - [ ] **More → Tags**: rows show `#id · N uses` (transfers: "not counted as spending"). **New tag**:
   empty Name → "Name is required"; set Category (or **New**), Color, Icon, **Save**.
-- [ ] Edit a tag: **Icon** opens "Icon for <name>" with search and groups; **Reset** returns to
-  "Automatic (from the category)". **Color** offers Grid / Spectrum / Sliders, a Hex field (bad value
-  → "Use a color like #2B6FF0") and a **Recent** section of recently used colors. Changes show on rows in History.
+- [ ] Edit a tag: **Icon** opens "Icon for <name>" with search and groups; **Reset** returns
+  to "Automatic (from the category)". **Color** offers Grid / Spectrum / Sliders, a Hex field (bad
+  value → "Use a color like #2B6FF0") and a **Recent** section of recently used colors. Changes show
+  on rows in History.
 - [ ] Drag a tag by its "Drag to reorder" handle; the new order shows on the Tags screen and
   persists after restarting the app (the tag picker still sorts tags by name).
 - [ ] **Delete tag** on a used tag says how many expenses use it; then "Deleted “<name>”", expenses stay.
