@@ -27,6 +27,8 @@ private val SINGLE_LETTER_NAME =
 private val ALLOWED_SHORT_NAMES = setOf("x", "y")
 private val LABEL_LITERAL = Regex("""\b(contentDescription|label)\s*=\s*"""")
 private const val DATE_FORMAT_HOME = "ui/core/src/main/kotlin/com/wineff/akonmoney/ui/core/format/"
+private const val FEATURE_MODULE_PREFIX = "ui/feature/"
+private val FEATURE_FORBIDDEN_IMPORTS = listOf("com.wineff.akonmoney.data.", "com.wineff.akonmoney.ffi.")
 
 class CodeRulesTest {
     private val root = File(System.getProperty(ROOT_PROPERTY) ?: error("$ROOT_PROPERTY not set"))
@@ -147,5 +149,17 @@ class CodeRulesTest {
                 .map { "${file.path} -> ${it.name}" }
         }
         assertTrue(offenders.isEmpty(), "cross-feature imports: $offenders")
+    }
+
+    @Test
+    fun `feature modules never import the data layer or the generated bindings`() {
+        val offenders = Konsist.scopeFromProject().files
+            .filter { it.moduleName.startsWith(FEATURE_MODULE_PREFIX) }
+            .flatMap { file ->
+                file.imports
+                    .filter { imported -> FEATURE_FORBIDDEN_IMPORTS.any { imported.name.startsWith(it) } }
+                    .map { "${file.path} -> ${it.name}" }
+            }
+        assertTrue(offenders.isEmpty(), "feature modules import :data or :core:ffi: $offenders")
     }
 }

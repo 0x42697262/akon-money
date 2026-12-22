@@ -39,3 +39,10 @@ strip = true
 [profile.bindgen]
 inherits = "release"
 strip = false
+
+[workspace.lints.clippy]
+min_ident_chars = "warn"
+disallowed_methods = "warn"
+let_underscore_must_use = "warn"
+unwrap_used = "warn"
+expect_used = "warn"

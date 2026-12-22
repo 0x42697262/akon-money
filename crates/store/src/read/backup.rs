@@ -1,23 +1,23 @@
-//! Database stats + import validation for the Settings screen.
+//! Database stats, snapshots and backup validation.
 
 use std::fs;
+use std::path::Path;
 
 use rusqlite::{Connection, DatabaseName, OpenFlags};
 
+use crate::constants::{INTEGRITY_CHECK_OK, USER_VERSION_PRAGMA};
 use crate::db::SCHEMA_VERSION;
 use crate::error::StoreError;
+use crate::files::{remove_if_present, size_if_present};
 use crate::models::{BackupSummary, DbStats};
 
-/// Size of the on-disk DB file + row counts.
 const WAL_SUFFIX: &str = "-wal";
 
+/// Size of the database file plus its WAL file, and the row counts.
 pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
-    let size_bytes = [db_path.to_string(), format!("{db_path}{WAL_SUFFIX}")]
-        .iter()
-        .map(|path| fs::metadata(path).map(|m| m.len()).unwrap_or(0))
-        .sum();
-    let expense_count: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))?;
-    let tag_count: i64 = conn.query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))?;
+    let size_bytes = fs::metadata(db_path)?.len() + size_if_present(Path::new(&format!("{db_path}{WAL_SUFFIX}")))?;
+    let expense_count: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0))?;
+    let tag_count: i64 = conn.query_row("SELECT COUNT(*) FROM tags", [], |row| row.get(0))?;
     Ok(DbStats {
         size_bytes,
         expense_count: expense_count as u64,
@@ -26,7 +26,7 @@ pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
 }
 
 pub fn snapshot_to_file(conn: &Connection, dest_path: &str) -> Result<u64, StoreError> {
-    let _ = fs::remove_file(dest_path);
+    remove_if_present(Path::new(dest_path))?;
     conn.backup(DatabaseName::Main, dest_path, None)?;
     Ok(fs::metadata(dest_path)?.len())
 }
@@ -44,14 +44,14 @@ pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
     }
 
     for table in ["expenses", "tags", "expense_tags"] {
-        let n: i64 = conn
+        let count: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
                 [table],
-                |r| r.get(0),
+                |row| row.get(0),
             )
             .map_err(invalid_backup)?;
-        if n != 1 {
+        if count != 1 {
             return Err(StoreError::Validation(format!(
                 "invalid backup: missing '{table}' table"
             )));
@@ -66,13 +66,13 @@ pub fn inspect_db_file(path: &str) -> Result<BackupSummary, StoreError> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(invalid_backup)?;
     let count = |table: &str| -> Result<u64, StoreError> {
-        let n: i64 = conn
-            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+        let count: i64 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row.get(0))
             .map_err(invalid_backup)?;
-        Ok(n as u64)
+        Ok(count as u64)
     };
     let schema_version = conn
-        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
         .map_err(invalid_backup)?;
     Ok(BackupSummary {
         expense_count: count("expenses")?,
@@ -111,7 +111,7 @@ fn validate_health(conn: &Connection) -> Result<i64, StoreError> {
     while let Some(row) = rows.next().map_err(invalid_backup)? {
         checked = true;
         let result: String = row.get(0).map_err(invalid_backup)?;
-        if result != "ok" {
+        if result != INTEGRITY_CHECK_OK {
             return Err(StoreError::Validation(format!(
                 "invalid backup: integrity check failed: {result}"
             )));
@@ -133,7 +133,7 @@ fn validate_health(conn: &Connection) -> Result<i64, StoreError> {
         ));
     }
 
-    conn.pragma_query_value(None, "user_version", |row| row.get(0))
+    conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
         .map_err(invalid_backup)
 }
 
@@ -144,49 +144,51 @@ fn invalid_backup(error: rusqlite::Error) -> StoreError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_clock::fixed_now;
+    use crate::test_files::{remove_dir_if_present, remove_if_present, scratch_path};
 
     fn tmp(name: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("akon_{}_{}", std::process::id(), name))
+        scratch_path(name)
     }
 
     #[test]
     fn stats_and_validation_accept_a_real_db() {
         let path = tmp("ok.db");
-        let p = path.to_str().unwrap();
-        let conn = crate::db::open(p).unwrap();
-        let s = stats(&conn, p).unwrap();
-        assert!(s.tag_count >= 40);
-        assert!(s.size_bytes > 0);
-        validate_db_file(p).unwrap();
+        let path_text = path.to_str().unwrap();
+        let conn = crate::db::open(path_text, fixed_now()).unwrap();
+        let db_stats = stats(&conn, path_text).unwrap();
+        assert!(db_stats.tag_count >= 40);
+        assert!(db_stats.size_bytes > 0);
+        validate_db_file(path_text).unwrap();
         drop(conn);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
     fn stats_size_counts_the_uncheckpointed_wal() {
         let path = tmp("stats-wal.db");
-        let p = path.to_str().unwrap();
-        let mut conn = crate::db::open(p).unwrap();
-        crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}").unwrap();
-        let wal = fs::metadata(format!("{p}-wal")).map(|m| m.len()).unwrap();
+        let path_text = path.to_str().unwrap();
+        let mut conn = crate::db::open(path_text, fixed_now()).unwrap();
+        crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}", fixed_now()).unwrap();
+        let wal = fs::metadata(format!("{path_text}-wal")).map(|metadata| metadata.len()).unwrap();
         assert!(wal > 0);
 
-        let s = stats(&conn, p).unwrap();
+        let db_stats = stats(&conn, path_text).unwrap();
 
-        assert_eq!(s.size_bytes, fs::metadata(&path).unwrap().len() + wal);
+        assert_eq!(db_stats.size_bytes, fs::metadata(&path).unwrap().len() + wal);
         drop(conn);
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(format!("{p}-wal"));
-        let _ = fs::remove_file(format!("{p}-shm"));
+        remove_if_present(&path);
+        remove_if_present(format!("{path_text}-wal"));
+        remove_if_present(format!("{path_text}-shm"));
     }
 
     #[test]
     fn snapshot_writes_a_valid_copy_including_app_state() {
         let path = tmp("snapshot-live.db");
         let dest = tmp("snapshot-copy.db");
-        let mut conn = crate::db::open(path.to_str().unwrap()).unwrap();
-        crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}").unwrap();
-        let _ = fs::remove_file(&dest);
+        let mut conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
+        crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}", fixed_now()).unwrap();
+        remove_if_present(&dest);
 
         let size = snapshot_to_file(&conn, dest.to_str().unwrap()).unwrap();
 
@@ -195,8 +197,54 @@ mod tests {
         let copy = Connection::open(&dest).unwrap();
         assert_eq!(crate::read::app_state::list(&copy).unwrap().len(), 1);
         drop(conn);
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(&dest);
+        remove_if_present(&path);
+        remove_if_present(&dest);
+    }
+
+    #[test]
+    fn stats_count_a_missing_wal_as_zero() {
+        let path = tmp("stats-no-wal.db");
+        let path_text = path.to_str().unwrap();
+        let conn = crate::db::open(path_text, fixed_now()).unwrap();
+        conn.query_row("PRAGMA journal_mode=DELETE", [], |row| row.get::<_, String>(0)).unwrap();
+        assert!(!Path::new(&format!("{path_text}{WAL_SUFFIX}")).exists());
+
+        let db_stats = stats(&conn, path_text).unwrap();
+
+        assert_eq!(db_stats.size_bytes, fs::metadata(&path).unwrap().len());
+        drop(conn);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn stats_report_a_missing_database_file_instead_of_size_zero() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
+        let missing = tmp("stats-missing.db");
+        remove_if_present(&missing);
+
+        assert!(matches!(stats(&conn, missing.to_str().unwrap()), Err(StoreError::Io(_))));
+    }
+
+    #[test]
+    fn snapshot_reports_a_destination_it_cannot_replace() {
+        use std::os::unix::fs::PermissionsExt;
+        let live = tmp("snapshot-locked-live.db");
+        let locked = tmp("snapshot-locked-dir");
+        remove_dir_if_present(&locked);
+        fs::create_dir_all(&locked).unwrap();
+        let dest = locked.join("copy.db");
+        fs::write(&dest, b"old contents").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+        let conn = crate::db::open(live.to_str().unwrap(), fixed_now()).unwrap();
+
+        let result = snapshot_to_file(&conn, dest.to_str().unwrap());
+
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(matches!(result, Err(StoreError::Io(ref error)) if error.kind() == std::io::ErrorKind::PermissionDenied), "{result:?}");
+        drop(conn);
+        remove_dir_if_present(&locked);
+        remove_if_present(&live);
     }
 
     #[test]
@@ -204,14 +252,14 @@ mod tests {
         let path = tmp("snapshot-replace-live.db");
         let dest = tmp("snapshot-replace-copy.db");
         fs::write(&dest, b"old contents").unwrap();
-        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        let conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
 
         snapshot_to_file(&conn, dest.to_str().unwrap()).unwrap();
 
         validate_db_file(dest.to_str().unwrap()).unwrap();
         drop(conn);
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(&dest);
+        remove_if_present(&path);
+        remove_if_present(&dest);
     }
 
     fn fixture(name: &str) -> String {
@@ -238,7 +286,7 @@ mod tests {
         let path = tmp("inspect-bad.txt");
         fs::write(&path, b"not sqlite").unwrap();
         assert!(matches!(inspect_db_file(path.to_str().unwrap()), Err(StoreError::Validation(_))));
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -249,13 +297,13 @@ mod tests {
             validate_db_file(path.to_str().unwrap()),
             Err(StoreError::Validation(_))
         ));
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
     fn validation_rejects_a_future_schema_version() {
         let path = tmp("future.db");
-        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        let conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
         conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
             .unwrap();
         drop(conn);
@@ -264,13 +312,13 @@ mod tests {
             validate_db_file(path.to_str().unwrap()),
             Err(StoreError::Validation(message)) if message.contains("unsupported schema version")
         ));
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
     fn validation_rejects_foreign_key_violations() {
         let path = tmp("bad-foreign-key.db");
-        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        let conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
         conn.execute_batch(
             "PRAGMA foreign_keys=OFF;
              INSERT INTO expense_tags (expense_id, tag_id) VALUES (999999, 999999);",
@@ -282,13 +330,13 @@ mod tests {
             validate_db_file(path.to_str().unwrap()),
             Err(StoreError::Validation(message)) if message.contains("foreign key check failed")
         ));
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
     fn current_validation_rejects_a_database_without_app_state() {
         let conn = Connection::open_in_memory().unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         validate_current_db(&conn).unwrap();
         conn.execute_batch("DROP TABLE app_state;").unwrap();
 
@@ -301,13 +349,13 @@ mod tests {
     #[test]
     fn validation_accepts_a_v5_backup_for_migration() {
         let path = tmp("v5.db");
-        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        let conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
         conn.execute_batch("DROP TABLE app_state; PRAGMA user_version=5;")
             .unwrap();
         drop(conn);
 
         validate_db_file(path.to_str().unwrap()).unwrap();
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]

@@ -16,7 +16,7 @@ impl From<StoreError> for FfiError {
         match error {
             StoreError::Validation(_) => FfiError::Validation { detail: message },
             StoreError::NotFound => FfiError::NotFound { detail: message },
-            StoreError::Db(_) | StoreError::Io(_) => FfiError::Storage { detail: message },
+            StoreError::Db(_) | StoreError::Io(_) | StoreError::UnreadableDate { .. } => FfiError::Storage { detail: message },
         }
     }
 }
@@ -38,5 +38,7 @@ mod tests {
         assert!(matches!(FfiError::from(StoreError::NotFound), FfiError::NotFound { .. }));
         let db = StoreError::Db(rusqlite::Error::InvalidQuery);
         assert!(matches!(FfiError::from(db), FfiError::Storage { .. }));
+        let unreadable = FfiError::from(StoreError::UnreadableDate { expense_id: 7 });
+        assert!(matches!(unreadable, FfiError::Storage { ref detail } if detail == "expense 7 has an unreadable date"));
     }
 }

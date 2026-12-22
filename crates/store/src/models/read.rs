@@ -1,4 +1,4 @@
-//! Query-side (read) models: results serialized to the UI.
+//! Query-side (read) models: results returned to the app.
 
 use serde::{Deserialize, Serialize};
 
@@ -21,7 +21,7 @@ pub struct TagUsage {
     pub uses: u64,
 }
 
-/// A stored expense plus its tags and a rendered peso string, for the UI.
+/// A stored expense plus its tags and its rendered amounts, for the UI.
 #[derive(Debug, Clone, Serialize)]
 pub struct ExpenseRecord {
     pub id: i64,

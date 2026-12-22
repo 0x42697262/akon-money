@@ -1,28 +1,26 @@
 //! Expense commands: create / update / delete.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use rusqlite::{params, Connection};
 
+use crate::constants::{ACCEPTED_BARE_DATE_FORMATS, BARE_DATE_FORMAT, MAX_SPENT_AT_YEAR, MIN_SPENT_AT_YEAR};
 use crate::error::StoreError;
 use crate::models::{ExpenseRecord, NewExpense};
 use crate::read;
 
-/// Maximum note length in characters (not bytes).
-const MAX_NOTE_LEN: usize = 64;
+const MAX_NOTE_CHARS: usize = 64;
 
-pub fn create(conn: &mut Connection, new: &NewExpense) -> Result<ExpenseRecord, StoreError> {
+pub fn create(conn: &mut Connection, new: &NewExpense, now: DateTime<Utc>) -> Result<ExpenseRecord, StoreError> {
     let tx = conn.transaction()?;
-    let rec = create_in(&tx, new)?;
+    let rec = create_in(&tx, new, now)?;
     tx.commit()?;
     Ok(rec)
 }
 
-/// Create inside an existing transaction — shared by [`create`] and the CSV
-/// import (which wraps many creates in one transaction).
-pub(crate) fn create_in(conn: &Connection, new: &NewExpense) -> Result<ExpenseRecord, StoreError> {
+pub(crate) fn create_in(conn: &Connection, new: &NewExpense, now: DateTime<Utc>) -> Result<ExpenseRecord, StoreError> {
     let spent_at = validate(new)?;
     let conversion = crate::write::currency::convert_for(conn, new.amount_minor, new.currency_code.as_deref(), new.rate.as_ref())?;
-    let now = Utc::now().to_rfc3339();
+    let now = now.to_rfc3339();
     conn.execute(
         "INSERT INTO expenses
             (amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at,
@@ -52,6 +50,7 @@ pub fn retag_many(
     expense_ids: &[i64],
     add_tag_ids: &[i64],
     remove_tag_ids: &[i64],
+    now: DateTime<Utc>,
 ) -> Result<usize, StoreError> {
     if expense_ids.is_empty() {
         return Ok(0);
@@ -59,11 +58,11 @@ pub fn retag_many(
     for tag_id in add_tag_ids.iter().chain(remove_tag_ids) {
         read::tags::get(conn, *tag_id)?;
     }
-    let now = Utc::now().to_rfc3339();
+    let now = now.to_rfc3339();
     let tx = conn.transaction()?;
     for expense_id in expense_ids {
-        let n = tx.execute("UPDATE expenses SET updated_at = ?2 WHERE id = ?1", params![expense_id, now])?;
-        if n == 0 {
+        let changed = tx.execute("UPDATE expenses SET updated_at = ?2 WHERE id = ?1", params![expense_id, now])?;
+        if changed == 0 {
             return Err(StoreError::NotFound);
         }
         for tag_id in add_tag_ids {
@@ -87,12 +86,13 @@ pub fn update(
     conn: &mut Connection,
     id: i64,
     new: &NewExpense,
+    now: DateTime<Utc>,
 ) -> Result<ExpenseRecord, StoreError> {
     let spent_at = validate(new)?;
-    let now = Utc::now().to_rfc3339();
+    let now = now.to_rfc3339();
     let tx = conn.transaction()?;
     let conversion = crate::write::currency::convert_for(&tx, new.amount_minor, new.currency_code.as_deref(), new.rate.as_ref())?;
-    let n = tx.execute(
+    let changed = tx.execute(
         "UPDATE expenses SET
             amount_minor = ?2, notes = ?3, spent_at = ?4, updated_at = ?5,
             currency_code = ?6, currency_exponent = ?7, main_amount_minor = ?8, main_currency_code = ?9,
@@ -113,7 +113,7 @@ pub fn update(
             conversion.rate_date
         ],
     )?;
-    if n == 0 {
+    if changed == 0 {
         return Err(StoreError::NotFound);
     }
     set_tags(&tx, id, &new.tag_ids)?;
@@ -123,8 +123,8 @@ pub fn update(
 }
 
 pub fn delete(conn: &mut Connection, id: i64) -> Result<(), StoreError> {
-    let n = conn.execute("DELETE FROM expenses WHERE id = ?1", params![id])?;
-    if n == 0 {
+    let changed = conn.execute("DELETE FROM expenses WHERE id = ?1", params![id])?;
+    if changed == 0 {
         return Err(StoreError::NotFound);
     }
     Ok(())
@@ -143,43 +143,41 @@ pub fn delete_many(conn: &mut Connection, ids: &[i64]) -> Result<Vec<ExpenseReco
     Ok(deleted)
 }
 
-pub fn restore_many(conn: &mut Connection, rows: &[NewExpense]) -> Result<Vec<ExpenseRecord>, StoreError> {
+pub fn restore_many(conn: &mut Connection, rows: &[NewExpense], now: DateTime<Utc>) -> Result<Vec<ExpenseRecord>, StoreError> {
     let tx = conn.transaction()?;
-    let restored = rows.iter().map(|row| create_in(&tx, row)).collect::<Result<Vec<_>, _>>()?;
+    let restored = rows.iter().map(|row| create_in(&tx, row, now)).collect::<Result<Vec<_>, _>>()?;
     tx.commit()?;
     Ok(restored)
 }
-
-// ── internals ──────────────────────────────────────────────────────────────
 
 fn validate(new: &NewExpense) -> Result<String, StoreError> {
     if new.amount_minor == 0 {
         return Err(StoreError::Validation("amount must be positive".into()));
     }
-    if new.notes.trim().chars().count() > MAX_NOTE_LEN {
+    if new.notes.trim().chars().count() > MAX_NOTE_CHARS {
         return Err(StoreError::Validation(format!(
-            "note exceeds the maximum length of {MAX_NOTE_LEN} characters"
+            "note exceeds the maximum length of {MAX_NOTE_CHARS} characters"
         )));
     }
-    normalize_spent_at(&new.spent_at)
+    normalize_spent_at(&new.spent_at).ok_or_else(|| StoreError::Validation("invalid date".into()))
 }
 
-/// Accept an RFC 3339 timestamp (kept as-is) or a bare `YYYY-MM-DD` /
-/// `YYYY/MM/DD` date (normalized to `YYYY-MM-DD`).
-pub(crate) fn normalize_spent_at(value: &str) -> Result<String, StoreError> {
+pub(crate) fn normalize_spent_at(value: &str) -> Option<String> {
     let value = value.trim();
     if DateTime::parse_from_rfc3339(value).is_ok() {
-        return Ok(value.to_string());
+        return Some(value.to_string());
     }
-    for format in ["%Y-%m-%d", "%Y/%m/%d"] {
-        if let Ok(date) = NaiveDate::parse_from_str(value, format) {
-            return Ok(date.format("%Y-%m-%d").to_string());
-        }
-    }
-    Err(StoreError::Validation("invalid date".into()))
+    ACCEPTED_BARE_DATE_FORMATS
+        .iter()
+        .find_map(|format| NaiveDate::parse_from_str(value, format).ok())
+        .filter(|date| has_four_digit_year(date.year()))
+        .map(|date| date.format(BARE_DATE_FORMAT).to_string())
 }
 
-/// Replace an expense's tag links (deduplicated, order preserved).
+fn has_four_digit_year(year: i32) -> bool {
+    (MIN_SPENT_AT_YEAR..=MAX_SPENT_AT_YEAR).contains(&year)
+}
+
 fn set_tags(conn: &Connection, expense_id: i64, tag_ids: &[i64]) -> Result<(), StoreError> {
     conn.execute(
         "DELETE FROM expense_tags WHERE expense_id = ?1",
@@ -200,12 +198,13 @@ fn set_tags(conn: &Connection, expense_id: i64, tag_ids: &[i64]) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_clock::{fixed_now, FIXED_NOW};
     use crate::read;
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         conn
     }
 
@@ -224,12 +223,27 @@ mod tests {
     }
 
     #[test]
+    fn writes_stamp_the_clock_they_are_given() {
+        let mut conn = mem();
+        let record = create(&mut conn, &sample(100, vec![]), fixed_now()).unwrap();
+        assert_eq!((record.created_at.as_str(), record.updated_at.as_str()), (FIXED_NOW, FIXED_NOW));
+
+        let later = fixed_now() + chrono::Duration::hours(1);
+        let updated = update(&mut conn, record.id, &sample(200, vec![]), later).unwrap();
+        assert_eq!((updated.created_at.as_str(), updated.updated_at), (FIXED_NOW, later.to_rfc3339()));
+
+        let retagged_at = later + chrono::Duration::hours(1);
+        retag_many(&mut conn, &[record.id], &[0], &[], retagged_at).unwrap();
+        assert_eq!(read::expenses::get(&conn, record.id).unwrap().updated_at, retagged_at.to_rfc3339());
+    }
+
+    #[test]
     fn retag_many_adds_and_removes_keeping_existing_order() {
         let mut conn = mem();
-        let first = create(&mut conn, &sample(100, vec![3, 0])).unwrap().id;
-        let second = create(&mut conn, &sample(200, vec![14])).unwrap().id;
+        let first = create(&mut conn, &sample(100, vec![3, 0]), fixed_now()).unwrap().id;
+        let second = create(&mut conn, &sample(200, vec![14]), fixed_now()).unwrap().id;
 
-        let changed = retag_many(&mut conn, &[first, second], &[72, 0], &[3]).unwrap();
+        let changed = retag_many(&mut conn, &[first, second], &[72, 0], &[3], fixed_now()).unwrap();
 
         assert_eq!(changed, 2);
         assert_eq!(tag_ids(&conn, first), [0, 72]);
@@ -239,30 +253,30 @@ mod tests {
     #[test]
     fn retag_many_is_all_or_nothing() {
         let mut conn = mem();
-        let first = create(&mut conn, &sample(100, vec![0])).unwrap().id;
+        let first = create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap().id;
 
         assert!(matches!(
-            retag_many(&mut conn, &[first, 999_999], &[72], &[]),
+            retag_many(&mut conn, &[first, 999_999], &[72], &[], fixed_now()),
             Err(StoreError::NotFound)
         ));
         assert_eq!(tag_ids(&conn, first), [0]);
-        assert!(retag_many(&mut conn, &[first], &[888_888], &[]).is_err());
+        assert!(retag_many(&mut conn, &[first], &[888_888], &[], fixed_now()).is_err());
         assert_eq!(tag_ids(&conn, first), [0]);
     }
 
     #[test]
     fn retag_many_with_nothing_to_do_changes_nothing() {
         let mut conn = mem();
-        let first = create(&mut conn, &sample(100, vec![0])).unwrap().id;
-        assert_eq!(retag_many(&mut conn, &[], &[72], &[]).unwrap(), 0);
-        assert_eq!(retag_many(&mut conn, &[first], &[], &[]).unwrap(), 1);
+        let first = create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap().id;
+        assert_eq!(retag_many(&mut conn, &[], &[72], &[], fixed_now()).unwrap(), 0);
+        assert_eq!(retag_many(&mut conn, &[first], &[], &[], fixed_now()).unwrap(), 1);
         assert_eq!(tag_ids(&conn, first), [0]);
     }
 
     #[test]
     fn creates_and_reads_back_with_tags() {
         let mut conn = mem();
-        let rec = create(&mut conn, &sample(12345, vec![0, 3])).unwrap();
+        let rec = create(&mut conn, &sample(12345, vec![0, 3]), fixed_now()).unwrap();
         assert_eq!(rec.amount_minor, 12345);
         assert_eq!(rec.amount_display, "₱123.45");
         assert_eq!(rec.currency_code, "PHP");
@@ -276,7 +290,7 @@ mod tests {
     fn rejects_zero_amount() {
         let mut conn = mem();
         assert!(matches!(
-            create(&mut conn, &sample(0, vec![])),
+            create(&mut conn, &sample(0, vec![]), fixed_now()),
             Err(StoreError::Validation(_))
         ));
     }
@@ -284,9 +298,9 @@ mod tests {
     #[test]
     fn rejects_overlong_note() {
         let mut conn = mem();
-        let mut e = sample(100, vec![]);
-        e.notes = "a".repeat(MAX_NOTE_LEN + 1);
-        let err = create(&mut conn, &e).unwrap_err();
+        let mut expense = sample(100, vec![]);
+        expense.notes = "a".repeat(MAX_NOTE_CHARS + 1);
+        let err = create(&mut conn, &expense, fixed_now()).unwrap_err();
         assert!(matches!(err, StoreError::Validation(_)));
         assert_eq!(
             err.to_string(),
@@ -297,59 +311,66 @@ mod tests {
     #[test]
     fn accepts_note_at_max_length() {
         let mut conn = mem();
-        let mut e = sample(100, vec![]);
-        e.notes = "a".repeat(MAX_NOTE_LEN);
-        assert!(create(&mut conn, &e).is_ok());
+        let mut expense = sample(100, vec![]);
+        expense.notes = "a".repeat(MAX_NOTE_CHARS);
+        assert!(create(&mut conn, &expense, fixed_now()).is_ok());
     }
 
     #[test]
     fn edit_replaces_fields_and_tags() {
         let mut conn = mem();
-        let rec = create(&mut conn, &sample(100, vec![0])).unwrap();
+        let rec = create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap();
         let mut edit = sample(500, vec![1, 2]);
         edit.notes = "Groceries".into();
-        let updated = update(&mut conn, rec.id, &edit).unwrap();
+        let updated = update(&mut conn, rec.id, &edit, fixed_now()).unwrap();
         assert_eq!(updated.amount_minor, 500);
         assert_eq!(updated.notes, "Groceries");
         assert_eq!(updated.tags.len(), 2);
-        assert!(updated.tags.iter().all(|t| t.id != 0)); // old tag gone
+        assert!(updated.tags.iter().all(|tag| tag.id != 0));
     }
 
     #[test]
     fn create_rolls_back_when_a_tag_link_fails() {
         let mut conn = mem();
-        // Tag 9999 doesn't exist → the FK on expense_tags fails after the
-        // expense row was inserted; the transaction must roll it back.
-        assert!(create(&mut conn, &sample(100, vec![9999])).is_err());
-        let n: i64 = conn
-            .query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))
+        assert!(create(&mut conn, &sample(100, vec![9999]), fixed_now()).is_err());
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(n, 0);
+        assert_eq!(count, 0);
     }
 
     #[test]
     fn update_rolls_back_when_a_tag_link_fails() {
         let mut conn = mem();
-        let rec = create(&mut conn, &sample(100, vec![0])).unwrap();
+        let rec = create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap();
 
-        // The row UPDATE succeeds, then the bogus tag link fails — the whole
-        // edit (fields AND tags) must roll back.
         let mut edit = sample(999, vec![9999]);
         edit.notes = "should not stick".into();
-        assert!(update(&mut conn, rec.id, &edit).is_err());
+        assert!(update(&mut conn, rec.id, &edit, fixed_now()).is_err());
 
         let unchanged = read::expenses::get(&conn, rec.id).unwrap();
         assert_eq!(unchanged.amount_minor, 100);
         assert_eq!(unchanged.notes, "Lunch");
-        assert_eq!(unchanged.tags.iter().map(|t| t.id).collect::<Vec<_>>(), vec![0]);
+        assert_eq!(unchanged.tags.iter().map(|tag| tag.id).collect::<Vec<_>>(), vec![0]);
+    }
+
+    #[test]
+    fn rejects_spent_at_years_outside_four_digits() {
+        let mut conn = mem();
+        for bad in ["+12026-07-08", "-1/1/1", "-0001-01-01T00:00:00Z"] {
+            let mut expense = sample(100, vec![]);
+            expense.spent_at = bad.into();
+            let err = create(&mut conn, &expense, fixed_now()).unwrap_err();
+            assert_eq!(err.to_string(), "invalid date", "{bad}");
+        }
     }
 
     #[test]
     fn rejects_unparseable_spent_at() {
         let mut conn = mem();
-        let mut e = sample(100, vec![]);
-        e.spent_at = "next tuesday".into();
-        let err = create(&mut conn, &e).unwrap_err();
+        let mut expense = sample(100, vec![]);
+        expense.spent_at = "next tuesday".into();
+        let err = create(&mut conn, &expense, fixed_now()).unwrap_err();
         assert!(matches!(err, StoreError::Validation(_)));
         assert_eq!(err.to_string(), "invalid date");
     }
@@ -357,7 +378,7 @@ mod tests {
     #[test]
     fn delete_removes_expense() {
         let mut conn = mem();
-        let rec = create(&mut conn, &sample(100, vec![])).unwrap();
+        let rec = create(&mut conn, &sample(100, vec![]), fixed_now()).unwrap();
         delete(&mut conn, rec.id).unwrap();
         assert!(matches!(
             read::expenses::get(&conn, rec.id),
@@ -366,30 +387,30 @@ mod tests {
     }
 
     fn count(conn: &Connection) -> i64 {
-        conn.query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0)).unwrap()
+        conn.query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0)).unwrap()
     }
 
     #[test]
     fn delete_many_returns_the_deleted_records_in_the_given_order() {
         let mut conn = mem();
-        let first = create(&mut conn, &sample(100, vec![0, 3])).unwrap();
-        let second = create(&mut conn, &sample(200, vec![])).unwrap();
-        let kept = create(&mut conn, &sample(300, vec![0])).unwrap();
+        let first = create(&mut conn, &sample(100, vec![0, 3]), fixed_now()).unwrap();
+        let second = create(&mut conn, &sample(200, vec![]), fixed_now()).unwrap();
+        let kept = create(&mut conn, &sample(300, vec![0]), fixed_now()).unwrap();
 
         let deleted = delete_many(&mut conn, &[second.id, first.id, second.id]).unwrap();
 
-        assert_eq!(deleted.iter().map(|e| e.id).collect::<Vec<_>>(), [second.id, first.id]);
-        assert_eq!(deleted[1].tags.iter().map(|t| t.id).collect::<Vec<_>>(), [0, 3]);
+        assert_eq!(deleted.iter().map(|expense| expense.id).collect::<Vec<_>>(), [second.id, first.id]);
+        assert_eq!(deleted[1].tags.iter().map(|tag| tag.id).collect::<Vec<_>>(), [0, 3]);
         assert_eq!(count(&conn), 1);
         assert!(read::expenses::get(&conn, kept.id).is_ok());
-        let links: i64 = conn.query_row("SELECT COUNT(*) FROM expense_tags", [], |r| r.get(0)).unwrap();
+        let links: i64 = conn.query_row("SELECT COUNT(*) FROM expense_tags", [], |row| row.get(0)).unwrap();
         assert_eq!(links, 1);
     }
 
     #[test]
     fn delete_many_is_all_or_nothing() {
         let mut conn = mem();
-        let first = create(&mut conn, &sample(100, vec![0])).unwrap();
+        let first = create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap();
         assert!(matches!(delete_many(&mut conn, &[first.id, 999_999]), Err(StoreError::NotFound)));
         assert_eq!(count(&conn), 1);
         assert!(delete_many(&mut conn, &[]).unwrap().is_empty());
@@ -400,10 +421,10 @@ mod tests {
         let mut conn = mem();
         let mut lunch = sample(100, vec![0, 3]);
         lunch.spent_at = "2026-07-01T08:00:00+08:00".into();
-        let restored = restore_many(&mut conn, &[lunch, sample(200, vec![])]).unwrap();
+        let restored = restore_many(&mut conn, &[lunch, sample(200, vec![])], fixed_now()).unwrap();
         assert_eq!(restored.len(), 2);
         assert_eq!(restored[0].spent_at, "2026-07-01T08:00:00+08:00");
-        assert_eq!(restored[0].tags.iter().map(|t| t.id).collect::<Vec<_>>(), [0, 3]);
+        assert_eq!(restored[0].tags.iter().map(|tag| tag.id).collect::<Vec<_>>(), [0, 3]);
         assert_eq!(restored[1].amount_minor, 200);
         assert_eq!(count(&conn), 2);
     }
@@ -411,17 +432,17 @@ mod tests {
     #[test]
     fn restore_many_rolls_back_when_one_row_is_invalid() {
         let mut conn = mem();
-        assert!(restore_many(&mut conn, &[sample(100, vec![]), sample(0, vec![])]).is_err());
-        assert!(restore_many(&mut conn, &[sample(100, vec![]), sample(100, vec![9999])]).is_err());
+        assert!(restore_many(&mut conn, &[sample(100, vec![]), sample(0, vec![])], fixed_now()).is_err());
+        assert!(restore_many(&mut conn, &[sample(100, vec![]), sample(100, vec![9999])], fixed_now()).is_err());
         assert_eq!(count(&conn), 0);
     }
 
     #[test]
     fn accepts_and_normalizes_date_only_spent_at() {
         let mut conn = mem();
-        let mut e = sample(100, vec![]);
-        e.spent_at = "2026/07/07".into();
-        let rec = create(&mut conn, &e).unwrap();
+        let mut expense = sample(100, vec![]);
+        expense.spent_at = "2026/07/07".into();
+        let rec = create(&mut conn, &expense, fixed_now()).unwrap();
         assert_eq!(rec.spent_at, "2026-07-07");
     }
 }

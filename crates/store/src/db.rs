@@ -1,52 +1,148 @@
-//! Local SQLite: schema, repeatable migrations, and seed data.
+//! Local SQLite: schema, migrations, and seed data.
 //! Money is stored as integer `amount_minor`; never floats.
 
-use rusqlite::Connection;
+use std::fs;
+use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, Utc};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
+
+use crate::constants::USER_VERSION_PRAGMA;
 use crate::error::StoreError;
+use crate::files::remove_if_present;
 
-/// Bump when the schema changes; `migrate` applies everything up to here.
 pub(crate) const SCHEMA_VERSION: i64 = 7;
 
+pub const PRE_MIGRATION_BACKUP_MARKER: &str = ".pre-v";
+pub const PRE_MIGRATION_BACKUP_SUFFIX: &str = ".bak";
+
 /// Open (or create) the database at `path`, apply migrations, return the conn.
-pub fn open(path: &str) -> Result<Connection, StoreError> {
+///
+/// An existing database below [`SCHEMA_VERSION`] is first copied to
+/// `<path>.pre-v<old version>.bak` (see [`pre_migration_backup_path`]); older
+/// such copies are then deleted. If the copy fails, nothing is migrated and the
+/// error is returned.
+pub fn open(path: &str, now: DateTime<Utc>) -> Result<Connection, StoreError> {
     let conn = Connection::open(path)?;
+    back_up_before_migrating(&conn, path)?;
+    configure_and_migrate(conn, now)
+}
+
+pub(crate) fn open_without_backup(path: &str, now: DateTime<Utc>) -> Result<Connection, StoreError> {
+    configure_and_migrate(Connection::open(path)?, now)
+}
+
+fn configure_and_migrate(conn: Connection, now: DateTime<Utc>) -> Result<Connection, StoreError> {
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
-    migrate(&conn)?;
+    migrate(&conn, now)?;
     Ok(conn)
 }
 
-/// Apply migrations up to `SCHEMA_VERSION`. Idempotent — safe to run every start.
-pub fn migrate(conn: &Connection) -> Result<(), StoreError> {
-    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+/// Where [`open`] copies a database at `db_path` before migrating it from `version`.
+pub fn pre_migration_backup_path(db_path: &str, version: i64) -> String {
+    format!("{db_path}{PRE_MIGRATION_BACKUP_MARKER}{version}{PRE_MIGRATION_BACKUP_SUFFIX}")
+}
+
+fn back_up_before_migrating(conn: &Connection, path: &str) -> Result<(), StoreError> {
+    let version = user_version(conn)?;
+    if version >= SCHEMA_VERSION || !has_tables(conn)? {
+        return Ok(());
+    }
+    let backup = pre_migration_backup_path(path, version);
+    let staging = format!("{backup}{STAGING_SUFFIX}");
+    remove_if_present(Path::new(&staging))?;
+    conn.execute("VACUUM INTO ?1", [&staging])?;
+    fs::rename(&staging, &backup)?;
+    remove_older_backups(Path::new(path), Path::new(&backup))
+}
+
+const STAGING_SUFFIX: &str = ".tmp";
+
+fn user_version(conn: &Connection) -> Result<i64, StoreError> {
+    Ok(conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))?)
+}
+
+fn has_tables(conn: &Connection) -> Result<bool, StoreError> {
+    Ok(conn.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table')", [], |row| row.get(0))?)
+}
+
+fn remove_older_backups(db_path: &Path, keep: &Path) -> Result<(), StoreError> {
+    let Some(db_name) = db_path.file_name().map(|name| name.to_string_lossy().into_owned()) else {
+        return Ok(());
+    };
+    let prefix = format!("{db_name}{PRE_MIGRATION_BACKUP_MARKER}");
+    let dir = match db_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+        _ => PathBuf::from(CURRENT_DIR),
+    };
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_numbered_copy(&name, &prefix) && Some(entry.file_name().as_os_str()) != keep.file_name() {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+const CURRENT_DIR: &str = ".";
+
+fn is_numbered_copy(name: &str, prefix: &str) -> bool {
+    name.strip_prefix(prefix)
+        .and_then(|rest| rest.strip_suffix(PRE_MIGRATION_BACKUP_SUFFIX))
+        .is_some_and(is_canonical_version)
+}
+
+fn is_canonical_version(text: &str) -> bool {
+    text.bytes().all(|byte| byte.is_ascii_digit())
+        && text.parse::<i64>().is_ok_and(|version| version.to_string() == text)
+}
+
+/// Apply every migration above the database's `user_version`, each step in its own
+/// transaction. Safe to run on every start.
+pub fn migrate(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {
+    let version = user_version(conn)?;
     if version > SCHEMA_VERSION {
         return Err(StoreError::Validation(format!(
             "database schema version {version} is newer than supported version {SCHEMA_VERSION}"
         )));
     }
-    if version < 1 {
-        conn.execute_batch(MIGRATION_V1)?;
-        seed_tags(conn)?;
+    for migration in MIGRATIONS.iter().filter(|migration| migration.version > version) {
+        apply(conn, migration, now)?;
     }
-    if version < 2 {
-        conn.execute_batch(MIGRATION_V2)?;
+    Ok(())
+}
+
+struct Migration {
+    version: i64,
+    sql: &'static str,
+    seeds_tags: bool,
+}
+
+const MIGRATIONS: [Migration; 7] = [
+    Migration { version: 1, sql: MIGRATION_V1, seeds_tags: true },
+    Migration { version: 2, sql: MIGRATION_V2, seeds_tags: false },
+    Migration { version: 3, sql: MIGRATION_V3, seeds_tags: false },
+    Migration { version: 4, sql: MIGRATION_V4, seeds_tags: false },
+    Migration { version: 5, sql: MIGRATION_V5, seeds_tags: false },
+    Migration { version: 6, sql: MIGRATION_V6, seeds_tags: false },
+    Migration { version: 7, sql: MIGRATION_V7, seeds_tags: false },
+];
+
+fn apply(conn: &Connection, migration: &Migration, now: DateTime<Utc>) -> Result<(), StoreError> {
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    if user_version(&tx)? >= migration.version {
+        return Ok(());
     }
-    if version < 3 {
-        conn.execute_batch(MIGRATION_V3)?;
+    tx.execute_batch(migration.sql)?;
+    if migration.seeds_tags {
+        seed_tags(&tx, now)?;
     }
-    if version < 4 {
-        conn.execute_batch(MIGRATION_V4)?;
-    }
-    if version < 5 {
-        conn.execute_batch(MIGRATION_V5)?;
-    }
-    if version < 6 {
-        conn.execute_batch(MIGRATION_V6)?;
-    }
-    if version < 7 {
-        conn.execute_batch(MIGRATION_V7)?;
-    }
-    conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    tx.pragma_update(None, USER_VERSION_PRAGMA, migration.version)?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -83,7 +179,6 @@ CREATE INDEX idx_expenses_spent_at ON expenses(spent_at);
 CREATE INDEX idx_expense_tags_tag  ON expense_tags(tag_id);
 "#;
 
-/// v2: group tags into UI categories, backfilled from the seed id ranges.
 const MIGRATION_V2: &str = r#"
 ALTER TABLE tags ADD COLUMN category TEXT NOT NULL DEFAULT 'Custom';
 UPDATE tags SET category='Food'       WHERE id BETWEEN 0 AND 9;
@@ -96,21 +191,15 @@ UPDATE tags SET category='Giving'     WHERE id BETWEEN 90 AND 99;
 UPDATE tags SET category='Other'      WHERE id BETWEEN 100 AND 199;
 "#;
 
-/// v3: drop the merchant and recurring columns — the MVP tracks neither.
-/// (SQLite ≥ 3.35 supports ALTER TABLE … DROP COLUMN; rusqlite bundles a newer one.)
 const MIGRATION_V3: &str = r#"
 ALTER TABLE expenses DROP COLUMN merchant;
 ALTER TABLE expenses DROP COLUMN recurring;
 "#;
 
-/// v4: drop description — notes is the only transaction text field now.
 const MIGRATION_V4: &str = r#"
 ALTER TABLE expenses DROP COLUMN description;
 "#;
 
-/// v5: mark tags as transfers (money moved to yourself, not spent). Backfill the
-/// seed tags that were previously hardcoded as non-spending so metrics are
-/// unchanged after upgrade; users can now toggle this per tag.
 const MIGRATION_V5: &str = r#"
 ALTER TABLE tags ADD COLUMN is_transfer INTEGER NOT NULL DEFAULT 0;
 UPDATE tags SET is_transfer = 1
@@ -145,7 +234,6 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 );
 "#;
 
-/// Starter tags: (id, name, color). Colors grouped by category range.
 const SEED_TAGS: &[(i64, &str, &str)] = &[
     (0, "Daily Food", "#FF9500"),
     (1, "Grocery", "#FF9500"),
@@ -189,8 +277,8 @@ const SEED_TAGS: &[(i64, &str, &str)] = &[
     (101, "Untracked", "#8E8E93"),
 ];
 
-fn seed_tags(conn: &Connection) -> Result<(), StoreError> {
-    let now = chrono::Utc::now().to_rfc3339();
+fn seed_tags(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {
+    let now = now.to_rfc3339();
     for (id, name, color) in SEED_TAGS {
         conn.execute(
             "INSERT INTO tags (id, name, color, created_at, updated_at)
@@ -204,20 +292,22 @@ fn seed_tags(conn: &Connection) -> Result<(), StoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_clock::{fixed_now, FIXED_NOW};
+    use crate::test_files::remove_dir_if_present;
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        migrate(&conn).unwrap();
+        migrate(&conn, fixed_now()).unwrap();
         conn
     }
 
     #[test]
     fn migrate_is_repeatable() {
         let conn = mem();
-        migrate(&conn).unwrap(); // second run must not error or duplicate
+        migrate(&conn, fixed_now()).unwrap();
         let tags: i64 = conn
-            .query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM tags", [], |row| row.get(0))
             .unwrap();
         assert_eq!(tags, SEED_TAGS.len() as i64);
     }
@@ -225,25 +315,38 @@ mod tests {
     #[test]
     fn migrate_rejects_and_preserves_a_future_schema_version() {
         let conn = Connection::open_in_memory().unwrap();
-        conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+        conn.pragma_update(None, USER_VERSION_PRAGMA, SCHEMA_VERSION + 1)
             .unwrap();
 
-        assert!(matches!(migrate(&conn), Err(StoreError::Validation(_))));
+        assert!(matches!(migrate(&conn, fixed_now()), Err(StoreError::Validation(_))));
         let version: i64 = conn
-            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION + 1);
+    }
+
+    #[test]
+    fn seeded_tags_carry_the_migration_clock() {
+        let conn = mem();
+        let stamps: Vec<String> = conn
+            .prepare("SELECT DISTINCT created_at || ' ' || updated_at FROM tags")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(stamps, vec![format!("{FIXED_NOW} {FIXED_NOW}")]);
     }
 
     #[test]
     fn seeds_starter_tags() {
         let conn = mem();
         let food: String = conn
-            .query_row("SELECT name FROM tags WHERE id = 0", [], |r| r.get(0))
+            .query_row("SELECT name FROM tags WHERE id = 0", [], |row| row.get(0))
             .unwrap();
         assert_eq!(food, "Daily Food");
         let untracked: String = conn
-            .query_row("SELECT name FROM tags WHERE id = 101", [], |r| r.get(0))
+            .query_row("SELECT name FROM tags WHERE id = 101", [], |row| row.get(0))
             .unwrap();
         assert_eq!(untracked, "Untracked");
     }
@@ -252,7 +355,7 @@ mod tests {
     fn backfills_tag_categories() {
         let conn = mem();
         let cat: String = conn
-            .query_row("SELECT category FROM tags WHERE id = 0", [], |r| r.get(0))
+            .query_row("SELECT category FROM tags WHERE id = 0", [], |row| row.get(0))
             .unwrap();
         assert_eq!(cat, "Food");
     }
@@ -260,15 +363,15 @@ mod tests {
     #[test]
     fn core_tables_exist() {
         let conn = mem();
-        for t in ["expenses", "tags", "expense_tags"] {
-            let n: i64 = conn
+        for table in ["expenses", "tags", "expense_tags"] {
+            let count: i64 = conn
                 .query_row(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
-                    [t],
-                    |r| r.get(0),
+                    [table],
+                    |row| row.get(0),
                 )
                 .unwrap();
-            assert_eq!(n, 1, "table {t} missing");
+            assert_eq!(count, 1, "table {table} missing");
         }
     }
 
@@ -284,25 +387,25 @@ mod tests {
             [],
         )
         .unwrap();
-        conn.pragma_update(None, "user_version", 5).unwrap();
+        conn.pragma_update(None, USER_VERSION_PRAGMA, 5).unwrap();
         conn
     }
 
     #[test]
     fn v5_database_upgrades_to_v6_with_an_empty_app_state_and_keeps_expenses() {
         let conn = v5_database();
-        migrate(&conn).unwrap();
+        migrate(&conn, fixed_now()).unwrap();
 
         let version: i64 = conn
-            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         let rows: i64 = conn
-            .query_row("SELECT COUNT(*) FROM app_state", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM app_state", [], |row| row.get(0))
             .unwrap();
         assert_eq!(rows, 0);
         let notes: String = conn
-            .query_row("SELECT notes FROM expenses", [], |r| r.get(0))
+            .query_row("SELECT notes FROM expenses", [], |row| row.get(0))
             .unwrap();
         assert_eq!(notes, "jeepney");
     }
@@ -318,21 +421,281 @@ mod tests {
     fn v6_database_upgrades_to_v7_backfilling_main_amounts_exactly() {
         let conn = v5_database();
         conn.execute_batch(MIGRATION_V6).unwrap();
-        conn.pragma_update(None, "user_version", 6).unwrap();
-        migrate(&conn).unwrap();
+        conn.pragma_update(None, USER_VERSION_PRAGMA, 6).unwrap();
+        migrate(&conn, fixed_now()).unwrap();
 
-        let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap();
         assert_eq!(version, 7);
         let (main, code, rate, source): (i64, String, String, String) = conn
             .query_row(
                 "SELECT main_amount_minor, main_currency_code, exchange_rate, rate_source FROM expenses",
                 [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .unwrap();
         assert_eq!((main, code.as_str(), rate.as_str(), source.as_str()), (12345, "PHP", "1", "same"));
         conn.prepare("SELECT from_code, to_code, rate_date, rate, source, fetched_at FROM exchange_rates LIMIT 0")
             .unwrap();
+    }
+
+    #[test]
+    fn a_v7_step_that_fails_midway_rolls_back_and_the_next_run_reapplies_it() {
+        let conn = v5_database();
+        conn.execute_batch(MIGRATION_V6).unwrap();
+        conn.pragma_update(None, USER_VERSION_PRAGMA, 6).unwrap();
+        conn.execute_batch(
+            "CREATE TRIGGER simulated_crash BEFORE UPDATE ON expenses
+             BEGIN SELECT RAISE(ABORT, 'simulated crash'); END;",
+        )
+        .unwrap();
+
+        assert!(migrate(&conn, fixed_now()).is_err());
+        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap();
+        assert_eq!(version, 6);
+        let added: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('expenses') WHERE name = 'main_amount_minor'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(added, 0);
+
+        conn.execute_batch("DROP TRIGGER simulated_crash;").unwrap();
+        migrate(&conn, fixed_now()).unwrap();
+        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let main: i64 = conn.query_row("SELECT main_amount_minor FROM expenses", [], |row| row.get(0)).unwrap();
+        assert_eq!(main, 12345);
+    }
+
+    fn scratch_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("akon_db_{}_{name}", std::process::id()));
+        remove_dir_if_present(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn fixture_copy(dir: &std::path::Path, fixture: &str) -> String {
+        let source = format!("{}/../../tests/fixtures/{fixture}", env!("CARGO_MANIFEST_DIR"));
+        let path = dir.join("akon-money.db");
+        std::fs::copy(source, &path).unwrap();
+        path.to_str().unwrap().to_string()
+    }
+
+    fn backups_in(dir: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains(PRE_MIGRATION_BACKUP_MARKER))
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn version_of(path: &str) -> i64 {
+        Connection::open(path).unwrap().pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap()
+    }
+
+    #[test]
+    fn opening_an_older_database_first_writes_a_consistent_copy_and_keeps_only_the_newest() {
+        let dir = scratch_dir("pre-migration-backup");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        std::fs::write(format!("{path}{PRE_MIGRATION_BACKUP_MARKER}5{PRE_MIGRATION_BACKUP_SUFFIX}"), b"older").unwrap();
+
+        let conn = open(&path, fixed_now()).unwrap();
+
+        assert_eq!(version_of(&path), SCHEMA_VERSION);
+        assert_eq!(backups_in(&dir), vec![format!("akon-money.db{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")]);
+        let backup = format!("{path}{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}");
+        let summary = crate::read::backup::inspect_db_file(&backup).unwrap();
+        assert_eq!((summary.schema_version, summary.expense_count, summary.tag_count), (6, 2169, 41));
+        drop(conn);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    const LOOKALIKE_SIBLINGS: [&str; 13] = [
+        "akon-money.db.pre-v+5.bak",
+        "akon-money.db.pre-v-1.bak",
+        "akon-money.db.pre-v\u{0665}.bak",
+        "akon-money.db.pre-v05.bak",
+        "akon-money.db.pre-v99999999999999999999999.bak",
+        "akon-money.db.pre-vacation.bak",
+        "akon-money.db.pre-v6-manual.bak",
+        "akon-money.db.pre-v.bak",
+        "other.db.pre-v5.bak",
+        "akon-money.db2.pre-v5.bak",
+        "akon-money.db.pre-v5.bak.keep",
+        "akon-money.db.pre-v5.bak-wal",
+        "notes.bak",
+    ];
+
+    fn files_in(dir: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn cleanup_deletes_only_numbered_copies_of_this_database() {
+        let dir = scratch_dir("lookalike-siblings");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        for name in LOOKALIKE_SIBLINGS.iter().chain(["akon-money.db.pre-v5.bak", "akon-money.db.pre-v12.bak"].iter()) {
+            std::fs::write(dir.join(name), b"sibling").unwrap();
+        }
+
+        let conn = open(&path, fixed_now()).unwrap();
+
+        let mut expected: Vec<String> = LOOKALIKE_SIBLINGS.iter().map(|name| name.to_string()).collect();
+        expected.extend(["akon-money.db", "akon-money.db-shm", "akon-money.db-wal", "akon-money.db.pre-v6.bak"].map(String::from));
+        expected.sort();
+        assert_eq!(files_in(&dir), expected);
+        drop(conn);
+        remove_dir_if_present(&dir);
+    }
+
+    #[test]
+    fn a_directory_or_dangling_link_named_like_an_old_copy_neither_blocks_the_open_nor_is_removed() {
+        let dir = scratch_dir("directory-sibling");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        let lookalike = dir.join("akon-money.db.pre-v5.bak");
+        std::fs::create_dir(&lookalike).unwrap();
+        let dangling = dir.join("akon-money.db.pre-v4.bak");
+        std::os::unix::fs::symlink(dir.join("missing-target"), &dangling).unwrap();
+
+        let first = open(&path, fixed_now());
+        let first_ok = first.is_ok();
+        drop(first);
+
+        assert!(first_ok);
+        assert_eq!(version_of(&path), SCHEMA_VERSION);
+        assert!(lookalike.is_dir());
+        assert!(std::fs::symlink_metadata(&dangling).unwrap().file_type().is_symlink());
+        remove_dir_if_present(&dir);
+    }
+
+    #[test]
+    fn a_stale_copy_of_the_same_version_is_replaced_and_uncheckpointed_wal_rows_are_kept() {
+        let dir = scratch_dir("stale-backup");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        let backup = pre_migration_backup_path(&path, 6);
+        std::fs::write(&backup, b"stale").unwrap();
+        std::fs::write(format!("{backup}{STAGING_SUFFIX}"), b"half written").unwrap();
+        let writer = Connection::open(&path).unwrap();
+        writer.query_row("PRAGMA journal_mode=WAL", [], |row| row.get::<_, String>(0)).unwrap();
+        writer.execute_batch("PRAGMA wal_autocheckpoint=0;").unwrap();
+        writer
+            .execute(
+                "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at)
+                 VALUES (4321, 'only in the wal', '2026-11-14', '2026-11-14', '2026-11-14')",
+                [],
+            )
+            .unwrap();
+
+        let conn = open(&path, fixed_now()).unwrap();
+
+        let copy = Connection::open(&backup).unwrap();
+        let notes: i64 = copy
+            .query_row("SELECT COUNT(*) FROM expenses WHERE notes = 'only in the wal'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(notes, 1);
+        assert_eq!(backups_in(&dir), vec![format!("akon-money.db{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")]);
+        drop((copy, conn, writer));
+        remove_dir_if_present(&dir);
+    }
+
+    #[test]
+    fn a_new_or_current_database_gets_no_backup() {
+        let dir = scratch_dir("no-backup");
+        let fresh = dir.join("fresh.db");
+        drop(open(fresh.to_str().unwrap(), fixed_now()).unwrap());
+        drop(open(fresh.to_str().unwrap(), fixed_now()).unwrap());
+        let current = fixture_copy(&dir, "synthetic-v7.db");
+        drop(open(&current, fixed_now()).unwrap());
+
+        assert!(backups_in(&dir).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_backup_leaves_the_database_unmigrated_and_unchanged() {
+        let dir = scratch_dir("failed-backup");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        std::fs::create_dir(format!("{path}{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")).unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        assert!(open(&path, fixed_now()).is_err());
+
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(version_of(&path), 6);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_step_another_connection_already_applied_is_skipped() {
+        let dir = scratch_dir("concurrent-step");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        let first = Connection::open(&path).unwrap();
+        let second = Connection::open(&path).unwrap();
+        migrate(&second, fixed_now()).unwrap();
+
+        apply(&first, &MIGRATIONS[6], fixed_now()).unwrap();
+
+        assert_eq!(version_of(&path), SCHEMA_VERSION);
+        drop((first, second));
+        remove_dir_if_present(&dir);
+    }
+
+    const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+    const HOLD_BEFORE_COMMIT: std::time::Duration = std::time::Duration::from_millis(300);
+
+    #[test]
+    fn a_second_opener_waits_for_a_step_in_progress_and_then_skips_it() {
+        let dir = scratch_dir("immediate-lock");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        let first = Connection::open(&path).unwrap();
+        first.busy_timeout(LOCK_WAIT).unwrap();
+        first.execute_batch("BEGIN IMMEDIATE;").unwrap();
+        first.execute_batch(MIGRATION_V7).unwrap();
+        first.pragma_update(None, USER_VERSION_PRAGMA, SCHEMA_VERSION).unwrap();
+
+        let second_path = path.clone();
+        let second = std::thread::spawn(move || {
+            let conn = Connection::open(&second_path).unwrap();
+            conn.busy_timeout(LOCK_WAIT).unwrap();
+            migrate(&conn, fixed_now()).map_err(|error| error.to_string())
+        });
+        std::thread::sleep(HOLD_BEFORE_COMMIT);
+        first.execute_batch("COMMIT;").unwrap();
+
+        assert_eq!(second.join().unwrap(), Ok(()));
+        assert_eq!(version_of(&path), SCHEMA_VERSION);
+        drop(first);
+        remove_dir_if_present(&dir);
+    }
+
+    #[test]
+    fn the_last_migration_reaches_the_schema_version() {
+        let versions: Vec<i64> = MIGRATIONS.iter().map(|migration| migration.version).collect();
+        assert_eq!(versions, (1..=SCHEMA_VERSION).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn each_step_records_its_own_version() {
+        let conn = v5_database();
+        conn.execute_batch(
+            "CREATE TRIGGER simulated_crash BEFORE UPDATE ON expenses
+             BEGIN SELECT RAISE(ABORT, 'simulated crash'); END;",
+        )
+        .unwrap();
+
+        assert!(migrate(&conn, fixed_now()).is_err());
+        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap();
+        assert_eq!(version, 6);
+        conn.prepare("SELECT key FROM app_state LIMIT 0").unwrap();
     }
 
     #[test]
@@ -342,7 +705,7 @@ mod tests {
             .query_row(
                 "SELECT COUNT(*) FROM pragma_table_info('expenses') WHERE name='description'",
                 [],
-                |r| r.get(0),
+                |row| row.get(0),
             )
             .unwrap();
 

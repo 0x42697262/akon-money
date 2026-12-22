@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use analytics::normalize::{filter_by_date_range, spending_only, LocalZone};
 use analytics::overview::Period;
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::Connection;
 
 use crate::error::FfiError;
@@ -58,6 +58,11 @@ fn analytics_records(records: Vec<store::models::ExpenseRecord>) -> Vec<analytic
         .collect()
 }
 
+#[allow(clippy::disallowed_methods)]
+fn now() -> DateTime<Utc> {
+    Utc::now()
+}
+
 fn date_of(text: &str) -> Result<NaiveDate, FfiError> {
     analytics::calendar::parse_date(text)
         .ok_or_else(|| FfiError::Validation { detail: format!("invalid date: {text}") })
@@ -67,7 +72,7 @@ fn date_of(text: &str) -> Result<NaiveDate, FfiError> {
 impl Store {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Self, FfiError> {
-        let conn = store::db::open(&path)?;
+        let conn = store::db::open(&path, now())?;
         Ok(Self { conn: Mutex::new(conn), path: Mutex::new(path) })
     }
 
@@ -80,12 +85,12 @@ impl Store {
 
     pub fn create_expense(&self, input: NewExpenseInput) -> Result<ExpenseRecordOut, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::expenses::create(&mut conn, &input.into())?.into())
+        Ok(store::write::expenses::create(&mut conn, &input.into(), now())?.into())
     }
 
     pub fn update_expense(&self, id: i64, input: NewExpenseInput) -> Result<ExpenseRecordOut, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::expenses::update(&mut conn, id, &input.into())?.into())
+        Ok(store::write::expenses::update(&mut conn, id, &input.into(), now())?.into())
     }
 
     pub fn delete_expense(&self, id: i64) -> Result<(), FfiError> {
@@ -101,7 +106,7 @@ impl Store {
     pub fn restore_expenses(&self, inputs: Vec<NewExpenseInput>) -> Result<Vec<ExpenseRecordOut>, FfiError> {
         let mut conn = self.conn()?;
         let rows: Vec<store::models::NewExpense> = inputs.into_iter().map(Into::into).collect();
-        Ok(store::write::expenses::restore_many(&mut conn, &rows)?.into_iter().map(ExpenseRecordOut::from).collect())
+        Ok(store::write::expenses::restore_many(&mut conn, &rows, now())?.into_iter().map(ExpenseRecordOut::from).collect())
     }
 
     pub fn get_expense(&self, id: i64) -> Result<ExpenseRecordOut, FfiError> {
@@ -129,7 +134,7 @@ impl Store {
         remove_tag_ids: Vec<i64>,
     ) -> Result<i64, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::expenses::retag_many(&mut conn, &expense_ids, &add_tag_ids, &remove_tag_ids)? as i64)
+        Ok(store::write::expenses::retag_many(&mut conn, &expense_ids, &add_tag_ids, &remove_tag_ids, now())? as i64)
     }
 
     pub fn main_currency(&self) -> Result<CurrencyOut, FfiError> {
@@ -139,7 +144,7 @@ impl Store {
 
     pub fn remember_rate(&self, from_code: String, to_code: String, rate: RateInputRecord) -> Result<(), FfiError> {
         let conn = self.conn()?;
-        Ok(store::write::currency::remember_rate(&conn, &from_code, &to_code, &rate.into())?)
+        Ok(store::write::currency::remember_rate(&conn, &from_code, &to_code, &rate.into(), now())?)
     }
 
     pub fn stored_rate(&self, from_code: String, to_code: String, rate_date: String) -> Result<Option<StoredRateOut>, FfiError> {
@@ -164,7 +169,7 @@ impl Store {
 
     pub fn apply_rate(&self, from_code: String, rate: RateInputRecord) -> Result<i64, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::currency::apply_rate(&mut conn, &from_code, &rate.into())? as i64)
+        Ok(store::write::currency::apply_rate(&mut conn, &from_code, &rate.into(), now())? as i64)
     }
 
     pub fn rebase_rate_needs(&self, new_main_code: String, zone_minutes: i32) -> Result<Vec<RateNeedOut>, FfiError> {
@@ -184,7 +189,7 @@ impl Store {
         let mut conn = self.conn()?;
         let pairs: Vec<(String, store::models::RateInput)> =
             rates.into_iter().map(|entry| (entry.from_code, entry.rate.into())).collect();
-        Ok(store::write::currency::rebase_main_currency(&mut conn, &new_main_code, &pairs, zone_minutes)? as i64)
+        Ok(store::write::currency::rebase_main_currency(&mut conn, &new_main_code, &pairs, zone_minutes, now())? as i64)
     }
 
     pub fn list_tags(&self) -> Result<Vec<TagOut>, FfiError> {
@@ -204,17 +209,17 @@ impl Store {
 
     pub fn rename_category(&self, from: String, to: String) -> Result<i64, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::tags::rename_category(&mut conn, &from, &to)? as i64)
+        Ok(store::write::tags::rename_category(&mut conn, &from, &to, now())? as i64)
     }
 
     pub fn create_tag(&self, input: NewTagInput) -> Result<TagOut, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::tags::create(&mut conn, &input.into())?.into())
+        Ok(store::write::tags::create(&mut conn, &input.into(), now())?.into())
     }
 
     pub fn update_tag(&self, id: i64, input: NewTagInput) -> Result<TagOut, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::tags::update(&mut conn, id, &input.into())?.into())
+        Ok(store::write::tags::update(&mut conn, id, &input.into(), now())?.into())
     }
 
     pub fn delete_tag(&self, id: i64) -> Result<(), FfiError> {
@@ -224,7 +229,7 @@ impl Store {
 
     pub fn put_app_state(&self, key: String, value: String) -> Result<AppStateEntryOut, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::app_state::put(&mut conn, &key, &value)?.into())
+        Ok(store::write::app_state::put(&mut conn, &key, &value, now())?.into())
     }
 
     pub fn list_app_state(&self) -> Result<Vec<AppStateEntryOut>, FfiError> {
@@ -240,7 +245,7 @@ impl Store {
 
     pub fn restore_db(&self, candidate_path: String) -> Result<(), FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::backup::restore_from_file(&mut conn, &candidate_path)?)
+        Ok(store::write::backup::restore_from_file(&mut conn, &candidate_path, now())?)
     }
 
     pub fn snapshot_db(&self, dest_path: String) -> Result<i64, FfiError> {
@@ -272,7 +277,7 @@ impl Store {
             .map_err(|_| FfiError::Validation { detail: "CSV must be UTF-8".into() })?;
         let rows = store::write::csv_import::expenses_from_csv(&text)?;
         let mut conn = self.conn()?;
-        Ok(store::write::csv_import::import_rows_summary(&mut conn, rows)?.into())
+        Ok(store::write::csv_import::import_rows_summary(&mut conn, rows, now())?.into())
     }
 
     pub fn analyze(&self, from: String, to: String, zone_minutes: i32) -> Result<AnalyticsReportOut, FfiError> {
@@ -447,8 +452,9 @@ fn evaluate_amount(expression: String, currency_code: String) -> Result<i64, Ffi
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-    use std::path::PathBuf;
+    use std::io::ErrorKind;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use crate::records::{CsvColumnKeyInput, ExpenseQueryInput, GroupByInput, NewExpenseInput, NewTagInput, SortInput};
     use crate::extended::{ExtendedOptionsInput, ProjectionMethodInput};
@@ -456,12 +462,18 @@ mod tests {
 
     const MANILA_MINUTES: i32 = 480;
 
+    static NEXT_SCRATCH: AtomicUsize = AtomicUsize::new(0);
+
     fn tmp(name: &str) -> PathBuf {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        std::env::temp_dir().join(format!("akon_ffi_{}_{stamp}_{name}", std::process::id()))
+        let unique = NEXT_SCRATCH.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!("akon_ffi_{}_{unique}_{name}", std::process::id()))
+    }
+
+    fn remove_if_present(path: impl AsRef<Path>) {
+        match std::fs::remove_file(path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            other => other.unwrap(),
+        }
     }
 
     fn new_store(name: &str) -> (Store, PathBuf) {
@@ -504,12 +516,12 @@ mod tests {
         store.create_expense(expense(4_000, "2026-11-03", &[])).unwrap();
         let days = store.day_summaries(all_pages(), MANILA_MINUTES).unwrap();
         assert_eq!(
-            days.iter().map(|d| (d.date.as_str(), d.spent_minor, d.count)).collect::<Vec<_>>(),
+            days.iter().map(|day| (day.date.as_str(), day.spent_minor, day.count)).collect::<Vec<_>>(),
             vec![("2026-11-03", 4_000, 1), ("2026-11-01", 3_000, 2)]
         );
-        assert!(days.iter().all(|d| d.transfer_minor == 0 && d.recurring_minor == 0));
+        assert!(days.iter().all(|day| day.transfer_minor == 0 && day.recurring_minor == 0));
         drop(store);
-        let _ = std::fs::remove_file(path);
+        remove_if_present(path);
     }
 
     #[test]
@@ -528,11 +540,11 @@ mod tests {
             .unwrap();
         assert_eq!(page.total, 2);
         assert_eq!(
-            page.items.iter().map(|e| e.main_amount_minor).collect::<Vec<_>>(),
+            page.items.iter().map(|expense| expense.main_amount_minor).collect::<Vec<_>>(),
             vec![2_000, 3_000]
         );
         drop(store);
-        let _ = std::fs::remove_file(path);
+        remove_if_present(path);
     }
 
     #[test]
@@ -550,7 +562,7 @@ mod tests {
         store.delete_expense(created.id).unwrap();
         assert!(store.get_expense(created.id).is_err());
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -559,7 +571,7 @@ mod tests {
         let first = store.create_expense(expense(1_000, "2026-11-01", &[0])).unwrap();
         let second = store.create_expense(expense(2_000, "2026-11-02", &[])).unwrap();
         let deleted = store.delete_expenses(vec![first.id, second.id]).unwrap();
-        assert_eq!(deleted.iter().map(|e| e.amount_minor).collect::<Vec<_>>(), [1_000, 2_000]);
+        assert_eq!(deleted.iter().map(|expense| expense.amount_minor).collect::<Vec<_>>(), [1_000, 2_000]);
         assert_eq!(store.list_expenses(all_pages()).unwrap().total, 0);
         assert!(store.delete_expenses(vec![first.id]).is_err());
         let restored = store
@@ -568,7 +580,7 @@ mod tests {
         assert_eq!(restored.len(), 2);
         assert_eq!(store.list_expenses(all_pages()).unwrap().total, 2);
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -577,7 +589,7 @@ mod tests {
         let result = store.create_expense(expense(0, "2026-11-01", &[]));
         assert!(matches!(result, Err(crate::error::FfiError::Validation { ref detail }) if detail == "amount must be positive"));
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -586,7 +598,7 @@ mod tests {
         source.create_expense(expense(500, "2026-11-01", &[0])).unwrap();
         source.put_app_state("akon-money.categories".into(), "[]".into()).unwrap();
         let snapshot = tmp("snap-file.db");
-        let _ = fs::remove_file(&snapshot);
+        remove_if_present(&snapshot);
         assert!(source.snapshot_db(snapshot.to_string_lossy().into_owned()).unwrap() > 0);
 
         let (target, target_path) = new_store("snap-target.db");
@@ -596,9 +608,9 @@ mod tests {
 
         drop(source);
         drop(target);
-        let _ = fs::remove_file(&source_path);
-        let _ = fs::remove_file(&target_path);
-        let _ = fs::remove_file(&snapshot);
+        remove_if_present(&source_path);
+        remove_if_present(&target_path);
+        remove_if_present(&snapshot);
     }
 
     #[test]
@@ -615,8 +627,8 @@ mod tests {
 
         drop(store);
         drop(other);
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(&other_path);
+        remove_if_present(&path);
+        remove_if_present(&other_path);
     }
 
     #[test]
@@ -631,7 +643,7 @@ mod tests {
         assert!(store.list_tags().unwrap().iter().any(|tag| tag.name == "Vet"));
 
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -675,7 +687,7 @@ mod tests {
         assert_eq!(window.rolling.first_date.as_deref(), Some("2026-10-05"));
 
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -694,7 +706,7 @@ mod tests {
         assert_eq!(store.most_used_tags(5).unwrap().len(), 0);
         store.create_expense(expense(1_000, "2026-11-01", &[created.id])).unwrap();
         let usage = store.tag_usage().unwrap();
-        assert_eq!(usage.iter().find(|u| u.tag_id == created.id).map(|u| u.uses), Some(1));
+        assert_eq!(usage.iter().find(|entry| entry.tag_id == created.id).map(|entry| entry.uses), Some(1));
         assert_eq!(store.rename_category("Food".into(), "Meals".into()).unwrap(), 6);
         assert!(store.list_tags().unwrap().iter().all(|tag| tag.category != "Food"));
 
@@ -702,7 +714,7 @@ mod tests {
         assert_eq!(store.list_app_state().unwrap().len(), 1);
 
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -733,7 +745,7 @@ mod tests {
         assert_eq!(amounts("Small"), vec![small.max_minor.unwrap()]);
         assert_eq!(amounts("Medium"), vec![medium.min_minor.unwrap()]);
         drop(store);
-        let _ = fs::remove_file(path);
+        remove_if_present(path);
     }
 
     #[test]
@@ -753,7 +765,7 @@ mod tests {
         let report = store.analyze("".into(), "".into(), MANILA_MINUTES).unwrap();
         assert_eq!(report.baseline.total_outflows, 1_276.26);
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -769,15 +781,15 @@ mod tests {
         assert_eq!((rates[0].rate.as_str(), rates[0].rate_date.as_str()), ("63.813", "2026-11-13"));
 
         let snapshot = tmp("rates-list-copy.db");
-        let _ = fs::remove_file(&snapshot);
+        remove_if_present(&snapshot);
         store.create_expense(expense(500, "2026-11-01", &[0])).unwrap();
         store.snapshot_db(snapshot.to_string_lossy().into_owned()).unwrap();
         let summary = crate::store_object::inspect_backup(snapshot.to_string_lossy().into_owned()).unwrap();
         assert_eq!((summary.expense_count, summary.schema_version), (1, 7));
         assert!(summary.tag_count > 0);
         drop(store);
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(&snapshot);
+        remove_if_present(&path);
+        remove_if_present(&snapshot);
     }
 
     #[test]
@@ -797,12 +809,12 @@ mod tests {
             .drill_down(monday, "2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), MANILA_MINUTES)
             .unwrap();
         assert_eq!((drill.total, drill.count), (120.0, 2));
-        assert_eq!(drill.expenses.iter().map(|e| e.amount_minor).collect::<Vec<_>>(), vec![2_000, 10_000]);
+        assert_eq!(drill.expenses.iter().map(|expense| expense.amount_minor).collect::<Vec<_>>(), vec![2_000, 10_000]);
 
         let page = store.list_expenses(ExpenseQueryInput { weekdays: vec![1], ..all_pages() }).unwrap();
         assert_eq!(page.total, 2);
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -837,7 +849,7 @@ mod tests {
         let bad = vec![IncomeStepInput { from: "March".into(), amount_minor: 1 }];
         assert!(store.lifestyle_inflation_steps(bad, "2026-04-02".into(), MANILA_MINUTES).is_err());
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -867,13 +879,13 @@ mod tests {
         assert!(empty.is_empty());
         assert!(store.month_curves(all_pages(), "November".into(), MANILA_MINUTES).is_err());
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
     fn csv_column_config_survives_the_round_trip() {
         let columns = Store::open(tmp("csv-cols.db").to_string_lossy().into_owned()).unwrap().default_csv_columns();
         assert!(columns.iter().any(|column| matches!(column.key, CsvColumnKeyInput::AmountDisplay)));
-        let _ = fs::remove_file(tmp("csv-cols.db"));
+        remove_if_present(tmp("csv-cols.db"));
     }
 }

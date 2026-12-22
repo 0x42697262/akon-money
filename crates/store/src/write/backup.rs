@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use rusqlite::backup::Backup;
 use rusqlite::Connection;
 
@@ -8,9 +9,9 @@ use crate::error::StoreError;
 const BACKUP_PAGES_PER_STEP: i32 = 128;
 const BACKUP_PAUSE_MILLIS: u64 = 10;
 
-pub fn restore_from_file(live: &mut Connection, candidate_path: &str) -> Result<(), StoreError> {
+pub fn restore_from_file(live: &mut Connection, candidate_path: &str, now: DateTime<Utc>) -> Result<(), StoreError> {
     crate::read::backup::validate_db_file(candidate_path)?;
-    let candidate = crate::db::open(candidate_path).map_err(|error| match error {
+    let candidate = crate::db::open_without_backup(candidate_path, now).map_err(|error| match error {
         StoreError::Db(cause) => StoreError::Validation(format!("invalid backup: {cause}")),
         other => other,
     })?;
@@ -23,26 +24,23 @@ pub fn restore_from_file(live: &mut Connection, candidate_path: &str) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use std::path::{Path, PathBuf};
 
     use rusqlite::Connection;
 
     use crate::error::StoreError;
+    use crate::test_clock::fixed_now;
+    use crate::test_files::{remove_if_present, scratch_path};
     use crate::write::backup::restore_from_file;
 
     fn tmp(name: &str) -> PathBuf {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        std::env::temp_dir().join(format!("akon_store_{}_{stamp}_{name}", std::process::id()))
+        scratch_path(name)
     }
 
     fn remove_db_files(path: &Path) {
-        let _ = fs::remove_file(path);
+        remove_if_present(path);
         for suffix in ["-wal", "-shm"] {
-            let _ = fs::remove_file(format!("{}{suffix}", path.display()));
+            remove_if_present(format!("{}{suffix}", path.display()));
         }
     }
 
@@ -63,7 +61,7 @@ mod tests {
 
     fn live(name: &str, note: &str) -> (Connection, PathBuf) {
         let path = tmp(name);
-        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        let conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
         insert_expense(&conn, note);
         (conn, path)
     }
@@ -72,7 +70,7 @@ mod tests {
     fn restores_a_v4_backup_after_migrating_it() {
         let (mut live, live_path) = live("live-v4.db", "live data");
         let candidate_path = tmp("candidate-v4.db");
-        let candidate = crate::db::open(candidate_path.to_str().unwrap()).unwrap();
+        let candidate = crate::db::open(candidate_path.to_str().unwrap(), fixed_now()).unwrap();
         insert_expense(&candidate, "imported data");
         candidate
             .execute_batch(
@@ -85,9 +83,11 @@ mod tests {
             .unwrap();
         drop(candidate);
 
-        restore_from_file(&mut live, candidate_path.to_str().unwrap()).unwrap();
+        restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
 
         assert_eq!(notes(&live), ["imported data"]);
+        let sibling = crate::db::pre_migration_backup_path(candidate_path.to_str().unwrap(), 4);
+        assert!(!Path::new(&sibling).exists(), "a restore candidate must not leave a pre-migration copy");
         let version: i64 = live.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
         assert_eq!(version, crate::db::SCHEMA_VERSION);
         crate::read::app_state::list(&live).unwrap();
@@ -112,7 +112,7 @@ mod tests {
         drop(candidate);
 
         assert!(matches!(
-            restore_from_file(&mut live, candidate_path.to_str().unwrap()),
+            restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()),
             Err(StoreError::Validation(_))
         ));
         assert_eq!(notes(&live), ["must survive"]);
@@ -128,11 +128,11 @@ mod tests {
         let candidate = Connection::open(&candidate_path).unwrap();
         candidate.pragma_update(None, "page_size", 8192).unwrap();
         candidate.execute_batch("VACUUM; PRAGMA foreign_keys=ON;").unwrap();
-        crate::db::migrate(&candidate).unwrap();
+        crate::db::migrate(&candidate, fixed_now()).unwrap();
         insert_expense(&candidate, "should not import");
         drop(candidate);
 
-        assert!(restore_from_file(&mut live, candidate_path.to_str().unwrap()).is_err());
+        assert!(restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).is_err());
         assert_eq!(notes(&live), ["must survive"]);
         drop(live);
         remove_db_files(&live_path);
@@ -143,7 +143,7 @@ mod tests {
     fn a_missing_file_is_a_validation_error() {
         let (mut live, live_path) = live("live-missing.db", "must survive");
         assert!(matches!(
-            restore_from_file(&mut live, tmp("does-not-exist.db").to_str().unwrap()),
+            restore_from_file(&mut live, tmp("does-not-exist.db").to_str().unwrap(), fixed_now()),
             Err(StoreError::Validation(_))
         ));
         drop(live);

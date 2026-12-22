@@ -93,16 +93,11 @@ impl Tally {
     }
 }
 
+const DAY_PERIOD_ENDS: [u32; 3] = [NIGHT_ENDS_HOUR, MORNING_ENDS_HOUR, AFTERNOON_ENDS_HOUR];
+
 fn period_of_hour(hour: u32) -> &'static str {
-    if hour < NIGHT_ENDS_HOUR {
-        DAY_PERIODS[0]
-    } else if hour < MORNING_ENDS_HOUR {
-        DAY_PERIODS[1]
-    } else if hour < AFTERNOON_ENDS_HOUR {
-        DAY_PERIODS[2]
-    } else {
-        DAY_PERIODS[3]
-    }
+    let index = DAY_PERIOD_ENDS.iter().position(|end| hour < *end).unwrap_or(DAY_PERIOD_ENDS.len());
+    DAY_PERIODS[index]
 }
 
 pub fn default_impulse_threshold(txns: &[Txn]) -> f64 {
@@ -115,12 +110,10 @@ pub fn default_impulse_threshold(txns: &[Txn]) -> f64 {
 }
 
 fn trend_of(delta: f64) -> Trend {
-    if delta.abs() < IMPULSE_FLAT_BAND_PCT {
-        Trend::Flat
-    } else if delta > 0.0 {
-        Trend::Up
-    } else {
-        Trend::Down
+    match delta {
+        _ if delta.abs() < IMPULSE_FLAT_BAND_PCT => Trend::Flat,
+        _ if delta > 0.0 => Trend::Up,
+        _ => Trend::Down,
     }
 }
 

@@ -160,17 +160,20 @@ impl Parser {
         Ok(value)
     }
 
+    fn parenthesized(&mut self) -> Result<Ratio, StoreError> {
+        let value = self.expression()?;
+        if self.next() == Some(Token::Close) {
+            Ok(value)
+        } else {
+            Err(invalid(INVALID))
+        }
+    }
+
     fn factor(&mut self) -> Result<Ratio, StoreError> {
         match self.next() {
             Some(Token::Minus) => Ok(self.factor()?.negate()),
             Some(Token::Number(value)) => Ok(value),
-            Some(Token::Open) => {
-                let value = self.expression()?;
-                match self.next() {
-                    Some(Token::Close) => Ok(value),
-                    _ => Err(invalid(INVALID)),
-                }
-            }
+            Some(Token::Open) => self.parenthesized(),
             _ => Err(invalid(INVALID)),
         }
     }

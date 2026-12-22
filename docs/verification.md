@@ -1,0 +1,195 @@
+# Manual verification checklist
+
+A hands-on pass over every user-facing behavior of the Android app, run before a release (after
+`scripts/check.sh` passes). Names in
+**bold** or quotes are the exact strings the app shows. Tick a box only after seeing the result.
+
+## Setup
+
+- [ ] In the devshell (`nix develop`): `avd-create`, `emu-start` (headless), `emu-view` to see it.
+- [ ] Build and install the debug app: `cd apps/android && ./gradlew :app:assembleDebug`, then
+  `adb install -r app/build/outputs/apk/debug/*.apk`. It installs as **Akon Money Next**
+  (`com.wineff.akonmoney.next`) next to any release build.
+- [ ] Push the fixture databases (2,169 expenses, 41 tags each):
+  `adb push tests/fixtures/synthetic-v5.db tests/fixtures/synthetic-v6.db tests/fixtures/synthetic-v7.db /sdcard/Download/`
+- [ ] Make a newer-schema file for the refusal check, then push it:
+  `cp tests/fixtures/synthetic-v7.db /tmp/future.db && nix shell nixpkgs#sqlite -c sqlite3 /tmp/future.db 'PRAGMA user_version=8;'`
+  and `adb push /tmp/future.db /sdcard/Download/`.
+- [ ] Fresh install: **Home** shows "No expenses yet", **Restore a backup…** (same counts dialog as
+  below) and **Add first expense**.
+
+## Backup and restore (.db)
+
+- [ ] **More → Backup and restore → Restore…**, pick `synthetic-v7.db`. "Restore this backup?"
+  says "The backup holds 2,169 expenses and 41 tags (schema v7)." **Restore** → "Backup restored".
+- [ ] Repeat with `synthetic-v6.db` (schema v6) and `synthetic-v5.db` (schema v5): same counts, the
+  restore succeeds, and the Database line on the Backup screen then reads `… · schema v7`.
+- [ ] After a v6/v7 restore, rows show IDs like `#2169` (the fixture turns **Show transaction IDs**
+  on). After a v5 restore (no `app_state`), IDs are hidden again.
+- [ ] Restore `future.db`: no confirmation dialog appears; the error reads "invalid backup:
+  unsupported schema version 8"; data is unchanged.
+- [ ] **Create backup** saves `akon-money-backup-<today>.db` → "Backup saved · <size>"; restoring it shows current counts.
+
+## Add expense (keypad sheet)
+
+- [ ] Tap **Add** (+). The sheet shows `0`, date chips **Today** / **Yesterday** / **Pick…**,
+  "Tags · most used", **All tags**, and "Repeat a recent one" (up to 5 items).
+- [ ] Type `120+35×2`: the line below shows `= ₱190.00`-style result. Use ÷, −, `( )`, `.`, `00` and
+  backspace; an unbalanced or invalid expression shows "Check the amount" and Save stays disabled.
+- [ ] Tap a most-used tag; **All tags** → search, pick more, **Done**; chosen tags show on the sheet.
+- [ ] "Write a note" key: the counter stops at 64 characters. **Save**: the sheet
+  closes and the expense shows in **Home → Today** and atop **History** with the evaluated amount.
+- [ ] Tap the currency symbol, pick another currency from "Currency" (e.g. USD). The code chip
+  replaces the symbol and a `≈ ₱… · …` conversion line appears; tapping it opens "Rate for USD".
+- [ ] A "Repeat a recent one" item fills amount, currency, tags and note; **Open the full form**
+  moves the draft into "New expense" intact.
+
+## Edit, delete, undo
+
+- [ ] Tap a **History** row → "Edit expense" (Amount, tags, Note, Date, Time, `#id · added …`); edit, **Save**.
+- [ ] Change a field, press Back: "Discard changes?" with **Keep editing** / **Discard**.
+- [ ] **Duplicate** opens the Add sheet with the same amount, tags and note, dated today.
+- [ ] **Delete** in Edit closes the screen; snackbar "Expense deleted" with **UNDO**. **UNDO**
+  brings the row back with the same amount, date, tags and note (it gets a new ID).
+- [ ] In **History → Timeline**, swipe a row left (default) past half its width: it is deleted
+  with no dialog, and the "Expense deleted / UNDO" snackbar appears. **UNDO** restores it.
+- [ ] A short swipe or a quick flick back settles the row; a mostly vertical drag scrolls. Home rows never swipe.
+- [ ] **Settings → General → Swipe to delete → Swipe right**: only a right swipe deletes. **Off**
+  ("Delete from the row's menu or Edit"): rows do not swipe at all.
+
+## Multi-select (History)
+
+- [ ] Long-press a row: selection mode, bottom bar hides, title "1 selected · <total>". Tap more rows.
+- [ ] **Select all** selects every match; Back clears. **Add tags** / **Remove tags**
+  apply to all selected rows ("These expenses have no tags." when none to remove).
+- [ ] **Delete** → "Delete 3 expenses? You can undo this right after." → snackbar
+  "3 expenses deleted" + **UNDO**; **UNDO** restores all three.
+
+## History filters and grouping
+
+- [ ] Type in "Search notes and tags…": results update about 300 ms after you stop typing; clearing
+  the search updates immediately. A search with no hits shows "No expenses match" + **Clear filters**.
+- [ ] **Filter** sheet → **Period**: All, This month, Last month, 3 months, Custom (**Pick dates**
+  range picker). The button reads "Show N expenses" and N matches the list.
+- [ ] **Tags**: tap a tag once = "only these", twice = "hide these", third time = off. **All N** /
+  **Fewer** expands the list. Active filters show as chips; each chip's "Remove filter" drops it.
+- [ ] **Amount** range slider limits rows to the chosen range (chip `₱a – ₱b` or `₱a+`).
+- [ ] **Sort** Newest/Oldest/Highest/Lowest reorders the list.
+- [ ] **Group** Month: summary rows (label, expense and day counts, a bar, total, chevron) under a
+  card with the filtered total; transfers stay out of the totals. Tap a Month row: a date chip
+  appears and the list shows Week rows; tap a Week → Day rows; tap a Day → that day's expenses.
+  Back or the chip's x steps up one level each time.
+- [ ] **Group** None (default): day headers with totals. With **Tap date headers to filter** on
+  (Settings), a day header shows a filter icon and tapping it filters to that day; with it off,
+  headers do nothing.
+- [ ] On a long list, drag the fast-scroll thumb on the right edge: a bubble shows
+  "<Month Year> · <month total>" and the list jumps to that month.
+
+## Home
+
+- [ ] **Pace** page: "Spent so far · day D of N", change vs last month ("vs. <Month> at day D"),
+  "On pace for ₱…" and "<Month> total ₱…". With no prior month: "Nothing last month to compare with".
+- [ ] "Where it went" on the Pace page lists categories (it ignores the grouping setting); the
+  **Insights** link opens Insights.
+- [ ] **Breakdown**: groups by Tags by default; % vs average rows, the
+  "% = vs. your average …" footnote, "Biggest this month".
+- [ ] **Calendar** page: tap a day to list its expenses; long-press a day opens Add dated that day.
+  Swipe left/right on the grid (or the chevrons) moves to the next/previous month; the title updates.
+
+## Insights
+
+- [ ] Tabs **Overview**, **Categories**, **Trends**, **Days**, **Reports** all load with fixture data.
+- [ ] Period chips All, This month, Last month, 3 months, 12 months, Custom ("Choose dates"). The
+  period line under the chips matches; **All** starts at the first expense.
+- [ ] **Overview**: Spent / Expenses / Per day / Median and Highlights (tap → drill-down).
+- [ ] **Categories**: switch Category/Tag; tap a row → "<name> · <period>" drill screen with "% of
+  spending · … · avg …", tag chips, the expense list, and **Open in History** (History filtered to it).
+- [ ] **Trends**: "Monthly totals" bars; tapping bars narrows the whole Insights period to the chosen
+  months ("<Month> · selected"); **Clear** resets. "Daily spending" shows Daily / 7-day / 30-day lines.
+- [ ] **Days**: "By weekday" bar taps filter "Top days" and "Top transactions"; tap a top day → History
+  for that day; tap a "Spending tiers" row → drill → **Open in History** applies the amount range;
+  "Streaks and gaps" rows open History for that span.
+- [ ] **Reports**: only "Lifestyle inflation" is live (with a summary line); others show "Coming soon".
+
+## Lifestyle inflation
+
+- [ ] After a v6/v7 fixture restore, the screen asks "Use your saved income (₱45,000 → ₱52,000)?"
+  with **Choose months** / **Dismiss**. **Choose months** asks "When did these start?"; a first month
+  after the second shows "The first month must come before the second."
+- [ ] **Add income change** → "Starts in" (with Previous/Next year) and "Monthly income"; `0` shows
+  "Enter an amount above zero." Saved steps list as "From <month>" / "₱… / mo"; tap one to edit or **Delete**.
+- [ ] A change too recent shows "Not enough data yet" / "… N more months to go."
+- [ ] With two valid steps: "Since your raise in <month>", share of the raise, a tier (Excellent …
+  Overshoot), the "Monthly spending" chart with the marker, and the before/after averages.
+
+## Tags and categories
+
+- [ ] **More → Tags**: rows show `#id · N uses` (transfers: "not counted as spending"). **New tag**:
+  empty Name → "Name is required"; set Category (or **New**), Color, Icon, **Save**.
+- [ ] Edit a tag: **Icon** opens "Icon for <name>" with search and groups; **Reset** returns
+  to "Automatic (from the category)". **Color** offers Grid / Spectrum / Sliders, a Hex field (bad
+  value → "Use a color like #2B6FF0") and a **Recent** section of recently used colors. Changes show
+  on rows in History.
+- [ ] Drag a tag by its "Drag to reorder" handle; the new order shows on the Tags screen and
+  persists after restarting the app (the tag picker still sorts tags by name).
+- [ ] **Delete tag** on a used tag says how many expenses use it; then "Deleted “<name>”", expenses stay.
+- [ ] **Categories** → **Rename** a category ("Its tags move to the new name."); a duplicate name →
+  "That category already exists". **Delete** moves its tags to the named fallback category.
+
+## Currency and rates
+
+- [ ] **Settings → Currency → Main currency**, pick USD → "Switch to USD?" → **Switch**. Progress
+  shows "Looking up the rates it needs…", "Fetched X of Y daily rates", "Saving…", then
+  "Main currency is now USD · N expenses recalculated". Switching back to PHP restores peso totals.
+- [ ] With **Online exchange rates** off (or airplane mode), switching to a currency needing new rates
+  shows "Can't switch to … yet" listing the missing days and reason; nothing changes.
+- [ ] **Currencies in the Add sheet**: choose a few, **Save**; they appear first in the Add sheet's
+  currency picker, with the main currency always present.
+- [ ] **Saved rates** lists "USD → PHP" with date, rate and source ("ECB", "ECB, pending", "manual").
+- [ ] Offline, add an expense in a currency with no stored rate for that date: "No exchange rate yet ·
+  tap to enter it" → "Rate for …" with "No online rate available right now." and "Last used" if
+  any → enter a rate, **Use rate**, **Save**. Saved rates shows it as manual.
+- [ ] Online, add a USD expense dated today before ECB publishes (or on a weekend): the conversion line
+  ends with "· rate pending", the row shows "rate pending", Saved rates shows "ECB, pending".
+- [ ] Next day, online: force-stop and reopen the app (refresh runs on foreground, at most once a day
+  per app run). The pending row loses its marker and its main amount uses the official ECB rate;
+  offline, reopening leaves it pending without an error.
+
+## CSV
+
+- [ ] **Export CSV…** opens "CSV export": toggle columns, rename headers, **Move column up/down**,
+  flags **Use tag IDs**, **Divide by exponent**, **Use YYYY/MM/DD**; "Export file size" updates.
+  **Export CSV** saves `akon-money-<today>.csv` → "CSV exported · <size>"; the file matches the choices.
+- [ ] Import a file with header `amount_minor,spent_at,tags,notes` and two rows, one with a new tag
+  name (e.g. `125.50,2026-01-05,"Coffee, Brand New Tag",test`): "Imported 2 expenses, created 1
+  tag". The new tag exists in **Tags**; existing names match case-insensitively.
+- [ ] Import a file with an unknown numeric tag ID or a bad date: an error is shown and no rows are
+  added (all or nothing).
+
+## Debug log
+
+- [ ] On a fresh install **Settings → Advanced → Debug logging** is off; **More → Debug log** shows
+  "No entries yet. Turn on debug logging to record app activity."
+- [ ] Turn it on: a `set_debug_logging enabled=true outcome=ok` entry appears at once; after using
+  the app, more entries appear (no amounts, notes or names) and Advanced shows "N entries · size".
+- [ ] **Export** saves `akon-money-debug.txt` → "Debug log exported". **Clear** → "Clear debug log?" →
+  "Debug log cleared"; Clear is disabled when the log is empty.
+
+## Settings
+
+- [ ] **Appearance**: Light / System / Dark, each preset (Default … Monochrome, Dynamic on Android
+  12+), **Pure black dark mode**; the app recolors at once and keeps it after restart.
+- [ ] **Home opens on** / **History opens on** (incl. "Last viewed") pick the start page after restart.
+  **General → Week starts on** Sunday reorders the Home calendar columns and Week groups.
+- [ ] **Repeat shows** First tag / Note changes what each "Repeat a recent one" item shows (the
+  first tag's icon and name, or the note); **Breakdown groups by** (renamed from Where it went
+  groups by; lands with fix/ui-gaps) Tags / Categories sets the saved grouping of the Home
+  **Breakdown** page (the Pace page's "Where it went" card stays by category).
+- [ ] **Chart bar taps** Include / exclude makes bar taps cycle include, exclude, off; Multi-select adds bars.
+- [ ] **Insights monthly totals**: "Always the last 12 months" vs "Follow the selected period".
+- [ ] **Expense rows**: Row style, Tag icons (Circle / Inside pills / Both / Off), Empty note text
+  (No note / Empty / Custom…) update History rows. **Show transaction IDs** toggles `#id`.
+- [ ] **Unusual days**: Red day threshold and Red days per month change red days in History Months
+  and the Home calendar; **Off** removes them.
+- [ ] **Tags → Editable tag IDs** shows an ID field in the tag editor; **Most-used tags in the Add
+  sheet** changes how many chips the sheet shows.
