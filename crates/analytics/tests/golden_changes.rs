@@ -14,12 +14,6 @@ struct LineChange {
     new: &'static str,
 }
 
-struct Swap {
-    first: usize,
-    second: usize,
-    length: usize,
-}
-
 const HALF_CHANGES: [(&str, LineChange); 6] = [
     ("analyze-all.json", LineChange { line: 1431, old: "   \"avg_per_tx\": 570.8449999999999,", new: "   \"avg_per_tx\": 570.845," }),
     ("analyze-all.json", LineChange { line: 2615, old: "   \"avg_per_tx\": 81.41499999999999,", new: "   \"avg_per_tx\": 81.415," }),
@@ -28,8 +22,6 @@ const HALF_CHANGES: [(&str, LineChange); 6] = [
     ("analyze-2025.json", LineChange { line: 1559, old: "   \"avg_per_tx\": 81.41499999999999,", new: "   \"avg_per_tx\": 81.415," }),
     ("analyze-last-90-days.json", LineChange { line: 1811, old: "   \"avg30\": 1586.8349999999998", new: "   \"avg30\": 1586.835" }),
 ];
-
-const GROWTH_SWAP: (&str, Swap) = ("analyze-all.json", Swap { first: 8242, second: 8252, length: 8 });
 
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(REPO_ROOT)
@@ -62,14 +54,6 @@ fn expected_from_base(name: &str, base: &str) -> String {
         let index = change.line - 1;
         assert_eq!(lines[index], change.old, "{file}:{} is not the expected base line", change.line);
         lines[index] = change.new.to_string();
-    }
-    if GROWTH_SWAP.0 == name {
-        let swap = &GROWTH_SWAP.1;
-        let first: Vec<String> = lines[swap.first - 1..swap.first - 1 + swap.length].to_vec();
-        let second: Vec<String> = lines[swap.second - 1..swap.second - 1 + swap.length].to_vec();
-        assert!(first[0].contains("\"Subscriptions\"") && second[0].contains("\"Savings\""));
-        lines.splice(swap.second - 1..swap.second - 1 + swap.length, first);
-        lines.splice(swap.first - 1..swap.first - 1 + swap.length, second);
     }
     lines.join("\n")
 }

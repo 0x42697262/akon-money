@@ -106,9 +106,11 @@ pub struct Consistency {
 }
 
 /// A tag's first-half and second-half monthly averages. In [`AnalyticsReport::growth`] rows
-/// without a `growth_pct` come first (largest `second_half_avg` first), then the rest by
-/// `growth_pct`, highest first. Rows whose `growth_pct` is exactly equal keep input order: the
-/// order in which their tag first appears in the date-sorted expenses (the sort is stable).
+/// without a `growth_pct` come first (largest second-half average first), then the rest by
+/// growth, highest first. The order compares the exact fractions of the integer half sums, not
+/// the f64 `growth_pct`, which is for display: rows whose growth is exactly equal keep input
+/// order, the order in which their tag first appears in the date-sorted expenses (the sort is
+/// stable), even when their f64 `growth_pct` values differ by rounding noise.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Growth {
     pub name: String,
@@ -540,11 +542,55 @@ pub(crate) fn half_averages(series: &[f64]) -> (f64, f64) {
     (mean(&series[..middle]), mean(&series[middle..]))
 }
 
+struct HalfSums {
+    first: i128,
+    first_len: i128,
+    second: i128,
+    second_len: i128,
+}
+
+impl HalfSums {
+    fn of(series: &[i64]) -> Self {
+        let middle = series.len() / 2;
+        let total = |part: &[i64]| part.iter().map(|value| i128::from(*value)).sum::<i128>();
+        Self {
+            first: total(&series[..middle]),
+            first_len: middle as i128,
+            second: total(&series[middle..]),
+            second_len: (series.len() - middle) as i128,
+        }
+    }
+
+    fn has_growth(&self) -> bool {
+        self.first != 0
+    }
+
+    fn growth_fraction(&self) -> (i128, i128) {
+        let numerator = self.second * self.first_len - self.first * self.second_len;
+        let denominator = self.first * self.second_len;
+        if denominator < 0 {
+            (-numerator, -denominator)
+        } else {
+            (numerator, denominator)
+        }
+    }
+
+    fn compare_growth(&self, other: &Self) -> std::cmp::Ordering {
+        let (left_numerator, left_denominator) = self.growth_fraction();
+        let (right_numerator, right_denominator) = other.growth_fraction();
+        (left_numerator * right_denominator).cmp(&(right_numerator * left_denominator))
+    }
+
+    fn compare_second(&self, other: &Self) -> std::cmp::Ordering {
+        (self.second * other.second_len).cmp(&(other.second * self.second_len))
+    }
+}
+
 fn growth(allocs: &[Alloc], months: &[String]) -> Vec<Growth> {
     if months.len() < MIN_MONTHS {
         return Vec::new();
     }
-    let mut ranked: Vec<(f64, Growth)> = series_by_category(allocs, months)
+    let mut ranked: Vec<(HalfSums, Growth)> = series_by_category(allocs, months)
         .into_iter()
         .filter_map(|(name, row)| {
             let series = floats(&row.series);
@@ -552,6 +598,7 @@ fn growth(allocs: &[Alloc], months: &[String]) -> Vec<Growth> {
                 return None;
             }
             let (first, second) = half_averages(&series);
+            let halves = HalfSums::of(&row.series);
             let slope = linear_slope(&series);
             let average = mean(&series);
             let growth = Growth {
@@ -564,14 +611,14 @@ fn growth(allocs: &[Alloc], months: &[String]) -> Vec<Growth> {
                 total: total_minor(row.series),
                 color: row.color,
             };
-            Some((second, growth))
+            Some((halves, growth))
         })
         .collect();
-    ranked.sort_by(|(left_second, left), (right_second, right)| match (left.growth_pct, right.growth_pct) {
-        (None, None) => descending(*left_second, *right_second),
-        (None, Some(_)) => std::cmp::Ordering::Less,
-        (Some(_), None) => std::cmp::Ordering::Greater,
-        (Some(left_pct), Some(right_pct)) => descending(left_pct, right_pct),
+    ranked.sort_by(|(left, _), (right, _)| match (left.has_growth(), right.has_growth()) {
+        (false, false) => right.compare_second(left),
+        (false, true) => std::cmp::Ordering::Less,
+        (true, false) => std::cmp::Ordering::Greater,
+        (true, true) => right.compare_growth(left),
     });
     ranked.into_iter().map(|(_, growth)| growth).collect()
 }
@@ -628,7 +675,16 @@ mod tests {
     use crate::report::analyze;
 
     const MANILA_MINUTES: i32 = 480;
-    const MONTHS: [&str; 4] = ["2026-01", "2026-02", "2026-03", "2026-04"];
+    const TIE_MONTHS: u32 = 25;
+    const EMPTY_MONTH: u32 = 20;
+    const FIRST_YEAR: u32 = 2024;
+    const MONTHS_PER_YEAR: u32 = 12;
+    const SUBSCRIPTIONS_PESOS: u64 = 549;
+    const SAVINGS_PESOS: u64 = 5_000;
+
+    fn month_key(index: u32) -> String {
+        format!("{}-{:02}", FIRST_YEAR + index / MONTHS_PER_YEAR, index % MONTHS_PER_YEAR + 1)
+    }
 
     fn tag(id: i64, name: &str) -> TagRef {
         TagRef { id, name: name.into(), color: "#000000".into(), category: "Food".into(), is_transfer: false }
@@ -649,15 +705,17 @@ mod tests {
     #[test]
     fn growth_rows_that_tie_exactly_keep_the_order_their_tags_first_appear() {
         let mut records = Vec::new();
-        for (index, (month, (zulu, alpha))) in MONTHS.iter().zip([(100, 200), (100, 200), (90, 180), (90, 180)]).enumerate() {
-            let id = index as i64 * 2;
-            records.push(expense(id, format!("{month}-01T12:00:00+08:00"), zulu, tag(1, "Zulu")));
-            records.push(expense(id + 1, format!("{month}-02T12:00:00+08:00"), alpha, tag(2, "Alpha")));
+        for month in (0..TIE_MONTHS).filter(|month| *month != EMPTY_MONTH) {
+            let id = i64::from(month) * 2;
+            let key = month_key(month);
+            records.push(expense(id, format!("{key}-01T12:00:00+08:00"), SUBSCRIPTIONS_PESOS, tag(1, "Subscriptions")));
+            records.push(expense(id + 1, format!("{key}-02T12:00:00+08:00"), SAVINGS_PESOS, tag(2, "Savings")));
         }
         let report = analyze(&records, &LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap());
 
-        let rows: Vec<(&str, Option<f64>)> =
-            report.growth.iter().map(|row| (row.name.as_str(), row.growth_pct)).collect();
-        assert_eq!(rows, vec![("Zulu", Some(-10.0)), ("Alpha", Some(-10.0))]);
+        let pct: Vec<f64> = report.growth.iter().filter_map(|row| row.growth_pct).collect();
+        assert_ne!(pct[0].to_bits(), pct[1].to_bits(), "the f64 display values must differ for this tie to bite");
+        let names: Vec<&str> = report.growth.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(names, vec!["Subscriptions", "Savings"]);
     }
 }
