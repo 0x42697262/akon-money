@@ -67,7 +67,10 @@ class ResetSnackbarTest {
             }
         val snackbars = SnackbarHostState()
         composeRule.setContent {
-            CompositionLocalProvider(LocalViewModelFactory provides factory, LocalSnackbarHostState provides snackbars) {
+            CompositionLocalProvider(
+                LocalViewModelFactory provides factory,
+                LocalSnackbarHostState provides snackbars,
+            ) {
                 AkonTheme { InsightsScreen() }
             }
         }
