@@ -58,7 +58,7 @@ internal object FrankfurterParser {
 
     private fun rateOrNull(element: JsonElement): String? {
         val number = (element as? JsonPrimitive)?.takeIf { !it.isString }?.content ?: return null
-        return number.takeIf { decimalOrNull(it)?.signum() == 1 }
+        return decimalOrNull(number)?.takeIf { it.signum() == 1 }?.toPlainString()
     }
 
     private fun decimalOrNull(text: String): BigDecimal? = try {

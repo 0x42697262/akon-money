@@ -144,4 +144,20 @@ class FrankfurterRateSourceTest {
             assertFalse(error.transient, error.message)
         }
     }
+
+    @Test
+    fun `integer, tiny and exponent rates reach the store as plain decimals`() {
+        val integer = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"JPY":157}}"""
+        val tiny = """{"amount":1.0,"base":"IDR","date":"2026-01-05","rates":{"EUR":0.000051216}}"""
+        val exponent = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"PHP":5.1E-5}}"""
+        val lowerExponent = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"PHP":5.1e-05}}"""
+
+        assertEquals(FetchedRate("157", FRIDAY), FrankfurterParser.parse(integer, "USD", "JPY"))
+        assertEquals(
+            FetchedRate("0.000051216", LocalDate.parse("2026-01-05")),
+            FrankfurterParser.parse(tiny, "IDR", "EUR"),
+        )
+        assertEquals(FetchedRate("0.000051", FRIDAY), FrankfurterParser.parse(exponent, "USD", "PHP"))
+        assertEquals(FetchedRate("0.000051", FRIDAY), FrankfurterParser.parse(lowerExponent, "USD", "PHP"))
+    }
 }
