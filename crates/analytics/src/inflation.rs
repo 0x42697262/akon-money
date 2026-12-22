@@ -30,16 +30,12 @@ pub struct LifestyleInflation {
 }
 
 pub(crate) fn tier_for(ratio: f64) -> InflationTier {
-    if ratio < INFLATION_EXCELLENT_BELOW {
-        InflationTier::Excellent
-    } else if ratio < INFLATION_GOOD_BELOW {
-        InflationTier::Good
-    } else if ratio < INFLATION_MODERATE_BELOW {
-        InflationTier::Moderate
-    } else if ratio <= INFLATION_HIGH_CREEP_AT_MOST {
-        InflationTier::HighCreep
-    } else {
-        InflationTier::Overshoot
+    match ratio {
+        _ if ratio < INFLATION_EXCELLENT_BELOW => InflationTier::Excellent,
+        _ if ratio < INFLATION_GOOD_BELOW => InflationTier::Good,
+        _ if ratio < INFLATION_MODERATE_BELOW => InflationTier::Moderate,
+        _ if ratio <= INFLATION_HIGH_CREEP_AT_MOST => InflationTier::HighCreep,
+        _ => InflationTier::Overshoot,
     }
 }
 

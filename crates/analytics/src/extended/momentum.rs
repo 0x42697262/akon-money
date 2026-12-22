@@ -99,12 +99,10 @@ fn truthy_or(value: f64, fallback: f64) -> f64 {
 }
 
 fn label_for(average_ratio: f64) -> MomentumLabel {
-    if average_ratio >= MOMENTUM_HIGH_RATIO {
-        MomentumLabel::Momentum
-    } else if average_ratio <= MOMENTUM_LOW_RATIO {
-        MomentumLabel::Restraint
-    } else {
-        MomentumLabel::Neutral
+    match average_ratio {
+        _ if average_ratio >= MOMENTUM_HIGH_RATIO => MomentumLabel::Momentum,
+        _ if average_ratio <= MOMENTUM_LOW_RATIO => MomentumLabel::Restraint,
+        _ => MomentumLabel::Neutral,
     }
 }
 

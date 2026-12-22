@@ -149,12 +149,10 @@ fn series_as_map<S: Serializer>(series: &[CategoryRollingSeries], serializer: S)
 }
 
 fn badge_for(z: f64) -> AnomalyBadge {
-    if z >= EXTREME_Z_AT {
-        AnomalyBadge::Extreme
-    } else if z >= ANOMALY_Z_AT {
-        AnomalyBadge::Anomaly
-    } else {
-        AnomalyBadge::Notable
+    match z {
+        _ if z >= EXTREME_Z_AT => AnomalyBadge::Extreme,
+        _ if z >= ANOMALY_Z_AT => AnomalyBadge::Anomaly,
+        _ => AnomalyBadge::Notable,
     }
 }
 
