@@ -20,16 +20,23 @@ step() {
 
 step "cargo fmt --all --check (report-only)"
 fmt_status=0
-fmt_output="$(cargo fmt --all --check 2>&1)" || fmt_status=$?
+fmt_errors="$(mktemp)"
+fmt_output="$(cargo fmt --all --check 2>"$fmt_errors")" || fmt_status=$?
 unformatted="$(grep -c '^Diff in' <<<"$fmt_output" || true)"
 if [ "$fmt_status" = 0 ]; then
   echo "ok: formatted"
-elif [ "$unformatted" -gt 0 ]; then
-  echo "REPORT: cargo fmt --check finds $unformatted unformatted hunks; not failing on fmt yet"
-else
-  echo "REPORT: cargo fmt could not run (exit $fmt_status); not failing on fmt yet:"
-  head -n 5 <<<"$fmt_output"
 fi
+if [ "$unformatted" -gt 0 ]; then
+  echo "REPORT: cargo fmt --check finds $unformatted unformatted hunks; not failing on fmt yet"
+fi
+if [ "$fmt_status" != 0 ] && [ "$unformatted" = 0 ]; then
+  echo "REPORT: cargo fmt could not run (exit $fmt_status); not failing on fmt yet:"
+  grep -v '^Diff in' "$fmt_errors" | head -n 5 || true
+elif [ "$fmt_status" != 0 ] && [ "$fmt_status" != 1 ]; then
+  echo "REPORT: cargo fmt also reported errors (exit $fmt_status); not failing on fmt yet:"
+  grep -v '^Diff in' "$fmt_errors" | head -n 5 || true
+fi
+rm -f "$fmt_errors"
 
 step "cargo clippy --workspace --all-targets"
 cargo clippy --workspace --all-targets

@@ -24,6 +24,13 @@ case "$STUB_FMT" in
     echo "Diff in /src/b.rs:9:"
     exit 1
     ;;
+  mixed)
+    echo "Diff in /src/a.rs:1:"
+    echo "-fn  stub_body() {}"
+    echo "+fn stub_body() {}"
+    echo "error: expected item, found \`}\`" >&2
+    exit 2
+    ;;
   broken)
     echo "error: no such command: \`fmt\`" >&2
     exit 101
@@ -50,5 +57,7 @@ expect() {
 expect "a formatted workspace reports ok" clean "ok: formatted"
 expect "unformatted code reports the hunk count" diffs "finds 2 unformatted hunks"
 expect "a cargo fmt that cannot run is reported as such" broken "cargo fmt could not run (exit 101)"
+expect "errors next to hunks are shown" mixed "error: expected item"
+expect "hunks next to errors are still counted" mixed "finds 1 unformatted hunks"
 
 [ "$failures" = 0 ]
