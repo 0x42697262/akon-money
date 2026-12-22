@@ -122,6 +122,7 @@ class FrankfurterRateSourceTest {
     fun `only transport failures and retried throttling or server errors are transient`() = runTest {
         val transient =
             listOf(
+                ScriptedTransport(status(500)),
                 ScriptedTransport(status(503)),
                 ScriptedTransport(status(429)),
                 ScriptedTransport(timeout()),
