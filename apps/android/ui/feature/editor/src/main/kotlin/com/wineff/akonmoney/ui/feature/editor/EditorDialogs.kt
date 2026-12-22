@@ -23,6 +23,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.ui.core.TestTags
@@ -43,9 +45,7 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerSheet
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
-import com.wineff.akonmoney.ui.core.format.FractionMode
-import com.wineff.akonmoney.ui.core.format.format
-import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.format.minorToInput
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.padding
 import java.math.BigDecimal
@@ -64,6 +64,7 @@ class EditorDialogActions(
     val onDate: (LocalDate) -> Unit = {},
     val onTime: (LocalTime) -> Unit = {},
     val onConfirmRate: (String) -> Unit = {},
+    val onRateText: (String) -> Unit = {},
 )
 
 internal fun tagPickerActions(viewModel: DraftViewModel) = TagPickerActions(
@@ -92,10 +93,12 @@ internal fun EditorDialogHost(
                 onDate = viewModel::setDate,
                 onTime = viewModel::setTime,
                 onConfirmRate = viewModel::confirmManualRate,
+                onRateText = viewModel::previewManualRate,
             )
         }
     val pickerActions = remember(viewModel) { tagPickerActions(viewModel) }
-    EditorDialogHost(dialog, draft, currencies, tagGroups, picker, actions, pickerActions)
+    val ratePreview by viewModel.ratePreview.collectAsStateWithLifecycle()
+    EditorDialogHost(dialog, draft, currencies, tagGroups, picker, ratePreview, actions, pickerActions)
 }
 
 @Composable
@@ -105,6 +108,7 @@ internal fun EditorDialogHost(
     currencies: List<Currency>,
     tagGroups: List<TagGroup>,
     picker: TagPickerState?,
+    ratePreview: String?,
     actions: EditorDialogActions,
     pickerActions: TagPickerActions,
 ) {
@@ -125,7 +129,7 @@ internal fun EditorDialogHost(
 
         is EditorDialog.ManualRate ->
             BasicAlertDialog(onDismissRequest = actions.onDismiss) {
-                ManualRateCard(dialog, actions)
+                ManualRateCard(dialog, ratePreview, actions)
             }
 
         EditorDialog.Discard, null -> Unit
@@ -212,8 +216,14 @@ private fun TimePickerDialog(time: LocalTime, actions: EditorDialogActions) {
 }
 
 @Composable
-fun ManualRateCard(dialog: EditorDialog.ManualRate, actions: EditorDialogActions, modifier: Modifier = Modifier) {
+fun ManualRateCard(
+    dialog: EditorDialog.ManualRate,
+    preview: String?,
+    actions: EditorDialogActions,
+    modifier: Modifier = Modifier,
+) {
     var text by rememberSaveable(dialog) { mutableStateOf(dialog.initial) }
+    LaunchedEffect(dialog, text) { actions.onRateText(text) }
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
@@ -232,13 +242,13 @@ fun ManualRateCard(dialog: EditorDialog.ManualRate, actions: EditorDialogActions
                     ) { Text(text = stringResource(R.string.rate_use)) }
                 }
             },
-            text = { ManualRateBody(dialog, text) { text = it } },
+            text = { ManualRateBody(dialog, text, preview) { text = it } },
         )
     }
 }
 
 @Composable
-private fun ManualRateBody(dialog: EditorDialog.ManualRate, text: String, onText: (String) -> Unit) {
+private fun ManualRateBody(dialog: EditorDialog.ManualRate, text: String, preview: String?, onText: (String) -> Unit) {
     val mainUnit =
         if (dialog.main.code == DomainConstants.DEFAULT_MAIN_CURRENCY) {
             stringResource(R.string.rate_main_unit_default)
@@ -265,7 +275,7 @@ private fun ManualRateBody(dialog: EditorDialog.ManualRate, text: String, onText
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             textStyle = MaterialTheme.typography.bodyLarge,
         )
-        rateFootnote(dialog, validRate(text))?.let {
+        rateFootnote(dialog, preview.takeIf { validRate(text) != null })?.let {
             Text(
                 text = it,
                 style = MaterialTheme.typography.bodySmall,
@@ -276,21 +286,17 @@ private fun ManualRateBody(dialog: EditorDialog.ManualRate, text: String, onText
 }
 
 @Composable
-private fun rateFootnote(dialog: EditorDialog.ManualRate, rate: BigDecimal?): String? {
+private fun rateFootnote(dialog: EditorDialog.ManualRate, converted: String?): String? {
     val lastKnown =
         dialog.lastKnown?.let { stringResource(R.string.rate_last_used, it.rate, shortDateText(it.date)) }
     val amount = dialog.amountMinor
     val preview =
-        if (amount != null && rate != null) {
+        if (amount != null && converted != null) {
             stringResource(
                 R.string.rate_preview,
-                BigDecimal.valueOf(amount, dialog.currency.exponent).stripTrailingZeros().toPlainString(),
+                minorToInput(amount, dialog.currency.exponent),
                 dialog.currency.code,
-                formatMoney(
-                    convertMinor(amount, dialog.currency.exponent, rate.toPlainString(), dialog.main),
-                    dialog.main.format(),
-                    FractionMode.Always,
-                ),
+                converted,
             )
         } else {
             null

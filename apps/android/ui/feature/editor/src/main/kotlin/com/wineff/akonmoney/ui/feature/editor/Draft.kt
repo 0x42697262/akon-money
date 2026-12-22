@@ -53,6 +53,7 @@ data class Conversion(
     val rateText: String?,
     val missing: Boolean,
     val pending: Boolean = false,
+    val invalid: Boolean = false,
 )
 
 enum class DateChoice { Today, Yesterday, Other }

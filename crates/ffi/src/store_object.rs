@@ -21,6 +21,8 @@ use crate::reports::{
 };
 
 const MONTH_KEY_LENGTH: usize = analytics::calendar::MONTH_KEY_LENGTH;
+const NOT_POSITIVE_MESSAGE: &str = "amount must be positive";
+const TOO_LARGE_MESSAGE: &str = "amount is too large";
 const POISONED_MESSAGE: &str = "database connection is unavailable after an earlier failure";
 
 #[derive(uniffi::Object)]
@@ -454,6 +456,24 @@ fn evaluate_amount(expression: String, currency_code: String) -> Result<i64, Ffi
     Ok(store::expression::evaluate_amount(&expression, currency.exponent)? as i64)
 }
 
+fn known_currency(code: &str) -> Result<&'static store::currency::Currency, FfiError> {
+    store::currency::lookup(code).ok_or_else(|| FfiError::Validation { detail: format!("unknown currency: {code}") })
+}
+
+/// Converts `amount_minor` of `from_code` at `rate` into minor units of `to_code`, with the same
+/// rule a saved expense uses for its main amount.
+#[uniffi::export]
+fn convert_amount(amount_minor: i64, from_code: String, rate: String, to_code: String) -> Result<i64, FfiError> {
+    let from = known_currency(&from_code)?;
+    let to = known_currency(&to_code)?;
+    let amount = u64::try_from(amount_minor)
+        .ok()
+        .filter(|amount| *amount > 0)
+        .ok_or_else(|| FfiError::Validation { detail: NOT_POSITIVE_MESSAGE.into() })?;
+    let converted = store::expression::convert(amount, from.exponent, &rate, to.exponent)?;
+    i64::try_from(converted).map_err(|_| FfiError::Validation { detail: TOO_LARGE_MESSAGE.into() })
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::ErrorKind;
@@ -741,6 +761,61 @@ mod tests {
         assert_eq!((series.total_minor, series.values_minor.clone()), (2_501, vec![2_501]));
         drop(store);
         remove_if_present(&path);
+    }
+
+    fn converted(amount_minor: i64, from: &str, rate: &str, to: &str) -> Result<i64, crate::error::FfiError> {
+        crate::store_object::convert_amount(amount_minor, from.into(), rate.into(), to.into())
+    }
+
+    fn refused(result: Result<i64, crate::error::FfiError>) -> String {
+        match result {
+            Err(crate::error::FfiError::Validation { detail }) => detail,
+            other => panic!("expected a validation error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn conversion_matches_the_saved_main_amount() {
+        let (store, path) = new_store("convert-save.db");
+        let mut input = expense(2_000, "2026-11-14", &[0]);
+        input.currency_code = Some("USD".into());
+        input.rate = Some(crate::records::RateInputRecord {
+            rate: "63.813".into(),
+            source: crate::records::RateSourceInput::Ecb,
+            date: "2026-11-13".into(),
+        });
+        let saved = store.create_expense(input).unwrap();
+        assert_eq!(converted(2_000, "USD", "63.813", "PHP").unwrap(), saved.main_amount_minor);
+        assert_eq!(converted(1_005, "USD", "0.5", "PHP").unwrap(), 503);
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn conversion_follows_each_currency_exponent() {
+        assert_eq!(converted(2_000, "JPY", "0.3712", "PHP").unwrap(), 74_240);
+        assert_eq!(converted(74_240, "PHP", "2.694", "JPY").unwrap(), 2_000);
+        assert_eq!(converted(1_000, "PHP", "1", "KWD").unwrap(), 10_000);
+    }
+
+    #[test]
+    fn conversion_handles_a_large_rate() {
+        assert_eq!(converted(100, "USD", "1500000.25", "PHP").unwrap(), 150_000_025);
+    }
+
+    #[test]
+    fn conversion_refuses_a_zero_result_and_an_overflow() {
+        assert_eq!(refused(converted(1, "JPY", "0.001", "PHP")), "converted amount rounds to zero");
+        assert_eq!(refused(converted(i64::MAX, "PHP", "1000", "USD")), "amount is too large");
+        assert_eq!(refused(converted(i64::MAX, "PHP", "1.5", "USD")), "amount is too large");
+    }
+
+    #[test]
+    fn conversion_refuses_bad_input() {
+        assert!(refused(converted(100, "XYZ", "1", "PHP")).contains("unknown currency"));
+        assert!(refused(converted(100, "USD", "abc", "PHP")).contains("exchange rate"));
+        assert!(refused(converted(-100, "USD", "1", "PHP")).contains("positive"));
+        assert!(refused(converted(0, "USD", "1", "PHP")).contains("positive"));
     }
 
     #[test]

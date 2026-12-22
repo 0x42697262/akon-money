@@ -27,7 +27,6 @@ import com.wineff.akonmoney.ui.feature.editor.EditorConstants
 import com.wineff.akonmoney.ui.feature.editor.EditorDialog
 import com.wineff.akonmoney.ui.feature.editor.EditorEvent
 import com.wineff.akonmoney.ui.feature.editor.RateState
-import com.wineff.akonmoney.ui.feature.editor.conversionOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -82,7 +81,16 @@ class EditViewModel(
     private val info = MutableStateFlow<EditInfo?>(null)
     private val allCurrencies = MutableStateFlow<List<Currency>>(emptyList())
     private val tagData = combine(tags.tags(), preferences.preferences(), ::Pair)
-    private val preview = combine(draft, amount, rate, mainCurrency, original, ::Preview)
+    private val preview =
+        combine(draft, amount, rate, mainCurrency, combine(original, conversion, ::Pair)) {
+                draft,
+                amount,
+                rate,
+                main,
+                extra,
+            ->
+            Preview(draft, amount, rate, main, extra.first, extra.second)
+        }
     private val extras = combine(tagData, allCurrencies, info, dialog, saving, ::Extras)
 
     val state: StateFlow<EditState> =
@@ -99,7 +107,7 @@ class EditViewModel(
                 main = preview.main,
                 amount = preview.amount,
                 rate = preview.rate,
-                conversion = conversionOf(preview.amount, preview.rate, current.currency, preview.main),
+                conversion = preview.conversion,
                 selectedTags = current.tagIds.mapNotNull { byId[it] },
                 tagGroups = tagGroups(allTags, prefs.categories),
                 currencies = extras.currencies,
@@ -256,6 +264,7 @@ class EditViewModel(
         val rate: RateState,
         val main: Currency,
         val original: Draft?,
+        val conversion: Conversion?,
     )
 
     private data class Extras(

@@ -146,6 +146,8 @@ interface CurrencyRepository {
 
     suspend fun evaluateAmount(expression: String, currencyCode: String): Long
 
+    suspend fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long
+
     suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution
 
     suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate

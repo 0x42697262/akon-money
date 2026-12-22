@@ -205,6 +205,8 @@ class FakeCurrencyRepository(main: Currency = PHP) : CurrencyRepository {
 
     override fun mainCurrency(): Flow<Currency> = main
 
+    override suspend fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long = 0
+
     override suspend fun evaluateAmount(expression: String, currencyCode: String): Long =
         throw UnsupportedOperationException()
 

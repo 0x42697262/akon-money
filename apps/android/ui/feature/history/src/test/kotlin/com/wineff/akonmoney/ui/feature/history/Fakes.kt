@@ -310,6 +310,8 @@ class FakeCurrencyRepository : CurrencyRepository {
 
     override suspend fun evaluateAmount(expression: String, currencyCode: String): Long = 0
 
+    override suspend fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long = 0
+
     override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution = RateResolution.Same
 
     override suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate =

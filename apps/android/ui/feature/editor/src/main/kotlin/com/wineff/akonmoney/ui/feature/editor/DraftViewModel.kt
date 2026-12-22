@@ -20,6 +20,7 @@ import com.wineff.akonmoney.ui.core.state.LoadRetry
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -29,11 +30,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
@@ -86,6 +86,11 @@ abstract class DraftViewModel(
                     }
                 }
             }.onStart { emit(RateState.Same) }
+
+    protected val conversion: Flow<Conversion?> =
+        combine(amount, rate, draft.filterNotNull().map { it.currency }, mainCurrency, ::ConversionKey)
+            .distinctUntilChanged()
+            .mapLatest(::conversionFor)
 
     init {
         viewModelScope.launch {
@@ -176,6 +181,30 @@ abstract class DraftViewModel(
             )
     }
 
+    private val manualRateText = MutableStateFlow<Pair<EditorDialog, String>?>(null)
+
+    val ratePreview: StateFlow<String?> =
+        combine(dialog, manualRateText, ::Pair)
+            .mapLatest { (current, typed) -> manualRatePreview(current, typed) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(EditorConstants.STOP_TIMEOUT_MILLIS), null)
+
+    fun previewManualRate(text: String) {
+        val current = dialog.value as? EditorDialog.ManualRate ?: return
+        manualRateText.value = current to text
+    }
+
+    private suspend fun manualRatePreview(current: EditorDialog?, typed: Pair<EditorDialog, String>?): String? {
+        val manual = current as? EditorDialog.ManualRate
+        val amount = manual?.amountMinor ?: return null
+        val text = typed?.takeIf { it.first == manual }?.second ?: manual.initial
+        return try {
+            val minor = currencyRepository.convertAmount(amount, manual.currency.code, text.trim(), manual.main.code)
+            formatMoney(minor, manual.main.format(), FractionMode.Always)
+        } catch (_: DomainError) {
+            null
+        }
+    }
+
     fun confirmManualRate(text: String) {
         val pending = dialog.value as? EditorDialog.ManualRate ?: return
         val value = text.trim().toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return
@@ -246,6 +275,25 @@ abstract class DraftViewModel(
         }
     }
 
+    private suspend fun conversionFor(key: ConversionKey): Conversion? = when (val rate = key.rate) {
+        RateState.Same -> null
+        RateState.Loading -> Conversion(null, null, missing = false)
+        is RateState.Missing -> Conversion(null, null, missing = true)
+        is RateState.Resolved -> resolvedConversion(key, rate.rate)
+    }
+
+    private suspend fun resolvedConversion(key: ConversionKey, rate: ExchangeRate): Conversion {
+        val pending = rate.source == RateOrigin.EcbProvisional
+        val value = key.amount as? AmountPreview.Value
+            ?: return Conversion(null, rate.rate, missing = false, pending = pending)
+        return try {
+            val minor = currencyRepository.convertAmount(value.minor, key.from.code, rate.rate, key.main.code)
+            Conversion(formatMoney(minor, key.main.format(), FractionMode.Always), rate.rate, false, pending)
+        } catch (_: DomainError) {
+            Conversion(null, rate.rate, missing = false, pending = pending, invalid = true)
+        }
+    }
+
     private suspend fun resolveQuietly(code: String, date: LocalDate): RateState = try {
         when (val resolution = currencyRepository.rateFor(code, date)) {
             RateResolution.Same -> RateState.Same
@@ -262,6 +310,13 @@ abstract class DraftViewModel(
         data object NeedsRate : RateDecision
     }
 
+    private data class ConversionKey(
+        val amount: AmountPreview,
+        val rate: RateState,
+        val from: Currency,
+        val main: Currency,
+    )
+
     private data class RateKey(
         val currency: Currency,
         val date: LocalDate,
@@ -271,33 +326,3 @@ abstract class DraftViewModel(
         constructor(draft: Draft, main: Currency) : this(draft.currency, draft.date, draft.manualRate, main)
     }
 }
-
-fun conversionOf(amount: AmountPreview, rate: RateState, from: Currency, main: Currency): Conversion? = when (rate) {
-    RateState.Same -> null
-
-    RateState.Loading -> Conversion(null, null, missing = false)
-
-    is RateState.Missing -> Conversion(null, null, missing = true)
-
-    is RateState.Resolved ->
-        Conversion(
-            mainAmount =
-            (amount as? AmountPreview.Value)?.let {
-                formatMoney(
-                    convertMinor(it.minor, from.exponent, rate.rate.rate, main),
-                    main.format(),
-                    FractionMode.Always,
-                )
-            },
-            rateText = rate.rate.rate,
-            missing = false,
-            pending = rate.rate.source == RateOrigin.EcbProvisional,
-        )
-}
-
-internal fun convertMinor(minor: Long, fromExponent: Int, rate: String, main: Currency): Long = BigDecimal
-    .valueOf(minor, fromExponent)
-    .multiply(BigDecimal(rate))
-    .setScale(main.exponent, RoundingMode.HALF_UP)
-    .unscaledValue()
-    .toLong()

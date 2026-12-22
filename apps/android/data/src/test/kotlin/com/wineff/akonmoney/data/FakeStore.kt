@@ -205,6 +205,9 @@ internal class FakeCore(override val store: StoreInterface) : AkonCore {
 
     override fun evaluateAmount(expression: String, currencyCode: String): Long = throw UnsupportedOperationException()
 
+    override fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long =
+        throw UnsupportedOperationException()
+
     override fun validateBackup(path: String): BackupSummaryOut = throw UnsupportedOperationException()
 
     override fun spendingTiers(exponent: Int): List<SpendingTierOut> = TEST_TIERS.getValue(exponent)

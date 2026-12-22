@@ -151,11 +151,26 @@ class FakeTagRepository(
     override suspend fun delete(id: Long) = Unit
 }
 
+data class ConvertCall(val amountMinor: Long, val fromCode: String, val rate: String, val toCode: String)
+
+private const val FAKE_EXPONENT = 2
+
+fun convertLikeTheCore(call: ConvertCall): Long = BigDecimal
+    .valueOf(call.amountMinor, FAKE_EXPONENT)
+    .multiply(BigDecimal(call.rate))
+    .setScale(FAKE_EXPONENT, RoundingMode.HALF_UP)
+    .unscaledValue()
+    .toLong()
+    .takeIf { it > 0 }
+    ?: throw DomainError.Validation("converted amount rounds to zero")
+
 class FakeCurrencyRepository(
     private val rates: Map<String, RateResolution> = emptyMap(),
     private val main: Currency = PHP,
 ) : CurrencyRepository {
     val manualRates = mutableListOf<Triple<String, LocalDate, String>>()
+    val conversions = mutableListOf<ConvertCall>()
+    var convert: (ConvertCall) -> Long = ::convertLikeTheCore
 
     override suspend fun currencies(): List<Currency> = listOf(PHP, USD, AED)
 
@@ -164,6 +179,12 @@ class FakeCurrencyRepository(
     override suspend fun evaluateAmount(expression: String, currencyCode: String): Long {
         val value = ExpressionEvaluator(expression).evaluate()
         return value.setScale(2, RoundingMode.HALF_UP).unscaledValue().toLong()
+    }
+
+    override suspend fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long {
+        val call = ConvertCall(amountMinor, fromCode, rate, toCode)
+        conversions += call
+        return convert(call)
     }
 
     override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution =
