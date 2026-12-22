@@ -9,12 +9,109 @@ Built with Kotlin + Jetpack Compose (UI adapted from [Mihon](https://github.com/
 Apache-2.0) on a Rust core (rusqlite + UniFFI). Exchange rates come from the ECB via
 [frankfurter.dev](https://frankfurter.dev); only the currency pair and date are sent.
 
+## Features
+
+### Home
+Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
+- **Pace**: "Spent so far" this month, the change against the previous month at the same day, a
+  projection ("On pace for"), plus **Where it went** and **Today** lists.
+- **Breakdown**: spending by category or tag against your average for the same days of a month
+  (last 6 months), and **Biggest this month**.
+- **Calendar**: tap a day to see its expenses, long-press a day to add one.
+
+### Add and edit expenses
+- The Add sheet has a calculator keypad. Amounts accept arithmetic (`120+35*2`, parentheses),
+  evaluated exactly in the Rust core.
+- Pick a date (Today, Yesterday, Pick…), tags (**Tags · most used** or **All tags**), a note, and a currency.
+- **Repeat a recent one** fills the sheet from one of the last five distinct expenses.
+- **Open the full form** switches to the full editor (amount, tags, note, date, time). It also has
+  **Duplicate** and **Delete** and asks before discarding changes.
+
+### History
+- Two pages: **Timeline** and **Months** (monthly totals against your normal month, per-day,
+  median-day and biggest stats).
+- Search notes and tags. **Filter** by period (All, This month, Last month, 3 months, Custom), tags
+  (include or exclude), and amount range. **Group** by none, day, week or month. **Sort** by newest,
+  oldest, highest or lowest.
+- Long-press rows to select several, then **Add tags**, **Remove tags** or **Delete** them.
+- Swipe to delete (direction set in Settings). Deletes from History or the editor offer **UNDO**.
+
+### Insights
+- Tabs: **Overview**, **Categories**, **Trends**, **Days**, **Reports**.
+- Periods: All, This month, Last month, 3 months, 12 months, Custom.
+- Overview shows spent, expense count, per-day, median, and highlights against your 6-month average.
+  Trends shows monthly totals and daily spending with 7- and 30-day averages. Days shows a by-weekday
+  breakdown, top days, top transactions, spending tiers, and streaks and gaps.
+- Drill-downs open from categories, tags and tiers, with **Open in History** to see the matching expenses.
+- Reports: **Lifestyle inflation** works now. You enter monthly income changes, and it compares
+  average monthly spending before and after the latest change. Projection and year-end, Compare tags,
+  Unusual spending, Impulse, Scenarios and Momentum are listed as "Coming soon".
+
+### Tags and categories
+- Each tag has a name, a category, a color (grid, spectrum, sliders or hex), and an icon (or
+  **Automatic (from the category)**). Tags can be dragged to reorder.
+- A tag marked **Transfer** is not counted as spending (savings, loans, gifts).
+- **Categories** only organize tags. You can add, rename and delete them, and Insights can group by them.
+
+### Currencies and exchange rates
+- Each expense keeps its own currency and an exact amount in the **Main currency** (PHP by default).
+  Totals, stats and insights use the main amount.
+- **Online exchange rates** are daily ECB rates from frankfurter.dev. Only the currency pair and date
+  are sent. Currencies without an ECB rate use manual rates.
+- Rates are cached under **Saved rates**. You can type in a rate when none is available.
+- If today's ECB rate isn't published yet, the expense uses the latest rate and shows **rate pending**.
+  At most once a day, when the app comes to the foreground, it fetches the official rate and
+  recalculates those expenses.
+- Switching the main currency first fetches every daily rate it needs. If any rate is missing, nothing changes.
+
+### Backup and restore
+- **Create backup** saves a copy of the SQLite database to a file you choose.
+- **Restore…** checks the file first, shows its counts and schema version, and then replaces all
+  expenses, tags and saved settings after one confirmation. Backups from older schema versions are
+  migrated during restore.
+
+### CSV import and export
+- **Export CSV…** lets you choose, reorder and rename columns. Options: tag IDs instead of names,
+  amounts divided by the currency exponent, and `YYYY/MM/DD` dates. It shows the file size before you save.
+- **Import CSV…** adds rows, all or nothing. It needs `amount_minor`, `spent_at` and `tags` columns
+  in any order; `notes` and `currency_exponent` are optional.
+
+### Settings
+- **Appearance**: Light, Dark or System theme, Dynamic color, and color presets adapted from Mihon
+  (Catppuccin, Nord, Tokyo Night, and more). Also **Pure black dark mode** and which page Home and
+  History open on.
+- **General**: week start, swipe to delete, chart bar taps, what Where it went groups by, row style,
+  tag icons, empty note text, tapping date headers to filter, showing transaction IDs, and
+  **Unusual days** (red days in History Months and the Home calendar).
+- **Tags**: editable tag IDs, most-used count. **Currency**: main currency, online rates, Add sheet currencies.
+- **Advanced**: debug log, database file info and schema version.
+- Settings are stored in the database, so backups include them.
+
+### Debug log
+Off by default. When **Debug logging** is on, app activity is saved to a file on the device without
+amounts, notes or names. **View debug log** lets you read, export or clear it.
+
+### Privacy
+No account, server, sync or analytics; all data lives in one SQLite file on the phone. The only
+network request fetches exchange rates, and **Online exchange rates** turns it off.
+
+## Documentation
+
+- [docs/README.md](docs/README.md): table of contents for the project docs.
+- [docs/architecture.md](docs/architecture.md): module map and data flows.
+- [docs/adr/README.md](docs/adr/README.md): architecture decision records.
+- [docs/facts.md](docs/facts.md): confirmed facts about Frankfurter, SAF, SQLite and the platform.
+- [docs/verification.md](docs/verification.md): manual checklist per user-facing behavior.
+- [docs/rollback.md](docs/rollback.md): going back to the previous release without losing data.
+- [docs/engineering-guidelines.md](docs/engineering-guidelines.md): the owner's engineering rules.
+
 ## Build
 
 ```sh
 nix develop
-cd apps/android && ./gradlew verify :app:assembleDebug
-scripts/release-android.sh 0.4.1   # signed release APK in dist/ + tag v0.4.1
+scripts/check.sh                   # every gate: fmt (report-only), clippy, tests, cargo-deny, Gradle verify
+cd apps/android && ./gradlew :app:assembleDebug
+scripts/release-android.sh 0.4.1   # runs check.sh, then signed release APK in dist/ + tag v0.4.1
 ```
 
 See `AGENTS.md` for the layout, rules and every test command.
