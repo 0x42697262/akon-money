@@ -110,12 +110,9 @@ pub fn list(conn: &Connection, q: &ExpenseQuery) -> Result<Page<ExpenseRecord>, 
         |r| r.get(0),
     )?;
 
-    // Newest/Oldest sort by the full local timestamp (date AND time of day), so
-    // same-day rows order by when they happened; id is only a final tiebreak for
-    // identical (or date-only) timestamps.
     let order = match q.sort {
-        Sort::Newest => "datetime(spent_at,'localtime') DESC, id DESC",
-        Sort::Oldest => "datetime(spent_at,'localtime') ASC, id DESC",
+        Sort::Newest => "datetime(spent_at) DESC, id DESC",
+        Sort::Oldest => "datetime(spent_at) ASC, id DESC",
         Sort::HighestAmount => "main_amount_minor DESC, id DESC",
         Sort::LowestAmount => "main_amount_minor ASC, id DESC",
     };
@@ -239,7 +236,7 @@ fn spending_charges(conn: &Connection, zone_minutes: i32) -> Result<Vec<Charge>,
 /// Every expense (no pagination), newest first — used for CSV export.
 pub fn all(conn: &Connection) -> Result<Vec<ExpenseRecord>, StoreError> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT {COLS} FROM expenses ORDER BY datetime(spent_at,'localtime') DESC, id DESC"
+        "SELECT {COLS} FROM expenses ORDER BY datetime(spent_at) DESC, id DESC"
     ))?;
     let mut items: Vec<ExpenseRecord> = stmt
         .query_map([], map_row)?
