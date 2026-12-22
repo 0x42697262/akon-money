@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
+import com.wineff.akonmoney.domain.report.DrillPart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
@@ -29,7 +30,6 @@ import com.wineff.akonmoney.ui.feature.insights.ChangeLabel
 import com.wineff.akonmoney.ui.feature.insights.ChartBar
 import com.wineff.akonmoney.ui.feature.insights.InsightsConstants
 import com.wineff.akonmoney.ui.feature.insights.changeOf
-import com.wineff.akonmoney.ui.feature.insights.mergeDrills
 import com.wineff.akonmoney.ui.feature.insights.money
 import com.wineff.akonmoney.ui.feature.insights.monthOrNull
 import kotlinx.coroutines.flow.SharingStarted
@@ -100,11 +100,10 @@ class DrillViewModel(
             if (months.isEmpty()) {
                 flowOf(null)
             } else {
-                combine(
-                    months.map { month ->
-                        reports.drillDown(filterFor(drill, month), month.atDay(1), month.atEndOfMonth(), today)
-                    },
-                ) { parts -> Detail(chosen, months, parts.singleOrNull() ?: mergeDrills(parts.toList(), base)) }
+                val parts = months.map { month ->
+                    DrillPart(filterFor(drill, month), month.atDay(1), month.atEndOfMonth())
+                }
+                reports.drillDown(parts, today).map { result -> Detail(chosen, months, result) }
             }
         }
 

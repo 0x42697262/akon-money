@@ -41,6 +41,8 @@ pub struct DrillDown {
     pub count: usize,
     pub avg_per_tx: f64,
     pub share_pct: f64,
+    /// Spending of the whole window, the denominator of `share_pct`.
+    pub window_total: f64,
     pub baseline: Option<f64>,
     pub change_pct: Option<f64>,
     pub months: Vec<MonthValue>,
@@ -181,6 +183,7 @@ pub fn drill_down(
         count,
         avg_per_tx: if count == 0 { 0.0 } else { total / count as f64 },
         share_pct: if all_total == 0.0 { 0.0 } else { total / all_total * PERCENT },
+        window_total: all_total,
         baseline,
         change_pct: baseline.and_then(|reference| change_pct(total, reference)),
         months,

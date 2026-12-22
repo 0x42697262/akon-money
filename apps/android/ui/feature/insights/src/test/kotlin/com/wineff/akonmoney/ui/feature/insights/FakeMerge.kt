@@ -11,17 +11,7 @@ import com.wineff.akonmoney.domain.report.MonthChange
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.StackedMonthly
 import com.wineff.akonmoney.domain.report.TierBucket
-import java.time.YearMonth
 import kotlin.math.roundToLong
-
-internal fun monthRuns(months: List<YearMonth>): List<List<YearMonth>> {
-    val runs = mutableListOf<MutableList<YearMonth>>()
-    months.sorted().forEach { month ->
-        val last = runs.lastOrNull()
-        if (last != null && last.last().plusMonths(1) == month) last += month else runs += mutableListOf(month)
-    }
-    return runs
-}
 
 private fun share(part: Long, whole: Long): Double = if (whole >
     0
@@ -33,7 +23,7 @@ private fun share(part: Long, whole: Long): Double = if (whole >
 
 private fun average(total: Long, count: Long): Long = if (count > 0) (total.toDouble() / count).roundToLong() else 0L
 
-internal fun mergeOverviews(parts: List<Overview>): Overview {
+fun mergeOverviews(parts: List<Overview>): Overview {
     val total = parts.sumOf { it.totalMinor }
     val categories =
         parts
@@ -98,7 +88,7 @@ private fun mergeBaseline(parts: List<Baseline>): Baseline {
     )
 }
 
-internal fun mergeReports(parts: List<AnalyticsReport>): AnalyticsReport {
+fun mergeReports(parts: List<AnalyticsReport>): AnalyticsReport {
     val baseline = mergeBaseline(parts.map { it.baseline })
     val total = baseline.trueSpendingMinor
     return AnalyticsReport(
@@ -126,7 +116,7 @@ internal fun mergeReports(parts: List<AnalyticsReport>): AnalyticsReport {
     )
 }
 
-internal fun mergeDrills(parts: List<DrillDown>, months: DrillDown): DrillDown {
+fun mergeDrills(parts: List<DrillDown>, months: DrillDown): DrillDown {
     val total = parts.sumOf { it.totalMinor }
     val count = parts.sumOf { it.count }
     val spending = parts.sumOf { if (it.sharePct > 0) it.totalMinor / it.sharePct * InsightsConstants.PERCENT else 0.0 }

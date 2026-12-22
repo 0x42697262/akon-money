@@ -13,10 +13,12 @@ import com.wineff.akonmoney.ffi.CsvColumnConfigOut
 import com.wineff.akonmoney.ffi.CsvImportOut
 import com.wineff.akonmoney.ffi.CurrencyOut
 import com.wineff.akonmoney.ffi.CurrencyRateInput
+import com.wineff.akonmoney.ffi.DateRangeInput
 import com.wineff.akonmoney.ffi.DaySummaryOut
 import com.wineff.akonmoney.ffi.DbStatsOut
 import com.wineff.akonmoney.ffi.DrillDownOut
 import com.wineff.akonmoney.ffi.DrillFilterInput
+import com.wineff.akonmoney.ffi.DrillPartInput
 import com.wineff.akonmoney.ffi.ExpensePageOut
 import com.wineff.akonmoney.ffi.ExpenseQueryInput
 import com.wineff.akonmoney.ffi.ExpenseRecordOut
@@ -70,6 +72,19 @@ open class FakeStore : StoreInterface {
     override fun analyze(from: String, to: String, zoneMinutes: Int): AnalyticsReportOut = unsupported()
 
     override fun analyzeSpending(from: String, to: String, zoneMinutes: Int): AnalyticsReportOut = unsupported()
+
+    override fun analyzeSpendingRanges(ranges: List<DateRangeInput>, zoneMinutes: Int): AnalyticsReportOut =
+        unsupported()
+
+    override fun overviewRanges(
+        ranges: List<DateRangeInput>,
+        today: String,
+        groupBy: GroupByInput,
+        zoneMinutes: Int,
+    ): OverviewOut = unsupported()
+
+    override fun drillDownParts(parts: List<DrillPartInput>, today: String, zoneMinutes: Int): DrillDownOut =
+        unsupported()
 
     override fun drillDown(
         filter: DrillFilterInput,

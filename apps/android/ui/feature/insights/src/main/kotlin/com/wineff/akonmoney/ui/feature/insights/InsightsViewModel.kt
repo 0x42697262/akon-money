@@ -8,7 +8,6 @@ import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
-import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Overview
@@ -99,8 +98,8 @@ class InsightsViewModel(
             val to = checkNotNull(ranges.last().to)
             val periodReport = if (months.isEmpty()) flowOf(null) else reports.analyzeSpending(periodRange)
             combine(
-                mergedOverview(ranges, inputs.groupBy),
-                mergedReport(ranges),
+                reports.overview(ranges, today, inputs.groupBy),
+                reports.analyzeSpending(ranges),
                 periodReport,
                 year,
                 currency.mainCurrency(),
@@ -182,15 +181,6 @@ class InsightsViewModel(
     fun selectWeekdays(selection: BarSelection) {
         savedState[InsightsConstants.WEEKDAY_STATE_KEY] = selection.takeUnless { it.isEmpty }?.save()
     }
-
-    private fun mergedOverview(ranges: List<DateRange>, groupBy: GroupBy): Flow<Overview> = combine(
-        ranges.map { reports.overview(checkNotNull(it.from), checkNotNull(it.to), today, groupBy) },
-    ) { parts -> parts.singleOrNull() ?: mergeOverviews(parts.toList()) }
-
-    private fun mergedReport(ranges: List<DateRange>): Flow<AnalyticsReport> =
-        combine(ranges.map { reports.analyzeSpending(it) }) { parts ->
-            parts.singleOrNull() ?: mergeReports(parts.toList())
-        }
 
     fun selectDay(date: LocalDate?) {
         savedState[InsightsConstants.DAY_STATE_KEY] = date?.toString()

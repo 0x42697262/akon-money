@@ -15,6 +15,8 @@ sealed interface DrillFilter {
     data class Tier(val label: String) : DrillFilter
 }
 
+data class DrillPart(val filter: DrillFilter, val from: LocalDate, val to: LocalDate)
+
 data class DrillTag(val id: Long, val name: String, val color: String, val totalMinor: Long, val count: Long)
 
 data class MonthValue(val month: YearMonth, val totalMinor: Long)

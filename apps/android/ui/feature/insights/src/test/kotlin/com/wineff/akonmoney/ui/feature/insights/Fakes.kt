@@ -32,6 +32,7 @@ import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
+import com.wineff.akonmoney.domain.report.DrillPart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.IncomeStep
 import com.wineff.akonmoney.domain.report.IncomeSteps
@@ -46,6 +47,7 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -93,6 +95,18 @@ class FakeReportRepository(
         overviews += call
         return flowOf(overviewOf(call))
     }
+
+    override fun overview(ranges: List<DateRange>, today: LocalDate, groupBy: GroupBy): Flow<Overview> = combine(
+        ranges.map { overview(checkNotNull(it.from), checkNotNull(it.to), today, groupBy) },
+    ) { parts -> parts.singleOrNull() ?: mergeOverviews(parts.toList()) }
+
+    override fun analyzeSpending(ranges: List<DateRange>): Flow<AnalyticsReport> =
+        combine(ranges.map { analyzeSpending(it) }) { parts -> parts.singleOrNull() ?: mergeReports(parts.toList()) }
+
+    override fun drillDown(parts: List<DrillPart>, today: LocalDate): Flow<DrillDown> =
+        combine(parts.map { drillDown(it.filter, it.from, it.to, today) }) { drills ->
+            drills.singleOrNull() ?: mergeDrills(drills.toList(), drills.last())
+        }
 
     override fun analyze(range: DateRange): Flow<AnalyticsReport> = emptyFlow()
 

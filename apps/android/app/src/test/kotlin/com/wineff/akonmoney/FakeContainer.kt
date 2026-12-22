@@ -43,6 +43,7 @@ import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
+import com.wineff.akonmoney.domain.report.DrillPart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.IncomeStep
 import com.wineff.akonmoney.domain.report.IncomeSteps
@@ -283,6 +284,12 @@ class FakeReportRepository : ReportRepository {
         emptyFlow()
 
     override fun spendingTiers(exponent: Int): Flow<List<SpendingTier>> = flowOf(emptyList())
+
+    override fun overview(ranges: List<DateRange>, today: LocalDate, groupBy: GroupBy): Flow<Overview> = emptyFlow()
+
+    override fun analyzeSpending(ranges: List<DateRange>): Flow<AnalyticsReport> = emptyFlow()
+
+    override fun drillDown(parts: List<DrillPart>, today: LocalDate): Flow<DrillDown> = emptyFlow()
 }
 
 class FakePreferencesRepository : PreferencesRepository {

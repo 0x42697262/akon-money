@@ -25,6 +25,10 @@ fn minor(major: f64, exponent: u32) -> i64 {
     major_to_minor(major, exponent)
 }
 
+fn known_minor(major: f64, exponent: u32) -> Option<i64> {
+    major.is_finite().then(|| minor(major, exponent))
+}
+
 fn all_minor(values: Vec<f64>, exponent: u32) -> Vec<i64> {
     values.into_iter().map(|value| minor(value, exponent)).collect()
 }
@@ -41,11 +45,11 @@ pub struct BaselineOut {
     pub avg_per_transaction_minor: i64,
     pub avg_per_active_day_minor: i64,
     pub avg_daily_over_range_minor: i64,
-    pub median_minor: i64,
-    pub p25_minor: i64,
-    pub p75_minor: i64,
-    pub p90_minor: i64,
-    pub p95_minor: i64,
+    pub median_minor: Option<i64>,
+    pub p25_minor: Option<i64>,
+    pub p75_minor: Option<i64>,
+    pub p90_minor: Option<i64>,
+    pub p95_minor: Option<i64>,
 }
 
 impl BaselineOut {
@@ -61,11 +65,11 @@ impl BaselineOut {
             avg_per_transaction_minor: minor(value.avg_per_transaction, exponent),
             avg_per_active_day_minor: minor(value.avg_per_active_day, exponent),
             avg_daily_over_range_minor: minor(value.avg_daily_over_range, exponent),
-            median_minor: minor(value.median, exponent),
-            p25_minor: minor(value.p25, exponent),
-            p75_minor: minor(value.p75, exponent),
-            p90_minor: minor(value.p90, exponent),
-            p95_minor: minor(value.p95, exponent),
+            median_minor: known_minor(value.median, exponent),
+            p25_minor: known_minor(value.p25, exponent),
+            p75_minor: known_minor(value.p75, exponent),
+            p90_minor: known_minor(value.p90, exponent),
+            p95_minor: known_minor(value.p95, exponent),
         }
     }
 }
