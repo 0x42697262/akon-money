@@ -120,8 +120,10 @@ class TagsViewModelTest {
         }
     }
 
-    private fun TestScope.refusedNewTag(icons: MalformedIcons, handle: SavedStateHandle = SavedStateHandle()):
-        TagsViewModel {
+    private fun TestScope.refusedNewTag(
+        icons: MalformedIcons,
+        handle: SavedStateHandle = SavedStateHandle(),
+    ): TagsViewModel {
         val viewModel = TagsViewModel(handle, tags, icons)
         backgroundScope.launch { viewModel.state.collect {} }
         viewModel.openNew()
@@ -130,25 +132,24 @@ class TagsViewModelTest {
     }
 
     @Test
-    fun `unreadable tag icons offer a reset, and confirming it resets and saves the icon`() =
-        runTest(dispatcher) {
-            val icons = MalformedIcons(preferences)
-            val viewModel = refusedNewTag(icons)
-            val retry = IconRetry(NEW_TAG_ID, PICKED_ICON)
+    fun `unreadable tag icons offer a reset, and confirming it resets and saves the icon`() = runTest(dispatcher) {
+        val icons = MalformedIcons(preferences)
+        val viewModel = refusedNewTag(icons)
+        val retry = IconRetry(NEW_TAG_ID, PICKED_ICON)
 
-            viewModel.events.test {
-                viewModel.saveTag()
-                assertEquals(TagsEvent.IconsUnreadable(retry), awaitItem())
-                viewModel.askResetIcons(retry)
-                assertEquals(TagsDialog.ConfirmResetIcons(retry), viewModel.state.value.dialog)
+        viewModel.events.test {
+            viewModel.saveTag()
+            assertEquals(TagsEvent.IconsUnreadable(retry), awaitItem())
+            viewModel.askResetIcons(retry)
+            assertEquals(TagsDialog.ConfirmResetIcons(retry), viewModel.state.value.dialog)
 
-                viewModel.confirmResetIcons()
-                assertEquals(TagsEvent.IconsReset, awaitItem())
-            }
-            assertEquals(1, icons.resets)
-            assertEquals(mapOf(NEW_TAG_ID to PICKED_ICON), preferences.prefs.value.tagIcons)
-            assertNull(viewModel.state.value.dialog)
+            viewModel.confirmResetIcons()
+            assertEquals(TagsEvent.IconsReset, awaitItem())
         }
+        assertEquals(1, icons.resets)
+        assertEquals(mapOf(NEW_TAG_ID to PICKED_ICON), preferences.prefs.value.tagIcons)
+        assertNull(viewModel.state.value.dialog)
+    }
 
     @Test
     fun `cancelling the tag icon reset writes nothing`() = runTest(dispatcher) {

@@ -8,12 +8,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
 
-object RootPreferencesConstants {
-    const val FIRST_RETRY_DELAY_MILLIS = 1_000L
-    const val MAX_RETRY_DELAY_MILLIS = 30_000L
-    const val MAX_BACKOFF_DOUBLINGS = 5
-}
-
 internal fun rootPreferences(source: Flow<Preferences>): Flow<Preferences> = flow {
     var shown = false
     source

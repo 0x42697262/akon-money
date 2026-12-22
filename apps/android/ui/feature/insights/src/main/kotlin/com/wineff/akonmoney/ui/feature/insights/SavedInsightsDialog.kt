@@ -17,7 +17,9 @@ internal data class SavedInsightsDialog(val kind: SavedInsightsDialogKind, val g
 
         fun of(dialog: InsightsDialog?): SavedInsightsDialog? = when (dialog) {
             null -> null
+
             InsightsDialog.CustomRange -> SavedInsightsDialog(SavedInsightsDialogKind.CustomRange)
+
             is InsightsDialog.ConfirmResetFilters ->
                 SavedInsightsDialog(SavedInsightsDialogKind.ConfirmResetFilters, dialog.groupBy)
         }

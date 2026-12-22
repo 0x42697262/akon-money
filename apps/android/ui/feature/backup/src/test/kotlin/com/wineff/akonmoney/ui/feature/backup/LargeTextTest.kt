@@ -31,7 +31,10 @@ class LargeTextTest {
         composeRule.setContent { AkonTheme { BackupContent(BackupState(load = LoadState.Content), BackupActions()) } }
 
         listOf(R.string.backup_create, R.string.backup_restore).map(resources::getString).forEach { label ->
-            assertFalse(composeRule.onNodeWithText(label, useUnmergedTree = true).textOverflows(singleLine = false), "$label is clipped")
+            assertFalse(
+                composeRule.onNodeWithText(label, useUnmergedTree = true).textOverflows(singleLine = false),
+                "$label is clipped",
+            )
         }
     }
 }
