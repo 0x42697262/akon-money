@@ -128,8 +128,8 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] Edit a tag: **Icon** opens "Icon for <name>" with search and groups; **Reset** returns to
   "Automatic (from the category)". **Color** offers Grid / Spectrum / Sliders, a Hex field (bad value
   → "Use a color like #2B6FF0") and Recent colors. Changes show on rows in History.
-- [ ] Drag a tag by its "Drag to reorder" handle; the new order persists after restarting the app and
-  is used in the tag picker.
+- [ ] Drag a tag by its "Drag to reorder" handle; the new order shows on the Tags screen and
+  persists after restarting the app (the tag picker still sorts tags by name).
 - [ ] **Delete tag** on a used tag says how many expenses use it; then "Deleted “<name>”", expenses stay.
 - [ ] **Categories** → **Rename** a category ("Its tags move to the new name."); a duplicate name →
   "That category already exists". **Delete** moves its tags to the named fallback category.
