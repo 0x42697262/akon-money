@@ -202,6 +202,21 @@ mod tests {
     }
 
     #[test]
+    fn stats_count_a_missing_wal_as_zero() {
+        let path = tmp("stats-no-wal.db");
+        let path_text = path.to_str().unwrap();
+        let conn = crate::db::open(path_text, fixed_now()).unwrap();
+        conn.query_row("PRAGMA journal_mode=DELETE", [], |row| row.get::<_, String>(0)).unwrap();
+        assert!(!Path::new(&format!("{path_text}{WAL_SUFFIX}")).exists());
+
+        let db_stats = stats(&conn, path_text).unwrap();
+
+        assert_eq!(db_stats.size_bytes, fs::metadata(&path).unwrap().len());
+        drop(conn);
+        remove_if_present(&path);
+    }
+
+    #[test]
     fn stats_report_a_missing_database_file_instead_of_size_zero() {
         let conn = Connection::open_in_memory().unwrap();
         crate::db::migrate(&conn, fixed_now()).unwrap();
