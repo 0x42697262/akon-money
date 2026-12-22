@@ -57,6 +57,7 @@ Found with `git log --format='%h %s%n%b' | rg -o '[DA]-[0-9]{2,}'` and
 | D-92 | `c82cee5` | [0018](0018-amounts-never-cut.md) |
 
 Commits and tracked files also cite screen IDs (S23a, S29a) and task IDs (T058 in `c358d06`,
-T022 in `crates/ffi/jvm-smoke/README.md`) from the same notes. Not recoverable: the commits say
+T022 in `crates/ffi/jvm-smoke/README.md`, and screenshot file names `tNNN-*.png`) from the same
+notes. Not recoverable: the commits say
 only that S23a is the tag picker sheet and S29a the History month chart; task IDs name the tests
 and screenshots they produced.
