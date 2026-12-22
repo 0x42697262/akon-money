@@ -73,8 +73,7 @@ open class FakeStore : StoreInterface {
 
     override fun analyzeSpending(from: String, to: String, zoneId: String): AnalyticsReportOut = unsupported()
 
-    override fun analyzeSpendingRanges(ranges: List<DateRangeInput>, zoneId: String): AnalyticsReportOut =
-        unsupported()
+    override fun analyzeSpendingRanges(ranges: List<DateRangeInput>, zoneId: String): AnalyticsReportOut = unsupported()
 
     override fun overviewRanges(
         ranges: List<DateRangeInput>,
