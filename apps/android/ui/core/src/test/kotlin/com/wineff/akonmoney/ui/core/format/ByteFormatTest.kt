@@ -25,7 +25,7 @@ class ByteFormatTest {
     }
 
     @Test
-    fun `the unit comes from the string catalog`() {
+    fun `byteSize splits the amount from its unit`() {
         assertEquals(ByteSize("182.5", ByteUnit.Kilobytes), byteSize(186_880))
     }
 }
