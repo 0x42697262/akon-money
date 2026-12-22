@@ -13,7 +13,7 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] Push the fixture databases (2,169 expenses, 41 tags each):
   `adb push tests/fixtures/synthetic-v5.db tests/fixtures/synthetic-v6.db tests/fixtures/synthetic-v7.db /sdcard/Download/`
 - [ ] Make a newer-schema file for the refusal check, then push it:
-  `cp tests/fixtures/synthetic-v7.db /tmp/future.db && python3 -c "import sqlite3; c=sqlite3.connect('/tmp/future.db'); c.execute('PRAGMA user_version=8'); c.commit()"`
+  `cp tests/fixtures/synthetic-v7.db /tmp/future.db && nix shell nixpkgs#sqlite -c sqlite3 /tmp/future.db 'PRAGMA user_version=8;'`
   and `adb push /tmp/future.db /sdcard/Download/`.
 - [ ] Fresh install: **Home** shows "No expenses yet", **Restore a backup…** (same counts dialog as
   below) and **Add first expense**.
@@ -127,7 +127,7 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   empty Name → "Name is required"; set Category (or **New**), Color, Icon, **Save**.
 - [ ] Edit a tag: **Icon** opens "Icon for <name>" with search and groups; **Reset** returns to
   "Automatic (from the category)". **Color** offers Grid / Spectrum / Sliders, a Hex field (bad value
-  → "Use a color like #2B6FF0") and Recent colors. Changes show on rows in History.
+  → "Use a color like #2B6FF0") and a **Recent** section of recently used colors. Changes show on rows in History.
 - [ ] Drag a tag by its "Drag to reorder" handle; the new order shows on the Tags screen and
   persists after restarting the app (the tag picker still sorts tags by name).
 - [ ] **Delete tag** on a used tag says how many expenses use it; then "Deleted “<name>”", expenses stay.
@@ -170,8 +170,6 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   "No entries yet. Turn on debug logging to record app activity."
 - [ ] Turn it on: a `set_debug_logging enabled=true outcome=ok` entry appears at once; after using
   the app, more entries appear (no amounts, notes or names) and Advanced shows "N entries · size".
-  After **Clear** with logging still on, the list reads "No entries yet. App activity shows up here
-  as you use the app."
 - [ ] **Export** saves `akon-money-debug.txt` → "Debug log exported". **Clear** → "Clear debug log?" →
   "Debug log cleared"; Clear is disabled when the log is empty.
 
@@ -181,7 +179,8 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   12+), **Pure black dark mode**; the app recolors at once and keeps it after restart.
 - [ ] **Home opens on** / **History opens on** (incl. "Last viewed") pick the start page after restart.
   **General → Week starts on** Sunday reorders the Home calendar columns and Week groups.
-- [ ] **Repeat shows** First tag / Note relabels "Repeat a recent one"; **Where it went groups by**
+- [ ] **Repeat shows** First tag / Note changes what each "Repeat a recent one" item shows (the
+  first tag's icon and name, or the note); **Where it went groups by**
   Tags / Categories sets the saved grouping of the Home **Breakdown** page (the Pace page's
   "Where it went" card stays by category).
 - [ ] **Chart bar taps** Include / exclude makes bar taps cycle include, exclude, off; Multi-select adds bars.

@@ -87,7 +87,8 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   **Unusual days** (red days in History Months and the Home calendar).
 - **Tags**: editable tag IDs, most-used count. **Currency**: main currency, online rates, Add sheet currencies.
 - **Advanced**: debug log, database file info and schema version.
-- Settings are stored in the database, so backups include them.
+- Settings are stored in the database, so backups include them. The **Debug logging** switch is
+  the exception: it is a file in app-private storage, so a backup does not carry it.
 
 ### Debug log
 Off by default. When **Debug logging** is on, app activity is saved to a file on the device without
