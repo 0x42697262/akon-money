@@ -159,6 +159,8 @@ class FrankfurterRateSourceTest {
         )
         assertEquals(FetchedRate("0.000051", FRIDAY), FrankfurterParser.parse(exponent, "USD", "PHP"))
         assertEquals(FetchedRate("0.000051", FRIDAY), FrankfurterParser.parse(lowerExponent, "USD", "PHP"))
+        assertEquals(FetchedRate("100", FRIDAY), FrankfurterParser.parse(phpRate("1E+2"), "USD", "PHP"))
+        assertEquals(FetchedRate("58.120", FRIDAY), FrankfurterParser.parse(phpRate("58.120"), "USD", "PHP"))
     }
 
     @Test
