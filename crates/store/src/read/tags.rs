@@ -68,6 +68,7 @@ fn row_to_tag(row: &rusqlite::Row) -> rusqlite::Result<Tag> {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_clock::fixed_now;
     use super::*;
     use crate::models::NewExpense;
     use crate::write;
@@ -75,7 +76,7 @@ mod tests {
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         conn
     }
 
@@ -97,8 +98,8 @@ mod tests {
             tag_ids,
             ..Default::default()
         };
-        write::expenses::create(&mut conn, &mk(vec![0, 1])).unwrap();
-        write::expenses::create(&mut conn, &mk(vec![0])).unwrap();
+        write::expenses::create(&mut conn, &mk(vec![0, 1]), fixed_now()).unwrap();
+        write::expenses::create(&mut conn, &mk(vec![0]), fixed_now()).unwrap();
         let top = most_used(&conn, 5).unwrap();
         assert_eq!(top.first().unwrap().id, 0); // tag 0 used twice
     }
@@ -113,8 +114,8 @@ mod tests {
             tag_ids,
             ..Default::default()
         };
-        write::expenses::create(&mut conn, &mk(vec![0, 3])).unwrap();
-        write::expenses::create(&mut conn, &mk(vec![0])).unwrap();
+        write::expenses::create(&mut conn, &mk(vec![0, 3]), fixed_now()).unwrap();
+        write::expenses::create(&mut conn, &mk(vec![0]), fixed_now()).unwrap();
         let usage = usage(&conn).unwrap();
         assert_eq!(usage.len(), list(&conn).unwrap().len());
         let uses = |id: i64| usage.iter().find(|u| u.tag_id == id).unwrap().uses;

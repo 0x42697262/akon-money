@@ -1,4 +1,4 @@
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Weekday};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc, Weekday};
 use rusqlite::{params, Connection};
 use store::models::{NewExpense, NewTag};
 
@@ -97,7 +97,12 @@ struct Planned {
     expense: NewExpense,
 }
 
+pub fn fixed_now() -> Result<DateTime<Utc>, FixtureError> {
+    Ok(FIXED_TIMESTAMP.parse()?)
+}
+
 pub fn populate(conn: &mut Connection) -> Result<Summary, FixtureError> {
+    let now = fixed_now()?;
     store::write::tags::create(
         conn,
         &NewTag {
@@ -107,6 +112,7 @@ pub fn populate(conn: &mut Connection) -> Result<Summary, FixtureError> {
             category: CUSTOM_TAG_CATEGORY.into(),
             is_transfer: false,
         },
+        now,
     )?;
 
     let mut rng = SplitMix64::new(SEED);
@@ -120,13 +126,13 @@ pub fn populate(conn: &mut Connection) -> Result<Summary, FixtureError> {
             .collect();
         planned.sort_by_key(|item| item.local);
         for item in planned {
-            store::write::expenses::create(conn, &item.expense)?;
+            store::write::expenses::create(conn, &item.expense, now)?;
             expenses += 1;
         }
     }
 
     for (key, value) in APP_STATE_ROWS {
-        store::write::app_state::put(conn, key, value)?;
+        store::write::app_state::put(conn, key, value, now)?;
     }
     conn.execute_batch(&format!(
         "UPDATE expenses SET created_at = '{FIXED_TIMESTAMP}', updated_at = '{FIXED_TIMESTAMP}';

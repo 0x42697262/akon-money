@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use analytics::normalize::{filter_by_date_range, spending_only, LocalZone};
 use analytics::overview::Period;
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::Connection;
 
 use crate::error::FfiError;
@@ -58,6 +58,10 @@ fn analytics_records(records: Vec<store::models::ExpenseRecord>) -> Vec<analytic
         .collect()
 }
 
+fn now() -> DateTime<Utc> {
+    Utc::now()
+}
+
 fn date_of(text: &str) -> Result<NaiveDate, FfiError> {
     analytics::calendar::parse_date(text)
         .ok_or_else(|| FfiError::Validation { detail: format!("invalid date: {text}") })
@@ -67,7 +71,7 @@ fn date_of(text: &str) -> Result<NaiveDate, FfiError> {
 impl Store {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Self, FfiError> {
-        let conn = store::db::open(&path)?;
+        let conn = store::db::open(&path, now())?;
         Ok(Self { conn: Mutex::new(conn), path: Mutex::new(path) })
     }
 
@@ -80,12 +84,12 @@ impl Store {
 
     pub fn create_expense(&self, input: NewExpenseInput) -> Result<ExpenseRecordOut, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::expenses::create(&mut conn, &input.into())?.into())
+        Ok(store::write::expenses::create(&mut conn, &input.into(), now())?.into())
     }
 
     pub fn update_expense(&self, id: i64, input: NewExpenseInput) -> Result<ExpenseRecordOut, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::expenses::update(&mut conn, id, &input.into())?.into())
+        Ok(store::write::expenses::update(&mut conn, id, &input.into(), now())?.into())
     }
 
     pub fn delete_expense(&self, id: i64) -> Result<(), FfiError> {
@@ -101,7 +105,7 @@ impl Store {
     pub fn restore_expenses(&self, inputs: Vec<NewExpenseInput>) -> Result<Vec<ExpenseRecordOut>, FfiError> {
         let mut conn = self.conn()?;
         let rows: Vec<store::models::NewExpense> = inputs.into_iter().map(Into::into).collect();
-        Ok(store::write::expenses::restore_many(&mut conn, &rows)?.into_iter().map(ExpenseRecordOut::from).collect())
+        Ok(store::write::expenses::restore_many(&mut conn, &rows, now())?.into_iter().map(ExpenseRecordOut::from).collect())
     }
 
     pub fn get_expense(&self, id: i64) -> Result<ExpenseRecordOut, FfiError> {
@@ -129,7 +133,7 @@ impl Store {
         remove_tag_ids: Vec<i64>,
     ) -> Result<i64, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::expenses::retag_many(&mut conn, &expense_ids, &add_tag_ids, &remove_tag_ids)? as i64)
+        Ok(store::write::expenses::retag_many(&mut conn, &expense_ids, &add_tag_ids, &remove_tag_ids, now())? as i64)
     }
 
     pub fn main_currency(&self) -> Result<CurrencyOut, FfiError> {
@@ -139,7 +143,7 @@ impl Store {
 
     pub fn remember_rate(&self, from_code: String, to_code: String, rate: RateInputRecord) -> Result<(), FfiError> {
         let conn = self.conn()?;
-        Ok(store::write::currency::remember_rate(&conn, &from_code, &to_code, &rate.into())?)
+        Ok(store::write::currency::remember_rate(&conn, &from_code, &to_code, &rate.into(), now())?)
     }
 
     pub fn stored_rate(&self, from_code: String, to_code: String, rate_date: String) -> Result<Option<StoredRateOut>, FfiError> {
@@ -164,7 +168,7 @@ impl Store {
 
     pub fn apply_rate(&self, from_code: String, rate: RateInputRecord) -> Result<i64, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::currency::apply_rate(&mut conn, &from_code, &rate.into())? as i64)
+        Ok(store::write::currency::apply_rate(&mut conn, &from_code, &rate.into(), now())? as i64)
     }
 
     pub fn rebase_rate_needs(&self, new_main_code: String, zone_minutes: i32) -> Result<Vec<RateNeedOut>, FfiError> {
@@ -184,7 +188,7 @@ impl Store {
         let mut conn = self.conn()?;
         let pairs: Vec<(String, store::models::RateInput)> =
             rates.into_iter().map(|entry| (entry.from_code, entry.rate.into())).collect();
-        Ok(store::write::currency::rebase_main_currency(&mut conn, &new_main_code, &pairs, zone_minutes)? as i64)
+        Ok(store::write::currency::rebase_main_currency(&mut conn, &new_main_code, &pairs, zone_minutes, now())? as i64)
     }
 
     pub fn list_tags(&self) -> Result<Vec<TagOut>, FfiError> {
@@ -204,17 +208,17 @@ impl Store {
 
     pub fn rename_category(&self, from: String, to: String) -> Result<i64, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::tags::rename_category(&mut conn, &from, &to)? as i64)
+        Ok(store::write::tags::rename_category(&mut conn, &from, &to, now())? as i64)
     }
 
     pub fn create_tag(&self, input: NewTagInput) -> Result<TagOut, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::tags::create(&mut conn, &input.into())?.into())
+        Ok(store::write::tags::create(&mut conn, &input.into(), now())?.into())
     }
 
     pub fn update_tag(&self, id: i64, input: NewTagInput) -> Result<TagOut, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::tags::update(&mut conn, id, &input.into())?.into())
+        Ok(store::write::tags::update(&mut conn, id, &input.into(), now())?.into())
     }
 
     pub fn delete_tag(&self, id: i64) -> Result<(), FfiError> {
@@ -224,7 +228,7 @@ impl Store {
 
     pub fn put_app_state(&self, key: String, value: String) -> Result<AppStateEntryOut, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::app_state::put(&mut conn, &key, &value)?.into())
+        Ok(store::write::app_state::put(&mut conn, &key, &value, now())?.into())
     }
 
     pub fn list_app_state(&self) -> Result<Vec<AppStateEntryOut>, FfiError> {
@@ -240,7 +244,7 @@ impl Store {
 
     pub fn restore_db(&self, candidate_path: String) -> Result<(), FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::backup::restore_from_file(&mut conn, &candidate_path)?)
+        Ok(store::write::backup::restore_from_file(&mut conn, &candidate_path, now())?)
     }
 
     pub fn snapshot_db(&self, dest_path: String) -> Result<i64, FfiError> {
@@ -272,7 +276,7 @@ impl Store {
             .map_err(|_| FfiError::Validation { detail: "CSV must be UTF-8".into() })?;
         let rows = store::write::csv_import::expenses_from_csv(&text)?;
         let mut conn = self.conn()?;
-        Ok(store::write::csv_import::import_rows_summary(&mut conn, rows)?.into())
+        Ok(store::write::csv_import::import_rows_summary(&mut conn, rows, now())?.into())
     }
 
     pub fn analyze(&self, from: String, to: String, zone_minutes: i32) -> Result<AnalyticsReportOut, FfiError> {

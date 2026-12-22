@@ -165,6 +165,7 @@ fn spent_at_yyyy_mm_dd(spent_at: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_clock::fixed_now;
     use super::*;
     use crate::models::{NewExpense, Tag};
 
@@ -301,7 +302,7 @@ mod tests {
     fn csv_bytes_are_bom_prefixed_and_include_rows() {
         let mut conn = rusqlite::Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         crate::write::expenses::create(
             &mut conn,
             &NewExpense {
@@ -311,6 +312,7 @@ mod tests {
                 tag_ids: vec![],
                 ..Default::default()
             },
+            fixed_now(),
         )
         .unwrap();
 

@@ -289,6 +289,7 @@ fn map_row(row: &rusqlite::Row) -> rusqlite::Result<ExpenseRecord> {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_clock::fixed_now;
     use super::*;
     use crate::models::NewExpense;
     use crate::write;
@@ -296,7 +297,7 @@ mod tests {
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         conn
     }
 
@@ -316,7 +317,7 @@ mod tests {
         for (amt, day) in [(100, "01"), (300, "02"), (200, "03")] {
             let mut e = sample(amt, vec![]);
             e.spent_at = format!("2026-07-{day}T09:00:00+08:00");
-            write::expenses::create(&mut conn, &e).unwrap();
+            write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
         }
         let q = ExpenseQuery {
             search: None,
@@ -346,7 +347,7 @@ mod tests {
         for (amt, hm) in [(100, "08:00"), (300, "20:00"), (200, "13:00")] {
             let mut e = sample(amt, vec![]);
             e.spent_at = format!("2026-07-07T{hm}:00+08:00");
-            write::expenses::create(&mut conn, &e).unwrap();
+            write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
         }
         let q = ExpenseQuery {
             search: None,
@@ -371,8 +372,8 @@ mod tests {
     #[test]
     fn exclude_tag_ids_drops_rows_with_that_tag() {
         let mut conn = mem();
-        write::expenses::create(&mut conn, &sample(100, vec![0])).unwrap(); // tag 0
-        write::expenses::create(&mut conn, &sample(200, vec![])).unwrap(); // untagged
+        write::expenses::create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap(); // tag 0
+        write::expenses::create(&mut conn, &sample(200, vec![]), fixed_now()).unwrap(); // untagged
         let q = ExpenseQuery {
             search: None,
             tag_ids: vec![],
@@ -396,8 +397,8 @@ mod tests {
         let mut conn = mem();
         let mut e = sample(100, vec![0]); // tag 0 = "Daily Food"
         e.notes = "Sinigang".into();
-        write::expenses::create(&mut conn, &e).unwrap();
-        write::expenses::create(&mut conn, &sample(100, vec![])).unwrap(); // "Lunch", no tags
+        write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
+        write::expenses::create(&mut conn, &sample(100, vec![]), fixed_now()).unwrap(); // "Lunch", no tags
 
         let mut q = ExpenseQuery {
             search: Some("sinigang".into()),
@@ -423,7 +424,7 @@ mod tests {
         let mut conn = mem();
         let mut e = sample(100, vec![]);
         e.spent_at = "2026/07/07".into();
-        write::expenses::create(&mut conn, &e).unwrap();
+        write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
 
         let q = ExpenseQuery {
             search: None,
@@ -451,7 +452,7 @@ mod tests {
         ] {
             let mut e = sample(amount, vec![]);
             e.spent_at = at.into();
-            write::expenses::create(&mut conn, &e).unwrap();
+            write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
         }
         let mut q = query();
         q.weekdays = vec![2];
@@ -518,7 +519,7 @@ mod tests {
         ] {
             let mut e = sample(amount, tags);
             e.notes = note.into();
-            write::expenses::create(conn, &e).unwrap();
+            write::expenses::create(conn, &e, fixed_now()).unwrap();
         }
     }
 
@@ -577,8 +578,8 @@ mod tests {
             source: crate::models::RateSource::Manual,
             date: "2026-07-07".into(),
         });
-        write::expenses::create(&mut conn, &foreign).unwrap();
-        write::expenses::create(&mut conn, &sample(5_000, vec![])).unwrap();
+        write::expenses::create(&mut conn, &foreign, fixed_now()).unwrap();
+        write::expenses::create(&mut conn, &sample(5_000, vec![]), fixed_now()).unwrap();
         let mut q = query();
         q.min_amount_minor = Some(50_000);
         let page = list(&conn, &q).unwrap();
@@ -597,8 +598,8 @@ mod tests {
             source: crate::models::RateSource::Manual,
             date: "2026-07-07".into(),
         });
-        write::expenses::create(&mut conn, &foreign).unwrap();
-        write::expenses::create(&mut conn, &sample(5_000, vec![])).unwrap();
+        write::expenses::create(&mut conn, &foreign, fixed_now()).unwrap();
+        write::expenses::create(&mut conn, &sample(5_000, vec![]), fixed_now()).unwrap();
         let mut q = query();
         q.sort = Sort::HighestAmount;
         assert_eq!(amounts(&conn, &q), vec![60_000, 5_000]);
@@ -622,7 +623,7 @@ mod tests {
         ] {
             let mut e = sample(amount, tags);
             e.spent_at = at.into();
-            write::expenses::create(&mut conn, &e).unwrap();
+            write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
         }
         let summaries = day_summaries(&conn, &query(), 480).unwrap();
         assert_eq!(
@@ -679,7 +680,7 @@ mod tests {
     fn create_at(conn: &mut Connection, amount: u64, tags: Vec<i64>, at: &str) {
         let mut e = sample(amount, tags);
         e.spent_at = at.into();
-        write::expenses::create(conn, &e).unwrap();
+        write::expenses::create(conn, &e, fixed_now()).unwrap();
     }
 
     #[test]

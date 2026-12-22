@@ -89,6 +89,7 @@ pub fn rebase_needs(conn: &Connection, new_main_code: &str, zone_minutes: i32) -
 
 #[cfg(test)]
 mod tests {
+    use crate::test_clock::fixed_now;
     use rusqlite::Connection;
 
     use crate::models::{RateInput, RateSource};
@@ -97,12 +98,12 @@ mod tests {
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         conn
     }
 
     fn remember(conn: &Connection, from: &str, to: &str, value: &str, source: RateSource, date: &str) {
-        remember_rate(conn, from, to, &RateInput { rate: value.into(), source, date: date.into() }).unwrap();
+        remember_rate(conn, from, to, &RateInput { rate: value.into(), source, date: date.into() }, fixed_now()).unwrap();
     }
 
     #[test]

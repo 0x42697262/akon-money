@@ -28,7 +28,7 @@ pub fn write_all(dir: &Path) -> Result<Summary, FixtureError> {
     let build = dir.join(BUILD_DB_FILE);
     remove_db_files(&build);
 
-    let mut conn = store::db::open(&path_text(&build))?;
+    let mut conn = store::db::open(&path_text(&build), dataset::fixed_now()?)?;
     let summary = dataset::populate(&mut conn)?;
     let expenses = expenses_json(&conn)?;
     let tags = json_array(&store::read::tags::list(&conn)?)?;

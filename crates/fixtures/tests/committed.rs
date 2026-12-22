@@ -65,7 +65,7 @@ fn upgraded(name: &str, file: &str) -> (Connection, PathBuf) {
     let dir = scratch_dir(name);
     let copy = dir.join(file);
     fs::copy(committed(file), &copy).unwrap();
-    (store::db::open(copy.to_str().unwrap()).unwrap(), dir)
+    (store::db::open(copy.to_str().unwrap(), fixtures::dataset::fixed_now().unwrap()).unwrap(), dir)
 }
 
 #[test]

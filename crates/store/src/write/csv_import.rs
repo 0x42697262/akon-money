@@ -2,7 +2,7 @@
 //! **one transaction** — a bad row rolls the whole import back instead of
 //! leaving a partial import behind.
 
-use chrono::{DateTime, NaiveDate};
+use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::Connection;
 
 use crate::error::StoreError;
@@ -32,8 +32,9 @@ pub struct CsvImportSummary {
 pub fn import_rows(
     conn: &mut Connection,
     rows: Vec<CsvImportExpense>,
+    now: DateTime<Utc>,
 ) -> Result<usize, StoreError> {
-    import_rows_summary(conn, rows).map(|summary| summary.imported)
+    import_rows_summary(conn, rows, now).map(|summary| summary.imported)
 }
 
 /// Like [`import_rows`], but a tag name that does not exist yet is created
@@ -42,12 +43,13 @@ pub fn import_rows(
 pub fn import_rows_summary(
     conn: &mut Connection,
     rows: Vec<CsvImportExpense>,
+    now: DateTime<Utc>,
 ) -> Result<CsvImportSummary, StoreError> {
     let tx = conn.transaction()?;
     let mut all_tags = read::tags::list(&tx)?;
     let mut summary = CsvImportSummary { imported: 0, created_tags: 0 };
     for row in rows {
-        let tag_ids = resolve_tag_ids(&tx, &mut all_tags, &row.tags, &mut summary.created_tags)?;
+        let tag_ids = resolve_tag_ids(&tx, &mut all_tags, &row.tags, &mut summary.created_tags, now)?;
         let expense = NewExpense {
             amount_minor: row.amount_minor,
             notes: row.notes,
@@ -55,7 +57,7 @@ pub fn import_rows_summary(
             tag_ids,
             ..Default::default()
         };
-        write::expenses::create_in(&tx, &expense)?;
+        write::expenses::create_in(&tx, &expense, now)?;
         summary.imported += 1;
     }
     tx.commit()?;
@@ -69,6 +71,7 @@ fn resolve_tag_ids(
     all_tags: &mut Vec<Tag>,
     values: &[String],
     created: &mut usize,
+    now: DateTime<Utc>,
 ) -> Result<Vec<i64>, StoreError> {
     let mut tag_ids = Vec::new();
     for value in values {
@@ -94,6 +97,7 @@ fn resolve_tag_ids(
                     category: DEFAULT_TAG_CATEGORY.to_string(),
                     is_transfer: false,
                 },
+                now,
             )?;
             *created += 1;
             let id = tag.id;
@@ -287,12 +291,13 @@ fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, StoreError> {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_clock::fixed_now;
     use super::*;
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         conn
     }
 
@@ -324,7 +329,7 @@ mod tests {
         )
         .unwrap();
 
-        let imported = import_rows(&mut conn, rows).unwrap();
+        let imported = import_rows(&mut conn, rows, fixed_now()).unwrap();
         let all = crate::read::expenses::all(&conn).unwrap();
 
         assert_eq!(imported, 1);
@@ -343,7 +348,7 @@ mod tests {
         )
         .unwrap();
 
-        let imported = import_rows(&mut conn, rows).unwrap();
+        let imported = import_rows(&mut conn, rows, fixed_now()).unwrap();
         let all = crate::read::expenses::all(&conn).unwrap();
 
         assert_eq!(imported, 1);
@@ -359,7 +364,7 @@ mod tests {
         )
         .unwrap();
 
-        let summary = import_rows_summary(&mut conn, rows).unwrap();
+        let summary = import_rows_summary(&mut conn, rows, fixed_now()).unwrap();
         let tags = crate::read::tags::list(&conn).unwrap();
         let created = tags.iter().find(|tag| tag.name == "Pet Food").unwrap();
         let all = crate::read::expenses::all(&conn).unwrap();
@@ -381,7 +386,7 @@ mod tests {
         let rows =
             expenses_from_csv("tags,spent_at,amount_minor\r\nGROCERY,2026/07/07,10.00\r\n").unwrap();
 
-        let summary = import_rows_summary(&mut conn, rows).unwrap();
+        let summary = import_rows_summary(&mut conn, rows, fixed_now()).unwrap();
         let all = crate::read::expenses::all(&conn).unwrap();
 
         assert_eq!(summary, CsvImportSummary { imported: 1, created_tags: 0 });
@@ -395,7 +400,7 @@ mod tests {
         let rows =
             expenses_from_csv("tags,spent_at,amount_minor\r\n9999,2026/07/07,10.00\r\n").unwrap();
 
-        let err = import_rows(&mut conn, rows).unwrap_err();
+        let err = import_rows(&mut conn, rows, fixed_now()).unwrap_err();
         assert_eq!(err.to_string(), "unknown tag ID '9999'");
     }
 
@@ -408,7 +413,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(import_rows(&mut conn, rows).is_err());
+        assert!(import_rows(&mut conn, rows, fixed_now()).is_err());
         let n: i64 = conn
             .query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))
             .unwrap();

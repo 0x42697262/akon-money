@@ -90,7 +90,7 @@ pub fn rate_date_for(spent_at: &str, zone_minutes: i32) -> Option<String> {
         .map(|moment| moment.with_timezone(&zone).date_naive().format(BARE_DATE_FORMAT).to_string())
 }
 
-pub fn remember_rate(conn: &Connection, from_code: &str, to_code: &str, rate: &RateInput) -> Result<(), StoreError> {
+pub fn remember_rate(conn: &Connection, from_code: &str, to_code: &str, rate: &RateInput, now: DateTime<Utc>) -> Result<(), StoreError> {
     crate::expression::parse_rate(&rate.rate)?;
     conn.execute(
         "INSERT INTO exchange_rates (from_code, to_code, rate_date, rate, source, fetched_at)
@@ -103,7 +103,7 @@ pub fn remember_rate(conn: &Connection, from_code: &str, to_code: &str, rate: &R
             rate.date,
             rate.rate.trim(),
             rate.source.as_str(),
-            Utc::now().to_rfc3339()
+            now.to_rfc3339()
         ],
     )?;
     Ok(())
@@ -125,11 +125,11 @@ fn update_row(conn: &Connection, id: i64, conversion: &Conversion) -> Result<(),
     Ok(())
 }
 
-pub fn apply_rate(conn: &mut Connection, from_code: &str, rate: &RateInput) -> Result<usize, StoreError> {
+pub fn apply_rate(conn: &mut Connection, from_code: &str, rate: &RateInput, now: DateTime<Utc>) -> Result<usize, StoreError> {
     let currency = known(from_code)?;
     let tx = conn.transaction()?;
     let main = main_currency(&tx)?;
-    remember_rate(&tx, currency.code, main.code, rate)?;
+    remember_rate(&tx, currency.code, main.code, rate, now)?;
     let rows: Vec<(i64, u64)> = {
         let mut statement = tx.prepare(
             "SELECT id, amount_minor FROM expenses
@@ -153,6 +153,7 @@ pub fn rebase_main_currency(
     new_main_code: &str,
     rates: &[(String, RateInput)],
     zone_minutes: i32,
+    now: DateTime<Utc>,
 ) -> Result<usize, StoreError> {
     let main = known(new_main_code)?;
     let tx = conn.transaction()?;
@@ -175,18 +176,19 @@ pub fn rebase_main_currency(
                 .find(|(code, rate)| lookup(code).is_some_and(|found| found.code == currency.code) && rate.date == date)
                 .map(|(_, rate)| rate)
                 .ok_or_else(|| StoreError::Validation(format!("missing rate for {} on {date}", currency.code)))?;
-            remember_rate(&tx, currency.code, main.code, rate)?;
+            remember_rate(&tx, currency.code, main.code, rate, now)?;
             converted(currency, main, *amount_minor, rate)?
         };
         update_row(&tx, *id, &conversion)?;
     }
-    crate::write::app_state::put_in(&tx, MAIN_CURRENCY_KEY, main.code)?;
+    crate::write::app_state::put_in(&tx, MAIN_CURRENCY_KEY, main.code, now)?;
     tx.commit()?;
     Ok(rows.len())
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::test_clock::fixed_now;
     use rusqlite::Connection;
 
     use crate::error::StoreError;
@@ -200,7 +202,7 @@ mod tests {
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         conn
     }
 
@@ -222,14 +224,14 @@ mod tests {
     fn main_currency_defaults_to_php_and_follows_app_state() {
         let mut conn = mem();
         assert_eq!(main_currency(&conn).unwrap().code, "PHP");
-        write::app_state::put(&mut conn, crate::currency::MAIN_CURRENCY_KEY, "usd").unwrap();
+        write::app_state::put(&mut conn, crate::currency::MAIN_CURRENCY_KEY, "usd", fixed_now()).unwrap();
         assert_eq!(main_currency(&conn).unwrap().code, "USD");
     }
 
     #[test]
     fn a_main_currency_expense_needs_no_rate() {
         let mut conn = mem();
-        let record = write::expenses::create(&mut conn, &expense(24_500, None, None, "2026-11-14")).unwrap();
+        let record = write::expenses::create(&mut conn, &expense(24_500, None, None, "2026-11-14"), fixed_now()).unwrap();
         assert_eq!((record.main_amount_minor, record.exchange_rate.as_str(), record.rate_source.as_str()), (24_500, "1", "same"));
         assert_eq!(record.amount_display, "₱245.00");
     }
@@ -240,6 +242,7 @@ mod tests {
         let record = write::expenses::create(
             &mut conn,
             &expense(2_000, Some("usd"), Some(rate("63.813", RateSource::Ecb, "2026-11-13")), "2026-11-14"),
+            fixed_now(),
         )
         .unwrap();
         assert_eq!(record.currency_code, "USD");
@@ -255,6 +258,7 @@ mod tests {
         let record = write::expenses::create(
             &mut conn,
             &expense(1_500, Some("JPY"), Some(rate("0.39875", RateSource::Manual, "2025-04-15")), "2025-04-15"),
+            fixed_now(),
         )
         .unwrap();
         assert_eq!(record.amount_display, "¥1,500");
@@ -270,7 +274,7 @@ mod tests {
             expense(2_000, Some("USD"), Some(rate("abc", RateSource::Manual, "2026-11-14")), "2026-11-14"),
             expense(2_000, Some("XXX"), Some(rate("1", RateSource::Manual, "2026-11-14")), "2026-11-14"),
         ] {
-            assert!(matches!(write::expenses::create(&mut conn, &bad), Err(StoreError::Validation(_))));
+            assert!(matches!(write::expenses::create(&mut conn, &bad, fixed_now()), Err(StoreError::Validation(_))));
         }
         assert_eq!(read::expenses::all(&conn).unwrap().len(), 0);
     }
@@ -278,8 +282,8 @@ mod tests {
     #[test]
     fn remembered_rates_are_stored_and_replaced() {
         let conn = mem();
-        remember_rate(&conn, "USD", "PHP", &rate("63.8", RateSource::Manual, "2026-11-14")).unwrap();
-        remember_rate(&conn, "USD", "PHP", &rate("64.1", RateSource::Ecb, "2026-11-14")).unwrap();
+        remember_rate(&conn, "USD", "PHP", &rate("63.8", RateSource::Manual, "2026-11-14"), fixed_now()).unwrap();
+        remember_rate(&conn, "USD", "PHP", &rate("64.1", RateSource::Ecb, "2026-11-14"), fixed_now()).unwrap();
         let stored = read::currency::rate(&conn, "USD", "PHP", "2026-11-14").unwrap().unwrap();
         assert_eq!((stored.rate.as_str(), stored.source.as_str()), ("64.1", "ecb"));
         assert_eq!(read::currency::latest_rate(&conn, "USD", "PHP").unwrap().unwrap().rate, "64.1");
@@ -291,16 +295,18 @@ mod tests {
         let provisional = write::expenses::create(
             &mut conn,
             &expense(1_000, Some("USD"), Some(rate("60", RateSource::EcbProvisional, "2026-11-14")), "2026-11-14"),
+            fixed_now(),
         )
         .unwrap();
         let manual = write::expenses::create(
             &mut conn,
             &expense(1_000, Some("USD"), Some(rate("50", RateSource::Manual, "2026-11-14")), "2026-11-14"),
+            fixed_now(),
         )
         .unwrap();
         assert_eq!(read::currency::provisional_needs(&conn).unwrap().len(), 1);
 
-        let changed = apply_rate(&mut conn, "USD", &rate("63", RateSource::Ecb, "2026-11-14")).unwrap();
+        let changed = apply_rate(&mut conn, "USD", &rate("63", RateSource::Ecb, "2026-11-14"), fixed_now()).unwrap();
 
         assert_eq!(changed, 1);
         assert_eq!(read::expenses::get(&conn, provisional.id).unwrap().main_amount_minor, 63_000);
@@ -311,10 +317,11 @@ mod tests {
     #[test]
     fn rebasing_converts_every_expense_or_none() {
         let mut conn = mem();
-        let peso = write::expenses::create(&mut conn, &expense(12_762, None, None, "2026-11-14")).unwrap();
+        let peso = write::expenses::create(&mut conn, &expense(12_762, None, None, "2026-11-14"), fixed_now()).unwrap();
         let dollar = write::expenses::create(
             &mut conn,
             &expense(2_000, Some("USD"), Some(rate("63.81", RateSource::Ecb, "2026-11-14")), "2026-11-14"),
+            fixed_now(),
         )
         .unwrap();
 
@@ -322,7 +329,7 @@ mod tests {
         assert_eq!(needs.len(), 1);
         assert_eq!((needs[0].from_code.as_str(), needs[0].rate_date.as_str()), ("PHP", "2026-11-14"));
 
-        assert!(rebase_main_currency(&mut conn, "USD", &[], MANILA_MINUTES).is_err());
+        assert!(rebase_main_currency(&mut conn, "USD", &[], MANILA_MINUTES, fixed_now()).is_err());
         assert_eq!(main_currency(&conn).unwrap().code, "PHP");
         assert_eq!(read::expenses::get(&conn, peso.id).unwrap().main_currency_code, "PHP");
 
@@ -331,6 +338,7 @@ mod tests {
             "USD",
             &[("PHP".to_string(), rate("0.01567", RateSource::Ecb, "2026-11-14"))],
             MANILA_MINUTES,
+            fixed_now(),
         )
         .unwrap();
 

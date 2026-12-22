@@ -24,3 +24,14 @@ pub mod models;
 pub mod money;
 pub mod read;
 pub mod write;
+
+#[cfg(test)]
+pub(crate) mod test_clock {
+    use chrono::{DateTime, Utc};
+
+    pub const FIXED_NOW: &str = "2026-11-14T03:04:05+00:00";
+
+    pub fn fixed_now() -> DateTime<Utc> {
+        FIXED_NOW.parse().unwrap()
+    }
+}

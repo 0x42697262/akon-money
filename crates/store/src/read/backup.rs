@@ -143,6 +143,7 @@ fn invalid_backup(error: rusqlite::Error) -> StoreError {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_clock::fixed_now;
     use super::*;
 
     fn tmp(name: &str) -> std::path::PathBuf {
@@ -153,7 +154,7 @@ mod tests {
     fn stats_and_validation_accept_a_real_db() {
         let path = tmp("ok.db");
         let p = path.to_str().unwrap();
-        let conn = crate::db::open(p).unwrap();
+        let conn = crate::db::open(p, fixed_now()).unwrap();
         let s = stats(&conn, p).unwrap();
         assert!(s.tag_count >= 40);
         assert!(s.size_bytes > 0);
@@ -166,8 +167,8 @@ mod tests {
     fn stats_size_counts_the_uncheckpointed_wal() {
         let path = tmp("stats-wal.db");
         let p = path.to_str().unwrap();
-        let mut conn = crate::db::open(p).unwrap();
-        crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}").unwrap();
+        let mut conn = crate::db::open(p, fixed_now()).unwrap();
+        crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}", fixed_now()).unwrap();
         let wal = fs::metadata(format!("{p}-wal")).map(|m| m.len()).unwrap();
         assert!(wal > 0);
 
@@ -184,8 +185,8 @@ mod tests {
     fn snapshot_writes_a_valid_copy_including_app_state() {
         let path = tmp("snapshot-live.db");
         let dest = tmp("snapshot-copy.db");
-        let mut conn = crate::db::open(path.to_str().unwrap()).unwrap();
-        crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}").unwrap();
+        let mut conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
+        crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}", fixed_now()).unwrap();
         let _ = fs::remove_file(&dest);
 
         let size = snapshot_to_file(&conn, dest.to_str().unwrap()).unwrap();
@@ -204,7 +205,7 @@ mod tests {
         let path = tmp("snapshot-replace-live.db");
         let dest = tmp("snapshot-replace-copy.db");
         fs::write(&dest, b"old contents").unwrap();
-        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        let conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
 
         snapshot_to_file(&conn, dest.to_str().unwrap()).unwrap();
 
@@ -255,7 +256,7 @@ mod tests {
     #[test]
     fn validation_rejects_a_future_schema_version() {
         let path = tmp("future.db");
-        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        let conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
         conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
             .unwrap();
         drop(conn);
@@ -270,7 +271,7 @@ mod tests {
     #[test]
     fn validation_rejects_foreign_key_violations() {
         let path = tmp("bad-foreign-key.db");
-        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        let conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
         conn.execute_batch(
             "PRAGMA foreign_keys=OFF;
              INSERT INTO expense_tags (expense_id, tag_id) VALUES (999999, 999999);",
@@ -288,7 +289,7 @@ mod tests {
     #[test]
     fn current_validation_rejects_a_database_without_app_state() {
         let conn = Connection::open_in_memory().unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         validate_current_db(&conn).unwrap();
         conn.execute_batch("DROP TABLE app_state;").unwrap();
 
@@ -301,7 +302,7 @@ mod tests {
     #[test]
     fn validation_accepts_a_v5_backup_for_migration() {
         let path = tmp("v5.db");
-        let conn = crate::db::open(path.to_str().unwrap()).unwrap();
+        let conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
         conn.execute_batch("DROP TABLE app_state; PRAGMA user_version=5;")
             .unwrap();
         drop(conn);

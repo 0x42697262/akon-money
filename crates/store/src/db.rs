@@ -5,6 +5,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, Utc};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::error::StoreError;
@@ -21,19 +22,19 @@ pub const PRE_MIGRATION_BACKUP_SUFFIX: &str = ".bak";
 /// `<path>.pre-v<old version>.bak` (see [`pre_migration_backup_path`]); older
 /// such copies are then deleted. If the copy fails, nothing is migrated and the
 /// error is returned.
-pub fn open(path: &str) -> Result<Connection, StoreError> {
+pub fn open(path: &str, now: DateTime<Utc>) -> Result<Connection, StoreError> {
     let conn = Connection::open(path)?;
     back_up_before_migrating(&conn, path)?;
-    configure_and_migrate(conn)
+    configure_and_migrate(conn, now)
 }
 
-pub(crate) fn open_without_backup(path: &str) -> Result<Connection, StoreError> {
-    configure_and_migrate(Connection::open(path)?)
+pub(crate) fn open_without_backup(path: &str, now: DateTime<Utc>) -> Result<Connection, StoreError> {
+    configure_and_migrate(Connection::open(path)?, now)
 }
 
-fn configure_and_migrate(conn: Connection) -> Result<Connection, StoreError> {
+fn configure_and_migrate(conn: Connection, now: DateTime<Utc>) -> Result<Connection, StoreError> {
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
-    migrate(&conn)?;
+    migrate(&conn, now)?;
     Ok(conn)
 }
 
@@ -95,7 +96,7 @@ fn remove_older_backups(db_path: &Path, keep: &Path) -> Result<(), StoreError> {
 const CURRENT_DIR: &str = ".";
 
 /// Apply migrations up to `SCHEMA_VERSION`. Idempotent — safe to run every start.
-pub fn migrate(conn: &Connection) -> Result<(), StoreError> {
+pub fn migrate(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {
     let version = user_version(conn)?;
     if version > SCHEMA_VERSION {
         return Err(StoreError::Validation(format!(
@@ -103,7 +104,7 @@ pub fn migrate(conn: &Connection) -> Result<(), StoreError> {
         )));
     }
     for migration in MIGRATIONS.iter().filter(|migration| migration.version > version) {
-        apply(conn, migration)?;
+        apply(conn, migration, now)?;
     }
     Ok(())
 }
@@ -124,11 +125,11 @@ const MIGRATIONS: [Migration; 7] = [
     Migration { version: 7, sql: MIGRATION_V7, seeds_tags: false },
 ];
 
-fn apply(conn: &Connection, migration: &Migration) -> Result<(), StoreError> {
+fn apply(conn: &Connection, migration: &Migration, now: DateTime<Utc>) -> Result<(), StoreError> {
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     tx.execute_batch(migration.sql)?;
     if migration.seeds_tags {
-        seed_tags(&tx)?;
+        seed_tags(&tx, now)?;
     }
     tx.pragma_update(None, "user_version", migration.version)?;
     tx.commit()?;
@@ -274,8 +275,8 @@ const SEED_TAGS: &[(i64, &str, &str)] = &[
     (101, "Untracked", "#8E8E93"),
 ];
 
-fn seed_tags(conn: &Connection) -> Result<(), StoreError> {
-    let now = chrono::Utc::now().to_rfc3339();
+fn seed_tags(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {
+    let now = now.to_rfc3339();
     for (id, name, color) in SEED_TAGS {
         conn.execute(
             "INSERT INTO tags (id, name, color, created_at, updated_at)
@@ -288,19 +289,20 @@ fn seed_tags(conn: &Connection) -> Result<(), StoreError> {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_clock::{fixed_now, FIXED_NOW};
     use super::*;
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        migrate(&conn).unwrap();
+        migrate(&conn, fixed_now()).unwrap();
         conn
     }
 
     #[test]
     fn migrate_is_repeatable() {
         let conn = mem();
-        migrate(&conn).unwrap(); // second run must not error or duplicate
+        migrate(&conn, fixed_now()).unwrap(); // second run must not error or duplicate
         let tags: i64 = conn
             .query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))
             .unwrap();
@@ -313,11 +315,24 @@ mod tests {
         conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
             .unwrap();
 
-        assert!(matches!(migrate(&conn), Err(StoreError::Validation(_))));
+        assert!(matches!(migrate(&conn, fixed_now()), Err(StoreError::Validation(_))));
         let version: i64 = conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION + 1);
+    }
+
+    #[test]
+    fn seeded_tags_carry_the_migration_clock() {
+        let conn = mem();
+        let stamps: Vec<String> = conn
+            .prepare("SELECT DISTINCT created_at || ' ' || updated_at FROM tags")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(stamps, vec![format!("{FIXED_NOW} {FIXED_NOW}")]);
     }
 
     #[test]
@@ -376,7 +391,7 @@ mod tests {
     #[test]
     fn v5_database_upgrades_to_v6_with_an_empty_app_state_and_keeps_expenses() {
         let conn = v5_database();
-        migrate(&conn).unwrap();
+        migrate(&conn, fixed_now()).unwrap();
 
         let version: i64 = conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
@@ -404,7 +419,7 @@ mod tests {
         let conn = v5_database();
         conn.execute_batch(MIGRATION_V6).unwrap();
         conn.pragma_update(None, "user_version", 6).unwrap();
-        migrate(&conn).unwrap();
+        migrate(&conn, fixed_now()).unwrap();
 
         let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
         assert_eq!(version, 7);
@@ -431,7 +446,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(migrate(&conn).is_err());
+        assert!(migrate(&conn, fixed_now()).is_err());
         let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
         assert_eq!(version, 6);
         let added: i64 = conn
@@ -444,7 +459,7 @@ mod tests {
         assert_eq!(added, 0);
 
         conn.execute_batch("DROP TRIGGER simulated_crash;").unwrap();
-        migrate(&conn).unwrap();
+        migrate(&conn, fixed_now()).unwrap();
         let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         let main: i64 = conn.query_row("SELECT main_amount_minor FROM expenses", [], |row| row.get(0)).unwrap();
@@ -485,7 +500,7 @@ mod tests {
         let path = fixture_copy(&dir, "synthetic-v6.db");
         std::fs::write(format!("{path}{PRE_MIGRATION_BACKUP_MARKER}5{PRE_MIGRATION_BACKUP_SUFFIX}"), b"older").unwrap();
 
-        let conn = open(&path).unwrap();
+        let conn = open(&path, fixed_now()).unwrap();
 
         assert_eq!(version_of(&path), SCHEMA_VERSION);
         assert_eq!(backups_in(&dir), vec![format!("akon-money.db{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")]);
@@ -500,10 +515,10 @@ mod tests {
     fn a_new_or_current_database_gets_no_backup() {
         let dir = scratch_dir("no-backup");
         let fresh = dir.join("fresh.db");
-        drop(open(fresh.to_str().unwrap()).unwrap());
-        drop(open(fresh.to_str().unwrap()).unwrap());
+        drop(open(fresh.to_str().unwrap(), fixed_now()).unwrap());
+        drop(open(fresh.to_str().unwrap(), fixed_now()).unwrap());
         let current = fixture_copy(&dir, "synthetic-v7.db");
-        drop(open(&current).unwrap());
+        drop(open(&current, fixed_now()).unwrap());
 
         assert!(backups_in(&dir).is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
@@ -516,7 +531,7 @@ mod tests {
         std::fs::create_dir(format!("{path}{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")).unwrap();
         let before = std::fs::read(&path).unwrap();
 
-        assert!(open(&path).is_err());
+        assert!(open(&path, fixed_now()).is_err());
 
         assert_eq!(std::fs::read(&path).unwrap(), before);
         assert_eq!(version_of(&path), 6);
@@ -538,7 +553,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(migrate(&conn).is_err());
+        assert!(migrate(&conn, fixed_now()).is_err());
         let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
         assert_eq!(version, 6);
         conn.prepare("SELECT key FROM app_state LIMIT 0").unwrap();
