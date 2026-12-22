@@ -207,14 +207,17 @@ rate lookup.
   `InsightsEvent.FiltersUnreadable` (group-by) and Tags as `TagsEvent.IconsUnreadable` (tag icon,
   after the tag itself is saved or deleted). Their snackbar offers **Reset**, which opens
   `ResetSettingDialog` (`ui/core/components/`; the dialog state is kept in `SavedStateHandle`).
-  Confirming calls the reset, then writes the original change again (the group-by, or the tag's
-  icon) and shows `FiltersReset` / `IconsReset`; cancelling writes nothing. Any other write failure
-  keeps the generic `SaveFailed` / `SavedWithoutSettings` message and never offers a reset.
+  Confirming first writes the original change again (the group-by, or the tag's icon); only if
+  that is refused again (`StoredValueMalformed`) does it call the reset, write the change and show
+  `FiltersReset` / `IconsReset`, so a value that became readable meanwhile (for example after a
+  restore) is left alone. Cancelling writes nothing. Any other write failure keeps the generic
+  `SaveFailed` / `SavedWithoutSettings` message and never offers a reset.
+  Backups carry them because snapshots copy the whole database.
 - **Root preferences**: `AkonApp` reads `preferences()` through `rootPreferences`
   (`app/.../shell/RootPreferences.kt`). On a `DomainError` it shows `Preferences()` (display only,
-  never written) if nothing was shown yet, keeps the last stored preferences otherwise, and
+  never written) if nothing was shown yet, keeps the last stored preferences otherwise (also after a
+  background/foreground re-collection: the shown state belongs to the remembered flow), and
   resubscribes after 1 s, doubling up to 30 s (`RootPreferencesConstants`) while the app is visible.
-  Backups carry them because snapshots copy the whole database.
 - **Dependency rules** (`apps/android/konsist/src/test/kotlin/com/wineff/akonmoney/konsist/CodeRulesTest.kt`):
   `domain stays free of Android and generated bindings`, `only the data layer touches the generated bindings`,
   `feature modules do not depend on each other`,
