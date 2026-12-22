@@ -33,6 +33,8 @@ import kotlin.test.assertTrue
 
 private const val MALFORMED_SETTING = "synthetic malformed setting"
 
+private const val PICKED_ICON = "local_parking"
+
 class TagsViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val tags = FakeTagRepository()
@@ -112,13 +114,43 @@ class TagsViewModelTest {
         val first = started(handle)
         first.setSearch("foo")
         first.openEdit(1)
-        first.updateForm(first.form().copy(name = "Street food", newCategory = "Snacks", isTransfer = true))
+        first.updateForm(
+            first.form().copy(name = "Street food", newCategory = "Snacks", isTransfer = true, icon = PICKED_ICON),
+        )
         val typed = first.form()
 
         val restored = started(handle.afterProcessDeath())
 
         assertEquals("foo", restored.state.value.search)
         assertEquals(typed, restored.form())
+        assertEquals(PICKED_ICON, restored.form().icon)
+    }
+
+    @Test
+    fun `the delete-tag confirmation survives process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openEdit(COFFEE.id)
+        first.askDeleteTag()
+        val asked = assertIs<TagsDialog.ConfirmDeleteTag>(first.state.value.dialog)
+
+        val restored = started(handle.afterProcessDeath())
+
+        assertEquals(asked, restored.state.value.dialog)
+    }
+
+    @Test
+    fun `the delete-category confirmation survives process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openCategories()
+        first.askDeleteCategory("Bills")
+        val asked = assertIs<TagsDialog.ConfirmDeleteCategory>(first.state.value.dialog)
+
+        val restored = started(handle.afterProcessDeath())
+
+        assertEquals(asked, restored.state.value.dialog)
+        assertEquals(TagsDialog.ConfirmDeleteCategory("Bills", 2), restored.state.value.dialog)
     }
 
     @Test
