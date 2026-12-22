@@ -181,8 +181,8 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   **General → Week starts on** Sunday reorders the Home calendar columns and Week groups.
 - [ ] **Repeat shows** First tag / Note changes what each "Repeat a recent one" item shows (the
   first tag's icon and name, or the note); **Breakdown groups by** (renamed from Where it went
-  groups by; lands with fix/ui-gaps) Tags / Categories sets the saved grouping of the Home **Breakdown** page (the Pace page's
-  "Where it went" card stays by category).
+  groups by; lands with fix/ui-gaps) Tags / Categories sets the saved grouping of the Home
+  **Breakdown** page (the Pace page's "Where it went" card stays by category).
 - [ ] **Chart bar taps** Include / exclude makes bar taps cycle include, exclude, off; Multi-select adds bars.
 - [ ] **Insights monthly totals**: "Always the last 12 months" vs "Follow the selected period".
 - [ ] **Expense rows**: Row style, Tag icons (Circle / Inside pills / Both / Off), Empty note text
