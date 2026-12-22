@@ -1,0 +1,58 @@
+# Rollback
+
+How to go back to the previous release without losing data.
+
+## Why there is no "just install the old APK"
+
+- **Android blocks downgrades.** A release installs over the previous one only with the same key
+  and a higher versionCode (major·10⁶ + minor·10³ + patch, `apps/android/app/build.gradle.kts`).
+  Installing an older APK over a newer one fails.
+- **Uninstalling wipes the data.** The app opts out of Android backups (`android:allowBackup="false"`,
+  `fullBackupContent="false"`, and data extraction rules that exclude everything, in
+  `apps/android/app/src/main/AndroidManifest.xml`). The database is
+  `akon-money.db` in the app's private database directory; nothing outside the app keeps a copy.
+- **Migrations only go forward.** On open, `crates/store/src/db.rs` (`migrate`) upgrades the
+  database to `SCHEMA_VERSION` and refuses a database whose `user_version` is newer
+  ("database schema version N is newer than supported version M").
+- **An older app refuses a newer backup.** Restore checks the file first
+  (`crates/store/src/read/backup.rs`, `validate_db_file`): any `user_version` outside
+  1..`SCHEMA_VERSION` fails with "invalid backup: unsupported schema version N". Older backups
+  (v5, v6) are accepted and migrated on a temporary copy before they replace the live data.
+
+## Before every upgrade
+
+1. Open More → Backup and restore → Create backup, and save the `.db` file outside the app (for
+   example Downloads).
+2. Note the schema version shown on the Database line (`… · schema vN`).
+3. Install the new APK over the old one.
+
+The store also writes an automatic `<db>.pre-v<N>.bak` copy of the database before it migrates to
+a new schema version (lands with fix/store-gaps).
+
+## Going back to the previous release
+
+### Same schema version (no migration between the two releases)
+
+1. In the new app, create a backup (above) if you entered data since upgrading.
+2. Uninstall the new app. This deletes its data.
+3. Install the previous release APK.
+4. More → Backup and restore → Restore…, pick the backup, confirm. Restore replaces all data.
+
+### Newer schema version (the new release migrated the database)
+
+The previous release cannot read anything the new release wrote, so only the backup taken
+**before** the upgrade can go back.
+
+1. Uninstall the new app. This deletes its data, including anything entered since the upgrade.
+2. Install the previous release APK.
+3. Restore the pre-upgrade backup (More → Backup and restore → Restore…).
+4. Re-enter the expenses added since the upgrade by hand, or export them with Export CSV… in the
+   new app before step 1 and try Import CSV… here. The import adds rows all or nothing, so a file
+   the older app can't read changes nothing.
+
+A backup made by the new release is refused by the older app (unsupported schema version).
+
+## Preview builds
+
+Preview and debug builds use the `.next` application ID and the debug key, so they install next to
+the release app and never touch its data. Try a new release there first with a restored backup.
