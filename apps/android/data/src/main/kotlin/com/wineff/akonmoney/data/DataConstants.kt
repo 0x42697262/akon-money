@@ -51,6 +51,7 @@ internal object DataMessages {
     const val STORE_DATE_MALFORMED = "store returned a malformed date"
     const val STORE_MONTH_MALFORMED = "store returned a malformed month"
     const val RATE_ORIGIN_UNKNOWN = "store returned an unknown rate origin"
+    const val STORE_FAILED = "store failed unexpectedly"
 }
 
 internal object DataLogEvents {
