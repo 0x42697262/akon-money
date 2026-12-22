@@ -1,12 +1,12 @@
 //! Expense queries: get / list / all.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::NaiveDate;
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
 
 use crate::error::StoreError;
-use crate::models::{DaySummary, ExpenseQuery, ExpenseRecord, Page, Sort, CURRENCY_SYMBOL};
+use crate::models::{DaySummary, ExpenseQuery, ExpenseRecord, Page, Sort, Tag, CURRENCY_SYMBOL};
 use crate::read::recurring::{self, Charge};
 use crate::read::tags;
 
@@ -126,9 +126,8 @@ pub fn list(conn: &Connection, q: &ExpenseQuery) -> Result<Page<ExpenseRecord>, 
     let mut items: Vec<ExpenseRecord> = stmt
         .query_map(params_from_iter(args.iter()), map_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    for rec in &mut items {
-        rec.tags = tags::for_expense(conn, rec.id)?;
-    }
+    let ids: Vec<i64> = items.iter().map(|item| item.id).collect();
+    attach_tags(&mut items, tags::for_expenses(conn, &ids)?);
 
     Ok(Page {
         items,
@@ -241,10 +240,14 @@ pub fn all(conn: &Connection) -> Result<Vec<ExpenseRecord>, StoreError> {
     let mut items: Vec<ExpenseRecord> = stmt
         .query_map([], map_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    for rec in &mut items {
-        rec.tags = tags::for_expense(conn, rec.id)?;
-    }
+    attach_tags(&mut items, tags::by_expense(conn)?);
     Ok(items)
+}
+
+fn attach_tags(items: &mut [ExpenseRecord], mut tags_by_expense: HashMap<i64, Vec<Tag>>) {
+    for item in items {
+        item.tags = tags_by_expense.remove(&item.id).unwrap_or_default();
+    }
 }
 
 fn symbol_of(code: &str) -> &'static str {
@@ -460,6 +463,71 @@ mod tests {
         q.weekdays = vec![1, 7];
         assert_eq!(amounts(&conn, &q), vec![100, 300]);
         assert_eq!(day_summaries(&conn, &q, 480).unwrap().len(), 2);
+    }
+
+    thread_local! {
+        static STATEMENTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    fn count_statement(_: &str) {
+        STATEMENTS.with(|count| count.set(count.get() + 1));
+    }
+
+    fn statements_during(conn: &mut Connection, work: impl FnOnce(&Connection)) -> usize {
+        STATEMENTS.with(|count| count.set(0));
+        conn.trace(Some(count_statement));
+        work(conn);
+        conn.trace(None);
+        STATEMENTS.with(std::cell::Cell::get)
+    }
+
+    fn add_tagged_rows(conn: &mut Connection, rows: usize) {
+        for index in 0..rows {
+            let tags = if index % 2 == 0 { vec![3, 0] } else { vec![14] };
+            create_at(conn, 100 + index as u64, tags, "2026-07-07T09:00:00+08:00");
+        }
+    }
+
+    fn statements_for_list_and_all(conn: &mut Connection) -> (usize, usize) {
+        let mut q = query();
+        q.page_size = 200;
+        let listed = statements_during(conn, |conn| {
+            list(conn, &q).unwrap();
+        });
+        let everything = statements_during(conn, |conn| {
+            all(conn).unwrap();
+        });
+        (listed, everything)
+    }
+
+    #[test]
+    fn list_and_all_load_tags_with_a_constant_number_of_statements() {
+        let mut conn = mem();
+        add_tagged_rows(&mut conn, 3);
+        let few = statements_for_list_and_all(&mut conn);
+        add_tagged_rows(&mut conn, 30);
+        let many = statements_for_list_and_all(&mut conn);
+        assert_eq!(few, many);
+    }
+
+    #[test]
+    fn list_and_all_keep_each_rows_tags_in_link_order() {
+        let mut conn = mem();
+        add_tagged_rows(&mut conn, 4);
+        create_at(&mut conn, 999, vec![], "2026-07-08T09:00:00+08:00");
+        let mut q = query();
+        q.sort = Sort::Newest;
+        let expected: Vec<(i64, Vec<i64>)> = all(&conn)
+            .unwrap()
+            .iter()
+            .map(|row| (row.id, get(&conn, row.id).unwrap().tags.iter().map(|tag| tag.id).collect()))
+            .collect();
+        let listed: Vec<(i64, Vec<i64>)> =
+            list(&conn, &q).unwrap().items.iter().map(|row| (row.id, row.tags.iter().map(|tag| tag.id).collect())).collect();
+        assert_eq!(listed, expected);
+        assert_eq!(expected[0], (5, vec![]));
+        assert_eq!(expected[1].1, vec![14]);
+        assert_eq!(expected[2].1, vec![3, 0]);
     }
 
     fn november(conn: &Connection) -> Vec<u64> {

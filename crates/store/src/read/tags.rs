@@ -1,6 +1,8 @@
 //! Tag queries: list / per-expense / most-used / by id.
 
-use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::HashMap;
+
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 
 use crate::error::StoreError;
 use crate::models::{Tag, TagUsage};
@@ -21,6 +23,43 @@ pub fn for_expense(conn: &Connection, expense_id: i64) -> Result<Vec<Tag>, Store
     )?;
     let rows = stmt.query_map(params![expense_id], row_to_tag)?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+const LINKED_TAG_SQL: &str = "SELECT t.id, t.name, t.color, t.category, t.is_transfer, et.expense_id
+     FROM expense_tags et JOIN tags t ON t.id = et.tag_id";
+
+/// The tags of the given expenses keyed by expense id, each list in link order, in one query.
+pub fn for_expenses(conn: &Connection, expense_ids: &[i64]) -> Result<HashMap<i64, Vec<Tag>>, StoreError> {
+    if expense_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let placeholders = vec!["?"; expense_ids.len()].join(",");
+    let mut stmt =
+        conn.prepare(&format!("{LINKED_TAG_SQL} WHERE et.expense_id IN ({placeholders}) ORDER BY et.rowid"))?;
+    let rows = stmt.query_map(params_from_iter(expense_ids), linked_tag)?;
+    group_by_expense(rows)
+}
+
+/// The tags of every expense keyed by expense id, each list in link order, in one query.
+pub fn by_expense(conn: &Connection) -> Result<HashMap<i64, Vec<Tag>>, StoreError> {
+    let mut stmt = conn.prepare(&format!("{LINKED_TAG_SQL} ORDER BY et.rowid"))?;
+    let rows = stmt.query_map([], linked_tag)?;
+    group_by_expense(rows)
+}
+
+fn linked_tag(row: &rusqlite::Row) -> rusqlite::Result<(i64, Tag)> {
+    Ok((row.get(5)?, row_to_tag(row)?))
+}
+
+fn group_by_expense(
+    rows: impl Iterator<Item = rusqlite::Result<(i64, Tag)>>,
+) -> Result<HashMap<i64, Vec<Tag>>, StoreError> {
+    let mut grouped: HashMap<i64, Vec<Tag>> = HashMap::new();
+    for row in rows {
+        let (expense_id, tag) = row?;
+        grouped.entry(expense_id).or_default().push(tag);
+    }
+    Ok(grouped)
 }
 
 /// Tags ordered by how often they appear on expenses (most-used first).
