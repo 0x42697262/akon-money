@@ -65,6 +65,11 @@ pub fn minor_to_major(minor: i64, exponent: u32) -> f64 {
     minor as f64 / minor_scale(exponent)
 }
 
+/// The sum of minor amounts; a sum outside `i64` saturates instead of wrapping.
+pub fn total_minor(values: impl IntoIterator<Item = i64>) -> i64 {
+    values.into_iter().fold(0, i64::saturating_add)
+}
+
 /// The exponent of an expense's main-currency amount.
 pub fn exponent_of(expense: &Expense) -> u32 {
     expense.main_currency_exponent.unwrap_or(expense.currency_exponent)

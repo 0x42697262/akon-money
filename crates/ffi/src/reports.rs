@@ -6,7 +6,6 @@ use analytics::inflation::InflationTier as RustInflationTier;
 use analytics::inflation_steps::{
     is_month_key, IncomeStep as RustIncomeStep, StepsInflation as RustStepsInflation, StepsInflationResult,
 };
-use analytics::money::major_to_minor;
 use analytics::month_curves::MonthCurve as RustMonthCurve;
 use analytics::tiers::TierBounds as RustTierBounds;
 use analytics::overview::{
@@ -20,18 +19,6 @@ use analytics::report::{
     StackedMonthly as RustStackedMonthly, Streak as RustStreak, TierBucket as RustTierBucket,
     TopTxn as RustTopTxn,
 };
-
-fn minor(major: f64, exponent: u32) -> i64 {
-    major_to_minor(major, exponent)
-}
-
-fn known_minor(major: f64, exponent: u32) -> Option<i64> {
-    major.is_finite().then(|| minor(major, exponent))
-}
-
-fn all_minor(values: Vec<f64>, exponent: u32) -> Vec<i64> {
-    values.into_iter().map(|value| minor(value, exponent)).collect()
-}
 
 #[derive(uniffi::Record)]
 pub struct BaselineOut {
@@ -53,23 +40,23 @@ pub struct BaselineOut {
 }
 
 impl BaselineOut {
-    fn new(value: RustBaseline, exponent: u32) -> Self {
+    fn new(value: RustBaseline) -> Self {
         Self {
-            total_outflows_minor: minor(value.total_outflows, exponent),
-            true_spending_minor: minor(value.true_spending, exponent),
+            total_outflows_minor: value.total_outflows,
+            true_spending_minor: value.true_spending,
             true_spending_pct: value.true_spending_pct,
             num_transactions: value.num_transactions as i64,
             date_range_days: value.date_range_days,
             active_spending_days: value.active_spending_days as i64,
             spending_frequency_pct: value.spending_frequency_pct,
-            avg_per_transaction_minor: minor(value.avg_per_transaction, exponent),
-            avg_per_active_day_minor: minor(value.avg_per_active_day, exponent),
-            avg_daily_over_range_minor: minor(value.avg_daily_over_range, exponent),
-            median_minor: known_minor(value.median, exponent),
-            p25_minor: known_minor(value.p25, exponent),
-            p75_minor: known_minor(value.p75, exponent),
-            p90_minor: known_minor(value.p90, exponent),
-            p95_minor: known_minor(value.p95, exponent),
+            avg_per_transaction_minor: value.avg_per_transaction,
+            avg_per_active_day_minor: value.avg_per_active_day,
+            avg_daily_over_range_minor: value.avg_daily_over_range,
+            median_minor: value.median,
+            p25_minor: value.p25,
+            p75_minor: value.p75,
+            p90_minor: value.p90,
+            p95_minor: value.p95,
         }
     }
 }
@@ -85,19 +72,19 @@ pub struct BucketOut {
 }
 
 impl BucketOut {
-    fn new(value: RustBucket, exponent: u32) -> Self {
+    fn new(value: RustBucket) -> Self {
         Self {
             key: value.key,
-            total_minor: minor(value.total, exponent),
+            total_minor: value.total,
             count: value.count as i64,
             active_days: value.active_days as i64,
-            avg_per_tx_minor: minor(value.avg_per_tx, exponent),
-            avg_per_day_minor: minor(value.avg_per_day, exponent),
+            avg_per_tx_minor: value.avg_per_tx,
+            avg_per_day_minor: value.avg_per_day,
         }
     }
 
-    fn all(values: Vec<RustBucket>, exponent: u32) -> Vec<Self> {
-        values.into_iter().map(|value| Self::new(value, exponent)).collect()
+    fn all(values: Vec<RustBucket>) -> Vec<Self> {
+        values.into_iter().map(Self::new).collect()
     }
 }
 
@@ -108,8 +95,8 @@ pub struct MonthChangeOut {
 }
 
 impl MonthChangeOut {
-    fn new(value: RustMonthChange, exponent: u32) -> Self {
-        Self { abs_change_minor: minor(value.abs_change, exponent), change_pct: value.change_pct }
+    fn new(value: RustMonthChange) -> Self {
+        Self { abs_change_minor: value.abs_change, change_pct: value.change_pct }
     }
 }
 
@@ -124,19 +111,19 @@ pub struct CategoryTotalOut {
 }
 
 impl CategoryTotalOut {
-    fn new(value: RustCategoryTotal, exponent: u32) -> Self {
+    fn new(value: RustCategoryTotal) -> Self {
         Self {
             name: value.name,
-            total_minor: minor(value.total, exponent),
+            total_minor: value.total,
             count: value.count as i64,
             pct_of_total: value.pct_of_total,
-            avg_per_tx_minor: minor(value.avg_per_tx, exponent),
+            avg_per_tx_minor: value.avg_per_tx,
             color: value.color,
         }
     }
 
-    fn all(values: Vec<RustCategoryTotal>, exponent: u32) -> Vec<Self> {
-        values.into_iter().map(|value| Self::new(value, exponent)).collect()
+    fn all(values: Vec<RustCategoryTotal>) -> Vec<Self> {
+        values.into_iter().map(Self::new).collect()
     }
 }
 
@@ -149,7 +136,7 @@ pub struct StackedMonthlyOut {
 }
 
 impl StackedMonthlyOut {
-    fn new(value: RustStackedMonthly, exponent: u32) -> Self {
+    fn new(value: RustStackedMonthly) -> Self {
         Self {
             months: value.months,
             series: value.series,
@@ -157,7 +144,7 @@ impl StackedMonthlyOut {
             matrix_minor: value
                 .matrix
                 .into_iter()
-                .map(|(month, row)| (month, row.into_iter().map(|(name, total)| (name, minor(total, exponent))).collect()))
+                .map(|(month, row)| (month, row.into_iter().collect()))
                 .collect(),
         }
     }
@@ -172,10 +159,10 @@ pub struct TierBucketOut {
 }
 
 impl TierBucketOut {
-    fn new(value: RustTierBucket, exponent: u32) -> Self {
+    fn new(value: RustTierBucket) -> Self {
         Self {
             label: value.label,
-            total_minor: minor(value.total, exponent),
+            total_minor: value.total,
             count: value.count as i64,
             pct_of_total: value.pct_of_total,
         }
@@ -234,15 +221,15 @@ pub struct ConsistencyOut {
 }
 
 impl ConsistencyOut {
-    fn new(value: RustConsistency, exponent: u32) -> Self {
+    fn new(value: RustConsistency) -> Self {
         Self {
             name: value.name,
             presence_pct: value.presence_pct,
-            monthly_avg_all_minor: minor(value.monthly_avg_all, exponent),
-            monthly_avg_active_minor: minor(value.monthly_avg_active, exponent),
+            monthly_avg_all_minor: value.monthly_avg_all,
+            monthly_avg_active_minor: value.monthly_avg_active,
             cv_all_months: value.cv_all_months,
             cv_active_only: value.cv_active_only,
-            total_minor: minor(value.total, exponent),
+            total_minor: value.total,
             color: value.color,
         }
     }
@@ -261,15 +248,15 @@ pub struct GrowthOut {
 }
 
 impl GrowthOut {
-    fn new(value: RustGrowth, exponent: u32) -> Self {
+    fn new(value: RustGrowth) -> Self {
         Self {
             name: value.name,
-            first_half_avg_minor: minor(value.first_half_avg, exponent),
-            second_half_avg_minor: minor(value.second_half_avg, exponent),
+            first_half_avg_minor: value.first_half_avg,
+            second_half_avg_minor: value.second_half_avg,
             growth_pct: value.growth_pct,
-            slope_per_month_minor: minor(value.slope_per_month, exponent),
+            slope_per_month_minor: value.slope_per_month,
             slope_pct_of_mean: value.slope_pct_of_mean,
-            total_minor: minor(value.total, exponent),
+            total_minor: value.total,
             color: value.color,
         }
     }
@@ -283,8 +270,8 @@ pub struct DayTotalOut {
 }
 
 impl DayTotalOut {
-    fn new(value: RustDayTotal, exponent: u32) -> Self {
-        Self { date: value.date, total_minor: minor(value.total, exponent), count: value.count as i64 }
+    fn new(value: RustDayTotal) -> Self {
+        Self { date: value.date, total_minor: value.total, count: value.count as i64 }
     }
 }
 
@@ -298,11 +285,11 @@ pub struct TopTxnOut {
 }
 
 impl TopTxnOut {
-    fn new(value: RustTopTxn, exponent: u32) -> Self {
+    fn new(value: RustTopTxn) -> Self {
         Self {
             id: value.id,
             date: value.date,
-            amount_minor: minor(value.amount, exponent),
+            amount_minor: value.amount,
             category: value.category,
             color: value.color,
         }
@@ -318,12 +305,12 @@ pub struct DailyPointOut {
 }
 
 impl DailyPointOut {
-    fn new(value: RustDailyPoint, exponent: u32) -> Self {
+    fn new(value: RustDailyPoint) -> Self {
         Self {
             date: value.date,
-            total_minor: minor(value.total, exponent),
-            avg7_minor: minor(value.avg7, exponent),
-            avg30_minor: minor(value.avg30, exponent),
+            total_minor: value.total,
+            avg7_minor: value.avg7,
+            avg30_minor: value.avg30,
         }
     }
 }
@@ -354,28 +341,27 @@ pub struct AnalyticsReportOut {
 }
 
 impl AnalyticsReportOut {
-    /// Converts a report whose money is in major units of a currency with `exponent`.
-    pub(crate) fn new(value: RustReport, exponent: u32) -> Self {
+    pub(crate) fn new(value: RustReport) -> Self {
         Self {
-            baseline: BaselineOut::new(value.baseline, exponent),
-            monthly: BucketOut::all(value.monthly, exponent),
-            weekly: BucketOut::all(value.weekly, exponent),
-            quarterly: BucketOut::all(value.quarterly, exponent),
-            daily: BucketOut::all(value.daily, exponent),
-            day_of_week: BucketOut::all(value.day_of_week, exponent),
-            month_change: MonthChangeOut::new(value.month_change, exponent),
-            categories: CategoryTotalOut::all(value.categories, exponent),
-            super_categories: CategoryTotalOut::all(value.super_categories, exponent),
-            stacked: StackedMonthlyOut::new(value.stacked, exponent),
-            stacked_tags: StackedMonthlyOut::new(value.stacked_tags, exponent),
-            tiers: value.tiers.into_iter().map(|tier| TierBucketOut::new(tier, exponent)).collect(),
+            baseline: BaselineOut::new(value.baseline),
+            monthly: BucketOut::all(value.monthly),
+            weekly: BucketOut::all(value.weekly),
+            quarterly: BucketOut::all(value.quarterly),
+            daily: BucketOut::all(value.daily),
+            day_of_week: BucketOut::all(value.day_of_week),
+            month_change: MonthChangeOut::new(value.month_change),
+            categories: CategoryTotalOut::all(value.categories),
+            super_categories: CategoryTotalOut::all(value.super_categories),
+            stacked: StackedMonthlyOut::new(value.stacked),
+            stacked_tags: StackedMonthlyOut::new(value.stacked_tags),
+            tiers: value.tiers.into_iter().map(TierBucketOut::new).collect(),
             streaks: value.streaks.into_iter().map(StreakOut::from).collect(),
             gaps: value.gaps.into_iter().map(GapOut::from).collect(),
-            consistency: value.consistency.into_iter().map(|row| ConsistencyOut::new(row, exponent)).collect(),
-            growth: value.growth.into_iter().map(|row| GrowthOut::new(row, exponent)).collect(),
-            top_days: value.top_days.into_iter().map(|day| DayTotalOut::new(day, exponent)).collect(),
-            top_transactions: value.top_transactions.into_iter().map(|txn| TopTxnOut::new(txn, exponent)).collect(),
-            daily_points: value.daily_points.into_iter().map(|point| DailyPointOut::new(point, exponent)).collect(),
+            consistency: value.consistency.into_iter().map(ConsistencyOut::new).collect(),
+            growth: value.growth.into_iter().map(GrowthOut::new).collect(),
+            top_days: value.top_days.into_iter().map(DayTotalOut::new).collect(),
+            top_transactions: value.top_transactions.into_iter().map(TopTxnOut::new).collect(),
+            daily_points: value.daily_points.into_iter().map(DailyPointOut::new).collect(),
             month_count: value.month_count as i64,
             has_enough_history: value.has_enough_history,
         }
@@ -393,13 +379,13 @@ pub struct CategoryComparisonOut {
 }
 
 impl CategoryComparisonOut {
-    fn new(value: RustCategoryComparison, exponent: u32) -> Self {
+    fn new(value: RustCategoryComparison) -> Self {
         Self {
             name: value.name,
             color: value.color,
-            total_minor: minor(value.total, exponent),
+            total_minor: value.total,
             share_pct: value.share_pct,
-            baseline_minor: value.baseline.map(|baseline| minor(baseline, exponent)),
+            baseline_minor: value.baseline,
             change_pct: value.change_pct,
         }
     }
@@ -414,19 +400,19 @@ pub enum HighlightOut {
 }
 
 impl HighlightOut {
-    fn new(value: RustHighlight, exponent: u32) -> Self {
+    fn new(value: RustHighlight) -> Self {
         match value {
             RustHighlight::CategoryAbove { name, change_pct, total } => {
-                HighlightOut::CategoryAbove { name, change_pct, total_minor: minor(total, exponent) }
+                HighlightOut::CategoryAbove { name, change_pct, total_minor: total }
             }
             RustHighlight::CategoryBelow { name, change_pct, total } => {
-                HighlightOut::CategoryBelow { name, change_pct, total_minor: minor(total, exponent) }
+                HighlightOut::CategoryBelow { name, change_pct, total_minor: total }
             }
             RustHighlight::NewCategory { name, total } => {
-                HighlightOut::NewCategory { name, total_minor: minor(total, exponent) }
+                HighlightOut::NewCategory { name, total_minor: total }
             }
             RustHighlight::BiggestDay { date, total, count } => {
-                HighlightOut::BiggestDay { date, total_minor: minor(total, exponent), count: count as i64 }
+                HighlightOut::BiggestDay { date, total_minor: total, count: count as i64 }
             }
         }
     }
@@ -445,17 +431,16 @@ pub struct OverviewOut {
 }
 
 impl OverviewOut {
-    /// Converts an overview whose money is in major units of a currency with `exponent`.
-    pub(crate) fn new(value: RustOverview, exponent: u32) -> Self {
+    pub(crate) fn new(value: RustOverview) -> Self {
         Self {
             from: value.from,
             to: value.to,
             days: value.days,
-            total_minor: minor(value.total, exponent),
-            per_day_minor: minor(value.per_day, exponent),
+            total_minor: value.total,
+            per_day_minor: value.per_day,
             count: value.count as i64,
-            categories: value.categories.into_iter().map(|row| CategoryComparisonOut::new(row, exponent)).collect(),
-            highlights: value.highlights.into_iter().map(|row| HighlightOut::new(row, exponent)).collect(),
+            categories: value.categories.into_iter().map(CategoryComparisonOut::new).collect(),
+            highlights: value.highlights.into_iter().map(HighlightOut::new).collect(),
         }
     }
 }
@@ -474,18 +459,17 @@ pub struct MonthPaceOut {
 }
 
 impl MonthPaceOut {
-    /// Converts a month pace whose money is in major units of a currency with `exponent`.
-    pub(crate) fn new(value: RustMonthPace, exponent: u32) -> Self {
+    pub(crate) fn new(value: RustMonthPace) -> Self {
         Self {
             month: value.month,
             day_of_month: value.day_of_month as i64,
             days_in_month: value.days_in_month as i64,
-            spent_minor: minor(value.spent, exponent),
-            previous_same_day_minor: value.previous_same_day.map(|total| minor(total, exponent)),
-            previous_total_minor: value.previous_total.map(|total| minor(total, exponent)),
-            change_vs_previous_minor: value.change_vs_previous.map(|change| minor(change, exponent)),
+            spent_minor: value.spent,
+            previous_same_day_minor: value.previous_same_day,
+            previous_total_minor: value.previous_total,
+            change_vs_previous_minor: value.change_vs_previous,
             change_vs_previous_pct: value.change_vs_previous_pct,
-            projected_total_minor: minor(value.projected_total, exponent),
+            projected_total_minor: value.projected_total,
         }
     }
 }
@@ -618,16 +602,15 @@ pub struct CategorySeriesOut {
 }
 
 impl CategorySeriesOut {
-    /// Converts a series whose money is in major units of a currency with `exponent`.
-    pub(crate) fn new(value: CategorySeries, exponent: u32) -> Self {
+    pub(crate) fn new(value: CategorySeries) -> Self {
         Self {
             months: value.months,
-            values_minor: all_minor(value.values, exponent),
-            total_minor: minor(value.total, exponent),
+            values_minor: value.values,
+            total_minor: value.total,
             txn_count: value.txn_count as i64,
             presence_pct: value.presence_pct,
             cv_all_months: value.cv_all_months,
-            monthly_avg_active_minor: minor(value.monthly_avg_active, exponent),
+            monthly_avg_active_minor: value.monthly_avg_active,
         }
     }
 }
@@ -663,21 +646,20 @@ pub struct DrillDownOut {
 }
 
 impl DrillDownOut {
-    /// Converts a drill-down whose money is in major units of a currency with `exponent`.
-    pub(crate) fn new(value: RustDrillDown, exponent: u32, expenses: Vec<crate::records::ExpenseRecordOut>) -> Self {
+    pub(crate) fn new(value: RustDrillDown, expenses: Vec<crate::records::ExpenseRecordOut>) -> Self {
         Self {
             from: value.from,
             to: value.to,
-            total_minor: minor(value.total, exponent),
+            total_minor: value.total,
             count: value.count as i64,
-            avg_per_tx_minor: minor(value.avg_per_tx, exponent),
+            avg_per_tx_minor: value.avg_per_tx,
             share_pct: value.share_pct,
-            baseline_minor: value.baseline.map(|baseline| minor(baseline, exponent)),
+            baseline_minor: value.baseline,
             change_pct: value.change_pct,
             months: value
                 .months
                 .into_iter()
-                .map(|month| MonthValueOut { month: month.month, total_minor: minor(month.total, exponent) })
+                .map(|month| MonthValueOut { month: month.month, total_minor: month.total })
                 .collect(),
             tags: value
                 .tags
@@ -686,7 +668,7 @@ impl DrillDownOut {
                     id: tag.id,
                     name: tag.name,
                     color: tag.color,
-                    total_minor: minor(tag.total, exponent),
+                    total_minor: tag.total,
                     count: tag.count as i64,
                 })
                 .collect(),

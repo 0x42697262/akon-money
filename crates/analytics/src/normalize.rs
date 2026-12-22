@@ -2,8 +2,9 @@ use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, Timelike};
 use serde::Serialize;
 
 use crate::calendar::{day_index_of, format_date, month_of};
-use crate::constants::{DECIMAL_BASE, DEFAULT_COLOR, SECONDS_PER_MINUTE, UNCATEGORIZED};
+use crate::constants::{DEFAULT_COLOR, SECONDS_PER_MINUTE, UNCATEGORIZED};
 use crate::input::Expense;
+use crate::money::{minor_amount, minor_scale, report_exponent};
 
 const LOCAL_TIMESTAMP_FORMAT: &str = "%Y-%m-%dT%H:%M:%S%.f";
 const BARE_DATE_FORMAT: &str = "%Y-%m-%d";
@@ -55,7 +56,9 @@ pub struct Txn {
     pub id: i64,
     pub date: String,
     pub day_index: i64,
-    pub amount: f64,
+    pub amount: i64,
+    #[serde(skip)]
+    pub exponent: u32,
     pub category: String,
     pub super_category: String,
     pub color: String,
@@ -66,13 +69,18 @@ impl Txn {
     pub fn month(&self) -> &str {
         month_of(&self.date)
     }
+
+    /// The amount in major units, for the extended engine that ports the old TypeScript math.
+    pub fn major(&self) -> f64 {
+        self.amount as f64 / minor_scale(self.exponent)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Alloc {
     pub date: String,
     pub day_index: i64,
-    pub amount: f64,
+    pub amount: i64,
     pub category: String,
     pub super_category: String,
     pub color: String,
@@ -82,12 +90,6 @@ impl Alloc {
     pub fn month(&self) -> &str {
         month_of(&self.date)
     }
-}
-
-pub fn major_amount(expense: &Expense) -> f64 {
-    let minor = expense.main_amount_minor.unwrap_or(expense.amount_minor);
-    let exponent = expense.main_currency_exponent.unwrap_or(expense.currency_exponent);
-    minor as f64 / DECIMAL_BASE.powi(exponent as i32)
 }
 
 pub fn is_spending_expense(expense: &Expense) -> bool {
@@ -112,6 +114,7 @@ fn color_or_default(color: &str) -> String {
 }
 
 pub fn normalize(records: &[Expense], zone: LocalZone) -> Vec<Txn> {
+    let exponent = report_exponent(records);
     let mut txns: Vec<Txn> = records
         .iter()
         .filter_map(|expense| {
@@ -121,7 +124,8 @@ pub fn normalize(records: &[Expense], zone: LocalZone) -> Vec<Txn> {
                 id: expense.id,
                 date: format_date(date),
                 day_index: day_index_of(date),
-                amount: major_amount(expense),
+                amount: minor_amount(expense, exponent),
+                exponent,
                 category: primary.map_or(UNCATEGORIZED.to_string(), |tag| label_or_uncategorized(&tag.name)),
                 super_category: primary
                     .map_or(UNCATEGORIZED.to_string(), |tag| label_or_uncategorized(&tag.category)),
@@ -135,6 +139,7 @@ pub fn normalize(records: &[Expense], zone: LocalZone) -> Vec<Txn> {
 }
 
 pub fn allocate(records: &[Expense], zone: LocalZone) -> Vec<Alloc> {
+    let exponent = report_exponent(records);
     let mut allocs = Vec::new();
     for expense in records {
         let Some(date) = zone.local_date(&expense.spent_at) else {
@@ -142,7 +147,7 @@ pub fn allocate(records: &[Expense], zone: LocalZone) -> Vec<Alloc> {
         };
         let date_key = format_date(date);
         let day_index = day_index_of(date);
-        let amount = major_amount(expense);
+        let amount = minor_amount(expense, exponent);
         if expense.tags.is_empty() {
             allocs.push(Alloc {
                 date: date_key,
@@ -217,7 +222,7 @@ mod tests {
     #[test]
     fn amounts_use_the_main_currency_value_when_present() {
         use crate::input::Expense;
-        use crate::normalize::major_amount;
+        use crate::normalize::normalize;
         let foreign = Expense {
             id: 1,
             amount_minor: 2_000,
@@ -227,9 +232,11 @@ mod tests {
             main_amount_minor: Some(127_626),
             main_currency_exponent: Some(2),
         };
-        assert_eq!(major_amount(&foreign), 1_276.26);
+        let txn = &normalize(std::slice::from_ref(&foreign), manila())[0];
+        assert_eq!((txn.amount, txn.major()), (127_626, 1_276.26));
         let legacy = Expense { main_amount_minor: None, main_currency_exponent: None, ..foreign };
-        assert_eq!(major_amount(&legacy), 20.0);
+        let txn = &normalize(&[legacy], manila())[0];
+        assert_eq!((txn.amount, txn.major()), (2_000, 20.0));
     }
 
     #[test]

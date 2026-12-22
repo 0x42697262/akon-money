@@ -47,12 +47,13 @@ pub fn lifestyle_inflation(records: &[Expense], income_multiplier: f64, zone: Lo
     }
     let month_slot: HashMap<&str, usize> =
         months.iter().enumerate().map(|(index, month)| (month.as_str(), index)).collect();
-    let mut series = vec![0.0; months.len()];
+    let mut totals = vec![0_i64; months.len()];
     for txn in txns.iter().filter(|txn| txn.is_spending) {
         if let Some(slot) = month_slot.get(txn.month()) {
-            series[*slot] += txn.amount;
+            totals[*slot] = totals[*slot].saturating_add(txn.amount);
         }
     }
+    let series: Vec<f64> = totals.iter().map(|total| *total as f64).collect();
     let (first, second) = half_averages(&series);
     if first == 0.0 {
         return None;

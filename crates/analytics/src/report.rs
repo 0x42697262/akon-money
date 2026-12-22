@@ -6,56 +6,59 @@ use serde::Serialize;
 use crate::calendar::{date_from_day_index, format_date, month_universe, parse_date, weekday_of, WEEKDAYS};
 use crate::constants::{
     LONG_ROLLING_DAYS, MAX_STACK_SERIES, MIN_MONTHS, MONTHS_PER_QUARTER, OTHER_COLOR, OTHER_SERIES, P25,
-    P50, P75, P90, P95, PERCENT, SHORT_ROLLING_DAYS, SPENDING_TIERS, TOP_DAYS, TOP_TRANSACTIONS,
+    P50, P75, P90, P95, PERCENT, SHORT_ROLLING_DAYS, TOP_DAYS, TOP_TRANSACTIONS,
     UNCATEGORIZED,
 };
 use crate::input::Expense;
+use crate::money::{report_exponent, round_minor, total_minor};
 use crate::normalize::{allocate, normalize, Alloc, LocalZone, Txn};
 use crate::ordered::OrderedMap;
-use crate::stats::{cv, linear_slope, mean, percentile, sum};
+use crate::stats::{cv, linear_slope, mean, percentile};
+use crate::tiers::tier_bounds;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Baseline {
-    pub total_outflows: f64,
-    pub true_spending: f64,
+    pub total_outflows: i64,
+    pub true_spending: i64,
     pub true_spending_pct: f64,
     pub num_transactions: usize,
     pub date_range_days: i64,
     pub active_spending_days: usize,
     pub spending_frequency_pct: f64,
-    pub avg_per_transaction: f64,
-    pub avg_per_active_day: f64,
-    pub avg_daily_over_range: f64,
-    pub median: f64,
-    pub p25: f64,
-    pub p75: f64,
-    pub p90: f64,
-    pub p95: f64,
+    pub avg_per_transaction: i64,
+    pub avg_per_active_day: i64,
+    pub avg_daily_over_range: i64,
+    /// The percentiles are `None` only for a report that merges separate ranges.
+    pub median: Option<i64>,
+    pub p25: Option<i64>,
+    pub p75: Option<i64>,
+    pub p90: Option<i64>,
+    pub p95: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Bucket {
     pub key: String,
-    pub total: f64,
+    pub total: i64,
     pub count: usize,
     pub active_days: usize,
-    pub avg_per_tx: f64,
-    pub avg_per_day: f64,
+    pub avg_per_tx: i64,
+    pub avg_per_day: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct MonthChange {
-    pub abs_change: f64,
+    pub abs_change: i64,
     pub change_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CategoryTotal {
     pub name: String,
-    pub total: f64,
+    pub total: i64,
     pub count: usize,
     pub pct_of_total: f64,
-    pub avg_per_tx: f64,
+    pub avg_per_tx: i64,
     pub color: String,
 }
 
@@ -65,13 +68,13 @@ pub struct StackedMonthly {
     pub months: Vec<String>,
     pub series: Vec<String>,
     pub color_of: BTreeMap<String, String>,
-    pub matrix: BTreeMap<String, BTreeMap<String, f64>>,
+    pub matrix: BTreeMap<String, BTreeMap<String, i64>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TierBucket {
     pub label: String,
-    pub total: f64,
+    pub total: i64,
     pub count: usize,
     pub pct_of_total: f64,
 }
@@ -94,30 +97,30 @@ pub struct Gap {
 pub struct Consistency {
     pub name: String,
     pub presence_pct: f64,
-    pub monthly_avg_all: f64,
-    pub monthly_avg_active: f64,
+    pub monthly_avg_all: i64,
+    pub monthly_avg_active: i64,
     pub cv_all_months: f64,
     pub cv_active_only: f64,
-    pub total: f64,
+    pub total: i64,
     pub color: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Growth {
     pub name: String,
-    pub first_half_avg: f64,
-    pub second_half_avg: f64,
+    pub first_half_avg: i64,
+    pub second_half_avg: i64,
     pub growth_pct: Option<f64>,
-    pub slope_per_month: f64,
+    pub slope_per_month: i64,
     pub slope_pct_of_mean: f64,
-    pub total: f64,
+    pub total: i64,
     pub color: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DayTotal {
     pub date: String,
-    pub total: f64,
+    pub total: i64,
     pub count: usize,
 }
 
@@ -125,7 +128,7 @@ pub struct DayTotal {
 pub struct TopTxn {
     pub id: i64,
     pub date: String,
-    pub amount: f64,
+    pub amount: i64,
     pub category: String,
     pub color: String,
 }
@@ -133,9 +136,9 @@ pub struct TopTxn {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DailyPoint {
     pub date: String,
-    pub total: f64,
-    pub avg7: f64,
-    pub avg30: f64,
+    pub total: i64,
+    pub avg7: i64,
+    pub avg30: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -168,7 +171,7 @@ pub fn analyze(records: &[Expense], zone: LocalZone) -> AnalyticsReport {
     let txns = normalize(records, zone);
     let allocs = allocate(records, zone);
     let months = month_universe(txns.iter().map(|txn| txn.date.as_str()));
-    let grand = sum(&amounts(&txns));
+    let grand = total_minor(amounts(&txns));
 
     let monthly = bucket_by(&txns, |txn| txn.month().to_string());
     let daily = bucket_by(&txns, |txn| txn.date.clone());
@@ -194,7 +197,7 @@ pub fn analyze(records: &[Expense], zone: LocalZone) -> AnalyticsReport {
         super_categories: category_totals(&allocs, |alloc| &alloc.super_category, grand),
         stacked: stacked_monthly(&allocs, &months, |alloc| &alloc.super_category),
         stacked_tags: stacked_monthly(&allocs, &months, |alloc| &alloc.category),
-        tiers: spending_tiers(&txns),
+        tiers: spending_tiers(&txns, report_exponent(records)),
         streaks,
         gaps,
         consistency: consistency(&allocs, &months),
@@ -210,8 +213,16 @@ pub fn analyze(records: &[Expense], zone: LocalZone) -> AnalyticsReport {
     }
 }
 
-fn amounts(txns: &[Txn]) -> Vec<f64> {
+fn amounts(txns: &[Txn]) -> Vec<i64> {
     txns.iter().map(|txn| txn.amount).collect()
+}
+
+fn floats(values: &[i64]) -> Vec<f64> {
+    values.iter().map(|value| *value as f64).collect()
+}
+
+fn average_minor(total: i64, count: usize) -> i64 {
+    round_minor(divide_or_zero(total as f64, count as f64))
 }
 
 fn ratio_pct(part: f64, whole: f64) -> f64 {
@@ -228,6 +239,10 @@ fn divide_or_zero(numerator: f64, denominator: f64) -> f64 {
     } else {
         numerator / denominator
     }
+}
+
+fn descending_minor(left: i64, right: i64) -> std::cmp::Ordering {
+    right.cmp(&left)
 }
 
 fn descending(left: f64, right: f64) -> std::cmp::Ordering {
@@ -254,10 +269,9 @@ fn iso_week_key(txn: &Txn) -> String {
 }
 
 fn baseline(txns: &[Txn]) -> Baseline {
-    let values = amounts(txns);
-    let total = sum(&values);
-    let spending: Vec<f64> = txns.iter().filter(|txn| txn.is_spending).map(|txn| txn.amount).collect();
-    let true_spending = sum(&spending);
+    let values = floats(&amounts(txns));
+    let total = total_minor(amounts(txns));
+    let true_spending = total_minor(txns.iter().filter(|txn| txn.is_spending).map(|txn| txn.amount));
     let active_days = txns.iter().map(|txn| txn.date.as_str()).collect::<HashSet<_>>().len();
     let range_days = match (txns.first(), txns.last()) {
         (Some(first), Some(last)) => last.day_index - first.day_index + 1,
@@ -266,24 +280,24 @@ fn baseline(txns: &[Txn]) -> Baseline {
     Baseline {
         total_outflows: total,
         true_spending,
-        true_spending_pct: ratio_pct(true_spending, total),
+        true_spending_pct: ratio_pct(true_spending as f64, total as f64),
         num_transactions: txns.len(),
         date_range_days: range_days,
         active_spending_days: active_days,
         spending_frequency_pct: ratio_pct(active_days as f64, range_days as f64),
-        avg_per_transaction: divide_or_zero(total, txns.len() as f64),
-        avg_per_active_day: divide_or_zero(total, active_days as f64),
-        avg_daily_over_range: divide_or_zero(total, range_days as f64),
-        median: percentile(&values, P50),
-        p25: percentile(&values, P25),
-        p75: percentile(&values, P75),
-        p90: percentile(&values, P90),
-        p95: percentile(&values, P95),
+        avg_per_transaction: average_minor(total, txns.len()),
+        avg_per_active_day: average_minor(total, active_days),
+        avg_daily_over_range: round_minor(divide_or_zero(total as f64, range_days as f64)),
+        median: Some(round_minor(percentile(&values, P50))),
+        p25: Some(round_minor(percentile(&values, P25))),
+        p75: Some(round_minor(percentile(&values, P75))),
+        p90: Some(round_minor(percentile(&values, P90))),
+        p95: Some(round_minor(percentile(&values, P95))),
     }
 }
 
 struct BucketTotals {
-    total: f64,
+    total: i64,
     count: usize,
     days: HashSet<String>,
 }
@@ -292,11 +306,11 @@ fn bucket_by(txns: &[Txn], key_of: impl Fn(&Txn) -> String) -> Vec<Bucket> {
     let mut buckets: OrderedMap<String, BucketTotals> = OrderedMap::new();
     for txn in txns {
         let bucket = buckets.entry_or_insert_with(key_of(txn), || BucketTotals {
-            total: 0.0,
+            total: 0,
             count: 0,
             days: HashSet::new(),
         });
-        bucket.total += txn.amount;
+        bucket.total = bucket.total.saturating_add(txn.amount);
         bucket.count += 1;
         bucket.days.insert(txn.date.clone());
     }
@@ -308,8 +322,8 @@ fn bucket_by(txns: &[Txn], key_of: impl Fn(&Txn) -> String) -> Vec<Bucket> {
             total: totals.total,
             count: totals.count,
             active_days: totals.days.len(),
-            avg_per_tx: divide_or_zero(totals.total, totals.count as f64),
-            avg_per_day: divide_or_zero(totals.total, totals.days.len() as f64),
+            avg_per_tx: average_minor(totals.total, totals.count),
+            avg_per_day: average_minor(totals.total, totals.days.len()),
         })
         .collect();
     out.sort_by(|left, right| left.key.cmp(&right.key));
@@ -317,27 +331,27 @@ fn bucket_by(txns: &[Txn], key_of: impl Fn(&Txn) -> String) -> Vec<Bucket> {
 }
 
 fn empty_bucket(key: &str) -> Bucket {
-    Bucket { key: key.to_string(), total: 0.0, count: 0, active_days: 0, avg_per_tx: 0.0, avg_per_day: 0.0 }
+    Bucket { key: key.to_string(), total: 0, count: 0, active_days: 0, avg_per_tx: 0, avg_per_day: 0 }
 }
 
 fn month_over_month(monthly: &[Bucket]) -> MonthChange {
     let [.., previous, current] = monthly else {
-        return MonthChange { abs_change: 0.0, change_pct: None };
+        return MonthChange { abs_change: 0, change_pct: None };
     };
-    let change = current.total - previous.total;
+    let change = current.total.saturating_sub(previous.total);
     MonthChange {
         abs_change: change,
-        change_pct: (previous.total != 0.0).then(|| change / previous.total * PERCENT),
+        change_pct: (previous.total != 0).then(|| change as f64 / previous.total as f64 * PERCENT),
     }
 }
 
 struct CategoryAccumulator {
-    total: f64,
+    total: i64,
     count: usize,
     color: String,
 }
 
-fn category_totals(allocs: &[Alloc], key_of: impl Fn(&Alloc) -> &String, grand_total: f64) -> Vec<CategoryTotal> {
+fn category_totals(allocs: &[Alloc], key_of: impl Fn(&Alloc) -> &String, grand_total: i64) -> Vec<CategoryTotal> {
     let mut totals: OrderedMap<String, CategoryAccumulator> = OrderedMap::new();
     for alloc in allocs {
         let key = key_of(alloc);
@@ -345,11 +359,11 @@ fn category_totals(allocs: &[Alloc], key_of: impl Fn(&Alloc) -> &String, grand_t
             continue;
         }
         let entry = totals.entry_or_insert_with(key.clone(), || CategoryAccumulator {
-            total: 0.0,
+            total: 0,
             count: 0,
             color: alloc.color.clone(),
         });
-        entry.total += alloc.amount;
+        entry.total = entry.total.saturating_add(alloc.amount);
         entry.count += 1;
     }
     let mut out: Vec<CategoryTotal> = totals
@@ -359,30 +373,32 @@ fn category_totals(allocs: &[Alloc], key_of: impl Fn(&Alloc) -> &String, grand_t
             name,
             total: entry.total,
             count: entry.count,
-            pct_of_total: ratio_pct(entry.total, grand_total),
-            avg_per_tx: divide_or_zero(entry.total, entry.count as f64),
+            pct_of_total: ratio_pct(entry.total as f64, grand_total as f64),
+            avg_per_tx: average_minor(entry.total, entry.count),
             color: entry.color,
         })
         .collect();
-    out.sort_by(|left, right| descending(left.total, right.total));
+    out.sort_by(|left, right| descending_minor(left.total, right.total));
     out
 }
 
 fn stacked_monthly(allocs: &[Alloc], months: &[String], key_of: impl Fn(&Alloc) -> &String) -> StackedMonthly {
     let mut color_of: BTreeMap<String, String> = BTreeMap::new();
-    let mut matrix: BTreeMap<String, BTreeMap<String, f64>> =
+    let mut matrix: BTreeMap<String, BTreeMap<String, i64>> =
         months.iter().map(|month| (month.clone(), BTreeMap::new())).collect();
-    let mut totals: OrderedMap<String, f64> = OrderedMap::new();
+    let mut totals: OrderedMap<String, i64> = OrderedMap::new();
     for alloc in allocs {
         let series = key_of(alloc);
         color_of.entry(series.clone()).or_insert_with(|| alloc.color.clone());
         if let Some(row) = matrix.get_mut(alloc.month()) {
-            *row.entry(series.clone()).or_insert(0.0) += alloc.amount;
+            let cell = row.entry(series.clone()).or_insert(0);
+            *cell = cell.saturating_add(alloc.amount);
         }
-        *totals.entry_or_insert_with(series.clone(), || 0.0) += alloc.amount;
+        let total = totals.entry_or_insert_with(series.clone(), || 0);
+        *total = total.saturating_add(alloc.amount);
     }
     let mut ranked = totals.into_entries();
-    ranked.sort_by(|left, right| descending(left.1, right.1));
+    ranked.sort_by(|left, right| descending_minor(left.1, right.1));
     let mut series: Vec<String> = ranked.into_iter().map(|(name, _)| name).collect();
     if series.len() > MAX_STACK_SERIES {
         let keep: HashSet<String> = series.iter().take(MAX_STACK_SERIES - 1).cloned().collect();
@@ -390,7 +406,8 @@ fn stacked_monthly(allocs: &[Alloc], months: &[String], key_of: impl Fn(&Alloc) 
             let folded: Vec<String> = row.keys().filter(|name| !keep.contains(*name)).cloned().collect();
             for name in folded {
                 if let Some(value) = row.remove(&name) {
-                    *row.entry(OTHER_SERIES.to_string()).or_insert(0.0) += value;
+                    let other = row.entry(OTHER_SERIES.to_string()).or_insert(0);
+                    *other = other.saturating_add(value);
                 }
             }
         }
@@ -401,22 +418,23 @@ fn stacked_monthly(allocs: &[Alloc], months: &[String], key_of: impl Fn(&Alloc) 
     StackedMonthly { months: months.to_vec(), series, color_of, matrix }
 }
 
-fn spending_tiers(txns: &[Txn]) -> Vec<TierBucket> {
-    let grand = sum(&amounts(txns));
-    let mut buckets: Vec<TierBucket> = SPENDING_TIERS
+fn spending_tiers(txns: &[Txn], exponent: u32) -> Vec<TierBucket> {
+    let grand = total_minor(amounts(txns));
+    let bounds = tier_bounds(exponent);
+    let mut buckets: Vec<TierBucket> = bounds
         .iter()
-        .map(|tier| TierBucket { label: tier.label.to_string(), total: 0.0, count: 0, pct_of_total: 0.0 })
+        .map(|tier| TierBucket { label: tier.label.clone(), total: 0, count: 0, pct_of_total: 0.0 })
         .collect();
     for txn in txns {
-        let index = SPENDING_TIERS
+        let index = bounds
             .iter()
-            .position(|tier| txn.amount <= tier.max)
-            .unwrap_or(SPENDING_TIERS.len() - 1);
-        buckets[index].total += txn.amount;
+            .position(|tier| tier.max_minor.is_none_or(|max| txn.amount <= max))
+            .unwrap_or(bounds.len() - 1);
+        buckets[index].total = buckets[index].total.saturating_add(txn.amount);
         buckets[index].count += 1;
     }
     for bucket in &mut buckets {
-        bucket.pct_of_total = ratio_pct(bucket.total, grand);
+        bucket.pct_of_total = ratio_pct(bucket.total as f64, grand as f64);
     }
     buckets
 }
@@ -456,7 +474,7 @@ fn streaks_and_gaps(txns: &[Txn]) -> (Vec<Streak>, Vec<Gap>) {
 }
 
 pub(crate) struct CategorySeriesRow {
-    pub series: Vec<f64>,
+    pub series: Vec<i64>,
     pub color: String,
 }
 
@@ -469,11 +487,11 @@ pub(crate) fn series_by_category(allocs: &[Alloc], months: &[String]) -> Vec<(St
             continue;
         }
         let row = by_category.entry_or_insert_with(alloc.category.clone(), || CategorySeriesRow {
-            series: vec![0.0; months.len()],
+            series: vec![0; months.len()],
             color: alloc.color.clone(),
         });
         if let Some(slot) = month_slot.get(alloc.month()) {
-            row.series[*slot] += alloc.amount;
+            row.series[*slot] = row.series[*slot].saturating_add(alloc.amount);
         }
     }
     by_category.into_entries()
@@ -490,18 +508,19 @@ fn consistency(allocs: &[Alloc], months: &[String]) -> Vec<Consistency> {
     let mut out: Vec<Consistency> = series_by_category(allocs, months)
         .into_iter()
         .filter_map(|(name, row)| {
-            let active = positive(&row.series);
+            let series = floats(&row.series);
+            let active = positive(&series);
             if active.len() < MIN_MONTHS {
                 return None;
             }
             Some(Consistency {
                 name,
                 presence_pct: active.len() as f64 / months.len() as f64 * PERCENT,
-                monthly_avg_all: mean(&row.series),
-                monthly_avg_active: mean(&active),
-                cv_all_months: cv(&row.series),
+                monthly_avg_all: round_minor(mean(&series)),
+                monthly_avg_active: round_minor(mean(&active)),
+                cv_all_months: cv(&series),
                 cv_active_only: cv(&active),
-                total: sum(&row.series),
+                total: total_minor(row.series),
                 color: row.color,
             })
         })
@@ -521,39 +540,41 @@ fn growth(allocs: &[Alloc], months: &[String]) -> Vec<Growth> {
     if months.len() < MIN_MONTHS {
         return Vec::new();
     }
-    let mut out: Vec<Growth> = series_by_category(allocs, months)
+    let mut ranked: Vec<(f64, Growth)> = series_by_category(allocs, months)
         .into_iter()
         .filter_map(|(name, row)| {
-            if positive(&row.series).len() < MIN_MONTHS {
+            let series = floats(&row.series);
+            if positive(&series).len() < MIN_MONTHS {
                 return None;
             }
-            let (first, second) = half_averages(&row.series);
-            let slope = linear_slope(&row.series);
-            let average = mean(&row.series);
-            Some(Growth {
+            let (first, second) = half_averages(&series);
+            let slope = linear_slope(&series);
+            let average = mean(&series);
+            let growth = Growth {
                 name,
-                first_half_avg: first,
-                second_half_avg: second,
+                first_half_avg: round_minor(first),
+                second_half_avg: round_minor(second),
                 growth_pct: (first != 0.0).then(|| (second - first) / first * PERCENT),
-                slope_per_month: slope,
+                slope_per_month: round_minor(slope),
                 slope_pct_of_mean: ratio_pct(slope, average),
-                total: sum(&row.series),
+                total: total_minor(row.series),
                 color: row.color,
-            })
+            };
+            Some((second, growth))
         })
         .collect();
-    out.sort_by(|left, right| match (left.growth_pct, right.growth_pct) {
-        (None, None) => descending(left.second_half_avg, right.second_half_avg),
+    ranked.sort_by(|(left_second, left), (right_second, right)| match (left.growth_pct, right.growth_pct) {
+        (None, None) => descending(*left_second, *right_second),
         (None, Some(_)) => std::cmp::Ordering::Less,
         (Some(_), None) => std::cmp::Ordering::Greater,
         (Some(left_pct), Some(right_pct)) => descending(left_pct, right_pct),
     });
-    out
+    ranked.into_iter().map(|(_, growth)| growth).collect()
 }
 
 fn top_spending_days(daily: &[Bucket], limit: usize) -> Vec<DayTotal> {
     let mut ranked = daily.to_vec();
-    ranked.sort_by(|left, right| descending(left.total, right.total));
+    ranked.sort_by(|left, right| descending_minor(left.total, right.total));
     ranked
         .into_iter()
         .take(limit)
@@ -563,7 +584,7 @@ fn top_spending_days(daily: &[Bucket], limit: usize) -> Vec<DayTotal> {
 
 fn top_transactions(txns: &[Txn], limit: usize) -> Vec<TopTxn> {
     let mut ranked = txns.to_vec();
-    ranked.sort_by(|left, right| descending(left.amount, right.amount));
+    ranked.sort_by(|left, right| descending_minor(left.amount, right.amount));
     ranked
         .into_iter()
         .take(limit)
@@ -576,11 +597,14 @@ fn daily_series(txns: &[Txn]) -> Vec<DailyPoint> {
         return Vec::new();
     };
     let start = first.day_index;
-    let mut totals = vec![0.0; (last.day_index - start + 1) as usize];
+    let mut totals = vec![0_i64; (last.day_index - start + 1) as usize];
     for txn in txns {
-        totals[(txn.day_index - start) as usize] += txn.amount;
+        let slot = &mut totals[(txn.day_index - start) as usize];
+        *slot = slot.saturating_add(txn.amount);
     }
-    let rolling = |position: usize, window: usize| mean(&totals[(position + 1).saturating_sub(window)..=position]);
+    let values = floats(&totals);
+    let rolling =
+        |position: usize, window: usize| round_minor(mean(&values[(position + 1).saturating_sub(window)..=position]));
     totals
         .iter()
         .enumerate()

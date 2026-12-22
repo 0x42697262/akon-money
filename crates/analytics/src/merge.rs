@@ -4,29 +4,31 @@
 use std::collections::BTreeMap;
 
 use crate::constants::{PERCENT, TOP_DAYS, TOP_TRANSACTIONS};
+use crate::money::{round_minor, total_minor};
 use crate::drill_down::{DrillDown, DrillTag, MonthValue};
 use crate::ordered::OrderedMap;
 use crate::overview::{CategoryComparison, Overview};
 use crate::report::{AnalyticsReport, Baseline, Bucket, CategoryTotal, MonthChange, StackedMonthly, TierBucket};
 
-fn share(part: f64, whole: f64) -> f64 {
-    if whole > 0.0 {
-        part / whole * PERCENT
+fn share(part: i64, whole: i64) -> f64 {
+    if whole > 0 {
+        part as f64 / whole as f64 * PERCENT
     } else {
         0.0
     }
 }
 
-fn average(total: f64, count: usize) -> f64 {
+fn average<N: TryInto<i64>>(total: i64, count: N) -> i64 {
+    let count: i64 = count.try_into().unwrap_or_default();
     if count > 0 {
-        total / count as f64
+        round_minor(total as f64 / count as f64)
     } else {
-        0.0
+        0
     }
 }
 
-fn descending(left: f64, right: f64) -> std::cmp::Ordering {
-    right.partial_cmp(&left).unwrap_or(std::cmp::Ordering::Equal)
+fn descending(left: i64, right: i64) -> std::cmp::Ordering {
+    right.cmp(&left)
 }
 
 /// One overview over all `parts`, in range order: totals and counts add up, each category is
@@ -36,19 +38,19 @@ pub fn merge_overviews(parts: Vec<Overview>) -> Option<Overview> {
     if parts.len() < 2 {
         return parts.into_iter().next();
     }
-    let total: f64 = parts.iter().map(|part| part.total).sum();
+    let total = total_minor(parts.iter().map(|part| part.total));
     let days: i64 = parts.iter().map(|part| part.days).sum();
     let mut by_name: OrderedMap<String, CategoryComparison> = OrderedMap::new();
     for category in parts.iter().flat_map(|part| part.categories.iter()) {
         let entry = by_name.entry_or_insert_with(category.name.clone(), || CategoryComparison {
             name: category.name.clone(),
             color: category.color.clone(),
-            total: 0.0,
+            total: 0,
             share_pct: 0.0,
             baseline: None,
             change_pct: None,
         });
-        entry.total += category.total;
+        entry.total = entry.total.saturating_add(category.total);
     }
     let mut categories: Vec<CategoryComparison> = by_name
         .into_entries()
@@ -63,7 +65,7 @@ pub fn merge_overviews(parts: Vec<Overview>) -> Option<Overview> {
         to,
         days,
         total,
-        per_day: if days > 0 { total / days as f64 } else { 0.0 },
+        per_day: average(total, days),
         count: parts.iter().map(|part| part.count).sum(),
         categories,
         highlights: Vec::new(),
@@ -75,13 +77,13 @@ fn merge_buckets<'a>(buckets: impl Iterator<Item = &'a Bucket>) -> Vec<Bucket> {
     for bucket in buckets {
         let entry = by_key.entry_or_insert_with(bucket.key.clone(), || Bucket {
             key: bucket.key.clone(),
-            total: 0.0,
+            total: 0,
             count: 0,
             active_days: 0,
-            avg_per_tx: 0.0,
-            avg_per_day: 0.0,
+            avg_per_tx: 0,
+            avg_per_day: 0,
         });
-        entry.total += bucket.total;
+        entry.total = entry.total.saturating_add(bucket.total);
         entry.count += bucket.count;
         entry.active_days += bucket.active_days;
     }
@@ -96,18 +98,18 @@ fn merge_buckets<'a>(buckets: impl Iterator<Item = &'a Bucket>) -> Vec<Bucket> {
         .collect()
 }
 
-fn merge_groups<'a>(groups: impl Iterator<Item = &'a CategoryTotal>, total: f64) -> Vec<CategoryTotal> {
+fn merge_groups<'a>(groups: impl Iterator<Item = &'a CategoryTotal>, total: i64) -> Vec<CategoryTotal> {
     let mut by_name: OrderedMap<String, CategoryTotal> = OrderedMap::new();
     for group in groups {
         let entry = by_name.entry_or_insert_with(group.name.clone(), || CategoryTotal {
             name: group.name.clone(),
-            total: 0.0,
+            total: 0,
             count: 0,
             pct_of_total: 0.0,
-            avg_per_tx: 0.0,
+            avg_per_tx: 0,
             color: group.color.clone(),
         });
-        entry.total += group.total;
+        entry.total = entry.total.saturating_add(group.total);
         entry.count += group.count;
     }
     let mut merged: Vec<CategoryTotal> = by_name
@@ -143,16 +145,16 @@ fn merge_stacked<'a>(parts: impl Iterator<Item = &'a StackedMonthly>) -> Stacked
     merged
 }
 
-fn merge_tiers<'a>(tiers: impl Iterator<Item = &'a TierBucket>, total: f64) -> Vec<TierBucket> {
+fn merge_tiers<'a>(tiers: impl Iterator<Item = &'a TierBucket>, total: i64) -> Vec<TierBucket> {
     let mut by_label: OrderedMap<String, TierBucket> = OrderedMap::new();
     for tier in tiers {
         let entry = by_label.entry_or_insert_with(tier.label.clone(), || TierBucket {
             label: tier.label.clone(),
-            total: 0.0,
+            total: 0,
             count: 0,
             pct_of_total: 0.0,
         });
-        entry.total += tier.total;
+        entry.total = entry.total.saturating_add(tier.total);
         entry.count += tier.count;
     }
     by_label
@@ -163,8 +165,8 @@ fn merge_tiers<'a>(tiers: impl Iterator<Item = &'a TierBucket>, total: f64) -> V
 }
 
 fn merge_baseline<'a>(parts: impl Iterator<Item = &'a Baseline> + Clone) -> Baseline {
-    let spending: f64 = parts.clone().map(|part| part.true_spending).sum();
-    let outflows: f64 = parts.clone().map(|part| part.total_outflows).sum();
+    let spending = total_minor(parts.clone().map(|part| part.true_spending));
+    let outflows = total_minor(parts.clone().map(|part| part.total_outflows));
     let count: usize = parts.clone().map(|part| part.num_transactions).sum();
     let days: i64 = parts.clone().map(|part| part.date_range_days).sum();
     let active: usize = parts.map(|part| part.active_spending_days).sum();
@@ -175,19 +177,19 @@ fn merge_baseline<'a>(parts: impl Iterator<Item = &'a Baseline> + Clone) -> Base
         num_transactions: count,
         date_range_days: days,
         active_spending_days: active,
-        spending_frequency_pct: share(active as f64, days as f64),
+        spending_frequency_pct: if days > 0 { active as f64 / days as f64 * PERCENT } else { 0.0 },
         avg_per_transaction: average(spending, count),
         avg_per_active_day: average(spending, active),
-        avg_daily_over_range: if days > 0 { spending / days as f64 } else { 0.0 },
-        median: f64::NAN,
-        p25: f64::NAN,
-        p75: f64::NAN,
-        p90: f64::NAN,
-        p95: f64::NAN,
+        avg_daily_over_range: average(spending, days),
+        median: None,
+        p25: None,
+        p75: None,
+        p90: None,
+        p95: None,
     }
 }
 
-fn top<T: Clone>(rows: impl Iterator<Item = T>, value_of: impl Fn(&T) -> f64, limit: usize) -> Vec<T> {
+fn top<T: Clone>(rows: impl Iterator<Item = T>, value_of: impl Fn(&T) -> i64, limit: usize) -> Vec<T> {
     let mut ranked: Vec<T> = rows.collect();
     ranked.sort_by(|left, right| descending(value_of(left), value_of(right)));
     ranked.truncate(limit);
@@ -195,7 +197,7 @@ fn top<T: Clone>(rows: impl Iterator<Item = T>, value_of: impl Fn(&T) -> f64, li
 }
 
 /// One report over all `parts`, in range order. Sums, counts, shares and averages are taken
-/// over the combined parts; the percentiles (median, p25 to p95) are NaN because the parts do
+/// over the combined parts; the percentiles (median, p25 to p95) are `None` because the parts do
 /// not carry their rows; month-over-month change is 0 with no percentage; consistency and
 /// growth are empty. `None` without parts.
 pub fn merge_reports(parts: Vec<AnalyticsReport>) -> Option<AnalyticsReport> {
@@ -210,7 +212,7 @@ pub fn merge_reports(parts: Vec<AnalyticsReport>) -> Option<AnalyticsReport> {
         quarterly: merge_buckets(parts.iter().flat_map(|part| part.quarterly.iter())),
         daily: merge_buckets(parts.iter().flat_map(|part| part.daily.iter())),
         day_of_week: merge_buckets(parts.iter().flat_map(|part| part.day_of_week.iter())),
-        month_change: MonthChange { abs_change: 0.0, change_pct: None },
+        month_change: MonthChange { abs_change: 0, change_pct: None },
         categories: merge_groups(parts.iter().flat_map(|part| part.categories.iter()), total),
         super_categories: merge_groups(parts.iter().flat_map(|part| part.super_categories.iter()), total),
         stacked: merge_stacked(parts.iter().map(|part| &part.stacked)),
@@ -240,8 +242,8 @@ pub fn merge_drills(parts: Vec<DrillDown>, months: Vec<MonthValue>) -> Option<Dr
     let first = parts.first()?;
     let from = first.from.clone();
     let to = parts.last().map(|part| part.to.clone()).unwrap_or_default();
-    let total: f64 = parts.iter().map(|part| part.total).sum();
-    let window_total: f64 = parts.iter().map(|part| part.window_total).sum();
+    let total = total_minor(parts.iter().map(|part| part.total));
+    let window_total = total_minor(parts.iter().map(|part| part.window_total));
     let count: usize = parts.iter().map(|part| part.count).sum();
     let mut by_id: OrderedMap<i64, DrillTag> = OrderedMap::new();
     for tag in parts.iter().flat_map(|part| part.tags.iter()) {
@@ -249,10 +251,10 @@ pub fn merge_drills(parts: Vec<DrillDown>, months: Vec<MonthValue>) -> Option<Dr
             id: tag.id,
             name: tag.name.clone(),
             color: tag.color.clone(),
-            total: 0.0,
+            total: 0,
             count: 0,
         });
-        entry.total += tag.total;
+        entry.total = entry.total.saturating_add(tag.total);
         entry.count += tag.count;
     }
     let mut tags: Vec<DrillTag> = by_id.into_entries().into_iter().map(|(_, tag)| tag).collect();
@@ -351,11 +353,11 @@ mod tests {
         let merged = merge_overviews(parts.to_vec()).unwrap();
 
         assert_eq!((merged.from.as_str(), merged.to.as_str()), ("2026-09-01", "2026-11-30"));
-        assert_eq!((merged.days, merged.count, merged.total), (60, 4, 1_600.0));
-        assert_eq!(merged.per_day, 1_600.0 / 60.0);
-        let rows: Vec<(&str, f64, f64)> =
+        assert_eq!((merged.days, merged.count, merged.total), (60, 4, 160_000));
+        assert_eq!(merged.per_day, 2_667);
+        let rows: Vec<(&str, i64, f64)> =
             merged.categories.iter().map(|row| (row.name.as_str(), row.total, row.share_pct)).collect();
-        assert_eq!(rows, vec![("Bills", 1_000.0, 62.5), ("Food", 600.0, 37.5)]);
+        assert_eq!(rows, vec![("Bills", 100_000, 62.5), ("Food", 60_000, 37.5)]);
         assert!(merged.categories.iter().all(|row| row.baseline.is_none() && row.change_pct.is_none()));
         assert!(merged.highlights.is_empty());
     }
@@ -364,23 +366,26 @@ mod tests {
     fn reports_add_up_and_leave_the_percentiles_unknown() {
         let merged = merge_reports(vec![report(0), report(2)]).unwrap();
 
-        assert_eq!((merged.baseline.true_spending, merged.baseline.num_transactions), (1_600.0, 4));
-        assert_eq!(merged.baseline.avg_per_transaction, 400.0);
+        assert_eq!((merged.baseline.true_spending, merged.baseline.num_transactions), (160_000, 4));
+        assert_eq!(merged.baseline.avg_per_transaction, 40_000);
         assert_eq!(merged.baseline.date_range_days, 4 + 1);
-        assert!(merged.baseline.median.is_nan() && merged.baseline.p95.is_nan());
+        assert!(merged.baseline.median.is_none() && merged.baseline.p95.is_none());
         let months: Vec<&str> = merged.monthly.iter().map(|bucket| bucket.key.as_str()).collect();
         assert_eq!(months, vec!["2026-09", "2026-11"]);
-        let tags: Vec<(&str, f64, usize, f64)> =
+        let tags: Vec<(&str, i64, usize, f64)> =
             merged.categories.iter().map(|row| (row.name.as_str(), row.total, row.count, row.pct_of_total)).collect();
-        assert_eq!(tags, vec![("Rent", 1_000.0, 1, 62.5), ("Daily Food", 600.0, 3, 37.5)]);
-        assert_eq!(merged.categories[1].avg_per_tx, 200.0);
-        let weekday_total: f64 = merged.day_of_week.iter().map(|bucket| bucket.total).sum();
-        assert_eq!(weekday_total, 1_600.0);
-        assert!(merged.day_of_week.iter().all(|bucket| bucket.count == 0 || bucket.avg_per_tx == bucket.total / bucket.count as f64));
+        assert_eq!(tags, vec![("Rent", 100_000, 1, 62.5), ("Daily Food", 60_000, 3, 37.5)]);
+        assert_eq!(merged.categories[1].avg_per_tx, 20_000);
+        let weekday_total: i64 = merged.day_of_week.iter().map(|bucket| bucket.total).sum();
+        assert_eq!(weekday_total, 160_000);
+        assert!(merged
+            .day_of_week
+            .iter()
+            .all(|bucket| bucket.count == 0 || bucket.avg_per_tx == bucket.total / bucket.count as i64));
         let tiers: f64 = merged.tiers.iter().map(|tier| tier.pct_of_total).sum();
         assert!((tiers - 100.0).abs() < 1e-9);
-        assert_eq!(merged.top_days.first().map(|top| top.total), Some(1_000.0));
-        assert_eq!((merged.month_change.abs_change, merged.month_change.change_pct), (0.0, None));
+        assert_eq!(merged.top_days.first().map(|top| top.total), Some(100_000));
+        assert_eq!((merged.month_change.abs_change, merged.month_change.change_pct), (0, None));
         assert_eq!(merged.month_count, 2);
         assert!(merged.consistency.is_empty() && merged.growth.is_empty());
     }
@@ -390,14 +395,14 @@ mod tests {
         let months = food_drill(2).months;
         let merged = merge_drills((0..3).map(food_drill).collect(), months.clone()).unwrap();
 
-        assert_eq!((merged.total, merged.count), (600.0, 3));
-        assert_eq!(merged.avg_per_tx, 200.0);
-        assert_eq!(merged.window_total, 2_100.0);
-        assert_eq!(merged.share_pct, 600.0 / 2_100.0 * 100.0);
+        assert_eq!((merged.total, merged.count), (60_000, 3));
+        assert_eq!(merged.avg_per_tx, 20_000);
+        assert_eq!(merged.window_total, 210_000);
+        assert_eq!(merged.share_pct, 60_000.0 / 210_000.0 * 100.0);
         assert_eq!((merged.from.as_str(), merged.to.as_str()), ("2026-09-01", "2026-11-30"));
         assert_eq!(merged.expense_ids, vec![3, 1, 5]);
-        let tags: Vec<(i64, f64, usize)> = merged.tags.iter().map(|tag| (tag.id, tag.total, tag.count)).collect();
-        assert_eq!(tags, vec![(LUNCH, 600.0, 3)]);
+        let tags: Vec<(i64, i64, usize)> = merged.tags.iter().map(|tag| (tag.id, tag.total, tag.count)).collect();
+        assert_eq!(tags, vec![(LUNCH, 60_000, 3)]);
         assert_eq!(merged.months, months);
         assert!(merged.baseline.is_none() && merged.change_pct.is_none());
     }
@@ -405,7 +410,7 @@ mod tests {
     #[test]
     fn one_part_comes_back_unchanged_and_no_parts_is_none() {
         assert_eq!(merge_reports(vec![report(0)]), Some(report(0)));
-        assert_eq!(merge_drills(vec![food_drill(0)], Vec::new()).map(|drill| drill.total), Some(400.0));
+        assert_eq!(merge_drills(vec![food_drill(0)], Vec::new()).map(|drill| drill.total), Some(40_000));
         assert!(merge_overviews(Vec::new()).is_none());
         assert!(merge_reports(Vec::new()).is_none());
         assert!(merge_drills(Vec::new(), Vec::new()).is_none());

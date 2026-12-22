@@ -109,13 +109,13 @@ fn scenario_categories(txns: &[Txn], projection: &ProjectionReport) -> Vec<Scena
                 .iter()
                 .map(|month| {
                     let amounts: Vec<f64> =
-                        rows.iter().filter(|txn| txn.month() == month).map(|txn| txn.amount).collect();
+                        rows.iter().filter(|txn| txn.month() == month).map(|txn| txn.major()).collect();
                     sum(&amounts)
                 })
                 .filter(|total| *total > 0.0)
                 .collect();
             let prior: Vec<f64> =
-                rows.iter().filter(|txn| Some(year_of(&txn.date)) == prior_year).map(|txn| txn.amount).collect();
+                rows.iter().filter(|txn| Some(year_of(&txn.date)) == prior_year).map(|txn| txn.major()).collect();
             ScenarioCategory {
                 category: row.category.clone(),
                 color: row.color.clone(),
@@ -241,8 +241,8 @@ pub fn scenario_report(txns: &[Txn], projection: &ProjectionReport) -> ScenarioR
     let last_day = txns.last().map_or(0, |txn| txn.day_index);
     let range_years = (last_day - first_day + 1).max(1) as f64 / DAYS_PER_YEAR;
     let mut large_by_category: HashMap<&str, f64> = HashMap::new();
-    for txn in txns.iter().filter(|txn| txn.amount >= MOMENTUM_LARGE_FLOOR) {
-        *large_by_category.entry(txn.category.as_str()).or_insert(0.0) += txn.amount / range_years;
+    for txn in txns.iter().filter(|txn| txn.major() >= MOMENTUM_LARGE_FLOOR) {
+        *large_by_category.entry(txn.category.as_str()).or_insert(0.0) += txn.major() / range_years;
     }
     let large_of = |category: &ScenarioCategory| large_by_category.get(category.category.as_str()).copied().unwrap_or_default();
 

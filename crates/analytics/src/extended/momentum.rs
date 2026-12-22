@@ -75,7 +75,7 @@ pub struct MomentumReport {
 pub(crate) fn daily_totals(txns: &[Txn]) -> HashMap<i64, f64> {
     let mut totals = HashMap::new();
     for txn in txns {
-        *totals.entry(txn.day_index).or_insert(0.0) += txn.amount;
+        *totals.entry(txn.day_index).or_insert(0.0) += txn.major();
     }
     totals
 }
@@ -107,7 +107,7 @@ fn label_for(average_ratio: f64) -> MomentumLabel {
 }
 
 pub fn momentum_report(txns: &[Txn]) -> MomentumReport {
-    let amounts: Vec<f64> = txns.iter().map(|txn| txn.amount).collect();
+    let amounts: Vec<f64> = txns.iter().map(|txn| txn.major()).collect();
     let large_threshold = MOMENTUM_LARGE_FLOOR.max(percentile(&amounts, P90));
     let totals = daily_totals(txns);
     let first_day = txns.first().map_or(0, |txn| txn.day_index);
@@ -116,7 +116,7 @@ pub fn momentum_report(txns: &[Txn]) -> MomentumReport {
     let normal_week = sum(&amounts) / range_days as f64 * DAYS_PER_WEEK as f64;
     let mut events: Vec<MomentumEvent> = txns
         .iter()
-        .filter(|txn| txn.amount >= large_threshold)
+        .filter(|txn| txn.major() >= large_threshold)
         .map(|txn| {
             let pre = (txn.day_index - DAYS_PER_WEEK, txn.day_index - 1);
             let post = (txn.day_index + 1, txn.day_index + DAYS_PER_WEEK);
@@ -127,7 +127,7 @@ pub fn momentum_report(txns: &[Txn]) -> MomentumReport {
                 id: txn.id,
                 date: txn.date.clone(),
                 day_index: txn.day_index,
-                amount: txn.amount,
+                amount: txn.major(),
                 category: txn.category.clone(),
                 color: txn.color.clone(),
                 pre_total,

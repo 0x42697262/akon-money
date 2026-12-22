@@ -288,7 +288,7 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
         let clipped = filter_by_date_range(&records, &from, &to, zone);
-        Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, zone), report_exponent(&records)))
+        Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, zone)))
     }
 
     pub fn analyze_spending(&self, from: String, to: String, zone_minutes: i32) -> Result<AnalyticsReportOut, FfiError> {
@@ -296,7 +296,7 @@ impl Store {
         let records = spending_only(&analytics_records(store::read::expenses::all(&conn)?));
         let zone = zone_of(zone_minutes)?;
         let clipped = filter_by_date_range(&records, &from, &to, zone);
-        Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, zone), report_exponent(&records)))
+        Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, zone)))
     }
 
     pub fn drill_down(
@@ -315,7 +315,7 @@ impl Store {
         let drill = analytics::drill_down::drill_down(&records, &filter.into(), period, date_of(&today)?, zone);
         let mut by_id: HashMap<i64, store::models::ExpenseRecord> = rows.into_iter().map(|row| (row.id, row)).collect();
         let expenses = drill.expense_ids.iter().filter_map(|id| by_id.remove(id)).map(ExpenseRecordOut::from).collect();
-        Ok(DrillDownOut::new(drill, report_exponent(&records), expenses))
+        Ok(DrillDownOut::new(drill, expenses))
     }
 
     pub fn overview_ranges(
@@ -338,7 +338,7 @@ impl Store {
             })
             .collect::<Result<Vec<_>, FfiError>>()?;
         let merged = analytics::merge::merge_overviews(parts).ok_or_else(no_ranges)?;
-        Ok(OverviewOut::new(merged, report_exponent(&records)))
+        Ok(OverviewOut::new(merged))
     }
 
     pub fn analyze_spending_ranges(
@@ -354,7 +354,7 @@ impl Store {
             .map(|range| analytics::report::analyze(&filter_by_date_range(&records, &range.from, &range.to, zone), zone))
             .collect();
         let merged = analytics::merge::merge_reports(parts).ok_or_else(no_ranges)?;
-        Ok(AnalyticsReportOut::new(merged, report_exponent(&records)))
+        Ok(AnalyticsReportOut::new(merged))
     }
 
     pub fn drill_down_parts(
@@ -381,7 +381,7 @@ impl Store {
         let mut expenses: Vec<ExpenseRecordOut> =
             merged.expense_ids.iter().filter_map(|id| by_id.remove(id)).map(ExpenseRecordOut::from).collect();
         expenses.sort_by(|left, right| right.spent_at.cmp(&left.spent_at));
-        Ok(DrillDownOut::new(merged, report_exponent(&records), expenses))
+        Ok(DrillDownOut::new(merged, expenses))
     }
 
     pub fn overview(
@@ -397,7 +397,7 @@ impl Store {
         let zone = zone_of(zone_minutes)?;
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
         let overview = analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), zone);
-        Ok(OverviewOut::new(overview, report_exponent(&records)))
+        Ok(OverviewOut::new(overview))
     }
 
     pub fn month_pace(&self, today: String, zone_minutes: i32) -> Result<MonthPaceOut, FfiError> {
@@ -405,7 +405,7 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
         let pace = analytics::overview::month_pace(&records, date_of(&today)?, zone);
-        Ok(MonthPaceOut::new(pace, report_exponent(&records)))
+        Ok(MonthPaceOut::new(pace))
     }
 
     pub fn category_series(
@@ -419,7 +419,7 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
         let clipped = filter_by_date_range(&records, &from, &to, zone);
-        Ok(CategorySeriesOut::new(analytics::drill::category_series(&clipped, &name, zone), report_exponent(&records)))
+        Ok(CategorySeriesOut::new(analytics::drill::category_series(&clipped, &name, zone)))
     }
 
     pub fn extended_metrics(
