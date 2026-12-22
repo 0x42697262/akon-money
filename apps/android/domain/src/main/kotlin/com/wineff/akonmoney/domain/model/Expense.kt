@@ -23,6 +23,8 @@ data class Expense(
     val mainAmountDisplay: String,
 ) {
     val isForeign: Boolean get() = currency.code != mainCurrency.code
+
+    val isSpending: Boolean get() = tags.none { it.isTransfer }
 }
 
 sealed interface DraftAmount {

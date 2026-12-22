@@ -25,8 +25,6 @@ import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.pow
 
-internal fun Expense.isSpending(): Boolean = tags.none { it.isTransfer }
-
 internal fun Expense.toItem(zone: ZoneId): ExpenseItem = ExpenseItem(
     id = id,
     note = notes,
@@ -34,7 +32,7 @@ internal fun Expense.toItem(zone: ZoneId): ExpenseItem = ExpenseItem(
     date = spentOn,
     time = runCatching { OffsetDateTime.parse(spentAt).atZoneSameInstant(zone).toLocalTime() }.getOrNull(),
     amount = formatMoney(mainAmountMinor, mainCurrency.format(), FractionMode.Auto),
-    isTransfer = !isSpending(),
+    isTransfer = !isSpending,
     ratePending = rateSource == RateOrigin.EcbProvisional,
 )
 
@@ -146,7 +144,7 @@ internal fun calendarMonth(
             )
         }
     val selected = expenses.filter { it.spentOn == selectedDay }
-    val selectedTotal = selected.filter { it.isSpending() }.sumOf { it.mainAmountMinor }
+    val selectedTotal = selected.filter { it.isSpending }.sumOf { it.mainAmountMinor }
     return CalendarMonth(
         month = month,
         weekStart = preferences.weekStart,
@@ -168,6 +166,6 @@ internal fun todayLine(expenses: List<Expense>, today: LocalDate, zone: ZoneId):
     expenses.filter { it.spentOn == today }.map { it.toItem(zone) }
 
 internal fun todayTotal(expenses: List<Expense>, today: LocalDate, currency: Currency): String {
-    val minor = expenses.filter { it.spentOn == today && it.isSpending() }.sumOf { it.mainAmountMinor }
+    val minor = expenses.filter { it.spentOn == today && it.isSpending }.sumOf { it.mainAmountMinor }
     return formatMoney(minor, currency.format(), FractionMode.Auto)
 }
