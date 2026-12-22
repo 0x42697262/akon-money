@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import com.wineff.akonmoney.ui.feature.editor.R
 
 private val KeyHeight = 52.dp
 private val SaveMinFontSize = 10.sp
+private val SaveLabelPadding = 6.dp
 private val KeySpacing = 8.dp
 private const val DISABLED_CONTAINER_ALPHA = 0.12f
 
@@ -183,6 +185,7 @@ private fun SaveLabel(text: String) {
     val style = MaterialTheme.typography.titleMedium
     Text(
         text = text,
+        modifier = Modifier.padding(horizontal = SaveLabelPadding),
         style = style,
         maxLines = 1,
         autoSize = TextAutoSize.StepBased(minFontSize = SaveMinFontSize, maxFontSize = style.fontSize),
