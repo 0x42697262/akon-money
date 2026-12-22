@@ -195,6 +195,18 @@ class InsightsViewModelTest {
     }
 
     @Test
+    fun `a late Reset tap never replaces an open dialog`() = runTest(dispatcher) {
+        val viewModel = malformedFilterViewModel(MalformedFilter(preferences))
+        viewModel.openCustomRange()
+        advanceUntilIdle()
+
+        viewModel.askResetFilters(GroupBy.Tag)
+        advanceUntilIdle()
+
+        assertEquals(InsightsDialog.CustomRange, viewModel.state.value.dialog)
+    }
+
+    @Test
     fun `the filter reset confirmation survives process death`() = runTest(dispatcher) {
         val handle = SavedStateHandle()
         val first = malformedFilterViewModel(MalformedFilter(preferences), handle)

@@ -339,7 +339,7 @@ class TagsViewModel(
     }
 
     fun askResetIcons(retry: IconRetry) {
-        dialog.value = TagsDialog.ConfirmResetIcons(retry)
+        if (dialog.value == null) dialog.value = TagsDialog.ConfirmResetIcons(retry)
     }
 
     fun confirmResetIcons() {

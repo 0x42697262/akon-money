@@ -193,6 +193,17 @@ class TagsViewModelTest {
         }
 
     @Test
+    fun `a late Reset tap never replaces an open tag form`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openEdit(COFFEE.id)
+        val editing = viewModel.state.value.dialog
+
+        viewModel.askResetIcons(IconRetry(NEW_TAG_ID, PICKED_ICON))
+
+        assertEquals(editing, viewModel.state.value.dialog)
+    }
+
+    @Test
     fun `the tag icon reset confirmation survives process death`() = runTest(dispatcher) {
         val handle = SavedStateHandle()
         val first = started(handle)

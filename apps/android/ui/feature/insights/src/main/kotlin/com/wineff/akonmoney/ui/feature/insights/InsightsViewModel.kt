@@ -239,7 +239,9 @@ class InsightsViewModel(
         }
     }
 
-    fun askResetFilters(groupBy: GroupBy) = showDialog(InsightsDialog.ConfirmResetFilters(groupBy))
+    fun askResetFilters(groupBy: GroupBy) {
+        if (currentDialog() == null) showDialog(InsightsDialog.ConfirmResetFilters(groupBy))
+    }
 
     fun confirmResetFilters() {
         val pending = currentDialog() as? InsightsDialog.ConfirmResetFilters ?: return
