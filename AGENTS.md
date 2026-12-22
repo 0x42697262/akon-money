@@ -35,7 +35,7 @@ apps/android/        Gradle root (Kotlin 2.4, AGP 9.5, Compose, Voyager, minSdk 
 └── app              shell (Voyager tabs), AppContainer wiring, MainActivity
 
 tests/fixtures/      synthetic data + analytics goldens (judges for crates/analytics)
-scripts/             release-android.sh (signed release APK), material-symbols-font.sh
+scripts/             check.sh (all gates), release-android.sh (signed release APK), material-symbols-font.sh
 ```
 
 ## Architecture rules
@@ -89,8 +89,10 @@ constraints above.
 Run everything inside the Nix devshell (`nix develop`, or direnv).
 
 ```sh
+scripts/check.sh                             # fmt (report-only), clippy, tests, cargo-deny, script tests, gradle verify
 cargo test --workspace                       # Rust: store, analytics, ffi, fixtures
 cargo clippy --workspace --all-targets       # one pre-existing money.rs warning is allowed
+cargo deny check advisories licenses         # Rust advisories and licenses (deny.toml)
 crates/ffi/jvm-smoke/run.sh                  # UniFFI bindings on the host JVM (local only)
 
 cd apps/android
@@ -99,9 +101,16 @@ cd apps/android
 ./gradlew :core:ffi:connectedDebugAndroidTest :data:connectedDebugAndroidTest :app:connectedDebugAndroidTest
 ./gradlew -Pakon.abis=arm64-v8a :app:assemblePreview   # release-optimized .next build for the phone
 
-scripts/release-android.sh 0.4.1             # signed arm64 release APK → dist/ + annotated tag v0.4.1 (refuses the debug key)
+scripts/release-android.sh 0.4.1             # runs scripts/check.sh, then signed arm64 release APK → dist/ + tag v0.4.1 (refuses the debug key; --skip-checks, --no-tag)
 cargo run -p fixtures                        # regenerate tests/fixtures/synthetic-* (byte-reproducible)
 ```
+
+`scripts/check.sh` runs `cargo fmt --check` (report-only until the workspace is formatted), clippy,
+the Rust tests, cargo-deny, `scripts/tests/*.sh` and `./gradlew verify` under
+`flock /tmp/akon-gradle.lock` (override with `AKON_GRADLE_LOCK`). Gradle checks every dependency
+against `apps/android/gradle/verification-metadata.xml`; after a dependency change, regenerate it with
+`./gradlew --write-verification-metadata sha256 help verify :app:assembleDebug :app:assembleRelease`
+and review the diff.
 
 Emulator helpers from the devshell: `avd-create`, `emu-start`, `emu-view`. Disk on the dev machine
 is tight: build only the ABIs you need and delete scratch outputs.
@@ -112,7 +121,7 @@ Local only (no CI). Versions continue the old app's 0.3.x line; versionCode = ma
 patch (0.4.1 = 4001), so a release installs over the previous one with the same key. 0.4.1 is the
 first Kotlin release (0.4.0 was never shipped); each later M6 report ships as the next patch.
 
-1. Commit everything; run the gates.
+1. Commit everything. The release script runs `scripts/check.sh` itself.
 2. `scripts/release-android.sh X.Y.Z`: builds and verifies the signed APK, then creates the annotated
    tag `vX.Y.Z` on HEAD (refuses a dirty tree or an existing tag; `--no-tag` for a dry build).
 3. The owner pushes the commit and the tag (`git push origin main vX.Y.Z`); agents never push.
