@@ -29,7 +29,7 @@ pub fn get(conn: &Connection, id: i64) -> Result<ExpenseRecord, StoreError> {
     Ok(rec)
 }
 
-const ISO_WEEKDAY_SQL: &str = "((CAST(strftime('%w', substr(spent_at, 1, 10)) AS INTEGER) + 6) % 7 + 1)";
+const LOCAL_DATE_SQL: &str = "substr(spent_at, 1, 10)";
 
 fn filter_sql(q: &ExpenseQuery) -> (String, Vec<Value>) {
     let mut clauses: Vec<String> = Vec::new();
@@ -48,11 +48,11 @@ fn filter_sql(q: &ExpenseQuery) -> (String, Vec<Value>) {
         }
     }
     if let Some(f) = &q.from {
-        clauses.push("date(spent_at) >= date(?)".into());
+        clauses.push(format!("{LOCAL_DATE_SQL} >= date(?)"));
         args.push(Value::Text(f.clone()));
     }
     if let Some(t) = &q.to {
-        clauses.push("date(spent_at) <= date(?)".into());
+        clauses.push(format!("{LOCAL_DATE_SQL} <= date(?)"));
         args.push(Value::Text(t.clone()));
     }
     if let Some(min) = q.min_amount_minor {
@@ -88,7 +88,7 @@ fn filter_sql(q: &ExpenseQuery) -> (String, Vec<Value>) {
     }
     if !q.weekdays.is_empty() {
         let ph = q.weekdays.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-        clauses.push(format!("{ISO_WEEKDAY_SQL} IN ({ph})"));
+        clauses.push(format!("((CAST(strftime('%w', {LOCAL_DATE_SQL}) AS INTEGER) + 6) % 7 + 1) IN ({ph})"));
         for day in &q.weekdays {
             args.push(Value::Integer(i64::from(*day)));
         }
@@ -462,6 +462,34 @@ mod tests {
         q.weekdays = vec![1, 7];
         assert_eq!(amounts(&conn, &q), vec![100, 300]);
         assert_eq!(day_summaries(&conn, &q, 480).unwrap().len(), 2);
+    }
+
+    fn november(conn: &Connection) -> Vec<u64> {
+        let mut q = query();
+        q.from = Some("2026-11-01".into());
+        q.to = Some("2026-11-30".into());
+        amounts(conn, &q)
+    }
+
+    #[test]
+    fn the_date_range_compares_the_stored_local_wall_date_at_plus_eight() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-10-31T23:30:00+08:00");
+        create_at(&mut conn, 200, vec![], "2026-11-01T00:30:00+08:00");
+        create_at(&mut conn, 300, vec![], "2026-11-30T23:30:00+08:00");
+        create_at(&mut conn, 400, vec![], "2026-12-01T00:30:00+08:00");
+        assert_eq!(november(&conn), vec![200, 300]);
+    }
+
+    #[test]
+    fn the_date_range_compares_the_stored_local_wall_date_at_minus_five() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-10-31T23:30:00-05:00");
+        create_at(&mut conn, 200, vec![], "2026-11-01T00:30:00-05:00");
+        create_at(&mut conn, 300, vec![], "2026-11-30T23:30:00-05:00");
+        create_at(&mut conn, 400, vec![], "2026-12-01T00:30:00-05:00");
+        create_at(&mut conn, 500, vec![], "2026-11-15");
+        assert_eq!(november(&conn), vec![200, 300, 500]);
     }
 
     fn query() -> ExpenseQuery {
