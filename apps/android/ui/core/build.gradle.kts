@@ -64,9 +64,12 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 
     testFixturesCompileOnly(platform(libs.compose.bom))
-    testFixturesCompileOnly(libs.activity.compose)
     testFixturesCompileOnly(libs.compose.ui.test)
-    testFixturesCompileOnly(libs.coroutines.test)
+    testFixturesCompileOnly(libs.lifecycle.viewmodel.savedstate)
+    testFixturesCompileOnly(libs.activity.compose)
+    constraints {
+        testFixturesCompileOnly(libs.coroutines.test)
+    }
 
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.junit)
