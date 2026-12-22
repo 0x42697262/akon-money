@@ -26,8 +26,17 @@ How to go back to the previous release without losing data.
 2. Note the schema version shown on the Database line (`… · schema vN`).
 3. Install the new APK over the old one.
 
-The store also writes an automatic `<db>.pre-v<N>.bak` copy of the database before it migrates to
-a new schema version (lands with fix/store-gaps).
+### Automatic pre-migration copy (lands with fix/store-gaps)
+
+Not in the current release. Once fix/store-gaps lands, opening a database whose schema version is
+older than the app's first writes a consistent copy next to it:
+
+- The copy is `akon-money.db.pre-v<old version>.bak` in the app's private databases folder.
+- Only the newest copy is kept: older `.pre-v*.bak` copies are deleted after a successful copy.
+- If the copy fails, the app does not migrate or modify the database; opening it fails instead.
+- Restore candidates get no copy (they are already backups).
+- The copy lives in app-private storage, so uninstalling deletes it. Both rollback paths below start
+  with an uninstall, so it never replaces the manual export above.
 
 ## Going back to the previous release
 
