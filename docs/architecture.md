@@ -9,7 +9,7 @@ rate lookup.
 
 | Stage | Code (paths) | What it does |
 |---|---|---|
-| Schema + migrations | `crates/store/src/db.rs` | `open` sets WAL + foreign keys and calls `migrate`; `SCHEMA_VERSION = 7`; `MIGRATION_V1..V7` applied by `user_version`; refuses a newer version; seeds starter tags. |
+| Schema + migrations | `crates/store/src/db.rs` | `open` copies an existing older database to `<db>.pre-v<old version>.bak` (`VACUUM INTO`, newest copy only; no copy, no migration), sets WAL + foreign keys and calls `migrate`; `SCHEMA_VERSION = 7`; each of `MIGRATION_V1..V7` above `user_version` runs in its own `BEGIN IMMEDIATE` transaction with its own version bump; refuses a newer version; seeds starter tags. Restore candidates open through `open_without_backup`. |
 | Store queries | `crates/store/src/read/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_export`, `recurring`) | Read functions over `&Connection` (list/get, day summaries, stored rates, provisional needs, CSV export). The backup module also opens candidate files by path for validation, and `snapshot_to_file` writes a copy of the live database to a file. |
 | Store commands | `crates/store/src/write/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_import`) | Mutations. Multi-statement writes run in one `rusqlite::Transaction` (expense create/update, `retag_many`, `delete_many`, `restore_many`, tag `update` when it renumbers the tag ID, `rename_category`, `apply_rate`, `rebase_main_currency`, CSV import). Single-statement writes rely on SQLite autocommit (`app_state::put`, tag `create`/`delete`, tag `update` that keeps the ID, expense `delete`, `remember_rate`). Restore uses the SQLite backup API. |
 | CSV | `crates/store/src/read/csv_export.rs`, `crates/store/src/write/csv_import.rs` | Configurable-column export with BOM; parse + all-or-nothing import. |
@@ -123,8 +123,9 @@ rate lookup.
    `PRAGMA quick_check`, `foreign_key_check`, `user_version` must be in `1..=SCHEMA_VERSION` (newer is
    refused), and `expenses`/`tags`/`expense_tags` must exist; returns counts for the confirm dialog.
 4. Confirm: `confirmRestore` → `BackupRepositoryImpl.restore` → `store.restoreDb(path)` →
-   `store::write::backup::restore_from_file`: validates again, opens the temp copy with `db::open`
-   (which migrates a v5/v6 file to v7), `validate_current_db` checks every column the app reads,
+   `store::write::backup::restore_from_file`: validates again, opens the temp copy with
+   `db::open_without_backup` (which migrates a v5/v6 file to v7 and writes no pre-migration copy
+   next to it), `validate_current_db` checks every column the app reads,
    then `rusqlite::backup::Backup` copies it over the live connection.
 5. Coverage: `inspect_counts_the_rows_of_older_backups_without_changing_them` (v5/v6/v7 fixtures),
    `restores_a_v4_backup_after_migrating_it`, `validation_rejects_a_future_schema_version`.
@@ -138,11 +139,15 @@ rate lookup.
    `csv_bytes`: UTF-8 BOM + RFC 4180 rows (`escape_field`), `\r\n` line ends; written via `openOutput`.
 3. Import: `importCsv(uri)` reads the document bytes → `store.importCsvSummary(bytes)` → FFI requires UTF-8 →
    `write::csv_import::expenses_from_csv` (all parsing in Rust): required `amount_minor`, `spent_at`, `tags`
-   (any order); optional `notes`, `currency_exponent`; other columns are ignored.
+   (any order); optional `notes`, `currency_code`, `currency_exponent`; other columns are ignored. A
+   `currency_code` must be a known code (else `line N: unknown currency`), and a `currency_exponent`
+   that disagrees with it is a `line N:` error; `spent_at` years must be 0000–9999.
 4. `import_rows_summary` runs one transaction: tag values resolve as numeric ids (unknown id → error) or
    case-insensitive names; missing names are created with category `Custom` and the default color;
-   each row goes through `write::expenses::create_in` with no currency code, so it is stored in the
-   main currency. Returns `imported` and `created_tags`.
+   a row whose currency is not the main currency is refused (`line N: <code> rows need an exchange
+   rate; only <main> rows can be imported`, nothing is imported); a row without a currency code is
+   stored in the main currency. Each row goes through `write::expenses::create_in`. Returns
+   `imported` and `created_tags`.
 
 ## Cross-cutting
 
