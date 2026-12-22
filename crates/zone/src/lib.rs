@@ -1,10 +1,10 @@
 //! Local calendar dates of stored `spent_at` values in the device's time zone.
 //!
-//! A stored `spent_at` is one of: an RFC 3339 instant (`…Z` or `…+08:00`), a bare date
-//! (`YYYY-MM-DD`) or an offset-less local timestamp written by an old app version. Instants
-//! are converted with the rules of the device zone at that instant, so every row gets its own
-//! offset (daylight saving time included); bare dates and offset-less timestamps keep their
-//! own calendar date.
+//! A stored `spent_at` is an instant (RFC 3339 `…Z` / `…+08:00`, also with a space separator,
+//! or without seconds), a bare date (`YYYY-MM-DD`) or an offset-less local timestamp written by
+//! an old app version. Instants are converted with the rules of the device zone at that
+//! instant, so every row gets its own offset (daylight saving time included). Anything without
+//! an instant keeps the date its text starts with, as Kotlin's old `localDateOf` did.
 
 use std::sync::LazyLock;
 
@@ -14,7 +14,11 @@ use jiff::Timestamp;
 
 const BARE_DATE_FORMAT: &str = "%Y-%m-%d";
 const LOCAL_TIMESTAMP_FORMAT: &str = "%Y-%m-%dT%H:%M:%S%.f";
+const MINUTE_INSTANT_FORMATS: [&str; 2] = ["%Y-%m-%dT%H:%M%:z", "%Y-%m-%d %H:%M%:z"];
 const UTC_DESIGNATOR: &str = "Z";
+const UTC_OFFSET: &str = "+00:00";
+const TEXT_DATE_LENGTH: usize = 10;
+const TEXT_DATE_DASHES: [usize; 2] = [4, 7];
 const SECONDS_PER_MINUTE: i32 = 60;
 
 static DATABASE: LazyLock<TimeZoneDatabase> = LazyLock::new(TimeZoneDatabase::bundled);
@@ -58,7 +62,10 @@ impl DeviceZone {
         if let Ok(date) = NaiveDate::parse_from_str(text, BARE_DATE_FORMAT) {
             return Some(date);
         }
-        self.wall_time(text).map(|moment| moment.date())
+        match instant_of(text) {
+            Some(moment) => self.local_time_of(moment).map(|local| local.date()),
+            None => text_date(text),
+        }
     }
 
     /// [`Self::local_date`] as `YYYY-MM-DD`.
@@ -79,7 +86,7 @@ impl DeviceZone {
     }
 
     fn wall_time(&self, text: &str) -> Option<NaiveDateTime> {
-        if let Ok(moment) = DateTime::parse_from_rfc3339(text) {
+        if let Some(moment) = instant_of(text) {
             return self.local_time_of(moment);
         }
         NaiveDateTime::parse_from_str(text, LOCAL_TIMESTAMP_FORMAT).ok()
@@ -93,6 +100,35 @@ impl DeviceZone {
         let offset = FixedOffset::east_opt(self.rules.to_offset(instant).seconds())?;
         Some(offset.from_utc_datetime(&moment.naive_utc()).naive_local())
     }
+}
+
+fn instant_of(text: &str) -> Option<DateTime<FixedOffset>> {
+    if let Ok(moment) = DateTime::parse_from_rfc3339(text) {
+        return Some(moment);
+    }
+    let upper = text.to_ascii_uppercase();
+    let with_offset = match upper.strip_suffix(UTC_DESIGNATOR) {
+        Some(head) => format!("{head}{UTC_OFFSET}"),
+        None => upper,
+    };
+    MINUTE_INSTANT_FORMATS
+        .iter()
+        .find_map(|format| DateTime::parse_from_str(&with_offset, format).ok())
+}
+
+fn text_date(text: &str) -> Option<NaiveDate> {
+    let head = text.get(..TEXT_DATE_LENGTH)?;
+    let shaped = head.bytes().enumerate().all(|(index, byte)| {
+        if TEXT_DATE_DASHES.contains(&index) {
+            byte == b'-'
+        } else {
+            byte.is_ascii_digit()
+        }
+    });
+    if !shaped {
+        return None;
+    }
+    NaiveDate::parse_from_str(head, BARE_DATE_FORMAT).ok()
 }
 
 #[cfg(test)]
@@ -205,13 +241,7 @@ mod tests {
 
     #[test]
     fn unreadable_values_have_no_date() {
-        for text in [
-            "",
-            "yesterday",
-            "2026/07/07",
-            "2026-13-01",
-            "2026-11-01T25:00:00Z",
-        ] {
+        for text in ["", "yesterday", "2026/07/07", "2026-13-01"] {
             assert_eq!(date("Asia/Manila", text), None, "{text}");
         }
     }
@@ -287,5 +317,350 @@ mod tests {
             zone("Asia/Manila").local_hour("9999-12-31T00:00:00Z"),
             Some(8)
         );
+    }
+
+    const SHAPE_ZONES: [&str; 6] = [
+        "Asia/Manila",
+        "America/New_York",
+        "Europe/Berlin",
+        "Pacific/Kiritimati",
+        "Pacific/Pago_Pago",
+        "UTC",
+    ];
+
+    const SHAPES: &[(&str, [&str; 6])] = &[
+        (
+            "2026-11-01T17:30:00Z",
+            [
+                "2026-11-02",
+                "2026-11-01",
+                "2026-11-01",
+                "2026-11-02",
+                "2026-11-01",
+                "2026-11-01",
+            ],
+        ),
+        (
+            "2026-11-01T17:30:00.000Z",
+            [
+                "2026-11-02",
+                "2026-11-01",
+                "2026-11-01",
+                "2026-11-02",
+                "2026-11-01",
+                "2026-11-01",
+            ],
+        ),
+        (
+            "2026-11-01T15:59:59.999Z",
+            [
+                "2026-11-01",
+                "2026-11-01",
+                "2026-11-01",
+                "2026-11-02",
+                "2026-11-01",
+                "2026-11-01",
+            ],
+        ),
+        (
+            "2026-11-01T16:00:00Z",
+            [
+                "2026-11-02",
+                "2026-11-01",
+                "2026-11-01",
+                "2026-11-02",
+                "2026-11-01",
+                "2026-11-01",
+            ],
+        ),
+        (
+            "2026-03-28T23:30:00Z",
+            [
+                "2026-03-29",
+                "2026-03-28",
+                "2026-03-29",
+                "2026-03-29",
+                "2026-03-28",
+                "2026-03-28",
+            ],
+        ),
+        (
+            "2026-03-29T00:59:59Z",
+            [
+                "2026-03-29",
+                "2026-03-28",
+                "2026-03-29",
+                "2026-03-29",
+                "2026-03-28",
+                "2026-03-29",
+            ],
+        ),
+        (
+            "2026-03-29T01:00:00Z",
+            [
+                "2026-03-29",
+                "2026-03-28",
+                "2026-03-29",
+                "2026-03-29",
+                "2026-03-28",
+                "2026-03-29",
+            ],
+        ),
+        (
+            "2026-10-25T00:30:00Z",
+            [
+                "2026-10-25",
+                "2026-10-24",
+                "2026-10-25",
+                "2026-10-25",
+                "2026-10-24",
+                "2026-10-25",
+            ],
+        ),
+        (
+            "2026-10-25T01:30:00Z",
+            [
+                "2026-10-25",
+                "2026-10-24",
+                "2026-10-25",
+                "2026-10-25",
+                "2026-10-24",
+                "2026-10-25",
+            ],
+        ),
+        (
+            "2026-07-07T00:10:00+08:00",
+            [
+                "2026-07-07",
+                "2026-07-06",
+                "2026-07-06",
+                "2026-07-07",
+                "2026-07-06",
+                "2026-07-06",
+            ],
+        ),
+        (
+            "2026-07-06T23:30:00-05:00",
+            [
+                "2026-07-07",
+                "2026-07-07",
+                "2026-07-07",
+                "2026-07-07",
+                "2026-07-06",
+                "2026-07-07",
+            ],
+        ),
+        (
+            "2026-07-07T10:00:00+14:00",
+            [
+                "2026-07-07",
+                "2026-07-06",
+                "2026-07-06",
+                "2026-07-07",
+                "2026-07-06",
+                "2026-07-06",
+            ],
+        ),
+        (
+            "2026-07-07T10:00:00-11:00",
+            [
+                "2026-07-08",
+                "2026-07-07",
+                "2026-07-07",
+                "2026-07-08",
+                "2026-07-07",
+                "2026-07-07",
+            ],
+        ),
+        (
+            "2026-07-07",
+            [
+                "2026-07-07",
+                "2026-07-07",
+                "2026-07-07",
+                "2026-07-07",
+                "2026-07-07",
+                "2026-07-07",
+            ],
+        ),
+        (
+            "2026-11-14T23:30:00",
+            [
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+            ],
+        ),
+        (
+            "2026-11-14T23:30:00.250",
+            [
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+            ],
+        ),
+        (
+            "2026-11-14 10:00:00",
+            [
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+            ],
+        ),
+        (
+            "2026-11-14 10:00:00+08:00",
+            [
+                "2026-11-14",
+                "2026-11-13",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-13",
+                "2026-11-14",
+            ],
+        ),
+        (
+            "2026-11-14t10:00:00z",
+            [
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-15",
+                "2026-11-13",
+                "2026-11-14",
+            ],
+        ),
+        (
+            "2026-11-14T10:00+08:00",
+            [
+                "2026-11-14",
+                "2026-11-13",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-13",
+                "2026-11-14",
+            ],
+        ),
+        (
+            "2026-11-14T10:00",
+            [
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+            ],
+        ),
+        (
+            "1994-12-31T10:00:00Z",
+            [
+                "1994-12-31",
+                "1994-12-31",
+                "1994-12-31",
+                "1995-01-01",
+                "1994-12-30",
+                "1994-12-31",
+            ],
+        ),
+        (
+            "2026-12-31T10:30:00Z",
+            [
+                "2026-12-31",
+                "2026-12-31",
+                "2026-12-31",
+                "2027-01-01",
+                "2026-12-30",
+                "2026-12-31",
+            ],
+        ),
+        (
+            "2027-01-01T10:59:00Z",
+            [
+                "2027-01-01",
+                "2027-01-01",
+                "2027-01-01",
+                "2027-01-02",
+                "2026-12-31",
+                "2027-01-01",
+            ],
+        ),
+        (
+            "2026-11-14T10:00Z",
+            [
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-15",
+                "2026-11-13",
+                "2026-11-14",
+            ],
+        ),
+        (
+            "2026-11-14 10:00+08:00",
+            [
+                "2026-11-14",
+                "2026-11-13",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-13",
+                "2026-11-14",
+            ],
+        ),
+        (
+            "2026-11-14 10:00",
+            [
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+            ],
+        ),
+        (
+            "2026-11-14T25:00:00Z",
+            [
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+            ],
+        ),
+        (
+            "2026-11-14 notes",
+            [
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+                "2026-11-14",
+            ],
+        ),
+    ];
+
+    #[test]
+    fn every_stored_shape_has_one_date_in_each_zone() {
+        let mut wrong = Vec::new();
+        for (spent_at, expected) in SHAPES {
+            for (id, want) in SHAPE_ZONES.iter().zip(expected) {
+                let got = date(id, spent_at);
+                if got.as_deref() != Some(*want) {
+                    wrong.push(format!("{spent_at} | {id} | want {want} got {got:?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 }
