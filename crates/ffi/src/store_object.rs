@@ -58,6 +58,7 @@ fn analytics_records(records: Vec<store::models::ExpenseRecord>) -> Vec<analytic
         .collect()
 }
 
+#[allow(clippy::disallowed_methods)]
 fn now() -> DateTime<Utc> {
     Utc::now()
 }

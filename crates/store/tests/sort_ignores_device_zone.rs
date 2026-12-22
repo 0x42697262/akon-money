@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use chrono::{DateTime, Utc};
 use rusqlite::Connection;
 use store::models::{ExpenseQuery, NewExpense, Sort};

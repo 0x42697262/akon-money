@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use analytics::calendar::{date_from_day_index, day_index_of, format_date, parse_date};
 use analytics::extended::anomalies::{AnomalyBadge, RollingLabel};
 use analytics::extended::momentum::MomentumLabel;

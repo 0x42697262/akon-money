@@ -11,3 +11,6 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 rusqlite = { version = "0.32", features = ["backup", "bundled", "trace"] }
+
+[lints]
+workspace = true
