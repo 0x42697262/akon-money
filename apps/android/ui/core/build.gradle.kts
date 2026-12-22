@@ -30,6 +30,10 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+
+    testFixtures {
+        enable = true
+    }
 }
 
 roborazzi {
@@ -58,6 +62,11 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.coroutines.android)
     debugImplementation(libs.compose.ui.tooling)
+
+    testFixturesImplementation(platform(libs.compose.bom))
+    testFixturesImplementation(libs.activity.compose)
+    testFixturesImplementation(libs.compose.ui.test)
+    testFixturesImplementation(libs.coroutines.test)
 
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.junit)

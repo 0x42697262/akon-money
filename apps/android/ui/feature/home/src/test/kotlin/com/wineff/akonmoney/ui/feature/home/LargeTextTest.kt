@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wineff.akonmoney.ui.core.testing.textOverflows
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import org.junit.Rule
 import org.junit.Test
@@ -42,7 +43,7 @@ class LargeTextTest {
         repeat(count) { index ->
             val node = changes[index]
             val text = node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)
-            assertFalse(node.textOverflows(), "$text is clipped")
+            assertFalse(node.textOverflows(singleLine = false), "$text is clipped")
         }
     }
 }

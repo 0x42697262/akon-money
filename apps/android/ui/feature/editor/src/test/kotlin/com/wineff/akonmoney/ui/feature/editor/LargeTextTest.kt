@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wineff.akonmoney.ui.core.testing.textOverflows
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.feature.editor.add.AddActions
 import com.wineff.akonmoney.ui.feature.editor.add.AddContent
@@ -31,6 +32,6 @@ class LargeTextTest {
         composeRule.setContent { AkonTheme { AddContent(state = s3State(), actions = AddActions()) } }
 
         val save = composeRule.onNodeWithText(resources.getString(R.string.editor_save), useUnmergedTree = true)
-        assertFalse(save.textOverflows(), "the Save label wraps or is clipped")
+        assertFalse(save.textOverflows(singleLine = true), "the Save label wraps or is clipped")
     }
 }
