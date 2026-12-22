@@ -134,3 +134,53 @@ fn dataset_covers_the_shapes_the_engines_must_handle() {
     );
     assert!(months >= 24, "only {months} months of history");
 }
+
+const FIXTURES_README: &str = "README.md";
+const HIDDEN_FILE_PREFIX: char = '.';
+const CURRENT_SCHEMA_LABEL: &str = "Current-schema";
+
+fn readme_mention(name: &str, is_dir: bool) -> String {
+    if is_dir {
+        format!("`{name}/")
+    } else {
+        format!("`{name}`")
+    }
+}
+
+#[test]
+fn readme_lists_every_committed_fixture() {
+    let dir = default_dir();
+    let readme = fs::read_to_string(dir.join(FIXTURES_README)).unwrap();
+    let missing: Vec<String> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| {
+            let name = entry.file_name().into_string().unwrap();
+            name != FIXTURES_README && !name.starts_with(HIDDEN_FILE_PREFIX)
+        })
+        .map(|entry| {
+            readme_mention(
+                &entry.file_name().into_string().unwrap(),
+                entry.file_type().unwrap().is_dir(),
+            )
+        })
+        .filter(|mention| !readme.contains(mention.as_str()))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "tests/fixtures/README.md does not list {missing:?}"
+    );
+}
+
+#[test]
+fn readme_names_the_current_schema_database() {
+    let readme = fs::read_to_string(default_dir().join(FIXTURES_README)).unwrap();
+    let current_row = readme
+        .lines()
+        .find(|line| line.contains(CURRENT_SCHEMA_LABEL))
+        .unwrap_or_default();
+    assert!(
+        current_row.contains(&readme_mention(CURRENT_DB_FILE, false)),
+        "the {CURRENT_SCHEMA_LABEL} row in tests/fixtures/README.md is not {CURRENT_DB_FILE}: {current_row}"
+    );
+}
