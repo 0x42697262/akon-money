@@ -167,6 +167,8 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] **Export CSV…** opens "CSV export": toggle columns, rename headers, **Move column up/down**,
   flags **Use tag IDs**, **Divide by exponent**, **Use YYYY/MM/DD**; "Export file size" updates.
   **Export CSV** saves `akon-money-<today>.csv` → "CSV exported · <size>"; the file matches the choices.
+- [ ] With **Use YYYY/MM/DD** on, an expense from the old app spent 00:00–07:59 Manila time
+  (stored in UTC) exports under the same date History shows it on, not the day before.
 - [ ] Import a file with header `amount_minor,spent_at,tags,notes` and two rows, one with a new tag
   name (e.g. `125.50,2026-01-05,"Coffee, Brand New Tag",test`): "Imported 2 expenses, created 1
   tag". The new tag exists in **Tags**; existing names match case-insensitively.

@@ -148,8 +148,11 @@ rate lookup.
 1. Export: `BackupViewModel.openCsvExport` loads `backup.defaultCsvColumns()` → `store::read::csv_export::default_columns`:
    `id, amount_display, amount_minor, currency_code, currency_exponent, notes, spent_at, tags`; `CsvExportDialog`
    lets the user toggle, rename, reorder columns and set `tags_as_ids`, `amount_minor_divided`, `spent_at_date_only`.
-2. `exportCsv(uri)` → `BackupRepositoryImpl.exportCsv(columns, target)` → `store.exportCsv` →
+2. `exportCsv(uri)` → `BackupRepositoryImpl.exportCsv(columns, target)` → `store.exportCsv(columns, zoneId())` →
    `csv_bytes`: UTF-8 BOM + RFC 4180 rows (`escape_field`), `\r\n` line ends; written via `openOutput`.
+   `spent_at` is written as stored; with `spent_at_date_only` it is the device-zone local date
+   (`DeviceZone::local_date`, the same date History and `spent_on` show) as `YYYY/MM/DD`, and text
+   with no readable date is written as it is.
 3. Import: `importCsv(uri)` reads the document bytes → `store.importCsvSummary(bytes)` → FFI requires UTF-8 →
    `write::csv_import::expenses_from_csv` (all parsing in Rust): required `amount_minor`, `spent_at`, `tags`
    (any order); optional `notes`, `currency_code`, `currency_exponent`; other columns are ignored. A
