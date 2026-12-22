@@ -7,20 +7,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
+import java.util.concurrent.atomic.AtomicBoolean
 
-internal fun rootPreferences(source: Flow<Preferences>): Flow<Preferences> = flow {
-    var shown = false
-    source
-        .onEach { shown = true }
-        .retryWhen { cause, attempt ->
-            if (cause !is DomainError) return@retryWhen false
-            if (!shown) {
-                shown = true
-                emit(Preferences())
-            }
-            delay(retryDelayMillis(attempt))
-            true
-        }.collect { emit(it) }
+internal fun rootPreferences(source: Flow<Preferences>): Flow<Preferences> {
+    val shown = AtomicBoolean(false)
+    return flow {
+        source
+            .onEach { shown.set(true) }
+            .retryWhen { cause, attempt ->
+                if (cause !is DomainError) return@retryWhen false
+                if (shown.compareAndSet(false, true)) emit(Preferences())
+                delay(retryDelayMillis(attempt))
+                true
+            }.collect { emit(it) }
+    }
 }
 
 private fun retryDelayMillis(attempt: Long): Long {

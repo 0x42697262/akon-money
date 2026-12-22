@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.shell.RootPreferencesConstants
 import com.wineff.akonmoney.shell.rootPreferences
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -55,6 +56,23 @@ class RootPreferencesTest {
         val shown = rootPreferences(source).take(2).toList()
 
         assertEquals(listOf(STORED, STORED_LATER), shown)
+    }
+
+    @Test
+    fun `collecting again after stored preferences were shown never shows the defaults`() = runTest {
+        var reads = 0
+        val source =
+            flow {
+                reads += 1
+                if (reads == 2) throw DomainError.Storage(SYNTHETIC_FAILURE)
+                emit(if (reads == 1) STORED else STORED_LATER)
+            }
+        val root = rootPreferences(source)
+
+        val first = root.first()
+        val second = root.first()
+
+        assertEquals(STORED to STORED_LATER, first to second)
     }
 
     @Test
