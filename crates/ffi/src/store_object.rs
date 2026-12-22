@@ -937,6 +937,31 @@ mod tests {
     }
 
     #[test]
+    fn one_drill_part_is_the_plain_drill_down() {
+        let (store, path) = new_store("one-part.db");
+        for (amount, date) in [(30_000, "2026-08-04"), (20_000, "2026-09-04"), (45_000, "2026-10-04")] {
+            store.create_expense(expense(amount, date, &[0])).unwrap();
+        }
+        let food = || crate::records::DrillFilterInput::Group { by: GroupByInput::Category, name: "Food".into() };
+        let part = crate::records::DrillPartInput { filter: food(), from: "2026-10-01".into(), to: "2026-10-31".into() };
+        let merged = store.drill_down_parts(vec![part], "2026-10-31".into(), MANILA_MINUTES).unwrap();
+        let plain = store
+            .drill_down(food(), "2026-10-01".into(), "2026-10-31".into(), "2026-10-31".into(), MANILA_MINUTES)
+            .unwrap();
+        assert!(plain.baseline_minor.is_some() && plain.change_pct.is_some());
+        assert_eq!(
+            (merged.total_minor, merged.share_pct, merged.baseline_minor, merged.change_pct),
+            (plain.total_minor, plain.share_pct, plain.baseline_minor, plain.change_pct),
+        );
+        let months = |drill: &crate::reports::DrillDownOut| {
+            drill.months.iter().map(|month| (month.month.clone(), month.total_minor)).collect::<Vec<_>>()
+        };
+        assert_eq!(months(&merged), months(&plain));
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
     fn ranges_need_at_least_one_range() {
         let (store, path) = new_store("no-ranges.db");
         assert!(store.analyze_spending_ranges(vec![], MANILA_MINUTES).is_err());

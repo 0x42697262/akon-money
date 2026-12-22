@@ -74,6 +74,7 @@ class FakeReportRepository(
     var overviewOf: (OverviewCall) -> Overview = { sampleOverview(it.from, it.to) },
     var reportOf: (DateRange) -> AnalyticsReport = { sampleReport() },
     var drillOf: (DrillCall) -> DrillDown = { sampleDrill(it.from, it.to) },
+    var windowTotalFor: (DrillCall, DrillDown) -> Long = { _, drill -> windowTotalOf(drill) },
 ) : ReportRepository {
     val overviews = mutableListOf<OverviewCall>()
     val ranges = mutableListOf<DateRange>()
@@ -105,7 +106,10 @@ class FakeReportRepository(
 
     override fun drillDown(parts: List<DrillPart>, today: LocalDate): Flow<DrillDown> =
         combine(parts.map { drillDown(it.filter, it.from, it.to, today) }) { drills ->
-            drills.singleOrNull() ?: mergeDrills(drills.toList(), drills.last())
+            val windowTotals = parts.zip(drills) { part, drill ->
+                windowTotalFor(DrillCall(part.filter, part.from, part.to), drill)
+            }
+            mergeDrills(drills.toList(), windowTotals, drills.last())
         }
 
     override fun analyze(range: DateRange): Flow<AnalyticsReport> = emptyFlow()

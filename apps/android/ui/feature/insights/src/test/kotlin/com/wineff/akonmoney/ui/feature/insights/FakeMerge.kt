@@ -116,17 +116,21 @@ fun mergeReports(parts: List<AnalyticsReport>): AnalyticsReport {
     )
 }
 
-fun mergeDrills(parts: List<DrillDown>, months: DrillDown): DrillDown {
+fun windowTotalOf(drill: DrillDown): Long =
+    if (drill.sharePct > 0) (drill.totalMinor / drill.sharePct * InsightsConstants.PERCENT).roundToLong() else 0L
+
+fun mergeDrills(parts: List<DrillDown>, windowTotals: List<Long>, months: DrillDown): DrillDown {
+    parts.singleOrNull()?.let { return it.copy(months = months.months) }
     val total = parts.sumOf { it.totalMinor }
     val count = parts.sumOf { it.count }
-    val spending = parts.sumOf { if (it.sharePct > 0) it.totalMinor / it.sharePct * InsightsConstants.PERCENT else 0.0 }
+    val spending = windowTotals.sum()
     return DrillDown(
         from = parts.first().from,
         to = parts.last().to,
         totalMinor = total,
         count = count,
         avgPerTxMinor = average(total, count),
-        sharePct = if (spending > 0) total / spending * InsightsConstants.PERCENT else 0.0,
+        sharePct = share(total, spending),
         baselineMinor = null,
         changePct = null,
         months = months.months,

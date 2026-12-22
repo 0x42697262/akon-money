@@ -235,10 +235,14 @@ pub fn merge_reports(parts: Vec<AnalyticsReport>) -> Option<AnalyticsReport> {
     })
 }
 
-/// One drill-down over all `parts`, in range order, with `months` as its month bars. Totals
-/// and counts add up, tags are summed by id, the share is of the combined window totals, and
-/// there is no baseline or change. Expense ids keep range order; `None` without parts.
+/// One drill-down over all `parts`, in range order, with `months` as its month bars. A lone
+/// part comes back unchanged apart from `months`. Otherwise totals and counts add up, tags are
+/// summed by id, the share is of the combined window totals, and there is no baseline or
+/// change. Expense ids keep range order; `None` without parts.
 pub fn merge_drills(parts: Vec<DrillDown>, months: Vec<MonthValue>) -> Option<DrillDown> {
+    if parts.len() == 1 {
+        return parts.into_iter().next().map(|part| DrillDown { months, ..part });
+    }
     let first = parts.first()?;
     let from = first.from.clone();
     let to = parts.last().map(|part| part.to.clone()).unwrap_or_default();
@@ -410,7 +414,9 @@ mod tests {
     #[test]
     fn one_part_comes_back_unchanged_and_no_parts_is_none() {
         assert_eq!(merge_reports(vec![report(0)]), Some(report(0)));
-        assert_eq!(merge_drills(vec![food_drill(0)], Vec::new()).map(|drill| drill.total), Some(40_000));
+        let november = food_drill(2);
+        assert!(november.baseline.is_some() && november.change_pct.is_some());
+        assert_eq!(merge_drills(vec![november.clone()], november.months.clone()), Some(november));
         assert!(merge_overviews(Vec::new()).is_none());
         assert!(merge_reports(Vec::new()).is_none());
         assert!(merge_drills(Vec::new(), Vec::new()).is_none());
