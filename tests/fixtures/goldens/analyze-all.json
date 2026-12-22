@@ -1428,7 +1428,7 @@
    "total": 3425.0699999999997,
    "count": 6,
    "active_days": 1,
-   "avg_per_tx": 570.8449999999999,
+   "avg_per_tx": 570.845,
    "avg_per_day": 3425.0699999999997
   },
   {
@@ -2612,7 +2612,7 @@
    "total": 162.82999999999998,
    "count": 2,
    "active_days": 1,
-   "avg_per_tx": 81.41499999999999,
+   "avg_per_tx": 81.415,
    "avg_per_day": 162.82999999999998
   },
   {
@@ -8239,16 +8239,6 @@
    "color": "#30B0C7"
   },
   {
-   "name": "Subscriptions",
-   "first_half_avg": 549,
-   "second_half_avg": 506.7692307692308,
-   "growth_pct": -7.692307692307692,
-   "slope_per_month": -5.067692307692307,
-   "slope_pct_of_mean": -0.9615384615384616,
-   "total": 13176,
-   "color": "#AF52DE"
-  },
-  {
    "name": "Savings",
    "first_half_avg": 5000,
    "second_half_avg": 4615.384615384615,
@@ -8257,6 +8247,16 @@
    "slope_pct_of_mean": -0.9615384615384616,
    "total": 120000,
    "color": "#5856D6"
+  },
+  {
+   "name": "Subscriptions",
+   "first_half_avg": 549,
+   "second_half_avg": 506.7692307692308,
+   "growth_pct": -7.692307692307692,
+   "slope_per_month": -5.067692307692307,
+   "slope_pct_of_mean": -0.9615384615384616,
+   "total": 13176,
+   "color": "#AF52DE"
   },
   {
    "name": "Eating Out",
@@ -11996,7 +11996,7 @@
    "date": "2026-06-27",
    "total": 5927,
    "avg7": 2299.6828571428573,
-   "avg30": 2940.2549999999997
+   "avg30": 2940.255
   },
   {
    "date": "2026-06-28",
@@ -12554,7 +12554,7 @@
    "date": "2026-09-28",
    "total": 584,
    "avg7": 1672.705714285714,
-   "avg30": 1586.8349999999998
+   "avg30": 1586.835
   },
   {
    "date": "2026-09-29",
