@@ -203,7 +203,9 @@ rate lookup.
   (`DomainError.Storage`) and keep entries they do not understand. The way out is an explicit reset,
   `resetTagIcons()` / `resetInsightsFilter()`, which writes the codec default (`{}`,
   `{"preset":"all","from":"","to":""}`) and logs `stored_value_reset key=<key>`. A refused merge
-  reaches the view model as a failed preference write (`SaveFailed`); no screen offers the reset yet.
+  reaches Insights as `InsightsEvent.SaveFailed` (group-by) and Tags as
+  `TagsEvent.SavedWithoutSettings` (tag icon, after the tag itself is saved or deleted); no screen
+  offers the reset yet.
   Backups carry them because snapshots copy the whole database.
 - **Dependency rules** (`apps/android/konsist/src/test/kotlin/com/wineff/akonmoney/konsist/CodeRulesTest.kt`):
   `domain stays free of Android and generated bindings`, `only the data layer touches the generated bindings`,
