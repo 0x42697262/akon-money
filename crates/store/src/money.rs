@@ -2,10 +2,6 @@
 
 use crate::constants::THOUSANDS_GROUP_SIZE;
 
-/// Render `amount_minor` at `exponent` decimal places, with thousands grouping
-/// and no currency symbol.
-///
-/// `(12345, 2)` → `"123.45"`, `(1234567, 2)` → `"12,345.67"`, `(100, 0)` → `"100"`.
 pub(crate) fn render_decimal(amount_minor: u64, exponent: u32) -> String {
     let divisor = 10u64.pow(exponent);
     let int_part = amount_minor / divisor;

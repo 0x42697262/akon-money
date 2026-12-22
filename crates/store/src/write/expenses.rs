@@ -17,7 +17,6 @@ pub fn create(conn: &mut Connection, new: &NewExpense, now: DateTime<Utc>) -> Re
     Ok(rec)
 }
 
-/// [`create`] inside a caller's transaction.
 pub(crate) fn create_in(conn: &Connection, new: &NewExpense, now: DateTime<Utc>) -> Result<ExpenseRecord, StoreError> {
     let spent_at = validate(new)?;
     let conversion = crate::write::currency::convert_for(conn, new.amount_minor, new.currency_code.as_deref(), new.rate.as_ref())?;
@@ -163,8 +162,6 @@ fn validate(new: &NewExpense) -> Result<String, StoreError> {
     normalize_spent_at(&new.spent_at).ok_or_else(|| StoreError::Validation("invalid date".into()))
 }
 
-/// Accept an RFC 3339 timestamp (kept as-is) or a bare `YYYY-MM-DD` /
-/// `YYYY/MM/DD` date (normalized to `YYYY-MM-DD`); `None` for anything else.
 pub(crate) fn normalize_spent_at(value: &str) -> Option<String> {
     let value = value.trim();
     if DateTime::parse_from_rfc3339(value).is_ok() {

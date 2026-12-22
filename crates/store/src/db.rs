@@ -11,7 +11,6 @@ use crate::constants::USER_VERSION_PRAGMA;
 use crate::error::StoreError;
 use crate::files::remove_if_present;
 
-/// The schema version [`migrate`] brings a database to.
 pub(crate) const SCHEMA_VERSION: i64 = 7;
 
 pub const PRE_MIGRATION_BACKUP_MARKER: &str = ".pre-v";
