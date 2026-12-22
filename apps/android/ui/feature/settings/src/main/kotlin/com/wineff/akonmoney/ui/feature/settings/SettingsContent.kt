@@ -374,8 +374,13 @@ fun SettingsErrorContent(actions: SettingsActions) {
 }
 
 @Composable
-internal fun SettingsPage(title: String, onBack: () -> Unit, items: List<Preference>) {
-    SettingsScaffold(title, onBack, null) { padding ->
+internal fun SettingsPage(
+    title: String,
+    onBack: () -> Unit,
+    items: List<Preference>,
+    snackbarHostState: SnackbarHostState? = null,
+) {
+    SettingsScaffold(title, onBack, snackbarHostState) { padding ->
         PreferenceScreen(items = items, modifier = Modifier.fillMaxSize(), contentPadding = padding)
     }
 }

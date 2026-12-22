@@ -349,7 +349,8 @@ class TagsViewModel(
                 form.name.isBlank() -> TagFormError.NameRequired
                 (custom != null && !isHexColor(custom)) || !isHexColor(form.color) -> TagFormError.ColorInvalid
                 !form.showId -> null
-                raw.isEmpty() -> if (form.isNew) null else TagFormError.IdRequired
+                raw.isEmpty() && form.isNew -> null
+                raw.isEmpty() -> TagFormError.IdRequired
                 id == null -> TagFormError.IdInvalid
                 else -> null
             }

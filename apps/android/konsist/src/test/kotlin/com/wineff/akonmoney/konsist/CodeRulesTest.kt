@@ -20,6 +20,11 @@ private const val UI_ROOT = "ui"
 private const val APP_ROOT = "app"
 private const val MAIN_SOURCES = "/src/main/"
 private val TAG_LITERAL = Regex("""\b(testTag\(\s*"|(tag|testTag|testTagPrefix)\s*=\s*")""")
+private val SINGLE_LETTER_NAME =
+    Regex(
+        """\b(?:val|var)\s+([a-z])\b|[(,]\s*([a-z])\s*:\s*[A-Z]|\{\s*([a-z])\s*[,-]|for\s*\(\s*([a-z])\s+in\b|catch\s*\(\s*([a-z])\s*:""",
+    )
+private val ALLOWED_SHORT_NAMES = setOf("x", "y")
 private val LABEL_LITERAL = Regex("""\b(contentDescription|label)\s*=\s*"""")
 private const val DATE_FORMAT_HOME = "ui/core/src/main/kotlin/com/wineff/akonmoney/ui/core/format/"
 
@@ -84,6 +89,20 @@ class CodeRulesTest {
                 .map { (number, _) -> "${relative(file)}:$number" }
         }
         assertTrue(offenders.isEmpty(), "literal descriptions or labels: $offenders")
+    }
+
+    @Test
+    fun `names are longer than one letter except drawing coordinates`() {
+        val offenders = sourceFiles().flatMap { file ->
+            codeLines(file).flatMap { (number, line) ->
+                SINGLE_LETTER_NAME.findAll(line.replace(STRING_LITERAL, ""))
+                    .mapNotNull { match -> match.groupValues.drop(1).firstOrNull { it.isNotEmpty() } }
+                    .filterNot { it in ALLOWED_SHORT_NAMES }
+                    .map { name -> "${relative(file)}:$number ($name)" }
+                    .toList()
+            }
+        }
+        assertTrue(offenders.isEmpty(), "single-letter names: $offenders")
     }
 
     @Test

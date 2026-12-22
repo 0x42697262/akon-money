@@ -32,6 +32,9 @@ data class AdvancedState(
 
 class AdvancedViewModel(backup: BackupRepository, private val debugLog: DebugLogRepository) : ViewModel() {
     private val loadRetry = LoadRetry()
+    private val eventChannel = Channel<DebugLogEvent>(Channel.BUFFERED)
+
+    val events: Flow<DebugLogEvent> = eventChannel.receiveAsFlow()
 
     val state: StateFlow<AdvancedState> =
         combine(debugLog.info(), backup.stats()) { log, stats -> AdvancedState(LoadState.Content, log, stats) }
@@ -48,8 +51,8 @@ class AdvancedViewModel(backup: BackupRepository, private val debugLog: DebugLog
         viewModelScope.launch {
             try {
                 debugLog.setEnabled(enabled)
-            } catch (ignored: DomainError) {
-                Unit
+            } catch (_: DomainError) {
+                eventChannel.send(DebugLogEvent.Failed)
             }
         }
     }
@@ -112,7 +115,7 @@ class DebugLogViewModel(private val debugLog: DebugLogRepository) : ViewModel() 
             try {
                 block()
                 success?.let { eventChannel.send(it) }
-            } catch (ignored: DomainError) {
+            } catch (_: DomainError) {
                 eventChannel.send(DebugLogEvent.Failed)
             }
         }

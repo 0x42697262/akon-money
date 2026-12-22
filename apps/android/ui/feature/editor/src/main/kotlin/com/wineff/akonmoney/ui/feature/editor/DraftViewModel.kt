@@ -252,7 +252,7 @@ abstract class DraftViewModel(
             is RateResolution.Resolved -> RateState.Resolved(resolution.rate)
             is RateResolution.NeedsManualRate -> RateState.Missing(resolution.lastKnown)
         }
-    } catch (ignored: DomainError) {
+    } catch (_: DomainError) {
         RateState.Missing(null)
     }
 

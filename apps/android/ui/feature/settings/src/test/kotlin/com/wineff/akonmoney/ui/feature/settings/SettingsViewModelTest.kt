@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.settings
 
 import app.cash.turbine.test
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
@@ -41,6 +42,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+
+private const val SYNTHETIC_LOG_FAILURE = "synthetic log failure"
 
 class SettingsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -230,6 +233,26 @@ class AdvancedViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a refused logging switch reports the failure instead of swallowing it`() = runTest(dispatcher) {
+        val log = FakeDebugLog()
+        val refusing =
+            object : DebugLogRepository by log {
+                override suspend fun setEnabled(enabled: Boolean): Unit =
+                    throw DomainError.Storage(SYNTHETIC_LOG_FAILURE)
+            }
+        val viewModel = AdvancedViewModel(FakeBackup(DbStats(1_258_291, 2_814, 48, 7)), refusing)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setLogging(true)
+            advanceUntilIdle()
+            assertEquals(DebugLogEvent.Failed, awaitItem())
+        }
+        assertEquals(false, viewModel.state.value.log?.enabled)
+    }
 
     @Test
     fun `a core error on advanced shows the error state and retry loads it again`() = runTest(dispatcher) {

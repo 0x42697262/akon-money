@@ -68,7 +68,7 @@ private fun logSummary(info: DebugLogInfo): String =
     pluralStringResource(R.plurals.settings_debug_info, info.entries, info.entries, formatBytes(info.sizeBytes))
 
 @Composable
-fun AdvancedContent(state: AdvancedState, actions: AdvancedActions) {
+fun AdvancedContent(state: AdvancedState, actions: AdvancedActions, snackbarHostState: SnackbarHostState? = null) {
     val log = state.log
     val stats = state.stats
     val items =
@@ -104,7 +104,7 @@ fun AdvancedContent(state: AdvancedState, actions: AdvancedActions) {
                 ),
             ),
         )
-    SettingsPage(stringResource(R.string.settings_advanced), actions.onBack, items)
+    SettingsPage(stringResource(R.string.settings_advanced), actions.onBack, items, snackbarHostState)
 }
 
 @Composable

@@ -140,7 +140,15 @@ fun AdvancedScreen() {
                 onRetry = viewModel::retry,
             )
         }
-    AdvancedContent(state, actions)
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect {
+            scope.launch { snackbarHostState.showSnackbar(resources.getString(R.string.settings_debug_switch_error)) }
+        }
+    }
+    AdvancedContent(state, actions, snackbarHostState)
 }
 
 @Composable
