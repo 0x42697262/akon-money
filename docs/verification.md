@@ -168,8 +168,10 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 
 - [ ] On a fresh install **Settings → Advanced → Debug logging** is off; **More → Debug log** shows
   "No entries yet. Turn on debug logging to record app activity."
-- [ ] Turn it on: the empty text becomes "… App activity shows up here as you use the app."; after
-  using the app, entries appear (no amounts, notes or names) and Advanced shows "N entries · size".
+- [ ] Turn it on: a `set_debug_logging enabled=true outcome=ok` entry appears at once; after using
+  the app, more entries appear (no amounts, notes or names) and Advanced shows "N entries · size".
+  After **Clear** with logging still on, the list reads "No entries yet. App activity shows up here
+  as you use the app."
 - [ ] **Export** saves `akon-money-debug.txt` → "Debug log exported". **Clear** → "Clear debug log?" →
   "Debug log cleared"; Clear is disabled when the log is empty.
 
