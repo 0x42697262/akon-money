@@ -12,7 +12,8 @@ and its GitLab CI (`e03f012`). Reason for dropping CI: not recorded.
 
 ## Decision
 
-- `scripts/release-android.sh VERSION` builds the signed arm64 release APK into `dist/`, refuses
+- `scripts/release-android.sh VERSION` runs `scripts/check.sh` first unless `--skip-checks` is
+  given (`eed548a`), then builds the signed arm64 release APK into `dist/`, refuses
   the debug key and any certificate other than the release key (`CN=akon-money`, SHA-256 prefix
   `63ffb080…`), and creates the annotated tag `vVERSION` on HEAD (refusing a dirty tree or an
   existing tag; `--no-tag` for a dry build).
@@ -24,8 +25,7 @@ and its GitLab CI (`e03f012`). Reason for dropping CI: not recorded.
 
 ## Consequences
 
-- No automated gate runs before a release unless the release script runs one (see
-  `scripts/check.sh`).
+- There is no CI. The only pre-release gate is `scripts/check.sh`, run by the release script.
 - A release installs over the previous one only with the same key and a higher versionCode;
   Android blocks downgrades (`docs/rollback.md`).
 - `apps/android/keystore.properties` and `*.keystore` are never committed.

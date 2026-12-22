@@ -18,4 +18,4 @@ Tags-first rows show the expense's tags as a pill strip, and History rows also s
 
 ## Consequences
 
-- Rows with many tags stay one line high.
+- Pills past the row edge, which used to be clipped, can now be scrolled into view.

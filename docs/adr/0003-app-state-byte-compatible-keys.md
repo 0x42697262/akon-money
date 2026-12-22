@@ -16,10 +16,11 @@ The Tauri/Vue app kept user settings in the WebView's `localStorage`. Schema v6 
   historically mixed: dotted keys from the old app (`akon-money.categories`,
   `akon-money.modifiableTagIds`, `akon-money.showTransactionIds`) next to
   `akon-money:<name>:v1` keys. They are not renamed.
-- A-11: new keys follow `akon-money:<name>:v1`. The test
+- A-11 (an assumption ID; its text is not recoverable) is cited by the test
   ``the steps key follows the A-11 naming`` in
-  `apps/android/data/src/test/kotlin/com/wineff/akonmoney/data/income/IncomeRepositoryTest.kt`
-  pins this for `akon-money:income-steps:v1`. Reason for the naming: not recorded.
+  `apps/android/data/src/test/kotlin/com/wineff/akonmoney/data/income/IncomeRepositoryTest.kt`,
+  which pins `akon-money:income-steps:v1`. That A-11 means "new keys follow
+  `akon-money:<name>:v1`" is inferred from that one test. Reason: not recorded.
 - The Repeat shows setting reads a missing or unknown value as First tag (`48ea604`).
 
 ## Consequences

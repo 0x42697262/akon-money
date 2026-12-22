@@ -56,6 +56,7 @@ Found with `git log --format='%h %s%n%b' | rg -o '[DA]-[0-9]{2,}'` and
 | D-91 | `725e3b1`, `333b8ab`, `e86e28d`, `760c8f7`, `8b495f2` | [0017](0017-history-month-running-total.md) |
 | D-92 | `c82cee5` | [0018](0018-amounts-never-cut.md) |
 
-Commits also cite screen IDs (S23a, S29a) and task IDs (T022, T058) from the same
-notes. Not recoverable: the commits say only that S23a is the tag picker sheet and S29a the History
-month chart; task IDs name the tests and screenshots they produced.
+Commits and tracked files also cite screen IDs (S23a, S29a) and task IDs (T058 in `c358d06`,
+T022 in `crates/ffi/jvm-smoke/README.md`) from the same notes. Not recoverable: the commits say
+only that S23a is the tag picker sheet and S29a the History month chart; task IDs name the tests
+and screenshots they produced.

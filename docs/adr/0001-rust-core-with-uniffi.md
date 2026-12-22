@@ -5,8 +5,9 @@
 
 ## Context
 
-The previous app was Tauri + Vue. Its persistence layer was already Rust (`src-tauri`, split into
-command and query modules in `aa84f50` and `46d2432`), while the analytics engines were TypeScript.
+The previous app was Tauri + Vue. Its persistence layer was already Rust (`crates/store`, called by
+`src-tauri`; both split into command and query modules in `46d2432` and `aa84f50`), while the
+analytics engines were TypeScript.
 The app was rewritten as a native Kotlin + Jetpack Compose app. Reason for keeping a Rust core
 instead of rewriting it in Kotlin: not recorded.
 
@@ -16,9 +17,11 @@ instead of rewriting it in Kotlin: not recorded.
 - The report engines were ported from TypeScript to Rust in `crates/analytics` (`77dc7ca`,
   `e3ffd18`, then the extended engines on 2026-11-17). The frozen outputs of the TypeScript
   engines (`tests/fixtures/goldens/`) judge the port (`crates/analytics/tests/goldens.rs`).
-- New Rust-only engines have no TypeScript golden: the Insights overview and Home month pace
-  (`53d6c71`) are checked by shape assertions in `goldens.rs` only.
-- `crates/ffi` is a thin UniFFI facade: one `Store` object plus records, and a single error type
+- Engines written new in Rust have no TypeScript golden. For example, the Insights overview and
+  Home month pace (`53d6c71`) are checked by shape assertions in `goldens.rs` only.
+- `crates/ffi` is a thin UniFFI facade: one `Store` object, records, a few stateless
+  exported functions (for example `evaluate_amount`, `currencies`, `inspect_backup`), and a single
+  error type
   `FfiError` (`Validation`, `NotFound`, `Storage`), each variant carrying `detail`
   (`crates/ffi/src/error.rs`). It holds no rules of its own.
 - All money math (conversion, rounding, rebase, arithmetic expressions) stays in Rust. Kotlin only
