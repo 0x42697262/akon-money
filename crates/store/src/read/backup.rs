@@ -5,6 +5,7 @@ use std::path::Path;
 
 use rusqlite::{Connection, DatabaseName, OpenFlags};
 
+use crate::constants::{INTEGRITY_CHECK_OK, USER_VERSION_PRAGMA};
 use crate::db::SCHEMA_VERSION;
 use crate::error::StoreError;
 use crate::files::{remove_if_present, size_if_present};
@@ -71,7 +72,7 @@ pub fn inspect_db_file(path: &str) -> Result<BackupSummary, StoreError> {
         Ok(n as u64)
     };
     let schema_version = conn
-        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
         .map_err(invalid_backup)?;
     Ok(BackupSummary {
         expense_count: count("expenses")?,
@@ -110,7 +111,7 @@ fn validate_health(conn: &Connection) -> Result<i64, StoreError> {
     while let Some(row) = rows.next().map_err(invalid_backup)? {
         checked = true;
         let result: String = row.get(0).map_err(invalid_backup)?;
-        if result != "ok" {
+        if result != INTEGRITY_CHECK_OK {
             return Err(StoreError::Validation(format!(
                 "invalid backup: integrity check failed: {result}"
             )));
@@ -132,7 +133,7 @@ fn validate_health(conn: &Connection) -> Result<i64, StoreError> {
         ));
     }
 
-    conn.pragma_query_value(None, "user_version", |row| row.get(0))
+    conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
         .map_err(invalid_backup)
 }
 

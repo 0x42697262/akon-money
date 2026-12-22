@@ -3,6 +3,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{params, Connection};
 
+use crate::constants::{ACCEPTED_BARE_DATE_FORMATS, BARE_DATE_FORMAT};
 use crate::error::StoreError;
 use crate::models::{ExpenseRecord, NewExpense};
 use crate::read;
@@ -173,10 +174,10 @@ pub(crate) fn normalize_spent_at(value: &str) -> Option<String> {
     if DateTime::parse_from_rfc3339(value).is_ok() {
         return Some(value.to_string());
     }
-    ["%Y-%m-%d", "%Y/%m/%d"]
+    ACCEPTED_BARE_DATE_FORMATS
         .iter()
         .find_map(|format| NaiveDate::parse_from_str(value, format).ok())
-        .map(|date| date.format("%Y-%m-%d").to_string())
+        .map(|date| date.format(BARE_DATE_FORMAT).to_string())
 }
 
 /// Replace an expense's tag links (deduplicated, order preserved).

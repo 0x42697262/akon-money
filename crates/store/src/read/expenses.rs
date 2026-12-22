@@ -5,12 +5,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use chrono::NaiveDate;
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
 
+use crate::constants::{BARE_DATE_FORMAT, MAX_PAGE_SIZE, MIN_PAGE_SIZE};
 use crate::error::StoreError;
 use crate::models::{DaySummary, ExpenseQuery, ExpenseRecord, Page, Sort, Tag, CURRENCY_SYMBOL};
 use crate::read::recurring::{self, Charge};
 use crate::read::tags;
-
-const BARE_DATE_FORMAT: &str = "%Y-%m-%d";
 
 const COLS: &str = "id, amount_minor, currency_code, currency_exponent, \
     main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date, \
@@ -116,7 +115,7 @@ pub fn list(conn: &Connection, q: &ExpenseQuery) -> Result<Page<ExpenseRecord>, 
         Sort::HighestAmount => "main_amount_minor DESC, id DESC",
         Sort::LowestAmount => "main_amount_minor ASC, id DESC",
     };
-    let page_size = q.page_size.clamp(1, 200);
+    let page_size = q.page_size.clamp(MIN_PAGE_SIZE, MAX_PAGE_SIZE);
     let offset = q.page.saturating_mul(page_size);
     let sql = format!(
         "SELECT {COLS} FROM expenses {where_sql} ORDER BY {order} LIMIT {page_size} OFFSET {offset}"

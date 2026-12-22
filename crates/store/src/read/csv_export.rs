@@ -4,6 +4,11 @@
 use chrono::{DateTime, NaiveDate};
 use rusqlite::Connection;
 
+use crate::constants::{
+    BARE_DATE_FORMAT, CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
+    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_ID, CSV_HEADER_NOTES, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, SLASH_DATE_FORMAT,
+    UTF8_BOM,
+};
 use crate::error::StoreError;
 use crate::models::{CsvColumnConfig, CsvColumnKey, ExpenseRecord};
 use crate::read;
@@ -11,14 +16,14 @@ use crate::read;
 impl CsvColumnKey {
     pub(crate) fn default_header(self) -> &'static str {
         match self {
-            Self::Id => "id",
-            Self::AmountDisplay => "amount_display",
-            Self::AmountMinor => "amount_minor",
-            Self::CurrencyCode => "currency_code",
-            Self::CurrencyExponent => "currency_exponent",
-            Self::Notes => "notes",
-            Self::SpentAt => "spent_at",
-            Self::Tags => "tags",
+            Self::Id => CSV_HEADER_ID,
+            Self::AmountDisplay => CSV_HEADER_AMOUNT_DISPLAY,
+            Self::AmountMinor => CSV_HEADER_AMOUNT_MINOR,
+            Self::CurrencyCode => CSV_HEADER_CURRENCY_CODE,
+            Self::CurrencyExponent => CSV_HEADER_CURRENCY_EXPONENT,
+            Self::Notes => CSV_HEADER_NOTES,
+            Self::SpentAt => CSV_HEADER_SPENT_AT,
+            Self::Tags => CSV_HEADER_TAGS,
         }
     }
 
@@ -79,10 +84,10 @@ pub fn default_columns() -> Vec<CsvColumnConfig> {
 pub fn csv_bytes(conn: &Connection, columns: &[CsvColumnConfig]) -> Result<Vec<u8>, StoreError> {
     let rows = read::expenses::all(conn)?;
     let csv = expenses_to_csv_with_columns(&rows, columns)?;
-    let mut bytes = Vec::with_capacity(3 + csv.len());
-    bytes.extend_from_slice(b"\xEF\xBB\xBF");
+    let mut bytes = Vec::with_capacity(UTF8_BOM.len() + csv.len());
+    bytes.extend_from_slice(UTF8_BOM);
     bytes.extend_from_slice(csv.as_bytes());
-    if bytes.len() == 3 {
+    if bytes.len() == UTF8_BOM.len() {
         Err(StoreError::Validation("CSV export is empty".into()))
     } else {
         Ok(bytes)
@@ -152,12 +157,12 @@ fn divide_minor_by_exponent(amount_minor: u64, exponent: u32) -> String {
 
 fn spent_at_yyyy_mm_dd(spent_at: &str) -> String {
     if let Ok(dt) = DateTime::parse_from_rfc3339(spent_at) {
-        return dt.format("%Y/%m/%d").to_string();
+        return dt.format(SLASH_DATE_FORMAT).to_string();
     }
-    if let Ok(date) = NaiveDate::parse_from_str(spent_at, "%Y-%m-%d") {
-        return date.format("%Y/%m/%d").to_string();
+    if let Ok(date) = NaiveDate::parse_from_str(spent_at, BARE_DATE_FORMAT) {
+        return date.format(SLASH_DATE_FORMAT).to_string();
     }
-    if NaiveDate::parse_from_str(spent_at, "%Y/%m/%d").is_ok() {
+    if NaiveDate::parse_from_str(spent_at, SLASH_DATE_FORMAT).is_ok() {
         return spent_at.to_string();
     }
     spent_at.to_string()

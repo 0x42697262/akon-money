@@ -5,10 +5,14 @@
 use chrono::{DateTime, Utc};
 use rusqlite::Connection;
 
+use crate::constants::{
+    BOM_CHAR, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_NOTES,
+    CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, MAX_CURRENCY_EXPONENT,
+};
 use crate::currency::{lookup, Currency};
 use crate::error::StoreError;
 use crate::models::{
-    NewExpense, NewTag, Tag, CURRENCY_EXPONENT, DEFAULT_TAG_CATEGORY, DEFAULT_TAG_COLOR,
+    NewExpense, NewTag, Tag, CURRENCY_EXPONENT, CURRENCY_SYMBOL, DEFAULT_TAG_CATEGORY, DEFAULT_TAG_COLOR,
 };
 use crate::read;
 use crate::write;
@@ -129,12 +133,12 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
     let headers = rows
         .first()
         .ok_or_else(|| StoreError::Validation("CSV is empty".into()))?;
-    let amount_idx = header_index(headers, "amount_minor")?;
-    let spent_at_idx = header_index(headers, "spent_at")?;
-    let tags_idx = header_index(headers, "tags")?;
-    let notes_idx = optional_header_index(headers, "notes");
-    let exponent_idx = optional_header_index(headers, "currency_exponent");
-    let currency_idx = optional_header_index(headers, "currency_code");
+    let amount_idx = header_index(headers, CSV_HEADER_AMOUNT_MINOR)?;
+    let spent_at_idx = header_index(headers, CSV_HEADER_SPENT_AT)?;
+    let tags_idx = header_index(headers, CSV_HEADER_TAGS)?;
+    let notes_idx = optional_header_index(headers, CSV_HEADER_NOTES);
+    let exponent_idx = optional_header_index(headers, CSV_HEADER_CURRENCY_EXPONENT);
+    let currency_idx = optional_header_index(headers, CSV_HEADER_CURRENCY_CODE);
 
     let mut expenses = Vec::new();
     for (row_index, row) in rows.iter().enumerate().skip(1) {
@@ -158,9 +162,9 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
         let exponent = exponent_for(currency, declared_exponent)
             .map_err(|error| StoreError::Validation(format!("line {line}: {error}")))?;
         let amount_minor =
-            parse_amount_minor(field_required(row, amount_idx, "amount_minor", line)?, exponent)
+            parse_amount_minor(field_required(row, amount_idx, CSV_HEADER_AMOUNT_MINOR, line)?, exponent)
                 .map_err(|e| StoreError::Validation(format!("line {line}: {e}")))?;
-        let spent_at = write::expenses::normalize_spent_at(field_required(row, spent_at_idx, "spent_at", line)?)
+        let spent_at = write::expenses::normalize_spent_at(field_required(row, spent_at_idx, CSV_HEADER_SPENT_AT, line)?)
             .ok_or_else(|| {
                 StoreError::Validation(format!("line {line}: spent_at must be RFC3339, YYYY-MM-DD, or YYYY/MM/DD"))
             })?;
@@ -204,13 +208,13 @@ fn exponent_for(currency: Option<&'static Currency>, declared: Option<u32>) -> R
 }
 
 fn parse_amount_minor(raw: &str, exponent: u32) -> Result<u64, String> {
-    if exponent > 18 {
+    if exponent > MAX_CURRENCY_EXPONENT {
         return Err("currency_exponent is too large".into());
     }
     let value = raw
         .trim()
-        .trim_start_matches('\u{FEFF}')
-        .trim_start_matches('₱')
+        .trim_start_matches(BOM_CHAR)
+        .trim_start_matches(CURRENCY_SYMBOL)
         .replace(',', "");
     if value.is_empty() {
         return Err("amount_minor is required".into());
@@ -248,7 +252,7 @@ fn header_index(headers: &[String], name: &str) -> Result<usize, StoreError> {
 fn optional_header_index(headers: &[String], name: &str) -> Option<usize> {
     headers
         .iter()
-        .position(|header| header.trim().trim_start_matches('\u{FEFF}').eq_ignore_ascii_case(name))
+        .position(|header| header.trim().trim_start_matches(BOM_CHAR).eq_ignore_ascii_case(name))
 }
 
 fn field(row: &[String], index: Option<usize>) -> Option<&str> {

@@ -1,6 +1,8 @@
 //! Money rendering. Amounts are integer `amount_minor` — never floats.
 //! This app is PHP-only for now (exponent 2, symbol ₱).
 
+use crate::constants::THOUSANDS_GROUP_SIZE;
+
 /// Render `amount_minor` at `exponent` decimal places, with thousands grouping
 /// and no currency symbol.
 ///
@@ -26,9 +28,9 @@ pub fn render_with_symbol(amount_minor: u64, exponent: u32, symbol: &str) -> Str
 fn group_thousands(n: u64) -> String {
     let s = n.to_string();
     let len = s.len();
-    let mut out = String::with_capacity(len + len / 3);
+    let mut out = String::with_capacity(len + len / THOUSANDS_GROUP_SIZE);
     for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (len - i) % 3 == 0 {
+        if i > 0 && (len - i) % THOUSANDS_GROUP_SIZE == 0 {
             out.push(',');
         }
         out.push(ch);

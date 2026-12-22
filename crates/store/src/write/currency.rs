@@ -2,6 +2,7 @@ use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use rusqlite::{params, Connection};
 
 use crate::currency::{lookup, Currency, DEFAULT_MAIN_CURRENCY, MAIN_CURRENCY_KEY};
+use crate::constants::BARE_DATE_FORMAT;
 use crate::error::StoreError;
 use crate::models::{RateInput, RateSource};
 
@@ -16,7 +17,6 @@ pub struct Conversion {
 
 const SAME_RATE: &str = "1";
 const SECONDS_PER_MINUTE: i32 = 60;
-const BARE_DATE_FORMAT: &str = "%Y-%m-%d";
 
 fn known(code: &str) -> Result<&'static Currency, StoreError> {
     lookup(code).ok_or_else(|| StoreError::Validation(format!("unknown currency: {}", code.trim())))
@@ -200,7 +200,7 @@ mod tests {
     use crate::test_clock::fixed_now;
     use rusqlite::Connection;
 
-    use crate::error::StoreError;
+use crate::error::StoreError;
     use crate::models::{NewExpense, RateInput, RateSource};
     use crate::read;
     use crate::write;

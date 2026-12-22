@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
+use crate::constants::USER_VERSION_PRAGMA;
 use crate::error::StoreError;
 use crate::files::remove_if_present;
 
@@ -59,7 +60,7 @@ fn back_up_before_migrating(conn: &Connection, path: &str) -> Result<(), StoreEr
 const STAGING_SUFFIX: &str = ".tmp";
 
 fn user_version(conn: &Connection) -> Result<i64, StoreError> {
-    Ok(conn.pragma_query_value(None, "user_version", |row| row.get(0))?)
+    Ok(conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))?)
 }
 
 fn has_tables(conn: &Connection) -> Result<bool, StoreError> {
@@ -124,7 +125,7 @@ fn apply(conn: &Connection, migration: &Migration, now: DateTime<Utc>) -> Result
     if migration.seeds_tags {
         seed_tags(&tx, now)?;
     }
-    tx.pragma_update(None, "user_version", migration.version)?;
+    tx.pragma_update(None, USER_VERSION_PRAGMA, migration.version)?;
     tx.commit()?;
     Ok(())
 }
@@ -305,12 +306,12 @@ mod tests {
     #[test]
     fn migrate_rejects_and_preserves_a_future_schema_version() {
         let conn = Connection::open_in_memory().unwrap();
-        conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+        conn.pragma_update(None, USER_VERSION_PRAGMA, SCHEMA_VERSION + 1)
             .unwrap();
 
         assert!(matches!(migrate(&conn, fixed_now()), Err(StoreError::Validation(_))));
         let version: i64 = conn
-            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .pragma_query_value(None, USER_VERSION_PRAGMA, |r| r.get(0))
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION + 1);
     }
@@ -377,7 +378,7 @@ mod tests {
             [],
         )
         .unwrap();
-        conn.pragma_update(None, "user_version", 5).unwrap();
+        conn.pragma_update(None, USER_VERSION_PRAGMA, 5).unwrap();
         conn
     }
 
@@ -387,7 +388,7 @@ mod tests {
         migrate(&conn, fixed_now()).unwrap();
 
         let version: i64 = conn
-            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .pragma_query_value(None, USER_VERSION_PRAGMA, |r| r.get(0))
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         let rows: i64 = conn
@@ -411,10 +412,10 @@ mod tests {
     fn v6_database_upgrades_to_v7_backfilling_main_amounts_exactly() {
         let conn = v5_database();
         conn.execute_batch(MIGRATION_V6).unwrap();
-        conn.pragma_update(None, "user_version", 6).unwrap();
+        conn.pragma_update(None, USER_VERSION_PRAGMA, 6).unwrap();
         migrate(&conn, fixed_now()).unwrap();
 
-        let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |r| r.get(0)).unwrap();
         assert_eq!(version, 7);
         let (main, code, rate, source): (i64, String, String, String) = conn
             .query_row(
@@ -432,7 +433,7 @@ mod tests {
     fn a_v7_step_that_fails_midway_rolls_back_and_the_next_run_reapplies_it() {
         let conn = v5_database();
         conn.execute_batch(MIGRATION_V6).unwrap();
-        conn.pragma_update(None, "user_version", 6).unwrap();
+        conn.pragma_update(None, USER_VERSION_PRAGMA, 6).unwrap();
         conn.execute_batch(
             "CREATE TRIGGER simulated_crash BEFORE UPDATE ON expenses
              BEGIN SELECT RAISE(ABORT, 'simulated crash'); END;",
@@ -440,7 +441,7 @@ mod tests {
         .unwrap();
 
         assert!(migrate(&conn, fixed_now()).is_err());
-        let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap();
         assert_eq!(version, 6);
         let added: i64 = conn
             .query_row(
@@ -453,7 +454,7 @@ mod tests {
 
         conn.execute_batch("DROP TRIGGER simulated_crash;").unwrap();
         migrate(&conn, fixed_now()).unwrap();
-        let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         let main: i64 = conn.query_row("SELECT main_amount_minor FROM expenses", [], |row| row.get(0)).unwrap();
         assert_eq!(main, 12345);
@@ -484,7 +485,7 @@ mod tests {
     }
 
     fn version_of(path: &str) -> i64 {
-        Connection::open(path).unwrap().pragma_query_value(None, "user_version", |row| row.get(0)).unwrap()
+        Connection::open(path).unwrap().pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap()
     }
 
     #[test]
@@ -547,7 +548,7 @@ mod tests {
         .unwrap();
 
         assert!(migrate(&conn, fixed_now()).is_err());
-        let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap();
         assert_eq!(version, 6);
         conn.prepare("SELECT key FROM app_state LIMIT 0").unwrap();
     }

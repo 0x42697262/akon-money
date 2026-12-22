@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, TransactionBehavior};
 
 use crate::error::StoreError;
-use crate::models::{NewTag, Tag};
+use crate::models::{NewTag, Tag, DEFAULT_TAG_CATEGORY};
 use crate::read;
 
 pub fn create(conn: &mut Connection, new: &NewTag, now: DateTime<Utc>) -> Result<Tag, StoreError> {
@@ -117,7 +117,7 @@ fn validate(new: &NewTag) -> Result<(String, String), StoreError> {
         return Err(StoreError::Validation("tag name is required".into()));
     }
     let category = new.category.trim();
-    let category = if category.is_empty() { "Custom" } else { category };
+    let category = if category.is_empty() { DEFAULT_TAG_CATEGORY } else { category };
     Ok((name.to_string(), category.to_string()))
 }
 
