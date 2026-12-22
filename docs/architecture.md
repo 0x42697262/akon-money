@@ -1,0 +1,158 @@
+# Architecture
+
+Akon Money is a local-only Android expense tracker: a Jetpack Compose UI in `apps/android/` on top of a
+Rust core in `crates/` (SQLite via rusqlite), bridged by UniFFI. All data lives in one SQLite file
+(`akon-money.db`, `DataConstants.DATABASE_FILE_NAME`); the only network call is the optional exchange
+rate lookup.
+
+## Module and pipeline map
+
+| Stage | Code (paths) | What it does |
+|---|---|---|
+| Schema + migrations | `crates/store/src/db.rs` | `open` sets WAL + foreign keys and calls `migrate`; `SCHEMA_VERSION = 7`; `MIGRATION_V1..V7` applied by `user_version`; refuses a newer version; seeds starter tags. |
+| Store queries | `crates/store/src/read/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_export`, `recurring`) | Read-only functions over `&Connection` (list/get, day summaries, stored rates, provisional needs, backup validation/snapshot, CSV export). |
+| Store commands | `crates/store/src/write/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_import`) | Mutations over `&mut Connection`, each in a `rusqlite::Transaction` (see `write/mod.rs`). |
+| CSV | `crates/store/src/read/csv_export.rs`, `crates/store/src/write/csv_import.rs` | Configurable-column export with BOM; parse + all-or-nothing import. |
+| Backup | `crates/store/src/read/backup.rs`, `crates/store/src/write/backup.rs` | `stats`, `snapshot_to_file`, `validate_db_file`, `inspect_db_file`, `validate_current_db`, `restore_from_file`. |
+| Currency + money math | `crates/store/src/currency.rs`, `crates/store/src/expression.rs`, `crates/store/src/money.rs` | Currency table (`CURRENCIES`, `lookup`, `DEFAULT_MAIN_CURRENCY = "PHP"`); exact rational arithmetic (`evaluate_amount`, `convert`, `parse_rate`); decimal rendering (`render_with_symbol`). |
+| Analytics | `crates/analytics/src/` (`report`, `overview`, `drill_down`, `drill`, `month_curves`, `inflation_steps`, `extended/`, `normalize`, `tiers`) | Pure report engines over `analytics::input::Expense`; read `main_amount_minor` (`normalize.rs`). |
+| FFI facade | `crates/ffi/src/` (`store_object.rs`, `records.rs`, `reports.rs`, `extended.rs`, `error.rs`) | `#[uniffi::Object] Store` wrapping `Mutex<Connection>`; record conversions; free functions `evaluate_amount`, `currencies`, `inspect_backup`, `validate_backup`, `spending_tiers`, scenario functions. |
+| Bindgen | `crates/uniffi-bindgen/src/main.rs` | Calls `uniffi::uniffi_bindgen_main()`; kept out of the Android `.so`. |
+| Fixtures | `crates/fixtures/src/` (`dataset.rs`, `output.rs`, `main.rs`) | `cargo run -p fixtures` writes `tests/fixtures/synthetic-{v5,v6,v7}.db` + JSON. |
+| `:core:ffi` | `apps/android/core/ffi/build.gradle.kts` | `GenerateFfiBindings` (cargo build `--profile bindgen` + `uniffi-bindgen generate --language kotlin`) and `BuildFfiNative` (`cargo ndk ... build -p ffi --release`). |
+| `:domain` | `apps/android/domain/src/main/kotlin/.../domain/` | Models (`model/`, `report/`), repository interfaces (`repository/Repositories.kt`, `DebugLogRepository.kt`), `DomainError`, `ProvisionalRateRefresher`. |
+| `:data` core | `apps/android/data/.../data/core/` (`AkonCore.kt`, `CoreRunner.kt`, `ErrorMapping.kt`, `Mappers.kt`) | `FfiCore` opens `Store`; `CoreRunner` runs calls on the IO dispatcher, maps errors, emits a change signal on writes. |
+| `:data` repositories | `apps/android/data/.../data/{expense,tag,report,currency,income,backup,preferences}/` | `*RepositoryImpl` classes wired in `DataLayer.kt`. |
+| `:data` rates | `apps/android/data/.../data/rates/RateSource.kt` | `FrankfurterRateSource`, `FrankfurterParser`, `RateRules.originOf`. |
+| `:data` SAF files | `apps/android/data/.../data/backup/BackupRepositoryImpl.kt` | `ContentResolverStreams` (`DocumentStreams`) opens `content://` URIs; temp copies in `cacheDir`. |
+| `:data` debug log | `apps/android/data/.../data/debuglog/` | `DebugLogFile` (size-capped file in `filesDir`), `DebugLogRepositoryImpl.recordError`. |
+| `:data` preferences | `apps/android/data/.../data/preferences/` | `PreferenceKeys`, `PreferenceCodec`, `PreferencesRepositoryImpl` over `app_state`. |
+| `:ui:core` | `apps/android/ui/core/src/main/kotlin/.../ui/core/` | Theme presets, components (charts, tag picker, rows), settings DSL, icons, `format/` (`formatMoney`, `formatMajor`), `navigation/Route.kt`, `TestTags`. |
+| `:ui:feature:home` | `apps/android/ui/feature/home/` | `HomeScreen`/`HomeViewModel`: pace, breakdown, calendar pages. |
+| `:ui:feature:editor` | `apps/android/ui/feature/editor/` | `add/` (keypad sheet, `AddViewModel`), `edit/` (`EditViewModel`), shared `DraftViewModel`. |
+| `:ui:feature:history` | `apps/android/ui/feature/history/` | `HistoryViewModel`: timeline and months pages, filter sheet. |
+| `:ui:feature:insights` | `apps/android/ui/feature/insights/` | `InsightsViewModel` (overview and other tabs), `drill/`, `inflation/`. |
+| `:ui:feature:tags` | `apps/android/ui/feature/tags/` | `TagsViewModel`, tag/category/icon/color editor sheets. |
+| `:ui:feature:settings` | `apps/android/ui/feature/settings/` | `SettingsViewModel`, `currency/CurrencySettingsViewModel`, `advanced/AdvancedViewModel`. |
+| `:ui:feature:backup` | `apps/android/ui/feature/backup/` | `BackupScreen` (SAF launchers), `BackupViewModel`, `CsvExportDialog`. |
+| `:ui:feature:more` | `apps/android/ui/feature/more/` | `MoreScreen`, `about/AboutContent`. |
+| `:konsist` | `apps/android/konsist/src/test/kotlin/.../konsist/CodeRulesTest.kt` | Architecture and code-rule tests. |
+| `:app` | `apps/android/app/src/main/kotlin/com/wineff/akonmoney/` | `MainActivity`, `AppContainer`/`DataAppContainer`, `shell/AkonApp.kt`, `shell/AppViewModelFactory.kt`, `shell/Screens.kt`. |
+
+## Data flows
+
+### Add expense
+
+1. `Route.AddExpense` opens `AddExpenseSheet` (`ui/feature/editor/.../add/AddSheet.kt`); `AppViewModelFactory.add`
+   builds `AddViewModel` with `container.expenses`, `container.currency`, a `SavedStateHandle` and the route seed.
+2. `Keypad` keys call `AddViewModel.onKey`, which edits the draft text via `ExpressionInput.apply`
+   (`ExpressionInput.kt`); the draft is saved to `SavedStateHandle` (`DraftViewModel` init).
+3. Live preview: `DraftViewModel.amount` calls `CurrencyRepository.evaluateAmount` →
+   `CurrencyRepositoryImpl.evaluateAmount` → `AkonCore.evaluateAmount` → FFI `evaluate_amount`
+   (`store_object.rs`) → `store::expression::evaluate_amount` (exact ratio, rounded to the currency exponent).
+4. Rate preview: `DraftViewModel.rate` → `CurrencyRepository.rateFor` (see Rates refresh). The on-screen
+   main-amount preview uses `convertMinor` (Kotlin `BigDecimal`, `DraftViewModel.kt`); it is display-only.
+5. `AddViewModel.save` → `rateForSave`: same currency → no rate; a manual rate (`setManualRate` →
+   `store.rememberRate`, source `manual`) → use it; otherwise `rateFor`, and `NeedsManualRate` opens
+   `EditorDialog.ManualRate` and saves after confirmation.
+6. `expenseDraftOf` builds `ExpenseDraft(amount = DraftAmount.Expression(...), currencyCode, rate, spentAt)` →
+   `ExpenseRepository.create` → `ExpenseRepositoryImpl.create` → `runner.write { store.createExpense(inputOf(draft)) }`;
+   `inputOf` re-evaluates the expression with `core.evaluateAmount` into `NewExpenseInput.amountMinor`.
+7. FFI `Store::create_expense` → `store::write::expenses::create` opens a transaction → `create_in`:
+   `validate`, then `write::currency::convert_for` (main currency from `app_state` key
+   `akon-money:main-currency:v1`, default PHP; foreign currency without a rate is a validation error;
+   `expression::convert` gives the exact `main_amount_minor`).
+8. `INSERT INTO expenses` stores `amount_minor`, `currency_code`, `currency_exponent`, `main_amount_minor`,
+   `main_currency_code`, `exchange_rate`, `rate_source`, `rate_date`; `set_tags` writes `expense_tags`; commit.
+9. `CoreRunner.write` emits on `changes`, so every `runner.observe` flow (lists, reports) re-queries.
+
+### Report rendering
+
+1. Home: `HomeViewModel` combines `reports.monthPace(today)` and `reports.overview(monthStart, today, today, GroupBy.Category)`.
+   Insights: `InsightsViewModel` uses `reports.analyzeSpending(range)`, `reports.overview(from, to, today, groupBy)`
+   (merged per range by `mergeOverviews` / `mergeReports` in `InsightsMerge.kt`) and `reports.drillDown(...)`.
+2. `ReportRepositoryImpl` (`data/report/`) wraps each in `runner.observe`, passing ISO date strings and
+   `zoneMinutes()` (UTC offset of the `Clock` zone, `CoreRunner.kt`).
+3. FFI `Store::month_pace` / `overview` / `analyze_spending` (`store_object.rs`) load every row with
+   `store::read::expenses::all`, convert via `analytics_records` (carrying `main_amount_minor`), then call
+   `analytics::overview::month_pace`, `analytics::overview::overview_grouped`, or
+   `analytics::normalize::spending_only` + `filter_by_date_range` + `analytics::report::analyze`.
+4. `spending_only` drops expenses with any transfer tag (`is_spending_expense`); amounts use
+   `main_amount_minor`, falling back to `amount_minor` (`normalize.rs`).
+5. Results map to `*Out` records (`crates/ffi/src/reports.rs`) → domain models (`ReportMappers.kt`,
+   e.g. `MonthPace` with `Double` major-unit values).
+6. Kotlin only formats: `paceSummary` (`HomeMappers.kt`) uses `formatMajor` and `formatSignedPercent`;
+   `InsightsMappers.kt` uses `formatMoney(minor, currency, FractionMode.Never)` (`ui/core/format/MoneyFormat.kt`).
+
+### Rates refresh
+
+1. Trigger: `MainActivity.onStart` → `container.rateRefresher.onForeground()`. `ProvisionalRateRefresher`
+   (`:domain`) skips if a run is active or the last start in this process was under
+   `MIN_INTERVAL = 1 day` (the time is kept in memory only); errors are swallowed.
+2. `refresh` is `CurrencyRepositoryImpl.refreshProvisional`: returns 0 unless the `akon-money:online-rates:v1`
+   preference allows online rates.
+3. `store.provisionalRateNeeds()` → `store::read::currency::provisional_needs`: distinct
+   `(currency_code, rate_date)` of expenses with `rate_source = 'ecb_provisional'`.
+4. For each need, `fetchOrNull` → `FrankfurterRateSource.fetch(base, symbol, date)`:
+   `GET https://api.frankfurter.dev/v1/{date}?base=..&symbols=..`, parsed by `FrankfurterParser`
+   (`date`, `rates[symbol]`). Only currencies with `onlineRates` on both sides are fetched.
+5. `RateRules.originOf`: published date ≥ requested date, or requested date before today → `Ecb`;
+   otherwise `EcbProvisional`. Only `Ecb` results are applied.
+6. `runner.write { store.applyRate(code, rate) }` → `store::write::currency::apply_rate` in one transaction:
+   `remember_rate` upserts `exchange_rates (from_code, to_code, rate_date, rate, source, fetched_at)`
+   keyed by `(from_code, to_code, rate_date)`, then recomputes `main_amount_minor`, `exchange_rate`,
+   `rate_source`, `rate_date` for matching provisional rows.
+7. Editor lookups (`CurrencyRepositoryImpl.resolve`): cached `stored_rate` is used unless missing or provisional;
+   then it fetches and `rememberRate`s; with no rate it returns `NeedsManualRate(latestRate)`.
+8. Main-currency change: `changeMainCurrency` → `store.rebaseRateNeeds` → resolve each → 
+   `store.rebaseMainCurrency` → `write::currency::rebase_main_currency` (rewrites every row and the
+   `akon-money:main-currency:v1` key in one transaction).
+
+### Backup and restore
+
+1. `BackupScreen` registers SAF launchers: `CreateDocument(BACKUP_MIME_TYPE)` for create,
+   `OpenDocument()` for restore (`BackupScreen.kt`).
+2. Create: `BackupViewModel.createBackup(uri)` → `BackupRepository.snapshot(FileLocation.Document(uri))` →
+   `store.snapshotDb(temp)` → `store::read::backup::snapshot_to_file` (SQLite online backup of the live
+   connection, includes `app_state`) → temp file copied to the document via `ContentResolverStreams.openOutput`;
+   temp and `-wal`/`-shm` side files deleted.
+3. Restore pick: `onRestorePicked(uri)` → `BackupRepositoryImpl.validate` copies the document to `cacheDir`
+   (`withLocalCopy`) → `core.validateBackup` → FFI `inspect_backup` → `inspect_db_file`: read-only open,
+   `PRAGMA quick_check`, `foreign_key_check`, `user_version` must be in `1..=SCHEMA_VERSION` (newer is
+   refused), and `expenses`/`tags`/`expense_tags` must exist; returns counts for the confirm dialog.
+4. Confirm: `confirmRestore` → `BackupRepositoryImpl.restore` → `store.restoreDb(path)` →
+   `store::write::backup::restore_from_file`: validates again, opens the temp copy with `db::open`
+   (which migrates a v5/v6 file to v7), `validate_current_db` checks every column the app reads,
+   then `rusqlite::backup::Backup` copies it over the live connection.
+5. Coverage: `inspect_counts_the_rows_of_older_backups_without_changing_them` (v5/v6/v7 fixtures),
+   `restores_a_v4_backup_after_migrating_it`, `validation_rejects_a_future_schema_version`.
+
+### CSV export and import
+
+1. Export: `BackupViewModel.openCsvExport` loads `backup.defaultCsvColumns()` → `store::read::csv_export::default_columns`:
+   `id, amount_display, amount_minor, currency_code, currency_exponent, notes, spent_at, tags`; `CsvExportDialog`
+   lets the user toggle, rename, reorder columns and set `tags_as_ids`, `amount_minor_divided`, `spent_at_date_only`.
+2. `exportCsv(uri)` → `BackupRepositoryImpl.exportCsv(columns, target)` → `store.exportCsv` →
+   `csv_bytes`: UTF-8 BOM + RFC 4180 rows (`escape_field`), `\r\n` line ends; written via `openOutput`.
+3. Import: `importCsv(uri)` reads the document bytes → `store.importCsvSummary(bytes)` → FFI requires UTF-8 →
+   `write::csv_import::expenses_from_csv` (all parsing in Rust): required `amount_minor`, `spent_at`, `tags`
+   (any order); optional `notes`, `currency_exponent`; other columns are ignored.
+4. `import_rows_summary` runs one transaction: tag values resolve as numeric ids (unknown id → error) or
+   case-insensitive names; missing names are created with category `Custom` and the default color;
+   each row goes through `write::expenses::create_in` with no currency code, so it is stored in the
+   main currency. Returns `imported` and `created_tags`.
+
+## Cross-cutting
+
+- **Errors**: `StoreError` → `FfiError { Validation | NotFound | Storage { detail } }` (`crates/ffi/src/error.rs`)
+  → Kotlin `FfiException` → `DomainError` in `mappingErrors` (`data/core/ErrorMapping.kt`, also maps `IOException`).
+  `CoreRunner.reporting` forwards each `DomainError` to `DebugLogRepositoryImpl.recordError`. Network
+  failures are `DomainError.Network` (`RateSource.kt`).
+- **Settings**: stored as strings in the `app_state` table (v6) through `store.putAppState` / `listAppState`;
+  keys in `PreferenceKeys` (`data/preferences/PreferenceCodec.kt`), decoded by `PreferenceCodec.decode`.
+  Backups carry them because snapshots copy the whole database.
+- **Dependency rules** (`apps/android/konsist/src/test/kotlin/com/wineff/akonmoney/konsist/CodeRulesTest.kt`):
+  `domain stays free of Android and generated bindings`, `only the data layer touches the generated bindings`,
+  `feature modules do not depend on each other`,
+  `feature modules never import the data layer or the generated bindings`, plus no-comments and
+  string-resource rules. Each `ui/feature/*/build.gradle.kts` depends only on `:domain` and `:ui:core`.
