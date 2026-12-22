@@ -972,4 +972,15 @@ mod tests {
         }
         assert_eq!(seen, vec![500, 400, 300, 200, 100]);
     }
+
+    #[test]
+    fn an_offset_less_timestamp_from_an_old_app_keeps_its_wall_date_in_filters_and_days() {
+        let conn = mem();
+        insert_raw(&conn, "2026-11-14T23:30:00");
+
+        for id in [MANILA, NEW_YORK, "Pacific/Kiritimati"] {
+            assert_eq!(amounts_in(&conn, &on_day("2026-11-14"), id), vec![700], "{id}");
+            assert_eq!(day_dates(&conn, &query(), id), vec!["2026-11-14"], "{id}");
+        }
+    }
 }
