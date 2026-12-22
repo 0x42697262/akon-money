@@ -1,0 +1,13 @@
+# Docs
+
+| Doc | What it holds |
+|---|---|
+| [architecture.md](architecture.md) | Module and pipeline map (stage → code → what it does) and the main data flows |
+| [adr/README.md](adr/README.md) | Architecture decision records and the map from planning IDs (D-xx, A-xx) to them |
+| [facts.md](facts.md) | Confirmed facts about Frankfurter, Android SAF, SQLite and the platform, with sources |
+| [verification.md](verification.md) | Manual checklist: one check per user-facing behavior on a device or emulator |
+| [rollback.md](rollback.md) | How to go back to the previous release without losing data |
+| [engineering-guidelines.md](engineering-guidelines.md) | The owner's stack-agnostic engineering rules (`AGENTS.md` wins where they differ) |
+
+Commands, layout and hard constraints live in [`AGENTS.md`](../AGENTS.md); `scripts/check.sh` runs
+every automated gate.
