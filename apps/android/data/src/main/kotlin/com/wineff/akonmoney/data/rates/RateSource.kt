@@ -82,7 +82,7 @@ class FrankfurterRateSource(
     private suspend fun bodyOf(url: String): String {
         var attempts = 1
         var outcome = tryOnce(url)
-        while (outcome is Attempt.Failed && outcome.transient && attempts < RateConstants.MAX_ATTEMPTS) {
+        while (outcome is Attempt.Failed && outcome.error.transient && attempts < RateConstants.MAX_ATTEMPTS) {
             delay(backoffMillis(attempts))
             attempts += 1
             outcome = tryOnce(url)
@@ -98,17 +98,19 @@ class FrankfurterRateSource(
             try {
                 transport.get(url, JSON_HEADERS, RateConstants.MAX_BODY_BYTES)
             } catch (error: IOException) {
-                return Attempt.Failed(DomainError.Network(RateConstants.SERVICE_UNREACHABLE, error), transient = true)
+                return Attempt.Failed(DomainError.Network(RateConstants.SERVICE_UNREACHABLE, error, transient = true))
             }
         val oversized = response.body.toByteArray().size > RateConstants.MAX_BODY_BYTES
         return when {
-            oversized -> Attempt.Failed(DomainError.Network(RateConstants.ANSWER_TOO_LARGE), transient = false)
+            oversized -> Attempt.Failed(DomainError.Network(RateConstants.ANSWER_TOO_LARGE))
 
             response.status == RateConstants.HTTP_OK -> Attempt.Answered(response.body)
 
             else -> Attempt.Failed(
-                DomainError.Network(RateConstants.ANSWER_STATUS + response.status),
-                transient = response.status.isTransient(),
+                DomainError.Network(
+                    RateConstants.ANSWER_STATUS + response.status,
+                    transient = response.status.isTransient(),
+                ),
             )
         }
     }
@@ -124,7 +126,7 @@ class FrankfurterRateSource(
     private sealed interface Attempt {
         data class Answered(val body: String) : Attempt
 
-        data class Failed(val error: DomainError.Network, val transient: Boolean) : Attempt
+        data class Failed(val error: DomainError.Network) : Attempt
     }
 
     private companion object {

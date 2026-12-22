@@ -3,11 +3,13 @@ package com.wineff.akonmoney.data.currency
 import com.wineff.akonmoney.data.FakeStore
 import com.wineff.akonmoney.data.RecordingLog
 import com.wineff.akonmoney.data.fakeRunner
+import com.wineff.akonmoney.data.rates.FetchedRate
 import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.MainCurrencyChange
 import com.wineff.akonmoney.domain.model.RateNeed
 import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.ffi.RateInputRecord
 import com.wineff.akonmoney.ffi.RateNeedOut
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -41,7 +43,7 @@ class RateFetchFailureTest {
         val offline =
             RateSource { _, _, _ ->
                 requests += 1
-                throw DomainError.Network("offline")
+                throw DomainError.Network("offline", transient = true)
             }
         val refreshing =
             object : FakeStore() {
@@ -70,5 +72,32 @@ class RateFetchFailureTest {
             rebaser.changeMainCurrency("USD").toList().last(),
         )
         assertEquals(1, requests)
+    }
+
+    @Test
+    fun `an answer that has no rate for one pair does not stop the batch`() = runTest {
+        val asked = mutableListOf<String>()
+        val source =
+            RateSource { base, _, date ->
+                asked += "$base@$date"
+                if (base == "USD") throw DomainError.Network("rate service answered HTTP 404")
+                FetchedRate("0.0094", FRIDAY)
+            }
+        val applied = mutableListOf<String>()
+        val refreshing =
+            object : FakeStore() {
+                override fun provisionalRateNeeds() =
+                    listOf(RateNeedOut("USD", "1990-01-01"), RateNeedOut("JPY", "2026-11-13"))
+
+                override fun applyRate(fromCode: String, rate: RateInputRecord): Long {
+                    applied += fromCode
+                    return 1
+                }
+            }
+        val repository = CurrencyRepositoryImpl(fakeRunner(refreshing, StandardTestDispatcher(testScheduler)), source)
+
+        assertEquals(1, repository.refreshProvisional())
+        assertEquals(listOf("USD@1990-01-01", "JPY@2026-11-13"), asked)
+        assertEquals(listOf("JPY"), applied)
     }
 }

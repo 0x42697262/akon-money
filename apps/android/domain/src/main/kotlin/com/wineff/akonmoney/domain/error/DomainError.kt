@@ -7,5 +7,6 @@ sealed class DomainError(message: String?, cause: Throwable? = null) : Exception
 
     class Storage(override val message: String, cause: Throwable? = null) : DomainError(message, cause)
 
-    class Network(override val message: String, cause: Throwable? = null) : DomainError(message, cause)
+    class Network(override val message: String, cause: Throwable? = null, val transient: Boolean = false) :
+        DomainError(message, cause)
 }

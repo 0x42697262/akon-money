@@ -134,7 +134,7 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
             val fetched = rateSource.fetch(from.code, to.code, date)
             ExchangeRate(fetched.rate, RateRules.originOf(date, fetched.publishedOn, today), date)
         } catch (error: DomainError.Network) {
-            batch.offline = true
+            if (error.transient) batch.offline = true
             runner.log.record(
                 LogLevel.Warn,
                 RateConstants.LOG_SERVICE,

@@ -12,6 +12,8 @@ import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 private val FRIDAY: LocalDate = LocalDate.parse("2026-11-13")
 private const val BASE_URL = "https://rates.test/v1"
@@ -114,5 +116,32 @@ class FrankfurterRateSourceTest {
 
         assertEquals(FetchedRate("63.813", FRIDAY), source(broken).fetch("USD", "PHP", FRIDAY))
         assertEquals(2, broken.urls.size)
+    }
+
+    @Test
+    fun `only transport failures and retried throttling or server errors are transient`() = runTest {
+        val transient =
+            listOf(
+                ScriptedTransport(status(503)),
+                ScriptedTransport(status(429)),
+                ScriptedTransport(timeout()),
+                ScriptedTransport({ throw IOException("connection reset") }),
+            )
+        val final =
+            listOf(
+                ScriptedTransport(status(404)),
+                ScriptedTransport(ok("<html>captive portal</html>")),
+                ScriptedTransport(ok(OK_BODY + " ".repeat(RateConstants.MAX_BODY_BYTES))),
+                ScriptedTransport(ok("""{"base":"USD","date":"2026-11-13","rates":{}}""")),
+            )
+
+        transient.forEach { transport ->
+            val error = assertFailsWith<DomainError.Network> { source(transport).fetch("USD", "PHP", FRIDAY) }
+            assertTrue(error.transient, error.message)
+        }
+        final.forEach { transport ->
+            val error = assertFailsWith<DomainError.Network> { source(transport).fetch("USD", "PHP", FRIDAY) }
+            assertFalse(error.transient, error.message)
+        }
     }
 }
