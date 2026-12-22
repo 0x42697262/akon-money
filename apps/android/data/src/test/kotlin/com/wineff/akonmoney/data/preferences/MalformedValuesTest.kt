@@ -167,6 +167,19 @@ class MalformedValuesTest {
     }
 
     @Test
+    fun `a refused merge is a malformed stored value, so the screens can offer a reset`() = runTest {
+        val store =
+            FakeStore().apply {
+                appState[PreferenceKeys.TAG_ICONS] = BROKEN_JSON
+                appState[PreferenceKeys.DASHBOARD_FILTER] = BROKEN_JSON
+            }
+        val repository = preferences(store, RecordingLog())
+
+        assertFailsWith<DomainError.StoredValueMalformed> { repository.setTagIcon(3, "coffee") }
+        assertFailsWith<DomainError.StoredValueMalformed> { repository.setInsightsGroupBy(GroupBy.Tag) }
+    }
+
+    @Test
     fun `a tag icon merge keeps entries it does not understand`() = runTest {
         val store = FakeStore().apply { appState[PreferenceKeys.TAG_ICONS] = """{"3":"coffee","x":"cafe"}""" }
         val repository = preferences(store, RecordingLog())

@@ -353,7 +353,7 @@ object PreferenceCodec {
 
     private fun savedObject(saved: String?, key: String, empty: JsonObject): JsonObject {
         if (saved == null) return empty
-        return parseObject(saved) ?: throw DomainError.Storage(DataMessages.STORED_VALUE_MALFORMED + key)
+        return parseObject(saved) ?: throw DomainError.StoredValueMalformed(DataMessages.STORED_VALUE_MALFORMED + key)
     }
 
     private fun Map<*, String>.accepts(vararg extra: String): (String) -> Boolean = { it in values || it in extra }
