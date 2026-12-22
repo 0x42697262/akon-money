@@ -181,9 +181,10 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   on, rows, the Add sheet's time chip and the Edit form show `08:05`; with it off they show
   `8:05 AM`. Dates follow the phone's locale order (English (UK): `14 Nov`; English (US): `Nov 14`).
 - [ ] With **Settings → Display → Font size** at the largest step, Home → Breakdown, Insights →
-  Trends and More → Backup and restore show no clipped text: Breakdown changes read in full
-  (`+32%`), **Create backup** wraps onto two lines, and only the Category / Tag toggle may end in
-  "…". Buttons, toggles and icon-picker cells are at least 48 dp tall.
+  Trends, More → Backup and restore and the Add sheet show no clipped text: Breakdown changes read
+  in full (`+32%`), **Create backup** wraps onto two lines, the keypad's **Save** shrinks to fit one
+  line, and only the Category / Tag toggle may end in "…". Buttons, toggles, keypad keys and
+  icon-picker cells are at least 48 dp tall.
 - [ ] If a screen's data cannot be read, it shows "Couldn’t load this screen" with **Try again**
   instead of closing the app. Backup and restore, More and Settings › Advanced keep their actions
   and show "Couldn’t load. Tap to try again." on the database line or the header instead; tapping
