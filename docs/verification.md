@@ -84,6 +84,13 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   headers do nothing.
 - [ ] On a long list, drag the fast-scroll thumb on the right edge: a bubble shows
   "<Month Year> · <month total>" and the list jumps to that month.
+- [ ] Device time zone: with the device on Asia/Manila, add an expense dated today at 00:30
+  (**Group** None). In system Settings set the zone to America/New_York, then reopen History (or
+  pull a filter chip off and on): the expense moves under the previous day's header, and a
+  **Custom** period of that previous day lists it, while one of today does not. **Home** Calendar
+  shows it on the previous day too. Set the zone back to Asia/Manila: it returns to today. Old
+  rows stored in UTC (from the Tauri app) that were spent 00:00–07:59 Manila time sit on their
+  Manila day, not the day before.
 
 ## Home
 
