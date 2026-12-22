@@ -28,7 +28,7 @@ fn group_thousands(amount: u64) -> String {
     let len = digits.len();
     let mut out = String::with_capacity(len + len / THOUSANDS_GROUP_SIZE);
     for (position, ch) in digits.chars().enumerate() {
-        if position > 0 && (len - position) % THOUSANDS_GROUP_SIZE == 0 {
+        if position > 0 && (len - position).is_multiple_of(THOUSANDS_GROUP_SIZE) {
             out.push(',');
         }
         out.push(ch);
