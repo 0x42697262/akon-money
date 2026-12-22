@@ -1,7 +1,7 @@
 //! Local SQLite: schema, repeatable migrations, and seed data.
 //! Money is stored as integer `amount_minor`; never floats.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::error::StoreError;
 
@@ -24,29 +24,36 @@ pub fn migrate(conn: &Connection) -> Result<(), StoreError> {
             "database schema version {version} is newer than supported version {SCHEMA_VERSION}"
         )));
     }
-    if version < 1 {
-        conn.execute_batch(MIGRATION_V1)?;
-        seed_tags(conn)?;
+    for migration in MIGRATIONS.iter().filter(|migration| migration.version > version) {
+        apply(conn, migration)?;
     }
-    if version < 2 {
-        conn.execute_batch(MIGRATION_V2)?;
+    Ok(())
+}
+
+struct Migration {
+    version: i64,
+    sql: &'static str,
+    seeds_tags: bool,
+}
+
+const MIGRATIONS: [Migration; 7] = [
+    Migration { version: 1, sql: MIGRATION_V1, seeds_tags: true },
+    Migration { version: 2, sql: MIGRATION_V2, seeds_tags: false },
+    Migration { version: 3, sql: MIGRATION_V3, seeds_tags: false },
+    Migration { version: 4, sql: MIGRATION_V4, seeds_tags: false },
+    Migration { version: 5, sql: MIGRATION_V5, seeds_tags: false },
+    Migration { version: 6, sql: MIGRATION_V6, seeds_tags: false },
+    Migration { version: 7, sql: MIGRATION_V7, seeds_tags: false },
+];
+
+fn apply(conn: &Connection, migration: &Migration) -> Result<(), StoreError> {
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    tx.execute_batch(migration.sql)?;
+    if migration.seeds_tags {
+        seed_tags(&tx)?;
     }
-    if version < 3 {
-        conn.execute_batch(MIGRATION_V3)?;
-    }
-    if version < 4 {
-        conn.execute_batch(MIGRATION_V4)?;
-    }
-    if version < 5 {
-        conn.execute_batch(MIGRATION_V5)?;
-    }
-    if version < 6 {
-        conn.execute_batch(MIGRATION_V6)?;
-    }
-    if version < 7 {
-        conn.execute_batch(MIGRATION_V7)?;
-    }
-    conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    tx.pragma_update(None, "user_version", migration.version)?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -333,6 +340,58 @@ mod tests {
         assert_eq!((main, code.as_str(), rate.as_str(), source.as_str()), (12345, "PHP", "1", "same"));
         conn.prepare("SELECT from_code, to_code, rate_date, rate, source, fetched_at FROM exchange_rates LIMIT 0")
             .unwrap();
+    }
+
+    #[test]
+    fn a_v7_step_that_fails_midway_rolls_back_and_the_next_run_reapplies_it() {
+        let conn = v5_database();
+        conn.execute_batch(MIGRATION_V6).unwrap();
+        conn.pragma_update(None, "user_version", 6).unwrap();
+        conn.execute_batch(
+            "CREATE TRIGGER simulated_crash BEFORE UPDATE ON expenses
+             BEGIN SELECT RAISE(ABORT, 'simulated crash'); END;",
+        )
+        .unwrap();
+
+        assert!(migrate(&conn).is_err());
+        let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        assert_eq!(version, 6);
+        let added: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('expenses') WHERE name = 'main_amount_minor'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(added, 0);
+
+        conn.execute_batch("DROP TRIGGER simulated_crash;").unwrap();
+        migrate(&conn).unwrap();
+        let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let main: i64 = conn.query_row("SELECT main_amount_minor FROM expenses", [], |row| row.get(0)).unwrap();
+        assert_eq!(main, 12345);
+    }
+
+    #[test]
+    fn the_last_migration_reaches_the_schema_version() {
+        let versions: Vec<i64> = MIGRATIONS.iter().map(|migration| migration.version).collect();
+        assert_eq!(versions, (1..=SCHEMA_VERSION).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn each_step_records_its_own_version() {
+        let conn = v5_database();
+        conn.execute_batch(
+            "CREATE TRIGGER simulated_crash BEFORE UPDATE ON expenses
+             BEGIN SELECT RAISE(ABORT, 'simulated crash'); END;",
+        )
+        .unwrap();
+
+        assert!(migrate(&conn).is_err());
+        let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        assert_eq!(version, 6);
+        conn.prepare("SELECT key FROM app_state LIMIT 0").unwrap();
     }
 
     #[test]
