@@ -18,7 +18,8 @@ instead of rewriting it in Kotlin: not recorded.
   `e3ffd18`, then the extended engines on 2026-11-17). The frozen outputs of the TypeScript
   engines (`tests/fixtures/goldens/`) judge the port (`crates/analytics/tests/goldens.rs`).
 - Engines written new in Rust have no TypeScript golden. For example, the Insights overview and
-  Home month pace (`53d6c71`) are checked by shape assertions in `goldens.rs` only.
+  Home month pace (`53d6c71`) are checked by exact-value unit tests in
+  `crates/analytics/src/overview.rs` and by shape assertions on the fixture in `goldens.rs`.
 - `crates/ffi` is a thin UniFFI facade: one `Store` object, records, a few stateless
   exported functions (for example `evaluate_amount`, `currencies`, `inspect_backup`), and a single
   error type
