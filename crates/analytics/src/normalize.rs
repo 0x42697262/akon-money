@@ -20,8 +20,7 @@ impl LocalZone {
 
     pub fn local_date(&self, spent_at: &str) -> Option<NaiveDate> {
         if let Ok(date) = NaiveDate::parse_from_str(spent_at, BARE_DATE_FORMAT) {
-            let utc_midnight = date.and_hms_opt(0, 0, 0)?.and_utc();
-            return Some(utc_midnight.with_timezone(&self.offset).date_naive());
+            return Some(date);
         }
         if let Ok(moment) = DateTime::parse_from_rfc3339(spent_at) {
             return Some(moment.with_timezone(&self.offset).date_naive());
@@ -208,10 +207,10 @@ mod tests {
     }
 
     #[test]
-    fn bare_dates_are_read_as_utc_midnight() {
+    fn bare_dates_keep_their_calendar_date_in_every_zone() {
         assert_eq!(manila().local_date_key("2026-07-07").unwrap(), "2026-07-07");
         let pacific = LocalZone::from_offset_minutes(-MANILA_MINUTES).unwrap();
-        assert_eq!(pacific.local_date_key("2026-07-07").unwrap(), "2026-07-06");
+        assert_eq!(pacific.local_date_key("2026-07-07").unwrap(), "2026-07-07");
     }
 
     #[test]
