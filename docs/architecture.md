@@ -166,9 +166,10 @@ rate lookup.
   mapping causes to specific strings is phase 2.
 - **Dates and times**: `ui/core/format/DateFormats.kt` is the only place that builds date
   patterns (`DateSkeleton` → `DateFormat.getBestDateTimePattern`, so day/month order follows the
-  locale); times follow the phone's 12/24-hour setting through `is24HourClock()`. On the host JVM
-  (unit tests) it falls back to fixed English patterns. Konsist bans `ofPattern(` in `ui/` outside
-  `ui/core/format/`.
+  locale); times follow the phone's 12/24-hour setting through `is24HourClock()`. Plain-JVM unit
+  tests (no Android runtime, `Build.VERSION.SDK_INT == 0`) fall back to fixed English patterns;
+  Robolectric and Roborazzi tests use `getBestDateTimePattern` like a device. Konsist bans
+  `ofPattern(` in `ui/` outside `ui/core/format/`.
 - **Settings**: stored as strings in the `app_state` table (v6) through `store.putAppState` / `listAppState`;
   keys in `PreferenceKeys` (`data/preferences/PreferenceCodec.kt`), decoded by `PreferenceCodec.decode`.
   Backups carry them because snapshots copy the whole database.
