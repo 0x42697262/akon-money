@@ -111,7 +111,7 @@ open class FakeStore : StoreInterface {
 
     override fun renameCategory(from: String, to: String): Long = unsupported()
 
-    override fun exportCsv(columns: List<CsvColumnConfigOut>): ByteArray = unsupported()
+    override fun exportCsv(columns: List<CsvColumnConfigOut>, zoneId: String): ByteArray = unsupported()
 
     override fun getExpense(id: Long, zoneId: String): ExpenseRecordOut = unsupported()
 

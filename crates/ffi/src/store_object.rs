@@ -275,11 +275,12 @@ impl Store {
         store::read::csv_export::default_columns().into_iter().map(CsvColumnConfigOut::from).collect()
     }
 
-    pub fn export_csv(&self, columns: Vec<CsvColumnConfigOut>) -> Result<Vec<u8>, FfiError> {
+    pub fn export_csv(&self, columns: Vec<CsvColumnConfigOut>, zone_id: String) -> Result<Vec<u8>, FfiError> {
+        let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
         let config: Vec<store::models::CsvColumnConfig> =
             columns.into_iter().map(store::models::CsvColumnConfig::from).collect();
-        Ok(store::read::csv_export::csv_bytes(&conn, &config)?)
+        Ok(store::read::csv_export::csv_bytes(&conn, &config, &zone)?)
     }
 
     pub fn import_csv(&self, bytes: Vec<u8>) -> Result<i64, FfiError> {
@@ -655,7 +656,7 @@ mod tests {
     fn csv_export_and_import_round_trip() {
         let (store, path) = new_store("csv.db");
         store.create_expense(expense(700, "2026-11-01", &[0]), MANILA.into()).unwrap();
-        let bytes = store.export_csv(store.default_csv_columns()).unwrap();
+        let bytes = store.export_csv(store.default_csv_columns(), MANILA.into()).unwrap();
         assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF]));
 
         let (other, other_path) = new_store("csv-import.db");

@@ -360,7 +360,7 @@ mod tests {
     }
 
     fn exported(conn: &Connection) -> String {
-        let bytes = crate::read::csv_export::csv_bytes(conn, &crate::read::csv_export::default_columns()).unwrap();
+        let bytes = crate::read::csv_export::csv_bytes(conn, &crate::read::csv_export::default_columns(), &zone::DeviceZone::parse("Asia/Manila").unwrap()).unwrap();
         String::from_utf8(bytes).unwrap()
     }
 
