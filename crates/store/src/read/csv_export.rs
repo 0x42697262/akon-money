@@ -1,6 +1,7 @@
 //! CSV export of rendered expenses (RFC 4180 quoting), with caller-configured
 //! columns.
 
+use chrono::{DateTime, Datelike, NaiveDate};
 use rusqlite::Connection;
 use zone::DeviceZone;
 
@@ -12,6 +13,7 @@ use crate::constants::{
 use crate::error::StoreError;
 use crate::models::{CsvColumnConfig, CsvColumnKey, ExpenseRecord};
 use crate::read;
+use crate::write::expenses::has_four_digit_year;
 
 impl CsvColumnKey {
     pub(crate) fn default_header(self) -> &'static str {
@@ -158,7 +160,16 @@ fn divide_minor_by_exponent(amount_minor: u64, exponent: u32) -> String {
 
 fn spent_at_yyyy_mm_dd(spent_at: &str, zone: &DeviceZone) -> String {
     zone.local_date(spent_at)
+        .filter(|date| has_four_digit_year(date.year()))
+        .or_else(|| own_offset_date(spent_at))
         .map_or_else(|| spent_at.to_string(), |date| date.format(SLASH_DATE_FORMAT).to_string())
+}
+
+fn own_offset_date(spent_at: &str) -> Option<NaiveDate> {
+    DateTime::parse_from_rfc3339(spent_at.trim())
+        .ok()
+        .map(|moment| moment.date_naive())
+        .filter(|date| has_four_digit_year(date.year()))
 }
 
 #[cfg(test)]

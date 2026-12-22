@@ -441,6 +441,11 @@ mod tests {
                 "{bad}"
             );
         }
+        for (bad, line) in [("9999-12-31T23:00:00-05:00", 3), ("0000-01-01T00:00:00+08:00", 3)] {
+            let csv = format!("tags,spent_at,amount_minor\r\n,2026-07-07,1.00\r\n,{bad},1.00\r\n");
+            let err = expenses_from_csv(&csv).unwrap_err();
+            assert_eq!(err.to_string(), format!("line {line}: spent_at must be RFC3339, YYYY-MM-DD, or YYYY/MM/DD"), "{bad}");
+        }
         let rows = expenses_from_csv("tags,spent_at,amount_minor\r\n,0000-01-01,1.00\r\n,9999/12/31,1.00\r\n").unwrap();
         assert_eq!(rows.iter().map(|row| row.spent_at.as_str()).collect::<Vec<_>>(), vec!["0000-01-01", "9999-12-31"]);
     }
@@ -573,4 +578,32 @@ mod tests {
         assert_eq!(count, 0);
         assert_eq!(crate::read::tags::list(&conn).unwrap().len(), before);
     }
+
+    #[test]
+    fn a_date_only_export_of_edge_year_instants_imports_again_in_every_zone() {
+        let edges = ["9999-12-31T23:59:59Z", "0000-01-01T00:00:00Z"];
+        for zone_id in ["Asia/Manila", "America/New_York", "Pacific/Kiritimati"] {
+            let zone = zone::DeviceZone::parse(zone_id).unwrap();
+            let mut source = mem();
+            for spent_at in edges {
+                let expense = NewExpense { amount_minor: 100, spent_at: spent_at.into(), ..Default::default() };
+                crate::write::expenses::create(&mut source, &expense, fixed_now()).unwrap();
+            }
+            let mut columns = crate::read::csv_export::default_columns();
+            for column in &mut columns {
+                column.spent_at_date_only = true;
+            }
+            let bytes = crate::read::csv_export::csv_bytes(&source, &columns, &zone).unwrap();
+            let text = String::from_utf8(bytes).unwrap();
+
+            let rows = expenses_from_csv(text.trim_start_matches('\u{feff}')).unwrap();
+            let mut target = mem();
+            import_rows_summary(&mut target, rows, fixed_now()).unwrap();
+            let mut dates: Vec<String> =
+                crate::read::expenses::all(&target).unwrap().into_iter().map(|row| row.spent_at).collect();
+            dates.sort();
+            assert_eq!(dates, vec!["0000-01-01", "9999-12-31"], "{zone_id}");
+        }
+    }
 }
+
