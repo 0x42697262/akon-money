@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.ffi.ExpenseRecordOut
 import com.wineff.akonmoney.ffi.FfiException
+import com.wineff.akonmoney.ffi.InternalException
 import com.wineff.akonmoney.ffi.NewTagInput
 import com.wineff.akonmoney.ffi.TagOut
 import kotlinx.coroutines.flow.launchIn
@@ -33,6 +34,17 @@ class CoreRunnerTest {
         assertIs<DomainError.NotFound>(FfiException.NotFound("not found").toDomainError())
         assertEquals("disk", assertIs<DomainError.Storage>(FfiException.Storage("disk").toDomainError()).message)
         assertIs<DomainError.Storage>(IOException("gone").toDomainError())
+    }
+
+    @Test
+    fun `a panic inside the store is a storage error, not a raw InternalException`() = runTest {
+        val panicking =
+            object : FakeStore() {
+                override fun deleteTag(id: Long) = throw InternalException("store panicked")
+            }
+        val tags = TagRepositoryImpl(fakeRunner(panicking, StandardTestDispatcher(testScheduler)))
+
+        assertFailsWith<DomainError.Storage> { tags.delete(1) }
     }
 
     @Test

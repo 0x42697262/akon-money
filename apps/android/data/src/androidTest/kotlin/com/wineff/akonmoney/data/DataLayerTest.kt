@@ -23,7 +23,10 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.report.GroupBy
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -62,6 +65,7 @@ private val LUNCH_AT: OffsetDateTime = OffsetDateTime.parse("2026-11-13T12:20:00
 class DataLayerTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val clock: Clock = Clock.fixed(Instant.parse("2026-11-15T04:00:00Z"), MANILA)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val opened = mutableListOf<DataLayer>()
     private val scratch = mutableListOf<File>()
 
@@ -73,12 +77,13 @@ class DataLayerTest {
     @After
     fun cleanUp() {
         opened.forEach { it.close() }
+        scope.cancel()
         context.deleteDatabase(DB_NAME)
         scratch.forEach { it.delete() }
     }
 
     private fun layer(rateSource: RateSource = RateSource { _, _, _ -> throw DomainError.Network("offline") }) =
-        DataLayer(context, rateSource, Dispatchers.IO, clock, DB_NAME).also { opened += it }
+        DataLayer(context, scope, rateSource, Dispatchers.IO, clock, DB_NAME).also { opened += it }
 
     private fun scratchFile(name: String): File = File(context.cacheDir, name).also {
         it.delete()

@@ -2,7 +2,9 @@ package com.wineff.akonmoney.data.income
 
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.CoreSession
+import com.wineff.akonmoney.data.core.storeMonth
 import com.wineff.akonmoney.data.preferences.PreferenceKeys
+import com.wineff.akonmoney.data.preferences.StoredValueAudit
 import com.wineff.akonmoney.data.preferences.appStateValues
 import com.wineff.akonmoney.domain.report.IncomeStep
 import com.wineff.akonmoney.domain.report.IncomeSteps
@@ -16,6 +18,7 @@ import com.wineff.akonmoney.ffi.InflationTierOut
 import com.wineff.akonmoney.ffi.LifestyleInflationOut
 import com.wineff.akonmoney.ffi.StepsInflationOut
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -39,9 +42,17 @@ object IncomeStepsCodec {
 
     fun decode(raw: String?): IncomeSteps {
         if (raw == null) return IncomeSteps()
-        val array = runCatching { Json.parseToJsonElement(raw) }.getOrNull() as? JsonArray
-        val steps = array?.mapNotNull { (it as? JsonObject)?.let(::stepOf) }.orEmpty()
+        val steps = arrayOrNull(raw)?.mapNotNull { (it as? JsonObject)?.let(::stepOf) }.orEmpty()
         return IncomeSteps(normalized(steps), saved = true)
+    }
+
+    fun isWellFormed(raw: String): Boolean =
+        arrayOrNull(raw)?.all { entry -> (entry as? JsonObject)?.let(::stepOf) != null } == true
+
+    private fun arrayOrNull(raw: String): JsonArray? = try {
+        Json.parseToJsonElement(raw) as? JsonArray
+    } catch (_: SerializationException) {
+        null
     }
 
     private fun stepOf(entry: JsonObject): IncomeStep? {
@@ -64,6 +75,8 @@ internal fun monthOrNull(text: String): YearMonth? = try {
 }
 
 internal class IncomeRepositoryImpl(private val runner: CoreRunner) : IncomeRepository {
+    private val audit = StoredValueAudit(runner.log)
+
     override fun incomeSteps(): Flow<IncomeSteps> = runner.observe { savedSteps() }
 
     override suspend fun setIncomeSteps(steps: List<IncomeStep>) {
@@ -75,43 +88,45 @@ internal class IncomeRepositoryImpl(private val runner: CoreRunner) : IncomeRepo
         store.lifestyleInflationSteps(inputs, asOf.toString(), zoneMinutes()).toDomain()
     }
 
-    private fun CoreSession.savedSteps(): IncomeSteps =
-        IncomeStepsCodec.decode(appStateValues()[PreferenceKeys.INCOME_STEPS])
+    private fun CoreSession.savedSteps(): IncomeSteps {
+        val raw = appStateValues()[PreferenceKeys.INCOME_STEPS]
+        val malformed = raw != null && !IncomeStepsCodec.isWellFormed(raw)
+        audit.observe(setOfNotNull(PreferenceKeys.INCOME_STEPS.takeIf { malformed }))
+        return IncomeStepsCodec.decode(raw)
+    }
 }
 
 private fun LifestyleInflationOut.toDomain(): LifestyleInflation = when (this) {
     LifestyleInflationOut.NeedsIncome -> LifestyleInflation.NeedsIncome
 
-    is LifestyleInflationOut.NotEnoughData ->
-        monthOrNull(changeMonth)?.let {
-            LifestyleInflation.NotEnoughData(it, beforeMonths.toInt(), afterMonths.toInt(), monthsMissing.toInt())
-        } ?: LifestyleInflation.NeedsIncome
-
-    is LifestyleInflationOut.Ready -> report.toDomain()?.let(LifestyleInflation::Ready)
-        ?: LifestyleInflation.NeedsIncome
-}
-
-private fun StepsInflationOut.toDomain(): InflationReport? {
-    val change = monthOrNull(changeMonth) ?: return null
-    return InflationReport(
-        changeMonth = change,
-        beforeMonths = beforeMonths.toInt(),
-        afterMonths = afterMonths.toInt(),
-        beforeAvgMinor = beforeAvgMinor,
-        afterAvgMinor = afterAvgMinor,
-        incomeBeforeMinor = incomeBeforeMinor,
-        incomeAfterMinor = incomeAfterMinor,
-        spendingMultiplier = spendingMultiplier,
-        incomeMultiplier = incomeMultiplier,
-        inflationRatio = inflationRatio,
-        tier = tier.toDomain(),
-        extraSpendingPerMonthMinor = extraSpendingPerMonthMinor,
-        raisePerMonthMinor = raisePerMonthMinor,
-        shareOfRaise = shareOfRaise,
-        months = months.mapNotNull { month -> monthOrNull(month.month)?.let { MonthSpending(it, month.spentMinor) } },
-        changeIndex = changeIndex.toInt(),
+    is LifestyleInflationOut.NotEnoughData -> LifestyleInflation.NotEnoughData(
+        storeMonth(changeMonth),
+        beforeMonths.toInt(),
+        afterMonths.toInt(),
+        monthsMissing.toInt(),
     )
+
+    is LifestyleInflationOut.Ready -> LifestyleInflation.Ready(report.toDomain())
 }
+
+private fun StepsInflationOut.toDomain(): InflationReport = InflationReport(
+    changeMonth = storeMonth(changeMonth),
+    beforeMonths = beforeMonths.toInt(),
+    afterMonths = afterMonths.toInt(),
+    beforeAvgMinor = beforeAvgMinor,
+    afterAvgMinor = afterAvgMinor,
+    incomeBeforeMinor = incomeBeforeMinor,
+    incomeAfterMinor = incomeAfterMinor,
+    spendingMultiplier = spendingMultiplier,
+    incomeMultiplier = incomeMultiplier,
+    inflationRatio = inflationRatio,
+    tier = tier.toDomain(),
+    extraSpendingPerMonthMinor = extraSpendingPerMonthMinor,
+    raisePerMonthMinor = raisePerMonthMinor,
+    shareOfRaise = shareOfRaise,
+    months = months.map { month -> MonthSpending(storeMonth(month.month), month.spentMinor) },
+    changeIndex = changeIndex.toInt(),
+)
 
 private fun InflationTierOut.toDomain(): InflationTier = when (this) {
     InflationTierOut.EXCELLENT -> InflationTier.Excellent

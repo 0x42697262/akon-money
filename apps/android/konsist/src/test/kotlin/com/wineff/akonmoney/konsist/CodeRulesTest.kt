@@ -15,10 +15,21 @@ private val ATTRIBUTION_HEADER = listOf(
 private val COMMENT_START = Regex("""(^|\s)(//|/\*)""")
 private val STRING_LITERAL = Regex(""""(?:[^"\\]|\\.)*"""")
 private val TEXT_WITH_LITERAL = Regex("""\bText\(\s*"""")
+private val DATA_LANE_MODULES = listOf("data/", "domain/", "app/", "core/ffi/")
+private const val MAIN_SOURCES = "/src/main/"
+private const val CLOCK_HOME = "app/src/main/kotlin/com/wineff/akonmoney/AppContainer.kt"
+private val SYSTEM_TIME =
+    Regex(
+        """Clock(\.|::)system|System(\.|::)currentTimeMillis|ZoneId(\.|::)systemDefault|""" +
+            """\b(LocalDate|LocalDateTime|LocalTime|Instant|ZonedDateTime|OffsetDateTime|YearMonth)""" +
+            """(\.now\(\s*\)|::now\b)""",
+    )
+private const val SCOPE_HOME = "app/src/main/kotlin/com/wineff/akonmoney/ApplicationScope.kt"
+private val AD_HOC_SCOPE = Regex("""\b(CoroutineScope|SupervisorJob)\(|\bGlobalScope\b""")
+private val EXEMPT_CATCH_NAME = Regex("""catch\s*\(\s*(ignore|expected)\w*\s*:""")
 private val OF_PATTERN = Regex("""\bofPattern\(""")
 private const val UI_ROOT = "ui"
 private const val APP_ROOT = "app"
-private const val MAIN_SOURCES = "/src/main/"
 private val TAG_LITERAL = Regex("""\b(testTag\(\s*"|(tag|testTag|testTagPrefix)\s*=\s*")""")
 private val SINGLE_LETTER_NAME =
     Regex(
@@ -117,6 +128,42 @@ class CodeRulesTest {
                     .map { (number, _) -> "${relative(file)}:$number" }
             }
         assertTrue(offenders.isEmpty(), "ofPattern outside ui/core format: $offenders")
+    }
+
+    @Test
+    fun `catch blocks in the data, domain and app modules do not hide a swallow behind an exempt name`() {
+        val offenders = sourceFiles()
+            .filter { file -> DATA_LANE_MODULES.any { relative(file).startsWith(it) } }
+            .flatMap { file ->
+                codeLines(file)
+                    .filter { (_, line) -> EXEMPT_CATCH_NAME.containsMatchIn(line) }
+                    .map { (number, _) -> "${relative(file)}:$number" }
+            }
+        assertTrue(offenders.isEmpty(), "swallowed exceptions named to pass detekt: $offenders")
+    }
+
+    @Test
+    fun `only AppContainer reads the system clock`() {
+        val offenders = sourceFiles()
+            .filter { file -> MAIN_SOURCES in "/${relative(file)}" && relative(file) != CLOCK_HOME }
+            .flatMap { file ->
+                codeLines(file)
+                    .filter { (_, line) -> SYSTEM_TIME.containsMatchIn(line) }
+                    .map { (number, _) -> "${relative(file)}:$number" }
+            }
+        assertTrue(offenders.isEmpty(), "system clock read outside AppContainer: $offenders")
+    }
+
+    @Test
+    fun `only ApplicationScope builds a coroutine scope`() {
+        val offenders = sourceFiles()
+            .filter { file -> MAIN_SOURCES in "/${relative(file)}" && relative(file) != SCOPE_HOME }
+            .flatMap { file ->
+                codeLines(file)
+                    .filter { (_, line) -> AD_HOC_SCOPE.containsMatchIn(line) }
+                    .map { (number, _) -> "${relative(file)}:$number" }
+            }
+        assertTrue(offenders.isEmpty(), "coroutine scope built outside ApplicationScope: $offenders")
     }
 
     @Test

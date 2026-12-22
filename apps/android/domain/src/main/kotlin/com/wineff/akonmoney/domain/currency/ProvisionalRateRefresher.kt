@@ -10,6 +10,7 @@ class ProvisionalRateRefresher(
     private val refresh: suspend () -> Int,
     private val scope: CoroutineScope,
     private val now: () -> Long,
+    private val onFailure: (DomainError) -> Unit,
 ) {
     private var lastStartedAt: Long? = null
     private var running: Job? = null
@@ -25,8 +26,8 @@ class ProvisionalRateRefresher(
             scope.launch {
                 try {
                     refresh()
-                } catch (ignored: DomainError) {
-                    Unit
+                } catch (error: DomainError) {
+                    onFailure(error)
                 }
             }
     }

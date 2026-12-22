@@ -1,7 +1,8 @@
 package com.wineff.akonmoney.data.currency
 
+import com.wineff.akonmoney.data.RateConstants
 import com.wineff.akonmoney.data.core.CoreRunner
-import com.wineff.akonmoney.data.core.parseDateOrNull
+import com.wineff.akonmoney.data.core.storeDate
 import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.data.core.toInput
 import com.wineff.akonmoney.data.preferences.PreferenceCodec
@@ -19,6 +20,7 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.ffi.CurrencyRateInput
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -35,12 +37,12 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
 
     override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution {
         val (from, main) = runner.call { currencies.of(currencyCode) to store.mainCurrency().toDomain() }
-        return resolve(from, main, date)
+        return resolve(from, main, date, FetchBatch())
     }
 
     override suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate {
         val manual = ExchangeRate(rate.trim(), RateOrigin.Manual, date)
-        runner.call { store.rememberRate(currencyCode, store.mainCurrency().code, manual.toInput()) }
+        runner.write { store.rememberRate(currencyCode, store.mainCurrency().code, manual.toInput()) }
         return manual
     }
 
@@ -49,22 +51,21 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         val (main, needs) =
             runner.call {
                 store.mainCurrency().toDomain() to
-                    store.provisionalRateNeeds().mapNotNull { need ->
-                        parseDateOrNull(need.rateDate)?.let { currencies.of(need.fromCode) to it }
+                    store.provisionalRateNeeds().map { need ->
+                        currencies.of(need.fromCode) to storeDate(need.rateDate)
                     }
             }
+        val batch = FetchBatch()
         var updated = 0
         for ((from, date) in needs) {
-            val official = fetchOrNull(from, main, date)?.takeIf { it.source == RateOrigin.Ecb } ?: continue
+            val official = fetchOrNull(from, main, date, batch)?.takeIf { it.source == RateOrigin.Ecb } ?: continue
             updated += runner.write { store.applyRate(from.code, official.toInput()) }.toInt()
         }
         return updated
     }
 
     override fun savedRates(): Flow<List<SavedRate>> = runner.observe {
-        store.listRates().mapNotNull { stored ->
-            stored.toDomain()?.let { SavedRate(stored.fromCode, stored.toCode, it) }
-        }
+        store.listRates().map { stored -> SavedRate(stored.fromCode, stored.toCode, stored.toDomain()) }
     }
 
     override fun changeMainCurrency(
@@ -74,15 +75,16 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         val (target, needs) =
             runner.call {
                 currencies.of(currencyCode) to
-                    store.rebaseRateNeeds(currencyCode, zoneMinutes()).mapNotNull { need ->
-                        parseDateOrNull(need.rateDate)?.let { RateNeed(need.fromCode, it) }
+                    store.rebaseRateNeeds(currencyCode, zoneMinutes()).map { need ->
+                        RateNeed(need.fromCode, storeDate(need.rateDate))
                     }
             }
+        val batch = FetchBatch()
         val resolved = mutableListOf<CurrencyRateInput>()
         val missing = mutableListOf<RateNeed>()
         needs.forEachIndexed { index, need ->
             emit(MainCurrencyChange.Resolving(index, needs.size))
-            val rate = rateForRebase(need, target, manualRates[need])
+            val rate = rateForRebase(need, target, manualRates[need], batch)
             if (rate == null) missing += need else resolved += CurrencyRateInput(need.currencyCode, rate.toInput())
         }
         emit(MainCurrencyChange.Resolving(needs.size, needs.size))
@@ -94,21 +96,25 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         }
     }
 
-    private suspend fun rateForRebase(need: RateNeed, target: Currency, manual: String?): ExchangeRate? =
-        if (manual != null) {
-            ExchangeRate(manual.trim(), RateOrigin.Manual, need.date)
-        } else {
-            val from = runner.call { currencies.of(need.currencyCode) }
-            (resolve(from, target, need.date) as? RateResolution.Resolved)?.rate
-        }
+    private suspend fun rateForRebase(
+        need: RateNeed,
+        target: Currency,
+        manual: String?,
+        batch: FetchBatch,
+    ): ExchangeRate? = if (manual != null) {
+        ExchangeRate(manual.trim(), RateOrigin.Manual, need.date)
+    } else {
+        val from = runner.call { currencies.of(need.currencyCode) }
+        (resolve(from, target, need.date, batch) as? RateResolution.Resolved)?.rate
+    }
 
-    private suspend fun resolve(from: Currency, to: Currency, date: LocalDate): RateResolution {
+    private suspend fun resolve(from: Currency, to: Currency, date: LocalDate, batch: FetchBatch): RateResolution {
         if (from.code == to.code) return RateResolution.Same
         val cached = runner.call { store.storedRate(from.code, to.code, date.toString())?.toDomain() }
         val fetched =
             if (cached == null || cached.source == RateOrigin.EcbProvisional) {
-                fetchOrNull(from, to, date)?.also { rate ->
-                    runner.call { store.rememberRate(from.code, to.code, rate.toInput()) }
+                fetchOrNull(from, to, date, batch)?.also { rate ->
+                    runner.write { store.rememberRate(from.code, to.code, rate.toInput()) }
                 }
             } else {
                 null
@@ -121,18 +127,36 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         }
     }
 
-    private suspend fun fetchOrNull(from: Currency, to: Currency, date: LocalDate): ExchangeRate? {
-        if (!from.onlineRates || !to.onlineRates || !onlineAllowed()) return null
+    private suspend fun fetchOrNull(from: Currency, to: Currency, date: LocalDate, batch: FetchBatch): ExchangeRate? {
+        if (batch.offline || !canFetch(from, to)) return null
         val today = runner.call { today() }
         return try {
             val fetched = rateSource.fetch(from.code, to.code, date)
             ExchangeRate(fetched.rate, RateRules.originOf(date, fetched.publishedOn, today), date)
-        } catch (ignored: DomainError.Network) {
+        } catch (error: DomainError.Network) {
+            if (error.transient) batch.offline = true
+            runner.log.record(
+                LogLevel.Warn,
+                RateConstants.LOG_SERVICE,
+                RateConstants.FETCH_FAILED_EVENT,
+                mapOf(
+                    RateConstants.FROM_FIELD to from.code,
+                    RateConstants.TO_FIELD to to.code,
+                    RateConstants.CAUSE_FIELD to (error.cause?.javaClass?.simpleName ?: RateConstants.NO_CAUSE),
+                ),
+            )
             null
         }
     }
 
+    private suspend fun canFetch(from: Currency, to: Currency): Boolean =
+        from.onlineRates && to.onlineRates && onlineAllowed()
+
     private suspend fun onlineAllowed(): Boolean = runner.call {
         PreferenceCodec.decodeBoolean(appStateValues()[PreferenceKeys.ONLINE_RATES], Preferences().onlineRates)
     }
+}
+
+private class FetchBatch {
+    var offline: Boolean = false
 }

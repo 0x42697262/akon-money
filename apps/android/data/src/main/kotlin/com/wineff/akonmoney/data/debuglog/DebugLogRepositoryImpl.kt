@@ -9,7 +9,6 @@ import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.LogLevel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -23,8 +22,8 @@ internal class DebugLogRepositoryImpl(
     private val file: DebugLogFile,
     private val dispatcher: CoroutineDispatcher,
     private val streams: DocumentStreams,
+    private val scope: CoroutineScope,
 ) : DebugLogRepository {
-    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val changes =
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -48,7 +47,7 @@ internal class DebugLogRepositoryImpl(
 
     override fun record(level: LogLevel, service: String, event: String, fields: Map<String, Any?>) {
         if (!file.isEnabled) return
-        scope.launch {
+        scope.launch(dispatcher) {
             file.record(level, service, DebugLogFormat.event(event, fields))
             changes.tryEmit(Unit)
         }
@@ -63,7 +62,7 @@ internal class DebugLogRepositoryImpl(
     }
 
     private fun <T> observe(block: () -> T): Flow<T> =
-        changes.onStart { emit(Unit) }.mapLatest { withContext(dispatcher) { block() } }
+        changes.onStart { emit(Unit) }.mapLatest { withContext(dispatcher) { mappingErrors(block) } }
 
     private fun kindOf(error: DomainError): String = when (error) {
         is DomainError.Validation -> KIND_VALIDATION

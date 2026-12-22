@@ -42,4 +42,7 @@ object AppLogConstants {
     const val VERSION_FIELD = "version"
     const val VERSION_CODE_FIELD = "version_code"
     const val SDK_FIELD = "sdk"
+    const val KIND_FIELD = "kind"
+    const val BACKGROUND_FAILURE_EVENT = "background_failure"
+    const val REFRESH_FAILED_EVENT = "provisional_refresh_failed"
 }

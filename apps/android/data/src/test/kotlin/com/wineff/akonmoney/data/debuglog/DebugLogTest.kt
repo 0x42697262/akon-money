@@ -151,10 +151,43 @@ class DebugLogTest {
     }
 
     @Test
+    fun `lines that cannot be written are counted and reported by the next write`() {
+        val log = file()
+        log.setEnabled(true)
+        logFile.delete()
+        logFile.mkdirs()
+        log.record(LogLevel.Info, "expense", "create_expense")
+        log.record(LogLevel.Info, "expense", "update_expense")
+        logFile.delete()
+
+        log.record(LogLevel.Info, "expense", "delete_expense")
+        log.record(LogLevel.Info, "expense", "restore_expense")
+
+        val lines = log.read().lines().filter { it.isNotBlank() }
+        assertEquals(3, lines.size, lines.toString())
+        assertEquals(1, lines.count { it.contains("debug_log_write_failed") }, lines.toString())
+        assertTrue(lines[2].endsWith("  INFO   expense    restore_expense"), lines[2])
+        val notice = "  WARN   log        debug_log_write_failed dropped=2 kind=\"FileNotFoundException\""
+        assertTrue(lines[0].endsWith(notice), lines[0])
+        assertTrue(lines[1].endsWith("  INFO   expense    delete_expense"), lines[1])
+    }
+
+    @Test
+    fun `an unreadable log file is a storage error for readers, not a raw IOException`() = runTest {
+        flagFile.writeText("1")
+        logFile.mkdirs()
+        val repository =
+            DebugLogRepositoryImpl(file(), StandardTestDispatcher(testScheduler), MemoryStreams(), backgroundScope)
+
+        assertFailsWith<DomainError.Storage> { repository.lines().first() }
+        assertFailsWith<DomainError.Storage> { repository.info().first() }
+    }
+
+    @Test
     fun `the repository records in the background, exports and reports repository errors`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val streams = MemoryStreams()
-        val repository = DebugLogRepositoryImpl(file(), dispatcher, streams)
+        val repository = DebugLogRepositoryImpl(file(), dispatcher, streams, backgroundScope)
         repository.setEnabled(true)
         repository.record(LogLevel.Info, "ui", "screen_open", mapOf("screen" to "about", "note" to "secret"))
         advanceUntilIdle()

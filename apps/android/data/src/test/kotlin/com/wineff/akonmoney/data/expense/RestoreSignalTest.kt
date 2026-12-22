@@ -2,6 +2,7 @@ package com.wineff.akonmoney.data.expense
 
 import com.wineff.akonmoney.data.FakeCore
 import com.wineff.akonmoney.data.FakeStore
+import com.wineff.akonmoney.data.RecordingLog
 import com.wineff.akonmoney.data.clockAt
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.domain.model.ExpenseQuery
@@ -71,7 +72,8 @@ class RestoreSignalTest {
         val store = ListStore()
         store.add("Lunch")
         store.add("Dinner")
-        val runner = CoreRunner({ FakeCore(store) }, Dispatchers.IO, clockAt("2026-11-15T04:00:00Z"))
+        val runner =
+            CoreRunner({ FakeCore(store) }, Dispatchers.IO, clockAt("2026-11-15T04:00:00Z"), {}, RecordingLog())
         val repository = ExpenseRepositoryImpl(runner)
         val seen = CopyOnWriteArrayList<List<Long>>()
         val job = repository.expenses(ExpenseQuery()).onEach { page -> seen += page.items.map { it.id } }

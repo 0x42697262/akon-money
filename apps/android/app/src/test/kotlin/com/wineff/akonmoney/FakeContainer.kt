@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -129,7 +130,13 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val backup: BackupRepository = FakeBackupRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
     override val rateRefresher: ProvisionalRateRefresher =
-        ProvisionalRateRefresher(refresh = { 0 }, scope = CoroutineScope(Dispatchers.Unconfined), now = { 0L })
+        ProvisionalRateRefresher(
+            refresh = { 0 },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            now = { 0L },
+            onFailure = {},
+        )
+    override val clock: Clock = Clock.systemDefaultZone()
 }
 
 class FakeIncomeRepository : IncomeRepository {
@@ -339,6 +346,12 @@ class FakePreferencesRepository : PreferencesRepository {
     override suspend fun setBreakdownGroupBy(groupBy: GroupBy) = prefs.update { it.copy(breakdownGroupBy = groupBy) }
 
     override suspend fun setRecentColors(colors: List<String>) = prefs.update { it.copy(recentColors = colors) }
+
+    override suspend fun resetInsightsFilter() = prefs.update {
+        it.copy(insightsGroupBy = Preferences().insightsGroupBy)
+    }
+
+    override suspend fun resetTagIcons() = prefs.update { it.copy(tagIcons = emptyMap()) }
 
     override suspend fun setRepeatLabel(value: RepeatLabel) = prefs.update { it.copy(repeatLabel = value) }
 

@@ -56,7 +56,7 @@ internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepo
                 today.toString(),
                 zoneMinutes(),
             )
-            drill.toDomain(from, drill.expenses.map { it.toDomain(currencies, zone) })
+            drill.toDomain(drill.expenses.map { it.toDomain(currencies, zone) })
         }
 
     override fun spendingTiers(exponent: Int): Flow<List<SpendingTier>> = flow {

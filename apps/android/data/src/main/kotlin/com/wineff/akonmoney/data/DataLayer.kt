@@ -4,6 +4,7 @@ import android.content.Context
 import com.wineff.akonmoney.data.backup.BackupRepositoryImpl
 import com.wineff.akonmoney.data.backup.ContentResolverStreams
 import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.data.core.EventLog
 import com.wineff.akonmoney.data.core.FfiCore
 import com.wineff.akonmoney.data.currency.CurrencyRepositoryImpl
 import com.wineff.akonmoney.data.debuglog.DebugLogFile
@@ -24,15 +25,17 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.time.Clock
 
 class DataLayer(
     context: Context,
+    scope: CoroutineScope,
     rateSource: RateSource = FrankfurterRateSource(),
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
-    clock: Clock = Clock.systemDefaultZone(),
+    clock: Clock,
     databaseName: String = DataConstants.DATABASE_FILE_NAME,
 ) : AutoCloseable {
     private val appContext: Context = context.applicationContext
@@ -48,6 +51,7 @@ class DataLayer(
             ),
             dispatcher.limitedParallelism(1),
             streams,
+            scope,
         )
     private val runner =
         CoreRunner(
@@ -55,6 +59,7 @@ class DataLayer(
             dispatcher = dispatcher,
             clock = clock,
             onError = log::recordError,
+            log = EventLog(log::record),
         )
 
     val expenses: ExpenseRepository = ExpenseRepositoryImpl(runner)

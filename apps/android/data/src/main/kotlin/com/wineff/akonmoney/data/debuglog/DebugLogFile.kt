@@ -18,6 +18,8 @@ internal class DebugLogFile(
 ) {
     private val enabled = AtomicBoolean(flag.exists())
     private val lock = Any()
+    private var droppedLines = 0
+    private var lastFailure: String? = null
 
     val isEnabled: Boolean get() = enabled.get()
 
@@ -29,7 +31,7 @@ internal class DebugLogFile(
             write(LogLevel.Info, SERVICE, ENABLED_MESSAGE)
         } else {
             if (enabled.get()) write(LogLevel.Info, SERVICE, DISABLED_MESSAGE)
-            if (flag.exists() && !flag.delete()) throw IOException("cannot remove ${flag.name}")
+            if (flag.exists() && !flag.delete()) throw IOException(FLAG_REMOVE_FAILED)
             enabled.set(false)
         }
     }
@@ -51,14 +53,28 @@ internal class DebugLogFile(
     }
 
     private fun write(level: LogLevel, service: String, message: String) {
-        val line = DebugLogFormat.line(LocalDateTime.now(clock), level, service, message) ?: return
+        val now = LocalDateTime.now(clock)
+        val line = DebugLogFormat.line(now, level, service, message) ?: return
         try {
             log.parentFile?.mkdirs()
-            log.appendText(line + NEWLINE)
+            log.appendText(droppedNotice(now) + line + NEWLINE)
+            droppedLines = 0
+            lastFailure = null
             if (log.length() > maxBytes) trim()
-        } catch (ignored: IOException) {
-            Unit
+        } catch (error: IOException) {
+            droppedLines += 1
+            lastFailure = error.javaClass.simpleName
         }
+    }
+
+    private fun droppedNotice(now: LocalDateTime): String {
+        if (droppedLines == 0) return ""
+        val event =
+            DebugLogFormat.event(
+                WRITE_FAILED_EVENT,
+                mapOf(DROPPED_FIELD to droppedLines, KIND_FIELD to lastFailure),
+            )
+        return DebugLogFormat.line(now, LogLevel.Warn, SERVICE, event)?.plus(NEWLINE).orEmpty()
     }
 
     private fun trim() {
@@ -78,6 +94,10 @@ internal class DebugLogFile(
         const val ENABLED_MESSAGE = "set_debug_logging enabled=true outcome=ok"
         const val DISABLED_MESSAGE = "set_debug_logging enabled=false outcome=ok"
         const val FLAG_CONTENT = "1"
+        const val FLAG_REMOVE_FAILED = "cannot remove the debug log flag"
+        const val WRITE_FAILED_EVENT = "debug_log_write_failed"
+        const val DROPPED_FIELD = "dropped"
+        const val KIND_FIELD = "kind"
         const val NEWLINE = "\n"
         const val NEWLINE_BYTE = '\n'.code.toByte()
         const val READ_MODE = "r"

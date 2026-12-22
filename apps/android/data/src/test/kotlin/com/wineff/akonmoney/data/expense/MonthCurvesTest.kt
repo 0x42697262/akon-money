@@ -45,10 +45,7 @@ private class CurvesStore : FakeStore() {
 
     override fun monthCurves(query: ExpenseQueryInput, asOf: String, zoneMinutes: Int): List<MonthCurveOut> {
         calls += Triple(query, asOf, zoneMinutes)
-        return listOf(
-            curveOut("2026-11", NormalMonthOut(4, listOf(90, 120), listOf(60, 100), listOf(110, 150))),
-            curveOut("November", null),
-        )
+        return listOf(curveOut("2026-11", NormalMonthOut(4, listOf(90, 120), listOf(60, 100), listOf(110, 150))))
     }
 }
 

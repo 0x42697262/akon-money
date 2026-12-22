@@ -8,31 +8,53 @@ private const val UI_SERVICE = "ui"
 private const val SCREEN_OPEN_EVENT = "screen_open"
 private const val SCREEN_FIELD = "screen"
 
+object ScreenNames {
+    const val HOME = "home"
+    const val HISTORY = "history"
+    const val INSIGHTS = "insights"
+    const val MORE = "more"
+    const val TAGS = "tags"
+    const val SETTINGS = "settings"
+    const val SETTINGS_APPEARANCE = "settings_appearance"
+    const val SETTINGS_GENERAL = "settings_general"
+    const val SETTINGS_TAGS = "settings_tags"
+    const val SETTINGS_ADVANCED = "settings_advanced"
+    const val SETTINGS_CURRENCY = "settings_currency"
+    const val DEBUG_LOG = "debug_log"
+    const val LIFESTYLE_INFLATION = "lifestyle_inflation"
+    const val ABOUT = "about"
+    const val BACKUP = "backup"
+    const val ADD_EXPENSE = "add_expense"
+    const val EDIT_EXPENSE = "edit_expense"
+    const val NEW_EXPENSE_FORM = "new_expense_form"
+    const val INSIGHT_DETAIL = "insight_detail"
+}
+
 private val screenNames: Map<Route, String> =
     mapOf(
-        Route.Home to "home",
-        Route.History to "history",
-        Route.Insights to "insights",
-        Route.More to "more",
-        Route.Tags to "tags",
-        Route.Settings to "settings",
-        Route.SettingsAppearance to "settings_appearance",
-        Route.SettingsGeneral to "settings_general",
-        Route.SettingsTags to "settings_tags",
-        Route.SettingsAdvanced to "settings_advanced",
-        Route.SettingsCurrency to "settings_currency",
-        Route.DebugLog to "debug_log",
-        Route.LifestyleInflation to "lifestyle_inflation",
-        Route.About to "about",
-        Route.Backup to "backup",
+        Route.Home to ScreenNames.HOME,
+        Route.History to ScreenNames.HISTORY,
+        Route.Insights to ScreenNames.INSIGHTS,
+        Route.More to ScreenNames.MORE,
+        Route.Tags to ScreenNames.TAGS,
+        Route.Settings to ScreenNames.SETTINGS,
+        Route.SettingsAppearance to ScreenNames.SETTINGS_APPEARANCE,
+        Route.SettingsGeneral to ScreenNames.SETTINGS_GENERAL,
+        Route.SettingsTags to ScreenNames.SETTINGS_TAGS,
+        Route.SettingsAdvanced to ScreenNames.SETTINGS_ADVANCED,
+        Route.SettingsCurrency to ScreenNames.SETTINGS_CURRENCY,
+        Route.DebugLog to ScreenNames.DEBUG_LOG,
+        Route.LifestyleInflation to ScreenNames.LIFESTYLE_INFLATION,
+        Route.About to ScreenNames.ABOUT,
+        Route.Backup to ScreenNames.BACKUP,
     )
 
 fun screenName(route: Route): String = when (route) {
-    is Route.AddExpense -> "add_expense"
-    is Route.EditExpense -> "edit_expense"
-    is Route.NewExpenseForm -> "new_expense_form"
-    is Route.HistoryFiltered -> "history"
-    is Route.InsightDetail -> "insight_detail"
+    is Route.AddExpense -> ScreenNames.ADD_EXPENSE
+    is Route.EditExpense -> ScreenNames.EDIT_EXPENSE
+    is Route.NewExpenseForm -> ScreenNames.NEW_EXPENSE_FORM
+    is Route.HistoryFiltered -> ScreenNames.HISTORY
+    is Route.InsightDetail -> ScreenNames.INSIGHT_DETAIL
     else -> screenNames.getValue(route)
 }
 

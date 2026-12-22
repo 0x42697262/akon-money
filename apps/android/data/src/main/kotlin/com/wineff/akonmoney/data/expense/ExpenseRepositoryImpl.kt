@@ -31,11 +31,11 @@ internal class ExpenseRepositoryImpl(private val runner: CoreRunner) : ExpenseRe
     override fun expense(id: Long): Flow<Expense> = runner.observe { store.getExpense(id).toDomain(currencies, zone) }
 
     override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = runner.observe {
-        store.daySummaries(query.toInput(), zoneMinutes()).mapNotNull { it.toDomain() }
+        store.daySummaries(query.toInput(), zoneMinutes()).map { it.toDomain() }
     }
 
     override fun monthCurves(query: ExpenseQuery, asOf: LocalDate): Flow<List<MonthCurve>> = runner.observe {
-        store.monthCurves(query.toInput(), asOf.toString(), zoneMinutes()).mapNotNull { it.toDomain() }
+        store.monthCurves(query.toInput(), asOf.toString(), zoneMinutes()).map { it.toDomain() }
     }
 
     override suspend fun get(id: Long): Expense = runner.call { store.getExpense(id).toDomain(currencies, zone) }

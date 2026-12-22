@@ -217,6 +217,10 @@ interface PreferencesRepository {
 
     suspend fun setTagIcon(tagId: Long, icon: String?)
 
+    suspend fun resetTagIcons()
+
+    suspend fun resetInsightsFilter()
+
     suspend fun setRowStyle(style: RowStyle)
 
     suspend fun setTagIconsMode(mode: TagIconsMode)

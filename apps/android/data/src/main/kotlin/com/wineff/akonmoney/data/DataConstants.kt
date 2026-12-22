@@ -18,10 +18,47 @@ object RateConstants {
     const val CONNECT_TIMEOUT_MILLIS = 10_000
     const val READ_TIMEOUT_MILLIS = 10_000
     const val HTTP_OK = 200
+    const val HTTP_TOO_MANY_REQUESTS = 429
+    const val HTTP_SERVER_ERROR = 500
     const val ACCEPT_HEADER = "Accept"
     const val JSON_MEDIA_TYPE = "application/json"
+    const val QUERY_BASE = "base"
+    const val QUERY_SYMBOLS = "symbols"
+    const val FIELD_BASE = "base"
     const val FIELD_DATE = "date"
     const val FIELD_RATES = "rates"
+    const val MAX_BODY_BYTES = 8_192
+    const val MAX_RATE_DIGITS = 38
+    const val MAX_RATE_FRACTION_DIGITS = 38
+    const val READ_BUFFER_BYTES = 1_024
+    const val MAX_ATTEMPTS = 2
+    const val BACKOFF_BASE_MILLIS = 500L
+    const val BACKOFF_CAP_MILLIS = 2_000L
+    const val SERVICE_UNREACHABLE = "rate service unreachable"
+    const val ANSWER_STATUS = "rate service answered HTTP "
+    const val ANSWER_TOO_LARGE = "rate service answer is too large"
+    const val ANSWER_MALFORMED = "rate service answer has no valid rate"
+    const val LOG_SERVICE = "rates"
+    const val FETCH_FAILED_EVENT = "rate_fetch_failed"
+    const val FROM_FIELD = "from"
+    const val TO_FIELD = "to"
+    const val CAUSE_FIELD = "cause"
+    const val NO_CAUSE = "none"
+}
+
+internal object DataMessages {
+    const val STORED_VALUE_MALFORMED = "stored value is malformed: "
+    const val STORE_DATE_MALFORMED = "store returned a malformed date"
+    const val STORE_MONTH_MALFORMED = "store returned a malformed month"
+    const val RATE_ORIGIN_UNKNOWN = "store returned an unknown rate origin"
+    const val STORE_FAILED = "store failed unexpectedly"
+}
+
+internal object DataLogEvents {
+    const val STORE_SERVICE = "store"
+    const val STORED_VALUE_MALFORMED = "stored_value_malformed"
+    const val STORED_VALUE_RESET = "stored_value_reset"
+    const val KEY_FIELD = "key"
 }
 
 object DebugLogConstants {

@@ -1,8 +1,10 @@
 package com.wineff.akonmoney.data.preferences
 
+import com.wineff.akonmoney.data.DataMessages
 import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.color.ColorMath
 import com.wineff.akonmoney.domain.color.RecentColors
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
@@ -23,6 +25,7 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.UnusualDayRule
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -149,8 +152,58 @@ object PreferenceCodec {
             HistoryGroup.Month to "month",
         )
     private const val LEGACY_DAY_HEADERS = "day"
+    private const val UNUSUAL_DAY_MAX_MINIMUM = 0
+    private const val MOST_USED_TAGS_MINIMUM = 1
     private val groupings =
         mapOf(GroupBy.Category to PreferenceFields.GROUP_BY_CATEGORY, GroupBy.Tag to PreferenceFields.GROUP_BY_TAG)
+    private val emptyFilter =
+        JsonObject(
+            mapOf(
+                PreferenceFields.FILTER_PRESET to JsonPrimitive(PreferenceFields.FILTER_DEFAULT_PRESET),
+                PreferenceFields.FILTER_FROM to JsonPrimitive(""),
+                PreferenceFields.FILTER_TO to JsonPrimitive(""),
+            ),
+        )
+    private val iconOrder = compareBy<Map.Entry<String, JsonElement>, Long?>(nullsLast()) { it.key.toLongOrNull() }
+    private val checks: Map<String, (String) -> Boolean> =
+        mapOf(
+            PreferenceKeys.THEME_MODE to themeModes.accepts(),
+            PreferenceKeys.THEME_PRESET to themePresets.accepts(),
+            PreferenceKeys.PURE_BLACK to ::isBoolean,
+            PreferenceKeys.DYNAMIC_COLOR to ::isBoolean,
+            PreferenceKeys.HOME_START_PAGE to homePages.accepts(LAST_VIEWED),
+            PreferenceKeys.HOME_LAST_PAGE to homePages.accepts(),
+            PreferenceKeys.HISTORY_START_PAGE to historyPages.accepts(LAST_VIEWED),
+            PreferenceKeys.HISTORY_LAST_PAGE to historyPages.accepts(),
+            PreferenceKeys.DASHBOARD_FILTER to ::isFilter,
+            PreferenceKeys.BREAKDOWN_GROUP to groupings.accepts(),
+            PreferenceKeys.INSIGHTS_PERIOD to ::isPeriod,
+            PreferenceKeys.SHOW_TRANSACTION_IDS to ::isBoolean,
+            PreferenceKeys.MODIFIABLE_TAG_IDS to ::isBoolean,
+            PreferenceKeys.CATEGORIES to { stringsOrNull(it) != null },
+            PreferenceKeys.TAG_ORDER to ::isIdArray,
+            PreferenceKeys.INCOME to ::isIncome,
+            PreferenceKeys.ONLINE_RATES to ::isBoolean,
+            PreferenceKeys.ADD_SHEET_CURRENCIES to { stringsOrNull(it) != null },
+            PreferenceKeys.UNUSUAL_DAY_FACTOR to { factorOrNull(it) != null },
+            PreferenceKeys.UNUSUAL_DAY_MAX to { countOrNull(it, UNUSUAL_DAY_MAX_MINIMUM) != null },
+            PreferenceKeys.WEEK_START to weekStarts.accepts(),
+            PreferenceKeys.MOST_USED_TAGS to { countOrNull(it, MOST_USED_TAGS_MINIMUM) != null },
+            PreferenceKeys.SWIPE_DELETE to swipeDeletes.accepts(),
+            PreferenceKeys.INSIGHTS_MONTHLY_RANGE to monthlyRanges.accepts(),
+            PreferenceKeys.TAG_ICONS to ::isTagIcons,
+            PreferenceKeys.ROW_STYLE to rowStyles.accepts(),
+            PreferenceKeys.TAG_ICONS_MODE to tagIconsModes.accepts(),
+            PreferenceKeys.EMPTY_NOTE_MODE to emptyNoteModes.accepts(),
+            PreferenceKeys.HISTORY_GROUP to historyGroups.accepts(LEGACY_DAY_HEADERS),
+            PreferenceKeys.HEADER_TAP_FILTER to ::isBoolean,
+            PreferenceKeys.REPEAT_LABEL to repeatLabels.accepts(),
+            PreferenceKeys.CHART_SELECT_MODE to chartSelectModes.accepts(),
+            PreferenceKeys.RECENT_COLORS to ::isColorArray,
+        )
+
+    fun malformedKeys(raw: Map<String, String>): Set<String> =
+        raw.filter { (key, value) -> checks[key]?.invoke(value) == false }.keys
 
     fun decode(raw: Map<String, String>): Preferences {
         val defaults = Preferences()
@@ -178,10 +231,16 @@ object PreferenceCodec {
             unusualDays =
             UnusualDayRule(
                 factor = decodeFactor(raw[PreferenceKeys.UNUSUAL_DAY_FACTOR], defaults.unusualDays.factor),
-                maxPerMonth = decodeCount(raw[PreferenceKeys.UNUSUAL_DAY_MAX], 0, defaults.unusualDays.maxPerMonth),
+                maxPerMonth =
+                decodeCount(
+                    raw[PreferenceKeys.UNUSUAL_DAY_MAX],
+                    UNUSUAL_DAY_MAX_MINIMUM,
+                    defaults.unusualDays.maxPerMonth,
+                ),
             ),
             weekStart = weekStarts.decode(raw[PreferenceKeys.WEEK_START], defaults.weekStart),
-            mostUsedTagCount = decodeCount(raw[PreferenceKeys.MOST_USED_TAGS], 1, defaults.mostUsedTagCount),
+            mostUsedTagCount =
+            decodeCount(raw[PreferenceKeys.MOST_USED_TAGS], MOST_USED_TAGS_MINIMUM, defaults.mostUsedTagCount),
             swipeDelete = swipeDeletes.decode(raw[PreferenceKeys.SWIPE_DELETE], defaults.swipeDelete),
             insightsMonthlyRange = monthlyRanges.decode(
                 raw[PreferenceKeys.INSIGHTS_MONTHLY_RANGE],
@@ -246,9 +305,11 @@ object PreferenceCodec {
     ).toString()
 
     fun withTagIcon(saved: String?, tagId: Long, icon: String?): String? {
-        val icons = decodeTagIcons(saved)
-        val updated = if (icon == null) icons - tagId else icons + (tagId to icon)
-        return if (updated == icons) null else encodeTagIcons(updated)
+        val icons = savedObject(saved, PreferenceKeys.TAG_ICONS, JsonObject(emptyMap()))
+        val kept = icons.filterKeys { it.toLongOrNull() != tagId }
+        val added = icon?.let { kept + (tagId.toString() to JsonPrimitive(it)) } ?: kept
+        val updated = JsonObject(added.entries.sortedWith(iconOrder).associate { it.key to it.value })
+        return updated.takeIf { it != icons }?.toString()
     }
 
     fun encodeIncome(income: Income): String = JsonObject(
@@ -266,15 +327,10 @@ object PreferenceCodec {
         ),
     ).toString()
 
+    fun defaultInsightsFilter(): String = emptyFilter.toString()
+
     fun withGroupBy(savedFilter: String?, groupBy: GroupBy): String {
-        val base =
-            parseObject(savedFilter) ?: JsonObject(
-                mapOf(
-                    PreferenceFields.FILTER_PRESET to JsonPrimitive(PreferenceFields.FILTER_DEFAULT_PRESET),
-                    PreferenceFields.FILTER_FROM to JsonPrimitive(""),
-                    PreferenceFields.FILTER_TO to JsonPrimitive(""),
-                ),
-            )
+        val base = savedObject(savedFilter, PreferenceKeys.DASHBOARD_FILTER, emptyFilter)
         return JsonObject(base + (PreferenceFields.FILTER_GROUP_BY to JsonPrimitive(groupings.getValue(groupBy))))
             .toString()
     }
@@ -287,7 +343,57 @@ object PreferenceCodec {
     private fun <T> Map<T, String>.decode(raw: String?, default: T): T =
         entries.firstOrNull { it.value == raw }?.key ?: default
 
-    private fun parse(raw: String?): JsonElement? = raw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
+    private fun parse(raw: String?): JsonElement? = raw?.let(::parseOrNull)
+
+    private fun parseOrNull(raw: String): JsonElement? = try {
+        Json.parseToJsonElement(raw)
+    } catch (_: SerializationException) {
+        null
+    }
+
+    private fun savedObject(saved: String?, key: String, empty: JsonObject): JsonObject {
+        if (saved == null) return empty
+        return parseObject(saved) ?: throw DomainError.Storage(DataMessages.STORED_VALUE_MALFORMED + key)
+    }
+
+    private fun Map<*, String>.accepts(vararg extra: String): (String) -> Boolean = { it in values || it in extra }
+
+    private fun isBoolean(raw: String): Boolean = raw == PreferenceFields.TRUE || raw == PreferenceFields.FALSE
+
+    private fun JsonObject.acceptsText(field: String, accept: (String) -> Boolean): Boolean =
+        when (val value = get(field)) {
+            null, JsonNull -> true
+            is JsonPrimitive -> accept(value.content)
+            else -> false
+        }
+
+    private fun isFilter(raw: String): Boolean =
+        parseObject(raw)?.acceptsText(PreferenceFields.FILTER_GROUP_BY) { it in groupings.values } == true
+
+    private fun isPeriod(raw: String): Boolean = parseObject(raw)?.let { saved ->
+        saved.acceptsText(PreferenceFields.PERIOD_RANGE) { it in insightsRanges.values } &&
+            saved.acceptsText(PreferenceFields.PERIOD_FROM, ::isDateOrBlank) &&
+            saved.acceptsText(PreferenceFields.PERIOD_TO, ::isDateOrBlank)
+    } == true
+
+    private fun isDateOrBlank(text: String): Boolean = text.isEmpty() || dateOrNull(text) != null
+
+    private fun isIncome(raw: String): Boolean = parseObject(raw)?.let { saved ->
+        listOf(PreferenceFields.INCOME_BEFORE, PreferenceFields.INCOME_NOW)
+            .all { field -> saved[field] == null || saved[field] is JsonPrimitive }
+    } == true
+
+    private fun stringsOrNull(raw: String): List<String>? = (parse(raw) as? JsonArray)
+        ?.map { (it as? JsonPrimitive)?.takeIf { primitive -> primitive.isString }?.content ?: return null }
+
+    private fun isColorArray(raw: String): Boolean = stringsOrNull(raw)?.all { ColorMath.parseHex(it) != null } == true
+
+    private fun isIdArray(raw: String): Boolean = (parse(raw) as? JsonArray)
+        ?.all { (it as? JsonPrimitive)?.takeIf { primitive -> !primitive.isString }?.longOrNull != null } == true
+
+    private fun isTagIcons(raw: String): Boolean = parseObject(raw)?.all { (key, value) ->
+        key.toLongOrNull() != null && (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() == true
+    } == true
 
     private fun parseObject(raw: String?): JsonObject? = parse(raw) as? JsonObject
 
@@ -332,11 +438,14 @@ object PreferenceCodec {
         .distinct()
         .take(RecentColors.MAX_COUNT)
 
-    private fun decodeFactor(raw: String?, default: Double): Double =
-        raw?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: default
+    private fun decodeFactor(raw: String?, default: Double): Double = raw?.let(::factorOrNull) ?: default
+
+    private fun factorOrNull(raw: String): Double? = raw.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
 
     private fun decodeCount(raw: String?, minimum: Int, default: Int): Int =
-        raw?.toIntOrNull()?.takeIf { it >= minimum } ?: default
+        raw?.let { countOrNull(it, minimum) } ?: default
+
+    private fun countOrNull(raw: String, minimum: Int): Int? = raw.toIntOrNull()?.takeIf { it >= minimum }
 
     private fun decodeTagOrder(raw: String?): List<Long> = (parse(raw) as? JsonArray)
         ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { primitive -> !primitive.isString }?.longOrNull }

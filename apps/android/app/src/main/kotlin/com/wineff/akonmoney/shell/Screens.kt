@@ -63,15 +63,14 @@ private data class TabSpec(
     val label: Int,
     val icon: ImageVector,
     val selectedIcon: ImageVector,
-    val tag: String,
 )
 
 private val tabSpecs =
     listOf(
-        TabSpec(Route.Home, 0u, R.string.nav_home, AkonIcons.Home, AkonIcons.HomeFilled, "home"),
-        TabSpec(Route.History, 1u, R.string.nav_history, AkonIcons.History, AkonIcons.History, "history"),
-        TabSpec(Route.Insights, 2u, R.string.nav_insights, AkonIcons.Insights, AkonIcons.Insights, "insights"),
-        TabSpec(Route.More, 3u, R.string.nav_more, AkonIcons.MoreHoriz, AkonIcons.MoreHoriz, "more"),
+        TabSpec(Route.Home, 0u, R.string.nav_home, AkonIcons.Home, AkonIcons.HomeFilled),
+        TabSpec(Route.History, 1u, R.string.nav_history, AkonIcons.History, AkonIcons.History),
+        TabSpec(Route.Insights, 2u, R.string.nav_insights, AkonIcons.Insights, AkonIcons.Insights),
+        TabSpec(Route.More, 3u, R.string.nav_more, AkonIcons.MoreHoriz, AkonIcons.MoreHoriz),
     )
 
 private fun specOf(route: Route): TabSpec = tabSpecs.firstOrNull { it.route == route } ?: tabSpecs.first()
@@ -109,7 +108,7 @@ private fun BottomBar(selected: MutableState<Route>) {
             NavigationBarItem(
                 selected = isSelected,
                 onClick = { selected.value = spec.route },
-                modifier = Modifier.testTag(TestTags.NAV_PREFIX + spec.tag),
+                modifier = Modifier.testTag(TestTags.NAV_PREFIX + screenName(spec.route)),
                 icon = { Icon(if (isSelected) spec.selectedIcon else spec.icon, contentDescription = null) },
                 label = { Text(text = stringResource(spec.label)) },
             )

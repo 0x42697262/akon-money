@@ -2,7 +2,9 @@ package com.wineff.akonmoney.data
 
 import com.wineff.akonmoney.data.core.AkonCore
 import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.data.core.EventLog
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.ffi.AnalyticsReportOut
 import com.wineff.akonmoney.ffi.AppStateEntryOut
 import com.wineff.akonmoney.ffi.BackupSummaryOut
@@ -210,9 +212,27 @@ internal class FakeCore(override val store: StoreInterface) : AkonCore {
     override fun close() = Unit
 }
 
+internal data class LoggedEvent(
+    val level: LogLevel,
+    val service: String,
+    val event: String,
+    val fields: Map<String, Any?>,
+)
+
+internal class RecordingLog : EventLog {
+    val events = mutableListOf<LoggedEvent>()
+
+    override fun record(level: LogLevel, service: String, event: String, fields: Map<String, Any?>) {
+        synchronized(events) { events += LoggedEvent(level, service, event, fields) }
+    }
+
+    fun named(event: String): List<LoggedEvent> = synchronized(events) { events.filter { it.event == event } }
+}
+
 internal fun fakeRunner(
     store: StoreInterface,
     dispatcher: CoroutineDispatcher,
     clock: Clock = clockAt("2026-11-15T04:00:00Z"),
     onError: (DomainError) -> Unit = {},
-): CoreRunner = CoreRunner({ FakeCore(store) }, dispatcher, clock, onError)
+    log: EventLog = RecordingLog(),
+): CoreRunner = CoreRunner({ FakeCore(store) }, dispatcher, clock, onError, log)
