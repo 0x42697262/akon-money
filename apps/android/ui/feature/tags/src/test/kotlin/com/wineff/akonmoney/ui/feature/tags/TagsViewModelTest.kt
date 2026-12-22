@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.tags
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.color.Hsv
 import com.wineff.akonmoney.domain.color.Rgb
@@ -46,7 +47,7 @@ class TagsViewModelTest {
             object : TagRepository by tags {
                 override fun tags(): Flow<List<Tag>> = failure.guard(tags.tags())
             }
-        val viewModel = TagsViewModel(guarded, preferences)
+        val viewModel = TagsViewModel(SavedStateHandle(), guarded, preferences)
         backgroundScope.launch { viewModel.state.collect {} }
         assertEquals(LoadState.Error, viewModel.state.value.load)
 
@@ -55,11 +56,75 @@ class TagsViewModelTest {
         assertEquals(LoadState.Content, viewModel.state.value.load)
     }
 
-    private fun TestScope.started(): TagsViewModel {
-        val viewModel = TagsViewModel(tags, preferences)
+    private fun TestScope.started(handle: SavedStateHandle = SavedStateHandle()): TagsViewModel {
+        val viewModel = TagsViewModel(handle, tags, preferences)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
+    }
+
+    @Test
+    fun `the tag editor form and the search survive process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.setSearch("foo")
+        first.openEdit(1)
+        first.updateForm(first.form().copy(name = "Street food", newCategory = "Snacks", isTransfer = true))
+        val typed = first.form()
+
+        val restored = started(handle.afterProcessDeath())
+
+        assertEquals("foo", restored.state.value.search)
+        assertEquals(typed, restored.form())
+    }
+
+    @Test
+    fun `a form that was saving comes back editable without its error`() {
+        val saving = TagForm(name = "Parking", saving = true, error = TagFormError.Store("synthetic"))
+
+        val restored = SavedTagsDialog.of(TagsDialog.Editor(saving))?.toDialog()
+
+        assertEquals(TagsDialog.Editor(saving.copy(saving = false, error = null)), restored)
+    }
+
+    @Test
+    fun `the icon and color pickers come back with their form after process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openNew()
+        first.updateForm(first.form().copy(name = "Parking"))
+        first.openIconPicker()
+        first.searchIcons("car")
+        first.selectIconGroup(IconGroup.entries.last())
+
+        val second = handle.afterProcessDeath()
+        val withIcons = started(second)
+        val icons = assertIs<TagsDialog.IconPicker>(withIcons.state.value.dialog)
+        assertEquals(IconPickerState("car", IconGroup.entries.last()), icons.picker)
+        assertEquals("Parking", icons.form.name)
+
+        withIcons.closeIconPicker()
+        withIcons.openColorPicker()
+        withIcons.editHex("#00ff7f")
+        withIcons.selectColorSegment(ColorSegment.Sliders)
+        withIcons.editHex("#12")
+        val colors = started(second.afterProcessDeath()).colorPicker()
+        assertEquals(Rgb(0, 255, 127), colors.rgb)
+        assertEquals("#12", colors.hexText)
+        assertEquals(ColorSegment.Sliders, colors.segment)
+    }
+
+    @Test
+    fun `a typed category name survives process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openCategories()
+        first.startRenameCategory("Food")
+        first.updateCategoryName("Meals")
+
+        val restored = started(handle.afterProcessDeath())
+
+        assertEquals(TagsDialog.CategoryName(original = "Food", text = "Meals"), restored.state.value.dialog)
     }
 
     private fun TagsState.layout(): List<Pair<String, List<String>>> =

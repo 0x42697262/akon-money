@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.tags
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.color.Hsv
@@ -26,9 +27,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class TagsViewModel(private val tags: TagRepository, private val preferences: PreferencesRepository) : ViewModel() {
-    private val search = MutableStateFlow<String?>(null)
-    private val dialog = MutableStateFlow<TagsDialog?>(null)
+class TagsViewModel(
+    private val savedState: SavedStateHandle,
+    private val tags: TagRepository,
+    private val preferences: PreferencesRepository,
+) : ViewModel() {
+    private val search = savedState.getStateFlow<String?>(TagsConstants.SEARCH_STATE_KEY, null)
+    private val dialog =
+        MutableStateFlow(savedState.get<SavedTagsDialog>(TagsConstants.DIALOG_STATE_KEY)?.toDialog())
     private val pendingOrder = MutableStateFlow<Order?>(null)
     private val eventChannel = Channel<TagsEvent>(Channel.BUFFERED)
     private var latest = Latest()
@@ -48,10 +54,16 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
                 TagsState(),
             )
 
+    init {
+        viewModelScope.launch {
+            dialog.collect { savedState[TagsConstants.DIALOG_STATE_KEY] = SavedTagsDialog.of(it) }
+        }
+    }
+
     fun retry() = loadRetry.retry()
 
     fun setSearch(text: String?) {
-        search.value = text
+        savedState[TagsConstants.SEARCH_STATE_KEY] = text
     }
 
     fun move(fromKey: String, toKey: String) {

@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.settings.currency
 
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
@@ -68,11 +69,17 @@ data class CurrencySettingsState(
 )
 
 class CurrencySettingsViewModel(
+    private val savedState: SavedStateHandle,
     private val currency: CurrencyRepository,
     private val preferences: PreferencesRepository,
     backup: BackupRepository,
 ) : ViewModel() {
-    private val dialog = MutableStateFlow<CurrencyDialog?>(null)
+    private val dialog =
+        MutableStateFlow<CurrencyDialog?>(
+            savedState.get<ArrayList<String>>(SettingsConstants.ADD_SHEET_STATE_KEY)?.let {
+                CurrencyDialog.AddSheetPicker(it.toList())
+            },
+        )
     private val eventChannel = Channel<CurrencyEvent>(Channel.BUFFERED)
     private var switchJob: Job? = null
     private val loadRetry = LoadRetry()
@@ -110,6 +117,15 @@ class CurrencySettingsViewModel(
                 SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
                 CurrencySettingsState(),
             )
+
+    init {
+        viewModelScope.launch {
+            dialog.collect { open ->
+                savedState[SettingsConstants.ADD_SHEET_STATE_KEY] =
+                    (open as? CurrencyDialog.AddSheetPicker)?.selected?.let(::ArrayList)
+            }
+        }
+    }
 
     fun retry() = loadRetry.retry()
 

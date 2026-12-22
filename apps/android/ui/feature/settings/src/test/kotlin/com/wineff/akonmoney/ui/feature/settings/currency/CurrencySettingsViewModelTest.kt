@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.settings.currency
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.DbStats
@@ -20,6 +21,7 @@ import com.wineff.akonmoney.ui.feature.settings.FakePreferencesRepository
 import com.wineff.akonmoney.ui.feature.settings.JPY
 import com.wineff.akonmoney.ui.feature.settings.PHP
 import com.wineff.akonmoney.ui.feature.settings.USD
+import com.wineff.akonmoney.ui.feature.settings.afterProcessDeath
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -60,13 +62,41 @@ class CurrencySettingsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
+    fun `the add sheet currency selection survives process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openAddSheetPicker()
+        first.toggleAddSheet("JPY")
+        first.toggleAddSheet("USD")
+        advanceUntilIdle()
+
+        val restored = started(handle.afterProcessDeath())
+
+        assertEquals(CurrencyDialog.AddSheetPicker(listOf("PHP", "JPY")), restored.state.value.dialog)
+        restored.saveAddSheet()
+        advanceUntilIdle()
+        assertEquals(listOf("PHP", "JPY"), preferences.prefs.value.addSheetCurrencyCodes)
+    }
+
+    @Test
+    fun `a closed add sheet stays closed after process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openAddSheetPicker()
+        first.dismiss()
+        advanceUntilIdle()
+
+        assertNull(started(handle.afterProcessDeath()).state.value.dialog)
+    }
+
+    @Test
     fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
         val failure = FailureSwitch()
         val guarded =
             object : CurrencyRepository by currency {
                 override fun savedRates(): Flow<List<SavedRate>> = failure.guard(currency.savedRates())
             }
-        val viewModel = CurrencySettingsViewModel(guarded, preferences, backup)
+        val viewModel = CurrencySettingsViewModel(SavedStateHandle(), guarded, preferences, backup)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         assertEquals(LoadState.Error, viewModel.state.value.load)
@@ -77,8 +107,8 @@ class CurrencySettingsViewModelTest {
         assertEquals(LoadState.Content, viewModel.state.value.load)
     }
 
-    private fun TestScope.started(): CurrencySettingsViewModel {
-        val viewModel = CurrencySettingsViewModel(currency, preferences, backup)
+    private fun TestScope.started(handle: SavedStateHandle = SavedStateHandle()): CurrencySettingsViewModel {
+        val viewModel = CurrencySettingsViewModel(handle, currency, preferences, backup)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel

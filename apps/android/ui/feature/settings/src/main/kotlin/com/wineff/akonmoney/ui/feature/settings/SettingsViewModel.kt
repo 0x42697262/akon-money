@@ -164,6 +164,7 @@ class SettingsViewModel(private val preferences: PreferencesRepository) : ViewMo
 
 object SettingsConstants {
     const val STOP_TIMEOUT_MILLIS = 5_000L
+    const val ADD_SHEET_STATE_KEY = "currency_add_sheet"
     val UNUSUAL_FACTORS: List<Double> = listOf(2.0, 3.0, 4.0)
     val UNUSUAL_MAX_PER_MONTH: List<Int> = listOf(0, 1, 2, 3, 5)
     val MOST_USED_COUNTS: List<Int> = listOf(4, 6, 8, 10, 12)
