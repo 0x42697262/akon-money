@@ -79,8 +79,7 @@ fn remove_older_backups(db_path: &Path, keep: &Path) -> Result<(), StoreError> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        let is_backup = name.starts_with(&prefix) && name.ends_with(PRE_MIGRATION_BACKUP_SUFFIX);
-        if is_backup && Some(entry.file_name().as_os_str()) != keep.file_name() {
+        if is_numbered_copy(&name, &prefix) && Some(entry.file_name().as_os_str()) != keep.file_name() {
             fs::remove_file(entry.path())?;
         }
     }
@@ -88,6 +87,12 @@ fn remove_older_backups(db_path: &Path, keep: &Path) -> Result<(), StoreError> {
 }
 
 const CURRENT_DIR: &str = ".";
+
+fn is_numbered_copy(name: &str, prefix: &str) -> bool {
+    name.strip_prefix(prefix)
+        .and_then(|rest| rest.strip_suffix(PRE_MIGRATION_BACKUP_SUFFIX))
+        .is_some_and(|version| !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit()))
+}
 
 /// Apply every migration above the database's `user_version`, each step in its own
 /// transaction. Safe to run on every start.
@@ -500,6 +505,44 @@ mod tests {
         assert_eq!((summary.schema_version, summary.expense_count, summary.tag_count), (6, 2169, 41));
         drop(conn);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    const LOOKALIKE_SIBLINGS: [&str; 8] = [
+        "akon-money.db.pre-vacation.bak",
+        "akon-money.db.pre-v6-manual.bak",
+        "akon-money.db.pre-v.bak",
+        "other.db.pre-v5.bak",
+        "akon-money.db2.pre-v5.bak",
+        "akon-money.db.pre-v5.bak.keep",
+        "akon-money.db.pre-v5.bak-wal",
+        "notes.bak",
+    ];
+
+    fn files_in(dir: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn cleanup_deletes_only_numbered_copies_of_this_database() {
+        let dir = scratch_dir("lookalike-siblings");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        for name in LOOKALIKE_SIBLINGS.iter().chain(["akon-money.db.pre-v5.bak", "akon-money.db.pre-v12.bak"].iter()) {
+            std::fs::write(dir.join(name), b"sibling").unwrap();
+        }
+
+        let conn = open(&path, fixed_now()).unwrap();
+
+        let mut expected: Vec<String> = LOOKALIKE_SIBLINGS.iter().map(|name| name.to_string()).collect();
+        expected.extend(["akon-money.db", "akon-money.db-shm", "akon-money.db-wal", "akon-money.db.pre-v6.bak"].map(String::from));
+        expected.sort();
+        assert_eq!(files_in(&dir), expected);
+        drop(conn);
+        remove_dir_if_present(&dir);
     }
 
     #[test]
