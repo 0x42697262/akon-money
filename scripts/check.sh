@@ -32,8 +32,8 @@ fi
 if [ "$fmt_status" != 0 ] && [ "$unformatted" = 0 ]; then
   echo "REPORT: cargo fmt could not run (exit $fmt_status); not failing on fmt yet:"
   grep -v '^Diff in' "$fmt_errors" | head -n 5 || true
-elif [ "$fmt_status" != 0 ] && [ "$fmt_status" != 1 ]; then
-  echo "REPORT: cargo fmt also reported errors (exit $fmt_status); not failing on fmt yet:"
+elif [ "$fmt_status" != 0 ] && [ -s "$fmt_errors" ]; then
+  echo "REPORT: cargo fmt also reported errors; not failing on fmt yet:"
   grep -v '^Diff in' "$fmt_errors" | head -n 5 || true
 fi
 rm -f "$fmt_errors"
