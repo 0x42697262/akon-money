@@ -10,4 +10,5 @@
 | [engineering-guidelines.md](engineering-guidelines.md) | The owner's stack-agnostic engineering rules (`AGENTS.md` wins where they differ) |
 
 Commands, layout and hard constraints live in [`AGENTS.md`](../AGENTS.md); `scripts/check.sh` runs
-every automated gate.
+every gate that needs no emulator (the connected tests and `crates/ffi/jvm-smoke/run.sh` run
+separately).
