@@ -20,6 +20,8 @@ import org.robolectric.annotation.Config
 import java.time.LocalDate
 import kotlin.test.assertEquals
 
+private val ERROR_TODAY: LocalDate = LocalDate.of(2026, 11, 14)
+
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp")
 class ErrorStateTest {
@@ -32,7 +34,7 @@ class ErrorStateTest {
         composeRule.setContent {
             AkonTheme {
                 HistoryContent(
-                    state = HistoryState(today = LocalDate.of(2026, 11, 14), load = LoadState.Error),
+                    state = HistoryState(today = ERROR_TODAY, load = LoadState.Error),
                     pagerState = rememberPagerState { HistoryPage.entries.size },
                     listState = rememberLazyListState(),
                     actions = HistoryActions(onRetry = { retries++ }),
