@@ -285,7 +285,7 @@ class PreferenceCodecTest {
     }
 
     @Test
-    fun `where it went grouping uses its own key and defaults to tags`() = runTest {
+    fun `breakdown groups by uses its own key and defaults to tags`() = runTest {
         assertEquals("akon-money:breakdown-group:v1", PreferenceKeys.BREAKDOWN_GROUP)
         val store = FakeStore()
         val repository = PreferencesRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
