@@ -55,9 +55,19 @@ The previous release cannot read anything the new release wrote, so only the bac
 1. Uninstall the new app. This deletes its data, including anything entered since the upgrade.
 2. Install the previous release APK.
 3. Restore the pre-upgrade backup (More → Backup and restore → Restore…).
-4. Re-enter the expenses added since the upgrade by hand, or export them with Export CSV… in the
-   new app before step 1 and try Import CSV… here. The import adds rows all or nothing, so a file
-   the older app can't read changes nothing.
+4. Re-enter the expenses added since the upgrade by hand. This is the safe path.
+
+A CSV shortcut exists but needs care:
+
+- Export CSV… always exports **every** expense, so importing the whole file into the restored
+  database duplicates everything from before the upgrade. Before importing, delete every row dated
+  on or before the day of the pre-upgrade backup.
+- Import CSV… in the current releases ignores `currency_code`: each row's `amount_minor` is stored
+  as the main currency, so a non-main-currency expense comes back with the wrong value. Remove those
+  rows from the file and re-enter them by hand. Once fix/store-gaps lands, Import CSV refuses a
+  non-main-currency row with a `line N:` error instead of relabeling it; the older release you
+  roll back to still relabels.
+- The import adds rows all or nothing, so a file it rejects changes nothing.
 
 A backup made by the new release is refused by the older app (unsupported schema version).
 
