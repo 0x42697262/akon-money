@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
@@ -123,31 +124,31 @@ sealed interface ActiveFilter {
     val key: String
 
     data class Dates(val period: Period, val from: LocalDate?, val to: LocalDate?) : ActiveFilter {
-        override val key: String get() = "period"
+        override val key: String get() = TestTags.HISTORY_CHIP_PERIOD_SUFFIX
     }
 
     data class Include(val tags: List<Tag>) : ActiveFilter {
-        override val key: String get() = "include"
+        override val key: String get() = TestTags.HISTORY_CHIP_INCLUDE_SUFFIX
     }
 
     data class Exclude(val tags: List<Tag>) : ActiveFilter {
-        override val key: String get() = "exclude"
+        override val key: String get() = TestTags.HISTORY_CHIP_EXCLUDE_SUFFIX
     }
 
     data class Amount(val low: String, val high: String?) : ActiveFilter {
-        override val key: String get() = "amount"
+        override val key: String get() = TestTags.HISTORY_CHIP_AMOUNT_SUFFIX
     }
 
     data class Weekdays(val days: List<DayOfWeek>) : ActiveFilter {
-        override val key: String get() = "weekdays"
+        override val key: String get() = TestTags.HISTORY_CHIP_WEEKDAYS_SUFFIX
     }
 
     data class Sorted(val sort: ExpenseSort) : ActiveFilter {
-        override val key: String get() = "sort"
+        override val key: String get() = TestTags.HISTORY_CHIP_SORT_SUFFIX
     }
 
     data class Grouped(val group: TimelineGroup) : ActiveFilter {
-        override val key: String get() = "group"
+        override val key: String get() = TestTags.HISTORY_CHIP_GROUP_SUFFIX
     }
 }
 

@@ -113,4 +113,8 @@
     <string name="chart_legend_normal">normal</string>
     <string name="chart_legend_last_month">last month</string>
     <string name="chart_legend_projection">projection</string>
+    <string name="bytes_b">%1$s B</string>
+    <string name="bytes_kb">%1$s KB</string>
+    <string name="bytes_mb">%1$s MB</string>
+    <string name="bytes_gb">%1$s GB</string>
 </resources>

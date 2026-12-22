@@ -52,22 +52,38 @@ private val rows: List<List<Pad>> =
             digit('7'),
             digit('8'),
             digit('9'),
-            operator(EditorConstants.DIVIDE, "divide"),
-            Pad.Input(KeypadKey.Backspace, "", "backspace", KeyStyle.Function),
+            operator(EditorConstants.DIVIDE, TestTags.ADD_KEY_DIVIDE_SUFFIX),
+            Pad.Input(KeypadKey.Backspace, "", TestTags.ADD_KEY_BACKSPACE_SUFFIX, KeyStyle.Function),
         ),
         listOf(
             digit('4'),
             digit('5'),
             digit('6'),
-            operator(EditorConstants.TIMES, "times"),
-            Pad.Input(KeypadKey.Parenthesis, "", "paren", KeyStyle.Function),
+            operator(EditorConstants.TIMES, TestTags.ADD_KEY_TIMES_SUFFIX),
+            Pad.Input(KeypadKey.Parenthesis, "", TestTags.ADD_KEY_PAREN_SUFFIX, KeyStyle.Function),
         ),
-        listOf(digit('1'), digit('2'), digit('3'), operator(EditorConstants.MINUS, "minus"), Pad.Note),
         listOf(
-            Pad.Input(KeypadKey.Point, EditorConstants.DECIMAL_POINT.toString(), "point", KeyStyle.Digit),
+            digit('1'),
+            digit('2'),
+            digit('3'),
+            operator(EditorConstants.MINUS, TestTags.ADD_KEY_MINUS_SUFFIX),
+            Pad.Note,
+        ),
+        listOf(
+            Pad.Input(
+                KeypadKey.Point,
+                EditorConstants.DECIMAL_POINT.toString(),
+                TestTags.ADD_KEY_POINT_SUFFIX,
+                KeyStyle.Digit,
+            ),
             digit('0'),
-            Pad.Input(KeypadKey.DoubleZero, EditorConstants.DOUBLE_ZERO, "00", KeyStyle.Digit),
-            operator(EditorConstants.PLUS, "plus"),
+            Pad.Input(
+                KeypadKey.DoubleZero,
+                EditorConstants.DOUBLE_ZERO,
+                TestTags.ADD_KEY_DOUBLE_ZERO_SUFFIX,
+                KeyStyle.Digit,
+            ),
+            operator(EditorConstants.PLUS, TestTags.ADD_KEY_PLUS_SUFFIX),
             Pad.Save,
         ),
     )
@@ -90,7 +106,7 @@ internal fun Keypad(
                         Pad.Note ->
                             Key(
                                 style = KeyStyle.Function,
-                                tag = "note",
+                                tag = TestTags.ADD_KEY_NOTE_SUFFIX,
                                 onClick = onNote,
                             ) { KeyIcon(AkonIcons.Notes, stringResource(R.string.editor_note_key)) }
 

@@ -17,6 +17,10 @@ private val STRING_LITERAL = Regex(""""(?:[^"\\]|\\.)*"""")
 private val TEXT_WITH_LITERAL = Regex("""\bText\(\s*"""")
 private val OF_PATTERN = Regex("""\bofPattern\(""")
 private const val UI_ROOT = "ui"
+private const val APP_ROOT = "app"
+private const val MAIN_SOURCES = "/src/main/"
+private val TAG_LITERAL = Regex("""\b(testTag\(\s*"|(tag|testTag|testTagPrefix)\s*=\s*")""")
+private val LABEL_LITERAL = Regex("""\b(contentDescription|label)\s*=\s*"""")
 private const val DATE_FORMAT_HOME = "ui/core/src/main/kotlin/com/wineff/akonmoney/ui/core/format/"
 
 class CodeRulesTest {
@@ -55,6 +59,31 @@ class CodeRulesTest {
                     .map { (number, _) -> "${relative(file)}:$number" }
             }
         assertTrue(offenders.isEmpty(), "literal UI strings: $offenders")
+    }
+
+    private fun uiMainFiles(): List<File> = sourceFiles().filter { file ->
+        val path = relative(file)
+        (path.startsWith(UI_ROOT) || path.startsWith(APP_ROOT)) && path.contains(MAIN_SOURCES)
+    }
+
+    @Test
+    fun `test tags come from TestTags`() {
+        val offenders = uiMainFiles().flatMap { file ->
+            codeLines(file)
+                .filter { (_, line) -> TAG_LITERAL.containsMatchIn(line) }
+                .map { (number, _) -> "${relative(file)}:$number" }
+        }
+        assertTrue(offenders.isEmpty(), "literal test tags: $offenders")
+    }
+
+    @Test
+    fun `content descriptions and labels are not literals`() {
+        val offenders = uiMainFiles().flatMap { file ->
+            codeLines(file)
+                .filter { (_, line) -> LABEL_LITERAL.containsMatchIn(line) }
+                .map { (number, _) -> "${relative(file)}:$number" }
+        }
+        assertTrue(offenders.isEmpty(), "literal descriptions or labels: $offenders")
     }
 
     @Test

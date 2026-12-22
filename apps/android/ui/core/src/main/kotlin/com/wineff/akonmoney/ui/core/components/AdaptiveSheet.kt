@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+private const val ALPHA_ANIMATION_LABEL = "alpha"
 private const val SHEET_ANIMATION_MILLIS = 350
 private const val ANCHOR_OPEN = 0
 private const val ANCHOR_CLOSED = 1
@@ -117,7 +118,7 @@ private fun CenteredSheet(
     val alpha by animateFloatAsState(
         targetValue = targetAlpha,
         animationSpec = sheetAnimationSpec,
-        label = "alpha",
+        label = ALPHA_ANIMATION_LABEL,
     )
     val internalOnDismissRequest: () -> Unit = {
         scope.launch {
