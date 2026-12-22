@@ -40,6 +40,17 @@ private val LABEL_LITERAL = Regex("""\b(contentDescription|label)\s*=\s*"""")
 private const val DATE_FORMAT_HOME = "ui/core/src/main/kotlin/com/wineff/akonmoney/ui/core/format/"
 private const val FEATURE_MODULE_PREFIX = "ui/feature/"
 private val FEATURE_FORBIDDEN_IMPORTS = listOf("com.wineff.akonmoney.data.", "com.wineff.akonmoney.ffi.")
+private val MONEY_ROUNDING =
+    Regex("""\bRoundingMode\b|\.(multiply|divide|setScale|movePointRight|movePointLeft|scaleByPowerOfTen)\(""")
+private val MONEY_SUM = Regex("""\bsumOf\s*\{[^}]*(Minor|\.total|\.amount)\b""")
+private val MONEY_SUM_BASELINE =
+    setOf(
+        "ui/feature/history/src/main/kotlin/com/wineff/akonmoney/ui/feature/history/HistoryMappers.kt",
+        "ui/feature/history/src/main/kotlin/com/wineff/akonmoney/ui/feature/history/HistoryViewModel.kt",
+        "ui/feature/home/src/main/kotlin/com/wineff/akonmoney/ui/feature/home/HomeMappers.kt",
+        "ui/feature/insights/src/main/kotlin/com/wineff/akonmoney/ui/feature/insights/InsightsMappers.kt",
+        "ui/feature/insights/src/main/kotlin/com/wineff/akonmoney/ui/feature/insights/drill/DrillViewModel.kt",
+    )
 
 class CodeRulesTest {
     private val root = File(System.getProperty(ROOT_PROPERTY) ?: error("$ROOT_PROPERTY not set"))
@@ -183,6 +194,32 @@ class CodeRulesTest {
             .filter { file -> file.imports.any { it.name.startsWith("com.wineff.akonmoney.ffi.") } }
             .map { it.path }
         assertTrue(offenders.isEmpty(), "ffi imported outside :data: $offenders")
+    }
+
+    private fun featureMainFiles(): List<File> = sourceFiles().filter { file ->
+        relative(file).startsWith(FEATURE_MODULE_PREFIX) && relative(file).contains(MAIN_SOURCES)
+    }
+
+    @Test
+    fun `feature modules leave rounding and BigDecimal arithmetic to the core`() {
+        val offenders = featureMainFiles().flatMap { file ->
+            codeLines(file)
+                .filter { (_, line) -> MONEY_ROUNDING.containsMatchIn(line.replace(STRING_LITERAL, "")) }
+                .map { (number, _) -> "${relative(file)}:$number" }
+        }
+        assertTrue(offenders.isEmpty(), "rounding or BigDecimal arithmetic in a feature module: $offenders")
+    }
+
+    @Test
+    fun `feature modules do not add up money outside the known files`() {
+        val offenders = featureMainFiles()
+            .filterNot { relative(it) in MONEY_SUM_BASELINE }
+            .flatMap { file ->
+                codeLines(file)
+                    .filter { (_, line) -> MONEY_SUM.containsMatchIn(line) }
+                    .map { (number, _) -> "${relative(file)}:$number" }
+            }
+        assertTrue(offenders.isEmpty(), "money sums in a feature module: $offenders")
     }
 
     @Test
