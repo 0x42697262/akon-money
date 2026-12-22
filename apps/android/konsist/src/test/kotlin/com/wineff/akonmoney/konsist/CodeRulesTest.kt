@@ -41,15 +41,35 @@ private const val DATE_FORMAT_HOME = "ui/core/src/main/kotlin/com/wineff/akonmon
 private const val FEATURE_MODULE_PREFIX = "ui/feature/"
 private val FEATURE_FORBIDDEN_IMPORTS = listOf("com.wineff.akonmoney.data.", "com.wineff.akonmoney.ffi.")
 private val MONEY_ROUNDING =
-    Regex("""\bRoundingMode\b|\.(multiply|divide|setScale|movePointRight|movePointLeft|scaleByPowerOfTen)\(""")
-private val MONEY_SUM = Regex("""\bsumOf\s*\{[^}]*(Minor|\.total|\.amount)\b""")
-private val MONEY_SUM_BASELINE =
-    setOf(
-        "ui/feature/history/src/main/kotlin/com/wineff/akonmoney/ui/feature/history/HistoryMappers.kt",
-        "ui/feature/history/src/main/kotlin/com/wineff/akonmoney/ui/feature/history/HistoryViewModel.kt",
-        "ui/feature/home/src/main/kotlin/com/wineff/akonmoney/ui/feature/home/HomeMappers.kt",
-        "ui/feature/insights/src/main/kotlin/com/wineff/akonmoney/ui/feature/insights/InsightsMappers.kt",
-        "ui/feature/insights/src/main/kotlin/com/wineff/akonmoney/ui/feature/insights/drill/DrillViewModel.kt",
+    Regex(
+        """\bRoundingMode\b|\bMathContext\b|\broundTo(Long|Int)\(|""" +
+            """\.(multiply|divide|setScale|movePointRight|movePointLeft|scaleByPowerOfTen|add|subtract|times|div|rem|plus|minus|round)\(""",
+    )
+private val BIG_DECIMAL = Regex("""\bBigDecimal\b|\bjava\.math\.|\btoBigDecimal(OrNull)?\(""")
+private val MONEY_SUM =
+    Regex("""\bsumOf\s*\{[^}]*(Minor|\.total|\.amount)\b|\bsumOf\s*\(|\bsumOf\s*\{[^}]*$|\.sum\(\)|\bfold\(""")
+private const val FEATURE_SOURCES = "ui/feature/%s/src/main/kotlin/com/wineff/akonmoney/ui/feature/%s/%s"
+private fun featureFile(module: String, path: String) = FEATURE_SOURCES.format(module, module, path)
+private val ROUNDING_ALLOWED =
+    mapOf(
+        featureFile("history", "AmountScale.kt") to 1,
+        featureFile("insights", "InsightsMappers.kt") to 3,
+        featureFile("insights", "drill/DrillViewModel.kt") to 1,
+        featureFile("tags", "ColorPickerSheet.kt") to 2,
+    )
+private val BIG_DECIMAL_ALLOWED =
+    mapOf(
+        featureFile("editor", "EditorDialogs.kt") to 2,
+        featureFile("history", "HistoryMappers.kt") to 2,
+        featureFile("settings", "SettingsContent.kt") to 2,
+    )
+private val MONEY_SUM_ALLOWED =
+    mapOf(
+        featureFile("history", "HistoryMappers.kt") to 6,
+        featureFile("history", "HistoryViewModel.kt") to 2,
+        featureFile("home", "HomeMappers.kt") to 3,
+        featureFile("insights", "InsightsMappers.kt") to 1,
+        featureFile("insights", "drill/DrillViewModel.kt") to 1,
     )
 
 class CodeRulesTest {
@@ -200,26 +220,57 @@ class CodeRulesTest {
         relative(file).startsWith(FEATURE_MODULE_PREFIX) && relative(file).contains(MAIN_SOURCES)
     }
 
-    @Test
-    fun `feature modules leave rounding and BigDecimal arithmetic to the core`() {
-        val offenders = featureMainFiles().flatMap { file ->
-            codeLines(file)
-                .filter { (_, line) -> MONEY_ROUNDING.containsMatchIn(line.replace(STRING_LITERAL, "")) }
-                .map { (number, _) -> "${relative(file)}:$number" }
+    private fun countMismatches(pattern: Regex, allowed: Map<String, Int>): List<String> {
+        val counts = featureMainFiles().associate { file ->
+            relative(file) to
+                codeLines(file).count { (_, line) -> pattern.containsMatchIn(line.replace(STRING_LITERAL, "")) }
         }
-        assertTrue(offenders.isEmpty(), "rounding or BigDecimal arithmetic in a feature module: $offenders")
+        return (counts.keys + allowed.keys)
+            .filter { path -> (counts[path] ?: 0) != (allowed[path] ?: 0) }
+            .map { path -> "$path: ${counts[path] ?: 0} found, ${allowed[path] ?: 0} allowed" }
     }
 
     @Test
-    fun `feature modules do not add up money outside the known files`() {
-        val offenders = featureMainFiles()
-            .filterNot { relative(it) in MONEY_SUM_BASELINE }
-            .flatMap { file ->
-                codeLines(file)
-                    .filter { (_, line) -> MONEY_SUM.containsMatchIn(line) }
-                    .map { (number, _) -> "${relative(file)}:$number" }
-            }
-        assertTrue(offenders.isEmpty(), "money sums in a feature module: $offenders")
+    fun `feature modules leave rounding to the core`() {
+        val mismatches = countMismatches(MONEY_ROUNDING, ROUNDING_ALLOWED)
+        assertTrue(mismatches.isEmpty(), "rounding or arithmetic calls in a feature module: $mismatches")
+    }
+
+    @Test
+    fun `feature modules use BigDecimal only where they already parse or format with it`() {
+        val mismatches = countMismatches(BIG_DECIMAL, BIG_DECIMAL_ALLOWED)
+        assertTrue(mismatches.isEmpty(), "BigDecimal in a feature module: $mismatches")
+    }
+
+    @Test
+    fun `feature modules do not add up money beyond the known sums`() {
+        val mismatches = countMismatches(MONEY_SUM, MONEY_SUM_ALLOWED)
+        assertTrue(mismatches.isEmpty(), "money sums in a feature module: $mismatches")
+    }
+
+    @Test
+    fun `the money patterns catch the known workarounds`() {
+        val rounding =
+            listOf(
+                "BigDecimal.valueOf(minor, 2) * BigDecimal(rate)",
+                "val total = a.times(b).add(c)",
+                "(amount * 100).roundToLong()",
+                "x.round(MathContext(2))",
+                "value.setScale(2, RoundingMode.HALF_UP)",
+            )
+        val sums =
+            listOf(
+                "rows.sumOf(Expense::mainAmountMinor)",
+                "rows.map { it.mainAmountMinor }.sum()",
+                "rows.fold(0L) { acc, row -> acc + row.amountMinor }",
+                "rows.sumOf {",
+                "rows.sumOf { it.totalMinor }",
+            )
+        val missed =
+            rounding.filterNot { line -> MONEY_ROUNDING.containsMatchIn(line) || BIG_DECIMAL.containsMatchIn(line) } +
+                sums.filterNot { MONEY_SUM.containsMatchIn(it) }
+        assertTrue(missed.isEmpty(), "money patterns miss: $missed")
+        assertTrue(BIG_DECIMAL.containsMatchIn("import java.math.BigDecimal"))
     }
 
     @Test
