@@ -105,6 +105,10 @@ pub struct Consistency {
     pub color: String,
 }
 
+/// A tag's first-half and second-half monthly averages. In [`AnalyticsReport::growth`] rows
+/// without a `growth_pct` come first (largest `second_half_avg` first), then the rest by
+/// `growth_pct`, highest first. Rows whose `growth_pct` is exactly equal keep input order: the
+/// order in which their tag first appears in the date-sorted expenses (the sort is stable).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Growth {
     pub name: String,
@@ -615,4 +619,45 @@ fn daily_series(txns: &[Txn]) -> Vec<DailyPoint> {
             avg30: rolling(position, LONG_ROLLING_DAYS),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::input::{Expense, TagRef};
+    use crate::normalize::LocalZone;
+    use crate::report::analyze;
+
+    const MANILA_MINUTES: i32 = 480;
+    const MONTHS: [&str; 4] = ["2026-01", "2026-02", "2026-03", "2026-04"];
+
+    fn tag(id: i64, name: &str) -> TagRef {
+        TagRef { id, name: name.into(), color: "#000000".into(), category: "Food".into(), is_transfer: false }
+    }
+
+    fn expense(id: i64, spent_at: String, pesos: u64, tag: TagRef) -> Expense {
+        Expense {
+            id,
+            amount_minor: pesos * 100,
+            currency_exponent: 2,
+            spent_at,
+            tags: vec![tag],
+            main_amount_minor: None,
+            main_currency_exponent: None,
+        }
+    }
+
+    #[test]
+    fn growth_rows_that_tie_exactly_keep_the_order_their_tags_first_appear() {
+        let mut records = Vec::new();
+        for (index, (month, (zulu, alpha))) in MONTHS.iter().zip([(100, 200), (100, 200), (90, 180), (90, 180)]).enumerate() {
+            let id = index as i64 * 2;
+            records.push(expense(id, format!("{month}-01T12:00:00+08:00"), zulu, tag(1, "Zulu")));
+            records.push(expense(id + 1, format!("{month}-02T12:00:00+08:00"), alpha, tag(2, "Alpha")));
+        }
+        let report = analyze(&records, LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap());
+
+        let rows: Vec<(&str, Option<f64>)> =
+            report.growth.iter().map(|row| (row.name.as_str(), row.growth_pct)).collect();
+        assert_eq!(rows, vec![("Zulu", Some(-10.0)), ("Alpha", Some(-10.0))]);
+    }
 }
