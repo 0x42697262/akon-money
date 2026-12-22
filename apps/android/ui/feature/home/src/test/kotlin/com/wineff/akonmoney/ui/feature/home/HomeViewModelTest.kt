@@ -11,6 +11,7 @@ import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +38,8 @@ import kotlin.test.assertTrue
 
 private val CLOCK = Clock.fixed(Instant.parse("2026-11-14T10:00:00Z"), ZoneOffset.UTC)
 
+private const val MALFORMED_SETTING = "synthetic malformed setting"
+
 class HomeViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val expenses =
@@ -60,6 +63,28 @@ class HomeViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a refused last-page write on the start tab reports a save failure instead of crashing`() =
+        runTest(dispatcher) {
+            preferences.setHomeStartLastViewed()
+            val refusing =
+                object : PreferencesRepository by preferences {
+                    override suspend fun setHomeLastPage(page: HomePage): Unit =
+                        throw DomainError.Storage(MALFORMED_SETTING)
+                }
+            val viewModel =
+                HomeViewModel(SavedStateHandle(), expenses, reports, refusing, FakeCurrencyRepository(), backup, CLOCK)
+            collecting(viewModel)
+            advanceUntilIdle()
+
+            viewModel.events.test {
+                viewModel.onPageShown(HomePage.Calendar)
+                advanceUntilIdle()
+                assertIs<HomeEvent.SaveFailed>(awaitItem())
+            }
+            assertEquals(LoadState.Content, viewModel.state.value.load)
+        }
 
     @Test
     fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {

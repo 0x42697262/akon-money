@@ -134,8 +134,12 @@ class HomeViewModel(
 
     fun onPageShown(page: HomePage) {
         viewModelScope.launch {
-            val current = prefs.first()
-            if (current.homeStartLastViewed && current.homeLastPage != page) preferences.setHomeLastPage(page)
+            try {
+                val current = prefs.first()
+                if (current.homeStartLastViewed && current.homeLastPage != page) preferences.setHomeLastPage(page)
+            } catch (error: DomainError) {
+                eventChannel.send(HomeEvent.SaveFailed(error))
+            }
         }
     }
 

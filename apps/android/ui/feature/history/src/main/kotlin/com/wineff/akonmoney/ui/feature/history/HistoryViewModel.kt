@@ -140,8 +140,12 @@ class HistoryViewModel(
 
     fun onPageShown(page: HistoryPage) {
         viewModelScope.launch {
-            val prefs = preferences.preferences().first()
-            if (prefs.historyStartLastViewed && prefs.historyLastPage != page) preferences.setHistoryLastPage(page)
+            try {
+                val prefs = preferences.preferences().first()
+                if (prefs.historyStartLastViewed && prefs.historyLastPage != page) preferences.setHistoryLastPage(page)
+            } catch (error: DomainError) {
+                eventChannel.send(HistoryEvent.SaveFailed(error))
+            }
         }
     }
 

@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.history
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
@@ -11,6 +12,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.DayLabel
@@ -58,6 +60,8 @@ private val SAMPLE =
         expense(9, "2026-10-05", 20_000, "Bus", TRANSPORT),
     )
 
+private const val MALFORMED_SETTING = "synthetic malformed setting"
+
 class HistoryViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private var expenses = FakeExpenseRepository(SAMPLE)
@@ -68,6 +72,34 @@ class HistoryViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a refused last-page write reports a save failure instead of crashing`() = runTest(dispatcher) {
+        preferences.setHistoryStartLastViewed()
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setHistoryLastPage(page: HistoryPage): Unit =
+                    throw DomainError.Storage(MALFORMED_SETTING)
+            }
+        val viewModel =
+            HistoryViewModel(
+                SavedStateHandle(),
+                expenses,
+                FakeTagRepository(),
+                FakeCurrencyRepository(),
+                refusing,
+                CLOCK,
+            )
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.onPageShown(HistoryPage.Months)
+            advanceUntilIdle()
+            assertIs<HistoryEvent.SaveFailed>(awaitItem())
+        }
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
 
     @Test
     fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {

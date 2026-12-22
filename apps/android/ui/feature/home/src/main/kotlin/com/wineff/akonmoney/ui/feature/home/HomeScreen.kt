@@ -23,6 +23,7 @@ import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
 import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.launch
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 private const val ANY_DOCUMENT = "*/*"
 
@@ -86,6 +87,9 @@ private fun HomeEventEffect(viewModel: HomeViewModel, snackbarHostState: Snackba
                     scope.launch {
                         snackbarHostState.showSnackbar(event.message ?: resources.getString(R.string.home_error))
                     }
+
+                is HomeEvent.SaveFailed ->
+                    scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
             }
         }
     }

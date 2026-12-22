@@ -29,6 +29,7 @@ import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
 import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.launch
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 @Composable
 fun HistoryScreen() {
@@ -115,6 +116,9 @@ private fun HistoryEventEffect(
                     scope.launch {
                         snackbarHostState.showSnackbar(event.message ?: resources.getString(R.string.history_error))
                     }
+
+                is HistoryEvent.SaveFailed ->
+                    scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
             }
         }
     }

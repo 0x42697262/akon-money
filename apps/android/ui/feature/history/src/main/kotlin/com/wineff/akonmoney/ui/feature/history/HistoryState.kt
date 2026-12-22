@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.history
 
 import androidx.compose.runtime.Immutable
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
@@ -202,4 +203,6 @@ sealed interface HistoryEvent {
     data object ShowTimeline : HistoryEvent
 
     data class Error(val message: String?) : HistoryEvent
+
+    data class SaveFailed(val cause: DomainError) : HistoryEvent
 }

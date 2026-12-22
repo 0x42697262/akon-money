@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.home
 
 import androidx.compose.runtime.Immutable
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HomePage
@@ -119,4 +120,6 @@ sealed interface HomeEvent {
     data object Restored : HomeEvent
 
     data class Error(val message: String?) : HomeEvent
+
+    data class SaveFailed(val cause: DomainError) : HomeEvent
 }
