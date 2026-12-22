@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.DISABLED_ALPHA
@@ -28,6 +30,7 @@ import com.wineff.akonmoney.ui.feature.editor.KeypadKey
 import com.wineff.akonmoney.ui.feature.editor.R
 
 private val KeyHeight = 52.dp
+private val SaveMinFontSize = 10.sp
 private val KeySpacing = 8.dp
 private const val DISABLED_CONTAINER_ALPHA = 0.12f
 
@@ -118,10 +121,7 @@ internal fun Keypad(
                                 enabled = canSave,
                                 modifier = Modifier.testTag(TestTags.ADD_SAVE),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.editor_save),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
+                                SaveLabel(stringResource(R.string.editor_save))
                             }
                     }
                 }
@@ -176,6 +176,17 @@ private fun keyColors(style: KeyStyle): Pair<Color, Color> {
         KeyStyle.Function -> scheme.secondaryContainer to scheme.onSecondaryContainer
         KeyStyle.Save -> scheme.primary to scheme.onPrimary
     }
+}
+
+@Composable
+private fun SaveLabel(text: String) {
+    val style = MaterialTheme.typography.titleMedium
+    Text(
+        text = text,
+        style = style,
+        maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = SaveMinFontSize, maxFontSize = style.fontSize),
+    )
 }
 
 @Composable

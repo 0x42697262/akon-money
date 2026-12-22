@@ -65,7 +65,7 @@ private fun repeatItem(note: String, minor: Long, text: String, tag: Tag, mode: 
         label = repeatChipLabel(note, listOf(tag), text, mode),
     )
 
-private fun s3State() = AddState(
+internal fun s3State() = AddState(
     today = TODAY,
     load = LoadState.Content,
     draft =
