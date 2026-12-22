@@ -6,6 +6,8 @@ import java.math.RoundingMode
 
 fun Currency.format(): CurrencyFormat = CurrencyFormat(symbol = symbol, exponent = exponent)
 
+fun minorUnit(exponent: Int): Long = BigDecimal.ONE.movePointRight(exponent).toLong()
+
 fun minorToInput(minor: Long, exponent: Int): String =
     BigDecimal.valueOf(minor, exponent).stripTrailingZeros().toPlainString()
 

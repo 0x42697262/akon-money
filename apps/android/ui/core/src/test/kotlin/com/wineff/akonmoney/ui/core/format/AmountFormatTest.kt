@@ -24,4 +24,9 @@ class AmountFormatTest {
         assertEquals("1.4k", formatCompact(1_400.0))
         assertEquals("12k", formatCompact(12_000.0))
     }
+
+    @Test
+    fun `a minor unit is ten to the exponent`() {
+        assertEquals(listOf(1L, 100L, 1_000L), listOf(0, 2, 3).map(::minorUnit))
+    }
 }
