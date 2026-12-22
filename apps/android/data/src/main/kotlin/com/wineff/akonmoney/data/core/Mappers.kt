@@ -1,6 +1,8 @@
 package com.wineff.akonmoney.data.core
 
 import com.wineff.akonmoney.data.DataConstants
+import com.wineff.akonmoney.data.DataMessages
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DaySummary
@@ -27,6 +29,7 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeParseException
 
 internal fun CurrencyOut.toDomain(): Currency = Currency(code, symbol, exponent.toInt(), onlineRates)
 
@@ -34,21 +37,36 @@ internal fun TagOut.toDomain(): Tag = Tag(id, name, color, category, isTransfer)
 
 internal fun AppStateEntryOut.toDomain(): AppStateEntry = AppStateEntry(key, version, value, updatedAt)
 
-internal fun DaySummaryOut.toDomain(): DaySummary? = parseDateOrNull(date)?.let {
-    DaySummary(it, spentMinor, count.toInt(), transferCount.toInt(), transferMinor, recurringMinor)
-}
+internal fun DaySummaryOut.toDomain(): DaySummary =
+    DaySummary(storeDate(date), spentMinor, count.toInt(), transferCount.toInt(), transferMinor, recurringMinor)
 
 internal fun DbStatsOut.toDomain(schemaVersion: Long): DbStats =
     DbStats(sizeBytes, expenseCount, tagCount, schemaVersion)
 
-internal fun parseDateOrNull(text: String): LocalDate? =
-    text.trim().takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+internal fun storeDate(text: String): LocalDate = try {
+    LocalDate.parse(text.trim())
+} catch (error: DateTimeParseException) {
+    throw DomainError.Storage(DataMessages.STORE_DATE_MALFORMED, error)
+}
+
+internal fun optionalStoreDate(text: String): LocalDate? = text.takeIf { it.isNotBlank() }?.let(::storeDate)
+
+internal fun storeMonth(text: String): YearMonth = try {
+    YearMonth.parse(text.trim())
+} catch (error: DateTimeParseException) {
+    throw DomainError.Storage(DataMessages.STORE_MONTH_MALFORMED, error)
+}
 
 internal fun localDateOf(spentAt: String, zone: ZoneId): LocalDate {
     val text = spentAt.trim()
-    return runCatching { OffsetDateTime.parse(text).atZoneSameInstant(zone).toLocalDate() }.getOrNull()
-        ?: parseDateOrNull(text.take(DataConstants.ISO_DATE_LENGTH))
-        ?: LocalDate.MIN
+    return offsetDateTimeOrNull(text)?.atZoneSameInstant(zone)?.toLocalDate()
+        ?: storeDate(text.take(DataConstants.ISO_DATE_LENGTH))
+}
+
+private fun offsetDateTimeOrNull(text: String): OffsetDateTime? = try {
+    OffsetDateTime.parse(text)
+} catch (_: DateTimeParseException) {
+    null
 }
 
 internal fun ExpenseRecordOut.toDomain(currencies: CurrencyTable, zone: ZoneId): Expense = Expense(
@@ -59,7 +77,7 @@ internal fun ExpenseRecordOut.toDomain(currencies: CurrencyTable, zone: ZoneId):
     mainCurrency = currencies.of(mainCurrencyCode),
     exchangeRate = exchangeRate,
     rateSource = RateOriginCodes.parse(rateSource),
-    rateDate = parseDateOrNull(rateDate),
+    rateDate = optionalStoreDate(rateDate),
     notes = notes,
     spentAt = spentAt,
     spentOn = localDateOf(spentAt, zone),
@@ -73,8 +91,8 @@ internal fun ExpenseRecordOut.toDomain(currencies: CurrencyTable, zone: ZoneId):
 internal fun ExpensePageOut.toDomain(currencies: CurrencyTable, zone: ZoneId): Page<Expense> =
     Page(items.map { it.toDomain(currencies, zone) }, total, page.toInt(), pageSize.toInt())
 
-internal fun StoredRateOut.toDomain(): ExchangeRate? =
-    parseDateOrNull(rateDate)?.let { ExchangeRate(rate, RateOriginCodes.parse(source), it) }
+internal fun StoredRateOut.toDomain(): ExchangeRate =
+    ExchangeRate(rate, RateOriginCodes.parse(source), storeDate(rateDate))
 
 internal fun RateOrigin.toInput(): RateSourceInput = when (this) {
     RateOrigin.Same -> RateSourceInput.SAME
@@ -85,23 +103,21 @@ internal fun RateOrigin.toInput(): RateSourceInput = when (this) {
 
 internal fun ExchangeRate.toInput(): RateInputRecord = RateInputRecord(rate, source.toInput(), date.toString())
 
-internal fun MonthCurveOut.toDomain(): MonthCurve? = runCatching { YearMonth.parse(month) }.getOrNull()?.let {
-    MonthCurve(
-        month = it,
-        daysInMonth = daysInMonth.toInt(),
-        elapsedDays = elapsedDays.toInt(),
-        isCurrent = isCurrent,
-        daily = daily,
-        cumulative = cumulative,
-        totalMinor = totalMinor,
-        normal = normal?.let { band -> NormalMonth(band.months.toInt(), band.median, band.low, band.high) },
-        lastMonth = lastMonth,
-        projection = projection,
-        projectedTotalMinor = projectedTotalMinor,
-        changeVsNormal = changeVsNormal,
-        perDayMinor = perDayMinor,
-        medianDayMinor = medianDayMinor,
-        biggestDayMinor = biggestDayMinor,
-        biggestDay = biggestDay?.toInt(),
-    )
-}
+internal fun MonthCurveOut.toDomain(): MonthCurve = MonthCurve(
+    month = storeMonth(month),
+    daysInMonth = daysInMonth.toInt(),
+    elapsedDays = elapsedDays.toInt(),
+    isCurrent = isCurrent,
+    daily = daily,
+    cumulative = cumulative,
+    totalMinor = totalMinor,
+    normal = normal?.let { band -> NormalMonth(band.months.toInt(), band.median, band.low, band.high) },
+    lastMonth = lastMonth,
+    projection = projection,
+    projectedTotalMinor = projectedTotalMinor,
+    changeVsNormal = changeVsNormal,
+    perDayMinor = perDayMinor,
+    medianDayMinor = medianDayMinor,
+    biggestDayMinor = biggestDayMinor,
+    biggestDay = biggestDay?.toInt(),
+)

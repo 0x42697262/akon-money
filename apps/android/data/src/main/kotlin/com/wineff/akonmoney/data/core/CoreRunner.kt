@@ -43,7 +43,8 @@ internal class CoreRunner(
     private val open: () -> AkonCore,
     val dispatcher: CoroutineDispatcher,
     val clock: Clock,
-    private val onError: (DomainError) -> Unit = {},
+    private val onError: (DomainError) -> Unit,
+    val log: EventLog,
 ) : AutoCloseable {
     private val opened = lazy(open)
     private val session by lazy {

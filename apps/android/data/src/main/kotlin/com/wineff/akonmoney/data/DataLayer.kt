@@ -4,6 +4,7 @@ import android.content.Context
 import com.wineff.akonmoney.data.backup.BackupRepositoryImpl
 import com.wineff.akonmoney.data.backup.ContentResolverStreams
 import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.data.core.EventLog
 import com.wineff.akonmoney.data.core.FfiCore
 import com.wineff.akonmoney.data.currency.CurrencyRepositoryImpl
 import com.wineff.akonmoney.data.debuglog.DebugLogFile
@@ -55,6 +56,7 @@ class DataLayer(
             dispatcher = dispatcher,
             clock = clock,
             onError = log::recordError,
+            log = EventLog(log::record),
         )
 
     val expenses: ExpenseRepository = ExpenseRepositoryImpl(runner)

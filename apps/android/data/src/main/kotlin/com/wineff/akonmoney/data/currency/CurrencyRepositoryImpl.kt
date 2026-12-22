@@ -1,7 +1,7 @@
 package com.wineff.akonmoney.data.currency
 
 import com.wineff.akonmoney.data.core.CoreRunner
-import com.wineff.akonmoney.data.core.parseDateOrNull
+import com.wineff.akonmoney.data.core.storeDate
 import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.data.core.toInput
 import com.wineff.akonmoney.data.preferences.PreferenceCodec
@@ -49,8 +49,8 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         val (main, needs) =
             runner.call {
                 store.mainCurrency().toDomain() to
-                    store.provisionalRateNeeds().mapNotNull { need ->
-                        parseDateOrNull(need.rateDate)?.let { currencies.of(need.fromCode) to it }
+                    store.provisionalRateNeeds().map { need ->
+                        currencies.of(need.fromCode) to storeDate(need.rateDate)
                     }
             }
         var updated = 0
@@ -62,9 +62,7 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
     }
 
     override fun savedRates(): Flow<List<SavedRate>> = runner.observe {
-        store.listRates().mapNotNull { stored ->
-            stored.toDomain()?.let { SavedRate(stored.fromCode, stored.toCode, it) }
-        }
+        store.listRates().map { stored -> SavedRate(stored.fromCode, stored.toCode, stored.toDomain()) }
     }
 
     override fun changeMainCurrency(
@@ -74,8 +72,8 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         val (target, needs) =
             runner.call {
                 currencies.of(currencyCode) to
-                    store.rebaseRateNeeds(currencyCode, zoneMinutes()).mapNotNull { need ->
-                        parseDateOrNull(need.rateDate)?.let { RateNeed(need.fromCode, it) }
+                    store.rebaseRateNeeds(currencyCode, zoneMinutes()).map { need ->
+                        RateNeed(need.fromCode, storeDate(need.rateDate))
                     }
             }
         val resolved = mutableListOf<CurrencyRateInput>()

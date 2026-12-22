@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.data.report
 
-import com.wineff.akonmoney.data.core.parseDateOrNull
+import com.wineff.akonmoney.data.core.storeDate
+import com.wineff.akonmoney.data.core.storeMonth
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.Baseline
@@ -39,9 +40,6 @@ import com.wineff.akonmoney.ffi.HighlightOut
 import com.wineff.akonmoney.ffi.MonthPaceOut
 import com.wineff.akonmoney.ffi.OverviewOut
 import com.wineff.akonmoney.ffi.StackedMonthlyOut
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.format.DateTimeParseException
 
 internal fun MonthPaceOut.toDomain(): MonthPace = MonthPace(
     month = month,
@@ -61,12 +59,12 @@ private fun HighlightOut.toDomain(): Highlight = when (this) {
     is HighlightOut.CategoryAbove -> Highlight.CategoryAbove(name, changePct, total)
     is HighlightOut.CategoryBelow -> Highlight.CategoryBelow(name, changePct, total)
     is HighlightOut.NewCategory -> Highlight.NewCategory(name, total)
-    is HighlightOut.BiggestDay -> Highlight.BiggestDay(parseDateOrNull(date) ?: LocalDate.MIN, total, count)
+    is HighlightOut.BiggestDay -> Highlight.BiggestDay(storeDate(date), total, count)
 }
 
 internal fun OverviewOut.toDomain(): Overview = Overview(
-    from = parseDateOrNull(from) ?: LocalDate.MIN,
-    to = parseDateOrNull(to) ?: LocalDate.MIN,
+    from = storeDate(from),
+    to = storeDate(to),
     days = days,
     total = total,
     count = count,
@@ -134,22 +132,16 @@ internal fun GroupBy.toInput(): GroupByInput = when (this) {
     GroupBy.Tag -> GroupByInput.TAG
 }
 
-internal fun DrillDownOut.toDomain(fallback: LocalDate, expenses: List<Expense>): DrillDown = DrillDown(
-    from = parseDateOrNull(from) ?: fallback,
-    to = parseDateOrNull(to) ?: fallback,
+internal fun DrillDownOut.toDomain(expenses: List<Expense>): DrillDown = DrillDown(
+    from = storeDate(from),
+    to = storeDate(to),
     total = total,
     count = count,
     avgPerTx = avgPerTx,
     sharePct = sharePct,
     baseline = baseline,
     changePct = changePct,
-    months = months.mapNotNull { value -> monthOrNull(value.month)?.let { MonthValue(it, value.total) } },
+    months = months.map { value -> MonthValue(storeMonth(value.month), value.total) },
     tags = tags.map { DrillTag(it.id, it.name, it.color, it.total, it.count) },
     expenses = expenses,
 )
-
-private fun monthOrNull(text: String): YearMonth? = try {
-    YearMonth.parse(text)
-} catch (_: DateTimeParseException) {
-    null
-}

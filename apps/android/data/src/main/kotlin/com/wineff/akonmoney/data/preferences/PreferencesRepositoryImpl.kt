@@ -28,7 +28,13 @@ import kotlinx.coroutines.flow.Flow
 internal fun CoreSession.appStateValues(): Map<String, String> = store.listAppState().associate { it.key to it.value }
 
 internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : PreferencesRepository {
-    override fun preferences(): Flow<Preferences> = runner.observe { PreferenceCodec.decode(appStateValues()) }
+    private val audit = StoredValueAudit(runner.log)
+
+    override fun preferences(): Flow<Preferences> = runner.observe {
+        val raw = appStateValues()
+        audit.observe(PreferenceCodec.malformedKeys(raw))
+        PreferenceCodec.decode(raw)
+    }
 
     override fun entries(): Flow<List<AppStateEntry>> = runner.observe { store.listAppState().map { it.toDomain() } }
 

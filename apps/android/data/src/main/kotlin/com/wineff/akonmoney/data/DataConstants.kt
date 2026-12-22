@@ -24,6 +24,19 @@ object RateConstants {
     const val FIELD_RATES = "rates"
 }
 
+internal object DataMessages {
+    const val STORED_VALUE_MALFORMED = "stored value is malformed: "
+    const val STORE_DATE_MALFORMED = "store returned a malformed date"
+    const val STORE_MONTH_MALFORMED = "store returned a malformed month"
+    const val RATE_ORIGIN_UNKNOWN = "store returned an unknown rate origin"
+}
+
+internal object DataLogEvents {
+    const val STORE_SERVICE = "store"
+    const val STORED_VALUE_MALFORMED = "stored_value_malformed"
+    const val KEY_FIELD = "key"
+}
+
 object DebugLogConstants {
     const val LOG_FILE_NAME = "debug.log"
     const val FLAG_FILE_NAME = "debug-log.enabled"
