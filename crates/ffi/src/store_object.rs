@@ -446,6 +446,12 @@ fn spending_tiers(exponent: u32) -> Vec<SpendingTierOut> {
     analytics::tiers::tier_bounds(exponent).into_iter().map(SpendingTierOut::from).collect()
 }
 
+/// Whether `zone_id` names a zone the bundled tz database (or a fixed offset) can read.
+#[uniffi::export]
+fn is_known_zone(zone_id: String) -> bool {
+    LocalZone::parse(&zone_id).is_some()
+}
+
 #[uniffi::export]
 fn evaluate_amount(expression: String, currency_code: String) -> Result<i64, FfiError> {
     let currency = store::currency::lookup(&currency_code)
@@ -949,6 +955,18 @@ mod tests {
         assert_eq!(store.day_summaries(all_pages(), NEW_YORK.into()).unwrap()[0].date, "2026-11-01");
         assert_eq!(store.day_summaries(all_pages(), "+08:00".into()).unwrap()[0].date, "2026-11-02");
         assert_eq!(store.day_summaries(all_pages(), "Z".into()).unwrap()[0].date, "2026-11-01");
+        drop(store);
+        remove_if_present(path);
+    }
+
+    #[test]
+    fn known_zones_are_exactly_the_ids_the_reads_accept() {
+        let (store, path) = new_store("known-zone.db");
+        for id in [MANILA, NEW_YORK, BERLIN, "UTC", "Z", "+08:00", "Mars/Olympus", "GMT+08:00", ""] {
+            assert_eq!(super::is_known_zone(id.into()), store.day_summaries(all_pages(), id.into()).is_ok(), "{id}");
+        }
+        assert!(super::is_known_zone(MANILA.into()));
+        assert!(!super::is_known_zone("Mars/Olympus".into()));
         drop(store);
         remove_if_present(path);
     }

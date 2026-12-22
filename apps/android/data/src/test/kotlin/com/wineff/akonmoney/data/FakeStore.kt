@@ -200,7 +200,10 @@ open class FakeStore : StoreInterface {
         .sortedWith(compareBy({ it.fromCode }, { it.toCode }))
 }
 
-internal class FakeCore(override val store: StoreInterface) : AkonCore {
+internal class FakeCore(
+    override val store: StoreInterface,
+    private val knownZone: (String) -> Boolean = { true },
+) : AkonCore {
     override fun currencies(): List<CurrencyOut> = TEST_CURRENCIES
 
     override fun evaluateAmount(expression: String, currencyCode: String): Long = throw UnsupportedOperationException()
@@ -208,6 +211,8 @@ internal class FakeCore(override val store: StoreInterface) : AkonCore {
     override fun validateBackup(path: String): BackupSummaryOut = throw UnsupportedOperationException()
 
     override fun spendingTiers(exponent: Int): List<SpendingTierOut> = TEST_TIERS.getValue(exponent)
+
+    override fun isKnownZone(zoneId: String): Boolean = knownZone(zoneId)
 
     override fun close() = Unit
 }
