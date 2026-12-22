@@ -47,7 +47,9 @@ impl DeviceZone {
 
     fn from_offset_seconds(seconds: i32) -> Option<Self> {
         FixedOffset::east_opt(seconds)?;
-        Offset::from_seconds(seconds).ok().map(|offset| Self { rules: TimeZone::fixed(offset) })
+        Offset::from_seconds(seconds).ok().map(|offset| Self {
+            rules: TimeZone::fixed(offset),
+        })
     }
 
     /// The calendar date `spent_at` falls on in this zone; `None` if it is not a readable date.
@@ -61,14 +63,17 @@ impl DeviceZone {
 
     /// [`Self::local_date`] as `YYYY-MM-DD`.
     pub fn local_date_key(&self, spent_at: &str) -> Option<String> {
-        self.local_date(spent_at).map(|date| date.format(BARE_DATE_FORMAT).to_string())
+        self.local_date(spent_at)
+            .map(|date| date.format(BARE_DATE_FORMAT).to_string())
     }
 
     /// The local hour of `spent_at`; a bare date counts as UTC midnight seen from this zone.
     pub fn local_hour(&self, spent_at: &str) -> Option<u32> {
         let text = spent_at.trim();
         if let Ok(date) = NaiveDate::parse_from_str(text, BARE_DATE_FORMAT) {
-            return self.local_time_of(date.and_hms_opt(0, 0, 0)?.and_utc().fixed_offset()).map(|moment| moment.hour());
+            return self
+                .local_time_of(date.and_hms_opt(0, 0, 0)?.and_utc().fixed_offset())
+                .map(|moment| moment.hour());
         }
         self.wall_time(text).map(|moment| moment.hour())
     }
@@ -101,55 +106,127 @@ mod tests {
 
     #[test]
     fn a_utc_row_lands_on_the_device_zone_date_of_its_instant() {
-        assert_eq!(date("Asia/Manila", "2026-11-01T17:30:00Z").as_deref(), Some("2026-11-02"));
-        assert_eq!(date("America/New_York", "2026-11-01T17:30:00Z").as_deref(), Some("2026-11-01"));
-        assert_eq!(date("Asia/Manila", "2026-11-01T15:59:59.999Z").as_deref(), Some("2026-11-01"));
-        assert_eq!(date("Asia/Manila", "2026-11-01T16:00:00.000Z").as_deref(), Some("2026-11-02"));
+        assert_eq!(
+            date("Asia/Manila", "2026-11-01T17:30:00Z").as_deref(),
+            Some("2026-11-02")
+        );
+        assert_eq!(
+            date("America/New_York", "2026-11-01T17:30:00Z").as_deref(),
+            Some("2026-11-01")
+        );
+        assert_eq!(
+            date("Asia/Manila", "2026-11-01T15:59:59.999Z").as_deref(),
+            Some("2026-11-01")
+        );
+        assert_eq!(
+            date("Asia/Manila", "2026-11-01T16:00:00.000Z").as_deref(),
+            Some("2026-11-02")
+        );
     }
 
     #[test]
     fn each_instant_uses_the_offset_in_force_at_that_instant_across_daylight_saving_time() {
-        assert_eq!(date("Europe/Berlin", "2026-03-28T23:30:00Z").as_deref(), Some("2026-03-29"));
-        assert_eq!(date("Europe/Berlin", "2026-03-29T22:30:00Z").as_deref(), Some("2026-03-30"));
-        assert_eq!(date("Europe/Berlin", "2026-10-24T22:30:00Z").as_deref(), Some("2026-10-25"));
-        assert_eq!(date("Europe/Berlin", "2026-10-25T22:30:00Z").as_deref(), Some("2026-10-25"));
+        assert_eq!(
+            date("Europe/Berlin", "2026-03-28T23:30:00Z").as_deref(),
+            Some("2026-03-29")
+        );
+        assert_eq!(
+            date("Europe/Berlin", "2026-03-29T22:30:00Z").as_deref(),
+            Some("2026-03-30")
+        );
+        assert_eq!(
+            date("Europe/Berlin", "2026-10-24T22:30:00Z").as_deref(),
+            Some("2026-10-25")
+        );
+        assert_eq!(
+            date("Europe/Berlin", "2026-10-25T22:30:00Z").as_deref(),
+            Some("2026-10-25")
+        );
         let winter = DeviceZone::from_offset_minutes(60).unwrap();
-        assert_eq!(winter.local_date_key("2026-03-29T22:30:00Z").as_deref(), Some("2026-03-29"));
+        assert_eq!(
+            winter.local_date_key("2026-03-29T22:30:00Z").as_deref(),
+            Some("2026-03-29")
+        );
     }
 
     #[test]
     fn offset_rows_are_converted_through_their_instant() {
-        assert_eq!(date("Asia/Manila", "2026-07-07T00:10:00+08:00").as_deref(), Some("2026-07-07"));
-        assert_eq!(date("America/New_York", "2026-07-07T00:10:00+08:00").as_deref(), Some("2026-07-06"));
-        assert_eq!(date("Asia/Manila", "2026-07-06T23:30:00-05:00").as_deref(), Some("2026-07-07"));
+        assert_eq!(
+            date("Asia/Manila", "2026-07-07T00:10:00+08:00").as_deref(),
+            Some("2026-07-07")
+        );
+        assert_eq!(
+            date("America/New_York", "2026-07-07T00:10:00+08:00").as_deref(),
+            Some("2026-07-06")
+        );
+        assert_eq!(
+            date("Asia/Manila", "2026-07-06T23:30:00-05:00").as_deref(),
+            Some("2026-07-07")
+        );
     }
 
     #[test]
     fn bare_dates_keep_their_calendar_date_in_every_zone() {
-        for id in ["Asia/Manila", "America/Los_Angeles", "Pacific/Kiritimati", "Pacific/Pago_Pago", "+08:00", "Z"] {
-            assert_eq!(date(id, "2026-07-07").as_deref(), Some("2026-07-07"), "{id}");
-            assert_eq!(date(id, " 2026-07-07 ").as_deref(), Some("2026-07-07"), "{id}");
+        for id in [
+            "Asia/Manila",
+            "America/Los_Angeles",
+            "Pacific/Kiritimati",
+            "Pacific/Pago_Pago",
+            "+08:00",
+            "Z",
+        ] {
+            assert_eq!(
+                date(id, "2026-07-07").as_deref(),
+                Some("2026-07-07"),
+                "{id}"
+            );
+            assert_eq!(
+                date(id, " 2026-07-07 ").as_deref(),
+                Some("2026-07-07"),
+                "{id}"
+            );
         }
     }
 
     #[test]
     fn offset_less_timestamps_keep_their_wall_date_and_hour() {
-        assert_eq!(date("America/New_York", "2026-01-15T23:00:00").as_deref(), Some("2026-01-15"));
-        assert_eq!(zone("America/New_York").local_hour("2026-01-15T23:00:00"), Some(23));
+        assert_eq!(
+            date("America/New_York", "2026-01-15T23:00:00").as_deref(),
+            Some("2026-01-15")
+        );
+        assert_eq!(
+            zone("America/New_York").local_hour("2026-01-15T23:00:00"),
+            Some(23)
+        );
     }
 
     #[test]
     fn unreadable_values_have_no_date() {
-        for text in ["", "yesterday", "2026/07/07", "2026-13-01", "2026-11-01T25:00:00Z"] {
+        for text in [
+            "",
+            "yesterday",
+            "2026/07/07",
+            "2026-13-01",
+            "2026-11-01T25:00:00Z",
+        ] {
             assert_eq!(date("Asia/Manila", text), None, "{text}");
         }
     }
 
     #[test]
     fn local_hours_follow_the_instant_in_the_zone() {
-        assert_eq!(zone("Asia/Manila").local_hour("2026-07-06T17:30:00.000Z"), Some(1));
-        assert_eq!(zone("Europe/Berlin").local_hour("2026-03-29T22:30:00Z"), Some(0));
-        assert_eq!(zone("Asia/Manila").local_hour("2026-07-07T21:10:00+08:00"), Some(21));
+        assert_eq!(
+            zone("Asia/Manila").local_hour("2026-07-06T17:30:00.000Z"),
+            Some(1)
+        );
+        assert_eq!(
+            zone("Europe/Berlin").local_hour("2026-03-29T22:30:00Z"),
+            Some(0)
+        );
+        assert_eq!(
+            zone("Asia/Manila").local_hour("2026-07-07T21:10:00+08:00"),
+            Some(21)
+        );
         assert_eq!(zone("Asia/Manila").local_hour("2026-07-07"), Some(8));
         assert_eq!(zone("Asia/Manila").local_hour("yesterday"), None);
     }
@@ -157,9 +234,20 @@ mod tests {
     #[test]
     fn zone_ids_are_iana_names_or_fixed_offsets() {
         assert!(DeviceZone::parse("Asia/Manila").is_some());
-        assert_eq!(DeviceZone::parse("UTC").unwrap().local_hour("2026-07-07T09:00:00+08:00"), Some(1));
-        assert_eq!(DeviceZone::parse("+08:00"), DeviceZone::from_offset_minutes(480));
-        assert_eq!(DeviceZone::parse("-03:30"), DeviceZone::from_offset_minutes(-210));
+        assert_eq!(
+            DeviceZone::parse("UTC")
+                .unwrap()
+                .local_hour("2026-07-07T09:00:00+08:00"),
+            Some(1)
+        );
+        assert_eq!(
+            DeviceZone::parse("+08:00"),
+            DeviceZone::from_offset_minutes(480)
+        );
+        assert_eq!(
+            DeviceZone::parse("-03:30"),
+            DeviceZone::from_offset_minutes(-210)
+        );
         assert_eq!(DeviceZone::parse("Z"), DeviceZone::from_offset_minutes(0));
         for bad in ["", " ", "Mars/Olympus", "+25:00", "GMT+08:00", "480"] {
             assert_eq!(DeviceZone::parse(bad), None, "{bad}");
