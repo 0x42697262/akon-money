@@ -43,11 +43,15 @@ private val FEATURE_FORBIDDEN_IMPORTS = listOf("com.wineff.akonmoney.data.", "co
 private val MONEY_ROUNDING =
     Regex(
         """\bRoundingMode\b|\bMathContext\b|\broundTo(Long|Int)\(|""" +
+            """\bimport kotlin\.math\.(round|floor|ceil)\b|\b(round|floor|ceil)\(|""" +
             """\.(multiply|divide|setScale|movePointRight|movePointLeft|scaleByPowerOfTen|add|subtract|times|div|rem|plus|minus|round)\(""",
     )
 private val BIG_DECIMAL = Regex("""\bBigDecimal\b|\bjava\.math\.|\btoBigDecimal(OrNull)?\(""")
 private val MONEY_SUM =
-    Regex("""\bsumOf\s*\{[^}]*(Minor|\.total|\.amount)\b|\bsumOf\s*\(|\bsumOf\s*\{[^}]*$|\.sum\(\)|\bfold\(""")
+    Regex(
+        """\bsumOf\s*\{[^}]*(Minor|\.total|\.amount)\b|\bsumOf\s*\(|\bsumOf\s*\{[^}]*$|\.sum\(\)|""" +
+            """\b(reduce|runningFold|runningReduce|fold\w*)\s*[({]""",
+    )
 private const val FEATURE_SOURCES = "ui/feature/%s/src/main/kotlin/com/wineff/akonmoney/ui/feature/%s/%s"
 private fun featureFile(module: String, path: String) = FEATURE_SOURCES.format(module, module, path)
 private val ROUNDING_ALLOWED =
@@ -257,6 +261,10 @@ class CodeRulesTest {
                 "(amount * 100).roundToLong()",
                 "x.round(MathContext(2))",
                 "value.setScale(2, RoundingMode.HALF_UP)",
+                "val e5 = round(amount * 100.0).toLong()",
+                "val e6 = floor(amount * 100.0 + 0.5).toLong()",
+                "val e10 = ceil(amount * 100.0).toLong()",
+                "import kotlin.math.round",
             )
         val sums =
             listOf(
@@ -265,6 +273,12 @@ class CodeRulesTest {
                 "rows.fold(0L) { acc, row -> acc + row.amountMinor }",
                 "rows.sumOf {",
                 "rows.sumOf { it.totalMinor }",
+                "val e1 = rows.map { it.amountMinor }.reduce { left, right -> left + right }",
+                "val e2 = rows.map { it.amountMinor }.reduce(Long::plus)",
+                "val e3 = rows.runningFold(0L) { acc, row -> acc + row.amountMinor }.last()",
+                "val e4 = rows.fold (0L) { acc, row -> acc + row.amountMinor }",
+                "val e9 = rows.foldRight(0L) { row, acc -> acc + row.amountMinor }",
+                "val e11 = rows.runningReduce { left, right -> left + right }",
             )
         val missed =
             rounding.filterNot { line -> MONEY_ROUNDING.containsMatchIn(line) || BIG_DECIMAL.containsMatchIn(line) } +
