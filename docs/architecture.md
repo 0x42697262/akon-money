@@ -102,8 +102,9 @@ rate lookup.
    `remember_rate` upserts `exchange_rates (from_code, to_code, rate_date, rate, source, fetched_at)`
    keyed by `(from_code, to_code, rate_date)`, then recomputes `main_amount_minor`, `exchange_rate`,
    `rate_source`, `rate_date` for matching provisional rows.
-7. Editor lookups (`CurrencyRepositoryImpl.resolve`): cached `stored_rate` is used unless missing or provisional;
-   then it fetches and `rememberRate`s; with no rate it returns `NeedsManualRate(latestRate)`.
+7. Editor lookups (`CurrencyRepositoryImpl.resolve`): a cached `stored_rate` is used unless it is missing
+   or provisional; then it fetches and `rememberRate`s. If the fetch fails, a cached provisional rate is
+   still used (`known = fetched ?: cached`); with no rate at all it returns `NeedsManualRate(latestRate)`.
 8. Main-currency change: `changeMainCurrency` → `store.rebaseRateNeeds` → resolve each → 
    `store.rebaseMainCurrency` → `write::currency::rebase_main_currency` (rewrites every row and the
    `akon-money:main-currency:v1` key in one transaction).
