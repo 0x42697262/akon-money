@@ -15,6 +15,9 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 
 interface AppContainer {
     val expenses: ExpenseRepository
@@ -26,11 +29,13 @@ interface AppContainer {
     val backup: BackupRepository
     val debugLog: DebugLogRepository
     val rateRefresher: ProvisionalRateRefresher
+    val clock: Clock
 }
 
 class DataAppContainer(context: Context) : AppContainer {
+    override val clock: Clock = SystemZoneClock()
     private val scope: CoroutineScope = applicationScope(Dispatchers.Default, ::recordBackgroundFailure)
-    private val data: DataLayer = DataLayer(context, scope)
+    private val data: DataLayer = DataLayer(context, scope, clock = clock)
 
     override val expenses: ExpenseRepository get() = data.expenses
     override val tags: TagRepository get() = data.tags
@@ -44,7 +49,7 @@ class DataAppContainer(context: Context) : AppContainer {
         ProvisionalRateRefresher(
             refresh = data.currency::refreshProvisional,
             scope = scope,
-            now = System::currentTimeMillis,
+            now = clock::millis,
             onFailure = ::recordRefreshFailure,
         )
 
@@ -59,4 +64,12 @@ class DataAppContainer(context: Context) : AppContainer {
         event,
         mapOf(AppLogConstants.KIND_FIELD to error.javaClass.simpleName),
     )
+}
+
+class SystemZoneClock : Clock() {
+    override fun getZone(): ZoneId = ZoneId.systemDefault()
+
+    override fun withZone(zone: ZoneId): Clock = Clock.system(zone)
+
+    override fun instant(): Instant = Instant.now()
 }

@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -135,6 +136,7 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
             now = { 0L },
             onFailure = {},
         )
+    override val clock: Clock = Clock.systemDefaultZone()
 }
 
 class FakeIncomeRepository : IncomeRepository {

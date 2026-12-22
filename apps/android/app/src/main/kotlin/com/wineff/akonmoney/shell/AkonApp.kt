@@ -54,7 +54,6 @@ import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.core.theme.ThemePreset
 import com.wineff.akonmoney.ui.feature.editor.add.AddExpenseSheet
 import kotlinx.coroutines.launch
-import java.time.Clock
 import com.wineff.akonmoney.ui.core.R as CoreR
 
 @Composable
@@ -86,7 +85,7 @@ fun AkonApp(container: AppContainer) {
 
 @Composable
 private fun AppShell(container: AppContainer) {
-    val factory = remember(container) { AppViewModelFactory(container, Clock.systemDefaultZone()) }
+    val factory = remember(container) { AppViewModelFactory(container, container.clock) }
     val snackbarHostState = remember { SnackbarHostState() }
     val selectedTab = rememberSaveable { mutableStateOf<Route>(Route.Home) }
     var sheet by rememberSaveable { mutableStateOf<Route.AddExpense?>(null) }

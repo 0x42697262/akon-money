@@ -35,7 +35,7 @@ class DataLayer(
     scope: CoroutineScope,
     rateSource: RateSource = FrankfurterRateSource(),
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
-    clock: Clock = Clock.systemDefaultZone(),
+    clock: Clock,
     databaseName: String = DataConstants.DATABASE_FILE_NAME,
 ) : AutoCloseable {
     private val appContext: Context = context.applicationContext

@@ -16,6 +16,14 @@ private val COMMENT_START = Regex("""(^|\s)(//|/\*)""")
 private val STRING_LITERAL = Regex(""""(?:[^"\\]|\\.)*"""")
 private val TEXT_WITH_LITERAL = Regex("""\bText\(\s*"""")
 private val DATA_LANE_MODULES = listOf("data/", "domain/", "app/", "core/ffi/")
+private const val MAIN_SOURCES = "/src/main/"
+private const val CLOCK_HOME = "app/src/main/kotlin/com/wineff/akonmoney/AppContainer.kt"
+private val SYSTEM_TIME =
+    Regex(
+        """Clock(\.|::)system|System(\.|::)currentTimeMillis|ZoneId(\.|::)systemDefault|""" +
+            """\b(LocalDate|LocalDateTime|LocalTime|Instant|ZonedDateTime|OffsetDateTime|YearMonth)""" +
+            """(\.now\(\s*\)|::now\b)""",
+    )
 private val EXEMPT_CATCH_NAME = Regex("""catch\s*\(\s*(ignore|expected)\w*\s*:""")
 
 class CodeRulesTest {
@@ -66,6 +74,18 @@ class CodeRulesTest {
                     .map { (number, _) -> "${relative(file)}:$number" }
             }
         assertTrue(offenders.isEmpty(), "swallowed exceptions named to pass detekt: $offenders")
+    }
+
+    @Test
+    fun `only AppContainer reads the system clock`() {
+        val offenders = sourceFiles()
+            .filter { file -> MAIN_SOURCES in "/${relative(file)}" && relative(file) != CLOCK_HOME }
+            .flatMap { file ->
+                codeLines(file)
+                    .filter { (_, line) -> SYSTEM_TIME.containsMatchIn(line) }
+                    .map { (number, _) -> "${relative(file)}:$number" }
+            }
+        assertTrue(offenders.isEmpty(), "system clock read outside AppContainer: $offenders")
     }
 
     @Test
