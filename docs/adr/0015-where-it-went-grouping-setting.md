@@ -5,17 +5,22 @@
 
 ## Context
 
-The Where it went card on the Home Pace page had a toggle between tags and categories that saved
-its choice. Reason for the change: not recorded.
+The Home **Breakdown** page had a toggle between tags and categories that saved its choice. D-89
+and the Settings label call this grouping "Where it went". Reason for the change: not recorded.
 
 ## Decision
 
-- Where it went groups by tags by default.
+- The Breakdown page groups by tags by default (`Preferences.breakdownGroupBy = GroupBy.Tag`).
 - Settings → General gets "Where it went groups by: Tags / Categories"
-  (`akon-money:breakdown-group:v1`).
-- The page toggle still switches the view but no longer saves.
+  (`akon-money:breakdown-group:v1`); it sets the Breakdown page's saved grouping
+  (`HomeViewModel.groupBy`).
+- The Breakdown page toggle still switches the view but no longer saves.
+- The "Where it went" card on the Home Pace page is not affected: it always groups by category
+  (`HomeViewModel.categoryOverview`, `GroupBy.Category`).
 
 ## Consequences
 
 - The saved grouping changes only in Settings.
+- The Settings label says "Where it went" while the setting drives the Breakdown page; whether to
+  rename either is an open product question.
 - `d5564e7` moved the grouping row into its own builder to satisfy detekt; no behavior change.

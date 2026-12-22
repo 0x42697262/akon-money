@@ -80,7 +80,8 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
 - **Appearance**: Light, Dark or System theme, Dynamic color, and color presets adapted from Mihon
   (Catppuccin, Nord, Tokyo Night, and more). Also **Pure black dark mode** and which page Home and
   History open on.
-- **General**: week start, swipe to delete, chart bar taps, what Where it went groups by, row style,
+- **General**: week start, swipe to delete, chart bar taps, **Where it went groups by** (the saved
+  grouping of the Home Breakdown page), row style,
   tag icons, empty note text, tapping date headers to filter, showing transaction IDs, and
   **Unusual days** (red days in History Months and the Home calendar).
 - **Tags**: editable tag IDs, most-used count. **Currency**: main currency, online rates, Add sheet currencies.

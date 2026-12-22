@@ -89,8 +89,9 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 
 - [ ] **Pace** page: "Spent so far · day D of N", change vs last month ("vs. <Month> at day D"),
   "On pace for ₱…" and "<Month> total ₱…". With no prior month: "Nothing last month to compare with".
-- [ ] "Where it went" groups by Tags by default; the **Insights** link opens Insights.
-- [ ] **Breakdown**: % vs average rows, the "% = vs. your average …" footnote, "Biggest this month".
+- [ ] "Where it went" on the Pace page lists categories (it ignores the grouping setting); the
+  **Insights** link opens Insights.
+- [ ] **Breakdown**: groups by Tags by default; % vs average rows, the "% = vs. your average …" footnote, "Biggest this month".
 - [ ] **Calendar** page: tap a day to list its expenses; long-press a day opens Add dated that day.
   Swipe left/right on the grid (or the chevrons) moves to the next/previous month; the title updates.
 
@@ -179,7 +180,8 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] **Home opens on** / **History opens on** (incl. "Last viewed") pick the start page after restart.
   **General → Week starts on** Sunday reorders the Home calendar columns and Week groups.
 - [ ] **Repeat shows** First tag / Note relabels "Repeat a recent one"; **Where it went groups by**
-  Tags / Categories regroups the Home Pace card.
+  Tags / Categories sets the saved grouping of the Home **Breakdown** page (the Pace page's
+  "Where it went" card stays by category).
 - [ ] **Chart bar taps** Include / exclude makes bar taps cycle include, exclude, off; Multi-select adds bars.
 - [ ] **Insights monthly totals**: "Always the last 12 months" vs "Follow the selected period".
 - [ ] **Expense rows**: Row style, Tag icons (Circle / Inside pills / Both / Off), Empty note text
