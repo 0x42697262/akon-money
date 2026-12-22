@@ -10,7 +10,7 @@ const BACKUP_PAUSE_MILLIS: u64 = 10;
 
 pub fn restore_from_file(live: &mut Connection, candidate_path: &str) -> Result<(), StoreError> {
     crate::read::backup::validate_db_file(candidate_path)?;
-    let candidate = crate::db::open(candidate_path).map_err(|error| match error {
+    let candidate = crate::db::open_without_backup(candidate_path).map_err(|error| match error {
         StoreError::Db(cause) => StoreError::Validation(format!("invalid backup: {cause}")),
         other => other,
     })?;
@@ -88,6 +88,8 @@ mod tests {
         restore_from_file(&mut live, candidate_path.to_str().unwrap()).unwrap();
 
         assert_eq!(notes(&live), ["imported data"]);
+        let sibling = crate::db::pre_migration_backup_path(candidate_path.to_str().unwrap(), 4);
+        assert!(!Path::new(&sibling).exists(), "a restore candidate must not leave a pre-migration copy");
         let version: i64 = live.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
         assert_eq!(version, crate::db::SCHEMA_VERSION);
         crate::read::app_state::list(&live).unwrap();

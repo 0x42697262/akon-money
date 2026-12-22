@@ -1,6 +1,10 @@
 //! Local SQLite: schema, repeatable migrations, and seed data.
 //! Money is stored as integer `amount_minor`; never floats.
 
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::error::StoreError;
@@ -8,17 +12,91 @@ use crate::error::StoreError;
 /// Bump when the schema changes; `migrate` applies everything up to here.
 pub(crate) const SCHEMA_VERSION: i64 = 7;
 
+pub const PRE_MIGRATION_BACKUP_MARKER: &str = ".pre-v";
+pub const PRE_MIGRATION_BACKUP_SUFFIX: &str = ".bak";
+
 /// Open (or create) the database at `path`, apply migrations, return the conn.
+///
+/// An existing database below [`SCHEMA_VERSION`] is first copied to
+/// `<path>.pre-v<old version>.bak` (see [`pre_migration_backup_path`]); older
+/// such copies are then deleted. If the copy fails, nothing is migrated and the
+/// error is returned.
 pub fn open(path: &str) -> Result<Connection, StoreError> {
     let conn = Connection::open(path)?;
+    back_up_before_migrating(&conn, path)?;
+    configure_and_migrate(conn)
+}
+
+pub(crate) fn open_without_backup(path: &str) -> Result<Connection, StoreError> {
+    configure_and_migrate(Connection::open(path)?)
+}
+
+fn configure_and_migrate(conn: Connection) -> Result<Connection, StoreError> {
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
     migrate(&conn)?;
     Ok(conn)
 }
 
+/// Where [`open`] copies a database at `db_path` before migrating it from `version`.
+pub fn pre_migration_backup_path(db_path: &str, version: i64) -> String {
+    format!("{db_path}{PRE_MIGRATION_BACKUP_MARKER}{version}{PRE_MIGRATION_BACKUP_SUFFIX}")
+}
+
+fn back_up_before_migrating(conn: &Connection, path: &str) -> Result<(), StoreError> {
+    let version = user_version(conn)?;
+    if version >= SCHEMA_VERSION || !has_tables(conn)? {
+        return Ok(());
+    }
+    let backup = pre_migration_backup_path(path, version);
+    let staging = format!("{backup}{STAGING_SUFFIX}");
+    remove_if_present(Path::new(&staging))?;
+    conn.execute("VACUUM INTO ?1", [&staging])?;
+    fs::rename(&staging, &backup)?;
+    remove_older_backups(Path::new(path), Path::new(&backup))
+}
+
+const STAGING_SUFFIX: &str = ".tmp";
+
+fn user_version(conn: &Connection) -> Result<i64, StoreError> {
+    Ok(conn.pragma_query_value(None, "user_version", |row| row.get(0))?)
+}
+
+fn has_tables(conn: &Connection) -> Result<bool, StoreError> {
+    Ok(conn.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table')", [], |row| row.get(0))?)
+}
+
+fn remove_if_present(path: &Path) -> Result<(), StoreError> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
+    }
+}
+
+fn remove_older_backups(db_path: &Path, keep: &Path) -> Result<(), StoreError> {
+    let Some(db_name) = db_path.file_name().map(|name| name.to_string_lossy().into_owned()) else {
+        return Ok(());
+    };
+    let prefix = format!("{db_name}{PRE_MIGRATION_BACKUP_MARKER}");
+    let dir = match db_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+        _ => PathBuf::from(CURRENT_DIR),
+    };
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_backup = name.starts_with(&prefix) && name.ends_with(PRE_MIGRATION_BACKUP_SUFFIX);
+        if is_backup && Some(entry.file_name().as_os_str()) != keep.file_name() {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+const CURRENT_DIR: &str = ".";
+
 /// Apply migrations up to `SCHEMA_VERSION`. Idempotent — safe to run every start.
 pub fn migrate(conn: &Connection) -> Result<(), StoreError> {
-    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    let version = user_version(conn)?;
     if version > SCHEMA_VERSION {
         return Err(StoreError::Validation(format!(
             "database schema version {version} is newer than supported version {SCHEMA_VERSION}"
@@ -371,6 +449,78 @@ mod tests {
         assert_eq!(version, SCHEMA_VERSION);
         let main: i64 = conn.query_row("SELECT main_amount_minor FROM expenses", [], |row| row.get(0)).unwrap();
         assert_eq!(main, 12345);
+    }
+
+    fn scratch_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("akon_db_{}_{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn fixture_copy(dir: &std::path::Path, fixture: &str) -> String {
+        let source = format!("{}/../../tests/fixtures/{fixture}", env!("CARGO_MANIFEST_DIR"));
+        let path = dir.join("akon-money.db");
+        std::fs::copy(source, &path).unwrap();
+        path.to_str().unwrap().to_string()
+    }
+
+    fn backups_in(dir: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains(PRE_MIGRATION_BACKUP_MARKER))
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn version_of(path: &str) -> i64 {
+        Connection::open(path).unwrap().pragma_query_value(None, "user_version", |row| row.get(0)).unwrap()
+    }
+
+    #[test]
+    fn opening_an_older_database_first_writes_a_consistent_copy_and_keeps_only_the_newest() {
+        let dir = scratch_dir("pre-migration-backup");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        std::fs::write(format!("{path}{PRE_MIGRATION_BACKUP_MARKER}5{PRE_MIGRATION_BACKUP_SUFFIX}"), b"older").unwrap();
+
+        let conn = open(&path).unwrap();
+
+        assert_eq!(version_of(&path), SCHEMA_VERSION);
+        assert_eq!(backups_in(&dir), vec![format!("akon-money.db{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")]);
+        let backup = format!("{path}{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}");
+        let summary = crate::read::backup::inspect_db_file(&backup).unwrap();
+        assert_eq!((summary.schema_version, summary.expense_count, summary.tag_count), (6, 2169, 41));
+        drop(conn);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_new_or_current_database_gets_no_backup() {
+        let dir = scratch_dir("no-backup");
+        let fresh = dir.join("fresh.db");
+        drop(open(fresh.to_str().unwrap()).unwrap());
+        drop(open(fresh.to_str().unwrap()).unwrap());
+        let current = fixture_copy(&dir, "synthetic-v7.db");
+        drop(open(&current).unwrap());
+
+        assert!(backups_in(&dir).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_backup_leaves_the_database_unmigrated_and_unchanged() {
+        let dir = scratch_dir("failed-backup");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        std::fs::create_dir(format!("{path}{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")).unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        assert!(open(&path).is_err());
+
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(version_of(&path), 6);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
