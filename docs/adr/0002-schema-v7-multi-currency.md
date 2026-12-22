@@ -6,9 +6,9 @@
 ## Context
 
 Up to schema v6 every expense had one amount (`amount_minor`, `currency_code`,
-`currency_exponent`) and the app was effectively PHP-only. Multi-currency entry was added with the
-Kotlin rewrite. Reason for the exact shape chosen: not recorded beyond what the code and
-`AGENTS.md` state.
+`currency_exponent`, with `currency_code` defaulting to PHP). Schema v7 (`d69b568`) added
+multi-currency entry during the Kotlin rewrite. Reason for the exact shape chosen: not recorded
+beyond what the code and `AGENTS.md` state.
 
 ## Decision
 

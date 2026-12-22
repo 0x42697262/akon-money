@@ -5,8 +5,8 @@
 
 ## Context
 
-The Home "Where it went" breakdown had a page toggle between tags and categories that saved its
-choice. Reason for the change: not recorded.
+The Where it went card on the Home Pace page had a toggle between tags and categories that saved
+its choice. Reason for the change: not recorded.
 
 ## Decision
 
