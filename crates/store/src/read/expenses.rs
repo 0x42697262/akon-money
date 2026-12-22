@@ -38,7 +38,7 @@ fn filter_sql(conn: &Connection, query: &ExpenseQuery, zone: &DeviceZone) -> Res
         LOCAL_DATE_FUNCTION,
         1,
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-        move |context| Ok(context.get::<Option<String>>(0)?.and_then(|spent_at| bound.local_date_key(&spent_at))),
+        move |context| Ok(context.get_raw(0).as_str().ok().and_then(|spent_at| bound.local_date_key(spent_at))),
     )?;
     Ok(filter_clauses(query))
 }
@@ -979,5 +979,18 @@ mod tests {
             assert_eq!(amounts_in(&conn, &on_day("2026-11-14"), id), vec![700], "{id}");
             assert_eq!(day_dates(&conn, &query(), id), vec!["2026-11-14"], "{id}");
         }
+    }
+
+    #[test]
+    fn the_range_filter_leaves_out_a_row_whose_spent_at_is_not_text_instead_of_failing() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-11-15T09:00:00+08:00");
+        let blob = insert_raw(&conn, "placeholder");
+        conn.execute("UPDATE expenses SET spent_at = X'00FF' WHERE id = ?1", [blob]).unwrap();
+
+        assert_eq!(november(&conn, &manila()), vec![100]);
+        let mut monday = query();
+        monday.weekdays = vec![MONDAY];
+        assert_eq!(list(&conn, &monday, &manila()).unwrap().total, 0);
     }
 }
