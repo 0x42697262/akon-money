@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Local release build of the Kotlin app (D-49): signed arm64 APK in dist/ and an annotated tag vVERSION on HEAD.
-# Usage: scripts/release-android.sh VERSION [--no-tag]
+# Runs scripts/check.sh first unless --skip-checks is given.
+# Usage: scripts/release-android.sh VERSION [--no-tag] [--skip-checks]
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,10 +12,19 @@ if [ -z "${IN_NIX_SHELL:-}" ]; then
 fi
 
 version="${1:-}"
+shift || true
 tag_release=1
-if [ "${2:-}" = "--no-tag" ]; then
-  tag_release=0
-fi
+run_checks=1
+for option in "$@"; do
+  case "$option" in
+    --no-tag) tag_release=0 ;;
+    --skip-checks) run_checks=0 ;;
+    *)
+      echo "ERROR: unknown option '$option'" >&2
+      exit 1
+      ;;
+  esac
+done
 if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "ERROR: version must be MAJOR.MINOR.PATCH, got '$version'" >&2
   exit 1
@@ -37,6 +47,12 @@ android_dir="$repo_root/apps/android"
 if [ ! -f "$android_dir/keystore.properties" ]; then
   echo "ERROR: apps/android/keystore.properties is missing; the release key is required." >&2
   exit 1
+fi
+
+if [ "$run_checks" = 1 ]; then
+  "$repo_root/scripts/check.sh"
+else
+  echo "WARNING: --skip-checks given; releasing without scripts/check.sh" >&2
 fi
 
 (cd "$android_dir" && ./gradlew --no-daemon -q \

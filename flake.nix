@@ -163,6 +163,7 @@
 
             pkgs.cargo-nextest
             pkgs.cargo-ndk
+            pkgs.util-linux
 
 
             avd-create
