@@ -309,6 +309,11 @@ mod tests {
     const BERLIN: &str = "Europe/Berlin";
     const BOGOTA: &str = "America/Bogota";
     const MONDAY: u8 = 1;
+    const TUESDAY: u8 = 2;
+    const WEDNESDAY: u8 = 3;
+    const THURSDAY: u8 = 4;
+    const FRIDAY: u8 = 5;
+    const SATURDAY: u8 = 6;
     const SUNDAY: u8 = 7;
 
     fn zone(id: &str) -> DeviceZone {
@@ -932,10 +937,17 @@ mod tests {
         assert!(amounts_in(&conn, &monday, MANILA).contains(&100));
         assert!(amounts_in(&conn, &sunday, NEW_YORK).contains(&100));
 
-        let window = ["2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"];
+        let window = [
+            ("2026-10-29", THURSDAY),
+            ("2026-10-30", FRIDAY),
+            ("2026-10-31", SATURDAY),
+            ("2026-11-01", SUNDAY),
+            ("2026-11-02", MONDAY),
+            ("2026-11-03", TUESDAY),
+            ("2026-11-04", WEDNESDAY),
+        ];
         for id in [MANILA, NEW_YORK, BERLIN, "Pacific/Kiritimati"] {
-            for (index, day) in window.iter().enumerate() {
-                let weekday = (index as u8 + 3) % 7 + 1;
+            for (day, weekday) in window {
                 let mut by_weekday = query();
                 by_weekday.weekdays = vec![weekday];
                 assert_eq!(amounts_in(&conn, &by_weekday, id), amounts_in(&conn, &on_day(day), id), "{id} {day}");
