@@ -409,6 +409,43 @@ mod tests {
         assert_eq!(food.baseline, Some(98_361));
     }
 
+    const YEN_EXPONENT: u32 = 0;
+    const DINAR_EXPONENT: u32 = 3;
+    const HIGHLIGHT_FLOOR_MAJOR: u64 = 500;
+
+    fn in_currency(id: i64, date: &str, minor: u64, exponent: u32, tag_id: i64) -> Expense {
+        Expense {
+            id,
+            amount_minor: minor,
+            currency_exponent: exponent,
+            spent_at: format!("{date}T12:00:00+08:00"),
+            tags: vec![tag(tag_id)],
+            main_amount_minor: None,
+            main_currency_exponent: None,
+        }
+    }
+
+    fn new_category_at(travel_minor: u64, exponent: u32) -> bool {
+        let scale = 10_u64.pow(exponent);
+        let mut records: Vec<Expense> = ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"]
+            .iter()
+            .enumerate()
+            .map(|(index, month)| in_currency(index as i64 + 1, &format!("{month}-05"), 100 * scale, exponent, BILLS))
+            .collect();
+        records.push(in_currency(100, "2026-10-03", travel_minor, exponent, TRAVEL));
+        let result = overview(&records, october(), day("2026-10-31"), zone());
+        result.highlights.iter().any(|highlight| matches!(highlight, Highlight::NewCategory { name, .. } if name == "Travel"))
+    }
+
+    #[test]
+    fn the_new_category_floor_follows_the_main_currency_exponent() {
+        for exponent in [YEN_EXPONENT, DINAR_EXPONENT] {
+            let floor = HIGHLIGHT_FLOOR_MAJOR * 10_u64.pow(exponent);
+            assert!(!new_category_at(floor - 1, exponent), "exponent {exponent}: one minor unit under the floor");
+            assert!(new_category_at(floor, exponent), "exponent {exponent}: at the floor");
+        }
+    }
+
     #[test]
     fn highlights_name_big_moves_new_categories_and_the_biggest_day() {
         let mut records = history();

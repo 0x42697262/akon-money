@@ -57,6 +57,14 @@ mod tests {
     }
 
     #[test]
+    fn three_decimal_currencies_scale_every_bound() {
+        let tiers = tier_bounds(3);
+        assert_eq!(tiers[0], bounds("Micro", None, Some(20_000)));
+        assert_eq!(tiers[1], bounds("Small", Some(20_001), Some(100_000)));
+        assert_eq!(tiers[5], bounds("Massive", Some(5_000_001), None));
+    }
+
+    #[test]
     fn every_minor_amount_lands_in_exactly_one_tier() {
         let tiers = tier_bounds(2);
         for minor in [1_i64, 2_000, 2_001, 49_999, 50_000, 50_001, 500_000, 500_001, 9_999_999] {
