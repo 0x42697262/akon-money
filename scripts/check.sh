@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The one gate before a commit or a release: Rust format (report-only), clippy, tests, the script
-# tests, then the Android verify task under the shared Gradle lock.
+# The one gate before a commit or a release: Rust format (report-only), clippy, tests, cargo-deny,
+# the script tests, then the Android verify task under the shared Gradle lock.
 # Exits non-zero on the first failing step. Usage: scripts/check.sh
 set -euo pipefail
 
@@ -31,6 +31,9 @@ cargo clippy --workspace --all-targets
 
 step "cargo test --workspace"
 cargo test --workspace
+
+step "cargo deny check advisories licenses"
+cargo deny check advisories licenses
 
 step "scripts/tests"
 for script_test in scripts/tests/*.sh; do
