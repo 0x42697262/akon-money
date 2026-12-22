@@ -97,6 +97,23 @@ class MalformedValuesTest {
     }
 
     @Test
+    fun `a value that breaks again right after a reset is logged again`() = runTest {
+        val store = FakeStore().apply { appState[PreferenceKeys.TAG_ICONS] = BROKEN_JSON }
+        val log = RecordingLog()
+        val repository = preferences(store, log)
+        repository.preferences().first()
+
+        repository.resetTagIcons()
+        store.appState[PreferenceKeys.TAG_ICONS] = "[1,2]"
+        repository.preferences().first()
+
+        assertEquals(
+            listOf<Any?>(PreferenceKeys.TAG_ICONS, PreferenceKeys.TAG_ICONS),
+            log.named(MALFORMED_EVENT).map { it.fields["key"] },
+        )
+    }
+
+    @Test
     fun `broken shapes inside valid JSON are malformed too`() {
         val raw =
             mapOf(
