@@ -319,6 +319,8 @@ object PreferenceCodec {
         ),
     ).toString()
 
+    fun defaultInsightsFilter(): String = emptyFilter.toString()
+
     fun withGroupBy(savedFilter: String?, groupBy: GroupBy): String {
         val base = savedObject(savedFilter, PreferenceKeys.DASHBOARD_FILTER, emptyFilter)
         return JsonObject(base + (PreferenceFields.FILTER_GROUP_BY to JsonPrimitive(groupings.getValue(groupBy))))

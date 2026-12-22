@@ -168,6 +168,12 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
 
     override suspend fun setRecentColors(colors: List<String>) = prefs.update { it.copy(recentColors = colors) }
 
+    override suspend fun resetInsightsFilter() = prefs.update {
+        it.copy(insightsGroupBy = Preferences().insightsGroupBy)
+    }
+
+    override suspend fun resetTagIcons() = prefs.update { it.copy(tagIcons = emptyMap()) }
+
     override suspend fun setRepeatLabel(value: RepeatLabel) = prefs.update { it.copy(repeatLabel = value) }
 
     override suspend fun setEmptyNoteMode(mode: EmptyNoteMode) = prefs.update { it.copy(emptyNoteMode = mode) }

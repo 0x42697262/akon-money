@@ -19,6 +19,7 @@ import kotlin.test.assertTrue
 
 private const val MALFORMED_EVENT = "stored_value_malformed"
 private const val BROKEN_JSON = "{not json"
+private const val RESET_EVENT = "stored_value_reset"
 
 private val BROKEN_VALUES =
     mapOf(
@@ -149,6 +150,45 @@ class MalformedValuesTest {
             assertEquals(broken, store.appState[PreferenceKeys.DASHBOARD_FILTER])
             assertFailsWith<DomainError.Storage> { PreferenceCodec.withGroupBy(broken, GroupBy.Tag) }
         }
+    }
+
+    @Test
+    fun `an explicit tag icon reset clears a refused value so the next merge lands`() = runTest {
+        val store = FakeStore().apply { appState[PreferenceKeys.TAG_ICONS] = BROKEN_JSON }
+        val log = RecordingLog()
+        val repository = preferences(store, log)
+        assertFailsWith<DomainError.Storage> { repository.setTagIcon(3, "coffee") }
+
+        repository.resetTagIcons()
+
+        assertEquals("{}", store.appState[PreferenceKeys.TAG_ICONS])
+        repository.setTagIcon(3, "coffee")
+        assertEquals("""{"3":"coffee"}""", store.appState[PreferenceKeys.TAG_ICONS])
+        assertEquals(
+            listOf(mapOf<String, Any?>("key" to PreferenceKeys.TAG_ICONS)),
+            log.named(RESET_EVENT).map { it.fields },
+        )
+    }
+
+    @Test
+    fun `an explicit insights filter reset clears a refused value so the next merge lands`() = runTest {
+        val store = FakeStore().apply { appState[PreferenceKeys.DASHBOARD_FILTER] = "[]" }
+        val log = RecordingLog()
+        val repository = preferences(store, log)
+        assertFailsWith<DomainError.Storage> { repository.setInsightsGroupBy(GroupBy.Category) }
+
+        repository.resetInsightsFilter()
+
+        assertEquals("""{"preset":"all","from":"","to":""}""", store.appState[PreferenceKeys.DASHBOARD_FILTER])
+        repository.setInsightsGroupBy(GroupBy.Category)
+        assertEquals(
+            """{"preset":"all","from":"","to":"","groupBy":"category"}""",
+            store.appState[PreferenceKeys.DASHBOARD_FILTER],
+        )
+        assertEquals(
+            listOf(mapOf<String, Any?>("key" to PreferenceKeys.DASHBOARD_FILTER)),
+            log.named(RESET_EVENT).map { it.fields },
+        )
     }
 
     @Test

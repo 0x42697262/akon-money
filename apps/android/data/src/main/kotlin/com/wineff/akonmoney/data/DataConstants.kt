@@ -54,6 +54,7 @@ internal object DataMessages {
 internal object DataLogEvents {
     const val STORE_SERVICE = "store"
     const val STORED_VALUE_MALFORMED = "stored_value_malformed"
+    const val STORED_VALUE_RESET = "stored_value_reset"
     const val KEY_FIELD = "key"
 }
 

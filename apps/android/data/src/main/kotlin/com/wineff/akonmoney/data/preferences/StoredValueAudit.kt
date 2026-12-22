@@ -20,4 +20,15 @@ internal class StoredValueAudit(private val log: EventLog) {
         reported.retainAll(malformedKeys)
         reported.addAll(malformedKeys)
     }
+
+    @Synchronized
+    fun reset(key: String) {
+        reported.remove(key)
+        log.record(
+            LogLevel.Warn,
+            DataLogEvents.STORE_SERVICE,
+            DataLogEvents.STORED_VALUE_RESET,
+            mapOf(DataLogEvents.KEY_FIELD to key),
+        )
+    }
 }

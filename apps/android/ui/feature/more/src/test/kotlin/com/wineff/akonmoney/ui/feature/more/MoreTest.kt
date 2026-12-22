@@ -175,6 +175,10 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
 
     override suspend fun setRecentColors(colors: List<String>) = Unit
 
+    override suspend fun resetInsightsFilter() = Unit
+
+    override suspend fun resetTagIcons() = Unit
+
     override suspend fun setRepeatLabel(value: RepeatLabel) = Unit
 
     override suspend fun setEmptyNoteMode(mode: EmptyNoteMode) = Unit
