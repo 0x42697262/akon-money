@@ -195,6 +195,27 @@ class InsightsViewModelTest {
     }
 
     @Test
+    fun `a confirmed reset retries first and leaves a filter that became readable alone`() = runTest(dispatcher) {
+        val filter = MalformedFilter(preferences)
+        val viewModel = malformedFilterViewModel(filter)
+
+        viewModel.events.test {
+            viewModel.setGroupBy(GroupBy.Tag)
+            advanceUntilIdle()
+            assertEquals(InsightsEvent.FiltersUnreadable(GroupBy.Tag), awaitItem())
+            viewModel.askResetFilters(GroupBy.Tag)
+            advanceUntilIdle()
+            filter.malformed = false
+            viewModel.confirmResetFilters()
+            advanceUntilIdle()
+            expectNoEvents()
+        }
+        assertEquals(0, filter.resets)
+        assertEquals(GroupBy.Tag, preferences.prefs.value.insightsGroupBy)
+        assertNull(viewModel.state.value.dialog)
+    }
+
+    @Test
     fun `a late Reset tap never replaces an open dialog`() = runTest(dispatcher) {
         val viewModel = malformedFilterViewModel(MalformedFilter(preferences))
         viewModel.openCustomRange()

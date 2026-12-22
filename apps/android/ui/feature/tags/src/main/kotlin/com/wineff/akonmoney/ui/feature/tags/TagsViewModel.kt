@@ -250,6 +250,16 @@ class TagsViewModel(
         }
     }
 
+    private suspend fun retryIconOrReset(retry: IconRetry) {
+        try {
+            preferences.setTagIcon(retry.tagId, retry.icon)
+        } catch (_: DomainError.StoredValueMalformed) {
+            preferences.resetTagIcons()
+            retry.icon?.let { preferences.setTagIcon(retry.tagId, it) }
+            eventChannel.send(TagsEvent.IconsReset)
+        }
+    }
+
     fun openCategories() {
         dialog.value = TagsDialog.Categories
     }
@@ -347,9 +357,7 @@ class TagsViewModel(
         dialog.value = null
         viewModelScope.launch {
             try {
-                preferences.resetTagIcons()
-                retry.icon?.let { preferences.setTagIcon(retry.tagId, it) }
-                eventChannel.send(TagsEvent.IconsReset)
+                retryIconOrReset(retry)
             } catch (error: DomainError) {
                 eventChannel.send(TagsEvent.SavedWithoutSettings(error))
             }

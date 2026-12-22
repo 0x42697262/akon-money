@@ -190,8 +190,27 @@ class TagsViewModelTest {
                 assertEquals(TagsEvent.IconsReset, awaitItem())
             }
             assertEquals(1, icons.resets)
-            assertEquals(listOf<Pair<Long, String?>>(COFFEE.id to null), icons.iconWrites)
+            assertEquals(listOf<Pair<Long, String?>>(COFFEE.id to null, COFFEE.id to null), icons.iconWrites)
         }
+
+    @Test
+    fun `a confirmed reset retries first and leaves icons that became readable alone`() = runTest(dispatcher) {
+        val icons = MalformedIcons(preferences)
+        val viewModel = refusedNewTag(icons)
+        val retry = IconRetry(NEW_TAG_ID, PICKED_ICON)
+
+        viewModel.events.test {
+            viewModel.saveTag()
+            assertEquals(TagsEvent.IconsUnreadable(retry), awaitItem())
+            viewModel.askResetIcons(retry)
+            icons.malformed = false
+            viewModel.confirmResetIcons()
+            expectNoEvents()
+        }
+        assertEquals(0, icons.resets)
+        assertEquals(mapOf(NEW_TAG_ID to PICKED_ICON), preferences.prefs.value.tagIcons)
+        assertNull(viewModel.state.value.dialog)
+    }
 
     @Test
     fun `a late Reset tap never replaces an open tag form`() = runTest(dispatcher) {

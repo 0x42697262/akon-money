@@ -247,9 +247,13 @@ class InsightsViewModel(
         val pending = currentDialog() as? InsightsDialog.ConfirmResetFilters ?: return
         showDialog(null)
         saving {
-            preferences.resetInsightsFilter()
-            preferences.setInsightsGroupBy(pending.groupBy)
-            eventChannel.send(InsightsEvent.FiltersReset)
+            try {
+                preferences.setInsightsGroupBy(pending.groupBy)
+            } catch (_: DomainError.StoredValueMalformed) {
+                preferences.resetInsightsFilter()
+                preferences.setInsightsGroupBy(pending.groupBy)
+                eventChannel.send(InsightsEvent.FiltersReset)
+            }
         }
     }
 
