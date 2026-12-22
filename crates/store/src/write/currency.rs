@@ -360,4 +360,22 @@ mod tests {
         let dollar_after = read::expenses::get(&conn, dollar.id).unwrap();
         assert_eq!((dollar_after.main_amount_minor, dollar_after.rate_source.as_str()), (2_000, "same"));
     }
+
+    #[test]
+    fn rebasing_looks_up_each_rate_on_the_device_zone_date_of_its_instant() {
+        let mut conn = mem();
+        let berlin = zone::DeviceZone::parse("Europe/Berlin").unwrap();
+        for spent_at in ["2026-03-31T22:30:00Z", "2026-03-28T23:30:00Z", "2026-03-15"] {
+            let peso = NewExpense { amount_minor: 1_000, spent_at: spent_at.into(), ..Default::default() };
+            write::expenses::create(&mut conn, &peso, fixed_now()).unwrap();
+        }
+
+        let needs = read::currency::rebase_needs(&conn, "EUR", &berlin).unwrap();
+        let dates: Vec<&str> = needs.iter().map(|need| need.rate_date.as_str()).collect();
+        assert_eq!(dates, vec!["2026-03-15", "2026-03-29", "2026-04-01"]);
+
+        let rates: Vec<(String, RateInput)> =
+            dates.iter().map(|date| ("PHP".to_string(), rate("0.016", RateSource::Ecb, date))).collect();
+        assert_eq!(rebase_main_currency(&mut conn, "EUR", &rates, &berlin, fixed_now()).unwrap(), 3);
+    }
 }
