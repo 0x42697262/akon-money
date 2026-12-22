@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.DomainConstants
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -22,10 +23,13 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -70,7 +74,14 @@ data class SettingsState(
         get() = if (preferences.dynamicColor) ThemeSelection.Dynamic else ThemeSelection.Preset(preferences.themePreset)
 }
 
+sealed interface SettingsEvent {
+    data class SaveFailed(val cause: DomainError) : SettingsEvent
+}
+
 class SettingsViewModel(private val preferences: PreferencesRepository) : ViewModel() {
+    private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
+
+    val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
     private val comingSoon = MutableStateFlow<SettingsItem?>(null)
     private val loadRetry = LoadRetry()
 
@@ -158,7 +169,13 @@ class SettingsViewModel(private val preferences: PreferencesRepository) : ViewMo
     fun setHeaderTapFilter(enabled: Boolean) = launch { preferences.setHeaderTapFilter(enabled) }
 
     private fun launch(block: suspend () -> Unit) {
-        viewModelScope.launch { block() }
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (error: DomainError) {
+                eventChannel.send(SettingsEvent.SaveFailed(error))
+            }
+        }
     }
 }
 

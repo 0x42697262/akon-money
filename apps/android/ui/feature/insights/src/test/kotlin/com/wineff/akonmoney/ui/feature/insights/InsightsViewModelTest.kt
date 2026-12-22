@@ -77,6 +77,28 @@ class InsightsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
+    fun `a refused period write reports a save failure instead of crashing`() = runTest(dispatcher) {
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setInsightsPeriod(period: InsightsPeriod): Unit =
+                    throw DomainError.Storage(MALFORMED_SETTING)
+            }
+        val viewModel =
+            InsightsViewModel(SavedStateHandle(), reports, refusing, income, FakeCurrencyRepository(), CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setRange(InsightsRange.LastMonth)
+            advanceUntilIdle()
+            assertIs<InsightsEvent.SaveFailed>(awaitItem())
+            viewModel.setCustomRange(NOV_1, NOV_30)
+            advanceUntilIdle()
+            assertIs<InsightsEvent.SaveFailed>(awaitItem())
+        }
+    }
+
+    @Test
     fun `a refused grouping write keeps the toggle and reports a save failure`() = runTest(dispatcher) {
         val refusing =
             object : PreferencesRepository by preferences {

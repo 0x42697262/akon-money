@@ -40,6 +40,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -54,6 +55,25 @@ class SettingsViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a refused settings write reports a save failure instead of crashing`() = runTest(dispatcher) {
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setBreakdownGroupBy(groupBy: GroupBy): Unit =
+                    throw DomainError.Storage(SYNTHETIC_LOG_FAILURE)
+            }
+        val viewModel = SettingsViewModel(refusing)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setBreakdownGroupBy(GroupBy.Category)
+            advanceUntilIdle()
+            assertIs<SettingsEvent.SaveFailed>(awaitItem())
+        }
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
 
     @Test
     fun `a core error shows the error state and retry loads the settings again`() = runTest(dispatcher) {

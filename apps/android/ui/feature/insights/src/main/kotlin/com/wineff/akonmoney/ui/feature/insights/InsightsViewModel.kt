@@ -212,21 +212,23 @@ class InsightsViewModel(
             return
         }
         clearSelections()
-        viewModelScope.launch { preferences.setInsightsPeriod(InsightsPeriod(range)) }
+        saving { preferences.setInsightsPeriod(InsightsPeriod(range)) }
     }
 
     fun setCustomRange(from: LocalDate, to: LocalDate) {
         dialog.value = null
         clearSelections()
-        viewModelScope.launch {
-            preferences.setInsightsPeriod(InsightsPeriod(InsightsRange.Custom, minOf(from, to), maxOf(from, to)))
-        }
+        saving { preferences.setInsightsPeriod(InsightsPeriod(InsightsRange.Custom, minOf(from, to), maxOf(from, to))) }
     }
 
-    fun setGroupBy(next: GroupBy) {
+    fun setGroupBy(next: GroupBy) = saving {
+        if (prefs.first().insightsGroupBy != next) preferences.setInsightsGroupBy(next)
+    }
+
+    private fun saving(block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                if (prefs.first().insightsGroupBy != next) preferences.setInsightsGroupBy(next)
+                block()
             } catch (error: DomainError) {
                 eventChannel.send(InsightsEvent.SaveFailed(error))
             }

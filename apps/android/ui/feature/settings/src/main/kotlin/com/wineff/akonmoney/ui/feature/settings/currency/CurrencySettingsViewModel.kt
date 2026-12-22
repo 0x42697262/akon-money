@@ -54,6 +54,8 @@ sealed interface CurrencyDialog {
 
 sealed interface CurrencyEvent {
     data class Switched(val currency: Currency, val updated: Int) : CurrencyEvent
+
+    data class SaveFailed(val cause: DomainError) : CurrencyEvent
 }
 
 @Immutable
@@ -129,6 +131,16 @@ class CurrencySettingsViewModel(
 
     fun retry() = loadRetry.retry()
 
+    private fun saving(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (error: DomainError) {
+                eventChannel.send(CurrencyEvent.SaveFailed(error))
+            }
+        }
+    }
+
     fun openMainPicker() {
         dialog.value = CurrencyDialog.MainPicker
     }
@@ -165,7 +177,7 @@ class CurrencySettingsViewModel(
     }
 
     fun setOnlineRates(enabled: Boolean) {
-        viewModelScope.launch { preferences.setOnlineRates(enabled) }
+        saving { preferences.setOnlineRates(enabled) }
     }
 
     fun openAddSheetPicker() {
@@ -184,7 +196,7 @@ class CurrencySettingsViewModel(
         val picked = (dialog.value as? CurrencyDialog.AddSheetPicker)?.selected ?: return
         val ordered = state.value.currencies.map { it.code }.filter { it in picked }
         dialog.value = null
-        viewModelScope.launch { preferences.setAddSheetCurrencies(ordered) }
+        saving { preferences.setAddSheetCurrencies(ordered) }
     }
 
     private suspend fun onStep(target: Currency, step: MainCurrencyChange) {

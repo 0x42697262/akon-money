@@ -139,10 +139,16 @@ class HistoryViewModel(
             )
 
     fun onPageShown(page: HistoryPage) {
+        saving {
+            val prefs = preferences.preferences().first()
+            if (prefs.historyStartLastViewed && prefs.historyLastPage != page) preferences.setHistoryLastPage(page)
+        }
+    }
+
+    private fun saving(block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                val prefs = preferences.preferences().first()
-                if (prefs.historyStartLastViewed && prefs.historyLastPage != page) preferences.setHistoryLastPage(page)
+                block()
             } catch (error: DomainError) {
                 eventChannel.send(HistoryEvent.SaveFailed(error))
             }
@@ -188,12 +194,12 @@ class HistoryViewModel(
     fun resetFilters() = updateFilter { it.reset() }
 
     fun remove(active: ActiveFilter) {
-        if (active is ActiveFilter.Grouped) viewModelScope.launch { preferences.setHistoryGroup(HistoryGroup.None) }
+        if (active is ActiveFilter.Grouped) saving { preferences.setHistoryGroup(HistoryGroup.None) }
         updateFilter { it.without(active) }
     }
 
     fun setGroup(group: HistoryGroup) {
-        viewModelScope.launch { preferences.setHistoryGroup(group) }
+        saving { preferences.setHistoryGroup(group) }
         updateFilter { it.copy(groupOverride = null) }
     }
 

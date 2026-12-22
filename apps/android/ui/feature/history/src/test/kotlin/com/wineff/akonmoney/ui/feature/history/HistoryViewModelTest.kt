@@ -74,6 +74,33 @@ class HistoryViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
+    fun `a refused grouping write reports a save failure instead of crashing`() = runTest(dispatcher) {
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setHistoryGroup(group: HistoryGroup): Unit =
+                    throw DomainError.Storage(MALFORMED_SETTING)
+            }
+        val viewModel =
+            HistoryViewModel(
+                SavedStateHandle(),
+                expenses,
+                FakeTagRepository(),
+                FakeCurrencyRepository(),
+                refusing,
+                CLOCK,
+            )
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setGroup(HistoryGroup.Week)
+            advanceUntilIdle()
+            assertIs<HistoryEvent.SaveFailed>(awaitItem())
+        }
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
+    @Test
     fun `a refused last-page write reports a save failure instead of crashing`() = runTest(dispatcher) {
         preferences.setHistoryStartLastViewed()
         val refusing =

@@ -33,6 +33,7 @@ import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.SettingsIcons
+import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.settings.Preference
 import com.wineff.akonmoney.ui.core.settings.PreferenceScreen
 import com.wineff.akonmoney.ui.core.settings.widget.TextPreferenceWidget
@@ -378,7 +379,7 @@ internal fun SettingsPage(
     title: String,
     onBack: () -> Unit,
     items: List<Preference>,
-    snackbarHostState: SnackbarHostState? = null,
+    snackbarHostState: SnackbarHostState? = LocalSnackbarHostState.current,
 ) {
     SettingsScaffold(title, onBack, snackbarHostState) { padding ->
         PreferenceScreen(items = items, modifier = Modifier.fillMaxSize(), contentPadding = padding)

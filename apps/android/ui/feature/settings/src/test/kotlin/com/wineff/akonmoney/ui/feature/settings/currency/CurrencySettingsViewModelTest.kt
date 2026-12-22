@@ -11,6 +11,7 @@ import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.settings.AED
 import com.wineff.akonmoney.ui.feature.settings.EUR
@@ -49,6 +50,8 @@ import kotlin.test.assertTrue
 private val NOV_13: LocalDate = LocalDate.parse("2026-11-13")
 private val NOV_14: LocalDate = LocalDate.parse("2026-11-14")
 
+private const val SYNTHETIC_WRITE_FAILURE = "synthetic write failure"
+
 class CurrencySettingsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val currency = FakeCurrencyRepository()
@@ -60,6 +63,24 @@ class CurrencySettingsViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a refused online-rates write reports a save failure instead of crashing`() = runTest(dispatcher) {
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setOnlineRates(enabled: Boolean): Unit =
+                    throw DomainError.Storage(SYNTHETIC_WRITE_FAILURE)
+            }
+        val viewModel = CurrencySettingsViewModel(SavedStateHandle(), currency, refusing, backup)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setOnlineRates(false)
+            advanceUntilIdle()
+            assertIs<CurrencyEvent.SaveFailed>(awaitItem())
+        }
+    }
 
     @Test
     fun `the add sheet currency selection survives process death`() = runTest(dispatcher) {
