@@ -1005,4 +1005,15 @@ mod tests {
         monday.weekdays = vec![MONDAY];
         assert_eq!(list(&conn, &monday, &manila()).unwrap().total, 0);
     }
+
+    #[test]
+    fn day_summaries_read_an_instant_at_the_end_of_year_9999() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-11-14T09:00:00+08:00");
+        create_at(&mut conn, 200, vec![], "9999-12-31T00:00:00Z");
+
+        assert_eq!(day_dates(&conn, &query(), MANILA), vec!["9999-12-31", "2026-11-14"]);
+        assert_eq!(amounts_in(&conn, &on_day("9999-12-31"), MANILA), vec![200]);
+    }
 }
+

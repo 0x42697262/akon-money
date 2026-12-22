@@ -86,7 +86,10 @@ impl DeviceZone {
     }
 
     fn local_time_of(&self, moment: DateTime<FixedOffset>) -> Option<NaiveDateTime> {
-        let instant = Timestamp::from_second(moment.timestamp()).ok()?;
+        let seconds = moment
+            .timestamp()
+            .clamp(Timestamp::MIN.as_second(), Timestamp::MAX.as_second());
+        let instant = Timestamp::from_second(seconds).ok()?;
         let offset = FixedOffset::east_opt(self.rules.to_offset(instant).seconds())?;
         Some(offset.from_utc_datetime(&moment.naive_utc()).naive_local())
     }
@@ -252,5 +255,37 @@ mod tests {
         for bad in ["", " ", "Mars/Olympus", "+25:00", "GMT+08:00", "480"] {
             assert_eq!(DeviceZone::parse(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn instants_at_the_edges_of_four_digit_years_still_have_a_date() {
+        assert_eq!(
+            date("Z", "9999-12-31T00:00:00Z").as_deref(),
+            Some("9999-12-31")
+        );
+        assert_eq!(
+            date("Asia/Manila", "9999-12-31T00:00:00Z").as_deref(),
+            Some("9999-12-31")
+        );
+        assert_eq!(
+            date("Asia/Manila", "9999-12-31T12:00:00+08:00").as_deref(),
+            Some("9999-12-31")
+        );
+        assert_eq!(
+            date("UTC", "9999-12-30T23:00:00Z").as_deref(),
+            Some("9999-12-30")
+        );
+        assert_eq!(
+            date("Z", "0000-01-01T00:00:00Z").as_deref(),
+            Some("0000-01-01")
+        );
+        assert_eq!(
+            date("Europe/Berlin", "0000-01-01T00:00:00Z").as_deref(),
+            Some("0000-01-01")
+        );
+        assert_eq!(
+            zone("Asia/Manila").local_hour("9999-12-31T00:00:00Z"),
+            Some(8)
+        );
     }
 }
