@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import com.wineff.akonmoney.ui.core.R as CoreR
 
 private const val SNACKBAR_WAIT_MILLIS = 5_000L
@@ -50,9 +51,7 @@ class ResetSnackbarTest {
         saveTag()
     }
 
-    @Test
-    fun `only unreadable tag icons offer Reset, and tapping it opens the reset confirmation`() {
-        val refusing = SwitchingRefusal(FakePreferencesRepository())
+    private fun showScreen(refusing: SwitchingRefusal): Pair<TagsViewModel, SnackbarHostState> {
         val viewModel = TagsViewModel(SavedStateHandle(), FakeTagRepository(), refusing)
         val factory =
             object : ViewModelProvider.Factory {
@@ -68,6 +67,13 @@ class ResetSnackbarTest {
                 AkonTheme { TagsScreen() }
             }
         }
+        return viewModel to snackbars
+    }
+
+    @Test
+    fun `only unreadable tag icons offer Reset, and tapping it opens the reset confirmation`() {
+        val refusing = SwitchingRefusal(FakePreferencesRepository())
+        val (viewModel, snackbars) = showScreen(refusing)
 
         composeRule.runOnIdle { viewModel.saveNewTag("Milk tea") }
         composeRule.waitUntil(SNACKBAR_WAIT_MILLIS) { snackbars.currentSnackbarData != null }
@@ -82,5 +88,20 @@ class ResetSnackbarTest {
         composeRule.waitUntil(SNACKBAR_WAIT_MILLIS) {
             composeRule.onAllNodesWithTag(TestTags.RESET_SETTING_DIALOG).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test
+    fun `dismissing the Reset snackbar opens no confirmation`() {
+        val refusing = SwitchingRefusal(FakePreferencesRepository())
+        refusing.refusal = DomainError.StoredValueMalformed(SYNTHETIC_REFUSAL)
+        val (viewModel, snackbars) = showScreen(refusing)
+
+        composeRule.runOnIdle { viewModel.saveNewTag("Milk tea") }
+        composeRule.waitUntil(SNACKBAR_WAIT_MILLIS) { snackbars.currentSnackbarData?.visuals?.actionLabel != null }
+        composeRule.runOnIdle { snackbars.currentSnackbarData?.dismiss() }
+        composeRule.waitForIdle()
+
+        assertTrue(composeRule.onAllNodesWithTag(TestTags.RESET_SETTING_DIALOG).fetchSemanticsNodes().isEmpty())
+        assertNull(viewModel.state.value.dialog)
     }
 }
