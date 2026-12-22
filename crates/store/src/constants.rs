@@ -7,6 +7,10 @@ pub const SLASH_DATE_FORMAT: &str = "%Y/%m/%d";
 /// Bare date formats accepted for `spent_at`, in the order they are tried.
 pub const ACCEPTED_BARE_DATE_FORMATS: [&str; 2] = [BARE_DATE_FORMAT, SLASH_DATE_FORMAT];
 
+/// Years a `spent_at` may carry: four digits, so every reader (Kotlin `LocalDate.parse` too) can read it.
+pub const MIN_SPENT_AT_YEAR: i32 = 0;
+pub const MAX_SPENT_AT_YEAR: i32 = 9999;
+
 /// CSV header names shared by export and import.
 pub const CSV_HEADER_ID: &str = "id";
 pub const CSV_HEADER_AMOUNT_DISPLAY: &str = "amount_display";

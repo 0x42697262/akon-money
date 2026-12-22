@@ -431,6 +431,21 @@ mod tests {
     }
 
     #[test]
+    fn spent_at_years_outside_four_digits_are_line_numbered_errors() {
+        for (bad, line) in [("+12026-07-08", 3), ("-1/1/1", 3), ("+12026-07-08T12:00:00+08:00", 3), ("10000-01-01", 3)] {
+            let csv = format!("tags,spent_at,amount_minor\r\n,2026-07-07,1.00\r\n,{bad},1.00\r\n");
+            let err = expenses_from_csv(&csv).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                format!("line {line}: spent_at must be RFC3339, YYYY-MM-DD, or YYYY/MM/DD"),
+                "{bad}"
+            );
+        }
+        let rows = expenses_from_csv("tags,spent_at,amount_minor\r\n,0000-01-01,1.00\r\n,9999/12/31,1.00\r\n").unwrap();
+        assert_eq!(rows.iter().map(|row| row.spent_at.as_str()).collect::<Vec<_>>(), vec!["0000-01-01", "9999-12-31"]);
+    }
+
+    #[test]
     fn rows_without_a_currency_code_still_import_as_the_main_currency() {
         let mut target = mem();
         let rows = expenses_from_csv("tags,spent_at,amount_minor,currency_code\r\n,2026-07-07,1.00,\r\n").unwrap();

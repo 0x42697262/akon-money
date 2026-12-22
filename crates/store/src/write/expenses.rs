@@ -1,9 +1,9 @@
 //! Expense commands: create / update / delete.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use rusqlite::{params, Connection};
 
-use crate::constants::{ACCEPTED_BARE_DATE_FORMATS, BARE_DATE_FORMAT};
+use crate::constants::{ACCEPTED_BARE_DATE_FORMATS, BARE_DATE_FORMAT, MAX_SPENT_AT_YEAR, MIN_SPENT_AT_YEAR};
 use crate::error::StoreError;
 use crate::models::{ExpenseRecord, NewExpense};
 use crate::read;
@@ -164,13 +164,18 @@ fn validate(new: &NewExpense) -> Result<String, StoreError> {
 
 pub(crate) fn normalize_spent_at(value: &str) -> Option<String> {
     let value = value.trim();
-    if DateTime::parse_from_rfc3339(value).is_ok() {
-        return Some(value.to_string());
+    if let Ok(moment) = DateTime::parse_from_rfc3339(value) {
+        return has_four_digit_year(moment.year()).then(|| value.to_string());
     }
     ACCEPTED_BARE_DATE_FORMATS
         .iter()
         .find_map(|format| NaiveDate::parse_from_str(value, format).ok())
+        .filter(|date| has_four_digit_year(date.year()))
         .map(|date| date.format(BARE_DATE_FORMAT).to_string())
+}
+
+fn has_four_digit_year(year: i32) -> bool {
+    (MIN_SPENT_AT_YEAR..=MAX_SPENT_AT_YEAR).contains(&year)
 }
 
 fn set_tags(conn: &Connection, expense_id: i64, tag_ids: &[i64]) -> Result<(), StoreError> {
@@ -347,6 +352,17 @@ mod tests {
         assert_eq!(unchanged.amount_minor, 100);
         assert_eq!(unchanged.notes, "Lunch");
         assert_eq!(unchanged.tags.iter().map(|tag| tag.id).collect::<Vec<_>>(), vec![0]);
+    }
+
+    #[test]
+    fn rejects_spent_at_years_outside_four_digits() {
+        let mut conn = mem();
+        for bad in ["+12026-07-08", "-1/1/1", "-0001-01-01T00:00:00Z"] {
+            let mut expense = sample(100, vec![]);
+            expense.spent_at = bad.into();
+            let err = create(&mut conn, &expense, fixed_now()).unwrap_err();
+            assert_eq!(err.to_string(), "invalid date", "{bad}");
+        }
     }
 
     #[test]
