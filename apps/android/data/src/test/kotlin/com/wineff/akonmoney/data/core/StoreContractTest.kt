@@ -121,6 +121,13 @@ class StoreContractTest {
     }
 
     @Test
+    fun `a stored instant that overflows the local date range is a storage error`() {
+        assertFailsWith<DomainError.Storage> { localDateOf("+999999999-12-31T23:59:59-10:00", MANILA) }
+        val earliest = record("ecb", spentAt = "-999999999-01-01T00:00:00+14:00")
+        assertFailsWith<DomainError.Storage> { earliest.toDomain(table, MANILA) }
+    }
+
+    @Test
     fun `a malformed month in the inflation report is a storage error`() = runTest {
         val store =
             object : FakeStore() {

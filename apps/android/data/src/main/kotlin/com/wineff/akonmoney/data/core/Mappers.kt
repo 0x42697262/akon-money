@@ -25,6 +25,7 @@ import com.wineff.akonmoney.ffi.RateInputRecord
 import com.wineff.akonmoney.ffi.RateSourceInput
 import com.wineff.akonmoney.ffi.StoredRateOut
 import com.wineff.akonmoney.ffi.TagOut
+import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.YearMonth
@@ -59,13 +60,12 @@ internal fun storeMonth(text: String): YearMonth = try {
 
 internal fun localDateOf(spentAt: String, zone: ZoneId): LocalDate {
     val text = spentAt.trim()
-    return offsetDateTimeOrNull(text)?.atZoneSameInstant(zone)?.toLocalDate()
-        ?: storeDate(text.take(DataConstants.ISO_DATE_LENGTH))
+    return localDateOrNull(text, zone) ?: storeDate(text.take(DataConstants.ISO_DATE_LENGTH))
 }
 
-private fun offsetDateTimeOrNull(text: String): OffsetDateTime? = try {
-    OffsetDateTime.parse(text)
-} catch (_: DateTimeParseException) {
+private fun localDateOrNull(text: String, zone: ZoneId): LocalDate? = try {
+    OffsetDateTime.parse(text).atZoneSameInstant(zone).toLocalDate()
+} catch (_: DateTimeException) {
     null
 }
 
