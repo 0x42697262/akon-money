@@ -62,7 +62,7 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] Long-press a row: selection mode, bottom bar hides, title "1 selected · <total>". Tap more rows.
 - [ ] **Select all** selects every match; Back clears. **Add tags** / **Remove tags**
   apply to all selected rows ("These expenses have no tags." when none to remove).
-- [ ] **Delete** → "Delete 3 expenses? You can undo this right after." → snackbar
+- [ ] **Delete** removes the selected rows at once, with no dialog; snackbar
   "3 expenses deleted" + **UNDO**; **UNDO** restores all three.
 
 ## History filters and grouping
@@ -175,6 +175,19 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] **Export** saves `akon-money-debug.txt` → "Debug log exported". **Clear** → "Clear debug log?" →
   "Debug log cleared"; Clear is disabled when the log is empty.
 
+## Errors, time format and large text
+
+- [ ] Times follow the phone's clock: with **Settings → System → Date & time → Use 24-hour format**
+  on, rows, the Add sheet's time chip and the Edit form show `08:05`; with it off they show
+  `8:05 AM`. Dates follow the phone's locale order (English (UK): `14 Nov`; English (US): `Nov 14`).
+- [ ] With **Settings → Display → Font size** at the largest step, Home → Breakdown, Insights →
+  Trends and More → Backup and restore show no clipped text; the Category / Tag toggle may end in
+  "…"; buttons, toggles and icon-picker cells are at least 48 dp tall.
+- [ ] If a screen's data cannot be read, it shows "Couldn’t load this screen" with **Try again**
+  instead of closing the app. Backup and restore and More keep their actions and show
+  "Couldn’t load. Tap to try again." on the database line or the header instead. A setting that
+  cannot be saved shows "Couldn’t save that change. Try again." and keeps its old value.
+
 ## Settings
 
 - [ ] **Appearance**: Light / System / Dark, each preset (Default … Monochrome, Dynamic on Android
@@ -183,7 +196,7 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   **General → Week starts on** Sunday reorders the Home calendar columns and Week groups.
 - [ ] **Repeat shows** First tag / Note changes what each "Repeat a recent one" item shows (the
   first tag's icon and name, or the note); **Breakdown groups by** (renamed from Where it went
-  groups by; lands with fix/ui-gaps) Tags / Categories sets the saved grouping of the Home
+  groups by) Tags / Categories sets the saved grouping of the Home
   **Breakdown** page (the Pace page's "Where it went" card stays by category).
 - [ ] **Chart bar taps** Include / exclude makes bar taps cycle include, exclude, off; Multi-select adds bars.
 - [ ] **Insights monthly totals**: "Always the last 12 months" vs "Follow the selected period".
