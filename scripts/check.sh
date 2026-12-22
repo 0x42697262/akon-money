@@ -19,11 +19,16 @@ step() {
 }
 
 step "cargo fmt --all --check (report-only)"
-if cargo fmt --all --check >/dev/null 2>&1; then
+fmt_status=0
+fmt_output="$(cargo fmt --all --check 2>&1)" || fmt_status=$?
+unformatted="$(grep -c '^Diff in' <<<"$fmt_output" || true)"
+if [ "$fmt_status" = 0 ]; then
   echo "ok: formatted"
-else
-  unformatted="$(cargo fmt --all --check 2>/dev/null | grep -c '^Diff in' || true)"
+elif [ "$unformatted" -gt 0 ]; then
   echo "REPORT: cargo fmt --check finds $unformatted unformatted hunks; not failing on fmt yet"
+else
+  echo "REPORT: cargo fmt could not run (exit $fmt_status); not failing on fmt yet:"
+  head -n 5 <<<"$fmt_output"
 fi
 
 step "cargo clippy --workspace --all-targets"
