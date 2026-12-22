@@ -20,13 +20,13 @@ rate lookup.
 | Bindgen | `crates/uniffi-bindgen/src/main.rs` | Calls `uniffi::uniffi_bindgen_main()`; kept out of the Android `.so`. |
 | Fixtures | `crates/fixtures/src/` (`dataset.rs`, `output.rs`, `main.rs`) | `cargo run -p fixtures` writes `tests/fixtures/synthetic-{v5,v6,v7}.db` + JSON. |
 | `:core:ffi` | `apps/android/core/ffi/build.gradle.kts` | `GenerateFfiBindings` (cargo build `--profile bindgen` + `uniffi-bindgen generate --language kotlin`) and `BuildFfiNative` (`cargo ndk ... build -p ffi --release`). |
-| `:domain` | `apps/android/domain/src/main/kotlin/.../domain/` | Models (`model/`, `report/`), repository interfaces (`repository/Repositories.kt`, `DebugLogRepository.kt`), `DomainError`, `ProvisionalRateRefresher`. |
-| `:data` core | `apps/android/data/.../data/core/` (`AkonCore.kt`, `CoreRunner.kt`, `ErrorMapping.kt`, `Mappers.kt`) | `FfiCore` opens `Store`; `CoreRunner` runs calls on the IO dispatcher, maps errors, emits a change signal on writes. |
+| `:domain` | `apps/android/domain/src/main/kotlin/.../domain/` | Models (`model/`, `report/`), repository interfaces (`repository/Repositories.kt`, `DebugLogRepository.kt`), `DomainError` (`Network` carries a `transient` flag), `ProvisionalRateRefresher`. |
+| `:data` core | `apps/android/data/.../data/core/` (`AkonCore.kt`, `CoreRunner.kt`, `ErrorMapping.kt`, `Mappers.kt`, `RateOriginCodes.kt`, `EventLog.kt`) | `FfiCore` opens `Store`; `CoreRunner` runs calls on the IO dispatcher, maps errors, serializes every write under one `Mutex` (reads are not locked) and emits a change signal after each write. The mappers are strict: a malformed date or month (`storeDate`, `optionalStoreDate`, `storeMonth`, `localDateOf`) or an unknown rate origin is a `DomainError.Storage`; a blank `rate_date` maps to `null`. |
 | `:data` repositories | `apps/android/data/.../data/{expense,tag,report,currency,income,backup,preferences}/` | `*RepositoryImpl` classes wired in `DataLayer.kt`. |
-| `:data` rates | `apps/android/data/.../data/rates/RateSource.kt` | `FrankfurterRateSource`, `FrankfurterParser`, `RateRules.originOf`. |
+| `:data` rates | `apps/android/data/.../data/rates/` (`RateSource.kt`, `HttpTransport.kt`) | `FrankfurterRateSource` over an injected `HttpTransport` (`UrlConnectionTransport` reads at most the body cap plus one byte), with retry and validation (see Rates refresh); `FrankfurterParser`; `RateRules.originOf`. |
 | `:data` SAF files | `apps/android/data/.../data/backup/BackupRepositoryImpl.kt` | `ContentResolverStreams` (`DocumentStreams`) opens `content://` URIs; temp copies in `cacheDir`. |
-| `:data` debug log | `apps/android/data/.../data/debuglog/` | `DebugLogFile` (size-capped file in `filesDir`), `DebugLogRepositoryImpl.recordError`. |
-| `:data` preferences | `apps/android/data/.../data/preferences/` | `PreferenceKeys`, `PreferenceCodec`, `PreferencesRepositoryImpl` over `app_state`. |
+| `:data` debug log | `apps/android/data/.../data/debuglog/` | `DebugLogFile` (size-capped file in `filesDir`; lines it fails to write are counted and reported once as `debug_log_write_failed dropped=N kind=<class>` with the next line that succeeds), `DebugLogRepositoryImpl` (writes on the application scope; `recordError`). |
+| `:data` preferences | `apps/android/data/.../data/preferences/` | `PreferenceKeys`, `PreferenceCodec`, `PreferencesRepositoryImpl` over `app_state`, `StoredValueAudit` (malformed-value log). |
 | `:ui:core` | `apps/android/ui/core/src/main/kotlin/.../ui/core/` | Theme presets, components (charts, tag picker, rows), settings DSL, icons, `format/` (`formatMoney`, `formatMajor`), `navigation/Route.kt`, `TestTags`. |
 | `:ui:feature:home` | `apps/android/ui/feature/home/` | `HomeScreen`/`HomeViewModel`: pace, breakdown, calendar pages. |
 | `:ui:feature:editor` | `apps/android/ui/feature/editor/` | `add/` (keypad sheet, `AddViewModel`), `edit/` (`EditViewModel`), shared `DraftViewModel`. |
@@ -37,7 +37,7 @@ rate lookup.
 | `:ui:feature:backup` | `apps/android/ui/feature/backup/` | `BackupScreen` (SAF launchers), `BackupViewModel`, `CsvExportDialog`. |
 | `:ui:feature:more` | `apps/android/ui/feature/more/` | `MoreScreen`, `about/AboutContent`. |
 | `:konsist` | `apps/android/konsist/src/test/kotlin/.../konsist/CodeRulesTest.kt` | Architecture and code-rule tests. |
-| `:app` | `apps/android/app/src/main/kotlin/com/wineff/akonmoney/` | `MainActivity`, `AppContainer`/`DataAppContainer`, `shell/AkonApp.kt`, `shell/AppViewModelFactory.kt`, `shell/Screens.kt`. |
+| `:app` | `apps/android/app/src/main/kotlin/com/wineff/akonmoney/` | `MainActivity`, `AppContainer`/`DataAppContainer` (builds the one `SystemZoneClock` and the one application scope from `ApplicationScope.kt`), `shell/AkonApp.kt`, `shell/AppViewModelFactory.kt`, `shell/Screens.kt`, `shell/ScreenLog.kt`. |
 
 ## Data flows
 
@@ -72,7 +72,9 @@ rate lookup.
    Insights: `InsightsViewModel` uses `reports.analyzeSpending(range)`, `reports.overview(from, to, today, groupBy)`
    (merged per range by `mergeOverviews` / `mergeReports` in `InsightsMerge.kt`) and `reports.drillDown(...)`.
 2. `ReportRepositoryImpl` (`data/report/`) wraps each in `runner.observe`, passing ISO date strings and
-   `zoneMinutes()` (UTC offset of the `Clock` zone, `CoreRunner.kt`).
+   `zoneMinutes()` (UTC offset of the `Clock` zone, `CoreRunner.kt`). The clock is the app's one
+   `SystemZoneClock`, which re-reads the device zone on every call, so a zone change takes effect on
+   the next query.
 3. FFI `Store::month_pace` / `overview` / `analyze_spending` (`store_object.rs`) load every row with
    `store::read::expenses::all`, convert via `analytics_records` (carrying `main_amount_minor`), then call
    `analytics::overview::month_pace`, `analytics::overview::overview_grouped`, or
@@ -88,15 +90,22 @@ rate lookup.
 
 1. Trigger: `MainActivity.onStart` → `container.rateRefresher.onForeground()`. `ProvisionalRateRefresher`
    (`:domain`) skips if a run is active or the last start in this process was under
-   `MIN_INTERVAL = 1 day` (the time is kept in memory only); a `DomainError` from the run is caught
-   and dropped.
+   `MIN_INTERVAL = 1 day` (the time is kept in memory only, read from the app clock). The run is
+   launched on the one application scope; a `DomainError` from the run is logged as
+   `provisional_refresh_failed`, and any other failure reaches the scope's handler, which logs
+   `background_failure`.
 2. `refresh` is `CurrencyRepositoryImpl.refreshProvisional`: returns 0 unless the `akon-money:online-rates:v1`
    preference allows online rates.
 3. `store.provisionalRateNeeds()` → `store::read::currency::provisional_needs`: distinct
    `(currency_code, rate_date)` of expenses with `rate_source = 'ecb_provisional'`.
 4. For each need, `fetchOrNull` → `FrankfurterRateSource.fetch(base, symbol, date)`:
-   `GET https://api.frankfurter.dev/v1/{date}?base=..&symbols=..`, parsed by `FrankfurterParser`
-   (`date`, `rates[symbol]`). Only currencies with `onlineRates` on both sides are fetched.
+   `GET https://api.frankfurter.dev/v1/{date}?base=..&symbols=..` through the `HttpTransport`. An
+   `IOException`, HTTP 429 or 5xx is retried once after 500 ms; other statuses, answers over 8 KiB
+   and invalid answers fail at once. `FrankfurterParser` checks `base`, `date` and that
+   `rates[symbol]` is a number above 0, and keeps it as `BigDecimal.toPlainString()` text so Rust
+   `parse_rate` accepts it. Only currencies with `onlineRates` on both sides are fetched. A failure
+   is logged as `rate_fetch_failed`; a transient one (`DomainError.Network.transient`) stops the rest
+   of the batch from asking the network, while a 404 or a bad answer for one pair does not.
 5. `RateRules.originOf`: published date ≥ requested date, or requested date before today → `Ecb`;
    otherwise `EcbProvisional`. Only `Ecb` results are applied.
 6. `runner.write { store.applyRate(code, rate) }` → `store::write::currency::apply_rate` in one transaction:
@@ -104,8 +113,9 @@ rate lookup.
    keyed by `(from_code, to_code, rate_date)`, then recomputes `main_amount_minor`, `exchange_rate`,
    `rate_source`, `rate_date` for matching provisional rows.
 7. Editor lookups (`CurrencyRepositoryImpl.resolve`): a cached `stored_rate` is used unless it is missing
-   or provisional; then it fetches and `rememberRate`s. If the fetch fails, a cached provisional rate is
-   still used (`known = fetched ?: cached`); with no rate at all it returns `NeedsManualRate(latestRate)`.
+   or provisional; then it fetches and `rememberRate`s through `runner.write`. If the fetch fails, a
+   cached provisional rate is still used (`known = fetched ?: cached`); with no rate at all it returns
+   `NeedsManualRate(latestRate)`.
 8. Main-currency change: `changeMainCurrency` → `store.rebaseRateNeeds` → resolve each → 
    `store.rebaseMainCurrency` → `write::currency::rebase_main_currency` (rewrites every row and the
    `akon-money:main-currency:v1` key in one transaction).
@@ -154,12 +164,30 @@ rate lookup.
 - **Errors**: `StoreError` → `FfiError { Validation | NotFound | Storage { detail } }` (`crates/ffi/src/error.rs`)
   → Kotlin `FfiException` → `DomainError` in `mappingErrors` (`data/core/ErrorMapping.kt`, also maps `IOException`).
   `CoreRunner.reporting` forwards each `DomainError` to `DebugLogRepositoryImpl.recordError`. Network
-  failures are `DomainError.Network` (`RateSource.kt`).
+  failures are `DomainError.Network` (`RateSource.kt`). Data the store returns in an unexpected shape
+  (a malformed date or month, an unknown rate origin) is a `DomainError.Storage`, never a default.
+- **Background work**: `DataAppContainer` builds one `SupervisorJob` scope (`applicationScope` in
+  `ApplicationScope.kt`) with a `CoroutineExceptionHandler` that logs `background_failure kind=<class>`.
+  The debug-log writer and `ProvisionalRateRefresher` run on it. The Konsist rule
+  `only ApplicationScope builds a coroutine scope` keeps other `CoroutineScope(`, `SupervisorJob(` and
+  `GlobalScope` out of `src/main`.
+- **Time**: `DataAppContainer` builds one `SystemZoneClock` (re-reads `ZoneId.systemDefault()` on each
+  call) and passes it to `DataLayer` and `AppViewModelFactory`. The Konsist rule
+  `only AppContainer reads the system clock` bans `Clock.system*`, `System.currentTimeMillis`,
+  `ZoneId.systemDefault` and argument-less `now()` elsewhere in `src/main`.
 - **Settings**: stored as strings in the `app_state` table (v6) through `store.putAppState` / `listAppState`;
   keys in `PreferenceKeys` (`data/preferences/PreferenceCodec.kt`), decoded by `PreferenceCodec.decode`.
+  A stored value that does not parse still reads as before (usually the default), and
+  `PreferenceCodec.malformedKeys` makes `StoredValueAudit` log `stored_value_malformed key=<key>` once
+  per key while it stays malformed (never the value). The merge-writes `setTagIcon` and
+  `setInsightsGroupBy` refuse to overwrite a value that is not a JSON object
+  (`DomainError.Storage`) and keep entries they do not understand. The way out is an explicit reset,
+  `resetTagIcons()` / `resetInsightsFilter()`, which writes the codec default (`{}`,
+  `{"preset":"all","from":"","to":""}`) and logs `stored_value_reset key=<key>`.
   Backups carry them because snapshots copy the whole database.
 - **Dependency rules** (`apps/android/konsist/src/test/kotlin/com/wineff/akonmoney/konsist/CodeRulesTest.kt`):
   `domain stays free of Android and generated bindings`, `only the data layer touches the generated bindings`,
   `feature modules do not depend on each other`,
-  `feature modules never import the data layer or the generated bindings`, plus no-comments and
-  string-resource rules. Each `ui/feature/*/build.gradle.kts` depends only on `:domain` and `:ui:core`.
+  `feature modules never import the data layer or the generated bindings`, plus no-comments,
+  string-resource, catch-name (no `catch (ignored…)` in `data`, `domain`, `app`, `core/ffi`), clock and
+  scope rules. Each `ui/feature/*/build.gradle.kts` depends only on `:domain` and `:ui:core`.
