@@ -107,7 +107,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `general writes where it went grouping`() = runTest(dispatcher) {
+    fun `general writes the breakdown grouping`() = runTest(dispatcher) {
         val viewModel = started()
         assertEquals(GroupBy.Tag, viewModel.state.value.preferences.breakdownGroupBy)
         viewModel.setBreakdownGroupBy(GroupBy.Category)
