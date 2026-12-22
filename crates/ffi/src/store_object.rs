@@ -928,6 +928,7 @@ mod tests {
     }
 
     const BERLIN: &str = "Europe/Berlin";
+    const WEDNESDAY: i32 = 3;
     const NEW_YORK: &str = "America/New_York";
 
     fn expense_at(amount: i64, spent_at: &str) -> NewExpenseInput {
@@ -993,6 +994,7 @@ mod tests {
         let created = store.create_expense(expense_at(1_000, "2026-11-01T17:30:00Z"), MANILA.into()).unwrap();
         assert_eq!((created.spent_at.as_str(), created.spent_on.as_str()), ("2026-11-01T17:30:00Z", "2026-11-02"));
         assert_eq!(store.get_expense(created.id, NEW_YORK.into()).unwrap().spent_on, "2026-11-01");
+        assert_eq!(store.get_expense(created.id, MANILA.into()).unwrap().spent_on, "2026-11-02");
 
         let updated = store.update_expense(created.id, expense_at(1_000, "2026-03-31T22:30:00Z"), BERLIN.into()).unwrap();
         assert_eq!(updated.spent_on, "2026-04-01");
@@ -1010,8 +1012,8 @@ mod tests {
 
         let deleted = store.delete_expenses(vec![created.id], BERLIN.into()).unwrap();
         assert_eq!(deleted[0].spent_on, "2026-04-01");
-        let restored = store.restore_expenses(vec![expense_at(1_000, "2026-03-31T22:30:00Z")], "Z".into()).unwrap();
-        assert_eq!(restored[0].spent_on, "2026-03-31");
+        let restored = store.restore_expenses(vec![expense_at(1_000, "2026-03-31T22:30:00Z")], BERLIN.into()).unwrap();
+        assert_eq!(restored[0].spent_on, "2026-04-01");
         let bare = store.create_expense(expense_at(500, "2026-11-15"), NEW_YORK.into()).unwrap();
         assert_eq!(bare.spent_on, "2026-11-15");
         drop(store);
@@ -1031,6 +1033,100 @@ mod tests {
 
         let rows = store.list_expenses(all_pages(), MANILA.into()).unwrap();
         assert_eq!(rows.items.iter().map(|row| row.amount_minor).collect::<Vec<_>>(), vec![1_000]);
+        drop(store);
+        remove_if_present(path);
+    }
+
+    fn weighted() -> ExtendedOptionsInput {
+        ExtendedOptionsInput {
+            impulse_threshold: None,
+            impulse_categories: vec![],
+            projection_method: ProjectionMethodInput::Weighted,
+        }
+    }
+
+    fn income_steps() -> Vec<crate::reports::IncomeStepInput> {
+        vec![
+            crate::reports::IncomeStepInput { from: "2025-01".into(), amount_minor: 4_000_000 },
+            crate::reports::IncomeStepInput { from: "2026-04".into(), amount_minor: 5_000_000 },
+        ]
+    }
+
+    fn month_keys(report: &crate::reports::AnalyticsReportOut) -> Vec<String> {
+        report.monthly.iter().map(|bucket| bucket.key.clone()).collect()
+    }
+
+    #[test]
+    fn every_zone_taking_report_puts_a_utc_row_in_the_month_of_the_zone_it_is_given() {
+        use crate::records::{CurrencyRateInput, RateInputRecord, RateSourceInput};
+        use crate::reports::LifestyleInflationOut;
+
+        let (store, path) = new_store("every-report-zone.db");
+        let late_march = NewExpenseInput { tag_ids: vec![0], ..expense_at(1_000, "2026-03-31T22:30:00Z") };
+        store.create_expense(late_march, MANILA.into()).unwrap();
+        let (berlin, utc) = (BERLIN, "Z");
+
+        for (zone, month) in [(berlin.to_string(), "2026-04".to_string()), (utc.to_string(), "2026-03".to_string())] {
+            let everything = store.analyze("".into(), "".into(), zone.clone()).unwrap();
+            assert_eq!(month_keys(&everything), vec![month.clone()], "analyze {zone}");
+            let spending = store.analyze_spending("".into(), "".into(), zone.clone()).unwrap();
+            assert_eq!(month_keys(&spending), vec![month.clone()], "analyze_spending {zone}");
+            let series = store.category_series("Daily Food".into(), "".into(), "".into(), zone.clone()).unwrap();
+            assert_eq!(series.months, vec![month.clone()], "category_series {zone}");
+        }
+        let in_april = |zone: &str| {
+            let (from, to) = ("2026-04-01", "2026-04-30");
+            (
+                month_keys(&store.analyze(from.into(), to.into(), zone.into()).unwrap()).len(),
+                month_keys(&store.analyze_spending(from.into(), to.into(), zone.into()).unwrap()).len(),
+                store.category_series("Daily Food".into(), from.into(), to.into(), zone.into()).unwrap().txn_count,
+                store.extended_metrics(from.into(), to.into(), weighted(), zone.into()).unwrap().transaction_count,
+            )
+        };
+        assert_eq!(in_april(berlin), (1, 1, 1, 1), "April range in Berlin");
+        assert_eq!(in_april(utc), (0, 0, 0, 0), "April range in Z");
+
+        let drill = |zone: &str| {
+            let filter = DrillFilterInput::Month { month: "2026-04".into() };
+            store.drill_down(filter, "2026-04-01".into(), "2026-04-30".into(), "2026-04-30".into(), zone.into()).unwrap().count
+        };
+        assert_eq!((drill(berlin), drill(utc)), (1, 0), "drill_down");
+
+        let curve_months = |zone: &str| -> Vec<String> {
+            let wednesdays = ExpenseQueryInput { weekdays: vec![WEDNESDAY], ..all_pages() };
+            let curves = store.month_curves(wednesdays, "2026-04-15".into(), zone.into()).unwrap();
+            curves.into_iter().filter(|curve| curve.total_minor > 0).map(|curve| curve.month).collect()
+        };
+        assert_eq!(curve_months(berlin), vec!["2026-04"], "month_curves weekday history");
+        assert_eq!(curve_months(utc), Vec::<String>::new(), "month_curves weekday history");
+
+        let pace = |zone: &str| store.month_pace("2026-04-15".into(), zone.into()).unwrap().spent;
+        assert!(pace(berlin) > pace(utc), "month_pace");
+
+        let first_date = |zone: &str| store.extended_metrics("".into(), "".into(), weighted(), zone.into()).unwrap().rolling.first_date;
+        assert_eq!(first_date(berlin).as_deref(), Some("2026-04-01"), "extended_metrics");
+        assert_eq!(first_date(utc).as_deref(), Some("2026-03-31"), "extended_metrics");
+
+        let before_months = |zone: &str| match store.lifestyle_inflation_steps(income_steps(), "2026-05-02".into(), zone.into()).unwrap() {
+            LifestyleInflationOut::NotEnoughData { before_months, .. } => before_months,
+            _ => panic!("lifestyle_inflation_steps {zone}: expected NotEnoughData"),
+        };
+        assert_eq!((before_months(berlin), before_months(utc)), (0, 1), "lifestyle_inflation_steps");
+
+        let need_dates = |zone: &str| -> Vec<String> {
+            store.rebase_rate_needs("EUR".into(), zone.into()).unwrap().into_iter().map(|need| need.rate_date).collect()
+        };
+        assert_eq!(need_dates(berlin), vec!["2026-04-01"], "rebase_rate_needs");
+        assert_eq!(need_dates(utc), vec!["2026-03-31"], "rebase_rate_needs");
+
+        let april_rate = || {
+            vec![CurrencyRateInput {
+                from_code: "PHP".into(),
+                rate: RateInputRecord { rate: "0.016".into(), source: RateSourceInput::Ecb, date: "2026-04-01".into() },
+            }]
+        };
+        assert!(store.rebase_main_currency("EUR".into(), april_rate(), utc.into()).is_err(), "rebase_main_currency Z");
+        assert_eq!(store.rebase_main_currency("EUR".into(), april_rate(), berlin.into()).unwrap(), 1, "rebase_main_currency Berlin");
         drop(store);
         remove_if_present(path);
     }
