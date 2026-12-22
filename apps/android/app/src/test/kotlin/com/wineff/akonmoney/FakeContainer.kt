@@ -81,7 +81,7 @@ private const val NOON = 12
 private const val MORNING = 8
 private const val PACE_DAY = 14
 private const val PACE_DAYS = 30
-private const val PACE_SPENT = 18_420.0
+private const val PACE_SPENT_MINOR = 1_842_000L
 
 val PHP = Currency("PHP", "₱", 2, true)
 val FOOD = Tag(1, "Daily Food", "#FF9500", "Food", false)
@@ -257,11 +257,21 @@ class FakeReportRepository : ReportRepository {
     override fun firstSpentOn(): Flow<LocalDate?> = flowOf(null)
 
     override fun monthPace(today: LocalDate): Flow<MonthPace> = flowOf(
-        MonthPace(YearMonth.from(today).toString(), PACE_DAY, PACE_DAYS, PACE_SPENT, null, null, null, PACE_SPENT),
+        MonthPace(
+            YearMonth.from(today).toString(),
+            PACE_DAY,
+            PACE_DAYS,
+            PACE_SPENT_MINOR,
+            null,
+            null,
+            null,
+            null,
+            PACE_SPENT_MINOR,
+        ),
     )
 
     override fun overview(from: LocalDate, to: LocalDate, today: LocalDate, groupBy: GroupBy): Flow<Overview> =
-        flowOf(Overview(from, to, 1, 0.0, 0, emptyList(), emptyList()))
+        flowOf(Overview(from, to, 1, 0, 0, 0, emptyList(), emptyList()))
 
     override fun analyze(range: DateRange): Flow<AnalyticsReport> = emptyFlow()
 

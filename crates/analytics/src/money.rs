@@ -60,6 +60,11 @@ fn saturate(value: i128) -> i64 {
     i64::try_from(value).unwrap_or(if value < 0 { i64::MIN } else { i64::MAX })
 }
 
+/// A minor amount in major units, for the engines that still compute in major units.
+pub fn minor_to_major(minor: i64, exponent: u32) -> f64 {
+    minor as f64 / minor_scale(exponent)
+}
+
 /// The exponent of an expense's main-currency amount.
 pub fn exponent_of(expense: &Expense) -> u32 {
     expense.main_currency_exponent.unwrap_or(expense.currency_exponent)
@@ -81,7 +86,7 @@ pub fn minor_amount(expense: &Expense, exponent: u32) -> i64 {
 #[cfg(test)]
 mod tests {
     use crate::input::Expense;
-    use crate::money::{major_to_minor, minor_amount, report_exponent, round_minor, DEFAULT_EXPONENT};
+    use crate::money::{major_to_minor, minor_amount, minor_to_major, report_exponent, round_minor, DEFAULT_EXPONENT};
 
     fn expense(amount_minor: u64, currency_exponent: u32, main: Option<(u64, u32)>) -> Expense {
         Expense {
@@ -132,6 +137,13 @@ mod tests {
         assert_eq!(major_to_minor(f64::INFINITY, 2), i64::MAX);
         assert_eq!(major_to_minor(f64::NAN, 2), 0);
         assert_eq!(major_to_minor(1e-300, 2), 0);
+    }
+
+    #[test]
+    fn minor_amounts_come_back_from_major_units() {
+        assert_eq!(minor_to_major(127_626, 2), 1_276.26);
+        assert_eq!(minor_to_major(1_500, 0), 1_500.0);
+        assert_eq!(major_to_minor(minor_to_major(-1_005, 3), 3), -1_005);
     }
 
     #[test]

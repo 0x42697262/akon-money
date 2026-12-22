@@ -65,7 +65,7 @@ fun main(args: Array<String>) {
     val pace = store.monthPace("2026-11-14", 480)
     check(pace.month == "2026-11") { pace.month }
     val overview = store.overview("2026-11-01", "2026-11-30", "2026-11-14", com.wineff.akonmoney.ffi.GroupByInput.CATEGORY, 480)
-    check(overview.total == 189.0) { overview.total }
+    check(overview.totalMinor == 18_900L) { overview.totalMinor }
 
     val extended = store.extendedMetrics(
         "", "",
@@ -77,10 +77,11 @@ fun main(args: Array<String>) {
     val impact = com.wineff.akonmoney.ffi.applyScenario(
         extended.scenarios.categories,
         extended.scenarios.categories.map {
-            com.wineff.akonmoney.ffi.ScenarioRuleRecord(it.category, com.wineff.akonmoney.ffi.ScenarioRuleTypeRecord.MULTIPLIER, 0.5)
-        }
+            com.wineff.akonmoney.ffi.ScenarioRuleRecord(it.category, com.wineff.akonmoney.ffi.ScenarioRuleKindRecord.Multiplier(0.5))
+        },
+        2u
     )
-    check(impact.savings == 189.0 * 12 / 2) { impact.savings }
+    check(impact.savingsMinor == 18_900L * 12 / 2) { impact.savingsMinor }
 
     val tiers = com.wineff.akonmoney.ffi.spendingTiers(2u)
     check(tiers.map { it.label } == listOf("Micro", "Small", "Medium", "Large", "Major", "Massive")) { tiers }

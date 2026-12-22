@@ -49,6 +49,7 @@ pub struct Overview {
     pub to: String,
     pub days: i64,
     pub total: f64,
+    pub per_day: f64,
     pub count: usize,
     pub categories: Vec<CategoryComparison>,
     pub highlights: Vec<Highlight>,
@@ -62,6 +63,7 @@ pub struct MonthPace {
     pub spent: f64,
     pub previous_same_day: Option<f64>,
     pub previous_total: Option<f64>,
+    pub change_vs_previous: Option<f64>,
     pub change_vs_previous_pct: Option<f64>,
     pub projected_total: f64,
 }
@@ -214,6 +216,7 @@ pub fn overview_grouped(
         to: format_date(effective_to),
         days,
         total,
+        per_day: if days > 0 { total / days as f64 } else { 0.0 },
         count,
         highlights: highlights(&categories, biggest_day),
         categories,
@@ -284,6 +287,7 @@ pub fn month_pace(records: &[Expense], today: NaiveDate, zone: LocalZone) -> Mon
         spent,
         previous_same_day: previous.map(|(same_day, _)| same_day),
         previous_total: previous.map(|(_, total)| total),
+        change_vs_previous: previous.map(|(same_day, _)| spent - same_day),
         change_vs_previous_pct: previous.and_then(|(same_day, _)| change_pct(spent, same_day)),
         projected_total: spent / f64::from(today.day()) * f64::from(days_in_month),
     }
@@ -388,6 +392,7 @@ mod tests {
         let result = overview(&records, october(), day("2026-10-10"), zone());
 
         assert_eq!(result.days, 10);
+        assert_eq!(result.per_day, 100.0);
         let food = result.categories.iter().find(|category| category.name == "Food").unwrap();
         assert!((food.baseline.unwrap() - 18_000.0 / 183.0 * 10.0).abs() < 1e-9);
     }
@@ -434,6 +439,7 @@ mod tests {
         assert_eq!(pace.spent, 1_500.0);
         assert_eq!(pace.previous_same_day, Some(1_000.0));
         assert_eq!(pace.previous_total, Some(3_000.0));
+        assert_eq!(pace.change_vs_previous, Some(500.0));
         assert_eq!(pace.change_vs_previous_pct, Some(50.0));
         assert!((pace.projected_total - 1_500.0 / 10.0 * 31.0).abs() < 1e-9);
     }
@@ -443,6 +449,7 @@ mod tests {
         let records = vec![expense(1, "2026-10-01", 600, &[FOOD])];
         let pace = month_pace(&records, day("2026-10-10"), zone());
         assert_eq!(pace.previous_total, None);
+        assert_eq!(pace.change_vs_previous, None);
         assert_eq!(pace.change_vs_previous_pct, None);
     }
 }

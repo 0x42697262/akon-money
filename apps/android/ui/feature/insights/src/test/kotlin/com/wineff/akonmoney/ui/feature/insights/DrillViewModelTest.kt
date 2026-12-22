@@ -122,7 +122,7 @@ class DrillViewModelTest {
         reports.drillOf = { call ->
             if (call.from == OCT_1) {
                 sampleDrill(call.from, call.to).copy(
-                    total = 11_742.0,
+                    totalMinor = 1_174_200,
                     count = 36,
                     expenses = listOf(sampleExpense(9, "2026-10-31", 41_200, "Samgyup with team", FOOD_TAG)),
                 )
@@ -168,7 +168,7 @@ class DrillViewModelTest {
             when (call.from) {
                 OCT_1 ->
                     sampleDrill(call.from, call.to).copy(
-                        total = 11_742.0,
+                        totalMinor = 1_174_200,
                         count = 36,
                         sharePct = 40.0,
                         expenses = listOf(sampleExpense(9, "2026-10-31", 41_200, "Samgyup with team", FOOD_TAG)),
@@ -176,7 +176,7 @@ class DrillViewModelTest {
 
                 SEP_1 ->
                     sampleDrill(call.from, call.to).copy(
-                        total = 5_000.0,
+                        totalMinor = 500_000,
                         count = 14,
                         sharePct = 25.0,
                         expenses = listOf(sampleExpense(8, "2026-09-02", 12_000, "Groceries", GROCERY_TAG)),

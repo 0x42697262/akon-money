@@ -93,7 +93,7 @@ class InsightsScreenshotTest {
         val base = sampleOverview(FIRST_SPENT, TODAY)
         val overview =
             base.copy(
-                categories = base.categories.map { it.copy(baseline = null, changePct = null) },
+                categories = base.categories.map { it.copy(baselineMinor = null, changePct = null) },
                 highlights = base.highlights.filterIsInstance<Highlight.BiggestDay>(),
             )
         InsightsContent(
@@ -238,9 +238,9 @@ class InsightsScreenshotTest {
             drill.months.map {
                 ChartBar(
                     it.month.toString(),
-                    it.total,
+                    it.totalMinor.toDouble(),
                     it.month.monthValue == TODAY.monthValue,
-                    money(it.total, PESO),
+                    money(it.totalMinor, PESO),
                 )
             },
             tags = listOf(

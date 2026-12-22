@@ -12,6 +12,7 @@ import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.StackedMonthly
 import com.wineff.akonmoney.domain.report.TierBucket
 import java.time.YearMonth
+import kotlin.math.roundToLong
 
 internal fun monthRuns(months: List<YearMonth>): List<List<YearMonth>> {
     val runs = mutableListOf<MutableList<YearMonth>>()
@@ -22,49 +23,51 @@ internal fun monthRuns(months: List<YearMonth>): List<List<YearMonth>> {
     return runs
 }
 
-private fun share(part: Double, whole: Double): Double = if (whole >
+private fun share(part: Long, whole: Long): Double = if (whole >
     0
 ) {
-    part / whole * InsightsConstants.PERCENT
+    part.toDouble() / whole * InsightsConstants.PERCENT
 } else {
     0.0
 }
 
-private fun average(total: Double, count: Long): Double = if (count > 0) total / count else 0.0
+private fun average(total: Long, count: Long): Long = if (count > 0) (total.toDouble() / count).roundToLong() else 0L
 
 internal fun mergeOverviews(parts: List<Overview>): Overview {
-    val total = parts.sumOf { it.total }
+    val total = parts.sumOf { it.totalMinor }
     val categories =
         parts
             .flatMap { it.categories }
             .groupBy { it.name }
             .map { (name, list) ->
-                val sum = list.sumOf { it.total }
+                val sum = list.sumOf { it.totalMinor }
                 CategoryComparison(name, list.first().color, sum, share(sum, total), null, null)
-            }.sortedByDescending { it.total }
+            }.sortedByDescending { it.totalMinor }
+    val days = parts.sumOf { it.days }
     return Overview(
         from = parts.first().from,
         to = parts.last().to,
-        days = parts.sumOf { it.days },
-        total = total,
+        days = days,
+        totalMinor = total,
+        perDayMinor = average(total, days),
         count = parts.sumOf { it.count },
         categories = categories,
         highlights = emptyList(),
     )
 }
 
-private fun mergeGroups(groups: List<GroupTotal>, total: Double): List<GroupTotal> = groups
+private fun mergeGroups(groups: List<GroupTotal>, total: Long): List<GroupTotal> = groups
     .groupBy { it.name }
     .map { (name, list) ->
-        val sum = list.sumOf { it.total }
+        val sum = list.sumOf { it.totalMinor }
         val count = list.sumOf { it.count }
         GroupTotal(name, sum, count, share(sum, total), average(sum, count), list.first().color)
-    }.sortedByDescending { it.total }
+    }.sortedByDescending { it.totalMinor }
 
 private fun mergeBuckets(buckets: List<Bucket>): List<Bucket> = buckets
     .groupBy { it.key }
     .map { (key, list) ->
-        val sum = list.sumOf { it.total }
+        val sum = list.sumOf { it.totalMinor }
         val count = list.sumOf { it.count }
         val days = list.sumOf { it.activeDays }
         Bucket(key, sum, count, days, average(sum, count), average(sum, days))
@@ -74,49 +77,49 @@ private fun mergeStacked(parts: List<StackedMonthly>): StackedMonthly = StackedM
     months = parts.flatMap { it.months }.distinct(),
     series = parts.flatMap { it.series }.distinct(),
     colorOf = parts.fold(emptyMap()) { all, part -> all + part.colorOf },
-    matrix = parts.fold(emptyMap()) { all, part -> all + part.matrix },
+    matrixMinor = parts.fold(emptyMap()) { all, part -> all + part.matrixMinor },
 )
 
 private fun mergeBaseline(parts: List<Baseline>): Baseline {
-    val spending = parts.sumOf { it.trueSpending }
+    val spending = parts.sumOf { it.trueSpendingMinor }
     val count = parts.sumOf { it.numTransactions }
     val days = parts.sumOf { it.dateRangeDays }
     val active = parts.sumOf { it.activeSpendingDays }
     return Baseline(
-        totalOutflows = parts.sumOf { it.totalOutflows },
-        trueSpending = spending,
+        totalOutflowsMinor = parts.sumOf { it.totalOutflowsMinor },
+        trueSpendingMinor = spending,
         numTransactions = count,
         dateRangeDays = days,
         activeSpendingDays = active,
-        avgPerTransaction = average(spending, count),
-        avgPerActiveDay = average(spending, active),
-        avgDailyOverRange = average(spending, days),
-        median = Double.NaN,
+        avgPerTransactionMinor = average(spending, count),
+        avgPerActiveDayMinor = average(spending, active),
+        avgDailyOverRangeMinor = average(spending, days),
+        medianMinor = null,
     )
 }
 
 internal fun mergeReports(parts: List<AnalyticsReport>): AnalyticsReport {
     val baseline = mergeBaseline(parts.map { it.baseline })
-    val total = baseline.trueSpending
+    val total = baseline.trueSpendingMinor
     return AnalyticsReport(
         baseline = baseline,
         monthly = parts.flatMap { it.monthly },
         weekdays = mergeBuckets(parts.flatMap { it.weekdays }),
-        monthChange = MonthChange(0.0, null),
+        monthChange = MonthChange(0L, null),
         categoryTotals = mergeGroups(parts.flatMap { it.categoryTotals }, total),
         tagTotals = mergeGroups(parts.flatMap { it.tagTotals }, total),
         stackedByCategory = mergeStacked(parts.map { it.stackedByCategory }),
         stackedByTag = mergeStacked(parts.map { it.stackedByTag }),
         tiers =
         parts.flatMap { it.tiers }.groupBy { it.label }.map { (label, list) ->
-            val sum = list.sumOf { it.total }
+            val sum = list.sumOf { it.totalMinor }
             TierBucket(label, sum, list.sumOf { it.count }, share(sum, total))
         },
         streaks = parts.flatMap { it.streaks },
         gaps = parts.flatMap { it.gaps },
-        topDays = parts.flatMap { it.topDays }.sortedByDescending { it.total }.take(InsightsConstants.TOP_ROWS),
+        topDays = parts.flatMap { it.topDays }.sortedByDescending { it.totalMinor }.take(InsightsConstants.TOP_ROWS),
         topTransactions =
-        parts.flatMap { it.topTransactions }.sortedByDescending { it.amount }.take(InsightsConstants.TOP_ROWS),
+        parts.flatMap { it.topTransactions }.sortedByDescending { it.amountMinor }.take(InsightsConstants.TOP_ROWS),
         dailyPoints = parts.flatMap { it.dailyPoints },
         monthCount = parts.sumOf { it.monthCount },
         hasEnoughHistory = parts.all { it.hasEnoughHistory },
@@ -124,23 +127,23 @@ internal fun mergeReports(parts: List<AnalyticsReport>): AnalyticsReport {
 }
 
 internal fun mergeDrills(parts: List<DrillDown>, months: DrillDown): DrillDown {
-    val total = parts.sumOf { it.total }
+    val total = parts.sumOf { it.totalMinor }
     val count = parts.sumOf { it.count }
-    val spending = parts.sumOf { if (it.sharePct > 0) it.total / it.sharePct * InsightsConstants.PERCENT else 0.0 }
+    val spending = parts.sumOf { if (it.sharePct > 0) it.totalMinor / it.sharePct * InsightsConstants.PERCENT else 0.0 }
     return DrillDown(
         from = parts.first().from,
         to = parts.last().to,
-        total = total,
+        totalMinor = total,
         count = count,
-        avgPerTx = average(total, count),
-        sharePct = share(total, spending),
-        baseline = null,
+        avgPerTxMinor = average(total, count),
+        sharePct = if (spending > 0) total / spending * InsightsConstants.PERCENT else 0.0,
+        baselineMinor = null,
         changePct = null,
         months = months.months,
         tags =
         parts.flatMap { it.tags }.groupBy { it.id }.map { (id, list) ->
-            DrillTag(id, list.first().name, list.first().color, list.sumOf { it.total }, list.sumOf { it.count })
-        }.sortedByDescending { it.total },
+            DrillTag(id, list.first().name, list.first().color, list.sumOf { it.totalMinor }, list.sumOf { it.count })
+        }.sortedByDescending { it.totalMinor },
         expenses = parts.flatMap { it.expenses }.sortedByDescending { it.spentAt },
     )
 }

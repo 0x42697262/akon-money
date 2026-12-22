@@ -159,21 +159,21 @@ class DrillViewModel(
             today = today,
             from = result.from,
             to = result.to,
-            total = money(result.total, format),
-            change = changeOf(result.baseline, result.changePct),
+            total = money(result.totalMinor, format),
+            change = changeOf(result.baselineMinor, result.changePct),
             share = result.sharePct.roundToInt(),
             count = result.count,
-            average = money(result.avgPerTx, format),
+            average = money(result.avgPerTxMinor, format),
             months =
             base.months.map { value ->
                 ChartBar(
                     key = value.month.toString(),
-                    value = value.total,
+                    value = value.totalMinor.toDouble(),
                     highlighted = value.month == YearMonth.from(base.to),
-                    amount = money(value.total, format),
+                    amount = money(value.totalMinor, format),
                 )
             },
-            tags = result.tags.map { DrillTagChip(it.id, it.name, it.color, money(it.total, format)) },
+            tags = result.tags.map { DrillTagChip(it.id, it.name, it.color, money(it.totalMinor, format)) },
             selectedTag = selected,
             days =
             shown.groupBy { it.spentOn }.map { (date, rows) ->

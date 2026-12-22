@@ -2,13 +2,14 @@ use std::sync::{Mutex, MutexGuard};
 
 use std::collections::HashMap;
 
+use analytics::money::report_exponent;
 use analytics::normalize::{filter_by_date_range, spending_only, LocalZone};
 use analytics::overview::Period;
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::Connection;
 
 use crate::error::FfiError;
-use crate::extended::{ExtendedOptionsInput, ExtendedReportOut};
+use crate::extended::{ExtendedOptionsInput, ExtendedReportOut, Units};
 use crate::records::{
     AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvImportOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
     CurrencyOut, CurrencyRateInput, DrillFilterInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
@@ -285,7 +286,7 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
         let clipped = filter_by_date_range(&records, &from, &to, zone);
-        Ok(analytics::report::analyze(&clipped, zone).into())
+        Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, zone), report_exponent(&records)))
     }
 
     pub fn analyze_spending(&self, from: String, to: String, zone_minutes: i32) -> Result<AnalyticsReportOut, FfiError> {
@@ -293,7 +294,7 @@ impl Store {
         let records = spending_only(&analytics_records(store::read::expenses::all(&conn)?));
         let zone = zone_of(zone_minutes)?;
         let clipped = filter_by_date_range(&records, &from, &to, zone);
-        Ok(analytics::report::analyze(&clipped, zone).into())
+        Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, zone), report_exponent(&records)))
     }
 
     pub fn drill_down(
@@ -312,7 +313,7 @@ impl Store {
         let drill = analytics::drill_down::drill_down(&records, &filter.into(), period, date_of(&today)?, zone);
         let mut by_id: HashMap<i64, store::models::ExpenseRecord> = rows.into_iter().map(|row| (row.id, row)).collect();
         let expenses = drill.expense_ids.iter().filter_map(|id| by_id.remove(id)).map(ExpenseRecordOut::from).collect();
-        Ok(DrillDownOut::new(drill, expenses))
+        Ok(DrillDownOut::new(drill, report_exponent(&records), expenses))
     }
 
     pub fn overview(
@@ -327,14 +328,16 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
-        Ok(analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), zone).into())
+        let overview = analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), zone);
+        Ok(OverviewOut::new(overview, report_exponent(&records)))
     }
 
     pub fn month_pace(&self, today: String, zone_minutes: i32) -> Result<MonthPaceOut, FfiError> {
         let conn = self.conn()?;
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
-        Ok(analytics::overview::month_pace(&records, date_of(&today)?, zone).into())
+        let pace = analytics::overview::month_pace(&records, date_of(&today)?, zone);
+        Ok(MonthPaceOut::new(pace, report_exponent(&records)))
     }
 
     pub fn category_series(
@@ -348,7 +351,7 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
         let clipped = filter_by_date_range(&records, &from, &to, zone);
-        Ok(analytics::drill::category_series(&clipped, &name, zone).into())
+        Ok(CategorySeriesOut::new(analytics::drill::category_series(&clipped, &name, zone), report_exponent(&records)))
     }
 
     pub fn extended_metrics(
@@ -361,8 +364,9 @@ impl Store {
         let conn = self.conn()?;
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
-        let options = options.into_options(from, to);
-        Ok(analytics::extended::extended_metrics(&records, &options, zone).into())
+        let units = Units(report_exponent(&records));
+        let options = options.into_options(from, to, units);
+        Ok(ExtendedReportOut::new(analytics::extended::extended_metrics(&records, &options, zone), units))
     }
 
     pub fn lifestyle_inflation_steps(
@@ -659,7 +663,7 @@ mod tests {
         let overview = store
             .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), GroupByInput::Category, MANILA_MINUTES)
             .unwrap();
-        assert_eq!(overview.total, 1_000.0);
+        assert_eq!(overview.total_minor, 100_000);
 
         let pace = store.month_pace("2026-11-30".into(), MANILA_MINUTES).unwrap();
         assert_eq!(pace.month, "2026-11");
@@ -668,7 +672,7 @@ mod tests {
         assert_eq!(series.txn_count, 8);
 
         let options = ExtendedOptionsInput {
-            impulse_threshold: None,
+            impulse_threshold_minor: None,
             impulse_categories: vec![],
             projection_method: ProjectionMethodInput::Weighted,
         };
@@ -677,15 +681,64 @@ mod tests {
         assert_eq!(extended.projection.next_month.unwrap().month, "2026-12");
         assert_eq!(extended.year_end.unwrap().year, 2026);
         let clipped = ExtendedOptionsInput {
-            impulse_threshold: Some(500.0),
+            impulse_threshold_minor: Some(50_000),
             impulse_categories: vec!["Daily Food".into()],
             projection_method: ProjectionMethodInput::Linear,
         };
         let window = store.extended_metrics("2026-10-01".into(), "2026-11-30".into(), clipped, MANILA_MINUTES).unwrap();
         assert_eq!(window.transaction_count, 2);
-        assert_eq!(window.impulse.threshold, 500.0);
+        assert_eq!(window.impulse.threshold_minor, 50_000);
         assert_eq!(window.rolling.first_date.as_deref(), Some("2026-10-05"));
 
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn report_money_crosses_the_boundary_in_minor_units_rounded_half_away_from_zero() {
+        let (store, path) = new_store("report-minor.db");
+        store.create_expense(expense(12_345, "2026-11-02", &[0])).unwrap();
+        store.create_expense(expense(1_000, "2026-11-02", &[0])).unwrap();
+
+        let report = store.analyze("".into(), "".into(), MANILA_MINUTES).unwrap();
+        assert_eq!(report.baseline.total_outflows_minor, 13_345);
+        assert_eq!(report.baseline.avg_per_transaction_minor, 6_673);
+        assert_eq!(report.baseline.median_minor, 6_673);
+        assert_eq!(report.daily[0].avg_per_tx_minor, 6_673);
+        assert_eq!(report.top_transactions[0].amount_minor, 12_345);
+
+        let overview = store
+            .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), GroupByInput::Category, MANILA_MINUTES)
+            .unwrap();
+        assert_eq!(overview.total_minor, 13_345);
+        assert_eq!(overview.per_day_minor, 445);
+        assert_eq!(overview.categories[0].total_minor, 13_345);
+
+        let pace = store.month_pace("2026-11-03".into(), MANILA_MINUTES).unwrap();
+        assert_eq!(pace.spent_minor, 13_345);
+        assert_eq!(pace.projected_total_minor, 133_450);
+
+        let monday = crate::records::DrillFilterInput::Weekday { day: 1 };
+        let drill = store
+            .drill_down(monday, "2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), MANILA_MINUTES)
+            .unwrap();
+        assert_eq!((drill.total_minor, drill.avg_per_tx_minor), (13_345, 6_673));
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn report_money_uses_the_exponent_of_a_zero_decimal_main_currency() {
+        let (store, path) = new_store("report-yen.db");
+        store.rebase_main_currency("JPY".into(), vec![], MANILA_MINUTES).unwrap();
+        store.create_expense(expense(1_500, "2026-11-02", &[0])).unwrap();
+        store.create_expense(expense(1_001, "2026-11-02", &[0])).unwrap();
+
+        let report = store.analyze("".into(), "".into(), MANILA_MINUTES).unwrap();
+        assert_eq!(report.baseline.total_outflows_minor, 2_501);
+        assert_eq!(report.baseline.avg_per_transaction_minor, 1_251);
+        let series = store.category_series("Daily Food".into(), "".into(), "".into(), MANILA_MINUTES).unwrap();
+        assert_eq!((series.total_minor, series.values_minor.clone()), (2_501, vec![2_501]));
         drop(store);
         remove_if_present(&path);
     }
@@ -763,7 +816,7 @@ mod tests {
         assert_eq!((created.amount_display.as_str(), created.main_amount_minor), ("$20.00", 127_626));
 
         let report = store.analyze("".into(), "".into(), MANILA_MINUTES).unwrap();
-        assert_eq!(report.baseline.total_outflows, 1_276.26);
+        assert_eq!(report.baseline.total_outflows_minor, 127_626);
         drop(store);
         remove_if_present(&path);
     }
@@ -808,7 +861,7 @@ mod tests {
         let drill = store
             .drill_down(monday, "2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), MANILA_MINUTES)
             .unwrap();
-        assert_eq!((drill.total, drill.count), (120.0, 2));
+        assert_eq!((drill.total_minor, drill.count), (12_000, 2));
         assert_eq!(drill.expenses.iter().map(|expense| expense.amount_minor).collect::<Vec<_>>(), vec![2_000, 10_000]);
 
         let page = store.list_expenses(ExpenseQueryInput { weekdays: vec![1], ..all_pages() }).unwrap();

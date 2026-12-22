@@ -111,10 +111,10 @@ class StoreContractTest {
                 { DaySummaryOut("2026-11-31", 1, 1, 0, 0, 0).toDomain() },
                 { StoredRateOut("USD", "PHP", "soon", "63.8", "ecb").toDomain() },
                 { curve("2026-13").toDomain() },
-                { OverviewOut("", "2026-11-30", 30, 0.0, 0, listOf(), listOf()).toDomain() },
+                { OverviewOut("", "2026-11-30", 30, 0, 0, 0, listOf(), listOf()).toDomain() },
                 {
-                    val highlight = HighlightOut.BiggestDay("x", 1.0, 1)
-                    OverviewOut("2026-11-01", "2026-11-30", 30, 0.0, 0, listOf(), listOf(highlight)).toDomain()
+                    val highlight = HighlightOut.BiggestDay("x", 100, 1)
+                    OverviewOut("2026-11-01", "2026-11-30", 30, 0, 0, 0, listOf(), listOf(highlight)).toDomain()
                 },
             )
         broken.forEachIndexed { index, call -> assertFailsWith<DomainError.Storage>("case $index") { call() } }
