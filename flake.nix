@@ -59,13 +59,12 @@
         systemImageType = "google_apis";
         systemImageAbi = "x86_64";
         androidComposition = pkgs.androidenv.composeAndroidPackages {
-          # 34 → the emulator system image (avdApi below); 36 → compileSdk/targetSdk
-          # that Tauri's generated gen/android project uses. BOTH platform SDKs must
-          # exist in the read-only store, else the Android Gradle Plugin tries to
+          # 34 → the emulator system image (avdApi below); 36 → targetSdk and
+          # 37 → compileSdk of the Kotlin app (apps/android, AGP 9.5). Platform SDKs
+          # must exist in the read-only store, else the Android Gradle Plugin tries to
           # auto-install them and dies with "SDK directory is not writable".
-          # 37 → compileSdk of the Kotlin app (apps/android, AGP 9.5).
           platformVersions = [ "34" "36" "37" ];
-          buildToolsVersions = [ "35.0.0" "36.0.0" "37.0.0" ];  # 35: Tauri (AGP 8.11); 36/37: AGP 9.5
+          buildToolsVersions = [ "35.0.0" "36.0.0" "37.0.0" ];  # 36/37: AGP 9.5; 35: left from the removed web app
           includeNDK = true;
           ndkVersions = [ ndkVersion ];
           # Local emulator instead of a physical device.
@@ -164,6 +163,8 @@
 
             pkgs.cargo-nextest
             pkgs.cargo-ndk
+            pkgs.util-linux
+            pkgs.cargo-deny
 
 
             avd-create
@@ -175,7 +176,7 @@
           ];
 
           shellHook = ''
-            # ── Android toolchain (Tauri reads these) ──
+            # ── Android toolchain environment ──
             export ANDROID_HOME="${androidSdkRoot}"
             export ANDROID_SDK_ROOT="${androidSdkRoot}"
             export NDK_HOME="${androidSdkRoot}/ndk/${ndkVersion}"
