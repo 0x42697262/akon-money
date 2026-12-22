@@ -62,7 +62,7 @@ internal class DebugLogRepositoryImpl(
     }
 
     private fun <T> observe(block: () -> T): Flow<T> =
-        changes.onStart { emit(Unit) }.mapLatest { withContext(dispatcher) { block() } }
+        changes.onStart { emit(Unit) }.mapLatest { withContext(dispatcher) { mappingErrors(block) } }
 
     private fun kindOf(error: DomainError): String = when (error) {
         is DomainError.Validation -> KIND_VALIDATION

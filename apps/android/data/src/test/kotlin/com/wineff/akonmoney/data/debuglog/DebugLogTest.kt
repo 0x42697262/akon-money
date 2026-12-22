@@ -173,6 +173,17 @@ class DebugLogTest {
     }
 
     @Test
+    fun `an unreadable log file is a storage error for readers, not a raw IOException`() = runTest {
+        flagFile.writeText("1")
+        logFile.mkdirs()
+        val repository =
+            DebugLogRepositoryImpl(file(), StandardTestDispatcher(testScheduler), MemoryStreams(), backgroundScope)
+
+        assertFailsWith<DomainError.Storage> { repository.lines().first() }
+        assertFailsWith<DomainError.Storage> { repository.info().first() }
+    }
+
+    @Test
     fun `the repository records in the background, exports and reports repository errors`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val streams = MemoryStreams()
