@@ -9,8 +9,11 @@ import com.wineff.akonmoney.domain.model.RateNeed
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.settings.AED
 import com.wineff.akonmoney.ui.feature.settings.EUR
+import com.wineff.akonmoney.ui.feature.settings.FailureSwitch
 import com.wineff.akonmoney.ui.feature.settings.FakeBackup
 import com.wineff.akonmoney.ui.feature.settings.FakeCurrencyRepository
 import com.wineff.akonmoney.ui.feature.settings.FakePreferencesRepository
@@ -20,6 +23,7 @@ import com.wineff.akonmoney.ui.feature.settings.USD
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onCompletion
@@ -55,6 +59,24 @@ class CurrencySettingsViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    @Test
+    fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val guarded =
+            object : CurrencyRepository by currency {
+                override fun savedRates(): Flow<List<SavedRate>> = failure.guard(currency.savedRates())
+            }
+        val viewModel = CurrencySettingsViewModel(guarded, preferences, backup)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
     private fun TestScope.started(): CurrencySettingsViewModel {
         val viewModel = CurrencySettingsViewModel(currency, preferences, backup)
         backgroundScope.launch { viewModel.state.collect {} }
@@ -68,7 +90,7 @@ class CurrencySettingsViewModelTest {
         currency.saved.value = listOf(usdRate)
         val state = started().state.value
 
-        assertFalse(state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals(PHP, state.main)
         assertEquals(listOf(PHP, EUR, USD, JPY, AED), state.currencies)
         assertEquals(listOf("PHP", "USD"), state.addSheetCodes)

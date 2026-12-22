@@ -7,6 +7,9 @@ import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +21,7 @@ enum class MoreItem { Tags, Backup, Settings, DebugLog, About, Gallery }
 
 @Immutable
 data class MoreState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val expenseCount: Long = 0,
     val tagCount: Int = 0,
     val categoryCount: Int = 0,
@@ -28,6 +31,7 @@ data class MoreState(
 class MoreViewModel(expenses: ExpenseRepository, tags: TagRepository, preferences: PreferencesRepository) :
     ViewModel() {
     private val comingSoon = MutableStateFlow<MoreItem?>(null)
+    private val loadRetry = LoadRetry()
 
     val state: StateFlow<MoreState> =
         combine(
@@ -37,13 +41,16 @@ class MoreViewModel(expenses: ExpenseRepository, tags: TagRepository, preference
             comingSoon,
         ) { total, allTags, prefs, soon ->
             MoreState(
-                loading = false,
+                load = LoadState.Content,
                 expenseCount = total,
                 tagCount = allTags.size,
                 categoryCount = (prefs.categories + allTags.map { it.category }).distinct().size,
                 comingSoon = soon,
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(MoreConstants.STOP_TIMEOUT_MILLIS), MoreState())
+        }.recoverLoad(loadRetry) { MoreState(load = LoadState.Error) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(MoreConstants.STOP_TIMEOUT_MILLIS), MoreState())
+
+    fun retry() = loadRetry.retry()
 
     fun showComingSoon(item: MoreItem) {
         comingSoon.value = item

@@ -5,6 +5,7 @@ import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.CsvColumnKey
 import com.wineff.akonmoney.domain.model.DbStats
+import com.wineff.akonmoney.ui.core.state.LoadState
 
 enum class BackupTask { Creating, Checking, Restoring, Exporting, Importing }
 
@@ -72,7 +73,7 @@ sealed interface BackupEvent {
 
 @Immutable
 data class BackupState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val stats: DbStats? = null,
     val defaultCsvSize: Long? = null,
     val task: BackupTask? = null,

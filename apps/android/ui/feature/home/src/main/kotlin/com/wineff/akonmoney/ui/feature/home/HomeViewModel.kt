@@ -19,6 +19,9 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +63,7 @@ class HomeViewModel(
         }
     private val transient = MutableStateFlow(Transient())
     private val eventChannel = Channel<HomeEvent>(Channel.BUFFERED)
+    private val loadRetry = LoadRetry()
 
     val events: Flow<HomeEvent> = eventChannel.receiveAsFlow()
 
@@ -99,8 +103,7 @@ class HomeViewModel(
             val biggest = monthExpenses.filter { it.isSpending() }.maxByOrNull { it.mainAmountMinor }?.toItem(zone)
             HomeState(
                 today = today,
-                loading = false,
-                isEmpty = !base.hasExpenses,
+                load = if (base.hasExpenses) LoadState.Content else LoadState.Empty,
                 startPage = base.preferences.homeOpensOn,
                 showTransactionIds = base.preferences.showTransactionIds,
                 pace = paceSummary(monthPace, main),
@@ -122,11 +125,12 @@ class HomeViewModel(
                 restoring = transient.restoring,
                 dialog = transient.dialog,
             )
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(HomeConstants.STOP_TIMEOUT_MILLIS),
-            HomeState(today = today),
-        )
+        }.recoverLoad(loadRetry) { HomeState(today = today, load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(HomeConstants.STOP_TIMEOUT_MILLIS),
+                HomeState(today = today),
+            )
 
     fun onPageShown(page: HomePage) {
         viewModelScope.launch {
@@ -134,6 +138,8 @@ class HomeViewModel(
             if (current.homeStartLastViewed && current.homeLastPage != page) preferences.setHomeLastPage(page)
         }
     }
+
+    fun retry() = loadRetry.retry()
 
     fun setGroupBy(groupBy: GroupBy) {
         groupOverride.value = groupBy

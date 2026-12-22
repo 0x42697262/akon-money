@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.insights.inflation
 
 import androidx.lifecycle.SavedStateHandle
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.IncomeStep
@@ -10,12 +11,16 @@ import com.wineff.akonmoney.domain.report.InflationReport
 import com.wineff.akonmoney.domain.report.InflationTier
 import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MonthSpending
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.ChartBar
+import com.wineff.akonmoney.ui.feature.insights.FailureSwitch
 import com.wineff.akonmoney.ui.feature.insights.FakeCurrencyRepository
 import com.wineff.akonmoney.ui.feature.insights.FakeIncomeRepository
 import com.wineff.akonmoney.ui.feature.insights.FakePreferencesRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -100,6 +105,25 @@ class InflationViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    @Test
+    fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val guarded =
+            object : CurrencyRepository by currency {
+                override fun mainCurrency(): Flow<Currency> = failure.guard(currency.mainCurrency())
+            }
+        val viewModel =
+            InflationViewModel(SavedStateHandle(), FakeIncomeRepository(), FakePreferencesRepository(), guarded, CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
     private fun TestScope.started(
         income: FakeIncomeRepository,
         preferences: FakePreferencesRepository = FakePreferencesRepository(),
@@ -120,7 +144,7 @@ class InflationViewModelTest {
         val viewModel = started(income)
 
         val state = viewModel.state.value
-        assertEquals(false, state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals("₱", state.currencySymbol)
         assertEquals(listOf(TODAY), income.asOf.distinct())
         val ui = viewModel.reportUi()

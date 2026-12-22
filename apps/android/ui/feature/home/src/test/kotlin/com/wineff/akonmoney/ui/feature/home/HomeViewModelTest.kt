@@ -3,13 +3,17 @@ package com.wineff.akonmoney.ui.feature.home
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.UnusualDayRule
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -57,10 +61,29 @@ class HomeViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    @Test
+    fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val fake = FakeCurrencyRepository()
+        val currency =
+            object : CurrencyRepository by fake {
+                override fun mainCurrency(): Flow<Currency> = failure.guard(fake.mainCurrency())
+            }
+        val viewModel = HomeViewModel(SavedStateHandle(), expenses, reports, preferences, currency, backup, CLOCK)
+        collecting(viewModel)
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
     private fun viewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         HomeViewModel(savedState, expenses, reports, preferences, FakeCurrencyRepository(), backup, CLOCK)
 
-    private suspend fun HomeViewModel.loaded(): HomeState = state.first { !it.loading }
+    private suspend fun HomeViewModel.loaded(): HomeState = state.first { it.load != LoadState.Loading }
 
     private fun TestScope.collecting(viewModel: HomeViewModel) {
         backgroundScope.launch { viewModel.state.collect {} }
@@ -82,7 +105,7 @@ class HomeViewModelTest {
         assertEquals("₱434", state.todayTotal)
         assertEquals(listOf("Food", "Bills", "Shopping", "Health"), state.whereItWent.slices.map { it.name })
         assertTrue(state.whereItWent.restFraction > 0f)
-        assertEquals(false, state.isEmpty)
+        assertEquals(LoadState.Content, state.load)
         assertEquals(HomePage.Pace, state.startPage)
     }
 
@@ -92,7 +115,7 @@ class HomeViewModelTest {
         val viewModel = viewModel()
         viewModel.state.test {
             var first = awaitItem()
-            while (first.loading) first = awaitItem()
+            while (first.load == LoadState.Loading) first = awaitItem()
             val breakdown = requireNotNull(first.breakdown)
             assertEquals(GroupBy.Category, breakdown.groupBy)
             assertEquals(BreakdownChange.Percent("+32%", Trend.Up), breakdown.rows.first().change)
@@ -185,7 +208,7 @@ class HomeViewModelTest {
     fun `empty database shows the first-launch state`() = runTest(dispatcher) {
         expenses.items.value = emptyList()
         val state = viewModel().loaded()
-        assertTrue(state.isEmpty)
+        assertEquals(LoadState.Empty, state.load)
     }
 
     @Test

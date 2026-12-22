@@ -6,6 +6,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumnKey
 import com.wineff.akonmoney.domain.model.DbStats
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import org.junit.Test
@@ -16,7 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 private const val CSV_SIZE = 186_400L
 
 private val LOADED =
-    BackupState(loading = false, stats = DbStats(1_258_291, 2_814, 48, 7), defaultCsvSize = CSV_SIZE)
+    BackupState(load = LoadState.Content, stats = DbStats(1_258_291, 2_814, 48, 7), defaultCsvSize = CSV_SIZE)
 
 private val COLUMNS =
     DEFAULT_COLUMNS.map { CsvColumnDraft(it, defaultHeader = it.header, enabled = it.key != CsvColumnKey.Id) }

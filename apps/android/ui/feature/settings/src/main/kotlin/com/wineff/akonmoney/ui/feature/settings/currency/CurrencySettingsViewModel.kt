@@ -11,6 +11,9 @@ import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import com.wineff.akonmoney.ui.feature.settings.SettingsConstants
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -54,7 +57,7 @@ sealed interface CurrencyEvent {
 
 @Immutable
 data class CurrencySettingsState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val main: Currency? = null,
     val currencies: List<Currency> = emptyList(),
     val onlineRates: Boolean = true,
@@ -72,6 +75,7 @@ class CurrencySettingsViewModel(
     private val dialog = MutableStateFlow<CurrencyDialog?>(null)
     private val eventChannel = Channel<CurrencyEvent>(Channel.BUFFERED)
     private var switchJob: Job? = null
+    private val loadRetry = LoadRetry()
 
     val events: Flow<CurrencyEvent> = eventChannel.receiveAsFlow()
 
@@ -91,7 +95,7 @@ class CurrencySettingsViewModel(
             dialog,
         ) { (main, list), prefs, saved, count, open ->
             CurrencySettingsState(
-                loading = false,
+                load = LoadState.Content,
                 main = main,
                 currencies = list,
                 onlineRates = prefs.onlineRates,
@@ -100,11 +104,14 @@ class CurrencySettingsViewModel(
                 expenseCount = count,
                 dialog = open,
             )
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
-            CurrencySettingsState(),
-        )
+        }.recoverLoad(loadRetry) { CurrencySettingsState(load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
+                CurrencySettingsState(),
+            )
+
+    fun retry() = loadRetry.retry()
 
     fun openMainPicker() {
         dialog.value = CurrencyDialog.MainPicker

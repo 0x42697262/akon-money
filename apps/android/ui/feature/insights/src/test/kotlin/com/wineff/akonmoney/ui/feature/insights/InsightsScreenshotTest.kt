@@ -16,6 +16,7 @@ import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillActions
@@ -51,7 +52,7 @@ private fun loaded(
     val report = sampleReport()
     val overview = sampleOverview(NOV_1, NOV_30)
     return InsightsState(
-        loading = false,
+        load = LoadState.Content,
         from = NOV_1,
         to = TODAY,
         tab = tab,
@@ -88,7 +89,7 @@ class InsightsScreenshotTest {
             )
         InsightsContent(
             InsightsState(
-                loading = false,
+                load = LoadState.Content,
                 range = InsightsRange.All,
                 from = FIRST_SPENT,
                 to = TODAY,
@@ -129,7 +130,10 @@ class InsightsScreenshotTest {
 
     @Test
     fun empty() = capture("empty") {
-        InsightsContent(InsightsState(loading = false, empty = true, from = NOV_1, to = TODAY), InsightsActions())
+        InsightsContent(
+            InsightsState(load = LoadState.Content, empty = true, from = NOV_1, to = TODAY),
+            InsightsActions(),
+        )
     }
 
     @Test
@@ -211,7 +215,7 @@ class InsightsScreenshotTest {
     private fun drillState(): DrillState {
         val drill = sampleDrill(NOV_1, TODAY)
         return DrillState(
-            loading = false,
+            load = LoadState.Content,
             drill = InsightDrill(InsightDrillKind.Category, "Food", NOV_1, NOV_30),
             today = TODAY,
             from = NOV_1,

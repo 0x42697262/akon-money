@@ -1,6 +1,8 @@
 package com.wineff.akonmoney.ui.core
 
 object TestTags {
+    const val ERROR_SCREEN = "error_screen"
+    const val ERROR_RETRY = "error_retry"
     const val HOME_EMPTY = "home_empty"
     const val HOME_PAGER = "home_pager"
     const val HOME_ADD_FAB = "home_add_fab"

@@ -39,6 +39,7 @@ private fun rememberTagsActions(viewModel: TagsViewModel): TagsActions {
     return remember(viewModel, navigator) {
         TagsActions(
             onBack = navigator::back,
+            onRetry = viewModel::retry,
             onSearch = viewModel::setSearch,
             onMove = viewModel::move,
             onDrop = viewModel::commitOrder,

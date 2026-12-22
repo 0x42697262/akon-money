@@ -2,17 +2,25 @@ package com.wineff.akonmoney.ui.feature.editor
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseQuery
+import com.wineff.akonmoney.domain.model.Page
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.editor.add.AddState
 import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -66,6 +74,45 @@ class AddViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    @Test
+    fun `a core error shows the error state and retry loads the sheet again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val guarded =
+            object : CurrencyRepository by currency {
+                override fun mainCurrency(): Flow<Currency> = failure.guard(currency.mainCurrency())
+            }
+        val viewModel =
+            AddViewModel(SavedStateHandle(), ExpenseSeed(), expenses, FakeTagRepository(), guarded, preferences, CLOCK)
+        collecting(viewModel)
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
+    @Test
+    fun `a failing recent list shows the error state instead of crashing`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val guarded =
+            object : ExpenseRepository by expenses {
+                override fun expenses(query: ExpenseQuery): Flow<Page<Expense>> =
+                    failure.guard(expenses.expenses(query))
+            }
+        val viewModel =
+            AddViewModel(SavedStateHandle(), ExpenseSeed(), guarded, FakeTagRepository(), currency, preferences, CLOCK)
+        collecting(viewModel)
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
     private fun viewModel(seed: ExpenseSeed = ExpenseSeed()) = AddViewModel(
         SavedStateHandle(),
         seed,
@@ -80,7 +127,7 @@ class AddViewModelTest {
         backgroundScope.launch { viewModel.state.collect {} }
     }
 
-    private suspend fun AddViewModel.loaded(): AddState = state.first { !it.loading }
+    private suspend fun AddViewModel.loaded(): AddState = state.first { it.load != LoadState.Loading }
 
     private fun AddViewModel.type(keys: String) {
         keys.forEach { char ->

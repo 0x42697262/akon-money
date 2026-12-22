@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.history
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.TagFilterState
@@ -9,11 +10,14 @@ import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.UnusualDayRule
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.DayLabel
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
+import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -65,6 +69,26 @@ class HistoryViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    @Test
+    fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val fake = FakeCurrencyRepository()
+        val currency =
+            object : CurrencyRepository by fake {
+                override fun mainCurrency(): Flow<Currency> = failure.guard(fake.mainCurrency())
+            }
+        val viewModel =
+            HistoryViewModel(SavedStateHandle(), expenses, FakeTagRepository(), currency, preferences, CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
     private fun viewModel(handle: SavedStateHandle = SavedStateHandle()) = HistoryViewModel(
         handle,
         expenses,
@@ -93,7 +117,7 @@ class HistoryViewModelTest {
     fun `groups rows by local day with day totals that leave transfers out`() = runTest(dispatcher) {
         val state = started().state.value
 
-        assertFalse(state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals(9L, state.total)
         assertEquals(listOf(1L, 2, 3, 4, 5, 6, 7, 8, 9), state.rowIds())
         val days = state.days()

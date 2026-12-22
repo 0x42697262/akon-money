@@ -22,6 +22,9 @@ import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import com.wineff.akonmoney.ui.feature.insights.ChangeLabel
 import com.wineff.akonmoney.ui.feature.insights.ChartBar
 import com.wineff.akonmoney.ui.feature.insights.InsightsConstants
@@ -56,7 +59,7 @@ data class DrillDay(val date: LocalDate, val total: String, val rows: List<Drill
 
 @Immutable
 data class DrillState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val drill: InsightDrill,
     val today: LocalDate,
     val from: LocalDate = drill.from,
@@ -84,6 +87,7 @@ class DrillViewModel(
     private val zone: ZoneId,
     today: LocalDate,
 ) : ViewModel() {
+    private val loadRetry = LoadRetry()
     private val selectedTag = savedState.getStateFlow<Long?>(InsightsConstants.TAG_STATE_KEY, null)
     private val monthSelection =
         savedState
@@ -116,11 +120,14 @@ class DrillViewModel(
                 (tag, chosen),
             ->
             drillState(base, detail, allTags, main, tiers, tag, today).copy(monthSelection = chosen)
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS),
-            DrillState(drill = drill, today = today),
-        )
+        }.recoverLoad(loadRetry) { DrillState(load = LoadState.Error, drill = drill, today = today) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS),
+                DrillState(drill = drill, today = today),
+            )
+
+    fun retry() = loadRetry.retry()
 
     fun selectTag(id: Long?) {
         savedState[InsightsConstants.TAG_STATE_KEY] = id?.takeIf { it != selectedTag.value }
@@ -147,7 +154,7 @@ class DrillViewModel(
         val month = months.singleOrNull()
         val shown = result.expenses.filter { expense -> selected == null || expense.tags.any { it.id == selected } }
         return DrillState(
-            loading = false,
+            load = LoadState.Content,
             drill = drill,
             today = today,
             from = result.from,

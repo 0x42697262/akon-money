@@ -7,6 +7,7 @@ import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -122,7 +123,7 @@ sealed interface InsightsDialog {
 
 @Immutable
 data class InsightsState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val range: InsightsRange = InsightsRange.ThisMonth,
     val from: LocalDate = LocalDate.MIN,
     val to: LocalDate = LocalDate.MIN,

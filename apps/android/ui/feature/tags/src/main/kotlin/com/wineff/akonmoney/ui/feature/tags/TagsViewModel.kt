@@ -12,6 +12,9 @@ import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.icons.IconGroup
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +32,7 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
     private val pendingOrder = MutableStateFlow<Order?>(null)
     private val eventChannel = Channel<TagsEvent>(Channel.BUFFERED)
     private var latest = Latest()
+    private val loadRetry = LoadRetry()
 
     val events: Flow<TagsEvent> = eventChannel.receiveAsFlow()
 
@@ -37,11 +41,14 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
     val state: StateFlow<TagsState> =
         combine(source, pendingOrder, search, dialog) { source, pending, query, dialog ->
             buildState(source, pending, query, dialog)
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(TagsConstants.STOP_TIMEOUT_MILLIS),
-            TagsState(),
-        )
+        }.recoverLoad(loadRetry) { TagsState(load = LoadState.Error, search = search.value) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(TagsConstants.STOP_TIMEOUT_MILLIS),
+                TagsState(),
+            )
+
+    fun retry() = loadRetry.retry()
 
     fun setSearch(text: String?) {
         search.value = text
@@ -331,7 +338,7 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
         latest = Latest(source.tags, categories, sections, source.preferences)
         val counts = source.tags.groupingBy { it.category }.eachCount()
         return TagsState(
-            loading = false,
+            load = LoadState.Content,
             search = query,
             sections = sections.matching(query),
             categories = categories.map { CategoryInfo(it, counts[it] ?: 0) },

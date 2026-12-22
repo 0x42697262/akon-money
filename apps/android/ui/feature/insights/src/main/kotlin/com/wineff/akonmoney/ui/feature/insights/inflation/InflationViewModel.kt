@@ -16,6 +16,9 @@ import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.minorToInput
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,6 +61,7 @@ class InflationViewModel(
 ) : ViewModel() {
     private val thisMonth: YearMonth = YearMonth.from(LocalDate.now(clock))
     private val error = MutableStateFlow<StepError?>(null)
+    private val loadRetry = LoadRetry()
     private var loaded: Loaded? = null
 
     private val main = currency.mainCurrency().distinctUntilChanged()
@@ -92,7 +96,7 @@ class InflationViewModel(
             val format = loaded.main.format()
             val legacy = loaded.legacy?.takeUnless { loaded.steps.saved }
             InflationState(
-                loading = false,
+                load = LoadState.Content,
                 currencySymbol = loaded.main.symbol,
                 body = inflationBody(loaded.result, format),
                 steps = stepRows(loaded.steps.steps, format),
@@ -100,11 +104,12 @@ class InflationViewModel(
                 sheet = sheetOf(draft, error, legacy),
                 monthSelection = selection,
             )
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(InflationConstants.STOP_TIMEOUT_MILLIS),
-            InflationState(),
-        )
+        }.recoverLoad(loadRetry) { InflationState(load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(InflationConstants.STOP_TIMEOUT_MILLIS),
+                InflationState(),
+            )
 
     private fun sheetOf(draft: Draft, error: StepError?, legacy: LegacyIncome?): InflationSheet? = when (draft.sheet) {
         InflationConstants.SHEET_STEP ->
@@ -137,6 +142,8 @@ class InflationViewModel(
     } catch (_: DomainError) {
         null
     }
+
+    fun retry() = loadRetry.retry()
 
     fun selectMonths(selection: BarSelection) {
         savedState[InflationConstants.SELECTION_KEY] = selection.takeUnless { it.isEmpty }?.save()

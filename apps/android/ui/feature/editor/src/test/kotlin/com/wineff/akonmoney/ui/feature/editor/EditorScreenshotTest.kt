@@ -29,6 +29,7 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerContent
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.editor.add.AddActions
@@ -64,7 +65,7 @@ private fun repeatItem(note: String, minor: Long, text: String, tag: Tag, mode: 
 
 private fun s3State() = AddState(
     today = TODAY,
-    loading = false,
+    load = LoadState.Content,
     draft =
     Draft(
         expression = "245",
@@ -116,7 +117,7 @@ private fun s14Dialog() = EditorDialog.ManualRate(
 
 private fun s4State(showIds: Boolean) = EditState(
     today = TODAY,
-    loading = false,
+    load = LoadState.Content,
     draft =
     Draft(
         expression = "245.00",

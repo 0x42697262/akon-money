@@ -46,6 +46,7 @@ import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.AppBarTitle
 import com.wineff.akonmoney.ui.core.components.ConfirmDialog
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.Scaffold
@@ -57,6 +58,7 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import kotlinx.coroutines.launch
@@ -102,6 +104,7 @@ class HistoryActions(
     val onConfirmDelete: () -> Unit = {},
     val onGroup: (HistoryGroup) -> Unit = {},
     val onDrill: (TimelineGroup, LocalDate, LocalDate) -> Unit = { _, _, _ -> },
+    val onRetry: () -> Unit = {},
 )
 
 @Composable
@@ -120,17 +123,17 @@ fun HistoryContent(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = { if (selection != null) SelectionBar(actions) },
         floatingActionButton = {
-            if (selection == null && !state.loading) {
+            if (selection == null && state.load == LoadState.Content) {
                 FloatingActionButton(onClick = actions.onAdd) {
                     Icon(AkonIcons.Add, contentDescription = stringResource(R.string.history_add))
                 }
             }
         },
     ) { padding ->
-        if (state.loading) {
-            LoadingScreen(Modifier.padding(padding))
-        } else {
-            HistoryPages(state, pagerState, listState, actions, padding)
+        when (state.load) {
+            LoadState.Loading -> LoadingScreen(Modifier.padding(padding))
+            LoadState.Error -> ErrorScreen(actions.onRetry, Modifier.padding(padding))
+            LoadState.Content, LoadState.Empty -> HistoryPages(state, pagerState, listState, actions, padding)
         }
     }
     HistoryDialogHost(state, actions)

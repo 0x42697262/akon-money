@@ -18,6 +18,9 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +53,7 @@ class InsightsViewModel(
     private val today: LocalDate = LocalDate.now(clock)
     private val tab = savedState.getStateFlow(InsightsConstants.TAB_STATE_KEY, InsightsTab.Overview)
     private val dialog = MutableStateFlow<InsightsDialog?>(null)
+    private val loadRetry = LoadRetry()
     private val prefs = preferences.preferences()
     private val period = prefs.map { it.insightsPeriod }.distinctUntilChanged()
     private val groupBy = prefs.map { it.insightsGroupBy }.distinctUntilChanged()
@@ -98,7 +102,7 @@ class InsightsViewModel(
                 val window = Window(from, to)
                 val format = main.format()
                 window to InsightsState(
-                    loading = false,
+                    load = LoadState.Content,
                     range = inputs.period.range,
                     from = from,
                     to = minOf(to, today).coerceAtLeast(from),
@@ -112,7 +116,8 @@ class InsightsViewModel(
                     selectedMonths = months,
                 )
             }
-        }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS), replay = 1)
+        }.recoverLoad(loadRetry) { Window(today, today) to InsightsState(load = LoadState.Error) }
+            .shareIn(viewModelScope, SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS), replay = 1)
 
     private val weekdayLists =
         combine(data, selectedWeekdays, currency.mainCurrency(), ::Triple).flatMapLatest { (loaded, weekdays, main) ->
@@ -154,11 +159,14 @@ class InsightsViewModel(
                     } ?: days
                 },
             )
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS),
-            InsightsState(),
-        )
+        }.recoverLoad(loadRetry) { InsightsState(load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS),
+                InsightsState(),
+            )
+
+    fun retry() = loadRetry.retry()
 
     fun selectMonths(selection: BarSelection) {
         savedState[InsightsConstants.MONTH_STATE_KEY] = selection.takeUnless { it.isEmpty }?.save()

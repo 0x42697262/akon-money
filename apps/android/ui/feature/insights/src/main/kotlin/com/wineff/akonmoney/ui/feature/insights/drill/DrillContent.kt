@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.DayHeader
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
@@ -41,6 +42,7 @@ import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.insights.ChangeLabel
@@ -69,6 +71,7 @@ class DrillActions(
     val onHistory: () -> Unit = {},
     val onTag: (Long?) -> Unit = {},
     val onSelectMonths: (BarSelection) -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 @Composable
@@ -89,23 +92,28 @@ fun DrillContent(state: DrillState, actions: DrillActions) {
             )
         },
     ) { padding ->
-        if (state.loading) {
-            LoadingScreen(Modifier.padding(padding))
-            return@Scaffold
+        when (state.load) {
+            LoadState.Loading -> LoadingScreen(Modifier.padding(padding))
+            LoadState.Error -> ErrorScreen(actions.onRetry, Modifier.padding(padding))
+            LoadState.Content, LoadState.Empty -> DrillList(state, actions, padding)
         }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().testTag(TestTags.DRILL_LIST),
-            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = ListBottom),
-        ) {
-            item(key = KEY_SUMMARY) { Summary(state, actions.onSelectMonths) }
-            if (state.tags.isNotEmpty()) item(key = KEY_TAGS) { TagChips(state, actions.onTag) }
-            if (state.days.isEmpty()) item(key = KEY_EMPTY) { EmptyLine() }
-            state.days.forEach { day ->
-                item(key = "day_" + day.date) {
-                    DayHeader(label = dayLabelText(dayLabel(day.date, state.today, currentLocale())), total = day.total)
-                }
-                items(day.rows, key = { "row_" + it.id }) { row -> DrillRowItem(row) }
+    }
+}
+
+@Composable
+private fun DrillList(state: DrillState, actions: DrillActions, padding: PaddingValues) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().testTag(TestTags.DRILL_LIST),
+        contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = ListBottom),
+    ) {
+        item(key = KEY_SUMMARY) { Summary(state, actions.onSelectMonths) }
+        if (state.tags.isNotEmpty()) item(key = KEY_TAGS) { TagChips(state, actions.onTag) }
+        if (state.days.isEmpty()) item(key = KEY_EMPTY) { EmptyLine() }
+        state.days.forEach { day ->
+            item(key = "day_" + day.date) {
+                DayHeader(label = dayLabelText(dayLabel(day.date, state.today, currentLocale())), total = day.total)
             }
+            items(day.rows, key = { "row_" + it.id }) { row -> DrillRowItem(row) }
         }
     }
 }

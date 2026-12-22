@@ -19,6 +19,9 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +45,7 @@ sealed interface ThemeSelection {
 
 @Immutable
 data class SettingsState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val preferences: Preferences = Preferences(),
     val comingSoon: SettingsItem? = null,
 ) {
@@ -69,15 +72,19 @@ data class SettingsState(
 
 class SettingsViewModel(private val preferences: PreferencesRepository) : ViewModel() {
     private val comingSoon = MutableStateFlow<SettingsItem?>(null)
+    private val loadRetry = LoadRetry()
 
     val state: StateFlow<SettingsState> =
         combine(preferences.preferences(), comingSoon) { prefs, soon ->
-            SettingsState(loading = false, preferences = prefs, comingSoon = soon)
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
-            SettingsState(),
-        )
+            SettingsState(load = LoadState.Content, preferences = prefs, comingSoon = soon)
+        }.recoverLoad(loadRetry) { SettingsState(load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
+                SettingsState(),
+            )
+
+    fun retry() = loadRetry.retry()
 
     fun showComingSoon(item: SettingsItem) {
         comingSoon.value = item

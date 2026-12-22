@@ -11,6 +11,10 @@
         <item quantity="other">%d expenses deleted</item>
     </plurals>
     <string name="error_generic">Something went wrong</string>
+    <string name="error_load_title">Couldn’t load this screen</string>
+    <string name="error_load_message">Your data is safe. Try again in a moment.</string>
+    <string name="action_retry">Try again</string>
+    <string name="error_load_row">Couldn’t load. Tap to try again.</string>
 
     <string name="restore_title">Restore this backup?</string>
     <string name="restore_text">It replaces all expenses, tags and saved settings on this phone with the ones in the backup.</string>

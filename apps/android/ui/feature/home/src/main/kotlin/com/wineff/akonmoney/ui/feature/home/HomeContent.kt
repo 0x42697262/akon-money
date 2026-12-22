@@ -30,11 +30,13 @@ import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
 import com.wineff.akonmoney.ui.core.components.EmptyScreenAction
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.RestoreConfirmDialog
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -58,6 +60,7 @@ class HomeActions(
     val onRestore: () -> Unit = {},
     val onConfirmRestore: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 @Composable
@@ -68,19 +71,20 @@ fun HomeContent(
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    val calendarPage = !state.isEmpty && pagerState.currentPage == HomePage.Calendar.ordinal
+    val calendarPage = state.load == LoadState.Content && pagerState.currentPage == HomePage.Calendar.ordinal
     Scaffold(
         modifier = modifier,
         topBar = { HomeTopBar(state, calendarPage, actions) },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            if (!state.loading && !state.isEmpty) HomeFab(pagerState.currentPage == HomePage.Pace.ordinal, actions)
+            if (state.load == LoadState.Content) HomeFab(pagerState.currentPage == HomePage.Pace.ordinal, actions)
         },
     ) { padding ->
-        when {
-            state.loading -> LoadingScreen(Modifier.padding(padding))
-            state.isEmpty -> HomeEmpty(actions, Modifier.padding(padding))
-            else -> HomePages(state, pagerState, actions, padding)
+        when (state.load) {
+            LoadState.Loading -> LoadingScreen(Modifier.padding(padding))
+            LoadState.Empty -> HomeEmpty(actions, Modifier.padding(padding))
+            LoadState.Error -> ErrorScreen(actions.onRetry, Modifier.padding(padding))
+            LoadState.Content -> HomePages(state, pagerState, actions, padding)
         }
     }
     when (val dialog = state.dialog) {
@@ -123,7 +127,7 @@ private fun HomeTopBar(state: HomeState, calendarPage: Boolean, actions: HomeAct
         AppBar(
             title = monthTitle(YearMonth.from(state.today)),
             actions = {
-                if (!state.isEmpty && !state.loading) {
+                if (state.load == LoadState.Content) {
                     IconButton(onClick = actions.onSearch) {
                         Icon(AkonIcons.Search, contentDescription = stringResource(R.string.home_search))
                     }

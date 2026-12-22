@@ -15,6 +15,7 @@ import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.RouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedActions
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedContent
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
@@ -28,22 +29,26 @@ import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsContent
 import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsViewModel
 import kotlinx.coroutines.launch
 
+private val PreferencePages = setOf(Route.SettingsAppearance, Route.SettingsGeneral, Route.SettingsTags)
+
 @Composable
 fun SettingsScreen(route: Route) {
     val viewModel = routeViewModel<SettingsViewModel>(route)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val navigator = LocalRouteNavigator.current
     val actions = remember(viewModel, navigator) { settingsActions(viewModel, navigator) }
-    when (route) {
-        Route.SettingsAppearance -> AppearanceContent(state, actions)
-        Route.SettingsGeneral -> GeneralContent(state, actions)
-        Route.SettingsTags -> TagsSettingsContent(state, actions)
-        else -> SettingsRootContent(state, actions, LocalSnackbarHostState.current)
+    when {
+        route !in PreferencePages -> SettingsRootContent(state, actions, LocalSnackbarHostState.current)
+        state.load == LoadState.Error -> SettingsErrorContent(actions)
+        route == Route.SettingsAppearance -> AppearanceContent(state, actions)
+        route == Route.SettingsGeneral -> GeneralContent(state, actions)
+        else -> TagsSettingsContent(state, actions)
     }
 }
 
 private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavigator) = SettingsActions(
     onBack = navigator::back,
+    onRetry = viewModel::retry,
     onOpen = { item ->
         when (item) {
             SettingsItem.Appearance -> navigator.navigate(Route.SettingsAppearance)
@@ -115,6 +120,7 @@ fun CurrencySettingsScreen() {
                 onOpenAddSheetPicker = viewModel::openAddSheetPicker,
                 onToggleAddSheet = viewModel::toggleAddSheet,
                 onSaveAddSheet = viewModel::saveAddSheet,
+                onRetry = viewModel::retry,
             )
         }
     CurrencySettingsContent(state, actions, snackbarHostState)
@@ -131,6 +137,7 @@ fun AdvancedScreen() {
                 onBack = navigator::back,
                 onLogging = viewModel::setLogging,
                 onOpenLog = { navigator.navigate(Route.DebugLog) },
+                onRetry = viewModel::retry,
             )
         }
     AdvancedContent(state, actions)
@@ -172,6 +179,7 @@ fun DebugLogScreen() {
                 onAskClear = viewModel::askClear,
                 onDismissClear = viewModel::dismissClear,
                 onConfirmClear = viewModel::confirmClear,
+                onRetry = viewModel::retry,
             )
         }
     DebugLogContent(state, actions, snackbarHostState, listState)

@@ -29,10 +29,12 @@ import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.settings.widget.ChevronWidget
 import com.wineff.akonmoney.ui.core.settings.widget.PreferenceGroupHeader
 import com.wineff.akonmoney.ui.core.settings.widget.SwitchPreferenceWidget
 import com.wineff.akonmoney.ui.core.settings.widget.TextPreferenceWidget
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.settings.R
@@ -64,6 +66,7 @@ class CurrencySettingsActions(
     val onOpenAddSheetPicker: () -> Unit = {},
     val onToggleAddSheet: (String) -> Unit = {},
     val onSaveAddSheet: () -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 @Composable
@@ -87,6 +90,10 @@ fun CurrencySettingsContent(
     snackbarHostState: SnackbarHostState? = null,
 ) {
     SettingsScaffold(stringResource(R.string.settings_currency), actions.onBack, snackbarHostState) { padding ->
+        if (state.load == LoadState.Error) {
+            ErrorScreen(actions.onRetry, Modifier.padding(padding))
+            return@SettingsScaffold
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(TestTags.CURRENCY_LIST),
             contentPadding = padding,
@@ -119,7 +126,7 @@ fun CurrencySettingsContent(
                 )
             }
             item(key = KEY_RATES_HEADER) { PreferenceGroupHeader(stringResource(R.string.currency_saved_rates)) }
-            if (state.savedRates.isEmpty() && !state.loading) {
+            if (state.savedRates.isEmpty() && state.load == LoadState.Content) {
                 item(key = KEY_RATES_EMPTY) { HintText(stringResource(R.string.currency_saved_rates_empty)) }
             }
             items(state.savedRates, key = { it.fromCode + it.toCode }) { saved -> SavedRateRow(saved) }

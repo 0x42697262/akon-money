@@ -4,11 +4,15 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.RateOrigin
+import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.editor.edit.EditState
 import com.wineff.akonmoney.ui.feature.editor.edit.EditViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -46,6 +50,35 @@ class EditViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    @Test
+    fun `a core error shows the error state and retry loads the form again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val fake = FakeTagRepository()
+        val tags =
+            object : TagRepository by fake {
+                override fun tags(): Flow<List<Tag>> = failure.guard(fake.tags())
+            }
+        val viewModel =
+            EditViewModel(
+                SavedStateHandle(),
+                GRAB_ID,
+                null,
+                expenses,
+                tags,
+                FakeCurrencyRepository(),
+                preferences,
+                CLOCK,
+            )
+        collecting(viewModel)
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
     private fun viewModel(id: Long? = GRAB_ID, seed: ExpenseSeed? = null) = EditViewModel(
         SavedStateHandle(),
         id,
@@ -61,7 +94,7 @@ class EditViewModelTest {
         backgroundScope.launch { viewModel.state.collect {} }
     }
 
-    private suspend fun EditViewModel.loaded(): EditState = state.first { !it.loading }
+    private suspend fun EditViewModel.loaded(): EditState = state.first { it.load != LoadState.Loading }
 
     @Test
     fun `loads the expense into a clean draft`() = runTest(dispatcher) {

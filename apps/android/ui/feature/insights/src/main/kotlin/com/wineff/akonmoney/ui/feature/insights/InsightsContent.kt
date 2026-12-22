@@ -34,11 +34,13 @@ import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.InsightIcons
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.Instant
@@ -65,6 +67,7 @@ class InsightsActions(
     val onSelectWeekdays: (BarSelection) -> Unit = {},
     val onSelectDay: (LocalDate?) -> Unit = {},
     val onOpenReport: (ReportKind) -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 @Composable
@@ -89,7 +92,9 @@ fun InsightsContent(state: InsightsState, actions: InsightsActions, snackbarHost
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
             InsightsTabs(state.tab, actions.onTab)
             when {
-                state.loading -> LoadingScreen()
+                state.load == LoadState.Loading -> LoadingScreen()
+
+                state.load == LoadState.Error -> ErrorScreen(actions.onRetry)
 
                 state.empty ->
                     EmptyScreen(

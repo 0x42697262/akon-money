@@ -27,6 +27,7 @@ import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
+import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.launch
 
 @Composable
@@ -39,8 +40,8 @@ fun HistoryScreen() {
     var startPageApplied by rememberSaveable { mutableStateOf(false) }
     var shownFilter by rememberSaveable { mutableStateOf(state.filter) }
 
-    LaunchedEffect(state.loading) {
-        if (!state.loading && !startPageApplied) {
+    LaunchedEffect(state.load) {
+        if (state.load == LoadState.Content && !startPageApplied) {
             pagerState.scrollToPage(state.startPage.ordinal)
             startPageApplied = true
         }
@@ -50,8 +51,8 @@ fun HistoryScreen() {
             snapshotFlow { pagerState.settledPage }.collect { viewModel.onPageShown(HistoryPage.entries[it]) }
         }
     }
-    LaunchedEffect(state.filter, state.loading) {
-        if (!state.loading && state.filter != shownFilter) {
+    LaunchedEffect(state.filter, state.load) {
+        if (state.load == LoadState.Content && state.filter != shownFilter) {
             shownFilter = state.filter
             listState.scrollToItem(0)
         }
@@ -163,6 +164,7 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             onConfirmDelete = viewModel::confirmDelete,
             onGroup = viewModel::setGroup,
             onDrill = viewModel::drillInto,
+            onRetry = viewModel::retry,
         )
     }
 }

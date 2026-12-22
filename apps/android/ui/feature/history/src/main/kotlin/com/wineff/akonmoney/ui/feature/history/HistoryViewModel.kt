@@ -31,6 +31,9 @@ import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +73,7 @@ class HistoryViewModel(
     private val picker: StateFlow<SavedBulkPicker?> =
         savedState.getStateFlow(HistoryConstants.TAG_PICKER_STATE_KEY, null)
     private val eventChannel = Channel<HistoryEvent>(Channel.BUFFERED)
+    private val loadRetry = LoadRetry()
     private var loadedCount = 0
     private var matchingCount = 0L
 
@@ -127,6 +131,7 @@ class HistoryViewModel(
 
     val state: StateFlow<HistoryState> =
         combine(data, meta, ui, ::buildState)
+            .recoverLoad(loadRetry) { HistoryState(today = today, filter = filter.value, load = LoadState.Error) }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(HistoryConstants.STOP_TIMEOUT_MILLIS),
@@ -145,6 +150,8 @@ class HistoryViewModel(
             setPages(pages.value + 1)
         }
     }
+
+    fun retry() = loadRetry.retry()
 
     fun loadAll() {
         if (loadedCount >= matchingCount) return
@@ -358,7 +365,7 @@ class HistoryViewModel(
         val group = data.filter.timelineGroup(meta.preferences.historyGroup)
         return HistoryState(
             today = today,
-            loading = false,
+            load = LoadState.Content,
             hasExpenses = meta.hasExpenses,
             startPage = meta.preferences.historyOpensOn,
             showTransactionIds = meta.preferences.showTransactionIds,

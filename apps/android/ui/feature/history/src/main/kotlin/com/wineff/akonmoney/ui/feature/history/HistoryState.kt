@@ -10,6 +10,7 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.DayLabel
+import com.wineff.akonmoney.ui.core.state.LoadState
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -177,7 +178,7 @@ sealed interface HistoryDialog {
 @Immutable
 data class HistoryState(
     val today: LocalDate,
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val hasExpenses: Boolean = true,
     val startPage: HistoryPage = HistoryPage.Timeline,
     val showTransactionIds: Boolean = false,

@@ -46,6 +46,7 @@ fun InsightsScreen() {
                 onSelectWeekdays = viewModel::selectWeekdays,
                 onSelectDay = viewModel::selectDay,
                 onOpenReport = { report -> routeOf(report)?.let(navigator::navigate) },
+                onRetry = viewModel::retry,
             )
         }
     InsightsContent(state, actions, LocalSnackbarHostState.current)
@@ -73,6 +74,7 @@ fun LifestyleInflationScreen() {
                 onMigrationNow = viewModel::setMigrationNow,
                 onAcceptMigration = viewModel::acceptMigration,
                 onDismissMigration = viewModel::dismissMigration,
+                onRetry = viewModel::retry,
             )
         }
     InflationContent(state, actions)
@@ -92,4 +94,5 @@ private fun drillActions(viewModel: DrillViewModel, navigator: RouteNavigator, s
     onHistory = { state.history?.let { navigator.navigate(Route.HistoryFiltered(it)) } },
     onTag = viewModel::selectTag,
     onSelectMonths = viewModel::selectMonths,
+    onRetry = viewModel::retry,
 )

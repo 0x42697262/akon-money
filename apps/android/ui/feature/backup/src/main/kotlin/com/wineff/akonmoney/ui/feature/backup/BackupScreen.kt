@@ -63,6 +63,7 @@ fun BackupScreen() {
                 onMoveColumn = viewModel::moveColumn,
                 onFlag = viewModel::setFlag,
                 onExportCsv = { createCsv.launch(viewModel.csvFileName()) },
+                onRetry = viewModel::retry,
             )
         }
     BackupContent(state, actions, snackbarHostState)

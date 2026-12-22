@@ -3,11 +3,15 @@ package com.wineff.akonmoney.ui.feature.tags
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.color.Hsv
 import com.wineff.akonmoney.domain.color.Rgb
+import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.icons.IconGroup
+import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -35,6 +39,22 @@ class TagsViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    @Test
+    fun `a core error shows the error state and retry loads the list again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val guarded =
+            object : TagRepository by tags {
+                override fun tags(): Flow<List<Tag>> = failure.guard(tags.tags())
+            }
+        val viewModel = TagsViewModel(guarded, preferences)
+        backgroundScope.launch { viewModel.state.collect {} }
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
     private fun TestScope.started(): TagsViewModel {
         val viewModel = TagsViewModel(tags, preferences)
         backgroundScope.launch { viewModel.state.collect {} }
@@ -51,7 +71,7 @@ class TagsViewModelTest {
     fun `tags group by the saved category order, then extra categories, with usage counts`() = runTest(dispatcher) {
         val state = started().state.value
 
-        assertFalse(state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals(
             listOf(
                 "Food" to listOf("Coffee", "Daily Food", "Grocery"),
