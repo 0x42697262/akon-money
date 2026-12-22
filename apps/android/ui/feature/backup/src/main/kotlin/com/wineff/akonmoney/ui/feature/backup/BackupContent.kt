@@ -6,10 +6,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -39,12 +40,14 @@ import com.wineff.akonmoney.ui.core.icons.DataIcons
 import com.wineff.akonmoney.ui.core.icons.SettingsIcons
 import com.wineff.akonmoney.ui.core.settings.widget.PreferenceGroupHeader
 import com.wineff.akonmoney.ui.core.settings.widget.TextPreferenceWidget
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.core.util.secondaryItemAlpha
 import java.text.NumberFormat
+import com.wineff.akonmoney.ui.core.R as CoreR
 
-private val ButtonHeight = 44.dp
+private val ButtonHeight = 48.dp
 private val InfoIconSize = 18.dp
 private const val KEY_BUSY = "busy"
 private const val KEY_BUTTONS = "buttons"
@@ -69,6 +72,7 @@ class BackupActions(
     val onMoveColumn: (CsvColumnKey, Int) -> Unit = { _, _ -> },
     val onFlag: (CsvColumnKey, CsvFlag, Boolean) -> Unit = { _, _, _ -> },
     val onExportCsv: () -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 @Composable
@@ -112,16 +116,7 @@ fun BackupContent(state: BackupState, actions: BackupActions, snackbarHostState:
                     onPreferenceClick = actions.onImportCsv,
                 )
             }
-            item(key = KEY_DB_HEADER) { PreferenceGroupHeader(stringResource(R.string.backup_database_header)) }
-            state.stats?.let { stats ->
-                item(key = KEY_DB) {
-                    TextPreferenceWidget(
-                        modifier = Modifier.testTag(TestTags.BACKUP_DATABASE),
-                        title = databaseLine(stats),
-                        icon = SettingsIcons.Database,
-                    )
-                }
-            }
+            databaseItems(state, actions.onRetry)
         }
     }
     when (val dialog = state.dialog) {
@@ -132,6 +127,30 @@ fun BackupContent(state: BackupState, actions: BackupActions, snackbarHostState:
 
         null -> Unit
     }
+}
+
+private fun LazyListScope.databaseItems(state: BackupState, onRetry: () -> Unit) {
+    item(key = KEY_DB_HEADER) { PreferenceGroupHeader(stringResource(R.string.backup_database_header)) }
+    if (state.load == LoadState.Error) item(key = KEY_DB) { DatabaseError(onRetry) }
+    state.stats?.let { stats ->
+        item(key = KEY_DB) {
+            TextPreferenceWidget(
+                modifier = Modifier.testTag(TestTags.BACKUP_DATABASE),
+                title = databaseLine(stats),
+                icon = SettingsIcons.Database,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DatabaseError(onRetry: () -> Unit) {
+    TextPreferenceWidget(
+        modifier = Modifier.testTag(TestTags.ERROR_RETRY),
+        title = stringResource(CoreR.string.error_load_row),
+        icon = AkonIcons.Error,
+        onPreferenceClick = onRetry,
+    )
 }
 
 @Composable
@@ -193,7 +212,7 @@ private fun BackupButtons(busy: Boolean, actions: BackupActions) {
         FilledTonalButton(
             onClick = actions.onCreate,
             enabled = !busy,
-            modifier = Modifier.weight(1f).height(ButtonHeight).testTag(TestTags.BACKUP_CREATE),
+            modifier = Modifier.weight(1f).heightIn(min = ButtonHeight).testTag(TestTags.BACKUP_CREATE),
             contentPadding = PaddingValues(horizontal = MaterialTheme.padding.small),
         ) {
             ButtonLabel(DataIcons.Backup, stringResource(R.string.backup_create))
@@ -201,7 +220,7 @@ private fun BackupButtons(busy: Boolean, actions: BackupActions) {
         OutlinedButton(
             onClick = actions.onRestore,
             enabled = !busy,
-            modifier = Modifier.weight(1f).height(ButtonHeight).testTag(TestTags.BACKUP_RESTORE),
+            modifier = Modifier.weight(1f).heightIn(min = ButtonHeight).testTag(TestTags.BACKUP_RESTORE),
             contentPadding = PaddingValues(horizontal = MaterialTheme.padding.small),
         ) {
             ButtonLabel(AkonIcons.Restore, stringResource(R.string.backup_restore))
@@ -212,7 +231,7 @@ private fun BackupButtons(busy: Boolean, actions: BackupActions) {
 @Composable
 private fun ButtonLabel(icon: ImageVector, text: String) {
     Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-    Text(text = text, modifier = Modifier.padding(start = ButtonDefaults.IconSpacing), maxLines = 1)
+    Text(text = text, modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
 }
 
 @Composable

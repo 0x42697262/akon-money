@@ -1,15 +1,18 @@
 package com.wineff.akonmoney.ui.feature.history
 
 import androidx.compose.runtime.Immutable
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HistoryPage
+import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.DayLabel
+import com.wineff.akonmoney.ui.core.state.LoadState
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -121,31 +124,31 @@ sealed interface ActiveFilter {
     val key: String
 
     data class Dates(val period: Period, val from: LocalDate?, val to: LocalDate?) : ActiveFilter {
-        override val key: String get() = "period"
+        override val key: String get() = TestTags.HISTORY_CHIP_PERIOD_SUFFIX
     }
 
     data class Include(val tags: List<Tag>) : ActiveFilter {
-        override val key: String get() = "include"
+        override val key: String get() = TestTags.HISTORY_CHIP_INCLUDE_SUFFIX
     }
 
     data class Exclude(val tags: List<Tag>) : ActiveFilter {
-        override val key: String get() = "exclude"
+        override val key: String get() = TestTags.HISTORY_CHIP_EXCLUDE_SUFFIX
     }
 
     data class Amount(val low: String, val high: String?) : ActiveFilter {
-        override val key: String get() = "amount"
+        override val key: String get() = TestTags.HISTORY_CHIP_AMOUNT_SUFFIX
     }
 
     data class Weekdays(val days: List<DayOfWeek>) : ActiveFilter {
-        override val key: String get() = "weekdays"
+        override val key: String get() = TestTags.HISTORY_CHIP_WEEKDAYS_SUFFIX
     }
 
     data class Sorted(val sort: ExpenseSort) : ActiveFilter {
-        override val key: String get() = "sort"
+        override val key: String get() = TestTags.HISTORY_CHIP_SORT_SUFFIX
     }
 
     data class Grouped(val group: TimelineGroup) : ActiveFilter {
-        override val key: String get() = "group"
+        override val key: String get() = TestTags.HISTORY_CHIP_GROUP_SUFFIX
     }
 }
 
@@ -170,14 +173,12 @@ sealed interface HistoryDialog {
     data object AddTags : HistoryDialog
 
     data object RemoveTags : HistoryDialog
-
-    data class ConfirmDelete(val count: Int) : HistoryDialog
 }
 
 @Immutable
 data class HistoryState(
     val today: LocalDate,
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val hasExpenses: Boolean = true,
     val startPage: HistoryPage = HistoryPage.Timeline,
     val showTransactionIds: Boolean = false,
@@ -203,4 +204,6 @@ sealed interface HistoryEvent {
     data object ShowTimeline : HistoryEvent
 
     data class Error(val message: String?) : HistoryEvent
+
+    data class SaveFailed(val cause: DomainError) : HistoryEvent
 }

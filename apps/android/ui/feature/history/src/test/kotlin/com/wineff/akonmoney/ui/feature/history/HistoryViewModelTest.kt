@@ -2,6 +2,8 @@ package com.wineff.akonmoney.ui.feature.history
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.TagFilterState
@@ -9,11 +11,15 @@ import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.UnusualDayRule
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.DayLabel
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
+import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -54,6 +60,8 @@ private val SAMPLE =
         expense(9, "2026-10-05", 20_000, "Bus", TRANSPORT),
     )
 
+private const val MALFORMED_SETTING = "synthetic malformed setting"
+
 class HistoryViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private var expenses = FakeExpenseRepository(SAMPLE)
@@ -64,6 +72,81 @@ class HistoryViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a refused grouping write reports a save failure instead of crashing`() = runTest(dispatcher) {
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setHistoryGroup(group: HistoryGroup): Unit =
+                    throw DomainError.Storage(MALFORMED_SETTING)
+            }
+        val viewModel =
+            HistoryViewModel(
+                SavedStateHandle(),
+                expenses,
+                FakeTagRepository(),
+                FakeCurrencyRepository(),
+                refusing,
+                CLOCK,
+            )
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setGroup(HistoryGroup.Week)
+            advanceUntilIdle()
+            assertIs<HistoryEvent.SaveFailed>(awaitItem())
+        }
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
+    @Test
+    fun `a refused last-page write reports a save failure instead of crashing`() = runTest(dispatcher) {
+        preferences.setHistoryStartLastViewed()
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setHistoryLastPage(page: HistoryPage): Unit =
+                    throw DomainError.Storage(MALFORMED_SETTING)
+            }
+        val viewModel =
+            HistoryViewModel(
+                SavedStateHandle(),
+                expenses,
+                FakeTagRepository(),
+                FakeCurrencyRepository(),
+                refusing,
+                CLOCK,
+            )
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.onPageShown(HistoryPage.Months)
+            advanceUntilIdle()
+            assertIs<HistoryEvent.SaveFailed>(awaitItem())
+        }
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
+    @Test
+    fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val fake = FakeCurrencyRepository()
+        val currency =
+            object : CurrencyRepository by fake {
+                override fun mainCurrency(): Flow<Currency> = failure.guard(fake.mainCurrency())
+            }
+        val viewModel =
+            HistoryViewModel(SavedStateHandle(), expenses, FakeTagRepository(), currency, preferences, CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
 
     private fun viewModel(handle: SavedStateHandle = SavedStateHandle()) = HistoryViewModel(
         handle,
@@ -93,7 +176,7 @@ class HistoryViewModelTest {
     fun `groups rows by local day with day totals that leave transfers out`() = runTest(dispatcher) {
         val state = started().state.value
 
-        assertFalse(state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals(9L, state.total)
         assertEquals(listOf(1L, 2, 3, 4, 5, 6, 7, 8, 9), state.rowIds())
         val days = state.days()
@@ -429,27 +512,26 @@ class HistoryViewModelTest {
     }
 
     @Test
-    fun `deleting a selection asks once and hands every row over for undo`() = runTest(dispatcher) {
-        val viewModel = started()
-        val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
-        viewModel.toggleSelection(rows.first { it.id == 1L })
-        viewModel.toggleSelection(rows.first { it.id == 3L })
-        viewModel.toggleSelection(rows.first { it.id == 5L })
+    fun `deleting a selection deletes at once without asking and hands every row over for undo`() =
+        runTest(dispatcher) {
+            val viewModel = started()
+            val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
+            viewModel.toggleSelection(rows.first { it.id == 1L })
+            viewModel.toggleSelection(rows.first { it.id == 3L })
+            viewModel.toggleSelection(rows.first { it.id == 5L })
 
-        viewModel.events.test {
-            viewModel.askDelete()
-            advanceUntilIdle()
-            assertEquals(HistoryDialog.ConfirmDelete(3), viewModel.state.value.dialog)
-            viewModel.confirmDelete()
-            advanceUntilIdle()
+            viewModel.events.test {
+                viewModel.deleteSelected()
+                advanceUntilIdle()
+                assertNull(viewModel.state.value.dialog)
 
-            val deleted = assertIs<HistoryEvent.Deleted>(awaitItem()).expenses
-            assertEquals(listOf(1L, 3L, 5L), deleted.map(Expense::id))
+                val deleted = assertIs<HistoryEvent.Deleted>(awaitItem()).expenses
+                assertEquals(listOf(1L, 3L, 5L), deleted.map(Expense::id))
+            }
+            assertEquals(listOf(listOf(1L, 3L, 5L)), expenses.bulkDeletes)
+            assertEquals(listOf(2L, 4, 6, 7, 8, 9), viewModel.state.value.rowIds())
+            assertNull(viewModel.state.value.selection)
         }
-        assertEquals(listOf(listOf(1L, 3L, 5L)), expenses.bulkDeletes)
-        assertEquals(listOf(2L, 4, 6, 7, 8, 9), viewModel.state.value.rowIds())
-        assertNull(viewModel.state.value.selection)
-    }
 
     @Test
     fun `undo of a bulk delete brings every row back`() = runTest(dispatcher) {
@@ -458,8 +540,7 @@ class HistoryViewModelTest {
         listOf(2L, 4L).forEach { id -> viewModel.toggleSelection(rows.first { it.id == id }) }
 
         viewModel.events.test {
-            viewModel.askDelete()
-            viewModel.confirmDelete()
+            viewModel.deleteSelected()
             advanceUntilIdle()
             val deleted = assertIs<HistoryEvent.Deleted>(awaitItem()).expenses
             expenses.restoreMany(deleted)
@@ -479,8 +560,7 @@ class HistoryViewModelTest {
         expenses.failNextBulkDelete = true
 
         viewModel.events.test {
-            viewModel.askDelete()
-            viewModel.confirmDelete()
+            viewModel.deleteSelected()
             advanceUntilIdle()
             assertIs<HistoryEvent.Error>(awaitItem())
         }

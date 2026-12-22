@@ -1,7 +1,9 @@
 package com.wineff.akonmoney.ui.feature.insights.inflation
 
 import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.IncomeStep
@@ -10,12 +12,17 @@ import com.wineff.akonmoney.domain.report.InflationReport
 import com.wineff.akonmoney.domain.report.InflationTier
 import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MonthSpending
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.ChartBar
+import com.wineff.akonmoney.ui.feature.insights.FailureSwitch
 import com.wineff.akonmoney.ui.feature.insights.FakeCurrencyRepository
 import com.wineff.akonmoney.ui.feature.insights.FakeIncomeRepository
 import com.wineff.akonmoney.ui.feature.insights.FakePreferencesRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -90,6 +97,8 @@ private fun pesos(expression: String, code: String): Long {
     }
 }
 
+private const val SYNTHETIC_INCOME_FAILURE = "synthetic income failure"
+
 class InflationViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val currency = FakeCurrencyRepository().apply { evaluate = ::pesos }
@@ -99,6 +108,49 @@ class InflationViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a refused income write keeps the typed step and reports a save failure`() = runTest(dispatcher) {
+        val income = FakeIncomeRepository(IncomeSteps(listOf(JAN_STEP), saved = true))
+        val refusing =
+            object : IncomeRepository by income {
+                override suspend fun setIncomeSteps(steps: List<IncomeStep>): Unit =
+                    throw DomainError.Storage(SYNTHETIC_INCOME_FAILURE)
+            }
+        val viewModel = InflationViewModel(SavedStateHandle(), refusing, FakePreferencesRepository(), currency, CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        viewModel.openAddStep()
+        viewModel.setStepMonth(MAR_2026)
+        viewModel.setStepAmount("52000")
+
+        viewModel.events.test {
+            viewModel.saveStep()
+            advanceUntilIdle()
+            assertIs<InflationEvent.SaveFailed>(awaitItem())
+        }
+        val sheet = assertIs<InflationSheet.Step>(viewModel.state.value.sheet)
+        assertEquals("52000", sheet.amount)
+    }
+
+    @Test
+    fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val guarded =
+            object : CurrencyRepository by currency {
+                override fun mainCurrency(): Flow<Currency> = failure.guard(currency.mainCurrency())
+            }
+        val viewModel =
+            InflationViewModel(SavedStateHandle(), FakeIncomeRepository(), FakePreferencesRepository(), guarded, CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
 
     private fun TestScope.started(
         income: FakeIncomeRepository,
@@ -120,7 +172,7 @@ class InflationViewModelTest {
         val viewModel = started(income)
 
         val state = viewModel.state.value
-        assertEquals(false, state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals("₱", state.currencySymbol)
         assertEquals(listOf(TODAY), income.asOf.distinct())
         val ui = viewModel.reportUi()

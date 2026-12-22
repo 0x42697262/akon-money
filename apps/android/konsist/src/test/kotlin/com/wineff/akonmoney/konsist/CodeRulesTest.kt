@@ -15,6 +15,18 @@ private val ATTRIBUTION_HEADER = listOf(
 private val COMMENT_START = Regex("""(^|\s)(//|/\*)""")
 private val STRING_LITERAL = Regex(""""(?:[^"\\]|\\.)*"""")
 private val TEXT_WITH_LITERAL = Regex("""\bText\(\s*"""")
+private val OF_PATTERN = Regex("""\bofPattern\(""")
+private const val UI_ROOT = "ui"
+private const val APP_ROOT = "app"
+private const val MAIN_SOURCES = "/src/main/"
+private val TAG_LITERAL = Regex("""\b(testTag\(\s*"|(tag|testTag|testTagPrefix)\s*=\s*")""")
+private val SINGLE_LETTER_NAME =
+    Regex(
+        """\b(?:val|var)\s+([a-z])\b|[(,]\s*([a-z])\s*:\s*[A-Z]|\{\s*([a-z])\s*[,-]|for\s*\(\s*([a-z])\s+in\b|catch\s*\(\s*([a-z])\s*:""",
+    )
+private val ALLOWED_SHORT_NAMES = setOf("x", "y")
+private val LABEL_LITERAL = Regex("""\b(contentDescription|label)\s*=\s*"""")
+private const val DATE_FORMAT_HOME = "ui/core/src/main/kotlin/com/wineff/akonmoney/ui/core/format/"
 private const val FEATURE_MODULE_PREFIX = "ui/feature/"
 private val FEATURE_FORBIDDEN_IMPORTS = listOf("com.wineff.akonmoney.data.", "com.wineff.akonmoney.ffi.")
 
@@ -54,6 +66,57 @@ class CodeRulesTest {
                     .map { (number, _) -> "${relative(file)}:$number" }
             }
         assertTrue(offenders.isEmpty(), "literal UI strings: $offenders")
+    }
+
+    private fun uiMainFiles(): List<File> = sourceFiles().filter { file ->
+        val path = relative(file)
+        (path.startsWith(UI_ROOT) || path.startsWith(APP_ROOT)) && path.contains(MAIN_SOURCES)
+    }
+
+    @Test
+    fun `test tags come from TestTags`() {
+        val offenders = uiMainFiles().flatMap { file ->
+            codeLines(file)
+                .filter { (_, line) -> TAG_LITERAL.containsMatchIn(line) }
+                .map { (number, _) -> "${relative(file)}:$number" }
+        }
+        assertTrue(offenders.isEmpty(), "literal test tags: $offenders")
+    }
+
+    @Test
+    fun `content descriptions and labels are not literals`() {
+        val offenders = uiMainFiles().flatMap { file ->
+            codeLines(file)
+                .filter { (_, line) -> LABEL_LITERAL.containsMatchIn(line) }
+                .map { (number, _) -> "${relative(file)}:$number" }
+        }
+        assertTrue(offenders.isEmpty(), "literal descriptions or labels: $offenders")
+    }
+
+    @Test
+    fun `names are longer than one letter except drawing coordinates`() {
+        val offenders = sourceFiles().flatMap { file ->
+            codeLines(file).flatMap { (number, line) ->
+                SINGLE_LETTER_NAME.findAll(line.replace(STRING_LITERAL, ""))
+                    .mapNotNull { match -> match.groupValues.drop(1).firstOrNull { it.isNotEmpty() } }
+                    .filterNot { it in ALLOWED_SHORT_NAMES }
+                    .map { name -> "${relative(file)}:$number ($name)" }
+                    .toList()
+            }
+        }
+        assertTrue(offenders.isEmpty(), "single-letter names: $offenders")
+    }
+
+    @Test
+    fun `ui date patterns live only in the core format package`() {
+        val offenders = sourceFiles()
+            .filter { relative(it).startsWith(UI_ROOT) && !relative(it).startsWith(DATE_FORMAT_HOME) }
+            .flatMap { file ->
+                codeLines(file)
+                    .filter { (_, line) -> OF_PATTERN.containsMatchIn(line) }
+                    .map { (number, _) -> "${relative(file)}:$number" }
+            }
+        assertTrue(offenders.isEmpty(), "ofPattern outside ui/core format: $offenders")
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import org.junit.Rule
 import org.junit.Test
@@ -24,7 +25,7 @@ class MoreRowsTest {
         compose.setContent {
             AkonTheme {
                 MoreContent(
-                    state = MoreState(loading = false, expenseCount = 1, tagCount = 1, categoryCount = 1),
+                    state = MoreState(load = LoadState.Content, expenseCount = 1, tagCount = 1, categoryCount = 1),
                     actions = MoreActions(),
                     versionName = "1.0.0",
                     showGallery = false,

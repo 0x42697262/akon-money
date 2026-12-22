@@ -21,6 +21,8 @@ import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.format.minorToInput
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import com.wineff.akonmoney.ui.feature.editor.AmountPreview
 import com.wineff.akonmoney.ui.feature.editor.Conversion
 import com.wineff.akonmoney.ui.feature.editor.DateChoice
@@ -54,7 +56,7 @@ import java.time.temporal.ChronoUnit
 @Immutable
 data class AddState(
     val today: LocalDate,
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val draft: Draft? = null,
     val main: Currency? = null,
     val amount: AmountPreview = AmountPreview.Empty,
@@ -73,7 +75,7 @@ data class AddState(
 
 class AddViewModel(
     savedState: SavedStateHandle,
-    seed: ExpenseSeed,
+    private val seed: ExpenseSeed,
     private val expenses: ExpenseRepository,
     tags: TagRepository,
     currencyRepository: CurrencyRepository,
@@ -91,7 +93,10 @@ class AddViewModel(
         expenses
             .expenses(ExpenseQuery(pageSize = EditorConstants.RECENT_LOOKBACK))
             .map { it.items }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+            .recoverLoad(loadRetry) { error ->
+                loadError.value = error
+                emptyList()
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val tagData =
         preferences.preferences().map { it.mostUsedTagCount }.distinctUntilChanged().flatMapLatest { count ->
             combine(tags.mostUsed(count), tags.tags(), preferences.preferences()) { mostUsed, all, prefs ->
@@ -100,16 +105,17 @@ class AddViewModel(
         }
     private val preview = combine(draft, amount, rate, mainCurrency, ::Preview)
     private val lists = combine(allCurrencies, recentExpenses, tagData, preferences.preferences(), ::Lists)
-    private val flags = combine(dialog, saving, ::Pair)
+    private val flags = combine(dialog, saving, loadError, ::Triple)
 
     val state: StateFlow<AddState> =
         combine(preview, lists, flags) { preview, lists, flags ->
+            if (flags.third != null) return@combine AddState(today = today, load = LoadState.Error)
             val current = preview.draft ?: return@combine AddState(today = today)
             val main = preview.main
             val amount = preview.amount
             AddState(
                 today = today,
-                loading = false,
+                load = LoadState.Content,
                 draft = current,
                 main = main,
                 amount = amount,
@@ -126,28 +132,43 @@ class AddViewModel(
                 saving = flags.second,
                 dialog = flags.first,
             )
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(EditorConstants.STOP_TIMEOUT_MILLIS),
-            AddState(today = today),
-        )
+        }.recoverLoad(loadRetry) { AddState(today = today, load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(EditorConstants.STOP_TIMEOUT_MILLIS),
+                AddState(today = today),
+            )
 
     init {
+        loadDraft()
+    }
+
+    override fun retry() {
+        super.retry()
+        if (draft.value == null) loadDraft()
+    }
+
+    private fun loadDraft() {
         viewModelScope.launch {
-            val main = mainCurrency.first()
-            val currencies = currencyRepository.currencies()
-            allCurrencies.value = currencies
-            draft.value =
-                restoredDraft?.toDraft(currencies, main) ?: Draft(
-                    expression = seed.expression,
-                    currency = seed.currencyCode?.let { code -> currencies.firstOrNull { it.code == code } } ?: main,
-                    date = seed.date ?: today,
-                    time = seed.time ?: LocalTime.now(clock).truncatedTo(ChronoUnit.MINUTES),
-                    tagIds = seed.tagIds,
-                    note = seed.note.take(EditorConstants.NOTE_MAX_LENGTH),
-                )
+            try {
+                val main = mainCurrency.first()
+                val currencies = currencyRepository.currencies()
+                allCurrencies.value = currencies
+                draft.value = restoredDraft?.toDraft(currencies, main) ?: seededDraft(currencies, main)
+            } catch (error: DomainError) {
+                loadError.value = error
+            }
         }
     }
+
+    private fun seededDraft(currencies: List<Currency>, main: Currency) = Draft(
+        expression = seed.expression,
+        currency = seed.currencyCode?.let { code -> currencies.firstOrNull { it.code == code } } ?: main,
+        date = seed.date ?: today,
+        time = seed.time ?: LocalTime.now(clock).truncatedTo(ChronoUnit.MINUTES),
+        tagIds = seed.tagIds,
+        note = seed.note.take(EditorConstants.NOTE_MAX_LENGTH),
+    )
 
     fun onKey(key: KeypadKey) {
         draft.update { it?.copy(expression = ExpressionInput.apply(it.expression, key)) }

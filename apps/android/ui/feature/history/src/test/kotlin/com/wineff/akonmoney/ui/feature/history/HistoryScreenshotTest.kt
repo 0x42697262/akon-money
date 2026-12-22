@@ -23,6 +23,7 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import org.junit.Test
@@ -127,7 +128,7 @@ private fun sampleState(
         )
     return HistoryState(
         today = TODAY,
-        loading = false,
+        load = LoadState.Content,
         filter = filter,
         group = group,
         activeFilters = activeFilters(filter, SAMPLE_TAGS.associateBy { it.id }, PESO, group),

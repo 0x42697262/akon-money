@@ -4,8 +4,10 @@ import androidx.compose.runtime.Immutable
 import com.wineff.akonmoney.domain.color.ColorMath
 import com.wineff.akonmoney.domain.color.Hsv
 import com.wineff.akonmoney.domain.color.Rgb
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.ui.core.icons.IconGroup
+import com.wineff.akonmoney.ui.core.state.LoadState
 
 @Immutable
 data class TagRow(val tag: Tag, val uses: Long)
@@ -130,7 +132,7 @@ sealed interface TagsDialog {
 
 @Immutable
 data class TagsState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val search: String? = null,
     val sections: List<TagSection> = emptyList(),
     val categories: List<CategoryInfo> = emptyList(),
@@ -145,4 +147,6 @@ sealed interface TagsEvent {
     data class TagDeleted(val name: String) : TagsEvent
 
     data class Error(val message: String?) : TagsEvent
+
+    data class SavedWithoutSettings(val cause: DomainError) : TagsEvent
 }

@@ -38,6 +38,7 @@ import com.wineff.akonmoney.domain.color.Rgb
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBarTitle
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.SearchToolbar
 import com.wineff.akonmoney.ui.core.components.TagAvatar
@@ -46,6 +47,7 @@ import com.wineff.akonmoney.ui.core.components.glyph
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.IconGroup
 import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -61,6 +63,7 @@ private val ListBottomPadding = 88.dp
 @Stable
 class TagsActions(
     val onBack: () -> Unit = {},
+    val onRetry: () -> Unit = {},
     val onSearch: (String?) -> Unit = {},
     val onMove: (String, String) -> Unit = { _, _ -> },
     val onDrop: () -> Unit = {},
@@ -135,7 +138,8 @@ fun TagsContent(
         },
     ) { padding ->
         when {
-            state.loading -> Unit
+            state.load == LoadState.Loading -> Unit
+            state.load == LoadState.Error -> ErrorScreen(actions.onRetry, Modifier.padding(padding))
             state.sections.isEmpty() -> TagsEmpty(searching = !state.search.isNullOrBlank(), padding = padding)
             else -> TagList(state, actions, listState, padding)
         }

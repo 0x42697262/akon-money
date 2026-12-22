@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillActions
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillContent
@@ -38,7 +39,7 @@ class DrillReadOnlyRowsTest {
         val tag = Tag(1, "Daily Food", "#F59E0B", "Food", false)
         val state =
             DrillState(
-                loading = false,
+                load = LoadState.Content,
                 drill = InsightDrill(InsightDrillKind.Category, "Food", DAY.withDayOfMonth(1), DAY),
                 today = DAY,
                 days = listOf(

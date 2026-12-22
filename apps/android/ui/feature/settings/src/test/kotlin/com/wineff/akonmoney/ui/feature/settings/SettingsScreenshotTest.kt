@@ -12,6 +12,7 @@ import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.ui.core.settings.widget.ListPreferenceDialog
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedActions
@@ -25,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private val LOADED = SettingsState(loading = false, preferences = Preferences())
+private val LOADED = SettingsState(load = LoadState.Content, preferences = Preferences())
 
 private val LOG_LINES =
     listOf(
@@ -99,7 +100,7 @@ class SettingsScreenshotTest {
     fun advanced() = capture("advanced") {
         AdvancedContent(
             AdvancedState(
-                loading = false,
+                load = LoadState.Content,
                 log = DebugLogInfo(enabled = true, sizeBytes = 18_640, entries = 212),
                 stats = DbStats(1_258_291, 2_814, 48, 7),
             ),
@@ -110,7 +111,7 @@ class SettingsScreenshotTest {
     @Test
     fun debugLog() = capture("debug-log") {
         DebugLogContent(
-            DebugLogState(loading = false, info = DebugLogInfo(true, 512, LOG_LINES.size), lines = LOG_LINES),
+            DebugLogState(load = LoadState.Content, info = DebugLogInfo(true, 512, LOG_LINES.size), lines = LOG_LINES),
             DebugLogActions(),
         )
     }
@@ -119,7 +120,7 @@ class SettingsScreenshotTest {
     fun debugLogClear() = capture("debug-log-clear") {
         DebugLogContent(
             DebugLogState(
-                loading = false,
+                load = LoadState.Content,
                 info = DebugLogInfo(true, 512, LOG_LINES.size),
                 lines = LOG_LINES,
                 confirmClear = true,
@@ -130,6 +131,6 @@ class SettingsScreenshotTest {
 
     @Test
     fun debugLogEmpty() = capture("debug-log-empty") {
-        DebugLogContent(DebugLogState(loading = false), DebugLogActions())
+        DebugLogContent(DebugLogState(load = LoadState.Content), DebugLogActions())
     }
 }

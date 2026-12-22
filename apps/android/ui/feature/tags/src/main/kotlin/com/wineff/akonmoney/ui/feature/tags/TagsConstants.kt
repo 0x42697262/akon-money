@@ -2,6 +2,8 @@ package com.wineff.akonmoney.ui.feature.tags
 
 object TagsConstants {
     const val STOP_TIMEOUT_MILLIS = 5_000L
+    const val SEARCH_STATE_KEY = "tags_search"
+    const val DIALOG_STATE_KEY = "tags_dialog"
     const val DEFAULT_CATEGORY = "Custom"
     const val DEFAULT_COLOR = "#2B6FF0"
     const val CATEGORY_KEY_PREFIX = "category:"

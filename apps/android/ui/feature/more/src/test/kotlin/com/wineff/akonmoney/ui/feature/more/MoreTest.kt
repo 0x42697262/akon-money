@@ -31,6 +31,7 @@ import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.feature.more.about.AboutContent
 import com.wineff.akonmoney.ui.feature.more.about.AboutVersion
@@ -201,6 +202,24 @@ class MoreTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
+    fun `a core error keeps the menu and retry loads the counts again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val fake = FixedTags(TAGS)
+        val tags =
+            object : TagRepository by fake {
+                override fun tags(): Flow<List<Tag>> = failure.guard(fake.tags())
+            }
+        val viewModel = MoreViewModel(CountingExpenses(EXPENSE_TOTAL), tags, FixedPreferences(Preferences()))
+        backgroundScope.launch { viewModel.state.collect {} }
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+        assertEquals(EXPENSE_TOTAL, viewModel.state.value.expenseCount)
+    }
+
+    @Test
     fun `counts expenses, tags and categories including ones only found on tags`() = runTest(dispatcher) {
         val expenses = CountingExpenses(EXPENSE_TOTAL)
         val viewModel =
@@ -212,7 +231,7 @@ class MoreTest {
         backgroundScope.launch { viewModel.state.collect {} }
 
         val state = viewModel.state.value
-        assertFalse(state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals(EXPENSE_TOTAL, state.expenseCount)
         assertEquals(3, state.tagCount)
         assertEquals(3, state.categoryCount)
@@ -237,7 +256,12 @@ class MoreTest {
         captureRoboImage("src/test/screenshots/t046-more.png") {
             AkonTheme(themeMode = UiThemeMode.Dark) {
                 MoreContent(
-                    state = MoreState(loading = false, expenseCount = EXPENSE_TOTAL, tagCount = 48, categoryCount = 9),
+                    state = MoreState(
+                        load = LoadState.Content,
+                        expenseCount = EXPENSE_TOTAL,
+                        tagCount = 48,
+                        categoryCount = 9,
+                    ),
                     actions = MoreActions(),
                     versionName = "1.0.0",
                     showGallery = false,

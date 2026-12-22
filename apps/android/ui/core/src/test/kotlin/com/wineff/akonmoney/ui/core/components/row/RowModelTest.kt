@@ -154,9 +154,17 @@ class RowModelTest {
     @Test
     fun `week and month grouping show the weekday before the time`() {
         val saturday = LocalDate.of(2026, 11, 14)
-        assertEquals("Sat 12:20", weekdayTime(saturday, LocalTime.of(12, 20), Locale.US))
-        assertEquals("Thu 01:10", weekdayTime(LocalDate.of(2026, 11, 12), LocalTime.of(1, 10), Locale.US))
-        assertEquals("Sat", weekdayTime(saturday, null, Locale.US))
-        assertEquals("08:05", clockTime(LocalTime.of(8, 5), Locale.US))
+        assertEquals("Sat 12:20", weekdayTime(saturday, LocalTime.of(12, 20), Locale.US, is24Hour = true))
+        assertEquals(
+            "Thu 01:10",
+            weekdayTime(LocalDate.of(2026, 11, 12), LocalTime.of(1, 10), Locale.US, is24Hour = true),
+        )
+        assertEquals("Sat", weekdayTime(saturday, null, Locale.US, is24Hour = true))
+        assertEquals("08:05", clockTime(LocalTime.of(8, 5), Locale.US, is24Hour = true))
+        assertEquals("8:05 AM", clockTime(LocalTime.of(8, 5), Locale.US, is24Hour = false))
+        assertEquals(
+            "Thu 1:10 AM",
+            weekdayTime(LocalDate.of(2026, 11, 12), LocalTime.of(1, 10), Locale.US, is24Hour = false),
+        )
     }
 }

@@ -98,4 +98,5 @@
         <item quantity="other">Its %1$d tags move to “%2$s”.</item>
     </plurals>
     <string name="category_done">Done</string>
+    <string name="tags_saved_without_settings">The tag change is saved, but its icon or category order isn’t. Try again.</string>
 </resources>

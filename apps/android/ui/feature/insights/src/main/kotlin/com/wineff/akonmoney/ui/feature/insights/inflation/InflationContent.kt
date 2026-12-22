@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,12 +45,14 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
 import com.wineff.akonmoney.ui.core.components.AppBar
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Pill
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.settings.widget.PreferenceGroupHeader
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.insights.HintText
@@ -76,8 +79,9 @@ private const val KEY_INCOME = "income"
 private const val KEY_ADD = "add"
 
 @Composable
-fun InflationContent(state: InflationState, actions: InflationActions) {
+fun InflationContent(state: InflationState, actions: InflationActions, snackbarHostState: SnackbarHostState? = null) {
     Scaffold(
+        snackbarHostState = snackbarHostState,
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(R.string.inflation_title),
@@ -86,8 +90,12 @@ fun InflationContent(state: InflationState, actions: InflationActions) {
             )
         },
     ) { padding ->
-        if (state.loading) {
+        if (state.load == LoadState.Loading) {
             LoadingScreen(Modifier.padding(padding))
+            return@Scaffold
+        }
+        if (state.load == LoadState.Error) {
+            ErrorScreen(actions.onRetry, Modifier.padding(padding))
             return@Scaffold
         }
         LazyColumn(

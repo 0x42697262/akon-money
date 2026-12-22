@@ -32,14 +32,16 @@ import com.wineff.akonmoney.ui.core.components.VerticalFastScroller
 import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
 import com.wineff.akonmoney.ui.core.components.row.ExpenseRowData
 import com.wineff.akonmoney.ui.core.components.row.clockTime
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
+import com.wineff.akonmoney.ui.core.format.is24HourClock
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 
 private const val ROW_CONTENT_TYPE = "row"
 private const val DAY_CONTENT_TYPE = "day"
@@ -64,7 +66,7 @@ internal fun TimelinePage(
     val entries by rememberUpdatedState(state.entries)
     val monthTotals by rememberUpdatedState(state.monthTotals)
     val grouped = state.group == TimelineGroup.Timeline
-    val monthFormatter = DateTimeFormatter.ofPattern(HistoryConstants.MONTH_PATTERN, locale)
+    val monthFormatter = DateFormats.formatter(DateSkeleton.ShortMonthYear, locale)
     PinToTopOnInsert(listState, state.entries.firstOrNull()?.let(::entryListKey))
     VerticalFastScroller(
         listState = listState,
@@ -191,7 +193,7 @@ private fun GroupHeader(entry: TimelineEntry.Day, tapFilter: Boolean, actions: H
 private fun rowTime(item: HistoryItem, state: HistoryState): String? {
     val locale = currentLocale()
     return if (state.filter.isGrouped) {
-        item.time?.let { clockTime(it, locale) }
+        item.time?.let { clockTime(it, locale, is24HourClock()) }
     } else {
         dayLabelText(dayLabel(item.date, state.today, locale))
     }

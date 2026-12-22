@@ -41,10 +41,12 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.ConfirmDialog
 import com.wineff.akonmoney.ui.core.components.DropdownMenu
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.TagChipIcon
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.editor.AmountPreview
 import com.wineff.akonmoney.ui.feature.editor.ClickableField
@@ -80,6 +82,7 @@ class EditActions(
     val onDelete: () -> Unit = {},
     val onDiscard: () -> Unit = {},
     val onKeepEditing: () -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 @Composable
@@ -96,10 +99,10 @@ fun EditContent(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { padding ->
         val draft = state.draft
-        if (draft == null) {
-            LoadingScreen(Modifier.padding(padding))
-        } else {
-            EditForm(state, draft, actions, Modifier.padding(padding))
+        when {
+            state.load == LoadState.Error -> ErrorScreen(actions.onRetry, Modifier.padding(padding))
+            draft == null -> LoadingScreen(Modifier.padding(padding))
+            else -> EditForm(state, draft, actions, Modifier.padding(padding))
         }
     }
     if (state.dialog == EditorDialog.Discard) {

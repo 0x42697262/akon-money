@@ -37,7 +37,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.amount
 import com.wineff.akonmoney.ui.core.theme.amountLarge
 import com.wineff.akonmoney.ui.core.theme.padding
@@ -79,10 +81,20 @@ class AddActions(
     val onRepeat: (RepeatItem) -> Unit = {},
     val onEditRate: () -> Unit = {},
     val onSave: () -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
 
 @Composable
 fun AddContent(state: AddState, actions: AddActions, modifier: Modifier = Modifier, error: String? = null) {
+    if (state.load == LoadState.Error) {
+        ErrorScreen(actions.onRetry, modifier)
+    } else {
+        AddForm(state, actions, modifier, error)
+    }
+}
+
+@Composable
+private fun AddForm(state: AddState, actions: AddActions, modifier: Modifier, error: String?) {
     val draft = state.draft ?: return
     val main = state.main ?: return
     val noteFocus = remember { FocusRequester() }

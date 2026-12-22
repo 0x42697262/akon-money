@@ -17,6 +17,8 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
 import com.wineff.akonmoney.ui.core.format.minorToFixedInput
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import com.wineff.akonmoney.ui.feature.editor.AmountPreview
 import com.wineff.akonmoney.ui.feature.editor.Conversion
 import com.wineff.akonmoney.ui.feature.editor.Draft
@@ -48,7 +50,7 @@ data class EditInfo(val id: Long, val createdAt: OffsetDateTime?, val updatedAt:
 @Immutable
 data class EditState(
     val today: LocalDate,
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val isNew: Boolean = false,
     val draft: Draft? = null,
     val main: Currency? = null,
@@ -91,7 +93,7 @@ class EditViewModel(
             val dirty = isDirty(current, preview.original)
             EditState(
                 today = today,
-                loading = false,
+                load = LoadState.Content,
                 isNew = expenseId == null,
                 draft = current,
                 main = preview.main,
@@ -108,11 +110,12 @@ class EditViewModel(
                 saving = extras.saving,
                 dialog = extras.dialog,
             )
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(EditorConstants.STOP_TIMEOUT_MILLIS),
-            EditState(today = today, isNew = expenseId == null),
-        )
+        }.recoverLoad(loadRetry) { EditState(today = today, load = LoadState.Error, isNew = expenseId == null) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(EditorConstants.STOP_TIMEOUT_MILLIS),
+                EditState(today = today, isNew = expenseId == null),
+            )
 
     init {
         viewModelScope.launch {

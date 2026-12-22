@@ -1,13 +1,20 @@
 package com.wineff.akonmoney.ui.feature.tags
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.color.Hsv
 import com.wineff.akonmoney.domain.color.Rgb
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.icons.IconGroup
+import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -24,6 +31,10 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+private const val MALFORMED_SETTING = "synthetic malformed setting"
+
+private const val PICKED_ICON = "local_parking"
+
 class TagsViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val tags = FakeTagRepository()
@@ -35,11 +46,160 @@ class TagsViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.started(): TagsViewModel {
-        val viewModel = TagsViewModel(tags, preferences)
+    private fun refusingIcons(): PreferencesRepository = object : PreferencesRepository by preferences {
+        override suspend fun setTagIcon(tagId: Long, icon: String?): Unit = throw DomainError.Storage(MALFORMED_SETTING)
+    }
+
+    @Test
+    fun `a refused icon write after a new tag is saved closes the editor and never creates it twice`() =
+        runTest(dispatcher) {
+            val viewModel = TagsViewModel(SavedStateHandle(), tags, refusingIcons())
+            backgroundScope.launch { viewModel.state.collect {} }
+            viewModel.openNew()
+            viewModel.updateForm(viewModel.form().copy(name = "Parking", icon = "local_parking"))
+
+            viewModel.events.test {
+                viewModel.saveTag()
+                assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+            }
+            viewModel.saveTag()
+
+            assertEquals(listOf("Parking"), tags.created.map { it.name })
+            assertNull(viewModel.state.value.dialog)
+        }
+
+    @Test
+    fun `a refused icon cleanup after a delete still reports the delete with a generic message`() =
+        runTest(dispatcher) {
+            val viewModel = TagsViewModel(SavedStateHandle(), tags, refusingIcons())
+            backgroundScope.launch { viewModel.state.collect {} }
+            viewModel.openEdit(COFFEE.id)
+            viewModel.askDeleteTag()
+
+            viewModel.events.test {
+                viewModel.confirmDeleteTag()
+                assertEquals(TagsEvent.TagDeleted("Coffee"), awaitItem())
+                assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+                expectNoEvents()
+            }
+            assertEquals(listOf(COFFEE.id), tags.deleted)
+        }
+
+    @Test
+    fun `a core error shows the error state and retry loads the list again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val guarded =
+            object : TagRepository by tags {
+                override fun tags(): Flow<List<Tag>> = failure.guard(tags.tags())
+            }
+        val viewModel = TagsViewModel(SavedStateHandle(), guarded, preferences)
+        backgroundScope.launch { viewModel.state.collect {} }
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
+    private fun TestScope.started(handle: SavedStateHandle = SavedStateHandle()): TagsViewModel {
+        val viewModel = TagsViewModel(handle, tags, preferences)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
+    }
+
+    @Test
+    fun `the tag editor form and the search survive process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.setSearch("foo")
+        first.openEdit(1)
+        first.updateForm(
+            first.form().copy(name = "Street food", newCategory = "Snacks", isTransfer = true, icon = PICKED_ICON),
+        )
+        val typed = first.form()
+
+        val restored = started(handle.afterProcessDeath())
+
+        assertEquals("foo", restored.state.value.search)
+        assertEquals(typed, restored.form())
+        assertEquals(PICKED_ICON, restored.form().icon)
+    }
+
+    @Test
+    fun `the delete-tag confirmation survives process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openEdit(COFFEE.id)
+        first.askDeleteTag()
+        val asked = assertIs<TagsDialog.ConfirmDeleteTag>(first.state.value.dialog)
+
+        val restored = started(handle.afterProcessDeath())
+
+        assertEquals(asked, restored.state.value.dialog)
+    }
+
+    @Test
+    fun `the delete-category confirmation survives process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openCategories()
+        first.askDeleteCategory("Bills")
+        val asked = assertIs<TagsDialog.ConfirmDeleteCategory>(first.state.value.dialog)
+
+        val restored = started(handle.afterProcessDeath())
+
+        assertEquals(asked, restored.state.value.dialog)
+        assertEquals(TagsDialog.ConfirmDeleteCategory("Bills", 2), restored.state.value.dialog)
+    }
+
+    @Test
+    fun `a form that was saving comes back editable without its error`() {
+        val saving = TagForm(name = "Parking", saving = true, error = TagFormError.Store("synthetic"))
+
+        val restored = SavedTagsDialog.of(TagsDialog.Editor(saving))?.toDialog()
+
+        assertEquals(TagsDialog.Editor(saving.copy(saving = false, error = null)), restored)
+    }
+
+    @Test
+    fun `the icon and color pickers come back with their form after process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openNew()
+        first.updateForm(first.form().copy(name = "Parking"))
+        first.openIconPicker()
+        first.searchIcons("car")
+        first.selectIconGroup(IconGroup.entries.last())
+
+        val second = handle.afterProcessDeath()
+        val withIcons = started(second)
+        val icons = assertIs<TagsDialog.IconPicker>(withIcons.state.value.dialog)
+        assertEquals(IconPickerState("car", IconGroup.entries.last()), icons.picker)
+        assertEquals("Parking", icons.form.name)
+
+        withIcons.closeIconPicker()
+        withIcons.openColorPicker()
+        withIcons.editHex("#00ff7f")
+        withIcons.selectColorSegment(ColorSegment.Sliders)
+        withIcons.editHex("#12")
+        val colors = started(second.afterProcessDeath()).colorPicker()
+        assertEquals(Rgb(0, 255, 127), colors.rgb)
+        assertEquals("#12", colors.hexText)
+        assertEquals(ColorSegment.Sliders, colors.segment)
+    }
+
+    @Test
+    fun `a typed category name survives process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        first.openCategories()
+        first.startRenameCategory("Food")
+        first.updateCategoryName("Meals")
+
+        val restored = started(handle.afterProcessDeath())
+
+        assertEquals(TagsDialog.CategoryName(original = "Food", text = "Meals"), restored.state.value.dialog)
     }
 
     private fun TagsState.layout(): List<Pair<String, List<String>>> =
@@ -51,7 +211,7 @@ class TagsViewModelTest {
     fun `tags group by the saved category order, then extra categories, with usage counts`() = runTest(dispatcher) {
         val state = started().state.value
 
-        assertFalse(state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals(
             listOf(
                 "Food" to listOf("Coffee", "Daily Food", "Grocery"),

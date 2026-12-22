@@ -29,6 +29,7 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerContent
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.editor.add.AddActions
@@ -51,6 +52,8 @@ private val DATE = Tag(4, "Date", "#AF52DE", "Food", false)
 private val EATING_OUT = Tag(5, "Eating Out", "#FF9500", "Food", false)
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private const val SCRIM_ALPHA = 0.5f
+private const val LARGE_TEXT_SCALE = 2f
+private const val LARGE_TEXT_QUALIFIERS = "w360dp-h1600dp-xhdpi"
 
 private fun repeatItem(note: String, minor: Long, text: String, tag: Tag, mode: RepeatLabel = RepeatLabel.FirstTag) =
     RepeatItem(
@@ -62,9 +65,9 @@ private fun repeatItem(note: String, minor: Long, text: String, tag: Tag, mode: 
         label = repeatChipLabel(note, listOf(tag), text, mode),
     )
 
-private fun s3State() = AddState(
+internal fun s3State() = AddState(
     today = TODAY,
-    loading = false,
+    load = LoadState.Content,
     draft =
     Draft(
         expression = "245",
@@ -116,7 +119,7 @@ private fun s14Dialog() = EditorDialog.ManualRate(
 
 private fun s4State(showIds: Boolean) = EditState(
     today = TODAY,
-    loading = false,
+    load = LoadState.Content,
     draft =
     Draft(
         expression = "245.00",
@@ -163,6 +166,12 @@ private fun noteRepeatState() = s3State().copy(
 class EditorScreenshotTest {
     @Test
     fun s3AddSheet() = capture("s3-add-sheet") { Sheet { AddContent(state = s3State(), actions = AddActions()) } }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun s3AddSheetLargeText() = capture("s3-add-sheet-font-200") {
+        Sheet { AddContent(state = s3State(), actions = AddActions()) }
+    }
 
     @Test
     fun s12AddForeign() = capture("s12-add-currency") {

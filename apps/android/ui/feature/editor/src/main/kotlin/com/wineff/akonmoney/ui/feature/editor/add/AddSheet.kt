@@ -65,6 +65,7 @@ fun AddExpenseSheet(route: Route.AddExpense, onDismiss: () -> Unit) {
                 onRepeat = viewModel::repeat,
                 onEditRate = { viewModel.editRateFrom(viewModel.state.value) },
                 onSave = viewModel::save,
+                onRetry = viewModel::retry,
             )
         }
 

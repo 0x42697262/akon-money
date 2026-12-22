@@ -1,6 +1,9 @@
 package com.wineff.akonmoney.ui.feature.insights
 
 import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
@@ -12,17 +15,21 @@ import com.wineff.akonmoney.domain.report.Highlight
 import com.wineff.akonmoney.domain.report.InflationReport
 import com.wineff.akonmoney.domain.report.InflationTier
 import com.wineff.akonmoney.domain.report.LifestyleInflation
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.core.navigation.Route
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingChange
 import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingTrend
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -55,6 +62,8 @@ private val SEP_1: LocalDate = LocalDate.parse("2026-09-01")
 private val SEP_30: LocalDate = LocalDate.parse("2026-09-30")
 private val DEC_1_2025: LocalDate = LocalDate.parse("2025-12-01")
 
+private const val MALFORMED_SETTING = "synthetic malformed setting"
+
 class InsightsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val reports = FakeReportRepository()
@@ -67,6 +76,68 @@ class InsightsViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    @Test
+    fun `a refused period write reports a save failure instead of crashing`() = runTest(dispatcher) {
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setInsightsPeriod(period: InsightsPeriod): Unit =
+                    throw DomainError.Storage(MALFORMED_SETTING)
+            }
+        val viewModel =
+            InsightsViewModel(SavedStateHandle(), reports, refusing, income, FakeCurrencyRepository(), CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setRange(InsightsRange.LastMonth)
+            advanceUntilIdle()
+            assertIs<InsightsEvent.SaveFailed>(awaitItem())
+            viewModel.setCustomRange(NOV_1, NOV_30)
+            advanceUntilIdle()
+            assertIs<InsightsEvent.SaveFailed>(awaitItem())
+        }
+    }
+
+    @Test
+    fun `a refused grouping write keeps the toggle and reports a save failure`() = runTest(dispatcher) {
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setInsightsGroupBy(groupBy: GroupBy): Unit =
+                    throw DomainError.Storage(MALFORMED_SETTING)
+            }
+        val viewModel =
+            InsightsViewModel(SavedStateHandle(), reports, refusing, income, FakeCurrencyRepository(), CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setGroupBy(GroupBy.Tag)
+            advanceUntilIdle()
+            assertIs<InsightsEvent.SaveFailed>(awaitItem())
+        }
+        assertEquals(GroupBy.Category, viewModel.state.value.groupBy)
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
+    @Test
+    fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
+        val failure = FailureSwitch()
+        val fake = FakeCurrencyRepository()
+        val currency =
+            object : CurrencyRepository by fake {
+                override fun mainCurrency(): Flow<Currency> = failure.guard(fake.mainCurrency())
+            }
+        val viewModel = InsightsViewModel(SavedStateHandle(), reports, preferences, income, currency, CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+
+        failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
     private fun TestScope.started(handle: SavedStateHandle = SavedStateHandle()): InsightsViewModel {
         val viewModel = InsightsViewModel(handle, reports, preferences, income, FakeCurrencyRepository(), CLOCK)
         backgroundScope.launch { viewModel.state.collect {} }
@@ -78,7 +149,7 @@ class InsightsViewModelTest {
     fun `this month is the default period and every tab gets its data`() = runTest(dispatcher) {
         val state = started().state.value
 
-        assertFalse(state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertEquals(InsightsRange.ThisMonth, state.range)
         assertEquals(NOV_1, state.from)
         assertEquals(TODAY, state.to)

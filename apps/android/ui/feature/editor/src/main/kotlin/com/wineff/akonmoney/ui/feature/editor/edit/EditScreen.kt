@@ -45,6 +45,7 @@ fun EditExpenseScreen(route: Route) {
                 onDelete = viewModel::delete,
                 onDiscard = viewModel::discard,
                 onKeepEditing = viewModel::dismissDialog,
+                onRetry = viewModel::retry,
             )
         }
     EditContent(state = state, actions = actions, snackbarHostState = snackbarHostState)

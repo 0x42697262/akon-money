@@ -2,8 +2,10 @@ package com.wineff.akonmoney.ui.feature.insights.inflation
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.report.InflationTier
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.ChartBar
 import java.time.YearMonth
 
@@ -73,7 +75,7 @@ sealed interface InflationSheet {
 
 @Immutable
 data class InflationState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val currencySymbol: String = "",
     val body: InflationBody = InflationBody.Empty,
     val steps: List<IncomeStepUi> = emptyList(),
@@ -98,4 +100,9 @@ class InflationActions(
     val onMigrationNow: (YearMonth) -> Unit = {},
     val onAcceptMigration: () -> Unit = {},
     val onDismissMigration: () -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
+
+sealed interface InflationEvent {
+    data class SaveFailed(val cause: DomainError) : InflationEvent
+}

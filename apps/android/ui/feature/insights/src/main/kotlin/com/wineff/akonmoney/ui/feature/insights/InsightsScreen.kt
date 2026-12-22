@@ -1,8 +1,11 @@
 package com.wineff.akonmoney.ui.feature.insights
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
@@ -16,6 +19,8 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationActions
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationContent
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
+import kotlinx.coroutines.launch
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 fun routeOf(report: ReportKind): Route? = when (report) {
     ReportKind.LifestyleInflation -> Route.LifestyleInflation
@@ -46,9 +51,21 @@ fun InsightsScreen() {
                 onSelectWeekdays = viewModel::selectWeekdays,
                 onSelectDay = viewModel::selectDay,
                 onOpenReport = { report -> routeOf(report)?.let(navigator::navigate) },
+                onRetry = viewModel::retry,
             )
         }
-    InsightsContent(state, actions, LocalSnackbarHostState.current)
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is InsightsEvent.SaveFailed ->
+                    scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
+            }
+        }
+    }
+    InsightsContent(state, actions, snackbarHostState)
 }
 
 @Composable
@@ -73,9 +90,18 @@ fun LifestyleInflationScreen() {
                 onMigrationNow = viewModel::setMigrationNow,
                 onAcceptMigration = viewModel::acceptMigration,
                 onDismissMigration = viewModel::dismissMigration,
+                onRetry = viewModel::retry,
             )
         }
-    InflationContent(state, actions)
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect {
+            scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
+        }
+    }
+    InflationContent(state, actions, snackbarHostState)
 }
 
 @Composable
@@ -92,4 +118,5 @@ private fun drillActions(viewModel: DrillViewModel, navigator: RouteNavigator, s
     onHistory = { state.history?.let { navigator.navigate(Route.HistoryFiltered(it)) } },
     onTag = viewModel::selectTag,
     onSelectMonths = viewModel::selectMonths,
+    onRetry = viewModel::retry,
 )

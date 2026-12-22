@@ -31,9 +31,11 @@ import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.settings.widget.TextPreferenceWidget
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.text.NumberFormat
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 private val LogoSize = 64.dp
 private val LogoIconSize = 36.dp
@@ -42,7 +44,7 @@ private val LogoTopPadding = 48.dp
 private val LogoBottomPadding = 24.dp
 
 @Stable
-class MoreActions(val onOpen: (MoreItem) -> Unit = {}, val onDismiss: () -> Unit = {})
+class MoreActions(val onOpen: (MoreItem) -> Unit = {}, val onDismiss: () -> Unit = {}, val onRetry: () -> Unit = {})
 
 @Composable
 fun MoreContent(
@@ -54,7 +56,7 @@ fun MoreContent(
 ) {
     Scaffold(snackbarHostState = snackbarHostState) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.MORE_LIST), contentPadding = padding) {
-            item { LogoHeader(state) }
+            item { LogoHeader(state, actions.onRetry) }
             item {
                 MoreRow(
                     item = MoreItem.Tags,
@@ -100,7 +102,7 @@ fun MoreContent(
 }
 
 @Composable
-private fun LogoHeader(state: MoreState) {
+private fun LogoHeader(state: MoreState, onRetry: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier =
@@ -119,9 +121,18 @@ private fun LogoHeader(state: MoreState) {
                     )
                 }
             }
+            if (state.load == LoadState.Error) {
+                TextButton(
+                    onClick = onRetry,
+                    modifier = Modifier.padding(top = MaterialTheme.padding.small).testTag(TestTags.ERROR_RETRY),
+                ) {
+                    Text(text = stringResource(CoreR.string.error_load_row))
+                }
+                return@Column
+            }
             Text(
                 text =
-                if (state.loading) {
+                if (state.load != LoadState.Content) {
                     stringResource(R.string.more_app_name)
                 } else {
                     pluralStringResource(
@@ -141,7 +152,7 @@ private fun LogoHeader(state: MoreState) {
 
 @Composable
 private fun tagsSummary(state: MoreState): String? {
-    if (state.loading) return null
+    if (state.load != LoadState.Content) return null
     return stringResource(
         R.string.more_tags_summary,
         pluralStringResource(R.plurals.more_tag_count, state.tagCount, state.tagCount),

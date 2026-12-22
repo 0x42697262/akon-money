@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,13 +55,14 @@ import com.wineff.akonmoney.ui.core.components.chart.detectChartGestures
 import com.wineff.akonmoney.ui.core.components.chart.monthAxisLabel
 import com.wineff.akonmoney.ui.core.components.chart.weekdayAxisLabel
 import com.wineff.akonmoney.ui.core.components.tagColor
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import com.wineff.akonmoney.ui.core.R as CoreR
 
@@ -117,7 +120,7 @@ internal fun InsightCard(
 
 @Composable
 internal fun GroupToggle(groupBy: GroupBy, onGroupBy: (GroupBy) -> Unit) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.width(ToggleWidth).height(ToggleHeight)) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.width(ToggleWidth).heightIn(min = ToggleHeight)) {
         GroupBy.entries.forEachIndexed { index, group ->
             SegmentedButton(
                 selected = groupBy == group,
@@ -138,6 +141,8 @@ internal fun GroupToggle(groupBy: GroupBy, onGroupBy: (GroupBy) -> Unit) {
                         },
                     ),
                     style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -231,7 +236,7 @@ internal fun MonthBars(
 ) {
     val locale = currentLocale()
     val anyHighlight = bars.any { it.highlighted }
-    val titleFormat = DateTimeFormatter.ofPattern(InsightsConstants.MONTH_SHORT_YEAR_PATTERN, locale)
+    val titleFormat = DateFormats.formatter(DateSkeleton.ShortMonthYear, locale)
     SelectableBarChart(
         bars =
         bars.map { bar ->
@@ -339,7 +344,7 @@ internal fun LineChart(
                 drawCircle(marker, MarkerRadius.toPx(), Offset(x, y(points[index].total)))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium)) {
             Legend(daily, stringResource(R.string.insights_legend_daily))
             Legend(short, stringResource(R.string.insights_legend_avg7))
             Legend(long, stringResource(R.string.insights_legend_avg30))
@@ -351,7 +356,7 @@ internal fun LineChart(
 private fun pointDate(points: List<DailyPointUi>, index: Int): String {
     val crossesYears = points.first().date.year != points.last().date.year
     if (!crossesYears) return shortDate(points[index].date)
-    val format = DateTimeFormatter.ofPattern(InsightsConstants.DATE_YEAR_PATTERN, currentLocale())
+    val format = DateFormats.formatter(DateSkeleton.DayYear, currentLocale())
     return points[index].date.format(format)
 }
 

@@ -37,10 +37,10 @@ import androidx.compose.ui.unit.sp
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.DayHeader
-import com.wineff.akonmoney.ui.core.format.FormatConstants
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
-import java.time.format.DateTimeFormatter
 
 private val CellGap = 4.dp
 private val CellShape = RoundedCornerShape(8.dp)
@@ -81,7 +81,7 @@ internal fun CalendarPage(state: HomeState, actions: HomeActions, contentPadding
         } else {
             item(key = KEY_HEADER) {
                 val dateText = selected.format(
-                    DateTimeFormatter.ofPattern(FormatConstants.DAY_PATTERN, currentLocale()),
+                    DateFormats.formatter(DateSkeleton.WeekdayDay, currentLocale()),
                 )
                 val label =
                     if (selected == state.today) {

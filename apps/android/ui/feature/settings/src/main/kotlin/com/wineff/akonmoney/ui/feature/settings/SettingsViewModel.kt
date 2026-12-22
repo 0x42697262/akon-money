@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.DomainConstants
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -19,10 +20,16 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -42,7 +49,7 @@ sealed interface ThemeSelection {
 
 @Immutable
 data class SettingsState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val preferences: Preferences = Preferences(),
     val comingSoon: SettingsItem? = null,
 ) {
@@ -67,17 +74,28 @@ data class SettingsState(
         get() = if (preferences.dynamicColor) ThemeSelection.Dynamic else ThemeSelection.Preset(preferences.themePreset)
 }
 
+sealed interface SettingsEvent {
+    data class SaveFailed(val cause: DomainError) : SettingsEvent
+}
+
 class SettingsViewModel(private val preferences: PreferencesRepository) : ViewModel() {
+    private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
+
+    val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
     private val comingSoon = MutableStateFlow<SettingsItem?>(null)
+    private val loadRetry = LoadRetry()
 
     val state: StateFlow<SettingsState> =
         combine(preferences.preferences(), comingSoon) { prefs, soon ->
-            SettingsState(loading = false, preferences = prefs, comingSoon = soon)
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
-            SettingsState(),
-        )
+            SettingsState(load = LoadState.Content, preferences = prefs, comingSoon = soon)
+        }.recoverLoad(loadRetry) { SettingsState(load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
+                SettingsState(),
+            )
+
+    fun retry() = loadRetry.retry()
 
     fun showComingSoon(item: SettingsItem) {
         comingSoon.value = item
@@ -151,16 +169,22 @@ class SettingsViewModel(private val preferences: PreferencesRepository) : ViewMo
     fun setHeaderTapFilter(enabled: Boolean) = launch { preferences.setHeaderTapFilter(enabled) }
 
     private fun launch(block: suspend () -> Unit) {
-        viewModelScope.launch { block() }
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (error: DomainError) {
+                eventChannel.send(SettingsEvent.SaveFailed(error))
+            }
+        }
     }
 }
 
 object SettingsConstants {
     const val STOP_TIMEOUT_MILLIS = 5_000L
+    const val ADD_SHEET_STATE_KEY = "currency_add_sheet"
     val UNUSUAL_FACTORS: List<Double> = listOf(2.0, 3.0, 4.0)
     val UNUSUAL_MAX_PER_MONTH: List<Int> = listOf(0, 1, 2, 3, 5)
     val MOST_USED_COUNTS: List<Int> = listOf(4, 6, 8, 10, 12)
     const val EXPORT_MIME_TYPE = "text/plain"
     const val LOG_HEADER_ITEMS = 2
-    const val SHORT_DATE_PATTERN = "MMM d"
 }

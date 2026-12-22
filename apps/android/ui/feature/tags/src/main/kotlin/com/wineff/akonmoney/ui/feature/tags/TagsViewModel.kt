@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.tags
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.color.Hsv
@@ -12,6 +13,9 @@ import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.icons.IconGroup
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,12 +27,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class TagsViewModel(private val tags: TagRepository, private val preferences: PreferencesRepository) : ViewModel() {
-    private val search = MutableStateFlow<String?>(null)
-    private val dialog = MutableStateFlow<TagsDialog?>(null)
+class TagsViewModel(
+    private val savedState: SavedStateHandle,
+    private val tags: TagRepository,
+    private val preferences: PreferencesRepository,
+) : ViewModel() {
+    private val search = savedState.getStateFlow<String?>(TagsConstants.SEARCH_STATE_KEY, null)
+    private val dialog =
+        MutableStateFlow(savedState.get<SavedTagsDialog>(TagsConstants.DIALOG_STATE_KEY)?.toDialog())
     private val pendingOrder = MutableStateFlow<Order?>(null)
     private val eventChannel = Channel<TagsEvent>(Channel.BUFFERED)
     private var latest = Latest()
+    private val loadRetry = LoadRetry()
 
     val events: Flow<TagsEvent> = eventChannel.receiveAsFlow()
 
@@ -37,14 +47,23 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
     val state: StateFlow<TagsState> =
         combine(source, pendingOrder, search, dialog) { source, pending, query, dialog ->
             buildState(source, pending, query, dialog)
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(TagsConstants.STOP_TIMEOUT_MILLIS),
-            TagsState(),
-        )
+        }.recoverLoad(loadRetry) { TagsState(load = LoadState.Error, search = search.value) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(TagsConstants.STOP_TIMEOUT_MILLIS),
+                TagsState(),
+            )
+
+    init {
+        viewModelScope.launch {
+            dialog.collect { savedState[TagsConstants.DIALOG_STATE_KEY] = SavedTagsDialog.of(it) }
+        }
+    }
+
+    fun retry() = loadRetry.retry()
 
     fun setSearch(text: String?) {
-        search.value = text
+        savedState[TagsConstants.SEARCH_STATE_KEY] = text
     }
 
     fun move(fromKey: String, toKey: String) {
@@ -102,22 +121,37 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
         }
         dialog.value = TagsDialog.Editor(form.copy(saving = true))
         viewModelScope.launch {
+            val draft = TagDraft(form.name.trim(), normalizedHex(form.color), category, form.isTransfer, id)
+            val saved = storeTag(form, draft) ?: return@launch
+            pendingOrder.value = null
+            dialog.value = null
             try {
-                val draft = TagDraft(form.name.trim(), normalizedHex(form.color), category, form.isTransfer, id)
-                val editingId = form.editingId
-                val saved = if (editingId == null) tags.create(draft) else tags.update(editingId, draft)
-                if (editingId != null && editingId != saved.id) preferences.setTagIcon(editingId, null)
-                if (latest.preferences.tagIcons[saved.id] != form.icon) preferences.setTagIcon(saved.id, form.icon)
-                if (category !in latest.categories) preferences.setCategories(latest.categories + category)
-                pendingOrder.value = null
-                dialog.value = null
-            } catch (error: DomainError.Validation) {
-                dialog.value = TagsDialog.Editor(form.copy(error = TagFormError.Store(error.message)))
+                saveTagSettings(form, saved.id, category)
             } catch (error: DomainError) {
-                dialog.value = TagsDialog.Editor(form)
-                eventChannel.send(TagsEvent.Error(error.message))
+                eventChannel.send(TagsEvent.SavedWithoutSettings(error))
             }
         }
+    }
+
+    private suspend fun storeTag(form: TagForm, draft: TagDraft): Tag? {
+        val editingId = form.editingId
+        return try {
+            if (editingId == null) tags.create(draft) else tags.update(editingId, draft)
+        } catch (error: DomainError.Validation) {
+            dialog.value = TagsDialog.Editor(form.copy(error = TagFormError.Store(error.message)))
+            null
+        } catch (error: DomainError) {
+            dialog.value = TagsDialog.Editor(form)
+            eventChannel.send(TagsEvent.Error(error.message))
+            null
+        }
+    }
+
+    private suspend fun saveTagSettings(form: TagForm, savedId: Long, category: String) {
+        val editingId = form.editingId
+        if (editingId != null && editingId != savedId) preferences.setTagIcon(editingId, null)
+        if (latest.preferences.tagIcons[savedId] != form.icon) preferences.setTagIcon(savedId, form.icon)
+        if (category !in latest.categories) preferences.setCategories(latest.categories + category)
     }
 
     fun openIconPicker() {
@@ -197,10 +231,17 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
         val id = form.editingId ?: return
         dialog.value = null
         viewModelScope.launch {
-            failing {
+            try {
                 tags.delete(id)
+            } catch (error: DomainError) {
+                eventChannel.send(TagsEvent.Error(error.message))
+                return@launch
+            }
+            eventChannel.send(TagsEvent.TagDeleted(form.name))
+            try {
                 preferences.setTagIcon(id, null)
-                eventChannel.send(TagsEvent.TagDeleted(form.name))
+            } catch (error: DomainError) {
+                eventChannel.send(TagsEvent.SavedWithoutSettings(error))
             }
         }
     }
@@ -308,7 +349,8 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
                 form.name.isBlank() -> TagFormError.NameRequired
                 (custom != null && !isHexColor(custom)) || !isHexColor(form.color) -> TagFormError.ColorInvalid
                 !form.showId -> null
-                raw.isEmpty() -> if (form.isNew) null else TagFormError.IdRequired
+                raw.isEmpty() && form.isNew -> null
+                raw.isEmpty() -> TagFormError.IdRequired
                 id == null -> TagFormError.IdInvalid
                 else -> null
             }
@@ -331,7 +373,7 @@ class TagsViewModel(private val tags: TagRepository, private val preferences: Pr
         latest = Latest(source.tags, categories, sections, source.preferences)
         val counts = source.tags.groupingBy { it.category }.eachCount()
         return TagsState(
-            loading = false,
+            load = LoadState.Content,
             search = query,
             sections = sections.matching(query),
             categories = categories.map { CategoryInfo(it, counts[it] ?: 0) },

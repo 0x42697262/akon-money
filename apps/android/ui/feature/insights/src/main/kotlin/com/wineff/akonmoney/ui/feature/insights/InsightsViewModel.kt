@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.insights
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
@@ -18,7 +19,11 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -50,6 +56,10 @@ class InsightsViewModel(
     private val today: LocalDate = LocalDate.now(clock)
     private val tab = savedState.getStateFlow(InsightsConstants.TAB_STATE_KEY, InsightsTab.Overview)
     private val dialog = MutableStateFlow<InsightsDialog?>(null)
+    private val loadRetry = LoadRetry()
+    private val eventChannel = Channel<InsightsEvent>(Channel.BUFFERED)
+
+    val events: Flow<InsightsEvent> = eventChannel.receiveAsFlow()
     private val prefs = preferences.preferences()
     private val period = prefs.map { it.insightsPeriod }.distinctUntilChanged()
     private val groupBy = prefs.map { it.insightsGroupBy }.distinctUntilChanged()
@@ -98,7 +108,7 @@ class InsightsViewModel(
                 val window = Window(from, to)
                 val format = main.format()
                 window to InsightsState(
-                    loading = false,
+                    load = LoadState.Content,
                     range = inputs.period.range,
                     from = from,
                     to = minOf(to, today).coerceAtLeast(from),
@@ -112,7 +122,8 @@ class InsightsViewModel(
                     selectedMonths = months,
                 )
             }
-        }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS), replay = 1)
+        }.recoverLoad(loadRetry) { Window(today, today) to InsightsState(load = LoadState.Error) }
+            .shareIn(viewModelScope, SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS), replay = 1)
 
     private val weekdayLists =
         combine(data, selectedWeekdays, currency.mainCurrency(), ::Triple).flatMapLatest { (loaded, weekdays, main) ->
@@ -154,11 +165,14 @@ class InsightsViewModel(
                     } ?: days
                 },
             )
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS),
-            InsightsState(),
-        )
+        }.recoverLoad(loadRetry) { InsightsState(load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS),
+                InsightsState(),
+            )
+
+    fun retry() = loadRetry.retry()
 
     fun selectMonths(selection: BarSelection) {
         savedState[InsightsConstants.MONTH_STATE_KEY] = selection.takeUnless { it.isEmpty }?.save()
@@ -198,20 +212,26 @@ class InsightsViewModel(
             return
         }
         clearSelections()
-        viewModelScope.launch { preferences.setInsightsPeriod(InsightsPeriod(range)) }
+        saving { preferences.setInsightsPeriod(InsightsPeriod(range)) }
     }
 
     fun setCustomRange(from: LocalDate, to: LocalDate) {
         dialog.value = null
         clearSelections()
-        viewModelScope.launch {
-            preferences.setInsightsPeriod(InsightsPeriod(InsightsRange.Custom, minOf(from, to), maxOf(from, to)))
-        }
+        saving { preferences.setInsightsPeriod(InsightsPeriod(InsightsRange.Custom, minOf(from, to), maxOf(from, to))) }
     }
 
-    fun setGroupBy(next: GroupBy) {
+    fun setGroupBy(next: GroupBy) = saving {
+        if (prefs.first().insightsGroupBy != next) preferences.setInsightsGroupBy(next)
+    }
+
+    private fun saving(block: suspend () -> Unit) {
         viewModelScope.launch {
-            if (prefs.first().insightsGroupBy != next) preferences.setInsightsGroupBy(next)
+            try {
+                block()
+            } catch (error: DomainError) {
+                eventChannel.send(InsightsEvent.SaveFailed(error))
+            }
         }
     }
 

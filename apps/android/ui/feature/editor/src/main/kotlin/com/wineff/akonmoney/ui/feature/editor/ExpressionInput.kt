@@ -15,24 +15,17 @@ sealed interface KeypadKey {
 }
 
 object ExpressionInput {
+    private fun doubleZero(expression: String): String =
+        if (lastNumber(expression).isEmpty()) expression else expression + EditorConstants.DOUBLE_ZERO
+
     fun apply(expression: String, key: KeypadKey): String {
         val next =
             when (key) {
                 is KeypadKey.Digit -> expression + key.digit
-
-                KeypadKey.DoubleZero -> if (lastNumber(expression).isEmpty()) {
-                    expression
-                } else {
-                    expression +
-                        EditorConstants.DOUBLE_ZERO
-                }
-
+                KeypadKey.DoubleZero -> doubleZero(expression)
                 KeypadKey.Point -> point(expression)
-
                 is KeypadKey.Operator -> operator(expression, key.symbol)
-
                 KeypadKey.Parenthesis -> expression + parenthesis(expression)
-
                 KeypadKey.Backspace -> expression.dropLast(1)
             }
         return if (next.length > EditorConstants.EXPRESSION_MAX_LENGTH) expression else next

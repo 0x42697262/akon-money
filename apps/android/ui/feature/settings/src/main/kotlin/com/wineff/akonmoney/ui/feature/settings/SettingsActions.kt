@@ -17,6 +17,7 @@ import com.wineff.akonmoney.domain.report.GroupBy
 @Stable
 class SettingsActions(
     val onBack: () -> Unit = {},
+    val onRetry: () -> Unit = {},
     val onOpen: (SettingsItem) -> Unit = {},
     val onDismiss: () -> Unit = {},
     val onThemeMode: (ThemeMode) -> Unit = {},

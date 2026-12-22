@@ -12,7 +12,7 @@ called this grouping "Where it went". Reason for the change: not recorded.
 
 - The Breakdown page groups by tags by default (`Preferences.breakdownGroupBy = GroupBy.Tag`).
 - Settings → General gets "Breakdown groups by: Tags / Categories" (renamed from Where it went
-  groups by; lands with fix/ui-gaps) (`akon-money:breakdown-group:v1`, unchanged by the rename);
+  groups by in `0775c38`) (`akon-money:breakdown-group:v1`, unchanged by the rename);
   it sets the Breakdown page's saved grouping (`HomeViewModel.groupBy`).
 - The Breakdown page toggle still switches the view but no longer saves.
 - The "Where it went" card on the Home Pace page is not affected: it always groups by category

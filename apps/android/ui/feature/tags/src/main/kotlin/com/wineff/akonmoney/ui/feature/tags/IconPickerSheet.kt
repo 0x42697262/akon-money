@@ -40,7 +40,7 @@ import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.text.NumberFormat
 
-private val CellMinSize = 44.dp
+private val CellMinSize = 48.dp
 private val CellSpacing = 6.dp
 private val CellShape = RoundedCornerShape(12.dp)
 private val CellIconSize = 24.dp

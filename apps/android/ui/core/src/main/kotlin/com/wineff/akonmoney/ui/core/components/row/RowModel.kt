@@ -9,16 +9,15 @@ import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
+import com.wineff.akonmoney.ui.core.format.DateFormats
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
 object RowConstants {
     const val META_SEPARATOR = " · "
     const val TAG_SEPARATOR = ", "
-    const val TIME_PATTERN = "HH:mm"
     const val WEEKDAY_TIME_SEPARATOR = " "
     const val CONTRAST_OFFSET = 0.05f
     val DarkPillText = Color(0xFF111111)
@@ -168,10 +167,9 @@ fun PillText.color(): Color = when (this) {
 private fun contrast(first: Float, second: Float): Float =
     (maxOf(first, second) + RowConstants.CONTRAST_OFFSET) / (minOf(first, second) + RowConstants.CONTRAST_OFFSET)
 
-fun clockTime(time: LocalTime, locale: Locale): String =
-    time.format(DateTimeFormatter.ofPattern(RowConstants.TIME_PATTERN, locale))
+fun clockTime(time: LocalTime, locale: Locale, is24Hour: Boolean): String = DateFormats.time(time, locale, is24Hour)
 
-fun weekdayTime(date: LocalDate, time: LocalTime?, locale: Locale): String {
+fun weekdayTime(date: LocalDate, time: LocalTime?, locale: Locale, is24Hour: Boolean): String {
     val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
-    return time?.let { weekday + RowConstants.WEEKDAY_TIME_SEPARATOR + clockTime(it, locale) } ?: weekday
+    return time?.let { weekday + RowConstants.WEEKDAY_TIME_SEPARATOR + clockTime(it, locale, is24Hour) } ?: weekday
 }

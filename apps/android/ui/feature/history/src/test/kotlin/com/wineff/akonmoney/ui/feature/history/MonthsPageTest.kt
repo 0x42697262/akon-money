@@ -13,6 +13,7 @@ import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import org.junit.Rule
 import org.junit.Test
@@ -46,7 +47,7 @@ class MonthsPageTest {
         val state =
             HistoryState(
                 today = TODAY,
-                loading = false,
+                load = LoadState.Content,
                 months =
                 monthCards(
                     listOf(DaySummary(day, 122_375, 2, 0), DaySummary(TODAY, 52_000, 3, 0)),
@@ -87,7 +88,7 @@ class MonthsPageTest {
         compose.setContent {
             AkonTheme {
                 MonthsPage(
-                    HistoryState(today = TODAY, loading = false, months = cards),
+                    HistoryState(today = TODAY, load = LoadState.Content, months = cards),
                     HistoryActions(),
                     PaddingValues(),
                 )
@@ -108,7 +109,7 @@ class MonthsPageTest {
         compose.setContent {
             AkonTheme {
                 MonthsPage(
-                    HistoryState(today = TODAY, loading = false, months = withDay),
+                    HistoryState(today = TODAY, load = LoadState.Content, months = withDay),
                     HistoryActions(onOpen = { opened += it }),
                     PaddingValues(),
                 )

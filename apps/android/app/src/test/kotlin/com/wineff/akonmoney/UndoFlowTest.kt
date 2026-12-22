@@ -1,8 +1,7 @@
 package com.wineff.akonmoney
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
@@ -25,7 +24,6 @@ import org.robolectric.Robolectric
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import com.wineff.akonmoney.ui.core.R as CoreR
-import com.wineff.akonmoney.ui.feature.history.R as HistoryR
 
 private const val HISTORY_TAB = "history"
 private const val TIMEOUT_MILLIS = 5_000L
@@ -68,10 +66,10 @@ class UndoFlowTest {
         compose.waitForTag(TestTags.HISTORY_DELETE)
         compose.onNodeWithTag(TestTags.EXPENSE_ROW_PREFIX + SECOND_ID).performClick()
         compose.onNodeWithTag(TestTags.HISTORY_DELETE).performClick()
-        compose.onNode(
-            hasText(string(HistoryR.string.history_delete)) and !hasTestTag(TestTags.HISTORY_DELETE),
-        ).performClick()
         compose.waitUntil(TIMEOUT_MILLIS) { gone(NEWEST_NOTE) && gone(SECOND_NOTE) }
+        assertTrue(compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty())
+        val app = ApplicationProvider.getApplicationContext<TestApplication>()
+        assertTrue(app.container.expenses.items.value.none { it.id == NEWEST_ID || it.id == SECOND_ID })
 
         undo()
 

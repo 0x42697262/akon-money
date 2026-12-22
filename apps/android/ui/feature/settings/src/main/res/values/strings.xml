@@ -33,7 +33,7 @@
     <string name="settings_week_sunday">Sunday</string>
     <string name="settings_swipe_delete">Swipe to delete</string>
     <string name="settings_chart_select">Chart bar taps</string>
-    <string name="settings_breakdown_group">Where it went groups by</string>
+    <string name="settings_breakdown_group">Breakdown groups by</string>
     <string name="settings_breakdown_group_tags">Tags</string>
     <string name="settings_breakdown_group_categories">Categories</string>
     <string name="settings_chart_select_multi">Multi-select</string>
@@ -117,6 +117,7 @@
     <string name="debug_log_exported">Debug log exported</string>
     <string name="debug_log_cleared">Debug log cleared</string>
     <string name="debug_log_error">Could not save the debug log</string>
+    <string name="settings_debug_switch_error">Couldn’t change debug logging. Try again.</string>
     <string name="debug_log_file_name">akon-money-debug.txt</string>
 
     <string name="currency_main">Main currency</string>
