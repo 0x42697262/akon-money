@@ -7,7 +7,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.wineff.akonmoney.data.rates.FrankfurterRateSource
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -30,6 +33,7 @@ private val TAX_DAY: LocalDate = LocalDate.parse("2025-04-15")
 class FrankfurterLiveTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val clock: Clock = Clock.fixed(Instant.parse("2026-11-15T04:00:00Z"), ZoneId.of("Asia/Manila"))
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var layer: DataLayer? = null
 
     @Before
@@ -40,6 +44,7 @@ class FrankfurterLiveTest {
     @After
     fun cleanUp() {
         layer?.close()
+        scope.cancel()
         context.deleteDatabase(LIVE_DB_NAME)
     }
 
@@ -54,7 +59,8 @@ class FrankfurterLiveTest {
 
     @Test
     fun theCurrencyRepositoryResolvesAnOfficialRateThroughTheRealSource() = runTest {
-        val data = DataLayer(context, FrankfurterRateSource(), Dispatchers.IO, clock, LIVE_DB_NAME).also { layer = it }
+        val data =
+            DataLayer(context, scope, FrankfurterRateSource(), Dispatchers.IO, clock, LIVE_DB_NAME).also { layer = it }
 
         val resolution = data.currency.rateFor("USD", TAX_DAY)
         Log.i(LOG_TAG, "repository USD->PHP $TAX_DAY $resolution")

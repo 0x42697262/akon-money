@@ -3,17 +3,18 @@ package com.wineff.akonmoney
 import android.content.Context
 import com.wineff.akonmoney.data.DataLayer
 import com.wineff.akonmoney.domain.currency.ProvisionalRateRefresher
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
+import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 
 interface AppContainer {
     val expenses: ExpenseRepository
@@ -28,8 +29,8 @@ interface AppContainer {
 }
 
 class DataAppContainer(context: Context) : AppContainer {
-    private val data = DataLayer(context)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope: CoroutineScope = applicationScope(Dispatchers.Default, ::recordBackgroundFailure)
+    private val data: DataLayer = DataLayer(context, scope)
 
     override val expenses: ExpenseRepository get() = data.expenses
     override val tags: TagRepository get() = data.tags
@@ -44,5 +45,18 @@ class DataAppContainer(context: Context) : AppContainer {
             refresh = data.currency::refreshProvisional,
             scope = scope,
             now = System::currentTimeMillis,
+            onFailure = ::recordRefreshFailure,
         )
+
+    private fun recordBackgroundFailure(error: Throwable) =
+        recordFailure(AppLogConstants.BACKGROUND_FAILURE_EVENT, error)
+
+    private fun recordRefreshFailure(error: DomainError) = recordFailure(AppLogConstants.REFRESH_FAILED_EVENT, error)
+
+    private fun recordFailure(event: String, error: Throwable) = data.debugLog.record(
+        LogLevel.Error,
+        AppLogConstants.APP_SERVICE,
+        event,
+        mapOf(AppLogConstants.KIND_FIELD to error.javaClass.simpleName),
+    )
 }

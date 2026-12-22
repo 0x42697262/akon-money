@@ -129,7 +129,12 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val backup: BackupRepository = FakeBackupRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
     override val rateRefresher: ProvisionalRateRefresher =
-        ProvisionalRateRefresher(refresh = { 0 }, scope = CoroutineScope(Dispatchers.Unconfined), now = { 0L })
+        ProvisionalRateRefresher(
+            refresh = { 0 },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            now = { 0L },
+            onFailure = {},
+        )
 }
 
 class FakeIncomeRepository : IncomeRepository {

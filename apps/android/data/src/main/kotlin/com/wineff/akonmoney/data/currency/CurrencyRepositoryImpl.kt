@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.data.currency
 
+import com.wineff.akonmoney.data.RateConstants
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.storeDate
 import com.wineff.akonmoney.data.core.toDomain
@@ -19,6 +20,7 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.ffi.CurrencyRateInput
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -125,7 +127,17 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         return try {
             val fetched = rateSource.fetch(from.code, to.code, date)
             ExchangeRate(fetched.rate, RateRules.originOf(date, fetched.publishedOn, today), date)
-        } catch (ignored: DomainError.Network) {
+        } catch (error: DomainError.Network) {
+            runner.log.record(
+                LogLevel.Warn,
+                RateConstants.LOG_SERVICE,
+                RateConstants.FETCH_FAILED_EVENT,
+                mapOf(
+                    RateConstants.FROM_FIELD to from.code,
+                    RateConstants.TO_FIELD to to.code,
+                    RateConstants.CAUSE_FIELD to (error.cause?.javaClass?.simpleName ?: RateConstants.NO_CAUSE),
+                ),
+            )
             null
         }
     }

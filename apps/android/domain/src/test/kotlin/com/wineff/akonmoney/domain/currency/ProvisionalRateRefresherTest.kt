@@ -13,8 +13,15 @@ import kotlin.test.assertEquals
 private val HOUR: Long = Duration.ofHours(1).toMillis()
 
 class ProvisionalRateRefresherTest {
-    private fun TestScope.refresher(onRefresh: suspend () -> Int): ProvisionalRateRefresher =
-        ProvisionalRateRefresher(refresh = onRefresh, scope = backgroundScope, now = { testScheduler.currentTime })
+    private fun TestScope.refresher(
+        onFailure: (DomainError) -> Unit = {},
+        onRefresh: suspend () -> Int,
+    ): ProvisionalRateRefresher = ProvisionalRateRefresher(
+        refresh = onRefresh,
+        scope = backgroundScope,
+        now = { testScheduler.currentTime },
+        onFailure = onFailure,
+    )
 
     @Test
     fun theFirstStartRefreshesWithoutWaitingForIt() = runTest {
@@ -65,6 +72,16 @@ class ProvisionalRateRefresherTest {
         refresher.onForeground()
         runCurrent()
         assertEquals(2, calls)
+    }
+
+    @Test
+    fun aFailedRefreshIsReported() = runTest {
+        val failure = DomainError.Storage("disk full")
+        val reported = mutableListOf<DomainError>()
+        val refresher = refresher(onRefresh = { throw failure }, onFailure = { reported += it })
+        refresher.onForeground()
+        runCurrent()
+        assertEquals(listOf<DomainError>(failure), reported)
     }
 
     @Test

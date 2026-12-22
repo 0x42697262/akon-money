@@ -22,6 +22,12 @@ object RateConstants {
     const val JSON_MEDIA_TYPE = "application/json"
     const val FIELD_DATE = "date"
     const val FIELD_RATES = "rates"
+    const val LOG_SERVICE = "rates"
+    const val FETCH_FAILED_EVENT = "rate_fetch_failed"
+    const val FROM_FIELD = "from"
+    const val TO_FIELD = "to"
+    const val CAUSE_FIELD = "cause"
+    const val NO_CAUSE = "none"
 }
 
 internal object DataMessages {

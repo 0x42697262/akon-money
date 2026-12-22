@@ -15,6 +15,8 @@ private val ATTRIBUTION_HEADER = listOf(
 private val COMMENT_START = Regex("""(^|\s)(//|/\*)""")
 private val STRING_LITERAL = Regex(""""(?:[^"\\]|\\.)*"""")
 private val TEXT_WITH_LITERAL = Regex("""\bText\(\s*"""")
+private val DATA_LANE_MODULES = listOf("data/", "domain/", "app/", "core/ffi/")
+private val EXEMPT_CATCH_NAME = Regex("""catch\s*\(\s*(ignore|expected)\w*\s*:""")
 
 class CodeRulesTest {
     private val root = File(System.getProperty(ROOT_PROPERTY) ?: error("$ROOT_PROPERTY not set"))
@@ -52,6 +54,18 @@ class CodeRulesTest {
                     .map { (number, _) -> "${relative(file)}:$number" }
             }
         assertTrue(offenders.isEmpty(), "literal UI strings: $offenders")
+    }
+
+    @Test
+    fun `catch blocks in the data, domain and app modules do not hide a swallow behind an exempt name`() {
+        val offenders = sourceFiles()
+            .filter { file -> DATA_LANE_MODULES.any { relative(file).startsWith(it) } }
+            .flatMap { file ->
+                codeLines(file)
+                    .filter { (_, line) -> EXEMPT_CATCH_NAME.containsMatchIn(line) }
+                    .map { (number, _) -> "${relative(file)}:$number" }
+            }
+        assertTrue(offenders.isEmpty(), "swallowed exceptions named to pass detekt: $offenders")
     }
 
     @Test

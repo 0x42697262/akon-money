@@ -25,12 +25,14 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.time.Clock
 
 class DataLayer(
     context: Context,
+    scope: CoroutineScope,
     rateSource: RateSource = FrankfurterRateSource(),
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
     clock: Clock = Clock.systemDefaultZone(),
@@ -49,6 +51,7 @@ class DataLayer(
             ),
             dispatcher.limitedParallelism(1),
             streams,
+            scope,
         )
     private val runner =
         CoreRunner(

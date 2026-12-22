@@ -151,10 +151,29 @@ class DebugLogTest {
     }
 
     @Test
+    fun `lines that cannot be written are counted and reported by the next write`() {
+        val log = file()
+        log.setEnabled(true)
+        logFile.delete()
+        logFile.mkdirs()
+        log.record(LogLevel.Info, "expense", "create_expense")
+        log.record(LogLevel.Info, "expense", "update_expense")
+        logFile.delete()
+
+        log.record(LogLevel.Info, "expense", "delete_expense")
+
+        val lines = log.read().lines().filter { it.isNotBlank() }
+        assertEquals(2, lines.size, lines.toString())
+        val notice = "  WARN   log        debug_log_write_failed dropped=2 kind=\"FileNotFoundException\""
+        assertTrue(lines[0].endsWith(notice), lines[0])
+        assertTrue(lines[1].endsWith("  INFO   expense    delete_expense"), lines[1])
+    }
+
+    @Test
     fun `the repository records in the background, exports and reports repository errors`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val streams = MemoryStreams()
-        val repository = DebugLogRepositoryImpl(file(), dispatcher, streams)
+        val repository = DebugLogRepositoryImpl(file(), dispatcher, streams, backgroundScope)
         repository.setEnabled(true)
         repository.record(LogLevel.Info, "ui", "screen_open", mapOf("screen" to "about", "note" to "secret"))
         advanceUntilIdle()
