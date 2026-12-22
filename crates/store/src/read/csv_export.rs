@@ -175,12 +175,12 @@ fn own_offset_date(spent_at: &str) -> Option<NaiveDate> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_clock::fixed_now;
+    use crate::models::{NewExpense, Tag};
 
     fn manila() -> DeviceZone {
         DeviceZone::parse("Asia/Manila").unwrap()
     }
-    use crate::test_clock::fixed_now;
-    use crate::models::{NewExpense, Tag};
 
     fn col(key: CsvColumnKey, header: &str) -> CsvColumnConfig {
         CsvColumnConfig {

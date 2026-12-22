@@ -1157,4 +1157,3 @@ mod tests {
         remove_if_present(path);
     }
 }
-

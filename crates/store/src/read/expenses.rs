@@ -1016,4 +1016,3 @@ mod tests {
         assert_eq!(amounts_in(&conn, &on_day("9999-12-31"), MANILA), vec![200]);
     }
 }
-
