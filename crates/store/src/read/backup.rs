@@ -1,4 +1,4 @@
-//! Database stats + import validation for the Settings screen.
+//! Database stats, snapshots and backup validation.
 
 use std::fs;
 use std::path::Path;
@@ -11,9 +11,9 @@ use crate::error::StoreError;
 use crate::files::{remove_if_present, size_if_present};
 use crate::models::{BackupSummary, DbStats};
 
-/// Size of the on-disk DB file + row counts.
 const WAL_SUFFIX: &str = "-wal";
 
+/// Size of the database file plus its WAL file, and the row counts.
 pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
     let size_bytes = fs::metadata(db_path)?.len() + size_if_present(Path::new(&format!("{db_path}{WAL_SUFFIX}")))?;
     let expense_count: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))?;

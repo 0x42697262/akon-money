@@ -8,8 +8,7 @@ use crate::error::StoreError;
 use crate::models::{ExpenseRecord, NewExpense};
 use crate::read;
 
-/// Maximum note length in characters (not bytes).
-const MAX_NOTE_LEN: usize = 64;
+const MAX_NOTE_CHARS: usize = 64;
 
 pub fn create(conn: &mut Connection, new: &NewExpense, now: DateTime<Utc>) -> Result<ExpenseRecord, StoreError> {
     let tx = conn.transaction()?;
@@ -18,8 +17,7 @@ pub fn create(conn: &mut Connection, new: &NewExpense, now: DateTime<Utc>) -> Re
     Ok(rec)
 }
 
-/// Create inside an existing transaction — shared by [`create`] and the CSV
-/// import (which wraps many creates in one transaction).
+/// [`create`] inside a caller's transaction.
 pub(crate) fn create_in(conn: &Connection, new: &NewExpense, now: DateTime<Utc>) -> Result<ExpenseRecord, StoreError> {
     let spent_at = validate(new)?;
     let conversion = crate::write::currency::convert_for(conn, new.amount_minor, new.currency_code.as_deref(), new.rate.as_ref())?;
@@ -153,15 +151,13 @@ pub fn restore_many(conn: &mut Connection, rows: &[NewExpense], now: DateTime<Ut
     Ok(restored)
 }
 
-// ── internals ──────────────────────────────────────────────────────────────
-
 fn validate(new: &NewExpense) -> Result<String, StoreError> {
     if new.amount_minor == 0 {
         return Err(StoreError::Validation("amount must be positive".into()));
     }
-    if new.notes.trim().chars().count() > MAX_NOTE_LEN {
+    if new.notes.trim().chars().count() > MAX_NOTE_CHARS {
         return Err(StoreError::Validation(format!(
-            "note exceeds the maximum length of {MAX_NOTE_LEN} characters"
+            "note exceeds the maximum length of {MAX_NOTE_CHARS} characters"
         )));
     }
     normalize_spent_at(&new.spent_at).ok_or_else(|| StoreError::Validation("invalid date".into()))
@@ -180,7 +176,6 @@ pub(crate) fn normalize_spent_at(value: &str) -> Option<String> {
         .map(|date| date.format(BARE_DATE_FORMAT).to_string())
 }
 
-/// Replace an expense's tag links (deduplicated, order preserved).
 fn set_tags(conn: &Connection, expense_id: i64, tag_ids: &[i64]) -> Result<(), StoreError> {
     conn.execute(
         "DELETE FROM expense_tags WHERE expense_id = ?1",
@@ -302,7 +297,7 @@ mod tests {
     fn rejects_overlong_note() {
         let mut conn = mem();
         let mut e = sample(100, vec![]);
-        e.notes = "a".repeat(MAX_NOTE_LEN + 1);
+        e.notes = "a".repeat(MAX_NOTE_CHARS + 1);
         let err = create(&mut conn, &e, fixed_now()).unwrap_err();
         assert!(matches!(err, StoreError::Validation(_)));
         assert_eq!(
@@ -315,7 +310,7 @@ mod tests {
     fn accepts_note_at_max_length() {
         let mut conn = mem();
         let mut e = sample(100, vec![]);
-        e.notes = "a".repeat(MAX_NOTE_LEN);
+        e.notes = "a".repeat(MAX_NOTE_CHARS);
         assert!(create(&mut conn, &e, fixed_now()).is_ok());
     }
 
@@ -329,14 +324,12 @@ mod tests {
         assert_eq!(updated.amount_minor, 500);
         assert_eq!(updated.notes, "Groceries");
         assert_eq!(updated.tags.len(), 2);
-        assert!(updated.tags.iter().all(|t| t.id != 0)); // old tag gone
+        assert!(updated.tags.iter().all(|t| t.id != 0));
     }
 
     #[test]
     fn create_rolls_back_when_a_tag_link_fails() {
         let mut conn = mem();
-        // Tag 9999 doesn't exist → the FK on expense_tags fails after the
-        // expense row was inserted; the transaction must roll it back.
         assert!(create(&mut conn, &sample(100, vec![9999]), fixed_now()).is_err());
         let n: i64 = conn
             .query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))
@@ -349,8 +342,6 @@ mod tests {
         let mut conn = mem();
         let rec = create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap();
 
-        // The row UPDATE succeeds, then the bogus tag link fails — the whole
-        // edit (fields AND tags) must roll back.
         let mut edit = sample(999, vec![9999]);
         edit.notes = "should not stick".into();
         assert!(update(&mut conn, rec.id, &edit, fixed_now()).is_err());

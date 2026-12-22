@@ -337,15 +337,13 @@ mod tests {
         let page = list(&conn, &q).unwrap();
         assert_eq!(page.total, 3);
         assert_eq!(page.items.len(), 2);
-        assert_eq!(page.items[0].amount_minor, 300); // highest first
+        assert_eq!(page.items[0].amount_minor, 300);
         assert_eq!(page.items[1].amount_minor, 200);
     }
 
     #[test]
     fn newest_sort_orders_same_day_rows_by_time() {
         let mut conn = mem();
-        // Same calendar day, inserted out of time order. Newest must return them
-        // by time of day (latest first), not merely by insertion id.
         for (amt, hm) in [(100, "08:00"), (300, "20:00"), (200, "13:00")] {
             let mut e = sample(amt, vec![]);
             e.spent_at = format!("2026-07-07T{hm}:00+08:00");
@@ -367,15 +365,15 @@ mod tests {
         let page = list(&conn, &q).unwrap();
         assert_eq!(
             page.items.iter().map(|e| e.amount_minor).collect::<Vec<_>>(),
-            vec![300, 200, 100] // 20:00, 13:00, 08:00
+            vec![300, 200, 100]
         );
     }
 
     #[test]
     fn exclude_tag_ids_drops_rows_with_that_tag() {
         let mut conn = mem();
-        write::expenses::create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap(); // tag 0
-        write::expenses::create(&mut conn, &sample(200, vec![]), fixed_now()).unwrap(); // untagged
+        write::expenses::create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap();
+        write::expenses::create(&mut conn, &sample(200, vec![]), fixed_now()).unwrap();
         let q = ExpenseQuery {
             search: None,
             tag_ids: vec![],
@@ -391,16 +389,16 @@ mod tests {
         };
         let page = list(&conn, &q).unwrap();
         assert_eq!(page.total, 1);
-        assert_eq!(page.items[0].amount_minor, 200); // the tagged row is excluded
+        assert_eq!(page.items[0].amount_minor, 200);
     }
 
     #[test]
     fn search_matches_note_and_tag_name() {
         let mut conn = mem();
-        let mut e = sample(100, vec![0]); // tag 0 = "Daily Food"
+        let mut e = sample(100, vec![0]);
         e.notes = "Sinigang".into();
         write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
-        write::expenses::create(&mut conn, &sample(100, vec![]), fixed_now()).unwrap(); // "Lunch", no tags
+        write::expenses::create(&mut conn, &sample(100, vec![]), fixed_now()).unwrap();
 
         let mut q = ExpenseQuery {
             search: Some("sinigang".into()),
@@ -417,7 +415,7 @@ mod tests {
         };
         assert_eq!(list(&conn, &q).unwrap().total, 1);
 
-        q.search = Some("Daily Food".into()); // match by tag name
+        q.search = Some("Daily Food".into());
         assert_eq!(list(&conn, &q).unwrap().total, 1);
     }
 

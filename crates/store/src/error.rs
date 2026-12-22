@@ -1,5 +1,4 @@
-//! Store error type. The Tauri layer converts it into its serializable
-//! `AppError` at the command boundary.
+//! Store error type. The `ffi` crate maps it to `FfiError` at the UniFFI boundary.
 
 use thiserror::Error;
 

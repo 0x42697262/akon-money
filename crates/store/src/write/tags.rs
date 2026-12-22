@@ -64,7 +64,6 @@ pub fn update(conn: &mut Connection, id: i64, new: &NewTag, now: DateTime<Utc>) 
 
     validate_id(new_id)?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    // Deferred FKs let the tag id change before its expense links are remapped.
     tx.execute_batch("PRAGMA defer_foreign_keys = ON;")?;
     let n = tx
         .execute(
@@ -84,7 +83,6 @@ pub fn update(conn: &mut Connection, id: i64, new: &NewTag, now: DateTime<Utc>) 
 }
 
 pub fn delete(conn: &mut Connection, id: i64) -> Result<(), StoreError> {
-    // expense_tags rows cascade via the FK.
     let n = conn.execute("DELETE FROM tags WHERE id = ?1", params![id])?;
     if n == 0 {
         return Err(StoreError::NotFound);
@@ -107,10 +105,6 @@ pub fn rename_category(conn: &mut Connection, from: &str, to: &str, now: DateTim
     Ok(n)
 }
 
-// ── internals ──────────────────────────────────────────────────────────────
-
-/// Shared input rules: non-empty trimmed name; blank category falls back to
-/// "Custom" so a tag is never left ungrouped.
 fn validate(new: &NewTag) -> Result<(String, String), StoreError> {
     let name = new.name.trim();
     if name.is_empty() {
@@ -131,7 +125,6 @@ fn validate_id(id: i64) -> Result<(), StoreError> {
     }
 }
 
-/// Map a UNIQUE-constraint violation to a friendly validation error.
 fn duplicate_or(e: rusqlite::Error, msg: &str) -> StoreError {
     if let rusqlite::Error::SqliteFailure(err, _) = &e {
         if err.code == rusqlite::ErrorCode::ConstraintViolation {
@@ -169,12 +162,11 @@ mod tests {
     fn creates_tag_with_chosen_category_and_edits_it() {
         let mut conn = mem();
         let t = create(&mut conn, &tag(None, "  Travel  ", "#FF2D55", "Shopping", false), fixed_now()).unwrap();
-        assert_eq!(t.name, "Travel"); // trimmed
+        assert_eq!(t.name, "Travel");
         assert_eq!(t.category, "Shopping");
         assert!(!t.is_transfer);
         assert!(t.id > 101);
 
-        // editing can move the tag to another category / recolor it
         let edited = update(&mut conn, t.id, &tag(None, "Travel", "#000000", "Food", false), fixed_now()).unwrap();
         assert_eq!(edited.category, "Food");
         assert_eq!(edited.color, "#000000");
@@ -227,9 +219,6 @@ mod tests {
     #[test]
     fn update_with_same_explicit_id_edits_in_place() {
         let mut conn = mem();
-        // The frontend often sends the payload with `id` set to the CURRENT id
-        // (e.g. `{ ...tag, category }` spreads) — that must take the in-place
-        // path, not the renumber path.
         let t = create(&mut conn, &tag(Some(250), "Travel", "#FF2D55", "Shopping", false), fixed_now()).unwrap();
         let edited = update(&mut conn, t.id, &tag(Some(250), "Travel", "#000000", "Food", true), fixed_now()).unwrap();
 
@@ -301,12 +290,10 @@ mod tests {
     #[test]
     fn transfer_flag_round_trips_and_seeds_savings() {
         let mut conn = mem();
-        // A seeded transfer tag (Savings) is backfilled to is_transfer = 1.
         let tags = read::tags::list(&conn).unwrap();
         assert!(tags.iter().find(|t| t.name == "Savings").unwrap().is_transfer);
         assert!(!tags.iter().find(|t| t.name == "Daily Food").unwrap().is_transfer);
 
-        // Round-trips through create + update.
         let t = create(&mut conn, &tag(None, "Emergency Fund", "#5856D6", "Banking", true), fixed_now()).unwrap();
         assert!(t.is_transfer);
         let off = update(&mut conn, t.id, &tag(None, "Emergency Fund", "#5856D6", "Banking", false), fixed_now()).unwrap();

@@ -1,5 +1,4 @@
-//! Money rendering. Amounts are integer `amount_minor` — never floats.
-//! This app is PHP-only for now (exponent 2, symbol ₱).
+//! Money rendering. Amounts are integer `amount_minor`, never floats.
 
 use crate::constants::THOUSANDS_GROUP_SIZE;
 
@@ -24,7 +23,6 @@ pub fn render_with_symbol(amount_minor: u64, exponent: u32, symbol: &str) -> Str
     format!("{symbol}{}", render_decimal(amount_minor, exponent))
 }
 
-/// Insert a comma every three digits from the right.
 fn group_thousands(n: u64) -> String {
     let s = n.to_string();
     let len = s.len();

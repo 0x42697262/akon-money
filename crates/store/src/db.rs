@@ -1,4 +1,4 @@
-//! Local SQLite: schema, repeatable migrations, and seed data.
+//! Local SQLite: schema, migrations, and seed data.
 //! Money is stored as integer `amount_minor`; never floats.
 
 use std::fs;
@@ -11,7 +11,7 @@ use crate::constants::USER_VERSION_PRAGMA;
 use crate::error::StoreError;
 use crate::files::remove_if_present;
 
-/// Bump when the schema changes; `migrate` applies everything up to here.
+/// The schema version [`migrate`] brings a database to.
 pub(crate) const SCHEMA_VERSION: i64 = 7;
 
 pub const PRE_MIGRATION_BACKUP_MARKER: &str = ".pre-v";
@@ -89,7 +89,8 @@ fn remove_older_backups(db_path: &Path, keep: &Path) -> Result<(), StoreError> {
 
 const CURRENT_DIR: &str = ".";
 
-/// Apply migrations up to `SCHEMA_VERSION`. Idempotent — safe to run every start.
+/// Apply every migration above the database's `user_version`, each step in its own
+/// transaction. Safe to run on every start.
 pub fn migrate(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {
     let version = user_version(conn)?;
     if version > SCHEMA_VERSION {
@@ -163,7 +164,6 @@ CREATE INDEX idx_expenses_spent_at ON expenses(spent_at);
 CREATE INDEX idx_expense_tags_tag  ON expense_tags(tag_id);
 "#;
 
-/// v2: group tags into UI categories, backfilled from the seed id ranges.
 const MIGRATION_V2: &str = r#"
 ALTER TABLE tags ADD COLUMN category TEXT NOT NULL DEFAULT 'Custom';
 UPDATE tags SET category='Food'       WHERE id BETWEEN 0 AND 9;
@@ -176,21 +176,15 @@ UPDATE tags SET category='Giving'     WHERE id BETWEEN 90 AND 99;
 UPDATE tags SET category='Other'      WHERE id BETWEEN 100 AND 199;
 "#;
 
-/// v3: drop the merchant and recurring columns — the MVP tracks neither.
-/// (SQLite ≥ 3.35 supports ALTER TABLE … DROP COLUMN; rusqlite bundles a newer one.)
 const MIGRATION_V3: &str = r#"
 ALTER TABLE expenses DROP COLUMN merchant;
 ALTER TABLE expenses DROP COLUMN recurring;
 "#;
 
-/// v4: drop description — notes is the only transaction text field now.
 const MIGRATION_V4: &str = r#"
 ALTER TABLE expenses DROP COLUMN description;
 "#;
 
-/// v5: mark tags as transfers (money moved to yourself, not spent). Backfill the
-/// seed tags that were previously hardcoded as non-spending so metrics are
-/// unchanged after upgrade; users can now toggle this per tag.
 const MIGRATION_V5: &str = r#"
 ALTER TABLE tags ADD COLUMN is_transfer INTEGER NOT NULL DEFAULT 0;
 UPDATE tags SET is_transfer = 1
@@ -225,7 +219,6 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
 );
 "#;
 
-/// Starter tags: (id, name, color). Colors grouped by category range.
 const SEED_TAGS: &[(i64, &str, &str)] = &[
     (0, "Daily Food", "#FF9500"),
     (1, "Grocery", "#FF9500"),
@@ -296,7 +289,7 @@ mod tests {
     #[test]
     fn migrate_is_repeatable() {
         let conn = mem();
-        migrate(&conn, fixed_now()).unwrap(); // second run must not error or duplicate
+        migrate(&conn, fixed_now()).unwrap();
         let tags: i64 = conn
             .query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))
             .unwrap();

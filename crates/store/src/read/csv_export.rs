@@ -223,7 +223,6 @@ mod tests {
 
     #[test]
     fn grouped_amount_is_quoted() {
-        // "₱1,234.56" contains a comma → must be quoted.
         assert_eq!(escape_field("₱1,234.56"), "\"₱1,234.56\"");
     }
 
@@ -238,7 +237,7 @@ mod tests {
         assert_eq!(lines[0], "id,amount_display,amount_minor,currency_code,currency_exponent,notes,spent_at,tags");
         assert!(lines[1].contains("\"he said \"\"great\"\"\""));
         assert!(lines[1].contains("\"₱1,234.56\""));
-        assert!(lines[1].contains("\"Eating Out, Date\"")); // tags joined + quoted
+        assert!(lines[1].contains("\"Eating Out, Date\""));
     }
 
     #[test]

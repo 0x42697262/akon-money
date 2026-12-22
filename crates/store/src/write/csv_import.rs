@@ -1,6 +1,5 @@
 //! CSV import: parse a user-supplied CSV into expenses and insert them all in
-//! **one transaction** — a bad row rolls the whole import back instead of
-//! leaving a partial import behind.
+//! one transaction, so a bad row rolls the whole import back.
 
 use chrono::{DateTime, Utc};
 use rusqlite::Connection;
@@ -79,8 +78,6 @@ pub fn import_rows_summary(
     Ok(summary)
 }
 
-/// Resolve CSV tag values — numeric ids or (case-insensitive) names — to tag
-/// ids, deduplicated in first-seen order. Missing names become new tags.
 fn resolve_tag_ids(
     conn: &Connection,
     all_tags: &mut Vec<Tag>,
@@ -189,8 +186,6 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
     Ok(expenses)
 }
 
-// ── parsing internals ───────────────────────────────────────────────────────
-
 fn non_blank(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
 }
@@ -271,7 +266,6 @@ fn field_required<'a>(
         .ok_or_else(|| StoreError::Validation(format!("line {line}: {name} is required")))
 }
 
-/// Hand-rolled RFC 4180 parser (quotes, doubled quotes, CRLF/LF rows).
 fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, StoreError> {
     let mut rows = Vec::new();
     let mut row = Vec::new();
@@ -471,8 +465,6 @@ mod tests {
     #[test]
     fn import_rows_resolves_tag_names_case_insensitively_and_dedupes() {
         let mut conn = mem();
-        // "daily food" (name, wrong case) and "0" (its id) refer to the same
-        // tag — the link must be stored once.
         let rows = expenses_from_csv(
             "tags,spent_at,amount_minor\r\n\"daily food, 0, Grocery\",2026/07/07,10.00\r\n",
         )

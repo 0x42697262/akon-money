@@ -140,7 +140,7 @@ mod tests {
         write::expenses::create(&mut conn, &mk(vec![0, 1]), fixed_now()).unwrap();
         write::expenses::create(&mut conn, &mk(vec![0]), fixed_now()).unwrap();
         let top = most_used(&conn, 5).unwrap();
-        assert_eq!(top.first().unwrap().id, 0); // tag 0 used twice
+        assert_eq!(top.first().unwrap().id, 0);
     }
 
     #[test]
