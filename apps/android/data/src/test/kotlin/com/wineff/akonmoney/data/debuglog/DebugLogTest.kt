@@ -161,9 +161,12 @@ class DebugLogTest {
         logFile.delete()
 
         log.record(LogLevel.Info, "expense", "delete_expense")
+        log.record(LogLevel.Info, "expense", "restore_expense")
 
         val lines = log.read().lines().filter { it.isNotBlank() }
-        assertEquals(2, lines.size, lines.toString())
+        assertEquals(3, lines.size, lines.toString())
+        assertEquals(1, lines.count { it.contains("debug_log_write_failed") }, lines.toString())
+        assertTrue(lines[2].endsWith("  INFO   expense    restore_expense"), lines[2])
         val notice = "  WARN   log        debug_log_write_failed dropped=2 kind=\"FileNotFoundException\""
         assertTrue(lines[0].endsWith(notice), lines[0])
         assertTrue(lines[1].endsWith("  INFO   expense    delete_expense"), lines[1])

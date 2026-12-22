@@ -24,6 +24,8 @@ private val SYSTEM_TIME =
             """\b(LocalDate|LocalDateTime|LocalTime|Instant|ZonedDateTime|OffsetDateTime|YearMonth)""" +
             """(\.now\(\s*\)|::now\b)""",
     )
+private const val SCOPE_HOME = "app/src/main/kotlin/com/wineff/akonmoney/ApplicationScope.kt"
+private val AD_HOC_SCOPE = Regex("""\b(CoroutineScope|SupervisorJob)\(|\bGlobalScope\b""")
 private val EXEMPT_CATCH_NAME = Regex("""catch\s*\(\s*(ignore|expected)\w*\s*:""")
 
 class CodeRulesTest {
@@ -86,6 +88,18 @@ class CodeRulesTest {
                     .map { (number, _) -> "${relative(file)}:$number" }
             }
         assertTrue(offenders.isEmpty(), "system clock read outside AppContainer: $offenders")
+    }
+
+    @Test
+    fun `only ApplicationScope builds a coroutine scope`() {
+        val offenders = sourceFiles()
+            .filter { file -> MAIN_SOURCES in "/${relative(file)}" && relative(file) != SCOPE_HOME }
+            .flatMap { file ->
+                codeLines(file)
+                    .filter { (_, line) -> AD_HOC_SCOPE.containsMatchIn(line) }
+                    .map { (number, _) -> "${relative(file)}:$number" }
+            }
+        assertTrue(offenders.isEmpty(), "coroutine scope built outside ApplicationScope: $offenders")
     }
 
     @Test

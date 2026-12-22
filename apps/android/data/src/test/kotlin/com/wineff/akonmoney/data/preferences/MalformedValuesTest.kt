@@ -6,6 +6,7 @@ import com.wineff.akonmoney.data.fakeRunner
 import com.wineff.akonmoney.data.income.IncomeRepositoryImpl
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.IncomeSteps
 import kotlinx.coroutines.flow.first
@@ -75,6 +76,24 @@ class MalformedValuesTest {
         assertEquals(BROKEN_VALUES.keys.sorted(), logged.map { it.fields["key"] }.sortedBy { it.toString() })
         assertTrue(logged.all { it.fields.keys == setOf("key") })
         assertEquals(BROKEN_VALUES, store.appState)
+    }
+
+    @Test
+    fun `a value that is fixed and then breaks again is logged again`() = runTest {
+        val store = FakeStore().apply { appState[PreferenceKeys.THEME_MODE] = "neon" }
+        val log = RecordingLog()
+        val repository = preferences(store, log)
+
+        repository.preferences().first()
+        repository.setThemeMode(ThemeMode.Dark)
+        repository.preferences().first()
+        store.appState[PreferenceKeys.THEME_MODE] = "plaid"
+        repository.preferences().first()
+
+        assertEquals(
+            listOf<Any?>(PreferenceKeys.THEME_MODE, PreferenceKeys.THEME_MODE),
+            log.named(MALFORMED_EVENT).map { it.fields["key"] },
+        )
     }
 
     @Test

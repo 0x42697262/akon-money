@@ -30,15 +30,15 @@ class UrlConnectionTransport(
             connection.disconnect()
         }
     }
+}
 
-    private fun InputStream.readAtMost(limit: Int): ByteArray {
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(RateConstants.READ_BUFFER_BYTES)
-        var read = 0
-        while (read >= 0 && output.size() < limit) {
-            read = read(buffer, 0, minOf(buffer.size, limit - output.size()))
-            if (read > 0) output.write(buffer, 0, read)
-        }
-        return output.toByteArray()
+internal fun InputStream.readAtMost(limit: Int): ByteArray {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(RateConstants.READ_BUFFER_BYTES)
+    var read = 0
+    while (read >= 0 && output.size() < limit) {
+        read = read(buffer, 0, minOf(buffer.size, limit - output.size()))
+        if (read > 0) output.write(buffer, 0, read)
     }
+    return output.toByteArray()
 }
