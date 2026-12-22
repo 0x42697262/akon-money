@@ -1,5 +1,4 @@
-//! Store error type. The Tauri layer converts it into its serializable
-//! `AppError` at the command boundary.
+//! Store error type. The `ffi` crate maps it to `FfiError` at the UniFFI boundary.
 
 use thiserror::Error;
 
@@ -14,6 +13,9 @@ pub enum StoreError {
     /// Underlying SQLite error.
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
+    /// A stored expense has a `spent_at` value that is not a readable date.
+    #[error("expense {expense_id} has an unreadable date")]
+    UnreadableDate { expense_id: i64 },
     /// Filesystem failure while reading or writing a backup file.
     #[error("file error: {0}")]
     Io(#[from] std::io::Error),

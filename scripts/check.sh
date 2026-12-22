@@ -38,8 +38,8 @@ elif [ "$fmt_status" != 0 ] && [ -s "$fmt_errors" ]; then
 fi
 rm -f "$fmt_errors"
 
-step "cargo clippy --workspace --all-targets"
-cargo clippy --workspace --all-targets
+step "cargo clippy --workspace --all-targets -- -D warnings"
+cargo clippy --workspace --all-targets -- -D warnings
 
 step "cargo test --workspace"
 cargo test --workspace

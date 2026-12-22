@@ -32,12 +32,13 @@ fn row_to_entry(row: &rusqlite::Row) -> rusqlite::Result<AppStateEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_clock::fixed_now;
     use crate::write;
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         conn
     }
 
@@ -49,10 +50,10 @@ mod tests {
     #[test]
     fn list_orders_by_key() {
         let mut conn = mem();
-        write::app_state::put(&mut conn, "akon-money:income:v1", "{}").unwrap();
-        write::app_state::put(&mut conn, "akon-money.categories", "[]").unwrap();
+        write::app_state::put(&mut conn, "akon-money:income:v1", "{}", fixed_now()).unwrap();
+        write::app_state::put(&mut conn, "akon-money.categories", "[]", fixed_now()).unwrap();
 
-        let keys: Vec<String> = list(&conn).unwrap().into_iter().map(|e| e.key).collect();
+        let keys: Vec<String> = list(&conn).unwrap().into_iter().map(|entry| entry.key).collect();
         assert_eq!(keys, ["akon-money.categories", "akon-money:income:v1"]);
     }
 

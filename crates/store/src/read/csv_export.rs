@@ -4,6 +4,11 @@
 use chrono::{DateTime, NaiveDate};
 use rusqlite::Connection;
 
+use crate::constants::{
+    BARE_DATE_FORMAT, CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
+    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_ID, CSV_HEADER_NOTES, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, SLASH_DATE_FORMAT,
+    UTF8_BOM,
+};
 use crate::error::StoreError;
 use crate::models::{CsvColumnConfig, CsvColumnKey, ExpenseRecord};
 use crate::read;
@@ -11,40 +16,40 @@ use crate::read;
 impl CsvColumnKey {
     pub(crate) fn default_header(self) -> &'static str {
         match self {
-            Self::Id => "id",
-            Self::AmountDisplay => "amount_display",
-            Self::AmountMinor => "amount_minor",
-            Self::CurrencyCode => "currency_code",
-            Self::CurrencyExponent => "currency_exponent",
-            Self::Notes => "notes",
-            Self::SpentAt => "spent_at",
-            Self::Tags => "tags",
+            Self::Id => CSV_HEADER_ID,
+            Self::AmountDisplay => CSV_HEADER_AMOUNT_DISPLAY,
+            Self::AmountMinor => CSV_HEADER_AMOUNT_MINOR,
+            Self::CurrencyCode => CSV_HEADER_CURRENCY_CODE,
+            Self::CurrencyExponent => CSV_HEADER_CURRENCY_EXPONENT,
+            Self::Notes => CSV_HEADER_NOTES,
+            Self::SpentAt => CSV_HEADER_SPENT_AT,
+            Self::Tags => CSV_HEADER_TAGS,
         }
     }
 
-    fn value(self, e: &ExpenseRecord, config: &CsvColumnConfig) -> String {
+    fn value(self, expense: &ExpenseRecord, config: &CsvColumnConfig) -> String {
         match self {
-            Self::Id => e.id.to_string(),
-            Self::AmountDisplay => e.amount_display.clone(),
+            Self::Id => expense.id.to_string(),
+            Self::AmountDisplay => expense.amount_display.clone(),
             Self::AmountMinor if config.amount_minor_divided => {
-                divide_minor_by_exponent(e.amount_minor, e.currency_exponent)
+                divide_minor_by_exponent(expense.amount_minor, expense.currency_exponent)
             }
-            Self::AmountMinor => e.amount_minor.to_string(),
-            Self::CurrencyCode => e.currency_code.clone(),
-            Self::CurrencyExponent => e.currency_exponent.to_string(),
-            Self::Notes => e.notes.clone(),
-            Self::SpentAt if config.spent_at_date_only => spent_at_yyyy_mm_dd(&e.spent_at),
-            Self::SpentAt => e.spent_at.clone(),
-            Self::Tags if config.tags_as_ids => e
+            Self::AmountMinor => expense.amount_minor.to_string(),
+            Self::CurrencyCode => expense.currency_code.clone(),
+            Self::CurrencyExponent => expense.currency_exponent.to_string(),
+            Self::Notes => expense.notes.clone(),
+            Self::SpentAt if config.spent_at_date_only => spent_at_yyyy_mm_dd(&expense.spent_at),
+            Self::SpentAt => expense.spent_at.clone(),
+            Self::Tags if config.tags_as_ids => expense
                 .tags
                 .iter()
-                .map(|t| t.id.to_string())
+                .map(|tag| tag.id.to_string())
                 .collect::<Vec<_>>()
                 .join(","),
-            Self::Tags => e
+            Self::Tags => expense
                 .tags
                 .iter()
-                .map(|t| t.name.as_str())
+                .map(|tag| tag.name.as_str())
                 .collect::<Vec<_>>()
                 .join(", "),
         }
@@ -79,10 +84,10 @@ pub fn default_columns() -> Vec<CsvColumnConfig> {
 pub fn csv_bytes(conn: &Connection, columns: &[CsvColumnConfig]) -> Result<Vec<u8>, StoreError> {
     let rows = read::expenses::all(conn)?;
     let csv = expenses_to_csv_with_columns(&rows, columns)?;
-    let mut bytes = Vec::with_capacity(3 + csv.len());
-    bytes.extend_from_slice(b"\xEF\xBB\xBF");
+    let mut bytes = Vec::with_capacity(UTF8_BOM.len() + csv.len());
+    bytes.extend_from_slice(UTF8_BOM);
     bytes.extend_from_slice(csv.as_bytes());
-    if bytes.len() == 3 {
+    if bytes.len() == UTF8_BOM.len() {
         Err(StoreError::Validation("CSV export is empty".into()))
     } else {
         Ok(bytes)
@@ -102,10 +107,10 @@ pub fn expenses_to_csv_with_columns(
     out.push_str(
         &columns
             .iter()
-            .map(|c| {
-                let header = c.header.trim();
+            .map(|column| {
+                let header = column.header.trim();
                 escape_field(if header.is_empty() {
-                    c.key.default_header()
+                    column.key.default_header()
                 } else {
                     header
                 })
@@ -114,10 +119,10 @@ pub fn expenses_to_csv_with_columns(
             .join(","),
     );
     out.push_str("\r\n");
-    for e in rows {
+    for expense in rows {
         let line = columns
             .iter()
-            .map(|c| escape_field(&c.key.value(e, c)))
+            .map(|column| escape_field(&column.key.value(expense, column)))
             .collect::<Vec<_>>()
             .join(",");
         out.push_str(&line);
@@ -128,11 +133,11 @@ pub fn expenses_to_csv_with_columns(
 
 /// Quote a field if it contains a comma, quote, CR, or LF; internal quotes are
 /// doubled (`"` → `""`), per RFC 4180.
-pub fn escape_field(s: &str) -> String {
-    if s.contains(['"', ',', '\n', '\r']) {
-        format!("\"{}\"", s.replace('"', "\"\""))
+pub fn escape_field(field: &str) -> String {
+    if field.contains(['"', ',', '\n', '\r']) {
+        format!("\"{}\"", field.replace('"', "\"\""))
     } else {
-        s.to_string()
+        field.to_string()
     }
 }
 
@@ -152,12 +157,12 @@ fn divide_minor_by_exponent(amount_minor: u64, exponent: u32) -> String {
 
 fn spent_at_yyyy_mm_dd(spent_at: &str) -> String {
     if let Ok(dt) = DateTime::parse_from_rfc3339(spent_at) {
-        return dt.format("%Y/%m/%d").to_string();
+        return dt.format(SLASH_DATE_FORMAT).to_string();
     }
-    if let Ok(date) = NaiveDate::parse_from_str(spent_at, "%Y-%m-%d") {
-        return date.format("%Y/%m/%d").to_string();
+    if let Ok(date) = NaiveDate::parse_from_str(spent_at, BARE_DATE_FORMAT) {
+        return date.format(SLASH_DATE_FORMAT).to_string();
     }
-    if NaiveDate::parse_from_str(spent_at, "%Y/%m/%d").is_ok() {
+    if NaiveDate::parse_from_str(spent_at, SLASH_DATE_FORMAT).is_ok() {
         return spent_at.to_string();
     }
     spent_at.to_string()
@@ -166,6 +171,7 @@ fn spent_at_yyyy_mm_dd(spent_at: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_clock::fixed_now;
     use crate::models::{NewExpense, Tag};
 
     fn col(key: CsvColumnKey, header: &str) -> CsvColumnConfig {
@@ -217,7 +223,6 @@ mod tests {
 
     #[test]
     fn grouped_amount_is_quoted() {
-        // "₱1,234.56" contains a comma → must be quoted.
         assert_eq!(escape_field("₱1,234.56"), "\"₱1,234.56\"");
     }
 
@@ -232,7 +237,7 @@ mod tests {
         assert_eq!(lines[0], "id,amount_display,amount_minor,currency_code,currency_exponent,notes,spent_at,tags");
         assert!(lines[1].contains("\"he said \"\"great\"\"\""));
         assert!(lines[1].contains("\"₱1,234.56\""));
-        assert!(lines[1].contains("\"Eating Out, Date\"")); // tags joined + quoted
+        assert!(lines[1].contains("\"Eating Out, Date\""));
     }
 
     #[test]
@@ -301,7 +306,7 @@ mod tests {
     fn csv_bytes_are_bom_prefixed_and_include_rows() {
         let mut conn = rusqlite::Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         crate::write::expenses::create(
             &mut conn,
             &NewExpense {
@@ -311,6 +316,7 @@ mod tests {
                 tag_ids: vec![],
                 ..Default::default()
             },
+            fixed_now(),
         )
         .unwrap();
 

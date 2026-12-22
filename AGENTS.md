@@ -57,7 +57,9 @@ scripts/             check.sh (all gates), release-android.sh (signed release AP
 
 1. **SQLite schema** is `SCHEMA_VERSION = 7` (v6 = `app_state`; v7 = multi-currency columns +
    `exchange_rates`). Only ever ADD forward, idempotent migrations in `crates/store/src/db.rs`;
-   never edit or reorder applied ones. Backups from v5/v6 must keep restoring.
+   never edit or reorder applied ones. Backups from v5/v6 must keep restoring. Each step runs in
+   one transaction with its own `user_version` bump, and `db::open` first copies an older database
+   to `<db>.pre-v<old version>.bak` (newest copy only; no copy, no migration).
 2. **app_state keys and value formats** must stay byte-compatible (the old app wrote some of them;
    the naming is historically inconsistent — `akon-money.foo` vs `akon-money:foo:v1` — do not "clean
    it up"; renaming a key silently wipes saved state).
@@ -91,7 +93,7 @@ Run everything inside the Nix devshell (`nix develop`, or direnv).
 ```sh
 scripts/check.sh                             # fmt (report-only), clippy, tests, cargo-deny, script tests, gradle verify
 cargo test --workspace                       # Rust: store, analytics, ffi, fixtures
-cargo clippy --workspace --all-targets       # one pre-existing money.rs warning is allowed
+cargo clippy --workspace --all-targets       # must be warning-free; rules in Cargo.toml + clippy.toml
 cargo deny check advisories licenses         # Rust advisories and licenses (deny.toml)
 crates/ffi/jvm-smoke/run.sh                  # UniFFI bindings on the host JVM (local only)
 

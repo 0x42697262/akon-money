@@ -1,6 +1,8 @@
 //! Tag queries: list / per-expense / most-used / by id.
 
-use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::HashMap;
+
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 
 use crate::error::StoreError;
 use crate::models::{Tag, TagUsage};
@@ -21,6 +23,43 @@ pub fn for_expense(conn: &Connection, expense_id: i64) -> Result<Vec<Tag>, Store
     )?;
     let rows = stmt.query_map(params![expense_id], row_to_tag)?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+const LINKED_TAG_SQL: &str = "SELECT t.id, t.name, t.color, t.category, t.is_transfer, et.expense_id
+     FROM expense_tags et JOIN tags t ON t.id = et.tag_id";
+
+/// The tags of the given expenses keyed by expense id, each list in link order, in one query.
+pub fn for_expenses(conn: &Connection, expense_ids: &[i64]) -> Result<HashMap<i64, Vec<Tag>>, StoreError> {
+    if expense_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let placeholders = vec!["?"; expense_ids.len()].join(",");
+    let mut stmt =
+        conn.prepare(&format!("{LINKED_TAG_SQL} WHERE et.expense_id IN ({placeholders}) ORDER BY et.rowid"))?;
+    let rows = stmt.query_map(params_from_iter(expense_ids), linked_tag)?;
+    group_by_expense(rows)
+}
+
+/// The tags of every expense keyed by expense id, each list in link order, in one query.
+pub fn by_expense(conn: &Connection) -> Result<HashMap<i64, Vec<Tag>>, StoreError> {
+    let mut stmt = conn.prepare(&format!("{LINKED_TAG_SQL} ORDER BY et.rowid"))?;
+    let rows = stmt.query_map([], linked_tag)?;
+    group_by_expense(rows)
+}
+
+fn linked_tag(row: &rusqlite::Row) -> rusqlite::Result<(i64, Tag)> {
+    Ok((row.get(5)?, row_to_tag(row)?))
+}
+
+fn group_by_expense(
+    rows: impl Iterator<Item = rusqlite::Result<(i64, Tag)>>,
+) -> Result<HashMap<i64, Vec<Tag>>, StoreError> {
+    let mut grouped: HashMap<i64, Vec<Tag>> = HashMap::new();
+    for row in rows {
+        let (expense_id, tag) = row?;
+        grouped.entry(expense_id).or_default().push(tag);
+    }
+    Ok(grouped)
 }
 
 /// Tags ordered by how often they appear on expenses (most-used first).
@@ -69,13 +108,14 @@ fn row_to_tag(row: &rusqlite::Row) -> rusqlite::Result<Tag> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_clock::fixed_now;
     use crate::models::NewExpense;
     use crate::write;
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         conn
     }
 
@@ -83,7 +123,7 @@ mod tests {
     fn lists_seeded_tags_with_categories() {
         let conn = mem();
         let tags = list(&conn).unwrap();
-        let food = tags.iter().find(|t| t.name == "Daily Food").unwrap();
+        let food = tags.iter().find(|tag| tag.name == "Daily Food").unwrap();
         assert_eq!(food.category, "Food");
     }
 
@@ -97,10 +137,10 @@ mod tests {
             tag_ids,
             ..Default::default()
         };
-        write::expenses::create(&mut conn, &mk(vec![0, 1])).unwrap();
-        write::expenses::create(&mut conn, &mk(vec![0])).unwrap();
+        write::expenses::create(&mut conn, &mk(vec![0, 1]), fixed_now()).unwrap();
+        write::expenses::create(&mut conn, &mk(vec![0]), fixed_now()).unwrap();
         let top = most_used(&conn, 5).unwrap();
-        assert_eq!(top.first().unwrap().id, 0); // tag 0 used twice
+        assert_eq!(top.first().unwrap().id, 0);
     }
 
     #[test]
@@ -113,11 +153,11 @@ mod tests {
             tag_ids,
             ..Default::default()
         };
-        write::expenses::create(&mut conn, &mk(vec![0, 3])).unwrap();
-        write::expenses::create(&mut conn, &mk(vec![0])).unwrap();
+        write::expenses::create(&mut conn, &mk(vec![0, 3]), fixed_now()).unwrap();
+        write::expenses::create(&mut conn, &mk(vec![0]), fixed_now()).unwrap();
         let usage = usage(&conn).unwrap();
         assert_eq!(usage.len(), list(&conn).unwrap().len());
-        let uses = |id: i64| usage.iter().find(|u| u.tag_id == id).unwrap().uses;
+        let uses = |id: i64| usage.iter().find(|entry| entry.tag_id == id).unwrap().uses;
         assert_eq!((uses(0), uses(3), uses(1)), (2, 1, 0));
     }
 }

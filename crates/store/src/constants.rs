@@ -1,0 +1,45 @@
+//! Fixed internal constants shared across the store.
+
+/// Canonical bare calendar date, as stored in `spent_at` and `rate_date`.
+pub const BARE_DATE_FORMAT: &str = "%Y-%m-%d";
+/// Slash-separated bare date accepted on input and offered on CSV export.
+pub const SLASH_DATE_FORMAT: &str = "%Y/%m/%d";
+/// Bare date formats accepted for `spent_at`, in the order they are tried.
+pub const ACCEPTED_BARE_DATE_FORMATS: [&str; 2] = [BARE_DATE_FORMAT, SLASH_DATE_FORMAT];
+
+/// Years a `spent_at` may carry: four digits, so every reader (Kotlin `LocalDate.parse` too) can read it.
+pub const MIN_SPENT_AT_YEAR: i32 = 0;
+pub const MAX_SPENT_AT_YEAR: i32 = 9999;
+
+/// CSV header names shared by export and import.
+pub const CSV_HEADER_ID: &str = "id";
+pub const CSV_HEADER_AMOUNT_DISPLAY: &str = "amount_display";
+pub const CSV_HEADER_AMOUNT_MINOR: &str = "amount_minor";
+pub const CSV_HEADER_CURRENCY_CODE: &str = "currency_code";
+pub const CSV_HEADER_CURRENCY_EXPONENT: &str = "currency_exponent";
+pub const CSV_HEADER_NOTES: &str = "notes";
+pub const CSV_HEADER_SPENT_AT: &str = "spent_at";
+pub const CSV_HEADER_TAGS: &str = "tags";
+
+/// UTF-8 byte order mark written before exported CSV text.
+pub const UTF8_BOM: &[u8] = b"\xEF\xBB\xBF";
+/// The byte order mark as it appears in decoded text.
+pub const BOM_CHAR: char = '\u{FEFF}';
+
+/// Smallest and largest page size `read::expenses::list` serves.
+pub const MIN_PAGE_SIZE: u32 = 1;
+pub const MAX_PAGE_SIZE: u32 = 200;
+
+/// Base of the decimal amounts CSV import reads.
+pub const DECIMAL_BASE: u64 = 10;
+
+/// Largest currency exponent CSV import accepts.
+pub const MAX_CURRENCY_EXPONENT: u32 = 18;
+
+/// The single row `PRAGMA quick_check` returns for a healthy database.
+pub const INTEGRITY_CHECK_OK: &str = "ok";
+/// The pragma holding the schema version.
+pub const USER_VERSION_PRAGMA: &str = "user_version";
+
+/// Digits per thousands group in rendered amounts.
+pub const THOUSANDS_GROUP_SIZE: usize = 3;

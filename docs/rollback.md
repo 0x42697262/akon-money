@@ -26,13 +26,15 @@ How to go back to the previous release without losing data.
 2. Note the schema version shown on the Database line (`… · schema vN`).
 3. Install the new APK over the old one.
 
-### Automatic pre-migration copy (lands with fix/store-gaps)
+### Automatic pre-migration copy
 
-Not in the current release. Once fix/store-gaps lands, opening a database whose schema version is
-older than the app's first writes a consistent copy next to it:
+Releases built from this code onward: opening a database whose schema version is older than the
+app's first writes a consistent copy next to it:
 
 - The copy is `akon-money.db.pre-v<old version>.bak` in the app's private databases folder.
-- Only the newest copy is kept: older `.pre-v*.bak` copies are deleted after a successful copy.
+- Only the newest copy is kept: after a successful copy, older copies named exactly
+  `akon-money.db.pre-v<number>.bak` are deleted. Other files (any other name, directories, links)
+  are left alone.
 - If the copy fails, the app does not migrate or modify the database; opening it fails instead.
 - Restore candidates get no copy (they are already backups).
 - The copy lives in app-private storage, so uninstalling deletes it. Both rollback paths below
@@ -79,11 +81,11 @@ A CSV shortcut exists but needs care:
 - An older row deleted and brought back with **UNDO** after the upgrade gets a new, larger ID, so
   it survives the filter while the backup still holds the original. Recognize it by its date,
   amount, tags and note, which match a row already in the backup, and remove it from the file.
-- Import CSV… in the current releases ignores `currency_code`: each row's `amount_minor` is stored
-  as the main currency, so a non-main-currency expense comes back with the wrong value. Remove those
-  rows from the file and re-enter them by hand. Once fix/store-gaps lands, Import CSV refuses a
-  non-main-currency row with a `line N:` error instead of relabeling it; the older release you
-  roll back to still relabels.
+- Releases before this code ignore `currency_code` on Import CSV…: each row's `amount_minor` is
+  stored as the main currency, so a non-main-currency expense comes back with the wrong value.
+  Remove those rows from the file and re-enter them by hand. Releases built from this code refuse a
+  non-main-currency row with a `line N:` error instead of relabeling it, and the whole import
+  changes nothing.
 - The import adds rows all or nothing, so a file it rejects changes nothing.
 
 A backup made by the new release is refused by the older app (unsupported schema version).

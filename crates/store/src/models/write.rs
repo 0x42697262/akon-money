@@ -1,4 +1,4 @@
-//! Command-side (write) models: inputs deserialized from the UI.
+//! Command-side (write) models: inputs from the app.
 
 use serde::Deserialize;
 

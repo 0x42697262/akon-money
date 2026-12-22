@@ -1,0 +1,10 @@
+allowed-idents-below-min-chars = ["_", "T", "K", "V", "E"]
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+disallowed-methods = [
+    { path = "chrono::Utc::now", reason = "take `now` as an argument; only crates/ffi reads the clock" },
+    { path = "std::time::SystemTime::now", reason = "take `now` as an argument; only crates/ffi reads the clock" },
+    { path = "std::time::Instant::now", reason = "take `now` as an argument; only crates/ffi reads the clock" },
+    { path = "chrono::Local::now", reason = "take `now` as an argument; only crates/ffi reads the clock" },
+    { path = "chrono::Utc::today", reason = "take `now` as an argument; only crates/ffi reads the clock" },
+]

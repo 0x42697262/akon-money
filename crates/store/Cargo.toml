@@ -9,3 +9,9 @@ rusqlite = { version = "0.32", features = ["backup", "bundled"] }
 chrono = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+rusqlite = { version = "0.32", features = ["backup", "bundled", "trace"] }
+
+[lints]
+workspace = true
