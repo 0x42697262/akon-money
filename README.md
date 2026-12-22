@@ -24,8 +24,9 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   evaluated exactly in the Rust core.
 - Pick a date (Today, Yesterday, Pick…), tags (**Tags · most used** or **All tags**), a note, and a currency.
 - **Repeat a recent one** fills the sheet from one of the last five distinct expenses.
-- **Open the full form** switches to the full editor (amount, tags, note, date, time). It also has
-  **Duplicate** and **Delete** and asks before discarding changes.
+- **Open the full form** switches to the full editor (amount, tags, note, date, time), which asks
+  before discarding changes. Editing an existing expense (tap a History row) also offers
+  **Duplicate** and **Delete**.
 
 ### History
 - Two pages: **Timeline** and **Months** (monthly totals against your normal month, per-day,
