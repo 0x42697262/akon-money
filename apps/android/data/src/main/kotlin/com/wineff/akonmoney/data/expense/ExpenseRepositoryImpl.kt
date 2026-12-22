@@ -26,40 +26,42 @@ import java.time.format.DateTimeFormatter
 
 internal class ExpenseRepositoryImpl(private val runner: CoreRunner) : ExpenseRepository {
     override fun expenses(query: ExpenseQuery): Flow<Page<Expense>> =
-        runner.observe { store.listExpenses(query.toInput()).toDomain(currencies, zone) }
+        runner.observe { store.listExpenses(query.toInput(), zoneId()).toDomain(currencies) }
 
-    override fun expense(id: Long): Flow<Expense> = runner.observe { store.getExpense(id).toDomain(currencies, zone) }
+    override fun expense(id: Long): Flow<Expense> = runner.observe {
+        store.getExpense(id, zoneId()).toDomain(currencies)
+    }
 
     override fun daySummaries(query: ExpenseQuery): Flow<List<DaySummary>> = runner.observe {
-        store.daySummaries(query.toInput(), zoneMinutes()).map { it.toDomain() }
+        store.daySummaries(query.toInput(), zoneId()).map { it.toDomain() }
     }
 
     override fun monthCurves(query: ExpenseQuery, asOf: LocalDate): Flow<List<MonthCurve>> = runner.observe {
-        store.monthCurves(query.toInput(), asOf.toString(), zoneMinutes()).map { it.toDomain() }
+        store.monthCurves(query.toInput(), asOf.toString(), zoneId()).map { it.toDomain() }
     }
 
-    override suspend fun get(id: Long): Expense = runner.call { store.getExpense(id).toDomain(currencies, zone) }
+    override suspend fun get(id: Long): Expense = runner.call { store.getExpense(id, zoneId()).toDomain(currencies) }
 
     override suspend fun create(draft: ExpenseDraft): Expense =
-        runner.write { store.createExpense(inputOf(draft)).toDomain(currencies, zone) }
+        runner.write { store.createExpense(inputOf(draft), zoneId()).toDomain(currencies) }
 
     override suspend fun update(id: Long, draft: ExpenseDraft): Expense =
-        runner.write { store.updateExpense(id, inputOf(draft)).toDomain(currencies, zone) }
+        runner.write { store.updateExpense(id, inputOf(draft), zoneId()).toDomain(currencies) }
 
     override suspend fun delete(id: Long): Expense = runner.write {
-        val existing = store.getExpense(id).toDomain(currencies, zone)
+        val existing = store.getExpense(id, zoneId()).toDomain(currencies)
         store.deleteExpense(id)
         existing
     }
 
     override suspend fun restore(deleted: Expense): Expense =
-        runner.write { store.createExpense(restoreInputOf(deleted)).toDomain(currencies, zone) }
+        runner.write { store.createExpense(restoreInputOf(deleted), zoneId()).toDomain(currencies) }
 
     override suspend fun deleteMany(ids: List<Long>): List<Expense> =
-        runner.write { store.deleteExpenses(ids).map { it.toDomain(currencies, zone) } }
+        runner.write { store.deleteExpenses(ids, zoneId()).map { it.toDomain(currencies) } }
 
     override suspend fun restoreMany(deleted: List<Expense>): List<Expense> = runner.write {
-        store.restoreExpenses(deleted.map(::restoreInputOf)).map { it.toDomain(currencies, zone) }
+        store.restoreExpenses(deleted.map(::restoreInputOf), zoneId()).map { it.toDomain(currencies) }
     }
 
     override suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int =

@@ -1,7 +1,6 @@
 package com.wineff.akonmoney.data.core
 
 import com.wineff.akonmoney.data.FakeStore
-import com.wineff.akonmoney.data.MANILA
 import com.wineff.akonmoney.data.TEST_CURRENCIES
 import com.wineff.akonmoney.data.expense.ExpenseRepositoryImpl
 import com.wineff.akonmoney.data.fakeRunner
@@ -26,25 +25,30 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-private fun record(rateSource: String, rateDate: String = "2026-11-15", spentAt: String = "2026-11-14T17:30:00Z") =
-    ExpenseRecordOut(
-        id = 7,
-        amountMinor = 2_000,
-        currencyCode = "USD",
-        currencyExponent = 2,
-        notes = "Coffee",
-        spentAt = spentAt,
-        createdAt = "c",
-        updatedAt = "u",
-        tags = listOf(),
-        amountDisplay = "$20.00",
-        mainAmountMinor = 127_626,
-        mainCurrencyCode = "PHP",
-        mainAmountDisplay = "₱1,276.26",
-        exchangeRate = "63.813",
-        rateSource = rateSource,
-        rateDate = rateDate,
-    )
+private fun record(
+    rateSource: String,
+    rateDate: String = "2026-11-15",
+    spentAt: String = "2026-11-14T17:30:00Z",
+    spentOn: String = "2026-11-15",
+) = ExpenseRecordOut(
+    id = 7,
+    amountMinor = 2_000,
+    currencyCode = "USD",
+    currencyExponent = 2,
+    notes = "Coffee",
+    spentAt = spentAt,
+    spentOn = spentOn,
+    createdAt = "c",
+    updatedAt = "u",
+    tags = listOf(),
+    amountDisplay = "$20.00",
+    mainAmountMinor = 127_626,
+    mainCurrencyCode = "PHP",
+    mainAmountDisplay = "₱1,276.26",
+    exchangeRate = "63.813",
+    rateSource = rateSource,
+    rateDate = rateDate,
+)
 
 private fun curve(month: String) = MonthCurveOut(
     month = month,
@@ -74,7 +78,7 @@ class StoreContractTest {
         assertEquals(RateOrigin.Manual, RateOriginCodes.parse("manual"))
         listOf("frankfurter", "", "manual-ish").forEach { code ->
             assertFailsWith<DomainError.Storage>(code) { RateOriginCodes.parse(code) }
-            assertFailsWith<DomainError.Storage>(code) { record(code).toDomain(table, MANILA) }
+            assertFailsWith<DomainError.Storage>(code) { record(code).toDomain(table) }
         }
         assertFailsWith<DomainError.Storage> {
             StoredRateOut("USD", "PHP", "2026-11-15", "63.8", "frankfurter").toDomain()
@@ -86,9 +90,10 @@ class StoreContractTest {
         val restored = mutableListOf<NewExpenseInput>()
         val store =
             object : FakeStore() {
-                override fun deleteExpenses(ids: List<Long>): List<ExpenseRecordOut> = listOf(record("frankfurter"))
+                override fun deleteExpenses(ids: List<Long>, zoneId: String): List<ExpenseRecordOut> =
+                    listOf(record("frankfurter"))
 
-                override fun restoreExpenses(inputs: List<NewExpenseInput>): List<ExpenseRecordOut> {
+                override fun restoreExpenses(inputs: List<NewExpenseInput>, zoneId: String): List<ExpenseRecordOut> {
                     restored += inputs
                     return listOf()
                 }
@@ -100,14 +105,24 @@ class StoreContractTest {
     }
 
     @Test
+    fun `an expense takes the local date the store computed instead of parsing spent_at`() {
+        val expense = record("same", spentAt = "2026-11-14 10:00:00+08:00", spentOn = "2026-11-13").toDomain(table)
+
+        assertEquals(LocalDate.parse("2026-11-13"), expense.spentOn)
+        assertEquals("2026-11-14 10:00:00+08:00", expense.spentAt)
+    }
+
+    @Test
     fun `malformed dates and months from the store are storage errors`() {
-        assertEquals(null, record("same", rateDate = "").toDomain(table, MANILA).rateDate)
-        assertEquals(LocalDate.parse("2026-11-14"), localDateOf("2026-11-14 10:00:00", MANILA))
+        assertEquals(null, record("same", rateDate = "").toDomain(table).rateDate)
+        val spaced = record("same", spentAt = "2026-11-14 10:00:00", spentOn = "2026-11-14").toDomain(table)
+        assertEquals(LocalDate.parse("2026-11-14"), spaced.spentOn)
         val broken =
             listOf<() -> Any?>(
-                { localDateOf("next tuesday", MANILA) },
-                { record("ecb", rateDate = "2026-02-30").toDomain(table, MANILA) },
-                { record("ecb", spentAt = "someday").toDomain(table, MANILA) },
+                { record("same", spentAt = "next tuesday", spentOn = "").toDomain(table) },
+                { record("ecb", rateDate = "2026-02-30").toDomain(table) },
+                { record("ecb", spentAt = "someday", spentOn = "").toDomain(table) },
+                { record("ecb", spentOn = "2026-11-31").toDomain(table) },
                 { DaySummaryOut("2026-11-31", 1, 1, 0, 0, 0).toDomain() },
                 { StoredRateOut("USD", "PHP", "soon", "63.8", "ecb").toDomain() },
                 { curve("2026-13").toDomain() },
@@ -122,9 +137,10 @@ class StoreContractTest {
 
     @Test
     fun `a stored instant that overflows the local date range is a storage error`() {
-        assertFailsWith<DomainError.Storage> { localDateOf("+999999999-12-31T23:59:59-10:00", MANILA) }
-        val earliest = record("ecb", spentAt = "-999999999-01-01T00:00:00+14:00")
-        assertFailsWith<DomainError.Storage> { earliest.toDomain(table, MANILA) }
+        val latest = record("ecb", spentAt = "+999999999-12-31T23:59:59-10:00", spentOn = "")
+        assertFailsWith<DomainError.Storage> { latest.toDomain(table) }
+        val earliest = record("ecb", spentAt = "-999999999-01-01T00:00:00+14:00", spentOn = "")
+        assertFailsWith<DomainError.Storage> { earliest.toDomain(table) }
     }
 
     @Test
@@ -134,7 +150,7 @@ class StoreContractTest {
                 override fun lifestyleInflationSteps(
                     steps: List<IncomeStepInput>,
                     asOf: String,
-                    zoneMinutes: Int,
+                    zoneId: String,
                 ): LifestyleInflationOut = LifestyleInflationOut.NotEnoughData("March", 12, 1, 1)
             }
         val income = IncomeRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))

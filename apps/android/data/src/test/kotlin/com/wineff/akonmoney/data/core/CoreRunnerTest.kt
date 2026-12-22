@@ -1,7 +1,6 @@
 package com.wineff.akonmoney.data.core
 
 import com.wineff.akonmoney.data.FakeStore
-import com.wineff.akonmoney.data.MANILA
 import com.wineff.akonmoney.data.TEST_CURRENCIES
 import com.wineff.akonmoney.data.fakeRunner
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
@@ -101,6 +100,7 @@ class CoreRunnerTest {
                 currencyExponent = 2,
                 notes = "Coffee",
                 spentAt = "2026-11-14T17:30:00.000Z",
+                spentOn = "2026-11-15",
                 createdAt = "c",
                 updatedAt = "u",
                 tags = listOf(),
@@ -113,7 +113,8 @@ class CoreRunnerTest {
                 rateDate = "2026-11-15",
             )
 
-        val expense = record.toDomain(CurrencyTable(TEST_CURRENCIES.map { it.toDomain() }), MANILA)
+        val table = CurrencyTable(TEST_CURRENCIES.map { it.toDomain() })
+        val expense = record.toDomain(table)
 
         assertEquals("$", expense.currency.symbol)
         assertEquals("₱", expense.mainCurrency.symbol)
@@ -121,6 +122,9 @@ class CoreRunnerTest {
         assertEquals(LocalDate.parse("2026-11-15"), expense.rateDate)
         assertEquals(LocalDate.parse("2026-11-15"), expense.spentOn)
         assertEquals(true, expense.isForeign)
-        assertEquals(LocalDate.parse("2026-11-14"), localDateOf("2026-11-14", MANILA))
+        assertEquals(
+            LocalDate.parse("2026-11-14"),
+            record.copy(spentAt = "2026-11-14", spentOn = "2026-11-14").toDomain(table).spentOn,
+        )
     }
 }

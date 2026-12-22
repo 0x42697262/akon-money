@@ -1,17 +1,19 @@
 //! CSV export of rendered expenses (RFC 4180 quoting), with caller-configured
 //! columns.
 
-use chrono::{DateTime, NaiveDate};
+use chrono::{DateTime, Datelike, NaiveDate};
 use rusqlite::Connection;
+use zone::DeviceZone;
 
 use crate::constants::{
-    BARE_DATE_FORMAT, CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
+    CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
     CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_ID, CSV_HEADER_NOTES, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, SLASH_DATE_FORMAT,
     UTF8_BOM,
 };
 use crate::error::StoreError;
 use crate::models::{CsvColumnConfig, CsvColumnKey, ExpenseRecord};
 use crate::read;
+use crate::write::expenses::has_four_digit_year;
 
 impl CsvColumnKey {
     pub(crate) fn default_header(self) -> &'static str {
@@ -27,7 +29,7 @@ impl CsvColumnKey {
         }
     }
 
-    fn value(self, expense: &ExpenseRecord, config: &CsvColumnConfig) -> String {
+    fn value(self, expense: &ExpenseRecord, config: &CsvColumnConfig, zone: &DeviceZone) -> String {
         match self {
             Self::Id => expense.id.to_string(),
             Self::AmountDisplay => expense.amount_display.clone(),
@@ -38,7 +40,7 @@ impl CsvColumnKey {
             Self::CurrencyCode => expense.currency_code.clone(),
             Self::CurrencyExponent => expense.currency_exponent.to_string(),
             Self::Notes => expense.notes.clone(),
-            Self::SpentAt if config.spent_at_date_only => spent_at_yyyy_mm_dd(&expense.spent_at),
+            Self::SpentAt if config.spent_at_date_only => spent_at_yyyy_mm_dd(&expense.spent_at, zone),
             Self::SpentAt => expense.spent_at.clone(),
             Self::Tags if config.tags_as_ids => expense
                 .tags
@@ -81,9 +83,9 @@ pub fn default_columns() -> Vec<CsvColumnConfig> {
 
 /// Export every expense as UTF-8-BOM-prefixed CSV bytes, ready to write to a
 /// file (the BOM keeps Excel happy with the ₱ symbol).
-pub fn csv_bytes(conn: &Connection, columns: &[CsvColumnConfig]) -> Result<Vec<u8>, StoreError> {
+pub fn csv_bytes(conn: &Connection, columns: &[CsvColumnConfig], zone: &DeviceZone) -> Result<Vec<u8>, StoreError> {
     let rows = read::expenses::all(conn)?;
-    let csv = expenses_to_csv_with_columns(&rows, columns)?;
+    let csv = expenses_to_csv_with_columns(&rows, columns, zone)?;
     let mut bytes = Vec::with_capacity(UTF8_BOM.len() + csv.len());
     bytes.extend_from_slice(UTF8_BOM);
     bytes.extend_from_slice(csv.as_bytes());
@@ -98,6 +100,7 @@ pub fn csv_bytes(conn: &Connection, columns: &[CsvColumnConfig]) -> Result<Vec<u
 pub fn expenses_to_csv_with_columns(
     rows: &[ExpenseRecord],
     columns: &[CsvColumnConfig],
+    zone: &DeviceZone,
 ) -> Result<String, StoreError> {
     if columns.is_empty() {
         return Err(StoreError::Validation("select at least one CSV column".into()));
@@ -122,7 +125,7 @@ pub fn expenses_to_csv_with_columns(
     for expense in rows {
         let line = columns
             .iter()
-            .map(|column| escape_field(&column.key.value(expense, column)))
+            .map(|column| escape_field(&column.key.value(expense, column, zone)))
             .collect::<Vec<_>>()
             .join(",");
         out.push_str(&line);
@@ -155,17 +158,18 @@ fn divide_minor_by_exponent(amount_minor: u64, exponent: u32) -> String {
     format!("{}.{}", &digits[..split], &digits[split..])
 }
 
-fn spent_at_yyyy_mm_dd(spent_at: &str) -> String {
-    if let Ok(dt) = DateTime::parse_from_rfc3339(spent_at) {
-        return dt.format(SLASH_DATE_FORMAT).to_string();
-    }
-    if let Ok(date) = NaiveDate::parse_from_str(spent_at, BARE_DATE_FORMAT) {
-        return date.format(SLASH_DATE_FORMAT).to_string();
-    }
-    if NaiveDate::parse_from_str(spent_at, SLASH_DATE_FORMAT).is_ok() {
-        return spent_at.to_string();
-    }
-    spent_at.to_string()
+fn spent_at_yyyy_mm_dd(spent_at: &str, zone: &DeviceZone) -> String {
+    zone.local_date(spent_at)
+        .filter(|date| has_four_digit_year(date.year()))
+        .or_else(|| own_offset_date(spent_at))
+        .map_or_else(|| spent_at.to_string(), |date| date.format(SLASH_DATE_FORMAT).to_string())
+}
+
+fn own_offset_date(spent_at: &str) -> Option<NaiveDate> {
+    DateTime::parse_from_rfc3339(spent_at.trim())
+        .ok()
+        .map(|moment| moment.date_naive())
+        .filter(|date| has_four_digit_year(date.year()))
 }
 
 #[cfg(test)]
@@ -173,6 +177,10 @@ mod tests {
     use super::*;
     use crate::test_clock::fixed_now;
     use crate::models::{NewExpense, Tag};
+
+    fn manila() -> DeviceZone {
+        DeviceZone::parse("Asia/Manila").unwrap()
+    }
 
     fn col(key: CsvColumnKey, header: &str) -> CsvColumnConfig {
         CsvColumnConfig {
@@ -231,6 +239,7 @@ mod tests {
         let csv = expenses_to_csv_with_columns(
             &[rec(123456, "he said \"great\"", two_tags())],
             &default_columns(),
+            &manila(),
         )
         .unwrap();
         let lines: Vec<&str> = csv.lines().collect();
@@ -249,6 +258,7 @@ mod tests {
                 col(CsvColumnKey::AmountDisplay, "Amount, PHP"),
                 col(CsvColumnKey::Notes, "Memo"),
             ],
+            &manila(),
         )
         .unwrap();
         let lines: Vec<&str> = csv.lines().collect();
@@ -265,7 +275,7 @@ mod tests {
         let mut tags = col(CsvColumnKey::Tags, "tags");
         tags.tags_as_ids = true;
 
-        let csv = expenses_to_csv_with_columns(&[rec(123456, "", two_tags())], &[tags]).unwrap();
+        let csv = expenses_to_csv_with_columns(&[rec(123456, "", two_tags())], &[tags], &manila()).unwrap();
         let lines: Vec<&str> = csv.lines().collect();
 
         assert_eq!(lines[0], "tags");
@@ -277,7 +287,7 @@ mod tests {
         let mut amount = col(CsvColumnKey::AmountMinor, "amount");
         amount.amount_minor_divided = true;
 
-        let csv = expenses_to_csv_with_columns(&[rec(5, "", vec![])], &[amount]).unwrap();
+        let csv = expenses_to_csv_with_columns(&[rec(5, "", vec![])], &[amount], &manila()).unwrap();
         let lines: Vec<&str> = csv.lines().collect();
 
         assert_eq!(lines[0], "amount");
@@ -289,7 +299,7 @@ mod tests {
         let mut spent_at = col(CsvColumnKey::SpentAt, "spent_at");
         spent_at.spent_at_date_only = true;
 
-        let csv = expenses_to_csv_with_columns(&[rec(5, "", vec![])], &[spent_at]).unwrap();
+        let csv = expenses_to_csv_with_columns(&[rec(5, "", vec![])], &[spent_at], &manila()).unwrap();
         let lines: Vec<&str> = csv.lines().collect();
 
         assert_eq!(lines[0], "spent_at");
@@ -297,8 +307,25 @@ mod tests {
     }
 
     #[test]
+    fn date_only_spent_at_is_the_device_zone_date_of_the_instant() {
+        let mut spent_at = col(CsvColumnKey::SpentAt, "spent_at");
+        spent_at.spent_at_date_only = true;
+        let seven_in_manila = ExpenseRecord { spent_at: "2026-11-13T23:00:00Z".into(), ..rec(5, "", vec![]) };
+        let bare = ExpenseRecord { spent_at: "2026-11-15".into(), ..rec(6, "", vec![]) };
+        let rows = [seven_in_manila, bare];
+
+        let in_zone = |id: &str| {
+            let zone = DeviceZone::parse(id).unwrap();
+            let csv = expenses_to_csv_with_columns(&rows, std::slice::from_ref(&spent_at), &zone).unwrap();
+            csv.lines().skip(1).map(str::to_string).collect::<Vec<_>>()
+        };
+        assert_eq!(in_zone("Asia/Manila"), vec!["2026/11/14", "2026/11/15"]);
+        assert_eq!(in_zone("America/New_York"), vec!["2026/11/13", "2026/11/15"]);
+    }
+
+    #[test]
     fn rejects_no_selected_columns() {
-        let err = expenses_to_csv_with_columns(&[], &[]).unwrap_err();
+        let err = expenses_to_csv_with_columns(&[], &[], &manila()).unwrap_err();
         assert_eq!(err.to_string(), "select at least one CSV column");
     }
 
@@ -320,7 +347,7 @@ mod tests {
         )
         .unwrap();
 
-        let bytes = csv_bytes(&conn, &default_columns()).unwrap();
+        let bytes = csv_bytes(&conn, &default_columns(), &manila()).unwrap();
 
         assert!(bytes.starts_with(b"\xEF\xBB\xBFid,amount_display,amount_minor"));
         assert!(bytes.windows(b"Lunch".len()).any(|window| window == b"Lunch"));

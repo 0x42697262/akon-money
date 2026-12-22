@@ -67,8 +67,10 @@ impl Fixtures {
     }
 }
 
-fn zone() -> LocalZone {
-    LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap()
+fn zone() -> &'static LocalZone {
+    static ZONE: std::sync::LazyLock<LocalZone> =
+        std::sync::LazyLock::new(|| LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap());
+    &ZONE
 }
 
 fn metrics(records: &[Expense]) -> ExtendedReport {

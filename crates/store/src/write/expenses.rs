@@ -164,8 +164,8 @@ fn validate(new: &NewExpense) -> Result<String, StoreError> {
 
 pub(crate) fn normalize_spent_at(value: &str) -> Option<String> {
     let value = value.trim();
-    if DateTime::parse_from_rfc3339(value).is_ok() {
-        return Some(value.to_string());
+    if let Ok(moment) = DateTime::parse_from_rfc3339(value) {
+        return has_four_digit_year(moment.naive_utc().year()).then(|| value.to_string());
     }
     ACCEPTED_BARE_DATE_FORMATS
         .iter()
@@ -174,7 +174,7 @@ pub(crate) fn normalize_spent_at(value: &str) -> Option<String> {
         .map(|date| date.format(BARE_DATE_FORMAT).to_string())
 }
 
-fn has_four_digit_year(year: i32) -> bool {
+pub(crate) fn has_four_digit_year(year: i32) -> bool {
     (MIN_SPENT_AT_YEAR..=MAX_SPENT_AT_YEAR).contains(&year)
 }
 
@@ -362,6 +362,22 @@ mod tests {
             expense.spent_at = bad.into();
             let err = create(&mut conn, &expense, fixed_now()).unwrap_err();
             assert_eq!(err.to_string(), "invalid date", "{bad}");
+        }
+    }
+
+    #[test]
+    fn instants_must_fall_in_a_four_digit_utc_year_like_bare_dates() {
+        let mut conn = mem();
+        for bad in ["9999-12-31T23:00:00-05:00", "0000-01-01T00:00:00+08:00"] {
+            let mut expense = sample(100, vec![]);
+            expense.spent_at = bad.into();
+            let err = create(&mut conn, &expense, fixed_now()).unwrap_err();
+            assert_eq!(err.to_string(), "invalid date", "{bad}");
+        }
+        for edge in ["9999-12-31T23:59:59Z", "0000-01-01T00:00:00Z", "9999-12-31T23:00:00+08:00"] {
+            let mut expense = sample(100, vec![]);
+            expense.spent_at = edge.into();
+            assert_eq!(create(&mut conn, &expense, fixed_now()).unwrap().spent_at, edge);
         }
     }
 

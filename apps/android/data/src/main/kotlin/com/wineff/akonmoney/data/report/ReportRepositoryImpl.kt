@@ -21,11 +21,15 @@ import java.time.LocalDate
 
 internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepository {
     override fun firstSpentOn(): Flow<LocalDate?> = runner.observe {
-        store.listExpenses(FIRST_EXPENSE_QUERY.toInput()).toDomain(currencies, zone).items.firstOrNull()?.spentOn
+        store.listExpenses(FIRST_EXPENSE_QUERY.toInput(), zoneId())
+            .toDomain(currencies)
+            .items
+            .firstOrNull()
+            ?.spentOn
     }
 
     override fun monthPace(today: LocalDate): Flow<MonthPace> =
-        runner.observe { store.monthPace(today.toString(), zoneMinutes()).toDomain() }
+        runner.observe { store.monthPace(today.toString(), zoneId()).toDomain() }
 
     override fun overview(from: LocalDate, to: LocalDate, today: LocalDate, groupBy: GroupBy): Flow<Overview> =
         runner.observe {
@@ -34,18 +38,18 @@ internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepo
                 to.toString(),
                 today.toString(),
                 groupBy.toInput(),
-                zoneMinutes(),
+                zoneId(),
             ).toDomain()
         }
 
     override fun analyze(range: DateRange): Flow<AnalyticsReport> =
-        runner.observe { store.analyze(range.fromText(), range.toText(), zoneMinutes()).toDomain() }
+        runner.observe { store.analyze(range.fromText(), range.toText(), zoneId()).toDomain() }
 
     override fun categorySeries(name: String, range: DateRange): Flow<CategorySeries> =
-        runner.observe { store.categorySeries(name, range.fromText(), range.toText(), zoneMinutes()).toDomain() }
+        runner.observe { store.categorySeries(name, range.fromText(), range.toText(), zoneId()).toDomain() }
 
     override fun analyzeSpending(range: DateRange): Flow<AnalyticsReport> =
-        runner.observe { store.analyzeSpending(range.fromText(), range.toText(), zoneMinutes()).toDomain() }
+        runner.observe { store.analyzeSpending(range.fromText(), range.toText(), zoneId()).toDomain() }
 
     override fun drillDown(filter: DrillFilter, from: LocalDate, to: LocalDate, today: LocalDate): Flow<DrillDown> =
         runner.observe {
@@ -54,9 +58,9 @@ internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepo
                 from.toString(),
                 to.toString(),
                 today.toString(),
-                zoneMinutes(),
+                zoneId(),
             )
-            drill.toDomain(drill.expenses.map { it.toDomain(currencies, zone) })
+            drill.toDomain(drill.expenses.map { it.toDomain(currencies) })
         }
 
     override fun spendingTiers(exponent: Int): Flow<List<SpendingTier>> = flow {
