@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 use crate::constants::{
     BOM_CHAR, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_NOTES,
-    CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, MAX_CURRENCY_EXPONENT,
+    CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, DECIMAL_BASE, MAX_CURRENCY_EXPONENT,
 };
 use crate::currency::{lookup, Currency};
 use crate::error::StoreError;
@@ -91,36 +91,50 @@ fn resolve_tag_ids(
         if value.is_empty() {
             continue;
         }
-        let id = if let Ok(id) = value.parse::<i64>() {
-            if all_tags.iter().any(|tag| tag.id == id) {
-                id
-            } else {
-                return Err(StoreError::Validation(format!("unknown tag ID '{id}'")));
-            }
-        } else if let Some(tag) = all_tags.iter().find(|tag| tag.name.eq_ignore_ascii_case(value)) {
-            tag.id
-        } else {
-            let tag = write::tags::create_in(
-                conn,
-                &NewTag {
-                    id: None,
-                    name: value.to_string(),
-                    color: DEFAULT_TAG_COLOR.to_string(),
-                    category: DEFAULT_TAG_CATEGORY.to_string(),
-                    is_transfer: false,
-                },
-                now,
-            )?;
-            *created += 1;
-            let id = tag.id;
-            all_tags.push(tag);
-            id
+        let id = match value.parse::<i64>() {
+            Ok(id) => existing_tag_id(all_tags, id)?,
+            Err(_) => tag_id_for_name(conn, all_tags, value, created, now)?,
         };
         if !tag_ids.contains(&id) {
             tag_ids.push(id);
         }
     }
     Ok(tag_ids)
+}
+
+fn existing_tag_id(all_tags: &[Tag], id: i64) -> Result<i64, StoreError> {
+    if all_tags.iter().any(|tag| tag.id == id) {
+        Ok(id)
+    } else {
+        Err(StoreError::Validation(format!("unknown tag ID '{id}'")))
+    }
+}
+
+fn tag_id_for_name(
+    conn: &Connection,
+    all_tags: &mut Vec<Tag>,
+    name: &str,
+    created: &mut usize,
+    now: DateTime<Utc>,
+) -> Result<i64, StoreError> {
+    if let Some(tag) = all_tags.iter().find(|tag| tag.name.eq_ignore_ascii_case(name)) {
+        return Ok(tag.id);
+    }
+    let tag = write::tags::create_in(
+        conn,
+        &NewTag {
+            id: None,
+            name: name.to_string(),
+            color: DEFAULT_TAG_COLOR.to_string(),
+            category: DEFAULT_TAG_CATEGORY.to_string(),
+            is_transfer: false,
+        },
+        now,
+    )?;
+    *created += 1;
+    let id = tag.id;
+    all_tags.push(tag);
+    Ok(id)
 }
 
 /// Parse CSV text into import rows. Requires `amount_minor`, `spent_at` and
@@ -214,29 +228,31 @@ fn parse_amount_minor(raw: &str, exponent: u32) -> Result<u64, String> {
     if value.is_empty() {
         return Err("amount_minor is required".into());
     }
-    if let Some((whole, fraction)) = value.split_once('.') {
-        if fraction.len() > exponent as usize {
-            return Err("amount_minor has too many decimal places".into());
-        }
-        let whole = whole.parse::<u64>().map_err(|_| "amount_minor is invalid".to_string())?;
-        let mut fraction = fraction.to_string();
-        while fraction.len() < exponent as usize {
-            fraction.push('0');
-        }
-        let fraction = if fraction.is_empty() {
-            0
-        } else {
-            fraction.parse::<u64>().map_err(|_| "amount_minor is invalid".to_string())?
-        };
-        let scale = 10_u64
-            .checked_pow(exponent)
-            .ok_or_else(|| "currency_exponent is too large".to_string())?;
-        return whole
-            .checked_mul(scale)
-            .and_then(|scaled| scaled.checked_add(fraction))
-            .ok_or_else(|| "amount_minor is too large".to_string());
+    match value.split_once('.') {
+        Some((whole, fraction)) => parse_decimal(whole, fraction, exponent),
+        None => value.parse::<u64>().map_err(|_| "amount_minor is invalid".into()),
     }
-    value.parse::<u64>().map_err(|_| "amount_minor is invalid".into())
+}
+
+fn parse_decimal(whole: &str, fraction: &str, exponent: u32) -> Result<u64, String> {
+    let digits = exponent as usize;
+    if fraction.len() > digits {
+        return Err("amount_minor has too many decimal places".into());
+    }
+    let whole = whole.parse::<u64>().map_err(|_| "amount_minor is invalid".to_string())?;
+    let padded = format!("{fraction:0<digits$}");
+    let fraction = if padded.is_empty() {
+        0
+    } else {
+        padded.parse::<u64>().map_err(|_| "amount_minor is invalid".to_string())?
+    };
+    let scale = DECIMAL_BASE
+        .checked_pow(exponent)
+        .ok_or_else(|| "currency_exponent is too large".to_string())?;
+    whole
+        .checked_mul(scale)
+        .and_then(|scaled| scaled.checked_add(fraction))
+        .ok_or_else(|| "amount_minor is too large".to_string())
 }
 
 fn header_index(headers: &[String], name: &str) -> Result<usize, StoreError> {

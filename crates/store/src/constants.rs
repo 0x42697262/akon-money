@@ -26,6 +26,9 @@ pub const BOM_CHAR: char = '\u{FEFF}';
 pub const MIN_PAGE_SIZE: u32 = 1;
 pub const MAX_PAGE_SIZE: u32 = 200;
 
+/// Base of the decimal amounts CSV import reads.
+pub const DECIMAL_BASE: u64 = 10;
+
 /// Largest currency exponent CSV import accepts.
 pub const MAX_CURRENCY_EXPONENT: u32 = 18;
 

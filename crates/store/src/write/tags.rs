@@ -126,12 +126,15 @@ fn validate_id(id: i64) -> Result<(), StoreError> {
 }
 
 fn duplicate_or(error: rusqlite::Error, msg: &str) -> StoreError {
-    if let rusqlite::Error::SqliteFailure(err, _) = &error {
-        if err.code == rusqlite::ErrorCode::ConstraintViolation {
-            return StoreError::Validation(msg.to_string());
-        }
+    let is_constraint = matches!(
+        &error,
+        rusqlite::Error::SqliteFailure(failure, _) if failure.code == rusqlite::ErrorCode::ConstraintViolation
+    );
+    if is_constraint {
+        StoreError::Validation(msg.to_string())
+    } else {
+        StoreError::Db(error)
     }
-    StoreError::Db(error)
 }
 
 #[cfg(test)]
