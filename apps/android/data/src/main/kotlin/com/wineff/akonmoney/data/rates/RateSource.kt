@@ -58,7 +58,14 @@ internal object FrankfurterParser {
 
     private fun rateOrNull(element: JsonElement): String? {
         val number = (element as? JsonPrimitive)?.takeIf { !it.isString }?.content ?: return null
-        return decimalOrNull(number)?.takeIf { it.signum() == 1 }?.toPlainString()
+        return decimalOrNull(number)?.takeIf { it.fitsStore() }?.takeIf { it.signum() == 1 }?.toPlainString()
+    }
+
+    private fun BigDecimal.fitsStore(): Boolean {
+        val fractionDigits = scale().toLong().coerceAtLeast(0)
+        val integerDigits = (precision().toLong() - scale()).coerceAtLeast(0)
+        return fractionDigits <= RateConstants.MAX_RATE_FRACTION_DIGITS &&
+            integerDigits + fractionDigits <= RateConstants.MAX_RATE_DIGITS
     }
 
     private fun decimalOrNull(text: String): BigDecimal? = try {

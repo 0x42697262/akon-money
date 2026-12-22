@@ -28,6 +28,8 @@ object RateConstants {
     const val FIELD_DATE = "date"
     const val FIELD_RATES = "rates"
     const val MAX_BODY_BYTES = 8_192
+    const val MAX_RATE_DIGITS = 38
+    const val MAX_RATE_FRACTION_DIGITS = 38
     const val READ_BUFFER_BYTES = 1_024
     const val MAX_ATTEMPTS = 2
     const val BACKOFF_BASE_MILLIS = 500L

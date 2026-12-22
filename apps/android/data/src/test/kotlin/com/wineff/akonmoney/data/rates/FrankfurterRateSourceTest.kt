@@ -160,4 +160,33 @@ class FrankfurterRateSourceTest {
         assertEquals(FetchedRate("0.000051", FRIDAY), FrankfurterParser.parse(exponent, "USD", "PHP"))
         assertEquals(FetchedRate("0.000051", FRIDAY), FrankfurterParser.parse(lowerExponent, "USD", "PHP"))
     }
+
+    @Test
+    fun `a rate whose plain form is huge is a malformed answer, not a huge string`() = runTest {
+        val transport = ScriptedTransport(ok(phpRate("1E+999999999")))
+
+        val error = assertFailsWith<DomainError.Network> { source(transport).fetch("USD", "PHP", FRIDAY) }
+
+        assertEquals(RateConstants.ANSWER_MALFORMED, error.message)
+        assertFalse(error.transient)
+        assertEquals(1, transport.urls.size)
+    }
+
+    @Test
+    fun `only rates that fit the store's 38-digit decimals are accepted`() = runTest {
+        val tooBig = listOf("1E-40", "1E-39", "1E+38", "1.${"0".repeat(40)}", "${"9".repeat(20)}.${"9".repeat(19)}")
+        tooBig.forEach { literal ->
+            val error =
+                assertFailsWith<DomainError.Network>(literal) {
+                    source(ScriptedTransport(ok(phpRate(literal)))).fetch("USD", "PHP", FRIDAY)
+                }
+            assertEquals(RateConstants.ANSWER_MALFORMED, error.message, literal)
+            assertFalse(error.transient, literal)
+        }
+        val largest = listOf("1E-38", "1E+37", "${"9".repeat(19)}.${"9".repeat(19)}")
+        val plain = listOf("0.${"0".repeat(37)}1", "1${"0".repeat(37)}", "${"9".repeat(19)}.${"9".repeat(19)}")
+        assertEquals(plain, largest.map { FrankfurterParser.parse(phpRate(it), "USD", "PHP").rate })
+    }
 }
+
+private fun phpRate(literal: String) = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"PHP":$literal}}"""
