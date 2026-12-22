@@ -16,8 +16,8 @@ const WAL_SUFFIX: &str = "-wal";
 /// Size of the database file plus its WAL file, and the row counts.
 pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
     let size_bytes = fs::metadata(db_path)?.len() + size_if_present(Path::new(&format!("{db_path}{WAL_SUFFIX}")))?;
-    let expense_count: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))?;
-    let tag_count: i64 = conn.query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))?;
+    let expense_count: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0))?;
+    let tag_count: i64 = conn.query_row("SELECT COUNT(*) FROM tags", [], |row| row.get(0))?;
     Ok(DbStats {
         size_bytes,
         expense_count: expense_count as u64,
@@ -44,14 +44,14 @@ pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
     }
 
     for table in ["expenses", "tags", "expense_tags"] {
-        let n: i64 = conn
+        let count: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
                 [table],
-                |r| r.get(0),
+                |row| row.get(0),
             )
             .map_err(invalid_backup)?;
-        if n != 1 {
+        if count != 1 {
             return Err(StoreError::Validation(format!(
                 "invalid backup: missing '{table}' table"
             )));
@@ -66,10 +66,10 @@ pub fn inspect_db_file(path: &str) -> Result<BackupSummary, StoreError> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(invalid_backup)?;
     let count = |table: &str| -> Result<u64, StoreError> {
-        let n: i64 = conn
-            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+        let count: i64 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row.get(0))
             .map_err(invalid_backup)?;
-        Ok(n as u64)
+        Ok(count as u64)
     };
     let schema_version = conn
         .pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
@@ -153,12 +153,12 @@ mod tests {
     #[test]
     fn stats_and_validation_accept_a_real_db() {
         let path = tmp("ok.db");
-        let p = path.to_str().unwrap();
-        let conn = crate::db::open(p, fixed_now()).unwrap();
-        let s = stats(&conn, p).unwrap();
-        assert!(s.tag_count >= 40);
-        assert!(s.size_bytes > 0);
-        validate_db_file(p).unwrap();
+        let path_text = path.to_str().unwrap();
+        let conn = crate::db::open(path_text, fixed_now()).unwrap();
+        let db_stats = stats(&conn, path_text).unwrap();
+        assert!(db_stats.tag_count >= 40);
+        assert!(db_stats.size_bytes > 0);
+        validate_db_file(path_text).unwrap();
         drop(conn);
         let _ = fs::remove_file(&path);
     }
@@ -166,19 +166,19 @@ mod tests {
     #[test]
     fn stats_size_counts_the_uncheckpointed_wal() {
         let path = tmp("stats-wal.db");
-        let p = path.to_str().unwrap();
-        let mut conn = crate::db::open(p, fixed_now()).unwrap();
+        let path_text = path.to_str().unwrap();
+        let mut conn = crate::db::open(path_text, fixed_now()).unwrap();
         crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}", fixed_now()).unwrap();
-        let wal = fs::metadata(format!("{p}-wal")).map(|m| m.len()).unwrap();
+        let wal = fs::metadata(format!("{path_text}-wal")).map(|metadata| metadata.len()).unwrap();
         assert!(wal > 0);
 
-        let s = stats(&conn, p).unwrap();
+        let db_stats = stats(&conn, path_text).unwrap();
 
-        assert_eq!(s.size_bytes, fs::metadata(&path).unwrap().len() + wal);
+        assert_eq!(db_stats.size_bytes, fs::metadata(&path).unwrap().len() + wal);
         drop(conn);
         let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(format!("{p}-wal"));
-        let _ = fs::remove_file(format!("{p}-shm"));
+        let _ = fs::remove_file(format!("{path_text}-wal"));
+        let _ = fs::remove_file(format!("{path_text}-shm"));
     }
 
     #[test]

@@ -508,10 +508,10 @@ mod tests {
         store.create_expense(expense(4_000, "2026-11-03", &[])).unwrap();
         let days = store.day_summaries(all_pages(), MANILA_MINUTES).unwrap();
         assert_eq!(
-            days.iter().map(|d| (d.date.as_str(), d.spent_minor, d.count)).collect::<Vec<_>>(),
+            days.iter().map(|day| (day.date.as_str(), day.spent_minor, day.count)).collect::<Vec<_>>(),
             vec![("2026-11-03", 4_000, 1), ("2026-11-01", 3_000, 2)]
         );
-        assert!(days.iter().all(|d| d.transfer_minor == 0 && d.recurring_minor == 0));
+        assert!(days.iter().all(|day| day.transfer_minor == 0 && day.recurring_minor == 0));
         drop(store);
         let _ = std::fs::remove_file(path);
     }
@@ -532,7 +532,7 @@ mod tests {
             .unwrap();
         assert_eq!(page.total, 2);
         assert_eq!(
-            page.items.iter().map(|e| e.main_amount_minor).collect::<Vec<_>>(),
+            page.items.iter().map(|expense| expense.main_amount_minor).collect::<Vec<_>>(),
             vec![2_000, 3_000]
         );
         drop(store);
@@ -563,7 +563,7 @@ mod tests {
         let first = store.create_expense(expense(1_000, "2026-11-01", &[0])).unwrap();
         let second = store.create_expense(expense(2_000, "2026-11-02", &[])).unwrap();
         let deleted = store.delete_expenses(vec![first.id, second.id]).unwrap();
-        assert_eq!(deleted.iter().map(|e| e.amount_minor).collect::<Vec<_>>(), [1_000, 2_000]);
+        assert_eq!(deleted.iter().map(|expense| expense.amount_minor).collect::<Vec<_>>(), [1_000, 2_000]);
         assert_eq!(store.list_expenses(all_pages()).unwrap().total, 0);
         assert!(store.delete_expenses(vec![first.id]).is_err());
         let restored = store
@@ -698,7 +698,7 @@ mod tests {
         assert_eq!(store.most_used_tags(5).unwrap().len(), 0);
         store.create_expense(expense(1_000, "2026-11-01", &[created.id])).unwrap();
         let usage = store.tag_usage().unwrap();
-        assert_eq!(usage.iter().find(|u| u.tag_id == created.id).map(|u| u.uses), Some(1));
+        assert_eq!(usage.iter().find(|entry| entry.tag_id == created.id).map(|entry| entry.uses), Some(1));
         assert_eq!(store.rename_category("Food".into(), "Meals".into()).unwrap(), 6);
         assert!(store.list_tags().unwrap().iter().all(|tag| tag.category != "Food"));
 
@@ -801,7 +801,7 @@ mod tests {
             .drill_down(monday, "2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), MANILA_MINUTES)
             .unwrap();
         assert_eq!((drill.total, drill.count), (120.0, 2));
-        assert_eq!(drill.expenses.iter().map(|e| e.amount_minor).collect::<Vec<_>>(), vec![2_000, 10_000]);
+        assert_eq!(drill.expenses.iter().map(|expense| expense.amount_minor).collect::<Vec<_>>(), vec![2_000, 10_000]);
 
         let page = store.list_expenses(ExpenseQueryInput { weekdays: vec![1], ..all_pages() }).unwrap();
         assert_eq!(page.total, 2);

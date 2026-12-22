@@ -30,12 +30,12 @@ pub fn get(conn: &Connection, id: i64) -> Result<ExpenseRecord, StoreError> {
 
 const LOCAL_DATE_SQL: &str = "substr(spent_at, 1, 10)";
 
-fn filter_sql(q: &ExpenseQuery) -> (String, Vec<Value>) {
+fn filter_sql(query: &ExpenseQuery) -> (String, Vec<Value>) {
     let mut clauses: Vec<String> = Vec::new();
     let mut args: Vec<Value> = Vec::new();
 
-    if let Some(s) = q.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let like = format!("%{s}%");
+    if let Some(term) = query.search.as_deref().map(str::trim).filter(|term| !term.is_empty()) {
+        let like = format!("%{term}%");
         clauses.push(
             "(notes LIKE ? \
              OR EXISTS (SELECT 1 FROM expense_tags et JOIN tags t ON t.id = et.tag_id \
@@ -46,33 +46,33 @@ fn filter_sql(q: &ExpenseQuery) -> (String, Vec<Value>) {
             args.push(Value::Text(like.clone()));
         }
     }
-    if let Some(f) = &q.from {
+    if let Some(from) = &query.from {
         clauses.push(format!("{LOCAL_DATE_SQL} >= date(?)"));
-        args.push(Value::Text(f.clone()));
+        args.push(Value::Text(from.clone()));
     }
-    if let Some(t) = &q.to {
+    if let Some(to) = &query.to {
         clauses.push(format!("{LOCAL_DATE_SQL} <= date(?)"));
-        args.push(Value::Text(t.clone()));
+        args.push(Value::Text(to.clone()));
     }
-    if let Some(min) = q.min_amount_minor {
+    if let Some(min) = query.min_amount_minor {
         clauses.push("main_amount_minor >= ?".into());
         args.push(Value::Integer(min.min(i64::MAX as u64) as i64));
     }
-    if let Some(max) = q.max_amount_minor {
+    if let Some(max) = query.max_amount_minor {
         clauses.push("main_amount_minor <= ?".into());
         args.push(Value::Integer(max.min(i64::MAX as u64) as i64));
     }
-    if !q.tag_ids.is_empty() {
-        let ph = q.tag_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+    if !query.tag_ids.is_empty() {
+        let ph = query.tag_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         clauses.push(format!(
             "EXISTS (SELECT 1 FROM expense_tags et WHERE et.expense_id = expenses.id AND et.tag_id IN ({ph}))"
         ));
-        for id in &q.tag_ids {
+        for id in &query.tag_ids {
             args.push(Value::Integer(*id));
         }
     }
-    if !q.exclude_tag_ids.is_empty() {
-        let ph = q
+    if !query.exclude_tag_ids.is_empty() {
+        let ph = query
             .exclude_tag_ids
             .iter()
             .map(|_| "?")
@@ -81,14 +81,14 @@ fn filter_sql(q: &ExpenseQuery) -> (String, Vec<Value>) {
         clauses.push(format!(
             "NOT EXISTS (SELECT 1 FROM expense_tags et WHERE et.expense_id = expenses.id AND et.tag_id IN ({ph}))"
         ));
-        for id in &q.exclude_tag_ids {
+        for id in &query.exclude_tag_ids {
             args.push(Value::Integer(*id));
         }
     }
-    if !q.weekdays.is_empty() {
-        let ph = q.weekdays.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+    if !query.weekdays.is_empty() {
+        let ph = query.weekdays.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         clauses.push(format!("((CAST(strftime('%w', {LOCAL_DATE_SQL}) AS INTEGER) + 6) % 7 + 1) IN ({ph})"));
-        for day in &q.weekdays {
+        for day in &query.weekdays {
             args.push(Value::Integer(i64::from(*day)));
         }
     }
@@ -100,23 +100,23 @@ fn filter_sql(q: &ExpenseQuery) -> (String, Vec<Value>) {
     (where_sql, args)
 }
 
-pub fn list(conn: &Connection, q: &ExpenseQuery) -> Result<Page<ExpenseRecord>, StoreError> {
-    let (where_sql, args) = filter_sql(q);
+pub fn list(conn: &Connection, query: &ExpenseQuery) -> Result<Page<ExpenseRecord>, StoreError> {
+    let (where_sql, args) = filter_sql(query);
 
     let total: i64 = conn.query_row(
         &format!("SELECT COUNT(*) FROM expenses {where_sql}"),
         params_from_iter(args.iter()),
-        |r| r.get(0),
+        |row| row.get(0),
     )?;
 
-    let order = match q.sort {
+    let order = match query.sort {
         Sort::Newest => "datetime(spent_at) DESC, id DESC",
         Sort::Oldest => "datetime(spent_at) ASC, id DESC",
         Sort::HighestAmount => "main_amount_minor DESC, id DESC",
         Sort::LowestAmount => "main_amount_minor ASC, id DESC",
     };
-    let page_size = q.page_size.clamp(MIN_PAGE_SIZE, MAX_PAGE_SIZE);
-    let offset = q.page.saturating_mul(page_size);
+    let page_size = query.page_size.clamp(MIN_PAGE_SIZE, MAX_PAGE_SIZE);
+    let offset = query.page.saturating_mul(page_size);
     let sql = format!(
         "SELECT {COLS} FROM expenses {where_sql} ORDER BY {order} LIMIT {page_size} OFFSET {offset}"
     );
@@ -131,14 +131,14 @@ pub fn list(conn: &Connection, q: &ExpenseQuery) -> Result<Page<ExpenseRecord>, 
     Ok(Page {
         items,
         total: total as u32,
-        page: q.page,
+        page: query.page,
         page_size,
     })
 }
 
 /// Spending per local day (newest first) for the rows `q` matches, ignoring its sort and paging.
-pub fn day_summaries(conn: &Connection, q: &ExpenseQuery, zone_minutes: i32) -> Result<Vec<DaySummary>, StoreError> {
-    let (where_sql, args) = filter_sql(q);
+pub fn day_summaries(conn: &Connection, query: &ExpenseQuery, zone_minutes: i32) -> Result<Vec<DaySummary>, StoreError> {
+    let (where_sql, args) = filter_sql(query);
     let mut stmt = conn.prepare(&format!(
         "SELECT id, spent_at, main_amount_minor, {IS_TRANSFER_SQL} FROM expenses {where_sql}"
     ))?;
@@ -184,8 +184,8 @@ pub fn day_summaries(conn: &Connection, q: &ExpenseQuery, zone_minutes: i32) -> 
 }
 
 /// Ids of every row `q` matches, ignoring its sort and paging.
-pub fn ids(conn: &Connection, q: &ExpenseQuery) -> Result<HashSet<i64>, StoreError> {
-    let (where_sql, args) = filter_sql(q);
+pub fn ids(conn: &Connection, query: &ExpenseQuery) -> Result<HashSet<i64>, StoreError> {
+    let (where_sql, args) = filter_sql(query);
     let mut stmt = conn.prepare(&format!("SELECT id FROM expenses {where_sql}"))?;
     let ids = stmt
         .query_map(params_from_iter(args.iter()), |row| row.get::<_, i64>(0))?
@@ -317,11 +317,11 @@ mod tests {
     fn lists_with_sort_and_pagination() {
         let mut conn = mem();
         for (amt, day) in [(100, "01"), (300, "02"), (200, "03")] {
-            let mut e = sample(amt, vec![]);
-            e.spent_at = format!("2026-07-{day}T09:00:00+08:00");
-            write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
+            let mut expense = sample(amt, vec![]);
+            expense.spent_at = format!("2026-07-{day}T09:00:00+08:00");
+            write::expenses::create(&mut conn, &expense, fixed_now()).unwrap();
         }
-        let q = ExpenseQuery {
+        let filter = ExpenseQuery {
             search: None,
             tag_ids: vec![],
             exclude_tag_ids: vec![],
@@ -334,7 +334,7 @@ mod tests {
             page: 0,
             page_size: 2,
         };
-        let page = list(&conn, &q).unwrap();
+        let page = list(&conn, &filter).unwrap();
         assert_eq!(page.total, 3);
         assert_eq!(page.items.len(), 2);
         assert_eq!(page.items[0].amount_minor, 300);
@@ -345,11 +345,11 @@ mod tests {
     fn newest_sort_orders_same_day_rows_by_time() {
         let mut conn = mem();
         for (amt, hm) in [(100, "08:00"), (300, "20:00"), (200, "13:00")] {
-            let mut e = sample(amt, vec![]);
-            e.spent_at = format!("2026-07-07T{hm}:00+08:00");
-            write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
+            let mut expense = sample(amt, vec![]);
+            expense.spent_at = format!("2026-07-07T{hm}:00+08:00");
+            write::expenses::create(&mut conn, &expense, fixed_now()).unwrap();
         }
-        let q = ExpenseQuery {
+        let filter = ExpenseQuery {
             search: None,
             tag_ids: vec![],
             exclude_tag_ids: vec![],
@@ -362,9 +362,9 @@ mod tests {
             page: 0,
             page_size: 20,
         };
-        let page = list(&conn, &q).unwrap();
+        let page = list(&conn, &filter).unwrap();
         assert_eq!(
-            page.items.iter().map(|e| e.amount_minor).collect::<Vec<_>>(),
+            page.items.iter().map(|expense| expense.amount_minor).collect::<Vec<_>>(),
             vec![300, 200, 100]
         );
     }
@@ -374,7 +374,7 @@ mod tests {
         let mut conn = mem();
         write::expenses::create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap();
         write::expenses::create(&mut conn, &sample(200, vec![]), fixed_now()).unwrap();
-        let q = ExpenseQuery {
+        let filter = ExpenseQuery {
             search: None,
             tag_ids: vec![],
             exclude_tag_ids: vec![0],
@@ -387,7 +387,7 @@ mod tests {
             page: 0,
             page_size: 20,
         };
-        let page = list(&conn, &q).unwrap();
+        let page = list(&conn, &filter).unwrap();
         assert_eq!(page.total, 1);
         assert_eq!(page.items[0].amount_minor, 200);
     }
@@ -395,12 +395,12 @@ mod tests {
     #[test]
     fn search_matches_note_and_tag_name() {
         let mut conn = mem();
-        let mut e = sample(100, vec![0]);
-        e.notes = "Sinigang".into();
-        write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
+        let mut expense = sample(100, vec![0]);
+        expense.notes = "Sinigang".into();
+        write::expenses::create(&mut conn, &expense, fixed_now()).unwrap();
         write::expenses::create(&mut conn, &sample(100, vec![]), fixed_now()).unwrap();
 
-        let mut q = ExpenseQuery {
+        let mut filter = ExpenseQuery {
             search: Some("sinigang".into()),
             tag_ids: vec![],
             exclude_tag_ids: vec![],
@@ -413,20 +413,20 @@ mod tests {
             page: 0,
             page_size: 20,
         };
-        assert_eq!(list(&conn, &q).unwrap().total, 1);
+        assert_eq!(list(&conn, &filter).unwrap().total, 1);
 
-        q.search = Some("Daily Food".into());
-        assert_eq!(list(&conn, &q).unwrap().total, 1);
+        filter.search = Some("Daily Food".into());
+        assert_eq!(list(&conn, &filter).unwrap().total, 1);
     }
 
     #[test]
     fn filters_date_only_spent_at() {
         let mut conn = mem();
-        let mut e = sample(100, vec![]);
-        e.spent_at = "2026/07/07".into();
-        write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
+        let mut expense = sample(100, vec![]);
+        expense.spent_at = "2026/07/07".into();
+        write::expenses::create(&mut conn, &expense, fixed_now()).unwrap();
 
-        let q = ExpenseQuery {
+        let filter = ExpenseQuery {
             search: None,
             tag_ids: vec![],
             exclude_tag_ids: vec![],
@@ -439,7 +439,7 @@ mod tests {
             page: 0,
             page_size: 20,
         };
-        assert_eq!(list(&conn, &q).unwrap().total, 1);
+        assert_eq!(list(&conn, &filter).unwrap().total, 1);
     }
 
     #[test]
@@ -450,16 +450,16 @@ mod tests {
             (200, "2026-07-07T00:30:00+08:00"),
             (300, "2026-07-12T09:00:00+08:00"),
         ] {
-            let mut e = sample(amount, vec![]);
-            e.spent_at = at.into();
-            write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
+            let mut expense = sample(amount, vec![]);
+            expense.spent_at = at.into();
+            write::expenses::create(&mut conn, &expense, fixed_now()).unwrap();
         }
-        let mut q = query();
-        q.weekdays = vec![2];
-        assert_eq!(amounts(&conn, &q), vec![200]);
-        q.weekdays = vec![1, 7];
-        assert_eq!(amounts(&conn, &q), vec![100, 300]);
-        assert_eq!(day_summaries(&conn, &q, 480).unwrap().len(), 2);
+        let mut filter = query();
+        filter.weekdays = vec![2];
+        assert_eq!(amounts(&conn, &filter), vec![200]);
+        filter.weekdays = vec![1, 7];
+        assert_eq!(amounts(&conn, &filter), vec![100, 300]);
+        assert_eq!(day_summaries(&conn, &filter, 480).unwrap().len(), 2);
     }
 
     thread_local! {
@@ -486,10 +486,10 @@ mod tests {
     }
 
     fn statements_for_list_and_all(conn: &mut Connection) -> (usize, usize) {
-        let mut q = query();
-        q.page_size = 200;
+        let mut filter = query();
+        filter.page_size = 200;
         let listed = statements_during(conn, |conn| {
-            list(conn, &q).unwrap();
+            list(conn, &filter).unwrap();
         });
         let everything = statements_during(conn, |conn| {
             all(conn).unwrap();
@@ -512,15 +512,15 @@ mod tests {
         let mut conn = mem();
         add_tagged_rows(&mut conn, 4);
         create_at(&mut conn, 999, vec![], "2026-07-08T09:00:00+08:00");
-        let mut q = query();
-        q.sort = Sort::Newest;
+        let mut filter = query();
+        filter.sort = Sort::Newest;
         let expected: Vec<(i64, Vec<i64>)> = all(&conn)
             .unwrap()
             .iter()
             .map(|row| (row.id, get(&conn, row.id).unwrap().tags.iter().map(|tag| tag.id).collect()))
             .collect();
         let listed: Vec<(i64, Vec<i64>)> =
-            list(&conn, &q).unwrap().items.iter().map(|row| (row.id, row.tags.iter().map(|tag| tag.id).collect())).collect();
+            list(&conn, &filter).unwrap().items.iter().map(|row| (row.id, row.tags.iter().map(|tag| tag.id).collect())).collect();
         assert_eq!(listed, expected);
         assert_eq!(expected[0], (5, vec![]));
         assert_eq!(expected[1].1, vec![14]);
@@ -528,10 +528,10 @@ mod tests {
     }
 
     fn november(conn: &Connection) -> Vec<u64> {
-        let mut q = query();
-        q.from = Some("2026-11-01".into());
-        q.to = Some("2026-11-30".into());
-        amounts(conn, &q)
+        let mut filter = query();
+        filter.from = Some("2026-11-01".into());
+        filter.to = Some("2026-11-30".into());
+        amounts(conn, &filter)
     }
 
     #[test]
@@ -571,8 +571,8 @@ mod tests {
         }
     }
 
-    fn amounts(conn: &Connection, q: &ExpenseQuery) -> Vec<u64> {
-        list(conn, q).unwrap().items.iter().map(|e| e.main_amount_minor).collect()
+    fn amounts(conn: &Connection, filter: &ExpenseQuery) -> Vec<u64> {
+        list(conn, filter).unwrap().items.iter().map(|expense| expense.main_amount_minor).collect()
     }
 
     fn seed_amounts(conn: &mut Connection) {
@@ -582,9 +582,9 @@ mod tests {
             (15_000, vec![], "Dinner"),
             (20_000, vec![0], "Lunch"),
         ] {
-            let mut e = sample(amount, tags);
-            e.notes = note.into();
-            write::expenses::create(conn, &e, fixed_now()).unwrap();
+            let mut expense = sample(amount, tags);
+            expense.notes = note.into();
+            write::expenses::create(conn, &expense, fixed_now()).unwrap();
         }
     }
 
@@ -592,23 +592,23 @@ mod tests {
     fn amount_bounds_are_inclusive() {
         let mut conn = mem();
         seed_amounts(&mut conn);
-        let mut q = query();
-        q.min_amount_minor = Some(10_000);
-        q.max_amount_minor = Some(15_000);
-        assert_eq!(amounts(&conn, &q), vec![10_000, 15_000]);
-        assert_eq!(list(&conn, &q).unwrap().total, 2);
+        let mut filter = query();
+        filter.min_amount_minor = Some(10_000);
+        filter.max_amount_minor = Some(15_000);
+        assert_eq!(amounts(&conn, &filter), vec![10_000, 15_000]);
+        assert_eq!(list(&conn, &filter).unwrap().total, 2);
     }
 
     #[test]
     fn amount_bounds_work_alone() {
         let mut conn = mem();
         seed_amounts(&mut conn);
-        let mut q = query();
-        q.min_amount_minor = Some(15_000);
-        assert_eq!(amounts(&conn, &q), vec![15_000, 20_000]);
-        q.min_amount_minor = None;
-        q.max_amount_minor = Some(5_000);
-        assert_eq!(amounts(&conn, &q), vec![5_000]);
+        let mut filter = query();
+        filter.min_amount_minor = Some(15_000);
+        assert_eq!(amounts(&conn, &filter), vec![15_000, 20_000]);
+        filter.min_amount_minor = None;
+        filter.max_amount_minor = Some(5_000);
+        assert_eq!(amounts(&conn, &filter), vec![5_000]);
     }
 
     #[test]
@@ -622,15 +622,15 @@ mod tests {
     fn amount_bounds_combine_with_tags_and_search() {
         let mut conn = mem();
         seed_amounts(&mut conn);
-        let mut q = query();
-        q.min_amount_minor = Some(6_000);
-        q.tag_ids = vec![0];
-        assert_eq!(amounts(&conn, &q), vec![10_000, 20_000]);
-        q.search = Some("dinner".into());
-        assert_eq!(amounts(&conn, &q), vec![10_000]);
-        q.tag_ids = vec![];
-        q.exclude_tag_ids = vec![0];
-        assert_eq!(amounts(&conn, &q), vec![15_000]);
+        let mut filter = query();
+        filter.min_amount_minor = Some(6_000);
+        filter.tag_ids = vec![0];
+        assert_eq!(amounts(&conn, &filter), vec![10_000, 20_000]);
+        filter.search = Some("dinner".into());
+        assert_eq!(amounts(&conn, &filter), vec![10_000]);
+        filter.tag_ids = vec![];
+        filter.exclude_tag_ids = vec![0];
+        assert_eq!(amounts(&conn, &filter), vec![15_000]);
     }
 
     #[test]
@@ -645,9 +645,9 @@ mod tests {
         });
         write::expenses::create(&mut conn, &foreign, fixed_now()).unwrap();
         write::expenses::create(&mut conn, &sample(5_000, vec![]), fixed_now()).unwrap();
-        let mut q = query();
-        q.min_amount_minor = Some(50_000);
-        let page = list(&conn, &q).unwrap();
+        let mut filter = query();
+        filter.min_amount_minor = Some(50_000);
+        let page = list(&conn, &filter).unwrap();
         assert_eq!(page.total, 1);
         assert_eq!(page.items[0].amount_minor, 1_000);
         assert_eq!(page.items[0].main_amount_minor, 60_000);
@@ -665,13 +665,13 @@ mod tests {
         });
         write::expenses::create(&mut conn, &foreign, fixed_now()).unwrap();
         write::expenses::create(&mut conn, &sample(5_000, vec![]), fixed_now()).unwrap();
-        let mut q = query();
-        q.sort = Sort::HighestAmount;
-        assert_eq!(amounts(&conn, &q), vec![60_000, 5_000]);
+        let mut filter = query();
+        filter.sort = Sort::HighestAmount;
+        assert_eq!(amounts(&conn, &filter), vec![60_000, 5_000]);
     }
 
     fn transfer_tag(conn: &Connection) -> i64 {
-        conn.query_row("SELECT id FROM tags WHERE is_transfer = 1 ORDER BY id LIMIT 1", [], |r| r.get(0))
+        conn.query_row("SELECT id FROM tags WHERE is_transfer = 1 ORDER BY id LIMIT 1", [], |row| row.get(0))
             .unwrap()
     }
 
@@ -686,9 +686,9 @@ mod tests {
             (9_500, vec![0], "2026-11-13T23:30:00+00:00"),
             (1_000, vec![0], "2026-11-12"),
         ] {
-            let mut e = sample(amount, tags);
-            e.spent_at = at.into();
-            write::expenses::create(&mut conn, &e, fixed_now()).unwrap();
+            let mut expense = sample(amount, tags);
+            expense.spent_at = at.into();
+            write::expenses::create(&mut conn, &expense, fixed_now()).unwrap();
         }
         let summaries = day_summaries(&conn, &query(), 480).unwrap();
         assert_eq!(
@@ -741,11 +741,11 @@ mod tests {
         create_at(&mut conn, 100, vec![0], "2026-11-14T12:00:00+08:00");
         let broken = insert_raw(&conn, "not a date");
         conn.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 0)", [broken]).unwrap();
-        let mut q = query();
-        q.from = Some("2026-11-01".into());
-        q.to = Some("2026-11-30".into());
+        let mut filter = query();
+        filter.from = Some("2026-11-01".into());
+        filter.to = Some("2026-11-30".into());
 
-        let result = day_summaries(&conn, &q, 480);
+        let result = day_summaries(&conn, &filter, 480);
 
         assert!(matches!(result, Err(StoreError::UnreadableDate { expense_id }) if expense_id == broken), "{result:?}");
     }
@@ -761,10 +761,10 @@ mod tests {
     fn day_summaries_follow_the_query_filters() {
         let mut conn = mem();
         seed_amounts(&mut conn);
-        let mut q = query();
-        q.min_amount_minor = Some(10_000);
-        q.tag_ids = vec![0];
-        let summaries = day_summaries(&conn, &q, 480).unwrap();
+        let mut filter = query();
+        filter.min_amount_minor = Some(10_000);
+        filter.tag_ids = vec![0];
+        let summaries = day_summaries(&conn, &filter, 480).unwrap();
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].spent_minor, 30_000);
         assert_eq!(summaries[0].count, 2);
@@ -774,21 +774,21 @@ mod tests {
     fn ids_follow_the_query_filters_without_paging() {
         let mut conn = mem();
         seed_amounts(&mut conn);
-        let mut q = query();
-        q.page_size = 1;
-        assert_eq!(ids(&conn, &q).unwrap().len(), list(&conn, &q).unwrap().total as usize);
-        q.min_amount_minor = Some(10_000);
-        q.tag_ids = vec![0];
-        let page = list(&conn, &ExpenseQuery { page_size: 200, ..q.clone() }).unwrap();
+        let mut filter = query();
+        filter.page_size = 1;
+        assert_eq!(ids(&conn, &filter).unwrap().len(), list(&conn, &filter).unwrap().total as usize);
+        filter.min_amount_minor = Some(10_000);
+        filter.tag_ids = vec![0];
+        let page = list(&conn, &ExpenseQuery { page_size: 200, ..filter.clone() }).unwrap();
         let expected: HashSet<i64> = page.items.iter().map(|item| item.id).collect();
         assert_eq!(expected.len(), 2);
-        assert_eq!(ids(&conn, &q).unwrap(), expected);
+        assert_eq!(ids(&conn, &filter).unwrap(), expected);
     }
 
     fn create_at(conn: &mut Connection, amount: u64, tags: Vec<i64>, at: &str) {
-        let mut e = sample(amount, tags);
-        e.spent_at = at.into();
-        write::expenses::create(conn, &e, fixed_now()).unwrap();
+        let mut expense = sample(amount, tags);
+        expense.spent_at = at.into();
+        write::expenses::create(conn, &expense, fixed_now()).unwrap();
     }
 
     #[test]
@@ -800,13 +800,13 @@ mod tests {
         create_at(&mut conn, 1_480_000, vec![10], "2026-11-02T09:00:00+08:00");
         create_at(&mut conn, 25_000, vec![0], "2026-11-02T12:00:00+08:00");
         create_at(&mut conn, 25_000, vec![0], "2026-11-03T12:00:00+08:00");
-        let mut q = query();
-        q.from = Some("2026-11-01".into());
-        let summaries = day_summaries(&conn, &q, 480).unwrap();
+        let mut filter = query();
+        filter.from = Some("2026-11-01".into());
+        let summaries = day_summaries(&conn, &filter, 480).unwrap();
         assert_eq!(
             summaries
                 .iter()
-                .map(|d| (d.date.as_str(), d.spent_minor, d.recurring_minor))
+                .map(|day| (day.date.as_str(), day.spent_minor, day.recurring_minor))
                 .collect::<Vec<_>>(),
             vec![("2026-11-03", 25_000, 0), ("2026-11-02", 1_505_000, 1_480_000)]
         );

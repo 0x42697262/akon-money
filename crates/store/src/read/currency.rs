@@ -121,7 +121,7 @@ mod tests {
         let rates = list_rates(&conn).unwrap();
         let rows: Vec<(&str, &str, &str, &str, &str)> = rates
             .iter()
-            .map(|r| (r.from_code.as_str(), r.to_code.as_str(), r.rate.as_str(), r.rate_date.as_str(), r.source.as_str()))
+            .map(|row| (row.from_code.as_str(), row.to_code.as_str(), row.rate.as_str(), row.rate_date.as_str(), row.source.as_str()))
             .collect();
         assert_eq!(
             rows,

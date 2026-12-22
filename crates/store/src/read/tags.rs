@@ -123,7 +123,7 @@ mod tests {
     fn lists_seeded_tags_with_categories() {
         let conn = mem();
         let tags = list(&conn).unwrap();
-        let food = tags.iter().find(|t| t.name == "Daily Food").unwrap();
+        let food = tags.iter().find(|tag| tag.name == "Daily Food").unwrap();
         assert_eq!(food.category, "Food");
     }
 
@@ -157,7 +157,7 @@ mod tests {
         write::expenses::create(&mut conn, &mk(vec![0]), fixed_now()).unwrap();
         let usage = usage(&conn).unwrap();
         assert_eq!(usage.len(), list(&conn).unwrap().len());
-        let uses = |id: i64| usage.iter().find(|u| u.tag_id == id).unwrap().uses;
+        let uses = |id: i64| usage.iter().find(|entry| entry.tag_id == id).unwrap().uses;
         assert_eq!((uses(0), uses(3), uses(1)), (2, 1, 0));
     }
 }

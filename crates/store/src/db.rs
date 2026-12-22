@@ -291,7 +291,7 @@ mod tests {
         let conn = mem();
         migrate(&conn, fixed_now()).unwrap();
         let tags: i64 = conn
-            .query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM tags", [], |row| row.get(0))
             .unwrap();
         assert_eq!(tags, SEED_TAGS.len() as i64);
     }
@@ -304,7 +304,7 @@ mod tests {
 
         assert!(matches!(migrate(&conn, fixed_now()), Err(StoreError::Validation(_))));
         let version: i64 = conn
-            .pragma_query_value(None, USER_VERSION_PRAGMA, |r| r.get(0))
+            .pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION + 1);
     }
@@ -326,11 +326,11 @@ mod tests {
     fn seeds_starter_tags() {
         let conn = mem();
         let food: String = conn
-            .query_row("SELECT name FROM tags WHERE id = 0", [], |r| r.get(0))
+            .query_row("SELECT name FROM tags WHERE id = 0", [], |row| row.get(0))
             .unwrap();
         assert_eq!(food, "Daily Food");
         let untracked: String = conn
-            .query_row("SELECT name FROM tags WHERE id = 101", [], |r| r.get(0))
+            .query_row("SELECT name FROM tags WHERE id = 101", [], |row| row.get(0))
             .unwrap();
         assert_eq!(untracked, "Untracked");
     }
@@ -339,7 +339,7 @@ mod tests {
     fn backfills_tag_categories() {
         let conn = mem();
         let cat: String = conn
-            .query_row("SELECT category FROM tags WHERE id = 0", [], |r| r.get(0))
+            .query_row("SELECT category FROM tags WHERE id = 0", [], |row| row.get(0))
             .unwrap();
         assert_eq!(cat, "Food");
     }
@@ -347,15 +347,15 @@ mod tests {
     #[test]
     fn core_tables_exist() {
         let conn = mem();
-        for t in ["expenses", "tags", "expense_tags"] {
-            let n: i64 = conn
+        for table in ["expenses", "tags", "expense_tags"] {
+            let count: i64 = conn
                 .query_row(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
-                    [t],
-                    |r| r.get(0),
+                    [table],
+                    |row| row.get(0),
                 )
                 .unwrap();
-            assert_eq!(n, 1, "table {t} missing");
+            assert_eq!(count, 1, "table {table} missing");
         }
     }
 
@@ -381,15 +381,15 @@ mod tests {
         migrate(&conn, fixed_now()).unwrap();
 
         let version: i64 = conn
-            .pragma_query_value(None, USER_VERSION_PRAGMA, |r| r.get(0))
+            .pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         let rows: i64 = conn
-            .query_row("SELECT COUNT(*) FROM app_state", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM app_state", [], |row| row.get(0))
             .unwrap();
         assert_eq!(rows, 0);
         let notes: String = conn
-            .query_row("SELECT notes FROM expenses", [], |r| r.get(0))
+            .query_row("SELECT notes FROM expenses", [], |row| row.get(0))
             .unwrap();
         assert_eq!(notes, "jeepney");
     }
@@ -408,13 +408,13 @@ mod tests {
         conn.pragma_update(None, USER_VERSION_PRAGMA, 6).unwrap();
         migrate(&conn, fixed_now()).unwrap();
 
-        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |r| r.get(0)).unwrap();
+        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap();
         assert_eq!(version, 7);
         let (main, code, rate, source): (i64, String, String, String) = conn
             .query_row(
                 "SELECT main_amount_minor, main_currency_code, exchange_rate, rate_source FROM expenses",
                 [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .unwrap();
         assert_eq!((main, code.as_str(), rate.as_str(), source.as_str()), (12345, "PHP", "1", "same"));
@@ -553,7 +553,7 @@ mod tests {
             .query_row(
                 "SELECT COUNT(*) FROM pragma_table_info('expenses') WHERE name='description'",
                 [],
-                |r| r.get(0),
+                |row| row.get(0),
             )
             .unwrap();
 

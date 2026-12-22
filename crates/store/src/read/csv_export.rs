@@ -27,29 +27,29 @@ impl CsvColumnKey {
         }
     }
 
-    fn value(self, e: &ExpenseRecord, config: &CsvColumnConfig) -> String {
+    fn value(self, expense: &ExpenseRecord, config: &CsvColumnConfig) -> String {
         match self {
-            Self::Id => e.id.to_string(),
-            Self::AmountDisplay => e.amount_display.clone(),
+            Self::Id => expense.id.to_string(),
+            Self::AmountDisplay => expense.amount_display.clone(),
             Self::AmountMinor if config.amount_minor_divided => {
-                divide_minor_by_exponent(e.amount_minor, e.currency_exponent)
+                divide_minor_by_exponent(expense.amount_minor, expense.currency_exponent)
             }
-            Self::AmountMinor => e.amount_minor.to_string(),
-            Self::CurrencyCode => e.currency_code.clone(),
-            Self::CurrencyExponent => e.currency_exponent.to_string(),
-            Self::Notes => e.notes.clone(),
-            Self::SpentAt if config.spent_at_date_only => spent_at_yyyy_mm_dd(&e.spent_at),
-            Self::SpentAt => e.spent_at.clone(),
-            Self::Tags if config.tags_as_ids => e
+            Self::AmountMinor => expense.amount_minor.to_string(),
+            Self::CurrencyCode => expense.currency_code.clone(),
+            Self::CurrencyExponent => expense.currency_exponent.to_string(),
+            Self::Notes => expense.notes.clone(),
+            Self::SpentAt if config.spent_at_date_only => spent_at_yyyy_mm_dd(&expense.spent_at),
+            Self::SpentAt => expense.spent_at.clone(),
+            Self::Tags if config.tags_as_ids => expense
                 .tags
                 .iter()
-                .map(|t| t.id.to_string())
+                .map(|tag| tag.id.to_string())
                 .collect::<Vec<_>>()
                 .join(","),
-            Self::Tags => e
+            Self::Tags => expense
                 .tags
                 .iter()
-                .map(|t| t.name.as_str())
+                .map(|tag| tag.name.as_str())
                 .collect::<Vec<_>>()
                 .join(", "),
         }
@@ -107,10 +107,10 @@ pub fn expenses_to_csv_with_columns(
     out.push_str(
         &columns
             .iter()
-            .map(|c| {
-                let header = c.header.trim();
+            .map(|column| {
+                let header = column.header.trim();
                 escape_field(if header.is_empty() {
-                    c.key.default_header()
+                    column.key.default_header()
                 } else {
                     header
                 })
@@ -119,10 +119,10 @@ pub fn expenses_to_csv_with_columns(
             .join(","),
     );
     out.push_str("\r\n");
-    for e in rows {
+    for expense in rows {
         let line = columns
             .iter()
-            .map(|c| escape_field(&c.key.value(e, c)))
+            .map(|column| escape_field(&column.key.value(expense, column)))
             .collect::<Vec<_>>()
             .join(",");
         out.push_str(&line);
@@ -133,11 +133,11 @@ pub fn expenses_to_csv_with_columns(
 
 /// Quote a field if it contains a comma, quote, CR, or LF; internal quotes are
 /// doubled (`"` → `""`), per RFC 4180.
-pub fn escape_field(s: &str) -> String {
-    if s.contains(['"', ',', '\n', '\r']) {
-        format!("\"{}\"", s.replace('"', "\"\""))
+pub fn escape_field(field: &str) -> String {
+    if field.contains(['"', ',', '\n', '\r']) {
+        format!("\"{}\"", field.replace('"', "\"\""))
     } else {
-        s.to_string()
+        field.to_string()
     }
 }
 

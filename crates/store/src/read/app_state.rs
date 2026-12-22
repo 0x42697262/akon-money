@@ -53,7 +53,7 @@ mod tests {
         write::app_state::put(&mut conn, "akon-money:income:v1", "{}", fixed_now()).unwrap();
         write::app_state::put(&mut conn, "akon-money.categories", "[]", fixed_now()).unwrap();
 
-        let keys: Vec<String> = list(&conn).unwrap().into_iter().map(|e| e.key).collect();
+        let keys: Vec<String> = list(&conn).unwrap().into_iter().map(|entry| entry.key).collect();
         assert_eq!(keys, ["akon-money.categories", "akon-money:income:v1"]);
     }
 

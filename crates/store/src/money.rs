@@ -23,12 +23,12 @@ pub fn render_with_symbol(amount_minor: u64, exponent: u32, symbol: &str) -> Str
     format!("{symbol}{}", render_decimal(amount_minor, exponent))
 }
 
-fn group_thousands(n: u64) -> String {
-    let s = n.to_string();
-    let len = s.len();
+fn group_thousands(amount: u64) -> String {
+    let digits = amount.to_string();
+    let len = digits.len();
     let mut out = String::with_capacity(len + len / THOUSANDS_GROUP_SIZE);
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (len - i) % THOUSANDS_GROUP_SIZE == 0 {
+    for (position, ch) in digits.chars().enumerate() {
+        if position > 0 && (len - position) % THOUSANDS_GROUP_SIZE == 0 {
             out.push(',');
         }
         out.push(ch);

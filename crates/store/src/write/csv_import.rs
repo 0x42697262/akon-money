@@ -160,7 +160,7 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
             .map_err(|error| StoreError::Validation(format!("line {line}: {error}")))?;
         let amount_minor =
             parse_amount_minor(field_required(row, amount_idx, CSV_HEADER_AMOUNT_MINOR, line)?, exponent)
-                .map_err(|e| StoreError::Validation(format!("line {line}: {e}")))?;
+                .map_err(|error| StoreError::Validation(format!("line {line}: {error}")))?;
         let spent_at = write::expenses::normalize_spent_at(field_required(row, spent_at_idx, CSV_HEADER_SPENT_AT, line)?)
             .ok_or_else(|| {
                 StoreError::Validation(format!("line {line}: spent_at must be RFC3339, YYYY-MM-DD, or YYYY/MM/DD"))
@@ -233,7 +233,7 @@ fn parse_amount_minor(raw: &str, exponent: u32) -> Result<u64, String> {
             .ok_or_else(|| "currency_exponent is too large".to_string())?;
         return whole
             .checked_mul(scale)
-            .and_then(|n| n.checked_add(fraction))
+            .and_then(|scaled| scaled.checked_add(fraction))
             .ok_or_else(|| "amount_minor is too large".to_string());
     }
     value.parse::<u64>().map_err(|_| "amount_minor is invalid".into())
@@ -251,7 +251,7 @@ fn optional_header_index(headers: &[String], name: &str) -> Option<usize> {
 }
 
 fn field(row: &[String], index: Option<usize>) -> Option<&str> {
-    index.and_then(|i| row.get(i).map(String::as_str))
+    index.and_then(|position| row.get(position).map(String::as_str))
 }
 
 fn field_required<'a>(
@@ -474,7 +474,7 @@ mod tests {
         let all = crate::read::expenses::all(&conn).unwrap();
 
         assert_eq!(imported, 1);
-        assert_eq!(all[0].tags.iter().map(|t| t.id).collect::<Vec<_>>(), vec![0, 1]);
+        assert_eq!(all[0].tags.iter().map(|tag| tag.id).collect::<Vec<_>>(), vec![0, 1]);
     }
 
     #[test]
@@ -513,7 +513,7 @@ mod tests {
 
         assert_eq!(summary, CsvImportSummary { imported: 1, created_tags: 0 });
         assert_eq!(crate::read::tags::list(&conn).unwrap().len(), before);
-        assert_eq!(all[0].tags.iter().map(|t| t.id).collect::<Vec<_>>(), vec![1]);
+        assert_eq!(all[0].tags.iter().map(|tag| tag.id).collect::<Vec<_>>(), vec![1]);
     }
 
     #[test]
@@ -536,10 +536,10 @@ mod tests {
         .unwrap();
 
         assert!(import_rows(&mut conn, rows, fixed_now()).is_err());
-        let n: i64 = conn
-            .query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(n, 0);
+        assert_eq!(count, 0);
         assert_eq!(crate::read::tags::list(&conn).unwrap().len(), before);
     }
 }

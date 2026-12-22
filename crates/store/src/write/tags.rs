@@ -27,7 +27,7 @@ pub fn create_in(conn: &Connection, new: &NewTag, now: DateTime<Utc>) -> Result<
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
                 params![id, name, new.color, category, new.is_transfer, now],
             )
-            .map_err(|e| duplicate_or(e, "a tag with that ID or name already exists"))?;
+            .map_err(|error| duplicate_or(error, "a tag with that ID or name already exists"))?;
             read::tags::get(conn, id)
         }
         None => {
@@ -36,7 +36,7 @@ pub fn create_in(conn: &Connection, new: &NewTag, now: DateTime<Utc>) -> Result<
                  VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
                 params![name, new.color, category, new.is_transfer, now],
             )
-            .map_err(|e| duplicate_or(e, "a tag with that name already exists"))?;
+            .map_err(|error| duplicate_or(error, "a tag with that name already exists"))?;
             read::tags::get(conn, conn.last_insert_rowid())
         }
     }
@@ -50,13 +50,13 @@ pub fn update(conn: &mut Connection, id: i64, new: &NewTag, now: DateTime<Utc>) 
     let new_id = new.id.unwrap_or(id);
 
     if new_id == id {
-        let n = conn
+        let changed = conn
             .execute(
                 "UPDATE tags SET name = ?2, color = ?3, category = ?4, is_transfer = ?5, updated_at = ?6 WHERE id = ?1",
                 params![id, name, new.color, category, new.is_transfer, now],
             )
-            .map_err(|e| duplicate_or(e, "a tag with that name already exists"))?;
-        if n == 0 {
+            .map_err(|error| duplicate_or(error, "a tag with that name already exists"))?;
+        if changed == 0 {
             return Err(StoreError::NotFound);
         }
         return read::tags::get(conn, id);
@@ -65,13 +65,13 @@ pub fn update(conn: &mut Connection, id: i64, new: &NewTag, now: DateTime<Utc>) 
     validate_id(new_id)?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.execute_batch("PRAGMA defer_foreign_keys = ON;")?;
-    let n = tx
+    let changed = tx
         .execute(
             "UPDATE tags SET id = ?2, name = ?3, color = ?4, category = ?5, is_transfer = ?6, updated_at = ?7 WHERE id = ?1",
             params![id, new_id, name, new.color, category, new.is_transfer, now],
         )
-        .map_err(|e| duplicate_or(e, "a tag with that ID or name already exists"))?;
-    if n == 0 {
+        .map_err(|error| duplicate_or(error, "a tag with that ID or name already exists"))?;
+    if changed == 0 {
         return Err(StoreError::NotFound);
     }
     tx.execute(
@@ -83,8 +83,8 @@ pub fn update(conn: &mut Connection, id: i64, new: &NewTag, now: DateTime<Utc>) 
 }
 
 pub fn delete(conn: &mut Connection, id: i64) -> Result<(), StoreError> {
-    let n = conn.execute("DELETE FROM tags WHERE id = ?1", params![id])?;
-    if n == 0 {
+    let changed = conn.execute("DELETE FROM tags WHERE id = ?1", params![id])?;
+    if changed == 0 {
         return Err(StoreError::NotFound);
     }
     Ok(())
@@ -97,12 +97,12 @@ pub fn rename_category(conn: &mut Connection, from: &str, to: &str, now: DateTim
     }
     let now = now.to_rfc3339();
     let tx = conn.transaction()?;
-    let n = tx.execute(
+    let changed = tx.execute(
         "UPDATE tags SET category = ?2, updated_at = ?3 WHERE category = ?1",
         params![from, target, now],
     )?;
     tx.commit()?;
-    Ok(n)
+    Ok(changed)
 }
 
 fn validate(new: &NewTag) -> Result<(String, String), StoreError> {
@@ -125,13 +125,13 @@ fn validate_id(id: i64) -> Result<(), StoreError> {
     }
 }
 
-fn duplicate_or(e: rusqlite::Error, msg: &str) -> StoreError {
-    if let rusqlite::Error::SqliteFailure(err, _) = &e {
+fn duplicate_or(error: rusqlite::Error, msg: &str) -> StoreError {
+    if let rusqlite::Error::SqliteFailure(err, _) = &error {
         if err.code == rusqlite::ErrorCode::ConstraintViolation {
             return StoreError::Validation(msg.to_string());
         }
     }
-    StoreError::Db(e)
+    StoreError::Db(error)
 }
 
 #[cfg(test)]
@@ -148,7 +148,7 @@ mod tests {
         conn
     }
 
-    fn tag(id: Option<i64>, name: &str, color: &str, category: &str, is_transfer: bool) -> NewTag {
+    fn new_tag(id: Option<i64>, name: &str, color: &str, category: &str, is_transfer: bool) -> NewTag {
         NewTag {
             id,
             name: name.into(),
@@ -161,29 +161,29 @@ mod tests {
     #[test]
     fn creates_tag_with_chosen_category_and_edits_it() {
         let mut conn = mem();
-        let t = create(&mut conn, &tag(None, "  Travel  ", "#FF2D55", "Shopping", false), fixed_now()).unwrap();
-        assert_eq!(t.name, "Travel");
-        assert_eq!(t.category, "Shopping");
-        assert!(!t.is_transfer);
-        assert!(t.id > 101);
+        let tag = create(&mut conn, &new_tag(None, "  Travel  ", "#FF2D55", "Shopping", false), fixed_now()).unwrap();
+        assert_eq!(tag.name, "Travel");
+        assert_eq!(tag.category, "Shopping");
+        assert!(!tag.is_transfer);
+        assert!(tag.id > 101);
 
-        let edited = update(&mut conn, t.id, &tag(None, "Travel", "#000000", "Food", false), fixed_now()).unwrap();
+        let edited = update(&mut conn, tag.id, &new_tag(None, "Travel", "#000000", "Food", false), fixed_now()).unwrap();
         assert_eq!(edited.category, "Food");
         assert_eq!(edited.color, "#000000");
 
-        delete(&mut conn, t.id).unwrap();
-        assert!(matches!(delete(&mut conn, t.id), Err(StoreError::NotFound)));
+        delete(&mut conn, tag.id).unwrap();
+        assert!(matches!(delete(&mut conn, tag.id), Err(StoreError::NotFound)));
     }
 
     #[test]
     fn creates_tag_with_custom_id() {
         let mut conn = mem();
-        let t = create(&mut conn, &tag(Some(250), "Travel", "#FF2D55", "Shopping", false), fixed_now()).unwrap();
+        let tag = create(&mut conn, &new_tag(Some(250), "Travel", "#FF2D55", "Shopping", false), fixed_now()).unwrap();
 
-        assert_eq!(t.id, 250);
-        assert_eq!(t.name, "Travel");
+        assert_eq!(tag.id, 250);
+        assert_eq!(tag.name, "Travel");
         assert!(matches!(
-            create(&mut conn, &tag(Some(250), "Other", "#000000", "Custom", false), fixed_now()),
+            create(&mut conn, &new_tag(Some(250), "Other", "#000000", "Custom", false), fixed_now()),
             Err(StoreError::Validation(_))
         ));
     }
@@ -191,7 +191,7 @@ mod tests {
     #[test]
     fn updates_tag_id_and_keeps_expense_links() {
         let mut conn = mem();
-        create(&mut conn, &tag(Some(250), "Travel", "#FF2D55", "Shopping", false), fixed_now()).unwrap();
+        create(&mut conn, &new_tag(Some(250), "Travel", "#FF2D55", "Shopping", false), fixed_now()).unwrap();
         let expense = crate::write::expenses::create(
             &mut conn,
             &NewExpense {
@@ -205,7 +205,7 @@ mod tests {
         )
         .unwrap();
 
-        let edited = update(&mut conn, 250, &tag(Some(251), "Travel", "#000000", "Food", false), fixed_now()).unwrap();
+        let edited = update(&mut conn, 250, &new_tag(Some(251), "Travel", "#000000", "Food", false), fixed_now()).unwrap();
         let expense_tags = read::tags::for_expense(&conn, expense.id).unwrap();
 
         assert_eq!(edited.id, 251);
@@ -219,8 +219,8 @@ mod tests {
     #[test]
     fn update_with_same_explicit_id_edits_in_place() {
         let mut conn = mem();
-        let t = create(&mut conn, &tag(Some(250), "Travel", "#FF2D55", "Shopping", false), fixed_now()).unwrap();
-        let edited = update(&mut conn, t.id, &tag(Some(250), "Travel", "#000000", "Food", true), fixed_now()).unwrap();
+        let tag = create(&mut conn, &new_tag(Some(250), "Travel", "#FF2D55", "Shopping", false), fixed_now()).unwrap();
+        let edited = update(&mut conn, tag.id, &new_tag(Some(250), "Travel", "#000000", "Food", true), fixed_now()).unwrap();
 
         assert_eq!(edited.id, 250);
         assert_eq!(edited.category, "Food");
@@ -231,16 +231,16 @@ mod tests {
     #[test]
     fn blank_category_falls_back_to_custom() {
         let mut conn = mem();
-        let t = create(&mut conn, &tag(None, "Loose", "#000000", "  ", false), fixed_now()).unwrap();
-        assert_eq!(t.category, "Custom");
+        let tag = create(&mut conn, &new_tag(None, "Loose", "#000000", "  ", false), fixed_now()).unwrap();
+        assert_eq!(tag.category, "Custom");
     }
 
     #[test]
     fn rejects_duplicate_tag_name() {
         let mut conn = mem();
-        create(&mut conn, &tag(None, "Coffee", "#000000", "Custom", false), fixed_now()).unwrap();
+        create(&mut conn, &new_tag(None, "Coffee", "#000000", "Custom", false), fixed_now()).unwrap();
         assert!(matches!(
-            create(&mut conn, &tag(None, "Coffee", "#111111", "Custom", false), fixed_now()),
+            create(&mut conn, &new_tag(None, "Coffee", "#111111", "Custom", false), fixed_now()),
             Err(StoreError::Validation(_))
         ));
     }
@@ -249,14 +249,14 @@ mod tests {
     fn rejects_negative_tag_id() {
         let mut conn = mem();
         assert!(matches!(
-            create(&mut conn, &tag(Some(-1), "Bad", "#000000", "Custom", false), fixed_now()),
+            create(&mut conn, &new_tag(Some(-1), "Bad", "#000000", "Custom", false), fixed_now()),
             Err(StoreError::Validation(_))
         ));
     }
 
     fn categories(conn: &Connection) -> Vec<(String, String)> {
         let mut rows: Vec<(String, String)> =
-            read::tags::list(conn).unwrap().into_iter().map(|t| (t.name, t.category)).collect();
+            read::tags::list(conn).unwrap().into_iter().map(|tag| (tag.name, tag.category)).collect();
         rows.sort();
         rows
     }
@@ -264,23 +264,23 @@ mod tests {
     #[test]
     fn rename_category_moves_every_tag_in_it() {
         let mut conn = mem();
-        create(&mut conn, &tag(None, "Ramen", "#000000", "Noodles", false), fixed_now()).unwrap();
-        create(&mut conn, &tag(None, "Pho", "#000000", "Noodles", false), fixed_now()).unwrap();
-        let food_before = categories(&conn).iter().filter(|(_, c)| c == "Food").count();
+        create(&mut conn, &new_tag(None, "Ramen", "#000000", "Noodles", false), fixed_now()).unwrap();
+        create(&mut conn, &new_tag(None, "Pho", "#000000", "Noodles", false), fixed_now()).unwrap();
+        let food_before = categories(&conn).iter().filter(|(_, category)| category == "Food").count();
 
         assert_eq!(rename_category(&mut conn, "Noodles", "  Soup ", fixed_now()).unwrap(), 2);
 
         let after = categories(&conn);
         assert!(after.contains(&("Pho".into(), "Soup".into())));
         assert!(after.contains(&("Ramen".into(), "Soup".into())));
-        assert!(!after.iter().any(|(_, c)| c == "Noodles"));
-        assert_eq!(after.iter().filter(|(_, c)| c == "Food").count(), food_before);
+        assert!(!after.iter().any(|(_, category)| category == "Noodles"));
+        assert_eq!(after.iter().filter(|(_, category)| category == "Food").count(), food_before);
     }
 
     #[test]
     fn rename_category_merges_into_an_existing_one_and_rejects_blank_names() {
         let mut conn = mem();
-        create(&mut conn, &tag(None, "Ramen", "#000000", "Noodles", false), fixed_now()).unwrap();
+        create(&mut conn, &new_tag(None, "Ramen", "#000000", "Noodles", false), fixed_now()).unwrap();
         assert!(matches!(rename_category(&mut conn, "Noodles", "  ", fixed_now()), Err(StoreError::Validation(_))));
         assert_eq!(rename_category(&mut conn, "Noodles", "Custom", fixed_now()).unwrap(), 1);
         assert!(categories(&conn).contains(&("Ramen".into(), "Custom".into())));
@@ -291,12 +291,12 @@ mod tests {
     fn transfer_flag_round_trips_and_seeds_savings() {
         let mut conn = mem();
         let tags = read::tags::list(&conn).unwrap();
-        assert!(tags.iter().find(|t| t.name == "Savings").unwrap().is_transfer);
-        assert!(!tags.iter().find(|t| t.name == "Daily Food").unwrap().is_transfer);
+        assert!(tags.iter().find(|tag| tag.name == "Savings").unwrap().is_transfer);
+        assert!(!tags.iter().find(|tag| tag.name == "Daily Food").unwrap().is_transfer);
 
-        let t = create(&mut conn, &tag(None, "Emergency Fund", "#5856D6", "Banking", true), fixed_now()).unwrap();
-        assert!(t.is_transfer);
-        let off = update(&mut conn, t.id, &tag(None, "Emergency Fund", "#5856D6", "Banking", false), fixed_now()).unwrap();
+        let tag = create(&mut conn, &new_tag(None, "Emergency Fund", "#5856D6", "Banking", true), fixed_now()).unwrap();
+        assert!(tag.is_transfer);
+        let off = update(&mut conn, tag.id, &new_tag(None, "Emergency Fund", "#5856D6", "Banking", false), fixed_now()).unwrap();
         assert!(!off.is_transfer);
     }
 }
