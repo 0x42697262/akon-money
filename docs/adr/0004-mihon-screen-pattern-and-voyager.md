@@ -24,5 +24,5 @@ UI base and Voyager as the navigator: not recorded.
 
 - Files adapted from Mihon carry the two-line Mihon attribution header, the only comment allowed
   in Kotlin.
-- Features reach each other only through Route keys, so a feature can be built and tested alone.
+- Features reach each other only through Route keys. Reason: not recorded.
 - Screen state survives process death through `SavedStateHandle` (`40aac55`, `6c04cb1`).
