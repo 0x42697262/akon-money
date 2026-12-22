@@ -2,10 +2,11 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use chrono::NaiveDate;
+use rusqlite::functions::FunctionFlags;
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
+use zone::DeviceZone;
 
-use crate::constants::{BARE_DATE_FORMAT, MAX_PAGE_SIZE, MIN_PAGE_SIZE};
+use crate::constants::{MAX_PAGE_SIZE, MIN_PAGE_SIZE};
 use crate::error::StoreError;
 use crate::models::{DaySummary, ExpenseQuery, ExpenseRecord, Page, Sort, Tag, CURRENCY_SYMBOL};
 use crate::read::recurring::{self, Charge};
@@ -28,9 +29,21 @@ pub fn get(conn: &Connection, id: i64) -> Result<ExpenseRecord, StoreError> {
     Ok(rec)
 }
 
-const LOCAL_DATE_SQL: &str = "substr(spent_at, 1, 10)";
+const LOCAL_DATE_FUNCTION: &str = "device_local_date";
+const LOCAL_DATE_SQL: &str = "device_local_date(spent_at)";
 
-fn filter_sql(query: &ExpenseQuery) -> (String, Vec<Value>) {
+fn filter_sql(conn: &Connection, query: &ExpenseQuery, zone: &DeviceZone) -> Result<(String, Vec<Value>), StoreError> {
+    let bound = zone.clone();
+    conn.create_scalar_function(
+        LOCAL_DATE_FUNCTION,
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        move |context| Ok(context.get_raw(0).as_str().ok().and_then(|spent_at| bound.local_date_key(spent_at))),
+    )?;
+    Ok(filter_clauses(query))
+}
+
+fn filter_clauses(query: &ExpenseQuery) -> (String, Vec<Value>) {
     let mut clauses: Vec<String> = Vec::new();
     let mut args: Vec<Value> = Vec::new();
 
@@ -100,8 +113,8 @@ fn filter_sql(query: &ExpenseQuery) -> (String, Vec<Value>) {
     (where_sql, args)
 }
 
-pub fn list(conn: &Connection, query: &ExpenseQuery) -> Result<Page<ExpenseRecord>, StoreError> {
-    let (where_sql, args) = filter_sql(query);
+pub fn list(conn: &Connection, query: &ExpenseQuery, zone: &DeviceZone) -> Result<Page<ExpenseRecord>, StoreError> {
+    let (where_sql, args) = filter_sql(conn, query, zone)?;
 
     let total: i64 = conn.query_row(
         &format!("SELECT COUNT(*) FROM expenses {where_sql}"),
@@ -137,8 +150,8 @@ pub fn list(conn: &Connection, query: &ExpenseQuery) -> Result<Page<ExpenseRecor
 }
 
 /// Spending per local day (newest first) for the rows `q` matches, ignoring its sort and paging.
-pub fn day_summaries(conn: &Connection, query: &ExpenseQuery, zone_minutes: i32) -> Result<Vec<DaySummary>, StoreError> {
-    let (where_sql, args) = filter_sql(query);
+pub fn day_summaries(conn: &Connection, query: &ExpenseQuery, zone: &DeviceZone) -> Result<Vec<DaySummary>, StoreError> {
+    let (where_sql, args) = filter_sql(conn, query, zone)?;
     let mut stmt = conn.prepare(&format!(
         "SELECT id, spent_at, main_amount_minor, {IS_TRANSFER_SQL} FROM expenses {where_sql}"
     ))?;
@@ -152,13 +165,10 @@ pub fn day_summaries(conn: &Connection, query: &ExpenseQuery, zone_minutes: i32)
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    if !crate::write::currency::is_valid_zone(zone_minutes) {
-        return Err(StoreError::Validation("invalid time zone offset".into()));
-    }
-    let recurring = recurring_among(conn, &rows, zone_minutes)?;
+    let recurring = recurring_among(conn, &rows, zone)?;
     let mut days: BTreeMap<String, DaySummary> = BTreeMap::new();
     for (id, spent_at, amount, is_transfer) in rows {
-        let date = crate::write::currency::rate_date_for(&spent_at, zone_minutes)
+        let date = zone.local_date_key(&spent_at)
             .ok_or(StoreError::UnreadableDate { expense_id: id })?;
         let amount = amount.max(0) as u64;
         let day = days.entry(date.clone()).or_insert_with(|| DaySummary {
@@ -184,8 +194,8 @@ pub fn day_summaries(conn: &Connection, query: &ExpenseQuery, zone_minutes: i32)
 }
 
 /// Ids of every row `q` matches, ignoring its sort and paging.
-pub fn ids(conn: &Connection, query: &ExpenseQuery) -> Result<HashSet<i64>, StoreError> {
-    let (where_sql, args) = filter_sql(query);
+pub fn ids(conn: &Connection, query: &ExpenseQuery, zone: &DeviceZone) -> Result<HashSet<i64>, StoreError> {
+    let (where_sql, args) = filter_sql(conn, query, zone)?;
     let mut stmt = conn.prepare(&format!("SELECT id FROM expenses {where_sql}"))?;
     let ids = stmt
         .query_map(params_from_iter(args.iter()), |row| row.get::<_, i64>(0))?
@@ -199,18 +209,18 @@ const IS_TRANSFER_SQL: &str = "EXISTS (SELECT 1 FROM expense_tags et JOIN tags t
 fn recurring_among(
     conn: &Connection,
     rows: &[(i64, String, i64, bool)],
-    zone_minutes: i32,
+    zone: &DeviceZone,
 ) -> Result<HashSet<i64>, StoreError> {
     let wanted: HashSet<i64> = rows.iter().filter(|row| !row.3).map(|row| row.0).collect();
     if wanted.is_empty() {
         return Ok(HashSet::new());
     }
-    let history = spending_charges(conn, zone_minutes)?;
+    let history = spending_charges(conn, zone)?;
     let candidates: Vec<Charge> = history.iter().filter(|charge| wanted.contains(&charge.id)).cloned().collect();
     Ok(recurring::recurring_ids(&history, &candidates))
 }
 
-fn spending_charges(conn: &Connection, zone_minutes: i32) -> Result<Vec<Charge>, StoreError> {
+fn spending_charges(conn: &Connection, zone: &DeviceZone) -> Result<Vec<Charge>, StoreError> {
     let mut stmt = conn.prepare(&format!(
         "SELECT expenses.id, spent_at, main_amount_minor, group_concat(link.tag_id) FROM expenses \
          JOIN expense_tags link ON link.expense_id = expenses.id \
@@ -222,9 +232,7 @@ fn spending_charges(conn: &Connection, zone_minutes: i32) -> Result<Vec<Charge>,
     let mut charges = Vec::new();
     for row in rows {
         let (id, spent_at, amount, tags) = row?;
-        let date = crate::write::currency::rate_date_for(&spent_at, zone_minutes)
-            .and_then(|text| NaiveDate::parse_from_str(&text, BARE_DATE_FORMAT).ok())
-            .ok_or(StoreError::UnreadableDate { expense_id: id })?;
+        let date = zone.local_date(&spent_at).ok_or(StoreError::UnreadableDate { expense_id: id })?;
         let tag_ids = tags.split(',').filter_map(|tag| tag.parse().ok()).collect();
         charges.push(Charge { id, date, amount_minor: amount.max(0) as u64, tag_ids });
     }
@@ -296,6 +304,26 @@ mod tests {
     use crate::models::NewExpense;
     use crate::write;
 
+    const MANILA: &str = "Asia/Manila";
+    const NEW_YORK: &str = "America/New_York";
+    const BERLIN: &str = "Europe/Berlin";
+    const BOGOTA: &str = "America/Bogota";
+    const MONDAY: u8 = 1;
+    const TUESDAY: u8 = 2;
+    const WEDNESDAY: u8 = 3;
+    const THURSDAY: u8 = 4;
+    const FRIDAY: u8 = 5;
+    const SATURDAY: u8 = 6;
+    const SUNDAY: u8 = 7;
+
+    fn zone(id: &str) -> DeviceZone {
+        DeviceZone::parse(id).unwrap()
+    }
+
+    fn manila() -> DeviceZone {
+        DeviceZone::parse(MANILA).unwrap()
+    }
+
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
@@ -334,7 +362,7 @@ mod tests {
             page: 0,
             page_size: 2,
         };
-        let page = list(&conn, &filter).unwrap();
+        let page = list(&conn, &filter, &manila()).unwrap();
         assert_eq!(page.total, 3);
         assert_eq!(page.items.len(), 2);
         assert_eq!(page.items[0].amount_minor, 300);
@@ -362,7 +390,7 @@ mod tests {
             page: 0,
             page_size: 20,
         };
-        let page = list(&conn, &filter).unwrap();
+        let page = list(&conn, &filter, &manila()).unwrap();
         assert_eq!(
             page.items.iter().map(|expense| expense.amount_minor).collect::<Vec<_>>(),
             vec![300, 200, 100]
@@ -387,7 +415,7 @@ mod tests {
             page: 0,
             page_size: 20,
         };
-        let page = list(&conn, &filter).unwrap();
+        let page = list(&conn, &filter, &manila()).unwrap();
         assert_eq!(page.total, 1);
         assert_eq!(page.items[0].amount_minor, 200);
     }
@@ -413,10 +441,10 @@ mod tests {
             page: 0,
             page_size: 20,
         };
-        assert_eq!(list(&conn, &filter).unwrap().total, 1);
+        assert_eq!(list(&conn, &filter, &manila()).unwrap().total, 1);
 
         filter.search = Some("Daily Food".into());
-        assert_eq!(list(&conn, &filter).unwrap().total, 1);
+        assert_eq!(list(&conn, &filter, &manila()).unwrap().total, 1);
     }
 
     #[test]
@@ -439,7 +467,7 @@ mod tests {
             page: 0,
             page_size: 20,
         };
-        assert_eq!(list(&conn, &filter).unwrap().total, 1);
+        assert_eq!(list(&conn, &filter, &manila()).unwrap().total, 1);
     }
 
     #[test]
@@ -459,7 +487,7 @@ mod tests {
         assert_eq!(amounts(&conn, &filter), vec![200]);
         filter.weekdays = vec![1, 7];
         assert_eq!(amounts(&conn, &filter), vec![100, 300]);
-        assert_eq!(day_summaries(&conn, &filter, 480).unwrap().len(), 2);
+        assert_eq!(day_summaries(&conn, &filter, &manila()).unwrap().len(), 2);
     }
 
     thread_local! {
@@ -489,7 +517,7 @@ mod tests {
         let mut filter = query();
         filter.page_size = 200;
         let listed = statements_during(conn, |conn| {
-            list(conn, &filter).unwrap();
+            list(conn, &filter, &manila()).unwrap();
         });
         let everything = statements_during(conn, |conn| {
             all(conn).unwrap();
@@ -520,7 +548,7 @@ mod tests {
             .map(|row| (row.id, get(&conn, row.id).unwrap().tags.iter().map(|tag| tag.id).collect()))
             .collect();
         let listed: Vec<(i64, Vec<i64>)> =
-            list(&conn, &filter).unwrap().items.iter().map(|row| (row.id, row.tags.iter().map(|tag| tag.id).collect())).collect();
+            list(&conn, &filter, &manila()).unwrap().items.iter().map(|row| (row.id, row.tags.iter().map(|tag| tag.id).collect())).collect();
         let everything: Vec<(i64, Vec<i64>)> =
             all(&conn).unwrap().iter().map(|row| (row.id, row.tags.iter().map(|tag| tag.id).collect())).collect();
         assert_eq!(listed, expected);
@@ -530,11 +558,11 @@ mod tests {
         assert_eq!(expected[2].1, vec![3, 0]);
     }
 
-    fn november(conn: &Connection) -> Vec<u64> {
+    fn november(conn: &Connection, zone: &DeviceZone) -> Vec<u64> {
         let mut filter = query();
         filter.from = Some("2026-11-01".into());
         filter.to = Some("2026-11-30".into());
-        amounts(conn, &filter)
+        list(conn, &filter, zone).unwrap().items.iter().map(|expense| expense.main_amount_minor).collect()
     }
 
     #[test]
@@ -544,7 +572,7 @@ mod tests {
         create_at(&mut conn, 200, vec![], "2026-11-01T00:30:00+08:00");
         create_at(&mut conn, 300, vec![], "2026-11-30T23:30:00+08:00");
         create_at(&mut conn, 400, vec![], "2026-12-01T00:30:00+08:00");
-        assert_eq!(november(&conn), vec![200, 300]);
+        assert_eq!(november(&conn, &manila()), vec![200, 300]);
     }
 
     #[test]
@@ -555,7 +583,7 @@ mod tests {
         create_at(&mut conn, 300, vec![], "2026-11-30T23:30:00-05:00");
         create_at(&mut conn, 400, vec![], "2026-12-01T00:30:00-05:00");
         create_at(&mut conn, 500, vec![], "2026-11-15");
-        assert_eq!(november(&conn), vec![200, 300, 500]);
+        assert_eq!(november(&conn, &zone(BOGOTA)), vec![200, 300, 500]);
     }
 
     fn query() -> ExpenseQuery {
@@ -575,7 +603,7 @@ mod tests {
     }
 
     fn amounts(conn: &Connection, filter: &ExpenseQuery) -> Vec<u64> {
-        list(conn, filter).unwrap().items.iter().map(|expense| expense.main_amount_minor).collect()
+        list(conn, filter, &manila()).unwrap().items.iter().map(|expense| expense.main_amount_minor).collect()
     }
 
     fn seed_amounts(conn: &mut Connection) {
@@ -599,7 +627,7 @@ mod tests {
         filter.min_amount_minor = Some(10_000);
         filter.max_amount_minor = Some(15_000);
         assert_eq!(amounts(&conn, &filter), vec![10_000, 15_000]);
-        assert_eq!(list(&conn, &filter).unwrap().total, 2);
+        assert_eq!(list(&conn, &filter, &manila()).unwrap().total, 2);
     }
 
     #[test]
@@ -650,7 +678,7 @@ mod tests {
         write::expenses::create(&mut conn, &sample(5_000, vec![]), fixed_now()).unwrap();
         let mut filter = query();
         filter.min_amount_minor = Some(50_000);
-        let page = list(&conn, &filter).unwrap();
+        let page = list(&conn, &filter, &manila()).unwrap();
         assert_eq!(page.total, 1);
         assert_eq!(page.items[0].amount_minor, 1_000);
         assert_eq!(page.items[0].main_amount_minor, 60_000);
@@ -693,7 +721,7 @@ mod tests {
             expense.spent_at = at.into();
             write::expenses::create(&mut conn, &expense, fixed_now()).unwrap();
         }
-        let summaries = day_summaries(&conn, &query(), 480).unwrap();
+        let summaries = day_summaries(&conn, &query(), &manila()).unwrap();
         assert_eq!(
             summaries,
             vec![
@@ -733,7 +761,7 @@ mod tests {
         create_at(&mut conn, 100, vec![0], "2026-11-14T12:00:00+08:00");
         let broken = insert_raw(&conn, "sometime in November");
 
-        let result = day_summaries(&conn, &query(), 480);
+        let result = day_summaries(&conn, &query(), &manila());
 
         assert!(matches!(result, Err(StoreError::UnreadableDate { expense_id }) if expense_id == broken), "{result:?}");
     }
@@ -748,16 +776,9 @@ mod tests {
         filter.from = Some("2026-11-01".into());
         filter.to = Some("2026-11-30".into());
 
-        let result = day_summaries(&conn, &filter, 480);
+        let result = day_summaries(&conn, &filter, &manila());
 
         assert!(matches!(result, Err(StoreError::UnreadableDate { expense_id }) if expense_id == broken), "{result:?}");
-    }
-
-    #[test]
-    fn day_summaries_reject_an_impossible_zone_offset_instead_of_returning_nothing() {
-        let mut conn = mem();
-        create_at(&mut conn, 100, vec![], "2026-11-14T12:00:00+08:00");
-        assert!(matches!(day_summaries(&conn, &query(), 24 * 60), Err(StoreError::Validation(_))));
     }
 
     #[test]
@@ -767,7 +788,7 @@ mod tests {
         let mut filter = query();
         filter.min_amount_minor = Some(10_000);
         filter.tag_ids = vec![0];
-        let summaries = day_summaries(&conn, &filter, 480).unwrap();
+        let summaries = day_summaries(&conn, &filter, &manila()).unwrap();
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].spent_minor, 30_000);
         assert_eq!(summaries[0].count, 2);
@@ -779,13 +800,13 @@ mod tests {
         seed_amounts(&mut conn);
         let mut filter = query();
         filter.page_size = 1;
-        assert_eq!(ids(&conn, &filter).unwrap().len(), list(&conn, &filter).unwrap().total as usize);
+        assert_eq!(ids(&conn, &filter, &manila()).unwrap().len(), list(&conn, &filter, &manila()).unwrap().total as usize);
         filter.min_amount_minor = Some(10_000);
         filter.tag_ids = vec![0];
-        let page = list(&conn, &ExpenseQuery { page_size: 200, ..filter.clone() }).unwrap();
+        let page = list(&conn, &ExpenseQuery { page_size: 200, ..filter.clone() }, &manila()).unwrap();
         let expected: HashSet<i64> = page.items.iter().map(|item| item.id).collect();
         assert_eq!(expected.len(), 2);
-        assert_eq!(ids(&conn, &filter).unwrap(), expected);
+        assert_eq!(ids(&conn, &filter, &manila()).unwrap(), expected);
     }
 
     fn create_at(conn: &mut Connection, amount: u64, tags: Vec<i64>, at: &str) {
@@ -805,7 +826,7 @@ mod tests {
         create_at(&mut conn, 25_000, vec![0], "2026-11-03T12:00:00+08:00");
         let mut filter = query();
         filter.from = Some("2026-11-01".into());
-        let summaries = day_summaries(&conn, &filter, 480).unwrap();
+        let summaries = day_summaries(&conn, &filter, &manila()).unwrap();
         assert_eq!(
             summaries
                 .iter()
@@ -822,10 +843,176 @@ mod tests {
         for month in ["08", "09", "10", "11"] {
             create_at(&mut conn, 200_000, vec![transfer], &format!("2026-{month}-15T09:00:00+08:00"));
         }
-        let summaries = day_summaries(&conn, &query(), 480).unwrap();
+        let summaries = day_summaries(&conn, &query(), &manila()).unwrap();
         assert_eq!(summaries[0].date, "2026-11-15");
         assert_eq!(summaries[0].transfer_minor, 200_000);
         assert_eq!(summaries[0].recurring_minor, 0);
         assert_eq!(summaries[0].spent_minor, 0);
+    }
+
+    fn on_day(day: &str) -> ExpenseQuery {
+        ExpenseQuery { from: Some(day.into()), to: Some(day.into()), ..query() }
+    }
+
+    fn amounts_in(conn: &Connection, filter: &ExpenseQuery, id: &str) -> Vec<u64> {
+        list(conn, filter, &zone(id)).unwrap().items.iter().map(|expense| expense.main_amount_minor).collect()
+    }
+
+    fn day_dates(conn: &Connection, filter: &ExpenseQuery, id: &str) -> Vec<String> {
+        day_summaries(conn, filter, &zone(id)).unwrap().into_iter().map(|day| day.date).collect()
+    }
+
+    #[test]
+    fn the_range_filter_puts_a_utc_row_on_its_device_zone_date() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-11-01T17:30:00Z");
+
+        assert_eq!(amounts_in(&conn, &on_day("2026-11-02"), MANILA), vec![100]);
+        assert_eq!(amounts_in(&conn, &on_day("2026-11-01"), MANILA), Vec::<u64>::new());
+        assert_eq!(amounts_in(&conn, &on_day("2026-11-01"), NEW_YORK), vec![100]);
+        assert_eq!(amounts_in(&conn, &on_day("2026-11-02"), NEW_YORK), Vec::<u64>::new());
+        assert_eq!(day_dates(&conn, &on_day("2026-11-02"), MANILA), vec!["2026-11-02"]);
+        assert_eq!(ids(&conn, &on_day("2026-11-02"), &manila()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_range_filter_converts_offset_rows_through_their_instant() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-11-01T00:30:00+08:00");
+        create_at(&mut conn, 200, vec![], "2026-10-31T20:30:00-04:00");
+
+        assert_eq!(november(&conn, &manila()), vec![100, 200]);
+        assert_eq!(november(&conn, &zone(NEW_YORK)), Vec::<u64>::new());
+        assert_eq!(amounts_in(&conn, &on_day("2026-10-31"), NEW_YORK), vec![100, 200]);
+    }
+
+    #[test]
+    fn the_range_filter_uses_each_instants_own_offset_across_daylight_saving_time() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-03-28T23:30:00Z");
+        create_at(&mut conn, 200, vec![], "2026-03-29T22:30:00Z");
+
+        assert_eq!(amounts_in(&conn, &on_day("2026-03-29"), BERLIN), vec![100]);
+        assert_eq!(amounts_in(&conn, &on_day("2026-03-30"), BERLIN), vec![200]);
+        assert_eq!(day_dates(&conn, &query(), BERLIN), vec!["2026-03-30", "2026-03-29"]);
+    }
+
+    #[test]
+    fn the_range_filter_keeps_bare_dates_on_their_calendar_date_in_every_zone() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-11-15");
+
+        for id in [MANILA, NEW_YORK, "Pacific/Kiritimati", "Pacific/Pago_Pago"] {
+            assert_eq!(amounts_in(&conn, &on_day("2026-11-15"), id), vec![100], "{id}");
+            assert_eq!(day_dates(&conn, &on_day("2026-11-15"), id), vec!["2026-11-15"], "{id}");
+        }
+    }
+
+    #[test]
+    fn the_range_filter_leaves_out_an_unreadable_row_instead_of_failing() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-11-15T09:00:00+08:00");
+        insert_raw(&conn, "sometime in November");
+
+        assert_eq!(november(&conn, &manila()), vec![100]);
+    }
+
+    #[test]
+    fn the_weekday_filter_agrees_with_the_range_filter_in_the_device_zone() {
+        let mut conn = mem();
+        for (amount, at) in [
+            (100, "2026-11-01T17:30:00Z"),
+            (200, "2026-11-01T03:30:00Z"),
+            (300, "2026-10-31T23:30:00-05:00"),
+            (400, "2026-11-02"),
+            (500, "2026-11-02T23:59:00+08:00"),
+            (600, "2026-11-03T04:59:00Z"),
+        ] {
+            create_at(&mut conn, amount, vec![], at);
+        }
+        let mut monday = query();
+        monday.weekdays = vec![MONDAY];
+        let mut sunday = query();
+        sunday.weekdays = vec![SUNDAY];
+        assert!(amounts_in(&conn, &monday, MANILA).contains(&100));
+        assert!(amounts_in(&conn, &sunday, NEW_YORK).contains(&100));
+
+        let window = [
+            ("2026-10-29", THURSDAY),
+            ("2026-10-30", FRIDAY),
+            ("2026-10-31", SATURDAY),
+            ("2026-11-01", SUNDAY),
+            ("2026-11-02", MONDAY),
+            ("2026-11-03", TUESDAY),
+            ("2026-11-04", WEDNESDAY),
+        ];
+        for id in [MANILA, NEW_YORK, BERLIN, "Pacific/Kiritimati"] {
+            for (day, weekday) in window {
+                let mut by_weekday = query();
+                by_weekday.weekdays = vec![weekday];
+                assert_eq!(amounts_in(&conn, &by_weekday, id), amounts_in(&conn, &on_day(day), id), "{id} {day}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_device_zone_range_pages_and_counts_like_any_other_filter() {
+        let mut conn = mem();
+        for (amount, at) in [
+            (100, "2026-11-01T16:00:00Z"),
+            (200, "2026-11-01T17:00:00Z"),
+            (300, "2026-11-01T18:00:00Z"),
+            (400, "2026-11-01T19:00:00Z"),
+            (500, "2026-11-01T20:00:00Z"),
+            (600, "2026-11-01T15:00:00Z"),
+            (700, "2026-11-02T16:00:00Z"),
+        ] {
+            create_at(&mut conn, amount, vec![], at);
+        }
+        let mut filter = on_day("2026-11-02");
+        filter.sort = Sort::Newest;
+        filter.page_size = 2;
+        let mut seen = Vec::new();
+        for page in 0..3 {
+            filter.page = page;
+            let result = list(&conn, &filter, &manila()).unwrap();
+            assert_eq!(result.total, 5);
+            seen.extend(result.items.iter().map(|expense| expense.amount_minor));
+        }
+        assert_eq!(seen, vec![500, 400, 300, 200, 100]);
+    }
+
+    #[test]
+    fn an_offset_less_timestamp_from_an_old_app_keeps_its_wall_date_in_filters_and_days() {
+        let conn = mem();
+        insert_raw(&conn, "2026-11-14T23:30:00");
+
+        for id in [MANILA, NEW_YORK, "Pacific/Kiritimati"] {
+            assert_eq!(amounts_in(&conn, &on_day("2026-11-14"), id), vec![700], "{id}");
+            assert_eq!(day_dates(&conn, &query(), id), vec!["2026-11-14"], "{id}");
+        }
+    }
+
+    #[test]
+    fn the_range_filter_leaves_out_a_row_whose_spent_at_is_not_text_instead_of_failing() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-11-15T09:00:00+08:00");
+        let blob = insert_raw(&conn, "placeholder");
+        conn.execute("UPDATE expenses SET spent_at = X'00FF' WHERE id = ?1", [blob]).unwrap();
+
+        assert_eq!(november(&conn, &manila()), vec![100]);
+        let mut monday = query();
+        monday.weekdays = vec![MONDAY];
+        assert_eq!(list(&conn, &monday, &manila()).unwrap().total, 0);
+    }
+
+    #[test]
+    fn day_summaries_read_an_instant_at_the_end_of_year_9999() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-11-14T09:00:00+08:00");
+        create_at(&mut conn, 200, vec![], "9999-12-31T00:00:00Z");
+
+        assert_eq!(day_dates(&conn, &query(), MANILA), vec!["9999-12-31", "2026-11-14"]);
+        assert_eq!(amounts_in(&conn, &on_day("9999-12-31"), MANILA), vec![200]);
     }
 }

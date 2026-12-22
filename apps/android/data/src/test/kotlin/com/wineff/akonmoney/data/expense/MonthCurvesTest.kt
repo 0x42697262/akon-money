@@ -18,7 +18,7 @@ import java.time.YearMonth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-private const val MANILA_MINUTES = 480
+private const val MANILA_ZONE_ID = "Asia/Manila"
 private const val FOOD_TAG = 7L
 
 private fun curveOut(month: String, normal: NormalMonthOut?) = MonthCurveOut(
@@ -41,10 +41,10 @@ private fun curveOut(month: String, normal: NormalMonthOut?) = MonthCurveOut(
 )
 
 private class CurvesStore : FakeStore() {
-    val calls = mutableListOf<Triple<ExpenseQueryInput, String, Int>>()
+    val calls = mutableListOf<Triple<ExpenseQueryInput, String, String>>()
 
-    override fun monthCurves(query: ExpenseQueryInput, asOf: String, zoneMinutes: Int): List<MonthCurveOut> {
-        calls += Triple(query, asOf, zoneMinutes)
+    override fun monthCurves(query: ExpenseQueryInput, asOf: String, zoneId: String): List<MonthCurveOut> {
+        calls += Triple(query, asOf, zoneId)
         return listOf(curveOut("2026-11", NormalMonthOut(4, listOf(90, 120), listOf(60, 100), listOf(110, 150))))
     }
 }
@@ -89,6 +89,6 @@ class MonthCurvesTest {
         assertEquals(listOf(FOOD_TAG), input.tagIds)
         assertEquals("2026-10-01", input.from)
         assertEquals("2026-11-15", asOf)
-        assertEquals(MANILA_MINUTES, zone)
+        assertEquals(MANILA_ZONE_ID, zone)
     }
 }

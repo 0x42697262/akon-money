@@ -23,8 +23,10 @@ pub fn expenses() -> Vec<Expense> {
     serde_json::from_str(&fs::read_to_string(fixtures_dir().join(EXPENSES_FILE)).unwrap()).unwrap()
 }
 
-pub fn zone() -> LocalZone {
-    LocalZone::from_offset_minutes(MANILA_OFFSET_MINUTES).unwrap()
+pub fn zone() -> &'static LocalZone {
+    static ZONE: std::sync::LazyLock<LocalZone> =
+        std::sync::LazyLock::new(|| LocalZone::from_offset_minutes(MANILA_OFFSET_MINUTES).unwrap());
+    &ZONE
 }
 
 pub fn golden(name: &str) -> Value {

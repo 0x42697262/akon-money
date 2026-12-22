@@ -1,6 +1,5 @@
 package com.wineff.akonmoney.data.core
 
-import com.wineff.akonmoney.data.DataConstants
 import com.wineff.akonmoney.data.DataMessages
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.AppStateEntry
@@ -25,11 +24,8 @@ import com.wineff.akonmoney.ffi.RateInputRecord
 import com.wineff.akonmoney.ffi.RateSourceInput
 import com.wineff.akonmoney.ffi.StoredRateOut
 import com.wineff.akonmoney.ffi.TagOut
-import java.time.DateTimeException
 import java.time.LocalDate
-import java.time.OffsetDateTime
 import java.time.YearMonth
-import java.time.ZoneId
 import java.time.format.DateTimeParseException
 
 internal fun CurrencyOut.toDomain(): Currency = Currency(code, symbol, exponent.toInt(), onlineRates)
@@ -58,18 +54,7 @@ internal fun storeMonth(text: String): YearMonth = try {
     throw DomainError.Storage(DataMessages.STORE_MONTH_MALFORMED, error)
 }
 
-internal fun localDateOf(spentAt: String, zone: ZoneId): LocalDate {
-    val text = spentAt.trim()
-    return localDateOrNull(text, zone) ?: storeDate(text.take(DataConstants.ISO_DATE_LENGTH))
-}
-
-private fun localDateOrNull(text: String, zone: ZoneId): LocalDate? = try {
-    OffsetDateTime.parse(text).atZoneSameInstant(zone).toLocalDate()
-} catch (_: DateTimeException) {
-    null
-}
-
-internal fun ExpenseRecordOut.toDomain(currencies: CurrencyTable, zone: ZoneId): Expense = Expense(
+internal fun ExpenseRecordOut.toDomain(currencies: CurrencyTable): Expense = Expense(
     id = id,
     amountMinor = amountMinor,
     currency = currencies.of(currencyCode, currencyExponent.toInt()),
@@ -80,7 +65,7 @@ internal fun ExpenseRecordOut.toDomain(currencies: CurrencyTable, zone: ZoneId):
     rateDate = optionalStoreDate(rateDate),
     notes = notes,
     spentAt = spentAt,
-    spentOn = localDateOf(spentAt, zone),
+    spentOn = storeDate(spentOn),
     createdAt = createdAt,
     updatedAt = updatedAt,
     tags = tags.map { it.toDomain() },
@@ -88,8 +73,8 @@ internal fun ExpenseRecordOut.toDomain(currencies: CurrencyTable, zone: ZoneId):
     mainAmountDisplay = mainAmountDisplay,
 )
 
-internal fun ExpensePageOut.toDomain(currencies: CurrencyTable, zone: ZoneId): Page<Expense> =
-    Page(items.map { it.toDomain(currencies, zone) }, total, page.toInt(), pageSize.toInt())
+internal fun ExpensePageOut.toDomain(currencies: CurrencyTable): Page<Expense> =
+    Page(items.map { it.toDomain(currencies) }, total, page.toInt(), pageSize.toInt())
 
 internal fun StoredRateOut.toDomain(): ExchangeRate =
     ExchangeRate(rate, RateOriginCodes.parse(source), storeDate(rateDate))

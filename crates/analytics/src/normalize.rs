@@ -1,53 +1,11 @@
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, Timelike};
 use serde::Serialize;
 
 use crate::calendar::{day_index_of, format_date, month_of};
-use crate::constants::{DECIMAL_BASE, DEFAULT_COLOR, SECONDS_PER_MINUTE, UNCATEGORIZED};
+use crate::constants::{DECIMAL_BASE, DEFAULT_COLOR, UNCATEGORIZED};
 use crate::input::Expense;
 
-const LOCAL_TIMESTAMP_FORMAT: &str = "%Y-%m-%dT%H:%M:%S%.f";
-const BARE_DATE_FORMAT: &str = "%Y-%m-%d";
-
-#[derive(Debug, Clone, Copy)]
-pub struct LocalZone {
-    offset: FixedOffset,
-}
-
-impl LocalZone {
-    pub fn from_offset_minutes(minutes: i32) -> Option<Self> {
-        FixedOffset::east_opt(minutes * SECONDS_PER_MINUTE).map(|offset| Self { offset })
-    }
-
-    pub fn local_date(&self, spent_at: &str) -> Option<NaiveDate> {
-        if let Ok(date) = NaiveDate::parse_from_str(spent_at, BARE_DATE_FORMAT) {
-            let utc_midnight = date.and_hms_opt(0, 0, 0)?.and_utc();
-            return Some(utc_midnight.with_timezone(&self.offset).date_naive());
-        }
-        if let Ok(moment) = DateTime::parse_from_rfc3339(spent_at) {
-            return Some(moment.with_timezone(&self.offset).date_naive());
-        }
-        NaiveDateTime::parse_from_str(spent_at, LOCAL_TIMESTAMP_FORMAT)
-            .ok()
-            .map(|moment| moment.date())
-    }
-
-    pub fn local_hour(&self, spent_at: &str) -> Option<u32> {
-        if let Ok(date) = NaiveDate::parse_from_str(spent_at, BARE_DATE_FORMAT) {
-            let utc_midnight = date.and_hms_opt(0, 0, 0)?.and_utc();
-            return Some(utc_midnight.with_timezone(&self.offset).hour());
-        }
-        if let Ok(moment) = DateTime::parse_from_rfc3339(spent_at) {
-            return Some(moment.with_timezone(&self.offset).hour());
-        }
-        NaiveDateTime::parse_from_str(spent_at, LOCAL_TIMESTAMP_FORMAT)
-            .ok()
-            .map(|moment| moment.hour())
-    }
-
-    pub fn local_date_key(&self, spent_at: &str) -> Option<String> {
-        self.local_date(spent_at).map(format_date)
-    }
-}
+/// The device zone the engines read each `spent_at` in; see [`zone::DeviceZone`].
+pub type LocalZone = zone::DeviceZone;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -111,7 +69,7 @@ fn color_or_default(color: &str) -> String {
     }
 }
 
-pub fn normalize(records: &[Expense], zone: LocalZone) -> Vec<Txn> {
+pub fn normalize(records: &[Expense], zone: &LocalZone) -> Vec<Txn> {
     let mut txns: Vec<Txn> = records
         .iter()
         .filter_map(|expense| {
@@ -134,7 +92,7 @@ pub fn normalize(records: &[Expense], zone: LocalZone) -> Vec<Txn> {
     txns
 }
 
-pub fn allocate(records: &[Expense], zone: LocalZone) -> Vec<Alloc> {
+pub fn allocate(records: &[Expense], zone: &LocalZone) -> Vec<Alloc> {
     let mut allocs = Vec::new();
     for expense in records {
         let Some(date) = zone.local_date(&expense.spent_at) else {
@@ -173,7 +131,7 @@ pub fn spending_only(records: &[Expense]) -> Vec<Expense> {
     records.iter().filter(|expense| is_spending_expense(expense)).cloned().collect()
 }
 
-pub fn filter_by_date_range(records: &[Expense], from: &str, to: &str, zone: LocalZone) -> Vec<Expense> {
+pub fn filter_by_date_range(records: &[Expense], from: &str, to: &str, zone: &LocalZone) -> Vec<Expense> {
     records
         .iter()
         .filter(|expense| {
@@ -192,8 +150,10 @@ mod tests {
 
     const MANILA_MINUTES: i32 = 480;
 
-    fn manila() -> LocalZone {
-        LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap()
+    fn manila() -> &'static LocalZone {
+        static ZONE: std::sync::LazyLock<LocalZone> =
+            std::sync::LazyLock::new(|| LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap());
+        &ZONE
     }
 
     #[test]
@@ -208,10 +168,10 @@ mod tests {
     }
 
     #[test]
-    fn bare_dates_are_read_as_utc_midnight() {
+    fn bare_dates_keep_their_calendar_date_in_every_zone() {
         assert_eq!(manila().local_date_key("2026-07-07").unwrap(), "2026-07-07");
         let pacific = LocalZone::from_offset_minutes(-MANILA_MINUTES).unwrap();
-        assert_eq!(pacific.local_date_key("2026-07-07").unwrap(), "2026-07-06");
+        assert_eq!(pacific.local_date_key("2026-07-07").unwrap(), "2026-07-07");
     }
 
     #[test]

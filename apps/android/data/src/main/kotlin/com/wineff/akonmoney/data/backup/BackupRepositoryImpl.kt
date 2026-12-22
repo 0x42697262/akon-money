@@ -75,7 +75,7 @@ internal class BackupRepositoryImpl(
     }
 
     override suspend fun exportCsv(columns: List<CsvColumn>): ByteArray =
-        runner.call { store.exportCsv(columns.map { it.toInput() }) }
+        runner.call { store.exportCsv(columns.map { it.toInput() }, zoneId()) }
 
     override suspend fun exportCsv(columns: List<CsvColumn>, target: FileLocation): Int {
         val bytes = exportCsv(columns)

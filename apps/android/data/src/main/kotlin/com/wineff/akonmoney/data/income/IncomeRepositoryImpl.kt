@@ -85,7 +85,7 @@ internal class IncomeRepositoryImpl(private val runner: CoreRunner) : IncomeRepo
 
     override fun lifestyleInflation(asOf: LocalDate): Flow<LifestyleInflation> = runner.observe {
         val inputs = savedSteps().steps.map { IncomeStepInput(it.from.toString(), it.amountMinor) }
-        store.lifestyleInflationSteps(inputs, asOf.toString(), zoneMinutes()).toDomain()
+        store.lifestyleInflationSteps(inputs, asOf.toString(), zoneId()).toDomain()
     }
 
     private fun CoreSession.savedSteps(): IncomeSteps {

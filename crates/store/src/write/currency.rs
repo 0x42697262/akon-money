@@ -1,8 +1,8 @@
-use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
+use zone::DeviceZone;
 use rusqlite::{params, Connection};
 
 use crate::currency::{lookup, Currency, DEFAULT_MAIN_CURRENCY, MAIN_CURRENCY_KEY};
-use crate::constants::BARE_DATE_FORMAT;
 use crate::error::StoreError;
 use crate::models::{RateInput, RateSource};
 
@@ -16,7 +16,6 @@ pub struct Conversion {
 }
 
 const SAME_RATE: &str = "1";
-const SECONDS_PER_MINUTE: i32 = 60;
 
 fn known(code: &str) -> Result<&'static Currency, StoreError> {
     lookup(code).ok_or_else(|| StoreError::Validation(format!("unknown currency: {}", code.trim())))
@@ -79,24 +78,9 @@ pub(crate) fn convert_for(
     converted(currency, main, amount_minor, rate)
 }
 
-/// Whether `zone_minutes` is a UTC offset [`rate_date_for`] can use.
-pub fn is_valid_zone(zone_minutes: i32) -> bool {
-    zone_of(zone_minutes).is_some()
-}
-
-fn zone_of(zone_minutes: i32) -> Option<FixedOffset> {
-    FixedOffset::east_opt(zone_minutes.checked_mul(SECONDS_PER_MINUTE)?)
-}
-
-pub fn rate_date_for(spent_at: &str, zone_minutes: i32) -> Option<String> {
-    let text = spent_at.trim();
-    if NaiveDate::parse_from_str(text, BARE_DATE_FORMAT).is_ok() {
-        return Some(text.to_string());
-    }
-    let zone = zone_of(zone_minutes)?;
-    DateTime::parse_from_rfc3339(text)
-        .ok()
-        .map(|moment| moment.with_timezone(&zone).date_naive().format(BARE_DATE_FORMAT).to_string())
+/// The `YYYY-MM-DD` date `spent_at` falls on in the device zone, as used for rate lookups.
+pub fn rate_date_for(spent_at: &str, zone: &DeviceZone) -> Option<String> {
+    zone.local_date_key(spent_at)
 }
 
 pub fn remember_rate(conn: &Connection, from_code: &str, to_code: &str, rate: &RateInput, now: DateTime<Utc>) -> Result<(), StoreError> {
@@ -161,7 +145,7 @@ pub fn rebase_main_currency(
     conn: &mut Connection,
     new_main_code: &str,
     rates: &[(String, RateInput)],
-    zone_minutes: i32,
+    zone: &DeviceZone,
     now: DateTime<Utc>,
 ) -> Result<usize, StoreError> {
     let main = known(new_main_code)?;
@@ -178,7 +162,7 @@ pub fn rebase_main_currency(
         let conversion = if currency.code == main.code {
             same(main, *amount_minor)
         } else {
-            let date = rate_date_for(spent_at, zone_minutes)
+            let date = rate_date_for(spent_at, zone)
                 .ok_or_else(|| StoreError::Validation(format!("expense {id} has an unreadable date")))?;
             let rate = rates
                 .iter()
@@ -206,7 +190,11 @@ mod tests {
     use crate::test_clock::{fixed_now, FIXED_NOW};
     use crate::write::currency::{apply_rate, main_currency, rebase_main_currency, remember_rate};
 
-    const MANILA_MINUTES: i32 = 480;
+    const MANILA: &str = "Asia/Manila";
+
+    fn manila() -> zone::DeviceZone {
+        zone::DeviceZone::parse(MANILA).unwrap()
+    }
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
@@ -348,11 +336,11 @@ mod tests {
         )
         .unwrap();
 
-        let needs = read::currency::rebase_needs(&conn, "USD", MANILA_MINUTES).unwrap();
+        let needs = read::currency::rebase_needs(&conn, "USD", &manila()).unwrap();
         assert_eq!(needs.len(), 1);
         assert_eq!((needs[0].from_code.as_str(), needs[0].rate_date.as_str()), ("PHP", "2026-11-14"));
 
-        assert!(rebase_main_currency(&mut conn, "USD", &[], MANILA_MINUTES, fixed_now()).is_err());
+        assert!(rebase_main_currency(&mut conn, "USD", &[], &manila(), fixed_now()).is_err());
         assert_eq!(main_currency(&conn).unwrap().code, "PHP");
         assert_eq!(read::expenses::get(&conn, peso.id).unwrap().main_currency_code, "PHP");
 
@@ -360,7 +348,7 @@ mod tests {
             &mut conn,
             "USD",
             &[("PHP".to_string(), rate("0.01567", RateSource::Ecb, "2026-11-14"))],
-            MANILA_MINUTES,
+            &manila(),
             fixed_now(),
         )
         .unwrap();
@@ -371,5 +359,23 @@ mod tests {
         assert_eq!((peso_after.main_amount_minor, peso_after.main_currency_code.as_str()), (200, "USD"));
         let dollar_after = read::expenses::get(&conn, dollar.id).unwrap();
         assert_eq!((dollar_after.main_amount_minor, dollar_after.rate_source.as_str()), (2_000, "same"));
+    }
+
+    #[test]
+    fn rebasing_looks_up_each_rate_on_the_device_zone_date_of_its_instant() {
+        let mut conn = mem();
+        let berlin = zone::DeviceZone::parse("Europe/Berlin").unwrap();
+        for spent_at in ["2026-03-31T22:30:00Z", "2026-03-28T23:30:00Z", "2026-03-15"] {
+            let peso = NewExpense { amount_minor: 1_000, spent_at: spent_at.into(), ..Default::default() };
+            write::expenses::create(&mut conn, &peso, fixed_now()).unwrap();
+        }
+
+        let needs = read::currency::rebase_needs(&conn, "EUR", &berlin).unwrap();
+        let dates: Vec<&str> = needs.iter().map(|need| need.rate_date.as_str()).collect();
+        assert_eq!(dates, vec!["2026-03-15", "2026-03-29", "2026-04-01"]);
+
+        let rates: Vec<(String, RateInput)> =
+            dates.iter().map(|date| ("PHP".to_string(), rate("0.016", RateSource::Ecb, date))).collect();
+        assert_eq!(rebase_main_currency(&mut conn, "EUR", &rates, &berlin, fixed_now()).unwrap(), 3);
     }
 }
