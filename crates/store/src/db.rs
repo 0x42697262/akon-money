@@ -637,6 +637,34 @@ mod tests {
         remove_dir_if_present(&dir);
     }
 
+    const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+    const HOLD_BEFORE_COMMIT: std::time::Duration = std::time::Duration::from_millis(300);
+
+    #[test]
+    fn a_second_opener_waits_for_a_step_in_progress_and_then_skips_it() {
+        let dir = scratch_dir("immediate-lock");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        let first = Connection::open(&path).unwrap();
+        first.busy_timeout(LOCK_WAIT).unwrap();
+        first.execute_batch("BEGIN IMMEDIATE;").unwrap();
+        first.execute_batch(MIGRATION_V7).unwrap();
+        first.pragma_update(None, USER_VERSION_PRAGMA, SCHEMA_VERSION).unwrap();
+
+        let second_path = path.clone();
+        let second = std::thread::spawn(move || {
+            let conn = Connection::open(&second_path).unwrap();
+            conn.busy_timeout(LOCK_WAIT).unwrap();
+            migrate(&conn, fixed_now()).map_err(|error| error.to_string())
+        });
+        std::thread::sleep(HOLD_BEFORE_COMMIT);
+        first.execute_batch("COMMIT;").unwrap();
+
+        assert_eq!(second.join().unwrap(), Ok(()));
+        assert_eq!(version_of(&path), SCHEMA_VERSION);
+        drop(first);
+        remove_dir_if_present(&dir);
+    }
+
     #[test]
     fn the_last_migration_reaches_the_schema_version() {
         let versions: Vec<i64> = MIGRATIONS.iter().map(|migration| migration.version).collect();
