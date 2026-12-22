@@ -8,6 +8,10 @@ pub enum FixtureError {
     Db(#[from] rusqlite::Error),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
+    #[error("time: {0}")]
+    Time(#[from] chrono::ParseError),
+    #[error("invalid fixture day: {0:?}")]
+    InvalidDay(crate::constants::Day),
     #[error("json: {0}")]
     Json(#[from] serde_json::Error),
 }

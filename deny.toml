@@ -1,0 +1,26 @@
+# cargo-deny policy, run by scripts/check.sh: `cargo deny check advisories licenses`.
+
+[graph]
+all-features = true
+
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2026-0459", reason = "bundled SQLite CVE-2026-119375; needs libsqlite3-sys >= 0.39 (a rusqlite major bump in crates/store), follow-up" },
+    { id = "RUSTSEC-2026-0649", reason = "serde_json < 1.0.157; lockfile bump is a follow-up" },
+    { id = "RUSTSEC-2026-0650", reason = "serde_json < 1.0.157; lockfile bump is a follow-up" },
+    { id = "RUSTSEC-2026-0659", reason = "serde_json < 1.0.156; lockfile bump is a follow-up" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained and no safe upgrade exists; replacing it is a follow-up" },
+    { id = "RUSTSEC-2026-0374", reason = "basic-toml is unmaintained and comes in through uniffi; no safe upgrade exists" },
+]
+
+[licenses]
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.8
+
+[licenses.private]
+ignore = true

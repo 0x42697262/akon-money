@@ -27,6 +27,8 @@ private val SYSTEM_TIME =
 private const val SCOPE_HOME = "app/src/main/kotlin/com/wineff/akonmoney/ApplicationScope.kt"
 private val AD_HOC_SCOPE = Regex("""\b(CoroutineScope|SupervisorJob)\(|\bGlobalScope\b""")
 private val EXEMPT_CATCH_NAME = Regex("""catch\s*\(\s*(ignore|expected)\w*\s*:""")
+private const val FEATURE_MODULE_PREFIX = "ui/feature/"
+private val FEATURE_FORBIDDEN_IMPORTS = listOf("com.wineff.akonmoney.data.", "com.wineff.akonmoney.ffi.")
 
 class CodeRulesTest {
     private val root = File(System.getProperty(ROOT_PROPERTY) ?: error("$ROOT_PROPERTY not set"))
@@ -132,5 +134,17 @@ class CodeRulesTest {
                 .map { "${file.path} -> ${it.name}" }
         }
         assertTrue(offenders.isEmpty(), "cross-feature imports: $offenders")
+    }
+
+    @Test
+    fun `feature modules never import the data layer or the generated bindings`() {
+        val offenders = Konsist.scopeFromProject().files
+            .filter { it.moduleName.startsWith(FEATURE_MODULE_PREFIX) }
+            .flatMap { file ->
+                file.imports
+                    .filter { imported -> FEATURE_FORBIDDEN_IMPORTS.any { imported.name.startsWith(it) } }
+                    .map { "${file.path} -> ${it.name}" }
+            }
+        assertTrue(offenders.isEmpty(), "feature modules import :data or :core:ffi: $offenders")
     }
 }

@@ -1,0 +1,62 @@
+# Architecture decision records
+
+Each file is `NNNN-title.md` with Context, Decision and Consequences. The original decisions were
+made in local planning notes (`docs/planning/`, gitignored) that are not in the repo. These ADRs
+were reconstructed afterwards from `git log`, the code and the tracked docs. Where the reason is
+not recoverable, the ADR says "Reason not recorded" and states only what was decided.
+
+New decisions get the next number here instead of a planning-note ID.
+
+## Records
+
+| ADR | Decision |
+|---|---|
+| [0001](0001-rust-core-with-uniffi.md) | Rust core exposed to Kotlin through UniFFI |
+| [0002](0002-schema-v7-multi-currency.md) | Schema v7: multi-currency with an exact main-currency amount |
+| [0003](0003-app-state-byte-compatible-keys.md) | Settings live in `app_state` with byte-compatible keys |
+| [0004](0004-mihon-screen-pattern-and-voyager.md) | Mihon screen pattern and Voyager navigation |
+| [0005](0005-frankfurter-rate-source.md) | Frankfurter (ECB) as the exchange-rate source |
+| [0006](0006-local-only-releases.md) | Local-only signed releases |
+| [0007](0007-synthetic-fixtures-only.md) | Synthetic, byte-reproducible fixtures only |
+| [0008](0008-bundled-material-symbols-font.md) | Bundled Material Symbols icon font for tag icons |
+| [0009](0009-history-grouping-summary-rows.md) | History groups by month, week or day as summary rows |
+| [0010](0010-deliberate-swipe-delete-history-only.md) | Delete only on a long deliberate swipe, and only in History |
+| [0011](0011-scrollable-tag-pill-strip.md) | Overflowing tag pills scroll sideways without starting a row swipe |
+| [0012](0012-tag-sheet-chip-icons-repeat-label.md) | Searchable tag sheet, tag icons on chips and the repeat label |
+| [0013](0013-remove-more-income.md) | Remove More → Income |
+| [0014](0014-shared-tag-picker-for-history.md) | History bulk Add tags / Remove tags use the shared tag picker |
+| [0015](0015-where-it-went-grouping-setting.md) | Breakdown groups by tags by default, chosen in Settings |
+| [0016](0016-home-calendar-swipe-month.md) | Swipe the Home calendar grid to change month |
+| [0017](0017-history-month-running-total.md) | History months show the running total against the normal month |
+| [0018](0018-amounts-never-cut.md) | Keep every digit of breakdown and tier amounts |
+
+## Planning IDs cited in commits and tracked files
+
+Found with `git log --format='%h %s%n%b' | rg -o '[DA]-[0-9]{2,}'` and
+`git grep -nE '[DA]-[0-9]{2,}'`.
+
+| ID | Cited in | ADR |
+|---|---|---|
+| A-11 | `IncomeRepositoryTest.kt` (`akon-money:<name>:v1` key naming) | [0003](0003-app-state-byte-compatible-keys.md) |
+| D-24 | `tests/fixtures/README.md` (synthetic data only) | [0007](0007-synthetic-fixtures-only.md) |
+| D-49 | `scripts/release-android.sh` (local release build) | [0006](0006-local-only-releases.md) |
+| D-53 | `scripts/material-symbols-font.sh` (bundled icon font) | [0008](0008-bundled-material-symbols-font.md) |
+| D-72 | `c358d06` | [0009](0009-history-grouping-summary-rows.md) |
+| D-73 | `4f434fc` | [0010](0010-deliberate-swipe-delete-history-only.md) |
+| D-74 | `096723b` | [0011](0011-scrollable-tag-pill-strip.md) |
+| D-75 | `4f434fc` | [0010](0010-deliberate-swipe-delete-history-only.md) |
+| D-79 | `ff94348` | [0012](0012-tag-sheet-chip-icons-repeat-label.md) |
+| D-80 | `ff94348` | [0012](0012-tag-sheet-chip-icons-repeat-label.md) |
+| D-81 | `ff94348`, `48ea604` | [0012](0012-tag-sheet-chip-icons-repeat-label.md) |
+| D-82 | `ff94348` | [0012](0012-tag-sheet-chip-icons-repeat-label.md) |
+| D-85 | `8b2ff17` | [0013](0013-remove-more-income.md) |
+| D-88 | `7d6a345`, `050e738` | [0014](0014-shared-tag-picker-for-history.md) |
+| D-89 | `819c648`, `d5564e7` | [0015](0015-where-it-went-grouping-setting.md) |
+| D-90 | `336e8b5`, `6e41d61` | [0016](0016-home-calendar-swipe-month.md) |
+| D-91 | `725e3b1`, `333b8ab`, `e86e28d`, `760c8f7`, `8b495f2` | [0017](0017-history-month-running-total.md) |
+| D-92 | `c82cee5` | [0018](0018-amounts-never-cut.md) |
+
+Commits and tracked files also cite screen IDs (S23a, S29a) and task IDs (T058 in `c358d06`,
+T022 in `crates/ffi/jvm-smoke/README.md`, and screenshot file names `tNNN-*.png`) from the same
+notes. Not recoverable: the commits say only that S23a is the tag picker sheet and S29a the
+History month chart; task IDs name the tests and screenshots they produced.

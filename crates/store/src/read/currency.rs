@@ -93,16 +93,17 @@ mod tests {
 
     use crate::models::{RateInput, RateSource};
     use crate::read::currency::list_rates;
+    use crate::test_clock::fixed_now;
     use crate::write::currency::remember_rate;
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
-        crate::db::migrate(&conn).unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
         conn
     }
 
     fn remember(conn: &Connection, from: &str, to: &str, value: &str, source: RateSource, date: &str) {
-        remember_rate(conn, from, to, &RateInput { rate: value.into(), source, date: date.into() }).unwrap();
+        remember_rate(conn, from, to, &RateInput { rate: value.into(), source, date: date.into() }, fixed_now()).unwrap();
     }
 
     #[test]
@@ -120,7 +121,7 @@ mod tests {
         let rates = list_rates(&conn).unwrap();
         let rows: Vec<(&str, &str, &str, &str, &str)> = rates
             .iter()
-            .map(|r| (r.from_code.as_str(), r.to_code.as_str(), r.rate.as_str(), r.rate_date.as_str(), r.source.as_str()))
+            .map(|row| (row.from_code.as_str(), row.to_code.as_str(), row.rate.as_str(), row.rate_date.as_str(), row.source.as_str()))
             .collect();
         assert_eq!(
             rows,

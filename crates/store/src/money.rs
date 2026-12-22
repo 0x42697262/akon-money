@@ -1,10 +1,7 @@
-//! Money rendering. Amounts are integer `amount_minor` — never floats.
-//! This app is PHP-only for now (exponent 2, symbol ₱).
+//! Money rendering. Amounts are integer `amount_minor`, never floats.
 
-/// Render `amount_minor` at `exponent` decimal places, with thousands grouping
-/// and no currency symbol.
-///
-/// `(12345, 2)` → `"123.45"`, `(1234567, 2)` → `"12,345.67"`, `(100, 0)` → `"100"`.
+use crate::constants::THOUSANDS_GROUP_SIZE;
+
 pub(crate) fn render_decimal(amount_minor: u64, exponent: u32) -> String {
     let divisor = 10u64.pow(exponent);
     let int_part = amount_minor / divisor;
@@ -22,13 +19,12 @@ pub fn render_with_symbol(amount_minor: u64, exponent: u32, symbol: &str) -> Str
     format!("{symbol}{}", render_decimal(amount_minor, exponent))
 }
 
-/// Insert a comma every three digits from the right.
-fn group_thousands(n: u64) -> String {
-    let s = n.to_string();
-    let len = s.len();
-    let mut out = String::with_capacity(len + len / 3);
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (len - i) % 3 == 0 {
+fn group_thousands(amount: u64) -> String {
+    let digits = amount.to_string();
+    let len = digits.len();
+    let mut out = String::with_capacity(len + len / THOUSANDS_GROUP_SIZE);
+    for (position, ch) in digits.chars().enumerate() {
+        if position > 0 && (len - position).is_multiple_of(THOUSANDS_GROUP_SIZE) {
             out.push(',');
         }
         out.push(ch);

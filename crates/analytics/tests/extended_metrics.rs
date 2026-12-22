@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use analytics::calendar::{date_from_day_index, day_index_of, format_date, parse_date};
 use analytics::extended::anomalies::{AnomalyBadge, RollingLabel};
 use analytics::extended::momentum::MomentumLabel;
@@ -109,7 +111,7 @@ fn z_score_flags_an_outlier_in_a_category_with_enough_history() {
     let anomaly = &anomalies[0];
     assert_eq!(anomaly.amount, 5000.0);
     assert_eq!(anomaly.category, "Coffee");
-    assert!(anomaly.z > 2.0);
+    assert!(anomaly.z_score > 2.0);
     assert_eq!(anomaly.badge, AnomalyBadge::Notable);
     assert_eq!(anomaly.median, 100.0);
     assert_eq!(anomaly.multiple_of_median, Some(50.0));

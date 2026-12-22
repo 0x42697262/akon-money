@@ -233,14 +233,11 @@ fn cumulative_by_day(txns: &[Txn], year: i32, max_day: u32) -> Vec<f64> {
 }
 
 fn traffic_for(projected: f64, prior: f64) -> TrafficLight {
-    if prior == 0.0 {
-        TrafficLight::Amber
-    } else if projected < prior * YEAR_END_GREEN_BELOW {
-        TrafficLight::Green
-    } else if projected <= prior * YEAR_END_AMBER_AT_MOST {
-        TrafficLight::Amber
-    } else {
-        TrafficLight::Red
+    match projected {
+        _ if prior == 0.0 => TrafficLight::Amber,
+        _ if projected < prior * YEAR_END_GREEN_BELOW => TrafficLight::Green,
+        _ if projected <= prior * YEAR_END_AMBER_AT_MOST => TrafficLight::Amber,
+        _ => TrafficLight::Red,
     }
 }
 
