@@ -14,6 +14,7 @@
     <string name="error_load_title">Couldn’t load this screen</string>
     <string name="error_load_message">Your data is safe. Try again in a moment.</string>
     <string name="action_retry">Try again</string>
+    <string name="error_save">Couldn’t save that change. Try again.</string>
     <string name="error_load_row">Couldn’t load. Tap to try again.</string>
 
     <string name="restore_title">Restore this backup?</string>

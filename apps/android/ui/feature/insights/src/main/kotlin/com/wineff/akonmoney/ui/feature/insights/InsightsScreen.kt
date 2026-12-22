@@ -1,8 +1,11 @@
 package com.wineff.akonmoney.ui.feature.insights
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
@@ -16,6 +19,8 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationActions
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationContent
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
+import kotlinx.coroutines.launch
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 fun routeOf(report: ReportKind): Route? = when (report) {
     ReportKind.LifestyleInflation -> Route.LifestyleInflation
@@ -49,7 +54,18 @@ fun InsightsScreen() {
                 onRetry = viewModel::retry,
             )
         }
-    InsightsContent(state, actions, LocalSnackbarHostState.current)
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is InsightsEvent.SaveFailed ->
+                    scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
+            }
+        }
+    }
+    InsightsContent(state, actions, snackbarHostState)
 }
 
 @Composable

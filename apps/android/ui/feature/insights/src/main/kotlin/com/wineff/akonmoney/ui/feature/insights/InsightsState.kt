@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.insights
 
 import androidx.compose.runtime.Immutable
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
@@ -143,3 +144,7 @@ data class InsightsState(
     val selectedWeekdays: List<DayOfWeek> = emptyList(),
     val selectedDay: LocalDate? = null,
 )
+
+sealed interface InsightsEvent {
+    data class SaveFailed(val cause: DomainError) : InsightsEvent
+}

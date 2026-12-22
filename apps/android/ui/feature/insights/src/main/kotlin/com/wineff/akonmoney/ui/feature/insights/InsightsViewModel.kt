@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.insights
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
@@ -22,6 +23,7 @@ import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -54,6 +57,9 @@ class InsightsViewModel(
     private val tab = savedState.getStateFlow(InsightsConstants.TAB_STATE_KEY, InsightsTab.Overview)
     private val dialog = MutableStateFlow<InsightsDialog?>(null)
     private val loadRetry = LoadRetry()
+    private val eventChannel = Channel<InsightsEvent>(Channel.BUFFERED)
+
+    val events: Flow<InsightsEvent> = eventChannel.receiveAsFlow()
     private val prefs = preferences.preferences()
     private val period = prefs.map { it.insightsPeriod }.distinctUntilChanged()
     private val groupBy = prefs.map { it.insightsGroupBy }.distinctUntilChanged()
@@ -219,7 +225,11 @@ class InsightsViewModel(
 
     fun setGroupBy(next: GroupBy) {
         viewModelScope.launch {
-            if (prefs.first().insightsGroupBy != next) preferences.setInsightsGroupBy(next)
+            try {
+                if (prefs.first().insightsGroupBy != next) preferences.setInsightsGroupBy(next)
+            } catch (error: DomainError) {
+                eventChannel.send(InsightsEvent.SaveFailed(error))
+            }
         }
     }
 

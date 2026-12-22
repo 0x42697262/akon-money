@@ -1,6 +1,8 @@
 package com.wineff.akonmoney.ui.feature.insights
 
 import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
@@ -14,6 +16,7 @@ import com.wineff.akonmoney.domain.report.InflationReport
 import com.wineff.akonmoney.domain.report.InflationTier
 import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
@@ -59,6 +62,8 @@ private val SEP_1: LocalDate = LocalDate.parse("2026-09-01")
 private val SEP_30: LocalDate = LocalDate.parse("2026-09-30")
 private val DEC_1_2025: LocalDate = LocalDate.parse("2025-12-01")
 
+private const val MALFORMED_SETTING = "synthetic malformed setting"
+
 class InsightsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val reports = FakeReportRepository()
@@ -70,6 +75,27 @@ class InsightsViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a refused grouping write keeps the toggle and reports a save failure`() = runTest(dispatcher) {
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setInsightsGroupBy(groupBy: GroupBy): Unit =
+                    throw DomainError.Storage(MALFORMED_SETTING)
+            }
+        val viewModel =
+            InsightsViewModel(SavedStateHandle(), reports, refusing, income, FakeCurrencyRepository(), CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            viewModel.setGroupBy(GroupBy.Tag)
+            advanceUntilIdle()
+            assertIs<InsightsEvent.SaveFailed>(awaitItem())
+        }
+        assertEquals(GroupBy.Category, viewModel.state.value.groupBy)
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
 
     @Test
     fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
