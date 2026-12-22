@@ -232,7 +232,7 @@ private fun BackupButtons(busy: Boolean, actions: BackupActions) {
 @Composable
 private fun ButtonLabel(icon: ImageVector, text: String) {
     Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-    Text(text = text, modifier = Modifier.padding(start = ButtonDefaults.IconSpacing), maxLines = 1)
+    Text(text = text, modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
 }
 
 @Composable
