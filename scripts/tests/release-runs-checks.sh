@@ -51,4 +51,21 @@ expect "--skip-checks goes straight to Gradle" "$gradle_exit" "gradle " 9.9.9 --
 expect "flags work in either order" "$gradle_exit" "gradle " 9.9.9 --skip-checks --no-tag
 expect "an unknown option stops before anything runs" 1 "" 9.9.9 --skip-check
 
+expect_message() {
+  local name="$1" want_text="$2"
+  shift 2
+  local got_exit=0
+  IN_NIX_SHELL=1 bash "$sandbox/scripts/release-android.sh" "$@" >"$sandbox/out" 2>&1 || got_exit=$?
+  if [ "$got_exit" != 0 ] && grep -qF -- "$want_text" "$sandbox/out"; then
+    echo "ok: $name"
+  else
+    echo "FAIL: $name: exit $got_exit, output lacks '$want_text'"
+    sed 's/^/    /' "$sandbox/out"
+    failures=$((failures + 1))
+  fi
+}
+
+expect "an option before the version stops before anything runs" 1 "" --skip-checks 9.9.9
+expect_message "an option before the version is named in the error" "'--skip-checks'" --skip-checks 9.9.9
+
 [ "$failures" = 0 ]

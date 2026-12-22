@@ -12,6 +12,10 @@ if [ -z "${IN_NIX_SHELL:-}" ]; then
 fi
 
 version="${1:-}"
+if [[ "$version" == -* ]]; then
+  echo "ERROR: VERSION must be the first argument, got option '$version'" >&2
+  exit 1
+fi
 shift || true
 tag_release=1
 run_checks=1
