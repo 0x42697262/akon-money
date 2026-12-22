@@ -2,13 +2,13 @@
 //! Money is stored as integer `amount_minor`; never floats.
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::error::StoreError;
+use crate::files::remove_if_present;
 
 /// Bump when the schema changes; `migrate` applies everything up to here.
 pub(crate) const SCHEMA_VERSION: i64 = 7;
@@ -64,13 +64,6 @@ fn user_version(conn: &Connection) -> Result<i64, StoreError> {
 
 fn has_tables(conn: &Connection) -> Result<bool, StoreError> {
     Ok(conn.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table')", [], |row| row.get(0))?)
-}
-
-fn remove_if_present(path: &Path) -> Result<(), StoreError> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
-        _ => Ok(()),
-    }
 }
 
 fn remove_older_backups(db_path: &Path, keep: &Path) -> Result<(), StoreError> {

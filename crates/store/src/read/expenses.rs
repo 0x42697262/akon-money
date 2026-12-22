@@ -153,12 +153,14 @@ pub fn day_summaries(conn: &Connection, q: &ExpenseQuery, zone_minutes: i32) -> 
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    if !crate::write::currency::is_valid_zone(zone_minutes) {
+        return Err(StoreError::Validation("invalid time zone offset".into()));
+    }
     let recurring = recurring_among(conn, &rows, zone_minutes)?;
     let mut days: BTreeMap<String, DaySummary> = BTreeMap::new();
     for (id, spent_at, amount, is_transfer) in rows {
-        let Some(date) = crate::write::currency::rate_date_for(&spent_at, zone_minutes) else {
-            continue;
-        };
+        let date = crate::write::currency::rate_date_for(&spent_at, zone_minutes)
+            .ok_or(StoreError::UnreadableDate { expense_id: id })?;
         let amount = amount.max(0) as u64;
         let day = days.entry(date.clone()).or_insert_with(|| DaySummary {
             date,
@@ -221,11 +223,9 @@ fn spending_charges(conn: &Connection, zone_minutes: i32) -> Result<Vec<Charge>,
     let mut charges = Vec::new();
     for row in rows {
         let (id, spent_at, amount, tags) = row?;
-        let Some(date) = crate::write::currency::rate_date_for(&spent_at, zone_minutes)
+        let date = crate::write::currency::rate_date_for(&spent_at, zone_minutes)
             .and_then(|text| NaiveDate::parse_from_str(&text, BARE_DATE_FORMAT).ok())
-        else {
-            continue;
-        };
+            .ok_or(StoreError::UnreadableDate { expense_id: id })?;
         let tag_ids = tags.split(',').filter_map(|tag| tag.parse().ok()).collect();
         charges.push(Charge { id, date, amount_minor: amount.max(0) as u64, tag_ids });
     }
@@ -715,6 +715,49 @@ mod tests {
                 },
             ]
         );
+    }
+
+    fn insert_raw(conn: &Connection, spent_at: &str) -> i64 {
+        conn.execute(
+            "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)
+             VALUES (700, 'raw', ?1, ?1, ?1, 700)",
+            [spent_at],
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    }
+
+    #[test]
+    fn day_summaries_report_a_row_with_an_unreadable_date_instead_of_dropping_it() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![0], "2026-11-14T12:00:00+08:00");
+        let broken = insert_raw(&conn, "sometime in November");
+
+        let result = day_summaries(&conn, &query(), 480);
+
+        assert!(matches!(result, Err(StoreError::UnreadableDate { expense_id }) if expense_id == broken), "{result:?}");
+    }
+
+    #[test]
+    fn day_summaries_report_an_unreadable_date_in_the_recurring_history_too() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![0], "2026-11-14T12:00:00+08:00");
+        let broken = insert_raw(&conn, "not a date");
+        conn.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 0)", [broken]).unwrap();
+        let mut q = query();
+        q.from = Some("2026-11-01".into());
+        q.to = Some("2026-11-30".into());
+
+        let result = day_summaries(&conn, &q, 480);
+
+        assert!(matches!(result, Err(StoreError::UnreadableDate { expense_id }) if expense_id == broken), "{result:?}");
+    }
+
+    #[test]
+    fn day_summaries_reject_an_impossible_zone_offset_instead_of_returning_nothing() {
+        let mut conn = mem();
+        create_at(&mut conn, 100, vec![], "2026-11-14T12:00:00+08:00");
+        assert!(matches!(day_summaries(&conn, &query(), 24 * 60), Err(StoreError::Validation(_))));
     }
 
     #[test]

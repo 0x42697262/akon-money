@@ -79,12 +79,21 @@ pub(crate) fn convert_for(
     converted(currency, main, amount_minor, rate)
 }
 
+/// Whether `zone_minutes` is a UTC offset [`rate_date_for`] can use.
+pub fn is_valid_zone(zone_minutes: i32) -> bool {
+    zone_of(zone_minutes).is_some()
+}
+
+fn zone_of(zone_minutes: i32) -> Option<FixedOffset> {
+    FixedOffset::east_opt(zone_minutes.checked_mul(SECONDS_PER_MINUTE)?)
+}
+
 pub fn rate_date_for(spent_at: &str, zone_minutes: i32) -> Option<String> {
     let text = spent_at.trim();
     if NaiveDate::parse_from_str(text, BARE_DATE_FORMAT).is_ok() {
         return Some(text.to_string());
     }
-    let zone = FixedOffset::east_opt(zone_minutes * SECONDS_PER_MINUTE)?;
+    let zone = zone_of(zone_minutes)?;
     DateTime::parse_from_rfc3339(text)
         .ok()
         .map(|moment| moment.with_timezone(&zone).date_naive().format(BARE_DATE_FORMAT).to_string())

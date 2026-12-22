@@ -1,21 +1,20 @@
 //! Database stats + import validation for the Settings screen.
 
 use std::fs;
+use std::path::Path;
 
 use rusqlite::{Connection, DatabaseName, OpenFlags};
 
 use crate::db::SCHEMA_VERSION;
 use crate::error::StoreError;
+use crate::files::{remove_if_present, size_if_present};
 use crate::models::{BackupSummary, DbStats};
 
 /// Size of the on-disk DB file + row counts.
 const WAL_SUFFIX: &str = "-wal";
 
 pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
-    let size_bytes = [db_path.to_string(), format!("{db_path}{WAL_SUFFIX}")]
-        .iter()
-        .map(|path| fs::metadata(path).map(|m| m.len()).unwrap_or(0))
-        .sum();
+    let size_bytes = fs::metadata(db_path)?.len() + size_if_present(Path::new(&format!("{db_path}{WAL_SUFFIX}")))?;
     let expense_count: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |r| r.get(0))?;
     let tag_count: i64 = conn.query_row("SELECT COUNT(*) FROM tags", [], |r| r.get(0))?;
     Ok(DbStats {
@@ -26,7 +25,7 @@ pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
 }
 
 pub fn snapshot_to_file(conn: &Connection, dest_path: &str) -> Result<u64, StoreError> {
-    let _ = fs::remove_file(dest_path);
+    remove_if_present(Path::new(dest_path))?;
     conn.backup(DatabaseName::Main, dest_path, None)?;
     Ok(fs::metadata(dest_path)?.len())
 }
@@ -143,8 +142,8 @@ fn invalid_backup(error: rusqlite::Error) -> StoreError {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_clock::fixed_now;
     use super::*;
+    use crate::test_clock::fixed_now;
 
     fn tmp(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("akon_{}_{}", std::process::id(), name))
@@ -198,6 +197,37 @@ mod tests {
         drop(conn);
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(&dest);
+    }
+
+    #[test]
+    fn stats_report_a_missing_database_file_instead_of_size_zero() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
+        let missing = tmp("stats-missing.db");
+        let _ = fs::remove_file(&missing);
+
+        assert!(matches!(stats(&conn, missing.to_str().unwrap()), Err(StoreError::Io(_))));
+    }
+
+    #[test]
+    fn snapshot_reports_a_destination_it_cannot_replace() {
+        use std::os::unix::fs::PermissionsExt;
+        let live = tmp("snapshot-locked-live.db");
+        let locked = tmp("snapshot-locked-dir");
+        let _ = fs::remove_dir_all(&locked);
+        fs::create_dir_all(&locked).unwrap();
+        let dest = locked.join("copy.db");
+        fs::write(&dest, b"old contents").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+        let conn = crate::db::open(live.to_str().unwrap(), fixed_now()).unwrap();
+
+        let result = snapshot_to_file(&conn, dest.to_str().unwrap());
+
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(matches!(result, Err(StoreError::Io(ref error)) if error.kind() == std::io::ErrorKind::PermissionDenied), "{result:?}");
+        drop(conn);
+        let _ = fs::remove_dir_all(&locked);
+        let _ = fs::remove_file(&live);
     }
 
     #[test]

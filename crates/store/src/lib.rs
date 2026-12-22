@@ -20,6 +20,7 @@ pub mod currency;
 pub mod db;
 pub mod error;
 pub mod expression;
+mod files;
 pub mod models;
 pub mod money;
 pub mod read;
