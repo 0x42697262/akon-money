@@ -20,6 +20,7 @@ mockups, task list.
 crates/
 ├── store/           persistence + domain rules (SQLite schema v7, migrations, CRUD, CSV, backup, currency)
 ├── analytics/       pure report engines (analyze, overview, month pace, drill-downs, inflation)
+├── zone/            device-zone local date of a stored spent_at (IANA zones, bundled tz database)
 ├── ffi/             UniFFI facade: Store object + records, FfiError { detail }; no rules of its own
 │   └── jvm-smoke/   local-only JVM check of the generated Kotlin bindings (run.sh)
 ├── uniffi-bindgen/  the bindgen binary (kept out of the Android .so)

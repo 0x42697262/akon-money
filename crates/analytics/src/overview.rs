@@ -75,7 +75,7 @@ struct Spend {
     categories: Vec<(String, String)>,
 }
 
-fn spending(records: &[Expense], group_by: GroupBy, zone: LocalZone) -> Vec<Spend> {
+fn spending(records: &[Expense], group_by: GroupBy, zone: &LocalZone) -> Vec<Spend> {
     let exponent = report_exponent(records);
     records
         .iter()
@@ -143,7 +143,7 @@ struct Compared {
     prorated: Option<f64>,
 }
 
-pub fn overview(records: &[Expense], period: Period, today: NaiveDate, zone: LocalZone) -> Overview {
+pub fn overview(records: &[Expense], period: Period, today: NaiveDate, zone: &LocalZone) -> Overview {
     overview_grouped(records, period, today, GroupBy::Category, zone)
 }
 
@@ -152,7 +152,7 @@ pub fn overview_grouped(
     period: Period,
     today: NaiveDate,
     group_by: GroupBy,
-    zone: LocalZone,
+    zone: &LocalZone,
 ) -> Overview {
     let spends = spending(records, group_by, zone);
     let highlight_floor = HIGHLIGHT_MIN_PERIOD_TOTAL * minor_scale(report_exponent(records));
@@ -265,7 +265,7 @@ fn highlights(compared: &[Compared], biggest_day: Option<(NaiveDate, (i64, usize
     [above, new_category, biggest, below].into_iter().flatten().take(MAX_HIGHLIGHTS).collect()
 }
 
-pub fn month_pace(records: &[Expense], today: NaiveDate, zone: LocalZone) -> MonthPace {
+pub fn month_pace(records: &[Expense], today: NaiveDate, zone: &LocalZone) -> MonthPace {
     let spends = spending(records, GroupBy::Category, zone);
     let month_start = first_of_month(today);
     let days_in_month = month_end_day(today.year(), today.month());
@@ -317,8 +317,10 @@ mod tests {
     const SAVINGS: i64 = 72;
     const TRAVEL: i64 = 200;
 
-    fn zone() -> LocalZone {
-        LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap()
+    fn zone() -> &'static LocalZone {
+        static ZONE: std::sync::LazyLock<LocalZone> =
+            std::sync::LazyLock::new(|| LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap());
+        &ZONE
     }
 
     fn day(text: &str) -> NaiveDate {

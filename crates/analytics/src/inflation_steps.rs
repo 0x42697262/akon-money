@@ -71,7 +71,7 @@ fn ordered_steps(steps: &[IncomeStep]) -> Vec<&IncomeStep> {
     by_month
 }
 
-fn monthly_spending(records: &[Expense], zone: LocalZone) -> HashMap<i32, i64> {
+fn monthly_spending(records: &[Expense], zone: &LocalZone) -> HashMap<i32, i64> {
     let mut totals = HashMap::new();
     let exponent = report_exponent(records);
     for expense in records.iter().filter(|expense| is_spending_expense(expense)) {
@@ -100,7 +100,7 @@ pub fn lifestyle_inflation_steps(
     records: &[Expense],
     steps: &[IncomeStep],
     as_of: NaiveDate,
-    zone: LocalZone,
+    zone: &LocalZone,
 ) -> StepsInflationResult {
     let ordered = ordered_steps(steps);
     let [.., previous, change] = ordered.as_slice() else {
@@ -173,8 +173,10 @@ mod tests {
     const INCOME_BEFORE: i64 = 4_000_000;
     const INCOME_AFTER: i64 = 5_200_000;
 
-    fn manila() -> LocalZone {
-        LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap()
+    fn manila() -> &'static LocalZone {
+        static ZONE: std::sync::LazyLock<LocalZone> =
+            std::sync::LazyLock::new(|| LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap());
+        &ZONE
     }
 
     fn day(text: &str) -> NaiveDate {

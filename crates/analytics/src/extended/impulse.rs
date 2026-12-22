@@ -130,7 +130,7 @@ pub fn impulse_report(
     txns: &[Txn],
     threshold: Option<f64>,
     categories: &[String],
-    zone: LocalZone,
+    zone: &LocalZone,
 ) -> ImpulseReport {
     let default_threshold = default_impulse_threshold(txns);
     let threshold = threshold.unwrap_or(default_threshold);

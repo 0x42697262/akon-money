@@ -171,7 +171,7 @@ pub struct AnalyticsReport {
     pub has_enough_history: bool,
 }
 
-pub fn analyze(records: &[Expense], zone: LocalZone) -> AnalyticsReport {
+pub fn analyze(records: &[Expense], zone: &LocalZone) -> AnalyticsReport {
     let txns = normalize(records, zone);
     let allocs = allocate(records, zone);
     let months = month_universe(txns.iter().map(|txn| txn.date.as_str()));
@@ -654,7 +654,7 @@ mod tests {
             records.push(expense(id, format!("{month}-01T12:00:00+08:00"), zulu, tag(1, "Zulu")));
             records.push(expense(id + 1, format!("{month}-02T12:00:00+08:00"), alpha, tag(2, "Alpha")));
         }
-        let report = analyze(&records, LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap());
+        let report = analyze(&records, &LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap());
 
         let rows: Vec<(&str, Option<f64>)> =
             report.growth.iter().map(|row| (row.name.as_str(), row.growth_pct)).collect();

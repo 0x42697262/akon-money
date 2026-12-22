@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use crate::currency::lookup;
 use crate::models::RateSource;
 use crate::write::currency::rate_date_for;
+use zone::DeviceZone;
 
 const RATE_COLUMNS: &str = "from_code, to_code, rate_date, rate, source";
 
@@ -73,14 +74,14 @@ pub fn provisional_needs(conn: &Connection) -> Result<Vec<RateNeed>, StoreError>
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-pub fn rebase_needs(conn: &Connection, new_main_code: &str, zone_minutes: i32) -> Result<Vec<RateNeed>, StoreError> {
+pub fn rebase_needs(conn: &Connection, new_main_code: &str, zone: &DeviceZone) -> Result<Vec<RateNeed>, StoreError> {
     let main = code(new_main_code);
     let mut statement = conn.prepare("SELECT currency_code, spent_at FROM expenses WHERE currency_code <> ?1")?;
     let rows = statement.query_map(params![main], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
     let mut needs = BTreeSet::new();
     for row in rows {
         let (from_code, spent_at) = row?;
-        if let Some(rate_date) = rate_date_for(&spent_at, zone_minutes) {
+        if let Some(rate_date) = rate_date_for(&spent_at, zone) {
             needs.insert((rate_date, from_code));
         }
     }

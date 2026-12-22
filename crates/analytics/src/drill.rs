@@ -52,7 +52,7 @@ fn slots(months: &[String]) -> HashMap<&str, usize> {
     months.iter().enumerate().map(|(index, month)| (month.as_str(), index)).collect()
 }
 
-pub fn category_series(records: &[Expense], name: &str, zone: LocalZone) -> CategorySeries {
+pub fn category_series(records: &[Expense], name: &str, zone: &LocalZone) -> CategorySeries {
     let allocs: Vec<_> = allocate(records, zone).into_iter().filter(|alloc| alloc.category == name).collect();
     let months = month_universe(allocs.iter().map(|alloc| alloc.date.as_str()));
     let month_slot = slots(&months);
@@ -81,7 +81,7 @@ struct Prepared {
     tag_ids: HashSet<i64>,
 }
 
-pub fn compare_tags(records: &[Expense], tags: &[CompareTag], zone: LocalZone) -> TagComparison {
+pub fn compare_tags(records: &[Expense], tags: &[CompareTag], zone: &LocalZone) -> TagComparison {
     let dates: Vec<String> = records.iter().filter_map(|expense| zone.local_date_key(&expense.spent_at)).collect();
     let months = month_universe(dates.iter().map(String::as_str));
     let month_slot = slots(&months);

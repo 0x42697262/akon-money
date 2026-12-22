@@ -18,7 +18,6 @@ pub const P75: f64 = 75.0;
 pub const P90: f64 = 90.0;
 pub const P95: f64 = 95.0;
 pub const MONTHS_PER_QUARTER: u32 = 3;
-pub const SECONDS_PER_MINUTE: i32 = 60;
 
 pub struct SpendingTier {
     pub label: &'static str,

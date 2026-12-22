@@ -343,17 +343,17 @@ mod tests {
 
     fn report(index: usize) -> crate::report::AnalyticsReport {
         let spending = spending_only(&records());
-        analyze(&filter_by_date_range(&spending, MONTHS[index].0, MONTHS[index].1, zone()), zone())
+        analyze(&filter_by_date_range(&spending, MONTHS[index].0, MONTHS[index].1, &zone()), &zone())
     }
 
     fn food_drill(index: usize) -> crate::drill_down::DrillDown {
         let food = DrillFilter::Group { by: GroupBy::Category, name: "Food".into() };
-        drill_down(&records(), &food, period(index), day(TODAY), zone())
+        drill_down(&records(), &food, period(index), day(TODAY), &zone())
     }
 
     #[test]
     fn overviews_add_up_and_share_the_combined_total() {
-        let parts = [0, 2].map(|index| overview_grouped(&records(), period(index), day(TODAY), GroupBy::Category, zone()));
+        let parts = [0, 2].map(|index| overview_grouped(&records(), period(index), day(TODAY), GroupBy::Category, &zone()));
         let merged = merge_overviews(parts.to_vec()).unwrap();
 
         assert_eq!((merged.from.as_str(), merged.to.as_str()), ("2026-09-01", "2026-11-30"));

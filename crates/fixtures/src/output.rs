@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 use serde::Serialize;
 use store::models::{ExpenseQuery, Sort};
+use zone::DeviceZone;
 
 use crate::constants::{
-    BUILD_DB_FILE, CURRENT_DB_FILE, EXPENSES_FILE, FIXTURES_DIR_FROM_CRATE, LIST_PAGE_SIZE,
+    BUILD_DB_FILE, CURRENT_DB_FILE, EXPENSES_FILE, FIXTURES_DIR_FROM_CRATE, LIST_PAGE_SIZE, LOCAL_OFFSET_SUFFIX,
     SQLITE_SIDE_FILE_SUFFIXES, TAGS_FILE, V5_DB_FILE, V5_SCHEMA_VERSION, V6_DB_FILE, V6_SCHEMA_VERSION,
 };
 use crate::dataset;
@@ -57,6 +58,7 @@ pub fn write_all(dir: &Path) -> Result<Summary, FixtureError> {
 }
 
 pub fn expenses_json(conn: &Connection) -> Result<String, FixtureError> {
+    let zone = DeviceZone::parse(LOCAL_OFFSET_SUFFIX).ok_or(FixtureError::InvalidZone(LOCAL_OFFSET_SUFFIX))?;
     let mut records = Vec::new();
     let mut page = 0;
     loop {
@@ -73,7 +75,7 @@ pub fn expenses_json(conn: &Connection) -> Result<String, FixtureError> {
             page,
             page_size: LIST_PAGE_SIZE,
         };
-        let result = store::read::expenses::list(conn, &query)?;
+        let result = store::read::expenses::list(conn, &query, &zone)?;
         let fetched = result.items.len();
         records.extend(result.items);
         if fetched == 0 || records.len() >= result.total as usize {
