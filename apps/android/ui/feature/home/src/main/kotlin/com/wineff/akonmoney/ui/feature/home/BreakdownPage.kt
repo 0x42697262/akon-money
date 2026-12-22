@@ -37,9 +37,11 @@ import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
 import com.wineff.akonmoney.ui.core.components.tagColor
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
-import java.time.format.DateTimeFormatter
+import com.wineff.akonmoney.ui.core.util.currentLocale
 
 private val RowVerticalPadding = 10.dp
 private val RowGap = 12.dp
@@ -51,7 +53,6 @@ private val BarShape = RoundedCornerShape(5.dp)
 private val ToggleWidth = 176.dp
 private val ToggleHeight = 36.dp
 private val SectionGap = 14.dp
-private const val DATE_PATTERN = "MMM d"
 private const val KEY_HEADER = "header"
 private const val KEY_NOTE = "note"
 private const val KEY_BIGGEST = "biggest"
@@ -88,7 +89,7 @@ internal fun BreakdownPage(breakdown: Breakdown?, actions: HomeActions, contentP
                         HomeExpenseRow(
                             item = biggest,
                             showId = false,
-                            trailing = biggest.date.format(DateTimeFormatter.ofPattern(DATE_PATTERN)),
+                            trailing = DateFormats.format(biggest.date, DateSkeleton.Day, currentLocale()),
                             modifier = Modifier.padding(top = RowGap / 2),
                         )
                     }

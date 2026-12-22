@@ -15,6 +15,9 @@ private val ATTRIBUTION_HEADER = listOf(
 private val COMMENT_START = Regex("""(^|\s)(//|/\*)""")
 private val STRING_LITERAL = Regex(""""(?:[^"\\]|\\.)*"""")
 private val TEXT_WITH_LITERAL = Regex("""\bText\(\s*"""")
+private val OF_PATTERN = Regex("""\bofPattern\(""")
+private const val UI_ROOT = "ui"
+private const val DATE_FORMAT_HOME = "ui/core/src/main/kotlin/com/wineff/akonmoney/ui/core/format/"
 
 class CodeRulesTest {
     private val root = File(System.getProperty(ROOT_PROPERTY) ?: error("$ROOT_PROPERTY not set"))
@@ -52,6 +55,18 @@ class CodeRulesTest {
                     .map { (number, _) -> "${relative(file)}:$number" }
             }
         assertTrue(offenders.isEmpty(), "literal UI strings: $offenders")
+    }
+
+    @Test
+    fun `ui date patterns live only in the core format package`() {
+        val offenders = sourceFiles()
+            .filter { relative(it).startsWith(UI_ROOT) && !relative(it).startsWith(DATE_FORMAT_HOME) }
+            .flatMap { file ->
+                codeLines(file)
+                    .filter { (_, line) -> OF_PATTERN.containsMatchIn(line) }
+                    .map { (number, _) -> "${relative(file)}:$number" }
+            }
+        assertTrue(offenders.isEmpty(), "ofPattern outside ui/core format: $offenders")
     }
 
     @Test

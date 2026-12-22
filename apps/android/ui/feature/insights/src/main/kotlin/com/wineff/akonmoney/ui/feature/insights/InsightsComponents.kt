@@ -55,13 +55,14 @@ import com.wineff.akonmoney.ui.core.components.chart.detectChartGestures
 import com.wineff.akonmoney.ui.core.components.chart.monthAxisLabel
 import com.wineff.akonmoney.ui.core.components.chart.weekdayAxisLabel
 import com.wineff.akonmoney.ui.core.components.tagColor
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import com.wineff.akonmoney.ui.core.R as CoreR
 
@@ -235,7 +236,7 @@ internal fun MonthBars(
 ) {
     val locale = currentLocale()
     val anyHighlight = bars.any { it.highlighted }
-    val titleFormat = DateTimeFormatter.ofPattern(InsightsConstants.MONTH_SHORT_YEAR_PATTERN, locale)
+    val titleFormat = DateFormats.formatter(DateSkeleton.ShortMonthYear, locale)
     SelectableBarChart(
         bars =
         bars.map { bar ->
@@ -355,7 +356,7 @@ internal fun LineChart(
 private fun pointDate(points: List<DailyPointUi>, index: Int): String {
     val crossesYears = points.first().date.year != points.last().date.year
     if (!crossesYears) return shortDate(points[index].date)
-    val format = DateTimeFormatter.ofPattern(InsightsConstants.DATE_YEAR_PATTERN, currentLocale())
+    val format = DateFormats.formatter(DateSkeleton.DayYear, currentLocale())
     return points[index].date.format(format)
 }
 

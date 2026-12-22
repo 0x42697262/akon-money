@@ -16,6 +16,7 @@ import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
 import com.wineff.akonmoney.ui.core.components.row.ExpenseRowData
 import com.wineff.akonmoney.ui.core.components.row.clockTime
+import com.wineff.akonmoney.ui.core.format.is24HourClock
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 
@@ -38,7 +39,7 @@ internal fun HomeExpenseRow(
     item: ExpenseItem,
     showId: Boolean,
     modifier: Modifier = Modifier,
-    trailing: String? = item.time?.let { clockTime(it, currentLocale()) },
+    trailing: String? = item.time?.let { clockTime(it, currentLocale(), is24HourClock()) },
 ) {
     ExpenseListRow(
         data = item.toRow(trailing),

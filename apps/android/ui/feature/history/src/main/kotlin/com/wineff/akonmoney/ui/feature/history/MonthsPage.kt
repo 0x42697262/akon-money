@@ -37,13 +37,15 @@ import com.wineff.akonmoney.ui.core.components.chart.dayAxisLabel
 import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
 import com.wineff.akonmoney.ui.core.components.row.clockTime
 import com.wineff.akonmoney.ui.core.components.row.weekdayTime
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
+import com.wineff.akonmoney.ui.core.format.is24HourClock
 import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val CardShape = RoundedCornerShape(16.dp)
@@ -126,7 +128,7 @@ private fun ChangeLabel(change: String, trend: Trend) {
 
 @Composable
 private fun monthTitle(card: MonthCard) = buildAnnotatedString {
-    val name = card.month.format(DateTimeFormatter.ofPattern(HistoryConstants.MONTH_TITLE_PATTERN, currentLocale()))
+    val name = card.month.format(DateFormats.formatter(DateSkeleton.MonthYear, currentLocale()))
     val full =
         if (card.isCurrent) {
             stringResource(R.string.history_month_so_far, name)
@@ -150,7 +152,7 @@ private fun dayTitle(day: SelectedDays, state: HistoryState): String = day.days.
 
 @Composable
 private fun MonthChart(card: MonthCard, compact: Boolean, actions: HistoryActions) {
-    val titleFormat = DateTimeFormatter.ofPattern(HistoryConstants.DAY_TITLE_PATTERN, currentLocale())
+    val titleFormat = DateFormats.formatter(DateSkeleton.WeekdayDay, currentLocale())
     val curve = card.curve
     val line =
         MonthLine(
@@ -196,13 +198,13 @@ private fun chartDescription(card: MonthCard): String {
             stringResource(
                 R.string.history_chart_spent_by,
                 card.total,
-                curve.lastDay.format(DateTimeFormatter.ofPattern(HistoryConstants.DAY_PATTERN, locale)),
+                curve.lastDay.format(DateFormats.formatter(DateSkeleton.Day, locale)),
             )
         } else {
             stringResource(
                 R.string.history_chart_spent_in,
                 card.total,
-                card.month.format(DateTimeFormatter.ofPattern(HistoryConstants.MONTH_TITLE_PATTERN, locale)),
+                card.month.format(DateFormats.formatter(DateSkeleton.MonthYear, locale)),
             )
         }
     val versus =
@@ -245,11 +247,12 @@ private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
 @Composable
 private fun DayDetail(day: SelectedDays) {
     val locale = currentLocale()
+    val is24Hour = is24HourClock()
     val tag = TestTags.HISTORY_DAY_DETAIL_PREFIX + day.days.joinToString(DAY_TAG_SEPARATOR)
     Column(modifier = Modifier.fillMaxWidth().testTag(tag)) {
         day.items.forEach { item ->
             ExpenseListRow(
-                data = item.toRow(rowTime(item, day, locale)),
+                data = item.toRow(rowTime(item, day, locale, is24Hour)),
                 modifier = Modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + item.id),
             )
         }
@@ -258,8 +261,9 @@ private fun DayDetail(day: SelectedDays) {
 
 private const val DAY_TAG_SEPARATOR = "_"
 
-private fun rowTime(item: HistoryItem, day: SelectedDays, locale: Locale): String? = if (day.days.size > 1) {
-    weekdayTime(item.date, item.time, locale)
-} else {
-    item.time?.let { clockTime(it, locale) }
-}
+private fun rowTime(item: HistoryItem, day: SelectedDays, locale: Locale, is24Hour: Boolean): String? =
+    if (day.days.size > 1) {
+        weekdayTime(item.date, item.time, locale, is24Hour)
+    } else {
+        item.time?.let { clockTime(it, locale, is24Hour) }
+    }

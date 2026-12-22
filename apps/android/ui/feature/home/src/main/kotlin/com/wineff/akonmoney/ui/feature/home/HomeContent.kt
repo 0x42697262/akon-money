@@ -35,17 +35,17 @@ import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.RestoreConfirmDialog
 import com.wineff.akonmoney.ui.core.components.Scaffold
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 
 private val PageTabsBottomPadding = 8.dp
-private const val CALENDAR_TITLE_PATTERN = "MMMM yyyy"
 
 @Stable
 class HomeActions(
@@ -107,7 +107,7 @@ private fun HomeTopBar(state: HomeState, calendarPage: Boolean, actions: HomeAct
             title = {
                 Text(
                     text = calendar.month.format(
-                        DateTimeFormatter.ofPattern(CALENDAR_TITLE_PATTERN, currentLocale()),
+                        DateFormats.formatter(DateSkeleton.MonthYear, currentLocale()),
                     ),
                 )
             },

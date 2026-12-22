@@ -54,6 +54,8 @@ import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerContent
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
@@ -64,7 +66,6 @@ import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import com.wineff.akonmoney.ui.core.R as CoreR
 
@@ -321,7 +322,7 @@ private fun rangeLabel(period: Period, from: LocalDate?, to: LocalDate?, today: 
         Period.Week -> to?.let { weekLabel(from, it, today, locale) }
 
         else -> to?.let {
-            val formatter = DateTimeFormatter.ofPattern(HistoryConstants.DAY_PATTERN, locale)
+            val formatter = DateFormats.formatter(DateSkeleton.Day, locale)
             stringResource(R.string.history_chip_range, from.format(formatter), it.format(formatter))
         }
     }

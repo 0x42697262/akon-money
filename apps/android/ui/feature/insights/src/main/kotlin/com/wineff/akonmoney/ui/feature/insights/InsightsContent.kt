@@ -38,6 +38,8 @@ import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.InsightIcons
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -46,7 +48,6 @@ import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import com.wineff.akonmoney.ui.core.R as CoreR
 
 private val ChipSpacing = 8.dp
@@ -176,8 +177,8 @@ private fun periodLine(state: InsightsState): String {
     val months = state.selectedMonths
     if (months.isNotEmpty()) {
         val pattern =
-            if (months.size == 1) InsightsConstants.MONTH_YEAR_PATTERN else InsightsConstants.MONTH_SHORT_YEAR_PATTERN
-        val format = DateTimeFormatter.ofPattern(pattern, currentLocale())
+            if (months.size == 1) DateSkeleton.MonthYear else DateSkeleton.ShortMonthYear
+        val format = DateFormats.formatter(pattern, currentLocale())
         return stringResource(
             R.string.insights_selected_month,
             months.joinToString(InsightsConstants.LIST_SEPARATOR) { it.format(format) },
@@ -189,8 +190,8 @@ private fun periodLine(state: InsightsState): String {
 @Composable
 private fun span(state: InsightsState): String {
     val pattern =
-        if (state.from.year == state.to.year) InsightsConstants.DATE_PATTERN else InsightsConstants.DATE_YEAR_PATTERN
-    val format = DateTimeFormatter.ofPattern(pattern, currentLocale())
+        if (state.from.year == state.to.year) DateSkeleton.Day else DateSkeleton.DayYear
+    val format = DateFormats.formatter(pattern, currentLocale())
     return stringResource(R.string.insights_period_span, state.from.format(format), state.to.format(format))
 }
 

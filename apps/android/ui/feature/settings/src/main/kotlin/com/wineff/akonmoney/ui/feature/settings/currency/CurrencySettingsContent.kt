@@ -30,6 +30,8 @@ import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.ErrorScreen
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.settings.widget.ChevronWidget
 import com.wineff.akonmoney.ui.core.settings.widget.PreferenceGroupHeader
 import com.wineff.akonmoney.ui.core.settings.widget.SwitchPreferenceWidget
@@ -42,7 +44,6 @@ import com.wineff.akonmoney.ui.feature.settings.SettingsConstants
 import com.wineff.akonmoney.ui.feature.settings.SettingsScaffold
 import java.text.NumberFormat
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import com.wineff.akonmoney.ui.core.R as CoreR
 
 private val DialogRowPadding = 4.dp
@@ -70,8 +71,7 @@ class CurrencySettingsActions(
 )
 
 @Composable
-private fun shortDate(date: LocalDate): String =
-    date.format(DateTimeFormatter.ofPattern(SettingsConstants.SHORT_DATE_PATTERN, currentLocale()))
+private fun shortDate(date: LocalDate): String = date.format(DateFormats.formatter(DateSkeleton.Day, currentLocale()))
 
 @Composable
 private fun sourceLabel(source: RateOrigin): String = stringResource(

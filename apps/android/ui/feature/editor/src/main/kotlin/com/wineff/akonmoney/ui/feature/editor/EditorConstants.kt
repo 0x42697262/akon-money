@@ -6,7 +6,6 @@ object EditorConstants {
     const val EXPRESSION_MAX_LENGTH = 40
     const val RECENT_LOOKBACK = 100
     const val REPEAT_CHOICES = 5
-    const val TIME_PATTERN = "HH:mm"
     const val DRAFT_STATE_KEY = "draft"
     const val DIALOG_STATE_KEY = "dialog"
     const val TAGS_TOUCHED_STATE_KEY = "tags_touched"

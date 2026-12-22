@@ -38,8 +38,11 @@ import com.wineff.akonmoney.ui.core.components.row.ExpenseListRow
 import com.wineff.akonmoney.ui.core.components.row.ExpenseRowData
 import com.wineff.akonmoney.ui.core.components.row.clockTime
 import com.wineff.akonmoney.ui.core.components.tagColor
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.format.dayLabel
 import com.wineff.akonmoney.ui.core.format.dayLabelText
+import com.wineff.akonmoney.ui.core.format.is24HourClock
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -55,7 +58,6 @@ import com.wineff.akonmoney.ui.feature.insights.changeColor
 import com.wineff.akonmoney.ui.feature.insights.monthOrNull
 import com.wineff.akonmoney.ui.feature.insights.shortDate
 import java.time.DayOfWeek
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 
 private val ChipDot = 8.dp
@@ -129,7 +131,7 @@ private fun drillTitle(state: DrillState): String {
 
             InsightDrillKind.Month ->
                 (state.selectedMonths.singleOrNull() ?: monthOrNull(drill.key))
-                    ?.format(DateTimeFormatter.ofPattern(InsightsConstants.MONTH_YEAR_PATTERN, locale))
+                    ?.format(DateFormats.formatter(DateSkeleton.MonthYear, locale))
                     ?: drill.key
 
             InsightDrillKind.Tier -> stringResource(R.string.drill_tier, drill.key)
@@ -139,7 +141,7 @@ private fun drillTitle(state: DrillState): String {
     if (drill.kind == InsightDrillKind.Month) return name
     val period =
         if (state.from.month == state.to.month && state.from.year == state.to.year) {
-            state.from.format(DateTimeFormatter.ofPattern(InsightsConstants.MONTH_PATTERN, locale))
+            state.from.format(DateFormats.formatter(DateSkeleton.Month, locale))
         } else {
             stringResource(R.string.insights_period_span, shortDate(state.from), shortDate(state.to))
         }
@@ -223,6 +225,7 @@ private fun EmptyLine() {
 @Composable
 private fun DrillRowItem(row: DrillRow) {
     val locale = currentLocale()
+    val is24Hour = is24HourClock()
     ExpenseListRow(
         data =
         ExpenseRowData(
@@ -230,7 +233,7 @@ private fun DrillRowItem(row: DrillRow) {
             note = row.note,
             tags = row.tags,
             amount = row.amount,
-            time = row.time?.let { clockTime(it, locale) },
+            time = row.time?.let { clockTime(it, locale, is24Hour) },
             isTransfer = false,
         ),
         modifier = Modifier.fillMaxWidth().testTag(TestTags.EXPENSE_ROW_PREFIX + row.id),
