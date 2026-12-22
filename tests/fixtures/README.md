@@ -44,8 +44,8 @@ README lists every committed file.
 
 ### Changes since the TypeScript originals
 
-When the engines moved to exact integer sums (owner decision, round 2 of `feat/money-in-rust`),
-14 values that held float artifacts changed; every other byte is the original.
+When the engines moved to exact integer sums (owner decision, `feat/money-in-rust`), 6 values that
+held float artifacts changed; every other byte is the original.
 `crates/analytics/tests/golden_changes.rs` compares each golden with commit `c6f357c` and allows
 only these changes.
 
@@ -57,21 +57,10 @@ only these changes.
 | `analyze-all` | `dailyPoints[696].avg30` (2026-09-28) | 1586.8349999999998 | 1586.835 | exact half: 4760505 / 30 = 158683.5 → 158684 |
 | `analyze-2025` | `daily[122].avg_per_tx` (2025-05-09) | 81.41499999999999 | 81.415 | exact half, as above |
 | `analyze-last-90-days` | `dailyPoints[42].avg30` (2026-09-28) | 1586.8349999999998 | 1586.835 | exact half, as above |
-| `analyze-all` | `growth[12].first_half_avg` | 549 | 5000 | exact tie, stable order (below) |
-| `analyze-all` | `growth[12].second_half_avg` | 506.7692307692308 | 4615.384615384615 | exact tie, stable order |
-| `analyze-all` | `growth[12].slope_per_month` | -5.067692307692307 | -46.15384615384615 | exact tie, stable order |
-| `analyze-all` | `growth[12].total` | 13176 | 120000 | exact tie, stable order |
-| `analyze-all` | `growth[13].first_half_avg` | 5000 | 549 | exact tie, stable order |
-| `analyze-all` | `growth[13].second_half_avg` | 4615.384615384615 | 506.7692307692308 | exact tie, stable order |
-| `analyze-all` | `growth[13].slope_per_month` | -46.15384615384615 | -5.067692307692307 | exact tie, stable order |
-| `analyze-all` | `growth[13].total` | 120000 | 13176 | exact tie, stable order |
 
-Exact halves: the golden now holds the exact average; the one rounding rule rounds it away from
-zero. Exact tie: "Subscriptions" and "Savings" both have `growth_pct` = −1/13. The old float
-engine ordered them by float noise; with exact integer totals they tie, and growth rows that tie
-keep input order (the order their tag first appears in the date-sorted expenses), which puts
-Savings first. The two row objects swap places, so their `name`, `color` and `growth_pct` move
-with them.
+Each golden now holds the exact average, and the one rounding rule rounds it away from zero.
+Growth rows are ordered by their exact growth, so "Subscriptions" and "Savings" (both exactly
+−100/13 %) keep the original order: input order, the order their tag first appears.
 
 ## Regenerate
 
