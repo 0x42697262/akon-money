@@ -1,13 +1,14 @@
 # Test fixtures
 
-Synthetic data only (no real user data, D-24 in the local plan). Everything here is generated and
-byte-reproducible; never edit these files by hand.
+Synthetic data only (no real user data; D-24, see `docs/adr/0007-synthetic-fixtures-only.md`).
+Everything here is generated and byte-reproducible; never edit these files by hand.
 
 ## Files
 
 | File | What | Made by |
 |---|---|---|
-| `synthetic-v6.db` | Current-schema database: 2,169 expenses (2024-11-01 → 2026-11-14 local), 41 tags (seed + custom `Coffee` id 102), 6 `app_state` rows | `cargo run -p fixtures` |
+| `synthetic-v7.db` | Current-schema database: 2,169 expenses (2024-11-01 → 2026-11-14 local), 41 tags (seed + custom `Coffee` id 102), 6 `app_state` rows | `cargo run -p fixtures` |
+| `synthetic-v6.db` | Same data at schema v6 (no multi-currency columns, no `exchange_rates`), for restore/upgrade tests | same |
 | `synthetic-v5.db` | Same data at schema v5 (no `app_state`), for restore/upgrade tests | same |
 | `synthetic-expenses.json` | `ExpenseRecord[]` exactly as the app loads them (`list_expenses`, sort oldest, all pages), one record per line | same |
 | `synthetic-tags.json` | `Tag[]` as `list_tags` returns them | same |
@@ -24,7 +25,8 @@ byte-reproducible; never edit these files by hand.
   spikes, three large gadget purchases, and two vacation gaps.
 
 The rules live in `crates/fixtures/src/dataset.rs`; `crates/fixtures/tests/committed.rs` checks the
-committed files against a fresh generation and checks every shape above is present.
+committed files against a fresh generation, checks every shape above is present, and checks this
+README lists every committed file.
 
 ## Goldens
 
