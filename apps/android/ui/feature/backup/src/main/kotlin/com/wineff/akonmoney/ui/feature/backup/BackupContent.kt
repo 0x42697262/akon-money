@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,7 +47,7 @@ import com.wineff.akonmoney.ui.core.util.secondaryItemAlpha
 import java.text.NumberFormat
 import com.wineff.akonmoney.ui.core.R as CoreR
 
-private val ButtonHeight = 44.dp
+private val ButtonHeight = 48.dp
 private val InfoIconSize = 18.dp
 private const val KEY_BUSY = "busy"
 private const val KEY_BUTTONS = "buttons"
@@ -213,7 +213,7 @@ private fun BackupButtons(busy: Boolean, actions: BackupActions) {
         FilledTonalButton(
             onClick = actions.onCreate,
             enabled = !busy,
-            modifier = Modifier.weight(1f).height(ButtonHeight).testTag(TestTags.BACKUP_CREATE),
+            modifier = Modifier.weight(1f).heightIn(min = ButtonHeight).testTag(TestTags.BACKUP_CREATE),
             contentPadding = PaddingValues(horizontal = MaterialTheme.padding.small),
         ) {
             ButtonLabel(DataIcons.Backup, stringResource(R.string.backup_create))
@@ -221,7 +221,7 @@ private fun BackupButtons(busy: Boolean, actions: BackupActions) {
         OutlinedButton(
             onClick = actions.onRestore,
             enabled = !busy,
-            modifier = Modifier.weight(1f).height(ButtonHeight).testTag(TestTags.BACKUP_RESTORE),
+            modifier = Modifier.weight(1f).heightIn(min = ButtonHeight).testTag(TestTags.BACKUP_RESTORE),
             contentPadding = PaddingValues(horizontal = MaterialTheme.padding.small),
         ) {
             ButtonLabel(AkonIcons.Restore, stringResource(R.string.backup_restore))

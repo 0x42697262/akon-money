@@ -5,9 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -142,13 +141,13 @@ private fun RowScope.Key(
         modifier =
         modifier
             .weight(1f)
-            .height(KeyHeight)
+            .heightIn(min = KeyHeight)
             .then(if (tag != null) Modifier.testTag(TestTags.ADD_KEY_PREFIX + tag) else Modifier),
         shape = CircleShape,
         color = if (enabled) container else MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTAINER_ALPHA),
         contentColor = if (enabled) contentColor else MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA),
     ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { content() }
     }
 }
 

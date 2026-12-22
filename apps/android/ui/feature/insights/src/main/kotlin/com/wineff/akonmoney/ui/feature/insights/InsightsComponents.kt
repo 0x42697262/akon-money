@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -117,7 +119,7 @@ internal fun InsightCard(
 
 @Composable
 internal fun GroupToggle(groupBy: GroupBy, onGroupBy: (GroupBy) -> Unit) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.width(ToggleWidth).height(ToggleHeight)) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.width(ToggleWidth).heightIn(min = ToggleHeight)) {
         GroupBy.entries.forEachIndexed { index, group ->
             SegmentedButton(
                 selected = groupBy == group,
@@ -138,6 +140,8 @@ internal fun GroupToggle(groupBy: GroupBy, onGroupBy: (GroupBy) -> Unit) {
                         },
                     ),
                     style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -339,7 +343,7 @@ internal fun LineChart(
                 drawCircle(marker, MarkerRadius.toPx(), Offset(x, y(points[index].total)))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium)) {
             Legend(daily, stringResource(R.string.insights_legend_daily))
             Legend(short, stringResource(R.string.insights_legend_avg7))
             Legend(long, stringResource(R.string.insights_legend_avg30))

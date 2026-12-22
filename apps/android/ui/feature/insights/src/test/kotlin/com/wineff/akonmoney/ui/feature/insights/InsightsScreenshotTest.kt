@@ -64,6 +64,9 @@ private fun loaded(
     )
 }
 
+private const val LARGE_TEXT_SCALE = 2f
+private const val LARGE_TEXT_QUALIFIERS = "w360dp-h1600dp-night-xhdpi"
+
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp-night-xhdpi")
@@ -76,6 +79,12 @@ class InsightsScreenshotTest {
 
     @Test
     fun overview() = capture("overview") { InsightsContent(loaded(InsightsTab.Overview), InsightsActions()) }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun trendsLargeText() = capture("trends-font-200") {
+        InsightsContent(loaded(InsightsTab.Trends), InsightsActions())
+    }
 
     @Test
     fun overviewAll() = capture("overview-all") {

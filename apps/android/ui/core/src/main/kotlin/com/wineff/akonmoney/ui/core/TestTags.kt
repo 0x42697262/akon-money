@@ -11,6 +11,7 @@ object TestTags {
     const val HOME_ADD_FIRST = "home_add_first"
     const val HOME_CALENDAR_DAY_PREFIX = "home_calendar_day_"
     const val HOME_CALENDAR_GRID = "home_calendar_grid"
+    const val HOME_GROUP_PREFIX = "home_group_"
     const val EXPENSE_ROW_PREFIX = "expense_row_"
     const val ROW_CIRCLE = "row_circle"
     const val ROW_NOTE = "row_note"

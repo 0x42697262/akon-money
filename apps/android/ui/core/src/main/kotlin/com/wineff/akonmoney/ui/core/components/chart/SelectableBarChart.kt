@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -118,9 +120,10 @@ fun SelectableBarChart(
     val colors = barColors(color)
     val labelStyleText = MaterialTheme.typography.labelSmall
     val measurer = rememberTextMeasurer()
+    val labelHeight = labelArea(LabelAreaHeight, LocalDensity.current.fontScale)
     val tap: (String) -> Unit = { key -> currentOnSelection(currentSelection.tap(key, currentMode)) }
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth().height(CalloutRowHeight)) {
+        Box(modifier = Modifier.fillMaxWidth().heightIn(min = CalloutRowHeight)) {
             ChartCallout(
                 text = single?.let { stringResource(R.string.chart_callout, bars[it].title, bars[it].amount) },
                 center = single?.let { (it + HALF) / bars.size },
@@ -138,7 +141,7 @@ fun SelectableBarChart(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .height(height + LabelAreaHeight)
+                .height(height + labelHeight)
                 .pointerInput(Unit) {
                     detectChartGestures(
                         indexAt = { x, width -> ChartSelection.slotAt(x, width, currentBars.size) },
@@ -154,8 +157,9 @@ fun SelectableBarChart(
                 },
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                drawBars(bars, states, maxValue, colors)
-                drawLabels(bars, states, firstIncluded, labelStyle, measurer, labelStyleText, colors)
+                val labelPx = labelHeight.toPx()
+                drawBars(bars, states, maxValue, colors, labelPx)
+                drawLabels(bars, states, firstIncluded, labelStyle, measurer, labelStyleText, colors, labelPx)
             }
             BarNodes(bars, states, testTagPrefix, tap)
         }
@@ -173,6 +177,8 @@ internal fun ClearChip(onClear: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 private const val HALF = 0.5f
+
+internal fun labelArea(base: Dp, fontScale: Float): Dp = base * fontScale.coerceAtLeast(1f)
 
 @Composable
 private fun barColors(main: Color): BarColors = BarColors(
@@ -254,10 +260,11 @@ fun ChartCallout(text: String?, center: Float?, onClear: () -> Unit, testTag: St
                 )
             }
         },
-        modifier = Modifier.fillMaxWidth().height(CalloutHeight),
+        modifier = Modifier.fillMaxWidth().heightIn(min = CalloutHeight),
     ) { measurables, constraints ->
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        layout(constraints.maxWidth, constraints.maxHeight) {
+        val rowHeight = maxOf(constraints.minHeight, placeables.maxOfOrNull { it.height } ?: 0)
+        layout(constraints.maxWidth, rowHeight) {
             placeables.forEach { placeable ->
                 val middle = (center ?: HALF) * constraints.maxWidth
                 val x =
@@ -265,7 +272,7 @@ fun ChartCallout(text: String?, center: Float?, onClear: () -> Unit, testTag: St
                         0,
                         maxOf(0, constraints.maxWidth - placeable.width),
                     )
-                placeable.place(x, (constraints.maxHeight - placeable.height) / 2)
+                placeable.place(x, (rowHeight - placeable.height) / 2)
             }
         }
     }
@@ -276,10 +283,11 @@ private fun DrawScope.drawBars(
     states: List<BarState>,
     maxValue: Double?,
     colors: BarColors,
+    labelPx: Float,
 ) {
     if (bars.isEmpty()) return
     val largest = (maxValue ?: bars.maxOf { it.value }).takeIf { it > 0 } ?: 1.0
-    val barsHeight = size.height - LabelAreaHeight.toPx()
+    val barsHeight = size.height - labelPx
     val slot = size.width / bars.size
     val width = minOf(slot - BarGap.toPx(), MaxBarWidth.toPx()).coerceAtLeast(1f)
     val corner = CornerRadius(BarCorner.toPx())
@@ -325,10 +333,11 @@ private fun DrawScope.drawLabels(
     measurer: TextMeasurer,
     textStyle: TextStyle,
     colors: BarColors,
+    labelPx: Float,
 ) {
     if (bars.isEmpty()) return
     val slot = size.width / bars.size
-    val top = size.height - LabelAreaHeight.toPx() + LabelTopGap.toPx()
+    val top = size.height - labelPx + LabelTopGap.toPx()
     ChartLabels.visible(bars.size, selectedIndex, style, size.width.toDp().value).forEach { index ->
         val isSelected = states[index] == BarState.Included
         val layout =

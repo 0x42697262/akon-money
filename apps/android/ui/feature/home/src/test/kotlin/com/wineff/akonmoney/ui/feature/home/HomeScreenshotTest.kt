@@ -112,6 +112,9 @@ internal fun sampleState(): HomeState = HomeState(
     calendar = sampleCalendar(),
 )
 
+private const val LARGE_TEXT_SCALE = 2f
+private const val LARGE_TEXT_QUALIFIERS = "w360dp-h1600dp-xhdpi"
+
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
@@ -124,6 +127,10 @@ class HomeScreenshotTest {
 
     @Test
     fun s9Breakdown() = capture("s9-home-breakdown", sampleState(), HomePage.Breakdown)
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun s9BreakdownLargeText() = capture("s9-home-breakdown-font-200", sampleState(), HomePage.Breakdown)
 
     @Test
     fun s10Calendar() = capture("s10-home-calendar", sampleState(), HomePage.Calendar)

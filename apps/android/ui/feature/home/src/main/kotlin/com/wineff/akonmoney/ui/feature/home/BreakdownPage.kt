@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -26,12 +27,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
 import com.wineff.akonmoney.ui.core.components.tagColor
 import com.wineff.akonmoney.ui.core.theme.akonColors
@@ -113,11 +116,12 @@ private fun BreakdownHeader(breakdown: Breakdown, onGroupBy: (GroupBy) -> Unit) 
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.width(ToggleWidth).height(ToggleHeight)) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.width(ToggleWidth).heightIn(min = ToggleHeight)) {
             GroupBy.entries.forEachIndexed { index, group ->
                 SegmentedButton(
                     selected = breakdown.groupBy == group,
                     onClick = { onGroupBy(group) },
+                    modifier = Modifier.testTag(TestTags.HOME_GROUP_PREFIX + group.name.lowercase()),
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = GroupBy.entries.size),
                     icon = {},
                 ) {
@@ -127,6 +131,8 @@ private fun BreakdownHeader(breakdown: Breakdown, onGroupBy: (GroupBy) -> Unit) 
                             if (group == GroupBy.Category) R.string.home_group_category else R.string.home_group_tag,
                         ),
                         style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
