@@ -75,7 +75,11 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
 - **Export CSV…** lets you choose, reorder and rename columns. Options: tag IDs instead of names,
   amounts divided by the currency exponent, and `YYYY/MM/DD` dates. It shows the file size before you save.
 - **Import CSV…** adds rows, all or nothing. It needs `amount_minor`, `spent_at` and `tags` columns
-  in any order; `notes` and `currency_exponent` are optional.
+  in any order; `notes`, `currency_code` and `currency_exponent` are optional. Rows in a currency
+  other than the main one are refused with a `line N:` error (the file carries no exchange rate);
+  rows without a currency code are stored in the main currency.
+- Upgrading to a release with a newer schema first copies the database to
+  `akon-money.db.pre-v<old version>.bak` in the app's private storage (see `docs/rollback.md`).
 
 ### Settings
 - **Appearance**: Light, Dark or System theme, Dynamic color, and color presets adapted from Mihon
