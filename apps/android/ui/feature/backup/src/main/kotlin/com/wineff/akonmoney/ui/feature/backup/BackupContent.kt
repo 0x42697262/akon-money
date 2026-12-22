@@ -147,8 +147,7 @@ private fun LazyListScope.databaseItems(state: BackupState, onRetry: () -> Unit)
 private fun DatabaseError(onRetry: () -> Unit) {
     TextPreferenceWidget(
         modifier = Modifier.testTag(TestTags.ERROR_RETRY),
-        title = stringResource(CoreR.string.error_load_title),
-        subtitle = stringResource(CoreR.string.action_retry),
+        title = stringResource(CoreR.string.error_load_row),
         icon = AkonIcons.Error,
         onPreferenceClick = onRetry,
     )
