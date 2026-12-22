@@ -207,7 +207,7 @@ private fun ChangeText(change: BreakdownChange) {
         }
     Text(
         text = text,
-        modifier = Modifier.width(ChangeWidth),
+        modifier = Modifier.widthIn(min = ChangeWidth),
         style = MaterialTheme.typography.labelSmall,
         color = color,
         textAlign = TextAlign.End,
