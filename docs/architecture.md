@@ -15,8 +15,8 @@ rate lookup.
 | CSV | `crates/store/src/read/csv_export.rs`, `crates/store/src/write/csv_import.rs` | Configurable-column export with BOM; parse + all-or-nothing import. |
 | Backup | `crates/store/src/read/backup.rs`, `crates/store/src/write/backup.rs` | `stats`, `snapshot_to_file`, `validate_db_file`, `inspect_db_file`, `validate_current_db`, `restore_from_file`. |
 | Currency + money math | `crates/store/src/currency.rs`, `crates/store/src/expression.rs`, `crates/store/src/money.rs` | Currency table (`CURRENCIES`, `lookup`, `DEFAULT_MAIN_CURRENCY = "PHP"`); exact rational arithmetic (`evaluate_amount`, `convert`, `parse_rate`); decimal rendering (`render_with_symbol`). |
-| Analytics | `crates/analytics/src/` (`report`, `overview`, `drill_down`, `drill`, `merge`, `month_curves`, `inflation_steps`, `extended/`, `normalize`, `money`, `tiers`) | Pure report engines over `analytics::input::Expense`; read `main_amount_minor` (`normalize.rs`). `report`, `overview`, `drill_down`, `drill` and `extended/` compute in f64 major units (the frozen port the goldens judge); `month_curves` and `inflation_steps` compute in minor units. `money` holds the one rounding rule (`round_minor`: half away from zero, like the store's `round_to_minor`; `major_to_minor` rounds a major value's shortest decimal form) plus `minor_amount` / `report_exponent`. `merge` combines reports of separate date ranges. |
-| FFI facade | `crates/ffi/src/` (`store_object.rs`, `records.rs`, `reports.rs`, `extended.rs`, `error.rs`) | `#[uniffi::Object] Store` wrapping `Mutex<Connection>`; record conversions; free functions `evaluate_amount`, `convert_amount`, `currencies`, `inspect_backup`, `validate_backup`, `spending_tiers`, scenario functions (`apply_scenario`, `solve_scenario_savings`, `scenario_goal_timeline`, which take the currency exponent). Every money field of a report record is an `i64` in minor units named `*_minor`, converted once with `major_to_minor` at `report_exponent` of the rows (the main currency's exponent); ratios and percentages stay `f64`; percentiles are `Option` (none for a merged report). |
+| Analytics | `crates/analytics/src/` (`report`, `overview`, `drill_down`, `drill`, `merge`, `month_curves`, `inflation_steps`, `extended/`, `normalize`, `money`, `tiers`) | Pure report engines over `analytics::input::Expense`; read `main_amount_minor` (`normalize.rs`). `normalize` gives each row its amount as `i64` minor units at the report's exponent (`report_exponent`: the rows' main-currency exponent); `report`, `overview`, `drill_down`, `drill`, `inflation`, `merge`, `month_curves` and `inflation_steps` add them up exactly and round each derived value (averages, percentiles, baselines, projections, slopes) once with `round_minor`. Growth rows whose `growth_pct` ties exactly keep the order their tag first appears. `extended/` still computes in f64 major units (`Txn::major`), a port of the old TypeScript engine. `money` holds the one rounding rule (`round_minor`: half away from zero, like the store's `round_to_minor`; `major_to_minor` rounds a major value's shortest decimal form) plus `minor_amount` / `report_exponent`. `merge` combines reports of separate date ranges. |
+| FFI facade | `crates/ffi/src/` (`store_object.rs`, `records.rs`, `reports.rs`, `extended.rs`, `error.rs`) | `#[uniffi::Object] Store` wrapping `Mutex<Connection>`; record conversions; free functions `evaluate_amount`, `convert_amount`, `currencies`, `inspect_backup`, `validate_backup`, `spending_tiers`, scenario functions (`apply_scenario`, `solve_scenario_savings`, `scenario_goal_timeline`, which take the currency exponent). Every money field of a report record is an `i64` in minor units named `*_minor`: the core reports pass the engine's integers through, and the extended report and scenarios convert once with `major_to_minor`; ratios and percentages stay `f64`; percentiles are `Option` (none for a merged report). The goldens compare money exactly (`tests/fixtures/README.md` lists the 14 values that exact sums changed). |
 | Bindgen | `crates/uniffi-bindgen/src/main.rs` | Calls `uniffi::uniffi_bindgen_main()`; kept out of the Android `.so`. |
 | Fixtures | `crates/fixtures/src/` (`dataset.rs`, `output.rs`, `main.rs`) | `cargo run -p fixtures` writes `tests/fixtures/synthetic-{v5,v6,v7}.db` + JSON. |
 | `:core:ffi` | `apps/android/core/ffi/build.gradle.kts` | `GenerateFfiBindings` (cargo build `--profile bindgen` + `uniffi-bindgen generate --language kotlin`) and `BuildFfiNative` (`cargo ndk ... build -p ffi --release`). |
@@ -76,9 +76,12 @@ rate lookup.
    with one range per run of picked months (`monthRuns`, `MonthRuns.kt`); `DrillViewModel` uses
    `reports.drillDown(filter, from, to, today)` and, for picked months, `reports.drillDown(parts, today)`.
    The FFI (`overview_ranges`, `analyze_spending_ranges`, `drill_down_parts`) computes each range and
-   combines them with `analytics::merge`: sums, shares and averages over the combined parts, no
-   baseline, change or highlights, an unknown median, and a drill-down share of the combined window
-   spending (`DrillDown.window_total`).
+   combines them with `analytics::merge`: a lone range comes back unchanged; otherwise sums, shares
+   and averages over the combined parts, no baseline, change or highlights, an unknown median, and
+   a drill-down share of the combined window spending (`DrillDown.window_total`). On screen this
+   changes one case from the old Kotlin merge (accepted by the owner): when the drilled group spent
+   nothing in one of the picked months, that month's spending now counts toward the denominator,
+   so the share is lower (for example 17% where the old screen showed 23%).
 2. `ReportRepositoryImpl` (`data/report/`) wraps each in `runner.observe`, passing ISO date strings and
    `zoneMinutes()` (UTC offset of the `Clock` zone, `CoreRunner.kt`). The clock is the app's one
    `SystemZoneClock`, which re-reads the device zone on every call, so a zone change takes effect on
@@ -223,8 +226,9 @@ rate lookup.
   `feature modules never import the data layer or the generated bindings`, plus no-comments,
   string-resource, `TestTags`-only test tags, no literal content descriptions or labels, no
   one-letter names (except drawing `x`/`y`), date-pattern, catch-name (no `catch (ignored…)` in
-  `data`, `domain`, `app`, `core/ffi`), clock and scope rules, and two money rules for
-  `ui/feature/*/src/main`: no `RoundingMode` or BigDecimal arithmetic, and no `sumOf` over a `*Minor`,
-  `.total` or `.amount` value outside a baseline of five files that still add up day and selection
-  totals. Each `ui/feature/*/build.gradle.kts`
+  `data`, `domain`, `app`, `core/ffi`), clock and scope rules, and three money rules for
+  `ui/feature/*/src/main`: rounding and arithmetic calls (`RoundingMode`, `MathContext`,
+  `roundToLong`/`roundToInt`, BigDecimal and operator methods), any `BigDecimal` or `java.math` use,
+  and money sums (`sumOf`, `.sum()`, `fold(`). Each rule holds an exact allowed count per file; any
+  other file must have none. Each `ui/feature/*/build.gradle.kts`
   depends only on `:domain` and `:ui:core`.
