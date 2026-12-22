@@ -163,8 +163,10 @@ rate lookup.
 
 - **Errors**: `StoreError` → `FfiError { Validation | NotFound | Storage { detail } }` (`crates/ffi/src/error.rs`)
   → Kotlin `FfiException` → `DomainError` in `mappingErrors` (`data/core/ErrorMapping.kt`). It also maps
-  `IOException`, and a UniFFI `InternalException` from a Rust panic, to `DomainError.Storage`; the
-  debug-log readers (`lines`, `info`) use it too.
+  `IOException`, and a UniFFI `InternalException` (an unexpected call status or handle error), to
+  `DomainError.Storage`; the debug-log readers (`lines`, `info`) use it too. A Rust panic is not
+  survivable: the `.so` is always built with the release profile, which sets `panic = "abort"`, so a
+  panic ends the process. Keeping the store panic-free is a phase 2 item.
   `CoreRunner.reporting` forwards each `DomainError` to `DebugLogRepositoryImpl.recordError`. Network
   failures are `DomainError.Network` (`RateSource.kt`). Data the store returns in an unexpected shape
   (a malformed date or month, an unknown rate origin) is a `DomainError.Storage`, never a default.
