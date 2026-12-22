@@ -152,6 +152,8 @@ object PreferenceCodec {
             HistoryGroup.Month to "month",
         )
     private const val LEGACY_DAY_HEADERS = "day"
+    private const val UNUSUAL_DAY_MAX_MINIMUM = 0
+    private const val MOST_USED_TAGS_MINIMUM = 1
     private val groupings =
         mapOf(GroupBy.Category to PreferenceFields.GROUP_BY_CATEGORY, GroupBy.Tag to PreferenceFields.GROUP_BY_TAG)
     private val emptyFilter =
@@ -184,9 +186,9 @@ object PreferenceCodec {
             PreferenceKeys.ONLINE_RATES to ::isBoolean,
             PreferenceKeys.ADD_SHEET_CURRENCIES to { stringsOrNull(it) != null },
             PreferenceKeys.UNUSUAL_DAY_FACTOR to { factorOrNull(it) != null },
-            PreferenceKeys.UNUSUAL_DAY_MAX to { countOrNull(it, 0) != null },
+            PreferenceKeys.UNUSUAL_DAY_MAX to { countOrNull(it, UNUSUAL_DAY_MAX_MINIMUM) != null },
             PreferenceKeys.WEEK_START to weekStarts.accepts(),
-            PreferenceKeys.MOST_USED_TAGS to { countOrNull(it, 1) != null },
+            PreferenceKeys.MOST_USED_TAGS to { countOrNull(it, MOST_USED_TAGS_MINIMUM) != null },
             PreferenceKeys.SWIPE_DELETE to swipeDeletes.accepts(),
             PreferenceKeys.INSIGHTS_MONTHLY_RANGE to monthlyRanges.accepts(),
             PreferenceKeys.TAG_ICONS to ::isTagIcons,
@@ -229,10 +231,16 @@ object PreferenceCodec {
             unusualDays =
             UnusualDayRule(
                 factor = decodeFactor(raw[PreferenceKeys.UNUSUAL_DAY_FACTOR], defaults.unusualDays.factor),
-                maxPerMonth = decodeCount(raw[PreferenceKeys.UNUSUAL_DAY_MAX], 0, defaults.unusualDays.maxPerMonth),
+                maxPerMonth =
+                decodeCount(
+                    raw[PreferenceKeys.UNUSUAL_DAY_MAX],
+                    UNUSUAL_DAY_MAX_MINIMUM,
+                    defaults.unusualDays.maxPerMonth,
+                ),
             ),
             weekStart = weekStarts.decode(raw[PreferenceKeys.WEEK_START], defaults.weekStart),
-            mostUsedTagCount = decodeCount(raw[PreferenceKeys.MOST_USED_TAGS], 1, defaults.mostUsedTagCount),
+            mostUsedTagCount =
+            decodeCount(raw[PreferenceKeys.MOST_USED_TAGS], MOST_USED_TAGS_MINIMUM, defaults.mostUsedTagCount),
             swipeDelete = swipeDeletes.decode(raw[PreferenceKeys.SWIPE_DELETE], defaults.swipeDelete),
             insightsMonthlyRange = monthlyRanges.decode(
                 raw[PreferenceKeys.INSIGHTS_MONTHLY_RANGE],

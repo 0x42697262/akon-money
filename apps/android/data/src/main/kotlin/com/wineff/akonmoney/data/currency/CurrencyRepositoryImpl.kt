@@ -42,7 +42,7 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
 
     override suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate {
         val manual = ExchangeRate(rate.trim(), RateOrigin.Manual, date)
-        runner.call { store.rememberRate(currencyCode, store.mainCurrency().code, manual.toInput()) }
+        runner.write { store.rememberRate(currencyCode, store.mainCurrency().code, manual.toInput()) }
         return manual
     }
 
@@ -114,7 +114,7 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         val fetched =
             if (cached == null || cached.source == RateOrigin.EcbProvisional) {
                 fetchOrNull(from, to, date, batch)?.also { rate ->
-                    runner.call { store.rememberRate(from.code, to.code, rate.toInput()) }
+                    runner.write { store.rememberRate(from.code, to.code, rate.toInput()) }
                 }
             } else {
                 null

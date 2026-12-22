@@ -72,4 +72,17 @@ class SystemZoneClock : Clock() {
     override fun withZone(zone: ZoneId): Clock = Clock.system(zone)
 
     override fun instant(): Instant = Instant.now()
+
+    override fun millis(): Long = System.currentTimeMillis()
+
+    override fun equals(other: Any?): Boolean = other is SystemZoneClock
+
+    override fun hashCode(): Int = SystemZoneClock::class.hashCode()
+
+    override fun toString(): String = NAME_PREFIX + zone.id + NAME_SUFFIX
+
+    private companion object {
+        const val NAME_PREFIX = "SystemZoneClock["
+        const val NAME_SUFFIX = "]"
+    }
 }
