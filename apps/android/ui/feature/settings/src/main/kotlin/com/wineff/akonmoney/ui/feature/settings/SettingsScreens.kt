@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,8 +47,18 @@ fun SettingsScreen(route: Route) {
             scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
         }
     }
+    SettingsRouteContent(route, state, actions, snackbarHostState)
+}
+
+@Composable
+internal fun SettingsRouteContent(
+    route: Route,
+    state: SettingsState,
+    actions: SettingsActions,
+    snackbarHostState: SnackbarHostState? = null,
+) {
     when {
-        route !in PreferencePages -> SettingsRootContent(state, actions, LocalSnackbarHostState.current)
+        route !in PreferencePages -> SettingsRootContent(state, actions, snackbarHostState)
         state.load == LoadState.Error -> SettingsErrorContent(actions)
         route == Route.SettingsAppearance -> AppearanceContent(state, actions)
         route == Route.SettingsGeneral -> GeneralContent(state, actions)
