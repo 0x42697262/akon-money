@@ -198,7 +198,12 @@ abstract class DraftViewModel(
         val amount = manual?.amountMinor ?: return null
         val text = typed?.takeIf { it.first == manual }?.second ?: manual.initial
         return try {
-            val minor = currencyRepository.convertAmount(amount, manual.currency.code, text.trim(), manual.main.code)
+            val minor = currencyRepository.convertAmount(
+                amount,
+                manual.currency.code,
+                normalizedRate(text),
+                manual.main.code,
+            )
             formatMoney(minor, manual.main.format(), FractionMode.Always)
         } catch (_: DomainError) {
             null
@@ -207,10 +212,10 @@ abstract class DraftViewModel(
 
     fun confirmManualRate(text: String) {
         val pending = dialog.value as? EditorDialog.ManualRate ?: return
-        val value = text.trim().toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return
+        val value = normalizedRate(text)
         viewModelScope.launch {
             try {
-                val rate = currencyRepository.setManualRate(pending.currency.code, pending.date, value.toPlainString())
+                val rate = currencyRepository.setManualRate(pending.currency.code, pending.date, value)
                 draft.update { it?.copy(manualRate = rate) }
                 dialog.value = null
                 if (saveAfterRate) {
@@ -326,3 +331,5 @@ abstract class DraftViewModel(
         constructor(draft: Draft, main: Currency) : this(draft.currency, draft.date, draft.manualRate, main)
     }
 }
+
+internal fun normalizedRate(text: String): String = text.trim()

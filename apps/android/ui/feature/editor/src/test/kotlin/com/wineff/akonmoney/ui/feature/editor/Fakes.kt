@@ -155,9 +155,15 @@ data class ConvertCall(val amountMinor: Long, val fromCode: String, val rate: St
 
 private const val FAKE_EXPONENT = 2
 
+private val CORE_RATE = Regex("""[0-9.]+""")
+
+private fun coreRate(rate: String): String =
+    rate.trim().takeIf { CORE_RATE.matches(it) && it.toBigDecimalOrNull()?.signum() == 1 }
+        ?: throw DomainError.Validation("exchange rate must be a positive number like 63.81")
+
 fun convertLikeTheCore(call: ConvertCall): Long = BigDecimal
     .valueOf(call.amountMinor, FAKE_EXPONENT)
-    .multiply(BigDecimal(call.rate))
+    .multiply(BigDecimal(coreRate(call.rate)))
     .setScale(FAKE_EXPONENT, RoundingMode.HALF_UP)
     .unscaledValue()
     .toLong()
@@ -191,6 +197,7 @@ class FakeCurrencyRepository(
         if (currencyCode == main.code) RateResolution.Same else rates[currencyCode] ?: RateResolution.Same
 
     override suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate {
+        coreRate(rate)
         manualRates += Triple(currencyCode, date, rate)
         return ExchangeRate(rate, RateOrigin.Manual, date)
     }

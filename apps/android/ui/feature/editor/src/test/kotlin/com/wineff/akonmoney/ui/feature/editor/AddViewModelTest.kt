@@ -495,6 +495,47 @@ class AddViewModelTest {
     }
 
     @Test
+    fun `a typed rate the preview refuses is never stored`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        backgroundScope.launch { viewModel.ratePreview.collect {} }
+        advanceUntilIdle()
+        viewModel.setCurrency(USD)
+        viewModel.type("10")
+        advanceUntilIdle()
+
+        viewModel.editRate(PHP, lastKnown = null, current = USD_RATE, amountMinor = 1_000)
+        viewModel.previewManualRate("1e2")
+        advanceUntilIdle()
+        assertNull(viewModel.ratePreview.value)
+
+        viewModel.confirmManualRate("1e2")
+        advanceUntilIdle()
+        assertTrue(currency.manualRates.isEmpty())
+        assertIs<EditorDialog.ManualRate>(viewModel.state.value.dialog)
+    }
+
+    @Test
+    fun `the stored manual rate is the text the preview converted`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        backgroundScope.launch { viewModel.ratePreview.collect {} }
+        advanceUntilIdle()
+        viewModel.setCurrency(USD)
+        viewModel.type("10")
+        advanceUntilIdle()
+
+        viewModel.editRate(PHP, lastKnown = null, current = USD_RATE, amountMinor = 1_000)
+        viewModel.previewManualRate(" 64.50 ")
+        advanceUntilIdle()
+        viewModel.confirmManualRate(" 64.50 ")
+        advanceUntilIdle()
+
+        assertEquals("64.50", currency.conversions.last().rate)
+        assertEquals("64.50", currency.manualRates.single().third)
+    }
+
+    @Test
     fun `a manual rate the core refuses has no preview`() = runTest(dispatcher) {
         currency.convert = { throw DomainError.Validation("converted amount rounds to zero") }
         val viewModel = viewModel()
