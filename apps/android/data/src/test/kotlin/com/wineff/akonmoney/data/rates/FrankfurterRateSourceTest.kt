@@ -1,0 +1,118 @@
+package com.wineff.akonmoney.data.rates
+
+import com.wineff.akonmoney.data.RateConstants
+import com.wineff.akonmoney.domain.error.DomainError
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+private val FRIDAY: LocalDate = LocalDate.parse("2026-11-13")
+private const val BASE_URL = "https://rates.test/v1"
+private const val OK_BODY = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"PHP":63.813}}"""
+
+private class ScriptedTransport(private vararg val answers: () -> HttpResponse) : HttpTransport {
+    val urls = mutableListOf<String>()
+    val headers = mutableListOf<Map<String, String>>()
+    val limits = mutableListOf<Int>()
+
+    override fun get(url: String, headers: Map<String, String>, maxBytes: Int): HttpResponse {
+        urls += url
+        this.headers += headers
+        limits += maxBytes
+        return answers[minOf(urls.size, answers.size) - 1]()
+    }
+}
+
+private fun ok(body: String = OK_BODY): () -> HttpResponse = { HttpResponse(RateConstants.HTTP_OK, body) }
+
+private fun status(code: Int): () -> HttpResponse = { HttpResponse(code, "") }
+
+private fun timeout(): () -> HttpResponse = { throw SocketTimeoutException("read timed out") }
+
+class FrankfurterRateSourceTest {
+    private fun TestScope.source(transport: HttpTransport) =
+        FrankfurterRateSource(transport, StandardTestDispatcher(testScheduler), BASE_URL)
+
+    @Test
+    fun `a good answer is one capped json request for the pair and day`() = runTest {
+        val transport = ScriptedTransport(ok())
+
+        assertEquals(FetchedRate("63.813", FRIDAY), source(transport).fetch("USD", "PHP", FRIDAY))
+
+        assertEquals(listOf("$BASE_URL/2026-11-13?base=USD&symbols=PHP"), transport.urls)
+        assertEquals(listOf(mapOf("Accept" to "application/json")), transport.headers)
+        assertEquals(listOf(RateConstants.MAX_BODY_BYTES), transport.limits)
+    }
+
+    @Test
+    fun `a server error is retried once after a capped backoff`() = runTest {
+        val transport = ScriptedTransport(status(503), ok())
+
+        assertEquals(FetchedRate("63.813", FRIDAY), source(transport).fetch("USD", "PHP", FRIDAY))
+
+        assertEquals(2, transport.urls.size)
+        assertEquals(RateConstants.BACKOFF_BASE_MILLIS, currentTime)
+    }
+
+    @Test
+    fun `throttling and timeouts are retried and give up after two attempts`() = runTest {
+        val throttled = ScriptedTransport(status(429), ok())
+        assertEquals(FetchedRate("63.813", FRIDAY), source(throttled).fetch("USD", "PHP", FRIDAY))
+        assertEquals(2, throttled.urls.size)
+
+        val timingOut = ScriptedTransport(timeout())
+        val error = assertFailsWith<DomainError.Network> { source(timingOut).fetch("USD", "PHP", FRIDAY) }
+        assertEquals(RateConstants.MAX_ATTEMPTS, timingOut.urls.size)
+        assertEquals(SocketTimeoutException::class, error.cause?.let { it::class })
+    }
+
+    @Test
+    fun `client errors, non-json and oversized answers fail at once`() = runTest {
+        val answers =
+            listOf(
+                status(404),
+                ok("<html>captive portal</html>"),
+                ok(OK_BODY + " ".repeat(RateConstants.MAX_BODY_BYTES)),
+            )
+        answers.forEach { answer ->
+            val transport = ScriptedTransport(answer)
+            assertFailsWith<DomainError.Network> { source(transport).fetch("USD", "PHP", FRIDAY) }
+            assertEquals(1, transport.urls.size)
+        }
+    }
+
+    @Test
+    fun `answers with a wrong base, a bad date or a bad rate are rejected`() = runTest {
+        val bodies =
+            listOf(
+                """{"base":"EUR","date":"2026-11-13","rates":{"PHP":63.813}}""",
+                """{"date":"2026-11-13","rates":{"PHP":63.813}}""",
+                """{"base":"USD","date":"13/11/2026","rates":{"PHP":63.813}}""",
+                """{"base":"USD","rates":{"PHP":63.813}}""",
+                """{"base":"USD","date":"2026-11-13","rates":{}}""",
+                """{"base":"USD","date":"2026-11-13","rates":{"PHP":"63.813"}}""",
+                """{"base":"USD","date":"2026-11-13","rates":{"PHP":-1}}""",
+                """{"base":"USD","date":"2026-11-13","rates":{"PHP":0}}""",
+                """{"base":"USD","date":"2026-11-13","rates":{"PHP":null}}""",
+                """{"base":"USD","date":"2026-11-13","rates":[63.813]}""",
+            )
+        bodies.forEach { body ->
+            assertFailsWith<DomainError.Network>(body) { FrankfurterParser.parse(body, "USD", "PHP") }
+        }
+    }
+
+    @Test
+    fun `a transport failure keeps its cause`() = runTest {
+        val broken = ScriptedTransport({ throw IOException("connection reset") }, ok())
+
+        assertEquals(FetchedRate("63.813", FRIDAY), source(broken).fetch("USD", "PHP", FRIDAY))
+        assertEquals(2, broken.urls.size)
+    }
+}

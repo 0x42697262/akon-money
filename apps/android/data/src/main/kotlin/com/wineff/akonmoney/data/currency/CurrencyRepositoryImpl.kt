@@ -37,7 +37,7 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
 
     override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution {
         val (from, main) = runner.call { currencies.of(currencyCode) to store.mainCurrency().toDomain() }
-        return resolve(from, main, date)
+        return resolve(from, main, date, FetchBatch())
     }
 
     override suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate {
@@ -55,9 +55,10 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
                         currencies.of(need.fromCode) to storeDate(need.rateDate)
                     }
             }
+        val batch = FetchBatch()
         var updated = 0
         for ((from, date) in needs) {
-            val official = fetchOrNull(from, main, date)?.takeIf { it.source == RateOrigin.Ecb } ?: continue
+            val official = fetchOrNull(from, main, date, batch)?.takeIf { it.source == RateOrigin.Ecb } ?: continue
             updated += runner.write { store.applyRate(from.code, official.toInput()) }.toInt()
         }
         return updated
@@ -78,11 +79,12 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
                         RateNeed(need.fromCode, storeDate(need.rateDate))
                     }
             }
+        val batch = FetchBatch()
         val resolved = mutableListOf<CurrencyRateInput>()
         val missing = mutableListOf<RateNeed>()
         needs.forEachIndexed { index, need ->
             emit(MainCurrencyChange.Resolving(index, needs.size))
-            val rate = rateForRebase(need, target, manualRates[need])
+            val rate = rateForRebase(need, target, manualRates[need], batch)
             if (rate == null) missing += need else resolved += CurrencyRateInput(need.currencyCode, rate.toInput())
         }
         emit(MainCurrencyChange.Resolving(needs.size, needs.size))
@@ -94,20 +96,24 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         }
     }
 
-    private suspend fun rateForRebase(need: RateNeed, target: Currency, manual: String?): ExchangeRate? =
-        if (manual != null) {
-            ExchangeRate(manual.trim(), RateOrigin.Manual, need.date)
-        } else {
-            val from = runner.call { currencies.of(need.currencyCode) }
-            (resolve(from, target, need.date) as? RateResolution.Resolved)?.rate
-        }
+    private suspend fun rateForRebase(
+        need: RateNeed,
+        target: Currency,
+        manual: String?,
+        batch: FetchBatch,
+    ): ExchangeRate? = if (manual != null) {
+        ExchangeRate(manual.trim(), RateOrigin.Manual, need.date)
+    } else {
+        val from = runner.call { currencies.of(need.currencyCode) }
+        (resolve(from, target, need.date, batch) as? RateResolution.Resolved)?.rate
+    }
 
-    private suspend fun resolve(from: Currency, to: Currency, date: LocalDate): RateResolution {
+    private suspend fun resolve(from: Currency, to: Currency, date: LocalDate, batch: FetchBatch): RateResolution {
         if (from.code == to.code) return RateResolution.Same
         val cached = runner.call { store.storedRate(from.code, to.code, date.toString())?.toDomain() }
         val fetched =
             if (cached == null || cached.source == RateOrigin.EcbProvisional) {
-                fetchOrNull(from, to, date)?.also { rate ->
+                fetchOrNull(from, to, date, batch)?.also { rate ->
                     runner.call { store.rememberRate(from.code, to.code, rate.toInput()) }
                 }
             } else {
@@ -121,13 +127,14 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         }
     }
 
-    private suspend fun fetchOrNull(from: Currency, to: Currency, date: LocalDate): ExchangeRate? {
-        if (!from.onlineRates || !to.onlineRates || !onlineAllowed()) return null
+    private suspend fun fetchOrNull(from: Currency, to: Currency, date: LocalDate, batch: FetchBatch): ExchangeRate? {
+        if (batch.offline || !canFetch(from, to)) return null
         val today = runner.call { today() }
         return try {
             val fetched = rateSource.fetch(from.code, to.code, date)
             ExchangeRate(fetched.rate, RateRules.originOf(date, fetched.publishedOn, today), date)
         } catch (error: DomainError.Network) {
+            batch.offline = true
             runner.log.record(
                 LogLevel.Warn,
                 RateConstants.LOG_SERVICE,
@@ -142,7 +149,14 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
         }
     }
 
+    private suspend fun canFetch(from: Currency, to: Currency): Boolean =
+        from.onlineRates && to.onlineRates && onlineAllowed()
+
     private suspend fun onlineAllowed(): Boolean = runner.call {
         PreferenceCodec.decodeBoolean(appStateValues()[PreferenceKeys.ONLINE_RATES], Preferences().onlineRates)
     }
+}
+
+private class FetchBatch {
+    var offline: Boolean = false
 }
