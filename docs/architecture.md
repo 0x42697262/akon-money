@@ -10,7 +10,7 @@ rate lookup.
 | Stage | Code (paths) | What it does |
 |---|---|---|
 | Schema + migrations | `crates/store/src/db.rs` | `open` sets WAL + foreign keys and calls `migrate`; `SCHEMA_VERSION = 7`; `MIGRATION_V1..V7` applied by `user_version`; refuses a newer version; seeds starter tags. |
-| Store queries | `crates/store/src/read/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_export`, `recurring`) | Read-only functions over `&Connection` (list/get, day summaries, stored rates, provisional needs, backup validation/snapshot, CSV export). |
+| Store queries | `crates/store/src/read/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_export`, `recurring`) | Read functions over `&Connection` (list/get, day summaries, stored rates, provisional needs, CSV export). The backup module also opens candidate files by path for validation, and `snapshot_to_file` writes a copy of the live database to a file. |
 | Store commands | `crates/store/src/write/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_import`) | Mutations. Multi-statement writes run in one `rusqlite::Transaction` (expense create/update, `retag_many`, `delete_many`, `restore_many`, `rename_category`, `apply_rate`, `rebase_main_currency`, CSV import). Single-statement writes rely on SQLite autocommit (`app_state::put`, tag `create`/`delete`, expense `delete`, `remember_rate`). Restore uses the SQLite backup API. |
 | CSV | `crates/store/src/read/csv_export.rs`, `crates/store/src/write/csv_import.rs` | Configurable-column export with BOM; parse + all-or-nothing import. |
 | Backup | `crates/store/src/read/backup.rs`, `crates/store/src/write/backup.rs` | `stats`, `snapshot_to_file`, `validate_db_file`, `inspect_db_file`, `validate_current_db`, `restore_from_file`. |
@@ -88,7 +88,8 @@ rate lookup.
 
 1. Trigger: `MainActivity.onStart` → `container.rateRefresher.onForeground()`. `ProvisionalRateRefresher`
    (`:domain`) skips if a run is active or the last start in this process was under
-   `MIN_INTERVAL = 1 day` (the time is kept in memory only); errors are swallowed.
+   `MIN_INTERVAL = 1 day` (the time is kept in memory only); a `DomainError` from the run is caught
+   and dropped.
 2. `refresh` is `CurrencyRepositoryImpl.refreshProvisional`: returns 0 unless the `akon-money:online-rates:v1`
    preference allows online rates.
 3. `store.provisionalRateNeeds()` → `store::read::currency::provisional_needs`: distinct
