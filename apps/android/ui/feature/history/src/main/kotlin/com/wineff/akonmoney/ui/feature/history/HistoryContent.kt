@@ -45,7 +45,6 @@ import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.AppBarTitle
-import com.wineff.akonmoney.ui.core.components.ConfirmDialog
 import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
@@ -99,9 +98,8 @@ class HistoryActions(
     val onClearSelection: () -> Unit = {},
     val onAddTags: () -> Unit = {},
     val onRemoveTags: () -> Unit = {},
-    val onAskDelete: () -> Unit = {},
+    val onDeleteSelected: () -> Unit = {},
     val tagPicker: TagPickerActions = TagPickerActions(),
-    val onConfirmDelete: () -> Unit = {},
     val onGroup: (HistoryGroup) -> Unit = {},
     val onDrill: (TimelineGroup, LocalDate, LocalDate) -> Unit = { _, _, _ -> },
     val onRetry: () -> Unit = {},
@@ -362,7 +360,7 @@ private fun SelectionBar(actions: HistoryActions) {
                 AkonIcons.Delete,
                 stringResource(R.string.history_delete),
                 TestTags.HISTORY_DELETE,
-                actions.onAskDelete,
+                actions.onDeleteSelected,
                 destructive = true,
             )
         }
@@ -415,18 +413,7 @@ internal fun BulkTagPickerContent(dialog: HistoryDialog, picker: BulkTagPicker?,
 private fun HistoryDialogHost(state: HistoryState, actions: HistoryActions) {
     when (val dialog = state.dialog) {
         HistoryDialog.Filter -> FilterSheet(state, actions)
-
         HistoryDialog.AddTags, HistoryDialog.RemoveTags -> BulkTagPickerSheet(dialog, state.tagPicker, actions)
-
-        is HistoryDialog.ConfirmDelete ->
-            ConfirmDialog(
-                title = pluralStringResource(R.plurals.history_delete_title, dialog.count, dialog.count),
-                text = stringResource(R.string.history_delete_text),
-                confirmLabel = stringResource(R.string.history_delete),
-                onConfirm = actions.onConfirmDelete,
-                onDismissRequest = actions.onDismissDialog,
-            )
-
         null -> Unit
     }
 }

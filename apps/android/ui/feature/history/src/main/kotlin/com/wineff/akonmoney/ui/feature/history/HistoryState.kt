@@ -171,8 +171,6 @@ sealed interface HistoryDialog {
     data object AddTags : HistoryDialog
 
     data object RemoveTags : HistoryDialog
-
-    data class ConfirmDelete(val count: Int) : HistoryDialog
 }
 
 @Immutable

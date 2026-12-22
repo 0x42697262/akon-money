@@ -453,27 +453,26 @@ class HistoryViewModelTest {
     }
 
     @Test
-    fun `deleting a selection asks once and hands every row over for undo`() = runTest(dispatcher) {
-        val viewModel = started()
-        val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
-        viewModel.toggleSelection(rows.first { it.id == 1L })
-        viewModel.toggleSelection(rows.first { it.id == 3L })
-        viewModel.toggleSelection(rows.first { it.id == 5L })
+    fun `deleting a selection deletes at once without asking and hands every row over for undo`() =
+        runTest(dispatcher) {
+            val viewModel = started()
+            val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
+            viewModel.toggleSelection(rows.first { it.id == 1L })
+            viewModel.toggleSelection(rows.first { it.id == 3L })
+            viewModel.toggleSelection(rows.first { it.id == 5L })
 
-        viewModel.events.test {
-            viewModel.askDelete()
-            advanceUntilIdle()
-            assertEquals(HistoryDialog.ConfirmDelete(3), viewModel.state.value.dialog)
-            viewModel.confirmDelete()
-            advanceUntilIdle()
+            viewModel.events.test {
+                viewModel.deleteSelected()
+                advanceUntilIdle()
+                assertNull(viewModel.state.value.dialog)
 
-            val deleted = assertIs<HistoryEvent.Deleted>(awaitItem()).expenses
-            assertEquals(listOf(1L, 3L, 5L), deleted.map(Expense::id))
+                val deleted = assertIs<HistoryEvent.Deleted>(awaitItem()).expenses
+                assertEquals(listOf(1L, 3L, 5L), deleted.map(Expense::id))
+            }
+            assertEquals(listOf(listOf(1L, 3L, 5L)), expenses.bulkDeletes)
+            assertEquals(listOf(2L, 4, 6, 7, 8, 9), viewModel.state.value.rowIds())
+            assertNull(viewModel.state.value.selection)
         }
-        assertEquals(listOf(listOf(1L, 3L, 5L)), expenses.bulkDeletes)
-        assertEquals(listOf(2L, 4, 6, 7, 8, 9), viewModel.state.value.rowIds())
-        assertNull(viewModel.state.value.selection)
-    }
 
     @Test
     fun `undo of a bulk delete brings every row back`() = runTest(dispatcher) {
@@ -482,8 +481,7 @@ class HistoryViewModelTest {
         listOf(2L, 4L).forEach { id -> viewModel.toggleSelection(rows.first { it.id == id }) }
 
         viewModel.events.test {
-            viewModel.askDelete()
-            viewModel.confirmDelete()
+            viewModel.deleteSelected()
             advanceUntilIdle()
             val deleted = assertIs<HistoryEvent.Deleted>(awaitItem()).expenses
             expenses.restoreMany(deleted)
@@ -503,8 +501,7 @@ class HistoryViewModelTest {
         expenses.failNextBulkDelete = true
 
         viewModel.events.test {
-            viewModel.askDelete()
-            viewModel.confirmDelete()
+            viewModel.deleteSelected()
             advanceUntilIdle()
             assertIs<HistoryEvent.Error>(awaitItem())
         }

@@ -151,7 +151,7 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             onClearSelection = viewModel::clearSelection,
             onAddTags = viewModel::openAddTags,
             onRemoveTags = viewModel::openRemoveTags,
-            onAskDelete = viewModel::askDelete,
+            onDeleteSelected = viewModel::deleteSelected,
             tagPicker =
             TagPickerActions(
                 onToggle = viewModel::pickerToggle,
@@ -161,7 +161,6 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
                 onDone = viewModel::confirmTags,
                 onDismiss = viewModel::dismissDialog,
             ),
-            onConfirmDelete = viewModel::confirmDelete,
             onGroup = viewModel::setGroup,
             onDrill = viewModel::drillInto,
             onRetry = viewModel::retry,

@@ -289,14 +289,8 @@ class HistoryViewModel(
         }
     }
 
-    fun askDelete() {
-        val count = selected.value.size
-        if (count > 0) dialog.value = HistoryDialog.ConfirmDelete(count)
-    }
-
-    fun confirmDelete() {
+    fun deleteSelected() {
         val ids = selected.value.keys.sorted()
-        dialog.value = null
         if (ids.isEmpty()) return
         setSelection(emptyMap())
         deleteAll(ids)
