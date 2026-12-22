@@ -119,7 +119,10 @@ class IncomeRepositoryTest {
 
         val result = repository.lifestyleInflation(LocalDate.parse("2026-05-02")).first()
 
-        assertEquals(Triple(listOf(IncomeStepInput("2024-01", 4_000_000)), "2026-05-02", MANILA_ZONE_ID), store.calls.single())
+        assertEquals(
+            Triple(listOf(IncomeStepInput("2024-01", 4_000_000)), "2026-05-02", MANILA_ZONE_ID),
+            store.calls.single(),
+        )
         val expected =
             InflationReport(
                 changeMonth = MAR_2026,

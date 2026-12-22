@@ -39,7 +39,8 @@ internal class CoreSession(val core: AkonCore, val currencies: CurrencyTable, pr
 
     fun zoneId(): String {
         val zone = clock.zone.normalized()
-        return if (zone is ZoneOffset || core.isKnownZone(zone.id)) zone.id else zone.rules.getOffset(clock.instant()).id
+        val readable = zone is ZoneOffset || core.isKnownZone(zone.id)
+        return if (readable) zone.id else zone.rules.getOffset(clock.instant()).id
     }
 }
 
