@@ -50,7 +50,7 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] Change a field, press Back: "Discard changes?" with **Keep editing** / **Discard**.
 - [ ] **Duplicate** opens the Add sheet with the same amount, tags and note, dated today.
 - [ ] **Delete** in Edit closes the screen; snackbar "Expense deleted" with **UNDO**. **UNDO**
-  brings the row back with its original ID, date, tags and note.
+  brings the row back with the same amount, date, tags and note (it gets a new ID).
 - [ ] In **History → Timeline**, swipe a row left (default) past half its width: it is deleted
   with no dialog, and the "Expense deleted / UNDO" snackbar appears. **UNDO** restores it.
 - [ ] A short swipe or a quick flick back settles the row; a mostly vertical drag scrolls. Home rows never swipe.
