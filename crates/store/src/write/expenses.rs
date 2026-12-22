@@ -192,8 +192,8 @@ fn set_tags(conn: &Connection, expense_id: i64, tag_ids: &[i64]) -> Result<(), S
 
 #[cfg(test)]
 mod tests {
-    use crate::test_clock::{fixed_now, FIXED_NOW};
     use super::*;
+    use crate::test_clock::{fixed_now, FIXED_NOW};
     use crate::read;
 
     fn mem() -> Connection {

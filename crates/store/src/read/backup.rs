@@ -143,9 +143,9 @@ fn invalid_backup(error: rusqlite::Error) -> StoreError {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_files::{remove_dir_if_present, remove_if_present, scratch_path};
     use super::*;
     use crate::test_clock::fixed_now;
+    use crate::test_files::{remove_dir_if_present, remove_if_present, scratch_path};
 
     fn tmp(name: &str) -> std::path::PathBuf {
         scratch_path(name)

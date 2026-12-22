@@ -286,9 +286,9 @@ fn seed_tags(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_files::remove_dir_if_present;
-    use crate::test_clock::{fixed_now, FIXED_NOW};
     use super::*;
+    use crate::test_clock::{fixed_now, FIXED_NOW};
+    use crate::test_files::remove_dir_if_present;
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();

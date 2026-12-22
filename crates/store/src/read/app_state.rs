@@ -31,8 +31,8 @@ fn row_to_entry(row: &rusqlite::Row) -> rusqlite::Result<AppStateEntry> {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_clock::fixed_now;
     use super::*;
+    use crate::test_clock::fixed_now;
     use crate::write;
 
     fn mem() -> Connection {

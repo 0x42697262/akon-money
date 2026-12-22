@@ -107,8 +107,8 @@ fn row_to_tag(row: &rusqlite::Row) -> rusqlite::Result<Tag> {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_clock::fixed_now;
     use super::*;
+    use crate::test_clock::fixed_now;
     use crate::models::NewExpense;
     use crate::write;
 

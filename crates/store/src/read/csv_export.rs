@@ -170,8 +170,8 @@ fn spent_at_yyyy_mm_dd(spent_at: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_clock::fixed_now;
     use super::*;
+    use crate::test_clock::fixed_now;
     use crate::models::{NewExpense, Tag};
 
     fn col(key: CsvColumnKey, header: &str) -> CsvColumnConfig {

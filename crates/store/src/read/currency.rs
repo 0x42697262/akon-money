@@ -89,11 +89,11 @@ pub fn rebase_needs(conn: &Connection, new_main_code: &str, zone_minutes: i32) -
 
 #[cfg(test)]
 mod tests {
-    use crate::test_clock::fixed_now;
     use rusqlite::Connection;
 
     use crate::models::{RateInput, RateSource};
     use crate::read::currency::list_rates;
+    use crate::test_clock::fixed_now;
     use crate::write::currency::remember_rate;
 
     fn mem() -> Connection {

@@ -291,8 +291,8 @@ fn map_row(row: &rusqlite::Row) -> rusqlite::Result<ExpenseRecord> {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_clock::fixed_now;
     use super::*;
+    use crate::test_clock::fixed_now;
     use crate::models::NewExpense;
     use crate::write;
 

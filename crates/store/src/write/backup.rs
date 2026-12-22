@@ -24,13 +24,13 @@ pub fn restore_from_file(live: &mut Connection, candidate_path: &str, now: DateT
 
 #[cfg(test)]
 mod tests {
-    use crate::test_files::{remove_if_present, scratch_path};
-    use crate::test_clock::fixed_now;
     use std::path::{Path, PathBuf};
 
     use rusqlite::Connection;
 
     use crate::error::StoreError;
+    use crate::test_clock::fixed_now;
+    use crate::test_files::{remove_if_present, scratch_path};
     use crate::write::backup::restore_from_file;
 
     fn tmp(name: &str) -> PathBuf {
