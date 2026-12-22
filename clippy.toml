@@ -1,4 +1,4 @@
-allowed-idents-below-min-chars = ["_", "T", "K", "V", "E", "x", "y", "z"]
+allowed-idents-below-min-chars = ["_", "T", "K", "V", "E"]
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 disallowed-methods = [

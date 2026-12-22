@@ -87,6 +87,7 @@ impl From<AnomalyBadge> for AnomalyBadgeOut {
 }
 
 #[derive(uniffi::Record)]
+#[allow(clippy::min_ident_chars)]
 pub struct ZScoreAnomalyOut {
     pub id: i64,
     pub date: String,
@@ -109,7 +110,7 @@ impl From<ZScoreAnomaly> for ZScoreAnomalyOut {
             amount: value.amount,
             category: value.category,
             color: value.color,
-            z: value.z,
+            z: value.z_score,
             badge: value.badge.into(),
             mean: value.mean,
             median: value.median,

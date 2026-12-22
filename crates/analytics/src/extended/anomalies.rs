@@ -28,7 +28,8 @@ pub struct ZScoreAnomaly {
     pub amount: f64,
     pub category: String,
     pub color: String,
-    pub z: f64,
+    #[serde(rename = "z")]
+    pub z_score: f64,
     pub badge: AnomalyBadge,
     pub mean: f64,
     pub median: f64,
@@ -148,10 +149,10 @@ fn series_as_map<S: Serializer>(series: &[CategoryRollingSeries], serializer: S)
     serializer.collect_map(series.iter().map(|entry| (&entry.category, &entry.points)))
 }
 
-fn badge_for(z: f64) -> AnomalyBadge {
-    match z {
-        _ if z >= EXTREME_Z_AT => AnomalyBadge::Extreme,
-        _ if z >= ANOMALY_Z_AT => AnomalyBadge::Anomaly,
+fn badge_for(z_score: f64) -> AnomalyBadge {
+    match z_score {
+        _ if z_score >= EXTREME_Z_AT => AnomalyBadge::Extreme,
+        _ if z_score >= ANOMALY_Z_AT => AnomalyBadge::Anomaly,
         _ => AnomalyBadge::Notable,
     }
 }
@@ -171,8 +172,8 @@ pub fn z_score_report(txns: &[Txn]) -> ZScoreReport {
         let sigma = std_pop(&amounts);
         let middle = median(&amounts);
         for txn in rows {
-            let z = if sigma == 0.0 { 0.0 } else { (txn.amount - average) / sigma };
-            if z <= ANOMALY_MIN_Z {
+            let z_score = if sigma == 0.0 { 0.0 } else { (txn.amount - average) / sigma };
+            if z_score <= ANOMALY_MIN_Z {
                 continue;
             }
             anomalies.push(ZScoreAnomaly {
@@ -182,8 +183,8 @@ pub fn z_score_report(txns: &[Txn]) -> ZScoreReport {
                 amount: txn.amount,
                 category: category.clone(),
                 color: txn.color.clone(),
-                z,
-                badge: badge_for(z),
+                z_score,
+                badge: badge_for(z_score),
                 mean: average,
                 median: middle,
                 std: sigma,
