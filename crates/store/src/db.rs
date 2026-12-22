@@ -276,6 +276,7 @@ fn seed_tags(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_files::remove_dir_if_present;
     use crate::test_clock::{fixed_now, FIXED_NOW};
     use super::*;
 
@@ -455,7 +456,7 @@ mod tests {
 
     fn scratch_dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("akon_db_{}_{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        remove_dir_if_present(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

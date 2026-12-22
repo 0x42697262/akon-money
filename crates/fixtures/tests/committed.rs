@@ -1,4 +1,7 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use fixtures::constants::{
@@ -8,13 +11,20 @@ use fixtures::constants::{
 use fixtures::output::{default_dir, expenses_json, write_all};
 use rusqlite::{Connection, OpenFlags};
 
+fn remove_dir_if_present(dir: &Path) {
+    match fs::remove_dir_all(dir) {
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        other => other.unwrap(),
+    }
+}
+
 fn committed(name: &str) -> PathBuf {
     default_dir().join(name)
 }
 
 fn scratch_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("akon_fixtures_{}_{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    remove_dir_if_present(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -43,7 +53,7 @@ fn regenerating_reproduces_the_committed_json_byte_for_byte() {
     }
     assert!(summary.expenses > 0);
     assert_eq!(summary.app_state, APP_STATE_ROWS.len());
-    let _ = fs::remove_dir_all(&dir);
+    remove_dir_if_present(&dir);
 }
 
 #[test]
@@ -90,7 +100,7 @@ fn committed_old_versions_upgrade_to_the_same_expenses() {
         assert_eq!(expenses_json(&conn).unwrap(), expected, "{file}");
         assert_eq!(store::read::app_state::list(&conn).unwrap().len(), app_state_rows, "{file}");
         drop(conn);
-        let _ = fs::remove_dir_all(&dir);
+        remove_dir_if_present(&dir);
     }
 }
 

@@ -143,11 +143,12 @@ fn invalid_backup(error: rusqlite::Error) -> StoreError {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_files::{remove_dir_if_present, remove_if_present, scratch_path};
     use super::*;
     use crate::test_clock::fixed_now;
 
     fn tmp(name: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("akon_{}_{}", std::process::id(), name))
+        scratch_path(name)
     }
 
     #[test]
@@ -160,7 +161,7 @@ mod tests {
         assert!(db_stats.size_bytes > 0);
         validate_db_file(path_text).unwrap();
         drop(conn);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -176,9 +177,9 @@ mod tests {
 
         assert_eq!(db_stats.size_bytes, fs::metadata(&path).unwrap().len() + wal);
         drop(conn);
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(format!("{path_text}-wal"));
-        let _ = fs::remove_file(format!("{path_text}-shm"));
+        remove_if_present(&path);
+        remove_if_present(format!("{path_text}-wal"));
+        remove_if_present(format!("{path_text}-shm"));
     }
 
     #[test]
@@ -187,7 +188,7 @@ mod tests {
         let dest = tmp("snapshot-copy.db");
         let mut conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
         crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}", fixed_now()).unwrap();
-        let _ = fs::remove_file(&dest);
+        remove_if_present(&dest);
 
         let size = snapshot_to_file(&conn, dest.to_str().unwrap()).unwrap();
 
@@ -196,8 +197,8 @@ mod tests {
         let copy = Connection::open(&dest).unwrap();
         assert_eq!(crate::read::app_state::list(&copy).unwrap().len(), 1);
         drop(conn);
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(&dest);
+        remove_if_present(&path);
+        remove_if_present(&dest);
     }
 
     #[test]
@@ -205,7 +206,7 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         crate::db::migrate(&conn, fixed_now()).unwrap();
         let missing = tmp("stats-missing.db");
-        let _ = fs::remove_file(&missing);
+        remove_if_present(&missing);
 
         assert!(matches!(stats(&conn, missing.to_str().unwrap()), Err(StoreError::Io(_))));
     }
@@ -215,7 +216,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let live = tmp("snapshot-locked-live.db");
         let locked = tmp("snapshot-locked-dir");
-        let _ = fs::remove_dir_all(&locked);
+        remove_dir_if_present(&locked);
         fs::create_dir_all(&locked).unwrap();
         let dest = locked.join("copy.db");
         fs::write(&dest, b"old contents").unwrap();
@@ -227,8 +228,8 @@ mod tests {
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(matches!(result, Err(StoreError::Io(ref error)) if error.kind() == std::io::ErrorKind::PermissionDenied), "{result:?}");
         drop(conn);
-        let _ = fs::remove_dir_all(&locked);
-        let _ = fs::remove_file(&live);
+        remove_dir_if_present(&locked);
+        remove_if_present(&live);
     }
 
     #[test]
@@ -242,8 +243,8 @@ mod tests {
 
         validate_db_file(dest.to_str().unwrap()).unwrap();
         drop(conn);
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(&dest);
+        remove_if_present(&path);
+        remove_if_present(&dest);
     }
 
     fn fixture(name: &str) -> String {
@@ -270,7 +271,7 @@ mod tests {
         let path = tmp("inspect-bad.txt");
         fs::write(&path, b"not sqlite").unwrap();
         assert!(matches!(inspect_db_file(path.to_str().unwrap()), Err(StoreError::Validation(_))));
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -281,7 +282,7 @@ mod tests {
             validate_db_file(path.to_str().unwrap()),
             Err(StoreError::Validation(_))
         ));
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -296,7 +297,7 @@ mod tests {
             validate_db_file(path.to_str().unwrap()),
             Err(StoreError::Validation(message)) if message.contains("unsupported schema version")
         ));
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -314,7 +315,7 @@ mod tests {
             validate_db_file(path.to_str().unwrap()),
             Err(StoreError::Validation(message)) if message.contains("foreign key check failed")
         ));
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -339,7 +340,7 @@ mod tests {
         drop(conn);
 
         validate_db_file(path.to_str().unwrap()).unwrap();
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]

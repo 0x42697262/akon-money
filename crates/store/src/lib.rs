@@ -31,3 +31,31 @@ pub(crate) mod test_clock {
         FIXED_NOW.parse().unwrap()
     }
 }
+
+#[cfg(test)]
+pub(crate) mod test_files {
+    use std::io::ErrorKind;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    pub fn scratch_path(name: &str) -> PathBuf {
+        let unique = NEXT.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!("akon_store_{}_{unique}_{name}", std::process::id()))
+    }
+
+    pub fn remove_if_present(path: impl AsRef<Path>) {
+        match std::fs::remove_file(path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            other => other.unwrap(),
+        }
+    }
+
+    pub fn remove_dir_if_present(path: impl AsRef<Path>) {
+        match std::fs::remove_dir_all(path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            other => other.unwrap(),
+        }
+    }
+}

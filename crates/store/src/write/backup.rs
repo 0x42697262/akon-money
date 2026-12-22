@@ -24,8 +24,8 @@ pub fn restore_from_file(live: &mut Connection, candidate_path: &str, now: DateT
 
 #[cfg(test)]
 mod tests {
+    use crate::test_files::{remove_if_present, scratch_path};
     use crate::test_clock::fixed_now;
-    use std::fs;
     use std::path::{Path, PathBuf};
 
     use rusqlite::Connection;
@@ -34,17 +34,13 @@ mod tests {
     use crate::write::backup::restore_from_file;
 
     fn tmp(name: &str) -> PathBuf {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        std::env::temp_dir().join(format!("akon_store_{}_{stamp}_{name}", std::process::id()))
+        scratch_path(name)
     }
 
     fn remove_db_files(path: &Path) {
-        let _ = fs::remove_file(path);
+        remove_if_present(path);
         for suffix in ["-wal", "-shm"] {
-            let _ = fs::remove_file(format!("{}{suffix}", path.display()));
+            remove_if_present(format!("{}{suffix}", path.display()));
         }
     }
 

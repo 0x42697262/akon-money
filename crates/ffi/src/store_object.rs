@@ -451,8 +451,9 @@ fn evaluate_amount(expression: String, currency_code: String) -> Result<i64, Ffi
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-    use std::path::PathBuf;
+    use std::io::ErrorKind;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use crate::records::{CsvColumnKeyInput, ExpenseQueryInput, GroupByInput, NewExpenseInput, NewTagInput, SortInput};
     use crate::extended::{ExtendedOptionsInput, ProjectionMethodInput};
@@ -460,12 +461,18 @@ mod tests {
 
     const MANILA_MINUTES: i32 = 480;
 
+    static NEXT_SCRATCH: AtomicUsize = AtomicUsize::new(0);
+
     fn tmp(name: &str) -> PathBuf {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        std::env::temp_dir().join(format!("akon_ffi_{}_{stamp}_{name}", std::process::id()))
+        let unique = NEXT_SCRATCH.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!("akon_ffi_{}_{unique}_{name}", std::process::id()))
+    }
+
+    fn remove_if_present(path: impl AsRef<Path>) {
+        match std::fs::remove_file(path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            other => other.unwrap(),
+        }
     }
 
     fn new_store(name: &str) -> (Store, PathBuf) {
@@ -513,7 +520,7 @@ mod tests {
         );
         assert!(days.iter().all(|day| day.transfer_minor == 0 && day.recurring_minor == 0));
         drop(store);
-        let _ = std::fs::remove_file(path);
+        remove_if_present(path);
     }
 
     #[test]
@@ -536,7 +543,7 @@ mod tests {
             vec![2_000, 3_000]
         );
         drop(store);
-        let _ = std::fs::remove_file(path);
+        remove_if_present(path);
     }
 
     #[test]
@@ -554,7 +561,7 @@ mod tests {
         store.delete_expense(created.id).unwrap();
         assert!(store.get_expense(created.id).is_err());
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -572,7 +579,7 @@ mod tests {
         assert_eq!(restored.len(), 2);
         assert_eq!(store.list_expenses(all_pages()).unwrap().total, 2);
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -581,7 +588,7 @@ mod tests {
         let result = store.create_expense(expense(0, "2026-11-01", &[]));
         assert!(matches!(result, Err(crate::error::FfiError::Validation { ref detail }) if detail == "amount must be positive"));
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -590,7 +597,7 @@ mod tests {
         source.create_expense(expense(500, "2026-11-01", &[0])).unwrap();
         source.put_app_state("akon-money.categories".into(), "[]".into()).unwrap();
         let snapshot = tmp("snap-file.db");
-        let _ = fs::remove_file(&snapshot);
+        remove_if_present(&snapshot);
         assert!(source.snapshot_db(snapshot.to_string_lossy().into_owned()).unwrap() > 0);
 
         let (target, target_path) = new_store("snap-target.db");
@@ -600,9 +607,9 @@ mod tests {
 
         drop(source);
         drop(target);
-        let _ = fs::remove_file(&source_path);
-        let _ = fs::remove_file(&target_path);
-        let _ = fs::remove_file(&snapshot);
+        remove_if_present(&source_path);
+        remove_if_present(&target_path);
+        remove_if_present(&snapshot);
     }
 
     #[test]
@@ -619,8 +626,8 @@ mod tests {
 
         drop(store);
         drop(other);
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(&other_path);
+        remove_if_present(&path);
+        remove_if_present(&other_path);
     }
 
     #[test]
@@ -635,7 +642,7 @@ mod tests {
         assert!(store.list_tags().unwrap().iter().any(|tag| tag.name == "Vet"));
 
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -679,7 +686,7 @@ mod tests {
         assert_eq!(window.rolling.first_date.as_deref(), Some("2026-10-05"));
 
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -706,7 +713,7 @@ mod tests {
         assert_eq!(store.list_app_state().unwrap().len(), 1);
 
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -737,7 +744,7 @@ mod tests {
         assert_eq!(amounts("Small"), vec![small.max_minor.unwrap()]);
         assert_eq!(amounts("Medium"), vec![medium.min_minor.unwrap()]);
         drop(store);
-        let _ = fs::remove_file(path);
+        remove_if_present(path);
     }
 
     #[test]
@@ -757,7 +764,7 @@ mod tests {
         let report = store.analyze("".into(), "".into(), MANILA_MINUTES).unwrap();
         assert_eq!(report.baseline.total_outflows, 1_276.26);
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -773,15 +780,15 @@ mod tests {
         assert_eq!((rates[0].rate.as_str(), rates[0].rate_date.as_str()), ("63.813", "2026-11-13"));
 
         let snapshot = tmp("rates-list-copy.db");
-        let _ = fs::remove_file(&snapshot);
+        remove_if_present(&snapshot);
         store.create_expense(expense(500, "2026-11-01", &[0])).unwrap();
         store.snapshot_db(snapshot.to_string_lossy().into_owned()).unwrap();
         let summary = crate::store_object::inspect_backup(snapshot.to_string_lossy().into_owned()).unwrap();
         assert_eq!((summary.expense_count, summary.schema_version), (1, 7));
         assert!(summary.tag_count > 0);
         drop(store);
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(&snapshot);
+        remove_if_present(&path);
+        remove_if_present(&snapshot);
     }
 
     #[test]
@@ -806,7 +813,7 @@ mod tests {
         let page = store.list_expenses(ExpenseQueryInput { weekdays: vec![1], ..all_pages() }).unwrap();
         assert_eq!(page.total, 2);
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -841,7 +848,7 @@ mod tests {
         let bad = vec![IncomeStepInput { from: "March".into(), amount_minor: 1 }];
         assert!(store.lifestyle_inflation_steps(bad, "2026-04-02".into(), MANILA_MINUTES).is_err());
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
@@ -871,13 +878,13 @@ mod tests {
         assert!(empty.is_empty());
         assert!(store.month_curves(all_pages(), "November".into(), MANILA_MINUTES).is_err());
         drop(store);
-        let _ = fs::remove_file(&path);
+        remove_if_present(&path);
     }
 
     #[test]
     fn csv_column_config_survives_the_round_trip() {
         let columns = Store::open(tmp("csv-cols.db").to_string_lossy().into_owned()).unwrap().default_csv_columns();
         assert!(columns.iter().any(|column| matches!(column.key, CsvColumnKeyInput::AmountDisplay)));
-        let _ = fs::remove_file(tmp("csv-cols.db"));
+        remove_if_present(tmp("csv-cols.db"));
     }
 }
