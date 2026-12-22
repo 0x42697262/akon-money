@@ -35,6 +35,8 @@ private const val MALFORMED_SETTING = "synthetic malformed setting"
 
 private const val PICKED_ICON = "local_parking"
 
+private const val NEW_TAG_ID = 81L
+
 class TagsViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val tags = FakeTagRepository()
@@ -84,6 +86,108 @@ class TagsViewModelTest {
             }
             assertEquals(listOf(COFFEE.id), tags.deleted)
         }
+
+    private class MalformedIcons(private val delegate: FakePreferencesRepository) : PreferencesRepository by delegate {
+        var malformed = true
+        var resets = 0
+        val iconWrites = mutableListOf<Pair<Long, String?>>()
+
+        override suspend fun setTagIcon(tagId: Long, icon: String?) {
+            iconWrites += tagId to icon
+            if (malformed) throw DomainError.StoredValueMalformed(MALFORMED_SETTING)
+            delegate.setTagIcon(tagId, icon)
+        }
+
+        override suspend fun resetTagIcons() {
+            resets += 1
+            malformed = false
+            delegate.resetTagIcons()
+        }
+    }
+
+    private fun TestScope.refusedNewTag(icons: MalformedIcons, handle: SavedStateHandle = SavedStateHandle()):
+        TagsViewModel {
+        val viewModel = TagsViewModel(handle, tags, icons)
+        backgroundScope.launch { viewModel.state.collect {} }
+        viewModel.openNew()
+        viewModel.updateForm(viewModel.form().copy(name = "Milk tea", newCategory = "Snacks", icon = PICKED_ICON))
+        return viewModel
+    }
+
+    @Test
+    fun `unreadable tag icons offer a reset, and confirming it resets and saves the icon`() =
+        runTest(dispatcher) {
+            val icons = MalformedIcons(preferences)
+            val viewModel = refusedNewTag(icons)
+            val retry = IconRetry(NEW_TAG_ID, PICKED_ICON)
+
+            viewModel.events.test {
+                viewModel.saveTag()
+                assertEquals(TagsEvent.IconsUnreadable(retry), awaitItem())
+                viewModel.askResetIcons(retry)
+                assertEquals(TagsDialog.ConfirmResetIcons(retry), viewModel.state.value.dialog)
+
+                viewModel.confirmResetIcons()
+                assertEquals(TagsEvent.IconsReset, awaitItem())
+            }
+            assertEquals(1, icons.resets)
+            assertEquals(mapOf(NEW_TAG_ID to PICKED_ICON), preferences.prefs.value.tagIcons)
+            assertNull(viewModel.state.value.dialog)
+        }
+
+    @Test
+    fun `cancelling the tag icon reset writes nothing`() = runTest(dispatcher) {
+        val icons = MalformedIcons(preferences)
+        val viewModel = refusedNewTag(icons)
+        val retry = IconRetry(NEW_TAG_ID, PICKED_ICON)
+        viewModel.events.test {
+            viewModel.saveTag()
+            assertEquals(TagsEvent.IconsUnreadable(retry), awaitItem())
+        }
+
+        viewModel.askResetIcons(retry)
+        viewModel.dismissDialog()
+        viewModel.confirmResetIcons()
+
+        assertEquals(0, icons.resets)
+        assertEquals(listOf<Pair<Long, String?>>(NEW_TAG_ID to PICKED_ICON), icons.iconWrites)
+        assertEquals(emptyMap(), preferences.prefs.value.tagIcons)
+        assertNull(viewModel.state.value.dialog)
+    }
+
+    @Test
+    fun `unreadable tag icons after a delete offer a reset that clears them and writes no icon`() =
+        runTest(dispatcher) {
+            val icons = MalformedIcons(preferences)
+            val viewModel = TagsViewModel(SavedStateHandle(), tags, icons)
+            backgroundScope.launch { viewModel.state.collect {} }
+            viewModel.openEdit(COFFEE.id)
+            viewModel.askDeleteTag()
+            val retry = IconRetry(COFFEE.id, null)
+
+            viewModel.events.test {
+                viewModel.confirmDeleteTag()
+                assertEquals(TagsEvent.TagDeleted("Coffee"), awaitItem())
+                assertEquals(TagsEvent.IconsUnreadable(retry), awaitItem())
+                viewModel.askResetIcons(retry)
+                viewModel.confirmResetIcons()
+                assertEquals(TagsEvent.IconsReset, awaitItem())
+            }
+            assertEquals(1, icons.resets)
+            assertEquals(listOf<Pair<Long, String?>>(COFFEE.id to null), icons.iconWrites)
+        }
+
+    @Test
+    fun `the tag icon reset confirmation survives process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = started(handle)
+        val retry = IconRetry(NEW_TAG_ID, PICKED_ICON)
+        first.askResetIcons(retry)
+
+        val restored = started(handle.afterProcessDeath())
+
+        assertEquals(TagsDialog.ConfirmResetIcons(retry), restored.state.value.dialog)
+    }
 
     @Test
     fun `a core error shows the error state and retry loads the list again`() = runTest(dispatcher) {

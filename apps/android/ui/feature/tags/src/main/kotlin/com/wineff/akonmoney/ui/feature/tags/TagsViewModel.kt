@@ -127,6 +127,8 @@ class TagsViewModel(
             dialog.value = null
             try {
                 saveTagSettings(form, saved.id, category)
+            } catch (_: DomainError.StoredValueMalformed) {
+                eventChannel.send(TagsEvent.IconsUnreadable(IconRetry(saved.id, form.icon)))
             } catch (error: DomainError) {
                 eventChannel.send(TagsEvent.SavedWithoutSettings(error))
             }
@@ -240,6 +242,8 @@ class TagsViewModel(
             eventChannel.send(TagsEvent.TagDeleted(form.name))
             try {
                 preferences.setTagIcon(id, null)
+            } catch (_: DomainError.StoredValueMalformed) {
+                eventChannel.send(TagsEvent.IconsUnreadable(IconRetry(id, icon = null)))
             } catch (error: DomainError) {
                 eventChannel.send(TagsEvent.SavedWithoutSettings(error))
             }
@@ -332,6 +336,24 @@ class TagsViewModel(
 
     fun dismissDialog() {
         dialog.value = null
+    }
+
+    fun askResetIcons(retry: IconRetry) {
+        dialog.value = TagsDialog.ConfirmResetIcons(retry)
+    }
+
+    fun confirmResetIcons() {
+        val retry = (dialog.value as? TagsDialog.ConfirmResetIcons)?.retry ?: return
+        dialog.value = null
+        viewModelScope.launch {
+            try {
+                preferences.resetTagIcons()
+                retry.icon?.let { preferences.setTagIcon(retry.tagId, it) }
+                eventChannel.send(TagsEvent.IconsReset)
+            } catch (error: DomainError) {
+                eventChannel.send(TagsEvent.SavedWithoutSettings(error))
+            }
+        }
     }
 
     private fun resolvedCategory(form: TagForm): String {

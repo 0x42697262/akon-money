@@ -49,6 +49,16 @@ internal data class SavedTagForm(
     }
 }
 
+internal data class SavedIconRetry(val tagId: Long, val icon: String?) : Serializable {
+    fun toRetry(): IconRetry = IconRetry(tagId, icon)
+
+    companion object {
+        private const val serialVersionUID: Long = 1L
+
+        fun of(retry: IconRetry): SavedIconRetry = SavedIconRetry(retry.tagId, retry.icon)
+    }
+}
+
 internal enum class SavedDialogKind {
     Editor,
     IconPicker,
@@ -57,6 +67,7 @@ internal enum class SavedDialogKind {
     Categories,
     CategoryName,
     ConfirmDeleteCategory,
+    ConfirmResetIcons,
 }
 
 internal data class SavedTagsDialog(
@@ -68,6 +79,7 @@ internal data class SavedTagsDialog(
     val iconGroup: IconGroup? = null,
     val segment: ColorSegment? = null,
     val count: Int = 0,
+    val iconRetry: SavedIconRetry? = null,
 ) : Serializable {
     fun toDialog(): TagsDialog? {
         val restored = form?.toForm()
@@ -79,6 +91,7 @@ internal data class SavedTagsDialog(
             SavedDialogKind.Categories -> TagsDialog.Categories
             SavedDialogKind.CategoryName -> TagsDialog.CategoryName(original, text)
             SavedDialogKind.ConfirmDeleteCategory -> original?.let { TagsDialog.ConfirmDeleteCategory(it, count) }
+            SavedDialogKind.ConfirmResetIcons -> iconRetry?.let { TagsDialog.ConfirmResetIcons(it.toRetry()) }
         }
     }
 
@@ -124,6 +137,9 @@ internal data class SavedTagsDialog(
                     original = dialog.category,
                     count = dialog.tagCount,
                 )
+
+            is TagsDialog.ConfirmResetIcons ->
+                SavedTagsDialog(SavedDialogKind.ConfirmResetIcons, iconRetry = SavedIconRetry.of(dialog.retry))
         }
     }
 }

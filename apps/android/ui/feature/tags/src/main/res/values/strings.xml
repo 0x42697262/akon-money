@@ -98,5 +98,9 @@
         <item quantity="other">Its %1$d tags move to “%2$s”.</item>
     </plurals>
     <string name="category_done">Done</string>
+    <string name="tags_icons_unreadable">Saved tag icons can’t be read, so the icon change wasn’t saved.</string>
+    <string name="tags_icons_reset_title">Reset tag icons?</string>
+    <string name="tags_icons_reset_text">Icons you picked are cleared.</string>
+    <string name="tags_icons_reset_done">Tag icons reset</string>
     <string name="tags_saved_without_settings">The tag change is saved, but its icon or category order isn’t. Try again.</string>
 </resources>
