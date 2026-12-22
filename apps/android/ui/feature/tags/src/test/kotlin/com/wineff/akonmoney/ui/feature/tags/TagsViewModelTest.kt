@@ -71,6 +71,21 @@ class TagsViewModelTest {
         }
 
     @Test
+    fun `a refused icon write still saves the newly typed category`() = runTest(dispatcher) {
+        val viewModel = TagsViewModel(SavedStateHandle(), tags, refusingIcons())
+        backgroundScope.launch { viewModel.state.collect {} }
+        viewModel.openNew()
+        viewModel.updateForm(viewModel.form().copy(name = "Ramen", newCategory = "Noodles", icon = PICKED_ICON))
+
+        viewModel.events.test {
+            viewModel.saveTag()
+            assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+        }
+
+        assertEquals(PreferenceDefaults.categories + "Trips" + "Noodles", preferences.categoryWrites.single())
+    }
+
+    @Test
     fun `a refused icon cleanup after a delete still reports the delete with a generic message`() =
         runTest(dispatcher) {
             val viewModel = TagsViewModel(SavedStateHandle(), tags, refusingIcons())

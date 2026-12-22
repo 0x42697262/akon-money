@@ -151,9 +151,9 @@ class TagsViewModel(
 
     private suspend fun saveTagSettings(form: TagForm, savedId: Long, category: String) {
         val editingId = form.editingId
+        if (category !in latest.categories) preferences.setCategories(latest.categories + category)
         if (editingId != null && editingId != savedId) preferences.setTagIcon(editingId, null)
         if (latest.preferences.tagIcons[savedId] != form.icon) preferences.setTagIcon(savedId, form.icon)
-        if (category !in latest.categories) preferences.setCategories(latest.categories + category)
     }
 
     fun openIconPicker() {
