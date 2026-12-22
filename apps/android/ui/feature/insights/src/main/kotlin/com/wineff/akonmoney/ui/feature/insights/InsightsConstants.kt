@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.insights
 object InsightsConstants {
     const val STOP_TIMEOUT_MILLIS = 5_000L
     const val TAB_STATE_KEY = "insights_tab"
+    const val DIALOG_STATE_KEY = "insights_dialog"
     const val TAG_STATE_KEY = "drill_tag"
     const val MONTH_STATE_KEY = "insights_month_selection"
     const val WEEKDAY_STATE_KEY = "insights_weekday_selection"

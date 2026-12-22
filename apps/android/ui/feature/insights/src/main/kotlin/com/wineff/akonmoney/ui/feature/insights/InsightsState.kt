@@ -120,6 +120,8 @@ enum class ReportKind { LifestyleInflation, Projection, CompareTags, Unusual, Im
 
 sealed interface InsightsDialog {
     data object CustomRange : InsightsDialog
+
+    data class ConfirmResetFilters(val groupBy: GroupBy) : InsightsDialog
 }
 
 @Immutable
@@ -147,4 +149,8 @@ data class InsightsState(
 
 sealed interface InsightsEvent {
     data class SaveFailed(val cause: DomainError) : InsightsEvent
+
+    data class FiltersUnreadable(val groupBy: GroupBy) : InsightsEvent
+
+    data object FiltersReset : InsightsEvent
 }

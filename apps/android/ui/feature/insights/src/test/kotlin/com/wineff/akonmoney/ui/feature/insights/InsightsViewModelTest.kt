@@ -24,6 +24,7 @@ import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.testing.afterProcessDeath
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingChange
@@ -117,6 +118,92 @@ class InsightsViewModelTest {
         }
         assertEquals(GroupBy.Category, viewModel.state.value.groupBy)
         assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
+    private class MalformedFilter(private val delegate: FakePreferencesRepository) :
+        PreferencesRepository by delegate {
+        var malformed = true
+        var resets = 0
+        var groupByWrites = 0
+
+        override suspend fun setInsightsGroupBy(groupBy: GroupBy) {
+            groupByWrites += 1
+            if (malformed) throw DomainError.StoredValueMalformed(MALFORMED_SETTING)
+            delegate.setInsightsGroupBy(groupBy)
+        }
+
+        override suspend fun resetInsightsFilter() {
+            resets += 1
+            malformed = false
+            delegate.resetInsightsFilter()
+        }
+    }
+
+    private fun TestScope.malformedFilterViewModel(
+        filter: MalformedFilter,
+        handle: SavedStateHandle = SavedStateHandle(),
+    ): InsightsViewModel {
+        val viewModel = InsightsViewModel(handle, reports, filter, income, FakeCurrencyRepository(), CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun `a malformed filter offers a reset, and confirming it resets and lands the grouping`() = runTest(dispatcher) {
+        val filter = MalformedFilter(preferences)
+        val viewModel = malformedFilterViewModel(filter)
+
+        viewModel.events.test {
+            viewModel.setGroupBy(GroupBy.Tag)
+            advanceUntilIdle()
+            assertEquals(InsightsEvent.FiltersUnreadable(GroupBy.Tag), awaitItem())
+            viewModel.askResetFilters(GroupBy.Tag)
+            advanceUntilIdle()
+            assertEquals(InsightsDialog.ConfirmResetFilters(GroupBy.Tag), viewModel.state.value.dialog)
+
+            viewModel.confirmResetFilters()
+            advanceUntilIdle()
+            assertEquals(InsightsEvent.FiltersReset, awaitItem())
+        }
+        assertEquals(1, filter.resets)
+        assertEquals(GroupBy.Tag, preferences.prefs.value.insightsGroupBy)
+        assertEquals(GroupBy.Tag, viewModel.state.value.groupBy)
+        assertNull(viewModel.state.value.dialog)
+    }
+
+    @Test
+    fun `cancelling the filter reset writes nothing`() = runTest(dispatcher) {
+        val filter = MalformedFilter(preferences)
+        val viewModel = malformedFilterViewModel(filter)
+        viewModel.events.test {
+            viewModel.setGroupBy(GroupBy.Tag)
+            advanceUntilIdle()
+            assertEquals(InsightsEvent.FiltersUnreadable(GroupBy.Tag), awaitItem())
+        }
+
+        viewModel.askResetFilters(GroupBy.Tag)
+        advanceUntilIdle()
+        viewModel.dismissDialog()
+        viewModel.confirmResetFilters()
+        advanceUntilIdle()
+
+        assertEquals(0, filter.resets)
+        assertEquals(1, filter.groupByWrites)
+        assertEquals(GroupBy.Category, preferences.prefs.value.insightsGroupBy)
+        assertNull(viewModel.state.value.dialog)
+    }
+
+    @Test
+    fun `the filter reset confirmation survives process death`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = malformedFilterViewModel(MalformedFilter(preferences), handle)
+        first.askResetFilters(GroupBy.Tag)
+        advanceUntilIdle()
+
+        val restored = malformedFilterViewModel(MalformedFilter(preferences), handle.afterProcessDeath())
+
+        assertEquals(InsightsDialog.ConfirmResetFilters(GroupBy.Tag), restored.state.value.dialog)
     }
 
     @Test
