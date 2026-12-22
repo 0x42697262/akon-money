@@ -93,7 +93,15 @@ fun LifestyleInflationScreen() {
                 onRetry = viewModel::retry,
             )
         }
-    InflationContent(state, actions)
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect {
+            scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
+        }
+    }
+    InflationContent(state, actions, snackbarHostState)
 }
 
 @Composable

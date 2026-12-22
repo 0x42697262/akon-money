@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,8 +79,9 @@ private const val KEY_INCOME = "income"
 private const val KEY_ADD = "add"
 
 @Composable
-fun InflationContent(state: InflationState, actions: InflationActions) {
+fun InflationContent(state: InflationState, actions: InflationActions, snackbarHostState: SnackbarHostState? = null) {
     Scaffold(
+        snackbarHostState = snackbarHostState,
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(R.string.inflation_title),

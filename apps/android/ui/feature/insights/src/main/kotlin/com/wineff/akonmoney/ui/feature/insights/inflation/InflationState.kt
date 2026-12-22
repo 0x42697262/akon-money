@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.insights.inflation
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.report.InflationTier
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -101,3 +102,7 @@ class InflationActions(
     val onDismissMigration: () -> Unit = {},
     val onRetry: () -> Unit = {},
 )
+
+sealed interface InflationEvent {
+    data class SaveFailed(val cause: DomainError) : InflationEvent
+}

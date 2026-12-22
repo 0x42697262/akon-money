@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.insights.inflation
 
 import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.preferences.Income
@@ -12,6 +13,7 @@ import com.wineff.akonmoney.domain.report.InflationTier
 import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MonthSpending
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.ChartBar
@@ -95,6 +97,8 @@ private fun pesos(expression: String, code: String): Long {
     }
 }
 
+private const val SYNTHETIC_INCOME_FAILURE = "synthetic income failure"
+
 class InflationViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val currency = FakeCurrencyRepository().apply { evaluate = ::pesos }
@@ -104,6 +108,30 @@ class InflationViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `a refused income write keeps the typed step and reports a save failure`() = runTest(dispatcher) {
+        val income = FakeIncomeRepository(IncomeSteps(listOf(JAN_STEP), saved = true))
+        val refusing =
+            object : IncomeRepository by income {
+                override suspend fun setIncomeSteps(steps: List<IncomeStep>): Unit =
+                    throw DomainError.Storage(SYNTHETIC_INCOME_FAILURE)
+            }
+        val viewModel = InflationViewModel(SavedStateHandle(), refusing, FakePreferencesRepository(), currency, CLOCK)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        viewModel.openAddStep()
+        viewModel.setStepMonth(MAR_2026)
+        viewModel.setStepAmount("52000")
+
+        viewModel.events.test {
+            viewModel.saveStep()
+            advanceUntilIdle()
+            assertIs<InflationEvent.SaveFailed>(awaitItem())
+        }
+        val sheet = assertIs<InflationSheet.Step>(viewModel.state.value.sheet)
+        assertEquals("52000", sheet.amount)
+    }
 
     @Test
     fun `a core error shows the error state and retry loads the screen again`() = runTest(dispatcher) {
