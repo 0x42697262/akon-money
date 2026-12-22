@@ -521,7 +521,10 @@ mod tests {
             .collect();
         let listed: Vec<(i64, Vec<i64>)> =
             list(&conn, &filter).unwrap().items.iter().map(|row| (row.id, row.tags.iter().map(|tag| tag.id).collect())).collect();
+        let everything: Vec<(i64, Vec<i64>)> =
+            all(&conn).unwrap().iter().map(|row| (row.id, row.tags.iter().map(|tag| tag.id).collect())).collect();
         assert_eq!(listed, expected);
+        assert_eq!(everything, expected);
         assert_eq!(expected[0], (5, vec![]));
         assert_eq!(expected[1].1, vec![14]);
         assert_eq!(expected[2].1, vec![3, 0]);
