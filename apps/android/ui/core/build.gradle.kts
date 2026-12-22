@@ -63,10 +63,10 @@ dependencies {
     implementation(libs.coroutines.android)
     debugImplementation(libs.compose.ui.tooling)
 
-    testFixturesImplementation(platform(libs.compose.bom))
-    testFixturesImplementation(libs.activity.compose)
-    testFixturesImplementation(libs.compose.ui.test)
-    testFixturesImplementation(libs.coroutines.test)
+    testFixturesCompileOnly(platform(libs.compose.bom))
+    testFixturesCompileOnly(libs.activity.compose)
+    testFixturesCompileOnly(libs.compose.ui.test)
+    testFixturesCompileOnly(libs.coroutines.test)
 
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.junit)
