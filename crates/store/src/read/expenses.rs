@@ -32,9 +32,6 @@ pub fn get(conn: &Connection, id: i64) -> Result<ExpenseRecord, StoreError> {
 const LOCAL_DATE_FUNCTION: &str = "device_local_date";
 const LOCAL_DATE_SQL: &str = "device_local_date(spent_at)";
 
-/// Binds `device_local_date(spent_at)` on `conn` to `zone` (NULL for an unreadable date) and
-/// builds the WHERE clause of `query`. SQLite has no IANA rules, so the range and weekday
-/// filters call back into Rust for each row; paging, counting and sorting stay in SQL.
 fn filter_sql(conn: &Connection, query: &ExpenseQuery, zone: &DeviceZone) -> Result<(String, Vec<Value>), StoreError> {
     let bound = zone.clone();
     conn.create_scalar_function(
