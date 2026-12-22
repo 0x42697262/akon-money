@@ -432,7 +432,7 @@ mod tests {
 
     #[test]
     fn spent_at_years_outside_four_digits_are_line_numbered_errors() {
-        for (bad, line) in [("+12026-07-08", 3), ("-1/1/1", 3), ("+12026-07-08T12:00:00+08:00", 3), ("10000-01-01", 3)] {
+        for (bad, line) in [("+12026-07-08", 3), ("-1/1/1", 3), ("+12026-07-08T12:00:00+08:00", 3), ("10000-01-01", 3), ("+10000-01-01", 3)] {
             let csv = format!("tags,spent_at,amount_minor\r\n,2026-07-07,1.00\r\n,{bad},1.00\r\n");
             let err = expenses_from_csv(&csv).unwrap_err();
             assert_eq!(
