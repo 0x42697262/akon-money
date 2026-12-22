@@ -1,6 +1,6 @@
 //! Report money in integer minor units, and the one rule that rounds a derived value to them.
 
-use crate::constants::DECIMAL_BASE;
+use crate::constants::{DECIMAL_BASE, DECIMAL_BASE_EXACT, HALF_DENOMINATOR};
 use crate::input::Expense;
 
 /// Exponent of a report that has no rows to take one from.
@@ -36,7 +36,7 @@ pub fn major_to_minor(major: f64, exponent: u32) -> i64 {
 }
 
 fn power_of_ten(power: u64) -> Option<i128> {
-    u32::try_from(power).ok().and_then(|power| 10_i128.checked_pow(power))
+    u32::try_from(power).ok().and_then(|power| DECIMAL_BASE_EXACT.checked_pow(power))
 }
 
 fn shifted(digits: i128, shift: i64) -> i128 {
@@ -49,7 +49,7 @@ fn shifted(digits: i128, shift: i64) -> i128 {
         return 0;
     };
     let quotient = digits / divisor;
-    if (digits % divisor) * 2 >= divisor {
+    if (digits % divisor) * HALF_DENOMINATOR >= divisor {
         quotient + 1
     } else {
         quotient
