@@ -77,6 +77,13 @@ scripts/             release-android.sh (signed release APK), material-symbols-f
 - Commits: conventional style (`chore(...)`, `test:`, `docs:`), one logical change each, docs in
   their own commit. No attribution lines. Do not push unless asked.
 
+## Engineering guidelines
+
+Also follow [`docs/engineering-guidelines.md`](docs/engineering-guidelines.md) (the owner's
+stack-agnostic rules) and run its section 17 checklist before calling a task done. This file wins
+where they differ: e.g. no comments at all in Kotlin (not even KDoc), and the schema and app_state
+constraints above.
+
 ## Build, test, verify
 
 Run everything inside the Nix devshell (`nix develop`, or direnv).
