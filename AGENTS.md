@@ -107,7 +107,9 @@ cargo run -p fixtures                        # regenerate tests/fixtures/synthet
 
 `scripts/check.sh` runs `cargo fmt --check` (report-only until the workspace is formatted), clippy,
 the Rust tests, cargo-deny, `scripts/tests/*.sh` and `./gradlew verify` under
-`flock /tmp/akon-gradle.lock` (override with `AKON_GRADLE_LOCK`). Gradle checks every dependency
+`flock /tmp/akon-gradle.lock` (override with `AKON_GRADLE_LOCK`). `cargo deny` fetches the
+advisory database over the network, so `scripts/check.sh` fails offline; an offline release needs
+`scripts/release-android.sh X.Y.Z --skip-checks` (it prints a warning and still tags). Gradle checks every dependency
 against `apps/android/gradle/verification-metadata.xml`; after a dependency change, regenerate it with
 `./gradlew --write-verification-metadata sha256 help verify :app:assembleDebug :app:assembleRelease`
 and review the diff.
