@@ -24,8 +24,8 @@ pub(crate) fn put_in(conn: &Connection, key: &str, value: &str, now: DateTime<Ut
 
 #[cfg(test)]
 mod tests {
-    use crate::test_clock::fixed_now;
     use super::*;
+    use crate::test_clock::{fixed_now, FIXED_NOW};
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
@@ -43,6 +43,14 @@ mod tests {
         assert_eq!(entry.value, r#"{"before":"","now":"52000"}"#);
         assert_eq!(entry.version, APP_STATE_ROW_VERSION);
         assert!(!entry.updated_at.is_empty());
+    }
+
+    #[test]
+    fn put_stamps_the_clock_it_is_given() {
+        let mut conn = mem();
+        let later = fixed_now() + chrono::Duration::hours(1);
+        assert_eq!(put(&mut conn, "akon-money:income:v1", "{}", fixed_now()).unwrap().updated_at, FIXED_NOW);
+        assert_eq!(put(&mut conn, "akon-money:income:v1", "[]", later).unwrap().updated_at, later.to_rfc3339());
     }
 
     #[test]

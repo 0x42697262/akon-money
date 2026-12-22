@@ -197,13 +197,13 @@ pub fn rebase_main_currency(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_clock::fixed_now;
     use rusqlite::Connection;
 
-use crate::error::StoreError;
+    use crate::error::StoreError;
     use crate::models::{NewExpense, RateInput, RateSource};
     use crate::read;
     use crate::write;
+    use crate::test_clock::{fixed_now, FIXED_NOW};
     use crate::write::currency::{apply_rate, main_currency, rebase_main_currency, remember_rate};
 
     const MANILA_MINUTES: i32 = 480;
@@ -286,6 +286,20 @@ use crate::error::StoreError;
             assert!(matches!(write::expenses::create(&mut conn, &bad, fixed_now()), Err(StoreError::Validation(_))));
         }
         assert_eq!(read::expenses::all(&conn).unwrap().len(), 0);
+    }
+
+    fn fetched_at(conn: &Connection) -> String {
+        conn.query_row("SELECT fetched_at FROM exchange_rates", [], |row| row.get(0)).unwrap()
+    }
+
+    #[test]
+    fn remembered_rates_stamp_the_clock_they_are_given() {
+        let conn = mem();
+        let later = fixed_now() + chrono::Duration::hours(1);
+        remember_rate(&conn, "USD", "PHP", &rate("63.8", RateSource::Manual, "2026-11-14"), fixed_now()).unwrap();
+        assert_eq!(fetched_at(&conn), FIXED_NOW);
+        remember_rate(&conn, "USD", "PHP", &rate("64.1", RateSource::Ecb, "2026-11-14"), later).unwrap();
+        assert_eq!(fetched_at(&conn), later.to_rfc3339());
     }
 
     #[test]

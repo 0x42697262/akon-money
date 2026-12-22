@@ -139,9 +139,9 @@ fn duplicate_or(error: rusqlite::Error, msg: &str) -> StoreError {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_clock::fixed_now;
     use super::*;
     use crate::models::NewExpense;
+    use crate::test_clock::{fixed_now, FIXED_NOW};
     use crate::read;
 
     fn mem() -> Connection {
@@ -149,6 +149,31 @@ mod tests {
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
         crate::db::migrate(&conn, fixed_now()).unwrap();
         conn
+    }
+
+    fn stamps(conn: &Connection, id: i64) -> (String, String) {
+        conn.query_row("SELECT created_at, updated_at FROM tags WHERE id = ?1", [id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+    }
+
+    #[test]
+    fn tag_writes_stamp_the_clock_they_are_given() {
+        let mut conn = mem();
+        let edited_at = fixed_now() + chrono::Duration::hours(1);
+        let renumbered_at = edited_at + chrono::Duration::hours(1);
+        let renamed_at = renumbered_at + chrono::Duration::hours(1);
+
+        let tag = create(&mut conn, &new_tag(None, "Travel", "#FF2D55", "Shopping", false), fixed_now()).unwrap();
+        assert_eq!(stamps(&conn, tag.id), (FIXED_NOW.to_string(), FIXED_NOW.to_string()));
+
+        update(&mut conn, tag.id, &new_tag(None, "Travel", "#000000", "Trips", false), edited_at).unwrap();
+        assert_eq!(stamps(&conn, tag.id), (FIXED_NOW.to_string(), edited_at.to_rfc3339()));
+
+        update(&mut conn, tag.id, &new_tag(Some(260), "Travel", "#000000", "Trips", false), renumbered_at).unwrap();
+        assert_eq!(stamps(&conn, 260), (FIXED_NOW.to_string(), renumbered_at.to_rfc3339()));
+
+        rename_category(&mut conn, "Trips", "Journeys", renamed_at).unwrap();
+        assert_eq!(stamps(&conn, 260), (FIXED_NOW.to_string(), renamed_at.to_rfc3339()));
     }
 
     fn new_tag(id: Option<i64>, name: &str, color: &str, category: &str, is_transfer: bool) -> NewTag {
