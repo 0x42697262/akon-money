@@ -93,7 +93,12 @@ const CURRENT_DIR: &str = ".";
 fn is_numbered_copy(name: &str, prefix: &str) -> bool {
     name.strip_prefix(prefix)
         .and_then(|rest| rest.strip_suffix(PRE_MIGRATION_BACKUP_SUFFIX))
-        .is_some_and(|version| !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit()))
+        .is_some_and(is_canonical_version)
+}
+
+fn is_canonical_version(text: &str) -> bool {
+    text.bytes().all(|byte| byte.is_ascii_digit())
+        && text.parse::<i64>().is_ok_and(|version| version.to_string() == text)
 }
 
 /// Apply every migration above the database's `user_version`, each step in its own
@@ -509,7 +514,12 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    const LOOKALIKE_SIBLINGS: [&str; 8] = [
+    const LOOKALIKE_SIBLINGS: [&str; 13] = [
+        "akon-money.db.pre-v+5.bak",
+        "akon-money.db.pre-v-1.bak",
+        "akon-money.db.pre-v\u{0665}.bak",
+        "akon-money.db.pre-v05.bak",
+        "akon-money.db.pre-v99999999999999999999999.bak",
         "akon-money.db.pre-vacation.bak",
         "akon-money.db.pre-v6-manual.bak",
         "akon-money.db.pre-v.bak",
@@ -548,11 +558,13 @@ mod tests {
     }
 
     #[test]
-    fn a_directory_named_like_an_old_copy_neither_blocks_the_open_nor_is_removed() {
+    fn a_directory_or_dangling_link_named_like_an_old_copy_neither_blocks_the_open_nor_is_removed() {
         let dir = scratch_dir("directory-sibling");
         let path = fixture_copy(&dir, "synthetic-v6.db");
         let lookalike = dir.join("akon-money.db.pre-v5.bak");
         std::fs::create_dir(&lookalike).unwrap();
+        let dangling = dir.join("akon-money.db.pre-v4.bak");
+        std::os::unix::fs::symlink(dir.join("missing-target"), &dangling).unwrap();
 
         let first = open(&path, fixed_now());
         let first_ok = first.is_ok();
@@ -561,6 +573,7 @@ mod tests {
         assert!(first_ok);
         assert_eq!(version_of(&path), SCHEMA_VERSION);
         assert!(lookalike.is_dir());
+        assert!(std::fs::symlink_metadata(&dangling).unwrap().file_type().is_symlink());
         remove_dir_if_present(&dir);
     }
 
