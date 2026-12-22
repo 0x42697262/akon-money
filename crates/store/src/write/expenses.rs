@@ -163,22 +163,20 @@ fn validate(new: &NewExpense) -> Result<String, StoreError> {
             "note exceeds the maximum length of {MAX_NOTE_LEN} characters"
         )));
     }
-    normalize_spent_at(&new.spent_at)
+    normalize_spent_at(&new.spent_at).ok_or_else(|| StoreError::Validation("invalid date".into()))
 }
 
 /// Accept an RFC 3339 timestamp (kept as-is) or a bare `YYYY-MM-DD` /
-/// `YYYY/MM/DD` date (normalized to `YYYY-MM-DD`).
-pub(crate) fn normalize_spent_at(value: &str) -> Result<String, StoreError> {
+/// `YYYY/MM/DD` date (normalized to `YYYY-MM-DD`); `None` for anything else.
+pub(crate) fn normalize_spent_at(value: &str) -> Option<String> {
     let value = value.trim();
     if DateTime::parse_from_rfc3339(value).is_ok() {
-        return Ok(value.to_string());
+        return Some(value.to_string());
     }
-    for format in ["%Y-%m-%d", "%Y/%m/%d"] {
-        if let Ok(date) = NaiveDate::parse_from_str(value, format) {
-            return Ok(date.format("%Y-%m-%d").to_string());
-        }
-    }
-    Err(StoreError::Validation("invalid date".into()))
+    ["%Y-%m-%d", "%Y/%m/%d"]
+        .iter()
+        .find_map(|format| NaiveDate::parse_from_str(value, format).ok())
+        .map(|date| date.format("%Y-%m-%d").to_string())
 }
 
 /// Replace an expense's tag links (deduplicated, order preserved).

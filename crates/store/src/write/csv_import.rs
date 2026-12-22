@@ -2,9 +2,10 @@
 //! **one transaction** — a bad row rolls the whole import back instead of
 //! leaving a partial import behind.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use rusqlite::Connection;
 
+use crate::currency::{lookup, Currency};
 use crate::error::StoreError;
 use crate::models::{
     NewExpense, NewTag, Tag, CURRENCY_EXPONENT, DEFAULT_TAG_CATEGORY, DEFAULT_TAG_COLOR,
@@ -15,6 +16,8 @@ use crate::write;
 /// One parsed CSV row, before tag names/ids are resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CsvImportExpense {
+    pub line: usize,
+    pub currency: Option<&'static Currency>,
     pub amount_minor: u64,
     pub notes: String,
     pub spent_at: String,
@@ -47,14 +50,22 @@ pub fn import_rows_summary(
 ) -> Result<CsvImportSummary, StoreError> {
     let tx = conn.transaction()?;
     let mut all_tags = read::tags::list(&tx)?;
+    let main = write::currency::main_currency(&tx)?;
     let mut summary = CsvImportSummary { imported: 0, created_tags: 0 };
     for row in rows {
+        if let Some(currency) = row.currency.filter(|currency| currency.code != main.code) {
+            return Err(StoreError::Validation(format!(
+                "line {}: {} rows need an exchange rate; only {} rows can be imported",
+                row.line, currency.code, main.code
+            )));
+        }
         let tag_ids = resolve_tag_ids(&tx, &mut all_tags, &row.tags, &mut summary.created_tags, now)?;
         let expense = NewExpense {
             amount_minor: row.amount_minor,
             notes: row.notes,
             spent_at: row.spent_at,
             tag_ids,
+            currency_code: row.currency.map(|currency| currency.code.to_string()),
             ..Default::default()
         };
         write::expenses::create_in(&tx, &expense, now)?;
@@ -123,6 +134,7 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
     let tags_idx = header_index(headers, "tags")?;
     let notes_idx = optional_header_index(headers, "notes");
     let exponent_idx = optional_header_index(headers, "currency_exponent");
+    let currency_idx = optional_header_index(headers, "currency_code");
 
     let mut expenses = Vec::new();
     for (row_index, row) in rows.iter().enumerate().skip(1) {
@@ -130,17 +142,28 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
             continue;
         }
         let line = row_index + 1;
-        let exponent = match field(row, exponent_idx).filter(|v| !v.trim().is_empty()) {
-            Some(raw) => raw.trim().parse::<u32>().map_err(|_| {
-                StoreError::Validation(format!("line {line}: currency_exponent is invalid"))
-            })?,
-            None => CURRENCY_EXPONENT,
+        let currency = match non_blank(field(row, currency_idx)) {
+            Some(code) => Some(
+                lookup(code)
+                    .ok_or_else(|| StoreError::Validation(format!("line {line}: unknown currency: {code}")))?,
+            ),
+            None => None,
         };
+        let declared_exponent = match non_blank(field(row, exponent_idx)) {
+            Some(raw) => Some(raw.parse::<u32>().map_err(|_| {
+                StoreError::Validation(format!("line {line}: currency_exponent is invalid"))
+            })?),
+            None => None,
+        };
+        let exponent = exponent_for(currency, declared_exponent)
+            .map_err(|error| StoreError::Validation(format!("line {line}: {error}")))?;
         let amount_minor =
             parse_amount_minor(field_required(row, amount_idx, "amount_minor", line)?, exponent)
                 .map_err(|e| StoreError::Validation(format!("line {line}: {e}")))?;
-        let spent_at = normalize_spent_at_date(field_required(row, spent_at_idx, "spent_at", line)?)
-            .map_err(|e| StoreError::Validation(format!("line {line}: {e}")))?;
+        let spent_at = write::expenses::normalize_spent_at(field_required(row, spent_at_idx, "spent_at", line)?)
+            .ok_or_else(|| {
+                StoreError::Validation(format!("line {line}: spent_at must be RFC3339, YYYY-MM-DD, or YYYY/MM/DD"))
+            })?;
         let tags = field(row, Some(tags_idx))
             .unwrap_or_default()
             .split(',')
@@ -151,6 +174,8 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
         let notes = field(row, notes_idx).unwrap_or_default().trim().to_string();
 
         expenses.push(CsvImportExpense {
+            line,
+            currency,
             amount_minor,
             notes,
             spent_at,
@@ -162,20 +187,20 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
 
 // ── parsing internals ───────────────────────────────────────────────────────
 
-fn normalize_spent_at_date(spent_at: &str) -> Result<String, String> {
-    let value = spent_at.trim();
-    if value.is_empty() {
-        return Err("spent_at is required".into());
+fn non_blank(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
+}
+
+fn exponent_for(currency: Option<&'static Currency>, declared: Option<u32>) -> Result<u32, String> {
+    match (currency, declared) {
+        (Some(currency), Some(declared)) if declared != currency.exponent => Err(format!(
+            "currency_exponent {declared} does not match {} ({})",
+            currency.code, currency.exponent
+        )),
+        (Some(currency), _) => Ok(currency.exponent),
+        (None, Some(declared)) => Ok(declared),
+        (None, None) => Ok(CURRENCY_EXPONENT),
     }
-    if DateTime::parse_from_rfc3339(value).is_ok() {
-        return Ok(value.to_string());
-    }
-    for format in ["%Y-%m-%d", "%Y/%m/%d"] {
-        if let Ok(date) = NaiveDate::parse_from_str(value, format) {
-            return Ok(date.format("%Y-%m-%d").to_string());
-        }
-    }
-    Err("spent_at must be RFC3339, YYYY-MM-DD, or YYYY/MM/DD".into())
 }
 
 fn parse_amount_minor(raw: &str, exponent: u32) -> Result<u64, String> {
@@ -291,14 +316,115 @@ fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, StoreError> {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_clock::fixed_now;
     use super::*;
+    use crate::test_clock::fixed_now;
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
         crate::db::migrate(&conn, fixed_now()).unwrap();
         conn
+    }
+
+    fn rate(value: &str) -> Option<crate::models::RateInput> {
+        Some(crate::models::RateInput {
+            rate: value.into(),
+            source: crate::models::RateSource::Manual,
+            date: "2026-07-07".into(),
+        })
+    }
+
+    fn foreign(amount_minor: u64, code: &str, spent_at: &str, rate_value: &str) -> NewExpense {
+        NewExpense {
+            amount_minor,
+            notes: code.into(),
+            spent_at: spent_at.into(),
+            currency_code: Some(code.into()),
+            rate: rate(rate_value),
+            ..Default::default()
+        }
+    }
+
+    fn exported(conn: &Connection) -> String {
+        let bytes = crate::read::csv_export::csv_bytes(conn, &crate::read::csv_export::default_columns()).unwrap();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    fn with_main(code: &str) -> Connection {
+        let mut conn = mem();
+        crate::write::app_state::put(&mut conn, crate::currency::MAIN_CURRENCY_KEY, code, fixed_now()).unwrap();
+        conn
+    }
+
+    fn count(conn: &Connection) -> i64 {
+        conn.query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0)).unwrap()
+    }
+
+    #[test]
+    fn exported_usd_and_jpy_rows_are_refused_by_line_instead_of_relabeled_as_the_main_currency() {
+        let mut source = mem();
+        let peso = NewExpense { amount_minor: 12_345, spent_at: "2026-07-09T12:00:00+08:00".into(), ..Default::default() };
+        crate::write::expenses::create(&mut source, &peso, fixed_now()).unwrap();
+        crate::write::expenses::create(&mut source, &foreign(2_000, "USD", "2026-07-08T12:00:00+08:00", "56"), fixed_now()).unwrap();
+        crate::write::expenses::create(&mut source, &foreign(1_500, "JPY", "2026-07-07T12:00:00+08:00", "0.39"), fixed_now()).unwrap();
+        let csv = exported(&source);
+
+        let mut target = mem();
+        let rows = expenses_from_csv(&csv).unwrap();
+        let err = import_rows_summary(&mut target, rows, fixed_now()).unwrap_err();
+        assert_eq!(err.to_string(), "line 3: USD rows need an exchange rate; only PHP rows can be imported");
+        assert_eq!(count(&target), 0);
+
+        let jpy_only: String = csv.lines().enumerate().filter(|(index, _)| *index != 1 && *index != 2).map(|(_, line)| format!("{line}\r\n")).collect();
+        let err = import_rows_summary(&mut target, expenses_from_csv(&jpy_only).unwrap(), fixed_now()).unwrap_err();
+        assert_eq!(err.to_string(), "line 2: JPY rows need an exchange rate; only PHP rows can be imported");
+        assert_eq!(count(&target), 0);
+    }
+
+    #[test]
+    fn exported_rows_in_the_main_currency_round_trip_with_their_currency_and_exponent() {
+        for (code, amount_minor, display) in [("JPY", 1_500, "¥1,500"), ("USD", 2_000, "$20.00")] {
+            let mut source = with_main(code);
+            let row = NewExpense { amount_minor, spent_at: "2026-07-07T12:00:00+08:00".into(), ..Default::default() };
+            crate::write::expenses::create(&mut source, &row, fixed_now()).unwrap();
+
+            let mut target = with_main(code);
+            import_rows(&mut target, expenses_from_csv(&exported(&source)).unwrap(), fixed_now()).unwrap();
+
+            let imported = &crate::read::expenses::all(&target).unwrap()[0];
+            assert_eq!(imported.currency_code, code);
+            assert_eq!(imported.amount_minor, amount_minor);
+            assert_eq!(imported.amount_display, display);
+        }
+    }
+
+    #[test]
+    fn a_divided_jpy_amount_uses_the_currency_exponent() {
+        let mut target = with_main("JPY");
+        let rows = expenses_from_csv("tags,spent_at,amount_minor,currency_code\r\n,2026-07-07,1500\r\n").unwrap();
+        import_rows(&mut target, rows, fixed_now()).unwrap();
+        assert_eq!(crate::read::expenses::all(&target).unwrap()[0].amount_display, "¥1,500");
+        let err = expenses_from_csv("tags,spent_at,amount_minor,currency_code\r\n,2026-07-07,15.00,JPY\r\n").unwrap_err();
+        assert_eq!(err.to_string(), "line 2: amount_minor has too many decimal places");
+    }
+
+    #[test]
+    fn unknown_or_mismatched_currencies_are_line_numbered_errors() {
+        let err = expenses_from_csv("tags,spent_at,amount_minor,currency_code\r\n,2026-07-07,1.00,PHP\r\n,2026-07-07,1.00,XXX\r\n").unwrap_err();
+        assert_eq!(err.to_string(), "line 3: unknown currency: XXX");
+        let err = expenses_from_csv("tags,spent_at,amount_minor,currency_code,currency_exponent\r\n,2026-07-07,1500,JPY,2\r\n").unwrap_err();
+        assert_eq!(err.to_string(), "line 2: currency_exponent 2 does not match JPY (0)");
+    }
+
+    #[test]
+    fn rows_without_a_currency_code_still_import_as_the_main_currency() {
+        let mut target = mem();
+        let rows = expenses_from_csv("tags,spent_at,amount_minor,currency_code\r\n,2026-07-07,1.00,\r\n").unwrap();
+        import_rows(&mut target, rows, fixed_now()).unwrap();
+        let legacy = expenses_from_csv("tags,spent_at,amount_minor\r\n,2026-07-07,2.00\r\n").unwrap();
+        import_rows(&mut target, legacy, fixed_now()).unwrap();
+        let codes: Vec<String> = crate::read::expenses::all(&target).unwrap().into_iter().map(|row| row.currency_code).collect();
+        assert_eq!(codes, vec!["PHP", "PHP"]);
     }
 
     #[test]
