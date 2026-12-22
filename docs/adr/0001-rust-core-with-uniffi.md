@@ -14,8 +14,10 @@ instead of rewriting it in Kotlin: not recorded.
 
 - Persistence and domain rules live in `crates/store` (rusqlite, SQLite).
 - The report engines were ported from TypeScript to Rust in `crates/analytics` (`77dc7ca`,
-  `e3ffd18`, `53d6c71`, then the extended engines on 2026-11-17). The frozen outputs of the
-  TypeScript engines (`tests/fixtures/goldens/`) judge the port (`crates/analytics/tests/goldens.rs`).
+  `e3ffd18`, then the extended engines on 2026-11-17). The frozen outputs of the TypeScript
+  engines (`tests/fixtures/goldens/`) judge the port (`crates/analytics/tests/goldens.rs`).
+- New Rust-only engines have no TypeScript golden: the Insights overview and Home month pace
+  (`53d6c71`) are checked by shape assertions in `goldens.rs` only.
 - `crates/ffi` is a thin UniFFI facade: one `Store` object plus records, and a single error type
   `FfiError` (`Validation`, `NotFound`, `Storage`), each variant carrying `detail`
   (`crates/ffi/src/error.rs`). It holds no rules of its own.
