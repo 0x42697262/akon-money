@@ -7,6 +7,7 @@ use crate::constants::{
     NORMAL_HISTORY_MONTHS, NORMAL_MIN_MONTHS, P25, P50, P75, PROJECTION_MAX_PACE, PROJECTION_MIN_PACE,
 };
 use crate::input::Expense;
+use crate::money::{minor_amount, report_exponent, round_minor};
 use crate::normalize::{is_spending_expense, LocalZone};
 use crate::stats::percentile;
 
@@ -46,11 +47,12 @@ struct Spending {
 impl Spending {
     fn of(records: &[Expense], zone: LocalZone) -> Self {
         let mut by_day = HashMap::new();
+        let exponent = report_exponent(records);
         for expense in records.iter().filter(|expense| is_spending_expense(expense)) {
             let Some(date) = zone.local_date(&expense.spent_at) else {
                 continue;
             };
-            *by_day.entry(date).or_insert(0) += expense.main_amount_minor.unwrap_or(expense.amount_minor) as i64;
+            *by_day.entry(date).or_insert(0) += minor_amount(expense, exponent);
         }
         let first_month = by_day.keys().map(|date| month_index_of(*date)).min();
         Self { by_day, first_month }
@@ -111,7 +113,7 @@ fn normal_month(spending: &Spending, month: i32, days: u32) -> Option<NormalMont
     }
     let at = |index: usize, rank: f64| {
         let values: Vec<f64> = curves.iter().map(|curve| curve[index] as f64).collect();
-        percentile(&values, rank).round() as i64
+        round_minor(percentile(&values, rank))
     };
     let indexes = 0..days as usize;
     Some(NormalMonth {
@@ -132,12 +134,12 @@ fn projection(total: i64, elapsed: u32, days: u32, normal: Option<&NormalMonth>)
                 1.0
             };
             (elapsed..=days)
-                .map(|dom| total + (pace * (normal.median[dom as usize - 1] - base) as f64).round() as i64)
+                .map(|dom| total + round_minor(pace * (normal.median[dom as usize - 1] - base) as f64))
                 .collect()
         }
         None => {
             let rate = total as f64 / f64::from(elapsed);
-            (elapsed..=days).map(|dom| total + (rate * f64::from(dom - elapsed)).round() as i64).collect()
+            (elapsed..=days).map(|dom| total + round_minor(rate * f64::from(dom - elapsed))).collect()
         }
     }
 }
@@ -171,8 +173,8 @@ fn curve_of(spending: &Spending, month: i32, as_of: NaiveDate) -> MonthCurve {
         days_in_month: days,
         elapsed_days: elapsed,
         is_current,
-        per_day_minor: (total_minor as f64 / f64::from(elapsed)).round() as i64,
-        median_day_minor: percentile(&values, P50).round() as i64,
+        per_day_minor: round_minor(total_minor as f64 / f64::from(elapsed)),
+        median_day_minor: round_minor(percentile(&values, P50)),
         biggest_day_minor: biggest.map(|(_, amount)| *amount).unwrap_or_default(),
         biggest_day: biggest.map(|(index, _)| index as u32 + 1),
         daily,
