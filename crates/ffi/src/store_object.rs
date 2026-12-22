@@ -482,7 +482,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use crate::records::{CsvColumnKeyInput, DrillFilterInput, ExpenseQueryInput, GroupByInput, NewExpenseInput, NewTagInput, SortInput};
+    use crate::records::{CsvColumnConfigOut, CsvColumnKeyInput, DrillFilterInput, ExpenseQueryInput, GroupByInput, NewExpenseInput, NewTagInput, SortInput};
     use crate::extended::{ExtendedOptionsInput, ProjectionMethodInput};
     use crate::error::FfiError;
     use crate::store_object::Store;
@@ -1000,6 +1000,7 @@ mod tests {
         let updated = store.update_expense(created.id, expense_at(1_000, "2026-03-31T22:30:00Z"), BERLIN.into()).unwrap();
         assert_eq!(updated.spent_on, "2026-04-01");
         assert_eq!(store.list_expenses(all_pages(), "Z".into()).unwrap().items[0].spent_on, "2026-03-31");
+        assert_eq!(store.list_expenses(all_pages(), BERLIN.into()).unwrap().items[0].spent_on, "2026-04-01");
         let april = store
             .drill_down(
                 DrillFilterInput::Month { month: "2026-04".into() },
@@ -1128,6 +1129,30 @@ mod tests {
         };
         assert!(store.rebase_main_currency("EUR".into(), april_rate(), utc.into()).is_err(), "rebase_main_currency Z");
         assert_eq!(store.rebase_main_currency("EUR".into(), april_rate(), berlin.into()).unwrap(), 1, "rebase_main_currency Berlin");
+        drop(store);
+        remove_if_present(path);
+    }
+
+    #[test]
+    fn a_date_only_csv_export_writes_the_date_of_the_zone_it_is_given() {
+        let (store, path) = new_store("csv-zone.db");
+        store.create_expense(expense_at(1_000, "2026-03-31T22:30:00Z"), MANILA.into()).unwrap();
+        let date_only = || {
+            vec![CsvColumnConfigOut {
+                key: CsvColumnKeyInput::SpentAt,
+                header: "spent_at".into(),
+                tags_as_ids: false,
+                amount_minor_divided: false,
+                spent_at_date_only: true,
+            }]
+        };
+        let exported = |zone: &str| -> Vec<String> {
+            let bytes = store.export_csv(date_only(), zone.into()).unwrap();
+            String::from_utf8(bytes).unwrap().lines().skip(1).map(str::to_string).collect()
+        };
+
+        assert_eq!(exported(BERLIN), vec!["2026/04/01"]);
+        assert_eq!(exported("Z"), vec!["2026/03/31"]);
         drop(store);
         remove_if_present(path);
     }
