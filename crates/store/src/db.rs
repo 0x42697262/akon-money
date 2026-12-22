@@ -78,6 +78,9 @@ fn remove_older_backups(db_path: &Path, keep: &Path) -> Result<(), StoreError> {
     };
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
         let name = entry.file_name().to_string_lossy().into_owned();
         if is_numbered_copy(&name, &prefix) && Some(entry.file_name().as_os_str()) != keep.file_name() {
             fs::remove_file(entry.path())?;
@@ -542,6 +545,23 @@ mod tests {
         expected.sort();
         assert_eq!(files_in(&dir), expected);
         drop(conn);
+        remove_dir_if_present(&dir);
+    }
+
+    #[test]
+    fn a_directory_named_like_an_old_copy_neither_blocks_the_open_nor_is_removed() {
+        let dir = scratch_dir("directory-sibling");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        let lookalike = dir.join("akon-money.db.pre-v5.bak");
+        std::fs::create_dir(&lookalike).unwrap();
+
+        let first = open(&path, fixed_now());
+        let first_ok = first.is_ok();
+        drop(first);
+
+        assert!(first_ok);
+        assert_eq!(version_of(&path), SCHEMA_VERSION);
+        assert!(lookalike.is_dir());
         remove_dir_if_present(&dir);
     }
 
