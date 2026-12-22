@@ -10,13 +10,14 @@ rate lookup.
 | Stage | Code (paths) | What it does |
 |---|---|---|
 | Schema + migrations | `crates/store/src/db.rs` | `open` copies an existing older database to `<db>.pre-v<old version>.bak` (`VACUUM INTO`, newest copy only; no copy, no migration), sets WAL + foreign keys and calls `migrate`; `SCHEMA_VERSION = 7`; each of `MIGRATION_V1..V7` above `user_version` runs in its own `BEGIN IMMEDIATE` transaction with its own version bump; refuses a newer version; seeds starter tags. Restore candidates open through `open_without_backup`. |
-| Store queries | `crates/store/src/read/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_export`, `recurring`) | Read functions over `&Connection` (list/get, day summaries, stored rates, provisional needs, CSV export). The backup module also opens candidate files by path for validation, and `snapshot_to_file` writes a copy of the live database to a file. |
+| Device-zone dates | `crates/zone/src/lib.rs` | `DeviceZone::parse` reads the device zone ID (an IANA name, `Z` or `±HH:MM`) against the tz database bundled into the `.so` (jiff `TimeZoneDatabase::bundled()`, jiff-tzdb, IANA 2026f). `local_date` turns a stored `spent_at` into the device-zone calendar date: an instant (`…Z`, `…+08:00`) through the zone's rules at that instant, a bare `YYYY-MM-DD` and an offset-less local timestamp as their own date, anything else `None`. Store and analytics both use it, so they agree with Kotlin's `localDateOf`. |
+| Store queries | `crates/store/src/read/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_export`, `recurring`) | Read functions over `&Connection` (list/get, day summaries, stored rates, provisional needs, CSV export). `expenses::list`, `ids` and `day_summaries` take a `&DeviceZone`: `filter_sql` registers the SQL function `device_local_date(spent_at)` bound to that zone on every filtered read, and the range and weekday clauses call it, so counting, sorting and paging stay in SQL. The backup module also opens candidate files by path for validation, and `snapshot_to_file` writes a copy of the live database to a file. |
 | Store commands | `crates/store/src/write/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_import`) | Mutations. Multi-statement writes run in one `rusqlite::Transaction` (expense create/update, `retag_many`, `delete_many`, `restore_many`, tag `update` when it renumbers the tag ID, `rename_category`, `apply_rate`, `rebase_main_currency`, CSV import). Single-statement writes rely on SQLite autocommit (`app_state::put`, tag `create`/`delete`, tag `update` that keeps the ID, expense `delete`, `remember_rate`). Restore uses the SQLite backup API. |
 | CSV | `crates/store/src/read/csv_export.rs`, `crates/store/src/write/csv_import.rs` | Configurable-column export with BOM; parse + all-or-nothing import. |
 | Backup | `crates/store/src/read/backup.rs`, `crates/store/src/write/backup.rs` | `stats`, `snapshot_to_file`, `validate_db_file`, `inspect_db_file`, `validate_current_db`, `restore_from_file`. |
 | Currency + money math | `crates/store/src/currency.rs`, `crates/store/src/expression.rs`, `crates/store/src/money.rs` | Currency table (`CURRENCIES`, `lookup`, `DEFAULT_MAIN_CURRENCY = "PHP"`); exact rational arithmetic (`evaluate_amount`, `convert`, `parse_rate`); decimal rendering (`render_with_symbol`). |
-| Analytics | `crates/analytics/src/` (`report`, `overview`, `drill_down`, `drill`, `month_curves`, `inflation_steps`, `extended/`, `normalize`, `tiers`) | Pure report engines over `analytics::input::Expense`; read `main_amount_minor` (`normalize.rs`). |
-| FFI facade | `crates/ffi/src/` (`store_object.rs`, `records.rs`, `reports.rs`, `extended.rs`, `error.rs`) | `#[uniffi::Object] Store` wrapping `Mutex<Connection>`; record conversions; free functions `evaluate_amount`, `currencies`, `inspect_backup`, `validate_backup`, `spending_tiers`, scenario functions. |
+| Analytics | `crates/analytics/src/` (`report`, `overview`, `drill_down`, `drill`, `month_curves`, `inflation_steps`, `extended/`, `normalize`, `tiers`) | Pure report engines over `analytics::input::Expense`; read `main_amount_minor` (`normalize.rs`). `LocalZone` is `zone::DeviceZone`; the engines take `&LocalZone`. |
+| FFI facade | `crates/ffi/src/` (`store_object.rs`, `records.rs`, `reports.rs`, `extended.rs`, `error.rs`) | `#[uniffi::Object] Store` wrapping `Mutex<Connection>`; record conversions; free functions `evaluate_amount`, `currencies`, `inspect_backup`, `validate_backup`, `spending_tiers`, `is_known_zone`, scenario functions. Every dated read takes `zone_id: String` and answers an unknown ID with `FfiError::Validation`. |
 | Bindgen | `crates/uniffi-bindgen/src/main.rs` | Calls `uniffi::uniffi_bindgen_main()`; kept out of the Android `.so`. |
 | Fixtures | `crates/fixtures/src/` (`dataset.rs`, `output.rs`, `main.rs`) | `cargo run -p fixtures` writes `tests/fixtures/synthetic-{v5,v6,v7}.db` + JSON. |
 | `:core:ffi` | `apps/android/core/ffi/build.gradle.kts` | `GenerateFfiBindings` (cargo build `--profile bindgen` + `uniffi-bindgen generate --language kotlin`) and `BuildFfiNative` (`cargo ndk ... build -p ffi --release`). |
@@ -72,9 +73,11 @@ rate lookup.
    Insights: `InsightsViewModel` uses `reports.analyzeSpending(range)`, `reports.overview(from, to, today, groupBy)`
    (merged per range by `mergeOverviews` / `mergeReports` in `InsightsMerge.kt`) and `reports.drillDown(...)`.
 2. `ReportRepositoryImpl` (`data/report/`) wraps each in `runner.observe`, passing ISO date strings and
-   `zoneMinutes()` (UTC offset of the `Clock` zone, `CoreRunner.kt`). The clock is the app's one
-   `SystemZoneClock`, which re-reads the device zone on every call, so a zone change takes effect on
-   the next query.
+   `zoneId()` (`CoreRunner.kt`): the `Clock` zone's `normalized().id`, so a region zone goes as its
+   IANA name (`Asia/Manila`) and a fixed-rule zone as its offset (`+08:00`, `Z`). If
+   `core.isKnownZone` says the bundled tz database lacks the name, it sends the zone's current
+   offset instead. The clock is the app's one `SystemZoneClock`, which re-reads the device zone on
+   every call, so a zone change takes effect on the next query.
 3. FFI `Store::month_pace` / `overview` / `analyze_spending` (`store_object.rs`) load every row with
    `store::read::expenses::all`, convert via `analytics_records` (carrying `main_amount_minor`), then call
    `analytics::overview::month_pace`, `analytics::overview::overview_grouped`, or
@@ -176,7 +179,11 @@ rate lookup.
   `only ApplicationScope builds a coroutine scope` keeps other `CoroutineScope(`, `SupervisorJob(` and
   `GlobalScope` out of `src/main`.
 - **Time**: `DataAppContainer` builds one `SystemZoneClock` (re-reads `ZoneId.systemDefault()` on each
-  call) and passes it to `DataLayer` and `AppViewModelFactory`. The Konsist rule
+  call) and passes it to `DataLayer` and `AppViewModelFactory`. Every Rust read that needs a local
+  date gets the zone ID from `CoreSession.zoneId()` and reads each instant with the offset the zone
+  had at that instant (`crates/zone`), so days and months stay right across daylight saving time.
+  Stored `spent_at` values are never rewritten: the old app's UTC (`…Z`) rows, newer `+08:00` rows
+  and bare dates are all read as they are. The Konsist rule
   `only AppContainer reads the system clock` bans `Clock.system*`, `System.currentTimeMillis`,
   `ZoneId.systemDefault` and argument-less `now()` elsewhere in `src/main`.
 - **UI error and load states**: every screen state carries `load: LoadState` (`Loading`,
