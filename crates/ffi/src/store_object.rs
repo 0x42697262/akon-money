@@ -284,16 +284,16 @@ impl Store {
         let conn = self.conn()?;
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
-        let clipped = filter_by_date_range(&records, &from, &to, zone);
-        Ok(analytics::report::analyze(&clipped, zone).into())
+        let clipped = filter_by_date_range(&records, &from, &to, &zone);
+        Ok(analytics::report::analyze(&clipped, &zone).into())
     }
 
     pub fn analyze_spending(&self, from: String, to: String, zone_minutes: i32) -> Result<AnalyticsReportOut, FfiError> {
         let conn = self.conn()?;
         let records = spending_only(&analytics_records(store::read::expenses::all(&conn)?));
         let zone = zone_of(zone_minutes)?;
-        let clipped = filter_by_date_range(&records, &from, &to, zone);
-        Ok(analytics::report::analyze(&clipped, zone).into())
+        let clipped = filter_by_date_range(&records, &from, &to, &zone);
+        Ok(analytics::report::analyze(&clipped, &zone).into())
     }
 
     pub fn drill_down(
@@ -309,7 +309,7 @@ impl Store {
         let records = analytics_records(rows.clone());
         let zone = zone_of(zone_minutes)?;
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
-        let drill = analytics::drill_down::drill_down(&records, &filter.into(), period, date_of(&today)?, zone);
+        let drill = analytics::drill_down::drill_down(&records, &filter.into(), period, date_of(&today)?, &zone);
         let mut by_id: HashMap<i64, store::models::ExpenseRecord> = rows.into_iter().map(|row| (row.id, row)).collect();
         let expenses = drill.expense_ids.iter().filter_map(|id| by_id.remove(id)).map(ExpenseRecordOut::from).collect();
         Ok(DrillDownOut::new(drill, expenses))
@@ -327,14 +327,14 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
-        Ok(analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), zone).into())
+        Ok(analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), &zone).into())
     }
 
     pub fn month_pace(&self, today: String, zone_minutes: i32) -> Result<MonthPaceOut, FfiError> {
         let conn = self.conn()?;
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
-        Ok(analytics::overview::month_pace(&records, date_of(&today)?, zone).into())
+        Ok(analytics::overview::month_pace(&records, date_of(&today)?, &zone).into())
     }
 
     pub fn category_series(
@@ -347,8 +347,8 @@ impl Store {
         let conn = self.conn()?;
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
-        let clipped = filter_by_date_range(&records, &from, &to, zone);
-        Ok(analytics::drill::category_series(&clipped, &name, zone).into())
+        let clipped = filter_by_date_range(&records, &from, &to, &zone);
+        Ok(analytics::drill::category_series(&clipped, &name, &zone).into())
     }
 
     pub fn extended_metrics(
@@ -362,7 +362,7 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
         let options = options.into_options(from, to);
-        Ok(analytics::extended::extended_metrics(&records, &options, zone).into())
+        Ok(analytics::extended::extended_metrics(&records, &options, &zone).into())
     }
 
     pub fn lifestyle_inflation_steps(
@@ -375,7 +375,7 @@ impl Store {
         let conn = self.conn()?;
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(zone_minutes)?;
-        Ok(analytics::inflation_steps::lifestyle_inflation_steps(&records, &steps, date_of(&as_of)?, zone).into())
+        Ok(analytics::inflation_steps::lifestyle_inflation_steps(&records, &steps, date_of(&as_of)?, &zone).into())
     }
 
     pub fn month_curves(
@@ -406,7 +406,7 @@ impl Store {
         };
         let last = bounded.to.as_deref().map(date_of).transpose()?.unwrap_or(as_of);
         let month_key = |date: NaiveDate| analytics::calendar::format_date(date)[..MONTH_KEY_LENGTH].to_string();
-        Ok(analytics::month_curves::month_curves(&records, &month_key(first), &month_key(last), as_of, zone)
+        Ok(analytics::month_curves::month_curves(&records, &month_key(first), &month_key(last), as_of, &zone)
             .into_iter()
             .map(MonthCurveOut::from)
             .collect())

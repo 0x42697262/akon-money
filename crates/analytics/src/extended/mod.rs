@@ -84,11 +84,11 @@ pub fn is_default_discretionary(category: &str) -> bool {
     !ESSENTIAL_KEYWORDS.iter().any(|keyword| lowered.contains(keyword))
 }
 
-fn spending_txns(records: &[Expense], zone: LocalZone) -> Vec<Txn> {
+fn spending_txns(records: &[Expense], zone: &LocalZone) -> Vec<Txn> {
     normalize(records, zone).into_iter().filter(|txn| txn.is_spending).collect()
 }
 
-pub fn extended_metrics(records: &[Expense], options: &ExtendedOptions, zone: LocalZone) -> ExtendedReport {
+pub fn extended_metrics(records: &[Expense], options: &ExtendedOptions, zone: &LocalZone) -> ExtendedReport {
     let unfiltered = options.from.is_empty() && options.to.is_empty();
     let scoped_records =
         if unfiltered { records.to_vec() } else { filter_by_date_range(records, &options.from, &options.to, zone) };

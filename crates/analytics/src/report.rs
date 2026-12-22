@@ -164,7 +164,7 @@ pub struct AnalyticsReport {
     pub has_enough_history: bool,
 }
 
-pub fn analyze(records: &[Expense], zone: LocalZone) -> AnalyticsReport {
+pub fn analyze(records: &[Expense], zone: &LocalZone) -> AnalyticsReport {
     let txns = normalize(records, zone);
     let allocs = allocate(records, zone);
     let months = month_universe(txns.iter().map(|txn| txn.date.as_str()));

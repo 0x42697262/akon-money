@@ -44,7 +44,7 @@ struct Spending {
 }
 
 impl Spending {
-    fn of(records: &[Expense], zone: LocalZone) -> Self {
+    fn of(records: &[Expense], zone: &LocalZone) -> Self {
         let mut by_day = HashMap::new();
         for expense in records.iter().filter(|expense| is_spending_expense(expense)) {
             let Some(date) = zone.local_date(&expense.spent_at) else {
@@ -191,7 +191,7 @@ pub fn month_curves(
     first_month: &str,
     last_month: &str,
     as_of: NaiveDate,
-    zone: LocalZone,
+    zone: &LocalZone,
 ) -> Vec<MonthCurve> {
     let spending = Spending::of(records, zone);
     let last = month_index(last_month).min(month_index_of(as_of));
@@ -208,8 +208,10 @@ mod tests {
 
     const MANILA_MINUTES: i32 = 480;
 
-    fn manila() -> LocalZone {
-        LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap()
+    fn manila() -> &'static LocalZone {
+        static ZONE: std::sync::LazyLock<LocalZone> =
+            std::sync::LazyLock::new(|| LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap());
+        &ZONE
     }
 
     fn day(text: &str) -> NaiveDate {

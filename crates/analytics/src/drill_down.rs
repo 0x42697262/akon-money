@@ -110,7 +110,7 @@ pub fn drill_down(
     filter: &DrillFilter,
     period: Period,
     today: NaiveDate,
-    zone: LocalZone,
+    zone: &LocalZone,
 ) -> DrillDown {
     let (from, to) = match filter {
         DrillFilter::Month(month) => month_window(month, today).unwrap_or((period.from, period.to.min(today))),
@@ -204,8 +204,10 @@ mod tests {
     const RENT: i64 = 10;
     const SAVINGS: i64 = 72;
 
-    fn zone() -> LocalZone {
-        LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap()
+    fn zone() -> &'static LocalZone {
+        static ZONE: std::sync::LazyLock<LocalZone> =
+            std::sync::LazyLock::new(|| LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap());
+        &ZONE
     }
 
     fn day(text: &str) -> NaiveDate {
