@@ -517,9 +517,9 @@ fn spending_tiers(exponent: u32) -> Vec<SpendingTierOut> {
 
 #[uniffi::export]
 fn evaluate_amount(expression: String, currency_code: String) -> Result<i64, FfiError> {
-    let currency = store::currency::lookup(&currency_code)
-        .ok_or_else(|| FfiError::Validation { detail: format!("unknown currency: {currency_code}") })?;
-    Ok(store::expression::evaluate_amount(&expression, currency.exponent)? as i64)
+    let currency = known_currency(&currency_code)?;
+    let minor = store::expression::evaluate_amount(&expression, currency.exponent)?;
+    i64::try_from(minor).map_err(|_| FfiError::Validation { detail: TOO_LARGE_MESSAGE.into() })
 }
 
 fn no_ranges() -> FfiError {
@@ -878,6 +878,12 @@ mod tests {
         assert_eq!(refused(converted(1, "JPY", "0.001", "PHP")), "converted amount rounds to zero");
         assert_eq!(refused(converted(i64::MAX, "PHP", "1000", "USD")), "amount is too large");
         assert_eq!(refused(converted(i64::MAX, "PHP", "1.5", "USD")), "amount is too large");
+    }
+
+    #[test]
+    fn an_amount_above_the_i64_range_is_refused_instead_of_wrapping() {
+        let result = crate::store_object::evaluate_amount("10000000000000000000".into(), "JPY".into());
+        assert_eq!(refused(result), "amount is too large");
     }
 
     #[test]
