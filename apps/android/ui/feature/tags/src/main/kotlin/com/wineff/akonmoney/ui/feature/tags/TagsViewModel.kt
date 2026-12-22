@@ -121,22 +121,37 @@ class TagsViewModel(
         }
         dialog.value = TagsDialog.Editor(form.copy(saving = true))
         viewModelScope.launch {
+            val draft = TagDraft(form.name.trim(), normalizedHex(form.color), category, form.isTransfer, id)
+            val saved = storeTag(form, draft) ?: return@launch
+            pendingOrder.value = null
+            dialog.value = null
             try {
-                val draft = TagDraft(form.name.trim(), normalizedHex(form.color), category, form.isTransfer, id)
-                val editingId = form.editingId
-                val saved = if (editingId == null) tags.create(draft) else tags.update(editingId, draft)
-                if (editingId != null && editingId != saved.id) preferences.setTagIcon(editingId, null)
-                if (latest.preferences.tagIcons[saved.id] != form.icon) preferences.setTagIcon(saved.id, form.icon)
-                if (category !in latest.categories) preferences.setCategories(latest.categories + category)
-                pendingOrder.value = null
-                dialog.value = null
-            } catch (error: DomainError.Validation) {
-                dialog.value = TagsDialog.Editor(form.copy(error = TagFormError.Store(error.message)))
+                saveTagSettings(form, saved.id, category)
             } catch (error: DomainError) {
-                dialog.value = TagsDialog.Editor(form)
-                eventChannel.send(TagsEvent.Error(error.message))
+                eventChannel.send(TagsEvent.SavedWithoutSettings(error))
             }
         }
+    }
+
+    private suspend fun storeTag(form: TagForm, draft: TagDraft): Tag? {
+        val editingId = form.editingId
+        return try {
+            if (editingId == null) tags.create(draft) else tags.update(editingId, draft)
+        } catch (error: DomainError.Validation) {
+            dialog.value = TagsDialog.Editor(form.copy(error = TagFormError.Store(error.message)))
+            null
+        } catch (error: DomainError) {
+            dialog.value = TagsDialog.Editor(form)
+            eventChannel.send(TagsEvent.Error(error.message))
+            null
+        }
+    }
+
+    private suspend fun saveTagSettings(form: TagForm, savedId: Long, category: String) {
+        val editingId = form.editingId
+        if (editingId != null && editingId != savedId) preferences.setTagIcon(editingId, null)
+        if (latest.preferences.tagIcons[savedId] != form.icon) preferences.setTagIcon(savedId, form.icon)
+        if (category !in latest.categories) preferences.setCategories(latest.categories + category)
     }
 
     fun openIconPicker() {
@@ -216,10 +231,17 @@ class TagsViewModel(
         val id = form.editingId ?: return
         dialog.value = null
         viewModelScope.launch {
-            failing {
+            try {
                 tags.delete(id)
+            } catch (error: DomainError) {
+                eventChannel.send(TagsEvent.Error(error.message))
+                return@launch
+            }
+            eventChannel.send(TagsEvent.TagDeleted(form.name))
+            try {
                 preferences.setTagIcon(id, null)
-                eventChannel.send(TagsEvent.TagDeleted(form.name))
+            } catch (error: DomainError) {
+                eventChannel.send(TagsEvent.SavedWithoutSettings(error))
             }
         }
     }

@@ -4,10 +4,12 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.color.Hsv
 import com.wineff.akonmoney.domain.color.Rgb
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.icons.IconGroup
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -29,6 +31,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+private const val MALFORMED_SETTING = "synthetic malformed setting"
+
 class TagsViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val tags = FakeTagRepository()
@@ -39,6 +43,45 @@ class TagsViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    private fun refusingIcons(): PreferencesRepository = object : PreferencesRepository by preferences {
+        override suspend fun setTagIcon(tagId: Long, icon: String?): Unit = throw DomainError.Storage(MALFORMED_SETTING)
+    }
+
+    @Test
+    fun `a refused icon write after a new tag is saved closes the editor and never creates it twice`() =
+        runTest(dispatcher) {
+            val viewModel = TagsViewModel(SavedStateHandle(), tags, refusingIcons())
+            backgroundScope.launch { viewModel.state.collect {} }
+            viewModel.openNew()
+            viewModel.updateForm(viewModel.form().copy(name = "Parking", icon = "local_parking"))
+
+            viewModel.events.test {
+                viewModel.saveTag()
+                assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+            }
+            viewModel.saveTag()
+
+            assertEquals(listOf("Parking"), tags.created.map { it.name })
+            assertNull(viewModel.state.value.dialog)
+        }
+
+    @Test
+    fun `a refused icon cleanup after a delete still reports the delete with a generic message`() =
+        runTest(dispatcher) {
+            val viewModel = TagsViewModel(SavedStateHandle(), tags, refusingIcons())
+            backgroundScope.launch { viewModel.state.collect {} }
+            viewModel.openEdit(COFFEE.id)
+            viewModel.askDeleteTag()
+
+            viewModel.events.test {
+                viewModel.confirmDeleteTag()
+                assertEquals(TagsEvent.TagDeleted("Coffee"), awaitItem())
+                assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+                expectNoEvents()
+            }
+            assertEquals(listOf(COFFEE.id), tags.deleted)
+        }
 
     @Test
     fun `a core error shows the error state and retry loads the list again`() = runTest(dispatcher) {
