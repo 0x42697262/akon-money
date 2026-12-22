@@ -500,6 +500,36 @@ mod tests {
     }
 
     #[test]
+    fn a_stale_copy_of_the_same_version_is_replaced_and_uncheckpointed_wal_rows_are_kept() {
+        let dir = scratch_dir("stale-backup");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        let backup = pre_migration_backup_path(&path, 6);
+        std::fs::write(&backup, b"stale").unwrap();
+        std::fs::write(format!("{backup}{STAGING_SUFFIX}"), b"half written").unwrap();
+        let writer = Connection::open(&path).unwrap();
+        writer.query_row("PRAGMA journal_mode=WAL", [], |row| row.get::<_, String>(0)).unwrap();
+        writer.execute_batch("PRAGMA wal_autocheckpoint=0;").unwrap();
+        writer
+            .execute(
+                "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at)
+                 VALUES (4321, 'only in the wal', '2026-11-14', '2026-11-14', '2026-11-14')",
+                [],
+            )
+            .unwrap();
+
+        let conn = open(&path, fixed_now()).unwrap();
+
+        let copy = Connection::open(&backup).unwrap();
+        let notes: i64 = copy
+            .query_row("SELECT COUNT(*) FROM expenses WHERE notes = 'only in the wal'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(notes, 1);
+        assert_eq!(backups_in(&dir), vec![format!("akon-money.db{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")]);
+        drop((copy, conn, writer));
+        remove_dir_if_present(&dir);
+    }
+
+    #[test]
     fn a_new_or_current_database_gets_no_backup() {
         let dir = scratch_dir("no-backup");
         let fresh = dir.join("fresh.db");
