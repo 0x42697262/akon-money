@@ -26,7 +26,7 @@ import java.time.format.DateTimeFormatter
 
 internal class ExpenseRepositoryImpl(private val runner: CoreRunner) : ExpenseRepository {
     override fun expenses(query: ExpenseQuery): Flow<Page<Expense>> =
-        runner.observe { store.listExpenses(query.toInput()).toDomain(currencies, zone) }
+        runner.observe { store.listExpenses(query.toInput(), zoneMinutes()).toDomain(currencies, zone) }
 
     override fun expense(id: Long): Flow<Expense> = runner.observe { store.getExpense(id).toDomain(currencies, zone) }
 

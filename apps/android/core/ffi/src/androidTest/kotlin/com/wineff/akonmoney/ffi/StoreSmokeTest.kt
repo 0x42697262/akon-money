@@ -71,6 +71,7 @@ class StoreSmokeTest {
                     0,
                     PAGE_SIZE,
                 ),
+                MANILA_OFFSET_MINUTES,
             )
             assertEquals(1L, page.total)
 

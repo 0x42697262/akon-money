@@ -126,7 +126,7 @@ open class FakeStore : StoreInterface {
     override fun listAppState(): List<AppStateEntryOut> =
         appState.map { (key, value) -> AppStateEntryOut(key, 1, value, "2026-11-15T00:00:00Z") }
 
-    override fun listExpenses(query: ExpenseQueryInput): ExpensePageOut = unsupported()
+    override fun listExpenses(query: ExpenseQueryInput, zoneMinutes: Int): ExpensePageOut = unsupported()
 
     override fun daySummaries(query: ExpenseQueryInput, zoneMinutes: Int): List<DaySummaryOut> = unsupported()
 

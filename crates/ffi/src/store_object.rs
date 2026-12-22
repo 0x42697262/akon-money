@@ -114,14 +114,16 @@ impl Store {
         Ok(store::read::expenses::get(&conn, id)?.into())
     }
 
-    pub fn list_expenses(&self, query: ExpenseQueryInput) -> Result<ExpensePageOut, FfiError> {
+    pub fn list_expenses(&self, query: ExpenseQueryInput, zone_minutes: i32) -> Result<ExpensePageOut, FfiError> {
+        let zone = zone_of(zone_minutes)?;
         let conn = self.conn()?;
-        Ok(store::read::expenses::list(&conn, &query.into())?.into())
+        Ok(store::read::expenses::list(&conn, &query.into(), &zone)?.into())
     }
 
     pub fn day_summaries(&self, query: ExpenseQueryInput, zone_minutes: i32) -> Result<Vec<DaySummaryOut>, FfiError> {
+        let zone = zone_of(zone_minutes)?;
         let conn = self.conn()?;
-        Ok(store::read::expenses::day_summaries(&conn, &query.into(), zone_minutes)?
+        Ok(store::read::expenses::day_summaries(&conn, &query.into(), &zone)?
             .into_iter()
             .map(DaySummaryOut::from)
             .collect())
@@ -173,8 +175,9 @@ impl Store {
     }
 
     pub fn rebase_rate_needs(&self, new_main_code: String, zone_minutes: i32) -> Result<Vec<RateNeedOut>, FfiError> {
+        let zone = zone_of(zone_minutes)?;
         let conn = self.conn()?;
-        Ok(store::read::currency::rebase_needs(&conn, &new_main_code, zone_minutes)?
+        Ok(store::read::currency::rebase_needs(&conn, &new_main_code, &zone)?
             .into_iter()
             .map(RateNeedOut::from)
             .collect())
@@ -186,10 +189,11 @@ impl Store {
         rates: Vec<CurrencyRateInput>,
         zone_minutes: i32,
     ) -> Result<i64, FfiError> {
+        let zone = zone_of(zone_minutes)?;
         let mut conn = self.conn()?;
         let pairs: Vec<(String, store::models::RateInput)> =
             rates.into_iter().map(|entry| (entry.from_code, entry.rate.into())).collect();
-        Ok(store::write::currency::rebase_main_currency(&mut conn, &new_main_code, &pairs, zone_minutes, now())? as i64)
+        Ok(store::write::currency::rebase_main_currency(&mut conn, &new_main_code, &pairs, &zone, now())? as i64)
     }
 
     pub fn list_tags(&self) -> Result<Vec<TagOut>, FfiError> {
@@ -389,7 +393,7 @@ impl Store {
         let bounded: store::models::ExpenseQuery = query.into();
         let history = store::models::ExpenseQuery { from: None, to: None, ..bounded.clone() };
         let conn = self.conn()?;
-        let ids = store::read::expenses::ids(&conn, &history)?;
+        let ids = store::read::expenses::ids(&conn, &history, &zone)?;
         let records: Vec<analytics::input::Expense> = analytics_records(store::read::expenses::all(&conn)?)
             .into_iter()
             .filter(|record| ids.contains(&record.id))
@@ -458,6 +462,7 @@ mod tests {
 
     use crate::records::{CsvColumnKeyInput, ExpenseQueryInput, GroupByInput, NewExpenseInput, NewTagInput, SortInput};
     use crate::extended::{ExtendedOptionsInput, ProjectionMethodInput};
+    use crate::error::FfiError;
     use crate::store_object::Store;
 
     const MANILA_MINUTES: i32 = 480;
@@ -525,6 +530,16 @@ mod tests {
     }
 
     #[test]
+    fn day_summaries_reject_an_impossible_zone_offset_instead_of_returning_nothing() {
+        let (store, path) = new_store("impossible-zone.db");
+        store.create_expense(expense(1_000, "2026-11-14", &[])).unwrap();
+        assert!(matches!(store.day_summaries(all_pages(), 24 * 60), Err(FfiError::Validation { .. })));
+        assert!(matches!(store.day_summaries(all_pages(), i32::MAX), Err(FfiError::Validation { .. })));
+        drop(store);
+        remove_if_present(path);
+    }
+
+    #[test]
     fn list_expenses_filters_by_amount_range() {
         let (store, path) = new_store("amount-range.db");
         for amount in [1_000, 2_000, 3_000] {
@@ -536,7 +551,7 @@ mod tests {
                 max_amount_minor: Some(3_000),
                 sort: SortInput::LowestAmount,
                 ..all_pages()
-            })
+            }, MANILA_MINUTES)
             .unwrap();
         assert_eq!(page.total, 2);
         assert_eq!(
@@ -556,7 +571,7 @@ mod tests {
         let updated = store.update_expense(created.id, expense(100, "2026-11-02", &[0, 3])).unwrap();
         assert_eq!(updated.tags.len(), 2);
 
-        let page = store.list_expenses(all_pages()).unwrap();
+        let page = store.list_expenses(all_pages(), MANILA_MINUTES).unwrap();
         assert_eq!(page.total, 1);
 
         store.delete_expense(created.id).unwrap();
@@ -572,13 +587,13 @@ mod tests {
         let second = store.create_expense(expense(2_000, "2026-11-02", &[])).unwrap();
         let deleted = store.delete_expenses(vec![first.id, second.id]).unwrap();
         assert_eq!(deleted.iter().map(|expense| expense.amount_minor).collect::<Vec<_>>(), [1_000, 2_000]);
-        assert_eq!(store.list_expenses(all_pages()).unwrap().total, 0);
+        assert_eq!(store.list_expenses(all_pages(), MANILA_MINUTES).unwrap().total, 0);
         assert!(store.delete_expenses(vec![first.id]).is_err());
         let restored = store
             .restore_expenses(vec![expense(1_000, "2026-11-01", &[0]), expense(2_000, "2026-11-02", &[])])
             .unwrap();
         assert_eq!(restored.len(), 2);
-        assert_eq!(store.list_expenses(all_pages()).unwrap().total, 2);
+        assert_eq!(store.list_expenses(all_pages(), MANILA_MINUTES).unwrap().total, 2);
         drop(store);
         remove_if_present(&path);
     }
@@ -603,7 +618,7 @@ mod tests {
 
         let (target, target_path) = new_store("snap-target.db");
         target.restore_db(snapshot.to_string_lossy().into_owned()).unwrap();
-        assert_eq!(target.list_expenses(all_pages()).unwrap().total, 1);
+        assert_eq!(target.list_expenses(all_pages(), MANILA_MINUTES).unwrap().total, 1);
         assert_eq!(target.list_app_state().unwrap().len(), 1);
 
         drop(source);
@@ -623,7 +638,7 @@ mod tests {
         let (other, other_path) = new_store("csv-import.db");
         let imported = other.import_csv(bytes).unwrap();
         assert_eq!(imported, 1);
-        assert_eq!(other.list_expenses(all_pages()).unwrap().total, 1);
+        assert_eq!(other.list_expenses(all_pages(), MANILA_MINUTES).unwrap().total, 1);
 
         drop(store);
         drop(other);
@@ -811,7 +826,7 @@ mod tests {
         assert_eq!((drill.total, drill.count), (120.0, 2));
         assert_eq!(drill.expenses.iter().map(|expense| expense.amount_minor).collect::<Vec<_>>(), vec![2_000, 10_000]);
 
-        let page = store.list_expenses(ExpenseQueryInput { weekdays: vec![1], ..all_pages() }).unwrap();
+        let page = store.list_expenses(ExpenseQueryInput { weekdays: vec![1], ..all_pages() }, MANILA_MINUTES).unwrap();
         assert_eq!(page.total, 2);
         drop(store);
         remove_if_present(&path);

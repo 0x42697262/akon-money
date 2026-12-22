@@ -301,6 +301,7 @@ dependencies = [
  "serde_json",
  "store",
  "thiserror",
+ "zone",
 ]
 
 [[package]]
@@ -783,6 +784,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "thiserror",
+ "zone",
 ]
 
 [[package]]

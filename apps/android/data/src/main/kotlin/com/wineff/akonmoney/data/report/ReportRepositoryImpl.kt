@@ -21,7 +21,7 @@ import java.time.LocalDate
 
 internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepository {
     override fun firstSpentOn(): Flow<LocalDate?> = runner.observe {
-        store.listExpenses(FIRST_EXPENSE_QUERY.toInput()).toDomain(currencies, zone).items.firstOrNull()?.spentOn
+        store.listExpenses(FIRST_EXPENSE_QUERY.toInput(), zoneMinutes()).toDomain(currencies, zone).items.firstOrNull()?.spentOn
     }
 
     override fun monthPace(today: LocalDate): Flow<MonthPace> =

@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 store = { path = "../store" }
+zone = { path = "../zone" }
 rusqlite = { version = "0.32", features = ["bundled"] }
 chrono = { workspace = true }
 serde = { workspace = true }
