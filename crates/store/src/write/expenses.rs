@@ -164,8 +164,8 @@ fn validate(new: &NewExpense) -> Result<String, StoreError> {
 
 pub(crate) fn normalize_spent_at(value: &str) -> Option<String> {
     let value = value.trim();
-    if let Ok(moment) = DateTime::parse_from_rfc3339(value) {
-        return has_four_digit_year(moment.year()).then(|| value.to_string());
+    if DateTime::parse_from_rfc3339(value).is_ok() {
+        return Some(value.to_string());
     }
     ACCEPTED_BARE_DATE_FORMATS
         .iter()
