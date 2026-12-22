@@ -22,6 +22,8 @@ object RateConstants {
     const val HTTP_SERVER_ERROR = 500
     const val ACCEPT_HEADER = "Accept"
     const val JSON_MEDIA_TYPE = "application/json"
+    const val QUERY_BASE = "base"
+    const val QUERY_SYMBOLS = "symbols"
     const val FIELD_BASE = "base"
     const val FIELD_DATE = "date"
     const val FIELD_RATES = "rates"

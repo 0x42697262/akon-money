@@ -74,7 +74,8 @@ class FrankfurterRateSource(
     private val baseUrl: String = RateConstants.FRANKFURTER_BASE_URL,
 ) : RateSource {
     override suspend fun fetch(base: String, symbol: String, date: LocalDate): FetchedRate = withContext(dispatcher) {
-        val url = "$baseUrl/$date?base=${encode(base)}&symbols=${encode(symbol)}"
+        val query = "${RateConstants.QUERY_BASE}=${encode(base)}&${RateConstants.QUERY_SYMBOLS}=${encode(symbol)}"
+        val url = "$baseUrl/$date?$query"
         FrankfurterParser.parse(bodyOf(url), base, symbol)
     }
 

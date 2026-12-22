@@ -65,9 +65,9 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         )
 
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
-        val creator = creators[modelClass] ?: error("No factory for ${modelClass.name}")
+        val creator = creators[modelClass] ?: error(FactoryMessages.NO_FACTORY + modelClass.name)
         val viewModel = creator(extras, extras[RouteExtras.ROUTE])
-        return modelClass.cast(viewModel) ?: error("Factory produced the wrong type for ${modelClass.name}")
+        return modelClass.cast(viewModel) ?: error(FactoryMessages.WRONG_TYPE + modelClass.name)
     }
 
     private fun home(extras: CreationExtras) = HomeViewModel(
@@ -82,7 +82,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
 
     private fun drill(extras: CreationExtras, route: Route?) = DrillViewModel(
         savedState = extras.createSavedStateHandle(),
-        drill = (route as? Route.InsightDetail)?.detail ?: error("Insight detail needs its route"),
+        drill = (route as? Route.InsightDetail)?.detail ?: error(FactoryMessages.MISSING_DRILL_ROUTE),
         reports = container.reports,
         tags = container.tags,
         currency = container.currency,
@@ -119,4 +119,10 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         preferences = container.preferences,
         clock = clock,
     )
+}
+
+private object FactoryMessages {
+    const val NO_FACTORY = "No factory for "
+    const val WRONG_TYPE = "Factory produced the wrong type for "
+    const val MISSING_DRILL_ROUTE = "Insight detail needs its route"
 }
