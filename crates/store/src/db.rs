@@ -122,6 +122,9 @@ const MIGRATIONS: [Migration; 7] = [
 
 fn apply(conn: &Connection, migration: &Migration, now: DateTime<Utc>) -> Result<(), StoreError> {
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    if user_version(&tx)? >= migration.version {
+        return Ok(());
+    }
     tx.execute_batch(migration.sql)?;
     if migration.seeds_tags {
         seed_tags(&tx, now)?;
@@ -554,6 +557,21 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), before);
         assert_eq!(version_of(&path), 6);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_step_another_connection_already_applied_is_skipped() {
+        let dir = scratch_dir("concurrent-step");
+        let path = fixture_copy(&dir, "synthetic-v6.db");
+        let first = Connection::open(&path).unwrap();
+        let second = Connection::open(&path).unwrap();
+        migrate(&second, fixed_now()).unwrap();
+
+        apply(&first, &MIGRATIONS[6], fixed_now()).unwrap();
+
+        assert_eq!(version_of(&path), SCHEMA_VERSION);
+        drop((first, second));
+        remove_dir_if_present(&dir);
     }
 
     #[test]
