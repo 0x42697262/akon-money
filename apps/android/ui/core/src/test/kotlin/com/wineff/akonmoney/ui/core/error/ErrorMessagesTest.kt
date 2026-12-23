@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.ui.core.R
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -16,13 +17,95 @@ private const val SUPPORTED = 7L
 private const val NOTE_LIMIT = 64L
 private const val HTTP_NOT_FOUND = 404
 
+private enum class Reads { Specific, Generic }
+
+private fun expectedReading(code: ErrorCode): Reads = when (code) {
+    ErrorCode.AmountInvalid -> Reads.Specific
+    ErrorCode.AmountNotPositive -> Reads.Specific
+    ErrorCode.AmountTooLarge -> Reads.Specific
+    ErrorCode.DivideByZero -> Reads.Specific
+    ErrorCode.RateInvalid -> Reads.Specific
+    ErrorCode.ConversionRoundsToZero -> Reads.Specific
+    is ErrorCode.NoteTooLong -> Reads.Specific
+    ErrorCode.DateInvalid -> Reads.Specific
+    ErrorCode.TagNameRequired -> Reads.Specific
+    ErrorCode.CategoryNameRequired -> Reads.Specific
+    ErrorCode.TagIdNegative -> Reads.Specific
+    ErrorCode.TagNameTaken -> Reads.Specific
+    ErrorCode.TagIdOrNameTaken -> Reads.Specific
+    is ErrorCode.UnknownCurrency -> Reads.Specific
+    is ErrorCode.RateRequired -> Reads.Specific
+    is ErrorCode.RateMissing -> Reads.Specific
+    is ErrorCode.ExpenseDateUnreadable -> Reads.Specific
+    is ErrorCode.MainCurrencyNeedsDates -> Reads.Specific
+    ErrorCode.AppStateKeyBlank -> Reads.Generic
+    is ErrorCode.SchemaTooNew -> Reads.Specific
+    ErrorCode.BackupUnreadable -> Reads.Specific
+    ErrorCode.BackupIntegrityFailed -> Reads.Specific
+    ErrorCode.BackupForeignKeysFailed -> Reads.Specific
+    is ErrorCode.BackupSchemaUnsupported -> Reads.Specific
+    is ErrorCode.BackupSchemaMismatch -> Reads.Specific
+    is ErrorCode.BackupTableMissing -> Reads.Specific
+    is ErrorCode.BackupExpenseValue -> Reads.Specific
+    is ErrorCode.BackupSavedRateValue -> Reads.Specific
+    ErrorCode.BackupMainCurrencyUnknown -> Reads.Specific
+    ErrorCode.CsvNotUtf8 -> Reads.Specific
+    ErrorCode.CsvEmpty -> Reads.Specific
+    ErrorCode.CsvUnterminatedQuote -> Reads.Specific
+    is ErrorCode.CsvColumnMissing -> Reads.Specific
+    is ErrorCode.CsvFieldRequired -> Reads.Specific
+    is ErrorCode.CsvUnknownCurrency -> Reads.Specific
+    is ErrorCode.CsvExponentInvalid -> Reads.Specific
+    is ErrorCode.CsvExponentMismatch -> Reads.Specific
+    is ErrorCode.CsvExponentTooLarge -> Reads.Specific
+    is ErrorCode.CsvAmountInvalid -> Reads.Specific
+    is ErrorCode.CsvAmountTooPrecise -> Reads.Specific
+    is ErrorCode.CsvAmountTooLarge -> Reads.Specific
+    is ErrorCode.CsvDateInvalid -> Reads.Specific
+    is ErrorCode.CsvUnknownRateSource -> Reads.Specific
+    is ErrorCode.CsvRateSourceRequired -> Reads.Specific
+    is ErrorCode.CsvUnknownMainCurrency -> Reads.Specific
+    is ErrorCode.CsvMainAmountInvalid -> Reads.Specific
+    is ErrorCode.CsvMainCurrencyMismatch -> Reads.Specific
+    is ErrorCode.CsvMainAmountMismatch -> Reads.Specific
+    is ErrorCode.CsvRateSourceNotForMain -> Reads.Specific
+    is ErrorCode.CsvMainAmountNotAmount -> Reads.Specific
+    is ErrorCode.CsvRateRequired -> Reads.Specific
+    is ErrorCode.CsvSameSourceForeign -> Reads.Specific
+    is ErrorCode.CsvRateInvalid -> Reads.Specific
+    is ErrorCode.CsvRateDateInvalid -> Reads.Specific
+    is ErrorCode.CsvMainColumnsRequired -> Reads.Specific
+    is ErrorCode.CsvUnknownTagId -> Reads.Specific
+    ErrorCode.CsvExportEmpty -> Reads.Specific
+    ErrorCode.CsvColumnsRequired -> Reads.Specific
+    ErrorCode.ZoneUnknown -> Reads.Generic
+    ErrorCode.ReportDateInvalid -> Reads.Generic
+    ErrorCode.RangesRequired -> Reads.Specific
+    ErrorCode.IncomeMonthInvalid -> Reads.Generic
+    ErrorCode.IncomeNotPositive -> Reads.Specific
+    ErrorCode.NotFound -> Reads.Specific
+    ErrorCode.StorageFailed -> Reads.Generic
+    ErrorCode.FileFailed -> Reads.Specific
+    ErrorCode.ConnectionUnavailable -> Reads.Generic
+    ErrorCode.StoredDataMalformed -> Reads.Specific
+    ErrorCode.StoredValueMalformed -> Reads.Specific
+    ErrorCode.RateServiceUnreachable -> Reads.Specific
+    is ErrorCode.RateServiceRefused -> Reads.Specific
+    ErrorCode.RateAnswerInvalid -> Reads.Specific
+}
+
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
 class ErrorMessagesTest {
     private val resources = ApplicationProvider.getApplicationContext<Context>().resources
 
     private fun assertMessages(vararg expected: Pair<ErrorCode, String>) {
-        expected.forEach { (code, message) -> assertEquals(message, errorMessage(resources, code), code.toString()) }
+        val generic = resources.getString(R.string.error_generic)
+        expected.forEach { (code, message) ->
+            assertEquals(message, errorMessage(resources, code), code.toString())
+            val reading = if (message == generic) Reads.Generic else Reads.Specific
+            assertEquals(expectedReading(code), reading, code.toString())
+        }
     }
 
     @Test

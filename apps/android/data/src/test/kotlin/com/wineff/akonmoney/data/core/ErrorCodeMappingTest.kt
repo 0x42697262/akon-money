@@ -19,6 +19,144 @@ private const val ID = 7L
 private const val STATUS = 404
 private const val SYNTHETIC_PATH = "content://synthetic.provider/document/private-name.db"
 
+private fun expectedDomain(code: FfiErrorCode): ErrorCode = when (code) {
+    FfiErrorCode.AmountInvalid -> ErrorCode.AmountInvalid
+
+    FfiErrorCode.AmountNotPositive -> ErrorCode.AmountNotPositive
+
+    FfiErrorCode.AmountTooLarge -> ErrorCode.AmountTooLarge
+
+    FfiErrorCode.DivideByZero -> ErrorCode.DivideByZero
+
+    FfiErrorCode.RateInvalid -> ErrorCode.RateInvalid
+
+    FfiErrorCode.ConversionRoundsToZero -> ErrorCode.ConversionRoundsToZero
+
+    is FfiErrorCode.NoteTooLong -> ErrorCode.NoteTooLong(code.maxChars)
+
+    FfiErrorCode.DateInvalid -> ErrorCode.DateInvalid
+
+    FfiErrorCode.TagNameRequired -> ErrorCode.TagNameRequired
+
+    FfiErrorCode.CategoryNameRequired -> ErrorCode.CategoryNameRequired
+
+    FfiErrorCode.TagIdNegative -> ErrorCode.TagIdNegative
+
+    FfiErrorCode.TagNameTaken -> ErrorCode.TagNameTaken
+
+    FfiErrorCode.TagIdOrNameTaken -> ErrorCode.TagIdOrNameTaken
+
+    is FfiErrorCode.UnknownCurrency -> ErrorCode.UnknownCurrency(code.code)
+
+    is FfiErrorCode.RateRequired -> ErrorCode.RateRequired(code.currency)
+
+    is FfiErrorCode.RateMissing -> ErrorCode.RateMissing(code.currency, code.date)
+
+    is FfiErrorCode.ExpenseDateUnreadable -> ErrorCode.ExpenseDateUnreadable(code.expenseId)
+
+    is FfiErrorCode.MainCurrencyNeedsDates -> ErrorCode.MainCurrencyNeedsDates(code.expenseId)
+
+    FfiErrorCode.AppStateKeyBlank -> ErrorCode.AppStateKeyBlank
+
+    is FfiErrorCode.SchemaTooNew -> ErrorCode.SchemaTooNew(code.version, code.supported)
+
+    is FfiErrorCode.BackupUnreadable -> ErrorCode.BackupUnreadable
+
+    is FfiErrorCode.BackupIntegrityFailed -> ErrorCode.BackupIntegrityFailed
+
+    FfiErrorCode.BackupForeignKeysFailed -> ErrorCode.BackupForeignKeysFailed
+
+    is FfiErrorCode.BackupSchemaUnsupported -> ErrorCode.BackupSchemaUnsupported(code.version)
+
+    is FfiErrorCode.BackupSchemaMismatch -> ErrorCode.BackupSchemaMismatch(code.expected, code.found)
+
+    is FfiErrorCode.BackupTableMissing -> ErrorCode.BackupTableMissing(code.table)
+
+    is FfiErrorCode.BackupExpenseValue -> ErrorCode.BackupExpenseValue(code.expenseId, code.column)
+
+    is FfiErrorCode.BackupSavedRateValue -> ErrorCode.BackupSavedRateValue(code.rateId, code.column)
+
+    FfiErrorCode.BackupMainCurrencyUnknown -> ErrorCode.BackupMainCurrencyUnknown
+
+    FfiErrorCode.CsvNotUtf8 -> ErrorCode.CsvNotUtf8
+
+    FfiErrorCode.CsvEmpty -> ErrorCode.CsvEmpty
+
+    FfiErrorCode.CsvUnterminatedQuote -> ErrorCode.CsvUnterminatedQuote
+
+    is FfiErrorCode.CsvColumnMissing -> ErrorCode.CsvColumnMissing(code.column)
+
+    is FfiErrorCode.CsvUnknownTagId -> ErrorCode.CsvUnknownTagId(code.id)
+
+    FfiErrorCode.CsvExportEmpty -> ErrorCode.CsvExportEmpty
+
+    FfiErrorCode.CsvColumnsRequired -> ErrorCode.CsvColumnsRequired
+
+    is FfiErrorCode.CsvFieldRequired -> ErrorCode.CsvFieldRequired(code.line, code.column)
+
+    is FfiErrorCode.CsvUnknownCurrency -> ErrorCode.CsvUnknownCurrency(code.line, code.code)
+
+    is FfiErrorCode.CsvExponentInvalid -> ErrorCode.CsvExponentInvalid(code.line)
+
+    is FfiErrorCode.CsvExponentMismatch ->
+        ErrorCode.CsvExponentMismatch(code.line, code.declared, code.currency, code.exponent)
+
+    is FfiErrorCode.CsvExponentTooLarge -> ErrorCode.CsvExponentTooLarge(code.line, code.max)
+
+    is FfiErrorCode.CsvAmountInvalid -> ErrorCode.CsvAmountInvalid(code.line)
+
+    is FfiErrorCode.CsvAmountTooPrecise -> ErrorCode.CsvAmountTooPrecise(code.line, code.exponent)
+
+    is FfiErrorCode.CsvAmountTooLarge -> ErrorCode.CsvAmountTooLarge(code.line)
+
+    is FfiErrorCode.CsvDateInvalid -> ErrorCode.CsvDateInvalid(code.line)
+
+    is FfiErrorCode.CsvUnknownRateSource -> ErrorCode.CsvUnknownRateSource(code.line, code.rateSource)
+
+    is FfiErrorCode.CsvRateSourceRequired -> ErrorCode.CsvRateSourceRequired(code.line)
+
+    is FfiErrorCode.CsvUnknownMainCurrency -> ErrorCode.CsvUnknownMainCurrency(code.line, code.code)
+
+    is FfiErrorCode.CsvMainAmountInvalid -> ErrorCode.CsvMainAmountInvalid(code.line)
+
+    is FfiErrorCode.CsvRateInvalid -> ErrorCode.CsvRateInvalid(code.line)
+
+    is FfiErrorCode.CsvRateDateInvalid -> ErrorCode.CsvRateDateInvalid(code.line)
+
+    is FfiErrorCode.CsvMainCurrencyMismatch -> ErrorCode.CsvMainCurrencyMismatch(code.line, code.rowMain, code.main)
+
+    is FfiErrorCode.CsvMainAmountMismatch -> ErrorCode.CsvMainAmountMismatch(code.line, code.expected, code.converted)
+
+    is FfiErrorCode.CsvRateSourceNotForMain -> ErrorCode.CsvRateSourceNotForMain(code.line, code.rateSource, code.main)
+
+    is FfiErrorCode.CsvMainAmountNotAmount ->
+        ErrorCode.CsvMainAmountNotAmount(code.line, code.mainAmount, code.amount, code.main)
+
+    is FfiErrorCode.CsvRateRequired -> ErrorCode.CsvRateRequired(code.line, code.currency, code.main)
+
+    is FfiErrorCode.CsvSameSourceForeign -> ErrorCode.CsvSameSourceForeign(code.line, code.main)
+
+    is FfiErrorCode.CsvMainColumnsRequired -> ErrorCode.CsvMainColumnsRequired(code.line, code.currency)
+
+    is FfiErrorCode.ZoneUnknown -> ErrorCode.ZoneUnknown
+
+    is FfiErrorCode.ReportDateInvalid -> ErrorCode.ReportDateInvalid
+
+    FfiErrorCode.RangesRequired -> ErrorCode.RangesRequired
+
+    is FfiErrorCode.IncomeMonthInvalid -> ErrorCode.IncomeMonthInvalid
+
+    FfiErrorCode.IncomeNotPositive -> ErrorCode.IncomeNotPositive
+
+    FfiErrorCode.NotFound -> ErrorCode.NotFound
+
+    FfiErrorCode.FileFailed -> ErrorCode.FileFailed
+
+    FfiErrorCode.ConnectionUnavailable -> ErrorCode.ConnectionUnavailable
+
+    FfiErrorCode.StorageFailed -> ErrorCode.StorageFailed
+}
+
 class ErrorCodeMappingTest {
     private val pairs: List<Pair<FfiErrorCode, ErrorCode>> = listOf(
         FfiErrorCode.AmountInvalid to ErrorCode.AmountInvalid,
@@ -98,6 +236,7 @@ class ErrorCodeMappingTest {
     @Test
     fun `every ffi code maps to the domain code with its values`() {
         pairs.forEach { (ffi, domain) ->
+            assertEquals(domain, expectedDomain(ffi), ffi.toString())
             val error = FfiException.Validation(ffi, "detail").toDomainError()
             assertEquals(domain, error.code, ffi.toString())
         }
