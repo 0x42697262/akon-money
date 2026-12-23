@@ -43,6 +43,7 @@ import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.ProjectionData
 import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.ProjectionReport
+import com.wineff.akonmoney.domain.report.ReportPreviews
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
 import com.wineff.akonmoney.domain.report.TagComparison
@@ -52,6 +53,7 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
+import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
@@ -372,5 +374,17 @@ class FakeUnusualRepository(
     override fun report(range: DateRange): Flow<UnusualSpending> {
         ranges += range
         return changes.map { reportOf(range) }
+    }
+}
+
+class FakeReportPreviewRepository(
+    private val projection: ProjectionRepository,
+    private val unusual: UnusualRepository,
+) : ReportPreviewRepository {
+    var calls = 0
+
+    override fun previews(): Flow<ReportPreviews> {
+        calls += 1
+        return combine(projection.projection(), unusual.report(DateRange()), ::ReportPreviews)
     }
 }

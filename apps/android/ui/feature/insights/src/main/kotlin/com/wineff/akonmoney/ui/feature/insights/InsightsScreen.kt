@@ -73,6 +73,7 @@ fun InsightsScreen() {
                 onSelectWeekdays = viewModel::selectWeekdays,
                 onSelectDay = viewModel::selectDay,
                 onOpenReport = { report -> routeOf(report)?.let(navigator::navigate) },
+                onRetryReport = viewModel::retryReport,
                 onRetry = viewModel::retry,
             )
         }

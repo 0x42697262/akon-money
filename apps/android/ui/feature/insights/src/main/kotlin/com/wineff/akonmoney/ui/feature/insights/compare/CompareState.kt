@@ -40,6 +40,8 @@ sealed interface CompareSummary {
     data object Empty : CompareSummary
 
     data class Ready(val names: List<String>) : CompareSummary
+
+    data class Failed(val code: ErrorCode) : CompareSummary
 }
 
 @Immutable

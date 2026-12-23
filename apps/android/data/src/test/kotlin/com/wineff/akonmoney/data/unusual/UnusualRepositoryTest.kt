@@ -89,7 +89,7 @@ private fun record(id: Long, notes: String) = ExpenseRecordOut(
     rateDate = "",
 )
 
-private fun zAnomaly(id: Long, date: String, badge: AnomalyBadgeOut, multiple: Double? = 4.2) = ZScoreAnomalyOut(
+internal fun zAnomaly(id: Long, date: String, badge: AnomalyBadgeOut, multiple: Double? = 4.2) = ZScoreAnomalyOut(
     id = id,
     date = date,
     amountMinor = 252_000,
@@ -103,7 +103,7 @@ private fun zAnomaly(id: Long, date: String, badge: AnomalyBadgeOut, multiple: D
     multipleOfMedian = multiple,
 )
 
-private fun zScore(anomalies: List<ZScoreAnomalyOut>, rateMonth: String = "2026-10") = ZScoreReportOut(
+internal fun zScore(anomalies: List<ZScoreAnomalyOut>, rateMonth: String = "2026-10") = ZScoreReportOut(
     anomalies = anomalies,
     monthlyRates = listOf(MonthlyAnomalyRateOut(rateMonth, 1, 40, 2.5)),
     heatmapMonths = listOf("2026-10", "2026-11"),
@@ -112,7 +112,7 @@ private fun zScore(anomalies: List<ZScoreAnomalyOut>, rateMonth: String = "2026-
     baselinePct = 5.0,
 )
 
-private fun rolling(anomalies: List<RollingAnomalyOut>) = RollingReportOut(
+internal fun rolling(anomalies: List<RollingAnomalyOut>) = RollingReportOut(
     anomalies = anomalies,
     categories = listOf("Eating Out"),
     seriesByCategory = emptyList(),
@@ -132,7 +132,7 @@ private fun rolling(anomalies: List<RollingAnomalyOut>) = RollingReportOut(
     lastDate = "2026-11-14",
 )
 
-private val SPIKE =
+internal val SPIKE =
     RollingAnomalyOut(
         id = 9,
         date = "2026-11-03",
@@ -148,7 +148,7 @@ private val SPIKE =
         label = RollingLabelOut.FRESH_SPIKE,
     )
 
-private fun extendedOut(zScore: ZScoreReportOut, rolling: RollingReportOut, count: Long = 42) = ExtendedReportOut(
+internal fun extendedOut(zScore: ZScoreReportOut, rolling: RollingReportOut, count: Long = 42) = ExtendedReportOut(
     transactionCount = count,
     zScore = zScore,
     rolling = rolling,

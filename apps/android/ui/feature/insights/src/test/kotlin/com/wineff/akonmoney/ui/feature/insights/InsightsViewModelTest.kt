@@ -86,7 +86,7 @@ class InsightsViewModelTest {
     private val compare = FakeCompareRepository()
     private val tags = FakeTagRepository(COMPARE_TAGS)
     private val unusual = FakeUnusualRepository()
-    private val sources = ReportSources(income, projection, compare, tags, unusual)
+    private val sources = ReportSources(income, FakeReportPreviewRepository(projection, unusual), compare, tags)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -305,7 +305,7 @@ class InsightsViewModelTest {
                 handle,
                 reports,
                 preferences,
-                ReportSources(income, projection, compare, tags, unusual),
+                ReportSources(income, FakeReportPreviewRepository(projection, unusual), compare, tags),
                 FakeCurrencyRepository(),
                 CLOCK,
             )

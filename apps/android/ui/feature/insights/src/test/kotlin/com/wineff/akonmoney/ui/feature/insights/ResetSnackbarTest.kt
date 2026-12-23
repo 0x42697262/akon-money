@@ -57,10 +57,9 @@ class ResetSnackbarTest {
                 refusing,
                 ReportSources(
                     FakeIncomeRepository(),
-                    FakeProjectionRepository(),
+                    FakeReportPreviewRepository(FakeProjectionRepository(), FakeUnusualRepository()),
                     FakeCompareRepository(),
                     FakeTagRepository(),
-                    FakeUnusualRepository(),
                 ),
                 FakeCurrencyRepository(),
                 SNACKBAR_CLOCK,

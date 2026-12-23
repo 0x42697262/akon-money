@@ -56,6 +56,7 @@ import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.ProjectionData
 import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.ProjectionReport
+import com.wineff.akonmoney.domain.report.ReportPreviews
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
 import com.wineff.akonmoney.domain.report.TagComparison
@@ -71,6 +72,7 @@ import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
+import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
@@ -78,6 +80,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -144,6 +147,7 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val projection: ProjectionRepository = FakeProjectionRepository()
     override val compare: CompareRepository = FakeCompareRepository()
     override val unusual: UnusualRepository = FakeUnusualRepository()
+    override val previews: ReportPreviewRepository = FakeReportPreviewRepository(projection, unusual)
     override val backup: BackupRepository = FakeBackupRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
     override val rateRefresher: ProvisionalRateRefresher =
@@ -164,6 +168,14 @@ class FakeDateRepairRepository : DateRepairRepository {
 
 class FakeUnusualRepository : UnusualRepository {
     override fun report(range: DateRange): Flow<UnusualSpending> = flowOf(UnusualSpending.EMPTY)
+}
+
+class FakeReportPreviewRepository(
+    private val projection: ProjectionRepository,
+    private val unusual: UnusualRepository,
+) : ReportPreviewRepository {
+    override fun previews(): Flow<ReportPreviews> =
+        combine(projection.projection(), unusual.report(DateRange()), ::ReportPreviews)
 }
 
 class FakeCompareRepository : CompareRepository {

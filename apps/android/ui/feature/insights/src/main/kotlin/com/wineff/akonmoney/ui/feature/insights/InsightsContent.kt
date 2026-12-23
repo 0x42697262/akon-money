@@ -70,6 +70,7 @@ class InsightsActions(
     val onSelectWeekdays: (BarSelection) -> Unit = {},
     val onSelectDay: (LocalDate?) -> Unit = {},
     val onOpenReport: (ReportKind) -> Unit = {},
+    val onRetryReport: (ReportKind) -> Unit = {},
     val onRetry: () -> Unit = {},
 )
 
@@ -190,6 +191,7 @@ private fun LazyListScope.tabContent(state: InsightsState, actions: InsightsActi
                 state.compare,
                 state.unusual,
                 actions.onOpenReport,
+                actions.onRetryReport,
             )
     }
 }

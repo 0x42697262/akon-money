@@ -36,7 +36,7 @@ internal class UnusualRepositoryImpl(private val runner: CoreRunner) : UnusualRe
             options,
             zoneId(),
         )
-        toDomain(out)
+        withNotes(out)
     }
 }
 
@@ -49,23 +49,26 @@ private fun CoreSession.noteOf(id: Long): String = try {
 private fun CoreSession.notes(ids: List<Long>): Map<Long, String> =
     ids.distinct().take(UnusualSpending.NOTE_LIMIT).associateWith { noteOf(it) }
 
-private fun CoreSession.toDomain(out: ExtendedReportOut): UnusualSpending {
-    val expenseNotes = notes(out.zScore.anomalies.map { it.id })
-    val spikeNotes = notes(out.rolling.anomalies.map { it.id })
-    return UnusualSpending(
-        transactionCount = out.transactionCount,
-        expenses = out.zScore.anomalies.map { it.toDomain(expenseNotes[it.id].orEmpty()) },
-        rates = out.zScore.monthlyRates.map { UnusualRate(storeMonth(it.month), it.flagged, it.total, it.rate) },
-        baselinePct = out.zScore.baselinePct,
-        heatMonths = out.zScore.heatmapMonths.map(::storeMonth),
-        heatCategories = out.zScore.heatmapCategories,
-        heat = out.zScore.heatmap.map { UnusualHeatCell(it.category, storeMonth(it.month), it.count) },
-        spikes = out.rolling.anomalies.map { it.toDomain(spikeNotes[it.id].orEmpty()) },
-        returns = out.rolling.reactivations.map { it.toDomain() },
-        first = out.rolling.firstDate?.let(::storeDate),
-        last = out.rolling.lastDate?.let(::storeDate),
-    )
-}
+private fun CoreSession.withNotes(out: ExtendedReportOut): UnusualSpending =
+    unusualSpending(out, notes(out.zScore.anomalies.map { it.id }), notes(out.rolling.anomalies.map { it.id }))
+
+internal fun unusualSpending(
+    out: ExtendedReportOut,
+    expenseNotes: Map<Long, String> = emptyMap(),
+    spikeNotes: Map<Long, String> = emptyMap(),
+): UnusualSpending = UnusualSpending(
+    transactionCount = out.transactionCount,
+    expenses = out.zScore.anomalies.map { it.toDomain(expenseNotes[it.id].orEmpty()) },
+    rates = out.zScore.monthlyRates.map { UnusualRate(storeMonth(it.month), it.flagged, it.total, it.rate) },
+    baselinePct = out.zScore.baselinePct,
+    heatMonths = out.zScore.heatmapMonths.map(::storeMonth),
+    heatCategories = out.zScore.heatmapCategories,
+    heat = out.zScore.heatmap.map { UnusualHeatCell(it.category, storeMonth(it.month), it.count) },
+    spikes = out.rolling.anomalies.map { it.toDomain(spikeNotes[it.id].orEmpty()) },
+    returns = out.rolling.reactivations.map { it.toDomain() },
+    first = out.rolling.firstDate?.let(::storeDate),
+    last = out.rolling.lastDate?.let(::storeDate),
+)
 
 private fun AnomalyBadgeOut.toDomain(): UnusualSeverity = when (this) {
     AnomalyBadgeOut.NOTABLE -> UnusualSeverity.Notable

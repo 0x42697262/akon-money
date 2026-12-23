@@ -52,6 +52,7 @@ import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.ProjectionData
 import com.wineff.akonmoney.domain.report.ProjectionMethod
+import com.wineff.akonmoney.domain.report.ReportPreviews
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
 import com.wineff.akonmoney.domain.report.TagComparison
@@ -159,6 +160,10 @@ interface CompareRepository {
 
 interface UnusualRepository {
     fun report(range: DateRange): Flow<UnusualSpending>
+}
+
+interface ReportPreviewRepository {
+    fun previews(): Flow<ReportPreviews>
 }
 
 interface BackupRepository {

@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.TrafficLight
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.format.DateFormats
 import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.theme.akonColors
@@ -64,4 +65,6 @@ fun projectionSummaryText(summary: ProjectionSummary): String = when (summary) {
             stringResource(R.string.projection_entry, summary.low, summary.high)
         }
     }
+
+    is ProjectionSummary.Failed -> errorMessage(summary.code)
 }

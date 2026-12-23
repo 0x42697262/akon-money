@@ -15,6 +15,7 @@ import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
+import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
@@ -35,6 +36,7 @@ interface AppContainer {
     val projection: ProjectionRepository
     val compare: CompareRepository
     val unusual: UnusualRepository
+    val previews: ReportPreviewRepository
     val backup: BackupRepository
     val debugLog: DebugLogRepository
     val rateRefresher: ProvisionalRateRefresher
@@ -56,6 +58,7 @@ class DataAppContainer(context: Context) : AppContainer {
     override val projection: ProjectionRepository get() = data.projection
     override val compare: CompareRepository get() = data.compare
     override val unusual: UnusualRepository get() = data.unusual
+    override val previews: ReportPreviewRepository get() = data.previews
     override val backup: BackupRepository get() = data.backup
     override val debugLog: DebugLogRepository get() = data.debugLog
     override val rateRefresher: ProvisionalRateRefresher =

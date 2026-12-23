@@ -87,6 +87,8 @@ sealed interface ProjectionSummary {
     data object Empty : ProjectionSummary
 
     data class Ready(val low: String, val high: String, val year: Int?, val annual: String?) : ProjectionSummary
+
+    data class Failed(val code: ErrorCode) : ProjectionSummary
 }
 
 @Immutable

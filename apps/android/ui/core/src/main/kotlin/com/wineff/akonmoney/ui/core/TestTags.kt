@@ -242,6 +242,7 @@ object TestTags {
     const val INSIGHTS_HIGHLIGHT_PREFIX = "insights_highlight_"
     const val INSIGHTS_GROUP_PREFIX = "insights_group_"
     const val INSIGHTS_REPORT_PREFIX = "insights_report_"
+    const val INSIGHTS_REPORT_RETRY_PREFIX = "insights_report_retry_"
     const val INSIGHTS_DATES = "insights_dates"
     const val DRILL_LIST = "drill_list"
     const val DRILL_TOTAL = "drill_total"

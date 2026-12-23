@@ -6,6 +6,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.wineff.akonmoney.domain.report.SpikeKind
 import com.wineff.akonmoney.domain.report.UnusualSeverity
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.format.DateFormats
 import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.util.currentLocale
@@ -21,6 +22,8 @@ fun unusualSummaryText(summary: UnusualSummary): String = when (summary) {
 
     is UnusualSummary.ThisMonth ->
         pluralStringResource(R.plurals.unusual_entry_this_month, summary.count, summary.count)
+
+    is UnusualSummary.Failed -> errorMessage(summary.code)
 }
 
 @StringRes

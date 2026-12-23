@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.insights.unusual
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
@@ -80,6 +81,8 @@ sealed interface UnusualSummary {
     data object Quiet : UnusualSummary
 
     data class ThisMonth(val count: Int) : UnusualSummary
+
+    data class Failed(val code: ErrorCode) : UnusualSummary
 }
 
 sealed interface UnusualDialog {

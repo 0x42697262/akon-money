@@ -23,6 +23,7 @@ import com.wineff.akonmoney.domain.report.YearEndReport
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.ffi.CategoryProjectionOut
 import com.wineff.akonmoney.ffi.ExtendedOptionsInput
+import com.wineff.akonmoney.ffi.ExtendedReportOut
 import com.wineff.akonmoney.ffi.ProjectionMethodInput
 import com.wineff.akonmoney.ffi.ProjectionPointOut
 import com.wineff.akonmoney.ffi.ProjectionReportOut
@@ -160,21 +161,7 @@ internal object JsNumber {
 }
 
 internal class ProjectionRepositoryImpl(private val runner: CoreRunner) : ProjectionRepository {
-    override fun projection(): Flow<ProjectionData> = runner.observe {
-        val values = appStateValues()
-        val method = ProjectionMethodCodec.decode(values[PreferenceKeys.PROJECTION_METHOD])
-        val options = ExtendedOptionsInput(null, emptyList(), method.toInput())
-        val out = store.extendedMetrics("", "", options, zoneId())
-        val exponent = mainExponent()
-        ProjectionData(
-            method = method,
-            recorded =
-            StoredProjectionsCodec.decode(values[PreferenceKeys.PROJECTION_STORE]).map { toStored(it, exponent) },
-            transactionCount = out.transactionCount,
-            report = out.projection.toDomain(),
-            yearEnd = out.yearEnd?.toDomain(),
-        )
-    }
+    override fun projection(): Flow<ProjectionData> = runner.observe { savedProjection().data }
 
     override suspend fun setMethod(method: ProjectionMethod) {
         runner.write { store.putAppState(PreferenceKeys.PROJECTION_METHOD, ProjectionMethodCodec.encode(method)) }
@@ -190,6 +177,26 @@ internal class ProjectionRepositoryImpl(private val runner: CoreRunner) : Projec
             store.putAppState(key, StoredProjectionsCodec.encode(StoredProjectionsCodec.record(saved, legacy)))
         }
     }
+}
+
+internal class SavedProjection(val out: ExtendedReportOut, val data: ProjectionData)
+
+internal fun CoreSession.savedProjection(): SavedProjection {
+    val values = appStateValues()
+    val method = ProjectionMethodCodec.decode(values[PreferenceKeys.PROJECTION_METHOD])
+    val options = ExtendedOptionsInput(null, emptyList(), method.toInput())
+    val out = store.extendedMetrics("", "", options, zoneId())
+    val exponent = mainExponent()
+    val data =
+        ProjectionData(
+            method = method,
+            recorded =
+            StoredProjectionsCodec.decode(values[PreferenceKeys.PROJECTION_STORE]).map { toStored(it, exponent) },
+            transactionCount = out.transactionCount,
+            report = out.projection.toDomain(),
+            yearEnd = out.yearEnd?.toDomain(),
+        )
+    return SavedProjection(out, data)
 }
 
 private fun CoreSession.mainExponent(): Int = store.mainCurrency().exponent.toInt()
