@@ -2,8 +2,10 @@ package com.wineff.akonmoney.data.core
 
 import com.wineff.akonmoney.domain.error.BackupValueProblem
 import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.domain.error.SavedRateProblem
 import com.wineff.akonmoney.ffi.BackupValueProblem as FfiBackupValueProblem
 import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
+import com.wineff.akonmoney.ffi.SavedRateProblem as FfiSavedRateProblem
 
 private fun FfiBackupValueProblem.toDomain(): BackupValueProblem = when (this) {
     FfiBackupValueProblem.NON_INTEGER -> BackupValueProblem.NonInteger
@@ -11,7 +13,11 @@ private fun FfiBackupValueProblem.toDomain(): BackupValueProblem = when (this) {
     FfiBackupValueProblem.EXPONENT_OUT_OF_RANGE -> BackupValueProblem.ExponentOutOfRange
     FfiBackupValueProblem.MALFORMED -> BackupValueProblem.Malformed
     FfiBackupValueProblem.UNREADABLE -> BackupValueProblem.Unreadable
-    FfiBackupValueProblem.YEAR_OUT_OF_RANGE -> BackupValueProblem.YearOutOfRange
+}
+
+private fun FfiSavedRateProblem.toDomain(): SavedRateProblem = when (this) {
+    FfiSavedRateProblem.UNKNOWN -> SavedRateProblem.Unknown
+    FfiSavedRateProblem.MALFORMED -> SavedRateProblem.Malformed
 }
 
 internal fun FfiErrorCode.toDomain(): ErrorCode = validationCode() ?: backupCode() ?: csvCode() ?: facadeCode()

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import com.wineff.akonmoney.domain.error.BackupValueProblem
 import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.domain.error.SavedRateProblem
 import com.wineff.akonmoney.ui.core.R
 
 @Composable
@@ -69,16 +70,11 @@ private fun expenseValueMessage(problem: BackupValueProblem): Int = when (proble
     BackupValueProblem.ExponentOutOfRange -> R.string.error_backup_expense_out_of_range
     BackupValueProblem.Malformed -> R.string.error_backup_expense_malformed
     BackupValueProblem.Unreadable -> R.string.error_backup_expense_unreadable
-    BackupValueProblem.YearOutOfRange -> R.string.error_backup_expense_year_out_of_range
 }
 
-private fun savedRateValueMessage(problem: BackupValueProblem): Int = when (problem) {
-    BackupValueProblem.NonInteger -> R.string.error_backup_saved_rate_non_integer
-    BackupValueProblem.Unknown -> R.string.error_backup_saved_rate_unknown
-    BackupValueProblem.ExponentOutOfRange -> R.string.error_backup_saved_rate_out_of_range
-    BackupValueProblem.Malformed -> R.string.error_backup_saved_rate_malformed
-    BackupValueProblem.Unreadable -> R.string.error_backup_saved_rate_unreadable
-    BackupValueProblem.YearOutOfRange -> R.string.error_backup_saved_rate_year_out_of_range
+private fun savedRateValueMessage(problem: SavedRateProblem): Int = when (problem) {
+    SavedRateProblem.Unknown -> R.string.error_backup_saved_rate_unknown
+    SavedRateProblem.Malformed -> R.string.error_backup_saved_rate_malformed
 }
 
 private fun Resources.csvFileMessage(code: ErrorCode): String? = when (code) {

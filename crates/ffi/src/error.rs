@@ -1,4 +1,4 @@
-use store::error::{BackupValueProblem, ErrorCode, StoreError};
+use store::error::{BackupValueProblem, ErrorCode, SavedRateProblem, StoreError};
 
 /// Every failure crosses the boundary as its [`ErrorCode`] (what Kotlin shows) and a `detail`
 /// (English, for the debug log only).
@@ -47,7 +47,12 @@ pub enum BackupValueProblem {
     ExponentOutOfRange,
     Malformed,
     Unreadable,
-    YearOutOfRange,
+}
+
+#[uniffi::remote(Enum)]
+pub enum SavedRateProblem {
+    Unknown,
+    Malformed,
 }
 
 #[uniffi::remote(Enum)]
@@ -113,7 +118,7 @@ pub enum ErrorCode {
     BackupSavedRateValue {
         rate_id: i64,
         column: String,
-        problem: BackupValueProblem,
+        problem: SavedRateProblem,
     },
     BackupMainCurrencyUnknown,
     CsvNotUtf8,

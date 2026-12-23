@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 
 use crate::constants::{BARE_DATE_FORMAT, ISO_DATE_DASHES, ISO_DATE_LENGTH, MAX_CURRENCY_EXPONENT};
 use crate::currency::{lookup, MAIN_CURRENCY_KEY};
-use crate::error::{BackupValueProblem, ErrorCode, StoreError};
+use crate::error::{BackupValueProblem, ErrorCode, SavedRateProblem, StoreError};
 use crate::models::RateSource;
 use crate::read::backup::invalid_backup;
 
@@ -89,18 +89,18 @@ fn check_saved_rates(conn: &Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn saved_rate_problem(row: &Row) -> Result<Option<Problem>, StoreError> {
+fn saved_rate_problem(row: &Row) -> Result<Option<(&'static str, SavedRateProblem)>, StoreError> {
     if !text(row, 1)?.is_some_and(known_currency) {
-        return Ok(Some((FROM_CODE_COLUMN, BackupValueProblem::Unknown)));
+        return Ok(Some((FROM_CODE_COLUMN, SavedRateProblem::Unknown)));
     }
     if !text(row, 2)?.is_some_and(known_currency) {
-        return Ok(Some((TO_CODE_COLUMN, BackupValueProblem::Unknown)));
+        return Ok(Some((TO_CODE_COLUMN, SavedRateProblem::Unknown)));
     }
     if !text(row, 3)?.is_some_and(is_iso_date) {
-        return Ok(Some((RATE_DATE_COLUMN, BackupValueProblem::Malformed)));
+        return Ok(Some((RATE_DATE_COLUMN, SavedRateProblem::Malformed)));
     }
     if !text(row, 4)?.is_some_and(known_source) {
-        return Ok(Some((SOURCE_COLUMN, BackupValueProblem::Unknown)));
+        return Ok(Some((SOURCE_COLUMN, SavedRateProblem::Unknown)));
     }
     Ok(None)
 }

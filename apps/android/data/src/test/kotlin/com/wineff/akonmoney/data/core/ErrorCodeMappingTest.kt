@@ -5,6 +5,7 @@ import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.ffi.BackupValueProblem
 import com.wineff.akonmoney.ffi.FfiException
 import com.wineff.akonmoney.ffi.InternalException
+import com.wineff.akonmoney.ffi.SavedRateProblem
 import java.io.FileNotFoundException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,6 +13,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import com.wineff.akonmoney.domain.error.BackupValueProblem as DomainProblem
+import com.wineff.akonmoney.domain.error.SavedRateProblem as DomainSavedRateProblem
 import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
 
 private const val LINE = 3L
@@ -25,7 +27,11 @@ private fun expectedProblem(problem: BackupValueProblem): DomainProblem = when (
     BackupValueProblem.EXPONENT_OUT_OF_RANGE -> DomainProblem.ExponentOutOfRange
     BackupValueProblem.MALFORMED -> DomainProblem.Malformed
     BackupValueProblem.UNREADABLE -> DomainProblem.Unreadable
-    BackupValueProblem.YEAR_OUT_OF_RANGE -> DomainProblem.YearOutOfRange
+}
+
+private fun expectedSavedRateProblem(problem: SavedRateProblem): DomainSavedRateProblem = when (problem) {
+    SavedRateProblem.UNKNOWN -> DomainSavedRateProblem.Unknown
+    SavedRateProblem.MALFORMED -> DomainSavedRateProblem.Malformed
 }
 
 private fun expectedDomain(code: FfiErrorCode): ErrorCode = when (code) {
@@ -85,7 +91,7 @@ private fun expectedDomain(code: FfiErrorCode): ErrorCode = when (code) {
         ErrorCode.BackupExpenseValue(code.expenseId, code.column, expectedProblem(code.problem))
 
     is FfiErrorCode.BackupSavedRateValue ->
-        ErrorCode.BackupSavedRateValue(code.rateId, code.column, expectedProblem(code.problem))
+        ErrorCode.BackupSavedRateValue(code.rateId, code.column, expectedSavedRateProblem(code.problem))
 
     FfiErrorCode.BackupMainCurrencyUnknown -> ErrorCode.BackupMainCurrencyUnknown
 
@@ -202,12 +208,10 @@ class ErrorCodeMappingTest {
             ErrorCode.BackupExpenseValue(ID, "amount_minor", DomainProblem.NonInteger),
         FfiErrorCode.BackupExpenseValue(ID, "currency_exponent", BackupValueProblem.EXPONENT_OUT_OF_RANGE) to
             ErrorCode.BackupExpenseValue(ID, "currency_exponent", DomainProblem.ExponentOutOfRange),
-        FfiErrorCode.BackupExpenseValue(ID, "spent_at", BackupValueProblem.YEAR_OUT_OF_RANGE) to
-            ErrorCode.BackupExpenseValue(ID, "spent_at", DomainProblem.YearOutOfRange),
-        FfiErrorCode.BackupSavedRateValue(ID, "from_code", BackupValueProblem.UNKNOWN) to
-            ErrorCode.BackupSavedRateValue(ID, "from_code", DomainProblem.Unknown),
-        FfiErrorCode.BackupSavedRateValue(ID, "rate_date", BackupValueProblem.MALFORMED) to
-            ErrorCode.BackupSavedRateValue(ID, "rate_date", DomainProblem.Malformed),
+        FfiErrorCode.BackupSavedRateValue(ID, "from_code", SavedRateProblem.UNKNOWN) to
+            ErrorCode.BackupSavedRateValue(ID, "from_code", DomainSavedRateProblem.Unknown),
+        FfiErrorCode.BackupSavedRateValue(ID, "rate_date", SavedRateProblem.MALFORMED) to
+            ErrorCode.BackupSavedRateValue(ID, "rate_date", DomainSavedRateProblem.Malformed),
         FfiErrorCode.BackupMainCurrencyUnknown to ErrorCode.BackupMainCurrencyUnknown,
         FfiErrorCode.CsvNotUtf8 to ErrorCode.CsvNotUtf8,
         FfiErrorCode.CsvEmpty to ErrorCode.CsvEmpty,

@@ -7,12 +7,11 @@ use crate::constants::{
     CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT,
     CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE,
     CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, MAX_CURRENCY_EXPONENT,
-    MAX_SPENT_AT_YEAR, MIN_SPENT_AT_YEAR,
 };
 
 const SAME_SOURCE: &str = "same";
 
-/// What is wrong with one stored value of a refused backup.
+/// What is wrong with one stored expense value of a refused backup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackupValueProblem {
     NonInteger,
@@ -20,7 +19,22 @@ pub enum BackupValueProblem {
     ExponentOutOfRange,
     Malformed,
     Unreadable,
-    YearOutOfRange,
+}
+
+/// What is wrong with one saved exchange rate of a refused backup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SavedRateProblem {
+    Unknown,
+    Malformed,
+}
+
+impl SavedRateProblem {
+    fn describe(self, column: &str) -> String {
+        match self {
+            Self::Unknown => BackupValueProblem::Unknown.describe(column),
+            Self::Malformed => BackupValueProblem::Malformed.describe(column),
+        }
+    }
 }
 
 impl BackupValueProblem {
@@ -31,9 +45,6 @@ impl BackupValueProblem {
             Self::ExponentOutOfRange => format!("a {column} outside 0-{MAX_CURRENCY_EXPONENT}"),
             Self::Malformed => format!("a malformed {column}"),
             Self::Unreadable => format!("an unreadable {column}"),
-            Self::YearOutOfRange => {
-                format!("a {column} year outside {MIN_SPENT_AT_YEAR:04}-{MAX_SPENT_AT_YEAR:04}")
-            }
         }
     }
 }
@@ -104,7 +115,7 @@ pub enum ErrorCode {
     BackupSavedRateValue {
         rate_id: i64,
         column: String,
-        problem: BackupValueProblem,
+        problem: SavedRateProblem,
     },
     #[error("invalid backup: the main currency setting is not a known currency")]
     BackupMainCurrencyUnknown,

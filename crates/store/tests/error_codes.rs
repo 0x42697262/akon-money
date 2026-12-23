@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
 use rusqlite::Connection;
-use store::error::{BackupValueProblem, ErrorCode, StoreError};
+use store::error::{BackupValueProblem, ErrorCode, SavedRateProblem, StoreError};
 use store::models::{NewExpense, NewTag, RateInput, RateSource};
 use zone::DeviceZone;
 
@@ -647,7 +647,7 @@ fn backup_value_checks_name_the_row_column_and_problem() {
         ErrorCode::BackupSavedRateValue {
             rate_id: 1,
             column: "from_code".into(),
-            problem: Unknown
+            problem: SavedRateProblem::Unknown
         }
     );
 

@@ -56,7 +56,7 @@ sealed interface ErrorCode {
     data class BackupExpenseValue(val expenseId: Long, val column: String, val problem: BackupValueProblem) :
         ErrorCode
 
-    data class BackupSavedRateValue(val rateId: Long, val column: String, val problem: BackupValueProblem) :
+    data class BackupSavedRateValue(val rateId: Long, val column: String, val problem: SavedRateProblem) :
         ErrorCode
 
     data object BackupMainCurrencyUnknown : ErrorCode
