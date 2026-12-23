@@ -12,7 +12,6 @@ use crate::write::expenses::has_four_digit_year;
 
 const INTEGER_TYPE: &str = "integer";
 const UTC_OFFSET_MINUTES: i32 = 0;
-const UTC_UNAVAILABLE: &str = "the UTC zone is unavailable";
 const AMOUNT_COLUMN: &str = "amount_minor";
 const MAIN_AMOUNT_COLUMN: &str = "main_amount_minor";
 const CURRENCY_COLUMN: &str = "currency_code";
@@ -26,9 +25,8 @@ const TO_CODE_COLUMN: &str = "to_code";
 const SOURCE_COLUMN: &str = "source";
 
 pub(crate) fn validate(conn: &Connection) -> Result<(), StoreError> {
-    let utc = DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES).ok_or_else(|| {
-        StoreError::Validation(ErrorCode::BackupUnreadable { cause: UTC_UNAVAILABLE.into() })
-    })?;
+    let utc = DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES)
+        .ok_or(StoreError::Validation(ErrorCode::StorageFailed))?;
     check_expenses(conn, &utc)?;
     check_saved_rates(conn)?;
     check_main_currency(conn)
