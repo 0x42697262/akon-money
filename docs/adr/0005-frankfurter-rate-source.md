@@ -10,9 +10,12 @@ Frankfurter over other providers: not recorded.
 
 ## Decision
 
-- `:data` fetches rates from `https://api.frankfurter.dev/v1`
+- `:data` fetches rates from the ECB provider route of the Frankfurter `/v2` API,
+  `https://api.frankfurter.dev/v2/providers/ecb/rate/{BASE}/{QUOTE}?date=`
   (`apps/android/data/src/main/kotlin/com/wineff/akonmoney/data/DataConstants.kt`), which serves
-  European Central Bank reference rates.
+  European Central Bank reference rates. Until the `/v2` move it used `https://api.frankfurter.dev/v1`,
+  which is deprecated. The unscoped `/v2` routes serve a blend of many providers instead of ECB
+  rates, so the provider scope is part of this decision (`docs/facts.md` F-43, F-44).
 - Only the currency pair and the date leave the device (`README.md`).
 - A rate fetched online is stored with source `ecb`. For an expense dated today or later whose
   latest published rate is from an earlier date, the rate is provisional (`ecb_provisional`) and
