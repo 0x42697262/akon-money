@@ -53,6 +53,8 @@ private val NOV_14: LocalDate = LocalDate.parse("2026-11-14")
 
 private const val SYNTHETIC_WRITE_FAILURE = "synthetic write failure"
 
+private const val UNDATED_EXPENSE_ID = 41L
+
 class CurrencySettingsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val currency = FakeCurrencyRepository()
@@ -261,6 +263,18 @@ class CurrencySettingsViewModelTest {
 
         val dialog = assertIs<CurrencyDialog.MissingRates>(viewModel.state.value.dialog)
         assertEquals(listOf(MissingReason.OnlineOff), dialog.missing.map { it.reason })
+    }
+
+    @Test
+    fun `a switch refused for rows without a date names that failure`() = runTest(dispatcher) {
+        val refusal = ErrorCode.MainCurrencyNeedsDates(UNDATED_EXPENSE_ID)
+        currency.change = { flow { throw DomainError.Validation(refusal, "expense needs a date") } }
+        val viewModel = started()
+        viewModel.pickMain(JPY)
+        viewModel.confirmSwitch()
+        advanceUntilIdle()
+
+        assertEquals(CurrencyDialog.Failed(JPY, refusal), viewModel.state.value.dialog)
     }
 
     @Test

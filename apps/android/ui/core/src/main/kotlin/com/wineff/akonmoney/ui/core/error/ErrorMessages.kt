@@ -42,6 +42,7 @@ private fun Resources.currencyMessage(code: ErrorCode): String? = when (code) {
     is ErrorCode.RateRequired -> getString(R.string.error_rate_required, code.currency)
     is ErrorCode.RateMissing -> getString(R.string.error_rate_missing, code.currency, code.date)
     is ErrorCode.ExpenseDateUnreadable -> getString(R.string.error_expense_date_unreadable, code.expenseId)
+    is ErrorCode.MainCurrencyNeedsDates -> getString(R.string.error_main_currency_needs_dates)
     ErrorCode.RateServiceUnreachable -> getString(R.string.error_rate_service_unreachable)
     is ErrorCode.RateServiceRefused -> getString(R.string.error_rate_service_refused, code.status)
     ErrorCode.RateAnswerInvalid -> getString(R.string.error_rate_answer_invalid)

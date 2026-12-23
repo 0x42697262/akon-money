@@ -60,6 +60,8 @@ class ErrorMessagesTest {
             ErrorCode.RateRequired("USD") to "USD needs an exchange rate",
             ErrorCode.RateMissing("USD", "2026-07-07") to "No exchange rate for USD on 2026-07-07",
             ErrorCode.ExpenseDateUnreadable(ID) to "Expense 7 has a date the app can’t read",
+            ErrorCode.MainCurrencyNeedsDates(ID) to
+                "Some expenses need a date first. Pick their dates in More › Needs a date, then try again.",
             ErrorCode.RateServiceUnreachable to "Couldn’t reach the exchange rate service",
             ErrorCode.RateServiceRefused(HTTP_NOT_FOUND) to
                 "The exchange rate service answered with an error (HTTP 404)",

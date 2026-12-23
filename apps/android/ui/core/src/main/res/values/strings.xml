@@ -139,6 +139,7 @@
     <string name="error_rate_required">%1$s needs an exchange rate</string>
     <string name="error_rate_missing">No exchange rate for %1$s on %2$s</string>
     <string name="error_expense_date_unreadable">Expense %1$d has a date the app can’t read</string>
+    <string name="error_main_currency_needs_dates">Some expenses need a date first. Pick their dates in More › Needs a date, then try again.</string>
     <string name="error_rate_service_unreachable">Couldn’t reach the exchange rate service</string>
     <string name="error_rate_service_refused">The exchange rate service answered with an error (HTTP %1$d)</string>
     <string name="error_rate_answer_invalid">The exchange rate service sent an answer the app can’t read</string>

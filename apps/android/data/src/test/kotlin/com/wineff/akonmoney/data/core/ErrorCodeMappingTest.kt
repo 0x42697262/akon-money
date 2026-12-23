@@ -38,6 +38,7 @@ class ErrorCodeMappingTest {
         FfiErrorCode.RateRequired("USD") to ErrorCode.RateRequired("USD"),
         FfiErrorCode.RateMissing("USD", "2026-07-07") to ErrorCode.RateMissing("USD", "2026-07-07"),
         FfiErrorCode.ExpenseDateUnreadable(ID) to ErrorCode.ExpenseDateUnreadable(ID),
+        FfiErrorCode.MainCurrencyNeedsDates(ID) to ErrorCode.MainCurrencyNeedsDates(ID),
         FfiErrorCode.AppStateKeyBlank to ErrorCode.AppStateKeyBlank,
         FfiErrorCode.SchemaTooNew(LINE, SECOND) to ErrorCode.SchemaTooNew(LINE, SECOND),
         FfiErrorCode.BackupUnreadable("file is not a database") to ErrorCode.BackupUnreadable,

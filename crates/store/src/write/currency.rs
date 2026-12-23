@@ -175,7 +175,7 @@ pub fn rebase_main_currency(
             same(main, *amount_minor)
         } else {
             let date = rate_date_for(spent_at, zone)
-                .ok_or(StoreError::Validation(ErrorCode::ExpenseDateUnreadable { expense_id: *id }))?;
+                .ok_or(StoreError::Validation(ErrorCode::MainCurrencyNeedsDates { expense_id: *id }))?;
             let rate = rates
                 .iter()
                 .find(|(code, rate)| lookup(code).is_some_and(|found| found.code == currency.code) && rate.date == date)

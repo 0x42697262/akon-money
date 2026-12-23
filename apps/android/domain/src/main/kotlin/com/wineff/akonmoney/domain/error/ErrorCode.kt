@@ -35,6 +35,8 @@ sealed interface ErrorCode {
 
     data class ExpenseDateUnreadable(val expenseId: Long) : ErrorCode
 
+    data class MainCurrencyNeedsDates(val expenseId: Long) : ErrorCode
+
     data object AppStateKeyBlank : ErrorCode
 
     data class SchemaTooNew(val version: Long, val supported: Long) : ErrorCode

@@ -204,7 +204,7 @@ fn currency_rules_name_their_failure() {
 }
 
 #[test]
-fn rebasing_names_the_missing_rate_and_the_unreadable_date() {
+fn rebasing_names_the_missing_rate_and_the_rows_that_need_a_date() {
     let zone = DeviceZone::parse("Asia/Manila").unwrap();
     let mut conn = mem();
     store::write::expenses::create(&mut conn, &expense(100), now()).unwrap();
@@ -232,7 +232,7 @@ fn rebasing_names_the_missing_rate_and_the_unreadable_date() {
         store::write::currency::rebase_main_currency(&mut conn, "USD", &rates, &zone, now());
     assert_eq!(
         invalid(unreadable),
-        ErrorCode::ExpenseDateUnreadable { expense_id: id }
+        ErrorCode::MainCurrencyNeedsDates { expense_id: id }
     );
 }
 

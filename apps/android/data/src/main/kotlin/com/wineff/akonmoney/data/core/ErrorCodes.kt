@@ -37,6 +37,7 @@ private fun FfiErrorCode.currencyCode(): ErrorCode? = when (this) {
     is FfiErrorCode.RateRequired -> ErrorCode.RateRequired(currency)
     is FfiErrorCode.RateMissing -> ErrorCode.RateMissing(currency, date)
     is FfiErrorCode.ExpenseDateUnreadable -> ErrorCode.ExpenseDateUnreadable(expenseId)
+    is FfiErrorCode.MainCurrencyNeedsDates -> ErrorCode.MainCurrencyNeedsDates(expenseId)
     FfiErrorCode.AppStateKeyBlank -> ErrorCode.AppStateKeyBlank
     is FfiErrorCode.SchemaTooNew -> ErrorCode.SchemaTooNew(version, supported)
     else -> null

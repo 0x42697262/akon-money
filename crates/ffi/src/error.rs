@@ -80,6 +80,9 @@ pub enum ErrorCode {
     ExpenseDateUnreadable {
         expense_id: i64,
     },
+    MainCurrencyNeedsDates {
+        expense_id: i64,
+    },
     AppStateKeyBlank,
     SchemaTooNew {
         version: i64,

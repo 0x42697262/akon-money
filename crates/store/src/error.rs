@@ -76,6 +76,8 @@ pub enum ErrorCode {
     RateMissing { currency: String, date: String },
     #[error("expense {expense_id} has an unreadable date")]
     ExpenseDateUnreadable { expense_id: i64 },
+    #[error("expense {expense_id} needs a date before the main currency can change")]
+    MainCurrencyNeedsDates { expense_id: i64 },
     #[error("app state key must not be blank")]
     AppStateKeyBlank,
     #[error("database schema version {version} is newer than supported version {supported}")]
