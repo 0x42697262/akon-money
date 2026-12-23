@@ -20,7 +20,6 @@ use crate::reports::{
     OverviewOut, SpendingTierOut,
 };
 
-const MONTH_KEY_LENGTH: usize = analytics::calendar::MONTH_KEY_LENGTH;
 const NOT_POSITIVE_MESSAGE: &str = "amount must be positive";
 const TOO_LARGE_MESSAGE: &str = "amount is too large";
 const POISONED_MESSAGE: &str = "database connection is unavailable after an earlier failure";
@@ -497,7 +496,7 @@ impl Store {
             (None, None) => return Ok(Vec::new()),
         };
         let last = bounded.to.as_deref().map(date_of).transpose()?.unwrap_or(as_of);
-        let month_key = |date: NaiveDate| analytics::calendar::format_date(date)[..MONTH_KEY_LENGTH].to_string();
+        let month_key = |date: NaiveDate| analytics::calendar::month_of(&analytics::calendar::format_date(date)).to_string();
         Ok(analytics::month_curves::month_curves(&records, &month_key(first), &month_key(last), as_of, &zone)
             .into_iter()
             .map(MonthCurveOut::from)

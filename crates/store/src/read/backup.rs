@@ -16,7 +16,9 @@ const WAL_SUFFIX: &str = "-wal";
 
 /// Size of the database file plus its WAL file, and the row counts.
 pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
-    let size_bytes = fs::metadata(db_path)?.len() + size_if_present(Path::new(&format!("{db_path}{WAL_SUFFIX}")))?;
+    let size_bytes = fs::metadata(db_path)?
+        .len()
+        .saturating_add(size_if_present(Path::new(&format!("{db_path}{WAL_SUFFIX}")))?);
     let expense_count: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0))?;
     let tag_count: i64 = conn.query_row("SELECT COUNT(*) FROM tags", [], |row| row.get(0))?;
     Ok(DbStats {

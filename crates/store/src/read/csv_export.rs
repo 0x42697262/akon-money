@@ -86,7 +86,7 @@ pub fn default_columns() -> Vec<CsvColumnConfig> {
 pub fn csv_bytes(conn: &Connection, columns: &[CsvColumnConfig], zone: &DeviceZone) -> Result<Vec<u8>, StoreError> {
     let rows = read::expenses::all(conn)?;
     let csv = expenses_to_csv_with_columns(&rows, columns, zone)?;
-    let mut bytes = Vec::with_capacity(UTF8_BOM.len() + csv.len());
+    let mut bytes = Vec::with_capacity(UTF8_BOM.len().saturating_add(csv.len()));
     bytes.extend_from_slice(UTF8_BOM);
     bytes.extend_from_slice(csv.as_bytes());
     if bytes.len() == UTF8_BOM.len() {
@@ -152,10 +152,12 @@ fn divide_minor_by_exponent(amount_minor: u64, exponent: u32) -> String {
 
     let mut digits = amount_minor.to_string();
     if digits.len() <= scale {
-        digits = format!("{}{}", "0".repeat(scale + 1 - digits.len()), digits);
+        digits = format!("{}{}", "0".repeat(scale.saturating_add(1).saturating_sub(digits.len())), digits);
     }
-    let split = digits.len() - scale;
-    format!("{}.{}", &digits[..split], &digits[split..])
+    match digits.split_at_checked(digits.len().saturating_sub(scale)) {
+        Some((whole, fraction)) => format!("{whole}.{fraction}"),
+        None => digits,
+    }
 }
 
 fn spent_at_yyyy_mm_dd(spent_at: &str, zone: &DeviceZone) -> String {

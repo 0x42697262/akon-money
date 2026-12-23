@@ -180,13 +180,13 @@ pub fn day_summaries(conn: &Connection, query: &ExpenseQuery, zone: &DeviceZone)
             recurring_minor: 0,
         });
         if is_transfer {
-            day.transfer_count += 1;
-            day.transfer_minor += amount;
+            day.transfer_count = day.transfer_count.saturating_add(1);
+            day.transfer_minor = day.transfer_minor.saturating_add(amount);
         } else {
-            day.spent_minor += amount;
-            day.count += 1;
+            day.spent_minor = day.spent_minor.saturating_add(amount);
+            day.count = day.count.saturating_add(1);
             if recurring.contains(&id) {
-                day.recurring_minor += amount;
+                day.recurring_minor = day.recurring_minor.saturating_add(amount);
             }
         }
     }

@@ -72,7 +72,7 @@ pub fn import_rows_summary(
             ..Default::default()
         };
         write::expenses::create_in(&tx, &expense, now)?;
-        summary.imported += 1;
+        summary.imported = summary.imported.saturating_add(1);
     }
     tx.commit()?;
     Ok(summary)
@@ -131,7 +131,7 @@ fn tag_id_for_name(
         },
         now,
     )?;
-    *created += 1;
+    *created = created.saturating_add(1);
     let id = tag.id;
     all_tags.push(tag);
     Ok(id)
@@ -156,7 +156,7 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
         if row.iter().all(|field| field.trim().is_empty()) {
             continue;
         }
-        let line = row_index + 1;
+        let line = row_index.saturating_add(1);
         let currency = match non_blank(field(row, currency_idx)) {
             Some(code) => Some(
                 lookup(code)

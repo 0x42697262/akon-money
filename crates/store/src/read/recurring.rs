@@ -44,10 +44,14 @@ fn matching_months(candidate: &Charge, same_tags: &[&Charge]) -> usize {
     (1..=LOOKBACK_MONTHS)
         .filter_map(|back| candidate.date.checked_sub_months(Months::new(back)))
         .filter(|target| {
-            let start = same_tags.partition_point(|earlier| earlier.date < *target - window);
-            same_tags[start..]
+            let low = target.checked_sub_signed(window).unwrap_or(NaiveDate::MIN);
+            let high = target.checked_add_signed(window).unwrap_or(NaiveDate::MAX);
+            let start = same_tags.partition_point(|earlier| earlier.date < low);
+            same_tags
+                .get(start..)
+                .unwrap_or_default()
                 .iter()
-                .take_while(|earlier| earlier.date <= *target + window)
+                .take_while(|earlier| earlier.date <= high)
                 .any(|earlier| earlier.id != candidate.id && similar_amount(earlier.amount_minor, candidate.amount_minor))
         })
         .count()

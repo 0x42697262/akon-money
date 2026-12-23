@@ -10,6 +10,19 @@
 //! Store functions drop the noun (the module carries it: `read::tags::most_used`);
 //! the exported FFI methods spell it out (`most_used_tags`).
 
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented,
+        clippy::arithmetic_side_effects,
+    )
+)]
+
 pub mod constants;
 pub mod currency;
 pub mod db;
