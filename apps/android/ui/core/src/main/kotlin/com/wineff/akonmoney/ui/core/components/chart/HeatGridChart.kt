@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private val HeatLabelWidth = 104.dp
@@ -57,6 +59,18 @@ data class HeatRow(val label: String, val color: Color, val counts: List<Int>)
 @Immutable
 data class HeatGrid(val columns: List<String>, val groups: List<String?>, val rows: List<HeatRow>)
 
+private class HeatMetrics(val cellWidth: Dp, val cellHeight: Dp, val headerLine: Dp)
+
+@Composable
+private fun heatMetrics(): HeatMetrics {
+    val fontScale = LocalDensity.current.fontScale
+    return HeatMetrics(
+        cellWidth = labelArea(HeatCellWidth, fontScale),
+        cellHeight = labelArea(HeatCellHeight, fontScale),
+        headerLine = labelArea(HeatHeaderLine, fontScale),
+    )
+}
+
 @Composable
 fun HeatGridChart(grid: HeatGrid, description: String, chartTestTag: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -67,7 +81,8 @@ fun HeatGridChart(grid: HeatGrid, description: String, chartTestTag: String, mod
     val countStyle = typography.labelSmall.copy(color = scheme.onSurface, fontWeight = FontWeight.Bold)
     val measurer = rememberTextMeasurer()
     val most = remember(grid) { grid.rows.maxOfOrNull { row -> row.counts.maxOrNull() ?: 0 }?.coerceAtLeast(1) ?: 1 }
-    val header = HeatHeaderLine * HEAT_HEADER_LINES
+    val metrics = heatMetrics()
+    val header = metrics.headerLine * HEAT_HEADER_LINES
     Row(
         modifier =
         modifier
@@ -79,16 +94,16 @@ fun HeatGridChart(grid: HeatGrid, description: String, chartTestTag: String, mod
             modifier = Modifier.width(HeatLabelWidth).padding(top = header),
             verticalArrangement = Arrangement.spacedBy(HeatCellGap),
         ) {
-            grid.rows.forEach { row -> HeatLabel(row) }
+            grid.rows.forEach { row -> HeatLabel(row, metrics.cellHeight) }
         }
         Box(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState(HEAT_SCROLL_END))) {
             Canvas(
                 modifier =
                 Modifier.size(
-                    width = (HeatCellWidth + HeatCellGap) * grid.columns.size,
-                    height = header + (HeatCellHeight + HeatCellGap) * grid.rows.size,
+                    width = (metrics.cellWidth + HeatCellGap) * grid.columns.size,
+                    height = header + (metrics.cellHeight + HeatCellGap) * grid.rows.size,
                 ),
-            ) { drawHeat(grid, HeatPaint(measurer, headStyle, countStyle, hot, cold), most) }
+            ) { drawHeat(grid, HeatPaint(measurer, headStyle, countStyle, hot, cold), metrics, most) }
         }
     }
 }
@@ -110,10 +125,10 @@ private fun DrawScope.centered(paint: HeatPaint, text: String, style: TextStyle,
     )
 }
 
-private fun DrawScope.drawHeat(grid: HeatGrid, paint: HeatPaint, most: Int) {
-    val cell = Size(HeatCellWidth.toPx(), HeatCellHeight.toPx())
+private fun DrawScope.drawHeat(grid: HeatGrid, paint: HeatPaint, metrics: HeatMetrics, most: Int) {
+    val cell = Size(metrics.cellWidth.toPx(), metrics.cellHeight.toPx())
     val gap = HeatCellGap.toPx()
-    val line = Size(cell.width, HeatHeaderLine.toPx())
+    val line = Size(cell.width, metrics.headerLine.toPx())
     grid.columns.forEachIndexed { column, label ->
         val left = column * (cell.width + gap)
         grid.groups.getOrNull(column)?.let { centered(paint, it, paint.head, Offset(left, 0f), line) }
@@ -136,8 +151,8 @@ private fun DrawScope.drawHeat(grid: HeatGrid, paint: HeatPaint, most: Int) {
 }
 
 @Composable
-private fun HeatLabel(row: HeatRow) {
-    Row(modifier = Modifier.height(HeatCellHeight), verticalAlignment = Alignment.CenterVertically) {
+private fun HeatLabel(row: HeatRow, height: Dp) {
+    Row(modifier = Modifier.height(height), verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier =
             Modifier

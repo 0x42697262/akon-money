@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -107,16 +108,17 @@ fun ForecastChart(
     val colors = forecastColors()
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val labelHeight = labelArea(ForecastLabelArea, LocalDensity.current.fontScale)
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .height(ForecastHeight + ForecastLabelArea)
+                .height(ForecastHeight + labelHeight)
                 .semantics { contentDescription = description }
                 .testTag(chartTestTag),
         ) {
-            val plot = ForecastPlot(this, line)
+            val plot = ForecastPlot(this, line, labelHeight.toPx())
             drawGuides(plot, colors.guide)
             drawBand(plot, line, colors.band)
             drawRuns(plot, line.reference, colors.reference, Stroke(ReferenceWidth.toPx(), pathEffect = dash()))
@@ -142,12 +144,12 @@ fun ForecastChart(
 
 private fun DrawScope.dash(): PathEffect = PathEffect.dashPathEffect(floatArrayOf(DashOn.toPx(), DashOff.toPx()))
 
-private class ForecastPlot(scope: DrawScope, line: ForecastLine) {
+private class ForecastPlot(scope: DrawScope, line: ForecastLine, labelPx: Float) {
     val count =
         maxOf(1, line.labels.size, line.actual.size, line.reference.size, line.projection.size, line.high.size)
     val slot = scope.size.width / count
     val top = with(scope) { ForecastTopRoom.toPx() }
-    val bottom = scope.size.height - with(scope) { ForecastLabelArea.toPx() }
+    val bottom = scope.size.height - labelPx
     private val largest =
         listOf(line.actual, line.reference, line.projection, line.high)
             .flatten()

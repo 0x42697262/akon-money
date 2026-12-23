@@ -10,10 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -27,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,7 +67,6 @@ private val LegendRowGap = 2.dp
 private const val GUIDE_ALPHA = 0.25f
 private const val TIP_ALPHA = 0.94f
 private const val GUIDE_STEPS = 4
-private const val NO_POINT = -1
 private const val TIP_SINGLE_COLUMN_MAX = 4
 private const val TIP_COLUMNS = 2
 private const val TEN = 10.0
@@ -79,7 +76,12 @@ private val NICE_STEPS = listOf(1.0, 1.2, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0
 data class LineSeries(val label: String, val color: Color, val values: List<Double>, val valueTexts: List<String>)
 
 @Immutable
-data class MultiLine(val axisLabels: List<String>, val titles: List<String>, val series: List<LineSeries>)
+data class MultiLine(
+    val axisLabels: List<String>,
+    val titles: List<String>,
+    val series: List<LineSeries>,
+    val axisUnit: Long = 1L,
+)
 
 @Immutable
 private data class MultiColors(val guide: Color, val label: Color, val tip: Color, val tipText: Color)
@@ -91,8 +93,9 @@ fun MultiLineChart(
     line: MultiLine,
     description: String,
     chartTestTag: String,
+    selected: Int?,
+    onSelect: (Int?) -> Unit,
     modifier: Modifier = Modifier,
-    initialPoint: Int? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val colors =
@@ -110,23 +113,25 @@ fun MultiLineChart(
             row = typography.labelMedium.copy(color = colors.tipText),
         )
     val measurer = rememberTextMeasurer()
-    val selected = remember(line.axisLabels.size) { mutableIntStateOf(initialPoint ?: NO_POINT) }
     val count by rememberUpdatedState(line.axisLabels.size)
+    val current by rememberUpdatedState(selected)
+    val select by rememberUpdatedState(onSelect)
+    val labelHeight = labelArea(MultiLabelArea, LocalDensity.current.fontScale)
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .height(MultiHeight + MultiLabelArea)
+                .height(MultiHeight + labelHeight)
                 .semantics { contentDescription = description }
                 .testTag(chartTestTag)
-                .pointerInput(Unit) { scrub(selected) { count } },
+                .pointerInput(Unit) { scrub({ current }, { select(it) }) { count } },
         ) {
-            val plot = MultiPlot(this, line)
+            val plot = MultiPlot(this, line, labelHeight.toPx())
             drawGuides(plot, colors.guide, measurer, styles.axis)
             line.series.forEach { drawSeries(plot, it) }
             drawAxis(plot, line.axisLabels, measurer, styles.axis)
-            selected.intValue.takeIf { it in 0 until plot.count }?.let { index ->
+            selected?.takeIf { it in 0 until plot.count }?.let { index ->
                 drawCursor(plot, line, index, colors.guide)
                 drawTip(plot, line, index, measurer, styles, colors.tip)
             }
@@ -141,12 +146,12 @@ fun MultiLineChart(
     }
 }
 
-private suspend fun PointerInputScope.scrub(selected: MutableIntState, count: () -> Int) {
+private suspend fun PointerInputScope.scrub(selected: () -> Int?, onSelect: (Int?) -> Unit, count: () -> Int) {
     val inset = EdgeInset.toPx()
     detectChartGestures(
         indexAt = { x, width -> ChartSelection.pointAt(x - inset, width - inset * 2, count()) },
-        onTap = { index -> selected.intValue = if (index == null || index == selected.intValue) NO_POINT else index },
-        onScrub = { index -> selected.intValue = index },
+        onTap = { index -> onSelect(index?.takeUnless { it == selected() }) },
+        onScrub = { index -> onSelect(index) },
     )
 }
 
@@ -158,15 +163,19 @@ object MultiLineScale {
         val step = NICE_STEPS.first { it * magnitude >= raw } * magnitude
         return step * GUIDE_STEPS
     }
+
+    fun guideLabels(ceiling: Double, unit: Long): List<String> =
+        (1..GUIDE_STEPS).map { step -> formatCompact(ceiling * step / GUIDE_STEPS / unit.coerceAtLeast(1L)) }
 }
 
-private class MultiPlot(scope: DrawScope, line: MultiLine) {
+private class MultiPlot(scope: DrawScope, line: MultiLine, labelPx: Float) {
     val count = line.axisLabels.size
     val left = with(scope) { EdgeInset.toPx() }
     val right = scope.size.width - left
     val top = with(scope) { MultiTopRoom.toPx() }
-    val bottom = scope.size.height - with(scope) { MultiLabelArea.toPx() }
+    val bottom = scope.size.height - labelPx
     val ceiling = MultiLineScale.niceTop(line.series.flatMap { it.values }.maxOrNull() ?: 0.0)
+    val guideLabels = MultiLineScale.guideLabels(ceiling, line.axisUnit)
 
     fun x(index: Int): Float = if (count <= 1) (left + right) / 2 else left + (right - left) * index / (count - 1)
 
@@ -177,8 +186,8 @@ private fun DrawScope.drawGuides(plot: MultiPlot, color: Color, measurer: TextMe
     for (step in 0..GUIDE_STEPS) {
         val y = plot.bottom - (plot.bottom - plot.top) * step / GUIDE_STEPS
         drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = GuideWidth.toPx())
-        if (step > 0) {
-            val layout = measurer.measure(formatCompact(plot.ceiling * step / GUIDE_STEPS), style)
+        plot.guideLabels.getOrNull(step - 1)?.let { label ->
+            val layout = measurer.measure(label, style)
             drawText(layout, topLeft = Offset(0f, y - layout.size.height))
         }
     }

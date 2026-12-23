@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,17 +57,18 @@ fun GroupedBarChart(
 ) {
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val labelHeight = labelArea(GroupedLabelArea, LocalDensity.current.fontScale)
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .height(GroupedHeight + GroupedLabelArea)
+                .height(GroupedHeight + labelHeight)
                 .semantics { contentDescription = description }
                 .testTag(chartTestTag),
         ) {
             if (groups.isEmpty()) return@Canvas
-            val bottom = size.height - GroupedLabelArea.toPx()
+            val bottom = size.height - labelHeight.toPx()
             val top = GroupedTopRoom.toPx()
             val largest =
                 groups.flatMap { listOfNotNull(it.first, it.second) }.maxOrNull()?.takeIf { it > 0 } ?: 1.0
