@@ -102,6 +102,8 @@
           export ANDROID_HOME="${sdkRoot}"
           export ANDROID_SDK_ROOT="${sdkRoot}"
           export NDK_HOME="${sdkRoot}/ndk/${ndkVersion}"
+          export ANDROID_NDK_HOME="$NDK_HOME"
+          export ANDROID_NDK_ROOT="$NDK_HOME"
           export JAVA_HOME="${pkgs.jdk17.home}"
           # Force Gradle to use the Nix-provided aapt2 instead of downloading an
           # incompatible prebuilt (a common Nix + Android Gradle failure).
