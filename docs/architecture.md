@@ -265,8 +265,10 @@ rate lookup.
   (`RateServiceUnreachable`, `RateServiceRefused(status)`, `RateAnswerInvalid`). Screens show an error
   only through `errorMessage(code)` (`ui/core/error/ErrorMessages.kt`, strings and plurals in
   `ui/core` `strings.xml`); internal codes read as the generic "Something went wrong". A main-currency
-  change refused because a foreign-currency row has no readable date is `MainCurrencyNeedsDates` and
-  points to More › Needs a date. The debug log records `error kind=<kind> code=<snake_case code>` and
+  change refused because a foreign-currency row needs a date (`spent_at::needs_date` in the device
+  zone, checked before any rate date) is `MainCurrencyNeedsDates` and points to More › Needs a date;
+  `set_spent_at` refuses an unreadable new date with `DateInvalid`, and the Needs a date screen's
+  `SaveFailed` carries only the code. The debug log records `error kind=<kind> code=<snake_case code>` and
   no detail text (`logName` in `domain/error/ErrorCodeNames.kt`); `rate_fetch_failed`,
   `provisional_refresh_failed` and `background_failure` add the same `code` for a `DomainError`. A
   refused backup value names its `BackupValueProblem` (non-integer, unknown, out of range, malformed,
