@@ -2,6 +2,10 @@
 <resources>
     <string name="insights_title">Insights</string>
     <string name="insights_custom_range">Choose dates</string>
+    <string name="insights_filters_unreadable">Saved Insights filters can’t be read, so that change wasn’t saved.</string>
+    <string name="insights_filters_reset_title">Reset Insights filters?</string>
+    <string name="insights_filters_reset_text">Saved filters go back to the defaults.</string>
+    <string name="insights_filters_reset_done">Insights filters reset</string>
     <string name="insights_tab_overview">Overview</string>
     <string name="insights_tab_categories">Categories</string>
     <string name="insights_tab_trends">Trends</string>

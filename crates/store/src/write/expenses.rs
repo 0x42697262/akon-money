@@ -357,7 +357,7 @@ mod tests {
     #[test]
     fn rejects_spent_at_years_outside_four_digits() {
         let mut conn = mem();
-        for bad in ["+12026-07-08", "-1/1/1", "-0001-01-01T00:00:00Z"] {
+        for bad in ["+12026-07-08", "+10000-01-01", "-1/1/1", "-0001-01-01T00:00:00Z"] {
             let mut expense = sample(100, vec![]);
             expense.spent_at = bad.into();
             let err = create(&mut conn, &expense, fixed_now()).unwrap_err();

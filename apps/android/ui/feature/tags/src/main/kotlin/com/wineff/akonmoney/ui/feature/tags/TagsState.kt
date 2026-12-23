@@ -113,6 +113,9 @@ data class ColorPickerState(
     }
 }
 
+@Immutable
+data class IconRetry(val tagId: Long, val icon: String?)
+
 sealed interface TagsDialog {
     data class Editor(val form: TagForm) : TagsDialog
 
@@ -128,6 +131,8 @@ sealed interface TagsDialog {
         TagsDialog
 
     data class ConfirmDeleteCategory(val category: String, val tagCount: Int) : TagsDialog
+
+    data class ConfirmResetIcons(val retry: IconRetry) : TagsDialog
 }
 
 @Immutable
@@ -149,4 +154,8 @@ sealed interface TagsEvent {
     data class Error(val message: String?) : TagsEvent
 
     data class SavedWithoutSettings(val cause: DomainError) : TagsEvent
+
+    data class IconsUnreadable(val retry: IconRetry) : TagsEvent
+
+    data object IconsReset : TagsEvent
 }

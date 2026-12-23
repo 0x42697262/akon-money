@@ -7,7 +7,9 @@ pub const SLASH_DATE_FORMAT: &str = "%Y/%m/%d";
 /// Bare date formats accepted for `spent_at`, in the order they are tried.
 pub const ACCEPTED_BARE_DATE_FORMATS: [&str; 2] = [BARE_DATE_FORMAT, SLASH_DATE_FORMAT];
 
-/// Years a `spent_at` may carry: four digits, so every reader (Kotlin `LocalDate.parse` too) can read it.
+/// Years a `spent_at` may carry. `zone::DeviceZone::local_date` reads a value without an instant from
+/// its first 10 characters (`YYYY-MM-DD`), so the year must have exactly four digits; instants are
+/// held to the same years in UTC.
 pub const MIN_SPENT_AT_YEAR: i32 = 0;
 pub const MAX_SPENT_AT_YEAR: i32 = 9999;
 

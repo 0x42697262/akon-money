@@ -25,7 +25,6 @@ import com.wineff.akonmoney.ui.core.state.recoverLoad
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -55,7 +54,8 @@ class InsightsViewModel(
 ) : ViewModel() {
     private val today: LocalDate = LocalDate.now(clock)
     private val tab = savedState.getStateFlow(InsightsConstants.TAB_STATE_KEY, InsightsTab.Overview)
-    private val dialog = MutableStateFlow<InsightsDialog?>(null)
+    private val dialog =
+        savedState.getStateFlow<SavedInsightsDialog?>(InsightsConstants.DIALOG_STATE_KEY, null).map { it?.toDialog() }
     private val loadRetry = LoadRetry()
     private val eventChannel = Channel<InsightsEvent>(Channel.BUFFERED)
 
@@ -208,7 +208,7 @@ class InsightsViewModel(
 
     fun setRange(range: InsightsRange) {
         if (range == InsightsRange.Custom) {
-            dialog.value = InsightsDialog.CustomRange
+            showDialog(InsightsDialog.CustomRange)
             return
         }
         clearSelections()
@@ -216,13 +216,17 @@ class InsightsViewModel(
     }
 
     fun setCustomRange(from: LocalDate, to: LocalDate) {
-        dialog.value = null
+        showDialog(null)
         clearSelections()
         saving { preferences.setInsightsPeriod(InsightsPeriod(InsightsRange.Custom, minOf(from, to), maxOf(from, to))) }
     }
 
     fun setGroupBy(next: GroupBy) = saving {
-        if (prefs.first().insightsGroupBy != next) preferences.setInsightsGroupBy(next)
+        try {
+            if (prefs.first().insightsGroupBy != next) preferences.setInsightsGroupBy(next)
+        } catch (_: DomainError.StoredValueMalformed) {
+            eventChannel.send(InsightsEvent.FiltersUnreadable(next))
+        }
     }
 
     private fun saving(block: suspend () -> Unit) {
@@ -235,12 +239,33 @@ class InsightsViewModel(
         }
     }
 
-    fun openCustomRange() {
-        dialog.value = InsightsDialog.CustomRange
+    fun askResetFilters(groupBy: GroupBy) {
+        if (currentDialog() == null) showDialog(InsightsDialog.ConfirmResetFilters(groupBy))
     }
 
-    fun dismissDialog() {
-        dialog.value = null
+    fun confirmResetFilters() {
+        val pending = currentDialog() as? InsightsDialog.ConfirmResetFilters ?: return
+        showDialog(null)
+        saving {
+            try {
+                preferences.setInsightsGroupBy(pending.groupBy)
+            } catch (_: DomainError.StoredValueMalformed) {
+                preferences.resetInsightsFilter()
+                preferences.setInsightsGroupBy(pending.groupBy)
+                eventChannel.send(InsightsEvent.FiltersReset)
+            }
+        }
+    }
+
+    fun openCustomRange() = showDialog(InsightsDialog.CustomRange)
+
+    fun dismissDialog() = showDialog(null)
+
+    private fun currentDialog(): InsightsDialog? =
+        savedState.get<SavedInsightsDialog>(InsightsConstants.DIALOG_STATE_KEY)?.toDialog()
+
+    private fun showDialog(next: InsightsDialog?) {
+        savedState[InsightsConstants.DIALOG_STATE_KEY] = SavedInsightsDialog.of(next)
     }
 
     private data class Inputs(

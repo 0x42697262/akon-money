@@ -58,6 +58,7 @@ dependencies {
     implementation(libs.coroutines.android)
     debugImplementation(libs.compose.ui.tooling)
 
+    testImplementation(testFixtures(project(":ui:core")))
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

@@ -127,6 +127,8 @@ class TagsViewModel(
             dialog.value = null
             try {
                 saveTagSettings(form, saved.id, category)
+            } catch (_: DomainError.StoredValueMalformed) {
+                eventChannel.send(TagsEvent.IconsUnreadable(IconRetry(saved.id, form.icon)))
             } catch (error: DomainError) {
                 eventChannel.send(TagsEvent.SavedWithoutSettings(error))
             }
@@ -149,9 +151,9 @@ class TagsViewModel(
 
     private suspend fun saveTagSettings(form: TagForm, savedId: Long, category: String) {
         val editingId = form.editingId
+        if (category !in latest.categories) preferences.setCategories(latest.categories + category)
         if (editingId != null && editingId != savedId) preferences.setTagIcon(editingId, null)
         if (latest.preferences.tagIcons[savedId] != form.icon) preferences.setTagIcon(savedId, form.icon)
-        if (category !in latest.categories) preferences.setCategories(latest.categories + category)
     }
 
     fun openIconPicker() {
@@ -240,9 +242,21 @@ class TagsViewModel(
             eventChannel.send(TagsEvent.TagDeleted(form.name))
             try {
                 preferences.setTagIcon(id, null)
+            } catch (_: DomainError.StoredValueMalformed) {
+                eventChannel.send(TagsEvent.IconsUnreadable(IconRetry(id, icon = null)))
             } catch (error: DomainError) {
                 eventChannel.send(TagsEvent.SavedWithoutSettings(error))
             }
+        }
+    }
+
+    private suspend fun retryIconOrReset(retry: IconRetry) {
+        try {
+            preferences.setTagIcon(retry.tagId, retry.icon)
+        } catch (_: DomainError.StoredValueMalformed) {
+            preferences.resetTagIcons()
+            retry.icon?.let { preferences.setTagIcon(retry.tagId, it) }
+            eventChannel.send(TagsEvent.IconsReset)
         }
     }
 
@@ -332,6 +346,22 @@ class TagsViewModel(
 
     fun dismissDialog() {
         dialog.value = null
+    }
+
+    fun askResetIcons(retry: IconRetry) {
+        if (dialog.value == null) dialog.value = TagsDialog.ConfirmResetIcons(retry)
+    }
+
+    fun confirmResetIcons() {
+        val retry = (dialog.value as? TagsDialog.ConfirmResetIcons)?.retry ?: return
+        dialog.value = null
+        viewModelScope.launch {
+            try {
+                retryIconOrReset(retry)
+            } catch (error: DomainError) {
+                eventChannel.send(TagsEvent.SavedWithoutSettings(error))
+            }
+        }
     }
 
     private fun resolvedCategory(form: TagForm): String {

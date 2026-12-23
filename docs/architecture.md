@@ -28,7 +28,7 @@ rate lookup.
 | `:data` SAF files | `apps/android/data/.../data/backup/BackupRepositoryImpl.kt` | `ContentResolverStreams` (`DocumentStreams`) opens `content://` URIs; temp copies in `cacheDir`. |
 | `:data` debug log | `apps/android/data/.../data/debuglog/` | `DebugLogFile` (size-capped file in `filesDir`; lines it fails to write are counted and reported once as `debug_log_write_failed dropped=N kind=<class>` with the next line that succeeds), `DebugLogRepositoryImpl` (writes on the application scope; `recordError`). |
 | `:data` preferences | `apps/android/data/.../data/preferences/` | `PreferenceKeys`, `PreferenceCodec`, `PreferencesRepositoryImpl` over `app_state`, `StoredValueAudit` (malformed-value log). |
-| `:ui:core` | `apps/android/ui/core/src/main/kotlin/.../ui/core/` | Theme presets, components (charts, tag picker, rows, `ErrorScreen`), settings DSL, icons, `format/` (`formatMoney`, `formatMajor`, `DateFormats`, `formatBytes`), `state/` (`LoadState`, `LoadRetry`, `recoverLoad`), `navigation/Route.kt`, `TestTags`. |
+| `:ui:core` | `apps/android/ui/core/src/main/kotlin/.../ui/core/` | Theme presets, components (charts, tag picker, rows, `ErrorScreen`, `ResetSettingDialog`), settings DSL, icons, `format/` (`formatMoney`, `formatMajor`, `DateFormats`, `formatBytes`), `state/` (`LoadState`, `LoadRetry`, `recoverLoad`), `navigation/Route.kt`, `TestTags`. Test fixtures in `src/testFixtures/.../ui/core/testing/` (`textOverflows`, `afterProcessDeath`) for the feature modules' tests. |
 | `:ui:feature:home` | `apps/android/ui/feature/home/` | `HomeScreen`/`HomeViewModel`: pace, breakdown, calendar pages. |
 | `:ui:feature:editor` | `apps/android/ui/feature/editor/` | `add/` (keypad sheet, `AddViewModel`), `edit/` (`EditViewModel`), shared `DraftViewModel`. |
 | `:ui:feature:history` | `apps/android/ui/feature/history/` | `HistoryViewModel`: timeline and months pages, filter sheet. |
@@ -210,13 +210,24 @@ rate lookup.
   `PreferenceCodec.malformedKeys` makes `StoredValueAudit` log `stored_value_malformed key=<key>` once
   per key while it stays malformed (never the value). The merge-writes `setTagIcon` and
   `setInsightsGroupBy` refuse to overwrite a value that is not a JSON object
-  (`DomainError.Storage`) and keep entries they do not understand. The way out is an explicit reset,
-  `resetTagIcons()` / `resetInsightsFilter()`, which writes the codec default (`{}`,
-  `{"preset":"all","from":"","to":""}`) and logs `stored_value_reset key=<key>`. A refused merge
-  reaches Insights as `InsightsEvent.SaveFailed` (group-by) and Tags as
-  `TagsEvent.SavedWithoutSettings` (tag icon, after the tag itself is saved or deleted); no screen
-  offers the reset yet.
+  (`DomainError.StoredValueMalformed`, a `DomainError.Storage`) and keep entries they do not
+  understand. The way out is an explicit reset, `resetTagIcons()` / `resetInsightsFilter()`, which
+  writes the codec default (`{}`, `{"preset":"all","from":"","to":""}`) and logs
+  `stored_value_reset key=<key>`. A refused merge reaches Insights as
+  `InsightsEvent.FiltersUnreadable` (group-by) and Tags as `TagsEvent.IconsUnreadable` (tag icon,
+  after the tag itself is saved or deleted). Their snackbar offers **Reset**, which opens
+  `ResetSettingDialog` (`ui/core/components/`; the dialog state is kept in `SavedStateHandle`).
+  Confirming first writes the original change again (the group-by, or the tag's icon); only if
+  that is refused again (`StoredValueMalformed`) does it call the reset, write the change and show
+  `FiltersReset` / `IconsReset`, so a value that became readable meanwhile (for example after a
+  restore) is left alone. Cancelling writes nothing. Any other write failure keeps the generic
+  `SaveFailed` / `SavedWithoutSettings` message and never offers a reset.
   Backups carry them because snapshots copy the whole database.
+- **Root preferences**: `AkonApp` reads `preferences()` through `rootPreferences`
+  (`app/.../shell/RootPreferences.kt`). On a `DomainError` it shows `Preferences()` (display only,
+  never written) if nothing was shown yet, keeps the last stored preferences otherwise (also after a
+  background/foreground re-collection: the shown state belongs to the remembered flow), and
+  resubscribes after 1 s, doubling up to 30 s (`RootPreferencesConstants`) while the app is visible.
 - **Dependency rules** (`apps/android/konsist/src/test/kotlin/com/wineff/akonmoney/konsist/CodeRulesTest.kt`):
   `domain stays free of Android and generated bindings`, `only the data layer touches the generated bindings`,
   `feature modules do not depend on each other`,
