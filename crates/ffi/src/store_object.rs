@@ -20,7 +20,6 @@ use crate::reports::{
     OverviewOut, SpendingTierOut,
 };
 
-const MONTH_KEY_LENGTH: usize = analytics::calendar::MONTH_KEY_LENGTH;
 const NOT_POSITIVE_MESSAGE: &str = "amount must be positive";
 const TOO_LARGE_MESSAGE: &str = "amount is too large";
 const POISONED_MESSAGE: &str = "database connection is unavailable after an earlier failure";
@@ -35,15 +34,19 @@ fn zone_of(zone_id: &str) -> Result<LocalZone, FfiError> {
     LocalZone::parse(zone_id).ok_or_else(|| FfiError::Validation { detail: format!("unknown time zone: {zone_id}") })
 }
 
+fn counted_minor(stored: i64) -> u64 {
+    u64::try_from(stored).unwrap_or_default()
+}
+
 fn analytics_records(records: Vec<store::models::ExpenseRecord>) -> Vec<analytics::input::Expense> {
     records
         .into_iter()
         .map(|record| analytics::input::Expense {
             id: record.id,
-            amount_minor: record.amount_minor,
+            amount_minor: counted_minor(record.amount_minor),
             currency_exponent: record.currency_exponent,
             spent_at: record.spent_at,
-            main_amount_minor: Some(record.main_amount_minor),
+            main_amount_minor: Some(counted_minor(record.main_amount_minor)),
             main_currency_exponent: Some(record.main_currency_exponent),
             tags: record
                 .tags
@@ -497,7 +500,7 @@ impl Store {
             (None, None) => return Ok(Vec::new()),
         };
         let last = bounded.to.as_deref().map(date_of).transpose()?.unwrap_or(as_of);
-        let month_key = |date: NaiveDate| analytics::calendar::format_date(date)[..MONTH_KEY_LENGTH].to_string();
+        let month_key = |date: NaiveDate| analytics::calendar::month_of(&analytics::calendar::format_date(date)).to_string();
         Ok(analytics::month_curves::month_curves(&records, &month_key(first), &month_key(last), as_of, &zone)
             .into_iter()
             .map(MonthCurveOut::from)
@@ -777,6 +780,116 @@ mod tests {
 
         drop(store);
         remove_if_present(&path);
+    }
+
+    #[test]
+    fn reports_count_negative_and_zero_stored_amounts_as_zero() {
+        let (store, path) = new_store("reports-non-positive.db");
+        store
+            .create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into())
+            .unwrap();
+        store
+            .create_expense(expense(23_400, "2026-11-06", &[0]), MANILA.into())
+            .unwrap();
+        {
+            let conn = store.conn().unwrap();
+            for amount in [-1_i64, 0, i64::MIN] {
+                conn.execute(
+                    "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)
+                     VALUES (?1, '', '2026-11-07T12:00:00+08:00', '2026-11-07', '2026-11-07', ?1)",
+                    [amount],
+                )
+                .unwrap();
+                conn.execute(
+                    "INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 0)",
+                    [conn.last_insert_rowid()],
+                )
+                .unwrap();
+            }
+        }
+
+        let overview = store
+            .overview(
+                "2026-11-01".into(),
+                "2026-11-30".into(),
+                "2026-11-30".into(),
+                GroupByInput::Category,
+                MANILA.into(),
+            )
+            .unwrap();
+        let pace = store
+            .month_pace("2026-11-30".into(), MANILA.into())
+            .unwrap();
+
+        assert_eq!((overview.total_minor, pace.spent_minor), (123_400, 123_400));
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn a_skipped_row_left_in_the_old_main_currency_does_not_set_the_report_exponent() {
+        use crate::records::{CurrencyRateInput, RateInputRecord, RateSourceInput};
+
+        for skipped in [-1_i64, 0] {
+            let (store, path) = new_store(&format!("reports-exponent-{skipped}.db"));
+            store
+                .create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into())
+                .unwrap();
+            {
+                let conn = store.conn().unwrap();
+                conn.execute(
+                    "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)
+                     VALUES (?1, '', '2026-11-06T12:00:00+08:00', '2026-11-06', '2026-11-06', ?1)",
+                    [skipped],
+                )
+                .unwrap();
+            }
+            let yen = vec![CurrencyRateInput {
+                from_code: "PHP".into(),
+                rate: RateInputRecord {
+                    rate: "2.5".into(),
+                    source: RateSourceInput::Ecb,
+                    date: "2026-11-05".into(),
+                },
+            }];
+            assert_eq!(
+                store
+                    .rebase_main_currency("JPY".into(), yen, MANILA.into())
+                    .unwrap(),
+                1
+            );
+
+            let report = store.analyze("".into(), "".into(), MANILA.into()).unwrap();
+            let overview = store
+                .overview(
+                    "2026-11-01".into(),
+                    "2026-11-30".into(),
+                    "2026-11-30".into(),
+                    GroupByInput::Category,
+                    MANILA.into(),
+                )
+                .unwrap();
+            let options = ExtendedOptionsInput {
+                impulse_threshold_minor: None,
+                impulse_categories: vec![],
+                projection_method: ProjectionMethodInput::Weighted,
+            };
+            let extended = store
+                .extended_metrics("".into(), "".into(), options, MANILA.into())
+                .unwrap();
+
+            assert_eq!(
+                (
+                    report.baseline.total_outflows_minor,
+                    overview.total_minor,
+                    extended.year_end.map(|year| year.ytd_minor),
+                ),
+                (2_500, 2_500, Some(2_500)),
+                "skipped row {skipped}"
+            );
+            drop(store);
+            remove_if_present(&path);
+        }
     }
 
     #[test]

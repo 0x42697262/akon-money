@@ -101,16 +101,17 @@ pub fn import_rows_summary(
             rate,
         };
         let record = write::expenses::create_in(&tx, &expense, now)?;
-        let mismatch = row
-            .main_amount_minor
-            .filter(|expected| expense.rate.is_some() && *expected != record.main_amount_minor);
+        let mismatch = row.main_amount_minor.filter(|expected| {
+            expense.rate.is_some()
+                && i64::try_from(*expected).ok() != Some(record.main_amount_minor)
+        });
         if let Some(expected) = mismatch {
             return Err(StoreError::Validation(format!(
                 "line {}: {CSV_HEADER_MAIN_AMOUNT_MINOR} {expected} does not match {} from the exchange rate",
                 row.line, record.main_amount_minor
             )));
         }
-        summary.imported += 1;
+        summary.imported = summary.imported.saturating_add(1);
     }
     tx.commit()?;
     Ok(summary)
@@ -236,7 +237,7 @@ fn tag_id_for_name(
         },
         now,
     )?;
-    *created += 1;
+    *created = created.saturating_add(1);
     let id = tag.id;
     all_tags.push(tag);
     Ok(id)
@@ -268,7 +269,7 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
         if row.iter().all(|field| field.trim().is_empty()) {
             continue;
         }
-        let line = row_index + 1;
+        let line = row_index.saturating_add(1);
         let currency = match non_blank(field(row, currency_idx)) {
             Some(code) => Some(
                 lookup(code)
@@ -611,7 +612,7 @@ mod tests {
         source
     }
 
-    type Kept = (String, u64, u64, String, String, String, String, String);
+    type Kept = (String, i64, i64, String, String, String, String, String);
 
     fn kept(conn: &Connection) -> Vec<Kept> {
         let mut rows: Vec<Kept> = crate::read::expenses::all(conn)
@@ -863,7 +864,7 @@ mod tests {
 
         import_text(&mut target, &format!("{header}\r\n,2026-07-07,12.34,PHP,56,same,2026-07-07,1234,PHP\r\n,2026-07-08,1.00,,,,,,\r\n")).unwrap();
 
-        let rows: Vec<(u64, u64, String)> = crate::read::expenses::all(&target)
+        let rows: Vec<(i64, i64, String)> = crate::read::expenses::all(&target)
             .unwrap()
             .into_iter()
             .map(|row| (row.amount_minor, row.main_amount_minor, row.rate_source))
@@ -970,7 +971,7 @@ mod tests {
 
             let imported = &crate::read::expenses::all(&target).unwrap()[0];
             assert_eq!(imported.currency_code, code);
-            assert_eq!(imported.amount_minor, amount_minor);
+            assert_eq!(imported.amount_minor, i64::try_from(amount_minor).unwrap());
             assert_eq!(imported.amount_display, display);
         }
     }

@@ -28,11 +28,14 @@ pub fn day_index_of(date: NaiveDate) -> i64 {
 }
 
 pub fn date_from_day_index(index: i64) -> NaiveDate {
-    NaiveDate::default() + chrono::Duration::days(index)
+    let limit = if index < 0 { NaiveDate::MIN } else { NaiveDate::MAX };
+    chrono::TimeDelta::try_days(index)
+        .and_then(|delta| NaiveDate::default().checked_add_signed(delta))
+        .unwrap_or(limit)
 }
 
 pub fn weekday_of(date: NaiveDate) -> &'static str {
-    WEEKDAYS[date.weekday().num_days_from_monday() as usize]
+    WEEKDAYS.get(date.weekday().num_days_from_monday() as usize).copied().unwrap_or_default()
 }
 
 pub fn month_of(date: &str) -> &str {
@@ -104,6 +107,12 @@ mod tests {
         assert_eq!(format_date(date_from_day_index(index)), "2026-07-10");
         assert_eq!(day_index_of(day("2026-07-11")) - index, 1);
         assert_eq!(day_index_of(day("1970-01-01")), 0);
+    }
+
+    #[test]
+    fn out_of_range_day_indexes_clamp_to_the_date_limits() {
+        assert_eq!(date_from_day_index(i64::MAX), chrono::NaiveDate::MAX);
+        assert_eq!(date_from_day_index(i64::MIN), chrono::NaiveDate::MIN);
     }
 
     #[test]

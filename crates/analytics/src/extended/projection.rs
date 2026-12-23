@@ -103,7 +103,7 @@ pub struct YearEndReport {
 }
 
 pub(crate) fn last_n(values: &[f64], count: usize) -> &[f64] {
-    &values[values.len().saturating_sub(count)..]
+    values.get(values.len().saturating_sub(count)..).unwrap_or_default()
 }
 
 pub(crate) fn monthly_totals(txns: &[Txn]) -> Vec<MonthlyTotal> {
@@ -114,7 +114,7 @@ pub(crate) fn monthly_totals(txns: &[Txn]) -> Vec<MonthlyTotal> {
             *total += txn.major();
         }
     }
-    months.iter().map(|month| MonthlyTotal { month: month.clone(), total: totals[month.as_str()] }).collect()
+    months.iter().map(|month| MonthlyTotal { month: month.clone(), total: totals.get(month.as_str()).copied().unwrap_or_default() }).collect()
 }
 
 fn or_if_zero(value: f64, fallback: f64) -> f64 {
@@ -176,8 +176,8 @@ pub fn projection_report(txns: &[Txn], method: ProjectionMethod) -> ProjectionRe
         .map(|(category, rows)| {
             let mut values = vec![0.0; actual.len()];
             for txn in &rows {
-                if let Some(position) = positions.get(txn.month()) {
-                    values[*position] += txn.major();
+                if let Some(value) = positions.get(txn.month()).and_then(|position| values.get_mut(*position)) {
+                    *value += txn.major();
                 }
             }
             let projected = project_values(&values, method, 1).first().map_or(0.0, |point| point.central);
@@ -218,8 +218,8 @@ fn cumulative_by_day(txns: &[Txn], year: i32, max_day: u32) -> Vec<f64> {
     let mut daily = vec![0.0; max_day as usize + 1];
     for txn in txns.iter().filter(|txn| year_of(&txn.date) == year) {
         let day = ordinal_of(&txn.date);
-        if day <= max_day {
-            daily[day as usize] += txn.major();
+        if let Some(total) = daily.get_mut(day as usize) {
+            *total += txn.major();
         }
     }
     let mut running = 0.0;

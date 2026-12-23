@@ -435,9 +435,11 @@ fn spending_tiers(txns: &[Txn], exponent: u32) -> Vec<TierBucket> {
         let index = bounds
             .iter()
             .position(|tier| tier.max_minor.is_none_or(|max| txn.amount <= max))
-            .unwrap_or(bounds.len() - 1);
-        buckets[index].total = buckets[index].total.saturating_add(txn.amount);
-        buckets[index].count += 1;
+            .unwrap_or(bounds.len().saturating_sub(1));
+        if let Some(bucket) = buckets.get_mut(index) {
+            bucket.total = bucket.total.saturating_add(txn.amount);
+            bucket.count += 1;
+        }
     }
     for bucket in &mut buckets {
         bucket.pct_of_total = ratio_pct(bucket.total as f64, grand as f64);
@@ -464,7 +466,7 @@ fn streaks_and_gaps(txns: &[Txn]) -> (Vec<Streak>, Vec<Gap>) {
     };
     let mut run_start = first;
     let mut previous = first;
-    for &day in &days[1..] {
+    for &day in days.iter().skip(1) {
         let difference = day - previous;
         if difference > 1 {
             streaks.push(streak(run_start, previous));
@@ -496,8 +498,8 @@ pub(crate) fn series_by_category(allocs: &[Alloc], months: &[String]) -> Vec<(St
             series: vec![0; months.len()],
             color: alloc.color.clone(),
         });
-        if let Some(slot) = month_slot.get(alloc.month()) {
-            row.series[*slot] = row.series[*slot].saturating_add(alloc.amount);
+        if let Some(value) = month_slot.get(alloc.month()).and_then(|slot| row.series.get_mut(*slot)) {
+            *value = value.saturating_add(alloc.amount);
         }
     }
     by_category.into_entries()
@@ -538,8 +540,8 @@ fn consistency(allocs: &[Alloc], months: &[String]) -> Vec<Consistency> {
 }
 
 pub(crate) fn half_averages(series: &[f64]) -> (f64, f64) {
-    let middle = series.len() / 2;
-    (mean(&series[..middle]), mean(&series[middle..]))
+    let (first, second) = series.split_at_checked(series.len() / 2).unwrap_or_default();
+    (mean(first), mean(second))
 }
 
 struct HalfSums {
@@ -551,13 +553,13 @@ struct HalfSums {
 
 impl HalfSums {
     fn of(series: &[i64]) -> Self {
-        let middle = series.len() / 2;
+        let (first, second) = series.split_at_checked(series.len() / 2).unwrap_or_default();
         let total = |part: &[i64]| part.iter().map(|value| i128::from(*value)).sum::<i128>();
         Self {
-            first: total(&series[..middle]),
-            first_len: middle as i128,
-            second: total(&series[middle..]),
-            second_len: (series.len() - middle) as i128,
+            first: total(first),
+            first_len: first.len() as i128,
+            second: total(second),
+            second_len: second.len() as i128,
         }
     }
 
@@ -701,12 +703,13 @@ fn daily_series(txns: &[Txn]) -> Vec<DailyPoint> {
     let start = first.day_index;
     let mut totals = vec![0_i64; (last.day_index - start + 1) as usize];
     for txn in txns {
-        let slot = &mut totals[(txn.day_index - start) as usize];
-        *slot = slot.saturating_add(txn.amount);
+        if let Some(slot) = totals.get_mut((txn.day_index - start) as usize) {
+            *slot = slot.saturating_add(txn.amount);
+        }
     }
     let values = floats(&totals);
     let rolling =
-        |position: usize, window: usize| round_minor(mean(&values[(position + 1).saturating_sub(window)..=position]));
+        |position: usize, window: usize| round_minor(mean(values.get((position + 1).saturating_sub(window)..=position).unwrap_or_default()));
     totals
         .iter()
         .enumerate()

@@ -54,6 +54,10 @@ scripts/             check.sh (all gates), release-android.sh (signed release AP
   stay `f64`. Feature modules hold no `RoundingMode`, BigDecimal arithmetic or new money sums
   (Konsist).
 - Rust store functions drop the noun (`read::tags::most_used`); every write runs in a transaction.
+- The `.so` aborts on any panic. Non-test code in `store`, `zone`, `analytics` and `ffi` must not
+  index, slice, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, `unwrap` or `expect`
+  (clippy, through a `cfg_attr(not(test), ...)` block in each `lib.rs`); `store`, `zone` and `ffi`
+  also use checked or saturating arithmetic (`arithmetic_side_effects`).
 - Settings and other UI state persist as exact strings in the DB `app_state` table (keys like
   `akon-money.categories`, `akon-money:<name>:v1`), so backups carry them.
 

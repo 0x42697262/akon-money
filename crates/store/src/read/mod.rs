@@ -3,6 +3,7 @@
 
 pub mod app_state;
 pub mod backup;
+pub(crate) mod backup_values;
 pub mod csv_export;
 pub mod currency;
 pub mod expenses;

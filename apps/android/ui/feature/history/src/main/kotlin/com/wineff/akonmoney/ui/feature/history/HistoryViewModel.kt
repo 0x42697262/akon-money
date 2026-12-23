@@ -59,7 +59,7 @@ class HistoryViewModel(
     private val savedState: SavedStateHandle,
     private val expenses: ExpenseRepository,
     tags: TagRepository,
-    currency: CurrencyRepository,
+    private val currency: CurrencyRepository,
     private val preferences: PreferencesRepository,
     private val clock: Clock,
 ) : ViewModel() {
@@ -236,7 +236,7 @@ class HistoryViewModel(
             if (item.id in current) {
                 current - item.id
             } else {
-                current + (item.id to SelectedRow(item.amountMinor, item.tags.map { it.id }))
+                current + (item.id to selectedRow(item.amountMinor, item.inMainCurrency, item.tags.map { it.id }))
             },
         )
     }
@@ -245,7 +245,17 @@ class HistoryViewModel(
         viewModelScope.launch {
             try {
                 val all = allMatching(filter.value.toQuery(today))
-                setSelection(all.associate { it.id to SelectedRow(it.mainAmountMinor, it.tags.map { tag -> tag.id }) })
+                val mainCode = currency.mainCurrency().first().code
+                setSelection(
+                    all.associate { expense ->
+                        expense.id to
+                            selectedRow(
+                                expense.mainAmountMinor,
+                                expense.mainCurrency.code == mainCode,
+                                expense.tags.map { tag -> tag.id },
+                            )
+                    },
+                )
             } catch (error: DomainError) {
                 eventChannel.send(HistoryEvent.Error(error.message))
             }
@@ -365,7 +375,7 @@ class HistoryViewModel(
         val day = ui.day
         val allGroups = tagGroups(allTags, meta.preferences.categories)
         val selection = selectionOf(ui.selection, tagsById, data.currency)
-        val items = data.loaded.items.map { it.toItem(clock.zone, format) }
+        val items = data.loaded.items.map { it.toItem(clock.zone, data.currency.code) }
         val group = data.filter.timelineGroup(meta.preferences.historyGroup)
         return HistoryState(
             today = today,
@@ -390,7 +400,7 @@ class HistoryViewModel(
                 if (day != null && day.chosen.month == card.month) {
                     card.copy(
                         selection = day.chosen.selection,
-                        selectedDays = selectedDaysOf(day, data.summaries, format),
+                        selectedDays = selectedDaysOf(day, data.summaries, data.currency),
                     )
                 } else {
                     card
@@ -439,23 +449,23 @@ class HistoryViewModel(
         timelineEntries(items, group, data.summaries.associateBy { it.date }, today, format, weekStart)
     }
 
-    private fun selectedDaysOf(
-        day: SelectedExpenses,
-        summaries: List<DaySummary>,
-        format: CurrencyFormat,
-    ): SelectedDays? = day.days.takeIf { it.isNotEmpty() }?.let { days ->
-        SelectedDays(
-            days = days,
-            total = formatMoney(
-                summaries.filter {
-                    it.date in days
-                }.sumOf { it.spentMinor },
-                format,
-                FractionMode.Auto,
-            ),
-            items = day.items.map { it.toItem(clock.zone, format) },
-        )
-    }
+    private fun selectedDaysOf(day: SelectedExpenses, summaries: List<DaySummary>, main: Currency): SelectedDays? =
+        day.days.takeIf { it.isNotEmpty() }?.let { days ->
+            SelectedDays(
+                days = days,
+                total = formatMoney(
+                    summaries.filter {
+                        it.date in days
+                    }.sumOf { it.spentMinor },
+                    main.format(),
+                    FractionMode.Auto,
+                ),
+                items = day.items.map { it.toItem(clock.zone, main.code) },
+            )
+        }
+
+    private fun selectedRow(amountMinor: Long, inMainCurrency: Boolean, tagIds: List<Long>): SelectedRow =
+        SelectedRow(if (inMainCurrency) amountMinor else 0L, tagIds)
 
     private fun selectionOf(rows: Map<Long, SelectedRow>, tags: Map<Long, Tag>, currency: Currency): Selection? {
         if (rows.isEmpty()) return null

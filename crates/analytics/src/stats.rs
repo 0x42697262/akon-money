@@ -38,16 +38,17 @@ pub fn percentile(values: &[f64], rank_percent: f64) -> f64 {
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(|left, right| left.partial_cmp(right).unwrap_or(std::cmp::Ordering::Equal));
-    if sorted.len() == 1 {
-        return sorted[0];
+    if let [only] = sorted.as_slice() {
+        return *only;
     }
     let rank = rank_percent / PERCENT_SCALE * (sorted.len() - 1) as f64;
     let low = rank.floor();
     let high = rank.ceil();
+    let at = |position: f64| sorted.get(position as usize).copied().unwrap_or_default();
     if low == high {
-        return sorted[low as usize];
+        return at(low);
     }
-    sorted[low as usize] * (high - rank) + sorted[high as usize] * (rank - low)
+    at(low) * (high - rank) + at(high) * (rank - low)
 }
 
 pub fn median(values: &[f64]) -> f64 {
@@ -97,8 +98,8 @@ where
     let mut slots: HashMap<K, usize> = HashMap::new();
     for row in rows {
         let key = key_of(&row);
-        match slots.get(&key) {
-            Some(slot) => order[*slot].1.push(row),
+        match slots.get(&key).and_then(|slot| order.get_mut(*slot)) {
+            Some(entry) => entry.1.push(row),
             None => {
                 slots.insert(key.clone(), order.len());
                 order.push((key, vec![row]));

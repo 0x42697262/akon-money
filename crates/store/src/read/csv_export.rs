@@ -10,7 +10,7 @@ use crate::constants::{
     CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_ID,
     CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES,
     CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS,
-    SLASH_DATE_FORMAT, UTF8_BOM,
+    CSV_MINUS_SIGN, SLASH_DATE_FORMAT, UTF8_BOM,
 };
 use crate::error::StoreError;
 use crate::models::{CsvColumnConfig, CsvColumnKey, ExpenseRecord};
@@ -103,7 +103,7 @@ pub fn default_columns() -> Vec<CsvColumnConfig> {
 pub fn csv_bytes(conn: &Connection, columns: &[CsvColumnConfig], zone: &DeviceZone) -> Result<Vec<u8>, StoreError> {
     let rows = read::expenses::all(conn)?;
     let csv = expenses_to_csv_with_columns(&rows, columns, zone)?;
-    let mut bytes = Vec::with_capacity(UTF8_BOM.len() + csv.len());
+    let mut bytes = Vec::with_capacity(UTF8_BOM.len().saturating_add(csv.len()));
     bytes.extend_from_slice(UTF8_BOM);
     bytes.extend_from_slice(csv.as_bytes());
     if bytes.len() == UTF8_BOM.len() {
@@ -161,7 +161,12 @@ pub fn escape_field(field: &str) -> String {
     }
 }
 
-fn divide_minor_by_exponent(amount_minor: u64, exponent: u32) -> String {
+fn divide_minor_by_exponent(amount_minor: i64, exponent: u32) -> String {
+    let sign = if amount_minor < 0 { CSV_MINUS_SIGN.to_string() } else { String::new() };
+    format!("{sign}{}", divide_magnitude(amount_minor.unsigned_abs(), exponent))
+}
+
+fn divide_magnitude(amount_minor: u64, exponent: u32) -> String {
     let scale = exponent as usize;
     if scale == 0 {
         return amount_minor.to_string();
@@ -169,10 +174,12 @@ fn divide_minor_by_exponent(amount_minor: u64, exponent: u32) -> String {
 
     let mut digits = amount_minor.to_string();
     if digits.len() <= scale {
-        digits = format!("{}{}", "0".repeat(scale + 1 - digits.len()), digits);
+        digits = format!("{}{}", "0".repeat(scale.saturating_add(1).saturating_sub(digits.len())), digits);
     }
-    let split = digits.len() - scale;
-    format!("{}.{}", &digits[..split], &digits[split..])
+    match digits.split_at_checked(digits.len().saturating_sub(scale)) {
+        Some((whole, fraction)) => format!("{whole}.{fraction}"),
+        None => digits,
+    }
 }
 
 fn spent_at_yyyy_mm_dd(spent_at: &str, zone: &DeviceZone) -> String {
@@ -209,7 +216,7 @@ mod tests {
         }
     }
 
-    fn rec(amount_minor: u64, notes: &str, tags: Vec<Tag>) -> ExpenseRecord {
+    fn rec(amount_minor: i64, notes: &str, tags: Vec<Tag>) -> ExpenseRecord {
         ExpenseRecord {
             id: 1,
             amount_minor,
@@ -369,6 +376,37 @@ mod tests {
 
         assert_eq!(lines[0], "tags");
         assert_eq!(lines[1], "\"3,27\"");
+    }
+
+    #[test]
+    fn negative_and_zero_stored_amounts_export_signed() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
+        for amount in [-1_i64, 0, i64::MIN] {
+            conn.execute(
+                "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)
+                 VALUES (?1, '', '2026-07-07', '2026-07-07', '2026-07-07', ?1)",
+                [amount],
+            )
+            .unwrap();
+        }
+        let mut divided = col(CsvColumnKey::AmountMinor, "divided");
+        divided.amount_minor_divided = true;
+        let columns = [col(CsvColumnKey::AmountDisplay, "display"), col(CsvColumnKey::AmountMinor, "minor"), divided];
+
+        let bytes = csv_bytes(&conn, &columns, &manila()).unwrap();
+
+        let text = String::from_utf8(bytes).unwrap();
+        let mut lines: Vec<&str> = text.lines().skip(1).collect();
+        lines.sort_unstable();
+        assert_eq!(
+            lines,
+            vec![
+                "\"−₱92,233,720,368,547,758.08\",-9223372036854775808,-92233720368547758.08",
+                "₱0.00,0,0.00",
+                "−₱0.01,-1,-0.01",
+            ]
+        );
     }
 
     #[test]

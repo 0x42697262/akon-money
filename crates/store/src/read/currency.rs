@@ -66,7 +66,7 @@ pub fn list_rates(conn: &Connection) -> Result<Vec<StoredRate>, StoreError> {
 
 pub fn provisional_needs(conn: &Connection) -> Result<Vec<RateNeed>, StoreError> {
     let mut statement = conn.prepare(
-        "SELECT DISTINCT currency_code, rate_date FROM expenses WHERE rate_source = ?1 ORDER BY rate_date, currency_code",
+        "SELECT DISTINCT currency_code, rate_date FROM expenses WHERE rate_source = ?1 AND amount_minor > 0 ORDER BY rate_date, currency_code",
     )?;
     let rows = statement.query_map(params![RateSource::EcbProvisional.as_str()], |row| {
         Ok(RateNeed { from_code: row.get(0)?, rate_date: row.get(1)? })
@@ -76,7 +76,7 @@ pub fn provisional_needs(conn: &Connection) -> Result<Vec<RateNeed>, StoreError>
 
 pub fn rebase_needs(conn: &Connection, new_main_code: &str, zone: &DeviceZone) -> Result<Vec<RateNeed>, StoreError> {
     let main = code(new_main_code);
-    let mut statement = conn.prepare("SELECT currency_code, spent_at FROM expenses WHERE currency_code <> ?1")?;
+    let mut statement = conn.prepare("SELECT currency_code, spent_at FROM expenses WHERE currency_code <> ?1 AND amount_minor > 0")?;
     let rows = statement.query_map(params![main], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
     let mut needs = BTreeSet::new();
     for row in rows {

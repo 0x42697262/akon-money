@@ -43,12 +43,12 @@ fn newest_and_oldest_follow_the_instant_even_across_a_device_zone_fall_back() {
     store::write::expenses::create(&mut conn, &expense(100, EARLIER_INSTANT_IN_THE_REPEATED_HOUR), fixed_now()).unwrap();
     store::write::expenses::create(&mut conn, &expense(200, LATER_INSTANT_IN_THE_REPEATED_HOUR), fixed_now()).unwrap();
 
-    let amounts = |sort: Sort| -> Vec<u64> {
+    let amounts = |sort: Sort| -> Vec<i64> {
         store::read::expenses::list(&conn, &query(sort), &zone::DeviceZone::parse(DEVICE_ZONE_ID).unwrap()).unwrap().items.iter().map(|item| item.amount_minor).collect()
     };
     assert_eq!(amounts(Sort::Newest), vec![200, 100]);
     assert_eq!(amounts(Sort::Oldest), vec![100, 200]);
-    let everything: Vec<u64> =
+    let everything: Vec<i64> =
         store::read::expenses::all(&conn).unwrap().iter().map(|item| item.amount_minor).collect();
     assert_eq!(everything, vec![200, 100]);
 }

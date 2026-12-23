@@ -1,42 +1,38 @@
+use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::hash::Hash;
 
 pub struct OrderedMap<K, V> {
-    entries: Vec<(K, V)>,
-    slots: HashMap<K, usize>,
+    order: Vec<K>,
+    values: HashMap<K, V>,
 }
 
 impl<K: Eq + Hash + Clone, V> OrderedMap<K, V> {
     pub fn new() -> Self {
-        Self { entries: Vec::new(), slots: HashMap::new() }
+        Self { order: Vec::new(), values: HashMap::new() }
     }
 
     pub fn entry_or_insert_with(&mut self, key: K, make: impl FnOnce() -> V) -> &mut V {
-        let slot = match self.slots.get(&key) {
-            Some(slot) => *slot,
-            None => {
-                self.slots.insert(key.clone(), self.entries.len());
-                self.entries.push((key, make()));
-                self.entries.len() - 1
+        match self.values.entry(key) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                self.order.push(entry.key().clone());
+                entry.insert(make())
             }
-        };
-        &mut self.entries[slot].1
+        }
     }
 
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.order.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.order.is_empty()
     }
 
     pub fn into_entries(self) -> Vec<(K, V)> {
-        self.entries
-    }
-
-    pub fn entries(&self) -> &[(K, V)] {
-        &self.entries
+        let Self { order, mut values } = self;
+        order.into_iter().filter_map(|key| values.remove(&key).map(|value| (key, value))).collect()
     }
 }
 

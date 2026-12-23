@@ -25,7 +25,7 @@ pub struct TagUsage {
 #[derive(Debug, Clone, Serialize)]
 pub struct ExpenseRecord {
     pub id: i64,
-    pub amount_minor: u64,
+    pub amount_minor: i64,
     pub currency_code: String,
     pub currency_exponent: u32,
     pub notes: String,
@@ -35,7 +35,7 @@ pub struct ExpenseRecord {
     pub tags: Vec<Tag>,
     /// e.g. "₱123.45" — rendered server-side so every surface agrees.
     pub amount_display: String,
-    pub main_amount_minor: u64,
+    pub main_amount_minor: i64,
     pub main_currency_code: String,
     pub main_currency_exponent: u32,
     pub main_amount_display: String,

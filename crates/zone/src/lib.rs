@@ -6,6 +6,19 @@
 //! instant, so every row gets its own offset (daylight saving time included). Anything without
 //! an instant keeps the date its text starts with, as Kotlin's old `localDateOf` did.
 
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented,
+        clippy::arithmetic_side_effects,
+    )
+)]
+
 use std::sync::LazyLock;
 
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, TimeZone as _, Timelike};

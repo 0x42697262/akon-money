@@ -29,9 +29,9 @@ fn invalid(message: &str) -> StoreError {
 
 fn gcd(mut left: i128, mut right: i128) -> i128 {
     while right != 0 {
-        (left, right) = (right, left % right);
+        (left, right) = (right, left.checked_rem(right).unwrap_or_default());
     }
-    left.abs().max(1)
+    left.checked_abs().unwrap_or(1).max(1)
 }
 
 impl Ratio {
@@ -41,7 +41,8 @@ impl Ratio {
         }
         let sign = denominator.signum();
         let divisor = gcd(numerator, denominator);
-        Ok(Self { numerator: sign * numerator / divisor, denominator: sign * denominator / divisor })
+        let reduce = |value: i128| Self::checked(value.checked_mul(sign).and_then(|signed| signed.checked_div(divisor)));
+        Ok(Self { numerator: reduce(numerator)?, denominator: reduce(denominator)? })
     }
 
     fn checked(value: Option<i128>) -> Result<i128, StoreError> {
@@ -55,8 +56,8 @@ impl Ratio {
         Self::new(numerator, Self::checked(self.denominator.checked_mul(other.denominator))?)
     }
 
-    fn negate(self) -> Self {
-        Self { numerator: -self.numerator, denominator: self.denominator }
+    fn negate(self) -> Result<Self, StoreError> {
+        Ok(Self { numerator: Self::checked(self.numerator.checked_neg())?, denominator: self.denominator })
     }
 
     fn multiply(self, other: Self) -> Result<Self, StoreError> {
@@ -76,10 +77,14 @@ impl Ratio {
     fn round_to_minor(self, exponent: u32) -> Result<i128, StoreError> {
         let scale = Self::checked(DECIMAL_BASE.checked_pow(exponent))?;
         let scaled = Self::checked(self.numerator.checked_mul(scale))?;
-        let quotient = scaled / self.denominator;
-        let remainder = scaled % self.denominator;
-        let rounds_up = remainder.abs() * 2 >= self.denominator;
-        Ok(if rounds_up { quotient + scaled.signum() } else { quotient })
+        let quotient = Self::checked(scaled.checked_div(self.denominator))?;
+        let remainder = Self::checked(scaled.checked_rem(self.denominator))?;
+        let magnitude = Self::checked(remainder.checked_abs())?;
+        if magnitude >= Self::checked(self.denominator.checked_sub(magnitude))? {
+            Self::checked(quotient.checked_add(scaled.signum()))
+        } else {
+            Ok(quotient)
+        }
     }
 }
 
@@ -136,16 +141,20 @@ impl Parser {
 
     fn next(&mut self) -> Option<Token> {
         let token = self.peek();
-        self.position += 1;
+        self.advance();
         token
+    }
+
+    fn advance(&mut self) {
+        self.position = self.position.saturating_add(1);
     }
 
     fn expression(&mut self) -> Result<Ratio, StoreError> {
         let mut value = self.term()?;
         while let Some(operator @ (Token::Plus | Token::Minus)) = self.peek() {
-            self.position += 1;
+            self.advance();
             let right = self.term()?;
-            value = if operator == Token::Plus { value.add(right)? } else { value.add(right.negate())? };
+            value = if operator == Token::Plus { value.add(right)? } else { value.add(right.negate()?)? };
         }
         Ok(value)
     }
@@ -153,7 +162,7 @@ impl Parser {
     fn term(&mut self) -> Result<Ratio, StoreError> {
         let mut value = self.factor()?;
         while let Some(operator @ (Token::Times | Token::Divide)) = self.peek() {
-            self.position += 1;
+            self.advance();
             let right = self.factor()?;
             value = if operator == Token::Times { value.multiply(right)? } else { value.divide(right)? };
         }
@@ -171,7 +180,7 @@ impl Parser {
 
     fn factor(&mut self) -> Result<Ratio, StoreError> {
         match self.next() {
-            Some(Token::Minus) => Ok(self.factor()?.negate()),
+            Some(Token::Minus) => self.factor()?.negate(),
             Some(Token::Number(value)) => Ok(value),
             Some(Token::Open) => self.parenthesized(),
             _ => Err(invalid(INVALID)),
@@ -277,6 +286,26 @@ mod tests {
     fn bad_expressions_are_validation_errors() {
         for expression in ["", "abc", "1+", "(1+2", "1+2)", "5/0", "10-20", "0", "1..2", "**3"] {
             assert!(rejected(expression), "{expression} should be rejected");
+        }
+    }
+
+    #[test]
+    fn a_remainder_above_half_the_integer_range_still_rounds_half_up() {
+        assert_eq!(evaluate_amount("0.00999999999999999999999999999999999999", 2).unwrap(), 1);
+        assert_eq!(crate::expression::convert(1, 0, "0.00999999999999999999999999999999999999", 2).unwrap(), 1);
+    }
+
+    #[test]
+    fn results_at_the_edge_of_the_integer_range_are_too_large_instead_of_a_crash() {
+        for expression in [
+            "-18446744073709551616*9223372036854775808/-1",
+            "-(-170141183460469231731687303715884105727-1)",
+        ] {
+            assert_eq!(
+                evaluate_amount(expression, 2).unwrap_err().to_string(),
+                "amount is too large",
+                "{expression}"
+            );
         }
     }
 }

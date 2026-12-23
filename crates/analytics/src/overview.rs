@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use chrono::{Datelike, Months, NaiveDate};
 use serde::Serialize;
 
-use crate::calendar::{format_date, month_end_day, MONTH_KEY_LENGTH};
+use crate::calendar::{format_date, month_end_day, month_of};
 use crate::constants::{
     BASELINE_MONTHS, HIGHLIGHT_MIN_CHANGE_PCT, HIGHLIGHT_MIN_PERIOD_TOTAL, MAX_HIGHLIGHTS, PERCENT,
     UNCATEGORIZED,
@@ -291,7 +291,7 @@ pub fn month_pace(records: &[Expense], today: NaiveDate, zone: &LocalZone) -> Mo
     let previous = previous.flatten();
 
     MonthPace {
-        month: format_date(month_start)[..MONTH_KEY_LENGTH].to_string(),
+        month: month_of(&format_date(month_start)).to_string(),
         day_of_month: today.day(),
         days_in_month,
         spent,
