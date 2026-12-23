@@ -1,4 +1,4 @@
-# 0015. Breakdown groups by tags by default, chosen in Settings (D-89)
+# 0015. Group spending by tags by default, chosen in Settings (D-89, D-95)
 
 - Status: accepted
 - Recorded from: `819c648`, `d5564e7` (2026-11-29)
