@@ -507,8 +507,9 @@ mod tests {
         );
         assert_eq!((record.rate_source.as_str(), record.rate_date.as_str(), record.notes.as_str()), ("manual", "2026-11-14", "undated"));
         assert_eq!(tag_ids(&conn, id), [3]);
-        assert!(read::expenses::needing_date(&conn).unwrap().is_empty());
-        assert_eq!(read::expenses::dated(&conn).unwrap().len(), 1);
+        let manila = zone::DeviceZone::parse("Asia/Manila").unwrap();
+        assert!(read::expenses::needing_date(&conn, &manila).unwrap().is_empty());
+        assert_eq!(read::expenses::dated(&conn, &manila).unwrap().len(), 1);
     }
 
     #[test]

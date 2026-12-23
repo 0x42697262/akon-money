@@ -33,8 +33,12 @@ private class UndatedStore : FakeStore() {
             UndatedExpenseOut(9, "₱5.00", "PHP", "", "", listOf()),
         )
     val calls = mutableListOf<Triple<Long, String, String>>()
+    val listZones = mutableListOf<String>()
 
-    override fun expensesNeedingDate(): List<UndatedExpenseOut> = rows.toList()
+    override fun expensesNeedingDate(zoneId: String): List<UndatedExpenseOut> {
+        listZones += zoneId
+        return rows.toList()
+    }
 
     override fun setSpentAt(id: Long, spentAt: String, zoneId: String): ExpenseRecordOut {
         calls += Triple(id, spentAt, zoneId)
@@ -64,9 +68,12 @@ private class UndatedStore : FakeStore() {
 class DateRepairRepositoryTest {
     @Test
     fun `rows that need a date keep the text they were saved with`() = runTest {
-        val repository = DateRepairRepositoryImpl(fakeRunner(UndatedStore(), StandardTestDispatcher(testScheduler)))
+        val store = UndatedStore()
+        val repository = DateRepairRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
 
         val rows = repository.expensesNeedingDate().first()
+
+        assertEquals(listOf(MANILA.id), store.listZones)
 
         assertEquals(
             listOf(

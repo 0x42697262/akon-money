@@ -11,7 +11,7 @@ import java.time.LocalDate
 
 internal class DateRepairRepositoryImpl(private val runner: CoreRunner) : DateRepairRepository {
     override fun expensesNeedingDate(): Flow<List<UndatedExpense>> = runner.observe {
-        store.expensesNeedingDate().map { it.toDomain(currencies) }
+        store.expensesNeedingDate(zoneId()).map { it.toDomain(currencies) }
     }
 
     override suspend fun setDate(id: Long, date: LocalDate) {

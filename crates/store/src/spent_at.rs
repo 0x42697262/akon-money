@@ -2,7 +2,9 @@
 //!
 //! Older versions could store a `spent_at` whose year is outside 0000–9999 (`+12026-07-08`,
 //! `-0001-01-01`, or an instant whose UTC year is 10000 or -1), and a hand-edited database can
-//! hold any text. Such a row "needs a date": every dated read leaves it out, and
+//! hold any text. An instant at the edge of those years can also leave them in the device zone
+//! (`9999-12-31T23:59:59Z` in Asia/Manila). Such a row "needs a date" for a read in that zone:
+//! every dated read leaves it out, and
 //! [`crate::read::expenses::needing_date`] lists it so the user can set one. A restore first
 //! rewrites the values whose date is unambiguous ([`repaired`]).
 
@@ -23,20 +25,26 @@ const FOUR_DIGIT_YEAR_LENGTH: usize = 4;
 /// SQL name of the function [`register`] adds: `spent_at_needs_date(spent_at)` is 1 for a row that needs a date.
 pub(crate) const NEEDS_DATE_FUNCTION: &str = "spent_at_needs_date";
 
-/// Whether `spent_at` has no readable date, or a date (UTC for an instant, the write rule) outside 0000–9999.
-pub fn needs_date(spent_at: &str) -> bool {
-    DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES)
-        .and_then(|utc| utc.local_date(spent_at))
+/// Whether `spent_at` has no readable date, or a date outside 0000–9999 in UTC (the write rule)
+/// or in `zone`, the device zone of the read.
+pub fn needs_date(spent_at: &str, zone: &DeviceZone) -> bool {
+    out_of_range(DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES).as_ref(), spent_at)
+        || out_of_range(Some(zone), spent_at)
+}
+
+fn out_of_range(zone: Option<&DeviceZone>, spent_at: &str) -> bool {
+    zone.and_then(|zone| zone.local_date(spent_at))
         .is_none_or(|date| !has_four_digit_year(date.year()))
 }
 
 /// Adds [`NEEDS_DATE_FUNCTION`] to `conn`; a value that is not text also needs a date.
-pub(crate) fn register(conn: &Connection) -> Result<(), StoreError> {
+pub(crate) fn register(conn: &Connection, zone: &DeviceZone) -> Result<(), StoreError> {
+    let bound = zone.clone();
     conn.create_scalar_function(
         NEEDS_DATE_FUNCTION,
         1,
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-        |context| Ok(context.get_raw(0).as_str().map_or(true, needs_date)),
+        move |context| Ok(context.get_raw(0).as_str().map_or(true, |spent_at| needs_date(spent_at, &bound))),
     )?;
     Ok(())
 }
@@ -72,6 +80,33 @@ pub fn repaired(spent_at: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{needs_date, repaired};
+    use zone::DeviceZone;
+
+    fn zone(id: &str) -> DeviceZone {
+        DeviceZone::parse(id).unwrap()
+    }
+
+    #[test]
+    fn a_device_zone_date_outside_four_digit_years_needs_a_date_too() {
+        for (spent_at, id, expected) in [
+            ("0000-01-01T00:00:00Z", "Z", false),
+            ("0000-01-01T00:00:00Z", "Asia/Manila", true),
+            ("0000-01-01T00:00:00Z", "America/New_York", true),
+            ("0000-01-01T00:00:00Z", "Pacific/Kiritimati", true),
+            ("0000-01-01T00:00:00Z", "Europe/Berlin", false),
+            ("9999-12-31T23:59:59Z", "Z", false),
+            ("9999-12-31T23:59:59Z", "Asia/Manila", true),
+            ("9999-12-31T23:59:59Z", "Europe/Berlin", true),
+            ("9999-12-31T23:59:59Z", "Pacific/Kiritimati", true),
+            ("9999-12-31T23:59:59Z", "America/New_York", false),
+            ("9999-12-31T23:00:00-05:00", "America/New_York", true),
+            ("9999-12-31", "Pacific/Kiritimati", false),
+            ("0000-01-01", "America/New_York", false),
+            ("2026-07-07T12:00:00+08:00", "Pacific/Pago_Pago", false),
+        ] {
+            assert_eq!(needs_date(spent_at, &zone(id)), expected, "{spent_at} in {id}");
+        }
+    }
 
     #[test]
     fn a_signed_or_zero_padded_bare_date_year_is_repaired() {
@@ -129,7 +164,7 @@ mod tests {
             "+09999-12-31",
         ] {
             assert!(
-                repaired(stored).is_some_and(|fixed| !needs_date(&fixed)),
+                repaired(stored).is_some_and(|fixed| !needs_date(&fixed, &zone("Pacific/Kiritimati"))),
                 "{stored}"
             );
         }

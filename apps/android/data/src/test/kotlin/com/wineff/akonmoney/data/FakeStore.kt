@@ -131,7 +131,7 @@ open class FakeStore : StoreInterface {
 
     override fun getExpense(id: Long, zoneId: String): ExpenseRecordOut = unsupported()
 
-    override fun expensesNeedingDate(): List<UndatedExpenseOut> = unsupported()
+    override fun expensesNeedingDate(zoneId: String): List<UndatedExpenseOut> = unsupported()
 
     override fun setSpentAt(id: Long, spentAt: String, zoneId: String): ExpenseRecordOut = unsupported()
 

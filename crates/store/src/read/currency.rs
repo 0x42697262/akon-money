@@ -82,7 +82,7 @@ pub fn rebase_needs(conn: &Connection, new_main_code: &str, zone: &DeviceZone) -
     let mut needs = BTreeSet::new();
     for row in rows {
         let (from_code, spent_at) = row?;
-        if needs_date(&spent_at) {
+        if needs_date(&spent_at, zone) {
             continue;
         }
         if let Some(rate_date) = rate_date_for(&spent_at, zone) {
@@ -174,5 +174,24 @@ mod tests {
         assert!(result.is_err(), "{result:?}");
         let main: String = conn.query_row("SELECT main_currency_code FROM expenses", [], |row| row.get(0)).unwrap();
         assert_eq!(main, "PHP");
+    }
+
+    #[test]
+    fn rebase_needs_never_ask_for_a_date_outside_four_digit_years_in_any_zone() {
+        let conn = mem();
+        for spent_at in ["2026-11-14T12:00:00+08:00", "0000-01-01T00:00:00Z", "9999-12-31T23:59:59Z", "0000-01-01", "9999-12-31"] {
+            insert_usd(&conn, spent_at);
+        }
+        for id in ["Z", "Asia/Manila", "Europe/Berlin", "Pacific/Kiritimati", "America/New_York", "Pacific/Pago_Pago"] {
+            let zone = zone::DeviceZone::parse(id).unwrap();
+            let needs = rebase_needs(&conn, "EUR", &zone).unwrap();
+            assert!(
+                needs.iter().all(|need| chrono::NaiveDate::parse_from_str(&need.rate_date, "%Y-%m-%d").is_ok()
+                    && need.rate_date.len() == 10
+                    && !need.rate_date.starts_with(['+', '-'])),
+                "{id}: {needs:?}"
+            );
+            assert!(needs.iter().any(|need| need.rate_date == "0000-01-01"), "{id}: bare dates stay");
+        }
     }
 }

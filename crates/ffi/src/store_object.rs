@@ -108,9 +108,10 @@ impl Store {
     }
 
     /// The expenses every dated read leaves out because their `spent_at` has no usable date.
-    pub fn expenses_needing_date(&self) -> Result<Vec<UndatedExpenseOut>, FfiError> {
+    pub fn expenses_needing_date(&self, zone_id: String) -> Result<Vec<UndatedExpenseOut>, FfiError> {
+        let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        Ok(store::read::expenses::needing_date(&conn)?.into_iter().map(UndatedExpenseOut::from).collect())
+        Ok(store::read::expenses::needing_date(&conn, &zone)?.into_iter().map(UndatedExpenseOut::from).collect())
     }
 
     pub fn delete_expense(&self, id: i64) -> Result<(), FfiError> {
@@ -315,17 +316,17 @@ impl Store {
     }
 
     pub fn analyze(&self, from: String, to: String, zone_id: String) -> Result<AnalyticsReportOut, FfiError> {
-        let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
         Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, &zone)))
     }
 
     pub fn analyze_spending(&self, from: String, to: String, zone_id: String) -> Result<AnalyticsReportOut, FfiError> {
-        let conn = self.conn()?;
-        let records = spending_only(&analytics_records(store::read::expenses::dated(&conn)?));
         let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let records = spending_only(&analytics_records(store::read::expenses::dated(&conn, &zone)?));
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
         Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, &zone)))
     }
@@ -338,10 +339,10 @@ impl Store {
         today: String,
         zone_id: String,
     ) -> Result<DrillDownOut, FfiError> {
-        let conn = self.conn()?;
-        let rows = store::read::expenses::dated(&conn)?;
-        let records = analytics_records(rows.clone());
         let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let rows = store::read::expenses::dated(&conn, &zone)?;
+        let records = analytics_records(rows.clone());
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
         let drill = analytics::drill_down::drill_down(&records, &filter.into(), period, date_of(&today)?, &zone);
         let mut by_id: HashMap<i64, store::models::ExpenseRecord> = rows.into_iter().map(|row| (row.id, row)).collect();
@@ -361,9 +362,9 @@ impl Store {
         group_by: GroupByInput,
         zone_id: String,
     ) -> Result<OverviewOut, FfiError> {
-        let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
         let today = date_of(&today)?;
         let group_by: analytics::overview::GroupBy = group_by.into();
         let parts = ranges
@@ -382,9 +383,9 @@ impl Store {
         ranges: Vec<DateRangeInput>,
         zone_id: String,
     ) -> Result<AnalyticsReportOut, FfiError> {
-        let conn = self.conn()?;
-        let records = spending_only(&analytics_records(store::read::expenses::dated(&conn)?));
         let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let records = spending_only(&analytics_records(store::read::expenses::dated(&conn, &zone)?));
         let parts = ranges
             .iter()
             .map(|range| analytics::report::analyze(&filter_by_date_range(&records, &range.from, &range.to, &zone), &zone))
@@ -399,10 +400,10 @@ impl Store {
         today: String,
         zone_id: String,
     ) -> Result<DrillDownOut, FfiError> {
-        let conn = self.conn()?;
-        let rows = store::read::expenses::dated(&conn)?;
-        let records = analytics_records(rows.clone());
         let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let rows = store::read::expenses::dated(&conn, &zone)?;
+        let records = analytics_records(rows.clone());
         let today = date_of(&today)?;
         let drills = parts
             .into_iter()
@@ -428,18 +429,18 @@ impl Store {
         group_by: GroupByInput,
         zone_id: String,
     ) -> Result<OverviewOut, FfiError> {
-        let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
         let overview = analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), &zone);
         Ok(OverviewOut::new(overview))
     }
 
     pub fn month_pace(&self, today: String, zone_id: String) -> Result<MonthPaceOut, FfiError> {
-        let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
         let pace = analytics::overview::month_pace(&records, date_of(&today)?, &zone);
         Ok(MonthPaceOut::new(pace))
     }
@@ -451,9 +452,9 @@ impl Store {
         to: String,
         zone_id: String,
     ) -> Result<CategorySeriesOut, FfiError> {
-        let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
         Ok(CategorySeriesOut::new(analytics::drill::category_series(&clipped, &name, &zone)))
     }
@@ -465,9 +466,9 @@ impl Store {
         options: ExtendedOptionsInput,
         zone_id: String,
     ) -> Result<ExtendedReportOut, FfiError> {
-        let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
         let units = Units(report_exponent(&records));
         let options = options.into_options(from, to, units);
         Ok(ExtendedReportOut::new(analytics::extended::extended_metrics(&records, &options, &zone), units))
@@ -480,9 +481,9 @@ impl Store {
         zone_id: String,
     ) -> Result<LifestyleInflationOut, FfiError> {
         let steps = steps.into_iter().map(IncomeStepInput::into_step).collect::<Result<Vec<_>, _>>()?;
-        let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
         Ok(analytics::inflation_steps::lifestyle_inflation_steps(&records, &steps, date_of(&as_of)?, &zone).into())
     }
 
@@ -498,7 +499,7 @@ impl Store {
         let history = store::models::ExpenseQuery { from: None, to: None, ..bounded.clone() };
         let conn = self.conn()?;
         let ids = store::read::expenses::ids(&conn, &history, &zone)?;
-        let records: Vec<analytics::input::Expense> = analytics_records(store::read::expenses::dated(&conn)?)
+        let records: Vec<analytics::input::Expense> = analytics_records(store::read::expenses::dated(&conn, &zone)?)
             .into_iter()
             .filter(|record| ids.contains(&record.id))
             .collect();
@@ -1774,7 +1775,7 @@ mod tests {
         store.create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into()).unwrap();
         add_rows_that_need_a_date(&store);
 
-        let rows = store.expenses_needing_date().unwrap();
+        let rows = store.expenses_needing_date(MANILA.into()).unwrap();
 
         assert_eq!(rows.iter().map(|row| row.spent_at.as_str()).collect::<Vec<_>>(), NEEDS_A_DATE);
         let first = &rows[0];
@@ -1788,7 +1789,7 @@ mod tests {
     fn set_spent_at_moves_a_row_from_needing_a_date_into_the_list() {
         let (store, path) = new_store("set-spent-at.db");
         add_rows_that_need_a_date(&store);
-        let id = store.expenses_needing_date().unwrap()[0].id;
+        let id = store.expenses_needing_date(MANILA.into()).unwrap()[0].id;
 
         assert!(matches!(store.set_spent_at(id, "2026-11-05".into(), "Mars/Olympus".into()), Err(FfiError::Validation { .. })));
         assert!(matches!(store.set_spent_at(id, "+12026-07-08".into(), MANILA.into()), Err(FfiError::Validation { .. })));
@@ -1796,7 +1797,7 @@ mod tests {
         let record = store.set_spent_at(id, "2026-11-05".into(), MANILA.into()).unwrap();
 
         assert_eq!((record.spent_at.as_str(), record.spent_on.as_str()), ("2026-11-05", "2026-11-05"));
-        assert_eq!(store.expenses_needing_date().unwrap().len(), NEEDS_A_DATE.len() - 1);
+        assert_eq!(store.expenses_needing_date(MANILA.into()).unwrap().len(), NEEDS_A_DATE.len() - 1);
         let page = store.list_expenses(all_pages(), MANILA.into()).unwrap();
         assert_eq!(page.items.iter().map(|item| item.id).collect::<Vec<_>>(), [id]);
         drop(store);
@@ -1815,10 +1816,39 @@ mod tests {
         let outcome = store.restore_db(candidate_path.to_string_lossy().into_owned()).unwrap();
 
         assert_eq!(outcome.repaired_dates, 1);
-        assert_eq!(store.expenses_needing_date().unwrap().len(), NEEDS_A_DATE.len());
+        assert_eq!(store.expenses_needing_date(MANILA.into()).unwrap().len(), NEEDS_A_DATE.len());
         assert_eq!(store.list_expenses(all_pages(), MANILA.into()).unwrap().items[0].spent_on, "2026-11-05");
         drop(store);
         remove_if_present(&path);
         remove_if_present(&candidate_path);
+    }
+
+    #[test]
+    fn the_needing_date_list_and_the_reads_agree_for_the_zone_of_the_call() {
+        let (store, path) = new_store("zone-edges.db");
+        store.create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into()).unwrap();
+        {
+            let conn = store.conn().unwrap();
+            for spent_at in ["0000-01-01T00:00:00Z", "9999-12-31T23:59:59Z"] {
+                conn.execute(
+                    "INSERT INTO expenses (amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at,
+                         main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date)
+                     VALUES (1000, 'USD', 2, 'edge', ?1, '2026-01-01', '2026-01-01', 58000, 'PHP', '58', 'manual', '2026-11-14')",
+                    [spent_at],
+                )
+                .unwrap();
+            }
+        }
+        for (zone, undated) in [("Z", 0), (MANILA, 2), ("Europe/Berlin", 1), ("Pacific/Kiritimati", 2), ("America/New_York", 1)] {
+            let needing = store.expenses_needing_date(zone.into()).unwrap();
+            let page = store.list_expenses(all_pages(), zone.into()).unwrap();
+            assert_eq!((needing.len(), page.total), (undated, 3 - undated as i64), "{zone}");
+            assert!(page.items.iter().all(|item| item.spent_on.len() == 10 && !item.spent_on.starts_with(['+', '-'])), "{zone}");
+            let needs = store.rebase_rate_needs("EUR".into(), zone.into()).unwrap();
+            assert!(needs.iter().all(|need| need.rate_date.len() == 10 && !need.rate_date.starts_with(['+', '-'])), "{zone}");
+            assert_eq!(needs.len(), 3 - undated, "{zone}");
+        }
+        drop(store);
+        remove_if_present(&path);
     }
 }
