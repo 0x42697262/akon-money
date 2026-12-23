@@ -34,9 +34,12 @@ internal object RateRules {
 
 internal object FrankfurterParser {
     fun parse(body: String, base: String, symbol: String): FetchedRate {
-        val root = objectOrNull(body)?.takeIf { it.text(RateConstants.FIELD_BASE).equals(base, ignoreCase = true) }
+        val root =
+            objectOrNull(body)
+                ?.takeIf { it.text(RateConstants.FIELD_BASE).equals(base, ignoreCase = true) }
+                ?.takeIf { it.text(RateConstants.FIELD_QUOTE).equals(symbol, ignoreCase = true) }
         val date = root?.text(RateConstants.FIELD_DATE)?.let(::dateOrNull)
-        val rate = (root?.get(RateConstants.FIELD_RATES) as? JsonObject)?.get(symbol)?.let(::rateOrNull)
+        val rate = root?.get(RateConstants.FIELD_RATE)?.let(::rateOrNull)
         if (date == null || rate == null) throw DomainError.Network(RateConstants.ANSWER_MALFORMED)
         return FetchedRate(rate, date)
     }
@@ -81,8 +84,8 @@ class FrankfurterRateSource(
     private val baseUrl: String = RateConstants.FRANKFURTER_BASE_URL,
 ) : RateSource {
     override suspend fun fetch(base: String, symbol: String, date: LocalDate): FetchedRate = withContext(dispatcher) {
-        val query = "${RateConstants.QUERY_BASE}=${encode(base)}&${RateConstants.QUERY_SYMBOLS}=${encode(symbol)}"
-        val url = "$baseUrl/$date?$query"
+        val path = "${RateConstants.ECB_RATE_PATH}/${encode(base)}/${encode(symbol)}"
+        val url = "$baseUrl/$path?${RateConstants.QUERY_DATE}=$date"
         FrankfurterParser.parse(bodyOf(url), base, symbol)
     }
 
