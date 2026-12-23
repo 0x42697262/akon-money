@@ -55,7 +55,9 @@ So only runs on `main` can write caches a release reads.
   content.
 - `scripts/tests/ci-workflow.sh` and `scripts/tests/release-workflow.sh` check all of this with
   plain text tools: no secrets, environment or `pull_request_target` in `ci.yml`, a read-only token,
-  every save gated on a push to `main` (no `||` in the condition), the release build restoring the
+  every save gated on a push to `main` (each save's `if:` must be exactly
+  `github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.<id>.outputs.<hit> != 'true'`,
+  so a negation, `always()`, `||` or a quoted string fails), the release build restoring the
   same caches and never saving, no cache in the sign job, and every action pinned to a commit SHA.
 
 ## Size budget
