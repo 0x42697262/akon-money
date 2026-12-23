@@ -19,8 +19,8 @@ So only runs on `main` can write caches a release reads.
 - `.github/workflows/ci.yml` runs on `push` to `main` and on `pull_request`, never on
   `pull_request_target` (which runs with the base branch's cache scope and token for code from a
   fork). The token is `contents: read`, there is no environment and no secret. Runs share a
-  concurrency group per ref; a newer push to a pull request cancels the older run, `main` runs are
-  never cancelled.
+  concurrency group per ref; a newer push to a pull request cancels the older run. A running `main`
+  run is never cancelled; a queued one can be replaced by a newer push.
 - One job: free disk, checkout (`persist-credentials: false`), install Nix, restore the three caches,
   `nix develop .#release --profile "$RUNNER_TEMP/release-shell" --command scripts/check.sh`, then
   save the caches. The `release` devshell is the one the release build uses, so the caches hold
