@@ -221,8 +221,9 @@ rate lookup.
   `FileFailed` for I/O, `ExpenseDateUnreadable` for `UnreadableDate`) →
   `FfiError { Validation | NotFound | Storage { code, detail } }` (`crates/ffi/src/error.rs`; the enum
   crosses UniFFI through `uniffi::remote`, so Kotlin gets one sealed class per code). `detail` is the
-  code's English `Display`, for debugging only: it never holds amounts, notes or tag names
-  (`crates/store/tests/error_codes.rs` asserts the code of every path). → Kotlin `FfiException` →
+  code's English `Display`: it leaves out amounts but may echo a CSV cell value (an unknown currency
+  or rate source), so neither it nor the generated `FfiException.message` (which prints the code's
+  values) is ever logged or shown (`crates/store/tests/error_codes.rs` asserts the code of every path). → Kotlin `FfiException` →
   `DomainError(code)` in `mappingErrors` (`data/core/ErrorMapping.kt`, `ErrorCodes.kt` maps each FFI
   code to the domain `ErrorCode` in `domain/error/`, dropping debug-only values such as SQLite causes).
   Kotlin-side failures have codes too: `FileFailed` (an `IOException`; its detail is the class name,
@@ -232,7 +233,10 @@ rate lookup.
   `ui/core` `strings.xml`); internal codes read as the generic "Something went wrong". A main-currency
   change refused because a foreign-currency row has no readable date is `MainCurrencyNeedsDates` and
   points to More › Needs a date. The debug log records `error kind=<kind> code=<snake_case code>` and
-  no detail text. `mappingErrors` also maps
+  no detail text (`logName` in `domain/error/ErrorCodeNames.kt`); `rate_fetch_failed`,
+  `provisional_refresh_failed` and `background_failure` add the same `code` for a `DomainError`. A
+  refused backup value names its `BackupValueProblem` (non-integer, unknown, out of range, malformed,
+  unreadable, year out of range), each with its own string. `mappingErrors` also maps
   `IOException`, and a UniFFI `InternalException` (an unexpected call status or handle error), to
   `DomainError.Storage`; the debug-log readers (`lines`, `info`) use it too. A Rust panic is not
   survivable: the `.so` is always built with the release profile, which sets `panic = "abort"`, so a

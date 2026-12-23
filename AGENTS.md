@@ -55,7 +55,9 @@ scripts/             check.sh (all gates), release-android.sh (signed release AP
   (Konsist).
 - Errors: every failure the user can see is a variant of the closed Rust `ErrorCode` with the values
   its message needs; it crosses the FFI as `FfiError { code, detail }` and reaches Kotlin as
-  `DomainError.code`. `detail` is for debugging only and never holds amounts, notes or tag names. Screens
+  `DomainError.code`. `detail` (the code's English text) leaves out amounts but may echo a CSV cell value
+  (an unknown currency or rate source), so it is never logged or shown, and neither is the code's
+  `toString()`; the debug log records only the code's name. Screens
   show errors only through `errorMessage(code)` in `:ui:core` (strings in its `strings.xml`), never
   `.message` (Konsist); the debug log records the code, not the text. Rust builds no user-facing
   sentences: analytics insights and scenario presets are codes with values too.
