@@ -51,6 +51,9 @@ import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.IncomeStep
 import com.wineff.akonmoney.domain.report.IncomeSteps
 import com.wineff.akonmoney.domain.report.LifestyleInflation
+import com.wineff.akonmoney.domain.report.MomentumOptions
+import com.wineff.akonmoney.domain.report.MomentumReport
+import com.wineff.akonmoney.domain.report.MomentumVerdict
 import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
@@ -71,6 +74,7 @@ import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.LogLevel
+import com.wineff.akonmoney.domain.repository.MomentumRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
@@ -148,6 +152,7 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val projection: ProjectionRepository = FakeProjectionRepository()
     override val compare: CompareRepository = FakeCompareRepository()
     override val unusual: UnusualRepository = FakeUnusualRepository()
+    override val momentum: MomentumRepository = FakeMomentumRepository()
     override val previews: ReportPreviewRepository = FakeReportPreviewRepository(projection, unusual)
     override val backup: BackupRepository = FakeBackupRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
@@ -169,6 +174,26 @@ class FakeDateRepairRepository : DateRepairRepository {
 
 class FakeUnusualRepository : UnusualRepository {
     override fun report(range: DateRange): Flow<UnusualSpending> = flowOf(UnusualSpending.EMPTY)
+}
+
+class FakeMomentumRepository : MomentumRepository {
+    override fun report(range: DateRange, options: MomentumOptions): Flow<MomentumReport> = flowOf(
+        MomentumReport(
+            verdict = MomentumVerdict.NotEnough,
+            averageRatio = 0.0,
+            changePct = 0.0,
+            thresholdMinor = 0L,
+            autoThresholdMinor = 0L,
+            normalWeekMinor = 0L,
+            normalDayMinor = 0L,
+            transactionCount = 0,
+            countedCount = 0,
+            stillCountingCount = 0,
+            events = emptyList(),
+            bins = emptyList(),
+            byCategory = emptyList(),
+        ),
+    )
 }
 
 class FakeReportPreviewRepository(

@@ -37,6 +37,8 @@ import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.compare.compareSummaryText
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummaryText
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
+import com.wineff.akonmoney.ui.feature.insights.momentum.momentumSummaryText
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummaryText
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
@@ -214,6 +216,7 @@ internal fun LazyListScope.reportsTab(
     projection: ProjectionSummary,
     compare: CompareSummary,
     unusual: UnusualSummary,
+    momentum: MomentumSummary,
     onOpenReport: (ReportKind) -> Unit,
     onRetryReport: (ReportKind) -> Unit,
 ) {
@@ -245,6 +248,14 @@ internal fun LazyListScope.reportsTab(
                     unusualSummaryText(unusual),
                     onOpenReport,
                     retry.takeIf { unusual is UnusualSummary.Failed },
+                )
+
+            ReportKind.Momentum ->
+                LiveReportRow(
+                    report,
+                    momentumSummaryText(momentum),
+                    onOpenReport,
+                    retry.takeIf { momentum is MomentumSummary.Failed },
                 )
 
             else -> ReportRow(report)

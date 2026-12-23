@@ -63,7 +63,13 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
                     extras.createSavedStateHandle(),
                     container.reports,
                     container.preferences,
-                    ReportSources(container.income, container.previews, container.compare, container.tags),
+                    ReportSources(
+                        container.income,
+                        container.previews,
+                        container.compare,
+                        container.tags,
+                        container.momentum,
+                    ),
                     container.currency,
                     clock,
                 )

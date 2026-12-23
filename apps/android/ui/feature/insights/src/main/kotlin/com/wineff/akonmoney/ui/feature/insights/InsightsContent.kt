@@ -190,6 +190,7 @@ private fun LazyListScope.tabContent(state: InsightsState, actions: InsightsActi
                 state.projection,
                 state.compare,
                 state.unusual,
+                state.momentum,
                 actions.onOpenReport,
                 actions.onRetryReport,
             )
