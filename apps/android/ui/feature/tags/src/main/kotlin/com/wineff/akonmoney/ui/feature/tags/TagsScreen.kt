@@ -1,5 +1,7 @@
 package com.wineff.akonmoney.ui.feature.tags
 
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,6 +14,7 @@ import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
 import kotlinx.coroutines.launch
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 @Composable
 fun TagsScreen() {
@@ -27,8 +30,19 @@ fun TagsScreen() {
                     is TagsEvent.TagDeleted -> resources.getString(R.string.tags_deleted, event.name)
                     is TagsEvent.Error -> event.message ?: resources.getString(R.string.tags_error)
                     is TagsEvent.SavedWithoutSettings -> resources.getString(R.string.tags_saved_without_settings)
+                    is TagsEvent.IconsUnreadable -> resources.getString(R.string.tags_icons_unreadable)
+                    TagsEvent.IconsReset -> resources.getString(R.string.tags_icons_reset_done)
                 }
-            scope.launch { snackbarHostState.showSnackbar(message) }
+            val retry = (event as? TagsEvent.IconsUnreadable)?.retry
+            scope.launch {
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = message,
+                        actionLabel = retry?.let { resources.getString(CoreR.string.action_reset) },
+                        duration = if (retry == null) SnackbarDuration.Short else SnackbarDuration.Long,
+                    )
+                if (retry != null && result == SnackbarResult.ActionPerformed) viewModel.askResetIcons(retry)
+            }
         }
     }
     TagsContent(state = state, actions = rememberTagsActions(viewModel), snackbarHostState = snackbarHostState)
@@ -60,6 +74,7 @@ private fun rememberTagsActions(viewModel: TagsViewModel): TagsActions {
             onConfirmDeleteCategory = viewModel::confirmDeleteCategory,
             onBackToCategories = viewModel::backToCategories,
             onDismiss = viewModel::dismissDialog,
+            onConfirmResetIcons = viewModel::confirmResetIcons,
             onOpenIconPicker = viewModel::openIconPicker,
             onIconSearch = viewModel::searchIcons,
             onIconGroup = viewModel::selectIconGroup,

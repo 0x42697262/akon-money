@@ -39,6 +39,7 @@ import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBarTitle
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
 import com.wineff.akonmoney.ui.core.components.ErrorScreen
+import com.wineff.akonmoney.ui.core.components.ResetSettingDialog
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.SearchToolbar
 import com.wineff.akonmoney.ui.core.components.TagAvatar
@@ -83,6 +84,7 @@ class TagsActions(
     val onConfirmDeleteCategory: () -> Unit = {},
     val onBackToCategories: () -> Unit = {},
     val onDismiss: () -> Unit = {},
+    val onConfirmResetIcons: () -> Unit = {},
     val onOpenIconPicker: () -> Unit = {},
     val onIconSearch: (String) -> Unit = {},
     val onIconGroup: (IconGroup?) -> Unit = {},
@@ -315,4 +317,12 @@ private fun TagsDialogs(state: TagsState, actions: TagsActions) {
     if (managing) CategoryManagerSheet(state.categories, actions)
     if (dialog is TagsDialog.CategoryName) CategoryNameDialog(dialog, actions)
     if (dialog is TagsDialog.ConfirmDeleteCategory) DeleteCategoryDialog(dialog, actions)
+    if (dialog is TagsDialog.ConfirmResetIcons) {
+        ResetSettingDialog(
+            title = stringResource(R.string.tags_icons_reset_title),
+            text = stringResource(R.string.tags_icons_reset_text),
+            onConfirm = actions.onConfirmResetIcons,
+            onDismiss = actions.onDismiss,
+        )
+    }
 }

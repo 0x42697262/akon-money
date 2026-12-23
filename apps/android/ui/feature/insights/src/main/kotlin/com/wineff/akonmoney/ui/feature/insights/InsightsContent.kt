@@ -36,6 +36,7 @@ import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.EmptyScreen
 import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
+import com.wineff.akonmoney.ui.core.components.ResetSettingDialog
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.format.DateFormats
@@ -62,6 +63,7 @@ class InsightsActions(
     val onOpenDates: () -> Unit = {},
     val onCustomRange: (LocalDate, LocalDate) -> Unit = { _, _ -> },
     val onDismiss: () -> Unit = {},
+    val onConfirmReset: () -> Unit = {},
     val onGroupBy: (GroupBy) -> Unit = {},
     val onOpen: (InsightTarget) -> Unit = {},
     val onSelectMonths: (BarSelection) -> Unit = {},
@@ -109,6 +111,14 @@ fun InsightsContent(state: InsightsState, actions: InsightsActions, snackbarHost
         }
     }
     if (state.dialog == InsightsDialog.CustomRange) CustomRangeDialog(state, actions)
+    if (state.dialog is InsightsDialog.ConfirmResetFilters) {
+        ResetSettingDialog(
+            title = stringResource(R.string.insights_filters_reset_title),
+            text = stringResource(R.string.insights_filters_reset_text),
+            onConfirm = actions.onConfirmReset,
+            onDismiss = actions.onDismiss,
+        )
+    }
 }
 
 @Composable

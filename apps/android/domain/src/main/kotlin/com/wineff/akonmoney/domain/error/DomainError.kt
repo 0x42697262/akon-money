@@ -5,7 +5,9 @@ sealed class DomainError(message: String?, cause: Throwable? = null) : Exception
 
     class NotFound(detail: String? = null) : DomainError(detail)
 
-    class Storage(override val message: String, cause: Throwable? = null) : DomainError(message, cause)
+    open class Storage(override val message: String, cause: Throwable? = null) : DomainError(message, cause)
+
+    class StoredValueMalformed(message: String) : Storage(message)
 
     class Network(override val message: String, cause: Throwable? = null, val transient: Boolean = false) :
         DomainError(message, cause)

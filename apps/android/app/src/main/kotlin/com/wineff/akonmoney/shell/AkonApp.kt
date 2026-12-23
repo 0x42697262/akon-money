@@ -30,7 +30,6 @@ import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
 import cafe.adriel.voyager.transitions.SlideTransition
 import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.domain.error.DomainError
-import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
 import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
@@ -50,7 +49,6 @@ import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.LocalViewModelFactory
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.RouteNavigator
-import com.wineff.akonmoney.ui.core.state.catchDomainError
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.core.theme.ThemePreset
@@ -61,7 +59,7 @@ import com.wineff.akonmoney.ui.core.R as CoreR
 @Composable
 fun AkonApp(container: AppContainer) {
     val preferencesFlow =
-        remember(container) { container.preferences.preferences().catchDomainError { Preferences() } }
+        remember(container) { rootPreferences(container.preferences.preferences()) }
     val preferences by preferencesFlow.collectAsStateWithLifecycle(initialValue = null)
     val resources = LocalResources.current
     val symbols by produceState(MaterialSymbolTable.Empty, resources) { value = MaterialSymbols.load(resources) }

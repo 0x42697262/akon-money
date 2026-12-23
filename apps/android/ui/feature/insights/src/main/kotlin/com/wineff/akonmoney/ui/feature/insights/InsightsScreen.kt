@@ -1,5 +1,7 @@
 package com.wineff.akonmoney.ui.feature.insights
 
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +47,7 @@ fun InsightsScreen() {
                 onOpenDates = viewModel::openCustomRange,
                 onCustomRange = viewModel::setCustomRange,
                 onDismiss = viewModel::dismissDialog,
+                onConfirmReset = viewModel::confirmResetFilters,
                 onGroupBy = viewModel::setGroupBy,
                 onOpen = { navigator.navigate(routeOf(it)) },
                 onSelectMonths = viewModel::selectMonths,
@@ -62,6 +65,22 @@ fun InsightsScreen() {
             when (event) {
                 is InsightsEvent.SaveFailed ->
                     scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
+
+                is InsightsEvent.FiltersUnreadable ->
+                    scope.launch {
+                        val result =
+                            snackbarHostState.showSnackbar(
+                                message = resources.getString(R.string.insights_filters_unreadable),
+                                actionLabel = resources.getString(CoreR.string.action_reset),
+                                duration = SnackbarDuration.Long,
+                            )
+                        if (result == SnackbarResult.ActionPerformed) viewModel.askResetFilters(event.groupBy)
+                    }
+
+                InsightsEvent.FiltersReset ->
+                    scope.launch {
+                        snackbarHostState.showSnackbar(resources.getString(R.string.insights_filters_reset_done))
+                    }
             }
         }
     }

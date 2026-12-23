@@ -49,6 +49,16 @@ internal data class SavedTagForm(
     }
 }
 
+internal data class SavedIconRetry(val tagId: Long, val icon: String?) : Serializable {
+    fun toRetry(): IconRetry = IconRetry(tagId, icon)
+
+    companion object {
+        private const val serialVersionUID: Long = 1L
+
+        fun of(retry: IconRetry): SavedIconRetry = SavedIconRetry(retry.tagId, retry.icon)
+    }
+}
+
 internal enum class SavedDialogKind {
     Editor,
     IconPicker,
@@ -57,6 +67,7 @@ internal enum class SavedDialogKind {
     Categories,
     CategoryName,
     ConfirmDeleteCategory,
+    ConfirmResetIcons,
 }
 
 internal data class SavedTagsDialog(
@@ -68,18 +79,22 @@ internal data class SavedTagsDialog(
     val iconGroup: IconGroup? = null,
     val segment: ColorSegment? = null,
     val count: Int = 0,
+    val iconRetry: SavedIconRetry? = null,
 ) : Serializable {
-    fun toDialog(): TagsDialog? {
-        val restored = form?.toForm()
-        return when (kind) {
-            SavedDialogKind.Editor -> restored?.let { TagsDialog.Editor(it) }
-            SavedDialogKind.IconPicker -> restored?.let { TagsDialog.IconPicker(it, IconPickerState(text, iconGroup)) }
-            SavedDialogKind.ColorPicker -> restored?.let { TagsDialog.ColorPicker(it, colorPicker(it)) }
-            SavedDialogKind.ConfirmDeleteTag -> restored?.let { TagsDialog.ConfirmDeleteTag(it) }
-            SavedDialogKind.Categories -> TagsDialog.Categories
-            SavedDialogKind.CategoryName -> TagsDialog.CategoryName(original, text)
-            SavedDialogKind.ConfirmDeleteCategory -> original?.let { TagsDialog.ConfirmDeleteCategory(it, count) }
-        }
+    fun toDialog(): TagsDialog? = when (kind) {
+        SavedDialogKind.Categories -> TagsDialog.Categories
+        SavedDialogKind.CategoryName -> TagsDialog.CategoryName(original, text)
+        SavedDialogKind.ConfirmDeleteCategory -> original?.let { TagsDialog.ConfirmDeleteCategory(it, count) }
+        SavedDialogKind.ConfirmResetIcons -> iconRetry?.let { TagsDialog.ConfirmResetIcons(it.toRetry()) }
+        else -> form?.toForm()?.let(::formDialog)
+    }
+
+    private fun formDialog(restored: TagForm): TagsDialog? = when (kind) {
+        SavedDialogKind.Editor -> TagsDialog.Editor(restored)
+        SavedDialogKind.IconPicker -> TagsDialog.IconPicker(restored, IconPickerState(text, iconGroup))
+        SavedDialogKind.ColorPicker -> TagsDialog.ColorPicker(restored, colorPicker(restored))
+        SavedDialogKind.ConfirmDeleteTag -> TagsDialog.ConfirmDeleteTag(restored)
+        else -> null
     }
 
     private fun colorPicker(form: TagForm): ColorPickerState =
@@ -124,6 +139,9 @@ internal data class SavedTagsDialog(
                     original = dialog.category,
                     count = dialog.tagCount,
                 )
+
+            is TagsDialog.ConfirmResetIcons ->
+                SavedTagsDialog(SavedDialogKind.ConfirmResetIcons, iconRetry = SavedIconRetry.of(dialog.retry))
         }
     }
 }
