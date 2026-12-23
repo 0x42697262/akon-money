@@ -39,6 +39,7 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.DrillPart
@@ -49,7 +50,13 @@ import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.report.ProjectionData
+import com.wineff.akonmoney.domain.report.ProjectionMethod
+import com.wineff.akonmoney.domain.report.ReportPreviews
 import com.wineff.akonmoney.domain.report.SpendingTier
+import com.wineff.akonmoney.domain.report.StoredProjection
+import com.wineff.akonmoney.domain.report.TagComparison
+import com.wineff.akonmoney.domain.report.UnusualSpending
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -131,6 +138,32 @@ interface IncomeRepository {
     suspend fun setIncomeSteps(steps: List<IncomeStep>)
 
     fun lifestyleInflation(asOf: LocalDate): Flow<LifestyleInflation>
+}
+
+interface ProjectionRepository {
+    fun projection(): Flow<ProjectionData>
+
+    suspend fun setMethod(method: ProjectionMethod)
+
+    suspend fun record(entry: StoredProjection)
+}
+
+interface CompareRepository {
+    fun selection(): Flow<CompareSelection>
+
+    fun compare(tagIds: List<Long>, range: DateRange): Flow<TagComparison>
+
+    suspend fun setTagIds(tagIds: List<Long>)
+
+    suspend fun setPeriod(period: InsightsPeriod)
+}
+
+interface UnusualRepository {
+    fun report(range: DateRange): Flow<UnusualSpending>
+}
+
+interface ReportPreviewRepository {
+    fun previews(): Flow<ReportPreviews>
 }
 
 interface BackupRepository {

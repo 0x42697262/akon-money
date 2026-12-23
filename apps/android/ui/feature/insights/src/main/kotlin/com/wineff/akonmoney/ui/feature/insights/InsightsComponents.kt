@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -69,6 +70,7 @@ import com.wineff.akonmoney.ui.core.R as CoreR
 internal val CardShape = RoundedCornerShape(16.dp)
 internal val CardGap = 12.dp
 private val CardPadding = 16.dp
+private val HeaderStackGap = 4.dp
 private val RowVerticalPadding = 7.dp
 private val RowGap = 10.dp
 private val NameWidth = 72.dp
@@ -103,18 +105,83 @@ internal fun InsightCard(
             .padding(CardPadding),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
-        if (title != null || trailing != null) {
+        if (trailing != null) {
+            CardHeader(title.orEmpty(), trailing)
+        } else if (title != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title.orEmpty(),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                trailing?.invoke()
+                CardTitle(title, Modifier.weight(1f))
             }
         }
         content()
+    }
+}
+
+@Composable
+private fun CardTitle(title: String, modifier: Modifier = Modifier) {
+    Text(
+        text = title,
+        modifier = modifier,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun CardHeader(title: String, trailing: @Composable () -> Unit) {
+    Layout(content = {
+        CardTitle(title)
+        Box { trailing() }
+    }) { measurables, constraints ->
+        val (titleMeasurable, trailingMeasurable) = measurables
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val end = trailingMeasurable.measure(loose)
+        val room = (constraints.maxWidth - end.width).coerceAtLeast(0)
+        if (titleMeasurable.minIntrinsicWidth(constraints.maxHeight) <= room) {
+            val start = titleMeasurable.measure(loose.copy(minWidth = room, maxWidth = room))
+            val height = maxOf(start.height, end.height)
+            layout(constraints.maxWidth, height) {
+                start.placeRelative(0, (height - start.height) / 2)
+                end.placeRelative(room, (height - end.height) / 2)
+            }
+        } else {
+            val start = titleMeasurable.measure(loose)
+            val gap = HeaderStackGap.roundToPx()
+            layout(constraints.maxWidth, start.height + gap + end.height) {
+                start.placeRelative(0, 0)
+                end.placeRelative(0, start.height + gap)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NameAmountRow(
+    name: @Composable () -> Unit,
+    amount: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(modifier = modifier, content = {
+        Box { name() }
+        Box { amount() }
+    }) { measurables, constraints ->
+        val (nameMeasurable, amountMeasurable) = measurables
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val end = amountMeasurable.measure(loose)
+        if (end.width * 2 <= constraints.maxWidth) {
+            val room = constraints.maxWidth - end.width
+            val start = nameMeasurable.measure(loose.copy(minWidth = room, maxWidth = room))
+            val height = maxOf(start.height, end.height)
+            layout(constraints.maxWidth, height) {
+                start.placeRelative(0, (height - start.height) / 2)
+                end.placeRelative(room, (height - end.height) / 2)
+            }
+        } else {
+            val start = nameMeasurable.measure(loose)
+            layout(constraints.maxWidth, start.height + end.height) {
+                start.placeRelative(0, 0)
+                end.placeRelative(constraints.maxWidth - end.width, start.height)
+            }
+        }
     }
 }
 

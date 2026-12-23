@@ -22,6 +22,9 @@ object ScreenNames {
     const val SETTINGS_CURRENCY = "settings_currency"
     const val DEBUG_LOG = "debug_log"
     const val LIFESTYLE_INFLATION = "lifestyle_inflation"
+    const val PROJECTION = "projection"
+    const val COMPARE_TAGS = "compare_tags"
+    const val UNUSUAL_SPENDING = "unusual_spending"
     const val ABOUT = "about"
     const val BACKUP = "backup"
     const val NEEDS_DATE = "needs_date"
@@ -46,6 +49,9 @@ private val screenNames: Map<Route, String> =
         Route.SettingsCurrency to ScreenNames.SETTINGS_CURRENCY,
         Route.DebugLog to ScreenNames.DEBUG_LOG,
         Route.LifestyleInflation to ScreenNames.LIFESTYLE_INFLATION,
+        Route.Projection to ScreenNames.PROJECTION,
+        Route.CompareTags to ScreenNames.COMPARE_TAGS,
+        Route.UnusualSpending to ScreenNames.UNUSUAL_SPENDING,
         Route.About to ScreenNames.ABOUT,
         Route.Backup to ScreenNames.BACKUP,
         Route.NeedsDate to ScreenNames.NEEDS_DATE,

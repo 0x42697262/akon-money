@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
@@ -11,17 +12,28 @@ import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.report.ReportPreviews
+import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
+import com.wineff.akonmoney.ui.feature.insights.compare.compareSummary
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.unusualSummary
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,13 +53,26 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
+class ReportSources(
+    val income: IncomeRepository,
+    val previews: ReportPreviewRepository,
+    val compare: CompareRepository,
+    val tags: TagRepository,
+)
+
+private sealed interface PreviewLoad {
+    data class Loaded(val previews: ReportPreviews) : PreviewLoad
+
+    data class Failed(val code: ErrorCode) : PreviewLoad
+}
+
 private val WEEKDAY_KEYS = (DayOfWeek.MONDAY.value..DayOfWeek.SUNDAY.value).map { it.toString() }
 
 class InsightsViewModel(
     private val savedState: SavedStateHandle,
     private val reports: ReportRepository,
     private val preferences: PreferencesRepository,
-    income: IncomeRepository,
+    sources: ReportSources,
     currency: CurrencyRepository,
     clock: Clock,
 ) : ViewModel() {
@@ -56,6 +81,8 @@ class InsightsViewModel(
     private val dialog =
         savedState.getStateFlow<SavedInsightsDialog?>(InsightsConstants.DIALOG_STATE_KEY, null).map { it?.toDialog() }
     private val loadRetry = LoadRetry()
+    private val previewRetry = LoadRetry()
+    private val compareRetry = LoadRetry()
     private val eventChannel = Channel<InsightsEvent>(Channel.BUFFERED)
 
     val events: Flow<InsightsEvent> = eventChannel.receiveAsFlow()
@@ -137,22 +164,49 @@ class InsightsViewModel(
         }
     private val selections = combine(monthSelection, weekdaySelection, selectedWeekdays, ::Triple)
     private val inflation =
-        combine(income.lifestyleInflation(today), currency.mainCurrency()) { result, main ->
+        combine(sources.income.lifestyleInflation(today), currency.mainCurrency()) { result, main ->
             inflationSummary(result, main.format())
         }
+    private val previews =
+        sources.previews
+            .previews()
+            .map<ReportPreviews, PreviewLoad> { PreviewLoad.Loaded(it) }
+            .recoverLoad(previewRetry) { PreviewLoad.Failed(it.code) }
+            .shareIn(viewModelScope, SharingStarted.WhileSubscribed(InsightsConstants.STOP_TIMEOUT_MILLIS), replay = 1)
+    private val projectionEntry =
+        combine(previews, currency.mainCurrency()) { load, main ->
+            when (load) {
+                is PreviewLoad.Loaded -> projectionSummary(load.previews.projection, main.format())
+                is PreviewLoad.Failed -> ProjectionSummary.Failed(load.code)
+            }
+        }
+    private val compareEntry =
+        combine(sources.compare.selection(), sources.tags.tags(), ::compareSummary)
+            .recoverLoad(compareRetry) { CompareSummary.Failed(it.code) }
+    private val unusualEntry =
+        previews.map { load ->
+            when (load) {
+                is PreviewLoad.Loaded -> unusualSummary(load.previews.unusual, today)
+                is PreviewLoad.Failed -> UnusualSummary.Failed(load.code)
+            }
+        }
+    private val reportEntries = combine(inflation, projectionEntry, compareEntry, unusualEntry, ::ReportEntries)
 
     val state: StateFlow<InsightsState> =
-        combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, inflation, ::Triple)) {
+        combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, reportEntries, ::Triple)) {
                 (_, data),
                 lists,
                 (months, weekdays, chosenDays),
                 day,
-                (tab, dialog, inflation),
+                (tab, dialog, entries),
             ->
             data.copy(
                 tab = tab,
                 dialog = dialog,
-                inflation = inflation,
+                inflation = entries.inflation,
+                projection = entries.projection,
+                compare = entries.compare,
+                unusual = entries.unusual,
                 monthSelection = months,
                 weekdaySelection = weekdays,
                 selectedWeekdays = chosenDays,
@@ -172,6 +226,14 @@ class InsightsViewModel(
             )
 
     fun retry() = loadRetry.retry()
+
+    fun retryReport(report: ReportKind) {
+        when (report) {
+            ReportKind.Projection, ReportKind.Unusual -> previewRetry.retry()
+            ReportKind.CompareTags -> compareRetry.retry()
+            ReportKind.LifestyleInflation, ReportKind.Impulse, ReportKind.Scenarios, ReportKind.Momentum -> Unit
+        }
+    }
 
     fun selectMonths(selection: BarSelection) {
         savedState[InsightsConstants.MONTH_STATE_KEY] = selection.takeUnless { it.isEmpty }?.save()
@@ -257,6 +319,13 @@ class InsightsViewModel(
     private fun showDialog(next: InsightsDialog?) {
         savedState[InsightsConstants.DIALOG_STATE_KEY] = SavedInsightsDialog.of(next)
     }
+
+    private data class ReportEntries(
+        val inflation: InflationSummary,
+        val projection: ProjectionSummary,
+        val compare: CompareSummary,
+        val unusual: UnusualSummary,
+    )
 
     private data class Inputs(
         val period: InsightsPeriod,

@@ -17,16 +17,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -39,9 +43,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.ui.core.R
-import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.theme.akonColors
 
 private val FullChartHeight = 132.dp
@@ -55,8 +57,10 @@ private val NormalWidth = 1.5.dp
 private val ProjectionWidth = 2.dp
 private val TodayWidth = 0.5.dp
 private val DotRadius = 4.dp
-private val SelectedRadius = 4.5.dp
-private val SelectedRing = 1.5.dp
+private val RangeLineWidth = 3.5.dp
+private val HandleWidth = 1.dp
+private val KnobRadius = 5.dp
+private val KnobTouchTarget = 48.dp
 private val ProjectionDotRadius = 3.5.dp
 private val DashOn = 4.dp
 private val DashOff = 4.dp
@@ -70,7 +74,8 @@ private val LegendSwatchGap = 4.dp
 private const val BAND_ALPHA = 0.16f
 private const val LAST_MONTH_ALPHA = 0.6f
 private const val HALF_SLOT = 0.5f
-private const val SINGLE_SELECTION = 1
+private const val RANGE_ALPHA = 0.14f
+private const val OUTSIDE_RANGE_ALPHA = 0.55f
 
 @Immutable
 data class MonthLine(
@@ -83,6 +88,7 @@ data class MonthLine(
     val projection: List<Long> = emptyList(),
     val projectionLabel: String? = null,
     val showToday: Boolean = false,
+    val lastSelectable: Int = days.lastIndex,
 )
 
 @Immutable
@@ -93,8 +99,9 @@ private data class LineColors(
     val lastMonth: Color,
     val projection: Color,
     val alert: Color,
-    val ring: Color,
     val label: Color,
+    val range: Color,
+    val handle: Color,
 )
 
 @Composable
@@ -107,55 +114,63 @@ private fun lineColors(): LineColors {
         lastMonth = scheme.onSurfaceVariant.copy(alpha = LAST_MONTH_ALPHA),
         projection = MaterialTheme.akonColors.warn,
         alert = scheme.error,
-        ring = scheme.surface,
         label = scheme.onSurfaceVariant,
+        range = scheme.primary.copy(alpha = RANGE_ALPHA),
+        handle = scheme.primary,
     )
+}
+
+@Immutable
+data class ChartRange(val start: Int, val end: Int) {
+    val isSingle: Boolean get() = start == end
+
+    operator fun contains(index: Int): Boolean = index in start..end
+
+    companion object {
+        fun between(first: Int, second: Int): ChartRange = ChartRange(minOf(first, second), maxOf(first, second))
+    }
 }
 
 @Composable
 fun MonthLineChart(
     line: MonthLine,
-    selection: BarSelection,
-    onSelection: (BarSelection) -> Unit,
+    range: ChartRange?,
+    onRange: (ChartRange?) -> Unit,
     testTagPrefix: String,
     description: String,
     chartTestTag: String,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    mode: ChartSelectMode = LocalChartSelectMode.current,
 ) {
-    val currentDays by rememberUpdatedState(line.days)
-    val currentSelection by rememberUpdatedState(selection)
-    val currentOnSelection by rememberUpdatedState(onSelection)
-    val currentMode by rememberUpdatedState(mode)
-    val states = line.days.map { selection.stateOf(it.key) }
+    val currentRange by rememberUpdatedState(range)
+    val currentOnRange by rememberUpdatedState(onRange)
+    val currentLine by rememberUpdatedState(line)
+    val live = remember { mutableStateOf<ChartRange?>(null) }
     val colors = lineColors()
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.label)
     val todayText = stringResource(R.string.chart_today)
-    val tap: (String) -> Unit = { key -> currentOnSelection(currentSelection.tap(key, currentMode)) }
+    val states = line.days.indices.map { if (range != null && it in range) BarState.Included else BarState.Off }
+    val tapKey: (String) -> Unit = { key ->
+        val index = currentLine.days.indexOfFirst { it.key == key }
+        if (index >= 0) currentOnRange(RangeGestures.tap(index, currentRange, currentLine.lastSelectable))
+    }
     val height: Dp = if (compact) CompactChartHeight else FullChartHeight
     val labelHeight = labelArea(LineLabelArea, LocalDensity.current.fontScale)
     Column(modifier = modifier.fillMaxWidth()) {
-        if (!selection.isEmpty) {
-            SelectionRow(line.days, states, selection, testTagPrefix) { currentOnSelection(BarSelection()) }
-        }
         Box(
             modifier =
             Modifier
                 .fillMaxWidth()
                 .height(height + labelHeight)
                 .pointerInput(Unit) {
-                    detectChartGestures(
-                        indexAt = { x, width -> ChartSelection.slotAt(x, width, currentDays.size) },
-                        onTap = { index ->
-                            index?.let(currentDays::getOrNull)?.takeIf { it.enabled }?.let { tap(it.key) }
-                        },
-                        onScrub = { index ->
-                            val day = currentDays.getOrNull(index)?.takeIf { it.enabled }
-                            val next = currentSelection.scrub(day?.key)
-                            if (next != currentSelection) currentOnSelection(next)
-                        },
+                    detectRangeGestures(
+                        count = { currentLine.days.size },
+                        lastSelectable = { currentLine.lastSelectable },
+                        committed = { currentRange },
+                        knobReach = KnobTouchTarget.toPx() / 2,
+                        live = live,
+                        onRange = { currentOnRange(it) },
                     )
                 },
         ) {
@@ -167,40 +182,18 @@ fun MonthLineChart(
                     .testTag(chartTestTag),
             ) {
                 val plot = Plot(this, line, compact, labelHeight.toPx())
+                val shown = live.value ?: range
                 drawBand(plot, line, colors)
                 if (!compact) drawGuides(plot, line, colors, measurer, labelStyle, todayText)
-                drawSeries(plot, line, colors, compact)
-                drawDots(plot, line, states, colors)
+                shown?.let { drawRangeBand(plot, it, colors) }
+                drawSeries(plot, line, colors, compact, shown)
+                drawAlerts(plot, line, colors)
+                shown?.let { drawHandles(plot, it, colors) }
                 drawAxis(plot, line, measurer, labelStyle)
             }
-            BarNodes(line.days, states, testTagPrefix, tap)
+            BarNodes(line.days, states, testTagPrefix, tapKey)
         }
         if (!compact) Legend(line, colors)
-    }
-}
-
-@Composable
-private fun SelectionRow(
-    days: List<SelectableBar>,
-    states: List<BarState>,
-    selection: BarSelection,
-    testTagPrefix: String,
-    onClear: () -> Unit,
-) {
-    val single =
-        states.indexOfFirst { it == BarState.Included }
-            .takeIf { it >= 0 && selection.included.size == SINGLE_SELECTION && selection.excluded.isEmpty() }
-    Box(modifier = Modifier.fillMaxWidth()) {
-        ChartCallout(
-            text = single?.let { stringResource(R.string.chart_callout, days[it].title, days[it].amount) },
-            center = single?.let { (it + HALF_SLOT) / days.size },
-            onClear = onClear,
-            testTag = TestTags.CHART_CALLOUT_PREFIX + testTagPrefix,
-        )
-        ClearChip(
-            onClear = onClear,
-            modifier = Modifier.align(Alignment.CenterEnd).testTag(TestTags.CHART_CLEAR_PREFIX + testTagPrefix),
-        )
     }
 }
 
@@ -217,6 +210,10 @@ private class Plot(scope: DrawScope, line: MonthLine, compact: Boolean, labelPx:
             ?: 1L
 
     fun x(index: Int): Float = (index + HALF_SLOT) * slot
+
+    fun left(index: Int): Float = index * slot
+
+    fun right(index: Int): Float = (index + 1) * slot
 
     fun y(value: Long): Float = bottom - value.toFloat() / largest * (bottom - top)
 }
@@ -273,7 +270,13 @@ private fun DrawScope.drawGuides(
     }
 }
 
-private fun DrawScope.drawSeries(plot: Plot, line: MonthLine, colors: LineColors, compact: Boolean) {
+private fun DrawScope.drawSeries(
+    plot: Plot,
+    line: MonthLine,
+    colors: LineColors,
+    compact: Boolean,
+    range: ChartRange?,
+) {
     if (!compact && line.projection.size > 1) {
         val start = line.cumulative.lastIndex.coerceAtLeast(0)
         val dash = PathEffect.dashPathEffect(floatArrayOf(ProjectionDashOn.toPx(), DashOff.toPx()))
@@ -285,38 +288,43 @@ private fun DrawScope.drawSeries(plot: Plot, line: MonthLine, colors: LineColors
         val end = Offset(plot.x(start + line.projection.lastIndex), plot.y(line.projection.last()))
         drawCircle(colors.projection, ProjectionDotRadius.toPx(), end)
     }
+    val main = if (range == null) colors.main else colors.main.copy(alpha = OUTSIDE_RANGE_ALPHA)
     when {
-        line.cumulative.size > 1 ->
-            drawPath(
-                polyline(plot, line.cumulative),
-                colors.main,
-                style = Stroke(ThisMonthWidth.toPx(), cap = StrokeCap.Round),
-            )
+        line.cumulative.size > 1 -> {
+            val path = polyline(plot, line.cumulative)
+            drawPath(path, main, style = Stroke(ThisMonthWidth.toPx(), cap = StrokeCap.Round))
+            range?.let {
+                clipRect(left = plot.left(it.start), right = plot.right(it.end)) {
+                    drawPath(path, colors.main, style = Stroke(RangeLineWidth.toPx(), cap = StrokeCap.Round))
+                }
+            }
+        }
 
         line.cumulative.size == 1 ->
             drawCircle(colors.main, ThisMonthWidth.toPx(), Offset(plot.x(0), plot.y(line.cumulative[0])))
     }
 }
 
-private fun DrawScope.drawDots(plot: Plot, line: MonthLine, states: List<BarState>, colors: LineColors) {
+private fun DrawScope.drawAlerts(plot: Plot, line: MonthLine, colors: LineColors) {
     line.cumulative.forEachIndexed { index, value ->
-        val center = Offset(plot.x(index), plot.y(value))
-        val day = line.days.getOrNull(index) ?: return@forEachIndexed
-        when (states.getOrNull(index)) {
-            BarState.Included -> {
-                drawCircle(colors.ring, SelectedRadius.toPx() + SelectedRing.toPx(), center)
-                drawCircle(if (day.tone == BarTone.Alert) colors.alert else colors.main, SelectedRadius.toPx(), center)
-            }
-
-            BarState.Excluded -> drawCircle(
-                colors.alert,
-                SelectedRadius.toPx(),
-                center,
-                style = Stroke(SelectedRing.toPx()),
-            )
-
-            else -> if (day.tone == BarTone.Alert) drawCircle(colors.alert, DotRadius.toPx(), center)
+        if (line.days.getOrNull(index)?.tone == BarTone.Alert) {
+            drawCircle(colors.alert, DotRadius.toPx(), Offset(plot.x(index), plot.y(value)))
         }
+    }
+}
+
+private fun DrawScope.drawRangeBand(plot: Plot, range: ChartRange, colors: LineColors) {
+    drawRect(
+        color = colors.range,
+        topLeft = Offset(plot.left(range.start), plot.top),
+        size = Size(plot.right(range.end) - plot.left(range.start), plot.bottom - plot.top),
+    )
+}
+
+private fun DrawScope.drawHandles(plot: Plot, range: ChartRange, colors: LineColors) {
+    listOf(plot.left(range.start), plot.right(range.end)).forEach { x ->
+        drawLine(colors.handle, Offset(x, plot.top), Offset(x, plot.bottom), strokeWidth = HandleWidth.toPx())
+        drawCircle(colors.handle, KnobRadius.toPx(), Offset(x, plot.top))
     }
 }
 

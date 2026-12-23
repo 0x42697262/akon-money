@@ -18,7 +18,7 @@ use crate::records::{
 };
 use crate::reports::{
     AnalyticsReportOut, CategorySeriesOut, DrillDownOut, IncomeStepInput, LifestyleInflationOut, MonthCurveOut,
-    MonthPaceOut, OverviewOut, SpendingTierOut,
+    MonthPaceOut, OverviewOut, SpendingTierOut, TagComparisonOut,
 };
 use store::error::ErrorCode;
 
@@ -477,6 +477,28 @@ impl Store {
         Ok(CategorySeriesOut::new(analytics::drill::category_series(&clipped, &name, &zone)))
     }
 
+    pub fn compare_tags(
+        &self,
+        tag_ids: Vec<i64>,
+        from: String,
+        to: String,
+        zone_id: String,
+    ) -> Result<TagComparisonOut, FfiError> {
+        let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let by_id: HashMap<i64, store::models::Tag> =
+            store::read::tags::list(&conn)?.into_iter().map(|tag| (tag.id, tag)).collect();
+        let tags: Vec<analytics::drill::CompareTag> = tag_ids
+            .iter()
+            .filter_map(|id| by_id.get(id))
+            .map(|tag| analytics::drill::CompareTag { id: tag.id, name: tag.name.clone(), color: tag.color.clone() })
+            .collect();
+        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
+        let mut clipped = filter_by_date_range(&records, &from, &to, &zone);
+        clipped.sort_by_key(|record| zone.local_date_key(&record.spent_at));
+        Ok(TagComparisonOut::new(analytics::drill::compare_tags(&clipped, &tags, &zone)))
+    }
+
     pub fn extended_metrics(
         &self,
         from: String,
@@ -575,6 +597,20 @@ fn spending_tiers(exponent: u32) -> Vec<SpendingTierOut> {
 #[uniffi::export]
 fn is_known_zone(zone_id: String) -> bool {
     LocalZone::parse(&zone_id).is_some()
+}
+
+/// A major-unit number the old app saved in `app_state` (a recorded projection), in minor units
+/// at `exponent`, rounded once by the report money rule.
+#[uniffi::export]
+fn legacy_major_to_minor(major: f64, exponent: u32) -> i64 {
+    analytics::money::major_to_minor(major, exponent)
+}
+
+/// A minor amount as the major-unit number the old app saved in `app_state`, so a value written
+/// now reads back unchanged in both apps.
+#[uniffi::export]
+fn minor_to_legacy_major(minor: i64, exponent: u32) -> f64 {
+    analytics::money::minor_to_major(minor, exponent)
 }
 
 #[uniffi::export]
@@ -1030,6 +1066,8 @@ mod tests {
         assert_eq!(report.baseline.avg_per_transaction_minor, 1_251);
         let series = store.category_series("Daily Food".into(), "".into(), "".into(), MANILA.into()).unwrap();
         assert_eq!((series.total_minor, series.values_minor.clone()), (2_501, vec![2_501]));
+        let compared = store.compare_tags(vec![0], "".into(), "".into(), MANILA.into()).unwrap();
+        assert_eq!((compared.grand_total_minor, compared.rows[0].avg_minor), (2_501, 1_251));
         drop(store);
         remove_if_present(&path);
     }
@@ -1246,6 +1284,72 @@ mod tests {
     }
 
     #[test]
+    fn compare_tags_counts_the_full_amount_of_every_expense_a_tag_is_on() {
+        let (store, path) = new_store("compare.db");
+        let tag = |name: &str, color: &str| NewTagInput {
+            id: None,
+            name: name.into(),
+            color: color.into(),
+            category: "Food".into(),
+            is_transfer: false,
+        };
+        let coffee = store.create_tag(tag("Matcha", "#A2845E")).unwrap();
+        let snacks = store.create_tag(tag("Pastry", "#FF9500")).unwrap();
+        store.create_expense(expense(10_000, "2026-10-05", &[coffee.id]), MANILA.into()).unwrap();
+        store.create_expense(expense(30_000, "2026-11-05", &[coffee.id, snacks.id]), MANILA.into()).unwrap();
+        store.create_expense(expense(20_000, "2026-11-06", &[snacks.id]), MANILA.into()).unwrap();
+
+        let all = store.compare_tags(vec![snacks.id, 9_999, coffee.id], "".into(), "".into(), MANILA.into()).unwrap();
+        assert_eq!(all.months, vec!["2026-10".to_string(), "2026-11".to_string()]);
+        assert_eq!(all.grand_total_minor, 60_000);
+        assert_eq!(all.rows.iter().map(|row| row.id).collect::<Vec<_>>(), vec![snacks.id, coffee.id]);
+        let first = &all.rows[0];
+        assert_eq!((first.name.as_str(), first.color.as_str()), ("Pastry", "#FF9500"));
+        assert_eq!((first.total_minor, first.count, first.avg_minor), (50_000, 2, 25_000));
+        assert!((first.share - 500.0 / 600.0 * 100.0).abs() < 1e-9);
+        assert_eq!(first.values_minor, vec![0, 50_000]);
+        assert_eq!(all.rows[1].values_minor, vec![10_000, 30_000]);
+
+        let november =
+            store.compare_tags(vec![coffee.id], "2026-11-01".into(), "2026-11-30".into(), MANILA.into()).unwrap();
+        assert_eq!(november.months, vec!["2026-11".to_string()]);
+        assert_eq!((november.rows[0].total_minor, november.rows[0].count), (30_000, 1));
+        assert_eq!(november.grand_total_minor, 50_000);
+
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn compare_tags_rounds_the_average_once_half_away_from_zero() {
+        let (store, path) = new_store("compare-average.db");
+        store.create_expense(expense(1_001, "2026-11-05", &[0]), MANILA.into()).unwrap();
+        store.create_expense(expense(1_000, "2026-11-06", &[0]), MANILA.into()).unwrap();
+
+        let comparison = store.compare_tags(vec![0], "".into(), "".into(), MANILA.into()).unwrap();
+        assert_eq!((comparison.rows[0].total_minor, comparison.rows[0].avg_minor), (2_001, 1_001));
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn compare_tags_refuses_an_unknown_zone() {
+        let (store, path) = new_store("compare-zone.db");
+        store.create_expense(expense(1_000, "2026-11-14", &[0]), MANILA.into()).unwrap();
+        for unknown in ["", "Mars/Olympus", "480"] {
+            assert!(
+                matches!(
+                    store.compare_tags(vec![0], "".into(), "".into(), unknown.into()),
+                    Err(FfiError::Validation { .. })
+                ),
+                "{unknown}"
+            );
+        }
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
     fn tags_and_app_state_round_trip() {
         let (store, path) = new_store("tags.db");
         let created = store
@@ -1301,6 +1405,27 @@ mod tests {
         assert_eq!(amounts("Medium"), vec![medium.min_minor.unwrap()]);
         drop(store);
         remove_if_present(path);
+    }
+
+    #[test]
+    fn legacy_major_values_round_once_into_minor_units() {
+        use crate::store_object::legacy_major_to_minor;
+        assert_eq!(legacy_major_to_minor(12_345.67, 2), 1_234_567);
+        assert_eq!(legacy_major_to_minor(1.005, 2), 101);
+        assert_eq!(legacy_major_to_minor(-2.5, 0), -3);
+        assert_eq!(legacy_major_to_minor(1_234.567_8, 3), 1_234_568);
+        assert_eq!(legacy_major_to_minor(f64::NAN, 2), 0);
+    }
+
+    #[test]
+    fn minor_values_become_legacy_major_values_that_read_back_unchanged() {
+        use crate::store_object::{legacy_major_to_minor, minor_to_legacy_major};
+        assert_eq!(minor_to_legacy_major(1_234_567, 2), 12_345.67);
+        assert_eq!(minor_to_legacy_major(1_500, 0), 1_500.0);
+        assert_eq!(minor_to_legacy_major(1_234_568, 3), 1_234.568);
+        for (minor, exponent) in [(1_234_567, 2), (-9_999, 2), (7, 3), (123_456_789, 0)] {
+            assert_eq!(legacy_major_to_minor(minor_to_legacy_major(minor, exponent), exponent), minor);
+        }
     }
 
     #[test]
@@ -1608,6 +1733,8 @@ mod tests {
             assert_eq!(month_keys(&spending), vec![month.clone()], "analyze_spending {zone}");
             let series = store.category_series("Daily Food".into(), "".into(), "".into(), zone.clone()).unwrap();
             assert_eq!(series.months, vec![month.clone()], "category_series {zone}");
+            let compared = store.compare_tags(vec![0], "".into(), "".into(), zone.clone()).unwrap();
+            assert_eq!(compared.months, vec![month.clone()], "compare_tags {zone}");
         }
         let in_april = |zone: &str| {
             let (from, to) = ("2026-04-01", "2026-04-30");
@@ -1616,10 +1743,11 @@ mod tests {
                 month_keys(&store.analyze_spending(from.into(), to.into(), zone.into()).unwrap()).len(),
                 store.category_series("Daily Food".into(), from.into(), to.into(), zone.into()).unwrap().txn_count,
                 store.extended_metrics(from.into(), to.into(), weighted(), zone.into()).unwrap().transaction_count,
+                store.compare_tags(vec![0], from.into(), to.into(), zone.into()).unwrap().rows[0].count,
             )
         };
-        assert_eq!(in_april(berlin), (1, 1, 1, 1), "April range in Berlin");
-        assert_eq!(in_april(utc), (0, 0, 0, 0), "April range in Z");
+        assert_eq!(in_april(berlin), (1, 1, 1, 1, 1), "April range in Berlin");
+        assert_eq!(in_april(utc), (0, 0, 0, 0, 0), "April range in Z");
 
         let drill = |zone: &str| {
             let filter = DrillFilterInput::Month { month: "2026-04".into() };
@@ -1855,6 +1983,19 @@ mod tests {
         unchanged_by_rows_that_need_a_date("undated-series.db", |store| {
             let series = store.category_series("Daily Food".into(), "".into(), "".into(), MANILA.into()).unwrap();
             (series.months, series.total_minor, series.txn_count)
+        });
+    }
+
+    #[test]
+    fn compare_tags_leaves_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-compare.db", |store| {
+            let compared = store.compare_tags(vec![0, 72], "".into(), "".into(), MANILA.into()).unwrap();
+            let rows: Vec<_> = compared
+                .rows
+                .iter()
+                .map(|row| (row.id, row.total_minor, row.count, row.values_minor.clone()))
+                .collect();
+            (compared.months, compared.grand_total_minor, rows)
         });
     }
 

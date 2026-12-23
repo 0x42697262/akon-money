@@ -25,10 +25,13 @@ New decisions get the next number here instead of a planning-note ID.
 | [0012](0012-tag-sheet-chip-icons-repeat-label.md) | Searchable tag sheet, tag icons on chips and the repeat label |
 | [0013](0013-remove-more-income.md) | Remove More → Income |
 | [0014](0014-shared-tag-picker-for-history.md) | History bulk Add tags / Remove tags use the shared tag picker |
-| [0015](0015-where-it-went-grouping-setting.md) | Breakdown groups by tags by default, chosen in Settings |
+| [0015](0015-where-it-went-grouping-setting.md) | Group spending by tags by default, chosen in Settings |
 | [0016](0016-home-calendar-swipe-month.md) | Swipe the Home calendar grid to change month |
 | [0017](0017-history-month-running-total.md) | History months show the running total against the normal month |
 | [0018](0018-amounts-never-cut.md) | Keep every digit of breakdown and tier amounts |
+| [0019](0019-insights-reports-projection-compare-unusual.md) | Insights → Reports: Projection and year-end, Compare tags, Unusual spending |
+| [0020](0020-history-month-day-range.md) | Select a day range on the History month chart |
+| [0021](0021-keyboard-safe-sheets-and-forms.md) | Keep sheets, search lists and forms above the keyboard |
 
 ## Planning IDs cited in commits and tracked files
 
@@ -55,6 +58,12 @@ Found with `git log --format='%h %s%n%b' | rg -o '[DA]-[0-9]{2,}'` and
 | D-90 | `336e8b5`, `6e41d61` | [0016](0016-home-calendar-swipe-month.md) |
 | D-91 | `725e3b1`, `333b8ab`, `e86e28d`, `760c8f7`, `8b495f2` | [0017](0017-history-month-running-total.md) |
 | D-92 | `c82cee5` | [0018](0018-amounts-never-cut.md) |
+| D-93 | `741d226`, `c69a2cd`, `2f508fa` | [0019](0019-insights-reports-projection-compare-unusual.md) |
+| D-94 | `1eeb91c`, `f3ae57f` | [0016](0016-home-calendar-swipe-month.md) |
+| D-95 | `171b9ad` | [0015](0015-where-it-went-grouping-setting.md) |
+| D-96 | `32a719d` | [0020](0020-history-month-day-range.md) |
+| D-97 | not cited in any commit or tracked file | Not recoverable: no commit names it |
+| D-98 | `7a09a6a` | [0021](0021-keyboard-safe-sheets-and-forms.md) |
 
 Commits and tracked files also cite screen IDs (S23a, S29a) and task IDs (T058 in `c358d06`,
 T022 in `crates/ffi/jvm-smoke/README.md`, and screenshot file names `tNNN-*.png`) from the same

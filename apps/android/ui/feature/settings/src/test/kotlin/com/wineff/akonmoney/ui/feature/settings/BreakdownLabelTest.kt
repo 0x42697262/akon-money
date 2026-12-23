@@ -14,8 +14,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import kotlin.test.assertTrue
 
-private const val BREAKDOWN_LABEL = "Breakdown groups by"
-private const val OLD_LABEL = "Where it went groups by"
+private const val GROUPING_LABEL = "Group spending by"
+private val OLD_LABELS = listOf("Where it went groups by", "Breakdown groups by")
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h2400dp")
@@ -24,14 +24,14 @@ class BreakdownLabelTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `the breakdown grouping row names the Breakdown page`() {
+    fun `the grouping row names spending, not one page`() {
         composeRule.setContent {
             AkonTheme {
                 GeneralContent(SettingsState(load = LoadState.Content, preferences = Preferences()), SettingsActions())
             }
         }
 
-        composeRule.onNodeWithText(BREAKDOWN_LABEL).assertIsDisplayed()
-        assertTrue(composeRule.onAllNodesWithText(OLD_LABEL).fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithText(GROUPING_LABEL).assertIsDisplayed()
+        OLD_LABELS.forEach { old -> assertTrue(composeRule.onAllNodesWithText(old).fetchSemanticsNodes().isEmpty()) }
     }
 }

@@ -72,6 +72,12 @@ fun HistoryScreen() {
         enabled = state.selection == null && state.filter.drillSteps.isNotEmpty(),
         onBack = viewModel::drillBack,
     )
+    BackHandler(
+        enabled = state.selection == null && state.months.any {
+            it.range != null
+        },
+        onBack = viewModel::clearRange,
+    )
     HistoryEventEffect(viewModel, pagerState, listState, snackbarHostState)
 
     val actions = rememberHistoryActions(viewModel)
@@ -151,7 +157,7 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             },
             onRemoveFilter = viewModel::remove,
             onShowMonth = viewModel::showMonth,
-            onSelectDays = viewModel::selectDays,
+            onSelectRange = viewModel::selectRange,
             onSelectAll = viewModel::selectAll,
             onClearSelection = viewModel::clearSelection,
             onAddTags = viewModel::openAddTags,

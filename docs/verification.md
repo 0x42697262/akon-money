@@ -109,16 +109,33 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   rows stored in UTC (from the Tauri app) that were spent 00:00–07:59 Manila time sit on their
   Manila day, not the day before.
 
+- [ ] **Month chart range** (D-96): on a month card's chart, tap a day: the card shows that day's
+  date, total and expenses. Drag across days: a band marks the range, the header reads "<start> –
+  <end> · N days" with the range total, and future days are never included. Drag a handle to move
+  only that end; tap outside the band or the x to clear it. Rotate the phone: the range stays. The
+  range works the same with **Chart bar taps** set to Include / exclude.
+
+## Keyboard (D-98)
+
+- [ ] Open Add, the full form, the tag picker, History search and the Tags icon picker, and focus a
+  text field: the field, the list and the buttons stay above the keyboard; the last list row can be
+  scrolled into view.
+
 ## Home
 
 - [ ] **Pace** page: "Spent so far · day D of N", change vs last month ("vs. <Month> at day D"),
   "On pace for ₱…" and "<Month> total ₱…". With no prior month: "Nothing last month to compare with".
-- [ ] "Where it went" on the Pace page lists categories (it ignores the grouping setting); the
-  **Insights** link opens Insights.
+- [ ] "Where it went" on the Pace page groups by **Group spending by** (Tags by default), like the
+  Breakdown page, and follows the Breakdown toggle while Home stays open; the **Insights** link opens
+  Insights.
 - [ ] **Breakdown**: groups by Tags by default; % vs average rows, the
   "% = vs. your average …" footnote, "Biggest this month".
 - [ ] **Calendar** page: tap a day to list its expenses; long-press a day opens Add dated that day.
   Swipe left/right on the grid (or the chevrons) moves to the next/previous month; the title updates.
+- [ ] **Calendar drag** (D-94): drag the grid slowly sideways: it follows the finger with the
+  neighbor month beside it; let go past about a third of the width (or fling) and it springs to that
+  month, let go earlier and it springs back; where there is no neighbor month it only stretches a
+  little. A month with a different number of week rows changes height smoothly.
 
 ## Insights
 
@@ -133,7 +150,54 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] **Days**: "By weekday" bar taps filter "Top days" and "Top transactions"; tap a top day → History
   for that day; tap a "Spending tiers" row → drill → **Open in History** applies the amount range;
   "Streaks and gaps" rows open History for that span.
-- [ ] **Reports**: only "Lifestyle inflation" is live (with a summary line); others show "Coming soon".
+- [ ] **Reports**: "Lifestyle inflation", "Projection and year-end", "Compare tags" and "Unusual
+  spending" are live, each with a summary line ("Next month ₱… – ₱…", "Pick tags to compare" or
+  "<tag> vs <tag>", "Nothing unusual lately" or the count this month); Impulse, Scenarios and
+  Momentum show "Coming soon".
+
+## Projection and year-end
+
+- [ ] With no expenses: "Projections need some spending first. Add a few expenses and come back."
+- [ ] **Next month**: "Projection for <month>", a ₱low – ₱high range and "Central estimate ₱… · ±N%
+  vs 3-month average"; **Weighted** / **Trailing avg** / **Linear** change the numbers and stay
+  picked after leaving and reopening the screen (the old app's method key).
+- [ ] Fan chart (actual, projection, likely range), "Per-category projections" with "new peak" pills.
+- [ ] **Record current**, then (after that month ends) "Projection accuracy" pairs the recorded
+  projection with the actual total; recording the same month and method again replaces it. Amounts
+  show whole units of the main currency (switch the main currency to JPY: no decimals, no ×100).
+- [ ] **Year-end** tab: "At current pace you'll end <year> here.", the projected total, "Spent so far",
+  a Below / Near / Above last year light (or "No last year to compare"), the year-to-date pace chart,
+  "Category projections vs last year" and "Month by month".
+- [ ] At 200% text (system font size) the method toggle turns into a list and nothing is cut.
+
+## Compare tags
+
+- [ ] With fewer than two tags: "Pick two or more tags above to compare them." **Add tags** opens
+  "Tags to compare"; the picked tags and the period (the Insights period chips, Custom with its range dialog) stay after
+  leaving and reopening the screen.
+- [ ] Rows rank the tags by total: "₱… avg · N expenses · N% share"; the share note says shares can
+  add up past 100%. A chip's x removes that tag.
+- [ ] "Monthly trend": tap or drag across the chart to see each month's amounts; the axis shows
+  whole currency units, not minor units. Rotate the phone: the scrubbed month stays.
+
+## Unusual spending
+
+- [ ] **Unusual expenses** tab: rows newest first with Notable / Unusual / Extreme, "N× your typical
+  <tag> · median ₱…" and the note; **Show more** / **Show less**. "Unusual rate by month" with its
+  baseline, and "Where they cluster" (tag × month grid).
+- [ ] **Spikes** tab: Spike / Fresh return / Fresh spike rows ("N× the 30-day median (₱…)"),
+  "Rare" marks, and "Comebacks" lanes with red return dots.
+- [ ] An empty range: "No spending in this range. Widen the range or add expenses that aren't transfers."
+- [ ] An expense that needs a date (More → Needs a date) is not counted in any report until it is dated.
+
+## Report errors
+
+- [ ] If a report cannot load (a storage failure), the screen shows the error screen with **Retry**.
+  On Insights → Reports, a preview that cannot load shows the error message in red and **Try again**
+  in its own row only; the other rows and the other Insights tabs keep working.
+  A refused **Record current** (for example over a damaged recorded-projections value, which is
+  left as it was) or tag or period change shows a snackbar with the catalog message, never an
+  English error text.
 
 ## Lifestyle inflation
 
@@ -238,9 +302,9 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] **Home opens on** / **History opens on** (incl. "Last viewed") pick the start page after restart.
   **General → Week starts on** Sunday reorders the Home calendar columns and Week groups.
 - [ ] **Repeat shows** First tag / Note changes what each "Repeat a recent one" item shows (the
-  first tag's icon and name, or the note); **Breakdown groups by** (renamed from Where it went
-  groups by) Tags / Categories sets the saved grouping of the Home
-  **Breakdown** page (the Pace page's "Where it went" card stays by category).
+  first tag's icon and name, or the note); **Group spending by** (first Where it went groups by,
+  then Breakdown groups by) Tags / Categories sets the saved grouping of the Home
+  **Breakdown** page and of the Pace page's "Where it went" card.
 - [ ] **Chart bar taps** Include / exclude makes bar taps cycle include, exclude, off; Multi-select adds bars.
 - [ ] **Insights monthly totals**: "Always the last 12 months" vs "Follow the selected period".
 - [ ] **Expense rows**: Row style, Tag icons (Circle / Inside pills / Both / Off), Empty note text

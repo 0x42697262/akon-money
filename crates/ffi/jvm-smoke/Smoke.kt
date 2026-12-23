@@ -94,6 +94,8 @@ fun main(args: Array<String>) {
     check(tiers.map { it.label } == listOf("Micro", "Small", "Medium", "Large", "Major", "Massive")) { tiers }
     check(tiers[2].minMinor == 10_001L && tiers[2].maxMinor == 50_000L) { tiers[2] }
     check(tiers.last().maxMinor == null) { tiers.last() }
+    check(com.wineff.akonmoney.ffi.legacyMajorToMinor(12_345.67, 2u) == 1_234_567L)
+    check(com.wineff.akonmoney.ffi.minorToLegacyMajor(1_234_567L, 2u) == 12_345.67)
 
     val inflation = store.lifestyleInflationSteps(
         listOf(
@@ -104,6 +106,9 @@ fun main(args: Array<String>) {
         "Asia/Manila"
     )
     check(inflation is com.wineff.akonmoney.ffi.LifestyleInflationOut.NotEnoughData && inflation.monthsMissing == 3L) { inflation }
+
+    val comparison = store.compareTags(listOf(-1L), "", "", "Asia/Manila")
+    check(comparison.rows.isEmpty() && comparison.grandTotalMinor == 18_900L) { comparison }
 
     store.close()
     File(dbPath).delete()

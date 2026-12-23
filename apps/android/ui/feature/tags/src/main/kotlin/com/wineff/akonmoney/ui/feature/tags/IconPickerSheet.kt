@@ -91,7 +91,10 @@ fun IconPickerContent(
         )
         GroupChips(picker, actions)
         if (shown.isEmpty()) {
-            Box(modifier = Modifier.fillMaxWidth().height(GridHeight), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.weight(1f, fill = false).fillMaxWidth().height(GridHeight),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     text = stringResource(R.string.icon_picker_empty),
                     style = MaterialTheme.typography.bodyMedium,
@@ -99,12 +102,12 @@ fun IconPickerContent(
                 )
             }
         } else {
-            IconGrid(shown, form.icon, actions)
+            IconGrid(shown, form.icon, actions, Modifier.weight(1f, fill = false))
         }
         val numbers = NumberFormat.getIntegerInstance(currentLocale())
         Text(
             text = stringResource(R.string.icon_picker_count, numbers.format(shown.size), numbers.format(table.size)),
-            modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+            modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium).testTag(TestTags.ICON_PICKER_COUNT),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -164,10 +167,10 @@ private fun GroupChips(picker: IconPickerState, actions: TagsActions) {
 }
 
 @Composable
-private fun IconGrid(shown: List<MaterialSymbol>, selected: String?, actions: TagsActions) {
+private fun IconGrid(shown: List<MaterialSymbol>, selected: String?, actions: TagsActions, modifier: Modifier) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(CellMinSize),
-        modifier = Modifier.fillMaxWidth().height(GridHeight).padding(horizontal = MaterialTheme.padding.medium),
+        modifier = modifier.fillMaxWidth().height(GridHeight).padding(horizontal = MaterialTheme.padding.medium),
         horizontalArrangement = Arrangement.spacedBy(CellSpacing),
         verticalArrangement = Arrangement.spacedBy(CellSpacing),
     ) {

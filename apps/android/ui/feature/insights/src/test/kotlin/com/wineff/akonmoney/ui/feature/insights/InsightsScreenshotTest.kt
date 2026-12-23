@@ -19,6 +19,7 @@ import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillActions
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillContent
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillDay
@@ -27,6 +28,8 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillState
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillTagChip
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -135,6 +138,23 @@ class InsightsScreenshotTest {
         val summary =
             InflationSummary.Ready(InflationTier.Moderate, InflationHeadline.ShareOfRaise("42%", "₱5,040", "₱12,000"))
         InsightsContent(loaded(InsightsTab.Reports).copy(inflation = summary), InsightsActions())
+    }
+
+    @Test
+    fun reportsWithProjection() = capture("reports-entry", prefix = "t094") {
+        val projection = ProjectionSummary.Ready("₱29,481", "₱36,760", 2026, "₱365,000")
+        InsightsContent(loaded(InsightsTab.Reports).copy(projection = projection), InsightsActions())
+    }
+
+    @Test
+    fun reportsWithCompare() = capture("reports-entry", prefix = "t061") {
+        val compare = CompareSummary.Ready(listOf("Coffee", "Snacks", "Eating Out"))
+        InsightsContent(loaded(InsightsTab.Reports).copy(compare = compare), InsightsActions())
+    }
+
+    @Test
+    fun reportsWithUnusual() = capture("reports-entry", prefix = "t062") {
+        InsightsContent(loaded(InsightsTab.Reports).copy(unusual = UnusualSummary.ThisMonth(3)), InsightsActions())
     }
 
     @Test

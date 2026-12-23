@@ -138,6 +138,7 @@ fun TagsContent(
                 modifier = Modifier.testTag(TestTags.TAGS_NEW),
             )
         },
+        keyboardAware = state.search != null,
     ) { padding ->
         when {
             state.load == LoadState.Loading -> Unit

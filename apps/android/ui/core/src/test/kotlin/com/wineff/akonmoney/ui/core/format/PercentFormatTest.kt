@@ -51,4 +51,38 @@ class PercentFormatTest {
         assertEquals("1.25", formatRatio(1.245, 2))
         assertEquals("0.80", formatRatio(0.8, 2))
     }
+
+    @Test
+    fun `decimal percents keep the given decimals and drop trailing zeros`() {
+        assertEquals("6.3%", formatPercent(0.063, 1))
+        assertEquals("2%", formatPercent(0.02, 1))
+        assertEquals("7.5%", formatPercent(0.075, 1))
+        assertEquals("0%", formatPercent(0.0, 1))
+        assertEquals("60%", formatPercent(0.6, 1))
+        assertEquals("12.35%", formatPercent(0.123_45, 2))
+    }
+
+    @Test
+    fun `decimal percents round halves away from zero`() {
+        assertEquals("2.3%", formatPercent(0.022_5, 1))
+        assertEquals("\u22122.3%", formatPercent(-0.022_5, 1))
+        assertEquals("3%", formatPercent(0.025, 0))
+    }
+
+    @Test
+    fun `percent points round their own decimal ties half away from zero`() {
+        assertEquals("8.4%", formatPercentPoints(8.35, 1))
+        assertEquals("28.8%", formatPercentPoints(28.75, 1))
+        assertEquals("0.4%", formatPercentPoints(0.35, 1))
+        assertEquals("9.5%", formatPercentPoints(9.45, 1))
+        assertEquals("11%", formatPercentPoints(10.95, 1))
+    }
+
+    @Test
+    fun `percent points drop trailing zeros and use a true minus sign`() {
+        assertEquals("5%", formatPercentPoints(5.0, 1))
+        assertEquals("100%", formatPercentPoints(100.0, 1))
+        assertEquals("0%", formatPercentPoints(0.0, 1))
+        assertEquals("\u22122.5%", formatPercentPoints(-2.45, 1))
+    }
 }

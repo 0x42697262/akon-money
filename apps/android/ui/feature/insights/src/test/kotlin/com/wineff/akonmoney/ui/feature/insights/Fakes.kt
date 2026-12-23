@@ -30,6 +30,7 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.DrillPart
@@ -39,16 +40,29 @@ import com.wineff.akonmoney.domain.report.IncomeSteps
 import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.report.ProjectionData
+import com.wineff.akonmoney.domain.report.ProjectionMethod
+import com.wineff.akonmoney.domain.report.ProjectionReport
+import com.wineff.akonmoney.domain.report.ReportPreviews
 import com.wineff.akonmoney.domain.report.SpendingTier
+import com.wineff.akonmoney.domain.report.StoredProjection
+import com.wineff.akonmoney.domain.report.TagComparison
+import com.wineff.akonmoney.domain.report.UnusualSpending
+import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ProjectionRepository
+import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.repository.UnusualRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -298,5 +312,81 @@ class FakeIncomeRepository(
     override fun lifestyleInflation(asOf: LocalDate): Flow<LifestyleInflation> {
         this.asOf += asOf
         return result
+    }
+}
+
+val EMPTY_PROJECTION =
+    ProjectionData(
+        method = ProjectionMethod.Weighted,
+        recorded = emptyList(),
+        transactionCount = 0,
+        report = ProjectionReport(ProjectionMethod.Weighted, emptyList(), emptyList(), null, 0L, 0.0, emptyList()),
+        yearEnd = null,
+    )
+
+class FakeProjectionRepository(initial: ProjectionData = EMPTY_PROJECTION) : ProjectionRepository {
+    val data = MutableStateFlow(initial)
+    val methods = mutableListOf<ProjectionMethod>()
+    val saved = mutableListOf<StoredProjection>()
+
+    override fun projection(): Flow<ProjectionData> = data
+
+    override suspend fun setMethod(method: ProjectionMethod) {
+        methods += method
+        data.value = data.value.copy(method = method, report = data.value.report.copy(method = method))
+    }
+
+    override suspend fun record(entry: StoredProjection) {
+        saved += entry
+        val kept = data.value.recorded.filterNot { it.targetMonth == entry.targetMonth && it.method == entry.method }
+        data.value = data.value.copy(recorded = kept + entry)
+    }
+}
+
+data class CompareCall(val tagIds: List<Long>, val range: DateRange)
+
+class FakeCompareRepository(
+    initial: CompareSelection = CompareSelection(),
+    var comparisonOf: (CompareCall) -> TagComparison = { TagComparison.EMPTY },
+) : CompareRepository {
+    val saved = MutableStateFlow(initial)
+    val calls = mutableListOf<CompareCall>()
+
+    override fun selection(): Flow<CompareSelection> = saved
+
+    override fun compare(tagIds: List<Long>, range: DateRange): Flow<TagComparison> {
+        val call = CompareCall(tagIds, range)
+        calls += call
+        return flowOf(comparisonOf(call))
+    }
+
+    override suspend fun setTagIds(tagIds: List<Long>) = saved.update { it.copy(tagIds = tagIds) }
+
+    override suspend fun setPeriod(period: InsightsPeriod) = saved.update { it.copy(period = period) }
+}
+
+class FakeUnusualRepository(
+    var reportOf: (DateRange) -> UnusualSpending = {
+        UnusualSpending.EMPTY
+    },
+) : UnusualRepository {
+    val ranges = mutableListOf<DateRange>()
+    val changes = MutableStateFlow(0)
+
+    override fun report(range: DateRange): Flow<UnusualSpending> {
+        ranges += range
+        return changes.map { reportOf(range) }
+    }
+}
+
+class FakeReportPreviewRepository(
+    private val projection: ProjectionRepository,
+    private val unusual: UnusualRepository,
+) : ReportPreviewRepository {
+    var collections = 0
+
+    override fun previews(): Flow<ReportPreviews> = flow {
+        collections += 1
+        emitAll(combine(projection.projection(), unusual.report(DateRange()), ::ReportPreviews))
     }
 }

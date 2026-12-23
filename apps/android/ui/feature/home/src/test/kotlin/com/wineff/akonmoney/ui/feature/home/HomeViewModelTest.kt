@@ -129,8 +129,8 @@ class HomeViewModelTest {
         assertEquals(YearMonth.of(2026, 10), pace.previousMonth)
         assertEquals(listOf(1L, 2L, 3L).toSet(), state.todayExpenses.map { it.id }.toSet())
         assertEquals("₱434", state.todayTotal)
-        assertEquals(listOf("Food", "Bills", "Shopping", "Health"), state.whereItWent.slices.map { it.name })
-        assertTrue(state.whereItWent.restFraction > 0f)
+        assertEquals(listOf("Daily Food", "Transport"), state.whereItWent.slices.map { it.name })
+        assertEquals(0f, state.whereItWent.restFraction)
         assertEquals(LoadState.Content, state.load)
         assertEquals(HomePage.Pace, state.startPage)
     }
@@ -182,6 +182,50 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `where it went on the pace page groups by tags by default like the breakdown page`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        val state = viewModel.loaded()
+
+        assertEquals(listOf("Daily Food", "Transport"), state.whereItWent.slices.map { it.name })
+        assertEquals(listOf("Daily Food", "Transport"), state.breakdown?.rows?.map { it.name })
+        assertTrue(GroupBy.Category !in reports.overviewCalls)
+
+        viewModel.setGroupBy(GroupBy.Category)
+        advanceUntilIdle()
+        assertEquals(
+            listOf("Food", "Bills", "Shopping", "Health"),
+            viewModel.state.value.whereItWent.slices.map {
+                it.name
+            },
+        )
+        assertEquals(GroupBy.Tag, preferences.prefs.value.breakdownGroupBy)
+
+        val again = viewModel()
+        collecting(again)
+        assertEquals(listOf("Daily Food", "Transport"), again.loaded().whereItWent.slices.map { it.name })
+    }
+
+    @Test
+    fun `where it went follows the category setting on both pages`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(breakdownGroupBy = GroupBy.Category)
+        val state = viewModel().loaded()
+
+        assertEquals(listOf("Food", "Bills", "Shopping", "Health"), state.whereItWent.slices.map { it.name })
+        assertEquals(GroupBy.Category, state.breakdown?.groupBy)
+        assertTrue(state.whereItWent.restFraction > 0f)
+    }
+
+    @Test
+    fun `an old Insights grouping by category does not turn where it went into categories`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(insightsGroupBy = GroupBy.Category)
+        val state = viewModel().loaded()
+
+        assertEquals(listOf("Daily Food", "Transport"), state.whereItWent.slices.map { it.name })
+        assertEquals(GroupBy.Tag, state.breakdown?.groupBy)
+    }
+
+    @Test
     fun `calendar selects a day, excludes transfers and changes month`() = runTest(dispatcher) {
         preferences.prefs.value = Preferences(unusualDays = UnusualDayRule(factor = 2.0, maxPerMonth = 2))
         val viewModel = viewModel()
@@ -209,6 +253,29 @@ class HomeViewModelTest {
         assertEquals(YearMonth.of(2026, 10), october.month)
         assertNull(october.selectedDay)
         assertEquals("900", october.days.first { it.date.dayOfMonth == 2 }.total)
+    }
+
+    @Test
+    fun `calendar carries both neighbor months so the swipe can show them`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        val november = requireNotNull(viewModel.loaded().calendar)
+
+        val october = requireNotNull(november.previous)
+        assertEquals(YearMonth.of(2026, 10), october.month)
+        assertEquals(3, october.leadingBlanks)
+        assertEquals(31, october.days.size)
+        assertEquals("900", october.days.first { it.date.dayOfMonth == 2 }.total)
+        val december = requireNotNull(november.next)
+        assertEquals(YearMonth.of(2026, 12), december.month)
+        assertTrue(december.days.all { it.isFuture && it.total == null })
+
+        viewModel.previousMonth()
+        advanceUntilIdle()
+        val shown = requireNotNull(viewModel.state.value.calendar)
+        assertEquals(YearMonth.of(2026, 9), shown.previous?.month)
+        assertEquals(YearMonth.of(2026, 11), shown.next?.month)
+        assertEquals("4.1k", shown.next?.days?.first { it.date.dayOfMonth == 3 }?.total)
     }
 
     @Test

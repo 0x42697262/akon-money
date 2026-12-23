@@ -38,10 +38,13 @@ import com.wineff.akonmoney.ffi.RestoreOutcomeOut
 import com.wineff.akonmoney.ffi.SpendingTierOut
 import com.wineff.akonmoney.ffi.StoreInterface
 import com.wineff.akonmoney.ffi.StoredRateOut
+import com.wineff.akonmoney.ffi.TagComparisonOut
 import com.wineff.akonmoney.ffi.TagOut
 import com.wineff.akonmoney.ffi.TagUsageOut
 import com.wineff.akonmoney.ffi.UndatedExpenseOut
 import kotlinx.coroutines.CoroutineDispatcher
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -105,6 +108,9 @@ open class FakeStore : StoreInterface {
     override fun applyRate(fromCode: String, rate: RateInputRecord): Long = unsupported()
 
     override fun categorySeries(name: String, from: String, to: String, zoneId: String): CategorySeriesOut =
+        unsupported()
+
+    override fun compareTags(tagIds: List<Long>, from: String, to: String, zoneId: String): TagComparisonOut =
         unsupported()
 
     override fun createExpense(input: NewExpenseInput, zoneId: String): ExpenseRecordOut = unsupported()
@@ -234,6 +240,11 @@ internal class FakeCore(override val store: StoreInterface, private val knownZon
     override fun spendingTiers(exponent: Int): List<SpendingTierOut> = TEST_TIERS.getValue(exponent)
 
     override fun isKnownZone(zoneId: String): Boolean = knownZone(zoneId)
+
+    override fun legacyMajorToMinor(major: Double, exponent: Int): Long =
+        BigDecimal(major.toString()).movePointRight(exponent).setScale(0, RoundingMode.HALF_UP).toLong()
+
+    override fun minorToLegacyMajor(minor: Long, exponent: Int): Double = BigDecimal.valueOf(minor, exponent).toDouble()
 
     override fun close() = Unit
 }

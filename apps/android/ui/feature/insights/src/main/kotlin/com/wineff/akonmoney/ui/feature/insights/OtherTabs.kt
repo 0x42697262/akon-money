@@ -11,10 +11,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -31,8 +33,15 @@ import com.wineff.akonmoney.ui.core.icons.InsightIcons
 import com.wineff.akonmoney.ui.core.settings.widget.PreferenceGroupHeader
 import com.wineff.akonmoney.ui.core.theme.DISABLED_ALPHA
 import com.wineff.akonmoney.ui.core.theme.padding
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
+import com.wineff.akonmoney.ui.feature.insights.compare.compareSummaryText
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummaryText
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummaryText
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.unusualSummaryText
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 private val RowPadding = 8.dp
 private const val KEY_GROUP_HEADER = "group_header"
@@ -202,20 +211,54 @@ private fun SpanRow(span: SpanUi, label: Int, onOpen: (InsightTarget) -> Unit) {
 internal fun LazyListScope.reportsTab(
     reports: List<ReportKind>,
     inflation: InflationSummary,
+    projection: ProjectionSummary,
+    compare: CompareSummary,
+    unusual: UnusualSummary,
     onOpenReport: (ReportKind) -> Unit,
+    onRetryReport: (ReportKind) -> Unit,
 ) {
     item(key = KEY_REPORTS_HEADER) { PreferenceGroupHeader(stringResource(R.string.insights_tab_reports)) }
     items(reports, key = { it.name }) { report ->
-        if (report == ReportKind.LifestyleInflation) {
-            LiveReportRow(report, inflationSummaryText(inflation), onOpenReport)
-        } else {
-            ReportRow(report)
+        val retry = { onRetryReport(report) }
+        when (report) {
+            ReportKind.LifestyleInflation -> LiveReportRow(report, inflationSummaryText(inflation), onOpenReport)
+
+            ReportKind.Projection ->
+                LiveReportRow(
+                    report,
+                    projectionSummaryText(projection),
+                    onOpenReport,
+                    retry.takeIf { projection is ProjectionSummary.Failed },
+                )
+
+            ReportKind.CompareTags ->
+                LiveReportRow(
+                    report,
+                    compareSummaryText(compare),
+                    onOpenReport,
+                    retry.takeIf { compare is CompareSummary.Failed },
+                )
+
+            ReportKind.Unusual ->
+                LiveReportRow(
+                    report,
+                    unusualSummaryText(unusual),
+                    onOpenReport,
+                    retry.takeIf { unusual is UnusualSummary.Failed },
+                )
+
+            else -> ReportRow(report)
         }
     }
 }
 
 @Composable
-private fun LiveReportRow(report: ReportKind, subtitle: String, onOpenReport: (ReportKind) -> Unit) {
+private fun LiveReportRow(
+    report: ReportKind,
+    subtitle: String,
+    onOpenReport: (ReportKind) -> Unit,
+    onRetry: (() -> Unit)? = null,
+) {
     Row(
         modifier =
         Modifier
@@ -232,12 +275,25 @@ private fun LiveReportRow(report: ReportKind, subtitle: String, onOpenReport: (R
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = subtitleColor(onRetry != null),
             )
         }
-        Icon(AkonIcons.ChevronRight, contentDescription = null)
+        if (onRetry == null) {
+            Icon(AkonIcons.ChevronRight, contentDescription = null)
+        } else {
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier.testTag(TestTags.INSIGHTS_REPORT_RETRY_PREFIX + report.name.lowercase()),
+            ) {
+                Text(stringResource(CoreR.string.action_retry))
+            }
+        }
     }
 }
+
+@Composable
+private fun subtitleColor(failed: Boolean): Color =
+    if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
 
 @Composable
 private fun ReportRow(report: ReportKind) {

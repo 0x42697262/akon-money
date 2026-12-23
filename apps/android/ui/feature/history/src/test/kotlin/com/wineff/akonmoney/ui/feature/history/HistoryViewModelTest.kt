@@ -14,7 +14,6 @@ import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
-import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.DayLabel
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
@@ -805,45 +804,52 @@ class HistoryViewModelTest {
     }
 
     @Test
-    fun `two selected day bars combine their totals and expenses inside the month card`() = runTest(dispatcher) {
-        val handle = SavedStateHandle()
-        val viewModel = started(handle)
-        val november = YearMonth.of(2026, 11)
-        viewModel.selectDays(november, BarSelection(included = setOf("2026-11-13", "2026-11-12")))
-        advanceUntilIdle()
+    fun `a day range combines its totals and expenses inside the month card and survives in saved state`() =
+        runTest(dispatcher) {
+            val handle = SavedStateHandle()
+            val viewModel = started(handle)
+            val november = YearMonth.of(2026, 11)
+            val range = DayRange(LocalDate.of(2026, 11, 12), LocalDate.of(2026, 11, 13))
+            viewModel.selectRange(november, range)
+            advanceUntilIdle()
 
-        val months = viewModel.state.value.months
-        val days = checkNotNull(months[0].selectedDays)
-        assertEquals(listOf(LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 12)), days.days)
-        assertEquals("₱1,523.75", days.total)
-        assertEquals(listOf(4L, 5, 6, 7), days.items.map { it.id })
-        assertEquals(setOf("2026-11-13", "2026-11-12"), months[0].selection.included)
-        assertNull(months[1].selectedDays)
-        assertEquals(listOf(1L, 2, 3, 4, 5, 6, 7, 8, 9), viewModel.state.value.rowIds())
-        assertEquals(days, started(handle).state.value.months[0].selectedDays)
+            val months = viewModel.state.value.months
+            val days = checkNotNull(months[0].selectedDays)
+            assertEquals(range, days.range)
+            assertEquals(listOf(LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 12)), days.days)
+            assertEquals("₱1,523.75", days.total)
+            assertEquals(listOf(4L, 5, 6, 7), days.items.map { it.id })
+            assertEquals(range, months[0].range)
+            assertNull(months[1].selectedDays)
+            assertNull(months[1].range)
+            assertEquals(listOf(1L, 2, 3, 4, 5, 6, 7, 8, 9), viewModel.state.value.rowIds())
+            assertEquals(days, started(handle).state.value.months[0].selectedDays)
+            assertEquals(range, started(handle).state.value.months[0].range)
 
-        viewModel.selectDays(november, BarSelection())
-        advanceUntilIdle()
-        assertNull(viewModel.state.value.months[0].selectedDays)
-    }
+            viewModel.selectRange(november, null)
+            advanceUntilIdle()
+            assertNull(viewModel.state.value.months[0].selectedDays)
+            assertNull(viewModel.state.value.months[0].range)
+        }
 
     @Test
-    fun `an excluded day bar leaves every other day of the month in the card`() = runTest(dispatcher) {
+    fun `a range keeps only its own days and never future ones`() = runTest(dispatcher) {
         val viewModel = started()
-        viewModel.selectDays(YearMonth.of(2026, 11), BarSelection(excluded = setOf("2026-11-14")))
+        val range = DayRange(LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 30))
+        viewModel.selectRange(YearMonth.of(2026, 11), range)
         advanceUntilIdle()
 
         val days = checkNotNull(viewModel.state.value.months[0].selectedDays)
-        assertEquals(listOf(LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 12)), days.days)
-        assertEquals("₱1,523.75", days.total)
-        assertEquals(listOf(4L, 5, 6, 7), days.items.map { it.id })
+        assertEquals(listOf(LocalDate.of(2026, 11, 14), LocalDate.of(2026, 11, 13)), days.days)
+        assertTrue(days.items.none { it.date == LocalDate.of(2026, 11, 12) })
+        assertTrue(days.items.isNotEmpty())
     }
 
     @Test
     fun `a selection in another month replaces the earlier one`() = runTest(dispatcher) {
         val viewModel = started()
-        viewModel.selectDays(YearMonth.of(2026, 11), BarSelection(included = setOf("2026-11-13")))
-        viewModel.selectDays(YearMonth.of(2026, 10), BarSelection(included = setOf("2026-10-20")))
+        viewModel.selectRange(YearMonth.of(2026, 11), DayRange(LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 13)))
+        viewModel.selectRange(YearMonth.of(2026, 10), DayRange(LocalDate.of(2026, 10, 20), LocalDate.of(2026, 10, 20)))
         advanceUntilIdle()
 
         val months = viewModel.state.value.months
