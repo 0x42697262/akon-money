@@ -115,10 +115,12 @@ rate lookup.
 3. `store.provisionalRateNeeds()` → `store::read::currency::provisional_needs`: distinct
    `(currency_code, rate_date)` of expenses with `rate_source = 'ecb_provisional'`.
 4. For each need, `fetchOrNull` → `FrankfurterRateSource.fetch(base, symbol, date)`:
-   `GET https://api.frankfurter.dev/v1/{date}?base=..&symbols=..` through the `HttpTransport`. An
-   `IOException`, HTTP 429 or 5xx is retried once after 500 ms; other statuses, answers over 8 KiB
-   and invalid answers fail at once. `FrankfurterParser` checks `base`, `date` and that
-   `rates[symbol]` is a number above 0, and keeps it as `BigDecimal.toPlainString()` text so Rust
+   `GET https://api.frankfurter.dev/v2/providers/ecb/rate/{base}/{symbol}?date={date}` (the ECB
+   provider route; the unscoped `/v2` routes blend other providers, `docs/facts.md` F-43) through the
+   `HttpTransport`. An `IOException`, HTTP 429 or 5xx is retried once after 500 ms; other statuses
+   (such as `/v2`'s 404 and 422), answers over 8 KiB and invalid answers fail at once. `FrankfurterParser` reads the one
+   `{date, base, quote, rate}` object, checks that `base` and `quote` match the request, that `date` is
+   an ISO date and that `rate` is a number above 0, and keeps it as `BigDecimal.toPlainString()` text so Rust
    `parse_rate` accepts it. Only currencies with `onlineRates` on both sides are fetched. A failure
    is logged as `rate_fetch_failed`; a transient one (`DomainError.Network.transient`) stops the rest
    of the batch from asking the network, while a 404 or a bad answer for one pair does not.

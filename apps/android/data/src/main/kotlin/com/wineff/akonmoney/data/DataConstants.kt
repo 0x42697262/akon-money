@@ -12,7 +12,7 @@ object DataConstants {
 }
 
 object RateConstants {
-    const val FRANKFURTER_BASE_URL = "https://api.frankfurter.dev/v1"
+    const val FRANKFURTER_BASE_URL = "https://api.frankfurter.dev/v2"
     const val CONNECT_TIMEOUT_MILLIS = 10_000
     const val READ_TIMEOUT_MILLIS = 10_000
     const val HTTP_OK = 200
@@ -20,11 +20,12 @@ object RateConstants {
     const val HTTP_SERVER_ERROR = 500
     const val ACCEPT_HEADER = "Accept"
     const val JSON_MEDIA_TYPE = "application/json"
-    const val QUERY_BASE = "base"
-    const val QUERY_SYMBOLS = "symbols"
+    const val ECB_RATE_PATH = "providers/ecb/rate"
+    const val QUERY_DATE = "date"
     const val FIELD_BASE = "base"
+    const val FIELD_QUOTE = "quote"
     const val FIELD_DATE = "date"
-    const val FIELD_RATES = "rates"
+    const val FIELD_RATE = "rate"
     const val MAX_BODY_BYTES = 8_192
     const val MAX_RATE_DIGITS = 38
     const val MAX_RATE_FRACTION_DIGITS = 38
