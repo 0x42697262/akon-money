@@ -212,7 +212,6 @@ class HomeViewModelTest {
         val state = viewModel().loaded()
 
         assertEquals(listOf("Food", "Bills", "Shopping", "Health"), state.whereItWent.slices.map { it.name })
-        assertTrue(state.whereItWent.restFraction > 0f)
         assertEquals(GroupBy.Category, state.breakdown?.groupBy)
         assertTrue(state.whereItWent.restFraction > 0f)
     }
