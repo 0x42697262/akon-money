@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.report.UnusualSpending
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.format.formatPercent
 import com.wineff.akonmoney.ui.core.format.formatRatio
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import java.time.LocalDate
@@ -27,14 +28,8 @@ fun unusualSummary(report: UnusualSpending, today: LocalDate): UnusualSummary {
 
 fun ratioText(value: Double): String = formatRatio(value, UnusualConstants.RATIO_DECIMALS)
 
-private fun trimmedDecimal(text: String): String = if (UnusualConstants.DECIMAL_POINT in text) {
-    text.trimEnd(UnusualConstants.TRAILING_ZERO).trimEnd(UnusualConstants.DECIMAL_POINT)
-} else {
-    text
-}
-
-private fun percentText(value: Double): String =
-    trimmedDecimal(formatRatio(value, UnusualConstants.PERCENT_DECIMALS)) + UnusualConstants.PERCENT_SIGN
+private fun percentText(percent: Double): String =
+    formatPercent(percent / UnusualConstants.PERCENT, UnusualConstants.PERCENT_DECIMALS)
 
 private class TagLookup(tags: List<Tag>) {
     private val byName = tags.distinctBy { it.name }.associateBy { it.name }
