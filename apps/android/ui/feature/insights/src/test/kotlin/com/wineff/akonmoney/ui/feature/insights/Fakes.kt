@@ -60,7 +60,9 @@ import com.wineff.akonmoney.domain.repository.UnusualRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -381,10 +383,10 @@ class FakeReportPreviewRepository(
     private val projection: ProjectionRepository,
     private val unusual: UnusualRepository,
 ) : ReportPreviewRepository {
-    var calls = 0
+    var collections = 0
 
-    override fun previews(): Flow<ReportPreviews> {
-        calls += 1
-        return combine(projection.projection(), unusual.report(DateRange()), ::ReportPreviews)
+    override fun previews(): Flow<ReportPreviews> = flow {
+        collections += 1
+        emitAll(combine(projection.projection(), unusual.report(DateRange()), ::ReportPreviews))
     }
 }

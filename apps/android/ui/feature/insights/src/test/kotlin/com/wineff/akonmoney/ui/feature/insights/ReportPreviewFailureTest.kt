@@ -13,6 +13,7 @@ import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.compare.COMPARE_TAGS
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.SAMPLE_UNUSUAL
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -148,9 +149,15 @@ class ReportPreviewFailureTest {
     }
 
     @Test
-    fun `the projection and unusual previews share one report load`() = runTest(dispatcher) {
-        started()
+    fun `the projection and unusual previews share one report load per change`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(1, previews.collections)
 
-        assertEquals(1, previews.calls)
+        unusual.reportOf = { SAMPLE_UNUSUAL }
+        unusual.changes.value += 1
+        advanceUntilIdle()
+
+        assertEquals(UnusualSummary.ThisMonth(3), viewModel.state.value.unusual)
+        assertEquals(1, previews.collections)
     }
 }
