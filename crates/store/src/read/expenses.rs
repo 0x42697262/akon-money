@@ -746,6 +746,28 @@ mod tests {
         );
     }
 
+    #[test]
+    fn day_summaries_saturate_a_day_whose_total_passes_u64() {
+        let mut conn = mem();
+        let transfer = transfer_tag(&conn);
+        let largest = i64::MAX as u64;
+        for tags in [vec![], vec![], vec![], vec![transfer], vec![transfer], vec![transfer]] {
+            create_at(&mut conn, largest, tags, "2026-11-14T12:00:00+08:00");
+        }
+        let summaries = day_summaries(&conn, &query(), &manila()).unwrap();
+        assert_eq!(
+            summaries,
+            vec![DaySummary {
+                date: "2026-11-14".into(),
+                spent_minor: u64::MAX,
+                count: 3,
+                transfer_count: 3,
+                transfer_minor: u64::MAX,
+                recurring_minor: 0,
+            }]
+        );
+    }
+
     fn insert_raw(conn: &Connection, spent_at: &str) -> i64 {
         conn.execute(
             "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)

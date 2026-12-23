@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn a_blank_or_iso_rate_date_passes() {
-        for rate_date in ["", " ", "2026-11-14", "0000-01-01", "9999-12-31"] {
+        for rate_date in ["", " ", "2026-11-14", " 2026-11-14 ", "0000-01-01", "9999-12-31"] {
             let (conn, _) = with_expense_value("rate_date", text(rate_date));
             assert_accepted(&conn, rate_date);
         }
