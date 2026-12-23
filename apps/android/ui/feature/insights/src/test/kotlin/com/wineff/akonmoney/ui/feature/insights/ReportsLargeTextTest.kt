@@ -24,6 +24,12 @@ import com.wineff.akonmoney.ui.feature.insights.compare.SNACKS
 import com.wineff.akonmoney.ui.feature.insights.compare.compareRows
 import com.wineff.akonmoney.ui.feature.insights.compare.compareTrend
 import com.wineff.akonmoney.ui.feature.insights.compare.sampleComparison
+import com.wineff.akonmoney.ui.feature.insights.momentum.EventSheetContent
+import com.wineff.akonmoney.ui.feature.insights.momentum.MOMENTUM_TODAY
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumActions
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumContent
+import com.wineff.akonmoney.ui.feature.insights.momentum.momentumState
+import com.wineff.akonmoney.ui.feature.insights.momentum.samplePurchase
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionActions
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionContent
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionState
@@ -149,5 +155,22 @@ class ReportsLargeTextTest {
     @Test
     fun `spike amounts are not clipped at 200 percent text`() {
         assertMoneyNotClipped { UnusualContent(unusualState(UnusualTab.Spikes), UnusualActions()) }
+    }
+
+    @Test
+    fun `momentum amounts and pills are not clipped at 200 percent text`() {
+        assertMoneyNotClipped { MomentumContent(momentumState(), MomentumActions()) }
+
+        listOf("Still counting · 2 of 7 days", "▼ 0.5×").forEach { pill ->
+            assertFalse(
+                composeRule.onNodeWithText(pill, useUnmergedTree = true).textOverflows(singleLine = false),
+                "$pill is clipped",
+            )
+        }
+    }
+
+    @Test
+    fun `momentum sheet amounts are not clipped at 200 percent text`() {
+        assertMoneyNotClipped { EventSheetContent(samplePurchase(503L), MOMENTUM_TODAY) {} }
     }
 }
