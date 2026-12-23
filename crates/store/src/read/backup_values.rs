@@ -259,7 +259,14 @@ mod tests {
 
     #[test]
     fn a_spent_at_no_read_can_place_on_a_day_passes() {
-        for spent_at in ["", "yesterday", "2026/07/07", "07/07/2026", "2026-13-01", "never"] {
+        for spent_at in [
+            "",
+            "yesterday",
+            "2026/07/07",
+            "07/07/2026",
+            "2026-13-01",
+            "never",
+        ] {
             assert_accepted(&with_spent_at(spent_at), spent_at);
         }
     }
@@ -280,10 +287,20 @@ mod tests {
 
     #[test]
     fn a_spent_at_that_is_not_text_is_still_refused() {
-        let (conn, _) = with_expense_value("spent_at", rusqlite::types::Value::Blob(b"2026-07-07".to_vec()));
-        assert_eq!(refusal(&conn), "invalid backup: expense 1 has an unreadable spent_at");
-        let (conn, _) = with_expense_value("spent_at", rusqlite::types::Value::Blob(vec![0xFF, 0xFE]));
-        assert_eq!(refusal(&conn), "invalid backup: expense 1 has an unreadable spent_at");
+        let (conn, _) = with_expense_value(
+            "spent_at",
+            rusqlite::types::Value::Blob(b"2026-07-07".to_vec()),
+        );
+        assert_eq!(
+            refusal(&conn),
+            "invalid backup: expense 1 has an unreadable spent_at"
+        );
+        let (conn, _) =
+            with_expense_value("spent_at", rusqlite::types::Value::Blob(vec![0xFF, 0xFE]));
+        assert_eq!(
+            refusal(&conn),
+            "invalid backup: expense 1 has an unreadable spent_at"
+        );
     }
 
     #[test]
@@ -292,12 +309,24 @@ mod tests {
             ("currency_code", text("XXX"), "an unknown currency_code"),
             ("rate_source", text("bank"), "an unknown rate_source"),
             ("rate_date", text("14/11/2026"), "a malformed rate_date"),
-            ("amount_minor", rusqlite::types::Value::Real(1.5), "a non-integer amount_minor"),
+            (
+                "amount_minor",
+                rusqlite::types::Value::Real(1.5),
+                "a non-integer amount_minor",
+            ),
         ] {
             let conn = candidate();
             let id = insert(&conn, "+12026-07-08");
-            conn.execute(&format!("UPDATE expenses SET {column} = ?1 WHERE id = ?2"), params![value, id]).unwrap();
-            assert_eq!(refusal(&conn), format!("invalid backup: expense {id} has {problem}"), "{column}");
+            conn.execute(
+                &format!("UPDATE expenses SET {column} = ?1 WHERE id = ?2"),
+                params![value, id],
+            )
+            .unwrap();
+            assert_eq!(
+                refusal(&conn),
+                format!("invalid backup: expense {id} has {problem}"),
+                "{column}"
+            );
         }
     }
 
@@ -435,7 +464,14 @@ mod tests {
         insert(&conn, "2026-07-08");
         let bad = insert(&conn, "never");
         let later = insert(&conn, "also never");
-        conn.execute("UPDATE expenses SET currency_code = 'XXX' WHERE id IN (?1, ?2)", [bad, later]).unwrap();
-        assert_eq!(refusal(&conn), format!("invalid backup: expense {bad} has an unknown currency_code"));
+        conn.execute(
+            "UPDATE expenses SET currency_code = 'XXX' WHERE id IN (?1, ?2)",
+            [bad, later],
+        )
+        .unwrap();
+        assert_eq!(
+            refusal(&conn),
+            format!("invalid backup: expense {bad} has an unknown currency_code")
+        );
     }
 }

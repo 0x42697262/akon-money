@@ -259,7 +259,10 @@ pub fn dated(conn: &Connection, zone: &DeviceZone) -> Result<Vec<ExpenseRecord>,
 }
 
 /// The rows that need a date, oldest id first, with their stored `spent_at` text.
-pub fn needing_date(conn: &Connection, zone: &DeviceZone) -> Result<Vec<ExpenseRecord>, StoreError> {
+pub fn needing_date(
+    conn: &Connection,
+    zone: &DeviceZone,
+) -> Result<Vec<ExpenseRecord>, StoreError> {
     let mut rows = all(conn)?;
     rows.retain(|row| needs_date(&row.spent_at, zone));
     rows.sort_by_key(|row| row.id);
@@ -841,7 +844,11 @@ mod tests {
             .iter()
             .map(|spent_at| {
                 let id = insert_raw(&conn, spent_at);
-                conn.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 0)", [id]).unwrap();
+                conn.execute(
+                    "INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 0)",
+                    [id],
+                )
+                .unwrap();
                 id
             })
             .collect();
@@ -853,7 +860,14 @@ mod tests {
         let (conn, _, _) = with_rows_that_need_a_date();
         for id in ZONES {
             let summaries = day_summaries(&conn, &query(), &zone(id)).unwrap();
-            assert_eq!(summaries.iter().map(|day| (day.count, day.spent_minor)).collect::<Vec<_>>(), [(1, 100)], "{id}");
+            assert_eq!(
+                summaries
+                    .iter()
+                    .map(|day| (day.count, day.spent_minor))
+                    .collect::<Vec<_>>(),
+                [(1, 100)],
+                "{id}"
+            );
         }
     }
 
@@ -866,16 +880,34 @@ mod tests {
 
         let summaries = day_summaries(&conn, &filter, &manila()).unwrap();
 
-        assert_eq!(summaries.iter().map(|day| (day.date.as_str(), day.recurring_minor)).collect::<Vec<_>>(), [("2026-11-14", 0)]);
+        assert_eq!(
+            summaries
+                .iter()
+                .map(|day| (day.date.as_str(), day.recurring_minor))
+                .collect::<Vec<_>>(),
+            [("2026-11-14", 0)]
+        );
     }
 
     #[test]
     fn list_leaves_out_rows_that_need_a_date_in_every_sort_and_zone() {
         let (conn, dated, _) = with_rows_that_need_a_date();
-        for sort in [Sort::Newest, Sort::Oldest, Sort::HighestAmount, Sort::LowestAmount] {
+        for sort in [
+            Sort::Newest,
+            Sort::Oldest,
+            Sort::HighestAmount,
+            Sort::LowestAmount,
+        ] {
             for id in ZONES {
                 let page = list(&conn, &ExpenseQuery { sort, ..query() }, &zone(id)).unwrap();
-                assert_eq!((page.total, page.items.iter().map(|item| item.id).collect::<Vec<_>>()), (1, vec![dated]), "{id}");
+                assert_eq!(
+                    (
+                        page.total,
+                        page.items.iter().map(|item| item.id).collect::<Vec<_>>()
+                    ),
+                    (1, vec![dated]),
+                    "{id}"
+                );
             }
         }
         let mut search = query();
@@ -887,7 +919,11 @@ mod tests {
     fn ids_leave_out_rows_that_need_a_date() {
         let (conn, dated, _) = with_rows_that_need_a_date();
         for id in ZONES {
-            assert_eq!(ids(&conn, &query(), &zone(id)).unwrap(), HashSet::from([dated]), "{id}");
+            assert_eq!(
+                ids(&conn, &query(), &zone(id)).unwrap(),
+                HashSet::from([dated]),
+                "{id}"
+            );
         }
     }
 
@@ -895,11 +931,29 @@ mod tests {
     fn dated_and_needing_date_split_every_row_by_its_stored_text() {
         let (conn, dated_id, undated) = with_rows_that_need_a_date();
 
-        assert_eq!(dated(&conn, &manila()).unwrap().iter().map(|row| row.id).collect::<Vec<_>>(), [dated_id]);
+        assert_eq!(
+            dated(&conn, &manila())
+                .unwrap()
+                .iter()
+                .map(|row| row.id)
+                .collect::<Vec<_>>(),
+            [dated_id]
+        );
         let needing = needing_date(&conn, &manila()).unwrap();
-        assert_eq!(needing.iter().map(|row| row.id).collect::<Vec<_>>(), undated);
-        assert_eq!(needing.iter().map(|row| row.spent_at.as_str()).collect::<Vec<_>>(), NEEDS_A_DATE);
-        assert!(needing.iter().all(|row| row.tags.iter().map(|tag| tag.id).eq([0])));
+        assert_eq!(
+            needing.iter().map(|row| row.id).collect::<Vec<_>>(),
+            undated
+        );
+        assert_eq!(
+            needing
+                .iter()
+                .map(|row| row.spent_at.as_str())
+                .collect::<Vec<_>>(),
+            NEEDS_A_DATE
+        );
+        assert!(needing
+            .iter()
+            .all(|row| row.tags.iter().map(|tag| tag.id).eq([0])));
         assert_eq!(all(&conn).unwrap().len(), NEEDS_A_DATE.len() + 1);
     }
 
@@ -1216,20 +1270,63 @@ mod tests {
             (NEW_YORK, vec![year_zero]),
         ] {
             let zone = zone(id);
-            let mut expected: Vec<i64> = [normal, year_zero, year_end].into_iter().filter(|row| !undated.contains(row)).collect();
+            let mut expected: Vec<i64> = [normal, year_zero, year_end]
+                .into_iter()
+                .filter(|row| !undated.contains(row))
+                .collect();
             expected.sort_unstable();
-            let mut listed: Vec<i64> = list(&conn, &ExpenseQuery { page_size: 200, ..query() }, &zone).unwrap().items.iter().map(|row| row.id).collect();
+            let mut listed: Vec<i64> = list(
+                &conn,
+                &ExpenseQuery {
+                    page_size: 200,
+                    ..query()
+                },
+                &zone,
+            )
+            .unwrap()
+            .items
+            .iter()
+            .map(|row| row.id)
+            .collect();
             listed.sort_unstable();
             assert_eq!(listed, expected, "list in {id}");
-            assert_eq!(ids(&conn, &query(), &zone).unwrap(), expected.iter().copied().collect::<HashSet<_>>(), "ids in {id}");
-            let counted: u32 = day_summaries(&conn, &query(), &zone).unwrap().iter().map(|day| day.count).sum();
+            assert_eq!(
+                ids(&conn, &query(), &zone).unwrap(),
+                expected.iter().copied().collect::<HashSet<_>>(),
+                "ids in {id}"
+            );
+            let counted: u32 = day_summaries(&conn, &query(), &zone)
+                .unwrap()
+                .iter()
+                .map(|day| day.count)
+                .sum();
             assert_eq!(counted as usize, expected.len(), "day_summaries in {id}");
             assert!(
-                day_summaries(&conn, &query(), &zone).unwrap().iter().all(|day| day.date.len() == 10 && !day.date.starts_with(['+', '-'])),
+                day_summaries(&conn, &query(), &zone)
+                    .unwrap()
+                    .iter()
+                    .all(|day| day.date.len() == 10 && !day.date.starts_with(['+', '-'])),
                 "day keys in {id}"
             );
-            assert_eq!(dated(&conn, &zone).unwrap().iter().map(|row| row.id).collect::<Vec<_>>().len(), expected.len(), "dated in {id}");
-            assert_eq!(needing_date(&conn, &zone).unwrap().iter().map(|row| row.id).collect::<Vec<_>>(), undated, "needing_date in {id}");
+            assert_eq!(
+                dated(&conn, &zone)
+                    .unwrap()
+                    .iter()
+                    .map(|row| row.id)
+                    .collect::<Vec<_>>()
+                    .len(),
+                expected.len(),
+                "dated in {id}"
+            );
+            assert_eq!(
+                needing_date(&conn, &zone)
+                    .unwrap()
+                    .iter()
+                    .map(|row| row.id)
+                    .collect::<Vec<_>>(),
+                undated,
+                "needing_date in {id}"
+            );
         }
     }
 }

@@ -153,14 +153,26 @@ mod tests {
     fn rebase_needs_leave_out_rows_that_need_a_date() {
         let conn = mem();
         insert_usd(&conn, "2026-11-14T12:00:00+08:00");
-        for spent_at in ["+12026-07-08", "-0001-01-01", "9999-12-31T23:00:00-05:00", "0000-01-01T00:00:00+08:00", "someday"] {
+        for spent_at in [
+            "+12026-07-08",
+            "-0001-01-01",
+            "9999-12-31T23:00:00-05:00",
+            "0000-01-01T00:00:00+08:00",
+            "someday",
+        ] {
             insert_usd(&conn, spent_at);
         }
         let manila = zone::DeviceZone::parse("Asia/Manila").unwrap();
 
         let needs = rebase_needs(&conn, "EUR", &manila).unwrap();
 
-        assert_eq!(needs, vec![RateNeed { from_code: "USD".into(), rate_date: "2026-11-14".into() }]);
+        assert_eq!(
+            needs,
+            vec![RateNeed {
+                from_code: "USD".into(),
+                rate_date: "2026-11-14".into()
+            }]
+        );
     }
 
     #[test]
@@ -169,29 +181,59 @@ mod tests {
         insert_usd(&conn, "+12026-07-08");
         let manila = zone::DeviceZone::parse("Asia/Manila").unwrap();
 
-        let result = crate::write::currency::rebase_main_currency(&mut conn, "EUR", &[], &manila, fixed_now());
+        let result = crate::write::currency::rebase_main_currency(
+            &mut conn,
+            "EUR",
+            &[],
+            &manila,
+            fixed_now(),
+        );
 
         assert!(result.is_err(), "{result:?}");
-        let main: String = conn.query_row("SELECT main_currency_code FROM expenses", [], |row| row.get(0)).unwrap();
+        let main: String = conn
+            .query_row("SELECT main_currency_code FROM expenses", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
         assert_eq!(main, "PHP");
     }
 
     #[test]
     fn rebase_needs_never_ask_for_a_date_outside_four_digit_years_in_any_zone() {
         let conn = mem();
-        for spent_at in ["2026-11-14T12:00:00+08:00", "0000-01-01T00:00:00Z", "9999-12-31T23:59:59Z", "0000-01-01", "9999-12-31"] {
+        for spent_at in [
+            "2026-11-14T12:00:00+08:00",
+            "0000-01-01T00:00:00Z",
+            "9999-12-31T23:59:59Z",
+            "0000-01-01",
+            "9999-12-31",
+        ] {
             insert_usd(&conn, spent_at);
         }
-        for id in ["Z", "Asia/Manila", "Europe/Berlin", "Pacific/Kiritimati", "America/New_York", "Pacific/Pago_Pago"] {
+        for id in [
+            "Z",
+            "Asia/Manila",
+            "Europe/Berlin",
+            "Pacific/Kiritimati",
+            "America/New_York",
+            "Pacific/Pago_Pago",
+        ] {
             let zone = zone::DeviceZone::parse(id).unwrap();
             let needs = rebase_needs(&conn, "EUR", &zone).unwrap();
             assert!(
-                needs.iter().all(|need| chrono::NaiveDate::parse_from_str(&need.rate_date, "%Y-%m-%d").is_ok()
+                needs.iter().all(|need| chrono::NaiveDate::parse_from_str(
+                    &need.rate_date,
+                    "%Y-%m-%d"
+                )
+                .is_ok()
                     && need.rate_date.len() == 10
                     && !need.rate_date.starts_with(['+', '-'])),
                 "{id}: {needs:?}"
             );
-            assert!(needs.iter().any(|need| need.rate_date == "0000-01-01"), "{id}: bare dates stay");
+            assert!(
+                needs.iter().any(|need| need.rate_date == "0000-01-01"),
+                "{id}: bare dates stay"
+            );
         }
     }
 }

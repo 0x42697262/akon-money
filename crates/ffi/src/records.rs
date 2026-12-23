@@ -384,7 +384,9 @@ pub struct RestoreOutcomeOut {
 
 impl From<models::RestoreOutcome> for RestoreOutcomeOut {
     fn from(outcome: models::RestoreOutcome) -> Self {
-        Self { repaired_dates: i64::try_from(outcome.repaired_dates).unwrap_or(i64::MAX) }
+        Self {
+            repaired_dates: i64::try_from(outcome.repaired_dates).unwrap_or(i64::MAX),
+        }
     }
 }
 

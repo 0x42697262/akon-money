@@ -484,7 +484,13 @@ mod tests {
     fn rows_that_need_a_date_export_with_their_stored_text() {
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         crate::db::migrate(&conn, fixed_now()).unwrap();
-        for spent_at in ["2026-07-07", "+12026-07-08", "-0001-01-01", "9999-12-31T23:00:00-05:00", "someday"] {
+        for spent_at in [
+            "2026-07-07",
+            "+12026-07-08",
+            "-0001-01-01",
+            "9999-12-31T23:00:00-05:00",
+            "someday",
+        ] {
             conn.execute(
                 "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)
                  VALUES (100, '', ?1, '2026-07-07', '2026-07-07', 100)",
@@ -494,7 +500,11 @@ mod tests {
         }
         let mut date_only = col(CsvColumnKey::SpentAt, "date");
         date_only.spent_at_date_only = true;
-        let columns = [col(CsvColumnKey::Id, "id"), col(CsvColumnKey::SpentAt, "spent_at"), date_only];
+        let columns = [
+            col(CsvColumnKey::Id, "id"),
+            col(CsvColumnKey::SpentAt, "spent_at"),
+            date_only,
+        ];
 
         let text = String::from_utf8(csv_bytes(&conn, &columns, &manila()).unwrap()).unwrap();
 

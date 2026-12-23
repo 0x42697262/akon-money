@@ -22,14 +22,15 @@ const YEAR_SIGN: char = '+';
 const YEAR_PADDING: char = '0';
 const DATE_SEPARATORS: [char; 2] = ['-', '/'];
 const FOUR_DIGIT_YEAR_LENGTH: usize = 4;
-/// SQL name of the function [`register`] adds: `spent_at_needs_date(spent_at)` is 1 for a row that needs a date.
 pub(crate) const NEEDS_DATE_FUNCTION: &str = "spent_at_needs_date";
 
 /// Whether `spent_at` has no readable date, or a date outside 0000–9999 in UTC (the write rule)
 /// or in `zone`, the device zone of the read.
 pub fn needs_date(spent_at: &str, zone: &DeviceZone) -> bool {
-    out_of_range(DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES).as_ref(), spent_at)
-        || out_of_range(Some(zone), spent_at)
+    out_of_range(
+        DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES).as_ref(),
+        spent_at,
+    ) || out_of_range(Some(zone), spent_at)
 }
 
 fn out_of_range(zone: Option<&DeviceZone>, spent_at: &str) -> bool {
@@ -37,14 +38,18 @@ fn out_of_range(zone: Option<&DeviceZone>, spent_at: &str) -> bool {
         .is_none_or(|date| !has_four_digit_year(date.year()))
 }
 
-/// Adds [`NEEDS_DATE_FUNCTION`] to `conn`; a value that is not text also needs a date.
 pub(crate) fn register(conn: &Connection, zone: &DeviceZone) -> Result<(), StoreError> {
     let bound = zone.clone();
     conn.create_scalar_function(
         NEEDS_DATE_FUNCTION,
         1,
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-        move |context| Ok(context.get_raw(0).as_str().map_or(true, |spent_at| needs_date(spent_at, &bound))),
+        move |context| {
+            Ok(context
+                .get_raw(0)
+                .as_str()
+                .map_or(true, |spent_at| needs_date(spent_at, &bound)))
+        },
     )?;
     Ok(())
 }
@@ -104,7 +109,11 @@ mod tests {
             ("0000-01-01", "America/New_York", false),
             ("2026-07-07T12:00:00+08:00", "Pacific/Pago_Pago", false),
         ] {
-            assert_eq!(needs_date(spent_at, &zone(id)), expected, "{spent_at} in {id}");
+            assert_eq!(
+                needs_date(spent_at, &zone(id)),
+                expected,
+                "{spent_at} in {id}"
+            );
         }
     }
 
@@ -164,7 +173,8 @@ mod tests {
             "+09999-12-31",
         ] {
             assert!(
-                repaired(stored).is_some_and(|fixed| !needs_date(&fixed, &zone("Pacific/Kiritimati"))),
+                repaired(stored)
+                    .is_some_and(|fixed| !needs_date(&fixed, &zone("Pacific/Kiritimati"))),
                 "{stored}"
             );
         }
