@@ -14,10 +14,12 @@ Apache-2.0) on a Rust core (rusqlite + UniFFI). Exchange rates come from the ECB
 ### Home
 Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
 - **Pace**: "Spent so far" this month, the change against the previous month at the same day, a
-  projection ("On pace for"), plus **Where it went** and **Today** lists.
+  projection ("On pace for"), plus **Where it went** (by tag or category, like Breakdown) and
+  **Today** lists.
 - **Breakdown**: spending by category or tag against your average for the same days of a month
   (last 6 months), and **Biggest this month**.
-- **Calendar**: tap a day to see its expenses, long-press a day to add one.
+- **Calendar**: tap a day to see its expenses, long-press a day to add one. Drag the grid sideways:
+  it follows the finger and springs to the next or previous month.
 
 ### Add and edit expenses
 - The Add sheet has a calculator keypad. Amounts accept arithmetic (`120+35*2`, parentheses),
@@ -30,7 +32,8 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
 
 ### History
 - Two pages: **Timeline** and **Months** (monthly totals against your normal month, per-day,
-  median-day and biggest stats).
+  median-day and biggest stats). On a month chart, tap a day or drag across days to see a day range's
+  total and expenses; drag either handle to change one end.
 - Search notes and tags. **Filter** by period (All, This month, Last month, 3 months, Custom), tags
   (include or exclude), and amount range. **Group** by none, day, week or month. **Sort** by newest,
   oldest, highest or lowest.
@@ -45,9 +48,19 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   Trends shows monthly totals and daily spending with 7- and 30-day averages. Days shows a by-weekday
   breakdown, top days, top transactions, spending tiers, and streaks and gaps.
 - Drill-downs open from categories, tags and tiers, with **Open in History** to see the matching expenses.
-- Reports: **Lifestyle inflation** works now. You enter monthly income changes, and it compares
-  average monthly spending before and after the latest change. Projection and year-end, Compare tags,
-  Unusual spending, Impulse, Scenarios and Momentum are listed as "Coming soon".
+- Reports:
+  - **Lifestyle inflation**: you enter monthly income changes, and it compares average monthly
+    spending before and after the latest change.
+  - **Projection and year-end**: next month's projection with its likely range (Weighted, Trailing
+    avg or Linear), a fan chart, per-category projections, and projection accuracy for forecasts you
+    record; the Year-end tab projects the year against last year, with the year-to-date pace and
+    month by month.
+  - **Compare tags**: pick two or more tags and a period to compare their totals, averages, counts
+    and shares, with a monthly trend chart you can scrub.
+  - **Unusual spending**: unusual expenses against what you usually spend on each tag, the unusual
+    rate by month, where they cluster, spikes against the last 30 days, and comebacks after 30 or
+    more quiet days.
+  - Impulse, Scenarios and Momentum are listed as "Coming soon".
 
 ### Tags and categories
 - Each tag has a name, a category, a color (grid, spectrum, sliders or hex), and an icon (or
