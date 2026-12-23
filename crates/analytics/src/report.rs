@@ -578,12 +578,63 @@ impl HalfSums {
     fn compare_growth(&self, other: &Self) -> std::cmp::Ordering {
         let (left_numerator, left_denominator) = self.growth_fraction();
         let (right_numerator, right_denominator) = other.growth_fraction();
-        (left_numerator * right_denominator).cmp(&(right_numerator * left_denominator))
+        match (left_numerator.checked_mul(right_denominator), right_numerator.checked_mul(left_denominator)) {
+            (Some(left), Some(right)) => left.cmp(&right),
+            _ => WideProduct::of(left_numerator, right_denominator).cmp(&WideProduct::of(right_numerator, left_denominator)),
+        }
     }
 
     fn compare_second(&self, other: &Self) -> std::cmp::Ordering {
         (self.second * other.second_len).cmp(&(other.second * self.second_len))
     }
+}
+
+const HALF_BITS: u32 = 64;
+const LOW_HALF: u128 = u64::MAX as u128;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WideProduct {
+    sign: std::cmp::Ordering,
+    high: u128,
+    low: u128,
+}
+
+impl WideProduct {
+    fn of(left: i128, right: i128) -> Self {
+        let sign = (left.signum() * right.signum()).cmp(&0);
+        let (high, low) = multiply_unsigned(left.unsigned_abs(), right.unsigned_abs());
+        Self { sign, high, low }
+    }
+}
+
+impl PartialOrd for WideProduct {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for WideProduct {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let magnitude = (self.high, self.low).cmp(&(other.high, other.low));
+        match (self.sign, other.sign) {
+            (std::cmp::Ordering::Greater, std::cmp::Ordering::Greater) => magnitude,
+            (std::cmp::Ordering::Less, std::cmp::Ordering::Less) => magnitude.reverse(),
+            (left, right) => left.cmp(&right),
+        }
+    }
+}
+
+fn multiply_unsigned(left: u128, right: u128) -> (u128, u128) {
+    let (left_high, left_low) = (left >> HALF_BITS, left & LOW_HALF);
+    let (right_high, right_low) = (right >> HALF_BITS, right & LOW_HALF);
+    let low_low = left_low * right_low;
+    let cross = left_low * right_high;
+    let cross_other = left_high * right_low;
+    let high_high = left_high * right_high;
+    let middle = (low_low >> HALF_BITS) + (cross & LOW_HALF) + (cross_other & LOW_HALF);
+    let low = (low_low & LOW_HALF) | (middle << HALF_BITS);
+    let high = high_high + (cross >> HALF_BITS) + (cross_other >> HALF_BITS) + (middle >> HALF_BITS);
+    (high, low)
 }
 
 fn growth(allocs: &[Alloc], months: &[String]) -> Vec<Growth> {
@@ -672,7 +723,7 @@ fn daily_series(txns: &[Txn]) -> Vec<DailyPoint> {
 mod tests {
     use crate::input::{Expense, TagRef};
     use crate::normalize::LocalZone;
-    use crate::report::analyze;
+    use crate::report::{analyze, multiply_unsigned, WideProduct};
 
     const MANILA_MINUTES: i32 = 480;
     const TIE_MONTHS: u32 = 25;
@@ -700,6 +751,45 @@ mod tests {
             main_amount_minor: None,
             main_currency_exponent: None,
         }
+    }
+
+    fn in_minor(id: i64, spent_at: String, minor: u64, tag: TagRef) -> Expense {
+        Expense { amount_minor: minor, ..expense(id, spent_at, 0, tag) }
+    }
+
+    #[test]
+    fn wide_products_keep_every_bit() {
+        assert_eq!(multiply_unsigned(u128::MAX, u128::MAX), (u128::MAX - 1, 1));
+        assert_eq!(multiply_unsigned(1 << 64, 1 << 64), (1, 0));
+        assert_eq!(multiply_unsigned(123_456_789, 987_654_321), (0, 121_932_631_112_635_269));
+    }
+
+    #[test]
+    fn wide_products_order_by_sign_then_magnitude() {
+        let big = WideProduct::of(i128::MAX, i128::MAX);
+        let bigger = WideProduct::of(i128::MIN, i128::MIN);
+        let negative = WideProduct::of(i128::MAX, -i128::MAX);
+        let more_negative = WideProduct::of(i128::MIN, i128::MAX);
+        let zero = WideProduct::of(0, i128::MIN);
+        assert!(more_negative < negative && negative < zero && zero < big && big < bigger);
+        assert_eq!(WideProduct::of(6, 7), WideProduct::of(-6, -7));
+    }
+
+    #[test]
+    fn growth_rows_order_correctly_when_the_exact_compare_outgrows_i128() {
+        let most = i64::MAX as u64;
+        let quarter = most / 4;
+        let mut records = Vec::new();
+        for (month, (falling, rising)) in [(most, quarter), (most, quarter), (quarter, most), (quarter, most)].into_iter().enumerate() {
+            let key = month_key(month as u32);
+            let id = month as i64 * 2;
+            records.push(in_minor(id, format!("{key}-01T12:00:00+08:00"), falling, tag(1, "Falling")));
+            records.push(in_minor(id + 1, format!("{key}-02T12:00:00+08:00"), rising, tag(2, "Rising")));
+        }
+        let report = analyze(&records, &LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap());
+
+        let names: Vec<&str> = report.growth.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(names, vec!["Rising", "Falling"]);
     }
 
     #[test]
