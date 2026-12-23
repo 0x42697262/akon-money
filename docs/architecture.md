@@ -265,14 +265,15 @@ rate lookup.
   (`RateServiceUnreachable`, `RateServiceRefused(status)`, `RateAnswerInvalid`). Screens show an error
   only through `errorMessage(code)` (`ui/core/error/ErrorMessages.kt`, strings and plurals in
   `ui/core` `strings.xml`); internal codes read as the generic "Something went wrong". A main-currency
-  change refused because a foreign-currency row needs a date (`spent_at::needs_date` in the device
-  zone, checked before any rate date) is `MainCurrencyNeedsDates` and points to More › Needs a date;
+  change refused because a foreign-currency row needs a date (`spent_at::needs_date`: no readable
+  date, or a year outside 0000–9999 in UTC or in the device zone; checked before any rate date) is `MainCurrencyNeedsDates` and points to More › Needs a date;
   `set_spent_at` refuses an unreadable new date with `DateInvalid`, and the Needs a date screen's
   `SaveFailed` carries only the code. The debug log records `error kind=<kind> code=<snake_case code>` and
   no detail text (`logName` in `domain/error/ErrorCodeNames.kt`); `rate_fetch_failed`,
   `provisional_refresh_failed` and `background_failure` add the same `code` for a `DomainError`. A
-  refused backup value names its `BackupValueProblem` (non-integer, unknown, out of range, malformed,
-  unreadable, year out of range), each with its own string. `mappingErrors` also maps
+  refused expense value names its `BackupValueProblem` (non-integer, unknown, out of range, malformed,
+  or a `spent_at` that is not text) and a refused saved rate its `SavedRateProblem` (unknown,
+  malformed), each with its own string. `mappingErrors` also maps
   `IOException`, and a UniFFI `InternalException` (an unexpected call status or handle error), to
   `DomainError.Storage`; the debug-log readers (`lines`, `info`) use it too. A Rust panic is not
   survivable: the `.so` is always built with the release profile, which sets `panic = "abort"`, so a
