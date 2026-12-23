@@ -117,7 +117,7 @@ fun TagPickerContent(
             placeholder = { Text(text = stringResource(R.string.tag_picker_search)) },
         )
         CategoryChips(pickerCategories(groups), state.category, actions.onCategory)
-        if (picked.isNotEmpty()) PinnedTags(picked, actions.onRemove)
+        if (picked.isNotEmpty()) SelectedTagChips(picked, actions.onRemove)
         LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
             if (sections.isEmpty()) {
                 item {
@@ -169,13 +169,19 @@ private fun CategoryChips(categories: List<String>, selected: String?, onCategor
 }
 
 @Composable
-private fun PinnedTags(picked: List<Tag>, onRemove: (Long) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(PickerSpacing)) {
+fun SelectedTagChips(
+    picked: List<Tag>,
+    onRemove: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    chipTestTagPrefix: String = TestTags.TAG_PICKER_PINNED_PREFIX,
+    trailing: @Composable () -> Unit = {},
+) {
+    FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(PickerSpacing)) {
         picked.forEach { tag ->
             InputChip(
                 selected = true,
                 onClick = { onRemove(tag.id) },
-                modifier = Modifier.testTag(TestTags.TAG_PICKER_PINNED_PREFIX + tag.id),
+                modifier = Modifier.testTag(chipTestTagPrefix + tag.id),
                 label = { Text(text = tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { TagChipIcon(tag) },
                 trailingIcon = {
@@ -187,6 +193,7 @@ private fun PinnedTags(picked: List<Tag>, onRemove: (Long) -> Unit) {
                 },
             )
         }
+        trailing()
     }
 }
 
