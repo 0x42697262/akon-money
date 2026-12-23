@@ -3,12 +3,6 @@ package com.wineff.akonmoney.data.core
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
 
-private val camelBoundary = Regex("([a-z0-9])([A-Z])")
-private const val PARAMS_START = '('
-
-internal fun ErrorCode.logName(): String =
-    toString().substringBefore(PARAMS_START).replace(camelBoundary, "$1_$2").lowercase()
-
 internal fun FfiErrorCode.toDomain(): ErrorCode = validationCode() ?: backupCode() ?: csvCode() ?: facadeCode()
 
 private fun FfiErrorCode.validationCode(): ErrorCode? = when (this) {

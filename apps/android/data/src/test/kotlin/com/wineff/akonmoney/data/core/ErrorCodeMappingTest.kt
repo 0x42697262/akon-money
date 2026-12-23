@@ -16,7 +16,6 @@ import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
 private const val LINE = 3L
 private const val SECOND = 4L
 private const val ID = 7L
-private const val STATUS = 404
 private const val SYNTHETIC_PATH = "content://synthetic.provider/document/private-name.db"
 
 private fun expectedDomain(code: FfiErrorCode): ErrorCode = when (code) {
@@ -273,12 +272,5 @@ class ErrorCodeMappingTest {
             ErrorCode.StoredDataMalformed,
             assertFailsWith<DomainError.Storage> { RateOriginCodes.parse("bank") }.code,
         )
-    }
-
-    @Test
-    fun `log names are stable snake case without values`() {
-        assertEquals("csv_unknown_currency", ErrorCode.CsvUnknownCurrency(LINE, "XXX").logName())
-        assertEquals("amount_not_positive", ErrorCode.AmountNotPositive.logName())
-        assertEquals("rate_service_refused", ErrorCode.RateServiceRefused(STATUS).logName())
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import com.wineff.akonmoney.data.DataLayer
 import com.wineff.akonmoney.domain.currency.ProvisionalRateRefresher
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.logName
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
@@ -62,8 +63,16 @@ class DataAppContainer(context: Context) : AppContainer {
         LogLevel.Error,
         AppLogConstants.APP_SERVICE,
         event,
-        mapOf(AppLogConstants.KIND_FIELD to error.javaClass.simpleName),
+        failureFields(error),
     )
+}
+
+internal fun failureFields(error: Throwable): Map<String, Any?> {
+    val kind = AppLogConstants.KIND_FIELD to error.javaClass.simpleName
+    return when (error) {
+        is DomainError -> mapOf(kind, AppLogConstants.CODE_FIELD to error.code.logName())
+        else -> mapOf(kind)
+    }
 }
 
 class SystemZoneClock : Clock() {

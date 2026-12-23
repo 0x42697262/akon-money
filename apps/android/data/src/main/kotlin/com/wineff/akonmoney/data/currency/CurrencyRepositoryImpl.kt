@@ -11,6 +11,7 @@ import com.wineff.akonmoney.data.preferences.appStateValues
 import com.wineff.akonmoney.data.rates.RateRules
 import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.logName
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.MainCurrencyChange
@@ -146,6 +147,7 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
                     RateConstants.FROM_FIELD to from.code,
                     RateConstants.TO_FIELD to to.code,
                     RateConstants.CAUSE_FIELD to (error.cause?.javaClass?.simpleName ?: RateConstants.NO_CAUSE),
+                    RateConstants.CODE_FIELD to error.code.logName(),
                 ),
             )
             null

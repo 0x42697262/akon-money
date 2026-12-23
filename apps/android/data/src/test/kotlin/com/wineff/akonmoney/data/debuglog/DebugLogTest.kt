@@ -2,7 +2,10 @@ package com.wineff.akonmoney.data.debuglog
 
 import com.wineff.akonmoney.data.FakeStore
 import com.wineff.akonmoney.data.backup.DocumentStreams
+import com.wineff.akonmoney.data.core.EventLog
+import com.wineff.akonmoney.data.currency.CurrencyRepositoryImpl
 import com.wineff.akonmoney.data.fakeRunner
+import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.FileLocation
@@ -21,6 +24,7 @@ import java.io.OutputStream
 import java.nio.file.Files
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import kotlin.test.Test
@@ -28,8 +32,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.wineff.akonmoney.domain.error.ErrorCode as DomainErrorCode
 
 private val CLOCK = Clock.fixed(Instant.parse("2026-11-15T06:23:01.123Z"), ZoneOffset.ofHours(8))
+
+private const val HTTP_NOT_FOUND = 404
+private const val SECRET_RATE_URL = "https://rates.invalid/secret answered HTTP 404"
+private val RATE_DAY: LocalDate = LocalDate.parse("2026-11-13")
 
 private class MemoryStreams : DocumentStreams {
     val written = mutableMapOf<String, ByteArrayOutputStream>()
@@ -202,6 +211,26 @@ class DebugLogTest {
         val last = repository.lines().first().last()
         assertTrue(last.endsWith("error kind=\"validation\" code=\"csv_unknown_rate_source\""), last)
         assertFalse(last.contains("secret-bank"), last)
+    }
+
+    @Test
+    fun `a refused rate fetch logs its code and not its address`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repository = DebugLogRepositoryImpl(file(), dispatcher, MemoryStreams(), backgroundScope)
+        repository.setEnabled(true)
+        val refused =
+            RateSource { _, _, _ ->
+                throw DomainError.Network(SECRET_RATE_URL, code = DomainErrorCode.RateServiceRefused(HTTP_NOT_FOUND))
+            }
+        val log = EventLog { level, service, event, fields -> repository.record(level, service, event, fields) }
+        val currency = CurrencyRepositoryImpl(fakeRunner(FakeStore(), dispatcher, log = log), refused)
+
+        currency.rateFor("USD", RATE_DAY)
+        advanceUntilIdle()
+
+        val last = repository.lines().first().last()
+        assertTrue(last.contains("rate_fetch_failed") && last.contains("code=\"rate_service_refused\""), last)
+        assertFalse(last.contains("secret"), last)
     }
 
     @Test

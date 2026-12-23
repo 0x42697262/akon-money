@@ -1,9 +1,9 @@
 package com.wineff.akonmoney.data.debuglog
 
 import com.wineff.akonmoney.data.backup.DocumentStreams
-import com.wineff.akonmoney.data.core.logName
 import com.wineff.akonmoney.data.core.mappingErrors
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.logName
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.domain.repository.DebugLogRepository

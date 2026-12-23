@@ -33,7 +33,15 @@ class RateFetchFailureTest {
         assertEquals(RateResolution.NeedsManualRate(null), repository.rateFor("USD", FRIDAY))
 
         val event = log.named(FETCH_FAILED_EVENT).single()
-        assertEquals(mapOf<String, Any?>("from" to "USD", "to" to "PHP", "cause" to "none"), event.fields)
+        assertEquals(
+            mapOf<String, Any?>(
+                "from" to "USD",
+                "to" to "PHP",
+                "cause" to "none",
+                "code" to "rate_service_unreachable",
+            ),
+            event.fields,
+        )
         assertTrue(log.events.none { logged -> logged.fields.values.any { it.toString().contains("secret") } })
     }
 
