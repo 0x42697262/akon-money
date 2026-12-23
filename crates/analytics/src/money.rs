@@ -75,10 +75,16 @@ pub fn exponent_of(expense: &Expense) -> u32 {
     expense.main_currency_exponent.unwrap_or(expense.currency_exponent)
 }
 
-/// The exponent a report over `records` is written in: the finest one among them, so no
-/// row loses digits.
+/// The exponent a report over `records` is written in: the finest one among the rows that
+/// count a non-zero amount, so no row loses digits and a row that counts as 0 (one left in an
+/// older main currency) cannot set it.
 pub fn report_exponent(records: &[Expense]) -> u32 {
-    records.iter().map(exponent_of).max().unwrap_or(DEFAULT_EXPONENT)
+    records
+        .iter()
+        .filter(|expense| expense.main_amount_minor.unwrap_or(expense.amount_minor) != 0)
+        .map(exponent_of)
+        .max()
+        .unwrap_or(DEFAULT_EXPONENT)
 }
 
 /// An expense's main-currency amount in minor units at `exponent`.
@@ -174,5 +180,14 @@ mod tests {
         let rows = [expense(100, 0, Some((100, 0))), expense(100, 2, None), expense(100, 2, Some((100, 3)))];
         assert_eq!(report_exponent(&rows), 3);
         assert_eq!(report_exponent(&[]), DEFAULT_EXPONENT);
+    }
+
+    #[test]
+    fn a_row_that_counts_as_zero_has_no_say_in_the_report_exponent() {
+        let yen = expense(2_500, 0, Some((2_500, 0)));
+        let skipped = expense(0, 2, Some((0, 2)));
+        assert_eq!(report_exponent(&[yen.clone(), skipped.clone()]), 0);
+        assert_eq!(report_exponent(&[skipped.clone(), yen]), 0);
+        assert_eq!(report_exponent(&[skipped]), DEFAULT_EXPONENT);
     }
 }

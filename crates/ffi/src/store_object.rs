@@ -827,6 +827,72 @@ mod tests {
     }
 
     #[test]
+    fn a_skipped_row_left_in_the_old_main_currency_does_not_set_the_report_exponent() {
+        use crate::records::{CurrencyRateInput, RateInputRecord, RateSourceInput};
+
+        for skipped in [-1_i64, 0] {
+            let (store, path) = new_store(&format!("reports-exponent-{skipped}.db"));
+            store
+                .create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into())
+                .unwrap();
+            {
+                let conn = store.conn().unwrap();
+                conn.execute(
+                    "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)
+                     VALUES (?1, '', '2026-11-06T12:00:00+08:00', '2026-11-06', '2026-11-06', ?1)",
+                    [skipped],
+                )
+                .unwrap();
+            }
+            let yen = vec![CurrencyRateInput {
+                from_code: "PHP".into(),
+                rate: RateInputRecord {
+                    rate: "2.5".into(),
+                    source: RateSourceInput::Ecb,
+                    date: "2026-11-05".into(),
+                },
+            }];
+            assert_eq!(
+                store
+                    .rebase_main_currency("JPY".into(), yen, MANILA.into())
+                    .unwrap(),
+                1
+            );
+
+            let report = store.analyze("".into(), "".into(), MANILA.into()).unwrap();
+            let overview = store
+                .overview(
+                    "2026-11-01".into(),
+                    "2026-11-30".into(),
+                    "2026-11-30".into(),
+                    GroupByInput::Category,
+                    MANILA.into(),
+                )
+                .unwrap();
+            let options = ExtendedOptionsInput {
+                impulse_threshold_minor: None,
+                impulse_categories: vec![],
+                projection_method: ProjectionMethodInput::Weighted,
+            };
+            let extended = store
+                .extended_metrics("".into(), "".into(), options, MANILA.into())
+                .unwrap();
+
+            assert_eq!(
+                (
+                    report.baseline.total_outflows_minor,
+                    overview.total_minor,
+                    extended.year_end.map(|year| year.ytd_minor),
+                ),
+                (2_500, 2_500, Some(2_500)),
+                "skipped row {skipped}"
+            );
+            drop(store);
+            remove_if_present(&path);
+        }
+    }
+
+    #[test]
     fn reports_compute_over_the_stored_data() {
         let (store, path) = new_store("reports.db");
         for month in ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"] {
