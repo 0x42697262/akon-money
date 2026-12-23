@@ -103,7 +103,7 @@ class MonthRangeTest {
         compose.waitForIdle()
     }
 
-    private fun day(n: Int): LocalDate = NOVEMBER.atDay(n)
+    private fun day(dayOfMonth: Int): LocalDate = NOVEMBER.atDay(dayOfMonth)
 
     @Test
     fun `dragging across the chart selects a contiguous range`() {

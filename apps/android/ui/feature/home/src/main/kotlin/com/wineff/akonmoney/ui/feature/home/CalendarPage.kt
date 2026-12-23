@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.DayHeader
@@ -49,7 +50,6 @@ import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.LocalDate
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private val CellGap = 4.dp
 private val CellShape = RoundedCornerShape(8.dp)
@@ -189,7 +189,7 @@ private fun SlidingMonths(swipe: MonthSwipe, direction: Int, content: @Composabl
                 current.height
             } else {
                 val progress = (abs(swipe.offset.floatValue) / span).coerceIn(0f, 1f)
-                current.height + ((neighbor.height - current.height) * progress).roundToInt()
+                lerp(current.height, neighbor.height, progress)
             }
         layout(width, height) {
             current.placeWithLayer(0, 0) { translationX = swipe.offset.floatValue }

@@ -93,9 +93,9 @@ object StoredProjectionsCodec {
 
     fun decodeStrict(raw: String?): List<LegacyProjection>? {
         if (raw == null) return emptyList()
-        val array = runCatching { Json.parseToJsonElement(raw) }.getOrNull() as? JsonArray ?: return null
-        val entries = array.map { (it as? JsonObject)?.let(::entryOf) }
-        return entries.filterNotNull().takeIf { it.size == entries.size }
+        val array = runCatching { Json.parseToJsonElement(raw) }.getOrNull() as? JsonArray
+        val entries = array?.map { (it as? JsonObject)?.let(::entryOf) }
+        return entries?.filterNotNull()?.takeIf { it.size == entries.size }
     }
 
     fun record(saved: List<LegacyProjection>, entry: LegacyProjection): List<LegacyProjection> =
