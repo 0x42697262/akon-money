@@ -131,8 +131,9 @@ the Rust tests, cargo-deny, `scripts/tests/*.sh` and `./gradlew verify` under
 database over the network, so `scripts/check.sh` fails offline; an offline release needs
 `scripts/release-android.sh X.Y.Z --skip-checks` (it prints a warning and still tags). Gradle checks
 every dependency against `apps/android/gradle/verification-metadata.xml`; after a dependency change,
-regenerate it with
-`./gradlew --write-verification-metadata sha256 help verify :app:assembleDebug :app:assembleRelease`
+regenerate it from an empty Gradle cache, the way CI resolves (a warm cache skips some BOM and
+parent POM files and CI then fails):
+`GRADLE_USER_HOME=$(mktemp -d) ./gradlew --write-verification-metadata sha256 help verify :app:assembleDebug :app:assembleRelease`
 and review the diff.
 
 Emulator helpers from the devshell: `avd-create`, `emu-start`, `emu-view`. Disk on the dev machine
