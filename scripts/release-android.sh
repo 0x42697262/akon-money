@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Local release build of the Kotlin app (D-49): signed arm64 APK in dist/ and an annotated tag vVERSION on HEAD.
-# Runs scripts/check.sh first unless --skip-checks is given.
-# Usage: scripts/release-android.sh VERSION [--no-tag] [--skip-checks]
+# Release build of the Kotlin app (D-49): unsigned arm64 APK in dist/, signed by scripts/sign-apk.sh, and an
+# annotated tag vVERSION on HEAD. Runs scripts/check.sh first unless --skip-checks; --unsigned stops before signing.
+# Usage: scripts/release-android.sh VERSION [--no-tag] [--skip-checks] [--unsigned]
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,10 +19,12 @@ fi
 shift || true
 tag_release=1
 run_checks=1
+sign_release=1
 for option in "$@"; do
   case "$option" in
     --no-tag) tag_release=0 ;;
     --skip-checks) run_checks=0 ;;
+    --unsigned) sign_release=0 ;;
     *)
       echo "ERROR: unknown option '$option'" >&2
       exit 1
@@ -32,6 +34,11 @@ done
 if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "ERROR: version must be MAJOR.MINOR.PATCH, got '$version'" >&2
   exit 1
+fi
+
+if [ "$sign_release" = 0 ] && [ "$tag_release" = 1 ]; then
+  echo "--unsigned: not tagging; an unsigned build is never tagged"
+  tag_release=0
 fi
 
 tag="v$version"
@@ -46,10 +53,9 @@ if [ "$tag_release" = 1 ]; then
   fi
 fi
 
-expected_cert_prefix="${AKON_CERT_SHA256_PREFIX:-63ffb0808bd91818}"
 android_dir="$repo_root/apps/android"
-if [ ! -f "$android_dir/keystore.properties" ]; then
-  echo "ERROR: apps/android/keystore.properties is missing; the release key is required." >&2
+if [ "$sign_release" = 1 ] && [ ! -f "$android_dir/keystore.properties" ]; then
+  echo "ERROR: apps/android/keystore.properties is missing; the release key is required (or use --unsigned)." >&2
   exit 1
 fi
 
@@ -59,38 +65,36 @@ else
   echo "WARNING: --skip-checks given; releasing without scripts/check.sh" >&2
 fi
 
+no_keystore="/dev/null/no-keystore.properties"
+apk_dir="$android_dir/app/build/outputs/apk/release"
+rm -f "$apk_dir/app-release.apk" "$apk_dir/app-release-unsigned.apk"
 (cd "$android_dir" && ./gradlew --no-daemon -q \
-  -Pakon.version="$version" -Pakon.abis=arm64-v8a :app:assembleRelease)
+  -Pakon.version="$version" -Pakon.abis=arm64-v8a -Pakon.keystoreProperties="$no_keystore" :app:assembleRelease)
 
-apk="$android_dir/app/build/outputs/apk/release/app-release.apk"
+if [ -e "$apk_dir/app-release.apk" ]; then
+  echo "ERROR: Gradle signed $apk_dir/app-release.apk; the release build must not see a key" >&2
+  exit 1
+fi
+apk="$apk_dir/app-release-unsigned.apk"
 if [ ! -f "$apk" ]; then
-  echo "ERROR: no signed release APK at $apk (unsigned build?)" >&2
+  echo "ERROR: no unsigned release APK at $apk" >&2
   exit 1
 fi
 
 mkdir -p dist
+unsigned="dist/akon-money-${version}-android-arm64-unsigned.apk"
+cp -f "$apk" "$unsigned"
+echo "built: $unsigned"
+if [ "$sign_release" = 0 ]; then
+  exit 0
+fi
+
 dest="dist/akon-money-${version}-android-arm64.apk"
-cp -f "$apk" "$dest"
-
-build_tools="$(find -L "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
-certs="$("$build_tools/apksigner" verify --print-certs "$dest")"
-if grep -q "CN=Android Debug" <<<"$certs"; then
-  echo "ERROR: $dest is signed with the debug key" >&2
-  exit 1
-fi
-digest="$(sed -n 's/^.*certificate SHA-256 digest: //p' <<<"$certs" | awk 'NR == 1')"
-if [[ "$digest" != "$expected_cert_prefix"* ]]; then
-  echo "ERROR: $dest is signed by an unexpected certificate (SHA-256 ${digest:0:16}…)" >&2
-  exit 1
-fi
-
-badging="$("$build_tools/aapt2" dump badging "$dest" | awk 'NR == 1')"
-echo "packaged: $dest"
-echo "$badging"
-grep -m1 "certificate DN:" <<<"$certs"
-echo "certificate SHA-256 digest: ${digest:0:16}…"
+signing="$("$repo_root/scripts/sign-apk.sh" "$unsigned" "$dest")"
+echo "$signing"
+digest="$(sed -n 's/^certificate SHA-256 digest: //p' <<<"$signing")"
 
 if [ "$tag_release" = 1 ]; then
-  git tag -a "$tag" -m "akon-money $version" -m "Signed arm64 APK: $(basename "$dest") (certificate SHA-256 ${digest:0:16}…)"
+  git tag -a "$tag" -m "akon-money $version" -m "Signed arm64 APK: $(basename "$dest") (certificate SHA-256 $digest)"
   echo "tagged: $tag on $(git rev-parse --short HEAD) (push it with: git push origin $tag)"
 fi

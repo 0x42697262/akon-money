@@ -143,10 +143,11 @@ network request fetches exchange rates, and **Online exchange rates** turns it o
 nix develop
 scripts/check.sh                   # every gate: fmt, clippy, tests, cargo-deny, Gradle verify
 cd apps/android && ./gradlew :app:assembleDebug
-scripts/release-android.sh 0.4.1   # runs check.sh, then signed release APK in dist/ + tag v0.4.1
+scripts/release-android.sh 0.4.1   # runs check.sh, unsigned build, scripts/sign-apk.sh → dist/ + tag v0.4.1
 ```
 
-Pushing a `vX.Y.Z` tag builds the signed APK in GitHub Actions and attaches it to a GitHub
-release (`.github/workflows/release.yml`).
+Pushing a `vX.Y.Z` tag builds the APK unsigned in a GitHub Actions job without secrets, signs it
+in a separate job that runs no build code and attaches it to a GitHub release
+(`.github/workflows/release.yml`).
 
 See `AGENTS.md` for the layout, rules and every test command.

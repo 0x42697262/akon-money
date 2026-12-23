@@ -85,6 +85,18 @@
         releaseSdk = releaseComposition.androidsdk;
         releaseSdkRoot = "${releaseSdk}/libexec/android-sdk";
 
+        signComposition = pkgs.androidenv.composeAndroidPackages {
+          platformVersions = [ ];
+          buildToolsVersions = [ "37.0.0" ];
+          toolsVersion = null;
+          includeNDK = false;
+          includeCmake = false;
+          includeEmulator = false;
+          includeSystemImages = false;
+        };
+        signSdk = signComposition.androidsdk;
+        signSdkRoot = "${signSdk}/libexec/android-sdk";
+
         androidEnv = sdkRoot: ''
           # ── Android toolchain environment ──
           export ANDROID_HOME="${sdkRoot}"
@@ -223,6 +235,14 @@
             pkgs.cargo-deny
           ];
           shellHook = androidEnv releaseSdkRoot;
+        };
+
+        devShells.sign = pkgs.mkShell {
+          packages = [
+            signSdk
+            pkgs.jdk17
+          ];
+          shellHook = androidEnv signSdkRoot;
         };
 
         # Lean shell for Rust-only checks (cargo test / clippy); no Android SDK.
