@@ -187,8 +187,11 @@ rate lookup.
    need an exchange rate; only <main> rows can be imported`), a `rate_source` other than `same`, a
    `YYYY-MM-DD` or `YYYY/MM/DD` `rate_date` (the data layer parses it back with `LocalDate.parse`),
    `main_amount_minor` and `main_currency_code`; it is created with that `RateInput`, and the main
-   amount the rate gives must equal the exported `main_amount_minor`. Main-currency rows ignore the
-   rate columns, and a row without a currency code is stored in the main currency. Any refusal
+   amount the rate gives must equal the exported `main_amount_minor`. A row that resolves to the main
+   currency (its `currency_code`, or none) is refused when it carries a `rate_source` other than
+   `same` or a `main_amount_minor` other than its `amount_minor`, so a foreign row exported without
+   `currency_code` is not relabeled; otherwise it ignores the rate columns, and a row without a
+   currency code is stored in the main currency. Any refusal
    imports nothing. Each row goes through `write::expenses::create_in`; imported rates are not
    written to `exchange_rates`. Returns `imported` and `created_tags`.
 

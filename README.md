@@ -84,7 +84,9 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   A row in a currency other than the main one is imported with its exported rate when it carries
   the rate columns, and only if that rate gives the same main amount; without a rate it is refused
   with a `line N:` error. Rows exported under a different main currency are refused (change the
-  main currency first). Rows without a currency code are stored in the main currency.
+  main currency first). Rows without a currency code are stored in the main currency, unless their
+  rate columns show they are foreign (a `rate_source` other than `same`, or a main amount that
+  differs from the amount); those are refused, so keep `currency_code` on with the rate columns.
 
 ### Settings
 - **Appearance**: Light, Dark or System theme, Dynamic color, and color presets adapted from Mihon

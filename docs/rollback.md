@@ -91,8 +91,9 @@ A CSV shortcut exists but needs care:
   - Releases with the CSV rate columns (`exchange_rate`, `rate_source`, `rate_date`,
     `main_amount_minor`, `main_currency_code`, exported by default) import a non-main-currency row
     with its own rate and the same main amount, so it comes back unchanged. Keep those columns on
-    in step 1. The restored app must have the same main currency as the exporting app; otherwise
-    each such row is refused and you change the main currency first or re-enter the rows.
+    in step 1, and keep `currency_code` on too. The restored app must have the same main currency
+    as the exporting app; otherwise the import is refused, and you change the main currency first
+    or re-enter the rows.
 - The import adds rows all or nothing, so a file it rejects changes nothing.
 
 A backup made by the new release is refused by the older app (unsupported schema version).
