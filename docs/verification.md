@@ -37,16 +37,15 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   and `adb push /tmp/undated.db /sdcard/Download/`.
 - [ ] Turn on **Debug logging**, then restore `undated.db`: "Backup restored". The debug log shows
   `restore_dates_repaired count=1` and no dates.
-- [ ] More shows **Needs a date** · "3 expenses have a date the app can’t read". History shows
-  2,166 expenses (header and list), and the row with id 1 is on July 8, 2026.
+- [ ] More shows **Needs a date** · "3 expenses have a date the app can’t read", and the More
+  header reads "akon-money · 2,166 expenses". In History the row with id 1 is on July 8, 2026.
+- [ ] Export CSV… now: the three rows are in the file with their stored `spent_at` text.
 - [ ] Open **Needs a date**: three rows, each with amount, tags, note and "Saved as: +12026-07-08",
   "Saved as: -0001-01-01", "Saved as: someday".
 - [ ] **Set date** on the first row, pick a day, **Save** → "Date saved. The expense is back in
   History." The row leaves the list, the More count drops to 2, and History shows it on that day.
 - [ ] Rotate the phone while the date picker is open: the picker comes back for the same row.
 - [ ] Date the last two rows: the screen shows "Every expense has a date", and the More row is gone.
-- [ ] Export CSV… before dating them: the three rows are in the file with their stored `spent_at`
-  text.
 
 ## Add expense (keypad sheet)
 
