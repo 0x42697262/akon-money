@@ -8,7 +8,7 @@ repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 sandbox="$(mktemp -d)"
 trap 'rm -rf "$sandbox"' EXIT
 
-store_password='st0re pass$word'
+store_password="st0re pass\$word"
 key_password='k3y-pass"word'
 tools="$sandbox/sdk/build-tools/37.0.0"
 mkdir -p "$sandbox/scripts" "$sandbox/apps/android" "$sandbox/tmp" "$tools"
@@ -105,65 +105,71 @@ check() {
 no_temp_left() {
   [ -z "$(ls -A "$sandbox/tmp")" ]
 }
+signed_in_order() {
+  [ "$got_exit" = 0 ] && [ "$got_calls" = "zipalign apksigner-sign apksigner-verify aapt2 " ]
+}
+argv_lacks() {
+  [ -f "$sandbox/apksigner-argv" ] && ! grep -qF -- "$1" "$sandbox/apksigner-argv"
+}
+output_lacks_passwords() {
+  ! grep -qF -e "$store_password" -e "$key_password" "$sandbox/out"
+}
+prints_summary() {
+  grep -qF "package: name=" "$sandbox/out" && grep -qF "CN=akon-money" "$sandbox/out" \
+    && grep -qF "63ffb0808bd91818" "$sandbox/out"
+}
+refused() {
+  [ "$got_exit" != 0 ] && grep -qF -- "$1" "$sandbox/out" && [ ! -e "$sandbox/out.apk" ]
+}
+failed_before_tools() {
+  [ "$got_exit" = 1 ] && [ -z "$got_calls" ] && grep -qF -- "$1" "$sandbox/out"
+}
 
 cp "$sandbox/keystore.properties" "$sandbox/apps/android/keystore.properties"
 release_certs
 run_sign "$sandbox/in.apk" "$sandbox/out.apk"
-check "it aligns, signs, verifies and prints the badging" \
-  bash -c 'test "$1" = 0 && test "$2" = "zipalign apksigner-sign apksigner-verify aapt2 "' _ "$got_exit" "$got_calls"
+check "it aligns, signs, verifies and prints the badging" signed_in_order
 check "the signed APK is written to the output path" \
   test "$(cat "$sandbox/out.apk" 2>/dev/null)" = signed
 check "zipalign uses 16 KB pages and 4-byte alignment" \
   test "$(head -n 4 "$sandbox/zipalign-args" 2>/dev/null | tr '\n' ' ')" = "-P 16 -f 4 "
-check "apksigner gets the keystore and alias from keystore.properties" \
+check "apksigner gets the keystore from keystore.properties" \
   grep -sqFx -- "$sandbox/apps/android/release.keystore" "$sandbox/apksigner-argv"
 check "apksigner gets the alias" grep -sqFx -- akon "$sandbox/apksigner-argv"
-check "the store password never appears in argv" \
-  bash -c 'test -f "$2" && ! grep -qF -- "$1" "$2"' _ "$store_password" "$sandbox/apksigner-argv"
-check "the key password never appears in argv" \
-  bash -c 'test -f "$2" && ! grep -qF -- "$1" "$2"' _ "$key_password" "$sandbox/apksigner-argv"
+check "the store password never appears in argv" argv_lacks "$store_password"
+check "the key password never appears in argv" argv_lacks "$key_password"
 check "both passwords go through env:" \
   test "$(grep -c '^env:' "$sandbox/apksigner-argv" 2>/dev/null)" = 2
 check "the env variables carry the exact passwords" \
   test "$(cat "$sandbox/apksigner-env" 2>/dev/null)" = "$(printf '%s\n' "--ks-pass=$store_password" "--key-pass=$key_password")"
-check "neither password is printed" \
-  bash -c '! grep -qF -e "$1" -e "$2" "$3"' _ "$store_password" "$key_password" "$sandbox/out"
-check "it prints the badging, DN and digest prefix" \
-  bash -c 'grep -qF "package: name=" "$1" && grep -qF "CN=akon-money" "$1" && grep -qF "63ffb0808bd91818" "$1"' _ \
-  "$sandbox/out"
+check "neither password is printed" output_lacks_passwords
+check "it prints the badging, DN and digest prefix" prints_summary
 check "no temp file is left after signing" no_temp_left
 
 debug_certs
 run_sign "$sandbox/in.apk" "$sandbox/out.apk"
-check "it refuses the debug key" \
-  bash -c 'test "$1" != 0 && grep -qF "debug key" "$2" && test ! -e "$3"' _ "$got_exit" "$sandbox/out" "$sandbox/out.apk"
+check "it refuses the debug key" refused "debug key"
 check "no temp file is left after refusing the debug key" no_temp_left
 
 other_certs
 run_sign "$sandbox/in.apk" "$sandbox/out.apk"
-check "it refuses an unexpected certificate" \
-  bash -c 'test "$1" != 0 && grep -qF "unexpected certificate" "$2" && test ! -e "$3"' _ "$got_exit" "$sandbox/out" \
-  "$sandbox/out.apk"
+check "it refuses an unexpected certificate" refused "unexpected certificate"
 check "no temp file is left after refusing a certificate" no_temp_left
 
 release_certs
 rm -f "$sandbox/apps/android/keystore.properties"
 run_sign "$sandbox/in.apk" "$sandbox/out.apk"
-check "it fails cleanly on a missing keystore.properties" \
-  bash -c 'test "$1" = 1 && test -z "$2" && grep -qF "keystore.properties is missing" "$3"' _ "$got_exit" "$got_calls" \
-  "$sandbox/out"
+check "it fails cleanly on a missing keystore.properties" failed_before_tools "keystore.properties is missing"
 
 grep -v '^keyPassword=' "$sandbox/keystore.properties" >"$sandbox/apps/android/keystore.properties"
 run_sign "$sandbox/in.apk" "$sandbox/out.apk"
-check "it fails cleanly on a keystore.properties without keyPassword" \
-  bash -c 'test "$1" = 1 && test -z "$2" && grep -qF "keyPassword" "$3"' _ "$got_exit" "$got_calls" "$sandbox/out"
+check "it fails cleanly on a keystore.properties without keyPassword" failed_before_tools "keyPassword"
 
 cp "$sandbox/keystore.properties" "$sandbox/apps/android/keystore.properties"
 run_sign "$sandbox/missing.apk" "$sandbox/out.apk"
-check "it fails cleanly on a missing input APK" \
-  bash -c 'test "$1" = 1 && test -z "$2"' _ "$got_exit" "$got_calls"
+check "it fails cleanly on a missing input APK" failed_before_tools "no unsigned APK"
 
 run_sign "$sandbox/in.apk"
-check "it needs both arguments" bash -c 'test "$1" = 1 && test -z "$2"' _ "$got_exit" "$got_calls"
+check "it needs both arguments" failed_before_tools "Usage:"
 
 [ "$failures" = 0 ]
