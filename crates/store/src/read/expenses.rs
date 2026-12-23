@@ -888,6 +888,32 @@ mod tests {
     }
 
     #[test]
+    fn day_summaries_saturate_a_recurring_total_that_passes_u64() {
+        let mut conn = mem();
+        let largest = i64::MAX as u64;
+        for month in ["08", "09", "10"] {
+            create_at(&mut conn, largest, vec![10], &format!("2026-{month}-01T09:00:00+08:00"));
+        }
+        for _ in 0..3 {
+            create_at(&mut conn, largest, vec![10], "2026-11-01T09:00:00+08:00");
+        }
+        let mut filter = query();
+        filter.from = Some("2026-11-01".into());
+        let summaries = day_summaries(&conn, &filter, &manila()).unwrap();
+        assert_eq!(
+            summaries,
+            vec![DaySummary {
+                date: "2026-11-01".into(),
+                spent_minor: u64::MAX,
+                count: 3,
+                transfer_count: 0,
+                transfer_minor: 0,
+                recurring_minor: u64::MAX,
+            }]
+        );
+    }
+
+    #[test]
     fn day_summaries_never_mark_transfers_as_recurring() {
         let mut conn = mem();
         let transfer = transfer_tag(&conn);
