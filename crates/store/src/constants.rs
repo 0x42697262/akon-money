@@ -22,6 +22,11 @@ pub const CSV_HEADER_CURRENCY_EXPONENT: &str = "currency_exponent";
 pub const CSV_HEADER_NOTES: &str = "notes";
 pub const CSV_HEADER_SPENT_AT: &str = "spent_at";
 pub const CSV_HEADER_TAGS: &str = "tags";
+pub const CSV_HEADER_EXCHANGE_RATE: &str = "exchange_rate";
+pub const CSV_HEADER_RATE_SOURCE: &str = "rate_source";
+pub const CSV_HEADER_RATE_DATE: &str = "rate_date";
+pub const CSV_HEADER_MAIN_AMOUNT_MINOR: &str = "main_amount_minor";
+pub const CSV_HEADER_MAIN_CURRENCY_CODE: &str = "main_currency_code";
 
 /// UTF-8 byte order mark written before exported CSV text.
 pub const UTF8_BOM: &[u8] = b"\xEF\xBB\xBF";

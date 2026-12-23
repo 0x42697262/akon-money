@@ -23,6 +23,11 @@ enum class CsvColumnKey {
     Notes,
     SpentAt,
     Tags,
+    ExchangeRate,
+    RateSource,
+    RateDate,
+    MainAmountMinor,
+    MainCurrencyCode,
 }
 
 data class CsvColumn(
