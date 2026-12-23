@@ -113,8 +113,9 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 
 - [ ] **Pace** page: "Spent so far · day D of N", change vs last month ("vs. <Month> at day D"),
   "On pace for ₱…" and "<Month> total ₱…". With no prior month: "Nothing last month to compare with".
-- [ ] "Where it went" on the Pace page lists categories (it ignores the grouping setting); the
-  **Insights** link opens Insights.
+- [ ] "Where it went" on the Pace page groups by **Group spending by** (Tags by default), like the
+  Breakdown page, and follows the Breakdown toggle while Home stays open; the **Insights** link opens
+  Insights.
 - [ ] **Breakdown**: groups by Tags by default; % vs average rows, the
   "% = vs. your average …" footnote, "Biggest this month".
 - [ ] **Calendar** page: tap a day to list its expenses; long-press a day opens Add dated that day.
@@ -238,9 +239,9 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] **Home opens on** / **History opens on** (incl. "Last viewed") pick the start page after restart.
   **General → Week starts on** Sunday reorders the Home calendar columns and Week groups.
 - [ ] **Repeat shows** First tag / Note changes what each "Repeat a recent one" item shows (the
-  first tag's icon and name, or the note); **Breakdown groups by** (renamed from Where it went
-  groups by) Tags / Categories sets the saved grouping of the Home
-  **Breakdown** page (the Pace page's "Where it went" card stays by category).
+  first tag's icon and name, or the note); **Group spending by** (first Where it went groups by,
+  then Breakdown groups by) Tags / Categories sets the saved grouping of the Home
+  **Breakdown** page and of the Pace page's "Where it went" card.
 - [ ] **Chart bar taps** Include / exclude makes bar taps cycle include, exclude, off; Multi-select adds bars.
 - [ ] **Insights monthly totals**: "Always the last 12 months" vs "Follow the selected period".
 - [ ] **Expense rows**: Row style, Tag icons (Circle / Inside pills / Both / Off), Empty note text

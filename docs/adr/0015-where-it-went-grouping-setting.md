@@ -16,7 +16,7 @@ called this grouping "Where it went". Reason for the change: not recorded.
   it sets the Breakdown page's saved grouping (`HomeViewModel.groupBy`).
 - The Breakdown page toggle still switches the view but no longer saves.
 - The "Where it went" card on the Home Pace page is not affected: it always groups by category
-  (`HomeViewModel.categoryOverview`, `GroupBy.Category`).
+  (`HomeViewModel.categoryOverview`, `GroupBy.Category`). Superseded by D-95 below.
 
 ## Consequences
 
@@ -25,3 +25,6 @@ called this grouping "Where it went". Reason for the change: not recorded.
   owner chose to rename the label to "Breakdown groups by"; the key stays
   `akon-money:breakdown-group:v1`, so saved values keep working (ADR 0003).
 - `d5564e7` moved the grouping row into its own builder to satisfy detekt; no behavior change.
+- D-95 (`171b9ad`) widened the setting to the Pace page's "Where it went" card, which now groups
+  like the Breakdown page (`HomeViewModel.groupedOverview`), and the owner relabeled the setting
+  "Group spending by"; the key `akon-money:breakdown-group:v1` and its values are unchanged.

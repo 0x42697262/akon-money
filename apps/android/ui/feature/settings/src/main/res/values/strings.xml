@@ -33,7 +33,7 @@
     <string name="settings_week_sunday">Sunday</string>
     <string name="settings_swipe_delete">Swipe to delete</string>
     <string name="settings_chart_select">Chart bar taps</string>
-    <string name="settings_breakdown_group">Breakdown groups by</string>
+    <string name="settings_breakdown_group">Group spending by</string>
     <string name="settings_breakdown_group_tags">Tags</string>
     <string name="settings_breakdown_group_categories">Categories</string>
     <string name="settings_chart_select_multi">Multi-select</string>
