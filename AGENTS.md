@@ -139,6 +139,16 @@ and review the diff.
 Emulator helpers from the devshell: `avd-create`, `emu-start`, `emu-view`. Disk on the dev machine
 is tight: build only the ABIs you need and delete scratch outputs.
 
+## CI
+
+`.github/workflows/ci.yml` (ADR 0023) runs `scripts/check.sh` in `nix develop .#release` on every
+push to `main` and every pull request (never `pull_request_target`), with a read-only token, no
+environment and no secrets. It restores the Nix store (`nix-community/cache-nix-action`), Gradle and
+Cargo caches and saves them only on a push to `main`, because a tag run can restore only caches from
+its own ref or `main`. The release `build` job restores the same caches and never saves; the `sign`
+job has no cache step. `scripts/tests/ci-workflow.sh` and `scripts/tests/release-workflow.sh` check
+this; keep the restore steps identical in both workflows.
+
 ## Releases
 
 Built by GitHub Actions on a version tag (`.github/workflows/release.yml`, ADR 0022). Versions continue the old app's 0.3.x line; versionCode = major·10⁶ + minor·10³ +
@@ -157,8 +167,11 @@ first Kotlin release (0.4.0 was never shipped); each later M6 report ships as th
    `scripts/sign-apk.sh` in `nix develop .#sign` (only the release key is accepted), removes
    the key, then publishes a GitHub release with the APK and its `.sha256`. The signing key lives
    only in the `release` environment's secrets and is on disk only in the sign job. Allowed actions:
-   `actions/checkout`, `cachix/install-nix-action`, `actions/upload-artifact` and
-   `actions/download-artifact`, each pinned to a full commit SHA.
+   `actions/checkout`, `cachix/install-nix-action`, `actions/upload-artifact`,
+   `actions/download-artifact`, `actions/cache/restore`, `actions/cache/save`,
+   `nix-community/cache-nix-action/restore` and `nix-community/cache-nix-action/save`, each pinned
+   to a full commit SHA; the repository's Actions allowlist gives each subdirectory action its own
+   entry, e.g. `actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9`.
 
 A local `scripts/release-android.sh X.Y.Z` runs the same path: it builds unsigned, signs through
 `scripts/sign-apk.sh` with `apps/android/keystore.properties`, writes `dist/` and tags HEAD (refuses

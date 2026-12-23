@@ -58,5 +58,6 @@ repository public.
   main control against a malicious tag or a tampered APK, since the split protects the key, not
   what gets signed. The `v*` tag ruleset that limits who can create such tags must be enabled.
 - Accepted residual risk: zipalign and aapt2 (native code) parse the untrusted unsigned APK on the sign runner while the key is on disk, as apksigner must anyway.
-- Each run downloads the Nix toolchain and Gradle dependencies; there is no cache yet.
+- Each run downloaded the Nix toolchain and Gradle dependencies with no cache; ADR 0023 adds caches
+  that `main` writes and the build job only restores.
 - A public repository shows the workflow and its logs, never the secret values.
