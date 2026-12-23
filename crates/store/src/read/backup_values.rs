@@ -7,7 +7,7 @@ use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row};
 use zone::DeviceZone;
 
-use crate::constants::{BARE_DATE_FORMAT, ISO_DATE_DASHES, ISO_DATE_LENGTH};
+use crate::constants::{BARE_DATE_FORMAT, ISO_DATE_DASHES, ISO_DATE_LENGTH, MAX_CURRENCY_EXPONENT};
 use crate::currency::{lookup, MAIN_CURRENCY_KEY};
 use crate::error::StoreError;
 use crate::models::RateSource;
@@ -18,8 +18,9 @@ const INTEGER_TYPE: &str = "integer";
 const UTC_OFFSET_MINUTES: i32 = 0;
 
 /// Refuse a candidate holding a value the app cannot read back: an unreadable `spent_at` or one
-/// whose year leaves 0000–9999, a non-integer amount, an unknown currency code or rate source, or
-/// a `rate_date` that is neither blank (expenses only) nor `YYYY-MM-DD`.
+/// whose year leaves 0000–9999, a non-integer amount, an unknown currency code or rate source, a
+/// `currency_exponent` outside what CSV import accepts, or a `rate_date` that is neither blank
+/// (expenses only) nor `YYYY-MM-DD`.
 pub(crate) fn validate(conn: &Connection) -> Result<(), StoreError> {
     let utc = DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES)
         .ok_or_else(|| refused("the UTC zone is unavailable".into()))?;
@@ -32,7 +33,7 @@ fn check_expenses(conn: &Connection, utc: &DeviceZone) -> Result<(), StoreError>
     let mut statement = conn
         .prepare(
             "SELECT id, typeof(amount_minor), typeof(main_amount_minor), currency_code, main_currency_code,
-                    rate_source, rate_date, spent_at
+                    rate_source, rate_date, spent_at, currency_exponent
              FROM expenses",
         )
         .map_err(invalid_backup)?;
@@ -55,6 +56,9 @@ fn expense_problem(row: &Row, utc: &DeviceZone) -> Result<Option<&'static str>, 
     }
     if !text(row, 3)?.is_some_and(known_currency) {
         return Ok(Some("an unknown currency_code"));
+    }
+    if !known_exponent(row.get_ref(8).map_err(invalid_backup)?) {
+        return Ok(Some("a currency_exponent outside 0-18"));
     }
     if !text(row, 4)?.is_some_and(known_currency) {
         return Ok(Some("an unknown main_currency_code"));
@@ -126,6 +130,13 @@ fn text<'row>(row: &'row Row, index: usize) -> Result<Option<&'row str>, StoreEr
 
 fn known_currency(code: &str) -> bool {
     lookup(code).is_some()
+}
+
+fn known_exponent(value: ValueRef) -> bool {
+    match value {
+        ValueRef::Integer(exponent) => u32::try_from(exponent).is_ok_and(|exponent| exponent <= MAX_CURRENCY_EXPONENT),
+        _ => false,
+    }
 }
 
 fn known_source(source: &str) -> bool {
@@ -303,6 +314,32 @@ mod tests {
         ] {
             let (conn, id) = with_expense_value(column, value);
             assert_eq!(refusal(&conn), format!("invalid backup: expense {id} has a non-integer {column}"));
+        }
+    }
+
+    #[test]
+    fn a_currency_exponent_outside_what_import_accepts_is_refused() {
+        for value in [
+            rusqlite::types::Value::Integer(-1),
+            rusqlite::types::Value::Integer(19),
+            rusqlite::types::Value::Integer(64),
+            rusqlite::types::Value::Real(2.5),
+            text("two"),
+        ] {
+            let (conn, id) = with_expense_value("currency_exponent", value.clone());
+            assert_eq!(
+                refusal(&conn),
+                format!("invalid backup: expense {id} has a currency_exponent outside 0-18"),
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_currency_exponent_up_to_eighteen_passes() {
+        for exponent in [0, 2, 3, 18] {
+            let (conn, _) = with_expense_value("currency_exponent", rusqlite::types::Value::Integer(exponent));
+            assert_accepted(&conn, &exponent.to_string());
         }
     }
 
