@@ -82,6 +82,7 @@ without_keystore() {
 with_keystore
 
 failures=0
+preset_tag=""
 fail() {
   echo "FAIL: $1"
   sed 's/^/    /' "$sandbox/out"
@@ -92,6 +93,9 @@ run_release() {
   rm -f "$sandbox/calls" "$sandbox/gradle-args"
   rm -rf "$sandbox/dist" "$sandbox/apps/android/app"
   git -C "$sandbox" tag -l | xargs -r git -C "$sandbox" tag -d >/dev/null
+  if [ -n "$preset_tag" ]; then
+    git -C "$sandbox" tag -a "$preset_tag" -m "already there"
+  fi
   got_exit=0
   IN_NIX_SHELL=1 ANDROID_HOME="$sandbox/sdk" bash "$sandbox/scripts/release-android.sh" "$@" \
     >"$sandbox/out" 2>&1 || got_exit=$?
@@ -188,5 +192,22 @@ if [ "$got_exit" = 1 ] && [ "$got_calls" = "check gradle " ] && grep -qF "app-re
 else
   fail "$name: exit $got_exit, calls '$got_calls'"
 fi
+
+expect "a version without a patch number stops before anything runs" 1 "" 9.9
+expect "a version with a v prefix stops before anything runs" 1 "" v9.9.9 --no-tag
+expect "a version with a suffix stops before anything runs" 1 "" 9.9.9-rc1 --unsigned
+expect_message "a malformed version is named in the error" "MAJOR.MINOR.PATCH" 9.9
+
+echo changed >>"$sandbox/apps/android/release.keystore"
+expect "a dirty tracked file stops a tagged release before anything runs" 1 "" 9.9.9
+expect_message "the dirty tree is named in the error" "uncommitted changes" 9.9.9
+expect "--no-tag builds from a dirty tree" 0 "check gradle zipalign apksigner-sign apksigner-verify aapt2 " \
+  9.9.9 --no-tag
+git -C "$sandbox" checkout -q -- apps/android/release.keystore
+
+preset_tag=v9.9.9
+expect "an existing tag stops a tagged release before anything runs" 1 "" 9.9.9
+expect_message "the existing tag is named in the error" "tag v9.9.9 already exists" 9.9.9
+preset_tag=""
 
 [ "$failures" = 0 ]
