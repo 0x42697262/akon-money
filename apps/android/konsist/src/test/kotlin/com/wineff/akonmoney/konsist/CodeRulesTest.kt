@@ -31,7 +31,8 @@ private val OF_PATTERN = Regex("""\bofPattern\(""")
 private val ERROR_TEXT =
     Regex(
         """\.(message|localizedMessage)\b|\b(error|failure|cause|exception)\.(detail|toString\(\))""" +
-            """|\$(error|failure|cause|exception)\b|\$\{[^}]*\b(error|failure|cause|exception)\b""",
+            """|\$(error|failure|cause|exception)\b|\$\{[^}]*\b(error|failure|cause|exception)\b""" +
+            """|\.code\.toString\(\)|\bevent\.toString\(\)|\$\{?event\b|\$\{?code\b""",
     )
 private const val UI_ROOT = "ui"
 private const val APP_ROOT = "app"
@@ -196,9 +197,14 @@ class CodeRulesTest {
                 "Text(\"Failed: \$error\")",
                 "Text(\"Failed: \${event.cause}\")",
                 "Text(\"\${exception.code}\")",
+                "snackbarHostState.showSnackbar(event.code.toString())",
+                "snackbarHostState.showSnackbar(\"Failed: \${event.code}\")",
+                "snackbarHostState.showSnackbar(event.toString())",
+                "Text(\"\$code\")",
             )
         assertTrue(old.all { ERROR_TEXT.containsMatchIn(it) }, "error text pattern misses: $old")
         assertTrue(!ERROR_TEXT.containsMatchIn("subtitle = stringResource(license.detail)"))
+        assertTrue(!ERROR_TEXT.containsMatchIn("Text(\"\${currency.code} · \${currency.name}\")"))
     }
 
     @Test
