@@ -892,7 +892,12 @@ mod tests {
         let mut conn = mem();
         let largest = i64::MAX as u64;
         for month in ["08", "09", "10"] {
-            create_at(&mut conn, largest, vec![10], &format!("2026-{month}-01T09:00:00+08:00"));
+            create_at(
+                &mut conn,
+                largest,
+                vec![10],
+                &format!("2026-{month}-01T09:00:00+08:00"),
+            );
         }
         for _ in 0..3 {
             create_at(&mut conn, largest, vec![10], "2026-11-01T09:00:00+08:00");

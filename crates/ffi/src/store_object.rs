@@ -785,8 +785,12 @@ mod tests {
     #[test]
     fn reports_count_negative_and_zero_stored_amounts_as_zero() {
         let (store, path) = new_store("reports-non-positive.db");
-        store.create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into()).unwrap();
-        store.create_expense(expense(23_400, "2026-11-06", &[0]), MANILA.into()).unwrap();
+        store
+            .create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into())
+            .unwrap();
+        store
+            .create_expense(expense(23_400, "2026-11-06", &[0]), MANILA.into())
+            .unwrap();
         {
             let conn = store.conn().unwrap();
             for amount in [-1_i64, 0, i64::MIN] {
@@ -796,15 +800,26 @@ mod tests {
                     [amount],
                 )
                 .unwrap();
-                conn.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 0)", [conn.last_insert_rowid()])
-                    .unwrap();
+                conn.execute(
+                    "INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 0)",
+                    [conn.last_insert_rowid()],
+                )
+                .unwrap();
             }
         }
 
         let overview = store
-            .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), GroupByInput::Category, MANILA.into())
+            .overview(
+                "2026-11-01".into(),
+                "2026-11-30".into(),
+                "2026-11-30".into(),
+                GroupByInput::Category,
+                MANILA.into(),
+            )
             .unwrap();
-        let pace = store.month_pace("2026-11-30".into(), MANILA.into()).unwrap();
+        let pace = store
+            .month_pace("2026-11-30".into(), MANILA.into())
+            .unwrap();
 
         assert_eq!((overview.total_minor, pace.spent_minor), (123_400, 123_400));
         drop(store);
