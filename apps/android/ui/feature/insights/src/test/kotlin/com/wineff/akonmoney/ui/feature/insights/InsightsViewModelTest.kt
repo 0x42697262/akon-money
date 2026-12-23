@@ -64,6 +64,7 @@ private val SEP_30: LocalDate = LocalDate.parse("2026-09-30")
 private val DEC_1_2025: LocalDate = LocalDate.parse("2025-12-01")
 
 private const val MALFORMED_SETTING = "synthetic malformed setting"
+private const val STORAGE_FAILURE = "synthetic storage failure"
 
 class InsightsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -123,11 +124,13 @@ class InsightsViewModelTest {
     private class MalformedFilter(private val delegate: FakePreferencesRepository) :
         PreferencesRepository by delegate {
         var malformed = true
+        var storageFailing = false
         var resets = 0
         var groupByWrites = 0
 
         override suspend fun setInsightsGroupBy(groupBy: GroupBy) {
             groupByWrites += 1
+            if (storageFailing) throw DomainError.Storage(STORAGE_FAILURE)
             if (malformed) throw DomainError.StoredValueMalformed(MALFORMED_SETTING)
             delegate.setInsightsGroupBy(groupBy)
         }
@@ -214,6 +217,28 @@ class InsightsViewModelTest {
         assertEquals(GroupBy.Tag, preferences.prefs.value.insightsGroupBy)
         assertNull(viewModel.state.value.dialog)
     }
+
+    @Test
+    fun `a storage failure on the retry inside a confirmed reset reports a save failure and resets nothing`() =
+        runTest(dispatcher) {
+            val filter = MalformedFilter(preferences)
+            val viewModel = malformedFilterViewModel(filter)
+
+            viewModel.events.test {
+                viewModel.setGroupBy(GroupBy.Tag)
+                advanceUntilIdle()
+                assertEquals(InsightsEvent.FiltersUnreadable(GroupBy.Tag), awaitItem())
+                viewModel.askResetFilters(GroupBy.Tag)
+                advanceUntilIdle()
+                filter.storageFailing = true
+                viewModel.confirmResetFilters()
+                advanceUntilIdle()
+                assertIs<InsightsEvent.SaveFailed>(awaitItem())
+                expectNoEvents()
+            }
+            assertEquals(0, filter.resets)
+            assertEquals(GroupBy.Category, preferences.prefs.value.insightsGroupBy)
+        }
 
     @Test
     fun `a late Reset tap never replaces an open dialog`() = runTest(dispatcher) {

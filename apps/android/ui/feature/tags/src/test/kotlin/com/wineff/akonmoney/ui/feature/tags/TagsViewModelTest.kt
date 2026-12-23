@@ -33,6 +33,8 @@ import kotlin.test.assertTrue
 
 private const val MALFORMED_SETTING = "synthetic malformed setting"
 
+private const val STORAGE_FAILURE = "synthetic storage failure"
+
 private const val PICKED_ICON = "local_parking"
 
 private const val NEW_TAG_ID = 81L
@@ -104,11 +106,13 @@ class TagsViewModelTest {
 
     private class MalformedIcons(private val delegate: FakePreferencesRepository) : PreferencesRepository by delegate {
         var malformed = true
+        var storageFailing = false
         var resets = 0
         val iconWrites = mutableListOf<Pair<Long, String?>>()
 
         override suspend fun setTagIcon(tagId: Long, icon: String?) {
             iconWrites += tagId to icon
+            if (storageFailing) throw DomainError.Storage(STORAGE_FAILURE)
             if (malformed) throw DomainError.StoredValueMalformed(MALFORMED_SETTING)
             delegate.setTagIcon(tagId, icon)
         }
@@ -211,6 +215,26 @@ class TagsViewModelTest {
         assertEquals(mapOf(NEW_TAG_ID to PICKED_ICON), preferences.prefs.value.tagIcons)
         assertNull(viewModel.state.value.dialog)
     }
+
+    @Test
+    fun `a storage failure on the retry inside a confirmed reset reports it and resets nothing`() =
+        runTest(dispatcher) {
+            val icons = MalformedIcons(preferences)
+            val viewModel = refusedNewTag(icons)
+            val retry = IconRetry(NEW_TAG_ID, PICKED_ICON)
+
+            viewModel.events.test {
+                viewModel.saveTag()
+                assertEquals(TagsEvent.IconsUnreadable(retry), awaitItem())
+                viewModel.askResetIcons(retry)
+                icons.storageFailing = true
+                viewModel.confirmResetIcons()
+                assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+                expectNoEvents()
+            }
+            assertEquals(0, icons.resets)
+            assertEquals(emptyMap(), preferences.prefs.value.tagIcons)
+        }
 
     @Test
     fun `a late Reset tap never replaces an open tag form`() = runTest(dispatcher) {
