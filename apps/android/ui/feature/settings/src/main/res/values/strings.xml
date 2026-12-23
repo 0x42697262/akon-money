@@ -165,4 +165,14 @@
         <item quantity="one">Main currency is now %1$s · %2$d expense recalculated</item>
         <item quantity="other">Main currency is now %1$s · %2$d expenses recalculated</item>
     </plurals>
+    <string name="settings_reports">Reports</string>
+    <string name="settings_momentum">Momentum</string>
+    <string name="settings_momentum_auto">Auto</string>
+    <string name="settings_momentum_amount">%1$s or more</string>
+    <string name="settings_momentum_no_tags">%1$s, no tags left out</string>
+    <plurals name="settings_momentum_tags">
+        <item quantity="one">%1$s, %2$d tag left out</item>
+        <item quantity="other">%1$s, %2$d tags left out</item>
+    </plurals>
+    <string name="settings_reports_info">Report settings are saved in the database, so backups carry them.</string>
 </resources>

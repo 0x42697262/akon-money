@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
@@ -64,7 +65,7 @@ class SettingsViewModelTest {
                 override suspend fun setBreakdownGroupBy(groupBy: GroupBy): Unit =
                     throw DomainError.Storage(SYNTHETIC_LOG_FAILURE)
             }
-        val viewModel = SettingsViewModel(refusing)
+        val viewModel = SettingsViewModel(refusing, FakeCurrencyRepository())
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
 
@@ -83,7 +84,7 @@ class SettingsViewModelTest {
             object : PreferencesRepository by preferences {
                 override fun preferences(): Flow<Preferences> = failure.guard(preferences.preferences())
             }
-        val viewModel = SettingsViewModel(guarded)
+        val viewModel = SettingsViewModel(guarded, FakeCurrencyRepository())
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         assertEquals(LoadState.Error, viewModel.state.value.load)
@@ -94,11 +95,28 @@ class SettingsViewModelTest {
         assertEquals(LoadState.Content, viewModel.state.value.load)
     }
 
+    private val currency = FakeCurrencyRepository()
+
     private fun TestScope.started(): SettingsViewModel {
-        val viewModel = SettingsViewModel(preferences)
+        val viewModel = SettingsViewModel(preferences, currency)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
+    }
+
+    @Test
+    fun `the state carries the momentum settings and the main currency for its summary`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(PHP, viewModel.state.value.mainCurrency)
+        assertEquals(MomentumRow(amount = null, leftOut = 0), viewModel.state.value.momentum)
+
+        preferences.setMomentumSettings(MomentumSettings(250_000L, "PHP", listOf(36L, 37L, 36L)))
+        advanceUntilIdle()
+        assertEquals(MomentumRow(amount = "₱2,500", leftOut = 2), viewModel.state.value.momentum)
+
+        currency.main.value = USD
+        advanceUntilIdle()
+        assertEquals(MomentumRow(amount = null, leftOut = 2), viewModel.state.value.momentum)
     }
 
     @Test

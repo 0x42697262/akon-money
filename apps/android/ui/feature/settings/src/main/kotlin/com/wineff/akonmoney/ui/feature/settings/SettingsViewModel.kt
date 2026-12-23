@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -20,7 +21,11 @@ import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.ui.core.format.FractionMode
+import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
@@ -48,12 +53,25 @@ sealed interface ThemeSelection {
     data class Preset(val preset: ThemePreset) : ThemeSelection
 }
 
+data class MomentumRow(val amount: String?, val leftOut: Int)
+
 @Immutable
 data class SettingsState(
     val load: LoadState = LoadState.Loading,
     val preferences: Preferences = Preferences(),
     val comingSoon: SettingsItem? = null,
+    val mainCurrency: Currency? = null,
 ) {
+    val momentum: MomentumRow
+        get() {
+            val settings = preferences.momentum
+            val amount =
+                mainCurrency?.let { main ->
+                    settings.customThreshold(main.code)?.let { formatMoney(it, main.format(), FractionMode.Auto) }
+                }
+            return MomentumRow(amount = amount, leftOut = settings.excludedTagIds.distinct().size)
+        }
+
     val homeStart: StartChoice<HomePage>
         get() = if (preferences.homeStartLastViewed) {
             StartChoice.LastViewed
@@ -79,7 +97,8 @@ sealed interface SettingsEvent {
     data class SaveFailed(val code: ErrorCode) : SettingsEvent
 }
 
-class SettingsViewModel(private val preferences: PreferencesRepository) : ViewModel() {
+class SettingsViewModel(private val preferences: PreferencesRepository, currency: CurrencyRepository) :
+    ViewModel() {
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
 
     val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
@@ -87,8 +106,8 @@ class SettingsViewModel(private val preferences: PreferencesRepository) : ViewMo
     private val loadRetry = LoadRetry()
 
     val state: StateFlow<SettingsState> =
-        combine(preferences.preferences(), comingSoon) { prefs, soon ->
-            SettingsState(load = LoadState.Content, preferences = prefs, comingSoon = soon)
+        combine(preferences.preferences(), comingSoon, currency.mainCurrency()) { prefs, soon, main ->
+            SettingsState(load = LoadState.Content, preferences = prefs, comingSoon = soon, mainCurrency = main)
         }.recoverLoad(loadRetry) { SettingsState(load = LoadState.Error) }
             .stateIn(
                 viewModelScope,

@@ -210,6 +210,7 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions, editingEmptyN
                 onCheckedChange = actions.onShowIds,
             ),
             unusualDaysGroup(state, actions),
+            reportsGroup(state.momentum, actions.onMomentum),
         )
     SettingsPage(stringResource(R.string.settings_general), actions.onBack, items)
     if (editing) {
@@ -288,6 +289,32 @@ internal fun swipeDeleteEntries(): Map<SwipeDelete, String> = mapOf(
 @Composable
 internal fun swipeDeleteSummaries(): Map<SwipeDelete, String> =
     mapOf(SwipeDelete.Off to stringResource(R.string.settings_swipe_off_summary))
+
+@Composable
+private fun reportsGroup(momentum: MomentumRow, onMomentum: () -> Unit): Preference.PreferenceGroup {
+    val amount =
+        momentum.amount?.let { stringResource(R.string.settings_momentum_amount, it) }
+            ?: stringResource(R.string.settings_momentum_auto)
+    val summary =
+        if (momentum.leftOut == 0) {
+            stringResource(R.string.settings_momentum_no_tags, amount)
+        } else {
+            pluralStringResource(R.plurals.settings_momentum_tags, momentum.leftOut, amount, momentum.leftOut)
+        }
+    return Preference.PreferenceGroup(
+        title = stringResource(R.string.settings_reports),
+        preferenceItems =
+        listOf(
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(R.string.settings_momentum),
+                subtitle = summary,
+                showChevron = true,
+                onClick = onMomentum,
+            ),
+            Preference.PreferenceItem.InfoPreference(title = stringResource(R.string.settings_reports_info)),
+        ),
+    )
+}
 
 @Composable
 private fun unusualDaysGroup(state: SettingsState, actions: SettingsActions): Preference.PreferenceGroup {

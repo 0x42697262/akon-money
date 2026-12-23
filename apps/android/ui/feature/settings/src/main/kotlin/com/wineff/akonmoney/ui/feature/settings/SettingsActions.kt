@@ -41,4 +41,5 @@ class SettingsActions(
     val onEmptyNoteMode: (EmptyNoteMode) -> Unit = {},
     val onEmptyNoteText: (String) -> Unit = {},
     val onHeaderTapFilter: (Boolean) -> Unit = {},
+    val onMomentum: () -> Unit = {},
 )
