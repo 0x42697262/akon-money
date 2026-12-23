@@ -303,7 +303,7 @@ impl Store {
 
     pub fn analyze(&self, from: String, to: String, zone_id: String) -> Result<AnalyticsReportOut, FfiError> {
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
         Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, &zone)))
@@ -311,7 +311,7 @@ impl Store {
 
     pub fn analyze_spending(&self, from: String, to: String, zone_id: String) -> Result<AnalyticsReportOut, FfiError> {
         let conn = self.conn()?;
-        let records = spending_only(&analytics_records(store::read::expenses::all(&conn)?));
+        let records = spending_only(&analytics_records(store::read::expenses::dated(&conn)?));
         let zone = zone_of(&zone_id)?;
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
         Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, &zone)))
@@ -326,7 +326,7 @@ impl Store {
         zone_id: String,
     ) -> Result<DrillDownOut, FfiError> {
         let conn = self.conn()?;
-        let rows = store::read::expenses::all(&conn)?;
+        let rows = store::read::expenses::dated(&conn)?;
         let records = analytics_records(rows.clone());
         let zone = zone_of(&zone_id)?;
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
@@ -349,7 +349,7 @@ impl Store {
         zone_id: String,
     ) -> Result<OverviewOut, FfiError> {
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
         let today = date_of(&today)?;
         let group_by: analytics::overview::GroupBy = group_by.into();
@@ -370,7 +370,7 @@ impl Store {
         zone_id: String,
     ) -> Result<AnalyticsReportOut, FfiError> {
         let conn = self.conn()?;
-        let records = spending_only(&analytics_records(store::read::expenses::all(&conn)?));
+        let records = spending_only(&analytics_records(store::read::expenses::dated(&conn)?));
         let zone = zone_of(&zone_id)?;
         let parts = ranges
             .iter()
@@ -387,7 +387,7 @@ impl Store {
         zone_id: String,
     ) -> Result<DrillDownOut, FfiError> {
         let conn = self.conn()?;
-        let rows = store::read::expenses::all(&conn)?;
+        let rows = store::read::expenses::dated(&conn)?;
         let records = analytics_records(rows.clone());
         let zone = zone_of(&zone_id)?;
         let today = date_of(&today)?;
@@ -416,7 +416,7 @@ impl Store {
         zone_id: String,
     ) -> Result<OverviewOut, FfiError> {
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
         let overview = analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), &zone);
@@ -425,7 +425,7 @@ impl Store {
 
     pub fn month_pace(&self, today: String, zone_id: String) -> Result<MonthPaceOut, FfiError> {
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
         let pace = analytics::overview::month_pace(&records, date_of(&today)?, &zone);
         Ok(MonthPaceOut::new(pace))
@@ -439,7 +439,7 @@ impl Store {
         zone_id: String,
     ) -> Result<CategorySeriesOut, FfiError> {
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
         Ok(CategorySeriesOut::new(analytics::drill::category_series(&clipped, &name, &zone)))
@@ -453,7 +453,7 @@ impl Store {
         zone_id: String,
     ) -> Result<ExtendedReportOut, FfiError> {
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
         let units = Units(report_exponent(&records));
         let options = options.into_options(from, to, units);
@@ -468,7 +468,7 @@ impl Store {
     ) -> Result<LifestyleInflationOut, FfiError> {
         let steps = steps.into_iter().map(IncomeStepInput::into_step).collect::<Result<Vec<_>, _>>()?;
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let records = analytics_records(store::read::expenses::dated(&conn)?);
         let zone = zone_of(&zone_id)?;
         Ok(analytics::inflation_steps::lifestyle_inflation_steps(&records, &steps, date_of(&as_of)?, &zone).into())
     }
@@ -485,7 +485,7 @@ impl Store {
         let history = store::models::ExpenseQuery { from: None, to: None, ..bounded.clone() };
         let conn = self.conn()?;
         let ids = store::read::expenses::ids(&conn, &history, &zone)?;
-        let records: Vec<analytics::input::Expense> = analytics_records(store::read::expenses::all(&conn)?)
+        let records: Vec<analytics::input::Expense> = analytics_records(store::read::expenses::dated(&conn)?)
             .into_iter()
             .filter(|record| ids.contains(&record.id))
             .collect();
@@ -1585,5 +1585,173 @@ mod tests {
         assert_eq!(exported("Z"), vec!["2026/03/31"]);
         drop(store);
         remove_if_present(path);
+    }
+
+    const NEEDS_A_DATE: [&str; 6] = [
+        "+12026-07-08",
+        "-0001-01-01",
+        "9999-12-31T23:00:00-05:00",
+        "0000-01-01T00:00:00+08:00",
+        "sometime in November",
+        "",
+    ];
+
+    fn add_rows_that_need_a_date(store: &Store) {
+        let conn = store.conn().unwrap();
+        for spent_at in NEEDS_A_DATE {
+            conn.execute(
+                "INSERT INTO expenses (amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at,
+                     main_amount_minor, main_currency_code)
+                 VALUES (5000000, 'KWD', 3, 'undated', ?1, '2026-01-01', '2026-01-01', 5000000, 'KWD')",
+                [spent_at],
+            )
+            .unwrap();
+            conn.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (last_insert_rowid(), 0)", []).unwrap();
+        }
+    }
+
+    fn unchanged_by_rows_that_need_a_date<T: PartialEq + std::fmt::Debug>(name: &str, read: impl Fn(&Store) -> T) {
+        let (store, path) = new_store(name);
+        for month in ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"] {
+            store.create_expense(expense(100_000, &format!("{month}-05"), &[0]), MANILA.into()).unwrap();
+            store.create_expense(expense(40_000, &format!("{month}-06"), &[72]), MANILA.into()).unwrap();
+        }
+        let before = read(&store);
+        add_rows_that_need_a_date(&store);
+        assert_eq!(read(&store), before, "{name}");
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    fn whole_history() -> Vec<crate::records::DateRangeInput> {
+        vec![crate::records::DateRangeInput { from: "2026-07-01".into(), to: "2026-11-30".into() }]
+    }
+
+    fn daily_food() -> DrillFilterInput {
+        DrillFilterInput::Group { by: GroupByInput::Category, name: "Daily Food".into() }
+    }
+
+    #[test]
+    fn list_and_day_summaries_leave_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-list.db", |store| {
+            let page = store.list_expenses(all_pages(), MANILA.into()).unwrap();
+            let days = store.day_summaries(all_pages(), MANILA.into()).unwrap();
+            (page.total, page.items.first().map(|item| item.spent_on.clone()), days.len())
+        });
+    }
+
+    #[test]
+    fn analyze_leaves_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-analyze.db", |store| {
+            let report = store.analyze("".into(), "".into(), MANILA.into()).unwrap();
+            (report.baseline.total_outflows_minor, report.baseline.num_transactions, report.month_count)
+        });
+    }
+
+    #[test]
+    fn analyze_spending_leaves_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-spending.db", |store| {
+            let report = store.analyze_spending("".into(), "".into(), MANILA.into()).unwrap();
+            (report.baseline.total_outflows_minor, report.baseline.num_transactions, report.month_count)
+        });
+    }
+
+    #[test]
+    fn analyze_spending_ranges_leave_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-spending-ranges.db", |store| {
+            let report = store.analyze_spending_ranges(whole_history(), MANILA.into()).unwrap();
+            (report.baseline.total_outflows_minor, report.baseline.num_transactions)
+        });
+    }
+
+    #[test]
+    fn overview_leaves_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-overview.db", |store| {
+            let overview = store
+                .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), GroupByInput::Category, MANILA.into())
+                .unwrap();
+            (overview.total_minor, overview.count, overview.categories.len())
+        });
+    }
+
+    #[test]
+    fn overview_ranges_leave_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-overview-ranges.db", |store| {
+            let overview = store.overview_ranges(whole_history(), "2026-11-30".into(), GroupByInput::Tag, MANILA.into()).unwrap();
+            (overview.total_minor, overview.count)
+        });
+    }
+
+    #[test]
+    fn month_pace_leaves_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-pace.db", |store| {
+            let pace = store.month_pace("2026-11-30".into(), MANILA.into()).unwrap();
+            (pace.spent_minor, pace.previous_total_minor, pace.projected_total_minor)
+        });
+    }
+
+    #[test]
+    fn drill_down_leaves_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-drill.db", |store| {
+            let drill = store
+                .drill_down(daily_food(), "2026-07-01".into(), "2026-11-30".into(), "2026-11-30".into(), MANILA.into())
+                .unwrap();
+            (drill.total_minor, drill.count, drill.expenses.iter().map(|row| row.id).collect::<Vec<_>>())
+        });
+    }
+
+    #[test]
+    fn drill_down_parts_leave_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-drill-parts.db", |store| {
+            let parts = vec![crate::records::DrillPartInput { filter: daily_food(), from: "2026-07-01".into(), to: "2026-11-30".into() }];
+            let drill = store.drill_down_parts(parts, "2026-11-30".into(), MANILA.into()).unwrap();
+            (drill.total_minor, drill.count, drill.expenses.iter().map(|row| row.id).collect::<Vec<_>>())
+        });
+    }
+
+    #[test]
+    fn category_series_leaves_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-series.db", |store| {
+            let series = store.category_series("Daily Food".into(), "".into(), "".into(), MANILA.into()).unwrap();
+            (series.months, series.total_minor, series.txn_count)
+        });
+    }
+
+    #[test]
+    fn extended_metrics_leave_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-extended.db", |store| {
+            let options = ExtendedOptionsInput {
+                impulse_threshold_minor: Some(50_000),
+                impulse_categories: vec![],
+                projection_method: ProjectionMethodInput::Weighted,
+            };
+            let report = store.extended_metrics("".into(), "".into(), options, MANILA.into()).unwrap();
+            (report.transaction_count, report.rolling.first_date, report.impulse.threshold_minor)
+        });
+    }
+
+    #[test]
+    fn lifestyle_inflation_steps_leave_out_rows_that_need_a_date() {
+        use crate::reports::{IncomeStepInput, LifestyleInflationOut};
+        unchanged_by_rows_that_need_a_date("undated-inflation.db", |store| {
+            let steps = vec![
+                IncomeStepInput { from: "2026-01".into(), amount_minor: 4_000_000 },
+                IncomeStepInput { from: "2026-09".into(), amount_minor: 5_000_000 },
+            ];
+            match store.lifestyle_inflation_steps(steps, "2026-12-02".into(), MANILA.into()).unwrap() {
+                LifestyleInflationOut::Ready { report } => {
+                    Some((report.before_avg_minor, report.after_avg_minor, report.months.len()))
+                }
+                _ => None,
+            }
+        });
+    }
+
+    #[test]
+    fn month_curves_leave_out_rows_that_need_a_date() {
+        unchanged_by_rows_that_need_a_date("undated-curves.db", |store| {
+            let curves = store.month_curves(all_pages(), "2026-11-10".into(), MANILA.into()).unwrap();
+            curves.iter().map(|curve| (curve.month.clone(), curve.total_minor)).collect::<Vec<_>>()
+        });
     }
 }
