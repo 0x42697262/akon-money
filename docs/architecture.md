@@ -193,7 +193,7 @@ rate lookup.
    `rebase_rate_needs`. `rebase_main_currency` still refuses while a foreign-currency row needs a
    date (`missing rate …` or `… has an unreadable date`), so no row is left in the old main
    currency. CSV export keeps them, with `spent_at` as stored (the date-only column falls back to
-   that text). Tag usage and `db_stats` still count them.
+   that text). `db_stats` and tag usage (the Tags screen counts) count every stored row, these included, on purpose.
 3. `MoreViewModel` observes `DateRepairRepository.expensesNeedingDate()`; while the list is not
    empty, More shows **Needs a date** with the count (a row in More, like Mihon's queue entries,
    rather than a banner on History, which stays the daily view). It opens `Route.NeedsDate`.
