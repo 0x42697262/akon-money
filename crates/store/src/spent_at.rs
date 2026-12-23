@@ -54,7 +54,11 @@ pub fn repaired(spent_at: &str) -> Option<String> {
         return None;
     }
     let significant = year_digits.trim_start_matches(YEAR_PADDING);
-    let year: i32 = if significant.is_empty() { MIN_SPENT_AT_YEAR } else { significant.parse().ok()? };
+    let year: i32 = if significant.is_empty() {
+        MIN_SPENT_AT_YEAR
+    } else {
+        significant.parse().ok()?
+    };
     if !has_four_digit_year(year) {
         return None;
     }
@@ -117,8 +121,17 @@ mod tests {
 
     #[test]
     fn every_repaired_value_is_a_date_every_read_can_place() {
-        for stored in ["+02026-07-08", "+2026/07/08", "02026-07-08", "+00000-01-01", "+09999-12-31"] {
-            assert!(repaired(stored).is_some_and(|fixed| !needs_date(&fixed)), "{stored}");
+        for stored in [
+            "+02026-07-08",
+            "+2026/07/08",
+            "02026-07-08",
+            "+00000-01-01",
+            "+09999-12-31",
+        ] {
+            assert!(
+                repaired(stored).is_some_and(|fixed| !needs_date(&fixed)),
+                "{stored}"
+            );
         }
     }
 }
