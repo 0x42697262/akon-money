@@ -6,9 +6,11 @@ use rusqlite::Connection;
 use zone::DeviceZone;
 
 use crate::constants::{
-    CSV_HEADER_AMOUNT_DISPLAY, CSV_MINUS_SIGN, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
-    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_ID, CSV_HEADER_NOTES, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, SLASH_DATE_FORMAT,
-    UTF8_BOM,
+    CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
+    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_ID,
+    CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES,
+    CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS,
+    CSV_MINUS_SIGN, SLASH_DATE_FORMAT, UTF8_BOM,
 };
 use crate::error::StoreError;
 use crate::models::{CsvColumnConfig, CsvColumnKey, ExpenseRecord};
@@ -26,6 +28,11 @@ impl CsvColumnKey {
             Self::Notes => CSV_HEADER_NOTES,
             Self::SpentAt => CSV_HEADER_SPENT_AT,
             Self::Tags => CSV_HEADER_TAGS,
+            Self::ExchangeRate => CSV_HEADER_EXCHANGE_RATE,
+            Self::RateSource => CSV_HEADER_RATE_SOURCE,
+            Self::RateDate => CSV_HEADER_RATE_DATE,
+            Self::MainAmountMinor => CSV_HEADER_MAIN_AMOUNT_MINOR,
+            Self::MainCurrencyCode => CSV_HEADER_MAIN_CURRENCY_CODE,
         }
     }
 
@@ -54,6 +61,11 @@ impl CsvColumnKey {
                 .map(|tag| tag.name.as_str())
                 .collect::<Vec<_>>()
                 .join(", "),
+            Self::ExchangeRate => expense.exchange_rate.clone(),
+            Self::RateSource => expense.rate_source.clone(),
+            Self::RateDate => expense.rate_date.clone(),
+            Self::MainAmountMinor => expense.main_amount_minor.to_string(),
+            Self::MainCurrencyCode => expense.main_currency_code.clone(),
         }
     }
 }
@@ -69,6 +81,11 @@ pub fn default_columns() -> Vec<CsvColumnConfig> {
         CsvColumnKey::Notes,
         CsvColumnKey::SpentAt,
         CsvColumnKey::Tags,
+        CsvColumnKey::ExchangeRate,
+        CsvColumnKey::RateSource,
+        CsvColumnKey::RateDate,
+        CsvColumnKey::MainAmountMinor,
+        CsvColumnKey::MainCurrencyCode,
     ]
     .into_iter()
     .map(|key| CsvColumnConfig {
@@ -250,10 +267,82 @@ mod tests {
         )
         .unwrap();
         let lines: Vec<&str> = csv.lines().collect();
-        assert_eq!(lines[0], "id,amount_display,amount_minor,currency_code,currency_exponent,notes,spent_at,tags");
+        assert_eq!(
+            lines[0],
+            "id,amount_display,amount_minor,currency_code,currency_exponent,notes,spent_at,tags,\
+             exchange_rate,rate_source,rate_date,main_amount_minor,main_currency_code"
+        );
         assert!(lines[1].contains("\"he said \"\"great\"\"\""));
         assert!(lines[1].contains("\"₱1,234.56\""));
         assert!(lines[1].contains("\"Eating Out, Date\""));
+    }
+
+    #[test]
+    fn default_columns_keep_the_old_columns_in_order_and_end_with_the_rate_columns() {
+        let keys: Vec<CsvColumnKey> = default_columns()
+            .into_iter()
+            .map(|column| column.key)
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                CsvColumnKey::Id,
+                CsvColumnKey::AmountDisplay,
+                CsvColumnKey::AmountMinor,
+                CsvColumnKey::CurrencyCode,
+                CsvColumnKey::CurrencyExponent,
+                CsvColumnKey::Notes,
+                CsvColumnKey::SpentAt,
+                CsvColumnKey::Tags,
+                CsvColumnKey::ExchangeRate,
+                CsvColumnKey::RateSource,
+                CsvColumnKey::RateDate,
+                CsvColumnKey::MainAmountMinor,
+                CsvColumnKey::MainCurrencyCode,
+            ]
+        );
+    }
+
+    #[test]
+    fn renders_the_exact_rate_and_main_amount_of_foreign_and_main_rows() {
+        let dollar = ExpenseRecord {
+            amount_minor: 2_000,
+            currency_code: "USD".into(),
+            main_amount_minor: 127_626,
+            exchange_rate: "63.8130".into(),
+            rate_source: "ecb_provisional".into(),
+            rate_date: "2026-11-13".into(),
+            ..rec(2_000, "", vec![])
+        };
+        let rate_columns = [
+            col(CsvColumnKey::ExchangeRate, "exchange_rate"),
+            col(CsvColumnKey::RateSource, "rate_source"),
+            col(CsvColumnKey::RateDate, "rate_date"),
+            col(CsvColumnKey::MainAmountMinor, "main_amount_minor"),
+            col(CsvColumnKey::MainCurrencyCode, "main_currency_code"),
+        ];
+
+        let csv = expenses_to_csv_with_columns(
+            &[dollar, rec(24_500, "", vec![])],
+            &rate_columns,
+            &manila(),
+        )
+        .unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+
+        assert_eq!(lines[1], "63.8130,ecb_provisional,2026-11-13,127626,PHP");
+        assert_eq!(lines[2], "1,same,,24500,PHP");
+    }
+
+    #[test]
+    fn the_main_amount_stays_in_minor_units_when_the_amount_is_divided() {
+        let mut divided = col(CsvColumnKey::MainAmountMinor, "main_amount_minor");
+        divided.amount_minor_divided = true;
+
+        let csv =
+            expenses_to_csv_with_columns(&[rec(5, "", vec![])], &[divided], &manila()).unwrap();
+
+        assert_eq!(csv.lines().nth(1), Some("5"));
     }
 
     #[test]

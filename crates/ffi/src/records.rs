@@ -362,6 +362,11 @@ pub enum CsvColumnKeyInput {
     Notes,
     SpentAt,
     Tags,
+    ExchangeRate,
+    RateSource,
+    RateDate,
+    MainAmountMinor,
+    MainCurrencyCode,
 }
 
 impl From<CsvColumnKeyInput> for models::CsvColumnKey {
@@ -375,6 +380,11 @@ impl From<CsvColumnKeyInput> for models::CsvColumnKey {
             CsvColumnKeyInput::Notes => models::CsvColumnKey::Notes,
             CsvColumnKeyInput::SpentAt => models::CsvColumnKey::SpentAt,
             CsvColumnKeyInput::Tags => models::CsvColumnKey::Tags,
+            CsvColumnKeyInput::ExchangeRate => models::CsvColumnKey::ExchangeRate,
+            CsvColumnKeyInput::RateSource => models::CsvColumnKey::RateSource,
+            CsvColumnKeyInput::RateDate => models::CsvColumnKey::RateDate,
+            CsvColumnKeyInput::MainAmountMinor => models::CsvColumnKey::MainAmountMinor,
+            CsvColumnKeyInput::MainCurrencyCode => models::CsvColumnKey::MainCurrencyCode,
         }
     }
 }
@@ -390,6 +400,11 @@ impl From<models::CsvColumnKey> for CsvColumnKeyInput {
             models::CsvColumnKey::Notes => CsvColumnKeyInput::Notes,
             models::CsvColumnKey::SpentAt => CsvColumnKeyInput::SpentAt,
             models::CsvColumnKey::Tags => CsvColumnKeyInput::Tags,
+            models::CsvColumnKey::ExchangeRate => CsvColumnKeyInput::ExchangeRate,
+            models::CsvColumnKey::RateSource => CsvColumnKeyInput::RateSource,
+            models::CsvColumnKey::RateDate => CsvColumnKeyInput::RateDate,
+            models::CsvColumnKey::MainAmountMinor => CsvColumnKeyInput::MainAmountMinor,
+            models::CsvColumnKey::MainCurrencyCode => CsvColumnKeyInput::MainCurrencyCode,
         }
     }
 }

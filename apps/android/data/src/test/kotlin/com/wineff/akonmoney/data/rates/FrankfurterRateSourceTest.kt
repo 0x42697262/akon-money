@@ -16,8 +16,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private val FRIDAY: LocalDate = LocalDate.parse("2026-11-13")
-private const val BASE_URL = "https://rates.test/v1"
-private const val OK_BODY = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"PHP":63.813}}"""
+private val SUNDAY: LocalDate = LocalDate.parse("2026-11-15")
+private const val BASE_URL = "https://rates.test/v2"
+private const val OK_BODY = """{"date":"2026-11-13","base":"USD","quote":"PHP","rate":63.813}"""
+private const val NOT_FOUND_BODY = """{"status":404,"message":"not found"}"""
+private const val INVALID_CURRENCY_BODY = """{"status":422,"message":"invalid currency: ABC"}"""
 
 private class ScriptedTransport(private vararg val answers: () -> HttpResponse) : HttpTransport {
     val urls = mutableListOf<String>()
@@ -34,7 +37,7 @@ private class ScriptedTransport(private vararg val answers: () -> HttpResponse) 
 
 private fun ok(body: String = OK_BODY): () -> HttpResponse = { HttpResponse(RateConstants.HTTP_OK, body) }
 
-private fun status(code: Int): () -> HttpResponse = { HttpResponse(code, "") }
+private fun status(code: Int, body: String = ""): () -> HttpResponse = { HttpResponse(code, body) }
 
 private fun timeout(): () -> HttpResponse = { throw SocketTimeoutException("read timed out") }
 
@@ -43,14 +46,23 @@ class FrankfurterRateSourceTest {
         FrankfurterRateSource(transport, StandardTestDispatcher(testScheduler), BASE_URL)
 
     @Test
-    fun `a good answer is one capped json request for the pair and day`() = runTest {
+    fun `a good answer is one capped json request for the ecb rate of the pair and day`() = runTest {
         val transport = ScriptedTransport(ok())
 
         assertEquals(FetchedRate("63.813", FRIDAY), source(transport).fetch("USD", "PHP", FRIDAY))
 
-        assertEquals(listOf("$BASE_URL/2026-11-13?base=USD&symbols=PHP"), transport.urls)
+        assertEquals(listOf("$BASE_URL/providers/ecb/rate/USD/PHP?date=2026-11-13"), transport.urls)
         assertEquals(listOf(mapOf("Accept" to "application/json")), transport.headers)
         assertEquals(listOf(RateConstants.MAX_BODY_BYTES), transport.limits)
+    }
+
+    @Test
+    fun `a day without a fix answers the nearest earlier published day`() = runTest {
+        val transport = ScriptedTransport(ok())
+
+        assertEquals(FetchedRate("63.813", FRIDAY), source(transport).fetch("USD", "PHP", SUNDAY))
+
+        assertEquals(listOf("$BASE_URL/providers/ecb/rate/USD/PHP?date=2026-11-15"), transport.urls)
     }
 
     @Test
@@ -79,8 +91,11 @@ class FrankfurterRateSourceTest {
     fun `client errors, non-json and oversized answers fail at once`() = runTest {
         val answers =
             listOf(
-                status(404),
+                status(400),
+                status(404, NOT_FOUND_BODY),
+                status(422, INVALID_CURRENCY_BODY),
                 ok("<html>captive portal</html>"),
+                ok(NOT_FOUND_BODY),
                 ok(OK_BODY + " ".repeat(RateConstants.MAX_BODY_BYTES)),
             )
         answers.forEach { answer ->
@@ -91,19 +106,25 @@ class FrankfurterRateSourceTest {
     }
 
     @Test
-    fun `answers with a wrong base, a bad date or a bad rate are rejected`() = runTest {
+    fun `answers with a wrong base or quote, a bad date or a bad rate are rejected`() = runTest {
         val bodies =
             listOf(
-                """{"base":"EUR","date":"2026-11-13","rates":{"PHP":63.813}}""",
-                """{"date":"2026-11-13","rates":{"PHP":63.813}}""",
-                """{"base":"USD","date":"13/11/2026","rates":{"PHP":63.813}}""",
-                """{"base":"USD","rates":{"PHP":63.813}}""",
-                """{"base":"USD","date":"2026-11-13","rates":{}}""",
-                """{"base":"USD","date":"2026-11-13","rates":{"PHP":"63.813"}}""",
-                """{"base":"USD","date":"2026-11-13","rates":{"PHP":-1}}""",
-                """{"base":"USD","date":"2026-11-13","rates":{"PHP":0}}""",
-                """{"base":"USD","date":"2026-11-13","rates":{"PHP":null}}""",
-                """{"base":"USD","date":"2026-11-13","rates":[63.813]}""",
+                """{"date":"2026-11-13","base":"EUR","quote":"PHP","rate":63.813}""",
+                """{"date":"2026-11-13","quote":"PHP","rate":63.813}""",
+                """{"date":"2026-11-13","base":"USD","quote":"JPY","rate":63.813}""",
+                """{"date":"2026-11-13","base":"USD","rate":63.813}""",
+                """{"date":"2026-11-13","base":"USD","quote":63.813,"rate":63.813}""",
+                """{"date":"13/11/2026","base":"USD","quote":"PHP","rate":63.813}""",
+                """{"base":"USD","quote":"PHP","rate":63.813}""",
+                """{"date":"2026-11-13","base":"USD","quote":"PHP"}""",
+                """{"date":"2026-11-13","base":"USD","quote":"PHP","rate":"63.813"}""",
+                """{"date":"2026-11-13","base":"USD","quote":"PHP","rate":-1}""",
+                """{"date":"2026-11-13","base":"USD","quote":"PHP","rate":0}""",
+                """{"date":"2026-11-13","base":"USD","quote":"PHP","rate":null}""",
+                """{"date":"2026-11-13","base":"USD","quote":"PHP","rate":[63.813]}""",
+                """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"PHP":63.813}}""",
+                """[{"date":"2026-11-13","base":"USD","quote":"PHP","rate":63.813}]""",
+                """{"status":404,"message":"not found"}""",
             )
         bodies.forEach { body ->
             assertFailsWith<DomainError.Network>(body) { FrankfurterParser.parse(body, "USD", "PHP") }
@@ -130,10 +151,11 @@ class FrankfurterRateSourceTest {
             )
         val final =
             listOf(
-                ScriptedTransport(status(404)),
+                ScriptedTransport(status(404, NOT_FOUND_BODY)),
+                ScriptedTransport(status(422, INVALID_CURRENCY_BODY)),
                 ScriptedTransport(ok("<html>captive portal</html>")),
                 ScriptedTransport(ok(OK_BODY + " ".repeat(RateConstants.MAX_BODY_BYTES))),
-                ScriptedTransport(ok("""{"base":"USD","date":"2026-11-13","rates":{}}""")),
+                ScriptedTransport(ok("""{"date":"2026-11-13","base":"USD","quote":"PHP"}""")),
             )
 
         transient.forEach { transport ->
@@ -148,10 +170,10 @@ class FrankfurterRateSourceTest {
 
     @Test
     fun `integer, tiny and exponent rates reach the store as plain decimals`() {
-        val integer = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"JPY":157}}"""
-        val tiny = """{"amount":1.0,"base":"IDR","date":"2026-01-05","rates":{"EUR":0.000051216}}"""
-        val exponent = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"PHP":5.1E-5}}"""
-        val lowerExponent = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"PHP":5.1e-05}}"""
+        val integer = """{"date":"2026-11-13","base":"USD","quote":"JPY","rate":157}"""
+        val tiny = """{"date":"2026-01-05","base":"IDR","quote":"EUR","rate":0.000051216}"""
+        val exponent = """{"date":"2026-11-13","base":"USD","quote":"PHP","rate":5.1E-5}"""
+        val lowerExponent = """{"date":"2026-11-13","base":"USD","quote":"PHP","rate":5.1e-05}"""
 
         assertEquals(FetchedRate("157", FRIDAY), FrankfurterParser.parse(integer, "USD", "JPY"))
         assertEquals(
@@ -192,4 +214,4 @@ class FrankfurterRateSourceTest {
     }
 }
 
-private fun phpRate(literal: String) = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"PHP":$literal}}"""
+private fun phpRate(literal: String) = """{"date":"2026-11-13","base":"USD","quote":"PHP","rate":$literal}"""

@@ -81,11 +81,19 @@ A CSV shortcut exists but needs care:
 - An older row deleted and brought back with **UNDO** after the upgrade gets a new, larger ID, so
   it survives the filter while the backup still holds the original. Recognize it by its date,
   amount, tags and note, which match a row already in the backup, and remove it from the file.
-- Releases before this code ignore `currency_code` on Import CSV…: each row's `amount_minor` is
-  stored as the main currency, so a non-main-currency expense comes back with the wrong value.
-  Remove those rows from the file and re-enter them by hand. Releases built from this code refuse a
-  non-main-currency row with a `line N:` error instead of relabeling it, and the whole import
-  changes nothing.
+- Non-main-currency rows depend on the release you went back to:
+  - Releases before multi-currency support ignore `currency_code` on Import CSV…: each row's
+    `amount_minor` is stored as the main currency, so a non-main-currency expense comes back with
+    the wrong value. Remove those rows from the file and re-enter them by hand.
+  - Releases with multi-currency support but without the CSV rate columns refuse a
+    non-main-currency row with a `line N:` error instead of relabeling it, and the whole import
+    changes nothing. Remove those rows from the file and re-enter them by hand.
+  - Releases with the CSV rate columns (`exchange_rate`, `rate_source`, `rate_date`,
+    `main_amount_minor`, `main_currency_code`, exported by default) import a non-main-currency row
+    with its own rate and the same main amount, so it comes back unchanged. Keep those columns on
+    in step 1, and keep `currency_code` on too. The restored app must have the same main currency
+    as the exporting app; otherwise the import is refused, and you change the main currency first
+    or re-enter the rows.
 - The import adds rows all or nothing, so a file it rejects changes nothing.
 
 A backup made by the new release is refused by the older app (unsupported schema version).

@@ -141,6 +141,11 @@ private val csvKeys: Map<CsvColumnKey, CsvColumnKeyInput> =
         CsvColumnKey.Notes to CsvColumnKeyInput.NOTES,
         CsvColumnKey.SpentAt to CsvColumnKeyInput.SPENT_AT,
         CsvColumnKey.Tags to CsvColumnKeyInput.TAGS,
+        CsvColumnKey.ExchangeRate to CsvColumnKeyInput.EXCHANGE_RATE,
+        CsvColumnKey.RateSource to CsvColumnKeyInput.RATE_SOURCE,
+        CsvColumnKey.RateDate to CsvColumnKeyInput.RATE_DATE,
+        CsvColumnKey.MainAmountMinor to CsvColumnKeyInput.MAIN_AMOUNT_MINOR,
+        CsvColumnKey.MainCurrencyCode to CsvColumnKeyInput.MAIN_CURRENCY_CODE,
     )
 
 private fun CsvColumnConfigOut.toDomain(): CsvColumn = CsvColumn(

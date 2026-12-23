@@ -16,7 +16,6 @@ private const val DAILY_FOOD_TAG_ID = 0L
 private const val MANILA_ZONE_ID = "Asia/Manila"
 private const val PAGE_SIZE = 20L
 private const val DB_FILE_NAME = "ffi-smoke.db"
-private const val MINOR_PER_PESO = 100.0
 private const val CENTAVO_EXPONENT = 2u
 private const val MEDIUM_INDEX = 2
 private const val MEDIUM_MIN = 10_001L
@@ -78,7 +77,7 @@ class StoreSmokeTest {
             assertEquals(1L, page.total)
 
             val pace = store.monthPace("2026-11-14", MANILA_ZONE_ID)
-            assertEquals(LUNCH_MINOR / MINOR_PER_PESO, pace.spent)
+            assertEquals(LUNCH_MINOR, pace.spentMinor)
         }
     }
 
