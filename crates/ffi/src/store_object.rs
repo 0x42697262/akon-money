@@ -866,6 +866,44 @@ mod tests {
     }
 
     #[test]
+    fn momentum_settings_and_their_tag_ids_survive_a_rename_and_a_backup_restore() {
+        let (source, source_path, buy, gizmos, lease) = momentum_store("momentum-snap-source.db");
+        let key = "akon-money:momentum:settings:v1";
+        let value = format!(r#"{{"threshold_minor":null,"currency":null,"excluded_tag_ids":[{gizmos},{lease}]}}"#);
+        source.put_app_state(key.into(), value.clone()).unwrap();
+        let renamed = NewTagInput {
+            id: None,
+            name: "Gizmo Gear".into(),
+            color: "#5856D6".into(),
+            category: "Things".into(),
+            is_transfer: false,
+        };
+        source.update_tag(gizmos, renamed).unwrap();
+        let snapshot = tmp("momentum-snap-file.db");
+        remove_if_present(&snapshot);
+        source.snapshot_db(snapshot.to_string_lossy().into_owned()).unwrap();
+
+        let (target, target_path) = new_store("momentum-snap-target.db");
+        target.restore_db(snapshot.to_string_lossy().into_owned()).unwrap();
+        let restored = target.list_app_state().unwrap();
+        let saved = restored.iter().find(|entry| entry.key == key).map(|entry| entry.value.clone());
+        assert_eq!(saved, Some(value));
+        let options = MomentumOptionsInput { threshold_minor: None, excluded_tag_ids: vec![gizmos, lease] };
+        let report = target.momentum("".into(), "".into(), options, MANILA.into()).unwrap();
+        assert!(report.events.iter().all(|event| event.id != buy));
+        let open = MomentumOptionsInput { threshold_minor: None, excluded_tag_ids: vec![] };
+        let report = target.momentum("".into(), "".into(), open, MANILA.into()).unwrap();
+        let event = report.events.iter().find(|event| event.id == buy).unwrap();
+        assert_eq!((event.tag_id, event.category.as_str()), (Some(gizmos), "Gizmo Gear"));
+
+        drop(source);
+        drop(target);
+        remove_if_present(&source_path);
+        remove_if_present(&target_path);
+        remove_if_present(&snapshot);
+    }
+
+    #[test]
     fn csv_export_and_import_round_trip() {
         let (store, path) = new_store("csv.db");
         store.create_expense(expense(700, "2026-11-01", &[0]), MANILA.into()).unwrap();
