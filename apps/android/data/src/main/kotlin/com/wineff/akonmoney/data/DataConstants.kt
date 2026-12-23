@@ -58,6 +58,8 @@ internal object DataLogEvents {
     const val STORED_VALUE_MALFORMED = "stored_value_malformed"
     const val STORED_VALUE_RESET = "stored_value_reset"
     const val KEY_FIELD = "key"
+    const val RESTORE_DATES_REPAIRED = "restore_dates_repaired"
+    const val COUNT_FIELD = "count"
 }
 
 object DebugLogConstants {

@@ -20,6 +20,7 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.UndatedExpense
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
@@ -76,6 +77,12 @@ interface ExpenseRepository {
     suspend fun restoreMany(deleted: List<Expense>): List<Expense>
 
     suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int
+}
+
+interface DateRepairRepository {
+    fun expensesNeedingDate(): Flow<List<UndatedExpense>>
+
+    suspend fun setDate(id: Long, date: LocalDate)
 }
 
 interface TagRepository {

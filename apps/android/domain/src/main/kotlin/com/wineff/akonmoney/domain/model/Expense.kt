@@ -27,6 +27,15 @@ data class Expense(
     val isSpending: Boolean get() = tags.none { it.isTransfer }
 }
 
+data class UndatedExpense(
+    val id: Long,
+    val amountDisplay: String,
+    val currency: Currency,
+    val notes: String,
+    val savedAs: String,
+    val tags: List<Tag>,
+)
+
 sealed interface DraftAmount {
     data class Expression(val text: String) : DraftAmount
 
