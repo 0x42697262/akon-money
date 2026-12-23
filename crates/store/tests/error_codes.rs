@@ -237,6 +237,23 @@ fn rebasing_names_the_missing_rate_and_the_rows_that_need_a_date() {
 }
 
 #[test]
+fn rebasing_refuses_every_row_that_needs_a_date_with_its_own_code() {
+    let zone = DeviceZone::parse("Asia/Manila").unwrap();
+    for spent_at in [
+        "+12026-07-08",
+        "-0001-01-01",
+        "9999-12-31T23:00:00-05:00",
+        "0000-01-01T00:00:00+08:00",
+        "someday",
+    ] {
+        let mut conn = mem();
+        let id = insert_expense(&conn, spent_at);
+        let refused = store::write::currency::rebase_main_currency(&mut conn, "USD", &[], &zone, now());
+        assert_eq!(invalid(refused), ErrorCode::MainCurrencyNeedsDates { expense_id: id }, "{spent_at}");
+    }
+}
+
+#[test]
 fn tag_writes_name_their_failure() {
     use store::write::tags::{create, rename_category, update};
     let mut conn = mem();
