@@ -41,6 +41,7 @@ import com.wineff.akonmoney.domain.report.CategoryComparison
 import com.wineff.akonmoney.domain.report.CategorySeries
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
+import com.wineff.akonmoney.domain.report.DrillPart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.report.MonthPace
@@ -147,28 +148,30 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
         (range.from == null || !day.isBefore(range.from)) && (range.to == null || !day.isAfter(range.to))
 }
 
+private const val OVERVIEW_DAYS = 14L
+
 class FakeReportRepository : ReportRepository {
     override fun firstSpentOn(): Flow<LocalDate?> = flowOf(null)
 
     val pace =
         MutableStateFlow(
-            MonthPace("2026-11", 14, 30, 18_420.0, 16_980.0, 36_950.0, 8.48, 39_471.4),
+            MonthPace("2026-11", 14, 30, 1_842_000, 1_698_000, 3_695_000, 144_000, 8.48, 3_947_140),
         )
     val categories =
         MutableStateFlow(
             listOf(
-                CategoryComparison("Food", "#FF9500", 7_210.0, 39.0, 5_462.0, 32.0),
-                CategoryComparison("Bills", "#30B0C7", 5_400.0, 29.0, 5_294.0, 2.0),
-                CategoryComparison("Shopping", "#AF52DE", 2_130.0, 12.0, 2_393.0, -11.0),
-                CategoryComparison("Health", "#FF3B30", 2_050.0, 11.0, 2_697.0, -24.0),
-                CategoryComparison("Other", "#8E8E93", 1_630.0, 9.0, 0.0, null),
+                CategoryComparison("Food", "#FF9500", 721_000, 39.0, 546_200, 32.0),
+                CategoryComparison("Bills", "#30B0C7", 540_000, 29.0, 529_400, 2.0),
+                CategoryComparison("Shopping", "#AF52DE", 213_000, 12.0, 239_300, -11.0),
+                CategoryComparison("Health", "#FF3B30", 205_000, 11.0, 269_700, -24.0),
+                CategoryComparison("Other", "#8E8E93", 163_000, 9.0, 0, null),
             ),
         )
     val tags =
         MutableStateFlow(
             listOf(
-                CategoryComparison("Daily Food", "#FF9500", 6_000.0, 60.0, 5_000.0, 20.0),
-                CategoryComparison("Transport", "#30B0C7", 4_000.0, 40.0, null, null),
+                CategoryComparison("Daily Food", "#FF9500", 600_000, 60.0, 500_000, 20.0),
+                CategoryComparison("Transport", "#30B0C7", 400_000, 40.0, null, null),
             ),
         )
     val overviewCalls = mutableListOf<GroupBy>()
@@ -179,7 +182,8 @@ class FakeReportRepository : ReportRepository {
         overviewCalls += groupBy
         val source = if (groupBy == GroupBy.Category) categories else tags
         return source.map { list ->
-            Overview(from, to, 14, list.sumOf { it.total }, 41, list, emptyList())
+            val total = list.sumOf { it.totalMinor }
+            Overview(from, to, OVERVIEW_DAYS, total, total / OVERVIEW_DAYS, 41, list, emptyList())
         }
     }
 
@@ -193,6 +197,12 @@ class FakeReportRepository : ReportRepository {
         emptyFlow()
 
     override fun spendingTiers(exponent: Int): Flow<List<SpendingTier>> = flowOf(emptyList())
+
+    override fun overview(ranges: List<DateRange>, today: LocalDate, groupBy: GroupBy): Flow<Overview> = emptyFlow()
+
+    override fun analyzeSpending(ranges: List<DateRange>): Flow<AnalyticsReport> = emptyFlow()
+
+    override fun drillDown(parts: List<DrillPart>, today: LocalDate): Flow<DrillDown> = emptyFlow()
 }
 
 class FakePreferencesRepository(initial: Preferences = Preferences()) : PreferencesRepository {
@@ -293,6 +303,8 @@ class FakeCurrencyRepository : CurrencyRepository {
     override fun mainCurrency(): Flow<Currency> = flowOf(PHP)
 
     override suspend fun evaluateAmount(expression: String, currencyCode: String): Long = 0
+
+    override suspend fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long = 0
 
     override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution = RateResolution.Same
 

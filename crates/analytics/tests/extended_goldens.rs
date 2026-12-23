@@ -3,7 +3,7 @@
 mod common;
 
 use analytics::extended::{extended_metrics, ExtendedOptions, ExtendedReport, ProjectionMethod};
-use common::{assert_golden, assert_matches, expenses, golden, zone};
+use common::{assert_golden, assert_matches, expenses, golden, transaction_money, zone};
 use serde_json::{Map, Value};
 
 const LAST_90_DAYS_FROM: &str = "2026-08-17";
@@ -25,7 +25,7 @@ fn sections(report: &ExtendedReport, keys: &[&str]) -> Value {
 
 fn assert_section(name: &str, options: ExtendedOptions, key: &str) {
     let actual = serde_json::to_value(report(options)).unwrap();
-    assert_matches(&format!("{name}.{key}"), &actual[key], &golden(name)[key]);
+    assert_matches(&format!("{name}.{key}"), &actual[key], &golden(name)[key], transaction_money);
 }
 
 fn assert_weighted_section(key: &str) {
@@ -116,19 +116,19 @@ fn weighted_insights() {
 
 #[test]
 fn extended_weighted() {
-    assert_golden("extended-weighted", &report(ExtendedOptions::default()));
+    assert_golden("extended-weighted", &report(ExtendedOptions::default()), transaction_money);
 }
 
 #[test]
 fn extended_trailing() {
     let report = report(method_options(ProjectionMethod::Trailing));
-    assert_golden("extended-trailing", &sections(&report, &PROJECTION_SECTIONS));
+    assert_golden("extended-trailing", &sections(&report, &PROJECTION_SECTIONS), transaction_money);
 }
 
 #[test]
 fn extended_linear() {
     let report = report(method_options(ProjectionMethod::Linear));
-    assert_golden("extended-linear", &sections(&report, &PROJECTION_SECTIONS));
+    assert_golden("extended-linear", &sections(&report, &PROJECTION_SECTIONS), transaction_money);
 }
 
 #[test]
@@ -138,11 +138,11 @@ fn extended_last_90_days() {
         to: LAST_DAY.into(),
         ..ExtendedOptions::default()
     });
-    assert_golden("extended-last-90-days", &report);
+    assert_golden("extended-last-90-days", &report, transaction_money);
 }
 
 #[test]
 fn extended_impulse_food_500() {
     let report = report(impulse_options());
-    assert_golden("extended-impulse-food-500", &sections(&report, &IMPULSE_SECTIONS));
+    assert_golden("extended-impulse-food-500", &sections(&report, &IMPULSE_SECTIONS), transaction_money);
 }

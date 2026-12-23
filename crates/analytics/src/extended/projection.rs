@@ -111,7 +111,7 @@ pub(crate) fn monthly_totals(txns: &[Txn]) -> Vec<MonthlyTotal> {
     let mut totals: HashMap<&str, f64> = months.iter().map(|month| (month.as_str(), 0.0)).collect();
     for txn in txns {
         if let Some(total) = totals.get_mut(txn.month()) {
-            *total += txn.amount;
+            *total += txn.major();
         }
     }
     months.iter().map(|month| MonthlyTotal { month: month.clone(), total: totals[month.as_str()] }).collect()
@@ -177,7 +177,7 @@ pub fn projection_report(txns: &[Txn], method: ProjectionMethod) -> ProjectionRe
             let mut values = vec![0.0; actual.len()];
             for txn in &rows {
                 if let Some(position) = positions.get(txn.month()) {
-                    values[*position] += txn.amount;
+                    values[*position] += txn.major();
                 }
             }
             let projected = project_values(&values, method, 1).first().map_or(0.0, |point| point.central);
@@ -219,7 +219,7 @@ fn cumulative_by_day(txns: &[Txn], year: i32, max_day: u32) -> Vec<f64> {
     for txn in txns.iter().filter(|txn| year_of(&txn.date) == year) {
         let day = ordinal_of(&txn.date);
         if day <= max_day {
-            daily[day as usize] += txn.amount;
+            daily[day as usize] += txn.major();
         }
     }
     let mut running = 0.0;
@@ -242,7 +242,7 @@ fn traffic_for(projected: f64, prior: f64) -> TrafficLight {
 }
 
 fn amounts_where(txns: &[&Txn], keep: impl Fn(&Txn) -> bool) -> f64 {
-    let amounts: Vec<f64> = txns.iter().filter(|txn| keep(txn)).map(|txn| txn.amount).collect();
+    let amounts: Vec<f64> = txns.iter().filter(|txn| keep(txn)).map(|txn| txn.major()).collect();
     sum(&amounts)
 }
 

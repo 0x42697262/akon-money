@@ -6,32 +6,25 @@ import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.format.formatRatio
+import com.wineff.akonmoney.ui.core.format.formatUnsignedPercent
+import com.wineff.akonmoney.ui.core.format.roundsToZeroPercent
 import com.wineff.akonmoney.ui.feature.insights.ChartBar
-import java.math.BigDecimal
-import java.math.RoundingMode
-import kotlin.math.abs
 
 internal fun inflationMoney(minor: Long, currency: CurrencyFormat): String =
     formatMoney(minor, currency, FractionMode.Never)
 
 internal fun stepAmount(minor: Long, currency: CurrencyFormat): String = formatMoney(minor, currency)
 
-internal fun roundedPercent(ratio: Double): BigDecimal = BigDecimal
-    .valueOf(abs(ratio))
-    .movePointRight(InflationConstants.PERCENT_SCALE)
-    .setScale(0, RoundingMode.HALF_UP)
+internal fun percentText(ratio: Double): String = formatUnsignedPercent(ratio)
 
-internal fun percentText(ratio: Double): String =
-    roundedPercent(ratio).toPlainString() + InflationConstants.PERCENT_SIGN
-
-internal fun ratioText(ratio: Double): String =
-    BigDecimal.valueOf(ratio).setScale(InflationConstants.RATIO_DECIMALS, RoundingMode.HALF_UP).toPlainString()
+internal fun ratioText(ratio: Double): String = formatRatio(ratio, InflationConstants.RATIO_DECIMALS)
 
 internal fun spendingChange(multiplier: Double): SpendingChange {
     val delta = multiplier - 1
     val trend =
         when {
-            roundedPercent(delta).signum() == 0 -> SpendingTrend.Flat
+            roundsToZeroPercent(delta) -> SpendingTrend.Flat
             delta > 0 -> SpendingTrend.Up
             else -> SpendingTrend.Down
         }

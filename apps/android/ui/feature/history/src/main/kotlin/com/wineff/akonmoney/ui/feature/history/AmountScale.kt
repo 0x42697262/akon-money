@@ -1,12 +1,12 @@
 package com.wineff.akonmoney.ui.feature.history
 
-import java.math.BigDecimal
+import com.wineff.akonmoney.ui.core.format.minorUnit
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
 internal fun amountAt(position: Float, maxMinor: Long, exponent: Int): Long? {
     if (maxMinor <= 0) return null
-    val unit = BigDecimal.ONE.movePointRight(exponent).toLong().coerceAtLeast(1)
+    val unit = minorUnit(exponent).coerceAtLeast(1)
     val raw = maxMinor * position.coerceIn(0f, 1f).toDouble().let { it * it }
     return ((raw / unit).roundToLong() * unit).coerceIn(0, maxMinor)
 }

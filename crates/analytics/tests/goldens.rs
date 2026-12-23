@@ -10,7 +10,7 @@ use analytics::input::{Expense, TagRef};
 use analytics::normalize::filter_by_date_range;
 use analytics::overview::{month_pace, overview, Period};
 use analytics::report::analyze;
-use common::{assert_golden, expenses, fixtures_dir, numbers_match, zone};
+use common::{assert_golden, expenses, fixtures_dir, no_money, numbers_match, report_money, zone};
 
 const TAGS_FILE: &str = "synthetic-tags.json";
 
@@ -41,54 +41,54 @@ fn within(records: &[Expense], from: &str, to: &str) -> Vec<Expense> {
 
 #[test]
 fn analyze_all() {
-    assert_golden("analyze-all", &analyze(&expenses(), zone()));
+    assert_golden("analyze-all", &analyze(&expenses(), zone()), report_money);
 }
 
 #[test]
 fn analyze_this_month() {
-    assert_golden("analyze-this-month", &analyze(&within(&expenses(), THIS_MONTH_FROM, LAST_DAY), zone()));
+    assert_golden("analyze-this-month", &analyze(&within(&expenses(), THIS_MONTH_FROM, LAST_DAY), zone()), report_money);
 }
 
 #[test]
 fn analyze_last_90_days() {
-    assert_golden("analyze-last-90-days", &analyze(&within(&expenses(), LAST_90_DAYS_FROM, LAST_DAY), zone()));
+    assert_golden("analyze-last-90-days", &analyze(&within(&expenses(), LAST_90_DAYS_FROM, LAST_DAY), zone()), report_money);
 }
 
 #[test]
 fn analyze_2025() {
-    assert_golden("analyze-2025", &analyze(&within(&expenses(), YEAR_2025_FROM, YEAR_2025_TO), zone()));
+    assert_golden("analyze-2025", &analyze(&within(&expenses(), YEAR_2025_FROM, YEAR_2025_TO), zone()), report_money);
 }
 
 #[test]
 fn lifestyle_inflation_all() {
-    assert_golden("lifestyle-inflation-all", &lifestyle_inflation(&expenses(), INCOME_NOW / INCOME_BEFORE, zone()));
+    assert_golden("lifestyle-inflation-all", &lifestyle_inflation(&expenses(), INCOME_NOW / INCOME_BEFORE, zone()), no_money);
 }
 
 #[test]
 fn lifestyle_inflation_2025() {
     let records = within(&expenses(), YEAR_2025_FROM, YEAR_2025_TO);
-    assert_golden("lifestyle-inflation-2025", &lifestyle_inflation(&records, INCOME_NOW / INCOME_BEFORE, zone()));
+    assert_golden("lifestyle-inflation-2025", &lifestyle_inflation(&records, INCOME_NOW / INCOME_BEFORE, zone()), no_money);
 }
 
 #[test]
 fn category_series_daily_food() {
-    assert_golden("category-series-daily-food", &category_series(&expenses(), "Daily Food", zone()));
+    assert_golden("category-series-daily-food", &category_series(&expenses(), "Daily Food", zone()), report_money);
 }
 
 #[test]
 fn category_series_coffee() {
-    assert_golden("category-series-coffee", &category_series(&expenses(), "Coffee", zone()));
+    assert_golden("category-series-coffee", &category_series(&expenses(), "Coffee", zone()), report_money);
 }
 
 #[test]
 fn compare_tags_all() {
-    assert_golden("compare-tags-all", &compare_tags(&expenses(), &compared_tags(), zone()));
+    assert_golden("compare-tags-all", &compare_tags(&expenses(), &compared_tags(), zone()), report_money);
 }
 
 #[test]
 fn compare_tags_2025() {
     let records = within(&expenses(), YEAR_2025_FROM, YEAR_2025_TO);
-    assert_golden("compare-tags-2025", &compare_tags(&records, &compared_tags(), zone()));
+    assert_golden("compare-tags-2025", &compare_tags(&records, &compared_tags(), zone()), report_money);
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn overview_of_the_fixture_month_has_history_and_highlights() {
     let result = overview(&expenses(), period, day(LAST_DAY), zone());
 
     assert_eq!(result.days, 14);
-    assert!(result.total > 0.0);
+    assert!(result.total > 0);
     assert!(result.categories.iter().all(|category| category.baseline.is_some()));
     assert!(!result.highlights.is_empty());
 }

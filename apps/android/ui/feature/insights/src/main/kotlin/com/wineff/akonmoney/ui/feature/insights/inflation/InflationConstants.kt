@@ -2,9 +2,7 @@ package com.wineff.akonmoney.ui.feature.insights.inflation
 
 object InflationConstants {
     const val STOP_TIMEOUT_MILLIS = 5_000L
-    const val PERCENT_SCALE = 2
     const val RATIO_DECIMALS = 2
-    const val PERCENT_SIGN = "%"
     const val MIGRATION_LOOKBACK_MONTHS = 12L
     const val SHEET_KEY = "inflation_sheet"
     const val SHEET_STEP = "step"

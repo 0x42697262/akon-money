@@ -16,8 +16,8 @@ rate lookup.
 | CSV | `crates/store/src/read/csv_export.rs`, `crates/store/src/write/csv_import.rs` | Configurable-column export with BOM; parse + all-or-nothing import. |
 | Backup | `crates/store/src/read/backup.rs`, `crates/store/src/write/backup.rs` | `stats`, `snapshot_to_file`, `validate_db_file`, `inspect_db_file`, `validate_current_db`, `restore_from_file`. |
 | Currency + money math | `crates/store/src/currency.rs`, `crates/store/src/expression.rs`, `crates/store/src/money.rs` | Currency table (`CURRENCIES`, `lookup`, `DEFAULT_MAIN_CURRENCY = "PHP"`); exact rational arithmetic (`evaluate_amount`, `convert`, `parse_rate`); decimal rendering (`render_with_symbol`). |
-| Analytics | `crates/analytics/src/` (`report`, `overview`, `drill_down`, `drill`, `month_curves`, `inflation_steps`, `extended/`, `normalize`, `tiers`) | Pure report engines over `analytics::input::Expense`; read `main_amount_minor` (`normalize.rs`). `LocalZone` is `zone::DeviceZone`; the engines take `&LocalZone`. |
-| FFI facade | `crates/ffi/src/` (`store_object.rs`, `records.rs`, `reports.rs`, `extended.rs`, `error.rs`) | `#[uniffi::Object] Store` wrapping `Mutex<Connection>`; record conversions; free functions `evaluate_amount`, `currencies`, `inspect_backup`, `validate_backup`, `spending_tiers`, `is_known_zone`, scenario functions. Every dated read, and every call that returns expense records (`get_expense`, `create_expense`, `update_expense`, `delete_expenses`, `restore_expenses`, `list_expenses`, `drill_down`), takes `zone_id: String` and answers an unknown ID with `FfiError::Validation` before it writes anything. |
+| Analytics | `crates/analytics/src/` (`report`, `overview`, `drill_down`, `drill`, `merge`, `month_curves`, `inflation_steps`, `extended/`, `normalize`, `money`, `tiers`) | Pure report engines over `analytics::input::Expense`; read `main_amount_minor` (`normalize.rs`). `LocalZone` is `zone::DeviceZone`; the engines take `&LocalZone`. `normalize` gives each row its amount as `i64` minor units at the report's exponent (`report_exponent`: the rows' main-currency exponent); `report`, `overview`, `drill_down`, `drill`, `inflation`, `merge`, `month_curves` and `inflation_steps` add them up exactly and round each derived value (averages, percentiles, baselines, projections, slopes) once with `round_minor`. Growth rows are ordered by the exact fractions of their integer half sums (`growth_pct` is f64 for display only), and rows whose growth is exactly equal keep the order their tag first appears. `extended/` still computes in f64 major units (`Txn::major`), a port of the old TypeScript engine; it is the one remaining place where money is float before `major_to_minor` (a known gap). `money` holds the one rounding rule (`round_minor`: half away from zero, like the store's `round_to_minor`; `major_to_minor` rounds a major value's shortest decimal form) plus `minor_amount` / `report_exponent`. `merge` combines reports of separate date ranges. |
+| FFI facade | `crates/ffi/src/` (`store_object.rs`, `records.rs`, `reports.rs`, `extended.rs`, `error.rs`) | `#[uniffi::Object] Store` wrapping `Mutex<Connection>`; record conversions; free functions `evaluate_amount`, `convert_amount`, `currencies`, `inspect_backup`, `validate_backup`, `spending_tiers`, `is_known_zone`, scenario functions (`apply_scenario`, `solve_scenario_savings`, `scenario_goal_timeline`, which take the currency exponent). Every money field of a report record is an `i64` in minor units named `*_minor`: the core reports pass the engine's integers through, and the extended report and scenarios convert once with `major_to_minor`; ratios and percentages stay `f64`; percentiles are `Option` (none for a merged report). Every dated read, and every call that returns expense records (`get_expense`, `create_expense`, `update_expense`, `delete_expenses`, `restore_expenses`, `list_expenses`, `drill_down`, `drill_down_parts`), takes `zone_id: String` (also `overview_ranges` and `analyze_spending_ranges`) and answers an unknown ID with `FfiError::Validation` before it writes anything. The goldens compare money exactly (`tests/fixtures/README.md` lists the 6 values that exact sums changed). |
 | Bindgen | `crates/uniffi-bindgen/src/main.rs` | Calls `uniffi::uniffi_bindgen_main()`; kept out of the Android `.so`. |
 | Fixtures | `crates/fixtures/src/` (`dataset.rs`, `output.rs`, `main.rs`) | `cargo run -p fixtures` writes `tests/fixtures/synthetic-{v5,v6,v7}.db` + JSON. |
 | `:core:ffi` | `apps/android/core/ffi/build.gradle.kts` | `GenerateFfiBindings` (cargo build `--profile bindgen` + `uniffi-bindgen generate --language kotlin`) and `BuildFfiNative` (`cargo ndk ... build -p ffi --release`). |
@@ -28,7 +28,7 @@ rate lookup.
 | `:data` SAF files | `apps/android/data/.../data/backup/BackupRepositoryImpl.kt` | `ContentResolverStreams` (`DocumentStreams`) opens `content://` URIs; temp copies in `cacheDir`. |
 | `:data` debug log | `apps/android/data/.../data/debuglog/` | `DebugLogFile` (size-capped file in `filesDir`; lines it fails to write are counted and reported once as `debug_log_write_failed dropped=N kind=<class>` with the next line that succeeds), `DebugLogRepositoryImpl` (writes on the application scope; `recordError`). |
 | `:data` preferences | `apps/android/data/.../data/preferences/` | `PreferenceKeys`, `PreferenceCodec`, `PreferencesRepositoryImpl` over `app_state`, `StoredValueAudit` (malformed-value log). |
-| `:ui:core` | `apps/android/ui/core/src/main/kotlin/.../ui/core/` | Theme presets, components (charts, tag picker, rows, `ErrorScreen`, `ResetSettingDialog`), settings DSL, icons, `format/` (`formatMoney`, `formatMajor`, `DateFormats`, `formatBytes`), `state/` (`LoadState`, `LoadRetry`, `recoverLoad`), `navigation/Route.kt`, `TestTags`. Test fixtures in `src/testFixtures/.../ui/core/testing/` (`textOverflows`, `afterProcessDeath`) for the feature modules' tests. |
+| `:ui:core` | `apps/android/ui/core/src/main/kotlin/.../ui/core/` | Theme presets, components (charts, tag picker, rows, `ErrorScreen`, `ResetSettingDialog`), settings DSL, icons, `format/` (`formatMoney`, `minorToInput`, `minorUnit`, `formatSignedPercent`, `formatUnsignedPercent`, `formatRatio`, `DateFormats`, `formatBytes`), `state/` (`LoadState`, `LoadRetry`, `recoverLoad`), `navigation/Route.kt`, `TestTags`. Test fixtures in `src/testFixtures/.../ui/core/testing/` (`textOverflows`, `afterProcessDeath`) for the feature modules' tests. |
 | `:ui:feature:home` | `apps/android/ui/feature/home/` | `HomeScreen`/`HomeViewModel`: pace, breakdown, calendar pages. |
 | `:ui:feature:editor` | `apps/android/ui/feature/editor/` | `add/` (keypad sheet, `AddViewModel`), `edit/` (`EditViewModel`), shared `DraftViewModel`. |
 | `:ui:feature:history` | `apps/android/ui/feature/history/` | `HistoryViewModel`: timeline and months pages, filter sheet. |
@@ -51,8 +51,11 @@ rate lookup.
 3. Live preview: `DraftViewModel.amount` calls `CurrencyRepository.evaluateAmount` →
    `CurrencyRepositoryImpl.evaluateAmount` → `AkonCore.evaluateAmount` → FFI `evaluate_amount`
    (`store_object.rs`) → `store::expression::evaluate_amount` (exact ratio, rounded to the currency exponent).
-4. Rate preview: `DraftViewModel.rate` → `CurrencyRepository.rateFor` (see Rates refresh). The on-screen
-   main-amount preview uses `convertMinor` (Kotlin `BigDecimal`, `DraftViewModel.kt`); it is display-only.
+4. Rate preview: `DraftViewModel.rate` → `CurrencyRepository.rateFor` (see Rates refresh). The main-amount
+   preview (`DraftViewModel.conversion`) and the manual-rate footnote (`DraftViewModel.ratePreview`) call
+   `CurrencyRepository.convertAmount` → FFI `convert_amount` → `store::expression::convert`, the function a
+   save uses, so the preview equals the stored `main_amount_minor`. A conversion the core refuses (rounds to
+   zero, overflows) shows as `Conversion.invalid` ("Can’t convert this amount at …").
 5. `AddViewModel.save` → `rateForSave`: same currency → no rate; a manual rate (`setManualRate` →
    `store.rememberRate`, source `manual`) → use it; otherwise `rateFor`, and `NeedsManualRate` opens
    `EditorDialog.ManualRate` and saves after confirmation.
@@ -70,8 +73,16 @@ rate lookup.
 ### Report rendering
 
 1. Home: `HomeViewModel` combines `reports.monthPace(today)` and `reports.overview(monthStart, today, today, GroupBy.Category)`.
-   Insights: `InsightsViewModel` uses `reports.analyzeSpending(range)`, `reports.overview(from, to, today, groupBy)`
-   (merged per range by `mergeOverviews` / `mergeReports` in `InsightsMerge.kt`) and `reports.drillDown(...)`.
+   Insights: `InsightsViewModel` uses `reports.analyzeSpending(ranges)` and `reports.overview(ranges, today, groupBy)`
+   with one range per run of picked months (`monthRuns`, `MonthRuns.kt`); `DrillViewModel` uses
+   `reports.drillDown(filter, from, to, today)` and, for picked months, `reports.drillDown(parts, today)`.
+   The FFI (`overview_ranges`, `analyze_spending_ranges`, `drill_down_parts`) computes each range and
+   combines them with `analytics::merge`: a lone range comes back unchanged; otherwise sums, shares
+   and averages over the combined parts, no baseline, change or highlights, an unknown median, and
+   a drill-down share of the combined window spending (`DrillDown.window_total`). On screen this
+   changes one case from the old Kotlin merge (accepted by the owner): when the drilled group spent
+   nothing in one of the picked months, that month's spending now counts toward the denominator,
+   so the share is lower (for example 17% where the old screen showed 23%).
 2. `ReportRepositoryImpl` (`data/report/`) wraps each in `runner.observe`, passing ISO date strings and
    `zoneId()` (`CoreRunner.kt`): the `Clock` zone's `normalized().id`, so a region zone goes as its
    IANA name (`Asia/Manila`) and a fixed-rule zone as its offset (`+08:00`, `Z`). If
@@ -84,10 +95,12 @@ rate lookup.
    `analytics::normalize::spending_only` + `filter_by_date_range` + `analytics::report::analyze`.
 4. `spending_only` drops expenses with any transfer tag (`is_spending_expense`); amounts use
    `main_amount_minor`, falling back to `amount_minor` (`normalize.rs`).
-5. Results map to `*Out` records (`crates/ffi/src/reports.rs`) → domain models (`ReportMappers.kt`,
-   e.g. `MonthPace` with `Double` major-unit values).
-6. Kotlin only formats: `paceSummary` (`HomeMappers.kt`) uses `formatMajor` and `formatSignedPercent`;
-   `InsightsMappers.kt` uses `formatMoney(minor, currency, FractionMode.Never)` (`ui/core/format/MoneyFormat.kt`).
+5. Results map to `*Out` records (`crates/ffi/src/reports.rs`) with money as `i64` minor units →
+   domain models (`ReportMappers.kt`, e.g. `MonthPace.spentMinor: Long`). Derived money the screens
+   show (overview `per_day`, month pace `change_vs_previous`) is computed in Rust.
+6. Kotlin only formats: `paceSummary` (`HomeMappers.kt`) and `InsightsMappers.kt` use
+   `formatMoney(minor, currency, FractionMode.Never)` (`ui/core/format/MoneyFormat.kt`) and
+   `formatSignedPercent`; chart bars take the minor values as `Double` heights.
 
 ### Rates refresh
 
@@ -234,5 +247,9 @@ rate lookup.
   `feature modules never import the data layer or the generated bindings`, plus no-comments,
   string-resource, `TestTags`-only test tags, no literal content descriptions or labels, no
   one-letter names (except drawing `x`/`y`), date-pattern, catch-name (no `catch (ignored…)` in
-  `data`, `domain`, `app`, `core/ffi`), clock and scope rules. Each `ui/feature/*/build.gradle.kts`
+  `data`, `domain`, `app`, `core/ffi`), clock and scope rules, and three money rules for
+  `ui/feature/*/src/main`: rounding and arithmetic calls (`RoundingMode`, `MathContext`,
+  `roundToLong`/`roundToInt`, BigDecimal and operator methods), any `BigDecimal` or `java.math` use,
+  and money sums (`sumOf`, `.sum()`, `fold(`). Each rule holds an exact allowed count per file; any
+  other file must have none. Each `ui/feature/*/build.gradle.kts`
   depends only on `:domain` and `:ui:core`.

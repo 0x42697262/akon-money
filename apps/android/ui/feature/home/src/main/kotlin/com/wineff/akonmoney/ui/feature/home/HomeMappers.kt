@@ -10,10 +10,10 @@ import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.UnusualDays
+import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatCompact
-import com.wineff.akonmoney.ui.core.format.formatMajor
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.format.formatSignedPercent
 import java.time.DayOfWeek
@@ -25,8 +25,6 @@ import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.pow
 
-internal fun Expense.isSpending(): Boolean = tags.none { it.isTransfer }
-
 internal fun Expense.toItem(zone: ZoneId): ExpenseItem = ExpenseItem(
     id = id,
     note = notes,
@@ -34,7 +32,7 @@ internal fun Expense.toItem(zone: ZoneId): ExpenseItem = ExpenseItem(
     date = spentOn,
     time = runCatching { OffsetDateTime.parse(spentAt).atZoneSameInstant(zone).toLocalTime() }.getOrNull(),
     amount = formatMoney(mainAmountMinor, mainCurrency.format(), FractionMode.Auto),
-    isTransfer = !isSpending(),
+    isTransfer = !isSpending,
     ratePending = rateSource == RateOrigin.EcbProvisional,
 )
 
@@ -47,58 +45,64 @@ internal fun trendOf(changePct: Double?): Trend = when {
 
 internal fun paceSummary(pace: MonthPace, currency: Currency): PaceSummary {
     val format = currency.format()
-    val previousSameDay = pace.previousSameDay
-    val difference = previousSameDay?.let { pace.spent - it }
-    val scale = maxOf(pace.projectedTotal, pace.previousTotal ?: 0.0, pace.spent)
+    val previousSameDay = pace.previousSameDayMinor
+    val scale = maxOf(pace.projectedTotalMinor, pace.previousTotalMinor ?: 0L, pace.spentMinor)
     val month = YearMonth.parse(pace.month)
     return PaceSummary(
         dayOfMonth = pace.dayOfMonth,
         daysInMonth = pace.daysInMonth,
-        spent = formatMajor(pace.spent, format),
-        change = difference?.let { formatMajor(abs(it), format) },
+        spent = whole(pace.spentMinor, format),
+        change = pace.changeVsPreviousMinor?.let { whole(abs(it), format) },
         changePercent = pace.changeVsPreviousPct?.let { formatSignedPercent(it / HomeConstants.PERCENT) },
         trend = trendOf(pace.changeVsPreviousPct),
         previousMonth = month.minusMonths(1),
-        projected = formatMajor(pace.projectedTotal, format),
-        previousTotal = pace.previousTotal?.let { formatMajor(it, format) },
-        progress = if (scale > 0) (pace.spent / scale).toFloat() else 0f,
-        tick = previousSameDay?.takeIf { scale > 0 }?.let { (it / scale).toFloat() },
+        projected = whole(pace.projectedTotalMinor, format),
+        previousTotal = pace.previousTotalMinor?.let { whole(it, format) },
+        progress = if (scale > 0) (pace.spentMinor.toDouble() / scale).toFloat() else 0f,
+        tick = previousSameDay?.takeIf { scale > 0 }?.let { (it.toDouble() / scale).toFloat() },
     )
 }
 
+private fun whole(minor: Long, format: CurrencyFormat): String = formatMoney(minor, format, FractionMode.Never)
+
 internal fun whereItWent(overview: Overview, currency: Currency): WhereItWent {
-    val spending = overview.categories.filter { it.total > 0 }.sortedByDescending { it.total }
-    val total = spending.sumOf { it.total }
+    val spending = overview.categories.filter { it.totalMinor > 0 }.sortedByDescending { it.totalMinor }
+    val total = spending.sumOf { it.totalMinor }
     if (total <= 0) return WhereItWent(emptyList(), 0f)
     val top = spending.take(HomeConstants.WHERE_IT_WENT_SLICES)
     val slices =
         top.map {
-            ShareSlice(it.name, it.color, formatMajor(it.total, currency.format()), (it.total / total).toFloat())
+            ShareSlice(
+                it.name,
+                it.color,
+                whole(it.totalMinor, currency.format()),
+                (it.totalMinor.toDouble() / total).toFloat(),
+            )
         }
     return WhereItWent(slices, (1f - slices.sumOf { it.fraction.toDouble() }.toFloat()).coerceAtLeast(0f))
 }
 
 internal fun breakdown(overview: Overview, groupBy: GroupBy, biggest: ExpenseItem?, currency: Currency): Breakdown {
-    val rows = overview.categories.filter { it.total > 0 }.sortedByDescending { it.total }
-    val max = rows.maxOfOrNull { it.total } ?: 0.0
+    val rows = overview.categories.filter { it.totalMinor > 0 }.sortedByDescending { it.totalMinor }
+    val max = rows.maxOfOrNull { it.totalMinor } ?: 0L
     return Breakdown(
         groupBy = groupBy,
-        total = formatMajor(overview.total, currency.format()),
+        total = whole(overview.totalMinor, currency.format()),
         count = overview.count,
         dayOfMonth = overview.days.toInt(),
         rows =
         rows.map { row ->
-            val baseline = row.baseline
+            val baseline = row.baselineMinor
             val changePct = row.changePct
             BreakdownRow(
                 name = row.name,
                 color = row.color,
-                amount = formatMajor(row.total, currency.format()),
-                fraction = if (max > 0) (row.total / max).toFloat() else 0f,
+                amount = whole(row.totalMinor, currency.format()),
+                fraction = if (max > 0) (row.totalMinor.toDouble() / max).toFloat() else 0f,
                 change =
                 when {
                     baseline == null -> BreakdownChange.None
-                    baseline == 0.0 || changePct == null -> BreakdownChange.New
+                    baseline == 0L || changePct == null -> BreakdownChange.New
                     else -> BreakdownChange.Percent(percentText(changePct), breakdownTrend(changePct))
                 },
             )
@@ -140,7 +144,7 @@ internal fun calendarMonth(
             )
         }
     val selected = expenses.filter { it.spentOn == selectedDay }
-    val selectedTotal = selected.filter { it.isSpending() }.sumOf { it.mainAmountMinor }
+    val selectedTotal = selected.filter { it.isSpending }.sumOf { it.mainAmountMinor }
     return CalendarMonth(
         month = month,
         weekStart = preferences.weekStart,
@@ -162,6 +166,6 @@ internal fun todayLine(expenses: List<Expense>, today: LocalDate, zone: ZoneId):
     expenses.filter { it.spentOn == today }.map { it.toItem(zone) }
 
 internal fun todayTotal(expenses: List<Expense>, today: LocalDate, currency: Currency): String {
-    val minor = expenses.filter { it.spentOn == today && it.isSpending() }.sumOf { it.mainAmountMinor }
+    val minor = expenses.filter { it.spentOn == today && it.isSpending }.sumOf { it.mainAmountMinor }
     return formatMoney(minor, currency.format(), FractionMode.Auto)
 }

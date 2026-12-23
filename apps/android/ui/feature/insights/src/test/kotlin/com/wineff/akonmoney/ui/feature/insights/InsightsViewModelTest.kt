@@ -335,9 +335,9 @@ class InsightsViewModelTest {
         reports.overviewOf = { call ->
             sampleOverview(call.from, call.to).copy(
                 categories = sampleOverview(call.from, call.to).categories.map {
-                    it.copy(baseline = null, changePct = null)
+                    it.copy(baselineMinor = null, changePct = null)
                 },
-                highlights = listOf(Highlight.BiggestDay(LocalDate.parse("2025-06-03"), 9_112.0, 4)),
+                highlights = listOf(Highlight.BiggestDay(LocalDate.parse("2025-06-03"), 911_200, 4)),
             )
         }
         val viewModel = started()
@@ -364,7 +364,14 @@ class InsightsViewModelTest {
             sampleOverview(
                 call.from,
                 call.to,
-            ).copy(days = 1, total = 0.0, count = 0, categories = emptyList(), highlights = emptyList())
+            ).copy(
+                days = 1,
+                totalMinor = 0,
+                perDayMinor = 0,
+                count = 0,
+                categories = emptyList(),
+                highlights = emptyList(),
+            )
         }
         val state = started().state.value
 
@@ -375,8 +382,9 @@ class InsightsViewModelTest {
 
     @Test
     fun `money never prints NaN or infinity`() {
-        assertEquals(money(0.0, PHP.format()), money(Double.NaN, PHP.format()))
-        assertEquals(money(0.0, PHP.format()), money(Double.POSITIVE_INFINITY, PHP.format()))
+        val extremes = listOf(Long.MAX_VALUE, Long.MIN_VALUE, 0L).map { money(it, PHP.format()) }
+        assertTrue(extremes.none { text -> listOf("NaN", "Infinity", "∞").any { it in text } })
+        assertEquals("₱0", money(0L, PHP.format()))
     }
 
     @Test
@@ -412,7 +420,7 @@ class InsightsViewModelTest {
         assertEquals(12, months.size)
         assertEquals("2025-12", months.first().key)
         assertEquals("2026-11", months.last().key)
-        assertEquals(30_100.0, months.first { it.key == "2026-06" }.value)
+        assertEquals(3_010_000.0, months.first { it.key == "2026-06" }.value)
         assertEquals(listOf("2026-11"), months.filter { it.highlighted }.map { it.key })
     }
 
@@ -674,7 +682,7 @@ class InsightsViewModelTest {
 
     @Test
     fun `no expenses at all shows the empty state`() = runTest(dispatcher) {
-        reports.overviewOf = { sampleOverview(it.from, it.to).copy(count = 0, total = 0.0) }
+        reports.overviewOf = { sampleOverview(it.from, it.to).copy(count = 0, totalMinor = 0, perDayMinor = 0) }
         reports.reportOf = { sampleReport().copy(monthly = emptyList()) }
         assertTrue(started().state.value.empty)
     }

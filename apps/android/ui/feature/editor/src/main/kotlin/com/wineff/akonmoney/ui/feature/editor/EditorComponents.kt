@@ -134,6 +134,9 @@ internal fun NoteField(
 internal fun conversionText(conversion: Conversion, from: Currency, main: Currency): String = when {
     conversion.missing -> stringResource(R.string.editor_conversion_missing)
 
+    conversion.invalid ->
+        stringResource(R.string.editor_conversion_invalid, main.symbol, conversion.rateText.orEmpty(), from.code)
+
     conversion.mainAmount == null || conversion.rateText == null ->
         stringResource(R.string.editor_conversion_loading)
 
@@ -147,8 +150,11 @@ internal val Typography.amountMedium: TextStyle
     get() = headlineSmall.copy(fontFamily = FontFamily.Monospace)
 
 @Composable
-internal fun conversionColor(conversion: Conversion): Color =
-    if (conversion.missing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+internal fun conversionColor(conversion: Conversion): Color = if (conversion.missing || conversion.invalid) {
+    MaterialTheme.colorScheme.error
+} else {
+    MaterialTheme.colorScheme.onSurfaceVariant
+}
 
 @Composable
 internal fun dayText(date: LocalDate): String =

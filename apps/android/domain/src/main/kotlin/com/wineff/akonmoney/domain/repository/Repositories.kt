@@ -40,6 +40,7 @@ import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
+import com.wineff.akonmoney.domain.report.DrillPart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.IncomeStep
 import com.wineff.akonmoney.domain.report.IncomeSteps
@@ -100,13 +101,19 @@ interface ReportRepository {
 
     fun overview(from: LocalDate, to: LocalDate, today: LocalDate, groupBy: GroupBy): Flow<Overview>
 
+    fun overview(ranges: List<DateRange>, today: LocalDate, groupBy: GroupBy): Flow<Overview>
+
     fun analyze(range: DateRange): Flow<AnalyticsReport>
 
     fun categorySeries(name: String, range: DateRange): Flow<CategorySeries>
 
     fun analyzeSpending(range: DateRange): Flow<AnalyticsReport>
 
+    fun analyzeSpending(ranges: List<DateRange>): Flow<AnalyticsReport>
+
     fun drillDown(filter: DrillFilter, from: LocalDate, to: LocalDate, today: LocalDate): Flow<DrillDown>
+
+    fun drillDown(parts: List<DrillPart>, today: LocalDate): Flow<DrillDown>
 
     fun spendingTiers(exponent: Int): Flow<List<SpendingTier>>
 }
@@ -145,6 +152,8 @@ interface CurrencyRepository {
     fun mainCurrency(): Flow<Currency>
 
     suspend fun evaluateAmount(expression: String, currencyCode: String): Long
+
+    suspend fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long
 
     suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution
 

@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.editor
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
@@ -46,6 +47,8 @@ import kotlin.test.assertTrue
 private val CLOCK = Clock.fixed(Instant.parse("2026-11-14T12:31:00Z"), ZoneOffset.UTC)
 private val TODAY = LocalDate.of(2026, 11, 14)
 private val USD_RATE = ExchangeRate("63.813", RateOrigin.Ecb, TODAY)
+
+private const val CORE_CONVERTED_MINOR = 123_456L
 
 class AddViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -438,6 +441,116 @@ class AddViewModelTest {
         assertEquals(AmountPreview.Value(2_900, "$29.00"), state.amount)
         assertTrue(state.showResult)
         assertEquals(Conversion("₱1,850.58", "63.813", missing = false), state.conversion)
+    }
+
+    @Test
+    fun `the conversion preview is what the core converts`() = runTest(dispatcher) {
+        currency.convert = { CORE_CONVERTED_MINOR }
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.setCurrency(USD)
+        viewModel.type("10")
+        advanceUntilIdle()
+
+        assertEquals(Conversion("₱1,234.56", "63.813", missing = false), viewModel.state.value.conversion)
+        assertEquals(ConvertCall(1_000, "USD", "63.813", "PHP"), currency.conversions.last())
+    }
+
+    @Test
+    fun `a conversion the core refuses shows as invalid instead of a number`() = runTest(dispatcher) {
+        currency.convert = { throw DomainError.Validation("converted amount rounds to zero") }
+        val viewModel = viewModel()
+        collecting(viewModel)
+        advanceUntilIdle()
+
+        viewModel.setCurrency(USD)
+        viewModel.type("0.01")
+        advanceUntilIdle()
+
+        assertEquals(
+            Conversion(null, "63.813", missing = false, invalid = true),
+            viewModel.state.value.conversion,
+        )
+    }
+
+    @Test
+    fun `the manual rate preview is what the core converts at the typed rate`() = runTest(dispatcher) {
+        currency.convert = { CORE_CONVERTED_MINOR }
+        val viewModel = viewModel()
+        collecting(viewModel)
+        backgroundScope.launch { viewModel.ratePreview.collect {} }
+        advanceUntilIdle()
+        viewModel.setCurrency(USD)
+        viewModel.type("10")
+        advanceUntilIdle()
+
+        viewModel.editRate(PHP, lastKnown = null, current = USD_RATE, amountMinor = 1_000)
+        viewModel.previewManualRate("64.5")
+        advanceUntilIdle()
+
+        assertEquals("₱1,234.56", viewModel.ratePreview.value)
+        assertEquals(ConvertCall(1_000, "USD", "64.5", "PHP"), currency.conversions.last())
+    }
+
+    @Test
+    fun `a typed rate the preview refuses is never stored`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        backgroundScope.launch { viewModel.ratePreview.collect {} }
+        advanceUntilIdle()
+        viewModel.setCurrency(USD)
+        viewModel.type("10")
+        advanceUntilIdle()
+
+        viewModel.editRate(PHP, lastKnown = null, current = USD_RATE, amountMinor = 1_000)
+        viewModel.previewManualRate("1e2")
+        advanceUntilIdle()
+        assertNull(viewModel.ratePreview.value)
+
+        viewModel.confirmManualRate("1e2")
+        advanceUntilIdle()
+        assertTrue(currency.manualRates.isEmpty())
+        assertIs<EditorDialog.ManualRate>(viewModel.state.value.dialog)
+    }
+
+    @Test
+    fun `the stored manual rate is the text the preview converted`() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        collecting(viewModel)
+        backgroundScope.launch { viewModel.ratePreview.collect {} }
+        advanceUntilIdle()
+        viewModel.setCurrency(USD)
+        viewModel.type("10")
+        advanceUntilIdle()
+
+        viewModel.editRate(PHP, lastKnown = null, current = USD_RATE, amountMinor = 1_000)
+        viewModel.previewManualRate(" 64.50 ")
+        advanceUntilIdle()
+        viewModel.confirmManualRate(" 64.50 ")
+        advanceUntilIdle()
+
+        assertEquals("64.50", currency.conversions.last().rate)
+        assertEquals("64.50", currency.manualRates.single().third)
+    }
+
+    @Test
+    fun `a manual rate the core refuses has no preview`() = runTest(dispatcher) {
+        currency.convert = { throw DomainError.Validation("converted amount rounds to zero") }
+        val viewModel = viewModel()
+        collecting(viewModel)
+        backgroundScope.launch { viewModel.ratePreview.collect {} }
+        advanceUntilIdle()
+        viewModel.setCurrency(USD)
+        viewModel.type("10")
+        advanceUntilIdle()
+
+        viewModel.editRate(PHP, lastKnown = null, current = USD_RATE, amountMinor = 1_000)
+        viewModel.previewManualRate("0.0000001")
+        advanceUntilIdle()
+
+        assertNull(viewModel.ratePreview.value)
     }
 
     @Test

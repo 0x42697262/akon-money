@@ -10,11 +10,14 @@ import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
+import com.wineff.akonmoney.domain.report.DrillPart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.ffi.DateRangeInput
+import com.wineff.akonmoney.ffi.DrillPartInput
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.time.LocalDate
@@ -42,6 +45,12 @@ internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepo
             ).toDomain()
         }
 
+    override fun overview(ranges: List<DateRange>, today: LocalDate, groupBy: GroupBy): Flow<Overview> =
+        runner.observe {
+            store.overviewRanges(ranges.map { it.toInput() }, today.toString(), groupBy.toInput(), zoneId())
+                .toDomain()
+        }
+
     override fun analyze(range: DateRange): Flow<AnalyticsReport> =
         runner.observe { store.analyze(range.fromText(), range.toText(), zoneId()).toDomain() }
 
@@ -50,6 +59,15 @@ internal class ReportRepositoryImpl(private val runner: CoreRunner) : ReportRepo
 
     override fun analyzeSpending(range: DateRange): Flow<AnalyticsReport> =
         runner.observe { store.analyzeSpending(range.fromText(), range.toText(), zoneId()).toDomain() }
+
+    override fun analyzeSpending(ranges: List<DateRange>): Flow<AnalyticsReport> =
+        runner.observe { store.analyzeSpendingRanges(ranges.map { it.toInput() }, zoneId()).toDomain() }
+
+    override fun drillDown(parts: List<DrillPart>, today: LocalDate): Flow<DrillDown> = runner.observe {
+        val inputs = parts.map { DrillPartInput(it.filter.toInput(), it.from.toString(), it.to.toString()) }
+        val drill = store.drillDownParts(inputs, today.toString(), zoneId())
+        drill.toDomain(drill.expenses.map { it.toDomain(currencies) })
+    }
 
     override fun drillDown(filter: DrillFilter, from: LocalDate, to: LocalDate, today: LocalDate): Flow<DrillDown> =
         runner.observe {
@@ -73,3 +91,5 @@ private val FIRST_EXPENSE_QUERY = ExpenseQuery(sort = ExpenseSort.Oldest, pageSi
 private fun DateRange.fromText(): String = from?.toString().orEmpty()
 
 private fun DateRange.toText(): String = to?.toString().orEmpty()
+
+private fun DateRange.toInput(): DateRangeInput = DateRangeInput(fromText(), toText())

@@ -433,6 +433,19 @@ pub enum GroupByInput {
     Tag,
 }
 
+#[derive(uniffi::Record)]
+pub struct DateRangeInput {
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct DrillPartInput {
+    pub filter: DrillFilterInput,
+    pub from: String,
+    pub to: String,
+}
+
 #[derive(uniffi::Enum)]
 pub enum DrillFilterInput {
     Group { by: GroupByInput, name: String },

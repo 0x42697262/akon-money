@@ -100,7 +100,7 @@ class HomeViewModel(
             val main = base.currency
             val zone = clock.zone
             val todayItems = todayLine(monthExpenses, today, zone)
-            val biggest = monthExpenses.filter { it.isSpending() }.maxByOrNull { it.mainAmountMinor }?.toItem(zone)
+            val biggest = monthExpenses.filter { it.isSpending }.maxByOrNull { it.mainAmountMinor }?.toItem(zone)
             HomeState(
                 today = today,
                 load = if (base.hasExpenses) LoadState.Content else LoadState.Empty,

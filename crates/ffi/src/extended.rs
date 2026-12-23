@@ -14,9 +14,31 @@ use analytics::extended::scenarios::{
     ScenarioRuleType,
 };
 use analytics::extended::{ExtendedOptions, ExtendedReport, ProjectionMethod};
+use analytics::money::{major_to_minor, minor_to_major};
 
 fn count(value: usize) -> i64 {
     value as i64
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Units(pub(crate) u32);
+
+impl Units {
+    fn minor(self, major: f64) -> i64 {
+        major_to_minor(major, self.0)
+    }
+
+    fn minors(self, majors: Vec<f64>) -> Vec<i64> {
+        majors.into_iter().map(|major| self.minor(major)).collect()
+    }
+
+    fn optional(self, major: Option<f64>) -> Option<i64> {
+        major.map(|major| self.minor(major))
+    }
+
+    fn major(self, minor: i64) -> f64 {
+        minor_to_major(minor, self.0)
+    }
 }
 
 fn all<T, U: From<T>>(values: Vec<T>) -> Vec<U> {
@@ -52,15 +74,15 @@ impl From<ProjectionMethod> for ProjectionMethodInput {
 
 #[derive(uniffi::Record)]
 pub struct ExtendedOptionsInput {
-    pub impulse_threshold: Option<f64>,
+    pub impulse_threshold_minor: Option<i64>,
     pub impulse_categories: Vec<String>,
     pub projection_method: ProjectionMethodInput,
 }
 
 impl ExtendedOptionsInput {
-    pub(crate) fn into_options(self, from: String, to: String) -> ExtendedOptions {
+    pub(crate) fn into_options(self, from: String, to: String, units: Units) -> ExtendedOptions {
         ExtendedOptions {
-            impulse_threshold: self.impulse_threshold,
+            impulse_threshold: self.impulse_threshold_minor.map(|minor| units.major(minor)),
             impulse_categories: self.impulse_categories,
             projection_method: self.projection_method.into(),
             from,
@@ -87,34 +109,33 @@ impl From<AnomalyBadge> for AnomalyBadgeOut {
 }
 
 #[derive(uniffi::Record)]
-#[allow(clippy::min_ident_chars)]
 pub struct ZScoreAnomalyOut {
     pub id: i64,
     pub date: String,
-    pub amount: f64,
+    pub amount_minor: i64,
     pub category: String,
     pub color: String,
-    pub z: f64,
+    pub z_score: f64,
     pub badge: AnomalyBadgeOut,
-    pub mean: f64,
-    pub median: f64,
-    pub std: f64,
+    pub mean_minor: i64,
+    pub median_minor: i64,
+    pub std_minor: i64,
     pub multiple_of_median: Option<f64>,
 }
 
-impl From<ZScoreAnomaly> for ZScoreAnomalyOut {
-    fn from(value: ZScoreAnomaly) -> Self {
+impl ZScoreAnomalyOut {
+    fn new(value: ZScoreAnomaly, units: Units) -> Self {
         Self {
             id: value.id,
             date: value.date,
-            amount: value.amount,
+            amount_minor: units.minor(value.amount),
             category: value.category,
             color: value.color,
-            z: value.z_score,
+            z_score: value.z_score,
             badge: value.badge.into(),
-            mean: value.mean,
-            median: value.median,
-            std: value.std,
+            mean_minor: units.minor(value.mean),
+            median_minor: units.minor(value.median),
+            std_minor: units.minor(value.std),
             multiple_of_median: value.multiple_of_median,
         }
     }
@@ -157,10 +178,10 @@ pub struct ZScoreReportOut {
     pub baseline_pct: f64,
 }
 
-impl From<ZScoreReport> for ZScoreReportOut {
-    fn from(value: ZScoreReport) -> Self {
+impl ZScoreReportOut {
+    fn new(value: ZScoreReport, units: Units) -> Self {
         Self {
-            anomalies: all(value.anomalies),
+            anomalies: value.anomalies.into_iter().map(|row| ZScoreAnomalyOut::new(row, units)).collect(),
             monthly_rates: all(value.monthly_rates),
             heatmap_months: value.heatmap_months,
             heatmap_categories: value.heatmap_categories,
@@ -174,20 +195,20 @@ impl From<ZScoreReport> for ZScoreReportOut {
 pub struct RollingPointOut {
     pub id: i64,
     pub date: String,
-    pub amount: f64,
-    pub rolling_median: f64,
-    pub last30_max: f64,
+    pub amount_minor: i64,
+    pub rolling_median_minor: i64,
+    pub last30_max_minor: i64,
     pub is_flagged: bool,
 }
 
-impl From<RollingPoint> for RollingPointOut {
-    fn from(value: RollingPoint) -> Self {
+impl RollingPointOut {
+    fn new(value: RollingPoint, units: Units) -> Self {
         Self {
             id: value.id,
             date: value.date,
-            amount: value.amount,
-            rolling_median: value.rolling_median,
-            last30_max: value.last30_max,
+            amount_minor: units.minor(value.amount),
+            rolling_median_minor: units.minor(value.rolling_median),
+            last30_max_minor: units.minor(value.last30_max),
             is_flagged: value.is_flagged,
         }
     }
@@ -214,11 +235,11 @@ impl From<RollingLabel> for RollingLabelOut {
 pub struct RollingAnomalyOut {
     pub id: i64,
     pub date: String,
-    pub amount: f64,
+    pub amount_minor: i64,
     pub category: String,
     pub color: String,
-    pub rolling_median: f64,
-    pub last30_max: f64,
+    pub rolling_median_minor: i64,
+    pub last30_max_minor: i64,
     pub gap_days: Option<i64>,
     pub ratio_to_median: Option<f64>,
     pub ratio_to_max: Option<f64>,
@@ -226,16 +247,16 @@ pub struct RollingAnomalyOut {
     pub label: RollingLabelOut,
 }
 
-impl From<RollingAnomaly> for RollingAnomalyOut {
-    fn from(value: RollingAnomaly) -> Self {
+impl RollingAnomalyOut {
+    fn new(value: RollingAnomaly, units: Units) -> Self {
         Self {
             id: value.id,
             date: value.date,
-            amount: value.amount,
+            amount_minor: units.minor(value.amount),
             category: value.category,
             color: value.color,
-            rolling_median: value.rolling_median,
-            last30_max: value.last30_max,
+            rolling_median_minor: units.minor(value.rolling_median),
+            last30_max_minor: units.minor(value.last30_max),
             gap_days: value.gap_days,
             ratio_to_median: value.ratio_to_median,
             ratio_to_max: value.ratio_to_max,
@@ -290,9 +311,12 @@ pub struct CategoryRollingSeriesOut {
     pub points: Vec<RollingPointOut>,
 }
 
-impl From<CategoryRollingSeries> for CategoryRollingSeriesOut {
-    fn from(value: CategoryRollingSeries) -> Self {
-        Self { category: value.category, points: all(value.points) }
+impl CategoryRollingSeriesOut {
+    fn new(value: CategoryRollingSeries, units: Units) -> Self {
+        Self {
+            category: value.category,
+            points: value.points.into_iter().map(|point| RollingPointOut::new(point, units)).collect(),
+        }
     }
 }
 
@@ -306,14 +330,18 @@ pub struct RollingReportOut {
     pub last_date: Option<String>,
 }
 
-fn rolling_out(value: RollingReport, has_rows: bool) -> RollingReportOut {
+fn rolling_out(value: RollingReport, has_rows: bool, units: Units) -> RollingReportOut {
     let date = |day: i64| has_rows.then(|| analytics::calendar::format_date(analytics::calendar::date_from_day_index(day)));
     RollingReportOut {
         first_date: date(value.min_day),
         last_date: date(value.max_day),
-        anomalies: all(value.anomalies),
+        anomalies: value.anomalies.into_iter().map(|row| RollingAnomalyOut::new(row, units)).collect(),
         categories: value.categories,
-        series_by_category: all(value.series_by_category),
+        series_by_category: value
+            .series_by_category
+            .into_iter()
+            .map(|series| CategoryRollingSeriesOut::new(series, units))
+            .collect(),
         reactivations: all(value.reactivations),
     }
 }
@@ -323,17 +351,17 @@ pub struct ImpulseCategoryOut {
     pub category: String,
     pub color: String,
     pub count: i64,
-    pub total: f64,
+    pub total_minor: i64,
     pub default_included: bool,
 }
 
-impl From<ImpulseCategory> for ImpulseCategoryOut {
-    fn from(value: ImpulseCategory) -> Self {
+impl ImpulseCategoryOut {
+    fn new(value: ImpulseCategory, units: Units) -> Self {
         Self {
             category: value.category,
             color: value.color,
             count: count(value.count),
-            total: value.total,
+            total_minor: units.minor(value.total),
             default_included: value.default_included,
         }
     }
@@ -344,17 +372,17 @@ pub struct ImpulseMonthlyOut {
     pub month: String,
     pub impulse_count: i64,
     pub total_count: i64,
-    pub impulse_total: f64,
+    pub impulse_total_minor: i64,
     pub rate: f64,
 }
 
-impl From<ImpulseMonthly> for ImpulseMonthlyOut {
-    fn from(value: ImpulseMonthly) -> Self {
+impl ImpulseMonthlyOut {
+    fn new(value: ImpulseMonthly, units: Units) -> Self {
         Self {
             month: value.month,
             impulse_count: count(value.impulse_count),
             total_count: count(value.total_count),
-            impulse_total: value.impulse_total,
+            impulse_total_minor: units.minor(value.impulse_total),
             rate: value.rate,
         }
     }
@@ -364,12 +392,12 @@ impl From<ImpulseMonthly> for ImpulseMonthlyOut {
 pub struct ImpulseWeekdayOut {
     pub weekday: String,
     pub count: i64,
-    pub total: f64,
+    pub total_minor: i64,
 }
 
-impl From<ImpulseWeekday> for ImpulseWeekdayOut {
-    fn from(value: ImpulseWeekday) -> Self {
-        Self { weekday: value.weekday, count: count(value.count), total: value.total }
+impl ImpulseWeekdayOut {
+    fn new(value: ImpulseWeekday, units: Units) -> Self {
+        Self { weekday: value.weekday, count: count(value.count), total_minor: units.minor(value.total) }
     }
 }
 
@@ -378,12 +406,17 @@ pub struct ImpulseHeatCellOut {
     pub weekday: String,
     pub period: String,
     pub count: i64,
-    pub total: f64,
+    pub total_minor: i64,
 }
 
-impl From<ImpulseHeatCell> for ImpulseHeatCellOut {
-    fn from(value: ImpulseHeatCell) -> Self {
-        Self { weekday: value.weekday, period: value.period, count: count(value.count), total: value.total }
+impl ImpulseHeatCellOut {
+    fn new(value: ImpulseHeatCell, units: Units) -> Self {
+        Self {
+            weekday: value.weekday,
+            period: value.period,
+            count: count(value.count),
+            total_minor: units.minor(value.total),
+        }
     }
 }
 
@@ -406,15 +439,15 @@ impl From<Trend> for TrendOut {
 
 #[derive(uniffi::Record)]
 pub struct ImpulseReportOut {
-    pub default_threshold: f64,
-    pub threshold: f64,
+    pub default_threshold_minor: i64,
+    pub threshold_minor: i64,
     pub available_categories: Vec<ImpulseCategoryOut>,
     pub active_categories: Vec<String>,
     pub current_month: String,
     pub rate: f64,
-    pub total: f64,
+    pub total_minor: i64,
     pub count: i64,
-    pub average: f64,
+    pub average_minor: i64,
     pub trend: TrendOut,
     pub trend_delta_pct: f64,
     pub top_categories: Vec<ImpulseCategoryOut>,
@@ -423,24 +456,27 @@ pub struct ImpulseReportOut {
     pub day_time: Vec<ImpulseHeatCellOut>,
 }
 
-impl From<ImpulseReport> for ImpulseReportOut {
-    fn from(value: ImpulseReport) -> Self {
+impl ImpulseReportOut {
+    fn new(value: ImpulseReport, units: Units) -> Self {
+        let categories = |rows: Vec<ImpulseCategory>| -> Vec<ImpulseCategoryOut> {
+            rows.into_iter().map(|row| ImpulseCategoryOut::new(row, units)).collect()
+        };
         Self {
-            default_threshold: value.default_threshold,
-            threshold: value.threshold,
-            available_categories: all(value.available_categories),
+            default_threshold_minor: units.minor(value.default_threshold),
+            threshold_minor: units.minor(value.threshold),
+            available_categories: categories(value.available_categories),
             active_categories: value.active_categories,
             current_month: value.current_month,
             rate: value.rate,
-            total: value.total,
+            total_minor: units.minor(value.total),
             count: count(value.count),
-            average: value.average,
+            average_minor: units.minor(value.average),
             trend: value.trend.into(),
             trend_delta_pct: value.trend_delta_pct,
-            top_categories: all(value.top_categories),
-            monthly: all(value.monthly),
-            weekday: all(value.weekday),
-            day_time: all(value.day_time),
+            top_categories: categories(value.top_categories),
+            monthly: value.monthly.into_iter().map(|row| ImpulseMonthlyOut::new(row, units)).collect(),
+            weekday: value.weekday.into_iter().map(|row| ImpulseWeekdayOut::new(row, units)).collect(),
+            day_time: value.day_time.into_iter().map(|row| ImpulseHeatCellOut::new(row, units)).collect(),
         }
     }
 }
@@ -448,12 +484,12 @@ impl From<ImpulseReport> for ImpulseReportOut {
 #[derive(uniffi::Record)]
 pub struct MomentumBarOut {
     pub date: String,
-    pub total: f64,
+    pub total_minor: i64,
 }
 
-impl From<MomentumBar> for MomentumBarOut {
-    fn from(value: MomentumBar) -> Self {
-        Self { date: value.date, total: value.total }
+impl MomentumBarOut {
+    fn all(values: Vec<MomentumBar>, units: Units) -> Vec<Self> {
+        values.into_iter().map(|bar| Self { date: bar.date, total_minor: units.minor(bar.total) }).collect()
     }
 }
 
@@ -461,31 +497,31 @@ impl From<MomentumBar> for MomentumBarOut {
 pub struct MomentumEventOut {
     pub id: i64,
     pub date: String,
-    pub amount: f64,
+    pub amount_minor: i64,
     pub category: String,
     pub color: String,
-    pub pre_total: f64,
-    pub post_total: f64,
-    pub baseline_week: f64,
+    pub pre_total_minor: i64,
+    pub post_total_minor: i64,
+    pub baseline_week_minor: i64,
     pub ratio: f64,
     pub pre_bars: Vec<MomentumBarOut>,
     pub post_bars: Vec<MomentumBarOut>,
 }
 
-impl From<MomentumEvent> for MomentumEventOut {
-    fn from(value: MomentumEvent) -> Self {
+impl MomentumEventOut {
+    fn new(value: MomentumEvent, units: Units) -> Self {
         Self {
             id: value.id,
             date: value.date,
-            amount: value.amount,
+            amount_minor: units.minor(value.amount),
             category: value.category,
             color: value.color,
-            pre_total: value.pre_total,
-            post_total: value.post_total,
-            baseline_week: value.baseline_week,
+            pre_total_minor: units.minor(value.pre_total),
+            post_total_minor: units.minor(value.post_total),
+            baseline_week_minor: units.minor(value.baseline_week),
             ratio: value.ratio,
-            pre_bars: all(value.pre_bars),
-            post_bars: all(value.post_bars),
+            pre_bars: MomentumBarOut::all(value.pre_bars, units),
+            post_bars: MomentumBarOut::all(value.post_bars, units),
         }
     }
 }
@@ -538,22 +574,22 @@ pub struct MomentumReportOut {
     pub label: MomentumLabelOut,
     pub average_ratio: f64,
     pub change_pct: f64,
-    pub large_threshold: f64,
-    pub normal_week: f64,
+    pub large_threshold_minor: i64,
+    pub normal_week_minor: i64,
     pub events: Vec<MomentumEventOut>,
     pub ratio_bins: Vec<RatioBinOut>,
     pub by_category: Vec<MomentumCategoryOut>,
 }
 
-impl From<MomentumReport> for MomentumReportOut {
-    fn from(value: MomentumReport) -> Self {
+impl MomentumReportOut {
+    fn new(value: MomentumReport, units: Units) -> Self {
         Self {
             label: value.label.into(),
             average_ratio: value.average_ratio,
             change_pct: value.change_pct,
-            large_threshold: value.large_threshold,
-            normal_week: value.normal_week,
-            events: all(value.events),
+            large_threshold_minor: units.minor(value.large_threshold),
+            normal_week_minor: units.minor(value.normal_week),
+            events: value.events.into_iter().map(|event| MomentumEventOut::new(event, units)).collect(),
             ratio_bins: all(value.ratio_bins),
             by_category: all(value.by_category),
         }
@@ -563,20 +599,25 @@ impl From<MomentumReport> for MomentumReportOut {
 #[derive(uniffi::Record)]
 pub struct MonthlyTotalOut {
     pub month: String,
-    pub total: f64,
+    pub total_minor: i64,
 }
 
 #[derive(uniffi::Record)]
 pub struct ProjectionPointOut {
     pub month: String,
-    pub central: f64,
-    pub low: f64,
-    pub high: f64,
+    pub central_minor: i64,
+    pub low_minor: i64,
+    pub high_minor: i64,
 }
 
-impl From<ProjectionPoint> for ProjectionPointOut {
-    fn from(value: ProjectionPoint) -> Self {
-        Self { month: value.month, central: value.central, low: value.low, high: value.high }
+impl ProjectionPointOut {
+    fn new(value: ProjectionPoint, units: Units) -> Self {
+        Self {
+            month: value.month,
+            central_minor: units.minor(value.central),
+            low_minor: units.minor(value.low),
+            high_minor: units.minor(value.high),
+        }
     }
 }
 
@@ -584,20 +625,20 @@ impl From<ProjectionPoint> for ProjectionPointOut {
 pub struct CategoryProjectionOut {
     pub category: String,
     pub color: String,
-    pub recent: Vec<f64>,
-    pub projected: f64,
-    pub recent_max: f64,
+    pub recent_minor: Vec<i64>,
+    pub projected_minor: i64,
+    pub recent_max_minor: i64,
     pub exceeds_recent_max: bool,
 }
 
-impl From<CategoryProjection> for CategoryProjectionOut {
-    fn from(value: CategoryProjection) -> Self {
+impl CategoryProjectionOut {
+    fn new(value: CategoryProjection, units: Units) -> Self {
         Self {
             category: value.category,
             color: value.color,
-            recent: value.recent,
-            projected: value.projected,
-            recent_max: value.recent_max,
+            recent_minor: units.minors(value.recent),
+            projected_minor: units.minor(value.projected),
+            recent_max_minor: units.minor(value.recent_max),
             exceeds_recent_max: value.exceeds_recent_max,
         }
     }
@@ -609,21 +650,25 @@ pub struct ProjectionReportOut {
     pub actual: Vec<MonthlyTotalOut>,
     pub forecast: Vec<ProjectionPointOut>,
     pub next_month: Option<ProjectionPointOut>,
-    pub three_month_average: f64,
+    pub three_month_average_minor: i64,
     pub direction_pct: f64,
     pub by_category: Vec<CategoryProjectionOut>,
 }
 
-impl From<ProjectionReport> for ProjectionReportOut {
-    fn from(value: ProjectionReport) -> Self {
+impl ProjectionReportOut {
+    fn new(value: ProjectionReport, units: Units) -> Self {
         Self {
             method: value.method.into(),
-            actual: value.actual.into_iter().map(|row| MonthlyTotalOut { month: row.month, total: row.total }).collect(),
-            forecast: all(value.forecast),
-            next_month: value.next_month.map(ProjectionPointOut::from),
-            three_month_average: value.three_month_average,
+            actual: value
+                .actual
+                .into_iter()
+                .map(|row| MonthlyTotalOut { month: row.month, total_minor: units.minor(row.total) })
+                .collect(),
+            forecast: value.forecast.into_iter().map(|point| ProjectionPointOut::new(point, units)).collect(),
+            next_month: value.next_month.map(|point| ProjectionPointOut::new(point, units)),
+            three_month_average_minor: units.minor(value.three_month_average),
             direction_pct: value.direction_pct,
-            by_category: all(value.by_category),
+            by_category: value.by_category.into_iter().map(|row| CategoryProjectionOut::new(row, units)).collect(),
         }
     }
 }
@@ -648,18 +693,18 @@ impl From<TrafficLight> for TrafficLightOut {
 #[derive(uniffi::Record)]
 pub struct PacePointOut {
     pub day: u32,
-    pub current: Option<f64>,
-    pub prior: Option<f64>,
-    pub projection: Option<f64>,
+    pub current_minor: Option<i64>,
+    pub prior_minor: Option<i64>,
+    pub projection_minor: Option<i64>,
 }
 
-impl From<PacePoint> for PacePointOut {
-    fn from(value: PacePoint) -> Self {
+impl PacePointOut {
+    fn new(value: PacePoint, units: Units) -> Self {
         Self {
             day: value.label.parse().unwrap_or_default(),
-            current: value.current,
-            prior: value.prior,
-            projection: value.projection,
+            current_minor: units.optional(value.current),
+            prior_minor: units.optional(value.prior),
+            projection_minor: units.optional(value.projection),
         }
     }
 }
@@ -668,19 +713,19 @@ impl From<PacePoint> for PacePointOut {
 pub struct YearEndCategoryOut {
     pub category: String,
     pub color: String,
-    pub projected_annual: f64,
-    pub prior_annual: f64,
+    pub projected_annual_minor: i64,
+    pub prior_annual_minor: i64,
     pub growth_pct: Option<f64>,
     pub beat_prior: bool,
 }
 
-impl From<YearEndCategoryProjection> for YearEndCategoryOut {
-    fn from(value: YearEndCategoryProjection) -> Self {
+impl YearEndCategoryOut {
+    fn new(value: YearEndCategoryProjection, units: Units) -> Self {
         Self {
             category: value.category,
             color: value.color,
-            projected_annual: value.projected_annual,
-            prior_annual: value.prior_annual,
+            projected_annual_minor: units.minor(value.projected_annual),
+            prior_annual_minor: units.minor(value.prior_annual),
             growth_pct: value.growth_pct,
             beat_prior: value.beat_prior,
         }
@@ -690,13 +735,17 @@ impl From<YearEndCategoryProjection> for YearEndCategoryOut {
 #[derive(uniffi::Record)]
 pub struct RemainingMonthOut {
     pub month: String,
-    pub actual: Option<f64>,
-    pub projected: Option<f64>,
+    pub actual_minor: Option<i64>,
+    pub projected_minor: Option<i64>,
 }
 
-impl From<RemainingMonth> for RemainingMonthOut {
-    fn from(value: RemainingMonth) -> Self {
-        Self { month: value.month, actual: value.actual, projected: value.projected }
+impl RemainingMonthOut {
+    fn new(value: RemainingMonth, units: Units) -> Self {
+        Self {
+            month: value.month,
+            actual_minor: units.optional(value.actual),
+            projected_minor: units.optional(value.projected),
+        }
     }
 }
 
@@ -706,82 +755,73 @@ pub struct YearEndReportOut {
     pub as_of_date: String,
     pub as_of_day: u32,
     pub days_in_year: u32,
-    pub ytd: f64,
-    pub projected_annual: f64,
+    pub ytd_minor: i64,
+    pub projected_annual_minor: i64,
     pub spent_pct_of_projection: f64,
-    pub prior_year_annual: f64,
+    pub prior_year_annual_minor: i64,
     pub traffic: TrafficLightOut,
-    pub daily_run_rate: f64,
-    pub monthly_run_rate: f64,
+    pub daily_run_rate_minor: i64,
+    pub monthly_run_rate_minor: i64,
     pub pace: Vec<PacePointOut>,
     pub categories: Vec<YearEndCategoryOut>,
     pub remaining_months: Vec<RemainingMonthOut>,
 }
 
-impl From<YearEndReport> for YearEndReportOut {
-    fn from(value: YearEndReport) -> Self {
+impl YearEndReportOut {
+    fn new(value: YearEndReport, units: Units) -> Self {
         Self {
             year: value.year,
             as_of_date: value.as_of_date,
             as_of_day: value.as_of_day,
             days_in_year: value.days_in_year,
-            ytd: value.ytd,
-            projected_annual: value.projected_annual,
+            ytd_minor: units.minor(value.ytd),
+            projected_annual_minor: units.minor(value.projected_annual),
             spent_pct_of_projection: value.spent_pct_of_projection,
-            prior_year_annual: value.prior_year_annual,
+            prior_year_annual_minor: units.minor(value.prior_year_annual),
             traffic: value.traffic.into(),
-            daily_run_rate: value.daily_run_rate,
-            monthly_run_rate: value.monthly_run_rate,
-            pace: all(value.pace),
-            categories: all(value.categories),
-            remaining_months: all(value.remaining_months),
+            daily_run_rate_minor: units.minor(value.daily_run_rate),
+            monthly_run_rate_minor: units.minor(value.monthly_run_rate),
+            pace: value.pace.into_iter().map(|point| PacePointOut::new(point, units)).collect(),
+            categories: value.categories.into_iter().map(|row| YearEndCategoryOut::new(row, units)).collect(),
+            remaining_months: value.remaining_months.into_iter().map(|row| RemainingMonthOut::new(row, units)).collect(),
         }
     }
 }
 
-#[derive(uniffi::Enum, Clone, Copy)]
-pub enum ScenarioRuleTypeRecord {
-    Multiplier,
-    CapMonthly,
-    ZeroMonths,
-}
-
-impl From<ScenarioRuleTypeRecord> for ScenarioRuleType {
-    fn from(value: ScenarioRuleTypeRecord) -> Self {
-        match value {
-            ScenarioRuleTypeRecord::Multiplier => Self::Multiplier,
-            ScenarioRuleTypeRecord::CapMonthly => Self::CapMonthly,
-            ScenarioRuleTypeRecord::ZeroMonths => Self::ZeroMonths,
-        }
-    }
-}
-
-impl From<ScenarioRuleType> for ScenarioRuleTypeRecord {
-    fn from(value: ScenarioRuleType) -> Self {
-        match value {
-            ScenarioRuleType::Multiplier => Self::Multiplier,
-            ScenarioRuleType::CapMonthly => Self::CapMonthly,
-            ScenarioRuleType::ZeroMonths => Self::ZeroMonths,
-        }
-    }
+#[derive(uniffi::Enum)]
+pub enum ScenarioRuleKindRecord {
+    Multiplier { factor: f64 },
+    CapMonthly { cap_minor: i64 },
+    ZeroMonths { months: f64 },
 }
 
 #[derive(uniffi::Record)]
 pub struct ScenarioRuleRecord {
     pub category: String,
-    pub rule_type: ScenarioRuleTypeRecord,
-    pub value: f64,
+    pub kind: ScenarioRuleKindRecord,
 }
 
-impl From<ScenarioRuleRecord> for ScenarioRule {
-    fn from(value: ScenarioRuleRecord) -> Self {
-        Self { category: value.category, rule_type: value.rule_type.into(), value: value.value }
+impl ScenarioRuleRecord {
+    fn into_rule(self, units: Units) -> ScenarioRule {
+        let (rule_type, value) = match self.kind {
+            ScenarioRuleKindRecord::Multiplier { factor } => (ScenarioRuleType::Multiplier, factor),
+            ScenarioRuleKindRecord::CapMonthly { cap_minor } => (ScenarioRuleType::CapMonthly, units.major(cap_minor)),
+            ScenarioRuleKindRecord::ZeroMonths { months } => (ScenarioRuleType::ZeroMonths, months),
+        };
+        ScenarioRule { category: self.category, rule_type, value }
     }
-}
 
-impl From<ScenarioRule> for ScenarioRuleRecord {
-    fn from(value: ScenarioRule) -> Self {
-        Self { category: value.category, rule_type: value.rule_type.into(), value: value.value }
+    fn new(value: ScenarioRule, units: Units) -> Self {
+        let kind = match value.rule_type {
+            ScenarioRuleType::Multiplier => ScenarioRuleKindRecord::Multiplier { factor: value.value },
+            ScenarioRuleType::CapMonthly => ScenarioRuleKindRecord::CapMonthly { cap_minor: units.minor(value.value) },
+            ScenarioRuleType::ZeroMonths => ScenarioRuleKindRecord::ZeroMonths { months: value.value },
+        };
+        Self { category: value.category, kind }
+    }
+
+    fn all(values: Vec<ScenarioRule>, units: Units) -> Vec<Self> {
+        values.into_iter().map(|rule| Self::new(rule, units)).collect()
     }
 }
 
@@ -789,34 +829,32 @@ impl From<ScenarioRule> for ScenarioRuleRecord {
 pub struct ScenarioCategoryRecord {
     pub category: String,
     pub color: String,
-    pub baseline_monthly: f64,
-    pub baseline_annual: f64,
-    pub median_monthly: f64,
-    pub prior_annual: f64,
+    pub baseline_monthly_minor: i64,
+    pub baseline_annual_minor: i64,
+    pub median_monthly_minor: i64,
+    pub prior_annual_minor: i64,
 }
 
-impl From<ScenarioCategoryRecord> for ScenarioCategory {
-    fn from(value: ScenarioCategoryRecord) -> Self {
-        Self {
-            category: value.category,
-            color: value.color,
-            baseline_monthly: value.baseline_monthly,
-            baseline_annual: value.baseline_annual,
-            median_monthly: value.median_monthly,
-            prior_annual: value.prior_annual,
+impl ScenarioCategoryRecord {
+    fn into_category(self, units: Units) -> ScenarioCategory {
+        ScenarioCategory {
+            category: self.category,
+            color: self.color,
+            baseline_monthly: units.major(self.baseline_monthly_minor),
+            baseline_annual: units.major(self.baseline_annual_minor),
+            median_monthly: units.major(self.median_monthly_minor),
+            prior_annual: units.major(self.prior_annual_minor),
         }
     }
-}
 
-impl From<ScenarioCategory> for ScenarioCategoryRecord {
-    fn from(value: ScenarioCategory) -> Self {
+    fn new(value: ScenarioCategory, units: Units) -> Self {
         Self {
             category: value.category,
             color: value.color,
-            baseline_monthly: value.baseline_monthly,
-            baseline_annual: value.baseline_annual,
-            median_monthly: value.median_monthly,
-            prior_annual: value.prior_annual,
+            baseline_monthly_minor: units.minor(value.baseline_monthly),
+            baseline_annual_minor: units.minor(value.baseline_annual),
+            median_monthly_minor: units.minor(value.median_monthly),
+            prior_annual_minor: units.minor(value.prior_annual),
         }
     }
 }
@@ -825,44 +863,48 @@ impl From<ScenarioCategory> for ScenarioCategoryRecord {
 pub struct ScenarioImpactCategoryOut {
     pub category: String,
     pub color: String,
-    pub baseline_annual: f64,
-    pub scenario_annual: f64,
-    pub savings: f64,
+    pub baseline_annual_minor: i64,
+    pub scenario_annual_minor: i64,
+    pub savings_minor: i64,
 }
 
 #[derive(uniffi::Record)]
 pub struct CompoundPointOut {
     pub year: u32,
-    pub value: f64,
+    pub value_minor: i64,
 }
 
 #[derive(uniffi::Record)]
 pub struct ScenarioImpactOut {
-    pub baseline_annual: f64,
-    pub scenario_annual: f64,
-    pub savings: f64,
+    pub baseline_annual_minor: i64,
+    pub scenario_annual_minor: i64,
+    pub savings_minor: i64,
     pub categories: Vec<ScenarioImpactCategoryOut>,
     pub compound: Vec<CompoundPointOut>,
 }
 
-impl From<ScenarioImpact> for ScenarioImpactOut {
-    fn from(value: ScenarioImpact) -> Self {
+impl ScenarioImpactOut {
+    fn new(value: ScenarioImpact, units: Units) -> Self {
         Self {
-            baseline_annual: value.baseline_annual,
-            scenario_annual: value.scenario_annual,
-            savings: value.savings,
+            baseline_annual_minor: units.minor(value.baseline_annual),
+            scenario_annual_minor: units.minor(value.scenario_annual),
+            savings_minor: units.minor(value.savings),
             categories: value
                 .categories
                 .into_iter()
                 .map(|row| ScenarioImpactCategoryOut {
                     category: row.category,
                     color: row.color,
-                    baseline_annual: row.baseline_annual,
-                    scenario_annual: row.scenario_annual,
-                    savings: row.savings,
+                    baseline_annual_minor: units.minor(row.baseline_annual),
+                    scenario_annual_minor: units.minor(row.scenario_annual),
+                    savings_minor: units.minor(row.savings),
                 })
                 .collect(),
-            compound: value.compound.into_iter().map(|point| CompoundPointOut { year: point.year, value: point.value }).collect(),
+            compound: value
+                .compound
+                .into_iter()
+                .map(|point| CompoundPointOut { year: point.year, value_minor: units.minor(point.value) })
+                .collect(),
         }
     }
 }
@@ -875,27 +917,32 @@ pub struct ScenarioPresetOut {
     pub impact: ScenarioImpactOut,
 }
 
-impl From<ScenarioPreset> for ScenarioPresetOut {
-    fn from(value: ScenarioPreset) -> Self {
-        Self { name: value.name, description: value.description, rules: all(value.rules), impact: value.impact.into() }
+impl ScenarioPresetOut {
+    fn new(value: ScenarioPreset, units: Units) -> Self {
+        Self {
+            name: value.name,
+            description: value.description,
+            rules: ScenarioRuleRecord::all(value.rules, units),
+            impact: ScenarioImpactOut::new(value.impact, units),
+        }
     }
 }
 
 #[derive(uniffi::Record)]
 pub struct ScenarioReportOut {
     pub categories: Vec<ScenarioCategoryRecord>,
-    pub baseline_annual: f64,
-    pub prior_annual: f64,
+    pub baseline_annual_minor: i64,
+    pub prior_annual_minor: i64,
     pub presets: Vec<ScenarioPresetOut>,
 }
 
-impl From<ScenarioReport> for ScenarioReportOut {
-    fn from(value: ScenarioReport) -> Self {
+impl ScenarioReportOut {
+    fn new(value: ScenarioReport, units: Units) -> Self {
         Self {
-            categories: all(value.categories),
-            baseline_annual: value.baseline_annual,
-            prior_annual: value.prior_annual,
-            presets: all(value.presets),
+            categories: value.categories.into_iter().map(|row| ScenarioCategoryRecord::new(row, units)).collect(),
+            baseline_annual_minor: units.minor(value.baseline_annual),
+            prior_annual_minor: units.minor(value.prior_annual),
+            presets: value.presets.into_iter().map(|preset| ScenarioPresetOut::new(preset, units)).collect(),
         }
     }
 }
@@ -903,12 +950,12 @@ impl From<ScenarioReport> for ScenarioReportOut {
 #[derive(uniffi::Record)]
 pub struct SavingsProposalOut {
     pub rules: Vec<ScenarioRuleRecord>,
-    pub achieved: f64,
+    pub achieved_minor: i64,
 }
 
-impl From<SavingsProposal> for SavingsProposalOut {
-    fn from(value: SavingsProposal) -> Self {
-        Self { rules: all(value.rules), achieved: value.achieved }
+impl SavingsProposalOut {
+    fn new(value: SavingsProposal, units: Units) -> Self {
+        Self { rules: ScenarioRuleRecord::all(value.rules, units), achieved_minor: units.minor(value.achieved) }
     }
 }
 
@@ -974,77 +1021,121 @@ pub struct ExtendedReportOut {
     pub insights: Vec<MetricInsightOut>,
 }
 
-impl From<ExtendedReport> for ExtendedReportOut {
-    fn from(value: ExtendedReport) -> Self {
+impl ExtendedReportOut {
+    /// Converts a report whose money is in major units of the currency `units` describes.
+    pub(crate) fn new(value: ExtendedReport, units: Units) -> Self {
         let has_rows = !value.transactions.is_empty();
         Self {
             transaction_count: count(value.transactions.len()),
-            z_score: value.z_score.into(),
-            rolling: rolling_out(value.rolling, has_rows),
-            impulse: value.impulse.into(),
-            momentum: value.momentum.into(),
-            projection: value.projection.into(),
-            year_end: value.year_end.map(YearEndReportOut::from),
-            scenarios: value.scenarios.into(),
+            z_score: ZScoreReportOut::new(value.z_score, units),
+            rolling: rolling_out(value.rolling, has_rows, units),
+            impulse: ImpulseReportOut::new(value.impulse, units),
+            momentum: MomentumReportOut::new(value.momentum, units),
+            projection: ProjectionReportOut::new(value.projection, units),
+            year_end: value.year_end.map(|report| YearEndReportOut::new(report, units)),
+            scenarios: ScenarioReportOut::new(value.scenarios, units),
             insights: all(value.insights),
         }
     }
 }
 
-#[uniffi::export]
-fn apply_scenario(categories: Vec<ScenarioCategoryRecord>, rules: Vec<ScenarioRuleRecord>) -> ScenarioImpactOut {
-    let categories: Vec<ScenarioCategory> = all(categories);
-    let rules: Vec<ScenarioRule> = all(rules);
-    analytics::extended::scenarios::apply_scenario(&categories, &rules).into()
+fn categories_of(categories: Vec<ScenarioCategoryRecord>, units: Units) -> Vec<ScenarioCategory> {
+    categories.into_iter().map(|category| category.into_category(units)).collect()
 }
 
 #[uniffi::export]
-fn solve_scenario_savings(categories: Vec<ScenarioCategoryRecord>, target_annual_savings: f64) -> SavingsProposalOut {
-    let categories: Vec<ScenarioCategory> = all(categories);
-    analytics::extended::scenarios::solve_for_savings(&categories, target_annual_savings).into()
+fn apply_scenario(
+    categories: Vec<ScenarioCategoryRecord>,
+    rules: Vec<ScenarioRuleRecord>,
+    exponent: u32,
+) -> ScenarioImpactOut {
+    let units = Units(exponent);
+    let rules: Vec<ScenarioRule> = rules.into_iter().map(|rule| rule.into_rule(units)).collect();
+    ScenarioImpactOut::new(analytics::extended::scenarios::apply_scenario(&categories_of(categories, units), &rules), units)
+}
+
+#[uniffi::export]
+fn solve_scenario_savings(
+    categories: Vec<ScenarioCategoryRecord>,
+    target_annual_savings_minor: i64,
+    exponent: u32,
+) -> SavingsProposalOut {
+    let units = Units(exponent);
+    let proposal = analytics::extended::scenarios::solve_for_savings(
+        &categories_of(categories, units),
+        units.major(target_annual_savings_minor),
+    );
+    SavingsProposalOut::new(proposal, units)
 }
 
 #[uniffi::export]
 fn scenario_goal_timeline(
-    goal: f64,
-    current_monthly_savings: f64,
-    scenario_annual_savings: f64,
+    goal_minor: i64,
+    current_monthly_savings_minor: i64,
+    scenario_annual_savings_minor: i64,
+    exponent: u32,
 ) -> Option<GoalTimelineOut> {
-    analytics::extended::scenarios::goal_timeline(goal, current_monthly_savings, scenario_annual_savings)
-        .map(GoalTimelineOut::from)
+    let units = Units(exponent);
+    analytics::extended::scenarios::goal_timeline(
+        units.major(goal_minor),
+        units.major(current_monthly_savings_minor),
+        units.major(scenario_annual_savings_minor),
+    )
+    .map(GoalTimelineOut::from)
 }
 
 #[cfg(test)]
 mod tests {
     use crate::extended::{
-        apply_scenario, scenario_goal_timeline, solve_scenario_savings, ScenarioCategoryRecord, ScenarioRuleRecord,
-        ScenarioRuleTypeRecord,
+        apply_scenario, scenario_goal_timeline, solve_scenario_savings, ScenarioCategoryRecord, ScenarioRuleKindRecord,
+        ScenarioRuleRecord,
     };
+
+    const PESO_EXPONENT: u32 = 2;
+    const YEN_EXPONENT: u32 = 0;
 
     fn shopping() -> Vec<ScenarioCategoryRecord> {
         vec![ScenarioCategoryRecord {
             category: "Shopping".into(),
             color: "#f00".into(),
-            baseline_monthly: 1_000.0,
-            baseline_annual: 12_000.0,
-            median_monthly: 800.0,
-            prior_annual: 10_000.0,
+            baseline_monthly_minor: 100_000,
+            baseline_annual_minor: 1_200_000,
+            median_monthly_minor: 80_000,
+            prior_annual_minor: 1_000_000,
         }]
+    }
+
+    fn rule(kind: ScenarioRuleKindRecord) -> Vec<ScenarioRuleRecord> {
+        vec![ScenarioRuleRecord { category: "Shopping".into(), kind }]
     }
 
     #[test]
     fn scenario_functions_cross_the_boundary() {
-        let rule = ScenarioRuleRecord { category: "Shopping".into(), rule_type: ScenarioRuleTypeRecord::ZeroMonths, value: 3.0 };
-        let impact = apply_scenario(shopping(), vec![rule]);
-        assert_eq!(impact.savings, 3_000.0);
+        let impact = apply_scenario(shopping(), rule(ScenarioRuleKindRecord::ZeroMonths { months: 3.0 }), PESO_EXPONENT);
+        assert_eq!(impact.savings_minor, 300_000);
         assert_eq!(impact.compound.len(), 4);
 
-        let proposal = solve_scenario_savings(shopping(), 3_000.0);
-        assert_eq!(proposal.achieved, 3_000.0);
-        assert_eq!(proposal.rules[0].value, 0.75);
+        let proposal = solve_scenario_savings(shopping(), 300_000, PESO_EXPONENT);
+        assert_eq!(proposal.achieved_minor, 300_000);
+        assert!(matches!(proposal.rules[0].kind, ScenarioRuleKindRecord::Multiplier { factor } if factor == 0.75));
 
-        let timeline = scenario_goal_timeline(12_000.0, 1_000.0, impact.savings).unwrap();
+        let timeline = scenario_goal_timeline(1_200_000, 100_000, impact.savings_minor, PESO_EXPONENT).unwrap();
         assert_eq!(timeline.baseline_months, 12.0);
         assert_eq!(timeline.scenario_months, 10.0);
+    }
+
+    #[test]
+    fn a_monthly_cap_is_money_and_crosses_in_minor_units() {
+        let impact =
+            apply_scenario(shopping(), rule(ScenarioRuleKindRecord::CapMonthly { cap_minor: 50_050 }), PESO_EXPONENT);
+        assert_eq!(impact.scenario_annual_minor, 600_600);
+        assert_eq!(impact.savings_minor, 599_400);
+    }
+
+    #[test]
+    fn scenario_money_follows_the_currency_exponent() {
+        let impact = apply_scenario(shopping(), rule(ScenarioRuleKindRecord::ZeroMonths { months: 3.0 }), YEN_EXPONENT);
+        assert_eq!(impact.savings_minor, 300_000);
+        assert_eq!(impact.baseline_annual_minor, 1_200_000);
     }
 }

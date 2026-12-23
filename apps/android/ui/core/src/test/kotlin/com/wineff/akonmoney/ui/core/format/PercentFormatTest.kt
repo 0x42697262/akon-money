@@ -33,4 +33,22 @@ class PercentFormatTest {
     fun `large ratios`() {
         assertEquals("+250%", formatSignedPercent(2.5))
     }
+
+    @Test
+    fun `unsigned percents drop the sign and round halves away from zero`() {
+        assertEquals("3%", formatUnsignedPercent(0.025))
+        assertEquals("3%", formatUnsignedPercent(-0.025))
+        assertEquals("140%", formatUnsignedPercent(1.4))
+    }
+
+    @Test
+    fun `a ratio under half a percent rounds to zero percent`() {
+        assertEquals(listOf(true, true, false), listOf(0.004, -0.004, 0.005).map(::roundsToZeroPercent))
+    }
+
+    @Test
+    fun `ratios keep the asked number of decimals`() {
+        assertEquals("1.25", formatRatio(1.245, 2))
+        assertEquals("0.80", formatRatio(0.8, 2))
+    }
 }

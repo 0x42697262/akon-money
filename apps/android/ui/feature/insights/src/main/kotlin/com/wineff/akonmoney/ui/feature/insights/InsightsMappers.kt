@@ -10,7 +10,6 @@ import com.wineff.akonmoney.domain.report.Highlight
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
-import com.wineff.akonmoney.ui.core.format.formatMajor
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.format.formatSignedPercent
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
@@ -29,14 +28,13 @@ internal fun GroupBy.drillKind(): InsightDrillKind = when (this) {
     GroupBy.Tag -> InsightDrillKind.Tag
 }
 
-internal fun money(amount: Double, currency: CurrencyFormat): String =
-    formatMajor(amount.takeIf { it.isFinite() } ?: 0.0, currency, FractionMode.Never)
+internal fun money(minor: Long, currency: CurrencyFormat): String = formatMoney(minor, currency, FractionMode.Never)
 
 internal fun wholePercent(pct: Double): Int = abs(pct).roundToInt()
 
-internal fun changeOf(baseline: Double?, changePct: Double?): ChangeLabel = when {
-    baseline == null -> ChangeLabel.None
-    baseline == 0.0 || changePct == null -> ChangeLabel.New
+internal fun changeOf(baselineMinor: Long?, changePct: Double?): ChangeLabel = when {
+    baselineMinor == null -> ChangeLabel.None
+    baselineMinor == 0L || changePct == null -> ChangeLabel.New
     else -> percentChange(changePct)
 }
 
@@ -75,14 +73,14 @@ internal fun highlightItem(
     is Highlight.NewCategory ->
         HighlightItem.New(
             highlight.name,
-            money(highlight.total, currency),
+            money(highlight.totalMinor, currency),
             window.drill(groupBy.drillKind(), highlight.name),
         )
 
     is Highlight.BiggestDay ->
         HighlightItem.BiggestDay(
             highlight.date,
-            money(highlight.total, currency),
+            money(highlight.totalMinor, currency),
             highlight.count.toInt(),
             daySeed(highlight.date),
         )
@@ -94,15 +92,15 @@ internal fun comparisonRows(
     window: Window,
     currency: CurrencyFormat,
 ): List<BarRow> {
-    val largest = categories.maxOfOrNull { it.total }?.takeIf { it > 0 } ?: 1.0
-    return categories.filter { it.total > 0 }.map { category ->
+    val largest = categories.maxOfOrNull { it.totalMinor }?.takeIf { it > 0 } ?: 1L
+    return categories.filter { it.totalMinor > 0 }.map { category ->
         BarRow(
             key = category.name,
             label = category.name,
             color = category.color,
-            amount = money(category.total, currency),
-            fraction = (category.total / largest).toFloat(),
-            change = changeOf(category.baseline, category.changePct),
+            amount = money(category.totalMinor, currency),
+            fraction = (category.totalMinor.toDouble() / largest).toFloat(),
+            change = changeOf(category.baselineMinor, category.changePct),
             target = window.drill(groupBy.drillKind(), category.name),
         )
     }
@@ -115,16 +113,16 @@ internal fun twelveMonths(
     currency: CurrencyFormat,
 ): List<ChartBar> {
     val last = YearMonth.from(today)
-    val totals = year.monthly.associate { it.key to it.total }
+    val totals = year.monthly.associate { it.key to it.totalMinor }
     val selected = generateSequence(YearMonth.from(window.from)) { it.plusMonths(1) }
         .takeWhile { !it.isAfter(YearMonth.from(window.to)) }
         .toSet()
     return (InsightsConstants.MONTHS_SHOWN - 1 downTo 0).map { back ->
         val month = last.minusMonths(back)
-        val total = totals[month.toString()] ?: 0.0
+        val total = totals[month.toString()] ?: 0L
         ChartBar(
             key = month.toString(),
-            value = total,
+            value = total.toDouble(),
             highlighted = month in selected,
             amount = money(total, currency),
         )
@@ -142,13 +140,12 @@ internal fun overviewUi(
 ): OverviewUi = OverviewUi(
     stats =
     listOf(
-        StatTile(StatKind.Spent, money(overview.total, currency)),
+        StatTile(StatKind.Spent, money(overview.totalMinor, currency)),
         StatTile(StatKind.Expenses, overview.count.toString()),
-        StatTile(StatKind.PerDay, money(if (overview.days > 0) overview.total / overview.days else 0.0, currency)),
+        StatTile(StatKind.PerDay, money(overview.perDayMinor, currency)),
         StatTile(
             StatKind.Median,
-            report.baseline.median.takeUnless { it.isNaN() }?.let { money(it, currency) }
-                ?: InsightsConstants.UNKNOWN_VALUE,
+            report.baseline.medianMinor?.let { money(it, currency) } ?: InsightsConstants.UNKNOWN_VALUE,
         ),
     ),
     highlights = overview.highlights.map { highlightItem(it, groupBy, window, currency) },
@@ -163,7 +160,7 @@ internal fun groupRows(
     currency: CurrencyFormat,
 ): List<GroupRowUi> {
     val totals: List<GroupTotal> = if (groupBy == GroupBy.Category) report.categoryTotals else report.tagTotals
-    val largest = totals.maxOfOrNull { it.total }?.takeIf { it > 0 } ?: 1.0
+    val largest = totals.maxOfOrNull { it.totalMinor }?.takeIf { it > 0 } ?: 1L
     val consistency = report.consistency.associateBy { it.name }
     val growth = report.growth.associateBy { it.name }
     return totals.map { total ->
@@ -172,11 +169,11 @@ internal fun groupRows(
             key = total.name,
             name = total.name,
             color = total.color,
-            total = money(total.total, currency),
+            total = money(total.totalMinor, currency),
             share = total.pctOfTotal.roundToInt(),
             count = total.count,
-            average = money(total.avgPerTx, currency),
-            fraction = (total.total / largest).toFloat(),
+            average = money(total.avgPerTxMinor, currency),
+            fraction = (total.totalMinor.toDouble() / largest).toFloat(),
             presence = consistency[total.name]?.takeIf { tagRow }?.presencePct?.roundToInt(),
             growth = growth[total.name]?.takeIf { tagRow }?.growthPct?.let(::percentChange) ?: ChangeLabel.None,
             target = window.drill(groupBy.drillKind(), total.name),
@@ -200,14 +197,20 @@ internal fun trendsUi(
         MonthlyTotalsRange.SelectedPeriod ->
             periodReport.monthly.mapNotNull { bucket ->
                 monthOrNull(bucket.key)?.let {
-                    ChartBar(bucket.key, bucket.total, false, money(bucket.total, currency))
+                    ChartBar(bucket.key, bucket.totalMinor.toDouble(), false, money(bucket.totalMinor, currency))
                 }
             }
     },
     daily =
     report.dailyPoints.mapNotNull { point ->
         dateOrNull(point.date)?.let {
-            DailyPointUi(it, point.total, point.avg7, point.avg30, money(point.total, currency))
+            DailyPointUi(
+                it,
+                point.totalMinor.toDouble(),
+                point.avg7Minor.toDouble(),
+                point.avg30Minor.toDouble(),
+                money(point.totalMinor, currency),
+            )
         }
     },
     monthChange = report.monthChange.changePct?.let(::percentChange) ?: ChangeLabel.None,
@@ -220,19 +223,19 @@ internal fun daysUi(report: AnalyticsReport, window: Window, currency: CurrencyF
     weekdays =
     report.weekdays.mapNotNull { bucket ->
         weekdayOf(bucket.key)?.let { day ->
-            ChartBar(day.value.toString(), bucket.total, false, money(bucket.total, currency))
+            ChartBar(day.value.toString(), bucket.totalMinor.toDouble(), false, money(bucket.totalMinor, currency))
         }
     },
     topDays =
     report.topDays.mapNotNull { day ->
         dateOrNull(day.date)?.let { date ->
-            ListRowUi(day.date, day.date, day.count.toString(), money(day.total, currency), daySeed(date))
+            ListRowUi(day.date, day.date, day.count.toString(), money(day.totalMinor, currency), daySeed(date))
         }
     },
     topTransactions =
     report.topTransactions.mapNotNull { txn ->
         dateOrNull(txn.date)?.let { date ->
-            ListRowUi(txn.id.toString(), txn.category, txn.date, money(txn.amount, currency), daySeed(date))
+            ListRowUi(txn.id.toString(), txn.category, txn.date, money(txn.amountMinor, currency), daySeed(date))
         }
     },
     tiers =
@@ -241,7 +244,7 @@ internal fun daysUi(report: AnalyticsReport, window: Window, currency: CurrencyF
             key = tier.label,
             label = tier.label,
             color = null,
-            amount = money(tier.total, currency),
+            amount = money(tier.totalMinor, currency),
             fraction = (tier.pctOfTotal / InsightsConstants.PERCENT).toFloat(),
             change = ChangeLabel.None,
             target = window.drill(InsightDrillKind.Tier, tier.label),
@@ -264,7 +267,7 @@ internal fun weekdayLists(expenses: List<Expense>, currency: CurrencyFormat): Pa
                     date.toString(),
                     date.toString(),
                     count.toString(),
-                    formatMoney(minor, currency, FractionMode.Never),
+                    money(minor, currency),
                     daySeed(date),
                 )
             }
@@ -277,7 +280,7 @@ internal fun weekdayLists(expenses: List<Expense>, currency: CurrencyFormat): Pa
                     expense.id.toString(),
                     expense.tags.firstOrNull()?.category ?: InsightsConstants.UNCATEGORIZED,
                     expense.spentOn.toString(),
-                    formatMoney(expense.mainAmountMinor, currency, FractionMode.Never),
+                    money(expense.mainAmountMinor, currency),
                     daySeed(expense.spentOn),
                 )
             }

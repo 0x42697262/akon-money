@@ -22,6 +22,7 @@
     <string name="editor_conversion_pending">%1$s · rate pending</string>
     <string name="editor_conversion_loading">≈ …</string>
     <string name="editor_conversion_missing">No exchange rate yet · tap to enter it</string>
+    <string name="editor_conversion_invalid">Can’t convert this amount at %1$s%2$s/%3$s · tap to change the rate</string>
     <string name="editor_edit_rate">Edit exchange rate</string>
     <string name="editor_amount_placeholder">0</string>
     <string name="editor_invalid_amount">Check the amount</string>

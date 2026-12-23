@@ -13,10 +13,12 @@ import com.wineff.akonmoney.ffi.CsvColumnConfigOut
 import com.wineff.akonmoney.ffi.CsvImportOut
 import com.wineff.akonmoney.ffi.CurrencyOut
 import com.wineff.akonmoney.ffi.CurrencyRateInput
+import com.wineff.akonmoney.ffi.DateRangeInput
 import com.wineff.akonmoney.ffi.DaySummaryOut
 import com.wineff.akonmoney.ffi.DbStatsOut
 import com.wineff.akonmoney.ffi.DrillDownOut
 import com.wineff.akonmoney.ffi.DrillFilterInput
+import com.wineff.akonmoney.ffi.DrillPartInput
 import com.wineff.akonmoney.ffi.ExpensePageOut
 import com.wineff.akonmoney.ffi.ExpenseQueryInput
 import com.wineff.akonmoney.ffi.ExpenseRecordOut
@@ -70,6 +72,18 @@ open class FakeStore : StoreInterface {
     override fun analyze(from: String, to: String, zoneId: String): AnalyticsReportOut = unsupported()
 
     override fun analyzeSpending(from: String, to: String, zoneId: String): AnalyticsReportOut = unsupported()
+
+    override fun analyzeSpendingRanges(ranges: List<DateRangeInput>, zoneId: String): AnalyticsReportOut = unsupported()
+
+    override fun overviewRanges(
+        ranges: List<DateRangeInput>,
+        today: String,
+        groupBy: GroupByInput,
+        zoneId: String,
+    ): OverviewOut = unsupported()
+
+    override fun drillDownParts(parts: List<DrillPartInput>, today: String, zoneId: String): DrillDownOut =
+        unsupported()
 
     override fun drillDown(
         filter: DrillFilterInput,
@@ -205,6 +219,9 @@ internal class FakeCore(override val store: StoreInterface, private val knownZon
     override fun currencies(): List<CurrencyOut> = TEST_CURRENCIES
 
     override fun evaluateAmount(expression: String, currencyCode: String): Long = throw UnsupportedOperationException()
+
+    override fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long =
+        throw UnsupportedOperationException()
 
     override fun validateBackup(path: String): BackupSummaryOut = throw UnsupportedOperationException()
 

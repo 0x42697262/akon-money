@@ -151,11 +151,32 @@ class FakeTagRepository(
     override suspend fun delete(id: Long) = Unit
 }
 
+data class ConvertCall(val amountMinor: Long, val fromCode: String, val rate: String, val toCode: String)
+
+private const val FAKE_EXPONENT = 2
+
+private val CORE_RATE = Regex("""[0-9.]+""")
+
+private fun coreRate(rate: String): String =
+    rate.trim().takeIf { CORE_RATE.matches(it) && it.toBigDecimalOrNull()?.signum() == 1 }
+        ?: throw DomainError.Validation("exchange rate must be a positive number like 63.81")
+
+fun convertLikeTheCore(call: ConvertCall): Long = BigDecimal
+    .valueOf(call.amountMinor, FAKE_EXPONENT)
+    .multiply(BigDecimal(coreRate(call.rate)))
+    .setScale(FAKE_EXPONENT, RoundingMode.HALF_UP)
+    .unscaledValue()
+    .toLong()
+    .takeIf { it > 0 }
+    ?: throw DomainError.Validation("converted amount rounds to zero")
+
 class FakeCurrencyRepository(
     private val rates: Map<String, RateResolution> = emptyMap(),
     private val main: Currency = PHP,
 ) : CurrencyRepository {
     val manualRates = mutableListOf<Triple<String, LocalDate, String>>()
+    val conversions = mutableListOf<ConvertCall>()
+    var convert: (ConvertCall) -> Long = ::convertLikeTheCore
 
     override suspend fun currencies(): List<Currency> = listOf(PHP, USD, AED)
 
@@ -166,10 +187,17 @@ class FakeCurrencyRepository(
         return value.setScale(2, RoundingMode.HALF_UP).unscaledValue().toLong()
     }
 
+    override suspend fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long {
+        val call = ConvertCall(amountMinor, fromCode, rate, toCode)
+        conversions += call
+        return convert(call)
+    }
+
     override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution =
         if (currencyCode == main.code) RateResolution.Same else rates[currencyCode] ?: RateResolution.Same
 
     override suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate {
+        coreRate(rate)
         manualRates += Triple(currencyCode, date, rate)
         return ExchangeRate(rate, RateOrigin.Manual, date)
     }

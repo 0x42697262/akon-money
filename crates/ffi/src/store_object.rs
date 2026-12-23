@@ -2,16 +2,17 @@ use std::sync::{Mutex, MutexGuard};
 
 use std::collections::HashMap;
 
+use analytics::money::report_exponent;
 use analytics::normalize::{filter_by_date_range, spending_only, LocalZone};
 use analytics::overview::Period;
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::Connection;
 
 use crate::error::FfiError;
-use crate::extended::{ExtendedOptionsInput, ExtendedReportOut};
+use crate::extended::{ExtendedOptionsInput, ExtendedReportOut, Units};
 use crate::records::{
     AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvImportOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
-    CurrencyOut, CurrencyRateInput, DrillFilterInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
+    CurrencyOut, CurrencyRateInput, DateRangeInput, DrillFilterInput, DrillPartInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
     StoredRateOut, TagOut, TagUsageOut,
 };
 use crate::reports::{
@@ -20,6 +21,8 @@ use crate::reports::{
 };
 
 const MONTH_KEY_LENGTH: usize = analytics::calendar::MONTH_KEY_LENGTH;
+const NOT_POSITIVE_MESSAGE: &str = "amount must be positive";
+const TOO_LARGE_MESSAGE: &str = "amount is too large";
 const POISONED_MESSAGE: &str = "database connection is unavailable after an earlier failure";
 
 #[derive(uniffi::Object)]
@@ -300,7 +303,7 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(&zone_id)?;
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
-        Ok(analytics::report::analyze(&clipped, &zone).into())
+        Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, &zone)))
     }
 
     pub fn analyze_spending(&self, from: String, to: String, zone_id: String) -> Result<AnalyticsReportOut, FfiError> {
@@ -308,7 +311,7 @@ impl Store {
         let records = spending_only(&analytics_records(store::read::expenses::all(&conn)?));
         let zone = zone_of(&zone_id)?;
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
-        Ok(analytics::report::analyze(&clipped, &zone).into())
+        Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, &zone)))
     }
 
     pub fn drill_down(
@@ -335,6 +338,72 @@ impl Store {
         Ok(DrillDownOut::new(drill, expenses))
     }
 
+    pub fn overview_ranges(
+        &self,
+        ranges: Vec<DateRangeInput>,
+        today: String,
+        group_by: GroupByInput,
+        zone_id: String,
+    ) -> Result<OverviewOut, FfiError> {
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::all(&conn)?);
+        let zone = zone_of(&zone_id)?;
+        let today = date_of(&today)?;
+        let group_by: analytics::overview::GroupBy = group_by.into();
+        let parts = ranges
+            .iter()
+            .map(|range| {
+                let period = Period { from: date_of(&range.from)?, to: date_of(&range.to)? };
+                Ok(analytics::overview::overview_grouped(&records, period, today, group_by, &zone))
+            })
+            .collect::<Result<Vec<_>, FfiError>>()?;
+        let merged = analytics::merge::merge_overviews(parts).ok_or_else(no_ranges)?;
+        Ok(OverviewOut::new(merged))
+    }
+
+    pub fn analyze_spending_ranges(
+        &self,
+        ranges: Vec<DateRangeInput>,
+        zone_id: String,
+    ) -> Result<AnalyticsReportOut, FfiError> {
+        let conn = self.conn()?;
+        let records = spending_only(&analytics_records(store::read::expenses::all(&conn)?));
+        let zone = zone_of(&zone_id)?;
+        let parts = ranges
+            .iter()
+            .map(|range| analytics::report::analyze(&filter_by_date_range(&records, &range.from, &range.to, &zone), &zone))
+            .collect();
+        let merged = analytics::merge::merge_reports(parts).ok_or_else(no_ranges)?;
+        Ok(AnalyticsReportOut::new(merged))
+    }
+
+    pub fn drill_down_parts(
+        &self,
+        parts: Vec<DrillPartInput>,
+        today: String,
+        zone_id: String,
+    ) -> Result<DrillDownOut, FfiError> {
+        let conn = self.conn()?;
+        let rows = store::read::expenses::all(&conn)?;
+        let records = analytics_records(rows.clone());
+        let zone = zone_of(&zone_id)?;
+        let today = date_of(&today)?;
+        let drills = parts
+            .into_iter()
+            .map(|part| {
+                let period = Period { from: date_of(&part.from)?, to: date_of(&part.to)? };
+                Ok(analytics::drill_down::drill_down(&records, &part.filter.into(), period, today, &zone))
+            })
+            .collect::<Result<Vec<_>, FfiError>>()?;
+        let months = drills.last().map(|drill| drill.months.clone()).unwrap_or_default();
+        let merged = analytics::merge::merge_drills(drills, months).ok_or_else(no_ranges)?;
+        let mut by_id: HashMap<i64, store::models::ExpenseRecord> = rows.into_iter().map(|row| (row.id, row)).collect();
+        let mut expenses: Vec<ExpenseRecordOut> =
+            merged.expense_ids.iter().filter_map(|id| by_id.remove(id)).map(|record| ExpenseRecordOut::in_zone(record, &zone)).collect();
+        expenses.sort_by(|left, right| right.spent_at.cmp(&left.spent_at));
+        Ok(DrillDownOut::new(merged, expenses))
+    }
+
     pub fn overview(
         &self,
         from_date: String,
@@ -347,14 +416,16 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(&zone_id)?;
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
-        Ok(analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), &zone).into())
+        let overview = analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), &zone);
+        Ok(OverviewOut::new(overview))
     }
 
     pub fn month_pace(&self, today: String, zone_id: String) -> Result<MonthPaceOut, FfiError> {
         let conn = self.conn()?;
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(&zone_id)?;
-        Ok(analytics::overview::month_pace(&records, date_of(&today)?, &zone).into())
+        let pace = analytics::overview::month_pace(&records, date_of(&today)?, &zone);
+        Ok(MonthPaceOut::new(pace))
     }
 
     pub fn category_series(
@@ -368,7 +439,7 @@ impl Store {
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(&zone_id)?;
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
-        Ok(analytics::drill::category_series(&clipped, &name, &zone).into())
+        Ok(CategorySeriesOut::new(analytics::drill::category_series(&clipped, &name, &zone)))
     }
 
     pub fn extended_metrics(
@@ -381,8 +452,9 @@ impl Store {
         let conn = self.conn()?;
         let records = analytics_records(store::read::expenses::all(&conn)?);
         let zone = zone_of(&zone_id)?;
-        let options = options.into_options(from, to);
-        Ok(analytics::extended::extended_metrics(&records, &options, &zone).into())
+        let units = Units(report_exponent(&records));
+        let options = options.into_options(from, to, units);
+        Ok(ExtendedReportOut::new(analytics::extended::extended_metrics(&records, &options, &zone), units))
     }
 
     pub fn lifestyle_inflation_steps(
@@ -471,9 +543,31 @@ fn is_known_zone(zone_id: String) -> bool {
 
 #[uniffi::export]
 fn evaluate_amount(expression: String, currency_code: String) -> Result<i64, FfiError> {
-    let currency = store::currency::lookup(&currency_code)
-        .ok_or_else(|| FfiError::Validation { detail: format!("unknown currency: {currency_code}") })?;
-    Ok(store::expression::evaluate_amount(&expression, currency.exponent)? as i64)
+    let currency = known_currency(&currency_code)?;
+    let minor = store::expression::evaluate_amount(&expression, currency.exponent)?;
+    i64::try_from(minor).map_err(|_| FfiError::Validation { detail: TOO_LARGE_MESSAGE.into() })
+}
+
+fn no_ranges() -> FfiError {
+    FfiError::Validation { detail: "pick at least one date range".into() }
+}
+
+fn known_currency(code: &str) -> Result<&'static store::currency::Currency, FfiError> {
+    store::currency::lookup(code).ok_or_else(|| FfiError::Validation { detail: format!("unknown currency: {code}") })
+}
+
+/// Converts `amount_minor` of `from_code` at `rate` into minor units of `to_code`, with the same
+/// rule a saved expense uses for its main amount.
+#[uniffi::export]
+fn convert_amount(amount_minor: i64, from_code: String, rate: String, to_code: String) -> Result<i64, FfiError> {
+    let from = known_currency(&from_code)?;
+    let to = known_currency(&to_code)?;
+    let amount = u64::try_from(amount_minor)
+        .ok()
+        .filter(|amount| *amount > 0)
+        .ok_or_else(|| FfiError::Validation { detail: NOT_POSITIVE_MESSAGE.into() })?;
+    let converted = store::expression::convert(amount, from.exponent, &rate, to.exponent)?;
+    i64::try_from(converted).map_err(|_| FfiError::Validation { detail: TOO_LARGE_MESSAGE.into() })
 }
 
 #[cfg(test)]
@@ -698,7 +792,7 @@ mod tests {
         let overview = store
             .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), GroupByInput::Category, MANILA.into())
             .unwrap();
-        assert_eq!(overview.total, 1_000.0);
+        assert_eq!(overview.total_minor, 100_000);
 
         let pace = store.month_pace("2026-11-30".into(), MANILA.into()).unwrap();
         assert_eq!(pace.month, "2026-11");
@@ -707,7 +801,7 @@ mod tests {
         assert_eq!(series.txn_count, 8);
 
         let options = ExtendedOptionsInput {
-            impulse_threshold: None,
+            impulse_threshold_minor: None,
             impulse_categories: vec![],
             projection_method: ProjectionMethodInput::Weighted,
         };
@@ -716,15 +810,223 @@ mod tests {
         assert_eq!(extended.projection.next_month.unwrap().month, "2026-12");
         assert_eq!(extended.year_end.unwrap().year, 2026);
         let clipped = ExtendedOptionsInput {
-            impulse_threshold: Some(500.0),
+            impulse_threshold_minor: Some(50_000),
             impulse_categories: vec!["Daily Food".into()],
             projection_method: ProjectionMethodInput::Linear,
         };
         let window = store.extended_metrics("2026-10-01".into(), "2026-11-30".into(), clipped, MANILA.into()).unwrap();
         assert_eq!(window.transaction_count, 2);
-        assert_eq!(window.impulse.threshold, 500.0);
+        assert_eq!(window.impulse.threshold_minor, 50_000);
         assert_eq!(window.rolling.first_date.as_deref(), Some("2026-10-05"));
 
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn report_money_crosses_the_boundary_in_minor_units_rounded_half_away_from_zero() {
+        let (store, path) = new_store("report-minor.db");
+        store.create_expense(expense(12_345, "2026-11-02", &[0]), MANILA.into()).unwrap();
+        store.create_expense(expense(1_000, "2026-11-02", &[0]), MANILA.into()).unwrap();
+
+        let report = store.analyze("".into(), "".into(), MANILA.into()).unwrap();
+        assert_eq!(report.baseline.total_outflows_minor, 13_345);
+        assert_eq!(report.baseline.avg_per_transaction_minor, 6_673);
+        assert_eq!(report.baseline.median_minor, Some(6_673));
+        assert_eq!(report.daily[0].avg_per_tx_minor, 6_673);
+        assert_eq!(report.top_transactions[0].amount_minor, 12_345);
+
+        let overview = store
+            .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), GroupByInput::Category, MANILA.into())
+            .unwrap();
+        assert_eq!(overview.total_minor, 13_345);
+        assert_eq!(overview.per_day_minor, 445);
+        assert_eq!(overview.categories[0].total_minor, 13_345);
+
+        let pace = store.month_pace("2026-11-03".into(), MANILA.into()).unwrap();
+        assert_eq!(pace.spent_minor, 13_345);
+        assert_eq!(pace.projected_total_minor, 133_450);
+
+        let monday = crate::records::DrillFilterInput::Weekday { day: 1 };
+        let drill = store
+            .drill_down(monday, "2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), MANILA.into())
+            .unwrap();
+        assert_eq!((drill.total_minor, drill.avg_per_tx_minor), (13_345, 6_673));
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn report_money_uses_the_exponent_of_a_zero_decimal_main_currency() {
+        let (store, path) = new_store("report-yen.db");
+        store.rebase_main_currency("JPY".into(), vec![], MANILA.into()).unwrap();
+        store.create_expense(expense(1_500, "2026-11-02", &[0]), MANILA.into()).unwrap();
+        store.create_expense(expense(1_001, "2026-11-02", &[0]), MANILA.into()).unwrap();
+
+        let report = store.analyze("".into(), "".into(), MANILA.into()).unwrap();
+        assert_eq!(report.baseline.total_outflows_minor, 2_501);
+        assert_eq!(report.baseline.avg_per_transaction_minor, 1_251);
+        let series = store.category_series("Daily Food".into(), "".into(), "".into(), MANILA.into()).unwrap();
+        assert_eq!((series.total_minor, series.values_minor.clone()), (2_501, vec![2_501]));
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    fn converted(amount_minor: i64, from: &str, rate: &str, to: &str) -> Result<i64, crate::error::FfiError> {
+        crate::store_object::convert_amount(amount_minor, from.into(), rate.into(), to.into())
+    }
+
+    fn refused(result: Result<i64, crate::error::FfiError>) -> String {
+        match result {
+            Err(crate::error::FfiError::Validation { detail }) => detail,
+            other => panic!("expected a validation error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn conversion_matches_the_saved_main_amount() {
+        let (store, path) = new_store("convert-save.db");
+        let mut input = expense(2_000, "2026-11-14", &[0]);
+        input.currency_code = Some("USD".into());
+        input.rate = Some(crate::records::RateInputRecord {
+            rate: "63.813".into(),
+            source: crate::records::RateSourceInput::Ecb,
+            date: "2026-11-13".into(),
+        });
+        let saved = store.create_expense(input, MANILA.into()).unwrap();
+        assert_eq!(converted(2_000, "USD", "63.813", "PHP").unwrap(), saved.main_amount_minor);
+        assert_eq!(converted(1_005, "USD", "0.5", "PHP").unwrap(), 503);
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn conversion_follows_each_currency_exponent() {
+        assert_eq!(converted(2_000, "JPY", "0.3712", "PHP").unwrap(), 74_240);
+        assert_eq!(converted(74_240, "PHP", "2.694", "JPY").unwrap(), 2_000);
+        assert_eq!(converted(1_000, "PHP", "1", "KWD").unwrap(), 10_000);
+    }
+
+    #[test]
+    fn conversion_handles_a_large_rate() {
+        assert_eq!(converted(100, "USD", "1500000.25", "PHP").unwrap(), 150_000_025);
+    }
+
+    #[test]
+    fn conversion_refuses_a_zero_result_and_an_overflow() {
+        assert_eq!(refused(converted(1, "JPY", "0.001", "PHP")), "converted amount rounds to zero");
+        assert_eq!(refused(converted(i64::MAX, "PHP", "1000", "USD")), "amount is too large");
+        assert_eq!(refused(converted(i64::MAX, "PHP", "1.5", "USD")), "amount is too large");
+    }
+
+    #[test]
+    fn an_amount_above_the_i64_range_is_refused_instead_of_wrapping() {
+        let result = crate::store_object::evaluate_amount("10000000000000000000".into(), "JPY".into());
+        assert_eq!(refused(result), "amount is too large");
+    }
+
+    #[test]
+    fn conversion_refuses_bad_input() {
+        assert!(refused(converted(100, "XYZ", "1", "PHP")).contains("unknown currency"));
+        assert!(refused(converted(100, "USD", "abc", "PHP")).contains("exchange rate"));
+        assert!(refused(converted(-100, "USD", "1", "PHP")).contains("positive"));
+        assert!(refused(converted(0, "USD", "1", "PHP")).contains("positive"));
+    }
+
+    fn month(from: &str, to: &str) -> crate::records::DateRangeInput {
+        crate::records::DateRangeInput { from: from.into(), to: to.into() }
+    }
+
+    #[test]
+    fn separate_months_cross_the_boundary_as_one_report() {
+        let (store, path) = new_store("ranges.db");
+        store.create_expense(expense(30_000, "2026-09-02", &[0]), MANILA.into()).unwrap();
+        store.create_expense(expense(50_000, "2026-10-04", &[0]), MANILA.into()).unwrap();
+        store.create_expense(expense(20_001, "2026-11-02", &[0]), MANILA.into()).unwrap();
+        let months = vec![month("2026-09-01", "2026-09-30"), month("2026-11-01", "2026-11-30")];
+
+        let overview =
+            store.overview_ranges(months, "2026-11-30".into(), GroupByInput::Category, MANILA.into()).unwrap();
+        assert_eq!((overview.total_minor, overview.count, overview.days), (50_001, 2, 60));
+        assert_eq!(overview.per_day_minor, 833);
+
+        let both = vec![month("2026-09-01", "2026-09-30"), month("2026-11-01", "2026-11-30")];
+        let report = store.analyze_spending_ranges(both, MANILA.into()).unwrap();
+        assert_eq!((report.baseline.true_spending_minor, report.baseline.avg_per_transaction_minor), (50_001, 25_001));
+        assert_eq!(report.baseline.median_minor, None);
+        let single = store.analyze_spending_ranges(vec![month("2026-09-01", "2026-09-30")], MANILA.into()).unwrap();
+        assert_eq!(single.baseline.median_minor, Some(30_000));
+
+        let food = |from: &str, to: &str| crate::records::DrillPartInput {
+            filter: crate::records::DrillFilterInput::Group { by: GroupByInput::Category, name: "Food".into() },
+            from: from.into(),
+            to: to.into(),
+        };
+        let drill = store
+            .drill_down_parts(
+                vec![food("2026-09-01", "2026-09-30"), food("2026-11-01", "2026-11-30")],
+                "2026-11-30".into(),
+                MANILA.into(),
+            )
+            .unwrap();
+        assert_eq!((drill.total_minor, drill.count), (50_001, 2));
+        assert_eq!(drill.expenses.iter().map(|row| row.amount_minor).collect::<Vec<_>>(), vec![20_001, 30_000]);
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn one_drill_part_is_the_plain_drill_down() {
+        let (store, path) = new_store("one-part.db");
+        for (amount, date) in [(30_000, "2026-08-04"), (20_000, "2026-09-04"), (45_000, "2026-10-04")] {
+            store.create_expense(expense(amount, date, &[0]), MANILA.into()).unwrap();
+        }
+        let food = || crate::records::DrillFilterInput::Group { by: GroupByInput::Category, name: "Food".into() };
+        let part = crate::records::DrillPartInput { filter: food(), from: "2026-10-01".into(), to: "2026-10-31".into() };
+        let merged = store.drill_down_parts(vec![part], "2026-10-31".into(), MANILA.into()).unwrap();
+        let plain = store
+            .drill_down(food(), "2026-10-01".into(), "2026-10-31".into(), "2026-10-31".into(), MANILA.into())
+            .unwrap();
+        assert!(plain.baseline_minor.is_some() && plain.change_pct.is_some());
+        assert_eq!(
+            (merged.total_minor, merged.share_pct, merged.baseline_minor, merged.change_pct),
+            (plain.total_minor, plain.share_pct, plain.baseline_minor, plain.change_pct),
+        );
+        let months = |drill: &crate::reports::DrillDownOut| {
+            drill.months.iter().map(|month| (month.month.clone(), month.total_minor)).collect::<Vec<_>>()
+        };
+        assert_eq!(months(&merged), months(&plain));
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn a_picked_month_where_the_group_spent_nothing_still_counts_toward_the_share() {
+        let (store, path) = new_store("zero-month-share.db");
+        store.create_expense(expense(30_000, "2026-09-02", &[0]), MANILA.into()).unwrap();
+        store.create_expense(expense(100_000, "2026-09-03", &[10]), MANILA.into()).unwrap();
+        store.create_expense(expense(50_000, "2026-10-04", &[10]), MANILA.into()).unwrap();
+        let food = |from: &str, to: &str| crate::records::DrillPartInput {
+            filter: crate::records::DrillFilterInput::Group { by: GroupByInput::Category, name: "Food".into() },
+            from: from.into(),
+            to: to.into(),
+        };
+        let parts = vec![food("2026-09-01", "2026-09-30"), food("2026-10-01", "2026-10-31")];
+        let drill = store.drill_down_parts(parts, "2026-10-31".into(), MANILA.into()).unwrap();
+
+        assert_eq!(drill.total_minor, 30_000);
+        assert_eq!(drill.share_pct, 30_000.0 / 180_000.0 * 100.0);
+        assert_eq!(drill.share_pct.round(), 17.0);
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn ranges_need_at_least_one_range() {
+        let (store, path) = new_store("no-ranges.db");
+        assert!(store.analyze_spending_ranges(vec![], MANILA.into()).is_err());
+        assert!(store.overview_ranges(vec![], "2026-11-30".into(), GroupByInput::Tag, MANILA.into()).is_err());
+        assert!(store.drill_down_parts(vec![], "2026-11-30".into(), MANILA.into()).is_err());
         drop(store);
         remove_if_present(&path);
     }
@@ -802,7 +1104,7 @@ mod tests {
         assert_eq!((created.amount_display.as_str(), created.main_amount_minor), ("$20.00", 127_626));
 
         let report = store.analyze("".into(), "".into(), MANILA.into()).unwrap();
-        assert_eq!(report.baseline.total_outflows, 1_276.26);
+        assert_eq!(report.baseline.total_outflows_minor, 127_626);
         drop(store);
         remove_if_present(&path);
     }
@@ -847,7 +1149,7 @@ mod tests {
         let drill = store
             .drill_down(monday, "2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), MANILA.into())
             .unwrap();
-        assert_eq!((drill.total, drill.count), (120.0, 2));
+        assert_eq!((drill.total_minor, drill.count), (12_000, 2));
         assert_eq!(drill.expenses.iter().map(|expense| expense.amount_minor).collect::<Vec<_>>(), vec![2_000, 10_000]);
 
         let page = store.list_expenses(ExpenseQueryInput { weekdays: vec![1], ..all_pages() }, MANILA.into()).unwrap();
@@ -1041,7 +1343,7 @@ mod tests {
 
     fn weighted() -> ExtendedOptionsInput {
         ExtendedOptionsInput {
-            impulse_threshold: None,
+            impulse_threshold_minor: None,
             impulse_categories: vec![],
             projection_method: ProjectionMethodInput::Weighted,
         }
@@ -1094,6 +1396,21 @@ mod tests {
         };
         assert_eq!((drill(berlin), drill(utc)), (1, 0), "drill_down");
 
+        let april = || vec![crate::records::DateRangeInput { from: "2026-04-01".into(), to: "2026-04-30".into() }];
+        let ranged = |zone: &str| {
+            let part = crate::records::DrillPartInput {
+                filter: DrillFilterInput::Month { month: "2026-04".into() },
+                from: "2026-04-01".into(),
+                to: "2026-04-30".into(),
+            };
+            (
+                store.overview_ranges(april(), "2026-04-30".into(), GroupByInput::Category, zone.into()).unwrap().count,
+                store.analyze_spending_ranges(april(), zone.into()).unwrap().baseline.num_transactions,
+                store.drill_down_parts(vec![part], "2026-04-30".into(), zone.into()).unwrap().count,
+            )
+        };
+        assert_eq!((ranged(berlin), ranged(utc)), ((1, 1, 1), (0, 0, 0)), "range reports");
+
         let curve_months = |zone: &str| -> Vec<String> {
             let wednesdays = ExpenseQueryInput { weekdays: vec![WEDNESDAY], ..all_pages() };
             let curves = store.month_curves(wednesdays, "2026-04-15".into(), zone.into()).unwrap();
@@ -1102,7 +1419,7 @@ mod tests {
         assert_eq!(curve_months(berlin), vec!["2026-04"], "month_curves weekday history");
         assert_eq!(curve_months(utc), Vec::<String>::new(), "month_curves weekday history");
 
-        let pace = |zone: &str| store.month_pace("2026-04-15".into(), zone.into()).unwrap().spent;
+        let pace = |zone: &str| store.month_pace("2026-04-15".into(), zone.into()).unwrap().spent_minor;
         assert!(pace(berlin) > pace(utc), "month_pace");
 
         let first_date = |zone: &str| store.extended_metrics("".into(), "".into(), weighted(), zone.into()).unwrap().rolling.first_date;

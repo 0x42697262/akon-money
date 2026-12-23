@@ -35,7 +35,6 @@ import com.wineff.akonmoney.ui.feature.editor.ExpressionInput
 import com.wineff.akonmoney.ui.feature.editor.KeypadKey
 import com.wineff.akonmoney.ui.feature.editor.RateState
 import com.wineff.akonmoney.ui.feature.editor.RepeatItem
-import com.wineff.akonmoney.ui.feature.editor.conversionOf
 import com.wineff.akonmoney.ui.feature.editor.repeatChipLabel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -103,7 +102,7 @@ class AddViewModel(
                 TagData(count, mostUsed, all, tagGroups(all, prefs.categories))
             }
         }
-    private val preview = combine(draft, amount, rate, mainCurrency, ::Preview)
+    private val preview = combine(draft, amount, rate, mainCurrency, conversion, ::Preview)
     private val lists = combine(allCurrencies, recentExpenses, tagData, preferences.preferences(), ::Lists)
     private val flags = combine(dialog, saving, loadError, ::Triple)
 
@@ -121,7 +120,7 @@ class AddViewModel(
                 amount = amount,
                 showResult = ExpressionInput.hasOperator(current.expression) || current.currency.code != main.code,
                 rate = preview.rate,
-                conversion = conversionOf(amount, preview.rate, current.currency, main),
+                conversion = preview.conversion,
                 dateChoice = dateChoiceOf(current.date),
                 chipTags = chipTags(current.tagIds, lists.tags),
                 tagGroups = lists.tags.groups,
@@ -254,7 +253,13 @@ class AddViewModel(
 
     private data class TagData(val count: Int, val mostUsed: List<Tag>, val all: List<Tag>, val groups: List<TagGroup>)
 
-    private data class Preview(val draft: Draft?, val amount: AmountPreview, val rate: RateState, val main: Currency)
+    private data class Preview(
+        val draft: Draft?,
+        val amount: AmountPreview,
+        val rate: RateState,
+        val main: Currency,
+        val conversion: Conversion?,
+    )
 
     private data class Lists(
         val currencies: List<Currency>,

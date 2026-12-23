@@ -27,8 +27,6 @@ import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
-internal fun Expense.isSpending(): Boolean = tags.none { it.isTransfer }
-
 internal fun Expense.toItem(zone: ZoneId, currency: CurrencyFormat): HistoryItem = HistoryItem(
     id = id,
     note = notes,
@@ -37,7 +35,7 @@ internal fun Expense.toItem(zone: ZoneId, currency: CurrencyFormat): HistoryItem
     time = runCatching { OffsetDateTime.parse(spentAt).atZoneSameInstant(zone).toLocalTime() }.getOrNull(),
     amount = formatMoney(mainAmountMinor, currency, FractionMode.Auto),
     amountMinor = mainAmountMinor,
-    isTransfer = !isSpending(),
+    isTransfer = !isSpending,
     ratePending = rateSource == RateOrigin.EcbProvisional,
 )
 

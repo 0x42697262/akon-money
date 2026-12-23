@@ -107,6 +107,8 @@ private fun s12State() = s3State().copy(
     recent = emptyList(),
 )
 
+private const val S14_PREVIEW = "₱2,343.00"
+
 private fun s14Dialog() = EditorDialog.ManualRate(
     currency = AED,
     main = PHP,
@@ -183,6 +185,7 @@ class EditorScreenshotTest {
         Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA))) {
             ManualRateCard(
                 dialog = s14Dialog(),
+                preview = S14_PREVIEW,
                 actions = EditorDialogActions(),
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
             )

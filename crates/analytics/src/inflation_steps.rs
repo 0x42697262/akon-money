@@ -6,6 +6,7 @@ use crate::calendar::{format_date, month_from_index, month_index, month_of, MONT
 use crate::constants::{INFLATION_BEFORE_CAP_MONTHS, INFLATION_MIN_SIDE_MONTHS};
 use crate::inflation::{tier_for, InflationTier};
 use crate::input::Expense;
+use crate::money::{minor_amount, report_exponent, round_minor};
 use crate::normalize::{is_spending_expense, LocalZone};
 
 const MONTH_FORMAT_LENGTH: usize = 7;
@@ -72,11 +73,12 @@ fn ordered_steps(steps: &[IncomeStep]) -> Vec<&IncomeStep> {
 
 fn monthly_spending(records: &[Expense], zone: &LocalZone) -> HashMap<i32, i64> {
     let mut totals = HashMap::new();
+    let exponent = report_exponent(records);
     for expense in records.iter().filter(|expense| is_spending_expense(expense)) {
         let Some(date) = zone.local_date(&expense.spent_at) else {
             continue;
         };
-        let minor = expense.main_amount_minor.unwrap_or(expense.amount_minor) as i64;
+        let minor = minor_amount(expense, exponent);
         *totals.entry(month_index(month_of(&format_date(date)))).or_insert(0) += minor;
     }
     totals
@@ -87,7 +89,7 @@ fn window_total(totals: &HashMap<i32, i64>, first: i32, last: i32) -> i64 {
 }
 
 fn rounded_average(total: i64, months: i32) -> i64 {
-    (total as f64 / f64::from(months)).round() as i64
+    round_minor(total as f64 / f64::from(months))
 }
 
 fn missing(months: i32) -> i32 {

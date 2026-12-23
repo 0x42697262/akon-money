@@ -167,12 +167,12 @@ pub fn z_score_report(txns: &[Txn]) -> ZScoreReport {
         if rows.len() < ANOMALY_MIN_ROWS {
             continue;
         }
-        let amounts: Vec<f64> = rows.iter().map(|txn| txn.amount).collect();
+        let amounts: Vec<f64> = rows.iter().map(|txn| txn.major()).collect();
         let average = mean(&amounts);
         let sigma = std_pop(&amounts);
         let middle = median(&amounts);
         for txn in rows {
-            let z_score = if sigma == 0.0 { 0.0 } else { (txn.amount - average) / sigma };
+            let z_score = if sigma == 0.0 { 0.0 } else { (txn.major() - average) / sigma };
             if z_score <= ANOMALY_MIN_Z {
                 continue;
             }
@@ -180,7 +180,7 @@ pub fn z_score_report(txns: &[Txn]) -> ZScoreReport {
                 id: txn.id,
                 date: txn.date.clone(),
                 day_index: txn.day_index,
-                amount: txn.amount,
+                amount: txn.major(),
                 category: category.clone(),
                 color: txn.color.clone(),
                 z_score,
@@ -188,7 +188,7 @@ pub fn z_score_report(txns: &[Txn]) -> ZScoreReport {
                 mean: average,
                 median: middle,
                 std: sigma,
-                multiple_of_median: (middle > 0.0).then(|| txn.amount / middle),
+                multiple_of_median: (middle > 0.0).then(|| txn.major() / middle),
             });
         }
     }
@@ -278,9 +278,9 @@ pub fn rolling_report(txns: &[Txn]) -> RollingReport {
             while recent_start < history.len() && history[recent_start].day_index < txn.day_index - ROLLING_WINDOW_DAYS {
                 recent_start += 1;
             }
-            let recent: Vec<f64> = history[recent_start..].iter().map(|row| row.amount).collect();
+            let recent: Vec<f64> = history[recent_start..].iter().map(|row| row.major()).collect();
             let rolling_median = if recent.is_empty() {
-                median(&history.iter().map(|row| row.amount).collect::<Vec<f64>>())
+                median(&history.iter().map(|row| row.major()).collect::<Vec<f64>>())
             } else {
                 median(&recent)
             };
@@ -288,8 +288,8 @@ pub fn rolling_report(txns: &[Txn]) -> RollingReport {
             let previous = position.checked_sub(1).map(|index| sorted[index]);
             let gap_days = previous.map(|row| txn.day_index - row.day_index);
             let fresh_return = gap_days.is_some_and(|gap| gap >= REACTIVATION_GAP_DAYS);
-            let median_spike = rolling_median > 0.0 && txn.amount >= rolling_median * SPIKE_MULTIPLE;
-            let max_spike = last30_max > 0.0 && txn.amount >= last30_max * SPIKE_MULTIPLE;
+            let median_spike = rolling_median > 0.0 && txn.major() >= rolling_median * SPIKE_MULTIPLE;
+            let max_spike = last30_max > 0.0 && txn.major() >= last30_max * SPIKE_MULTIPLE;
             let spike = median_spike || max_spike;
             let is_flagged = fresh_return || spike;
 
@@ -308,7 +308,7 @@ pub fn rolling_report(txns: &[Txn]) -> RollingReport {
                 id: txn.id,
                 date: txn.date.clone(),
                 day_index: txn.day_index,
-                amount: txn.amount,
+                amount: txn.major(),
                 rolling_median,
                 last30_max,
                 is_flagged,
@@ -318,14 +318,14 @@ pub fn rolling_report(txns: &[Txn]) -> RollingReport {
                     id: txn.id,
                     date: txn.date.clone(),
                     day_index: txn.day_index,
-                    amount: txn.amount,
+                    amount: txn.major(),
                     category: category.clone(),
                     color: txn.color.clone(),
                     rolling_median,
                     last30_max,
                     gap_days,
-                    ratio_to_median: (rolling_median > 0.0).then(|| txn.amount / rolling_median),
-                    ratio_to_max: (last30_max > 0.0).then(|| txn.amount / last30_max),
+                    ratio_to_median: (rolling_median > 0.0).then(|| txn.major() / rolling_median),
+                    ratio_to_max: (last30_max > 0.0).then(|| txn.major() / last30_max),
                     flags_both: fresh_return && spike,
                     label: rolling_label(fresh_return, spike),
                 });

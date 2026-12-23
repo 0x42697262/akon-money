@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
+import com.wineff.akonmoney.domain.report.DrillPart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
@@ -29,7 +30,6 @@ import com.wineff.akonmoney.ui.feature.insights.ChangeLabel
 import com.wineff.akonmoney.ui.feature.insights.ChartBar
 import com.wineff.akonmoney.ui.feature.insights.InsightsConstants
 import com.wineff.akonmoney.ui.feature.insights.changeOf
-import com.wineff.akonmoney.ui.feature.insights.mergeDrills
 import com.wineff.akonmoney.ui.feature.insights.money
 import com.wineff.akonmoney.ui.feature.insights.monthOrNull
 import kotlinx.coroutines.flow.SharingStarted
@@ -100,11 +100,10 @@ class DrillViewModel(
             if (months.isEmpty()) {
                 flowOf(null)
             } else {
-                combine(
-                    months.map { month ->
-                        reports.drillDown(filterFor(drill, month), month.atDay(1), month.atEndOfMonth(), today)
-                    },
-                ) { parts -> Detail(chosen, months, parts.singleOrNull() ?: mergeDrills(parts.toList(), base)) }
+                val parts = months.map { month ->
+                    DrillPart(filterFor(drill, month), month.atDay(1), month.atEndOfMonth())
+                }
+                reports.drillDown(parts, today).map { result -> Detail(chosen, months, result) }
             }
         }
 
@@ -159,21 +158,21 @@ class DrillViewModel(
             today = today,
             from = result.from,
             to = result.to,
-            total = money(result.total, format),
-            change = changeOf(result.baseline, result.changePct),
+            total = money(result.totalMinor, format),
+            change = changeOf(result.baselineMinor, result.changePct),
             share = result.sharePct.roundToInt(),
             count = result.count,
-            average = money(result.avgPerTx, format),
+            average = money(result.avgPerTxMinor, format),
             months =
             base.months.map { value ->
                 ChartBar(
                     key = value.month.toString(),
-                    value = value.total,
+                    value = value.totalMinor.toDouble(),
                     highlighted = value.month == YearMonth.from(base.to),
-                    amount = money(value.total, format),
+                    amount = money(value.totalMinor, format),
                 )
             },
-            tags = result.tags.map { DrillTagChip(it.id, it.name, it.color, money(it.total, format)) },
+            tags = result.tags.map { DrillTagChip(it.id, it.name, it.color, money(it.totalMinor, format)) },
             selectedTag = selected,
             days =
             shown.groupBy { it.spentOn }.map { (date, rows) ->

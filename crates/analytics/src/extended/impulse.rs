@@ -101,7 +101,7 @@ fn period_of_hour(hour: u32) -> &'static str {
 }
 
 pub fn default_impulse_threshold(txns: &[Txn]) -> f64 {
-    let amounts: Vec<f64> = txns.iter().map(|txn| txn.amount).collect();
+    let amounts: Vec<f64> = txns.iter().map(|txn| txn.major()).collect();
     let p35 = percentile(&amounts, IMPULSE_PERCENTILE);
     if p35 == 0.0 || p35.is_nan() {
         return IMPULSE_FALLBACK_THRESHOLD;
@@ -136,7 +136,7 @@ pub fn impulse_report(
     let threshold = threshold.unwrap_or(default_threshold);
     let mut totals: OrderedMap<String, (String, Tally)> = OrderedMap::new();
     for txn in txns {
-        totals.entry_or_insert_with(txn.category.clone(), || (txn.color.clone(), Tally::default())).1.add(txn.amount);
+        totals.entry_or_insert_with(txn.category.clone(), || (txn.color.clone(), Tally::default())).1.add(txn.major());
     }
     let mut available_categories: Vec<ImpulseCategory> = totals
         .into_entries()
@@ -162,7 +162,7 @@ pub fn impulse_report(
     let months = month_universe(dates_of(txns));
     let current_month = months.last().cloned().unwrap_or_default();
     let impulses: Vec<&Txn> =
-        txns.iter().filter(|txn| txn.amount <= threshold && active.contains(txn.category.as_str())).collect();
+        txns.iter().filter(|txn| txn.major() <= threshold && active.contains(txn.category.as_str())).collect();
     let impulse_ids: HashSet<i64> = impulses.iter().map(|txn| txn.id).collect();
 
     let monthly: Vec<ImpulseMonthly> = months
@@ -170,7 +170,7 @@ pub fn impulse_report(
         .map(|month| {
             let all: Vec<&Txn> = txns.iter().filter(|txn| txn.month() == month).collect();
             let picked: Vec<f64> =
-                all.iter().filter(|txn| impulse_ids.contains(&txn.id)).map(|txn| txn.amount).collect();
+                all.iter().filter(|txn| impulse_ids.contains(&txn.id)).map(|txn| txn.major()).collect();
             ImpulseMonthly {
                 month: month.clone(),
                 impulse_count: picked.len(),
@@ -195,7 +195,7 @@ pub fn impulse_report(
             default_included: is_default_discretionary(&txn.category),
         });
         row.count += 1;
-        row.total += txn.amount;
+        row.total += txn.major();
     }
     let mut top_categories: Vec<ImpulseCategory> = by_category.into_entries().into_iter().map(|(_, row)| row).collect();
     top_categories.sort_by(|left, right| {
@@ -207,8 +207,8 @@ pub fn impulse_report(
     for txn in &impulses {
         let weekday = parse_date(&txn.date).map(weekday_of).unwrap_or_default();
         let hour = spent_at_by_id.get(&txn.id).and_then(|spent_at| zone.local_hour(spent_at)).unwrap_or(UNKNOWN_HOUR);
-        weekday_tallies.entry(weekday).or_default().add(txn.amount);
-        heat_tallies.entry((weekday, period_of_hour(hour))).or_default().add(txn.amount);
+        weekday_tallies.entry(weekday).or_default().add(txn.major());
+        heat_tallies.entry((weekday, period_of_hour(hour))).or_default().add(txn.major());
     }
 
     ImpulseReport {

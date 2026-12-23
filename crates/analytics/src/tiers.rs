@@ -1,4 +1,5 @@
-use crate::constants::{DECIMAL_BASE, SPENDING_TIERS};
+use crate::constants::SPENDING_TIERS;
+use crate::money::{minor_scale, round_minor};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TierBounds {
@@ -8,10 +9,10 @@ pub struct TierBounds {
 }
 
 pub fn tier_bounds(exponent: u32) -> Vec<TierBounds> {
-    let scale = DECIMAL_BASE.powi(exponent as i32);
+    let scale = minor_scale(exponent);
     let maxima: Vec<Option<i64>> = SPENDING_TIERS
         .iter()
-        .map(|tier| tier.max.is_finite().then(|| (tier.max * scale).round() as i64))
+        .map(|tier| tier.max.is_finite().then(|| round_minor(tier.max * scale)))
         .collect();
     SPENDING_TIERS
         .iter()
@@ -53,6 +54,14 @@ mod tests {
         let tiers = tier_bounds(0);
         assert_eq!(tiers[1], bounds("Small", Some(21), Some(100)));
         assert_eq!(tiers.len(), SPENDING_TIERS.len());
+    }
+
+    #[test]
+    fn three_decimal_currencies_scale_every_bound() {
+        let tiers = tier_bounds(3);
+        assert_eq!(tiers[0], bounds("Micro", None, Some(20_000)));
+        assert_eq!(tiers[1], bounds("Small", Some(20_001), Some(100_000)));
+        assert_eq!(tiers[5], bounds("Massive", Some(5_000_001), None));
     }
 
     #[test]

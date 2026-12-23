@@ -45,78 +45,97 @@ internal fun MonthPaceOut.toDomain(): MonthPace = MonthPace(
     month = month,
     dayOfMonth = dayOfMonth.toInt(),
     daysInMonth = daysInMonth.toInt(),
-    spent = spent,
-    previousSameDay = previousSameDay,
-    previousTotal = previousTotal,
+    spentMinor = spentMinor,
+    previousSameDayMinor = previousSameDayMinor,
+    previousTotalMinor = previousTotalMinor,
+    changeVsPreviousMinor = changeVsPreviousMinor,
     changeVsPreviousPct = changeVsPreviousPct,
-    projectedTotal = projectedTotal,
+    projectedTotalMinor = projectedTotalMinor,
 )
 
 private fun CategoryComparisonOut.toDomain(): CategoryComparison =
-    CategoryComparison(name, color, total, sharePct, baseline, changePct)
+    CategoryComparison(name, color, totalMinor, sharePct, baselineMinor, changePct)
 
 private fun HighlightOut.toDomain(): Highlight = when (this) {
-    is HighlightOut.CategoryAbove -> Highlight.CategoryAbove(name, changePct, total)
-    is HighlightOut.CategoryBelow -> Highlight.CategoryBelow(name, changePct, total)
-    is HighlightOut.NewCategory -> Highlight.NewCategory(name, total)
-    is HighlightOut.BiggestDay -> Highlight.BiggestDay(storeDate(date), total, count)
+    is HighlightOut.CategoryAbove -> Highlight.CategoryAbove(name, changePct, totalMinor)
+    is HighlightOut.CategoryBelow -> Highlight.CategoryBelow(name, changePct, totalMinor)
+    is HighlightOut.NewCategory -> Highlight.NewCategory(name, totalMinor)
+    is HighlightOut.BiggestDay -> Highlight.BiggestDay(storeDate(date), totalMinor, count)
 }
 
 internal fun OverviewOut.toDomain(): Overview = Overview(
     from = storeDate(from),
     to = storeDate(to),
     days = days,
-    total = total,
+    totalMinor = totalMinor,
+    perDayMinor = perDayMinor,
     count = count,
     categories = categories.map { it.toDomain() },
     highlights = highlights.map { it.toDomain() },
 )
 
 internal fun CategorySeriesOut.toDomain(): CategorySeries =
-    CategorySeries(months, values, total, txnCount, presencePct, cvAllMonths, monthlyAvgActive)
+    CategorySeries(months, valuesMinor, totalMinor, txnCount, presencePct, cvAllMonths, monthlyAvgActiveMinor)
 
 private fun BaselineOut.toDomain(): Baseline = Baseline(
-    totalOutflows = totalOutflows,
-    trueSpending = trueSpending,
+    totalOutflowsMinor = totalOutflowsMinor,
+    trueSpendingMinor = trueSpendingMinor,
     numTransactions = numTransactions,
     dateRangeDays = dateRangeDays,
     activeSpendingDays = activeSpendingDays,
-    avgPerTransaction = avgPerTransaction,
-    avgPerActiveDay = avgPerActiveDay,
-    avgDailyOverRange = avgDailyOverRange,
-    median = median,
+    avgPerTransactionMinor = avgPerTransactionMinor,
+    avgPerActiveDayMinor = avgPerActiveDayMinor,
+    avgDailyOverRangeMinor = avgDailyOverRangeMinor,
+    medianMinor = medianMinor,
 )
 
-private fun BucketOut.toDomain(): Bucket = Bucket(key, total, count, activeDays, avgPerTx, avgPerDay)
+private fun BucketOut.toDomain(): Bucket = Bucket(key, totalMinor, count, activeDays, avgPerTxMinor, avgPerDayMinor)
 
-private fun CategoryTotalOut.toDomain(): GroupTotal = GroupTotal(name, total, count, pctOfTotal, avgPerTx, color)
+private fun CategoryTotalOut.toDomain(): GroupTotal =
+    GroupTotal(name, totalMinor, count, pctOfTotal, avgPerTxMinor, color)
 
-private fun StackedMonthlyOut.toDomain(): StackedMonthly = StackedMonthly(months, series, colorOf, matrix)
+private fun StackedMonthlyOut.toDomain(): StackedMonthly = StackedMonthly(months, series, colorOf, matrixMinor)
 
 internal fun AnalyticsReportOut.toDomain(): AnalyticsReport = AnalyticsReport(
     baseline = baseline.toDomain(),
     monthly = monthly.map { it.toDomain() },
     weekdays = dayOfWeek.map { it.toDomain() },
-    monthChange = MonthChange(monthChange.absChange, monthChange.changePct),
+    monthChange = MonthChange(monthChange.absChangeMinor, monthChange.changePct),
     categoryTotals = superCategories.map { it.toDomain() },
     tagTotals = categories.map { it.toDomain() },
     stackedByCategory = stacked.toDomain(),
     stackedByTag = stackedTags.toDomain(),
-    tiers = tiers.map { TierBucket(it.label, it.total, it.count, it.pctOfTotal) },
+    tiers = tiers.map { TierBucket(it.label, it.totalMinor, it.count, it.pctOfTotal) },
     streaks = streaks.map { Streak(it.length, it.start, it.end) },
     gaps = gaps.map { Gap(it.days, it.from, it.to) },
-    topDays = topDays.map { DayTotal(it.date, it.total, it.count) },
-    topTransactions = topTransactions.map { TopTransaction(it.id, it.date, it.amount, it.category, it.color) },
-    dailyPoints = dailyPoints.map { DailyPoint(it.date, it.total, it.avg7, it.avg30) },
+    topDays = topDays.map { DayTotal(it.date, it.totalMinor, it.count) },
+    topTransactions = topTransactions.map { TopTransaction(it.id, it.date, it.amountMinor, it.category, it.color) },
+    dailyPoints = dailyPoints.map { DailyPoint(it.date, it.totalMinor, it.avg7Minor, it.avg30Minor) },
     monthCount = monthCount,
     hasEnoughHistory = hasEnoughHistory,
     consistency =
     consistency.map {
-        Consistency(it.name, it.presencePct, it.monthlyAvgAll, it.monthlyAvgActive, it.cvAllMonths, it.total, it.color)
+        Consistency(
+            it.name,
+            it.presencePct,
+            it.monthlyAvgAllMinor,
+            it.monthlyAvgActiveMinor,
+            it.cvAllMonths,
+            it.totalMinor,
+            it.color,
+        )
     },
     growth =
     growth.map {
-        Growth(it.name, it.firstHalfAvg, it.secondHalfAvg, it.growthPct, it.slopePerMonth, it.total, it.color)
+        Growth(
+            it.name,
+            it.firstHalfAvgMinor,
+            it.secondHalfAvgMinor,
+            it.growthPct,
+            it.slopePerMonthMinor,
+            it.totalMinor,
+            it.color,
+        )
     },
 )
 
@@ -135,13 +154,13 @@ internal fun GroupBy.toInput(): GroupByInput = when (this) {
 internal fun DrillDownOut.toDomain(expenses: List<Expense>): DrillDown = DrillDown(
     from = storeDate(from),
     to = storeDate(to),
-    total = total,
+    totalMinor = totalMinor,
     count = count,
-    avgPerTx = avgPerTx,
+    avgPerTxMinor = avgPerTxMinor,
     sharePct = sharePct,
-    baseline = baseline,
+    baselineMinor = baselineMinor,
     changePct = changePct,
-    months = months.map { value -> MonthValue(storeMonth(value.month), value.total) },
-    tags = tags.map { DrillTag(it.id, it.name, it.color, it.total, it.count) },
+    months = months.map { value -> MonthValue(storeMonth(value.month), value.totalMinor) },
+    tags = tags.map { DrillTag(it.id, it.name, it.color, it.totalMinor, it.count) },
     expenses = expenses,
 )

@@ -35,6 +35,9 @@ internal class CurrencyRepositoryImpl(private val runner: CoreRunner, private va
     override suspend fun evaluateAmount(expression: String, currencyCode: String): Long =
         runner.call { core.evaluateAmount(expression, currencyCode) }
 
+    override suspend fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long =
+        runner.call { core.convertAmount(amountMinor, fromCode, rate, toCode) }
+
     override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution {
         val (from, main) = runner.call { currencies.of(currencyCode) to store.mainCurrency().toDomain() }
         return resolve(from, main, date, FetchBatch())

@@ -43,6 +43,7 @@ import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
+import com.wineff.akonmoney.domain.report.DrillPart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.IncomeStep
 import com.wineff.akonmoney.domain.report.IncomeSteps
@@ -81,7 +82,7 @@ private const val NOON = 12
 private const val MORNING = 8
 private const val PACE_DAY = 14
 private const val PACE_DAYS = 30
-private const val PACE_SPENT = 18_420.0
+private const val PACE_SPENT_MINOR = 1_842_000L
 
 val PHP = Currency("PHP", "₱", 2, true)
 val FOOD = Tag(1, "Daily Food", "#FF9500", "Food", false)
@@ -257,11 +258,21 @@ class FakeReportRepository : ReportRepository {
     override fun firstSpentOn(): Flow<LocalDate?> = flowOf(null)
 
     override fun monthPace(today: LocalDate): Flow<MonthPace> = flowOf(
-        MonthPace(YearMonth.from(today).toString(), PACE_DAY, PACE_DAYS, PACE_SPENT, null, null, null, PACE_SPENT),
+        MonthPace(
+            YearMonth.from(today).toString(),
+            PACE_DAY,
+            PACE_DAYS,
+            PACE_SPENT_MINOR,
+            null,
+            null,
+            null,
+            null,
+            PACE_SPENT_MINOR,
+        ),
     )
 
     override fun overview(from: LocalDate, to: LocalDate, today: LocalDate, groupBy: GroupBy): Flow<Overview> =
-        flowOf(Overview(from, to, 1, 0.0, 0, emptyList(), emptyList()))
+        flowOf(Overview(from, to, 1, 0, 0, 0, emptyList(), emptyList()))
 
     override fun analyze(range: DateRange): Flow<AnalyticsReport> = emptyFlow()
 
@@ -273,6 +284,12 @@ class FakeReportRepository : ReportRepository {
         emptyFlow()
 
     override fun spendingTiers(exponent: Int): Flow<List<SpendingTier>> = flowOf(emptyList())
+
+    override fun overview(ranges: List<DateRange>, today: LocalDate, groupBy: GroupBy): Flow<Overview> = emptyFlow()
+
+    override fun analyzeSpending(ranges: List<DateRange>): Flow<AnalyticsReport> = emptyFlow()
+
+    override fun drillDown(parts: List<DrillPart>, today: LocalDate): Flow<DrillDown> = emptyFlow()
 }
 
 class FakePreferencesRepository : PreferencesRepository {
@@ -372,6 +389,8 @@ class FakeCurrencyRepository : CurrencyRepository {
     override fun mainCurrency(): Flow<Currency> = flowOf(PHP)
 
     override suspend fun evaluateAmount(expression: String, currencyCode: String): Long = 0
+
+    override suspend fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long = 0
 
     override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution = RateResolution.Same
 

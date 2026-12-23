@@ -35,73 +35,74 @@ fun sampleOverview(from: LocalDate, to: LocalDate): Overview = Overview(
     from = from,
     to = to,
     days = 14,
-    total = 18_420.0,
+    totalMinor = 1_842_000,
+    perDayMinor = 131_571,
     count = 41,
     categories =
     listOf(
-        CategoryComparison("Food", "#F59E0B", 7_210.0, 39.1, 5_462.0, 32.0),
-        CategoryComparison("Bills", "#3B82F6", 5_400.0, 29.3, 5_294.0, 2.0),
-        CategoryComparison("Shopping", "#A855F7", 2_130.0, 11.6, 2_393.0, -11.0),
-        CategoryComparison("Travel", "#06B6D4", 900.0, 4.9, 0.0, null),
+        CategoryComparison("Food", "#F59E0B", 721_000, 39.1, 546_200, 32.0),
+        CategoryComparison("Bills", "#3B82F6", 540_000, 29.3, 529_400, 2.0),
+        CategoryComparison("Shopping", "#A855F7", 213_000, 11.6, 239_300, -11.0),
+        CategoryComparison("Travel", "#06B6D4", 90_000, 4.9, 0, null),
     ),
     highlights =
     listOf(
-        Highlight.CategoryAbove("Food", 32.0, 7_210.0),
-        Highlight.BiggestDay(LocalDate.parse("2026-11-03"), 4_112.0, 3),
-        Highlight.CategoryBelow("Health", -24.4, 1_120.0),
+        Highlight.CategoryAbove("Food", 32.0, 721_000),
+        Highlight.BiggestDay(LocalDate.parse("2026-11-03"), 411_200, 3),
+        Highlight.CategoryBelow("Health", -24.4, 112_000),
     ),
 )
 
-private fun bucket(key: String, total: Double) = Bucket(key, total, 10, 8, total / 10, total / 8)
+private fun bucket(key: String, totalMinor: Long) = Bucket(key, totalMinor, 10, 8, totalMinor / 10, totalMinor / 8)
 
 fun sampleReport(): AnalyticsReport = AnalyticsReport(
-    baseline = Baseline(18_420.0, 18_420.0, 41, 14, 12, 449.3, 1_535.0, 1_315.7, 189.0),
+    baseline = Baseline(1_842_000, 1_842_000, 41, 14, 12, 44_930, 153_500, 131_570, 18_900),
     monthly =
     listOf(
-        bucket("2026-06", 30_100.0),
-        bucket("2026-07", 33_400.0),
-        bucket("2026-08", 29_900.0),
-        bucket("2026-09", 36_950.0),
-        bucket("2026-10", 34_200.0),
-        bucket("2026-11", 18_420.0),
+        bucket("2026-06", 3_010_000),
+        bucket("2026-07", 3_340_000),
+        bucket("2026-08", 2_990_000),
+        bucket("2026-09", 3_695_000),
+        bucket("2026-10", 3_420_000),
+        bucket("2026-11", 1_842_000),
     ),
     weekdays =
     listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-        .zip(listOf(2_100.0, 1_600.0, 1_750.0, 1_500.0, 2_600.0, 3_900.0, 2_300.0))
+        .zip(listOf(210_000L, 160_000L, 175_000L, 150_000L, 260_000L, 390_000L, 230_000L))
         .map { (day, total) -> bucket(day, total) },
-    monthChange = MonthChange(-2_750.0, -7.4),
+    monthChange = MonthChange(-275_000, -7.4),
     categoryTotals =
     listOf(
-        GroupTotal("Food", 7_210.0, 22, 39.1, 327.7, "#F59E0B"),
-        GroupTotal("Bills", 5_400.0, 4, 29.3, 1_350.0, "#3B82F6"),
+        GroupTotal("Food", 721_000, 22, 39.1, 32_770, "#F59E0B"),
+        GroupTotal("Bills", 540_000, 4, 29.3, 135_000, "#3B82F6"),
     ),
     tagTotals =
     listOf(
-        GroupTotal("Daily Food", 4_020.0, 15, 21.8, 268.0, "#F59E0B"),
-        GroupTotal("Grocery", 3_190.0, 7, 17.3, 455.7, "#22C55E"),
+        GroupTotal("Daily Food", 402_000, 15, 21.8, 26_800, "#F59E0B"),
+        GroupTotal("Grocery", 319_000, 7, 17.3, 45_570, "#22C55E"),
     ),
     stackedByCategory = StackedMonthly(emptyList(), emptyList(), emptyMap(), emptyMap()),
     stackedByTag = StackedMonthly(emptyList(), emptyList(), emptyMap(), emptyMap()),
     tiers =
     listOf(
-        TierBucket("Micro", 0.0, 0, 0.0),
-        TierBucket("Small", 1_200.0, 18, 6.5),
-        TierBucket("Medium", 5_300.0, 15, 28.8),
-        TierBucket("Large", 4_100.0, 5, 22.3),
-        TierBucket("Major", 7_820.0, 3, 42.4),
+        TierBucket("Micro", 0, 0, 0.0),
+        TierBucket("Small", 120_000, 18, 6.5),
+        TierBucket("Medium", 530_000, 15, 28.8),
+        TierBucket("Large", 410_000, 5, 22.3),
+        TierBucket("Major", 782_000, 3, 42.4),
     ),
     streaks = listOf(Streak(5, "2026-11-01", "2026-11-05"), Streak(9, "2026-10-12", "2026-10-20")),
     gaps = listOf(Gap(3, "2026-11-06", "2026-11-08")),
-    topDays = listOf(DayTotal("2026-11-03", 4_112.0, 3), DayTotal("2026-11-10", 2_200.0, 2)),
-    topTransactions = listOf(TopTransaction(2_801, "2026-11-03", 3_200.0, "Rent", "#3B82F6")),
+    topDays = listOf(DayTotal("2026-11-03", 411_200, 3), DayTotal("2026-11-10", 220_000, 2)),
+    topTransactions = listOf(TopTransaction(2_801, "2026-11-03", 320_000, "Rent", "#3B82F6")),
     dailyPoints =
     (1..14).map { day ->
-        DailyPoint("2026-11-%02d".format(day), (day * 137 % 2_000).toDouble(), 900.0 + day * 10, 1_100.0)
+        DailyPoint("2026-11-%02d".format(day), (day * 137 % 2_000) * 100L, 90_000L + day * 1_000, 110_000)
     },
     monthCount = 6,
     hasEnoughHistory = true,
-    consistency = listOf(Consistency("Daily Food", 100.0, 4_100.0, 4_100.0, 0.12, 24_600.0, "#F59E0B")),
-    growth = listOf(Growth("Daily Food", 3_900.0, 4_300.0, 10.3, 80.0, 24_600.0, "#F59E0B")),
+    consistency = listOf(Consistency("Daily Food", 100.0, 410_000, 410_000, 0.12, 2_460_000, "#F59E0B")),
+    growth = listOf(Growth("Daily Food", 390_000, 430_000, 10.3, 8_000, 2_460_000, "#F59E0B")),
 )
 
 fun sampleExpense(id: Long, day: String, minor: Long, note: String, tag: Tag?, time: String = "12:00:00"): Expense =
@@ -127,18 +128,18 @@ fun sampleExpense(id: Long, day: String, minor: Long, note: String, tag: Tag?, t
 fun sampleDrill(from: LocalDate, to: LocalDate): DrillDown = DrillDown(
     from = from,
     to = to,
-    total = 7_210.0,
+    totalMinor = 721_000,
     count = 3,
-    avgPerTx = 328.0,
+    avgPerTxMinor = 32_800,
     sharePct = 39.1,
-    baseline = 5_462.0,
+    baselineMinor = 546_200,
     changePct = 32.0,
     months =
     (11L downTo 0L).map { back ->
         val month = YearMonth.from(to).minusMonths(back)
-        MonthValue(month, if (back == 0L) 7_210.0 else 5_000.0 + back * 120)
+        MonthValue(month, if (back == 0L) 721_000 else 500_000 + back * 12_000)
     },
-    tags = listOf(DrillTag(0, "Daily Food", "#F59E0B", 4_020.0, 2), DrillTag(1, "Grocery", "#22C55E", 2_370.0, 1)),
+    tags = listOf(DrillTag(0, "Daily Food", "#F59E0B", 402_000, 2), DrillTag(1, "Grocery", "#22C55E", 237_000, 1)),
     expenses =
     listOf(
         sampleExpense(3, "2026-11-14", 18_900, "Jollibee lunch", FOOD_TAG, "12:20:00"),

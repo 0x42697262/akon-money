@@ -49,7 +49,10 @@ scripts/             check.sh (all gates), release-android.sh (signed release AP
   drafts and selections in `SavedStateHandle`.
 - All money math (conversion, rounding, rebase, arithmetic expressions) lives in Rust. Kotlin only
   formats. Money is integer minor units end-to-end; each expense keeps its own currency and an exact
-  main-currency amount; analytics read the main amount.
+  main-currency amount; analytics read the main amount. Report records cross the FFI with money as
+  `i64` `*_minor` fields, rounded once in Rust by `analytics::money` (half away from zero); ratios
+  stay `f64`. Feature modules hold no `RoundingMode`, BigDecimal arithmetic or new money sums
+  (Konsist).
 - Rust store functions drop the noun (`read::tags::most_used`); every write runs in a transaction.
 - Settings and other UI state persist as exact strings in the DB `app_state` table (keys like
   `akon-money.categories`, `akon-money:<name>:v1`), so backups carry them.

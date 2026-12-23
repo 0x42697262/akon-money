@@ -38,6 +38,29 @@ README lists every committed file.
   return value.
 - `crates/analytics/tests/goldens.rs` compares the Rust engines against these files. They are
   frozen reference outputs; change them only for an intended engine change, by hand, with a review.
+- Money fields are compared exactly: the engine's integer minor value must equal the golden's
+  decimal value rounded half away from zero at exponent 2 (`analytics::money`). Ratios keep a
+  1e-9 relative check.
+
+### Changes since the TypeScript originals
+
+When the engines moved to exact integer sums (owner decision, `feat/money-in-rust`), 6 values that
+held float artifacts changed; every other byte is the original.
+`crates/analytics/tests/golden_changes.rs` compares each golden with commit `c6f357c` and allows
+only these changes.
+
+| File | Path | Old | New | Reason |
+|---|---|---|---|---|
+| `analyze-all` | `daily[34].avg_per_tx` (2024-12-06) | 570.8449999999999 | 570.845 | exact half: 342507 / 6 = 57084.5 minor → 57085 |
+| `analyze-all` | `daily[182].avg_per_tx` (2025-05-09) | 81.41499999999999 | 81.415 | exact half: 16283 / 2 = 8141.5 → 8142 |
+| `analyze-all` | `dailyPoints[603].avg30` (2026-06-27) | 2940.2549999999997 | 2940.255 | exact half: 8820765 / 30 = 294025.5 → 294026 |
+| `analyze-all` | `dailyPoints[696].avg30` (2026-09-28) | 1586.8349999999998 | 1586.835 | exact half: 4760505 / 30 = 158683.5 → 158684 |
+| `analyze-2025` | `daily[122].avg_per_tx` (2025-05-09) | 81.41499999999999 | 81.415 | exact half, as above |
+| `analyze-last-90-days` | `dailyPoints[42].avg30` (2026-09-28) | 1586.8349999999998 | 1586.835 | exact half, as above |
+
+Each golden now holds the exact average, and the one rounding rule rounds it away from zero.
+Growth rows are ordered by their exact growth, so "Subscriptions" and "Savings" (both exactly
+−100/13 %) keep the original order: input order, the order their tag first appears.
 
 ## Regenerate
 
