@@ -16,19 +16,19 @@ rate lookup.
 | CSV | `crates/store/src/read/csv_export.rs`, `crates/store/src/write/csv_import.rs` | Configurable-column export with BOM, including each row's exchange rate and main amount; parse + all-or-nothing import that recreates foreign-currency rows from those columns. |
 | Backup | `crates/store/src/read/backup.rs`, `crates/store/src/read/backup_values.rs`, `crates/store/src/write/backup.rs` | `stats`, `snapshot_to_file`, `validate_db_file`, `inspect_db_file`, `validate_current_db` (columns, then `backup_values::validate`), `restore_from_file`. |
 | Currency + money math | `crates/store/src/currency.rs`, `crates/store/src/expression.rs`, `crates/store/src/money.rs` | Currency table (`CURRENCIES`, `lookup`, `DEFAULT_MAIN_CURRENCY = "PHP"`); exact rational arithmetic (`evaluate_amount`, `convert`, `parse_rate`); decimal rendering (`render_with_symbol`, which takes the stored `i64`: a negative amount reads `−₱0.01` with the U+2212 sign Kotlin `formatMoney` uses, and CSV export writes `-1` / `-0.01`). Restore keeps negative and zero amounts: the Rust display strings and CSV export show them signed, and Home and History format each row's main amount in that row's own main currency; reports count them as 0 minor (`analytics_records` in `crates/ffi/src/store_object.rs`), and `analytics::money::report_exponent` ignores rows that count as 0, so a row left in an older main currency cannot set the report exponent; the History selection total adds only rows whose main currency is the app main currency; `rebase_main_currency` and `apply_rate` skip them and leave them as stored, and `rebase_needs` / `provisional_needs` ask no rate for them. The count those two return covers converted rows only. |
-| Analytics | `crates/analytics/src/` (`report`, `overview`, `drill_down`, `drill`, `merge`, `month_curves`, `inflation_steps`, `extended/`, `normalize`, `money`, `tiers`) | Pure report engines over `analytics::input::Expense`; read `main_amount_minor` (`normalize.rs`). `LocalZone` is `zone::DeviceZone`; the engines take `&LocalZone`. `normalize` gives each row its amount as `i64` minor units at the report's exponent (`report_exponent`: the rows' main-currency exponent); `report`, `overview`, `drill_down`, `drill`, `inflation`, `merge`, `month_curves` and `inflation_steps` add them up exactly and round each derived value (averages, percentiles, baselines, projections, slopes) once with `round_minor`. Growth rows are ordered by the exact fractions of their integer half sums (`growth_pct` is f64 for display only), and rows whose growth is exactly equal keep the order their tag first appears. `extended/` still computes in f64 major units (`Txn::major`), a port of the old TypeScript engine; it is the one remaining place where money is float before `major_to_minor` (a known gap). `money` holds the one rounding rule (`round_minor`: half away from zero, like the store's `round_to_minor`; `major_to_minor` rounds a major value's shortest decimal form) plus `minor_amount` / `report_exponent`. `merge` combines reports of separate date ranges. |
+| Analytics | `crates/analytics/src/` (`report`, `overview`, `drill_down`, `drill`, `merge`, `month_curves`, `inflation_steps`, `extended/`, `normalize`, `money`, `tiers`) | Pure report engines over `analytics::input::Expense`; read `main_amount_minor` (`normalize.rs`). `LocalZone` is `zone::DeviceZone`; the engines take `&LocalZone`. `normalize` gives each row its amount as `i64` minor units at the report's exponent (`report_exponent`: the rows' main-currency exponent); `report`, `overview`, `drill_down`, `drill`, `inflation`, `merge`, `month_curves` and `inflation_steps` add them up exactly and round each derived value (averages, percentiles, baselines, projections, slopes) once with `round_minor`. Growth rows are ordered by the exact fractions of their integer half sums (`growth_pct` is f64 for display only), and rows whose growth is exactly equal keep the order their tag first appears. `extended/` returns its dashboard insights as `InsightText` codes and its scenario presets as `ScenarioPresetKind` codes, each with the values their sentences need (counts, ratios, percents, categories, the 3-month windows, the 50% cut, the 2k floor); `tests/common/render.rs` renders them back to the old English sentences for the golden tests only, so the extended goldens still judge the exact text. `extended/` still computes in f64 major units (`Txn::major`), a port of the old TypeScript engine; it is the one remaining place where money is float before `major_to_minor` (a known gap). `money` holds the one rounding rule (`round_minor`: half away from zero, like the store's `round_to_minor`; `major_to_minor` rounds a major value's shortest decimal form) plus `minor_amount` / `report_exponent`. `merge` combines reports of separate date ranges. |
 | FFI facade | `crates/ffi/src/` (`store_object.rs`, `records.rs`, `reports.rs`, `extended.rs`, `error.rs`) | `#[uniffi::Object] Store` wrapping `Mutex<Connection>`; record conversions; free functions `evaluate_amount`, `convert_amount`, `currencies`, `inspect_backup`, `validate_backup`, `spending_tiers`, `is_known_zone`, scenario functions (`apply_scenario`, `solve_scenario_savings`, `scenario_goal_timeline`, which take the currency exponent). Every money field of a report record is an `i64` in minor units named `*_minor`: the core reports pass the engine's integers through, and the extended report and scenarios convert once with `major_to_minor`; ratios and percentages stay `f64`; percentiles are `Option` (none for a merged report). Every dated read, and every call that returns expense records (`get_expense`, `create_expense`, `update_expense`, `delete_expenses`, `restore_expenses`, `list_expenses`, `drill_down`, `drill_down_parts`), takes `zone_id: String` (also `overview_ranges` and `analyze_spending_ranges`) and answers an unknown ID with `FfiError::Validation` before it writes anything. The goldens compare money exactly (`tests/fixtures/README.md` lists the 6 values that exact sums changed). |
 | Bindgen | `crates/uniffi-bindgen/src/main.rs` | Calls `uniffi::uniffi_bindgen_main()`; kept out of the Android `.so`. |
 | Fixtures | `crates/fixtures/src/` (`dataset.rs`, `output.rs`, `main.rs`) | `cargo run -p fixtures` writes `tests/fixtures/synthetic-{v5,v6,v7}.db` + JSON. |
 | `:core:ffi` | `apps/android/core/ffi/build.gradle.kts` | `GenerateFfiBindings` (cargo build `--profile bindgen` + `uniffi-bindgen generate --language kotlin`) and `BuildFfiNative` (`cargo ndk ... build -p ffi --release`). |
-| `:domain` | `apps/android/domain/src/main/kotlin/.../domain/` | Models (`model/`, `report/`), repository interfaces (`repository/Repositories.kt`, `DebugLogRepository.kt`), `DomainError` (`Network` carries a `transient` flag), `ProvisionalRateRefresher`. |
+| `:domain` | `apps/android/domain/src/main/kotlin/.../domain/` | Models (`model/`, `report/`), repository interfaces (`repository/Repositories.kt`, `DebugLogRepository.kt`), `DomainError` with its `ErrorCode` (`error/`; `Network` carries a `transient` flag), `ProvisionalRateRefresher`. |
 | `:data` core | `apps/android/data/.../data/core/` (`AkonCore.kt`, `CoreRunner.kt`, `ErrorMapping.kt`, `Mappers.kt`, `RateOriginCodes.kt`, `EventLog.kt`) | `FfiCore` opens `Store`; `CoreRunner` runs calls on the IO dispatcher, maps errors, serializes every write under one `Mutex` (reads are not locked) and emits a change signal after each write. The mappers are strict: a malformed date or month (`storeDate`, `optionalStoreDate`, `storeMonth`; an expense's `spentOn` is `storeDate` of the record's `spent_on`, so a blank one from Rust is an error too) or an unknown rate origin is a `DomainError.Storage`; a blank `rate_date` maps to `null`. |
 | `:data` repositories | `apps/android/data/.../data/{expense,tag,report,currency,income,backup,preferences}/` | `*RepositoryImpl` classes wired in `DataLayer.kt`. |
 | `:data` rates | `apps/android/data/.../data/rates/` (`RateSource.kt`, `HttpTransport.kt`) | `FrankfurterRateSource` over an injected `HttpTransport` (`UrlConnectionTransport` reads at most the body cap plus one byte), with retry and validation (see Rates refresh); `FrankfurterParser`; `RateRules.originOf`. |
 | `:data` SAF files | `apps/android/data/.../data/backup/BackupRepositoryImpl.kt` | `ContentResolverStreams` (`DocumentStreams`) opens `content://` URIs; temp copies in `cacheDir`. |
-| `:data` debug log | `apps/android/data/.../data/debuglog/` | `DebugLogFile` (size-capped file in `filesDir`; lines it fails to write are counted and reported once as `debug_log_write_failed dropped=N kind=<class>` with the next line that succeeds), `DebugLogRepositoryImpl` (writes on the application scope; `recordError`). |
+| `:data` debug log | `apps/android/data/.../data/debuglog/` | `DebugLogFile` (size-capped file in `filesDir`; lines it fails to write are counted and reported once as `debug_log_write_failed dropped=N kind=<class>` with the next line that succeeds), `DebugLogRepositoryImpl` (writes on the application scope; `recordError` logs the kind and the code name). |
 | `:data` preferences | `apps/android/data/.../data/preferences/` | `PreferenceKeys`, `PreferenceCodec`, `PreferencesRepositoryImpl` over `app_state`, `StoredValueAudit` (malformed-value log). |
-| `:ui:core` | `apps/android/ui/core/src/main/kotlin/.../ui/core/` | Theme presets, components (charts, tag picker, rows, `ErrorScreen`, `ResetSettingDialog`), settings DSL, icons, `format/` (`formatMoney`, `minorToInput`, `minorUnit`, `formatSignedPercent`, `formatUnsignedPercent`, `formatRatio`, `DateFormats`, `formatBytes`), `state/` (`LoadState`, `LoadRetry`, `recoverLoad`), `navigation/Route.kt`, `TestTags`. Test fixtures in `src/testFixtures/.../ui/core/testing/` (`textOverflows`, `afterProcessDeath`) for the feature modules' tests. |
+| `:ui:core` | `apps/android/ui/core/src/main/kotlin/.../ui/core/` | Theme presets, components (charts, tag picker, rows, `ErrorScreen`, `ResetSettingDialog`), `error/ErrorMessages.kt` (`errorMessage`: `ErrorCode` → catalog string), settings DSL, icons, `format/` (`formatMoney`, `minorToInput`, `minorUnit`, `formatSignedPercent`, `formatUnsignedPercent`, `formatRatio`, `DateFormats`, `formatBytes`), `state/` (`LoadState`, `LoadRetry`, `recoverLoad`), `navigation/Route.kt`, `TestTags`. Test fixtures in `src/testFixtures/.../ui/core/testing/` (`textOverflows`, `afterProcessDeath`) for the feature modules' tests. |
 | `:ui:feature:home` | `apps/android/ui/feature/home/` | `HomeScreen`/`HomeViewModel`: pace, breakdown, calendar pages. |
 | `:ui:feature:editor` | `apps/android/ui/feature/editor/` | `add/` (keypad sheet, `AddViewModel`), `edit/` (`EditViewModel`), shared `DraftViewModel`. |
 | `:ui:feature:history` | `apps/android/ui/feature/history/` | `HistoryViewModel`: timeline and months pages, filter sheet. Each row shows its main amount in its own main currency (`Expense.toItem`); the selection total counts only rows in the app main currency. |
@@ -191,7 +191,8 @@ rate lookup.
 3. Import: `importCsv(uri)` reads the document bytes → `store.importCsvSummary(bytes)` → FFI requires UTF-8 →
    `write::csv_import::expenses_from_csv` (all parsing in Rust): required `amount_minor`, `spent_at`, `tags`
    (any order); optional `notes`, `currency_code`, `currency_exponent` and the five rate columns; other
-   columns are ignored. A `currency_code` must be a known code (else `line N: unknown currency`), and a
+   columns are ignored. Each refusal below is a `Csv*` `ErrorCode` carrying its line and values; the
+   quoted texts are its debug detail. A `currency_code` must be a known code (else `line N: unknown currency`), and a
    `currency_exponent` that disagrees with it is a `line N:` error; `spent_at` years must be 0000–9999.
    A non-blank `rate_source` must be a known code (case-insensitive), an `exchange_rate` needs a
    `rate_source`, `main_currency_code` must be a known code and `main_amount_minor` an integer, each
@@ -213,8 +214,25 @@ rate lookup.
 
 ## Cross-cutting
 
-- **Errors**: `StoreError` → `FfiError { Validation | NotFound | Storage { detail } }` (`crates/ffi/src/error.rs`)
-  → Kotlin `FfiException` → `DomainError` in `mappingErrors` (`data/core/ErrorMapping.kt`). It also maps
+- **Errors**: every failure the user can see is one variant of the closed `store::error::ErrorCode`
+  (`crates/store/src/error.rs`), carrying the values its message needs (CSV line, currency codes,
+  expense or saved-rate id, column, limits, schema versions); there is no free-text validation.
+  `StoreError::Validation(ErrorCode)` and `StoreError::code()` (`NotFound`, `StorageFailed` for SQLite,
+  `FileFailed` for I/O, `ExpenseDateUnreadable` for `UnreadableDate`) →
+  `FfiError { Validation | NotFound | Storage { code, detail } }` (`crates/ffi/src/error.rs`; the enum
+  crosses UniFFI through `uniffi::remote`, so Kotlin gets one sealed class per code). `detail` is the
+  code's English `Display`, for debugging only: it never holds amounts, notes or tag names
+  (`crates/store/tests/error_codes.rs` asserts the code of every path). → Kotlin `FfiException` →
+  `DomainError(code)` in `mappingErrors` (`data/core/ErrorMapping.kt`, `ErrorCodes.kt` maps each FFI
+  code to the domain `ErrorCode` in `domain/error/`, dropping debug-only values such as SQLite causes).
+  Kotlin-side failures have codes too: `FileFailed` (an `IOException`; its detail is the class name,
+  never a URI), `StoredDataMalformed` (the strict mappers), `StoredValueMalformed`, and the rate service
+  (`RateServiceUnreachable`, `RateServiceRefused(status)`, `RateAnswerInvalid`). Screens show an error
+  only through `errorMessage(code)` (`ui/core/error/ErrorMessages.kt`, strings and plurals in
+  `ui/core` `strings.xml`); internal codes read as the generic "Something went wrong". A main-currency
+  change refused because a foreign-currency row has no readable date is `MainCurrencyNeedsDates` and
+  points to More › Needs a date. The debug log records `error kind=<kind> code=<snake_case code>` and
+  no detail text. `mappingErrors` also maps
   `IOException`, and a UniFFI `InternalException` (an unexpected call status or handle error), to
   `DomainError.Storage`; the debug-log readers (`lines`, `info`) use it too. A Rust panic is not
   survivable: the `.so` is always built with the release profile, which sets `panic = "abort"`, so a
@@ -249,8 +267,9 @@ rate lookup.
   mappers) becomes the error state instead of a crash; `retry()` collects the flows again. Content shows `ErrorScreen`
   (`ui/core/components/ErrorScreen.kt`, generic text, **Try again**). Backup, More and
   Settings › Advanced keep their actions and show an inline retry row instead. Failed preference
-  writes send a `SaveFailed(cause)` event and a generic "Couldn’t save that change" snackbar;
-  mapping causes to specific strings is phase 2.
+  writes send a `SaveFailed(cause)` event and a generic "Couldn’t save that change" snackbar. Other
+  failures (Backup, editor, History, Home, Tags, Settings › Currency, the shell's undo) carry the
+  `ErrorCode` in their event or dialog state and show `errorMessage(code)`.
 - **Dates and times**: `ui/core/format/DateFormats.kt` is the only place that builds date
   patterns (`DateSkeleton` → `DateFormat.getBestDateTimePattern`, so day/month order follows the
   locale); times follow the phone's 12/24-hour setting through `is24HourClock()`. Plain-JVM unit
@@ -285,7 +304,7 @@ rate lookup.
   `domain stays free of Android and generated bindings`, `only the data layer touches the generated bindings`,
   `feature modules do not depend on each other`,
   `feature modules never import the data layer or the generated bindings`, plus no-comments,
-  string-resource, `TestTags`-only test tags, no literal content descriptions or labels, no
+  string-resource, `TestTags`-only test tags, `screens show errors through their code, never the error text` (no `.message`, `.localizedMessage` or error `.detail` in `ui/*` and `app` main sources), no literal content descriptions or labels, no
   one-letter names (except drawing `x`/`y`), date-pattern, catch-name (no `catch (ignored…)` in
   `data`, `domain`, `app`, `core/ffi`), clock and scope rules, and three money rules for
   `ui/feature/*/src/main`: rounding and arithmetic calls (`RoundingMode`, `MathContext`,
