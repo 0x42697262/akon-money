@@ -158,7 +158,8 @@ rate lookup.
    for: a `spent_at` `zone::DeviceZone::local_date` cannot read, or whose date (UTC for an instant,
    the write and import rule) leaves 0000–9999; a non-integer `amount_minor` / `main_amount_minor`;
    a currency code `currency::lookup` does not know (`currency_code`, `main_currency_code`,
-   `from_code`, `to_code`, and the `akon-money:main-currency:v1` setting); a rate source
+   `from_code`, `to_code`, and the `akon-money:main-currency:v1` setting); a `currency_exponent`
+   that is not an integer in 0–18 (the CSV import range); a rate source
    `RateOriginCodes` cannot parse (trimmed, any case); a `rate_date` that is not strict
    `YYYY-MM-DD` (blank is allowed on expenses only, as `optionalStoreDate` reads it). The
    pick-time `inspect_backup` does not run it, so such a file is refused when the restore is
