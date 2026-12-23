@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves .github/workflows/ci.yml runs the checks without secrets and writes caches only from main:
 # no secrets, environment or pull_request_target, a read-only token, every cache save gated on a push
-# to main, the same cache restores as the release build, and every action pinned to a commit SHA.
+# to main in one exact if: form, the same cache restores as the release build, and every action pinned to a commit SHA.
 # Usage: scripts/tests/ci-workflow.sh [CI_WORKFLOW] [RELEASE_WORKFLOW]
 set -euo pipefail
 
@@ -90,15 +90,16 @@ read_only_token() {
   grep -qE '^permissions:$' <<<"$ci_text" && grep -qE '^  contents: read$' <<<"$ci_text" &&
     ! grep -qE '^ *[a-z-]+: write' <<<"$ci_text" && ! grep -qE 'permissions: *write-all' <<<"$ci_text"
 }
+save_condition="^ +if: github\\.event_name == 'push' && github\\.ref == 'refs/heads/main' && "
+save_condition+="steps\\.[a-z-]+\\.outputs\\.(hit-primary-key|cache-hit) != 'true'$"
 saves_only_on_push_to_main() {
-  local step condition saves
+  local step conditions saves
   saves="$(saving_steps "$ci_steps")"
   [ -n "$saves" ] || return 1
   for step in $saves; do
-    condition="$(step_text "$ci_steps" "$step" | grep -E '^ +if:')" || return 1
-    grep -qF "github.event_name == 'push'" <<<"$condition" || return 1
-    grep -qF "github.ref == 'refs/heads/main'" <<<"$condition" || return 1
-    ! grep -qF '||' <<<"$condition" || return 1
+    conditions="$(step_text "$ci_steps" "$step" | grep -E '^ +if:')" || return 1
+    [ "$(wc -l <<<"$conditions")" = 1 ] || return 1
+    grep -qE "$save_condition" <<<"$conditions" || return 1
   done
 }
 release_restores_the_same_caches() {
