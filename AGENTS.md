@@ -139,13 +139,19 @@ is tight: build only the ABIs you need and delete scratch outputs.
 
 ## Releases
 
-Local only (no CI). Versions continue the old app's 0.3.x line; versionCode = major·10⁶ + minor·10³ +
+Built by GitHub Actions on a version tag (`.github/workflows/release.yml`, ADR 0022). Versions continue the old app's 0.3.x line; versionCode = major·10⁶ + minor·10³ +
 patch (0.4.1 = 4001), so a release installs over the previous one with the same key. 0.4.1 is the
 first Kotlin release (0.4.0 was never shipped); each later M6 report ships as the next patch.
 
-1. Commit everything. The release script runs `scripts/check.sh` itself.
-2. `scripts/release-android.sh X.Y.Z`: builds and verifies the signed APK, then creates the annotated
-   tag `vX.Y.Z` on HEAD (refuses a dirty tree or an existing tag; `--no-tag` for a dry build).
-3. The owner pushes the commit and the tag (`git push origin main vX.Y.Z`); agents never push.
+1. Commit everything on `main`.
+2. The owner tags and pushes: `git tag -a vX.Y.Z -m "akon-money X.Y.Z"` and
+   `git push origin main vX.Y.Z`; agents never push or create release tags.
+3. The workflow runs `scripts/release-android.sh X.Y.Z --no-tag` in `nix develop .#release`
+   (so `scripts/check.sh` runs first and only the release key is accepted), then publishes a GitHub
+   release with the APK and its `.sha256`. The signing key lives only in the `release`
+   environment's secrets.
+
+A local `scripts/release-android.sh X.Y.Z` still builds the same APK into `dist/` and tags HEAD
+(refuses a dirty tree or an existing tag; `--no-tag` for a dry build).
 
 Before installing over the old Tauri app, export a `.db` backup from it and restore it afterwards.

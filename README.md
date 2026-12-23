@@ -146,4 +146,7 @@ cd apps/android && ./gradlew :app:assembleDebug
 scripts/release-android.sh 0.4.1   # runs check.sh, then signed release APK in dist/ + tag v0.4.1
 ```
 
+Pushing a `vX.Y.Z` tag builds the signed APK in GitHub Actions and attaches it to a GitHub
+release (`.github/workflows/release.yml`).
+
 See `AGENTS.md` for the layout, rules and every test command.

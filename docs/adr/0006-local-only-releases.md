@@ -1,6 +1,7 @@
 # 0006. Local-only signed releases (D-49)
 
-- Status: accepted
+- Status: accepted; superseded in part by [0022](0022-release-apk-from-github-actions.md) (the
+  release APK is now built in GitHub Actions on a version tag)
 - Recorded from: `bbc436b`, `e03f012`, `fd55733`, `1f57873`, `576b79c`, `9aceb76`
   (2026-11-15 to 2026-11-18), `scripts/release-android.sh`, `AGENTS.md`
 
