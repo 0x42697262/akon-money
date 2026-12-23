@@ -6,9 +6,10 @@ use rusqlite::Connection;
 use zone::DeviceZone;
 
 use crate::constants::{
-    CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT,
-    CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_ID, CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE,
-    CSV_HEADER_NOTES, CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS,
+    CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
+    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_ID,
+    CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES,
+    CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS,
     SLASH_DATE_FORMAT, UTF8_BOM,
 };
 use crate::error::StoreError;
@@ -271,7 +272,10 @@ mod tests {
 
     #[test]
     fn default_columns_keep_the_old_columns_in_order_and_end_with_the_rate_columns() {
-        let keys: Vec<CsvColumnKey> = default_columns().into_iter().map(|column| column.key).collect();
+        let keys: Vec<CsvColumnKey> = default_columns()
+            .into_iter()
+            .map(|column| column.key)
+            .collect();
         assert_eq!(
             keys,
             vec![
@@ -311,7 +315,12 @@ mod tests {
             col(CsvColumnKey::MainCurrencyCode, "main_currency_code"),
         ];
 
-        let csv = expenses_to_csv_with_columns(&[dollar, rec(24_500, "", vec![])], &rate_columns, &manila()).unwrap();
+        let csv = expenses_to_csv_with_columns(
+            &[dollar, rec(24_500, "", vec![])],
+            &rate_columns,
+            &manila(),
+        )
+        .unwrap();
         let lines: Vec<&str> = csv.lines().collect();
 
         assert_eq!(lines[1], "63.8130,ecb_provisional,2026-11-13,127626,PHP");
@@ -323,7 +332,8 @@ mod tests {
         let mut divided = col(CsvColumnKey::MainAmountMinor, "main_amount_minor");
         divided.amount_minor_divided = true;
 
-        let csv = expenses_to_csv_with_columns(&[rec(5, "", vec![])], &[divided], &manila()).unwrap();
+        let csv =
+            expenses_to_csv_with_columns(&[rec(5, "", vec![])], &[divided], &manila()).unwrap();
 
         assert_eq!(csv.lines().nth(1), Some("5"));
     }
