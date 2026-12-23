@@ -23,6 +23,7 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.UndatedExpense
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
@@ -54,6 +55,7 @@ import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
@@ -123,6 +125,7 @@ fun sampleExpenses(today: LocalDate): List<Expense> = (0 until DAYS_OF_DATA).fla
 
 class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val expenses = FakeExpenseRepository(sampleExpenses(today))
+    override val dateRepair: DateRepairRepository = FakeDateRepairRepository()
     override val tags: TagRepository = FakeTagRepository()
     override val reports: ReportRepository = FakeReportRepository()
     override val currency: CurrencyRepository = FakeCurrencyRepository()
@@ -138,6 +141,12 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
             onFailure = {},
         )
     override val clock: Clock = Clock.systemDefaultZone()
+}
+
+class FakeDateRepairRepository : DateRepairRepository {
+    override fun expensesNeedingDate(): Flow<List<UndatedExpense>> = flowOf(emptyList())
+
+    override suspend fun setDate(id: Long, date: LocalDate) = Unit
 }
 
 class FakeIncomeRepository : IncomeRepository {

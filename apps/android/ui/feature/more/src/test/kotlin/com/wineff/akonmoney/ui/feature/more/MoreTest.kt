@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.more
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseDraft
@@ -10,6 +11,7 @@ import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.Page
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.UndatedExpense
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
@@ -28,6 +30,7 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.MonthCurve
+import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
@@ -94,6 +97,16 @@ private class CountingExpenses(total: Long) : ExpenseRepository {
 
     override suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int = 0
 }
+
+private class CountingUndated(count: Int = 0) : DateRepairRepository {
+    val rows = MutableStateFlow(List(count) { undated(it.toLong()) })
+
+    override fun expensesNeedingDate(): Flow<List<UndatedExpense>> = rows
+
+    override suspend fun setDate(id: Long, date: LocalDate) = Unit
+}
+
+private fun undated(id: Long) = UndatedExpense(id, "₱1.00", Currency("PHP", "₱", 2, true), "", "+12026-07-08", listOf())
 
 private class FixedTags(private val all: List<Tag>) : TagRepository {
     override fun tags(): Flow<List<Tag>> = flowOf(all)
@@ -213,7 +226,8 @@ class MoreTest {
             object : TagRepository by fake {
                 override fun tags(): Flow<List<Tag>> = failure.guard(fake.tags())
             }
-        val viewModel = MoreViewModel(CountingExpenses(EXPENSE_TOTAL), tags, FixedPreferences(Preferences()))
+        val viewModel =
+            MoreViewModel(CountingExpenses(EXPENSE_TOTAL), tags, FixedPreferences(Preferences()), CountingUndated())
         backgroundScope.launch { viewModel.state.collect {} }
         assertEquals(LoadState.Error, viewModel.state.value.load)
 
@@ -231,6 +245,7 @@ class MoreTest {
                 expenses,
                 FixedTags(TAGS),
                 FixedPreferences(Preferences(categories = listOf("Food", "Bills"))),
+                CountingUndated(),
             )
         backgroundScope.launch { viewModel.state.collect {} }
 
@@ -245,8 +260,21 @@ class MoreTest {
     }
 
     @Test
+    fun `counts the expenses that need a date and follows the repairs`() = runTest(dispatcher) {
+        val undated = CountingUndated(2)
+        val viewModel =
+            MoreViewModel(CountingExpenses(EXPENSE_TOTAL), FixedTags(TAGS), FixedPreferences(Preferences()), undated)
+        backgroundScope.launch { viewModel.state.collect {} }
+
+        assertEquals(2, viewModel.state.value.undatedCount)
+        undated.rows.value = undated.rows.value.drop(1)
+        assertEquals(1, viewModel.state.value.undatedCount)
+    }
+
+    @Test
     fun `unfinished rows open the coming soon notice`() = runTest(dispatcher) {
-        val viewModel = MoreViewModel(CountingExpenses(0), FixedTags(TAGS), FixedPreferences(Preferences()))
+        val viewModel =
+            MoreViewModel(CountingExpenses(0), FixedTags(TAGS), FixedPreferences(Preferences()), CountingUndated())
         backgroundScope.launch { viewModel.state.collect {} }
 
         viewModel.showComingSoon(MoreItem.Backup)

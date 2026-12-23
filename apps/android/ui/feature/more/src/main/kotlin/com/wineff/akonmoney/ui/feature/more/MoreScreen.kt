@@ -21,6 +21,7 @@ fun MoreScreen(versionName: String, onOpenGallery: (() -> Unit)?) {
             MoreActions(
                 onOpen = { item ->
                     when (item) {
+                        MoreItem.NeedsDate -> navigator.navigate(Route.NeedsDate)
                         MoreItem.Tags -> navigator.navigate(Route.Tags)
                         MoreItem.Settings -> navigator.navigate(Route.Settings)
                         MoreItem.DebugLog -> navigator.navigate(Route.DebugLog)

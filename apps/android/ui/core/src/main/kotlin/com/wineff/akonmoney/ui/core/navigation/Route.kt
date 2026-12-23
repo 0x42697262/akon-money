@@ -61,6 +61,8 @@ sealed interface Route : Serializable {
 
     data object Backup : Route
 
+    data object NeedsDate : Route
+
     data class HistoryFiltered(val seed: HistorySeed) : Route
 
     data class InsightDetail(val detail: InsightDrill) : Route

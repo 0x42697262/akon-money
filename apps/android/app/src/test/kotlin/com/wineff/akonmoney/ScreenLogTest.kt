@@ -27,6 +27,7 @@ class ScreenLogTest {
                 Route.LifestyleInflation to "lifestyle_inflation",
                 Route.About to "about",
                 Route.Backup to "backup",
+                Route.NeedsDate to "needs_date",
                 Route.AddExpense() to "add_expense",
                 Route.EditExpense(7) to "edit_expense",
                 Route.NewExpenseForm(ExpenseSeed()) to "new_expense_form",

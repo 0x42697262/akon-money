@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.model.ExpenseQuery
+import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
@@ -17,7 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-enum class MoreItem { Tags, Backup, Settings, DebugLog, About, Gallery }
+enum class MoreItem { NeedsDate, Tags, Backup, Settings, DebugLog, About, Gallery }
 
 @Immutable
 data class MoreState(
@@ -25,11 +26,16 @@ data class MoreState(
     val expenseCount: Long = 0,
     val tagCount: Int = 0,
     val categoryCount: Int = 0,
+    val undatedCount: Int = 0,
     val comingSoon: MoreItem? = null,
 )
 
-class MoreViewModel(expenses: ExpenseRepository, tags: TagRepository, preferences: PreferencesRepository) :
-    ViewModel() {
+class MoreViewModel(
+    expenses: ExpenseRepository,
+    tags: TagRepository,
+    preferences: PreferencesRepository,
+    dateRepair: DateRepairRepository,
+) : ViewModel() {
     private val comingSoon = MutableStateFlow<MoreItem?>(null)
     private val loadRetry = LoadRetry()
 
@@ -38,13 +44,15 @@ class MoreViewModel(expenses: ExpenseRepository, tags: TagRepository, preference
             expenses.expenses(ExpenseQuery(pageSize = 1)).map { it.total },
             tags.tags(),
             preferences.preferences(),
+            dateRepair.expensesNeedingDate().map { it.size },
             comingSoon,
-        ) { total, allTags, prefs, soon ->
+        ) { total, allTags, prefs, undated, soon ->
             MoreState(
                 load = LoadState.Content,
                 expenseCount = total,
                 tagCount = allTags.size,
                 categoryCount = (prefs.categories + allTags.map { it.category }).distinct().size,
+                undatedCount = undated,
                 comingSoon = soon,
             )
         }.recoverLoad(loadRetry) { MoreState(load = LoadState.Error) }
