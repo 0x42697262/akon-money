@@ -200,8 +200,10 @@ rate lookup.
    text>"); the row being dated is the `needs_date_picked` key in `SavedStateHandle`, shown as
    `NeedsDateDialog.PickDate`. Saving calls `setDate` → FFI `set_spent_at` with the picked day as
    a bare `YYYY-MM-DD` (read as its own date in every zone) → `write::expenses::set_spent_at`.
-   Amount, currency, conversion, rate and tags are kept. The write emits a change signal, so the
-   row leaves the list and appears in History.
+   Amount, currency, conversion, rate and tags are kept: a foreign-currency row is not re-rated,
+   so it keeps the main amount and exchange rate it was saved with (in the backup), and its
+   `rate_date` can differ from the new day. The write emits a change signal, so the row leaves
+   the list and appears in History.
 
 ### CSV export and import
 
