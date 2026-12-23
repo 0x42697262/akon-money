@@ -303,6 +303,7 @@ mod tests {
     use crate::test_clock::fixed_now;
     use crate::models::NewExpense;
     use crate::write;
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
 
     const MANILA: &str = "Asia/Manila";
     const NEW_YORK: &str = "America/New_York";
@@ -494,15 +495,15 @@ mod tests {
         static STATEMENTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 
-    fn count_statement(_: &str) {
+    fn count_statement(_: TraceEvent<'_>) {
         STATEMENTS.with(|count| count.set(count.get() + 1));
     }
 
     fn statements_during(conn: &mut Connection, work: impl FnOnce(&Connection)) -> usize {
         STATEMENTS.with(|count| count.set(0));
-        conn.trace(Some(count_statement));
+        conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(count_statement)).unwrap();
         work(conn);
-        conn.trace(None);
+        conn.trace_v2(TraceEventCodes::empty(), None::<fn(TraceEvent<'_>)>).unwrap();
         STATEMENTS.with(std::cell::Cell::get)
     }
 
