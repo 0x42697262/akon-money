@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.domain.model.DaySummary
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import org.junit.Rule
 import org.junit.Test
@@ -63,7 +64,7 @@ class MonthRangeTest {
                             selectedDays = current?.let { SelectedDays(it, listOf(it.end), "₱7,200", emptyList()) },
                         )
                     MonthsPage(
-                        HistoryState(today = TODAY, loading = false, months = listOf(shown)),
+                        HistoryState(today = TODAY, load = LoadState.Content, months = listOf(shown)),
                         HistoryActions(
                             onSelectRange = { _, chosen ->
                                 picked += chosen
