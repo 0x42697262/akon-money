@@ -9,6 +9,7 @@ import com.wineff.akonmoney.data.core.FfiCore
 import com.wineff.akonmoney.data.currency.CurrencyRepositoryImpl
 import com.wineff.akonmoney.data.debuglog.DebugLogFile
 import com.wineff.akonmoney.data.debuglog.DebugLogRepositoryImpl
+import com.wineff.akonmoney.data.expense.DateRepairRepositoryImpl
 import com.wineff.akonmoney.data.expense.ExpenseRepositoryImpl
 import com.wineff.akonmoney.data.income.IncomeRepositoryImpl
 import com.wineff.akonmoney.data.preferences.PreferencesRepositoryImpl
@@ -18,6 +19,7 @@ import com.wineff.akonmoney.data.report.ReportRepositoryImpl
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
@@ -63,6 +65,7 @@ class DataLayer(
         )
 
     val expenses: ExpenseRepository = ExpenseRepositoryImpl(runner)
+    val dateRepair: DateRepairRepository = DateRepairRepositoryImpl(runner)
     val tags: TagRepository = TagRepositoryImpl(runner)
     val reports: ReportRepository = ReportRepositoryImpl(runner)
     val currency: CurrencyRepository = CurrencyRepositoryImpl(runner, rateSource)
