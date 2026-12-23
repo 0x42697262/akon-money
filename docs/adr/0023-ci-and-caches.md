@@ -88,5 +88,5 @@ newer ones), so two sets of keys (about 7 GB) can exist at once, still under the
 - The Gradle cache restored through the prefix carries old dependencies forward until Gradle's own
   cleanup drops the ones unused for 30 days; a fresh `gradle-wrapper.properties` or `libs.versions.toml` key does not start
   from empty.
-- The owner must allow the two new action paths in the repository's Actions settings (see
+- The owner must add the four new action entries to the repository's Actions settings (see
   `AGENTS.md`).
