@@ -1,11 +1,11 @@
 //! CSV import: parse a user-supplied CSV into expenses and insert them all in
 //! one transaction, so a bad row rolls the whole import back.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use rusqlite::Connection;
 
 use crate::constants::{
-    BOM_CHAR, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT,
+    ACCEPTED_BARE_DATE_FORMATS, BARE_DATE_FORMAT, BOM_CHAR, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT,
     CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES,
     CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, DECIMAL_BASE,
     MAX_CURRENCY_EXPONENT,
@@ -111,7 +111,7 @@ fn foreign_rate(
     main: &'static Currency,
 ) -> Result<RateInput, StoreError> {
     let line = row.line;
-    let rate = row.rate.clone().ok_or_else(|| {
+    let mut rate = row.rate.clone().ok_or_else(|| {
         StoreError::Validation(format!(
             "line {line}: {} rows need an exchange rate; only {} rows can be imported",
             currency.code, main.code
@@ -126,6 +126,9 @@ fn foreign_rate(
     }
     crate::expression::parse_rate(&rate.rate)
         .map_err(|_| StoreError::Validation(format!("line {line}: {CSV_HEADER_EXCHANGE_RATE} is invalid")))?;
+    rate.date = calendar_date(&rate.date).ok_or_else(|| {
+        StoreError::Validation(format!("line {line}: {CSV_HEADER_RATE_DATE} must be YYYY-MM-DD or YYYY/MM/DD"))
+    })?;
     if row.main_amount_minor.is_none() || row.main_currency.is_none() {
         return Err(StoreError::Validation(format!(
             "line {line}: {} rows with an {CSV_HEADER_EXCHANGE_RATE} need {CSV_HEADER_MAIN_AMOUNT_MINOR} and {CSV_HEADER_MAIN_CURRENCY_CODE}",
@@ -133,6 +136,14 @@ fn foreign_rate(
         )));
     }
     Ok(rate)
+}
+
+fn calendar_date(text: &str) -> Option<String> {
+    ACCEPTED_BARE_DATE_FORMATS
+        .iter()
+        .find_map(|format| NaiveDate::parse_from_str(text.trim(), format).ok())
+        .filter(|date| write::expenses::has_four_digit_year(date.year()))
+        .map(|date| date.format(BARE_DATE_FORMAT).to_string())
 }
 
 fn resolve_tag_ids(
@@ -627,6 +638,21 @@ mod tests {
             assert_eq!(err.to_string(), message, "{row}");
             assert_eq!(count(&target), 0, "{row}");
         }
+    }
+
+    #[test]
+    fn a_foreign_row_needs_a_calendar_rate_date_so_the_app_can_read_it_back() {
+        let header = "tags,spent_at,amount_minor,currency_code,exchange_rate,rate_source,rate_date,main_amount_minor,main_currency_code";
+        for rate_date in ["", "7/7/2026", "2026-02-30", "+12026-07-07", "2026-07-07T00:00:00Z"] {
+            let mut target = mem();
+            let csv = format!("{header}\r\n,2026-07-07,20.00,USD,63.813,ecb_provisional,{rate_date},127626,PHP\r\n");
+            let err = import_text(&mut target, &csv).unwrap_err();
+            assert_eq!(err.to_string(), "line 2: rate_date must be YYYY-MM-DD or YYYY/MM/DD", "{rate_date}");
+            assert_eq!(count(&target), 0, "{rate_date}");
+        }
+        let mut target = mem();
+        import_text(&mut target, &format!("{header}\r\n,2026-07-07,20.00,USD,63.813,ecb_provisional,2026/07/06,127626,PHP\r\n")).unwrap();
+        assert_eq!(crate::read::currency::provisional_needs(&target).unwrap()[0].rate_date, "2026-07-06");
     }
 
     #[test]
