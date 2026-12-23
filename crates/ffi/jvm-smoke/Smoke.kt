@@ -105,8 +105,8 @@ fun main(args: Array<String>) {
     )
     check(inflation is com.wineff.akonmoney.ffi.LifestyleInflationOut.NotEnoughData && inflation.monthsMissing == 3L) { inflation }
 
-    val comparison = store.compareTags(listOf(-1L), "", "", 480)
-    check(comparison.rows.isEmpty() && comparison.grandTotal == 189.0) { comparison }
+    val comparison = store.compareTags(listOf(-1L), "", "", "Asia/Manila")
+    check(comparison.rows.isEmpty() && comparison.grandTotalMinor == 18_900L) { comparison }
 
     store.close()
     File(dbPath).delete()

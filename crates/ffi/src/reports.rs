@@ -609,22 +609,22 @@ pub struct TagComparisonRowOut {
     pub id: i64,
     pub name: String,
     pub color: String,
-    pub total: f64,
+    pub total_minor: i64,
     pub count: i64,
-    pub avg: f64,
+    pub avg_minor: i64,
     pub share: f64,
-    pub values: Vec<f64>,
+    pub values_minor: Vec<i64>,
 }
 
 #[derive(uniffi::Record)]
 pub struct TagComparisonOut {
     pub months: Vec<String>,
     pub rows: Vec<TagComparisonRowOut>,
-    pub grand_total: f64,
+    pub grand_total_minor: i64,
 }
 
-impl From<TagComparison> for TagComparisonOut {
-    fn from(value: TagComparison) -> Self {
+impl TagComparisonOut {
+    pub(crate) fn new(value: TagComparison) -> Self {
         Self {
             months: value.months,
             rows: value
@@ -634,14 +634,14 @@ impl From<TagComparison> for TagComparisonOut {
                     id: row.id,
                     name: row.name,
                     color: row.color,
-                    total: row.total,
+                    total_minor: row.total,
                     count: row.count as i64,
-                    avg: row.avg,
+                    avg_minor: row.avg,
                     share: row.share,
-                    values: row.values,
+                    values_minor: row.values,
                 })
                 .collect(),
-            grand_total: value.grand_total,
+            grand_total_minor: value.grand_total,
         }
     }
 }
