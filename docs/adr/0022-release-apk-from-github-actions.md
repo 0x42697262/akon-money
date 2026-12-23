@@ -24,7 +24,8 @@ repository public.
   1 day; the unsigned APK is not secret.
 - `sign` (`needs: build`) runs in the GitHub environment `release` with `contents: write`, and runs
   no build code: no Gradle, no cargo, no `scripts/check.sh`. It checks out the repository (for
-  `scripts/sign-apk.sh` and the flake), downloads the artifact into `dist/`, writes the key from the
+  `scripts/sign-apk.sh` and the flake), downloads the artifact into `dist/`, builds the flake's
+  `sign` devshell (`nix develop .#sign --command true`) while no key exists, writes the key from the
   environment's secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
   and `ANDROID_KEY_PASSWORD` to the gitignored `apps/android/release.keystore` and
   `apps/android/keystore.properties`, runs `scripts/sign-apk.sh` in the flake's `sign` devshell
@@ -49,7 +50,10 @@ repository public.
   The local script still works for an offline or dry build.
 - The unsigned APK passes between the jobs as an artifact; anyone who can read the workflow run can
   download it for 1 day. It holds nothing secret, and the signed APK is published anyway.
-- Anyone who can push a `v*` tag can start a signed build. The `release` environment limits its
-  secrets to `v*` tags, and a tag ruleset limits who can create them.
+- Anyone who can push a `v*` tag can start a build. The `release` environment limits its secrets
+  to `v*` tags and requires the owner's approval before the sign job runs; that approval is the
+  main control against a malicious tag or a tampered APK, since the split protects the key, not
+  what gets signed. The `v*` tag ruleset that limits who can create such tags must be enabled.
+- Accepted residual risk: zipalign and aapt2 (native code) parse the untrusted unsigned APK on the sign runner while the key is on disk, as apksigner must anyway.
 - Each run downloads the Nix toolchain and Gradle dependencies; there is no cache yet.
 - A public repository shows the workflow and its logs, never the secret values.
