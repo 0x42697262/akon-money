@@ -97,7 +97,7 @@ const DAY_PERIOD_ENDS: [u32; 3] = [NIGHT_ENDS_HOUR, MORNING_ENDS_HOUR, AFTERNOON
 
 fn period_of_hour(hour: u32) -> &'static str {
     let index = DAY_PERIOD_ENDS.iter().position(|end| hour < *end).unwrap_or(DAY_PERIOD_ENDS.len());
-    DAY_PERIODS[index]
+    DAY_PERIODS.get(index).copied().unwrap_or_default()
 }
 
 pub fn default_impulse_threshold(txns: &[Txn]) -> f64 {
@@ -182,7 +182,7 @@ pub fn impulse_report(
         .collect();
     let empty = ImpulseMonthly { month: String::new(), impulse_count: 0, total_count: 0, impulse_total: 0.0, rate: 0.0 };
     let current = monthly.last().cloned().unwrap_or(empty);
-    let previous = monthly.len().checked_sub(2).map_or_else(|| current.clone(), |index| monthly[index].clone());
+    let previous = monthly.len().checked_sub(2).and_then(|index| monthly.get(index)).cloned().unwrap_or_else(|| current.clone());
     let trend_delta_pct = current.rate - previous.rate;
 
     let mut by_category: OrderedMap<String, ImpulseCategory> = OrderedMap::new();

@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use chrono::{Datelike, Months, NaiveDate};
 use serde::Serialize;
 
-use crate::calendar::{add_months, format_date, month_end_day, month_range, MONTHS_PER_YEAR, MONTH_KEY_LENGTH};
+use crate::calendar::{add_months, format_date, month_end_day, month_of, month_range, MONTHS_PER_YEAR};
 use crate::constants::{BASELINE_MONTHS, PERCENT, UNCATEGORIZED};
 use crate::input::Expense;
 use crate::money::{minor_amount, report_exponent, round_minor, total_minor};
@@ -149,7 +149,7 @@ pub fn drill_down(
         sum as f64 / inclusive_days(base_from, base_to) as f64 * days as f64
     });
 
-    let last_month = format_date(to)[..MONTH_KEY_LENGTH].to_string();
+    let last_month = month_of(&format_date(to)).to_string();
     let months = month_range(&add_months(&last_month, 1 - MONTHS_PER_YEAR), &last_month)
         .into_iter()
         .map(|month| {

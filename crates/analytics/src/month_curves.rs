@@ -112,7 +112,7 @@ fn normal_month(spending: &Spending, month: i32, days: u32) -> Option<NormalMont
         return None;
     }
     let at = |index: usize, rank: f64| {
-        let values: Vec<f64> = curves.iter().map(|curve| curve[index] as f64).collect();
+        let values: Vec<f64> = curves.iter().map(|curve| curve.get(index).copied().unwrap_or_default() as f64).collect();
         round_minor(percentile(&values, rank))
     };
     let indexes = 0..days as usize;
@@ -127,14 +127,16 @@ fn normal_month(spending: &Spending, month: i32, days: u32) -> Option<NormalMont
 fn projection(total: i64, elapsed: u32, days: u32, normal: Option<&NormalMonth>) -> Vec<i64> {
     match normal {
         Some(normal) => {
-            let base = normal.median[elapsed as usize - 1];
+            let median_at =
+                |dom: u32| (dom as usize).checked_sub(1).and_then(|index| normal.median.get(index)).copied().unwrap_or_default();
+            let base = median_at(elapsed);
             let pace = if base > 0 {
                 (total as f64 / base as f64).clamp(PROJECTION_MIN_PACE, PROJECTION_MAX_PACE)
             } else {
                 1.0
             };
             (elapsed..=days)
-                .map(|dom| total + round_minor(pace * (normal.median[dom as usize - 1] - base) as f64))
+                .map(|dom| total + round_minor(pace * (median_at(dom) - base) as f64))
                 .collect()
         }
         None => {

@@ -17,12 +17,12 @@ pub fn to_fixed(value: f64, digits: usize) -> String {
     let value = if value == 0.0 { 0.0 } else { value };
     let exact = format!("{:.*}", EXACT_DIGITS, value.abs());
     let point = exact.find('.').unwrap_or(exact.len());
-    let tail = &exact[(point + 1 + digits).min(exact.len())..];
-    let is_tie = tail.starts_with('5') && tail[1..].bytes().all(|byte| byte == b'0');
+    let tail = exact.get((point + 1 + digits).min(exact.len())..).unwrap_or_default();
+    let is_tie = tail.strip_prefix('5').is_some_and(|rest| rest.bytes().all(|byte| byte == b'0'));
     let magnitude = if is_tie {
         let scale = 10f64.powi(digits as i32);
         let truncated = format!("{:.*}", digits + 1, value.abs());
-        let kept: f64 = truncated[..truncated.len() - 1].parse().unwrap_or_default();
+        let kept: f64 = truncated.get(..truncated.len().saturating_sub(1)).unwrap_or_default().parse().unwrap_or_default();
         format!("{:.*}", digits, kept + 1.0 / scale)
     } else {
         format!("{:.*}", digits, value.abs())

@@ -19,8 +19,8 @@ pub fn tier_bounds(exponent: u32) -> Vec<TierBounds> {
         .enumerate()
         .map(|(index, tier)| TierBounds {
             label: tier.label.to_string(),
-            min_minor: index.checked_sub(1).and_then(|previous| maxima[previous]).map(|max| max + 1),
-            max_minor: maxima[index],
+            min_minor: index.checked_sub(1).and_then(|previous| maxima.get(previous).copied().flatten()).map(|max| max + 1),
+            max_minor: maxima.get(index).copied().flatten(),
         })
         .collect()
 }

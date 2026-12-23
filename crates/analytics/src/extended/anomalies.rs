@@ -274,18 +274,18 @@ pub fn rolling_report(txns: &[Txn]) -> RollingReport {
         let mut recent_start = 0;
 
         for (position, txn) in sorted.iter().enumerate() {
-            let history = &sorted[..position];
-            while recent_start < history.len() && history[recent_start].day_index < txn.day_index - ROLLING_WINDOW_DAYS {
+            let history = sorted.get(..position).unwrap_or_default();
+            while history.get(recent_start).is_some_and(|row| row.day_index < txn.day_index - ROLLING_WINDOW_DAYS) {
                 recent_start += 1;
             }
-            let recent: Vec<f64> = history[recent_start..].iter().map(|row| row.major()).collect();
+            let recent: Vec<f64> = history.get(recent_start..).unwrap_or_default().iter().map(|row| row.major()).collect();
             let rolling_median = if recent.is_empty() {
                 median(&history.iter().map(|row| row.major()).collect::<Vec<f64>>())
             } else {
                 median(&recent)
             };
             let last30_max = recent.iter().fold(0.0_f64, |high, amount| high.max(*amount));
-            let previous = position.checked_sub(1).map(|index| sorted[index]);
+            let previous = position.checked_sub(1).and_then(|index| sorted.get(index)).copied();
             let gap_days = previous.map(|row| txn.day_index - row.day_index);
             let fresh_return = gap_days.is_some_and(|gap| gap >= REACTIVATION_GAP_DAYS);
             let median_spike = rolling_median > 0.0 && txn.major() >= rolling_median * SPIKE_MULTIPLE;

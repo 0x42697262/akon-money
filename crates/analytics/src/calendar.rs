@@ -35,7 +35,7 @@ pub fn date_from_day_index(index: i64) -> NaiveDate {
 }
 
 pub fn weekday_of(date: NaiveDate) -> &'static str {
-    WEEKDAYS[date.weekday().num_days_from_monday() as usize]
+    WEEKDAYS.get(date.weekday().num_days_from_monday() as usize).copied().unwrap_or_default()
 }
 
 pub fn month_of(date: &str) -> &str {

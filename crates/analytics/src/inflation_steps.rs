@@ -53,11 +53,11 @@ pub enum StepsInflationResult {
 
 pub fn is_month_key(key: &str) -> bool {
     let bytes = key.as_bytes();
-    if bytes.len() != MONTH_FORMAT_LENGTH || bytes[MONTH_SEPARATOR_AT] != b'-' {
+    if bytes.len() != MONTH_FORMAT_LENGTH || bytes.get(MONTH_SEPARATOR_AT) != Some(&b'-') {
         return false;
     }
     let digits = bytes.iter().enumerate().all(|(index, byte)| index == MONTH_SEPARATOR_AT || byte.is_ascii_digit());
-    let month: i32 = key[MONTH_SEPARATOR_AT + 1..].parse().unwrap_or_default();
+    let month: i32 = key.get(MONTH_SEPARATOR_AT + 1..).unwrap_or_default().parse().unwrap_or_default();
     digits && (1..=MONTHS_PER_YEAR).contains(&month)
 }
 

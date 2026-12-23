@@ -39,7 +39,7 @@ pub struct InsightSources<'a> {
 }
 
 fn momentum_insight(momentum: &MomentumReport) -> Option<String> {
-    let recent = &momentum.events[..momentum.events.len().min(INSIGHT_RECENT_EVENTS)];
+    let recent = momentum.events.get(..momentum.events.len().min(INSIGHT_RECENT_EVENTS)).unwrap_or_default();
     let top = momentum.by_category.first()?;
     if recent.len() < INSIGHT_MIN_EVENTS {
         return None;
@@ -56,7 +56,7 @@ fn momentum_insight(momentum: &MomentumReport) -> Option<String> {
 fn anomaly_insight(z_score: &ZScoreReport) -> Option<String> {
     let rates = &z_score.monthly_rates;
     let current = rates.last().filter(|rate| rate.flagged > 0)?;
-    let previous = rates.len().checked_sub(2).map(|index| &rates[index]);
+    let previous = rates.len().checked_sub(2).and_then(|index| rates.get(index));
     let change = previous.map_or(String::new(), |previous| {
         let direction = if current.flagged >= previous.flagged { "up" } else { "down" };
         format!(", {direction} from {} last month", previous.flagged)
@@ -71,7 +71,7 @@ fn impulse_insight(impulse: &ImpulseReport) -> Option<String> {
     if monthly.len() < INSIGHT_IMPULSE_MONTHS {
         return None;
     }
-    let first = &monthly[monthly.len() - INSIGHT_IMPULSE_MONTHS];
+    let first = monthly.get(monthly.len() - INSIGHT_IMPULSE_MONTHS)?;
     let last = monthly.last()?;
     let driver = impulse
         .top_categories

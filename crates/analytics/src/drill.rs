@@ -58,8 +58,8 @@ pub fn category_series(records: &[Expense], name: &str, zone: &LocalZone) -> Cat
     let month_slot = slots(&months);
     let mut values = vec![0_i64; months.len()];
     for alloc in &allocs {
-        if let Some(slot) = month_slot.get(alloc.month()) {
-            values[*slot] = values[*slot].saturating_add(alloc.amount);
+        if let Some(value) = month_slot.get(alloc.month()).and_then(|slot| values.get_mut(*slot)) {
+            *value = value.saturating_add(alloc.amount);
         }
     }
     let series: Vec<f64> = values.iter().map(|value| *value as f64).collect();
@@ -107,8 +107,8 @@ pub fn compare_tags(records: &[Expense], tags: &[CompareTag], zone: &LocalZone) 
             for row in prepared.iter().filter(|row| row.tag_ids.contains(&tag.id)) {
                 total = total.saturating_add(row.amount);
                 count += 1;
-                if let Some(slot) = month_slot.get(row.month.as_str()) {
-                    values[*slot] = values[*slot].saturating_add(row.amount);
+                if let Some(value) = month_slot.get(row.month.as_str()).and_then(|slot| values.get_mut(*slot)) {
+                    *value = value.saturating_add(row.amount);
                 }
             }
             TagComparisonRow {

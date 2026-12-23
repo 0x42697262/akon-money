@@ -49,8 +49,8 @@ pub fn lifestyle_inflation(records: &[Expense], income_multiplier: f64, zone: &L
         months.iter().enumerate().map(|(index, month)| (month.as_str(), index)).collect();
     let mut totals = vec![0_i64; months.len()];
     for txn in txns.iter().filter(|txn| txn.is_spending) {
-        if let Some(slot) = month_slot.get(txn.month()) {
-            totals[*slot] = totals[*slot].saturating_add(txn.amount);
+        if let Some(total) = month_slot.get(txn.month()).and_then(|slot| totals.get_mut(*slot)) {
+            *total = total.saturating_add(txn.amount);
         }
     }
     let series: Vec<f64> = totals.iter().map(|total| *total as f64).collect();
