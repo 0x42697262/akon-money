@@ -2,24 +2,46 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use rusqlite::backup::Backup;
-use rusqlite::Connection;
+use rusqlite::{params, Connection};
 
 use crate::error::StoreError;
+use crate::models::RestoreOutcome;
+use crate::spent_at::repaired;
 
 const BACKUP_PAGES_PER_STEP: i32 = 128;
 const BACKUP_PAUSE_MILLIS: u64 = 10;
 
-pub fn restore_from_file(live: &mut Connection, candidate_path: &str, now: DateTime<Utc>) -> Result<(), StoreError> {
+pub fn restore_from_file(live: &mut Connection, candidate_path: &str, now: DateTime<Utc>) -> Result<RestoreOutcome, StoreError> {
     crate::read::backup::validate_db_file(candidate_path)?;
-    let candidate = crate::db::open_without_backup(candidate_path, now).map_err(|error| match error {
+    let mut candidate = crate::db::open_without_backup(candidate_path, now).map_err(|error| match error {
         StoreError::Db(cause) => StoreError::Validation(format!("invalid backup: {cause}")),
         other => other,
     })?;
     crate::read::backup::validate_current_db(&candidate)?;
+    let repaired_dates = repair_dates(&mut candidate, now)?;
 
     let backup = Backup::new(&candidate, live)?;
     backup.run_to_completion(BACKUP_PAGES_PER_STEP, Duration::from_millis(BACKUP_PAUSE_MILLIS), None)?;
-    Ok(())
+    Ok(RestoreOutcome { repaired_dates })
+}
+
+fn repair_dates(candidate: &mut Connection, now: DateTime<Utc>) -> Result<u64, StoreError> {
+    let tx = candidate.transaction()?;
+    let stored: Vec<(i64, String)> = {
+        let mut statement = tx.prepare("SELECT id, spent_at FROM expenses WHERE typeof(spent_at) = 'text'")?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    let now = now.to_rfc3339();
+    let mut count: u64 = 0;
+    for (id, spent_at) in stored {
+        if let Some(fixed) = repaired(&spent_at) {
+            tx.execute("UPDATE expenses SET spent_at = ?2, updated_at = ?3 WHERE id = ?1", params![id, fixed, now])?;
+            count = count.saturating_add(1);
+        }
+    }
+    tx.commit()?;
+    Ok(count)
 }
 
 #[cfg(test)]
@@ -198,6 +220,72 @@ mod tests {
         let stored: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
         assert_eq!(stored, ["+12026-07-08", "someday"]);
         drop(statement);
+        drop(live);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
+    }
+
+    fn spent_ats(conn: &Connection) -> Vec<String> {
+        let mut statement = conn.prepare("SELECT spent_at FROM expenses ORDER BY id").unwrap();
+        let rows = statement.query_map([], |row| row.get(0)).unwrap();
+        rows.collect::<Result<Vec<_>, _>>().unwrap()
+    }
+
+    #[test]
+    fn restore_repairs_only_unambiguous_bare_date_years_and_counts_them() {
+        let (mut live, live_path) = live("live-repair.db", "replaced");
+        let candidate_path = tmp("candidate-repair.db");
+        let candidate = crate::db::open(candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+        let stored = [
+            "+02026-07-08",
+            "+2026/07/08",
+            "02026-07-09",
+            "+0026-07-07",
+            "+12026-07-08",
+            "-0001-01-01",
+            "2026/07/08",
+            "someday",
+            "2026-07-07T12:00:00+08:00",
+            "9999-12-31T23:00:00-05:00",
+        ];
+        for spent_at in stored {
+            insert_expense(&candidate, "row");
+            candidate.execute("UPDATE expenses SET spent_at = ?1 WHERE id = last_insert_rowid()", [spent_at]).unwrap();
+        }
+        drop(candidate);
+
+        let outcome = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+
+        assert_eq!(outcome.repaired_dates, 4);
+        assert_eq!(
+            spent_ats(&live),
+            [
+                "2026-07-08",
+                "2026-07-08",
+                "2026-07-09",
+                "0026-07-07",
+                "+12026-07-08",
+                "-0001-01-01",
+                "2026/07/08",
+                "someday",
+                "2026-07-07T12:00:00+08:00",
+                "9999-12-31T23:00:00-05:00",
+            ]
+        );
+        drop(live);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
+    }
+
+    #[test]
+    fn a_restore_with_nothing_to_repair_counts_none() {
+        let (mut live, live_path) = live("live-no-repair.db", "replaced");
+        let candidate_path = tmp("candidate-no-repair.db");
+        std::fs::copy(fixture("synthetic-v5.db"), &candidate_path).unwrap();
+
+        let outcome = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+
+        assert_eq!(outcome.repaired_dates, 0);
         drop(live);
         remove_db_files(&live_path);
         remove_db_files(&candidate_path);

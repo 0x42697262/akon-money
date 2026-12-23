@@ -265,7 +265,8 @@ impl Store {
 
     pub fn restore_db(&self, candidate_path: String) -> Result<(), FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::backup::restore_from_file(&mut conn, &candidate_path, now())?)
+        store::write::backup::restore_from_file(&mut conn, &candidate_path, now())?;
+        Ok(())
     }
 
     pub fn snapshot_db(&self, dest_path: String) -> Result<i64, FfiError> {

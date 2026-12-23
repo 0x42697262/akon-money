@@ -134,6 +134,13 @@ pub struct BackupSummary {
     pub schema_version: i64,
 }
 
+/// What a restore changed on the way in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct RestoreOutcome {
+    /// Rows whose `spent_at` was repaired (see [`crate::spent_at::repaired`]).
+    pub repaired_dates: u64,
+}
+
 /// A CSV export column choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
