@@ -32,6 +32,9 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
+      - name: Check and build the unsigned APK (no key on disk)
+        run: nix develop .#release --command scripts/release-android.sh "${GITHUB_REF_NAME#v}" --no-tag --unsigned
+
       - name: Write the release signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -48,12 +51,18 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > apps/android/keystore.properties
 
-      - name: Check, build and verify the signed APK
-        run: nix develop .#release --command scripts/release-android.sh "${GITHUB_REF_NAME#v}" --no-tag
+      - name: Sign and verify the APK
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          nix develop .#release --command scripts/sign-apk.sh \
+            "dist/akon-money-${version}-android-arm64-unsigned.apk" "dist/akon-money-${version}-android-arm64.apk"
 
       - name: Remove the signing key
         if: always()
         run: rm -f apps/android/release.keystore apps/android/keystore.properties
+
+      - name: Delete the unsigned APK
+        run: rm -f "dist/akon-money-${GITHUB_REF_NAME#v}-android-arm64-unsigned.apk"
 
       - name: Publish the GitHub release
         env:
