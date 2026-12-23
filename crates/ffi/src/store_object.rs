@@ -599,6 +599,20 @@ fn is_known_zone(zone_id: String) -> bool {
     LocalZone::parse(&zone_id).is_some()
 }
 
+/// A major-unit number the old app saved in `app_state` (a recorded projection), in minor units
+/// at `exponent`, rounded once by the report money rule.
+#[uniffi::export]
+fn legacy_major_to_minor(major: f64, exponent: u32) -> i64 {
+    analytics::money::major_to_minor(major, exponent)
+}
+
+/// A minor amount as the major-unit number the old app saved in `app_state`, so a value written
+/// now reads back unchanged in both apps.
+#[uniffi::export]
+fn minor_to_legacy_major(minor: i64, exponent: u32) -> f64 {
+    analytics::money::minor_to_major(minor, exponent)
+}
+
 #[uniffi::export]
 fn evaluate_amount(expression: String, currency_code: String) -> Result<i64, FfiError> {
     let currency = known_currency(&currency_code)?;
@@ -1391,6 +1405,27 @@ mod tests {
         assert_eq!(amounts("Medium"), vec![medium.min_minor.unwrap()]);
         drop(store);
         remove_if_present(path);
+    }
+
+    #[test]
+    fn legacy_major_values_round_once_into_minor_units() {
+        use crate::store_object::legacy_major_to_minor;
+        assert_eq!(legacy_major_to_minor(12_345.67, 2), 1_234_567);
+        assert_eq!(legacy_major_to_minor(1.005, 2), 101);
+        assert_eq!(legacy_major_to_minor(-2.5, 0), -3);
+        assert_eq!(legacy_major_to_minor(1_234.567_8, 3), 1_234_568);
+        assert_eq!(legacy_major_to_minor(f64::NAN, 2), 0);
+    }
+
+    #[test]
+    fn minor_values_become_legacy_major_values_that_read_back_unchanged() {
+        use crate::store_object::{legacy_major_to_minor, minor_to_legacy_major};
+        assert_eq!(minor_to_legacy_major(1_234_567, 2), 12_345.67);
+        assert_eq!(minor_to_legacy_major(1_500, 0), 1_500.0);
+        assert_eq!(minor_to_legacy_major(1_234_568, 3), 1_234.568);
+        for (minor, exponent) in [(1_234_567, 2), (-9_999, 2), (7, 3), (123_456_789, 0)] {
+            assert_eq!(legacy_major_to_minor(minor_to_legacy_major(minor, exponent), exponent), minor);
+        }
     }
 
     #[test]
