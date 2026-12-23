@@ -10,12 +10,21 @@ import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareActions
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareContent
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareState
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillActions
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillContent
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillState
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationActions
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationContent
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationState
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionActions
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionContent
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionState
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualActions
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualContent
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,6 +78,48 @@ class ErrorStateTest {
         composeRule.setContent {
             AkonTheme {
                 InflationContent(InflationState(load = LoadState.Error), InflationActions(onRetry = { retries++ }))
+            }
+        }
+
+        composeRule.onNodeWithTag(TestTags.ERROR_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(TestTags.ERROR_RETRY).performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun `projection shows the error screen and its retry calls back`() {
+        var retries = 0
+        composeRule.setContent {
+            AkonTheme {
+                ProjectionContent(ProjectionState(load = LoadState.Error), ProjectionActions(onRetry = { retries++ }))
+            }
+        }
+
+        composeRule.onNodeWithTag(TestTags.ERROR_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(TestTags.ERROR_RETRY).performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun `compare tags shows the error screen and its retry calls back`() {
+        var retries = 0
+        composeRule.setContent {
+            AkonTheme {
+                CompareContent(CompareState(load = LoadState.Error), CompareActions(onRetry = { retries++ }))
+            }
+        }
+
+        composeRule.onNodeWithTag(TestTags.ERROR_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(TestTags.ERROR_RETRY).performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun `unusual spending shows the error screen and its retry calls back`() {
+        var retries = 0
+        composeRule.setContent {
+            AkonTheme {
+                UnusualContent(UnusualState(load = LoadState.Error), UnusualActions(onRetry = { retries++ }))
             }
         }
 
