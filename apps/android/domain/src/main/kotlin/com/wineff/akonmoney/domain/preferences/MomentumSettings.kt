@@ -1,0 +1,21 @@
+package com.wineff.akonmoney.domain.preferences
+
+import com.wineff.akonmoney.domain.report.MomentumOptions
+
+data class MomentumSettings(
+    val thresholdMinor: Long? = null,
+    val thresholdCurrency: String? = null,
+    val excludedTagIds: List<Long> = emptyList(),
+) {
+    fun customThreshold(mainCode: String): Long? = thresholdMinor?.takeIf { it > 0 && thresholdCurrency == mainCode }
+
+    fun options(mainCode: String): MomentumOptions =
+        MomentumOptions(customThreshold(mainCode), excludedTagIds.distinct().sorted())
+
+    fun withAmount(thresholdMinor: Long?, mainCode: String): MomentumSettings =
+        copy(thresholdMinor = thresholdMinor, thresholdCurrency = thresholdMinor?.let { mainCode })
+
+    companion object {
+        val DEFAULT = MomentumSettings()
+    }
+}

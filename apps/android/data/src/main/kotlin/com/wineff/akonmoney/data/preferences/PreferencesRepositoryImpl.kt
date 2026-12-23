@@ -12,6 +12,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
+import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
@@ -149,6 +150,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
 
     override suspend fun setRepeatLabel(value: RepeatLabel) =
         put(PreferenceKeys.REPEAT_LABEL, PreferenceCodec.encodeRepeatLabel(value))
+
+    override suspend fun setMomentumSettings(settings: MomentumSettings) =
+        put(PreferenceKeys.MOMENTUM_SETTINGS, PreferenceCodec.encodeMomentumSettings(settings))
 
     private suspend fun reset(key: String, value: String) {
         put(key, value)

@@ -31,6 +31,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
+import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
@@ -448,6 +449,8 @@ class FakePreferencesRepository : PreferencesRepository {
     override suspend fun setBreakdownGroupBy(groupBy: GroupBy) = prefs.update { it.copy(breakdownGroupBy = groupBy) }
 
     override suspend fun setRecentColors(colors: List<String>) = prefs.update { it.copy(recentColors = colors) }
+
+    override suspend fun setMomentumSettings(settings: MomentumSettings) = prefs.update { it.copy(momentum = settings) }
 
     override suspend fun resetInsightsFilter() = prefs.update {
         it.copy(insightsGroupBy = Preferences().insightsGroupBy)

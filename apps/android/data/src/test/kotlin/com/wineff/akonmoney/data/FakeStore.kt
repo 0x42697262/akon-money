@@ -27,6 +27,8 @@ import com.wineff.akonmoney.ffi.ExtendedReportOut
 import com.wineff.akonmoney.ffi.GroupByInput
 import com.wineff.akonmoney.ffi.IncomeStepInput
 import com.wineff.akonmoney.ffi.LifestyleInflationOut
+import com.wineff.akonmoney.ffi.MomentumOptionsInput
+import com.wineff.akonmoney.ffi.MomentumOut
 import com.wineff.akonmoney.ffi.MonthCurveOut
 import com.wineff.akonmoney.ffi.MonthPaceOut
 import com.wineff.akonmoney.ffi.NewExpenseInput
@@ -104,6 +106,9 @@ open class FakeStore : StoreInterface {
         options: ExtendedOptionsInput,
         zoneId: String,
     ): ExtendedReportOut = unsupported()
+
+    override fun momentum(from: String, to: String, options: MomentumOptionsInput, zoneId: String): MomentumOut =
+        unsupported()
 
     override fun applyRate(fromCode: String, rate: RateInputRecord): Long = unsupported()
 

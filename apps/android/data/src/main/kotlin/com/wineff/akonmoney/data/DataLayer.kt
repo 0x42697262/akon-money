@@ -13,6 +13,7 @@ import com.wineff.akonmoney.data.debuglog.DebugLogRepositoryImpl
 import com.wineff.akonmoney.data.expense.DateRepairRepositoryImpl
 import com.wineff.akonmoney.data.expense.ExpenseRepositoryImpl
 import com.wineff.akonmoney.data.income.IncomeRepositoryImpl
+import com.wineff.akonmoney.data.momentum.MomentumRepositoryImpl
 import com.wineff.akonmoney.data.preferences.PreferencesRepositoryImpl
 import com.wineff.akonmoney.data.preview.ReportPreviewRepositoryImpl
 import com.wineff.akonmoney.data.projection.ProjectionRepositoryImpl
@@ -28,6 +29,7 @@ import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
+import com.wineff.akonmoney.domain.repository.MomentumRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
@@ -82,6 +84,7 @@ class DataLayer(
     val projection: ProjectionRepository = ProjectionRepositoryImpl(runner)
     val compare: CompareRepository = CompareRepositoryImpl(runner)
     val unusual: UnusualRepository = UnusualRepositoryImpl(runner)
+    val momentum: MomentumRepository = MomentumRepositoryImpl(runner)
     val previews: ReportPreviewRepository = ReportPreviewRepositoryImpl(runner)
     val backup: BackupRepository =
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)

@@ -133,6 +133,7 @@ data class Preferences(
     val repeatLabel: RepeatLabel = RepeatLabel.FirstTag,
     val chartSelectMode: ChartSelectMode = ChartSelectMode.Multi,
     val recentColors: List<String> = emptyList(),
+    val momentum: MomentumSettings = MomentumSettings.DEFAULT,
 ) {
     val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage
 

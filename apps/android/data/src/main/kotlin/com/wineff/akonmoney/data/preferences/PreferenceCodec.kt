@@ -13,6 +13,7 @@ import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
+import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
@@ -78,6 +79,7 @@ object PreferenceKeys {
     const val CHART_SELECT_MODE = "akon-money:chart-select-mode:v1"
     const val BREAKDOWN_GROUP = "akon-money:breakdown-group:v1"
     const val RECENT_COLORS = "akon-money:recent-colors:v1"
+    const val MOMENTUM_SETTINGS = "akon-money:momentum:settings:v1"
 }
 
 internal object PreferenceFields {
@@ -95,6 +97,9 @@ internal object PreferenceFields {
     const val PERIOD_RANGE = "range"
     const val PERIOD_FROM = "from"
     const val PERIOD_TO = "to"
+    const val MOMENTUM_THRESHOLD = "threshold_minor"
+    const val MOMENTUM_CURRENCY = "currency"
+    const val MOMENTUM_EXCLUDED = "excluded_tag_ids"
 }
 
 object PreferenceCodec {
@@ -204,6 +209,7 @@ object PreferenceCodec {
             PreferenceKeys.REPEAT_LABEL to repeatLabels.accepts(),
             PreferenceKeys.CHART_SELECT_MODE to chartSelectModes.accepts(),
             PreferenceKeys.RECENT_COLORS to ::isColorArray,
+            PreferenceKeys.MOMENTUM_SETTINGS to ::isMomentumSettings,
         )
 
     fun malformedKeys(raw: Map<String, String>): Set<String> =
@@ -261,8 +267,18 @@ object PreferenceCodec {
             repeatLabel = repeatLabels.decode(raw[PreferenceKeys.REPEAT_LABEL], defaults.repeatLabel),
             chartSelectMode = chartSelectModes.decode(raw[PreferenceKeys.CHART_SELECT_MODE], defaults.chartSelectMode),
             recentColors = decodeColors(raw[PreferenceKeys.RECENT_COLORS]),
+            momentum = decodeMomentumSettings(raw[PreferenceKeys.MOMENTUM_SETTINGS]),
         )
     }
+
+    fun encodeMomentumSettings(settings: MomentumSettings): String = JsonObject(
+        mapOf(
+            PreferenceFields.MOMENTUM_THRESHOLD to (settings.thresholdMinor?.let(::JsonPrimitive) ?: JsonNull),
+            PreferenceFields.MOMENTUM_CURRENCY to (settings.thresholdCurrency?.let(::JsonPrimitive) ?: JsonNull),
+            PreferenceFields.MOMENTUM_EXCLUDED to
+                JsonArray(settings.excludedTagIds.distinct().sorted().map(::JsonPrimitive)),
+        ),
+    ).toString()
 
     fun encodeFactor(factor: Double): String = BigDecimal.valueOf(factor).stripTrailingZeros().toPlainString()
 
@@ -398,6 +414,29 @@ object PreferenceCodec {
     private fun isTagIcons(raw: String): Boolean = parseObject(raw)?.all { (key, value) ->
         key.toLongOrNull() != null && (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() == true
     } == true
+
+    private fun isMomentumSettings(raw: String): Boolean = parseObject(raw)?.let { saved ->
+        val threshold = saved[PreferenceFields.MOMENTUM_THRESHOLD]
+        val currency = saved[PreferenceFields.MOMENTUM_CURRENCY]
+        val excluded = saved[PreferenceFields.MOMENTUM_EXCLUDED]
+        (threshold == null || threshold == JsonNull || threshold.positiveLong() != null) &&
+            (currency == null || currency == JsonNull || (currency as? JsonPrimitive)?.isString == true) &&
+            (excluded == null || excluded.toString().let(::isIdArray))
+    } == true
+
+    private fun JsonElement?.positiveLong(): Long? =
+        (this as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it > 0 }
+
+    private fun decodeMomentumSettings(raw: String?): MomentumSettings {
+        val saved = parseObject(raw) ?: return MomentumSettings.DEFAULT
+        val threshold = saved[PreferenceFields.MOMENTUM_THRESHOLD].positiveLong()
+        val currency = (saved[PreferenceFields.MOMENTUM_CURRENCY] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return MomentumSettings(
+            thresholdMinor = threshold,
+            thresholdCurrency = currency.takeIf { threshold != null },
+            excludedTagIds = decodeTagOrder(saved[PreferenceFields.MOMENTUM_EXCLUDED]?.toString()).sorted(),
+        )
+    }
 
     private fun parseObject(raw: String?): JsonObject? = parse(raw) as? JsonObject
 
