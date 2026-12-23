@@ -28,6 +28,9 @@ import kotlin.test.assertTrue
 private const val LIVE_DB_NAME = "frankfurter-live-test.db"
 private const val LOG_TAG = "FrankfurterLiveTest"
 private val TAX_DAY: LocalDate = LocalDate.parse("2025-04-15")
+private val EASTER_SATURDAY: LocalDate = LocalDate.parse("2025-04-19")
+private val MAUNDY_THURSDAY: LocalDate = LocalDate.parse("2025-04-17")
+private const val ECB_USD_PHP_ON_TAX_DAY = "56.991"
 
 @RunWith(AndroidJUnit4::class)
 class FrankfurterLiveTest {
@@ -54,7 +57,17 @@ class FrankfurterLiveTest {
         Log.i(LOG_TAG, "source USD->PHP $TAX_DAY rate=${fetched.rate} published=${fetched.publishedOn}")
 
         assertTrue(BigDecimal(fetched.rate) > BigDecimal.ZERO)
+        assertEquals(ECB_USD_PHP_ON_TAX_DAY, fetched.rate)
         assertEquals(TAX_DAY, fetched.publishedOn)
+    }
+
+    @Test
+    fun theRealFrankfurterAnswersAHolidayWithTheLastEarlierFix() = runTest {
+        val fetched = FrankfurterRateSource().fetch("USD", "PHP", EASTER_SATURDAY)
+        Log.i(LOG_TAG, "source USD->PHP $EASTER_SATURDAY rate=${fetched.rate} published=${fetched.publishedOn}")
+
+        assertTrue(BigDecimal(fetched.rate) > BigDecimal.ZERO)
+        assertEquals(MAUNDY_THURSDAY, fetched.publishedOn)
     }
 
     @Test

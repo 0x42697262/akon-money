@@ -205,14 +205,14 @@ class RateRulesTest {
 
     @Test
     fun `the Frankfurter body keeps the published rate text and date`() {
-        val body = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{"PHP":63.813}}"""
+        val body = """{"date":"2026-11-13","base":"USD","quote":"PHP","rate":63.813}"""
 
         assertEquals(FetchedRate("63.813", FRIDAY), FrankfurterParser.parse(body, "USD", "PHP"))
     }
 
     @Test
-    fun `a Frankfurter body without the symbol is a network error`() {
-        val body = """{"amount":1.0,"base":"USD","date":"2026-11-13","rates":{}}"""
+    fun `a Frankfurter body without the rate is a network error`() {
+        val body = """{"date":"2026-11-13","base":"USD","quote":"PHP"}"""
 
         assertFailsWith<DomainError.Network> { FrankfurterParser.parse(body, "USD", "PHP") }
     }
