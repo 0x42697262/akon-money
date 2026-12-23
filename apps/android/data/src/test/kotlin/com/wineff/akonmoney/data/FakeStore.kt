@@ -38,6 +38,7 @@ import com.wineff.akonmoney.ffi.RestoreOutcomeOut
 import com.wineff.akonmoney.ffi.SpendingTierOut
 import com.wineff.akonmoney.ffi.StoreInterface
 import com.wineff.akonmoney.ffi.StoredRateOut
+import com.wineff.akonmoney.ffi.TagComparisonOut
 import com.wineff.akonmoney.ffi.TagOut
 import com.wineff.akonmoney.ffi.TagUsageOut
 import com.wineff.akonmoney.ffi.UndatedExpenseOut
@@ -105,6 +106,9 @@ open class FakeStore : StoreInterface {
     override fun applyRate(fromCode: String, rate: RateInputRecord): Long = unsupported()
 
     override fun categorySeries(name: String, from: String, to: String, zoneId: String): CategorySeriesOut =
+        unsupported()
+
+    override fun compareTags(tagIds: List<Long>, from: String, to: String, zoneMinutes: Int): TagComparisonOut =
         unsupported()
 
     override fun createExpense(input: NewExpenseInput, zoneId: String): ExpenseRecordOut = unsupported()

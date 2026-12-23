@@ -88,10 +88,11 @@
         <item quantity="other">%2$s · %1$d expenses</item>
     </plurals>
     <string name="history_months_empty">No months to show</string>
-    <plurals name="history_selected_days">
-        <item quantity="one">%d day selected</item>
-        <item quantity="other">%d days selected</item>
+    <plurals name="history_range">
+        <item quantity="one">%2$s – %3$s · %1$d day</item>
+        <item quantity="other">%2$s – %3$s · %1$d days</item>
     </plurals>
+    <string name="history_range_clear">Clear selected days</string>
     <plurals name="history_summary_spent">
         <item quantity="one">Spent · %d expense</item>
         <item quantity="other">Spent · %d expenses</item>

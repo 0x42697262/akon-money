@@ -57,6 +57,12 @@ sealed interface Route : Serializable {
 
     data object LifestyleInflation : Route
 
+    data object Projection : Route
+
+    data object CompareTags : Route
+
+    data object UnusualSpending : Route
+
     data object About : Route
 
     data object Backup : Route

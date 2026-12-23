@@ -17,7 +17,6 @@ import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.WeekStart
-import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
@@ -108,7 +107,7 @@ private val SAMPLE_CURVES =
         sampleCurve(YearMonth.of(2026, 9), SEPTEMBER_DAYS.map { it.spentMinor }, TODAY),
     )
 
-private fun sampleState(
+internal fun sampleState(
     filter: HistoryFilter = HistoryFilter(),
     selection: Selection? = null,
     preferred: HistoryGroup = HistoryGroup.None,
@@ -166,7 +165,7 @@ private fun sampleState(
     )
 }
 
-private val DAY_13 = LocalDate.of(2026, 11, 13).toString()
+private val DAY_13 = LocalDate.of(2026, 11, 13)
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -307,36 +306,34 @@ class HistoryScreenshotTest {
     }
 
     @Test
-    fun monthsSelectedDay() = captureMonths("t056-history-months-selected-day", BarSelection(included = setOf(DAY_13)))
+    fun monthsSelectedDay() = captureMonths("t056-history-months-selected-day", DayRange(DAY_13, DAY_13))
 
     @Test
-    fun monthsTwoDays() = captureMonths(
-        "t070-history-months-two-days",
-        BarSelection(included = setOf(DAY_13, TODAY.minusDays(2).toString())),
-    )
+    fun monthsRange() = captureMonths("d96-history-months-range", DayRange(DAY_13.minusDays(5), DAY_13))
 
     @Test
-    fun monthsExcludedDay() = captureMonths(
-        "t070-history-months-include-exclude",
-        BarSelection(included = setOf(DAY_13), excluded = setOf(TODAY.minusDays(2).toString())),
+    fun monthsRangeIgnoresIncludeExcludeMode() = captureMonths(
+        "d96-history-months-range-tri-mode",
+        DayRange(DAY_13.minusDays(5), DAY_13),
         ChartSelectMode.Tri,
     )
 
-    private fun captureMonths(name: String, selection: BarSelection, mode: ChartSelectMode = ChartSelectMode.Multi) {
+    private fun captureMonths(name: String, range: DayRange, mode: ChartSelectMode = ChartSelectMode.Multi) {
         val state = sampleState()
-        val days = selection.effective(
-            state.months[0].bars.filter {
-                it.fraction > 0f && !it.isFuture
-            }.map { it.date.toString() },
-        )
-            .orEmpty().map(LocalDate::parse)
+        val days =
+            state.months[0]
+                .bars
+                .filter { it.fraction > 0f && !it.isFuture && it.date in range.start..range.end }
+                .map { it.date }
+                .sortedDescending()
         val months =
             state.months.mapIndexed { index, card ->
                 if (index == 0) {
                     card.copy(
-                        selection = selection,
+                        range = range,
                         selectedDays =
                         SelectedDays(
+                            range,
                             days,
                             card.bars.first { it.date == days.first() }.amount,
                             ITEMS.filter { it.date in days },

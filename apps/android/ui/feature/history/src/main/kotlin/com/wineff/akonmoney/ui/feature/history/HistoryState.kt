@@ -7,7 +7,6 @@ import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.ui.core.TestTags
-import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
@@ -17,6 +16,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 @Immutable
 data class HistoryItem(
@@ -86,7 +86,14 @@ data class DayBar(
 )
 
 @Immutable
-data class SelectedDays(val days: List<LocalDate>, val total: String, val items: List<HistoryItem>)
+data class DayRange(val start: LocalDate, val end: LocalDate) {
+    val dayCount: Int get() = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
+
+    operator fun contains(date: LocalDate): Boolean = !date.isBefore(start) && !date.isAfter(end)
+}
+
+@Immutable
+data class SelectedDays(val range: DayRange, val days: List<LocalDate>, val total: String, val items: List<HistoryItem>)
 
 enum class Trend { Up, Down, Flat }
 
@@ -117,7 +124,7 @@ data class MonthCard(
     val trend: Trend,
     val bars: List<DayBar>,
     val curve: MonthCurveUi? = null,
-    val selection: BarSelection = BarSelection(),
+    val range: DayRange? = null,
     val selectedDays: SelectedDays? = null,
 )
 

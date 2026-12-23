@@ -3,7 +3,10 @@ package com.wineff.akonmoney.ui.feature.home
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +22,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.YearMonth
 import kotlin.test.assertEquals
 
 private const val BELOW_GRID_FROM_BOTTOM = 0.1f
@@ -31,16 +35,36 @@ class CalendarSwipeTest {
 
     private var next = 0
     private var previous = 0
+    private var month by mutableStateOf(YearMonth.of(2026, 11))
     private lateinit var pager: PagerState
 
     private fun showCalendar() {
         compose.setContent {
             AkonTheme {
                 pager = rememberPagerState(initialPage = HomePage.Calendar.ordinal) { HomePage.entries.size }
+                val calendar = requireNotNull(sampleState().calendar)
                 HomeContent(
-                    state = sampleState(),
+                    state =
+                    sampleState().copy(
+                        calendar =
+                        calendar.copy(
+                            month = month,
+                            previous = calendar.grid.copy(month = month.minusMonths(1)),
+                            next = calendar.grid.copy(month = month.plusMonths(1)),
+                        ),
+                    ),
                     pagerState = pager,
-                    actions = HomeActions(onNextMonth = { next++ }, onPreviousMonth = { previous++ }),
+                    actions =
+                    HomeActions(
+                        onNextMonth = {
+                            next++
+                            month = month.plusMonths(1)
+                        },
+                        onPreviousMonth = {
+                            previous++
+                            month = month.minusMonths(1)
+                        },
+                    ),
                     snackbarHostState = remember { SnackbarHostState() },
                 )
             }

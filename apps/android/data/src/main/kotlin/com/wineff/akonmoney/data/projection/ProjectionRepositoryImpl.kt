@@ -1,0 +1,233 @@
+package com.wineff.akonmoney.data.projection
+
+import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.data.preferences.PreferenceKeys
+import com.wineff.akonmoney.data.preferences.appStateValues
+import com.wineff.akonmoney.domain.report.CategoryProjection
+import com.wineff.akonmoney.domain.report.MonthTotal
+import com.wineff.akonmoney.domain.report.PacePoint
+import com.wineff.akonmoney.domain.report.ProjectionData
+import com.wineff.akonmoney.domain.report.ProjectionMethod
+import com.wineff.akonmoney.domain.report.ProjectionPoint
+import com.wineff.akonmoney.domain.report.ProjectionReport
+import com.wineff.akonmoney.domain.report.RemainingMonth
+import com.wineff.akonmoney.domain.report.StoredProjection
+import com.wineff.akonmoney.domain.report.TrafficLight
+import com.wineff.akonmoney.domain.report.YearEndCategory
+import com.wineff.akonmoney.domain.report.YearEndReport
+import com.wineff.akonmoney.domain.repository.ProjectionRepository
+import com.wineff.akonmoney.ffi.CategoryProjectionOut
+import com.wineff.akonmoney.ffi.ExtendedOptionsInput
+import com.wineff.akonmoney.ffi.ProjectionMethodInput
+import com.wineff.akonmoney.ffi.ProjectionPointOut
+import com.wineff.akonmoney.ffi.ProjectionReportOut
+import com.wineff.akonmoney.ffi.TrafficLightOut
+import com.wineff.akonmoney.ffi.YearEndReportOut
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeParseException
+
+private const val WEIGHTED = "weighted"
+private const val TRAILING = "trailing"
+private const val LINEAR = "linear"
+
+object ProjectionMethodCodec {
+    fun encode(method: ProjectionMethod): String = when (method) {
+        ProjectionMethod.Weighted -> WEIGHTED
+        ProjectionMethod.Trailing -> TRAILING
+        ProjectionMethod.Linear -> LINEAR
+    }
+
+    fun decode(raw: String?): ProjectionMethod = methodOrNull(raw) ?: ProjectionMethod.Weighted
+
+    internal fun methodOrNull(raw: String?): ProjectionMethod? = ProjectionMethod.entries.firstOrNull {
+        encode(it) == raw
+    }
+}
+
+object StoredProjectionsCodec {
+    private const val TARGET_MONTH = "targetMonth"
+    private const val METHOD = "method"
+    private const val CENTRAL = "central"
+    private const val LOW = "low"
+    private const val HIGH = "high"
+    private const val SAVED_AT = "savedAt"
+    private const val NUMBER_FIELDS = 3
+    private const val TEXT_FIELDS = 2
+
+    fun encode(entries: List<StoredProjection>): String = entries.joinToString(",", "[", "]") { entry ->
+        listOf(
+            TARGET_MONTH to text(entry.targetMonth),
+            METHOD to text(ProjectionMethodCodec.encode(entry.method)),
+            CENTRAL to JsNumber.format(entry.central),
+            LOW to JsNumber.format(entry.low),
+            HIGH to JsNumber.format(entry.high),
+            SAVED_AT to text(entry.savedAt),
+        ).joinToString(",", "{", "}") { (key, value) -> text(key) + ":" + value }
+    }
+
+    fun decode(raw: String?): List<StoredProjection> {
+        val array = raw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonArray
+        return array?.mapNotNull { (it as? JsonObject)?.let(::entryOf) }.orEmpty()
+    }
+
+    private fun text(value: String): String = JsonPrimitive(value).toString()
+
+    private fun entryOf(entry: JsonObject): StoredProjection? {
+        val numbers = listOf(CENTRAL, LOW, HIGH).mapNotNull { entry.number(it) }
+        val texts = listOf(TARGET_MONTH, SAVED_AT).mapNotNull { entry.string(it) }
+        return ProjectionMethodCodec
+            .methodOrNull(entry.string(METHOD))
+            ?.takeIf { numbers.size == NUMBER_FIELDS && texts.size == TEXT_FIELDS }
+            ?.let { method ->
+                val (central, low, high) = numbers
+                val (month, savedAt) = texts
+                StoredProjection(month, method, central, low, high, savedAt)
+            }
+    }
+
+    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    private fun JsonObject.number(key: String): Double? =
+        (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull
+}
+
+internal object JsNumber {
+    private const val NULL = "null"
+    private const val ZERO = "0"
+    private const val MAX_DIGITS = 17
+    private const val PLAIN_MIN = 1e-6
+    private const val PLAIN_LIMIT = 1e21
+    private const val EXPONENT = "e"
+    private const val PLUS = "+"
+
+    fun format(value: Double): String {
+        val magnitude = Math.abs(value)
+        return when {
+            value.isNaN() || value.isInfinite() -> NULL
+            value == 0.0 -> ZERO
+            magnitude >= PLAIN_MIN && magnitude < PLAIN_LIMIT -> shortest(value).toPlainString()
+            else -> scientific(shortest(value))
+        }
+    }
+
+    private fun shortest(value: Double): BigDecimal {
+        val exact = BigDecimal(value)
+        val digits =
+            (1..MAX_DIGITS).firstOrNull { exact.round(MathContext(it, RoundingMode.HALF_EVEN)).toDouble() == value }
+                ?: MAX_DIGITS
+        return exact.round(MathContext(digits, RoundingMode.HALF_EVEN)).stripTrailingZeros()
+    }
+
+    private fun scientific(value: BigDecimal): String {
+        val unscaled = value.unscaledValue().abs().toString()
+        val exponent = unscaled.length - 1 - value.scale()
+        val mantissa = if (unscaled.length == 1) unscaled else unscaled.first() + "." + unscaled.drop(1)
+        val sign = if (value.signum() < 0) "-" else ""
+        val exponentSign = if (exponent >= 0) PLUS else ""
+        return sign + mantissa + EXPONENT + exponentSign + exponent
+    }
+}
+
+internal class ProjectionRepositoryImpl(private val runner: CoreRunner) : ProjectionRepository {
+    override fun projection(): Flow<ProjectionData> = runner.observe {
+        val values = appStateValues()
+        val method = ProjectionMethodCodec.decode(values[PreferenceKeys.PROJECTION_METHOD])
+        val options = ExtendedOptionsInput(null, emptyList(), method.toInput())
+        val out = store.extendedMetrics("", "", options, zoneMinutes())
+        ProjectionData(
+            method = method,
+            recorded = StoredProjectionsCodec.decode(values[PreferenceKeys.PROJECTION_STORE]),
+            transactionCount = out.transactionCount,
+            report = out.projection.toDomain(),
+            yearEnd = out.yearEnd?.toDomain(),
+        )
+    }
+
+    override suspend fun setMethod(method: ProjectionMethod) {
+        runner.write { store.putAppState(PreferenceKeys.PROJECTION_METHOD, ProjectionMethodCodec.encode(method)) }
+    }
+
+    override suspend fun setRecorded(recorded: List<StoredProjection>) {
+        runner.write { store.putAppState(PreferenceKeys.PROJECTION_STORE, StoredProjectionsCodec.encode(recorded)) }
+    }
+}
+
+private fun ProjectionMethod.toInput(): ProjectionMethodInput = when (this) {
+    ProjectionMethod.Weighted -> ProjectionMethodInput.WEIGHTED
+    ProjectionMethod.Trailing -> ProjectionMethodInput.TRAILING
+    ProjectionMethod.Linear -> ProjectionMethodInput.LINEAR
+}
+
+private fun ProjectionMethodInput.toDomain(): ProjectionMethod = when (this) {
+    ProjectionMethodInput.WEIGHTED -> ProjectionMethod.Weighted
+    ProjectionMethodInput.TRAILING -> ProjectionMethod.Trailing
+    ProjectionMethodInput.LINEAR -> ProjectionMethod.Linear
+}
+
+private fun monthOrNull(text: String): YearMonth? = try {
+    YearMonth.parse(text)
+} catch (_: DateTimeParseException) {
+    null
+}
+
+private fun dateOrNull(text: String): LocalDate? = try {
+    LocalDate.parse(text)
+} catch (_: DateTimeParseException) {
+    null
+}
+
+private fun ProjectionPointOut.toDomain(): ProjectionPoint? =
+    monthOrNull(month)?.let { ProjectionPoint(it, central, low, high) }
+
+private fun CategoryProjectionOut.toDomain(): CategoryProjection =
+    CategoryProjection(category, color, recent, projected, recentMax, exceedsRecentMax)
+
+private fun ProjectionReportOut.toDomain(): ProjectionReport = ProjectionReport(
+    method = method.toDomain(),
+    actual = actual.mapNotNull { row -> monthOrNull(row.month)?.let { MonthTotal(it, row.total) } },
+    forecast = forecast.mapNotNull { it.toDomain() },
+    nextMonth = nextMonth?.toDomain(),
+    threeMonthAverage = threeMonthAverage,
+    directionPct = directionPct,
+    byCategory = byCategory.map { it.toDomain() },
+)
+
+private fun TrafficLightOut.toDomain(): TrafficLight = when (this) {
+    TrafficLightOut.GREEN -> TrafficLight.Green
+    TrafficLightOut.AMBER -> TrafficLight.Amber
+    TrafficLightOut.RED -> TrafficLight.Red
+}
+
+private fun YearEndReportOut.toDomain(): YearEndReport? {
+    val date = dateOrNull(asOfDate) ?: return null
+    return YearEndReport(
+        year = year,
+        asOfDate = date,
+        asOfDay = asOfDay.toInt(),
+        daysInYear = daysInYear.toInt(),
+        ytd = ytd,
+        projectedAnnual = projectedAnnual,
+        spentPctOfProjection = spentPctOfProjection,
+        priorYearAnnual = priorYearAnnual,
+        traffic = traffic.toDomain(),
+        pace = pace.map { PacePoint(it.day.toInt(), it.current, it.prior, it.projection) },
+        categories =
+        categories.map {
+            YearEndCategory(it.category, it.color, it.projectedAnnual, it.priorAnnual, it.growthPct, it.beatPrior)
+        },
+        remainingMonths =
+        remainingMonths.mapNotNull { row ->
+            monthOrNull(row.month)?.let { RemainingMonth(it, row.actual, row.projected) }
+        },
+    )
+}

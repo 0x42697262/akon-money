@@ -97,6 +97,7 @@ fun EditContent(
         modifier = modifier,
         topBar = { EditTopBar(state, actions, menuExpanded) },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        keyboardAware = true,
     ) { padding ->
         val draft = state.draft
         when {

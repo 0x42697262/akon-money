@@ -71,7 +71,6 @@ class HomeViewModel(
     private val mainCurrency = currency.mainCurrency()
     private val hasExpenses = expenses.expenses(ExpenseQuery(pageSize = 1)).map { it.total > 0 }
     private val currentMonthExpenses = expensesIn(currentMonth)
-    private val categoryOverview = reports.overview(currentMonth.atDay(1), today, today, GroupBy.Category)
     private val groupOverride = MutableStateFlow<GroupBy?>(null)
     private val groupBy =
         combine(prefs.map { it.breakdownGroupBy }, groupOverride) { saved, picked -> picked ?: saved }
@@ -84,17 +83,25 @@ class HomeViewModel(
         calendarMonth.flatMapLatest { month ->
             val monthExpenses = if (month == currentMonth) currentMonthExpenses else expensesIn(month)
             val summaries = expenses.daySummaries(ExpenseQuery(range = monthRange(month)))
-            combine(monthExpenses, summaries) { list, days -> CalendarData(month, list, days) }
+            val neighbors =
+                combine(
+                    expenses.daySummaries(ExpenseQuery(range = monthRange(month.minusMonths(1)))),
+                    expenses.daySummaries(ExpenseQuery(range = monthRange(month.plusMonths(1)))),
+                    ::Pair,
+                )
+            combine(monthExpenses, summaries, neighbors) { list, days, around ->
+                CalendarData(month, list, days, around)
+            }
         }
 
     private val base =
         combine(hasExpenses, prefs, mainCurrency) { has, preferences, main -> Base(has, preferences, main) }
-    private val pace = combine(reports.monthPace(today), categoryOverview, currentMonthExpenses, ::Triple)
+    private val pace = combine(reports.monthPace(today), currentMonthExpenses, ::Pair)
     private val calendar = combine(calendarExpenses, selectedDay, ::Pair)
 
     val state: StateFlow<HomeState> =
         combine(base, pace, groupedOverview, calendar, transient) { base, pace, grouped, calendar, transient ->
-            val (monthPace, categories, monthExpenses) = pace
+            val (monthPace, monthExpenses) = pace
             val (group, overview) = grouped
             val (calendarData, selected) = calendar
             val main = base.currency
@@ -107,7 +114,7 @@ class HomeViewModel(
                 startPage = base.preferences.homeOpensOn,
                 showTransactionIds = base.preferences.showTransactionIds,
                 pace = paceSummary(monthPace, main),
-                whereItWent = whereItWent(categories, main),
+                whereItWent = whereItWent(overview, main),
                 todayExpenses = todayItems,
                 todayTotal = todayTotal(monthExpenses, today, main),
                 breakdown = breakdown(overview, group, biggest, main),
@@ -121,6 +128,7 @@ class HomeViewModel(
                     currency = main,
                     zone = zone,
                     preferences = base.preferences,
+                    neighbors = calendarData.neighbors,
                 ),
                 restoring = transient.restoring,
                 dialog = transient.dialog,
@@ -218,7 +226,12 @@ class HomeViewModel(
 
     private fun monthRange(month: YearMonth) = DateRange(month.atDay(1), month.atEndOfMonth())
 
-    private data class CalendarData(val month: YearMonth, val expenses: List<Expense>, val summaries: List<DaySummary>)
+    private data class CalendarData(
+        val month: YearMonth,
+        val expenses: List<Expense>,
+        val summaries: List<DaySummary>,
+        val neighbors: Pair<List<DaySummary>, List<DaySummary>>,
+    )
 
     private data class Base(val hasExpenses: Boolean, val preferences: Preferences, val currency: Currency)
 

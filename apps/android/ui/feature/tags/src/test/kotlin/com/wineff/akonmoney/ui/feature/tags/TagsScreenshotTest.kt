@@ -24,12 +24,12 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-private val SYMBOLS =
+internal val SYMBOLS =
     MaterialSymbolTable.parse(File("../../core/src/main/res/raw/material_symbols_codepoints.txt").readText())
 
 private val MOCKUP_ORDER = listOf(0L, 3, 1)
 
-private fun sampleState(): TagsState {
+internal fun sampleState(): TagsState {
     val categories = orderedCategories(PreferenceDefaults.categories, SAMPLE_TAGS)
     val counts = SAMPLE_TAGS.groupingBy { it.category }.eachCount()
     return TagsState(
@@ -40,7 +40,7 @@ private fun sampleState(): TagsState {
     )
 }
 
-private val COFFEE_FORM =
+internal val COFFEE_FORM =
     TagForm(
         editingId = COFFEE.id,
         name = COFFEE.name,

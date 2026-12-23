@@ -50,7 +50,6 @@ import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.SearchToolbar
-import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerContent
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
@@ -94,7 +93,7 @@ class HistoryActions(
     val onClearAll: () -> Unit = {},
     val onRemoveFilter: (ActiveFilter) -> Unit = {},
     val onShowMonth: (YearMonth) -> Unit = {},
-    val onSelectDays: (YearMonth, BarSelection) -> Unit = { _, _ -> },
+    val onSelectRange: (YearMonth, DayRange?) -> Unit = { _, _ -> },
     val onSelectAll: () -> Unit = {},
     val onClearSelection: () -> Unit = {},
     val onAddTags: () -> Unit = {},
@@ -128,6 +127,7 @@ fun HistoryContent(
                 }
             }
         },
+        keyboardAware = state.filter.search != null,
     ) { padding ->
         when (state.load) {
             LoadState.Loading -> LoadingScreen(Modifier.padding(padding))

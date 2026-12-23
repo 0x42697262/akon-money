@@ -42,6 +42,7 @@ import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.AnalyticsReport
 import com.wineff.akonmoney.domain.report.CategorySeries
+import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.DrillPart
@@ -52,8 +53,15 @@ import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.report.ProjectionData
+import com.wineff.akonmoney.domain.report.ProjectionMethod
+import com.wineff.akonmoney.domain.report.ProjectionReport
 import com.wineff.akonmoney.domain.report.SpendingTier
+import com.wineff.akonmoney.domain.report.StoredProjection
+import com.wineff.akonmoney.domain.report.TagComparison
+import com.wineff.akonmoney.domain.report.UnusualSpending
 import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
@@ -62,8 +70,10 @@ import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.repository.UnusualRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -131,6 +141,9 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val currency: CurrencyRepository = FakeCurrencyRepository()
     override val preferences = FakePreferencesRepository()
     override val income: IncomeRepository = FakeIncomeRepository()
+    override val projection: ProjectionRepository = FakeProjectionRepository()
+    override val compare: CompareRepository = FakeCompareRepository()
+    override val unusual: UnusualRepository = FakeUnusualRepository()
     override val backup: BackupRepository = FakeBackupRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
     override val rateRefresher: ProvisionalRateRefresher =
@@ -147,6 +160,57 @@ class FakeDateRepairRepository : DateRepairRepository {
     override fun expensesNeedingDate(): Flow<List<UndatedExpense>> = flowOf(emptyList())
 
     override suspend fun setDate(id: Long, date: LocalDate) = Unit
+}
+
+class FakeUnusualRepository : UnusualRepository {
+    override fun report(range: DateRange): Flow<UnusualSpending> = flowOf(UnusualSpending.EMPTY)
+}
+
+class FakeCompareRepository : CompareRepository {
+    private val saved = MutableStateFlow(CompareSelection())
+
+    override fun selection(): Flow<CompareSelection> = saved
+
+    override fun compare(tagIds: List<Long>, range: DateRange): Flow<TagComparison> = flowOf(TagComparison.EMPTY)
+
+    override suspend fun setTagIds(tagIds: List<Long>) {
+        saved.value = saved.value.copy(tagIds = tagIds)
+    }
+
+    override suspend fun setPeriod(period: InsightsPeriod) {
+        saved.value = saved.value.copy(period = period)
+    }
+}
+
+class FakeProjectionRepository : ProjectionRepository {
+    private val data =
+        MutableStateFlow(
+            ProjectionData(
+                method = ProjectionMethod.Weighted,
+                recorded = emptyList(),
+                transactionCount = 0,
+                report = ProjectionReport(
+                    ProjectionMethod.Weighted,
+                    emptyList(),
+                    emptyList(),
+                    null,
+                    0.0,
+                    0.0,
+                    emptyList(),
+                ),
+                yearEnd = null,
+            ),
+        )
+
+    override fun projection(): Flow<ProjectionData> = data
+
+    override suspend fun setMethod(method: ProjectionMethod) {
+        data.value = data.value.copy(method = method)
+    }
+
+    override suspend fun setRecorded(recorded: List<StoredProjection>) {
+        data.value = data.value.copy(recorded = recorded)
+    }
 }
 
 class FakeIncomeRepository : IncomeRepository {

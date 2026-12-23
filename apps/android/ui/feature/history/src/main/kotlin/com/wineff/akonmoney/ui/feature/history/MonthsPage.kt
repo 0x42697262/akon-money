@@ -8,13 +8,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
 import com.wineff.akonmoney.ui.core.components.chart.BarTone
+import com.wineff.akonmoney.ui.core.components.chart.ChartRange
 import com.wineff.akonmoney.ui.core.components.chart.MonthLine
 import com.wineff.akonmoney.ui.core.components.chart.MonthLineChart
 import com.wineff.akonmoney.ui.core.components.chart.SelectableBar
@@ -39,13 +44,12 @@ import com.wineff.akonmoney.ui.core.components.row.clockTime
 import com.wineff.akonmoney.ui.core.components.row.weekdayTime
 import com.wineff.akonmoney.ui.core.format.DateFormats
 import com.wineff.akonmoney.ui.core.format.DateSkeleton
-import com.wineff.akonmoney.ui.core.format.dayLabel
-import com.wineff.akonmoney.ui.core.format.dayLabelText
 import com.wineff.akonmoney.ui.core.format.is24HourClock
+import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
-import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 
 private val CardShape = RoundedCornerShape(16.dp)
@@ -53,6 +57,8 @@ private val CardPadding = 16.dp
 private val CardSpacing = 12.dp
 private val ChartTopPadding = 8.dp
 private val StatsTopPadding = 10.dp
+private val ClearButtonSize = 32.dp
+private val ClearIconSize = 18.dp
 
 @Composable
 internal fun MonthsPage(state: HistoryState, actions: HistoryActions, contentPadding: PaddingValues) {
@@ -66,13 +72,16 @@ internal fun MonthsPage(state: HistoryState, actions: HistoryActions, contentPad
         verticalArrangement = Arrangement.spacedBy(CardSpacing),
     ) {
         items(state.months, key = { HistoryConstants.MONTH_KEY_PREFIX + it.month }) { card ->
-            MonthCardView(card, state, actions)
+            MonthCardView(card, actions)
         }
     }
 }
 
+internal val LocalMonthCardProbe = staticCompositionLocalOf<(YearMonth) -> Unit> { {} }
+
 @Composable
-private fun MonthCardView(card: MonthCard, state: HistoryState, actions: HistoryActions) {
+private fun MonthCardView(card: MonthCard, actions: HistoryActions) {
+    LocalMonthCardProbe.current(card.month)
     val day = card.selectedDays
     val compact = !card.isCurrent
     Surface(
@@ -91,12 +100,26 @@ private fun MonthCardView(card: MonthCard, state: HistoryState, actions: History
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (day != null) AnnotatedString(dayTitle(day, state)) else monthTitle(card),
+                        text = if (day != null) AnnotatedString(rangeTitle(day.range)) else monthTitle(card),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     card.change?.takeIf { day == null }?.let { change -> ChangeLabel(change, card.trend) }
+                    if (day != null) {
+                        IconButton(
+                            onClick = { actions.onSelectRange(card.month, null) },
+                            modifier = Modifier.size(
+                                ClearButtonSize,
+                            ).testTag(TestTags.HISTORY_RANGE_CLEAR_PREFIX + card.month),
+                        ) {
+                            Icon(
+                                AkonIcons.Close,
+                                contentDescription = stringResource(R.string.history_range_clear),
+                                modifier = Modifier.size(ClearIconSize),
+                            )
+                        }
+                    }
                 }
                 AmountText(
                     text = day?.total ?: card.total,
@@ -146,9 +169,13 @@ private fun monthTitle(card: MonthCard) = buildAnnotatedString {
 }
 
 @Composable
-private fun dayTitle(day: SelectedDays, state: HistoryState): String = day.days.singleOrNull()?.let {
-    dayLabelText(dayLabel(it, state.today, currentLocale()))
-} ?: pluralStringResource(R.plurals.history_selected_days, day.days.size, day.days.size)
+private fun rangeTitle(range: DayRange): String {
+    val locale = currentLocale()
+    val start = range.start.format(DateFormats.formatter(DateSkeleton.Day, locale))
+    if (range.start == range.end) return start
+    val end = range.end.format(DateFormats.formatter(DateSkeleton.DayOfMonth, locale))
+    return pluralStringResource(R.plurals.history_range, range.dayCount, range.dayCount, start, end)
+}
 
 @Composable
 private fun MonthChart(card: MonthCard, compact: Boolean, actions: HistoryActions) {
@@ -176,17 +203,30 @@ private fun MonthChart(card: MonthCard, compact: Boolean, actions: HistoryAction
             projection = curve?.projection.orEmpty(),
             projectionLabel = curve?.projectedShort?.let { stringResource(R.string.history_chart_estimate, it) },
             showToday = card.isCurrent,
+            lastSelectable = card.bars.indexOfLast { !it.isFuture },
         )
     MonthLineChart(
         line = line,
-        selection = card.selection,
-        onSelection = { actions.onSelectDays(card.month, it) },
+        range = card.range?.let { range -> chartRange(card, range) },
+        onRange = { chosen -> actions.onSelectRange(card.month, chosen?.let { dayRange(card, it) }) },
         testTagPrefix = TestTags.HISTORY_DAY_BAR_PREFIX,
         description = chartDescription(card),
         chartTestTag = TestTags.HISTORY_MONTH_CHART_PREFIX + card.month,
         modifier = Modifier.padding(top = ChartTopPadding),
         compact = compact,
     )
+}
+
+private fun chartRange(card: MonthCard, range: DayRange): ChartRange? {
+    val start = card.bars.indexOfFirst { it.date == range.start }
+    val end = card.bars.indexOfFirst { it.date == range.end }
+    return if (start < 0 || end < 0) null else ChartRange.between(start, end)
+}
+
+private fun dayRange(card: MonthCard, range: ChartRange): DayRange? {
+    val start = card.bars.getOrNull(range.start)?.date
+    val end = card.bars.getOrNull(range.end)?.date
+    return if (start == null || end == null) null else DayRange(start, end)
 }
 
 @Composable
@@ -262,7 +302,7 @@ private fun DayDetail(day: SelectedDays) {
 private const val DAY_TAG_SEPARATOR = "_"
 
 private fun rowTime(item: HistoryItem, day: SelectedDays, locale: Locale, is24Hour: Boolean): String? =
-    if (day.days.size > 1) {
+    if (day.range.dayCount > 1) {
         weekdayTime(item.date, item.time, locale, is24Hour)
     } else {
         item.time?.let { clockTime(it, locale, is24Hour) }

@@ -3,6 +3,7 @@ package com.wineff.akonmoney.data
 import android.content.Context
 import com.wineff.akonmoney.data.backup.BackupRepositoryImpl
 import com.wineff.akonmoney.data.backup.ContentResolverStreams
+import com.wineff.akonmoney.data.compare.CompareRepositoryImpl
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.EventLog
 import com.wineff.akonmoney.data.core.FfiCore
@@ -13,19 +14,24 @@ import com.wineff.akonmoney.data.expense.DateRepairRepositoryImpl
 import com.wineff.akonmoney.data.expense.ExpenseRepositoryImpl
 import com.wineff.akonmoney.data.income.IncomeRepositoryImpl
 import com.wineff.akonmoney.data.preferences.PreferencesRepositoryImpl
+import com.wineff.akonmoney.data.projection.ProjectionRepositoryImpl
 import com.wineff.akonmoney.data.rates.FrankfurterRateSource
 import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.data.report.ReportRepositoryImpl
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
+import com.wineff.akonmoney.data.unusual.UnusualRepositoryImpl
 import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.repository.UnusualRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +77,9 @@ class DataLayer(
     val currency: CurrencyRepository = CurrencyRepositoryImpl(runner, rateSource)
     val preferences: PreferencesRepository = PreferencesRepositoryImpl(runner)
     val income: IncomeRepository = IncomeRepositoryImpl(runner)
+    val projection: ProjectionRepository = ProjectionRepositoryImpl(runner)
+    val compare: CompareRepository = CompareRepositoryImpl(runner)
+    val unusual: UnusualRepository = UnusualRepositoryImpl(runner)
     val backup: BackupRepository =
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)
     val debugLog: DebugLogRepository = log

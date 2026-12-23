@@ -11,10 +11,14 @@ import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Overview
+import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.repository.UnusualRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.format.format
@@ -23,6 +27,13 @@ import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
 import kotlinx.coroutines.channels.Channel
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
+import com.wineff.akonmoney.ui.feature.insights.compare.compareSummary
+import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
+import com.wineff.akonmoney.ui.feature.insights.unusual.unusualSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,13 +52,21 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
+class ReportSources(
+    val income: IncomeRepository,
+    val projection: ProjectionRepository,
+    val compare: CompareRepository,
+    val tags: TagRepository,
+    val unusual: UnusualRepository,
+)
+
 private val WEEKDAY_KEYS = (DayOfWeek.MONDAY.value..DayOfWeek.SUNDAY.value).map { it.toString() }
 
 class InsightsViewModel(
     private val savedState: SavedStateHandle,
     private val reports: ReportRepository,
     private val preferences: PreferencesRepository,
-    income: IncomeRepository,
+    sources: ReportSources,
     currency: CurrencyRepository,
     clock: Clock,
 ) : ViewModel() {
@@ -137,22 +156,32 @@ class InsightsViewModel(
         }
     private val selections = combine(monthSelection, weekdaySelection, selectedWeekdays, ::Triple)
     private val inflation =
-        combine(income.lifestyleInflation(today), currency.mainCurrency()) { result, main ->
+        combine(sources.income.lifestyleInflation(today), currency.mainCurrency()) { result, main ->
             inflationSummary(result, main.format())
         }
+    private val projectionEntry =
+        combine(sources.projection.projection(), currency.mainCurrency()) { data, main ->
+            projectionSummary(data, main.format())
+        }
+    private val compareEntry = combine(sources.compare.selection(), sources.tags.tags(), ::compareSummary)
+    private val unusualEntry = sources.unusual.report(DateRange()).map { unusualSummary(it, today) }
+    private val reportEntries = combine(inflation, projectionEntry, compareEntry, unusualEntry, ::ReportEntries)
 
     val state: StateFlow<InsightsState> =
-        combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, inflation, ::Triple)) {
+        combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, reportEntries, ::Triple)) {
                 (_, data),
                 lists,
                 (months, weekdays, chosenDays),
                 day,
-                (tab, dialog, inflation),
+                (tab, dialog, entries),
             ->
             data.copy(
                 tab = tab,
                 dialog = dialog,
-                inflation = inflation,
+                inflation = entries.inflation,
+                projection = entries.projection,
+                compare = entries.compare,
+                unusual = entries.unusual,
                 monthSelection = months,
                 weekdaySelection = weekdays,
                 selectedWeekdays = chosenDays,
@@ -257,6 +286,13 @@ class InsightsViewModel(
     private fun showDialog(next: InsightsDialog?) {
         savedState[InsightsConstants.DIALOG_STATE_KEY] = SavedInsightsDialog.of(next)
     }
+
+    private data class ReportEntries(
+        val inflation: InflationSummary,
+        val projection: ProjectionSummary,
+        val compare: CompareSummary,
+        val unusual: UnusualSummary,
+    )
 
     private data class Inputs(
         val period: InsightsPeriod,

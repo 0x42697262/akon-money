@@ -13,8 +13,12 @@ import com.wineff.akonmoney.ui.feature.editor.edit.EditViewModel
 import com.wineff.akonmoney.ui.feature.history.HistoryViewModel
 import com.wineff.akonmoney.ui.feature.home.HomeViewModel
 import com.wineff.akonmoney.ui.feature.insights.InsightsViewModel
+import com.wineff.akonmoney.ui.feature.insights.ReportSources
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareViewModel
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionViewModel
+import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualViewModel
 import com.wineff.akonmoney.ui.feature.more.MoreViewModel
 import com.wineff.akonmoney.ui.feature.more.needsdate.NeedsDateViewModel
 import com.wineff.akonmoney.ui.feature.settings.SettingsViewModel
@@ -59,10 +63,38 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
                     extras.createSavedStateHandle(),
                     container.reports,
                     container.preferences,
-                    container.income,
+                    ReportSources(
+                        container.income,
+                        container.projection,
+                        container.compare,
+                        container.tags,
+                        container.unusual,
+                    ),
                     container.currency,
                     clock,
                 )
+            },
+            UnusualViewModel::class.java to { extras, _ ->
+                UnusualViewModel(
+                    extras.createSavedStateHandle(),
+                    container.unusual,
+                    container.tags,
+                    container.currency,
+                    clock,
+                )
+            },
+            CompareViewModel::class.java to { extras, _ ->
+                CompareViewModel(
+                    extras.createSavedStateHandle(),
+                    container.compare,
+                    container.tags,
+                    container.preferences,
+                    container.currency,
+                    clock,
+                )
+            },
+            ProjectionViewModel::class.java to { extras, _ ->
+                ProjectionViewModel(extras.createSavedStateHandle(), container.projection, container.currency, clock)
             },
             InflationViewModel::class.java to { extras, _ ->
                 InflationViewModel(

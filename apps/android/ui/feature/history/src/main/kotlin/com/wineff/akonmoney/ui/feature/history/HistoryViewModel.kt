@@ -20,8 +20,6 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
-import com.wineff.akonmoney.ui.core.components.chart.BarSelection
-import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.SavedTagPicker
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
@@ -106,8 +104,11 @@ class HistoryViewModel(
     private val daySelection =
         combine(
             savedState.getStateFlow<String?>(HistoryConstants.SELECTED_MONTH_STATE_KEY, null),
-            savedState.getStateFlow<SavedBarSelection?>(HistoryConstants.DAY_SELECTION_STATE_KEY, null),
-        ) { month, saved -> month?.let { MonthSelection(YearMonth.parse(it), BarSelection.restore(saved)) } }
+            savedState.getStateFlow<String?>(HistoryConstants.DAY_RANGE_STATE_KEY, null),
+        ) { month, saved ->
+            val range = saved?.let(::rangeOf)
+            if (month == null || range == null) null else MonthSelection(YearMonth.parse(month), range)
+        }
     private val dayExpenses =
         combine(filter, daySelection, summaries, ::Triple).flatMapLatest { (filter, chosen, days) ->
             val dates = chosen?.let { effectiveDays(it, days) }
@@ -214,21 +215,26 @@ class HistoryViewModel(
         viewModelScope.launch { eventChannel.send(HistoryEvent.ShowTimeline) }
     }
 
-    fun selectDays(month: YearMonth, selection: BarSelection) {
-        val keep = !selection.isEmpty
-        savedState[HistoryConstants.SELECTED_MONTH_STATE_KEY] = month.toString().takeIf { keep }
-        savedState[HistoryConstants.DAY_SELECTION_STATE_KEY] = selection.save().takeIf { keep }
+    fun selectRange(month: YearMonth, range: DayRange?) {
+        savedState[HistoryConstants.SELECTED_MONTH_STATE_KEY] = range?.let { month.toString() }
+        savedState[HistoryConstants.DAY_RANGE_STATE_KEY] =
+            range?.let { it.start.toString() + HistoryConstants.DAY_RANGE_SEPARATOR + it.end }
     }
 
-    private fun effectiveDays(chosen: MonthSelection, days: List<DaySummary>): List<LocalDate> {
-        val keys =
-            days
-                .filter { YearMonth.from(it.date) == chosen.month && !it.date.isAfter(today) }
-                .filter { it.spentMinor + it.transferMinor > 0 }
-                .sortedByDescending { it.date }
-                .map { it.date.toString() }
-        return chosen.selection.effective(keys).orEmpty().map(LocalDate::parse)
+    fun clearRange() = selectRange(YearMonth.from(today), null)
+
+    private fun rangeOf(saved: String): DayRange? {
+        val parts = saved.split(HistoryConstants.DAY_RANGE_SEPARATOR)
+        val start = parts.getOrNull(0)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val end = parts.getOrNull(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        return if (start == null || end == null) null else DayRange(minOf(start, end), maxOf(start, end))
     }
+
+    private fun effectiveDays(chosen: MonthSelection, days: List<DaySummary>): List<LocalDate> = days
+        .filter { YearMonth.from(it.date) == chosen.month && !it.date.isAfter(today) && it.date in chosen.range }
+        .filter { it.spentMinor + it.transferMinor > 0 }
+        .sortedByDescending { it.date }
+        .map { it.date }
 
     fun toggleSelection(item: HistoryItem) {
         val current = selected.value
@@ -399,7 +405,7 @@ class HistoryViewModel(
             monthCards(data.summaries, today, format, meta.preferences.unusualDays, data.curves).map { card ->
                 if (day != null && day.chosen.month == card.month) {
                     card.copy(
-                        selection = day.chosen.selection,
+                        range = day.chosen.range,
                         selectedDays = selectedDaysOf(day, data.summaries, data.currency),
                     )
                 } else {
@@ -449,9 +455,10 @@ class HistoryViewModel(
         timelineEntries(items, group, data.summaries.associateBy { it.date }, today, format, weekStart)
     }
 
-    private fun selectedDaysOf(day: SelectedExpenses, summaries: List<DaySummary>, main: Currency): SelectedDays? =
-        day.days.takeIf { it.isNotEmpty() }?.let { days ->
+    private fun selectedDaysOf(day: SelectedExpenses, summaries: List<DaySummary>, main: Currency): SelectedDays =
+        day.days.let { days ->
             SelectedDays(
+                range = day.chosen.range,
                 days = days,
                 total = formatMoney(
                     summaries.filter {
@@ -498,7 +505,7 @@ class HistoryViewModel(
         val picker: SavedBulkPicker?,
     )
 
-    private data class MonthSelection(val month: YearMonth, val selection: BarSelection)
+    private data class MonthSelection(val month: YearMonth, val range: DayRange)
 
     private data class SelectedExpenses(val chosen: MonthSelection, val days: List<LocalDate>, val items: List<Expense>)
 

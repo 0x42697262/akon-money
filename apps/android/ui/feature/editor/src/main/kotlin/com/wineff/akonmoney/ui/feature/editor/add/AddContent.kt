@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -132,15 +134,17 @@ private fun AddForm(state: AddState, actions: AddActions, modifier: Modifier, er
             if (state.recent.isNotEmpty()) RepeatRow(state.recent, actions)
             Spacer(modifier = Modifier.height(SectionSpacing))
         }
-        Keypad(
-            canSave = state.canSave,
-            onKey = { key ->
-                focusManager.clearFocus()
-                actions.onKey(key)
-            },
-            onNote = { noteFocus.requestFocus() },
-            onSave = actions.onSave,
-        )
+        if (!WindowInsets.isImeVisible) {
+            Keypad(
+                canSave = state.canSave,
+                onKey = { key ->
+                    focusManager.clearFocus()
+                    actions.onKey(key)
+                },
+                onNote = { noteFocus.requestFocus() },
+                onSave = actions.onSave,
+            )
+        }
     }
 }
 

@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,9 +73,10 @@ fun HomeContent(
     modifier: Modifier = Modifier,
 ) {
     val calendarPage = state.load == LoadState.Content && pagerState.currentPage == HomePage.Calendar.ordinal
+    val stepper = remember { MonthStepper() }
     Scaffold(
         modifier = modifier,
-        topBar = { HomeTopBar(state, calendarPage, actions) },
+        topBar = { HomeTopBar(state, calendarPage, actions, stepper) },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
             if (state.load == LoadState.Content) HomeFab(pagerState.currentPage == HomePage.Pace.ordinal, actions)
@@ -84,7 +86,7 @@ fun HomeContent(
             LoadState.Loading -> LoadingScreen(Modifier.padding(padding))
             LoadState.Empty -> HomeEmpty(actions, Modifier.padding(padding))
             LoadState.Error -> ErrorScreen(actions.onRetry, Modifier.padding(padding))
-            LoadState.Content -> HomePages(state, pagerState, actions, padding)
+            LoadState.Content -> HomePages(state, pagerState, actions, padding, stepper)
         }
     }
     when (val dialog = state.dialog) {
@@ -100,7 +102,7 @@ fun HomeContent(
 }
 
 @Composable
-private fun HomeTopBar(state: HomeState, calendarPage: Boolean, actions: HomeActions) {
+private fun HomeTopBar(state: HomeState, calendarPage: Boolean, actions: HomeActions, stepper: MonthStepper) {
     val calendar = state.calendar
     if (calendarPage && calendar != null) {
         CenterAlignedTopAppBar(
@@ -112,12 +114,12 @@ private fun HomeTopBar(state: HomeState, calendarPage: Boolean, actions: HomeAct
                 )
             },
             navigationIcon = {
-                IconButton(onClick = actions.onPreviousMonth) {
+                IconButton(onClick = { stepper.step(MonthStep.Previous, actions.onPreviousMonth) }) {
                     Icon(AkonIcons.ChevronLeft, contentDescription = stringResource(R.string.home_previous_month))
                 }
             },
             actions = {
-                IconButton(onClick = actions.onNextMonth) {
+                IconButton(onClick = { stepper.step(MonthStep.Next, actions.onNextMonth) }) {
                     Icon(AkonIcons.ChevronRight, contentDescription = stringResource(R.string.home_next_month))
                 }
             },
@@ -183,7 +185,13 @@ private fun HomeEmpty(actions: HomeActions, modifier: Modifier) {
 }
 
 @Composable
-private fun HomePages(state: HomeState, pagerState: PagerState, actions: HomeActions, padding: PaddingValues) {
+private fun HomePages(
+    state: HomeState,
+    pagerState: PagerState,
+    actions: HomeActions,
+    padding: PaddingValues,
+    stepper: MonthStepper,
+) {
     val scope = rememberCoroutineScope()
     Column(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         PageTabs(
@@ -207,7 +215,7 @@ private fun HomePages(state: HomeState, pagerState: PagerState, actions: HomeAct
             when (HomePage.entries[page]) {
                 HomePage.Pace -> PacePage(state, actions, bottom)
                 HomePage.Breakdown -> BreakdownPage(state.breakdown, actions, bottom)
-                HomePage.Calendar -> CalendarPage(state, actions, bottom)
+                HomePage.Calendar -> CalendarPage(state, actions, bottom, stepper)
             }
         }
     }

@@ -1,0 +1,18 @@
+package com.wineff.akonmoney.ui.feature.insights.compare
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.wineff.akonmoney.ui.core.util.currentLocale
+import com.wineff.akonmoney.ui.feature.insights.R
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun compareSummaryText(summary: CompareSummary): String = when (summary) {
+    CompareSummary.Empty -> stringResource(R.string.compare_entry_empty)
+    is CompareSummary.Ready -> summary.names.joinToString(stringResource(R.string.compare_entry_separator))
+}
+
+@Composable
+internal fun compareMonthTitle(month: YearMonth): String =
+    month.format(DateTimeFormatter.ofPattern(CompareConstants.MONTH_YEAR_PATTERN, currentLocale()))

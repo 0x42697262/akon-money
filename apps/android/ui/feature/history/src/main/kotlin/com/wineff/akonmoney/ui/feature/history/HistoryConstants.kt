@@ -9,7 +9,8 @@ object HistoryConstants {
     const val QUICK_TAGS = 5
     const val FILTER_STATE_KEY = "filter"
     const val SELECTED_MONTH_STATE_KEY = "history_selected_month"
-    const val DAY_SELECTION_STATE_KEY = "history_day_selection"
+    const val DAY_RANGE_STATE_KEY = "history_day_range"
+    const val DAY_RANGE_SEPARATOR = "/"
     const val PAGES_STATE_KEY = "history_pages"
     const val SELECTION_STATE_KEY = "history_selection"
     const val TAG_PICKER_STATE_KEY = "history_tag_picker"
