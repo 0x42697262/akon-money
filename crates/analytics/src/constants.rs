@@ -117,4 +117,3 @@ pub const INSIGHT_MIN_EVENTS: usize = 3;
 pub const INSIGHT_IMPULSE_MONTHS: usize = 3;
 pub const INSIGHT_TOP_ANOMALY_CATEGORIES: usize = 2;
 pub const MAX_INSIGHTS: usize = 5;
-pub const TRIM_PRESET_NAME: &str = "Trim the top 3";

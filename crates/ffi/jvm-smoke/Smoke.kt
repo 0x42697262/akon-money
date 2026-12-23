@@ -1,3 +1,4 @@
+import com.wineff.akonmoney.ffi.ErrorCode
 import com.wineff.akonmoney.ffi.FfiException
 import com.wineff.akonmoney.ffi.NewExpenseInput
 import com.wineff.akonmoney.ffi.SortInput
@@ -63,6 +64,7 @@ fun main(args: Array<String>) {
         error("expected validation error")
     } catch (validation: FfiException.Validation) {
         check(validation.detail == "amount must be positive") { validation.detail }
+        check(validation.code == ErrorCode.AmountNotPositive) { validation.code }
     }
 
     val report = store.analyze("", "", "Asia/Manila")

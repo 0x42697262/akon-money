@@ -229,7 +229,7 @@ class AddViewModel(
                     }
                 }
             } catch (error: DomainError) {
-                eventChannel.send(EditorEvent.Error(error.message))
+                eventChannel.send(EditorEvent.Error(error.code))
             } finally {
                 saving.value = false
             }

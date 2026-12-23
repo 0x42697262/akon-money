@@ -19,6 +19,7 @@ use analytics::report::{
     StackedMonthly as RustStackedMonthly, Streak as RustStreak, TierBucket as RustTierBucket,
     TopTxn as RustTopTxn,
 };
+use store::error::ErrorCode;
 
 #[derive(uniffi::Record)]
 pub struct BaselineOut {
@@ -504,10 +505,10 @@ pub struct IncomeStepInput {
 impl IncomeStepInput {
     pub(crate) fn into_step(self) -> Result<RustIncomeStep, crate::error::FfiError> {
         if !is_month_key(&self.from) {
-            return Err(crate::error::FfiError::Validation { detail: format!("invalid income month: {}", self.from) });
+            return Err(crate::error::FfiError::invalid(ErrorCode::IncomeMonthInvalid { value: self.from }));
         }
         if self.amount_minor <= 0 {
-            return Err(crate::error::FfiError::Validation { detail: "income must be positive".into() });
+            return Err(crate::error::FfiError::invalid(ErrorCode::IncomeNotPositive));
         }
         Ok(RustIncomeStep { from: self.from, amount_minor: self.amount_minor })
     }

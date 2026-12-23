@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import com.wineff.akonmoney.domain.color.Hsv
 import com.wineff.akonmoney.domain.color.Rgb
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
@@ -64,7 +65,7 @@ class TagsViewModelTest {
 
             viewModel.events.test {
                 viewModel.saveTag()
-                assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+                assertEquals(TagsEvent.SavedWithoutSettings(ErrorCode.StorageFailed), awaitItem())
             }
             viewModel.saveTag()
 
@@ -81,7 +82,7 @@ class TagsViewModelTest {
 
         viewModel.events.test {
             viewModel.saveTag()
-            assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+            assertEquals(TagsEvent.SavedWithoutSettings(ErrorCode.StorageFailed), awaitItem())
         }
 
         assertEquals(PreferenceDefaults.categories + "Trips" + "Noodles", preferences.categoryWrites.single())
@@ -98,7 +99,7 @@ class TagsViewModelTest {
             viewModel.events.test {
                 viewModel.confirmDeleteTag()
                 assertEquals(TagsEvent.TagDeleted("Coffee"), awaitItem())
-                assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+                assertEquals(TagsEvent.SavedWithoutSettings(ErrorCode.StorageFailed), awaitItem())
                 expectNoEvents()
             }
             assertEquals(listOf(COFFEE.id), tags.deleted)
@@ -229,7 +230,7 @@ class TagsViewModelTest {
                 viewModel.askResetIcons(retry)
                 icons.storageFailing = true
                 viewModel.confirmResetIcons()
-                assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+                assertEquals(TagsEvent.SavedWithoutSettings(ErrorCode.StorageFailed), awaitItem())
                 expectNoEvents()
             }
             assertEquals(0, icons.resets)
@@ -329,7 +330,7 @@ class TagsViewModelTest {
 
     @Test
     fun `a form that was saving comes back editable without its error`() {
-        val saving = TagForm(name = "Parking", saving = true, error = TagFormError.Store("synthetic"))
+        val saving = TagForm(name = "Parking", saving = true, error = TagFormError.Store(ErrorCode.StorageFailed))
 
         val restored = SavedTagsDialog.of(TagsDialog.Editor(saving))?.toDialog()
 
@@ -529,7 +530,7 @@ class TagsViewModelTest {
         viewModel.saveTag()
         advanceUntilIdle()
 
-        assertEquals(TagFormError.Store("a tag with that name already exists"), viewModel.form().error)
+        assertEquals(TagFormError.Store(ErrorCode.TagNameTaken), viewModel.form().error)
         assertEquals("Coffee", viewModel.form().name)
         assertTrue(tags.updated.isEmpty())
     }
@@ -556,7 +557,7 @@ class TagsViewModelTest {
         viewModel.updateForm(viewModel.form().copy(idText = "3"))
         viewModel.saveTag()
         advanceUntilIdle()
-        assertEquals(TagFormError.Store("a tag with that ID or name already exists"), viewModel.form().error)
+        assertEquals(TagFormError.Store(ErrorCode.TagIdOrNameTaken), viewModel.form().error)
 
         viewModel.updateForm(viewModel.form().copy(idText = "112", isTransfer = true))
         viewModel.saveTag()

@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.more.needsdate
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.testing.afterProcessDeath
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +16,6 @@ import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -110,7 +110,7 @@ class NeedsDateViewModelTest {
             viewModel.pickDate(4)
             viewModel.setDate(PICKED_DAY)
 
-            assertIs<NeedsDateEvent.SaveFailed>(awaitItem())
+            assertEquals(NeedsDateEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
         assertTrue(viewModel.state.value.rows.any { it.id == 4L })
         assertEquals(false, viewModel.state.value.saving)

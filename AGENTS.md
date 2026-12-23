@@ -21,7 +21,7 @@ crates/
 ├── store/           persistence + domain rules (SQLite schema v7, migrations, CRUD, CSV, backup, currency)
 ├── analytics/       pure report engines (analyze, overview, month pace, drill-downs, inflation)
 ├── zone/            device-zone local date of a stored spent_at (IANA zones, bundled tz database)
-├── ffi/             UniFFI facade: Store object + records, FfiError { detail }; no rules of its own
+├── ffi/             UniFFI facade: Store object + records, FfiError { code, detail }; no rules of its own
 │   └── jvm-smoke/   local-only JVM check of the generated Kotlin bindings (run.sh)
 ├── uniffi-bindgen/  the bindgen binary (kept out of the Android .so)
 └── fixtures/        deterministic synthetic dataset → tests/fixtures/ (DBs v5/v6/v7 + JSON)
@@ -53,6 +53,14 @@ scripts/             check.sh (all gates), release-android.sh (signed release AP
   `i64` `*_minor` fields, rounded once in Rust by `analytics::money` (half away from zero); ratios
   stay `f64`. Feature modules hold no `RoundingMode`, BigDecimal arithmetic or new money sums
   (Konsist).
+- Errors: every failure the user can see is a variant of the closed Rust `ErrorCode` with the values
+  its message needs; it crosses the FFI as `FfiError { code, detail }` and reaches Kotlin as
+  `DomainError.code`. `detail` (the code's English text) leaves out amounts but may echo a CSV cell value
+  (an unknown currency or rate source), so it is never logged or shown, and neither is the code's
+  `toString()`; the debug log records only the code's name. Screens
+  show errors only through `errorMessage(code)` in `:ui:core` (strings in its `strings.xml`), never
+  `.message` (Konsist); the debug log records the code, not the text. Rust builds no user-facing
+  sentences: analytics insights and scenario presets are codes with values too.
 - Rust store functions drop the noun (`read::tags::most_used`); every write runs in a transaction.
 - The `.so` aborts on any panic. Non-test code in `store`, `zone`, `analytics` and `ffi` must not
   index, slice, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, `unwrap` or `expect`

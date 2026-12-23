@@ -143,7 +143,7 @@ class EditViewModel(
                 original.value = loaded
                 draft.value = restoredDraft?.toDraft(currencies, loaded.currency) ?: loaded
             } catch (error: DomainError) {
-                eventChannel.send(EditorEvent.Error(error.message))
+                eventChannel.send(EditorEvent.Error(error.code))
                 eventChannel.send(EditorEvent.Close)
             }
         }
@@ -185,7 +185,7 @@ class EditViewModel(
             try {
                 eventChannel.send(EditorEvent.Deleted(expenses.delete(id)))
             } catch (error: DomainError) {
-                eventChannel.send(EditorEvent.Error(error.message))
+                eventChannel.send(EditorEvent.Error(error.code))
             }
         }
     }
@@ -209,7 +209,7 @@ class EditViewModel(
                     }
                 }
             } catch (error: DomainError) {
-                eventChannel.send(EditorEvent.Error(error.message))
+                eventChannel.send(EditorEvent.Error(error.code))
             } finally {
                 saving.value = false
             }

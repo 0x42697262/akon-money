@@ -42,6 +42,7 @@ object RateConstants {
     const val FROM_FIELD = "from"
     const val TO_FIELD = "to"
     const val CAUSE_FIELD = "cause"
+    const val CODE_FIELD = "code"
     const val NO_CAUSE = "none"
 }
 

@@ -4,7 +4,7 @@ use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use rusqlite::{params, Connection};
 
 use crate::constants::{ACCEPTED_BARE_DATE_FORMATS, BARE_DATE_FORMAT, MAX_SPENT_AT_YEAR, MIN_SPENT_AT_YEAR};
-use crate::error::StoreError;
+use crate::error::{as_param, ErrorCode, StoreError};
 use crate::models::{ExpenseRecord, NewExpense};
 use crate::read;
 
@@ -130,7 +130,7 @@ pub fn set_spent_at(
     now: DateTime<Utc>,
 ) -> Result<ExpenseRecord, StoreError> {
     let spent_at = normalize_spent_at(spent_at)
-        .ok_or_else(|| StoreError::Validation("invalid date".into()))?;
+        .ok_or(StoreError::Validation(ErrorCode::DateInvalid))?;
     let tx = conn.transaction()?;
     let changed = tx.execute(
         "UPDATE expenses SET spent_at = ?2, updated_at = ?3 WHERE id = ?1",
@@ -174,14 +174,12 @@ pub fn restore_many(conn: &mut Connection, rows: &[NewExpense], now: DateTime<Ut
 
 fn validate(new: &NewExpense) -> Result<String, StoreError> {
     if new.amount_minor == 0 {
-        return Err(StoreError::Validation("amount must be positive".into()));
+        return Err(StoreError::Validation(ErrorCode::AmountNotPositive));
     }
     if new.notes.trim().chars().count() > MAX_NOTE_CHARS {
-        return Err(StoreError::Validation(format!(
-            "note exceeds the maximum length of {MAX_NOTE_CHARS} characters"
-        )));
+        return Err(StoreError::Validation(ErrorCode::NoteTooLong { max_chars: as_param(MAX_NOTE_CHARS) }));
     }
-    normalize_spent_at(&new.spent_at).ok_or_else(|| StoreError::Validation("invalid date".into()))
+    normalize_spent_at(&new.spent_at).ok_or(StoreError::Validation(ErrorCode::DateInvalid))
 }
 
 pub(crate) fn normalize_spent_at(value: &str) -> Option<String> {

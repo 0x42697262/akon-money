@@ -27,9 +27,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.padding
-import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.core.R as CoreR
 
 private val RowVerticalPadding = 4.dp
@@ -134,7 +134,7 @@ internal fun CategoryNameDialog(dialog: TagsDialog.CategoryName, actions: TagsAc
         when (val error = dialog.error) {
             CategoryNameError.Required -> stringResource(R.string.category_error_required)
             CategoryNameError.Duplicate -> stringResource(R.string.category_error_duplicate)
-            is CategoryNameError.Store -> error.message.replaceFirstChar { it.titlecase(currentLocale()) }
+            is CategoryNameError.Store -> errorMessage(error.code)
             null -> null
         }
     val original = dialog.original

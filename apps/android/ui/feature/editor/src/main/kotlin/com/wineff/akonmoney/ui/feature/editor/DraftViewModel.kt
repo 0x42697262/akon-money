@@ -223,7 +223,7 @@ abstract class DraftViewModel(
                     save()
                 }
             } catch (error: DomainError) {
-                eventChannel.send(EditorEvent.Error(error.message))
+                eventChannel.send(EditorEvent.Error(error.code))
             }
         }
     }
@@ -276,7 +276,7 @@ abstract class DraftViewModel(
             val minor = currencyRepository.evaluateAmount(expression, currency.code)
             AmountPreview.Value(minor, formatMoney(minor, currency.format(), FractionMode.Always))
         } catch (error: DomainError) {
-            AmountPreview.Invalid(error.message)
+            AmountPreview.Invalid(error.code)
         }
     }
 

@@ -28,6 +28,12 @@ private const val SCOPE_HOME = "app/src/main/kotlin/com/wineff/akonmoney/Applica
 private val AD_HOC_SCOPE = Regex("""\b(CoroutineScope|SupervisorJob)\(|\bGlobalScope\b""")
 private val EXEMPT_CATCH_NAME = Regex("""catch\s*\(\s*(ignore|expected)\w*\s*:""")
 private val OF_PATTERN = Regex("""\bofPattern\(""")
+private val ERROR_TEXT =
+    Regex(
+        """\.(message|localizedMessage)\b|\b(error|failure|cause|exception)\.(detail|toString\(\))""" +
+            """|\$(error|failure|cause|exception)\b|\$\{[^}]*\b(error|failure|cause|exception)\b""" +
+            """|\.code\.toString\(\)|\bevent\.toString\(\)|\$\{?event\b|\$\{?code\b""",
+    )
 private const val UI_ROOT = "ui"
 private const val APP_ROOT = "app"
 private val TAG_LITERAL = Regex("""\b(testTag\(\s*"|(tag|testTag|testTagPrefix)\s*=\s*")""")
@@ -163,6 +169,42 @@ class CodeRulesTest {
                     .map { (number, _) -> "${relative(file)}:$number" }
             }
         assertTrue(offenders.isEmpty(), "ofPattern outside ui/core format: $offenders")
+    }
+
+    @Test
+    fun `screens show errors through their code, never the error text`() {
+        val offenders = sourceFiles()
+            .filter { file -> relative(file).startsWith(UI_ROOT) || relative(file).startsWith(APP_ROOT) }
+            .filter { file -> MAIN_SOURCES in "/${relative(file)}" }
+            .flatMap { file ->
+                codeLines(file)
+                    .filter { (_, line) -> ERROR_TEXT.containsMatchIn(line) }
+                    .map { (number, _) -> "${relative(file)}:$number" }
+            }
+        assertTrue(offenders.isEmpty(), "error text shown instead of errorMessage(code): $offenders")
+    }
+
+    @Test
+    fun `the error text pattern catches the old fallbacks`() {
+        val old =
+            listOf(
+                "showSnackbar(error.message ?: resources.getString(CoreR.string.error_generic))",
+                "eventChannel.send(BackupEvent.Failed(error.message))",
+                "text = error.localizedMessage",
+                "Text(failure.detail)",
+                "snackbarHostState.showSnackbar(event.cause.toString())",
+                "showSnackbar(error.toString())",
+                "Text(\"Failed: \$error\")",
+                "Text(\"Failed: \${event.cause}\")",
+                "Text(\"\${exception.code}\")",
+                "snackbarHostState.showSnackbar(event.code.toString())",
+                "snackbarHostState.showSnackbar(\"Failed: \${event.code}\")",
+                "snackbarHostState.showSnackbar(event.toString())",
+                "Text(\"\$code\")",
+            )
+        assertTrue(old.all { ERROR_TEXT.containsMatchIn(it) }, "error text pattern misses: $old")
+        assertTrue(!ERROR_TEXT.containsMatchIn("subtitle = stringResource(license.detail)"))
+        assertTrue(!ERROR_TEXT.containsMatchIn("Text(\"\${currency.code} · \${currency.name}\")"))
     }
 
     @Test

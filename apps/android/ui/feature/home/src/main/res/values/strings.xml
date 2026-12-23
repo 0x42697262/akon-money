@@ -53,5 +53,4 @@
     <string name="home_empty_add">Add first expense</string>
     <string name="home_restored">Backup restored</string>
 
-    <string name="home_error">Something went wrong</string>
 </resources>

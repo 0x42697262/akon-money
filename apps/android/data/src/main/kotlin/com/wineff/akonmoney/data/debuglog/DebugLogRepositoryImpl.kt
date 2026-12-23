@@ -3,6 +3,7 @@ package com.wineff.akonmoney.data.debuglog
 import com.wineff.akonmoney.data.backup.DocumentStreams
 import com.wineff.akonmoney.data.core.mappingErrors
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.logName
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
@@ -53,8 +54,12 @@ internal class DebugLogRepositoryImpl(
         }
     }
 
-    fun recordError(error: DomainError) =
-        record(LogLevel.Error, REPOSITORY_SERVICE, ERROR_EVENT, mapOf(KIND_FIELD to kindOf(error)))
+    fun recordError(error: DomainError) = record(
+        LogLevel.Error,
+        REPOSITORY_SERVICE,
+        ERROR_EVENT,
+        mapOf(KIND_FIELD to kindOf(error), CODE_FIELD to error.code.logName()),
+    )
 
     private suspend fun change(block: () -> Unit) {
         withContext(dispatcher) { mappingErrors(block) }
@@ -75,6 +80,7 @@ internal class DebugLogRepositoryImpl(
         const val REPOSITORY_SERVICE = "repository"
         const val ERROR_EVENT = "error"
         const val KIND_FIELD = "kind"
+        const val CODE_FIELD = "code"
         const val KIND_VALIDATION = "validation"
         const val KIND_NOT_FOUND = "not_found"
         const val KIND_STORAGE = "storage"

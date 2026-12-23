@@ -12,7 +12,7 @@ use crate::constants::{
     CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS,
     CSV_MINUS_SIGN, SLASH_DATE_FORMAT, UTF8_BOM,
 };
-use crate::error::StoreError;
+use crate::error::{ErrorCode, StoreError};
 use crate::models::{CsvColumnConfig, CsvColumnKey, ExpenseRecord};
 use crate::read;
 use crate::write::expenses::has_four_digit_year;
@@ -107,7 +107,7 @@ pub fn csv_bytes(conn: &Connection, columns: &[CsvColumnConfig], zone: &DeviceZo
     bytes.extend_from_slice(UTF8_BOM);
     bytes.extend_from_slice(csv.as_bytes());
     if bytes.len() == UTF8_BOM.len() {
-        Err(StoreError::Validation("CSV export is empty".into()))
+        Err(StoreError::Validation(ErrorCode::CsvExportEmpty))
     } else {
         Ok(bytes)
     }
@@ -120,7 +120,7 @@ pub fn expenses_to_csv_with_columns(
     zone: &DeviceZone,
 ) -> Result<String, StoreError> {
     if columns.is_empty() {
-        return Err(StoreError::Validation("select at least one CSV column".into()));
+        return Err(StoreError::Validation(ErrorCode::CsvColumnsRequired));
     }
 
     let mut out = String::new();

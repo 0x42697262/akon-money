@@ -2,12 +2,16 @@ package com.wineff.akonmoney.data.debuglog
 
 import com.wineff.akonmoney.data.FakeStore
 import com.wineff.akonmoney.data.backup.DocumentStreams
+import com.wineff.akonmoney.data.core.EventLog
+import com.wineff.akonmoney.data.currency.CurrencyRepositoryImpl
 import com.wineff.akonmoney.data.fakeRunner
+import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.domain.repository.LogLevel
+import com.wineff.akonmoney.ffi.ErrorCode
 import com.wineff.akonmoney.ffi.FfiException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -20,6 +24,7 @@ import java.io.OutputStream
 import java.nio.file.Files
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import kotlin.test.Test
@@ -27,8 +32,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.wineff.akonmoney.domain.error.ErrorCode as DomainErrorCode
 
 private val CLOCK = Clock.fixed(Instant.parse("2026-11-15T06:23:01.123Z"), ZoneOffset.ofHours(8))
+
+private const val HTTP_NOT_FOUND = 404
+private const val SECRET_RATE_URL = "https://rates.invalid/secret answered HTTP 404"
+private val RATE_DAY: LocalDate = LocalDate.parse("2026-11-13")
 
 private class MemoryStreams : DocumentStreams {
     val written = mutableMapOf<String, ByteArrayOutputStream>()
@@ -184,6 +194,46 @@ class DebugLogTest {
     }
 
     @Test
+    fun `a repository error logs its code and none of its values`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repository = DebugLogRepositoryImpl(file(), dispatcher, MemoryStreams(), backgroundScope)
+        repository.setEnabled(true)
+        val failing =
+            object : FakeStore() {
+                override fun deleteTag(id: Long) =
+                    throw FfiException.Validation(ErrorCode.CsvUnknownRateSource(3, "secret-bank"), "line 3")
+            }
+        val runner = fakeRunner(failing, dispatcher, onError = repository::recordError)
+
+        assertFailsWith<DomainError.Validation> { TagRepositoryImpl(runner).delete(7) }
+        advanceUntilIdle()
+
+        val last = repository.lines().first().last()
+        assertTrue(last.endsWith("error kind=\"validation\" code=\"csv_unknown_rate_source\""), last)
+        assertFalse(last.contains("secret-bank"), last)
+    }
+
+    @Test
+    fun `a refused rate fetch logs its code and not its address`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repository = DebugLogRepositoryImpl(file(), dispatcher, MemoryStreams(), backgroundScope)
+        repository.setEnabled(true)
+        val refused =
+            RateSource { _, _, _ ->
+                throw DomainError.Network(SECRET_RATE_URL, code = DomainErrorCode.RateServiceRefused(HTTP_NOT_FOUND))
+            }
+        val log = EventLog { level, service, event, fields -> repository.record(level, service, event, fields) }
+        val currency = CurrencyRepositoryImpl(fakeRunner(FakeStore(), dispatcher, log = log), refused)
+
+        currency.rateFor("USD", RATE_DAY)
+        advanceUntilIdle()
+
+        val last = repository.lines().first().last()
+        assertTrue(last.contains("rate_fetch_failed") && last.contains("code=\"rate_service_refused\""), last)
+        assertFalse(last.contains("secret"), last)
+    }
+
+    @Test
     fun `the repository records in the background, exports and reports repository errors`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val streams = MemoryStreams()
@@ -199,7 +249,8 @@ class DebugLogTest {
 
         val failing =
             object : FakeStore() {
-                override fun deleteTag(id: Long) = throw FfiException.Validation("tag 7 \"Coffee\" in use")
+                override fun deleteTag(id: Long) =
+                    throw FfiException.Validation(ErrorCode.TagNameTaken, "tag 7 \"Coffee\" in use")
             }
         val runner = fakeRunner(failing, dispatcher, onError = repository::recordError)
         assertFailsWith<DomainError.Validation> { TagRepositoryImpl(runner).delete(7) }

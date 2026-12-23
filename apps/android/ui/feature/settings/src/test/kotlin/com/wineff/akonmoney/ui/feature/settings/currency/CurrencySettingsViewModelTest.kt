@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.settings.currency
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.MainCurrencyChange
@@ -52,6 +53,8 @@ private val NOV_14: LocalDate = LocalDate.parse("2026-11-14")
 
 private const val SYNTHETIC_WRITE_FAILURE = "synthetic write failure"
 
+private const val UNDATED_EXPENSE_ID = 41L
+
 class CurrencySettingsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val currency = FakeCurrencyRepository()
@@ -78,7 +81,7 @@ class CurrencySettingsViewModelTest {
         viewModel.events.test {
             viewModel.setOnlineRates(false)
             advanceUntilIdle()
-            assertIs<CurrencyEvent.SaveFailed>(awaitItem())
+            assertEquals(CurrencyEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
     }
 
@@ -263,6 +266,18 @@ class CurrencySettingsViewModelTest {
     }
 
     @Test
+    fun `a switch refused for rows without a date names that failure`() = runTest(dispatcher) {
+        val refusal = ErrorCode.MainCurrencyNeedsDates(UNDATED_EXPENSE_ID)
+        currency.change = { flow { throw DomainError.Validation(refusal, "expense needs a date") } }
+        val viewModel = started()
+        viewModel.pickMain(JPY)
+        viewModel.confirmSwitch()
+        advanceUntilIdle()
+
+        assertEquals(CurrencyDialog.Failed(JPY, refusal), viewModel.state.value.dialog)
+    }
+
+    @Test
     fun `a failed switch shows the error`() = runTest(dispatcher) {
         currency.change = { flow { throw DomainError.Storage("disk full") } }
         val viewModel = started()
@@ -270,7 +285,7 @@ class CurrencySettingsViewModelTest {
         viewModel.confirmSwitch()
         advanceUntilIdle()
 
-        assertEquals(CurrencyDialog.Failed(JPY, "disk full"), viewModel.state.value.dialog)
+        assertEquals(CurrencyDialog.Failed(JPY, ErrorCode.StorageFailed), viewModel.state.value.dialog)
         viewModel.dismiss()
         advanceUntilIdle()
         assertNull(viewModel.state.value.dialog)

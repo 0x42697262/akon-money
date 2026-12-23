@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
@@ -28,7 +29,7 @@ fun TagsScreen() {
             val message =
                 when (event) {
                     is TagsEvent.TagDeleted -> resources.getString(R.string.tags_deleted, event.name)
-                    is TagsEvent.Error -> event.message ?: resources.getString(R.string.tags_error)
+                    is TagsEvent.Error -> errorMessage(resources, event.code)
                     is TagsEvent.SavedWithoutSettings -> resources.getString(R.string.tags_saved_without_settings)
                     is TagsEvent.IconsUnreadable -> resources.getString(R.string.tags_icons_unreadable)
                     TagsEvent.IconsReset -> resources.getString(R.string.tags_icons_reset_done)

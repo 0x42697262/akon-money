@@ -3,15 +3,15 @@ use analytics::extended::anomalies::{
     RollingLabel, RollingPoint, RollingReport, ZScoreAnomaly, ZScoreReport,
 };
 use analytics::extended::impulse::{ImpulseCategory, ImpulseHeatCell, ImpulseMonthly, ImpulseReport, ImpulseWeekday, Trend};
-use analytics::extended::insights::{InsightMetric, MetricLinkInsight};
+use analytics::extended::insights::{InsightMetric, InsightText, MetricLinkInsight};
 use analytics::extended::momentum::{MomentumBar, MomentumCategory, MomentumEvent, MomentumLabel, MomentumReport, RatioBin};
 use analytics::extended::projection::{
     CategoryProjection, PacePoint, ProjectionPoint, ProjectionReport, RemainingMonth, TrafficLight,
     YearEndCategoryProjection, YearEndReport,
 };
 use analytics::extended::scenarios::{
-    GoalTimeline, SavingsProposal, ScenarioCategory, ScenarioImpact, ScenarioPreset, ScenarioReport, ScenarioRule,
-    ScenarioRuleType,
+    GoalTimeline, SavingsProposal, ScenarioCategory, ScenarioImpact, ScenarioPreset, ScenarioPresetKind, ScenarioReport,
+    ScenarioRule, ScenarioRuleType,
 };
 use analytics::extended::{ExtendedOptions, ExtendedReport, ProjectionMethod};
 use analytics::money::{major_to_minor, minor_to_major};
@@ -909,10 +909,33 @@ impl ScenarioImpactOut {
     }
 }
 
+/// A built-in scenario with the values Kotlin renders its name and description from.
+#[derive(uniffi::Enum)]
+pub enum ScenarioPresetKindOut {
+    TrimTop { count: i64, cut_pct: f64 },
+    CapSpikes,
+    MatchLastYear,
+    ZeroShopping { category: Option<String>, months: i64 },
+    BankLarge { floor_minor: i64 },
+}
+
+impl ScenarioPresetKindOut {
+    fn new(value: ScenarioPresetKind, units: Units) -> Self {
+        match value {
+            ScenarioPresetKind::TrimTop { count: top, cut_pct } => Self::TrimTop { count: count(top), cut_pct },
+            ScenarioPresetKind::CapSpikes => Self::CapSpikes,
+            ScenarioPresetKind::MatchLastYear => Self::MatchLastYear,
+            ScenarioPresetKind::ZeroShopping { category, months } => {
+                Self::ZeroShopping { category, months: months as i64 }
+            }
+            ScenarioPresetKind::BankLarge { floor } => Self::BankLarge { floor_minor: units.minor(floor) },
+        }
+    }
+}
+
 #[derive(uniffi::Record)]
 pub struct ScenarioPresetOut {
-    pub name: String,
-    pub description: String,
+    pub preset: ScenarioPresetKindOut,
     pub rules: Vec<ScenarioRuleRecord>,
     pub impact: ScenarioImpactOut,
 }
@@ -920,8 +943,7 @@ pub struct ScenarioPresetOut {
 impl ScenarioPresetOut {
     fn new(value: ScenarioPreset, units: Units) -> Self {
         Self {
-            name: value.name,
-            description: value.description,
+            preset: ScenarioPresetKindOut::new(value.preset, units),
             rules: ScenarioRuleRecord::all(value.rules, units),
             impact: ScenarioImpactOut::new(value.impact, units),
         }
@@ -996,15 +1018,48 @@ impl From<InsightMetric> for InsightMetricOut {
     }
 }
 
+/// One dashboard sentence as a code with its values; Kotlin renders it from `strings.xml`.
+#[derive(uniffi::Enum)]
+pub enum InsightTextOut {
+    Momentum { high: i64, recent: i64, category: String, ratio: f64 },
+    Anomalies { flagged: i64, previous: Option<i64>, categories: Vec<String> },
+    Impulse { from_pct: f64, to_pct: f64, months: i64, driver: Option<String> },
+    YearEnd { category: String, day: i64 },
+    Scenario { preset: ScenarioPresetKindOut, savings_minor: i64 },
+    Projection { above: bool, pct: f64, months: i64 },
+}
+
+impl InsightTextOut {
+    fn new(value: InsightText, units: Units) -> Self {
+        match value {
+            InsightText::Momentum { high, recent, category, ratio } => {
+                Self::Momentum { high: count(high), recent: count(recent), category, ratio }
+            }
+            InsightText::Anomalies { flagged, previous, categories } => {
+                Self::Anomalies { flagged: count(flagged), previous: previous.map(count), categories }
+            }
+            InsightText::Impulse { from_pct, to_pct, months, driver } => {
+                Self::Impulse { from_pct, to_pct, months: count(months), driver }
+            }
+            InsightText::YearEnd { category, day } => Self::YearEnd { category, day: i64::from(day) },
+            InsightText::Scenario { preset, savings } => Self::Scenario {
+                preset: ScenarioPresetKindOut::new(preset, units),
+                savings_minor: units.minor(savings),
+            },
+            InsightText::Projection { above, pct, months } => Self::Projection { above, pct, months: count(months) },
+        }
+    }
+}
+
 #[derive(uniffi::Record)]
 pub struct MetricInsightOut {
     pub metric: InsightMetricOut,
-    pub text: String,
+    pub text: InsightTextOut,
 }
 
-impl From<MetricLinkInsight> for MetricInsightOut {
-    fn from(value: MetricLinkInsight) -> Self {
-        Self { metric: value.metric.into(), text: value.text }
+impl MetricInsightOut {
+    fn new(value: MetricLinkInsight, units: Units) -> Self {
+        Self { metric: value.metric.into(), text: InsightTextOut::new(value.text, units) }
     }
 }
 
@@ -1034,7 +1089,7 @@ impl ExtendedReportOut {
             projection: ProjectionReportOut::new(value.projection, units),
             year_end: value.year_end.map(|report| YearEndReportOut::new(report, units)),
             scenarios: ScenarioReportOut::new(value.scenarios, units),
-            insights: all(value.insights),
+            insights: value.insights.into_iter().map(|insight| MetricInsightOut::new(insight, units)).collect(),
         }
     }
 }

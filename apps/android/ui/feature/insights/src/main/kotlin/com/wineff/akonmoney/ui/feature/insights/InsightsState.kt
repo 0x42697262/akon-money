@@ -1,7 +1,7 @@
 package com.wineff.akonmoney.ui.feature.insights
 
 import androidx.compose.runtime.Immutable
-import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
@@ -148,7 +148,7 @@ data class InsightsState(
 )
 
 sealed interface InsightsEvent {
-    data class SaveFailed(val cause: DomainError) : InsightsEvent
+    data class SaveFailed(val code: ErrorCode) : InsightsEvent
 
     data class FiltersUnreadable(val groupBy: GroupBy) : InsightsEvent
 

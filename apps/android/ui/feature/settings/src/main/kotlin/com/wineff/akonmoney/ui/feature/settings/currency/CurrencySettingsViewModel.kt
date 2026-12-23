@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.MainCurrencyChange
 import com.wineff.akonmoney.domain.model.RateNeed
@@ -49,13 +50,13 @@ sealed interface CurrencyDialog {
 
     data class MissingRates(val target: Currency, val missing: List<MissingRate>) : CurrencyDialog
 
-    data class Failed(val target: Currency, val message: String?) : CurrencyDialog
+    data class Failed(val target: Currency, val code: ErrorCode) : CurrencyDialog
 }
 
 sealed interface CurrencyEvent {
     data class Switched(val currency: Currency, val updated: Int) : CurrencyEvent
 
-    data class SaveFailed(val cause: DomainError) : CurrencyEvent
+    data class SaveFailed(val code: ErrorCode) : CurrencyEvent
 }
 
 @Immutable
@@ -136,7 +137,7 @@ class CurrencySettingsViewModel(
             try {
                 block()
             } catch (error: DomainError) {
-                eventChannel.send(CurrencyEvent.SaveFailed(error))
+                eventChannel.send(CurrencyEvent.SaveFailed(error.code))
             }
         }
     }
@@ -158,7 +159,7 @@ class CurrencySettingsViewModel(
                 try {
                     currency.changeMainCurrency(target.code).collect { step -> onStep(target, step) }
                 } catch (error: DomainError) {
-                    dialog.value = CurrencyDialog.Failed(target, error.message)
+                    dialog.value = CurrencyDialog.Failed(target, error.code)
                 }
             }
     }

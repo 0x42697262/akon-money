@@ -154,7 +154,7 @@ class InflationViewModel(
         try {
             block()
         } catch (error: DomainError) {
-            eventChannel.send(InflationEvent.SaveFailed(error))
+            eventChannel.send(InflationEvent.SaveFailed(error.code))
         }
     }
 

@@ -12,7 +12,7 @@ use crate::constants::{
     DECIMAL_BASE, MAX_CURRENCY_EXPONENT,
 };
 use crate::currency::{lookup, Currency};
-use crate::error::StoreError;
+use crate::error::{as_param, ErrorCode, StoreError};
 use crate::models::{
     NewExpense, NewTag, RateInput, RateSource, Tag, CURRENCY_EXPONENT, CURRENCY_SYMBOL,
     DEFAULT_TAG_CATEGORY, DEFAULT_TAG_COLOR,
@@ -79,10 +79,11 @@ pub fn import_rows_summary(
             .main_currency
             .filter(|row_main| row_main.code != main.code)
         {
-            return Err(StoreError::Validation(format!(
-                "line {}: main_currency_code {} does not match the main currency {}; switch the main currency before importing",
-                row.line, row_main.code, main.code
-            )));
+            return Err(StoreError::Validation(ErrorCode::CsvMainCurrencyMismatch {
+                line: as_param(row.line),
+                row_main: row_main.code.to_string(),
+                main: main.code.to_string(),
+            }));
         }
         let rate = match row.currency.filter(|currency| currency.code != main.code) {
             Some(currency) => Some(foreign_rate(&row, currency, main)?),
@@ -106,10 +107,11 @@ pub fn import_rows_summary(
                 && i64::try_from(*expected).ok() != Some(record.main_amount_minor)
         });
         if let Some(expected) = mismatch {
-            return Err(StoreError::Validation(format!(
-                "line {}: {CSV_HEADER_MAIN_AMOUNT_MINOR} {expected} does not match {} from the exchange rate",
-                row.line, record.main_amount_minor
-            )));
+            return Err(StoreError::Validation(ErrorCode::CsvMainAmountMismatch {
+                line: as_param(row.line),
+                expected: as_param(expected),
+                converted: record.main_amount_minor,
+            }));
         }
         summary.imported = summary.imported.saturating_add(1);
     }
@@ -118,22 +120,24 @@ pub fn import_rows_summary(
 }
 
 fn check_main_row(row: &CsvImportExpense, main: &'static Currency) -> Result<(), StoreError> {
-    let line = row.line;
+    let line = as_param(row.line);
     if let Some(source) = row.rate_source.filter(|source| *source != RateSource::Same) {
-        return Err(StoreError::Validation(format!(
-            "line {line}: {CSV_HEADER_RATE_SOURCE} {} does not fit a {} row; check its {CSV_HEADER_CURRENCY_CODE}",
-            source.as_str(),
-            main.code
-        )));
+        return Err(StoreError::Validation(ErrorCode::CsvRateSourceNotForMain {
+            line,
+            rate_source: source.as_str().to_string(),
+            main: main.code.to_string(),
+        }));
     }
     if let Some(expected) = row
         .main_amount_minor
         .filter(|expected| *expected != row.amount_minor)
     {
-        return Err(StoreError::Validation(format!(
-            "line {line}: {CSV_HEADER_MAIN_AMOUNT_MINOR} {expected} does not match {CSV_HEADER_AMOUNT_MINOR} {} of a {} row; check its {CSV_HEADER_CURRENCY_CODE}",
-            row.amount_minor, main.code
-        )));
+        return Err(StoreError::Validation(ErrorCode::CsvMainAmountNotAmount {
+            line,
+            main_amount: as_param(expected),
+            amount: as_param(row.amount_minor),
+            main: main.code.to_string(),
+        }));
     }
     Ok(())
 }
@@ -143,35 +147,25 @@ fn foreign_rate(
     currency: &'static Currency,
     main: &'static Currency,
 ) -> Result<RateInput, StoreError> {
-    let line = row.line;
+    let line = as_param(row.line);
     let mut rate = row.rate.clone().ok_or_else(|| {
-        StoreError::Validation(format!(
-            "line {line}: {} rows need an exchange rate; only {} rows can be imported",
-            currency.code, main.code
-        ))
+        StoreError::Validation(ErrorCode::CsvRateRequired {
+            line,
+            currency: currency.code.to_string(),
+            main: main.code.to_string(),
+        })
     })?;
     if rate.source == RateSource::Same {
-        return Err(StoreError::Validation(format!(
-            "line {line}: rate_source '{}' is only for {} rows",
-            RateSource::Same.as_str(),
-            main.code
-        )));
+        return Err(StoreError::Validation(ErrorCode::CsvSameSourceForeign { line, main: main.code.to_string() }));
     }
-    crate::expression::parse_rate(&rate.rate).map_err(|_| {
-        StoreError::Validation(format!(
-            "line {line}: {CSV_HEADER_EXCHANGE_RATE} is invalid"
-        ))
-    })?;
-    rate.date = calendar_date(&rate.date).ok_or_else(|| {
-        StoreError::Validation(format!(
-            "line {line}: {CSV_HEADER_RATE_DATE} must be YYYY-MM-DD or YYYY/MM/DD"
-        ))
-    })?;
+    crate::expression::parse_rate(&rate.rate)
+        .map_err(|_| StoreError::Validation(ErrorCode::CsvRateInvalid { line }))?;
+    rate.date = calendar_date(&rate.date).ok_or(StoreError::Validation(ErrorCode::CsvRateDateInvalid { line }))?;
     if row.main_amount_minor.is_none() || row.main_currency.is_none() {
-        return Err(StoreError::Validation(format!(
-            "line {line}: {} rows with an {CSV_HEADER_EXCHANGE_RATE} need {CSV_HEADER_MAIN_AMOUNT_MINOR} and {CSV_HEADER_MAIN_CURRENCY_CODE}",
-            currency.code
-        )));
+        return Err(StoreError::Validation(ErrorCode::CsvMainColumnsRequired {
+            line,
+            currency: currency.code.to_string(),
+        }));
     }
     Ok(rate)
 }
@@ -212,7 +206,7 @@ fn existing_tag_id(all_tags: &[Tag], id: i64) -> Result<i64, StoreError> {
     if all_tags.iter().any(|tag| tag.id == id) {
         Ok(id)
     } else {
-        Err(StoreError::Validation(format!("unknown tag ID '{id}'")))
+        Err(StoreError::Validation(ErrorCode::CsvUnknownTagId { id }))
     }
 }
 
@@ -249,7 +243,7 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
     let rows = parse_csv(input)?;
     let headers = rows
         .first()
-        .ok_or_else(|| StoreError::Validation("CSV is empty".into()))?;
+        .ok_or(StoreError::Validation(ErrorCode::CsvEmpty))?;
     let amount_idx = header_index(headers, CSV_HEADER_AMOUNT_MINOR)?;
     let spent_at_idx = header_index(headers, CSV_HEADER_SPENT_AT)?;
     let tags_idx = header_index(headers, CSV_HEADER_TAGS)?;
@@ -269,29 +263,25 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
         if row.iter().all(|field| field.trim().is_empty()) {
             continue;
         }
-        let line = row_index.saturating_add(1);
+        let line = as_param(row_index.saturating_add(1));
         let currency = match non_blank(field(row, currency_idx)) {
-            Some(code) => Some(
-                lookup(code)
-                    .ok_or_else(|| StoreError::Validation(format!("line {line}: unknown currency: {code}")))?,
-            ),
-            None => None,
-        };
-        let declared_exponent = match non_blank(field(row, exponent_idx)) {
-            Some(raw) => Some(raw.parse::<u32>().map_err(|_| {
-                StoreError::Validation(format!("line {line}: currency_exponent is invalid"))
+            Some(code) => Some(lookup(code).ok_or_else(|| {
+                StoreError::Validation(ErrorCode::CsvUnknownCurrency { line, code: code.to_string() })
             })?),
             None => None,
         };
-        let exponent = exponent_for(currency, declared_exponent)
-            .map_err(|error| StoreError::Validation(format!("line {line}: {error}")))?;
+        let declared_exponent = match non_blank(field(row, exponent_idx)) {
+            Some(raw) => Some(
+                raw.parse::<u32>()
+                    .map_err(|_| StoreError::Validation(ErrorCode::CsvExponentInvalid { line }))?,
+            ),
+            None => None,
+        };
+        let exponent = exponent_for(currency, declared_exponent, line)?;
         let amount_minor =
-            parse_amount_minor(field_required(row, amount_idx, CSV_HEADER_AMOUNT_MINOR, line)?, exponent)
-                .map_err(|error| StoreError::Validation(format!("line {line}: {error}")))?;
+            parse_amount_minor(field_required(row, amount_idx, CSV_HEADER_AMOUNT_MINOR, line)?, exponent, line)?;
         let spent_at = write::expenses::normalize_spent_at(field_required(row, spent_at_idx, CSV_HEADER_SPENT_AT, line)?)
-            .ok_or_else(|| {
-                StoreError::Validation(format!("line {line}: spent_at must be RFC3339, YYYY-MM-DD, or YYYY/MM/DD"))
-            })?;
+            .ok_or(StoreError::Validation(ErrorCode::CsvDateInvalid { line }))?;
         let tags = field(row, Some(tags_idx))
             .unwrap_or_default()
             .split(',')
@@ -304,23 +294,20 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
         let rate = rate_from(row, &rate_columns, rate_source, line)?;
         let main_currency = match non_blank(field(row, rate_columns.main_currency)) {
             Some(code) => Some(lookup(code).ok_or_else(|| {
-                StoreError::Validation(format!(
-                    "line {line}: unknown {CSV_HEADER_MAIN_CURRENCY_CODE}: {code}"
-                ))
+                StoreError::Validation(ErrorCode::CsvUnknownMainCurrency { line, code: code.to_string() })
             })?),
             None => None,
         };
         let main_amount_minor = match non_blank(field(row, rate_columns.main_amount)) {
-            Some(raw) => Some(raw.parse::<u64>().map_err(|_| {
-                StoreError::Validation(format!(
-                    "line {line}: {CSV_HEADER_MAIN_AMOUNT_MINOR} is invalid"
-                ))
-            })?),
+            Some(raw) => Some(
+                raw.parse::<u64>()
+                    .map_err(|_| StoreError::Validation(ErrorCode::CsvMainAmountInvalid { line }))?,
+            ),
             None => None,
         };
 
         expenses.push(CsvImportExpense {
-            line,
+            line: row_index.saturating_add(1),
             currency,
             amount_minor,
             notes,
@@ -346,16 +333,12 @@ struct RateColumns {
 fn rate_source_from(
     row: &[String],
     columns: &RateColumns,
-    line: usize,
+    line: i64,
 ) -> Result<Option<RateSource>, StoreError> {
     match non_blank(field(row, columns.source)) {
-        Some(raw) => RateSource::parse(&raw.to_ascii_lowercase())
-            .map(Some)
-            .ok_or_else(|| {
-                StoreError::Validation(format!(
-                    "line {line}: unknown {CSV_HEADER_RATE_SOURCE}: {raw}"
-                ))
-            }),
+        Some(raw) => RateSource::parse(&raw.to_ascii_lowercase()).map(Some).ok_or_else(|| {
+            StoreError::Validation(ErrorCode::CsvUnknownRateSource { line, rate_source: raw.to_string() })
+        }),
         None => Ok(None),
     }
 }
@@ -364,16 +347,12 @@ fn rate_from(
     row: &[String],
     columns: &RateColumns,
     source: Option<RateSource>,
-    line: usize,
+    line: i64,
 ) -> Result<Option<RateInput>, StoreError> {
     let Some(rate) = non_blank(field(row, columns.rate)) else {
         return Ok(None);
     };
-    let source = source.ok_or_else(|| {
-        StoreError::Validation(format!(
-            "line {line}: {CSV_HEADER_RATE_SOURCE} is required with an {CSV_HEADER_EXCHANGE_RATE}"
-        ))
-    })?;
+    let source = source.ok_or(StoreError::Validation(ErrorCode::CsvRateSourceRequired { line }))?;
     Ok(Some(RateInput {
         rate: rate.to_string(),
         source,
@@ -388,21 +367,25 @@ fn non_blank(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
 }
 
-fn exponent_for(currency: Option<&'static Currency>, declared: Option<u32>) -> Result<u32, String> {
+fn exponent_for(currency: Option<&'static Currency>, declared: Option<u32>, line: i64) -> Result<u32, StoreError> {
     match (currency, declared) {
-        (Some(currency), Some(declared)) if declared != currency.exponent => Err(format!(
-            "currency_exponent {declared} does not match {} ({})",
-            currency.code, currency.exponent
-        )),
+        (Some(currency), Some(declared)) if declared != currency.exponent => {
+            Err(StoreError::Validation(ErrorCode::CsvExponentMismatch {
+                line,
+                declared: i64::from(declared),
+                currency: currency.code.to_string(),
+                exponent: i64::from(currency.exponent),
+            }))
+        }
         (Some(currency), _) => Ok(currency.exponent),
         (None, Some(declared)) => Ok(declared),
         (None, None) => Ok(CURRENCY_EXPONENT),
     }
 }
 
-fn parse_amount_minor(raw: &str, exponent: u32) -> Result<u64, String> {
+fn parse_amount_minor(raw: &str, exponent: u32, line: i64) -> Result<u64, StoreError> {
     if exponent > MAX_CURRENCY_EXPONENT {
-        return Err("currency_exponent is too large".into());
+        return Err(exponent_too_large(line));
     }
     let value = raw
         .trim()
@@ -410,38 +393,45 @@ fn parse_amount_minor(raw: &str, exponent: u32) -> Result<u64, String> {
         .trim_start_matches(CURRENCY_SYMBOL)
         .replace(',', "");
     if value.is_empty() {
-        return Err("amount_minor is required".into());
+        return Err(StoreError::Validation(ErrorCode::CsvFieldRequired {
+            line,
+            column: CSV_HEADER_AMOUNT_MINOR.to_string(),
+        }));
     }
+    let invalid = StoreError::Validation(ErrorCode::CsvAmountInvalid { line });
     match value.split_once('.') {
-        Some((whole, fraction)) => parse_decimal(whole, fraction, exponent),
-        None => value.parse::<u64>().map_err(|_| "amount_minor is invalid".into()),
+        Some((whole, fraction)) => parse_decimal(whole, fraction, exponent, line),
+        None => value.parse::<u64>().map_err(|_| invalid),
     }
 }
 
-fn parse_decimal(whole: &str, fraction: &str, exponent: u32) -> Result<u64, String> {
+fn exponent_too_large(line: i64) -> StoreError {
+    StoreError::Validation(ErrorCode::CsvExponentTooLarge { line, max: i64::from(MAX_CURRENCY_EXPONENT) })
+}
+
+fn parse_decimal(whole: &str, fraction: &str, exponent: u32, line: i64) -> Result<u64, StoreError> {
     let digits = exponent as usize;
     if fraction.len() > digits {
-        return Err("amount_minor has too many decimal places".into());
+        return Err(StoreError::Validation(ErrorCode::CsvAmountTooPrecise { line, exponent: i64::from(exponent) }));
     }
-    let whole = whole.parse::<u64>().map_err(|_| "amount_minor is invalid".to_string())?;
+    let invalid = || StoreError::Validation(ErrorCode::CsvAmountInvalid { line });
+    let whole = whole.parse::<u64>().map_err(|_| invalid())?;
     let padded = format!("{fraction:0<digits$}");
     let fraction = if padded.is_empty() {
         0
     } else {
-        padded.parse::<u64>().map_err(|_| "amount_minor is invalid".to_string())?
+        padded.parse::<u64>().map_err(|_| invalid())?
     };
-    let scale = DECIMAL_BASE
-        .checked_pow(exponent)
-        .ok_or_else(|| "currency_exponent is too large".to_string())?;
+    let scale = DECIMAL_BASE.checked_pow(exponent).ok_or_else(|| exponent_too_large(line))?;
     whole
         .checked_mul(scale)
         .and_then(|scaled| scaled.checked_add(fraction))
-        .ok_or_else(|| "amount_minor is too large".to_string())
+        .ok_or(StoreError::Validation(ErrorCode::CsvAmountTooLarge { line }))
 }
 
 fn header_index(headers: &[String], name: &str) -> Result<usize, StoreError> {
     optional_header_index(headers, name)
-        .ok_or_else(|| StoreError::Validation(format!("CSV requires '{name}' column")))
+        .ok_or_else(|| StoreError::Validation(ErrorCode::CsvColumnMissing { column: name.to_string() }))
 }
 
 fn optional_header_index(headers: &[String], name: &str) -> Option<usize> {
@@ -458,12 +448,12 @@ fn field_required<'a>(
     row: &'a [String],
     index: usize,
     name: &str,
-    line: usize,
+    line: i64,
 ) -> Result<&'a str, StoreError> {
     row.get(index)
         .map(String::as_str)
         .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| StoreError::Validation(format!("line {line}: {name} is required")))
+        .ok_or_else(|| StoreError::Validation(ErrorCode::CsvFieldRequired { line, column: name.to_string() }))
 }
 
 fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, StoreError> {
@@ -501,9 +491,7 @@ fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, StoreError> {
     }
 
     if in_quotes {
-        return Err(StoreError::Validation(
-            "CSV has an unterminated quoted field".into(),
-        ));
+        return Err(StoreError::Validation(ErrorCode::CsvUnterminatedQuote));
     }
     if saw_any && (!field.is_empty() || !row.is_empty()) {
         row.push(field);
@@ -744,9 +732,10 @@ mod tests {
         let err = import_text(&mut target, &csv).unwrap_err();
 
         assert_eq!(
-            err.to_string(),
-            "line 4: main_amount_minor 127627 does not match 127626 from the exchange rate"
+            err.code(),
+            crate::error::ErrorCode::CsvMainAmountMismatch { line: 4, expected: 127_627, converted: 127_626 }
         );
+        assert_eq!(err.to_string(), "line 4: main_amount_minor does not match the exchange rate");
         assert_eq!(count(&target), 0);
     }
 
@@ -897,10 +886,10 @@ mod tests {
     fn a_main_currency_row_that_contradicts_its_rate_columns_is_refused() {
         let header = "tags,spent_at,amount_minor,currency_code,exchange_rate,rate_source,rate_date,main_amount_minor,main_currency_code";
         for (row, message) in [
-            (",2026-07-07,12.34,PHP,1,same,,999,PHP", "line 2: main_amount_minor 999 does not match amount_minor 1234 of a PHP row; check its currency_code"),
+            (",2026-07-07,12.34,PHP,1,same,,999,PHP", "line 2: main_amount_minor does not match amount_minor of a PHP row; check its currency_code"),
             (",2026-07-07,20.00,,63.813,ecb,2026-07-07,127626,PHP", "line 2: rate_source ecb does not fit a PHP row; check its currency_code"),
             (",2026-07-07,12.34,,,manual,,,", "line 2: rate_source manual does not fit a PHP row; check its currency_code"),
-            (",2026-07-07,12.34,,,,,1235,", "line 2: main_amount_minor 1235 does not match amount_minor 1234 of a PHP row; check its currency_code"),
+            (",2026-07-07,12.34,,,,,1235,", "line 2: main_amount_minor does not match amount_minor of a PHP row; check its currency_code"),
         ] {
             let mut target = mem();
             let csv = format!("{header}\r\n,2026-07-06,1.00,PHP,1,same,,100,PHP\r\n{row}\r\n");

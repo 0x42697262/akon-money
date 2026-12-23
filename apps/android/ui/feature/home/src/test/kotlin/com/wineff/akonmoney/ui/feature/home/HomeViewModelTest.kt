@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.home
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.preferences.HomePage
@@ -81,7 +82,7 @@ class HomeViewModelTest {
             viewModel.events.test {
                 viewModel.onPageShown(HomePage.Calendar)
                 advanceUntilIdle()
-                assertIs<HomeEvent.SaveFailed>(awaitItem())
+                assertEquals(HomeEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
             }
             assertEquals(LoadState.Content, viewModel.state.value.load)
         }
@@ -319,12 +320,12 @@ class HomeViewModelTest {
 
     @Test
     fun `invalid backup reports an error without a dialog`() = runTest(dispatcher) {
-        backup.failValidation = DomainError.Validation("not an akon-money backup")
+        backup.failValidation = DomainError.Validation(ErrorCode.BackupUnreadable, "not an akon-money backup")
         val viewModel = viewModel()
         collecting(viewModel)
         viewModel.events.test {
             viewModel.onBackupPicked("content://bad.db")
-            assertEquals(HomeEvent.Error("not an akon-money backup"), awaitItem())
+            assertEquals(HomeEvent.Error(ErrorCode.BackupUnreadable), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
         assertNull(viewModel.state.value.dialog)

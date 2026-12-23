@@ -2,6 +2,7 @@ package com.wineff.akonmoney.data.rates
 
 import com.wineff.akonmoney.data.RateConstants
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
@@ -17,6 +18,7 @@ import kotlin.test.assertTrue
 
 private val FRIDAY: LocalDate = LocalDate.parse("2026-11-13")
 private val SUNDAY: LocalDate = LocalDate.parse("2026-11-15")
+private const val HTTP_NOT_FOUND = 404
 private const val BASE_URL = "https://rates.test/v2"
 private const val OK_BODY = """{"date":"2026-11-13","base":"USD","quote":"PHP","rate":63.813}"""
 private const val NOT_FOUND_BODY = """{"status":404,"message":"not found"}"""
@@ -211,6 +213,17 @@ class FrankfurterRateSourceTest {
         val largest = listOf("1E-38", "1E+37", "${"9".repeat(19)}.${"9".repeat(19)}")
         val plain = listOf("0.${"0".repeat(37)}1", "1${"0".repeat(37)}", "${"9".repeat(19)}.${"9".repeat(19)}")
         assertEquals(plain, largest.map { FrankfurterParser.parse(phpRate(it), "USD", "PHP").rate })
+    }
+
+    @Test
+    fun `each rate failure carries its code`() = runTest {
+        suspend fun codeOf(answer: () -> HttpResponse): ErrorCode =
+            assertFailsWith<DomainError.Network> { source(ScriptedTransport(answer)).fetch("USD", "PHP", FRIDAY) }.code
+
+        assertEquals(ErrorCode.RateServiceRefused(HTTP_NOT_FOUND), codeOf(status(HTTP_NOT_FOUND, NOT_FOUND_BODY)))
+        assertEquals(ErrorCode.RateServiceUnreachable, codeOf(timeout()))
+        assertEquals(ErrorCode.RateAnswerInvalid, codeOf(ok("{}")))
+        assertEquals(ErrorCode.RateAnswerInvalid, codeOf(ok(" ".repeat(RateConstants.MAX_BODY_BYTES + 1) + OK_BODY)))
     }
 }
 

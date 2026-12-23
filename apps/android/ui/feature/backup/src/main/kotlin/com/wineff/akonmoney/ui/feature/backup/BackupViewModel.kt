@@ -169,7 +169,7 @@ class BackupViewModel(private val backup: BackupRepository, private val clock: C
             try {
                 block()
             } catch (error: DomainError) {
-                eventChannel.send(BackupEvent.Failed(error.message))
+                eventChannel.send(BackupEvent.Failed(error.code))
             } finally {
                 task.value = null
             }

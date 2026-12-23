@@ -2,6 +2,7 @@ package com.wineff.akonmoney.data.core
 
 import com.wineff.akonmoney.data.DataMessages
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.RateOrigin
 
 internal object RateOriginCodes {
@@ -15,6 +16,6 @@ internal object RateOriginCodes {
         ECB -> RateOrigin.Ecb
         ECB_PROVISIONAL -> RateOrigin.EcbProvisional
         MANUAL -> RateOrigin.Manual
-        else -> throw DomainError.Storage(DataMessages.RATE_ORIGIN_UNKNOWN)
+        else -> throw DomainError.Storage(DataMessages.RATE_ORIGIN_UNKNOWN, code = ErrorCode.StoredDataMalformed)
     }
 }

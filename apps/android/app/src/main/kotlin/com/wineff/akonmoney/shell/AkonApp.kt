@@ -36,6 +36,7 @@ import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
 import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
 import com.wineff.akonmoney.ui.core.components.row.LocalRowAppearance
 import com.wineff.akonmoney.ui.core.components.row.RowAppearance
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
 import com.wineff.akonmoney.ui.core.icons.LocalTagIcons
 import com.wineff.akonmoney.ui.core.icons.MaterialSymbolTable
@@ -220,7 +221,7 @@ private fun rememberExpenseUndo(container: AppContainer, snackbarHostState: Snac
                     try {
                         container.expenses.restoreMany(deleted)
                     } catch (error: DomainError) {
-                        snackbarHostState.showSnackbar(error.message ?: resources.getString(CoreR.string.error_generic))
+                        snackbarHostState.showSnackbar(errorMessage(resources, error.code))
                     }
                 }
             }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
@@ -85,7 +86,7 @@ private fun HomeEventEffect(viewModel: HomeViewModel, snackbarHostState: Snackba
 
                 is HomeEvent.Error ->
                     scope.launch {
-                        snackbarHostState.showSnackbar(event.message ?: resources.getString(R.string.home_error))
+                        snackbarHostState.showSnackbar(errorMessage(resources, event.code))
                     }
 
                 is HomeEvent.SaveFailed ->

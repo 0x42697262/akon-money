@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.insights.inflation
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.Preferences
@@ -91,9 +92,10 @@ private fun report(
 
 private fun pesos(expression: String, code: String): Long {
     check(code == "PHP")
-    val minor = expression.toBigDecimalOrNull()?.movePointRight(2) ?: throw DomainError.Validation("invalid amount")
+    val minor = expression.toBigDecimalOrNull()?.movePointRight(2)
+        ?: throw DomainError.Validation(ErrorCode.AmountInvalid, "invalid amount")
     return minor.setScale(0, java.math.RoundingMode.HALF_UP).longValueExact().also {
-        if (minor < BigDecimal.ZERO) throw DomainError.Validation("amount must be positive")
+        if (minor < BigDecimal.ZERO) throw DomainError.Validation(ErrorCode.AmountNotPositive, "not positive")
     }
 }
 
@@ -127,7 +129,7 @@ class InflationViewModelTest {
         viewModel.events.test {
             viewModel.saveStep()
             advanceUntilIdle()
-            assertIs<InflationEvent.SaveFailed>(awaitItem())
+            assertEquals(InflationEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
         val sheet = assertIs<InflationSheet.Step>(viewModel.state.value.sheet)
         assertEquals("52000", sheet.amount)

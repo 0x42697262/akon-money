@@ -30,6 +30,7 @@ import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.ErrorScreen
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.format.DateFormats
 import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.settings.widget.ChevronWidget
@@ -401,10 +402,7 @@ private fun FailedDialog(dialog: CurrencyDialog.Failed, actions: CurrencySetting
         text = {
             Text(
                 text =
-                stringResource(
-                    R.string.currency_failed_text,
-                    dialog.message ?: stringResource(CoreR.string.error_generic),
-                ),
+                stringResource(R.string.currency_failed_text, errorMessage(dialog.code)),
             )
         },
         confirmButton = {

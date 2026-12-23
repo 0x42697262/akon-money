@@ -2,6 +2,7 @@ package com.wineff.akonmoney.data.rates
 
 import com.wineff.akonmoney.data.RateConstants
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.RateOrigin
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,8 @@ internal object RateRules {
     }
 }
 
+private fun invalidAnswer(detail: String) = DomainError.Network(detail, code = ErrorCode.RateAnswerInvalid)
+
 internal object FrankfurterParser {
     fun parse(body: String, base: String, symbol: String): FetchedRate {
         val root =
@@ -40,7 +43,7 @@ internal object FrankfurterParser {
                 ?.takeIf { it.text(RateConstants.FIELD_QUOTE).equals(symbol, ignoreCase = true) }
         val date = root?.text(RateConstants.FIELD_DATE)?.let(::dateOrNull)
         val rate = root?.get(RateConstants.FIELD_RATE)?.let(::rateOrNull)
-        if (date == null || rate == null) throw DomainError.Network(RateConstants.ANSWER_MALFORMED)
+        if (date == null || rate == null) throw invalidAnswer(RateConstants.ANSWER_MALFORMED)
         return FetchedRate(rate, date)
     }
 
@@ -112,7 +115,7 @@ class FrankfurterRateSource(
             }
         val oversized = response.body.toByteArray().size > RateConstants.MAX_BODY_BYTES
         return when {
-            oversized -> Attempt.Failed(DomainError.Network(RateConstants.ANSWER_TOO_LARGE))
+            oversized -> Attempt.Failed(invalidAnswer(RateConstants.ANSWER_TOO_LARGE))
 
             response.status == RateConstants.HTTP_OK -> Attempt.Answered(response.body)
 
@@ -120,6 +123,7 @@ class FrankfurterRateSource(
                 DomainError.Network(
                     RateConstants.ANSWER_STATUS + response.status,
                     transient = response.status.isTransient(),
+                    code = ErrorCode.RateServiceRefused(response.status),
                 ),
             )
         }

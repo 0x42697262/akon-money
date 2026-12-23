@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.settings
 
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
@@ -70,7 +71,7 @@ class SettingsViewModelTest {
         viewModel.events.test {
             viewModel.setBreakdownGroupBy(GroupBy.Category)
             advanceUntilIdle()
-            assertIs<SettingsEvent.SaveFailed>(awaitItem())
+            assertEquals(SettingsEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
         assertEquals(LoadState.Content, viewModel.state.value.load)
     }

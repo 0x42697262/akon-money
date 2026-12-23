@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.history
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
@@ -96,7 +97,7 @@ class HistoryViewModelTest {
         viewModel.events.test {
             viewModel.setGroup(HistoryGroup.Week)
             advanceUntilIdle()
-            assertIs<HistoryEvent.SaveFailed>(awaitItem())
+            assertEquals(HistoryEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
         assertEquals(LoadState.Content, viewModel.state.value.load)
     }
@@ -124,7 +125,7 @@ class HistoryViewModelTest {
         viewModel.events.test {
             viewModel.onPageShown(HistoryPage.Months)
             advanceUntilIdle()
-            assertIs<HistoryEvent.SaveFailed>(awaitItem())
+            assertEquals(HistoryEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
         assertEquals(LoadState.Content, viewModel.state.value.load)
     }
@@ -563,7 +564,7 @@ class HistoryViewModelTest {
         viewModel.events.test {
             viewModel.deleteSelected()
             advanceUntilIdle()
-            assertIs<HistoryEvent.Error>(awaitItem())
+            assertEquals(HistoryEvent.Error(ErrorCode.NotFound), awaitItem())
         }
         assertEquals(9, viewModel.state.value.rowIds().size)
     }

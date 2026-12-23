@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.tags
 
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
@@ -54,7 +55,7 @@ class FakeTagRepository(initial: List<Tag> = SAMPLE_TAGS, usage: Map<Long, Long>
     override fun usage(): Flow<Map<Long, Long>> = uses
 
     override suspend fun renameCategory(from: String, to: String): Int {
-        if (to.isBlank()) throw DomainError.Validation("category name is required")
+        if (to.isBlank()) throw DomainError.Validation(ErrorCode.CategoryNameRequired, "category name is required")
         renames += from to to
         val moved = items.value.count { it.category == from }
         items.update { list -> list.map { if (it.category == from) it.copy(category = to.trim()) else it } }
@@ -84,9 +85,11 @@ class FakeTagRepository(initial: List<Tag> = SAMPLE_TAGS, usage: Map<Long, Long>
 
     private fun checkUnique(draft: TagDraft, self: Long?) {
         val others = items.value.filterNot { it.id == self }
-        if (others.any { it.name == draft.name }) throw DomainError.Validation("a tag with that name already exists")
+        if (others.any { it.name == draft.name }) {
+            throw DomainError.Validation(ErrorCode.TagNameTaken, "a tag with that name already exists")
+        }
         if (draft.id != null && draft.id != self && others.any { it.id == draft.id }) {
-            throw DomainError.Validation("a tag with that ID or name already exists")
+            throw DomainError.Validation(ErrorCode.TagIdOrNameTaken, "a tag with that ID or name already exists")
         }
     }
 }

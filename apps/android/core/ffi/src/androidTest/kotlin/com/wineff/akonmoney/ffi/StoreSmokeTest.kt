@@ -96,6 +96,7 @@ class StoreSmokeTest {
                 store.createExpense(NewExpenseInput(0, "", "2026-11-14", listOf(), null, null), MANILA_ZONE_ID)
             }
             assertEquals("amount must be positive", error.detail)
+            assertEquals(ErrorCode.AmountNotPositive, error.code)
         }
     }
 }

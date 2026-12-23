@@ -196,10 +196,12 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   import foreign-currency rows again." With one PHP, one USD and one JPY expense, export with the
   defaults, delete the three expenses, and import the file: "Imported 3 expenses"; each row shows the
   same amount, currency, main amount and rate (Saved rates is unchanged).
-- [ ] Turn the rate columns off, export, and import that file: an error `line N: USD rows need an
+- [ ] Turn the rate columns off, export, and import that file: an error `Line N: USD rows need an
   exchange rate; only PHP rows can be imported` is shown and no rows are added.
 - [ ] In the file from the first check, change one USD row's `main_amount_minor` by 1 and import: an
-  error `line N: main_amount_minor … does not match … from the exchange rate`; no rows are added.
+  error `Line N: main_amount_minor … doesn’t match … from the exchange rate`; no rows are added.
+- [ ] With debug logging on, the failed import above adds `error kind="validation"
+  code="csv_main_amount_mismatch"` to the debug log, with no amounts and no file name.
 
 ## Debug log
 
@@ -225,6 +227,9 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   and show "Couldn’t load. Tap to try again." on the database line or the header instead; tapping
   it loads again. A setting that cannot be saved shows "Couldn’t save that change. Try again." and
   keeps its old value.
+- [ ] No error shows raw technical text: restoring a file that is not a backup says "This file isn’t
+  a backup the app can read"; saving a tag with a name another tag has says "A tag with that name
+  already exists"; no message shows a `content://` address, a class name or "database error".
 
 ## Settings
 
