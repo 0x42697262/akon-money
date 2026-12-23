@@ -13,6 +13,11 @@ pub const ACCEPTED_BARE_DATE_FORMATS: [&str; 2] = [BARE_DATE_FORMAT, SLASH_DATE_
 pub const MIN_SPENT_AT_YEAR: i32 = 0;
 pub const MAX_SPENT_AT_YEAR: i32 = 9999;
 
+/// Length of a strict ISO `YYYY-MM-DD` date, the only `rate_date` shape the app reads back.
+pub const ISO_DATE_LENGTH: usize = 10;
+/// Byte positions of the dashes in a strict ISO date.
+pub const ISO_DATE_DASHES: [usize; 2] = [4, 7];
+
 /// CSV header names shared by export and import.
 pub const CSV_HEADER_ID: &str = "id";
 pub const CSV_HEADER_AMOUNT_DISPLAY: &str = "amount_display";

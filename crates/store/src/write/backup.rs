@@ -139,6 +139,69 @@ mod tests {
         remove_db_files(&candidate_path);
     }
 
+    fn fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures").join(name)
+    }
+
+    #[test]
+    fn every_committed_fixture_restores() {
+        for name in ["synthetic-v5.db", "synthetic-v6.db", "synthetic-v7.db"] {
+            let (mut live, live_path) = live(&format!("live-{name}"), "replaced");
+            let candidate_path = tmp(&format!("candidate-{name}"));
+            std::fs::copy(fixture(name), &candidate_path).unwrap();
+
+            restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+
+            let count: i64 = live.query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0)).unwrap();
+            assert_eq!(count, 2169, "{name}");
+            drop(live);
+            remove_db_files(&live_path);
+            remove_db_files(&candidate_path);
+        }
+    }
+
+    #[test]
+    fn a_candidate_with_an_unreadable_value_leaves_live_data_untouched() {
+        let (mut live, live_path) = live("live-bad-value.db", "must survive");
+        let candidate_path = tmp("candidate-bad-value.db");
+        let candidate = crate::db::open(candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+        insert_expense(&candidate, "should not import");
+        candidate.execute("UPDATE expenses SET spent_at = 'someday'", []).unwrap();
+        drop(candidate);
+
+        let result = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now());
+
+        assert!(
+            matches!(&result, Err(StoreError::Validation(message)) if message == "invalid backup: expense 1 has an unreadable spent_at"),
+            "{result:?}"
+        );
+        assert_eq!(notes(&live), ["must survive"]);
+        drop(live);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
+    }
+
+    #[test]
+    fn a_v5_candidate_with_an_unknown_currency_is_refused_after_migrating() {
+        let (mut live, live_path) = live("live-v5-currency.db", "must survive");
+        let candidate_path = tmp("candidate-v5-currency.db");
+        std::fs::copy(fixture("synthetic-v5.db"), &candidate_path).unwrap();
+        let candidate = Connection::open(&candidate_path).unwrap();
+        candidate.execute("UPDATE expenses SET currency_code = 'XYZ' WHERE id = 7", []).unwrap();
+        drop(candidate);
+
+        let result = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now());
+
+        assert!(
+            matches!(&result, Err(StoreError::Validation(message)) if message == "invalid backup: expense 7 has an unknown currency_code"),
+            "{result:?}"
+        );
+        assert_eq!(notes(&live), ["must survive"]);
+        drop(live);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
+    }
+
     #[test]
     fn a_missing_file_is_a_validation_error() {
         let (mut live, live_path) = live("live-missing.db", "must survive");

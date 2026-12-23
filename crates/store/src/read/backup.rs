@@ -83,7 +83,8 @@ pub fn inspect_db_file(path: &str) -> Result<BackupSummary, StoreError> {
 }
 
 /// Validate a candidate after migrations have brought it to the current
-/// schema. Preparing these reads verifies every column used by the app.
+/// schema. Preparing these reads verifies every column used by the app, and
+/// one pass over each table refuses values the app cannot read back.
 pub fn validate_current_db(conn: &Connection) -> Result<(), StoreError> {
     let version = validate_health(conn)?;
     if version != SCHEMA_VERSION {
@@ -102,7 +103,7 @@ pub fn validate_current_db(conn: &Connection) -> Result<(), StoreError> {
     ] {
         conn.prepare(sql).map_err(invalid_backup)?;
     }
-    Ok(())
+    crate::read::backup_values::validate(conn)
 }
 
 fn validate_health(conn: &Connection) -> Result<i64, StoreError> {
@@ -138,7 +139,7 @@ fn validate_health(conn: &Connection) -> Result<i64, StoreError> {
         .map_err(invalid_backup)
 }
 
-fn invalid_backup(error: rusqlite::Error) -> StoreError {
+pub(crate) fn invalid_backup(error: rusqlite::Error) -> StoreError {
     StoreError::Validation(format!("invalid backup: {error}"))
 }
 
