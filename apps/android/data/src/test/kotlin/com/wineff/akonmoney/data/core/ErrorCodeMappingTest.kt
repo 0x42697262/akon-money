@@ -68,9 +68,11 @@ class ErrorCodeMappingTest {
         FfiErrorCode.CsvRateSourceRequired(LINE) to ErrorCode.CsvRateSourceRequired(LINE),
         FfiErrorCode.CsvUnknownMainCurrency(LINE, "QQQ") to ErrorCode.CsvUnknownMainCurrency(LINE, "QQQ"),
         FfiErrorCode.CsvMainAmountInvalid(LINE) to ErrorCode.CsvMainAmountInvalid(LINE),
-        FfiErrorCode.CsvMainCurrencyMismatch(LINE, "USD", "PHP") to ErrorCode.CsvMainCurrencyMismatch(LINE, "USD", "PHP"),
+        FfiErrorCode.CsvMainCurrencyMismatch(LINE, "USD", "PHP") to
+            ErrorCode.CsvMainCurrencyMismatch(LINE, "USD", "PHP"),
         FfiErrorCode.CsvMainAmountMismatch(LINE, ID, SECOND) to ErrorCode.CsvMainAmountMismatch(LINE, ID, SECOND),
-        FfiErrorCode.CsvRateSourceNotForMain(LINE, "ecb", "PHP") to ErrorCode.CsvRateSourceNotForMain(LINE, "ecb", "PHP"),
+        FfiErrorCode.CsvRateSourceNotForMain(LINE, "ecb", "PHP") to
+            ErrorCode.CsvRateSourceNotForMain(LINE, "ecb", "PHP"),
         FfiErrorCode.CsvMainAmountNotAmount(LINE, ID, SECOND, "PHP") to
             ErrorCode.CsvMainAmountNotAmount(LINE, ID, SECOND, "PHP"),
         FfiErrorCode.CsvRateRequired(LINE, "USD", "PHP") to ErrorCode.CsvRateRequired(LINE, "USD", "PHP"),

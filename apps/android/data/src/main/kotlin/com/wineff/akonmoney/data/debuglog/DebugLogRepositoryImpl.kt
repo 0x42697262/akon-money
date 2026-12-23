@@ -54,13 +54,12 @@ internal class DebugLogRepositoryImpl(
         }
     }
 
-    fun recordError(error: DomainError) =
-        record(
-            LogLevel.Error,
-            REPOSITORY_SERVICE,
-            ERROR_EVENT,
-            mapOf(KIND_FIELD to kindOf(error), CODE_FIELD to error.code.logName()),
-        )
+    fun recordError(error: DomainError) = record(
+        LogLevel.Error,
+        REPOSITORY_SERVICE,
+        ERROR_EVENT,
+        mapOf(KIND_FIELD to kindOf(error), CODE_FIELD to error.code.logName()),
+    )
 
     private suspend fun change(block: () -> Unit) {
         withContext(dispatcher) { mappingErrors(block) }

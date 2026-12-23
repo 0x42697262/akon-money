@@ -50,16 +50,25 @@ private fun Resources.currencyMessage(code: ErrorCode): String? = when (code) {
 
 private fun Resources.backupMessage(code: ErrorCode): String? = when (code) {
     is ErrorCode.SchemaTooNew -> getString(R.string.error_schema_too_new, code.version, code.supported)
+
     ErrorCode.BackupUnreadable -> getString(R.string.error_backup_unreadable)
+
     ErrorCode.BackupIntegrityFailed, ErrorCode.BackupForeignKeysFailed -> getString(R.string.error_backup_damaged)
+
     is ErrorCode.BackupSchemaUnsupported -> getString(R.string.error_backup_schema_unsupported, code.version)
+
     is ErrorCode.BackupSchemaMismatch -> getString(R.string.error_backup_schema_unsupported, code.found)
+
     is ErrorCode.BackupTableMissing -> getString(R.string.error_backup_table_missing, code.table)
+
     is ErrorCode.BackupExpenseValue ->
         getString(R.string.error_backup_expense_value, code.expenseId, code.column)
+
     is ErrorCode.BackupSavedRateValue ->
         getString(R.string.error_backup_saved_rate_value, code.rateId, code.column)
+
     ErrorCode.BackupMainCurrencyUnknown -> getString(R.string.error_backup_main_currency_unknown)
+
     else -> null
 }
 
@@ -76,16 +85,25 @@ private fun Resources.csvFileMessage(code: ErrorCode): String? = when (code) {
 
 private fun Resources.csvRowMessage(code: ErrorCode): String? = when (code) {
     is ErrorCode.CsvFieldRequired -> getString(R.string.error_csv_field_required, code.line, code.column)
+
     is ErrorCode.CsvUnknownCurrency -> getString(R.string.error_csv_unknown_currency, code.line, code.code)
+
     is ErrorCode.CsvExponentInvalid -> getString(R.string.error_csv_exponent_invalid, code.line)
+
     is ErrorCode.CsvExponentMismatch ->
         getString(R.string.error_csv_exponent_mismatch, code.line, code.declared, code.currency, code.exponent)
+
     is ErrorCode.CsvExponentTooLarge -> getString(R.string.error_csv_exponent_too_large, code.line, code.max)
+
     is ErrorCode.CsvAmountInvalid -> getString(R.string.error_csv_amount_invalid, code.line)
+
     is ErrorCode.CsvAmountTooPrecise ->
         plural(R.plurals.error_csv_amount_too_precise, code.exponent, code.line, code.exponent)
+
     is ErrorCode.CsvAmountTooLarge -> getString(R.string.error_csv_amount_too_large, code.line)
+
     is ErrorCode.CsvDateInvalid -> getString(R.string.error_csv_date_invalid, code.line)
+
     else -> null
 }
 
@@ -104,16 +122,23 @@ private fun Resources.csvRateColumnMessage(code: ErrorCode): String? = when (cod
 private fun Resources.csvRateRowMessage(code: ErrorCode): String? = when (code) {
     is ErrorCode.CsvMainCurrencyMismatch ->
         getString(R.string.error_csv_main_currency_mismatch, code.line, code.rowMain, code.main)
+
     is ErrorCode.CsvMainAmountMismatch ->
         getString(R.string.error_csv_main_amount_mismatch, code.line, code.expected, code.converted)
+
     is ErrorCode.CsvRateSourceNotForMain ->
         getString(R.string.error_csv_rate_source_not_for_main, code.line, code.rateSource, code.main)
+
     is ErrorCode.CsvMainAmountNotAmount ->
         getString(R.string.error_csv_main_amount_not_amount, code.line, code.mainAmount, code.amount, code.main)
+
     is ErrorCode.CsvRateRequired -> getString(R.string.error_csv_rate_required, code.line, code.currency, code.main)
+
     is ErrorCode.CsvSameSourceForeign -> getString(R.string.error_csv_same_source_foreign, code.line, code.main)
+
     is ErrorCode.CsvMainColumnsRequired ->
         getString(R.string.error_csv_main_columns_required, code.line, code.currency)
+
     else -> null
 }
 

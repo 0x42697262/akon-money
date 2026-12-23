@@ -20,6 +20,10 @@ private fun FfiErrorCode.validationCode(): ErrorCode? = when (this) {
     FfiErrorCode.ConversionRoundsToZero -> ErrorCode.ConversionRoundsToZero
     is FfiErrorCode.NoteTooLong -> ErrorCode.NoteTooLong(maxChars)
     FfiErrorCode.DateInvalid -> ErrorCode.DateInvalid
+    else -> tagCode()
+}
+
+private fun FfiErrorCode.tagCode(): ErrorCode? = when (this) {
     FfiErrorCode.TagNameRequired -> ErrorCode.TagNameRequired
     FfiErrorCode.CategoryNameRequired -> ErrorCode.CategoryNameRequired
     FfiErrorCode.TagIdNegative -> ErrorCode.TagIdNegative
@@ -77,19 +81,25 @@ private fun FfiErrorCode.csvRowCode(): ErrorCode? = when (this) {
     else -> null
 }
 
-private fun FfiErrorCode.csvRateCode(): ErrorCode? = when (this) {
+private fun FfiErrorCode.csvRateCode(): ErrorCode? = csvRateColumnCode() ?: csvRateRowCode()
+
+private fun FfiErrorCode.csvRateColumnCode(): ErrorCode? = when (this) {
     is FfiErrorCode.CsvUnknownRateSource -> ErrorCode.CsvUnknownRateSource(line, rateSource)
     is FfiErrorCode.CsvRateSourceRequired -> ErrorCode.CsvRateSourceRequired(line)
     is FfiErrorCode.CsvUnknownMainCurrency -> ErrorCode.CsvUnknownMainCurrency(line, code)
     is FfiErrorCode.CsvMainAmountInvalid -> ErrorCode.CsvMainAmountInvalid(line)
+    is FfiErrorCode.CsvRateInvalid -> ErrorCode.CsvRateInvalid(line)
+    is FfiErrorCode.CsvRateDateInvalid -> ErrorCode.CsvRateDateInvalid(line)
+    else -> null
+}
+
+private fun FfiErrorCode.csvRateRowCode(): ErrorCode? = when (this) {
     is FfiErrorCode.CsvMainCurrencyMismatch -> ErrorCode.CsvMainCurrencyMismatch(line, rowMain, main)
     is FfiErrorCode.CsvMainAmountMismatch -> ErrorCode.CsvMainAmountMismatch(line, expected, converted)
     is FfiErrorCode.CsvRateSourceNotForMain -> ErrorCode.CsvRateSourceNotForMain(line, rateSource, main)
     is FfiErrorCode.CsvMainAmountNotAmount -> ErrorCode.CsvMainAmountNotAmount(line, mainAmount, amount, main)
     is FfiErrorCode.CsvRateRequired -> ErrorCode.CsvRateRequired(line, currency, main)
     is FfiErrorCode.CsvSameSourceForeign -> ErrorCode.CsvSameSourceForeign(line, main)
-    is FfiErrorCode.CsvRateInvalid -> ErrorCode.CsvRateInvalid(line)
-    is FfiErrorCode.CsvRateDateInvalid -> ErrorCode.CsvRateDateInvalid(line)
     is FfiErrorCode.CsvMainColumnsRequired -> ErrorCode.CsvMainColumnsRequired(line, currency)
     else -> null
 }
