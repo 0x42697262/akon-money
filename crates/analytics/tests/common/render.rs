@@ -11,9 +11,7 @@ const THOUSAND: f64 = 1_000.0;
 const NUMBER_WORDS: [&str; 6] = ["zero", "one", "two", "three", "four", "five"];
 
 fn number_word(count: usize) -> String {
-    NUMBER_WORDS
-        .get(count)
-        .map_or_else(|| count.to_string(), |word| word.to_string())
+    NUMBER_WORDS.get(count).map_or_else(|| count.to_string(), |word| word.to_string())
 }
 
 pub fn preset_name(preset: &ScenarioPresetKind) -> String {
@@ -29,26 +27,16 @@ pub fn preset_name(preset: &ScenarioPresetKind) -> String {
 pub fn preset_description(preset: &ScenarioPresetKind) -> String {
     match preset {
         ScenarioPresetKind::TrimTop { count, cut_pct } => {
-            format!(
-                "Cut the {} largest discretionary categories by {cut_pct}%.",
-                number_word(*count)
-            )
+            format!("Cut the {} largest discretionary categories by {cut_pct}%.", number_word(*count))
         }
-        ScenarioPresetKind::CapSpikes => {
-            "Cap every category at its own median active month.".into()
-        }
-        ScenarioPresetKind::MatchLastYear => {
-            "Scale this year's projected pace down to last year's level.".into()
-        }
+        ScenarioPresetKind::CapSpikes => "Cap every category at its own median active month.".into(),
+        ScenarioPresetKind::MatchLastYear => "Scale this year's projected pace down to last year's level.".into(),
         ScenarioPresetKind::ZeroShopping { category, months } => category.as_ref().map_or_else(
             || "No shopping-like category found yet.".into(),
             |category| format!("{category} goes to zero for {months} months."),
         ),
         ScenarioPresetKind::BankLarge { floor } => {
-            format!(
-                "Redirect the annualized value of transactions over {}k.",
-                floor / THOUSAND
-            )
+            format!("Redirect the annualized value of transactions over {}k.", floor / THOUSAND)
         }
     }
 }
@@ -98,18 +86,12 @@ pub fn golden_view(report: &ExtendedReport) -> Value {
             rendered["text"] = Value::String(insight_sentence(&insight.text));
         }
     }
-    if let Some(presets) = value
-        .pointer_mut("/scenarios/presets")
-        .and_then(Value::as_array_mut)
-    {
+    if let Some(presets) = value.pointer_mut("/scenarios/presets").and_then(Value::as_array_mut) {
         for (rendered, preset) in presets.iter_mut().zip(&report.scenarios.presets) {
             let object = rendered.as_object_mut().unwrap();
             object.remove("preset");
             object.insert("name".into(), Value::String(preset_name(&preset.preset)));
-            object.insert(
-                "description".into(),
-                Value::String(preset_description(&preset.preset)),
-            );
+            object.insert("description".into(), Value::String(preset_description(&preset.preset)));
         }
     }
     value

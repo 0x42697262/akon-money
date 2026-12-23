@@ -145,7 +145,10 @@ pub fn momentum_report(txns: &[Txn]) -> MomentumReport {
     let average_ratio = if events.is_empty() { NEUTRAL_RATIO } else { mean(&ratios) };
     let mut by_category: OrderedMap<String, (String, Vec<f64>)> = OrderedMap::new();
     for event in &events {
-        by_category.entry_or_insert_with(event.category.clone(), || (event.color.clone(), Vec::new())).1.push(event.ratio);
+        by_category
+            .entry_or_insert_with(event.category.clone(), || (event.color.clone(), Vec::new()))
+            .1
+            .push(event.ratio);
     }
     let mut by_category: Vec<MomentumCategory> = by_category
         .into_entries()

@@ -87,10 +87,7 @@ pub fn expenses_json(conn: &Connection) -> Result<String, FixtureError> {
 }
 
 fn json_array<T: Serialize>(items: &[T]) -> Result<String, FixtureError> {
-    let lines = items
-        .iter()
-        .map(serde_json::to_string)
-        .collect::<Result<Vec<_>, _>>()?;
+    let lines = items.iter().map(serde_json::to_string).collect::<Result<Vec<_>, _>>()?;
     Ok(format!("[\n{}\n]\n", lines.join(",\n")))
 }
 

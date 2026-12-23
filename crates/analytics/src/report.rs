@@ -5,9 +5,8 @@ use serde::Serialize;
 
 use crate::calendar::{date_from_day_index, format_date, month_universe, parse_date, weekday_of, WEEKDAYS};
 use crate::constants::{
-    LONG_ROLLING_DAYS, MAX_STACK_SERIES, MIN_MONTHS, MONTHS_PER_QUARTER, OTHER_COLOR, OTHER_SERIES, P25,
-    P50, P75, P90, P95, PERCENT, SHORT_ROLLING_DAYS, TOP_DAYS, TOP_TRANSACTIONS,
-    UNCATEGORIZED,
+    LONG_ROLLING_DAYS, MAX_STACK_SERIES, MIN_MONTHS, MONTHS_PER_QUARTER, OTHER_COLOR, OTHER_SERIES, P25, P50, P75, P90,
+    P95, PERCENT, SHORT_ROLLING_DAYS, TOP_DAYS, TOP_TRANSACTIONS, UNCATEGORIZED,
 };
 use crate::input::Expense;
 use crate::money::{report_exponent, round_minor, total_minor};
@@ -311,11 +310,8 @@ struct BucketTotals {
 fn bucket_by(txns: &[Txn], key_of: impl Fn(&Txn) -> String) -> Vec<Bucket> {
     let mut buckets: OrderedMap<String, BucketTotals> = OrderedMap::new();
     for txn in txns {
-        let bucket = buckets.entry_or_insert_with(key_of(txn), || BucketTotals {
-            total: 0,
-            count: 0,
-            days: HashSet::new(),
-        });
+        let bucket =
+            buckets.entry_or_insert_with(key_of(txn), || BucketTotals { total: 0, count: 0, days: HashSet::new() });
         bucket.total = bucket.total.saturating_add(txn.amount);
         bucket.count += 1;
         bucket.days.insert(txn.date.clone());
@@ -534,7 +530,8 @@ fn consistency(allocs: &[Alloc], months: &[String]) -> Vec<Consistency> {
         })
         .collect();
     out.sort_by(|left, right| {
-        descending(left.presence_pct, right.presence_pct).then_with(|| descending(right.cv_all_months, left.cv_all_months))
+        descending(left.presence_pct, right.presence_pct)
+            .then_with(|| descending(right.cv_all_months, left.cv_all_months))
     });
     out
 }
@@ -582,7 +579,8 @@ impl HalfSums {
         let (right_numerator, right_denominator) = other.growth_fraction();
         match (left_numerator.checked_mul(right_denominator), right_numerator.checked_mul(left_denominator)) {
             (Some(left), Some(right)) => left.cmp(&right),
-            _ => WideProduct::of(left_numerator, right_denominator).cmp(&WideProduct::of(right_numerator, left_denominator)),
+            _ => WideProduct::of(left_numerator, right_denominator)
+                .cmp(&WideProduct::of(right_numerator, left_denominator)),
         }
     }
 
@@ -708,8 +706,9 @@ fn daily_series(txns: &[Txn]) -> Vec<DailyPoint> {
         }
     }
     let values = floats(&totals);
-    let rolling =
-        |position: usize, window: usize| round_minor(mean(values.get((position + 1).saturating_sub(window)..=position).unwrap_or_default()));
+    let rolling = |position: usize, window: usize| {
+        round_minor(mean(values.get((position + 1).saturating_sub(window)..=position).unwrap_or_default()))
+    };
     totals
         .iter()
         .enumerate()
@@ -783,7 +782,9 @@ mod tests {
         let most = i64::MAX as u64;
         let quarter = most / 4;
         let mut records = Vec::new();
-        for (month, (falling, rising)) in [(most, quarter), (most, quarter), (quarter, most), (quarter, most)].into_iter().enumerate() {
+        for (month, (falling, rising)) in
+            [(most, quarter), (most, quarter), (quarter, most), (quarter, most)].into_iter().enumerate()
+        {
             let key = month_key(month as u32);
             let id = month as i64 * 2;
             records.push(in_minor(id, format!("{key}-01T12:00:00+08:00"), falling, tag(1, "Falling")));

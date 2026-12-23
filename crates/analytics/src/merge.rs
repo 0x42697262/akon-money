@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use crate::constants::{PERCENT, TOP_DAYS, TOP_TRANSACTIONS};
-use crate::money::{round_minor, total_minor};
 use crate::drill_down::{DrillDown, DrillTag, MonthValue};
+use crate::money::{round_minor, total_minor};
 use crate::ordered::OrderedMap;
 use crate::overview::{CategoryComparison, Overview};
 use crate::report::{AnalyticsReport, Baseline, Bucket, CategoryTotal, MonthChange, StackedMonthly, TierBucket};
@@ -126,12 +126,8 @@ fn merge_groups<'a>(groups: impl Iterator<Item = &'a CategoryTotal>, total: i64)
 }
 
 fn merge_stacked<'a>(parts: impl Iterator<Item = &'a StackedMonthly>) -> StackedMonthly {
-    let mut merged = StackedMonthly {
-        months: Vec::new(),
-        series: Vec::new(),
-        color_of: BTreeMap::new(),
-        matrix: BTreeMap::new(),
-    };
+    let mut merged =
+        StackedMonthly { months: Vec::new(), series: Vec::new(), color_of: BTreeMap::new(), matrix: BTreeMap::new() };
     for part in parts {
         for month in part.months.iter().filter(|month| !merged.months.contains(month)).collect::<Vec<_>>() {
             merged.months.push(month.clone());
@@ -295,7 +291,8 @@ mod tests {
     const RENT: i64 = 10;
     const SAVINGS: i64 = 72;
     const TODAY: &str = "2026-11-30";
-    const MONTHS: [(&str, &str); 3] = [("2026-09-01", "2026-09-30"), ("2026-10-01", "2026-10-31"), ("2026-11-01", "2026-11-30")];
+    const MONTHS: [(&str, &str); 3] =
+        [("2026-09-01", "2026-09-30"), ("2026-10-01", "2026-10-31"), ("2026-11-01", "2026-11-30")];
 
     fn zone() -> LocalZone {
         LocalZone::from_offset_minutes(MANILA_MINUTES).unwrap()
@@ -353,7 +350,8 @@ mod tests {
 
     #[test]
     fn overviews_add_up_and_share_the_combined_total() {
-        let parts = [0, 2].map(|index| overview_grouped(&records(), period(index), day(TODAY), GroupBy::Category, &zone()));
+        let parts =
+            [0, 2].map(|index| overview_grouped(&records(), period(index), day(TODAY), GroupBy::Category, &zone()));
         let merged = merge_overviews(parts.to_vec()).unwrap();
 
         assert_eq!((merged.from.as_str(), merged.to.as_str()), ("2026-09-01", "2026-11-30"));

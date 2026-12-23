@@ -111,9 +111,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::stats::{
-        cv, group_by, linear_slope, mean, median, percentile, std_pop, sum, weighted_average,
-    };
+    use crate::stats::{cv, group_by, linear_slope, mean, median, percentile, std_pop, sum, weighted_average};
 
     const TOLERANCE: f64 = 1e-10;
 

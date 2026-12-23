@@ -127,7 +127,8 @@ pub fn lifestyle_inflation_steps(
     let after_total = window_total(&totals, change_at, after_to);
     let before_avg_minor = rounded_average(before_total, before_months);
     let after_avg_minor = rounded_average(after_total, after_months);
-    let spending_multiplier = (after_total as f64 * f64::from(before_months)) / (before_total as f64 * f64::from(after_months));
+    let spending_multiplier =
+        (after_total as f64 * f64::from(before_months)) / (before_total as f64 * f64::from(after_months));
     let income_multiplier = change.amount_minor as f64 / previous.amount_minor as f64;
     let inflation_ratio = spending_multiplier / income_multiplier;
     let extra_spending_per_month_minor = after_avg_minor - before_avg_minor;
@@ -244,7 +245,12 @@ mod tests {
     #[test]
     fn malformed_or_empty_steps_are_ignored() {
         let records = monthly(&[("2026-01", 100), ("2026-02", 100)]);
-        let steps = vec![step("2026-13", INCOME_AFTER), step("2026-1", INCOME_AFTER), step("2026-02", 0), step("2025-01", INCOME_BEFORE)];
+        let steps = vec![
+            step("2026-13", INCOME_AFTER),
+            step("2026-1", INCOME_AFTER),
+            step("2026-02", 0),
+            step("2025-01", INCOME_BEFORE),
+        ];
         assert_eq!(
             lifestyle_inflation_steps(&records, &steps, day("2026-07-10"), manila()),
             StepsInflationResult::NeedsIncome
@@ -267,14 +273,21 @@ mod tests {
         assert_eq!(report.change_index, 3);
         assert_eq!(
             months_of(&report),
-            vec![("2025-12", 100_000), ("2026-01", 200_000), ("2026-02", 300_000), ("2026-03", 400_000), ("2026-04", 500_000)]
+            vec![
+                ("2025-12", 100_000),
+                ("2026-01", 200_000),
+                ("2026-02", 300_000),
+                ("2026-03", 400_000),
+                ("2026-04", 500_000)
+            ]
         );
         assert_eq!((report.before_avg_minor, report.after_avg_minor), (200_000, 450_000));
     }
 
     #[test]
     fn month_edges_follow_the_local_zone() {
-        let mut records = monthly(&[("2026-01", 100_000), ("2026-02", 100_000), ("2026-03", 100_000), ("2026-04", 100_000)]);
+        let mut records =
+            monthly(&[("2026-01", 100_000), ("2026-02", 100_000), ("2026-03", 100_000), ("2026-04", 100_000)]);
         records.push(spend(10, "2026-02-28T17:00:00.000Z", 60_000, false));
         let report = ready(lifestyle_inflation_steps(&records, &raise(), day("2026-05-02"), manila()));
         assert_eq!(months_of(&report)[2], ("2026-03", 160_000));
@@ -298,7 +311,8 @@ mod tests {
 
     #[test]
     fn before_window_starts_at_the_previous_step() {
-        let records = monthly(&[("2025-10", 900_000), ("2025-11", 100_000), ("2025-12", 100_000), ("2026-01", 100_000)]);
+        let records =
+            monthly(&[("2025-10", 900_000), ("2025-11", 100_000), ("2025-12", 100_000), ("2026-01", 100_000)]);
         let steps = vec![step("2025-11", INCOME_BEFORE), step("2026-01", INCOME_AFTER)];
         let report = ready(lifestyle_inflation_steps(&records, &steps, day("2026-03-01"), manila()));
         assert_eq!(report.before_months, 2);
@@ -307,15 +321,22 @@ mod tests {
 
     #[test]
     fn before_window_does_not_start_before_the_first_spending_month() {
-        let records = monthly(&[("2025-11", 100_000), ("2025-12", 300_000), ("2026-01", 200_000), ("2026-02", 200_000)]);
-        let report = ready(lifestyle_inflation_steps(&records, &[step("2020-01", INCOME_BEFORE), step("2026-01", INCOME_AFTER)], day("2026-03-05"), manila()));
+        let records =
+            monthly(&[("2025-11", 100_000), ("2025-12", 300_000), ("2026-01", 200_000), ("2026-02", 200_000)]);
+        let report = ready(lifestyle_inflation_steps(
+            &records,
+            &[step("2020-01", INCOME_BEFORE), step("2026-01", INCOME_AFTER)],
+            day("2026-03-05"),
+            manila(),
+        ));
         assert_eq!(report.before_months, 2);
         assert_eq!(report.before_avg_minor, 200_000);
     }
 
     #[test]
     fn latest_change_is_the_last_step_against_its_predecessor() {
-        let records = monthly(&[("2025-10", 100_000), ("2025-11", 100_000), ("2025-12", 200_000), ("2026-01", 200_000)]);
+        let records =
+            monthly(&[("2025-10", 100_000), ("2025-11", 100_000), ("2025-12", 200_000), ("2026-01", 200_000)]);
         let steps = vec![step("2025-12", 6_000_000), step("2024-01", INCOME_BEFORE), step("2025-06", INCOME_AFTER)];
         let report = ready(lifestyle_inflation_steps(&records, &steps, day("2026-02-01"), manila()));
         assert_eq!(report.change_month, "2025-12");
@@ -325,7 +346,8 @@ mod tests {
 
     #[test]
     fn transfers_are_not_spending() {
-        let mut records = monthly(&[("2026-01", 100_000), ("2026-02", 100_000), ("2026-03", 100_000), ("2026-04", 100_000)]);
+        let mut records =
+            monthly(&[("2026-01", 100_000), ("2026-02", 100_000), ("2026-03", 100_000), ("2026-04", 100_000)]);
         records.push(spend(10, "2026-03-20T12:00:00+08:00", 5_000_000, true));
         let report = ready(lifestyle_inflation_steps(&records, &raise(), day("2026-05-02"), manila()));
         assert_eq!(report.after_avg_minor, 100_000);
@@ -366,7 +388,8 @@ mod tests {
 
     #[test]
     fn spending_ratios_and_share_of_the_raise() {
-        let records = monthly(&[("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", 1_504_000), ("2026-04", 1_500_000)]);
+        let records =
+            monthly(&[("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", 1_504_000), ("2026-04", 1_500_000)]);
         let report = ready(lifestyle_inflation_steps(&records, &raise(), day("2026-05-02"), manila()));
         assert_eq!((report.before_avg_minor, report.after_avg_minor), (1_000_000, 1_502_000));
         assert_eq!(report.extra_spending_per_month_minor, 502_000);
@@ -380,10 +403,12 @@ mod tests {
 
     #[test]
     fn share_of_the_raise_is_not_clamped() {
-        let records = monthly(&[("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", 2_500_000), ("2026-04", 2_500_000)]);
+        let records =
+            monthly(&[("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", 2_500_000), ("2026-04", 2_500_000)]);
         let report = ready(lifestyle_inflation_steps(&records, &raise(), day("2026-05-02"), manila()));
         assert!((report.share_of_raise.unwrap() - 1.25).abs() < 1e-12);
-        let cheaper = monthly(&[("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", 400_000), ("2026-04", 400_000)]);
+        let cheaper =
+            monthly(&[("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", 400_000), ("2026-04", 400_000)]);
         let report = ready(lifestyle_inflation_steps(&cheaper, &raise(), day("2026-05-02"), manila()));
         assert!((report.share_of_raise.unwrap() + 0.5).abs() < 1e-12);
         assert_eq!(report.tier, InflationTier::Excellent);
@@ -391,7 +416,8 @@ mod tests {
 
     #[test]
     fn a_pay_cut_has_no_share_of_the_raise() {
-        let records = monthly(&[("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", 1_050_000), ("2026-04", 1_050_000)]);
+        let records =
+            monthly(&[("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", 1_050_000), ("2026-04", 1_050_000)]);
         let steps = vec![step("2025-01", 5_000_000), step("2026-03", 4_500_000)];
         let report = ready(lifestyle_inflation_steps(&records, &steps, day("2026-05-02"), manila()));
         assert_eq!(report.raise_per_month_minor, -500_000);
@@ -403,7 +429,8 @@ mod tests {
     #[test]
     fn tier_uses_the_ratio_thresholds() {
         let tier_at = |after: u64| {
-            let records = monthly(&[("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", after), ("2026-04", after)]);
+            let records =
+                monthly(&[("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", after), ("2026-04", after)]);
             let steps = vec![step("2025-01", 1_000_000), step("2026-03", 2_000_000)];
             ready(lifestyle_inflation_steps(&records, &steps, day("2026-05-02"), manila())).tier
         };

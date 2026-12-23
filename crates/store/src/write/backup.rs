@@ -18,11 +18,10 @@ pub fn restore_from_file(
     now: DateTime<Utc>,
 ) -> Result<RestoreOutcome, StoreError> {
     crate::read::backup::validate_db_file(candidate_path)?;
-    let mut candidate =
-        crate::db::open_without_backup(candidate_path, now).map_err(|error| match error {
-            StoreError::Db(cause) => crate::read::backup::invalid_backup(cause),
-            other => other,
-        })?;
+    let mut candidate = crate::db::open_without_backup(candidate_path, now).map_err(|error| match error {
+        StoreError::Db(cause) => crate::read::backup::invalid_backup(cause),
+        other => other,
+    })?;
     crate::read::backup::validate_current_db(&candidate)?;
     let repaired_dates = repair_dates(&mut candidate)?;
 
@@ -34,18 +33,14 @@ pub fn restore_from_file(
 fn repair_dates(candidate: &mut Connection) -> Result<u64, StoreError> {
     let tx = candidate.transaction()?;
     let stored: Vec<(i64, String)> = {
-        let mut statement =
-            tx.prepare("SELECT id, spent_at FROM expenses WHERE typeof(spent_at) = ?1")?;
+        let mut statement = tx.prepare("SELECT id, spent_at FROM expenses WHERE typeof(spent_at) = ?1")?;
         let rows = statement.query_map([TEXT_TYPE], |row| Ok((row.get(0)?, row.get(1)?)))?;
         rows.collect::<rusqlite::Result<Vec<_>>>()?
     };
     let mut count: u64 = 0;
     for (id, spent_at) in stored {
         if let Some(fixed) = repaired(&spent_at) {
-            tx.execute(
-                "UPDATE expenses SET spent_at = ?2 WHERE id = ?1",
-                params![id, fixed],
-            )?;
+            tx.execute("UPDATE expenses SET spent_at = ?2 WHERE id = ?1", params![id, fixed])?;
             count = count.saturating_add(1);
         }
     }
@@ -197,9 +192,7 @@ mod tests {
         let candidate_path = tmp("candidate-bad-value.db");
         let candidate = crate::db::open(candidate_path.to_str().unwrap(), fixed_now()).unwrap();
         insert_expense(&candidate, "should not import");
-        candidate
-            .execute("UPDATE expenses SET spent_at = CAST('someday' AS BLOB)", [])
-            .unwrap();
+        candidate.execute("UPDATE expenses SET spent_at = CAST('someday' AS BLOB)", []).unwrap();
         drop(candidate);
 
         let result = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now());
@@ -220,28 +213,15 @@ mod tests {
         let candidate_path = tmp("candidate-undated.db");
         let candidate = crate::db::open(candidate_path.to_str().unwrap(), fixed_now()).unwrap();
         insert_expense(&candidate, "kept");
-        candidate
-            .execute("UPDATE expenses SET spent_at = '+12026-07-08'", [])
-            .unwrap();
+        candidate.execute("UPDATE expenses SET spent_at = '+12026-07-08'", []).unwrap();
         insert_expense(&candidate, "garbage");
-        candidate
-            .execute(
-                "UPDATE expenses SET spent_at = 'someday' WHERE notes = 'garbage'",
-                [],
-            )
-            .unwrap();
+        candidate.execute("UPDATE expenses SET spent_at = 'someday' WHERE notes = 'garbage'", []).unwrap();
         drop(candidate);
 
         restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
 
-        let mut statement = live
-            .prepare("SELECT spent_at FROM expenses ORDER BY id")
-            .unwrap();
-        let stored: Vec<String> = statement
-            .query_map([], |row| row.get(0))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
+        let mut statement = live.prepare("SELECT spent_at FROM expenses ORDER BY id").unwrap();
+        let stored: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
         assert_eq!(stored, ["+12026-07-08", "someday"]);
         drop(statement);
         drop(live);
@@ -250,9 +230,7 @@ mod tests {
     }
 
     fn spent_ats(conn: &Connection) -> Vec<String> {
-        let mut statement = conn
-            .prepare("SELECT spent_at FROM expenses ORDER BY id")
-            .unwrap();
+        let mut statement = conn.prepare("SELECT spent_at FROM expenses ORDER BY id").unwrap();
         let rows = statement.query_map([], |row| row.get(0)).unwrap();
         rows.collect::<Result<Vec<_>, _>>().unwrap()
     }
@@ -276,17 +254,11 @@ mod tests {
         ];
         for spent_at in stored {
             insert_expense(&candidate, "row");
-            candidate
-                .execute(
-                    "UPDATE expenses SET spent_at = ?1 WHERE id = last_insert_rowid()",
-                    [spent_at],
-                )
-                .unwrap();
+            candidate.execute("UPDATE expenses SET spent_at = ?1 WHERE id = last_insert_rowid()", [spent_at]).unwrap();
         }
         drop(candidate);
 
-        let outcome =
-            restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+        let outcome = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
 
         assert_eq!(outcome.repaired_dates, 4);
         assert_eq!(
@@ -315,28 +287,20 @@ mod tests {
         let candidate_path = tmp("candidate-repair-updated.db");
         let candidate = crate::db::open(candidate_path.to_str().unwrap(), fixed_now()).unwrap();
         insert_expense(&candidate, "repaired");
-        candidate.execute("UPDATE expenses SET spent_at = '+02026-07-08', updated_at = '2026-01-02T03:04:05Z'", []).unwrap();
+        candidate
+            .execute("UPDATE expenses SET spent_at = '+02026-07-08', updated_at = '2026-01-02T03:04:05Z'", [])
+            .unwrap();
         drop(candidate);
 
-        let outcome =
-            restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+        let outcome = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
 
         assert_eq!(outcome.repaired_dates, 1);
         let row: (String, String, String) = live
-            .query_row(
-                "SELECT spent_at, created_at, updated_at FROM expenses",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
+            .query_row("SELECT spent_at, created_at, updated_at FROM expenses", [], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
             .unwrap();
-        assert_eq!(
-            row,
-            (
-                "2026-07-08".into(),
-                "2026-01-01".into(),
-                "2026-01-02T03:04:05Z".into()
-            )
-        );
+        assert_eq!(row, ("2026-07-08".into(), "2026-01-01".into(), "2026-01-02T03:04:05Z".into()));
         drop(live);
         remove_db_files(&live_path);
         remove_db_files(&candidate_path);
@@ -348,8 +312,7 @@ mod tests {
         let candidate_path = tmp("candidate-no-repair.db");
         std::fs::copy(fixture("synthetic-v5.db"), &candidate_path).unwrap();
 
-        let outcome =
-            restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+        let outcome = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
 
         assert_eq!(outcome.repaired_dates, 0);
         drop(live);

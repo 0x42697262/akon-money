@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
-use zone::DeviceZone;
 use rusqlite::{params, Connection};
+use zone::DeviceZone;
 
 use crate::currency::{lookup, Currency, DEFAULT_MAIN_CURRENCY, MAIN_CURRENCY_KEY};
 use crate::error::{ErrorCode, StoreError};
@@ -74,7 +74,8 @@ pub(crate) fn convert_for(
     if currency.code == main.code {
         return Ok(same(main, amount_minor));
     }
-    let rate = rate.ok_or_else(|| StoreError::Validation(ErrorCode::RateRequired { currency: currency.code.to_string() }))?;
+    let rate =
+        rate.ok_or_else(|| StoreError::Validation(ErrorCode::RateRequired { currency: currency.code.to_string() }))?;
     converted(currency, main, amount_minor, rate)
 }
 
@@ -83,7 +84,13 @@ pub fn rate_date_for(spent_at: &str, zone: &DeviceZone) -> Option<String> {
     zone.local_date_key(spent_at)
 }
 
-pub fn remember_rate(conn: &Connection, from_code: &str, to_code: &str, rate: &RateInput, now: DateTime<Utc>) -> Result<(), StoreError> {
+pub fn remember_rate(
+    conn: &Connection,
+    from_code: &str,
+    to_code: &str,
+    rate: &RateInput,
+    now: DateTime<Utc>,
+) -> Result<(), StoreError> {
     crate::expression::parse_rate(&rate.rate)?;
     conn.execute(
         "INSERT INTO exchange_rates (from_code, to_code, rate_date, rate, source, fetched_at)
@@ -122,7 +129,12 @@ fn update_row(conn: &Connection, id: i64, conversion: &Conversion) -> Result<(),
     Ok(())
 }
 
-pub fn apply_rate(conn: &mut Connection, from_code: &str, rate: &RateInput, now: DateTime<Utc>) -> Result<usize, StoreError> {
+pub fn apply_rate(
+    conn: &mut Connection,
+    from_code: &str,
+    rate: &RateInput,
+    now: DateTime<Utc>,
+) -> Result<usize, StoreError> {
     let currency = known(from_code)?;
     let tx = conn.transaction()?;
     let main = main_currency(&tx)?;
@@ -133,10 +145,10 @@ pub fn apply_rate(conn: &mut Connection, from_code: &str, rate: &RateInput, now:
              WHERE currency_code = ?1 AND main_currency_code = ?2 AND rate_date = ?3 AND rate_source = ?4
                  AND amount_minor > 0",
         )?;
-        let mapped = statement.query_map(
-            params![currency.code, main.code, rate.date, RateSource::EcbProvisional.as_str()],
-            |row| Ok((row.get::<_, i64>(0)?, positive_minor(row.get(1)?))),
-        )?;
+        let mapped = statement
+            .query_map(params![currency.code, main.code, rate.date, RateSource::EcbProvisional.as_str()], |row| {
+                Ok((row.get::<_, i64>(0)?, positive_minor(row.get(1)?)))
+            })?;
         mapped.collect::<rusqlite::Result<Vec<_>>>()?
     };
     for (id, amount_minor) in &rows {
@@ -156,17 +168,10 @@ pub fn rebase_main_currency(
     let main = known(new_main_code)?;
     let tx = conn.transaction()?;
     let rows: Vec<(i64, u64, String, String)> = {
-        let mut statement = tx.prepare(
-            "SELECT id, amount_minor, currency_code, spent_at FROM expenses WHERE amount_minor > 0",
-        )?;
-        let mapped = statement.query_map([], |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                positive_minor(row.get(1)?),
-                row.get(2)?,
-                row.get(3)?,
-            ))
-        })?;
+        let mut statement =
+            tx.prepare("SELECT id, amount_minor, currency_code, spent_at FROM expenses WHERE amount_minor > 0")?;
+        let mapped = statement
+            .query_map([], |row| Ok((row.get::<_, i64>(0)?, positive_minor(row.get(1)?), row.get(2)?, row.get(3)?)))?;
         mapped.collect::<rusqlite::Result<Vec<_>>>()?
     };
     for (id, amount_minor, currency_code, spent_at) in &rows {
@@ -183,7 +188,12 @@ pub fn rebase_main_currency(
                 .iter()
                 .find(|(code, rate)| lookup(code).is_some_and(|found| found.code == currency.code) && rate.date == date)
                 .map(|(_, rate)| rate)
-                .ok_or_else(|| StoreError::Validation(ErrorCode::RateMissing { currency: currency.code.to_string(), date: date.clone() }))?;
+                .ok_or_else(|| {
+                    StoreError::Validation(ErrorCode::RateMissing {
+                        currency: currency.code.to_string(),
+                        date: date.clone(),
+                    })
+                })?;
             remember_rate(&tx, currency.code, main.code, rate, now)?;
             converted(currency, main, *amount_minor, rate)?
         };
@@ -201,8 +211,8 @@ mod tests {
     use crate::error::StoreError;
     use crate::models::{NewExpense, RateInput, RateSource};
     use crate::read;
-    use crate::write;
     use crate::test_clock::{fixed_now, FIXED_NOW};
+    use crate::write;
     use crate::write::currency::{apply_rate, main_currency, rebase_main_currency, remember_rate};
 
     const MANILA: &str = "Asia/Manila";
@@ -243,8 +253,12 @@ mod tests {
     #[test]
     fn a_main_currency_expense_needs_no_rate() {
         let mut conn = mem();
-        let record = write::expenses::create(&mut conn, &expense(24_500, None, None, "2026-11-14"), fixed_now()).unwrap();
-        assert_eq!((record.main_amount_minor, record.exchange_rate.as_str(), record.rate_source.as_str()), (24_500, "1", "same"));
+        let record =
+            write::expenses::create(&mut conn, &expense(24_500, None, None, "2026-11-14"), fixed_now()).unwrap();
+        assert_eq!(
+            (record.main_amount_minor, record.exchange_rate.as_str(), record.rate_source.as_str()),
+            (24_500, "1", "same")
+        );
         assert_eq!(record.amount_display, "₱245.00");
     }
 
@@ -378,13 +392,7 @@ mod tests {
 
     const NON_POSITIVE: [i64; 3] = [-1, 0, i64::MIN];
 
-    fn insert_stored(
-        conn: &Connection,
-        amount: i64,
-        currency: &str,
-        source: &str,
-        spent_on: &str,
-    ) -> i64 {
+    fn insert_stored(conn: &Connection, amount: i64, currency: &str, source: &str, spent_on: &str) -> i64 {
         conn.execute(
             "INSERT INTO expenses (amount_minor, currency_code, notes, spent_at, created_at, updated_at,
                  main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date)
@@ -397,63 +405,31 @@ mod tests {
 
     fn stored(conn: &Connection, id: i64) -> (i64, String, String, String) {
         let record = read::expenses::get(conn, id).unwrap();
-        (
-            record.main_amount_minor,
-            record.main_currency_code,
-            record.exchange_rate,
-            record.rate_source,
-        )
+        (record.main_amount_minor, record.main_currency_code, record.exchange_rate, record.rate_source)
     }
 
     #[test]
     fn rebasing_skips_negative_and_zero_rows_and_leaves_them_unchanged() {
         let mut conn = mem();
-        let peso = write::expenses::create(
-            &mut conn,
-            &expense(12_762, None, None, "2026-11-14"),
-            fixed_now(),
-        )
-        .unwrap();
-        let skipped: Vec<i64> = NON_POSITIVE
-            .iter()
-            .map(|amount| insert_stored(&conn, *amount, "PHP", "same", "2026-11-13"))
-            .collect();
+        let peso = write::expenses::create(&mut conn, &expense(12_762, None, None, "2026-11-14"), fixed_now()).unwrap();
+        let skipped: Vec<i64> =
+            NON_POSITIVE.iter().map(|amount| insert_stored(&conn, *amount, "PHP", "same", "2026-11-13")).collect();
         let before: Vec<_> = skipped.iter().map(|id| stored(&conn, *id)).collect();
 
         let needs = read::currency::rebase_needs(&conn, "USD", &manila()).unwrap();
-        assert_eq!(
-            needs
-                .iter()
-                .map(|need| need.rate_date.as_str())
-                .collect::<Vec<_>>(),
-            vec!["2026-11-14"]
-        );
+        assert_eq!(needs.iter().map(|need| need.rate_date.as_str()).collect::<Vec<_>>(), vec!["2026-11-14"]);
         let changed = rebase_main_currency(
             &mut conn,
             "USD",
-            &[(
-                "PHP".to_string(),
-                rate("0.01567", RateSource::Ecb, "2026-11-14"),
-            )],
+            &[("PHP".to_string(), rate("0.01567", RateSource::Ecb, "2026-11-14"))],
             &manila(),
             fixed_now(),
         )
         .unwrap();
 
         assert_eq!(changed, 1);
-        assert_eq!(
-            read::expenses::get(&conn, peso.id)
-                .unwrap()
-                .main_amount_minor,
-            200
-        );
-        assert_eq!(
-            skipped
-                .iter()
-                .map(|id| stored(&conn, *id))
-                .collect::<Vec<_>>(),
-            before
-        );
+        assert_eq!(read::expenses::get(&conn, peso.id).unwrap().main_amount_minor, 200);
+        assert_eq!(skipped.iter().map(|id| stored(&conn, *id)).collect::<Vec<_>>(), before);
     }
 
     #[test]
@@ -461,12 +437,7 @@ mod tests {
         let mut conn = mem();
         let provisional = write::expenses::create(
             &mut conn,
-            &expense(
-                1_000,
-                Some("USD"),
-                Some(rate("60", RateSource::EcbProvisional, "2026-11-14")),
-                "2026-11-14",
-            ),
+            &expense(1_000, Some("USD"), Some(rate("60", RateSource::EcbProvisional, "2026-11-14")), "2026-11-14"),
             fixed_now(),
         )
         .unwrap();
@@ -476,28 +447,11 @@ mod tests {
             .collect();
         let before: Vec<_> = skipped.iter().map(|id| stored(&conn, *id)).collect();
 
-        let changed = apply_rate(
-            &mut conn,
-            "USD",
-            &rate("63", RateSource::Ecb, "2026-11-14"),
-            fixed_now(),
-        )
-        .unwrap();
+        let changed = apply_rate(&mut conn, "USD", &rate("63", RateSource::Ecb, "2026-11-14"), fixed_now()).unwrap();
 
         assert_eq!(changed, 1);
-        assert_eq!(
-            read::expenses::get(&conn, provisional.id)
-                .unwrap()
-                .main_amount_minor,
-            63_000
-        );
-        assert_eq!(
-            skipped
-                .iter()
-                .map(|id| stored(&conn, *id))
-                .collect::<Vec<_>>(),
-            before
-        );
+        assert_eq!(read::expenses::get(&conn, provisional.id).unwrap().main_amount_minor, 63_000);
+        assert_eq!(skipped.iter().map(|id| stored(&conn, *id)).collect::<Vec<_>>(), before);
         assert!(read::currency::provisional_needs(&conn).unwrap().is_empty());
     }
 

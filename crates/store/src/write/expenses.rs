@@ -19,7 +19,8 @@ pub fn create(conn: &mut Connection, new: &NewExpense, now: DateTime<Utc>) -> Re
 
 pub(crate) fn create_in(conn: &Connection, new: &NewExpense, now: DateTime<Utc>) -> Result<ExpenseRecord, StoreError> {
     let spent_at = validate(new)?;
-    let conversion = crate::write::currency::convert_for(conn, new.amount_minor, new.currency_code.as_deref(), new.rate.as_ref())?;
+    let conversion =
+        crate::write::currency::convert_for(conn, new.amount_minor, new.currency_code.as_deref(), new.rate.as_ref())?;
     let now = now.to_rfc3339();
     conn.execute(
         "INSERT INTO expenses
@@ -72,10 +73,7 @@ pub fn retag_many(
             )?;
         }
         for tag_id in remove_tag_ids {
-            tx.execute(
-                "DELETE FROM expense_tags WHERE expense_id = ?1 AND tag_id = ?2",
-                params![expense_id, tag_id],
-            )?;
+            tx.execute("DELETE FROM expense_tags WHERE expense_id = ?1 AND tag_id = ?2", params![expense_id, tag_id])?;
         }
     }
     tx.commit()?;
@@ -91,7 +89,8 @@ pub fn update(
     let spent_at = validate(new)?;
     let now = now.to_rfc3339();
     let tx = conn.transaction()?;
-    let conversion = crate::write::currency::convert_for(&tx, new.amount_minor, new.currency_code.as_deref(), new.rate.as_ref())?;
+    let conversion =
+        crate::write::currency::convert_for(&tx, new.amount_minor, new.currency_code.as_deref(), new.rate.as_ref())?;
     let changed = tx.execute(
         "UPDATE expenses SET
             amount_minor = ?2, notes = ?3, spent_at = ?4, updated_at = ?5,
@@ -129,8 +128,7 @@ pub fn set_spent_at(
     spent_at: &str,
     now: DateTime<Utc>,
 ) -> Result<ExpenseRecord, StoreError> {
-    let spent_at = normalize_spent_at(spent_at)
-        .ok_or(StoreError::Validation(ErrorCode::DateInvalid))?;
+    let spent_at = normalize_spent_at(spent_at).ok_or(StoreError::Validation(ErrorCode::DateInvalid))?;
     let tx = conn.transaction()?;
     let changed = tx.execute(
         "UPDATE expenses SET spent_at = ?2, updated_at = ?3 WHERE id = ?1",
@@ -165,7 +163,11 @@ pub fn delete_many(conn: &mut Connection, ids: &[i64]) -> Result<Vec<ExpenseReco
     Ok(deleted)
 }
 
-pub fn restore_many(conn: &mut Connection, rows: &[NewExpense], now: DateTime<Utc>) -> Result<Vec<ExpenseRecord>, StoreError> {
+pub fn restore_many(
+    conn: &mut Connection,
+    rows: &[NewExpense],
+    now: DateTime<Utc>,
+) -> Result<Vec<ExpenseRecord>, StoreError> {
     let tx = conn.transaction()?;
     let restored = rows.iter().map(|row| create_in(&tx, row, now)).collect::<Result<Vec<_>, _>>()?;
     tx.commit()?;
@@ -199,17 +201,11 @@ pub(crate) fn has_four_digit_year(year: i32) -> bool {
 }
 
 fn set_tags(conn: &Connection, expense_id: i64, tag_ids: &[i64]) -> Result<(), StoreError> {
-    conn.execute(
-        "DELETE FROM expense_tags WHERE expense_id = ?1",
-        params![expense_id],
-    )?;
+    conn.execute("DELETE FROM expense_tags WHERE expense_id = ?1", params![expense_id])?;
     let mut seen = std::collections::HashSet::new();
     for tid in tag_ids {
         if seen.insert(*tid) {
-            conn.execute(
-                "INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, ?2)",
-                params![expense_id, tid],
-            )?;
+            conn.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, ?2)", params![expense_id, tid])?;
         }
     }
     Ok(())
@@ -218,8 +214,8 @@ fn set_tags(conn: &Connection, expense_id: i64, tag_ids: &[i64]) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_clock::{fixed_now, FIXED_NOW};
     use crate::read;
+    use crate::test_clock::{fixed_now, FIXED_NOW};
 
     fn mem() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
@@ -275,10 +271,7 @@ mod tests {
         let mut conn = mem();
         let first = create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap().id;
 
-        assert!(matches!(
-            retag_many(&mut conn, &[first, 999_999], &[72], &[], fixed_now()),
-            Err(StoreError::NotFound)
-        ));
+        assert!(matches!(retag_many(&mut conn, &[first, 999_999], &[72], &[], fixed_now()), Err(StoreError::NotFound)));
         assert_eq!(tag_ids(&conn, first), [0]);
         assert!(retag_many(&mut conn, &[first], &[888_888], &[], fixed_now()).is_err());
         assert_eq!(tag_ids(&conn, first), [0]);
@@ -309,10 +302,7 @@ mod tests {
     #[test]
     fn rejects_zero_amount() {
         let mut conn = mem();
-        assert!(matches!(
-            create(&mut conn, &sample(0, vec![]), fixed_now()),
-            Err(StoreError::Validation(_))
-        ));
+        assert!(matches!(create(&mut conn, &sample(0, vec![]), fixed_now()), Err(StoreError::Validation(_))));
     }
 
     #[test]
@@ -322,10 +312,7 @@ mod tests {
         expense.notes = "a".repeat(MAX_NOTE_CHARS + 1);
         let err = create(&mut conn, &expense, fixed_now()).unwrap_err();
         assert!(matches!(err, StoreError::Validation(_)));
-        assert_eq!(
-            err.to_string(),
-            "note exceeds the maximum length of 64 characters"
-        );
+        assert_eq!(err.to_string(), "note exceeds the maximum length of 64 characters");
     }
 
     #[test]
@@ -353,9 +340,7 @@ mod tests {
     fn create_rolls_back_when_a_tag_link_fails() {
         let mut conn = mem();
         assert!(create(&mut conn, &sample(100, vec![9999]), fixed_now()).is_err());
-        let count: i64 = conn
-            .query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0))
-            .unwrap();
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0)).unwrap();
         assert_eq!(count, 0);
     }
 
@@ -416,10 +401,7 @@ mod tests {
         let mut conn = mem();
         let rec = create(&mut conn, &sample(100, vec![]), fixed_now()).unwrap();
         delete(&mut conn, rec.id).unwrap();
-        assert!(matches!(
-            read::expenses::get(&conn, rec.id),
-            Err(StoreError::NotFound)
-        ));
+        assert!(matches!(read::expenses::get(&conn, rec.id), Err(StoreError::NotFound)));
     }
 
     fn count(conn: &Connection) -> i64 {
@@ -491,11 +473,7 @@ mod tests {
         )
         .unwrap();
         let id = conn.last_insert_rowid();
-        conn.execute(
-            "INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 3)",
-            [id],
-        )
-        .unwrap();
+        conn.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 3)", [id]).unwrap();
         id
     }
 
@@ -519,18 +497,12 @@ mod tests {
             (1000, "USD", 58000, "58")
         );
         assert_eq!(
-            (
-                record.rate_source.as_str(),
-                record.rate_date.as_str(),
-                record.notes.as_str()
-            ),
+            (record.rate_source.as_str(), record.rate_date.as_str(), record.notes.as_str()),
             ("manual", "2026-11-14", "undated")
         );
         assert_eq!(tag_ids(&conn, id), [3]);
         let manila = zone::DeviceZone::parse("Asia/Manila").unwrap();
-        assert!(read::expenses::needing_date(&conn, &manila)
-            .unwrap()
-            .is_empty());
+        assert!(read::expenses::needing_date(&conn, &manila).unwrap().is_empty());
         assert_eq!(read::expenses::dated(&conn, &manila).unwrap().len(), 1);
     }
 
@@ -538,8 +510,7 @@ mod tests {
     fn set_spent_at_takes_an_instant_like_a_create() {
         let mut conn = mem();
         let id = insert_undated(&conn, "someday");
-        let record =
-            set_spent_at(&mut conn, id, " 2026-07-08T12:00:00+08:00 ", fixed_now()).unwrap();
+        let record = set_spent_at(&mut conn, id, " 2026-07-08T12:00:00+08:00 ", fixed_now()).unwrap();
         assert_eq!(record.spent_at, "2026-07-08T12:00:00+08:00");
     }
 
@@ -547,29 +518,17 @@ mod tests {
     fn set_spent_at_refuses_a_date_a_create_would_refuse_and_changes_nothing() {
         let mut conn = mem();
         let id = insert_undated(&conn, "someday");
-        for bad in [
-            "+12026-07-08",
-            "-0001-01-01",
-            "9999-12-31T23:00:00-05:00",
-            "yesterday",
-            "",
-        ] {
+        for bad in ["+12026-07-08", "-0001-01-01", "9999-12-31T23:00:00-05:00", "yesterday", ""] {
             let err = set_spent_at(&mut conn, id, bad, fixed_now()).unwrap_err();
             assert_eq!(err.to_string(), "invalid date", "{bad}");
         }
         let stored = read::expenses::get(&conn, id).unwrap();
-        assert_eq!(
-            (stored.spent_at.as_str(), stored.updated_at.as_str()),
-            ("someday", "2026-01-01")
-        );
+        assert_eq!((stored.spent_at.as_str(), stored.updated_at.as_str()), ("someday", "2026-01-01"));
     }
 
     #[test]
     fn set_spent_at_on_a_missing_row_is_not_found() {
         let mut conn = mem();
-        assert!(matches!(
-            set_spent_at(&mut conn, 404, "2026-07-08", fixed_now()),
-            Err(StoreError::NotFound)
-        ));
+        assert!(matches!(set_spent_at(&mut conn, 404, "2026-07-08", fixed_now()), Err(StoreError::NotFound)));
     }
 }

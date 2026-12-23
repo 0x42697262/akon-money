@@ -15,12 +15,30 @@ struct LineChange {
 }
 
 const HALF_CHANGES: [(&str, LineChange); 6] = [
-    ("analyze-all.json", LineChange { line: 1431, old: "   \"avg_per_tx\": 570.8449999999999,", new: "   \"avg_per_tx\": 570.845," }),
-    ("analyze-all.json", LineChange { line: 2615, old: "   \"avg_per_tx\": 81.41499999999999,", new: "   \"avg_per_tx\": 81.415," }),
-    ("analyze-all.json", LineChange { line: 11999, old: "   \"avg30\": 2940.2549999999997", new: "   \"avg30\": 2940.255" }),
-    ("analyze-all.json", LineChange { line: 12557, old: "   \"avg30\": 1586.8349999999998", new: "   \"avg30\": 1586.835" }),
-    ("analyze-2025.json", LineChange { line: 1559, old: "   \"avg_per_tx\": 81.41499999999999,", new: "   \"avg_per_tx\": 81.415," }),
-    ("analyze-last-90-days.json", LineChange { line: 1811, old: "   \"avg30\": 1586.8349999999998", new: "   \"avg30\": 1586.835" }),
+    (
+        "analyze-all.json",
+        LineChange { line: 1431, old: "   \"avg_per_tx\": 570.8449999999999,", new: "   \"avg_per_tx\": 570.845," },
+    ),
+    (
+        "analyze-all.json",
+        LineChange { line: 2615, old: "   \"avg_per_tx\": 81.41499999999999,", new: "   \"avg_per_tx\": 81.415," },
+    ),
+    (
+        "analyze-all.json",
+        LineChange { line: 11999, old: "   \"avg30\": 2940.2549999999997", new: "   \"avg30\": 2940.255" },
+    ),
+    (
+        "analyze-all.json",
+        LineChange { line: 12557, old: "   \"avg30\": 1586.8349999999998", new: "   \"avg30\": 1586.835" },
+    ),
+    (
+        "analyze-2025.json",
+        LineChange { line: 1559, old: "   \"avg_per_tx\": 81.41499999999999,", new: "   \"avg_per_tx\": 81.415," },
+    ),
+    (
+        "analyze-last-90-days.json",
+        LineChange { line: 1811, old: "   \"avg30\": 1586.8349999999998", new: "   \"avg30\": 1586.835" },
+    ),
 ];
 
 fn repo() -> PathBuf {
@@ -91,6 +109,9 @@ fn goldens_differ_from_the_base_commit_only_by_the_listed_values() {
     for name in names {
         let base = base_golden(&name);
         let current = current_golden(&name);
-        assert!(current == expected_from_base(&name, &base), "{name} differs from {BASE_COMMIT} outside the listed changes");
+        assert!(
+            current == expected_from_base(&name, &base),
+            "{name} differs from {BASE_COMMIT} outside the listed changes"
+        );
     }
 }

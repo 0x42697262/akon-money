@@ -3,7 +3,9 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-use crate::calendar::{add_months, day_of_year, days_in_year, month_end_day, month_universe, parse_date, MONTHS_PER_YEAR};
+use crate::calendar::{
+    add_months, day_of_year, days_in_year, month_end_day, month_universe, parse_date, MONTHS_PER_YEAR,
+};
 use crate::constants::{
     AVERAGE_MONTH_DAYS, DEFAULT_COLOR, FALLBACK_VOLATILITY_SHARE, PACE_STEP_DAYS, PERCENT, PROJECTION_HORIZON_MONTHS,
     PROJECTION_RECENT_MONTHS, PROJECTION_TRAILING_MONTHS, YEAR_END_AMBER_AT_MOST, YEAR_END_GREEN_BELOW,
@@ -114,7 +116,13 @@ pub(crate) fn monthly_totals(txns: &[Txn]) -> Vec<MonthlyTotal> {
             *total += txn.major();
         }
     }
-    months.iter().map(|month| MonthlyTotal { month: month.clone(), total: totals.get(month.as_str()).copied().unwrap_or_default() }).collect()
+    months
+        .iter()
+        .map(|month| MonthlyTotal {
+            month: month.clone(),
+            total: totals.get(month.as_str()).copied().unwrap_or_default(),
+        })
+        .collect()
 }
 
 fn or_if_zero(value: f64, fallback: f64) -> f64 {

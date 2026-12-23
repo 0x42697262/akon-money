@@ -3,8 +3,7 @@ pub type Day = (i32, u32, u32);
 pub const SEED: u64 = 0x0A4B_0A4B_2026_1114;
 pub const FIRST_DAY: Day = (2024, 11, 1);
 pub const LAST_DAY: Day = (2026, 11, 14);
-pub const VACATIONS: &[(Day, Day)] =
-    &[((2025, 4, 14), (2025, 4, 20)), ((2026, 2, 2), (2026, 2, 6))];
+pub const VACATIONS: &[(Day, Day)] = &[((2025, 4, 14), (2025, 4, 20)), ((2026, 2, 2), (2026, 2, 6))];
 
 pub const LOCAL_UTC_OFFSET_HOURS: i64 = 8;
 pub const LOCAL_OFFSET_SUFFIX: &str = "+08:00";

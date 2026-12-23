@@ -35,8 +35,7 @@ fn synthetic_data_compares_the_year_before_the_raise_with_the_months_after() {
     let after: i64 = report.months[report.change_index as usize..].iter().map(|month| month.spent_minor).sum();
     assert_eq!((before, after), (BEFORE_TOTAL_MINOR, AFTER_TOTAL_MINOR));
     assert_eq!((report.before_avg_minor, report.after_avg_minor), (BEFORE_AVG_MINOR, AFTER_AVG_MINOR));
-    let spending_multiplier =
-        (AFTER_TOTAL_MINOR * BEFORE_MONTHS) as f64 / (BEFORE_TOTAL_MINOR * AFTER_MONTHS) as f64;
+    let spending_multiplier = (AFTER_TOTAL_MINOR * BEFORE_MONTHS) as f64 / (BEFORE_TOTAL_MINOR * AFTER_MONTHS) as f64;
     let income_multiplier = INCOME_AFTER_MINOR as f64 / INCOME_BEFORE_MINOR as f64;
     assert!(numbers_match(report.spending_multiplier, spending_multiplier));
     assert!(numbers_match(report.income_multiplier, income_multiplier));

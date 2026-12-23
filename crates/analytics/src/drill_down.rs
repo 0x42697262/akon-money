@@ -142,9 +142,7 @@ pub fn drill_down(
     let days = inclusive_days(from, to);
     let baseline = baseline_window(&rows, from).map(|(base_from, base_to)| {
         let sum = total_minor(
-            rows.iter()
-                .filter(|row| row.matches && base_from <= row.date && row.date <= base_to)
-                .map(|row| row.amount),
+            rows.iter().filter(|row| row.matches && base_from <= row.date && row.date <= base_to).map(|row| row.amount),
         );
         sum as f64 / inclusive_days(base_from, base_to) as f64 * days as f64
     });
@@ -328,8 +326,7 @@ mod tests {
 
     #[test]
     fn a_month_uses_that_month_whatever_the_period() {
-        let drill =
-            drill_down(&records(), &DrillFilter::Month("2026-09".into()), october(), day("2026-10-31"), zone());
+        let drill = drill_down(&records(), &DrillFilter::Month("2026-09".into()), october(), day("2026-10-31"), zone());
         assert_eq!((drill.from.as_str(), drill.to.as_str()), ("2026-09-01", "2026-09-30"));
         assert_eq!((drill.total, drill.count), (1_030_000, 2));
         assert_eq!(drill.share_pct, 100.0);
@@ -337,8 +334,7 @@ mod tests {
 
     #[test]
     fn a_tier_keeps_the_amounts_inside_its_bounds() {
-        let drill =
-            drill_down(&records(), &DrillFilter::Tier("Medium".into()), october(), day("2026-10-31"), zone());
+        let drill = drill_down(&records(), &DrillFilter::Tier("Medium".into()), october(), day("2026-10-31"), zone());
         assert_eq!(drill.expense_ids, vec![100]);
         let small = drill_down(&records(), &DrillFilter::Tier("Small".into()), october(), day("2026-10-31"), zone());
         assert_eq!(small.expense_ids, vec![101]);

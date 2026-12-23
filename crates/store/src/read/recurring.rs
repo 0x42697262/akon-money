@@ -47,12 +47,9 @@ fn matching_months(candidate: &Charge, same_tags: &[&Charge]) -> usize {
             let low = target.checked_sub_signed(window).unwrap_or(NaiveDate::MIN);
             let high = target.checked_add_signed(window).unwrap_or(NaiveDate::MAX);
             let start = same_tags.partition_point(|earlier| earlier.date < low);
-            same_tags
-                .get(start..)
-                .unwrap_or_default()
-                .iter()
-                .take_while(|earlier| earlier.date <= high)
-                .any(|earlier| earlier.id != candidate.id && similar_amount(earlier.amount_minor, candidate.amount_minor))
+            same_tags.get(start..).unwrap_or_default().iter().take_while(|earlier| earlier.date <= high).any(
+                |earlier| earlier.id != candidate.id && similar_amount(earlier.amount_minor, candidate.amount_minor),
+            )
         })
         .count()
 }
@@ -81,11 +78,7 @@ mod tests {
     }
 
     fn rent_history(months: &[&str]) -> Vec<Charge> {
-        months
-            .iter()
-            .enumerate()
-            .map(|(index, date)| charge(index as i64 + 1, date, 1_500_000, &[10]))
-            .collect()
+        months.iter().enumerate().map(|(index, date)| charge(index as i64 + 1, date, 1_500_000, &[10])).collect()
     }
 
     #[test]
@@ -115,10 +108,7 @@ mod tests {
     fn the_day_must_stay_within_the_window() {
         let history = rent_history(&["2026-08-05", "2026-09-05", "2026-10-05"]);
         assert!(recurring_ids(&history, &[charge(99, "2026-11-01", 1_500_000, &[10])]).is_empty());
-        assert_eq!(
-            recurring_ids(&history, &[charge(99, "2026-11-02", 1_500_000, &[10])]),
-            HashSet::from([99])
-        );
+        assert_eq!(recurring_ids(&history, &[charge(99, "2026-11-02", 1_500_000, &[10])]), HashSet::from([99]));
     }
 
     #[test]
@@ -135,10 +125,7 @@ mod tests {
             charge(2, "2026-09-10", 275_000, &[12]),
             charge(3, "2026-10-10", 227_300, &[12]),
         ];
-        assert_eq!(
-            recurring_ids(&history, &[charge(99, "2026-11-10", 250_000, &[12])]),
-            HashSet::from([99])
-        );
+        assert_eq!(recurring_ids(&history, &[charge(99, "2026-11-10", 250_000, &[12])]), HashSet::from([99]));
         assert!(recurring_ids(&history, &[charge(99, "2026-11-10", 200_000, &[12])]).is_empty());
     }
 
@@ -152,10 +139,7 @@ mod tests {
             charge(5, "2026-09-10", 50_000, &[]),
             charge(6, "2026-10-10", 50_000, &[]),
         ];
-        assert_eq!(
-            recurring_ids(&history, &[charge(99, "2026-11-10", 50_000, &[28, 15])]),
-            HashSet::from([99])
-        );
+        assert_eq!(recurring_ids(&history, &[charge(99, "2026-11-10", 50_000, &[28, 15])]), HashSet::from([99]));
         assert!(recurring_ids(&history, &[charge(98, "2026-11-10", 50_000, &[15])]).is_empty());
         assert!(recurring_ids(&history, &[charge(97, "2026-11-10", 50_000, &[])]).is_empty());
     }

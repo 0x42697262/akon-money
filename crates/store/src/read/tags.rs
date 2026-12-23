@@ -8,8 +8,7 @@ use crate::error::StoreError;
 use crate::models::{Tag, TagUsage};
 
 pub fn list(conn: &Connection) -> Result<Vec<Tag>, StoreError> {
-    let mut stmt =
-        conn.prepare("SELECT id, name, color, category, is_transfer FROM tags ORDER BY name")?;
+    let mut stmt = conn.prepare("SELECT id, name, color, category, is_transfer FROM tags ORDER BY name")?;
     let rows = stmt.query_map([], row_to_tag)?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
@@ -79,37 +78,26 @@ pub fn usage(conn: &Connection) -> Result<Vec<TagUsage>, StoreError> {
         "SELECT t.id, COUNT(et.expense_id) FROM tags t LEFT JOIN expense_tags et ON et.tag_id = t.id
          GROUP BY t.id ORDER BY t.id",
     )?;
-    let rows = stmt.query_map([], |row| {
-        Ok(TagUsage { tag_id: row.get(0)?, uses: row.get::<_, i64>(1)?.max(0) as u64 })
-    })?;
+    let rows =
+        stmt.query_map([], |row| Ok(TagUsage { tag_id: row.get(0)?, uses: row.get::<_, i64>(1)?.max(0) as u64 }))?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
 pub fn get(conn: &Connection, id: i64) -> Result<Tag, StoreError> {
-    conn.query_row(
-        "SELECT id, name, color, category, is_transfer FROM tags WHERE id = ?1",
-        params![id],
-        row_to_tag,
-    )
-    .optional()?
-    .ok_or(StoreError::NotFound)
+    conn.query_row("SELECT id, name, color, category, is_transfer FROM tags WHERE id = ?1", params![id], row_to_tag)
+        .optional()?
+        .ok_or(StoreError::NotFound)
 }
 
 fn row_to_tag(row: &rusqlite::Row) -> rusqlite::Result<Tag> {
-    Ok(Tag {
-        id: row.get(0)?,
-        name: row.get(1)?,
-        color: row.get(2)?,
-        category: row.get(3)?,
-        is_transfer: row.get(4)?,
-    })
+    Ok(Tag { id: row.get(0)?, name: row.get(1)?, color: row.get(2)?, category: row.get(3)?, is_transfer: row.get(4)? })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_clock::fixed_now;
     use crate::models::NewExpense;
+    use crate::test_clock::fixed_now;
     use crate::write;
 
     fn mem() -> Connection {

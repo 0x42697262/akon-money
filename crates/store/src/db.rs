@@ -304,22 +304,17 @@ mod tests {
     fn migrate_is_repeatable() {
         let conn = mem();
         migrate(&conn, fixed_now()).unwrap();
-        let tags: i64 = conn
-            .query_row("SELECT COUNT(*) FROM tags", [], |row| row.get(0))
-            .unwrap();
+        let tags: i64 = conn.query_row("SELECT COUNT(*) FROM tags", [], |row| row.get(0)).unwrap();
         assert_eq!(tags, SEED_TAGS.len() as i64);
     }
 
     #[test]
     fn migrate_rejects_and_preserves_a_future_schema_version() {
         let conn = Connection::open_in_memory().unwrap();
-        conn.pragma_update(None, USER_VERSION_PRAGMA, SCHEMA_VERSION + 1)
-            .unwrap();
+        conn.pragma_update(None, USER_VERSION_PRAGMA, SCHEMA_VERSION + 1).unwrap();
 
         assert!(matches!(migrate(&conn, fixed_now()), Err(StoreError::Validation(_))));
-        let version: i64 = conn
-            .pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
-            .unwrap();
+        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap();
         assert_eq!(version, SCHEMA_VERSION + 1);
     }
 
@@ -339,22 +334,16 @@ mod tests {
     #[test]
     fn seeds_starter_tags() {
         let conn = mem();
-        let food: String = conn
-            .query_row("SELECT name FROM tags WHERE id = 0", [], |row| row.get(0))
-            .unwrap();
+        let food: String = conn.query_row("SELECT name FROM tags WHERE id = 0", [], |row| row.get(0)).unwrap();
         assert_eq!(food, "Daily Food");
-        let untracked: String = conn
-            .query_row("SELECT name FROM tags WHERE id = 101", [], |row| row.get(0))
-            .unwrap();
+        let untracked: String = conn.query_row("SELECT name FROM tags WHERE id = 101", [], |row| row.get(0)).unwrap();
         assert_eq!(untracked, "Untracked");
     }
 
     #[test]
     fn backfills_tag_categories() {
         let conn = mem();
-        let cat: String = conn
-            .query_row("SELECT category FROM tags WHERE id = 0", [], |row| row.get(0))
-            .unwrap();
+        let cat: String = conn.query_row("SELECT category FROM tags WHERE id = 0", [], |row| row.get(0)).unwrap();
         assert_eq!(cat, "Food");
     }
 
@@ -363,11 +352,9 @@ mod tests {
         let conn = mem();
         for table in ["expenses", "tags", "expense_tags"] {
             let count: i64 = conn
-                .query_row(
-                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
-                    [table],
-                    |row| row.get(0),
-                )
+                .query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1", [table], |row| {
+                    row.get(0)
+                })
                 .unwrap();
             assert_eq!(count, 1, "table {table} missing");
         }
@@ -394,25 +381,18 @@ mod tests {
         let conn = v5_database();
         migrate(&conn, fixed_now()).unwrap();
 
-        let version: i64 = conn
-            .pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
-            .unwrap();
+        let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap();
         assert_eq!(version, SCHEMA_VERSION);
-        let rows: i64 = conn
-            .query_row("SELECT COUNT(*) FROM app_state", [], |row| row.get(0))
-            .unwrap();
+        let rows: i64 = conn.query_row("SELECT COUNT(*) FROM app_state", [], |row| row.get(0)).unwrap();
         assert_eq!(rows, 0);
-        let notes: String = conn
-            .query_row("SELECT notes FROM expenses", [], |row| row.get(0))
-            .unwrap();
+        let notes: String = conn.query_row("SELECT notes FROM expenses", [], |row| row.get(0)).unwrap();
         assert_eq!(notes, "jeepney");
     }
 
     #[test]
     fn app_state_table_has_the_v6_columns() {
         let conn = mem();
-        conn.prepare("SELECT key, version, value, updated_at FROM app_state LIMIT 0")
-            .unwrap();
+        conn.prepare("SELECT key, version, value, updated_at FROM app_state LIMIT 0").unwrap();
     }
 
     #[test]
@@ -504,7 +484,10 @@ mod tests {
         let conn = open(&path, fixed_now()).unwrap();
 
         assert_eq!(version_of(&path), SCHEMA_VERSION);
-        assert_eq!(backups_in(&dir), vec![format!("akon-money.db{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")]);
+        assert_eq!(
+            backups_in(&dir),
+            vec![format!("akon-money.db{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")]
+        );
         let backup = format!("{path}{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}");
         let summary = crate::read::backup::inspect_db_file(&backup).unwrap();
         assert_eq!((summary.schema_version, summary.expense_count, summary.tag_count), (6, 2169, 41));
@@ -548,7 +531,9 @@ mod tests {
         let conn = open(&path, fixed_now()).unwrap();
 
         let mut expected: Vec<String> = LOOKALIKE_SIBLINGS.iter().map(|name| name.to_string()).collect();
-        expected.extend(["akon-money.db", "akon-money.db-shm", "akon-money.db-wal", "akon-money.db.pre-v6.bak"].map(String::from));
+        expected.extend(
+            ["akon-money.db", "akon-money.db-shm", "akon-money.db-wal", "akon-money.db.pre-v6.bak"].map(String::from),
+        );
         expected.sort();
         assert_eq!(files_in(&dir), expected);
         drop(conn);
@@ -600,7 +585,10 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM expenses WHERE notes = 'only in the wal'", [], |row| row.get(0))
             .unwrap();
         assert_eq!(notes, 1);
-        assert_eq!(backups_in(&dir), vec![format!("akon-money.db{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")]);
+        assert_eq!(
+            backups_in(&dir),
+            vec![format!("akon-money.db{PRE_MIGRATION_BACKUP_MARKER}6{PRE_MIGRATION_BACKUP_SUFFIX}")]
+        );
         drop((copy, conn, writer));
         remove_dir_if_present(&dir);
     }
@@ -700,11 +688,9 @@ mod tests {
     fn expenses_table_does_not_have_description_column() {
         let conn = mem();
         let has_description: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM pragma_table_info('expenses') WHERE name='description'",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT COUNT(*) FROM pragma_table_info('expenses') WHERE name='description'", [], |row| {
+                row.get(0)
+            })
             .unwrap();
 
         assert_eq!(has_description, 0);

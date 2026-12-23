@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::constants::{
-    PERCENT, COMPOUND_RATE, COMPOUND_YEARS, DAYS_PER_YEAR, MOMENTUM_LARGE_FLOOR, MONTHS_PER_YEAR_F64, SHOPPING_KEYWORD,
+    COMPOUND_RATE, COMPOUND_YEARS, DAYS_PER_YEAR, MOMENTUM_LARGE_FLOOR, MONTHS_PER_YEAR_F64, PERCENT, SHOPPING_KEYWORD,
     SOLVER_MAX_CUT_SHARE, SOLVER_MIN_MULTIPLIER, TRIM_MULTIPLIER, TRIM_TOP_COUNT, ZERO_SHOPPING_MONTHS,
 };
 use crate::extended::projection::monthly_totals;
@@ -204,8 +204,7 @@ pub fn solve_for_savings(categories: &[ScenarioCategory], target: f64) -> Saving
             break;
         }
         let savings = remaining.min(category.baseline_annual * SOLVER_MAX_CUT_SHARE);
-        let multiplier =
-            if category.baseline_annual > 0.0 { 1.0 - savings / category.baseline_annual } else { 1.0 };
+        let multiplier = if category.baseline_annual > 0.0 { 1.0 - savings / category.baseline_annual } else { 1.0 };
         rules.push(ScenarioRule {
             category: category.category.clone(),
             rule_type: ScenarioRuleType::Multiplier,
@@ -248,11 +247,8 @@ pub fn scenario_report(txns: &[Txn], projection: &ProjectionReport) -> ScenarioR
         .iter()
         .find(|row| row.category.to_lowercase().contains(SHOPPING_KEYWORD))
         .or_else(|| discretionary.first().copied());
-    let prior_multiplier = if baseline_annual > 0.0 && prior_annual > 0.0 {
-        (prior_annual / baseline_annual).min(1.0)
-    } else {
-        1.0
-    };
+    let prior_multiplier =
+        if baseline_annual > 0.0 && prior_annual > 0.0 { (prior_annual / baseline_annual).min(1.0) } else { 1.0 };
     let first_day = txns.first().map_or(0, |txn| txn.day_index);
     let last_day = txns.last().map_or(0, |txn| txn.day_index);
     let range_years = (last_day - first_day + 1).max(1) as f64 / DAYS_PER_YEAR;
@@ -260,7 +256,8 @@ pub fn scenario_report(txns: &[Txn], projection: &ProjectionReport) -> ScenarioR
     for txn in txns.iter().filter(|txn| txn.major() >= MOMENTUM_LARGE_FLOOR) {
         *large_by_category.entry(txn.category.as_str()).or_insert(0.0) += txn.major() / range_years;
     }
-    let large_of = |category: &ScenarioCategory| large_by_category.get(category.category.as_str()).copied().unwrap_or_default();
+    let large_of =
+        |category: &ScenarioCategory| large_by_category.get(category.category.as_str()).copied().unwrap_or_default();
 
     let presets = [
         (

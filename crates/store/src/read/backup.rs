@@ -17,16 +17,11 @@ const NO_INTEGRITY_RESULT: &str = "no result";
 
 /// Size of the database file plus its WAL file, and the row counts.
 pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
-    let size_bytes = fs::metadata(db_path)?
-        .len()
-        .saturating_add(size_if_present(Path::new(&format!("{db_path}{WAL_SUFFIX}")))?);
+    let size_bytes =
+        fs::metadata(db_path)?.len().saturating_add(size_if_present(Path::new(&format!("{db_path}{WAL_SUFFIX}")))?);
     let expense_count: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0))?;
     let tag_count: i64 = conn.query_row("SELECT COUNT(*) FROM tags", [], |row| row.get(0))?;
-    Ok(DbStats {
-        size_bytes,
-        expense_count: expense_count as u64,
-        tag_count: tag_count as u64,
-    })
+    Ok(DbStats { size_bytes, expense_count: expense_count as u64, tag_count: tag_count as u64 })
 }
 
 pub fn snapshot_to_file(conn: &Connection, dest_path: &str) -> Result<u64, StoreError> {
@@ -38,8 +33,7 @@ pub fn snapshot_to_file(conn: &Connection, dest_path: &str) -> Result<u64, Store
 /// Validate an unmigrated candidate without changing it. Older supported
 /// versions are accepted here and migrated on the command side before import.
 pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(invalid_backup)?;
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(invalid_backup)?;
     let version = validate_health(&conn)?;
     if !(1..=SCHEMA_VERSION).contains(&version) {
         return Err(StoreError::Validation(ErrorCode::BackupSchemaUnsupported { version }));
@@ -47,11 +41,7 @@ pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
 
     for table in ["expenses", "tags", "expense_tags"] {
         let count: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
-                [table],
-                |row| row.get(0),
-            )
+            .query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1", [table], |row| row.get(0))
             .map_err(invalid_backup)?;
         if count != 1 {
             return Err(StoreError::Validation(ErrorCode::BackupTableMissing { table: table.to_string() }));
@@ -63,22 +53,15 @@ pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
 /// Validate an unmigrated candidate and count what a restore would bring in.
 pub fn inspect_db_file(path: &str) -> Result<BackupSummary, StoreError> {
     validate_db_file(path)?;
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(invalid_backup)?;
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(invalid_backup)?;
     let count = |table: &str| -> Result<u64, StoreError> {
-        let count: i64 = conn
-            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row.get(0))
-            .map_err(invalid_backup)?;
+        let count: i64 =
+            conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row.get(0)).map_err(invalid_backup)?;
         Ok(count as u64)
     };
-    let schema_version = conn
-        .pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
-        .map_err(invalid_backup)?;
-    Ok(BackupSummary {
-        expense_count: count("expenses")?,
-        tag_count: count("tags")?,
-        schema_version,
-    })
+    let schema_version =
+        conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).map_err(invalid_backup)?;
+    Ok(BackupSummary { expense_count: count("expenses")?, tag_count: count("tags")?, schema_version })
 }
 
 /// Validate a candidate after migrations have brought it to the current
@@ -87,7 +70,10 @@ pub fn inspect_db_file(path: &str) -> Result<BackupSummary, StoreError> {
 pub fn validate_current_db(conn: &Connection) -> Result<(), StoreError> {
     let version = validate_health(conn)?;
     if version != SCHEMA_VERSION {
-        return Err(StoreError::Validation(ErrorCode::BackupSchemaMismatch { expected: SCHEMA_VERSION, found: version }));
+        return Err(StoreError::Validation(ErrorCode::BackupSchemaMismatch {
+            expected: SCHEMA_VERSION,
+            found: version,
+        }));
     }
 
     for sql in [
@@ -118,16 +104,13 @@ fn validate_health(conn: &Connection) -> Result<i64, StoreError> {
         return Err(StoreError::Validation(ErrorCode::BackupIntegrityFailed { result: NO_INTEGRITY_RESULT.into() }));
     }
 
-    let mut foreign_key_check = conn
-        .prepare("PRAGMA foreign_key_check")
-        .map_err(invalid_backup)?;
+    let mut foreign_key_check = conn.prepare("PRAGMA foreign_key_check").map_err(invalid_backup)?;
     let mut rows = foreign_key_check.query([]).map_err(invalid_backup)?;
     if rows.next().map_err(invalid_backup)?.is_some() {
         return Err(StoreError::Validation(ErrorCode::BackupForeignKeysFailed));
     }
 
-    conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
-        .map_err(invalid_backup)
+    conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).map_err(invalid_backup)
 }
 
 pub(crate) fn invalid_backup(error: rusqlite::Error) -> StoreError {
@@ -234,7 +217,10 @@ mod tests {
         let result = snapshot_to_file(&conn, dest.to_str().unwrap());
 
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(matches!(result, Err(StoreError::Io(ref error)) if error.kind() == std::io::ErrorKind::PermissionDenied), "{result:?}");
+        assert!(
+            matches!(result, Err(StoreError::Io(ref error)) if error.kind() == std::io::ErrorKind::PermissionDenied),
+            "{result:?}"
+        );
         drop(conn);
         remove_dir_if_present(&locked);
         remove_if_present(&live);
@@ -332,10 +318,7 @@ mod tests {
     fn validation_rejects_a_non_database() {
         let path = tmp("bad.txt");
         fs::write(&path, b"definitely not sqlite").unwrap();
-        assert!(matches!(
-            validate_db_file(path.to_str().unwrap()),
-            Err(StoreError::Validation(_))
-        ));
+        assert!(matches!(validate_db_file(path.to_str().unwrap()), Err(StoreError::Validation(_))));
         remove_if_present(&path);
     }
 
@@ -343,8 +326,7 @@ mod tests {
     fn validation_rejects_a_future_schema_version() {
         let path = tmp("future.db");
         let conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
-        conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
-            .unwrap();
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1).unwrap();
         drop(conn);
 
         assert!(matches!(
@@ -379,18 +361,14 @@ mod tests {
         validate_current_db(&conn).unwrap();
         conn.execute_batch("DROP TABLE app_state;").unwrap();
 
-        assert!(matches!(
-            validate_current_db(&conn),
-            Err(StoreError::Validation(_))
-        ));
+        assert!(matches!(validate_current_db(&conn), Err(StoreError::Validation(_))));
     }
 
     #[test]
     fn validation_accepts_a_v5_backup_for_migration() {
         let path = tmp("v5.db");
         let conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
-        conn.execute_batch("DROP TABLE app_state; PRAGMA user_version=5;")
-            .unwrap();
+        conn.execute_batch("DROP TABLE app_state; PRAGMA user_version=5;").unwrap();
         drop(conn);
 
         validate_db_file(path.to_str().unwrap()).unwrap();
@@ -408,9 +386,6 @@ mod tests {
         ))
         .unwrap();
 
-        assert!(matches!(
-            validate_current_db(&conn),
-            Err(StoreError::Validation(_))
-        ));
+        assert!(matches!(validate_current_db(&conn), Err(StoreError::Validation(_))));
     }
 }

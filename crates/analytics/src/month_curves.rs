@@ -60,7 +60,9 @@ impl Spending {
 
     fn daily(&self, month: i32, days: u32) -> Vec<i64> {
         (1..=days)
-            .map(|dom| first_day(month).with_day(dom).and_then(|date| self.by_day.get(&date)).copied().unwrap_or_default())
+            .map(|dom| {
+                first_day(month).with_day(dom).and_then(|date| self.by_day.get(&date)).copied().unwrap_or_default()
+            })
             .collect()
     }
 
@@ -112,7 +114,8 @@ fn normal_month(spending: &Spending, month: i32, days: u32) -> Option<NormalMont
         return None;
     }
     let at = |index: usize, rank: f64| {
-        let values: Vec<f64> = curves.iter().map(|curve| curve.get(index).copied().unwrap_or_default() as f64).collect();
+        let values: Vec<f64> =
+            curves.iter().map(|curve| curve.get(index).copied().unwrap_or_default() as f64).collect();
         round_minor(percentile(&values, rank))
     };
     let indexes = 0..days as usize;
@@ -127,17 +130,16 @@ fn normal_month(spending: &Spending, month: i32, days: u32) -> Option<NormalMont
 fn projection(total: i64, elapsed: u32, days: u32, normal: Option<&NormalMonth>) -> Vec<i64> {
     match normal {
         Some(normal) => {
-            let median_at =
-                |dom: u32| (dom as usize).checked_sub(1).and_then(|index| normal.median.get(index)).copied().unwrap_or_default();
+            let median_at = |dom: u32| {
+                (dom as usize).checked_sub(1).and_then(|index| normal.median.get(index)).copied().unwrap_or_default()
+            };
             let base = median_at(elapsed);
             let pace = if base > 0 {
                 (total as f64 / base as f64).clamp(PROJECTION_MIN_PACE, PROJECTION_MAX_PACE)
             } else {
                 1.0
             };
-            (elapsed..=days)
-                .map(|dom| total + round_minor(pace * (median_at(dom) - base) as f64))
-                .collect()
+            (elapsed..=days).map(|dom| total + round_minor(pace * (median_at(dom) - base) as f64)).collect()
         }
         None => {
             let rate = total as f64 / f64::from(elapsed);
@@ -249,7 +251,8 @@ mod tests {
             .iter()
             .enumerate()
             .flat_map(|(index, (month, per_day))| {
-                (1..=28).map(move |dom| spend((index * 100 + dom) as i64, &format!("{month}-{dom:02}"), *per_day, false))
+                (1..=28)
+                    .map(move |dom| spend((index * 100 + dom) as i64, &format!("{month}-{dom:02}"), *per_day, false))
             })
             .collect()
     }
@@ -353,7 +356,8 @@ mod tests {
 
     #[test]
     fn normal_is_the_median_and_quartiles_of_prior_cumulative_curves() {
-        let records = steady_months(&[("2026-01", 100), ("2026-02", 200), ("2026-03", 300), ("2026-04", 400), ("2026-05", 500)]);
+        let records =
+            steady_months(&[("2026-01", 100), ("2026-02", 200), ("2026-03", 300), ("2026-04", 400), ("2026-05", 500)]);
         let june = one(&records, "2026-06", "2026-07-10");
         let normal = june.normal.expect("normal");
         assert_eq!(normal.months, 5);

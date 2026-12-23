@@ -82,36 +82,24 @@ pub fn zone() -> &'static LocalZone {
 }
 
 pub fn golden(name: &str) -> Value {
-    let path = fixtures_dir()
-        .join(GOLDENS_DIR)
-        .join(format!("{name}.json"));
+    let path = fixtures_dir().join(GOLDENS_DIR).join(format!("{name}.json"));
     serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
 
 pub fn numbers_match(left: f64, right: f64) -> bool {
     let difference = (left - right).abs();
-    difference <= ABSOLUTE_TOLERANCE
-        || difference <= RELATIVE_TOLERANCE * left.abs().max(right.abs())
+    difference <= ABSOLUTE_TOLERANCE || difference <= RELATIVE_TOLERANCE * left.abs().max(right.abs())
 }
 
 fn money_difference(path: &str, actual: &Value, expected: &Value) -> Option<String> {
     let Some(minor) = actual.as_i64() else {
-        return Some(format!(
-            "{path}: money must be integer minor units, got {}",
-            brief(actual)
-        ));
+        return Some(format!("{path}: money must be integer minor units, got {}", brief(actual)));
     };
     let expected_minor = major_to_minor(expected.as_f64().unwrap(), GOLDEN_EXPONENT);
-    (minor != expected_minor)
-        .then(|| format!("{path}: {minor} != {expected_minor} (golden {expected})"))
+    (minor != expected_minor).then(|| format!("{path}: {minor} != {expected_minor} (golden {expected})"))
 }
 
-pub fn first_difference(
-    path: &str,
-    actual: &Value,
-    expected: &Value,
-    money: MoneyPath,
-) -> Option<String> {
+pub fn first_difference(path: &str, actual: &Value, expected: &Value, money: MoneyPath) -> Option<String> {
     match (actual, expected) {
         (_, Value::Number(_)) if money(path) => money_difference(path, actual, expected),
         (Value::Number(left), Value::Number(right)) => {
@@ -125,9 +113,7 @@ pub fn first_difference(
             left.iter()
                 .zip(right)
                 .enumerate()
-                .find_map(|(index, (left, right))| {
-                    first_difference(&format!("{path}[{index}]"), left, right, money)
-                })
+                .find_map(|(index, (left, right))| first_difference(&format!("{path}[{index}]"), left, right, money))
         }
         (Value::Object(left), Value::Object(right)) => {
             let mut left_keys: Vec<&String> = left.keys().collect();
@@ -137,12 +123,11 @@ pub fn first_difference(
             if left_keys != right_keys {
                 return Some(format!("{path}: keys {left_keys:?} != {right_keys:?}"));
             }
-            right_keys.into_iter().find_map(|key| {
-                first_difference(&format!("{path}.{key}"), &left[key], &right[key], money)
-            })
+            right_keys
+                .into_iter()
+                .find_map(|key| first_difference(&format!("{path}.{key}"), &left[key], &right[key], money))
         }
-        _ => (actual != expected)
-            .then(|| format!("{path}: {} != {}", brief(actual), brief(expected))),
+        _ => (actual != expected).then(|| format!("{path}: {} != {}", brief(actual), brief(expected))),
     }
 }
 
@@ -158,10 +143,5 @@ pub fn assert_matches(path: &str, actual: &Value, expected: &Value, money: Money
 }
 
 pub fn assert_golden<T: Serialize>(name: &str, actual: &T, money: MoneyPath) {
-    assert_matches(
-        name,
-        &serde_json::to_value(actual).unwrap(),
-        &golden(name),
-        money,
-    );
+    assert_matches(name, &serde_json::to_value(actual).unwrap(), &golden(name), money);
 }
