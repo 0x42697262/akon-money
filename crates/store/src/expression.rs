@@ -1,7 +1,6 @@
 use crate::error::StoreError;
 
 const DECIMAL_BASE: i128 = 10;
-const HALF_DENOMINATOR: i128 = 2;
 const INVALID: &str = "enter an amount like 245 or 120+35*2";
 const NOT_POSITIVE: &str = "amount must be positive";
 const DIVIDE_BY_ZERO: &str = "cannot divide by zero";
@@ -80,8 +79,8 @@ impl Ratio {
         let scaled = Self::checked(self.numerator.checked_mul(scale))?;
         let quotient = Self::checked(scaled.checked_div(self.denominator))?;
         let remainder = Self::checked(scaled.checked_rem(self.denominator))?;
-        let doubled = Self::checked(remainder.checked_abs().and_then(|magnitude| magnitude.checked_mul(HALF_DENOMINATOR)))?;
-        if doubled >= self.denominator {
+        let magnitude = Self::checked(remainder.checked_abs())?;
+        if magnitude >= Self::checked(self.denominator.checked_sub(magnitude))? {
             Self::checked(quotient.checked_add(scaled.signum()))
         } else {
             Ok(quotient)
@@ -288,6 +287,12 @@ mod tests {
         for expression in ["", "abc", "1+", "(1+2", "1+2)", "5/0", "10-20", "0", "1..2", "**3"] {
             assert!(rejected(expression), "{expression} should be rejected");
         }
+    }
+
+    #[test]
+    fn a_remainder_above_half_the_integer_range_still_rounds_half_up() {
+        assert_eq!(evaluate_amount("0.00999999999999999999999999999999999999", 2).unwrap(), 1);
+        assert_eq!(crate::expression::convert(1, 0, "0.00999999999999999999999999999999999999", 2).unwrap(), 1);
     }
 
     #[test]
