@@ -601,6 +601,21 @@ mod tests {
     }
 
     #[test]
+    fn importing_rows_with_rates_leaves_the_saved_rates_unchanged() {
+        let source = usd_jpy_and_peso();
+        let mut target = mem();
+        let saved = crate::models::RateInput { rate: "60".into(), source: crate::models::RateSource::Manual, date: "2026-07-07".into() };
+        crate::write::currency::remember_rate(&target, "USD", "PHP", &saved, fixed_now()).unwrap();
+        let before = crate::read::currency::list_rates(&target).unwrap();
+
+        import_text(&mut target, &exported(&source)).unwrap();
+
+        assert_eq!(count(&target), 3);
+        assert_eq!(crate::read::currency::list_rates(&target).unwrap(), before);
+        assert_eq!(before.len(), 1);
+    }
+
+    #[test]
     fn rows_exported_with_the_rate_columns_moved_and_the_amount_divided_still_round_trip() {
         let source = usd_jpy_and_peso();
         let mut columns = crate::read::csv_export::default_columns();
