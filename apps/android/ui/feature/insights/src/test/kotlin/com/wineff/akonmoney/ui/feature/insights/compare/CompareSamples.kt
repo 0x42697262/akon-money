@@ -16,20 +16,20 @@ val COMPARE_TAGS = listOf(COFFEE, SNACKS, EATING_OUT, GRAB, GROCERIES, INTERNET,
 
 val SAMPLE_MONTHS: List<YearMonth> = (5L downTo 0L).map { YearMonth.parse("2026-11").minusMonths(it) }
 
-private data class SampleRow(val total: Double, val count: Long, val values: List<Double>)
+private data class SampleRow(val totalMinor: Long, val count: Long, val valuesMinor: List<Long>)
 
 private val SAMPLE_ROWS =
     mapOf(
-        COFFEE.id to SampleRow(4_200.0, 12, listOf(600.0, 650.0, 700.0, 720.0, 760.0, 770.0)),
-        SNACKS.id to SampleRow(2_150.0, 9, listOf(300.0, 420.0, 280.0, 390.0, 360.0, 400.0)),
-        EATING_OUT.id to SampleRow(9_870.5, 7, listOf(1_200.0, 2_400.0, 900.0, 1_870.5, 1_500.0, 2_000.0)),
-        GRAB.id to SampleRow(3_310.0, 22, listOf(500.0, 560.0, 610.0, 540.0, 520.0, 580.0)),
-        GROCERIES.id to SampleRow(14_400.0, 18, listOf(2_300.0, 2_500.0, 2_350.0, 2_450.0, 2_400.0, 2_400.0)),
-        INTERNET.id to SampleRow(10_794.0, 6, listOf(1_799.0, 1_799.0, 1_799.0, 1_799.0, 1_799.0, 1_799.0)),
-        GIFTS.id to SampleRow(12_345.75, 3, listOf(0.0, 0.0, 2_345.75, 0.0, 0.0, 10_000.0)),
+        COFFEE.id to SampleRow(420_000, 12, listOf(60_000, 65_000, 70_000, 72_000, 76_000, 77_000)),
+        SNACKS.id to SampleRow(215_000, 9, listOf(30_000, 42_000, 28_000, 39_000, 36_000, 40_000)),
+        EATING_OUT.id to SampleRow(987_050, 7, listOf(120_000, 240_000, 90_000, 187_050, 150_000, 200_000)),
+        GRAB.id to SampleRow(331_000, 22, listOf(50_000, 56_000, 61_000, 54_000, 52_000, 58_000)),
+        GROCERIES.id to SampleRow(1_440_000, 18, listOf(230_000, 250_000, 235_000, 245_000, 240_000, 240_000)),
+        INTERNET.id to SampleRow(1_079_400, 6, listOf(179_900, 179_900, 179_900, 179_900, 179_900, 179_900)),
+        GIFTS.id to SampleRow(1_234_575, 3, listOf(0, 0, 234_575, 0, 0, 1_000_000)),
     )
 
-const val SAMPLE_GRAND_TOTAL = 40_000.0
+const val SAMPLE_GRAND_TOTAL_MINOR = 4_000_000L
 
 fun sampleComparison(tagIds: List<Long>, months: List<YearMonth> = SAMPLE_MONTHS): TagComparison {
     val byId = COMPARE_TAGS.associateBy { it.id }
@@ -43,13 +43,13 @@ fun sampleComparison(tagIds: List<Long>, months: List<YearMonth> = SAMPLE_MONTHS
                 tagId = id,
                 name = tag.name,
                 color = tag.color,
-                total = row.total,
+                totalMinor = row.totalMinor,
                 count = row.count,
-                average = row.total / row.count,
-                share = row.total / SAMPLE_GRAND_TOTAL * CompareConstants.PERCENT,
-                values = row.values.takeLast(months.size),
+                averageMinor = row.totalMinor / row.count,
+                share = row.totalMinor.toDouble() / SAMPLE_GRAND_TOTAL_MINOR * CompareConstants.PERCENT,
+                valuesMinor = row.valuesMinor.takeLast(months.size),
             )
         },
-        grandTotal = SAMPLE_GRAND_TOTAL,
+        grandTotalMinor = SAMPLE_GRAND_TOTAL_MINOR,
     )
 }

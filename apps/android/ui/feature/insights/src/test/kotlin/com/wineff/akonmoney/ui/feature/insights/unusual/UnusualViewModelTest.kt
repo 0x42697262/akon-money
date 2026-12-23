@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.report.UnusualRate
 import com.wineff.akonmoney.domain.report.UnusualSeverity
 import com.wineff.akonmoney.domain.report.UnusualSpending
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.FakeCurrencyRepository
 import com.wineff.akonmoney.ui.feature.insights.FakeTagRepository
 import com.wineff.akonmoney.ui.feature.insights.FakeUnusualRepository
@@ -64,7 +65,7 @@ class UnusualViewModelTest {
         runTest(dispatcher) {
             val state = started().state.value
 
-            assertFalse(state.loading)
+            assertEquals(LoadState.Content, state.load)
             assertFalse(state.empty)
             assertEquals(InsightsPeriod(InsightsRange.All), state.period)
             assertEquals(listOf(DateRange()), unusual.ranges)

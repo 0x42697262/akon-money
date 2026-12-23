@@ -316,14 +316,14 @@ val EMPTY_PROJECTION =
         method = ProjectionMethod.Weighted,
         recorded = emptyList(),
         transactionCount = 0,
-        report = ProjectionReport(ProjectionMethod.Weighted, emptyList(), emptyList(), null, 0.0, 0.0, emptyList()),
+        report = ProjectionReport(ProjectionMethod.Weighted, emptyList(), emptyList(), null, 0L, 0.0, emptyList()),
         yearEnd = null,
     )
 
 class FakeProjectionRepository(initial: ProjectionData = EMPTY_PROJECTION) : ProjectionRepository {
     val data = MutableStateFlow(initial)
     val methods = mutableListOf<ProjectionMethod>()
-    val saved = mutableListOf<List<StoredProjection>>()
+    val saved = mutableListOf<StoredProjection>()
 
     override fun projection(): Flow<ProjectionData> = data
 
@@ -332,9 +332,10 @@ class FakeProjectionRepository(initial: ProjectionData = EMPTY_PROJECTION) : Pro
         data.value = data.value.copy(method = method, report = data.value.report.copy(method = method))
     }
 
-    override suspend fun setRecorded(recorded: List<StoredProjection>) {
-        saved += recorded
-        data.value = data.value.copy(recorded = recorded)
+    override suspend fun record(entry: StoredProjection) {
+        saved += entry
+        val kept = data.value.recorded.filterNot { it.targetMonth == entry.targetMonth && it.method == entry.method }
+        data.value = data.value.copy(recorded = kept + entry)
     }
 }
 

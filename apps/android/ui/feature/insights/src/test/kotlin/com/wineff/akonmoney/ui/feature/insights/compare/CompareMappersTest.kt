@@ -49,8 +49,9 @@ class CompareMappersTest {
         assertEquals(12, rows[1].count)
         assertEquals("₱350", rows[1].average)
 
-        val whole = TagComparisonRow(COFFEE.id, "Coffee", "#A2845E", 1_234_567.0, 1, 1_234_567.0, 140.0, listOf(1.0))
-        val capped = compareRows(TagComparison(SAMPLE_MONTHS.take(1), listOf(whole), 1.0), COMPARE_TAGS, PESO).single()
+        val whole =
+            TagComparisonRow(COFFEE.id, "Coffee", "#A2845E", 123_456_700L, 1, 123_456_700L, 140.0, listOf(100L))
+        val capped = compareRows(TagComparison(SAMPLE_MONTHS.take(1), listOf(whole), 100L), COMPARE_TAGS, PESO).single()
         assertEquals("₱1,234,567", capped.total)
         assertEquals("140%", capped.share)
         assertEquals(1f, capped.shareFraction)

@@ -5,6 +5,7 @@ import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.StoredProjection
 import com.wineff.akonmoney.domain.report.TrafficLight
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.EMPTY_PROJECTION
 import com.wineff.akonmoney.ui.feature.insights.FakeCurrencyRepository
 import com.wineff.akonmoney.ui.feature.insights.FakeProjectionRepository
@@ -54,7 +55,7 @@ class ProjectionViewModelTest {
         runTest(dispatcher) {
             val state = started(FakeProjectionRepository(projectionData())).state.value
 
-            assertFalse(state.loading)
+            assertEquals(LoadState.Content, state.load)
             assertFalse(state.empty)
             assertEquals(ProjectionMethod.Weighted, state.method)
             assertEquals(
@@ -70,11 +71,11 @@ class ProjectionViewModelTest {
 
             val months = (2L until 14L).map { OCT_2025.plusMonths(it) } + FORECAST.map { it.month }
             assertEquals(months, fan.months)
-            assertEquals(MONTH_TOTALS.takeLast(12) + listOf(null, null, null), fan.actual)
-            val joined = List(11) { null } + listOf(MONTH_TOTALS.last())
-            assertEquals(joined + FORECAST.map { it.central }, fan.projection)
-            assertEquals(joined + FORECAST.map { it.low }, fan.low)
-            assertEquals(joined + FORECAST.map { it.high }, fan.high)
+            assertEquals(MONTH_TOTALS.takeLast(12).map { it.toDouble() } + listOf(null, null, null), fan.actual)
+            val joined = List(11) { null } + listOf(MONTH_TOTALS.last().toDouble())
+            assertEquals(joined + FORECAST.map { it.centralMinor.toDouble() }, fan.projection)
+            assertEquals(joined + FORECAST.map { it.lowMinor.toDouble() }, fan.low)
+            assertEquals(joined + FORECAST.map { it.highMinor.toDouble() }, fan.high)
             assertEquals("₱33,120", fan.nextCentral)
         }
 
@@ -90,7 +91,10 @@ class ProjectionViewModelTest {
             assertEquals(listOf(false, false, true) + List(7) { false }, rows.map { it.newPeak })
             assertEquals("₱11,000", rows[0].projected)
             assertEquals("₱11,250", rows[2].projected)
-            assertEquals(CATEGORIES[0].recent.map { (it / CATEGORIES[0].recentMax).toFloat() }, rows[0].recent)
+            assertEquals(
+                CATEGORIES[0].recentMinor.map { (it.toDouble() / CATEGORIES[0].recentMaxMinor).toFloat() },
+                rows[0].recent,
+            )
         }
 
     @Test
@@ -108,9 +112,11 @@ class ProjectionViewModelTest {
     @Test
     fun `record current replaces the same month and method and keeps the rest`() = runTest(dispatcher) {
         val oldWeighted =
-            StoredProjection("2026-12", ProjectionMethod.Weighted, 30_000.0, 27_000.0, 33_000.0, "2026-11-01")
-        val linear = StoredProjection("2026-12", ProjectionMethod.Linear, 31_000.0, 28_000.0, 34_000.0, "2026-11-02")
-        val october = StoredProjection("2026-10", ProjectionMethod.Weighted, 33_000.0, 30_000.0, 36_000.0, "2026-09-30")
+            StoredProjection("2026-12", ProjectionMethod.Weighted, 3_000_000L, 2_700_000L, 3_300_000L, "2026-11-01")
+        val linear =
+            StoredProjection("2026-12", ProjectionMethod.Linear, 3_100_000L, 2_800_000L, 3_400_000L, "2026-11-02")
+        val october =
+            StoredProjection("2026-10", ProjectionMethod.Weighted, 3_300_000L, 3_000_000L, 3_600_000L, "2026-09-30")
         val repository = FakeProjectionRepository(projectionData(recorded = listOf(october, oldWeighted, linear)))
         val viewModel = started(repository)
 
@@ -118,20 +124,26 @@ class ProjectionViewModelTest {
         advanceUntilIdle()
 
         val recorded =
-            StoredProjection("2026-12", ProjectionMethod.Weighted, 33_120.0, 29_480.5, 36_759.5, "2026-11-14")
-        assertEquals(listOf(october, linear, recorded), repository.saved.single())
+            StoredProjection("2026-12", ProjectionMethod.Weighted, 3_312_000L, 2_948_050L, 3_675_950L, "2026-11-14")
+        assertEquals(recorded, repository.saved.single())
+        assertEquals(listOf(october, linear, recorded), repository.data.value.recorded)
         assertEquals(3, assertNotNull(viewModel.state.value.projection).recordedCount)
     }
 
     @Test
     fun `accuracy compares recorded projections with completed actual months only`() = runTest(dispatcher) {
-        val october = StoredProjection("2026-10", ProjectionMethod.Weighted, 33_000.0, 30_000.0, 36_000.0, "2026-09-30")
-        val november = StoredProjection("2026-11", ProjectionMethod.Linear, 30_000.0, 27_000.0, 33_000.0, "2026-10-31")
+        val october =
+            StoredProjection("2026-10", ProjectionMethod.Weighted, 3_300_000L, 3_000_000L, 3_600_000L, "2026-09-30")
+        val november =
+            StoredProjection("2026-11", ProjectionMethod.Linear, 3_000_000L, 2_700_000L, 3_300_000L, "2026-10-31")
         val repository = FakeProjectionRepository(projectionData(recorded = listOf(october, november)))
 
         val projection = assertNotNull(started(repository).state.value.projection)
 
-        assertEquals(listOf(AccuracyBarUi(OCT_2026, projected = 33_000.0, actual = 35_250.0)), projection.accuracy)
+        assertEquals(
+            listOf(AccuracyBarUi(OCT_2026, projected = 3_300_000.0, actual = 3_525_000.0)),
+            projection.accuracy,
+        )
         assertEquals(2, projection.recordedCount)
     }
 
@@ -158,19 +170,22 @@ class ProjectionViewModelTest {
         assertEquals(TrafficLight.Red, year.traffic)
         assertEquals("₱300,000", year.priorYear)
         assertEquals(PACE.map { it.day }, year.pace.days)
-        assertEquals(PACE.map { it.current }, year.pace.current)
-        assertEquals(PACE.map { it.prior }, year.pace.prior)
-        assertEquals(PACE.map { it.projection }, year.pace.projection)
+        assertEquals(PACE.map { it.currentMinor?.toDouble() }, year.pace.current)
+        assertEquals(PACE.map { it.priorMinor?.toDouble() }, year.pace.prior)
+        assertEquals(PACE.map { it.projectionMinor?.toDouble() }, year.pace.projection)
         assertEquals(8, year.categories.size)
         assertEquals(YEAR_CATEGORIES.take(8).map { it.category }, year.categories.map { it.name })
         assertEquals("₱105,300", year.categories[0].projected)
         assertEquals("₱81,000", year.categories[0].prior)
         assertEquals(1f, year.categories[0].projectedFraction)
         assertEquals(
-            (YEAR_CATEGORIES[0].priorAnnual / YEAR_CATEGORIES[0].projectedAnnual).toFloat(),
+            (YEAR_CATEGORIES[0].priorAnnualMinor.toDouble() / YEAR_CATEGORIES[0].projectedAnnualMinor).toFloat(),
             year.categories[0].priorFraction,
         )
-        assertEquals(REMAINING.map { RemainingUi(it.month, it.actual, it.projected) }, year.remaining)
+        assertEquals(
+            REMAINING.map { RemainingUi(it.month, it.actualMinor?.toDouble(), it.projectedMinor?.toDouble()) },
+            year.remaining,
+        )
     }
 
     @Test
@@ -179,7 +194,7 @@ class ProjectionViewModelTest {
         val viewModel = started(repository)
         assertEquals(TrafficLight.Green, viewModel.state.value.yearEnd?.traffic)
 
-        repository.data.value = projectionData().copy(yearEnd = yearEnd(TrafficLight.Amber, prior = 0.0))
+        repository.data.value = projectionData().copy(yearEnd = yearEnd(TrafficLight.Amber, prior = 0L))
         advanceUntilIdle()
         assertEquals(TrafficLight.Amber, viewModel.state.value.yearEnd?.traffic)
         assertNull(viewModel.state.value.yearEnd?.priorYear)
@@ -189,7 +204,7 @@ class ProjectionViewModelTest {
     fun `no spending is the empty state`() = runTest(dispatcher) {
         val state = started(FakeProjectionRepository(EMPTY_PROJECTION)).state.value
 
-        assertFalse(state.loading)
+        assertEquals(LoadState.Content, state.load)
         assertTrue(state.empty)
         assertNull(state.projection)
         assertNull(state.yearEnd)

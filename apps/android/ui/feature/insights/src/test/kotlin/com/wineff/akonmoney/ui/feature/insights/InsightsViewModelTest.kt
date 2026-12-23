@@ -86,6 +86,7 @@ class InsightsViewModelTest {
     private val compare = FakeCompareRepository()
     private val tags = FakeTagRepository(COMPARE_TAGS)
     private val unusual = FakeUnusualRepository()
+    private val sources = ReportSources(income, projection, compare, tags, unusual)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -101,7 +102,7 @@ class InsightsViewModelTest {
                     throw DomainError.Storage(MALFORMED_SETTING)
             }
         val viewModel =
-            InsightsViewModel(SavedStateHandle(), reports, refusing, income, FakeCurrencyRepository(), CLOCK)
+            InsightsViewModel(SavedStateHandle(), reports, refusing, sources, FakeCurrencyRepository(), CLOCK)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
 
@@ -123,7 +124,7 @@ class InsightsViewModelTest {
                     throw DomainError.Storage(MALFORMED_SETTING)
             }
         val viewModel =
-            InsightsViewModel(SavedStateHandle(), reports, refusing, income, FakeCurrencyRepository(), CLOCK)
+            InsightsViewModel(SavedStateHandle(), reports, refusing, sources, FakeCurrencyRepository(), CLOCK)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
 
@@ -161,7 +162,7 @@ class InsightsViewModelTest {
         filter: MalformedFilter,
         handle: SavedStateHandle = SavedStateHandle(),
     ): InsightsViewModel {
-        val viewModel = InsightsViewModel(handle, reports, filter, income, FakeCurrencyRepository(), CLOCK)
+        val viewModel = InsightsViewModel(handle, reports, filter, sources, FakeCurrencyRepository(), CLOCK)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
@@ -287,7 +288,7 @@ class InsightsViewModelTest {
             object : CurrencyRepository by fake {
                 override fun mainCurrency(): Flow<Currency> = failure.guard(fake.mainCurrency())
             }
-        val viewModel = InsightsViewModel(SavedStateHandle(), reports, preferences, income, currency, CLOCK)
+        val viewModel = InsightsViewModel(SavedStateHandle(), reports, preferences, sources, currency, CLOCK)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         assertEquals(LoadState.Error, viewModel.state.value.load)

@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.CompareCall
 import com.wineff.akonmoney.ui.feature.insights.FakeCompareRepository
 import com.wineff.akonmoney.ui.feature.insights.FakeCurrencyRepository
@@ -64,7 +65,7 @@ class CompareViewModelTest {
     @Test
     fun `fewer than two tags is the empty state and skips the engine`() = runTest(dispatcher) {
         val viewModel = started()
-        assertFalse(viewModel.state.value.loading)
+        assertEquals(LoadState.Content, viewModel.state.value.load)
         assertTrue(viewModel.state.value.empty)
         assertEquals(InsightsPeriod(InsightsRange.All), viewModel.state.value.period)
 
@@ -92,7 +93,7 @@ class CompareViewModelTest {
         assertEquals(CompareCall(listOf(COFFEE.id, SNACKS.id, EATING_OUT.id), DateRange()), compare.calls.last())
         assertEquals(listOf(EATING_OUT, COFFEE, SNACKS), state.rows.map { it.tag })
         assertEquals(
-            CompareRowUi(EATING_OUT, "₱9,871", "₱1,410", 7, "25%", (9_870.5 / 40_000.0 * 100.0 / 100.0).toFloat()),
+            CompareRowUi(EATING_OUT, "₱9,871", "₱1,410", 7, "25%", (987_050.0 / 4_000_000.0 * 100.0 / 100.0).toFloat()),
             state.rows.first(),
         )
         val trend = assertNotNull(state.trend)
