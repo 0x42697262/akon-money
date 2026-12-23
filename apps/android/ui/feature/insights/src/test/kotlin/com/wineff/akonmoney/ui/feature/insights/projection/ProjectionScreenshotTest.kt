@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.report.ProjectionData
 import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.StoredProjection
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import org.junit.Test
@@ -16,11 +17,13 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.YearMonth
 
 private const val TALL = "w360dp-h1700dp-night-xhdpi"
+private const val LARGE_TEXT_SCALE = 2f
+private const val LARGE_TEXT_QUALIFIERS = "w360dp-h2600dp-night-xhdpi"
 private val PESO = CurrencyFormat("₱", 2)
 private val THIS_MONTH = YearMonth.parse("2026-11")
 
 private fun loaded(data: ProjectionData, tab: ProjectionTab = ProjectionTab.Projection) = ProjectionState(
-    loading = false,
+    load = LoadState.Content,
     tab = tab,
     method = data.method,
     projection = projectionUi(data, PESO, THIS_MONTH),
@@ -30,13 +33,13 @@ private fun loaded(data: ProjectionData, tab: ProjectionTab = ProjectionTab.Proj
 private val RECORDED =
     (1L..6L).map { back ->
         val month = THIS_MONTH.minusMonths(back)
-        val actual = ACTUAL.first { it.month == month }.total
+        val actual = ACTUAL.first { it.month == month }.totalMinor
         StoredProjection(
             month.toString(),
             ProjectionMethod.Weighted,
-            actual * (1 + (back % 3 - 1) * 0.08),
-            0.0,
-            0.0,
+            actual * (100 + (back % 3 - 1) * 8) / 100,
+            0L,
+            0L,
             "x",
         )
     }.reversed()
@@ -71,7 +74,19 @@ class ProjectionScreenshotTest {
     }
 
     @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun projectionLargeText() = capture("projection-font-200") {
+        ProjectionContent(loaded(projectionData(recorded = RECORDED)), ProjectionActions())
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun yearEndLargeText() = capture("year-end-font-200") {
+        ProjectionContent(loaded(projectionData(), ProjectionTab.YearEnd), ProjectionActions())
+    }
+
+    @Test
     fun empty() = capture("empty") {
-        ProjectionContent(ProjectionState(loading = false, empty = true), ProjectionActions())
+        ProjectionContent(ProjectionState(load = LoadState.Content, empty = true), ProjectionActions())
     }
 }

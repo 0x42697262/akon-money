@@ -14,6 +14,7 @@ import com.wineff.akonmoney.domain.report.UnusualSpending
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import org.junit.Rule
@@ -27,9 +28,11 @@ import kotlin.test.assertEquals
 private const val TALL = "w360dp-h1700dp-night-xhdpi"
 private val PESO = CurrencyFormat("₱", 2)
 private const val SCRUBBED_MONTH = 4
+private const val LARGE_TEXT_SCALE = 2f
+private const val LARGE_TEXT_QUALIFIERS = "w360dp-h3400dp-night-xhdpi"
 
 private fun loaded(tab: UnusualTab, report: UnusualSpending = SAMPLE_UNUSUAL) = UnusualState(
-    loading = false,
+    load = LoadState.Content,
     tab = tab,
     period = InsightsPeriod(InsightsRange.All),
     from = report.first,
@@ -59,11 +62,23 @@ class UnusualScreenshotTest {
 
     @Test
     fun expenses() = capture("expenses") {
-        UnusualContent(loaded(UnusualTab.Expenses), UnusualActions(), initialRatePoint = SCRUBBED_MONTH)
+        UnusualContent(loaded(UnusualTab.Expenses).copy(ratePoint = SCRUBBED_MONTH), UnusualActions())
     }
 
     @Test
     fun spikes() = capture("spikes") { UnusualContent(loaded(UnusualTab.Spikes), UnusualActions()) }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun expensesLargeText() = capture("expenses-font-200") {
+        UnusualContent(loaded(UnusualTab.Expenses).copy(ratePoint = SCRUBBED_MONTH), UnusualActions())
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun spikesLargeText() = capture("spikes-font-200") {
+        UnusualContent(loaded(UnusualTab.Spikes), UnusualActions())
+    }
 
     @Test
     @Config(qualifiers = "w360dp-h740dp-night-xhdpi")
