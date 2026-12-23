@@ -1,8 +1,13 @@
 package com.wineff.akonmoney.data.projection
 
+import com.wineff.akonmoney.data.DataMessages
 import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.data.core.CoreSession
+import com.wineff.akonmoney.data.core.storeDate
+import com.wineff.akonmoney.data.core.storeMonth
 import com.wineff.akonmoney.data.preferences.PreferenceKeys
 import com.wineff.akonmoney.data.preferences.appStateValues
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.report.CategoryProjection
 import com.wineff.akonmoney.domain.report.MonthTotal
 import com.wineff.akonmoney.domain.report.PacePoint
@@ -32,9 +37,6 @@ import kotlinx.serialization.json.doubleOrNull
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.format.DateTimeParseException
 
 private const val WEIGHTED = "weighted"
 private const val TRAILING = "trailing"
@@ -54,6 +56,15 @@ object ProjectionMethodCodec {
     }
 }
 
+data class LegacyProjection(
+    val targetMonth: String,
+    val method: ProjectionMethod,
+    val central: Double,
+    val low: Double,
+    val high: Double,
+    val savedAt: String,
+)
+
 object StoredProjectionsCodec {
     private const val TARGET_MONTH = "targetMonth"
     private const val METHOD = "method"
@@ -64,7 +75,7 @@ object StoredProjectionsCodec {
     private const val NUMBER_FIELDS = 3
     private const val TEXT_FIELDS = 2
 
-    fun encode(entries: List<StoredProjection>): String = entries.joinToString(",", "[", "]") { entry ->
+    fun encode(entries: List<LegacyProjection>): String = entries.joinToString(",", "[", "]") { entry ->
         listOf(
             TARGET_MONTH to text(entry.targetMonth),
             METHOD to text(ProjectionMethodCodec.encode(entry.method)),
@@ -75,14 +86,24 @@ object StoredProjectionsCodec {
         ).joinToString(",", "{", "}") { (key, value) -> text(key) + ":" + value }
     }
 
-    fun decode(raw: String?): List<StoredProjection> {
+    fun decode(raw: String?): List<LegacyProjection> {
         val array = raw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonArray
         return array?.mapNotNull { (it as? JsonObject)?.let(::entryOf) }.orEmpty()
     }
 
+    fun decodeStrict(raw: String?): List<LegacyProjection>? {
+        if (raw == null) return emptyList()
+        val array = runCatching { Json.parseToJsonElement(raw) }.getOrNull() as? JsonArray ?: return null
+        val entries = array.map { (it as? JsonObject)?.let(::entryOf) }
+        return entries.filterNotNull().takeIf { it.size == entries.size }
+    }
+
+    fun record(saved: List<LegacyProjection>, entry: LegacyProjection): List<LegacyProjection> =
+        saved.filterNot { it.targetMonth == entry.targetMonth && it.method == entry.method } + entry
+
     private fun text(value: String): String = JsonPrimitive(value).toString()
 
-    private fun entryOf(entry: JsonObject): StoredProjection? {
+    private fun entryOf(entry: JsonObject): LegacyProjection? {
         val numbers = listOf(CENTRAL, LOW, HIGH).mapNotNull { entry.number(it) }
         val texts = listOf(TARGET_MONTH, SAVED_AT).mapNotNull { entry.string(it) }
         return ProjectionMethodCodec
@@ -91,7 +112,7 @@ object StoredProjectionsCodec {
             ?.let { method ->
                 val (central, low, high) = numbers
                 val (month, savedAt) = texts
-                StoredProjection(month, method, central, low, high, savedAt)
+                LegacyProjection(month, method, central, low, high, savedAt)
             }
     }
 
@@ -143,10 +164,12 @@ internal class ProjectionRepositoryImpl(private val runner: CoreRunner) : Projec
         val values = appStateValues()
         val method = ProjectionMethodCodec.decode(values[PreferenceKeys.PROJECTION_METHOD])
         val options = ExtendedOptionsInput(null, emptyList(), method.toInput())
-        val out = store.extendedMetrics("", "", options, zoneMinutes())
+        val out = store.extendedMetrics("", "", options, zoneId())
+        val exponent = mainExponent()
         ProjectionData(
             method = method,
-            recorded = StoredProjectionsCodec.decode(values[PreferenceKeys.PROJECTION_STORE]),
+            recorded =
+            StoredProjectionsCodec.decode(values[PreferenceKeys.PROJECTION_STORE]).map { toStored(it, exponent) },
             transactionCount = out.transactionCount,
             report = out.projection.toDomain(),
             yearEnd = out.yearEnd?.toDomain(),
@@ -157,10 +180,37 @@ internal class ProjectionRepositoryImpl(private val runner: CoreRunner) : Projec
         runner.write { store.putAppState(PreferenceKeys.PROJECTION_METHOD, ProjectionMethodCodec.encode(method)) }
     }
 
-    override suspend fun setRecorded(recorded: List<StoredProjection>) {
-        runner.write { store.putAppState(PreferenceKeys.PROJECTION_STORE, StoredProjectionsCodec.encode(recorded)) }
+    override suspend fun record(entry: StoredProjection) {
+        runner.write {
+            val key = PreferenceKeys.PROJECTION_STORE
+            val saved =
+                StoredProjectionsCodec.decodeStrict(appStateValues()[key])
+                    ?: throw DomainError.StoredValueMalformed(DataMessages.STORED_VALUE_MALFORMED + key)
+            val legacy = toLegacy(entry, mainExponent())
+            store.putAppState(key, StoredProjectionsCodec.encode(StoredProjectionsCodec.record(saved, legacy)))
+        }
     }
 }
+
+private fun CoreSession.mainExponent(): Int = store.mainCurrency().exponent.toInt()
+
+private fun CoreSession.toStored(entry: LegacyProjection, exponent: Int): StoredProjection = StoredProjection(
+    targetMonth = entry.targetMonth,
+    method = entry.method,
+    centralMinor = core.legacyMajorToMinor(entry.central, exponent),
+    lowMinor = core.legacyMajorToMinor(entry.low, exponent),
+    highMinor = core.legacyMajorToMinor(entry.high, exponent),
+    savedAt = entry.savedAt,
+)
+
+private fun CoreSession.toLegacy(entry: StoredProjection, exponent: Int): LegacyProjection = LegacyProjection(
+    targetMonth = entry.targetMonth,
+    method = entry.method,
+    central = core.minorToLegacyMajor(entry.centralMinor, exponent),
+    low = core.minorToLegacyMajor(entry.lowMinor, exponent),
+    high = core.minorToLegacyMajor(entry.highMinor, exponent),
+    savedAt = entry.savedAt,
+)
 
 private fun ProjectionMethod.toInput(): ProjectionMethodInput = when (this) {
     ProjectionMethod.Weighted -> ProjectionMethodInput.WEIGHTED
@@ -174,30 +224,18 @@ private fun ProjectionMethodInput.toDomain(): ProjectionMethod = when (this) {
     ProjectionMethodInput.LINEAR -> ProjectionMethod.Linear
 }
 
-private fun monthOrNull(text: String): YearMonth? = try {
-    YearMonth.parse(text)
-} catch (_: DateTimeParseException) {
-    null
-}
-
-private fun dateOrNull(text: String): LocalDate? = try {
-    LocalDate.parse(text)
-} catch (_: DateTimeParseException) {
-    null
-}
-
-private fun ProjectionPointOut.toDomain(): ProjectionPoint? =
-    monthOrNull(month)?.let { ProjectionPoint(it, central, low, high) }
+private fun ProjectionPointOut.toDomain(): ProjectionPoint =
+    ProjectionPoint(storeMonth(month), centralMinor, lowMinor, highMinor)
 
 private fun CategoryProjectionOut.toDomain(): CategoryProjection =
-    CategoryProjection(category, color, recent, projected, recentMax, exceedsRecentMax)
+    CategoryProjection(category, color, recentMinor, projectedMinor, recentMaxMinor, exceedsRecentMax)
 
 private fun ProjectionReportOut.toDomain(): ProjectionReport = ProjectionReport(
     method = method.toDomain(),
-    actual = actual.mapNotNull { row -> monthOrNull(row.month)?.let { MonthTotal(it, row.total) } },
-    forecast = forecast.mapNotNull { it.toDomain() },
+    actual = actual.map { row -> MonthTotal(storeMonth(row.month), row.totalMinor) },
+    forecast = forecast.map { it.toDomain() },
     nextMonth = nextMonth?.toDomain(),
-    threeMonthAverage = threeMonthAverage,
+    threeMonthAverageMinor = threeMonthAverageMinor,
     directionPct = directionPct,
     byCategory = byCategory.map { it.toDomain() },
 )
@@ -208,26 +246,27 @@ private fun TrafficLightOut.toDomain(): TrafficLight = when (this) {
     TrafficLightOut.RED -> TrafficLight.Red
 }
 
-private fun YearEndReportOut.toDomain(): YearEndReport? {
-    val date = dateOrNull(asOfDate) ?: return null
-    return YearEndReport(
-        year = year,
-        asOfDate = date,
-        asOfDay = asOfDay.toInt(),
-        daysInYear = daysInYear.toInt(),
-        ytd = ytd,
-        projectedAnnual = projectedAnnual,
-        spentPctOfProjection = spentPctOfProjection,
-        priorYearAnnual = priorYearAnnual,
-        traffic = traffic.toDomain(),
-        pace = pace.map { PacePoint(it.day.toInt(), it.current, it.prior, it.projection) },
-        categories =
-        categories.map {
-            YearEndCategory(it.category, it.color, it.projectedAnnual, it.priorAnnual, it.growthPct, it.beatPrior)
-        },
-        remainingMonths =
-        remainingMonths.mapNotNull { row ->
-            monthOrNull(row.month)?.let { RemainingMonth(it, row.actual, row.projected) }
-        },
-    )
-}
+private fun YearEndReportOut.toDomain(): YearEndReport = YearEndReport(
+    year = year,
+    asOfDate = storeDate(asOfDate),
+    asOfDay = asOfDay.toInt(),
+    daysInYear = daysInYear.toInt(),
+    ytdMinor = ytdMinor,
+    projectedAnnualMinor = projectedAnnualMinor,
+    spentPctOfProjection = spentPctOfProjection,
+    priorYearAnnualMinor = priorYearAnnualMinor,
+    traffic = traffic.toDomain(),
+    pace = pace.map { PacePoint(it.day.toInt(), it.currentMinor, it.priorMinor, it.projectionMinor) },
+    categories =
+    categories.map {
+        YearEndCategory(
+            it.category,
+            it.color,
+            it.projectedAnnualMinor,
+            it.priorAnnualMinor,
+            it.growthPct,
+            it.beatPrior,
+        )
+    },
+    remainingMonths = remainingMonths.map { RemainingMonth(storeMonth(it.month), it.actualMinor, it.projectedMinor) },
+)

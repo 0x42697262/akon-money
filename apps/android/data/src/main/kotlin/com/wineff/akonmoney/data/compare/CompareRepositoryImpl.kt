@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.data.compare
 
 import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.data.core.storeMonth
 import com.wineff.akonmoney.data.preferences.PreferenceCodec
 import com.wineff.akonmoney.data.preferences.PreferenceKeys
 import com.wineff.akonmoney.data.preferences.appStateValues
@@ -17,8 +18,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import java.time.YearMonth
-import java.time.format.DateTimeParseException
 
 object CompareTagsCodec {
     fun encode(tagIds: List<Long>): String = JsonArray(tagIds.map(::JsonPrimitive)).toString()
@@ -49,7 +48,7 @@ internal class CompareRepositoryImpl(private val runner: CoreRunner) : CompareRe
         runner.observe {
             val from = range.from?.toString().orEmpty()
             val to = range.to?.toString().orEmpty()
-            store.compareTags(tagIds, from, to, zoneMinutes()).toDomain()
+            store.compareTags(tagIds, from, to, zoneId()).toDomain()
         }
     }
 
@@ -62,30 +61,20 @@ internal class CompareRepositoryImpl(private val runner: CoreRunner) : CompareRe
     }
 }
 
-private fun monthOrNull(text: String): YearMonth? = try {
-    YearMonth.parse(text)
-} catch (_: DateTimeParseException) {
-    null
-}
-
-private fun TagComparisonOut.toDomain(): TagComparison {
-    val parsed = months.map(::monthOrNull)
-    val kept = parsed.indices.filter { parsed[it] != null }
-    return TagComparison(
-        months = kept.map { checkNotNull(parsed[it]) },
-        rows =
-        rows.map { row ->
-            TagComparisonRow(
-                tagId = row.id,
-                name = row.name,
-                color = row.color,
-                total = row.total,
-                count = row.count,
-                average = row.avg,
-                share = row.share,
-                values = kept.mapNotNull { row.values.getOrNull(it) },
-            )
-        },
-        grandTotal = grandTotal,
-    )
-}
+private fun TagComparisonOut.toDomain(): TagComparison = TagComparison(
+    months = months.map(::storeMonth),
+    rows =
+    rows.map { row ->
+        TagComparisonRow(
+            tagId = row.id,
+            name = row.name,
+            color = row.color,
+            totalMinor = row.totalMinor,
+            count = row.count,
+            averageMinor = row.avgMinor,
+            share = row.share,
+            valuesMinor = row.valuesMinor,
+        )
+    },
+    grandTotalMinor = grandTotalMinor,
+)

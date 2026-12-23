@@ -144,7 +144,7 @@ interface ProjectionRepository {
 
     suspend fun setMethod(method: ProjectionMethod)
 
-    suspend fun setRecorded(recorded: List<StoredProjection>)
+    suspend fun record(entry: StoredProjection)
 }
 
 interface CompareRepository {

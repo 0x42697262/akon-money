@@ -3,6 +3,8 @@ package com.wineff.akonmoney.data.compare
 import com.wineff.akonmoney.data.FakeStore
 import com.wineff.akonmoney.data.fakeRunner
 import com.wineff.akonmoney.data.preferences.PreferenceKeys
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
@@ -18,26 +20,27 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
-private data class CompareCall(val tagIds: List<Long>, val from: String, val to: String, val zoneMinutes: Int)
+private data class CompareCall(val tagIds: List<Long>, val from: String, val to: String, val zoneId: String)
 
 private class CompareStore(val out: TagComparisonOut) : FakeStore() {
     val calls = mutableListOf<CompareCall>()
 
-    override fun compareTags(tagIds: List<Long>, from: String, to: String, zoneMinutes: Int): TagComparisonOut {
-        calls += CompareCall(tagIds, from, to, zoneMinutes)
+    override fun compareTags(tagIds: List<Long>, from: String, to: String, zoneId: String): TagComparisonOut {
+        calls += CompareCall(tagIds, from, to, zoneId)
         return out
     }
 }
 
-private fun comparisonOut() = TagComparisonOut(
-    months = listOf("2026-10", "2026-11"),
+private fun comparisonOut(months: List<String> = listOf("2026-10", "2026-11")) = TagComparisonOut(
+    months = months,
     rows =
     listOf(
-        TagComparisonRowOut(7, "Snacks", "#FF9500", 500.0, 2, 250.0, 83.5, listOf(0.0, 500.0)),
-        TagComparisonRowOut(3, "Coffee", "#A2845E", 400.0, 2, 200.0, 66.8, listOf(100.0, 300.0)),
+        TagComparisonRowOut(7, "Snacks", "#FF9500", 50_000, 2, 25_000, 83.5, listOf(0, 50_000)),
+        TagComparisonRowOut(3, "Coffee", "#A2845E", 40_000, 2, 20_000, 66.8, listOf(10_000, 30_000)),
     ),
-    grandTotal = 600.0,
+    grandTotalMinor = 60_000,
 )
 
 class CompareRepositoryTest {
@@ -99,8 +102,8 @@ class CompareRepositoryTest {
 
         assertEquals(
             listOf(
-                CompareCall(listOf(7L, 3L), "", "", 480),
-                CompareCall(listOf(3L), "2026-11-01", "2026-11-30", 480),
+                CompareCall(listOf(7L, 3L), "", "", "Asia/Manila"),
+                CompareCall(listOf(3L), "2026-11-01", "2026-11-30", "Asia/Manila"),
             ),
             store.calls,
         )
@@ -109,13 +112,23 @@ class CompareRepositoryTest {
                 months = listOf(YearMonth.parse("2026-10"), YearMonth.parse("2026-11")),
                 rows =
                 listOf(
-                    TagComparisonRow(7, "Snacks", "#FF9500", 500.0, 2, 250.0, 83.5, listOf(0.0, 500.0)),
-                    TagComparisonRow(3, "Coffee", "#A2845E", 400.0, 2, 200.0, 66.8, listOf(100.0, 300.0)),
+                    TagComparisonRow(7, "Snacks", "#FF9500", 50_000, 2, 25_000, 83.5, listOf(0, 50_000)),
+                    TagComparisonRow(3, "Coffee", "#A2845E", 40_000, 2, 20_000, 66.8, listOf(10_000, 30_000)),
                 ),
-                grandTotal = 600.0,
+                grandTotalMinor = 60_000,
             ),
             all,
         )
+    }
+
+    @Test
+    fun `a malformed month from the store fails the comparison with its code`() = runTest {
+        val store = CompareStore(comparisonOut(months = listOf("2026-10", "2026-13")))
+        val repository = CompareRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+
+        val failure = assertFailsWith<DomainError> { repository.compare(listOf(7L), DateRange()).first() }
+
+        assertEquals(ErrorCode.StoredDataMalformed, failure.code)
     }
 
     @Test

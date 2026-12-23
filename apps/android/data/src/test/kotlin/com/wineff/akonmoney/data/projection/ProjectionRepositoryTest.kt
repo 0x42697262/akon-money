@@ -3,6 +3,8 @@ package com.wineff.akonmoney.data.projection
 import com.wineff.akonmoney.data.FakeStore
 import com.wineff.akonmoney.data.fakeRunner
 import com.wineff.akonmoney.data.preferences.PreferenceKeys
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.report.CategoryProjection
 import com.wineff.akonmoney.domain.report.MonthTotal
 import com.wineff.akonmoney.domain.report.PacePoint
@@ -40,6 +42,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 private const val OLD_STORE =
@@ -48,32 +51,36 @@ private const val OLD_STORE =
         """"central":38000,"low":31000.25,"high":12345678.9,"savedAt":"2026-10-31"}]"""
 
 private val OCT_ENTRY =
-    StoredProjection("2026-10", ProjectionMethod.Weighted, 45678.91234567891, 40123.5, 51234.32469135782, "2026-09-30")
+    LegacyProjection("2026-10", ProjectionMethod.Weighted, 45678.91234567891, 40123.5, 51234.32469135782, "2026-09-30")
 private val NOV_ENTRY =
-    StoredProjection("2026-11", ProjectionMethod.Linear, 38000.0, 31000.25, 12345678.9, "2026-10-31")
+    LegacyProjection("2026-11", ProjectionMethod.Linear, 38000.0, 31000.25, 12345678.9, "2026-10-31")
+private val OCT_STORED =
+    StoredProjection("2026-10", ProjectionMethod.Weighted, 4_567_891, 4_012_350, 5_123_432, "2026-09-30")
+private val NOV_STORED =
+    StoredProjection("2026-11", ProjectionMethod.Linear, 3_800_000, 3_100_025, 1_234_567_890, "2026-10-31")
 
 private class ProjectionStore(val report: ExtendedReportOut) : FakeStore() {
-    val calls = mutableListOf<Triple<Pair<String, String>, ExtendedOptionsInput, Int>>()
+    val calls = mutableListOf<Triple<Pair<String, String>, ExtendedOptionsInput, String>>()
 
     override fun extendedMetrics(
         from: String,
         to: String,
         options: ExtendedOptionsInput,
-        zoneMinutes: Int,
+        zoneId: String,
     ): ExtendedReportOut {
-        calls += Triple(from to to, options, zoneMinutes)
+        calls += Triple(from to to, options, zoneId)
         return report
     }
 }
 
 private fun projectionOut() = ProjectionReportOut(
     method = ProjectionMethodInput.LINEAR,
-    actual = listOf(MonthlyTotalOut("2026-09", 30000.0), MonthlyTotalOut("2026-10", 32000.5)),
-    forecast = listOf(ProjectionPointOut("2026-11", 33000.0, 30000.0, 36000.0)),
-    nextMonth = ProjectionPointOut("2026-11", 33000.0, 30000.0, 36000.0),
-    threeMonthAverage = 31000.25,
+    actual = listOf(MonthlyTotalOut("2026-09", 3_000_000), MonthlyTotalOut("2026-10", 3_200_050)),
+    forecast = listOf(ProjectionPointOut("2026-11", 3_300_000, 3_000_000, 3_600_000)),
+    nextMonth = ProjectionPointOut("2026-11", 3_300_000, 3_000_000, 3_600_000),
+    threeMonthAverageMinor = 3_100_025,
     directionPct = 6.45,
-    byCategory = listOf(CategoryProjectionOut("Food", "#FF9500", listOf(1000.0, 1200.0), 1300.0, 1200.0, true)),
+    byCategory = listOf(CategoryProjectionOut("Food", "#FF9500", listOf(100_000, 120_000), 130_000, 120_000, true)),
 )
 
 private fun yearEndOut() = YearEndReportOut(
@@ -81,16 +88,17 @@ private fun yearEndOut() = YearEndReportOut(
     asOfDate = "2026-11-14",
     asOfDay = 318u,
     daysInYear = 365u,
-    ytd = 318000.0,
-    projectedAnnual = 365000.0,
+    ytdMinor = 31_800_000,
+    projectedAnnualMinor = 36_500_000,
     spentPctOfProjection = 87.1,
-    priorYearAnnual = 300000.0,
+    priorYearAnnualMinor = 30_000_000,
     traffic = TrafficLightOut.RED,
-    dailyRunRate = 1000.0,
-    monthlyRunRate = 30416.67,
-    pace = listOf(PacePointOut(1u, 1000.0, 900.0, null), PacePointOut(365u, null, 300000.0, 365000.0)),
-    categories = listOf(YearEndCategoryOut("Food", "#FF9500", 120000.0, 100000.0, 20.0, true)),
-    remainingMonths = listOf(RemainingMonthOut("2026-11", 14000.0, null), RemainingMonthOut("2026-12", null, 31000.0)),
+    dailyRunRateMinor = 100_000,
+    monthlyRunRateMinor = 3_041_667,
+    pace = listOf(PacePointOut(1u, 100_000, 90_000, null), PacePointOut(365u, null, 30_000_000, 36_500_000)),
+    categories = listOf(YearEndCategoryOut("Food", "#FF9500", 12_000_000, 10_000_000, 20.0, true)),
+    remainingMonths =
+    listOf(RemainingMonthOut("2026-11", 1_400_000, null), RemainingMonthOut("2026-12", null, 3_100_000)),
 )
 
 private fun extendedOut(yearEnd: YearEndReportOut? = yearEndOut(), count: Long = 42) = ExtendedReportOut(
@@ -99,15 +107,15 @@ private fun extendedOut(yearEnd: YearEndReportOut? = yearEndOut(), count: Long =
     rolling = RollingReportOut(emptyList(), emptyList(), emptyList(), emptyList(), null, null),
     impulse =
     ImpulseReportOut(
-        0.0,
-        0.0,
+        0L,
+        0L,
         emptyList(),
         emptyList(),
         "",
         0.0,
-        0.0,
+        0L,
         0,
-        0.0,
+        0L,
         TrendOut.FLAT,
         0.0,
         emptyList(),
@@ -115,10 +123,10 @@ private fun extendedOut(yearEnd: YearEndReportOut? = yearEndOut(), count: Long =
         emptyList(),
         emptyList(),
     ),
-    momentum = MomentumReportOut(MomentumLabelOut.NEUTRAL, 0.0, 0.0, 0.0, 0.0, emptyList(), emptyList(), emptyList()),
+    momentum = MomentumReportOut(MomentumLabelOut.NEUTRAL, 0.0, 0.0, 0L, 0L, emptyList(), emptyList(), emptyList()),
     projection = projectionOut(),
     yearEnd = yearEnd,
-    scenarios = ScenarioReportOut(emptyList(), 0.0, 0.0, emptyList()),
+    scenarios = ScenarioReportOut(emptyList(), 0L, 0L, emptyList()),
     insights = emptyList(),
 )
 
@@ -156,7 +164,7 @@ class ProjectionRepositoryTest {
 
     @Test
     fun `numbers are written the way JSON stringify writes them`() {
-        val entry = StoredProjection("2027-01", ProjectionMethod.Trailing, 0.0, 1.0E-7, 1.0E21, "2026-12-31")
+        val entry = LegacyProjection("2027-01", ProjectionMethod.Trailing, 0.0, 1.0E-7, 1.0E21, "2026-12-31")
         assertEquals(
             """[{"targetMonth":"2027-01","method":"trailing","central":0,"low":1e-7,"high":1e+21,""" +
                 """"savedAt":"2026-12-31"}]""",
@@ -191,27 +199,27 @@ class ProjectionRepositoryTest {
         val data = repository.projection().first()
 
         assertEquals(
-            Triple("" to "", ExtendedOptionsInput(null, emptyList(), ProjectionMethodInput.LINEAR), 480),
+            Triple("" to "", ExtendedOptionsInput(null, emptyList(), ProjectionMethodInput.LINEAR), "Asia/Manila"),
             store.calls.single(),
         )
         assertEquals(ProjectionMethod.Linear, data.method)
-        assertEquals(listOf(OCT_ENTRY, NOV_ENTRY), data.recorded)
+        assertEquals(listOf(OCT_STORED, NOV_STORED), data.recorded)
         assertEquals(42, data.transactionCount)
-        val nov = ProjectionPoint(YearMonth.parse("2026-11"), 33000.0, 30000.0, 36000.0)
+        val nov = ProjectionPoint(YearMonth.parse("2026-11"), 3_300_000, 3_000_000, 3_600_000)
         assertEquals(
             ProjectionReport(
                 method = ProjectionMethod.Linear,
                 actual =
                 listOf(
-                    MonthTotal(YearMonth.parse("2026-09"), 30000.0),
-                    MonthTotal(YearMonth.parse("2026-10"), 32000.5),
+                    MonthTotal(YearMonth.parse("2026-09"), 3_000_000),
+                    MonthTotal(YearMonth.parse("2026-10"), 3_200_050),
                 ),
                 forecast = listOf(nov),
                 nextMonth = nov,
-                threeMonthAverage = 31000.25,
+                threeMonthAverageMinor = 3_100_025,
                 directionPct = 6.45,
                 byCategory = listOf(
-                    CategoryProjection("Food", "#FF9500", listOf(1000.0, 1200.0), 1300.0, 1200.0, true),
+                    CategoryProjection("Food", "#FF9500", listOf(100_000, 120_000), 130_000, 120_000, true),
                 ),
             ),
             data.report,
@@ -222,17 +230,17 @@ class ProjectionRepositoryTest {
                 asOfDate = LocalDate.parse("2026-11-14"),
                 asOfDay = 318,
                 daysInYear = 365,
-                ytd = 318000.0,
-                projectedAnnual = 365000.0,
+                ytdMinor = 31_800_000,
+                projectedAnnualMinor = 36_500_000,
                 spentPctOfProjection = 87.1,
-                priorYearAnnual = 300000.0,
+                priorYearAnnualMinor = 30_000_000,
                 traffic = TrafficLight.Red,
-                pace = listOf(PacePoint(1, 1000.0, 900.0, null), PacePoint(365, null, 300000.0, 365000.0)),
-                categories = listOf(YearEndCategory("Food", "#FF9500", 120000.0, 100000.0, 20.0, true)),
+                pace = listOf(PacePoint(1, 100_000, 90_000, null), PacePoint(365, null, 30_000_000, 36_500_000)),
+                categories = listOf(YearEndCategory("Food", "#FF9500", 12_000_000, 10_000_000, 20.0, true)),
                 remainingMonths =
                 listOf(
-                    RemainingMonth(YearMonth.parse("2026-11"), 14000.0, null),
-                    RemainingMonth(YearMonth.parse("2026-12"), null, 31000.0),
+                    RemainingMonth(YearMonth.parse("2026-11"), 1_400_000, null),
+                    RemainingMonth(YearMonth.parse("2026-12"), null, 3_100_000),
                 ),
             ),
             data.yearEnd,
@@ -255,11 +263,74 @@ class ProjectionRepositoryTest {
         val store = ProjectionStore(extendedOut())
         val repository = ProjectionRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
 
+        store.appState[PreferenceKeys.PROJECTION_STORE] = StoredProjectionsCodec.encode(listOf(OCT_ENTRY))
+
         repository.setMethod(ProjectionMethod.Trailing)
-        repository.setRecorded(listOf(OCT_ENTRY, NOV_ENTRY))
+        repository.record(NOV_STORED)
 
         assertEquals("trailing", store.appState[PreferenceKeys.PROJECTION_METHOD])
         assertEquals(OLD_STORE, store.appState[PreferenceKeys.PROJECTION_STORE])
         assertEquals(ProjectionMethod.Trailing, repository.projection().first().method)
+    }
+
+    @Test
+    fun `recording replaces the same month and method and appends at the end`() {
+        val weightedOct = OCT_ENTRY
+        val linearOct = OCT_ENTRY.copy(method = ProjectionMethod.Linear, central = 200.0)
+        val weightedNov = NOV_ENTRY.copy(method = ProjectionMethod.Weighted)
+        val again = OCT_ENTRY.copy(central = 150.0, savedAt = "2026-10-01")
+
+        val result = StoredProjectionsCodec.record(listOf(weightedOct, linearOct, weightedNov), again)
+
+        assertEquals(listOf(linearOct, weightedNov, again), result)
+        assertEquals(listOf(weightedOct, linearOct), StoredProjectionsCodec.record(listOf(weightedOct), linearOct))
+    }
+
+    @Test
+    fun `recording keeps the old entries byte for byte and writes the new one in major units`() = runTest {
+        val store = ProjectionStore(extendedOut())
+        store.appState[PreferenceKeys.PROJECTION_STORE] = OLD_STORE
+        val repository = ProjectionRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+
+        repository.record(StoredProjection("2026-12", ProjectionMethod.Trailing, 3_312_345, 3_000_001, 3_600_000, "x"))
+
+        assertEquals(
+            OLD_STORE.dropLast(1) +
+                """,{"targetMonth":"2026-12","method":"trailing","central":33123.45,"low":30000.01,""" +
+                """"high":36000,"savedAt":"x"}]""",
+            store.appState[PreferenceKeys.PROJECTION_STORE],
+        )
+    }
+
+    @Test
+    fun `recording refuses a malformed saved value and leaves it as it was`() = runTest {
+        val malformed =
+            listOf(
+                "not json",
+                """{"targetMonth":"2026-10"}""",
+                """[{"targetMonth":"2026-10","method":"median","central":1,"low":1,"high":1,"savedAt":"x"}]""",
+            )
+        malformed.forEach { raw ->
+            val store = ProjectionStore(extendedOut())
+            store.appState[PreferenceKeys.PROJECTION_STORE] = raw
+            val repository = ProjectionRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+
+            val refused = assertFailsWith<DomainError.StoredValueMalformed> { repository.record(NOV_STORED) }
+
+            assertEquals(ErrorCode.StoredValueMalformed, refused.code)
+            assertEquals(raw, store.appState[PreferenceKeys.PROJECTION_STORE])
+        }
+    }
+
+    @Test
+    fun `recorded values read in the main currency's minor units`() = runTest {
+        val store = ProjectionStore(extendedOut())
+        store.mainCode = "JPY"
+        store.appState[PreferenceKeys.PROJECTION_STORE] = OLD_STORE
+        val repository = ProjectionRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+
+        val recorded = repository.projection().first().recorded
+
+        assertEquals(listOf(45_679L, 38_000L), recorded.map { it.centralMinor })
     }
 }

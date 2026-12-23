@@ -2,6 +2,8 @@ package com.wineff.akonmoney.data.unusual
 
 import com.wineff.akonmoney.data.FakeStore
 import com.wineff.akonmoney.data.fakeRunner
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.report.ActivePeriod
 import com.wineff.akonmoney.domain.report.ReturnLane
@@ -42,10 +44,12 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
 
-private data class MetricsCall(val from: String, val to: String, val options: ExtendedOptionsInput, val zone: Int)
+private data class MetricsCall(val from: String, val to: String, val options: ExtendedOptionsInput, val zone: String)
 
-private class UnusualStore(val report: ExtendedReportOut, val notes: Map<Long, String>) : FakeStore() {
+private open class UnusualStore(val report: ExtendedReportOut, val notes: Map<Long, String>) : FakeStore() {
     val calls = mutableListOf<MetricsCall>()
     val noteLookups = mutableListOf<Long>()
 
@@ -53,15 +57,15 @@ private class UnusualStore(val report: ExtendedReportOut, val notes: Map<Long, S
         from: String,
         to: String,
         options: ExtendedOptionsInput,
-        zoneMinutes: Int,
+        zoneId: String,
     ): ExtendedReportOut {
-        calls += MetricsCall(from, to, options, zoneMinutes)
+        calls += MetricsCall(from, to, options, zoneId)
         return report
     }
 
-    override fun getExpense(id: Long): ExpenseRecordOut {
+    override fun getExpense(id: Long, zoneId: String): ExpenseRecordOut {
         noteLookups += id
-        return record(id, notes[id] ?: throw FfiException.NotFound("missing"))
+        return record(id, notes[id] ?: throw FfiException.NotFound(FfiErrorCode.NotFound, "missing"))
     }
 }
 
@@ -72,6 +76,7 @@ private fun record(id: Long, notes: String) = ExpenseRecordOut(
     currencyExponent = 2,
     notes = notes,
     spentAt = "2026-11-14T12:00:00+08:00",
+    spentOn = "2026-11-14",
     createdAt = "c",
     updatedAt = "u",
     tags = listOf(),
@@ -87,21 +92,20 @@ private fun record(id: Long, notes: String) = ExpenseRecordOut(
 private fun zAnomaly(id: Long, date: String, badge: AnomalyBadgeOut, multiple: Double? = 4.2) = ZScoreAnomalyOut(
     id = id,
     date = date,
-    amount = 2_520.0,
+    amountMinor = 252_000,
     category = "Eating Out",
     color = "#FF3B30",
-    z = 3.4,
+    zScore = 3.4,
     badge = badge,
-    mean = 700.0,
-    median = 600.0,
-    std = 500.0,
+    meanMinor = 70_000,
+    medianMinor = 60_000,
+    stdMinor = 50_000,
     multipleOfMedian = multiple,
 )
 
-private fun zScore(anomalies: List<ZScoreAnomalyOut>) = ZScoreReportOut(
+private fun zScore(anomalies: List<ZScoreAnomalyOut>, rateMonth: String = "2026-10") = ZScoreReportOut(
     anomalies = anomalies,
-    monthlyRates =
-    listOf(MonthlyAnomalyRateOut("2026-10", 1, 40, 2.5), MonthlyAnomalyRateOut("bad", 0, 0, 0.0)),
+    monthlyRates = listOf(MonthlyAnomalyRateOut(rateMonth, 1, 40, 2.5)),
     heatmapMonths = listOf("2026-10", "2026-11"),
     heatmapCategories = listOf("Eating Out"),
     heatmap = listOf(HeatmapCellOut("Eating Out", "2026-10", 1), HeatmapCellOut("Eating Out", "2026-11", 2)),
@@ -132,11 +136,11 @@ private val SPIKE =
     RollingAnomalyOut(
         id = 9,
         date = "2026-11-03",
-        amount = 1_500.0,
+        amountMinor = 150_000,
         category = "Gifts",
         color = "#FF2D55",
-        rollingMedian = 400.0,
-        last30Max = 450.0,
+        rollingMedianMinor = 40_000,
+        last30MaxMinor = 45_000,
         gapDays = 70,
         ratioToMedian = 3.75,
         ratioToMax = 3.33,
@@ -150,15 +154,15 @@ private fun extendedOut(zScore: ZScoreReportOut, rolling: RollingReportOut, coun
     rolling = rolling,
     impulse =
     ImpulseReportOut(
-        0.0,
-        0.0,
+        0L,
+        0L,
         emptyList(),
         emptyList(),
         "",
         0.0,
-        0.0,
+        0L,
         0,
-        0.0,
+        0L,
         TrendOut.FLAT,
         0.0,
         emptyList(),
@@ -166,18 +170,18 @@ private fun extendedOut(zScore: ZScoreReportOut, rolling: RollingReportOut, coun
         emptyList(),
         emptyList(),
     ),
-    momentum = MomentumReportOut(MomentumLabelOut.NEUTRAL, 0.0, 0.0, 0.0, 0.0, emptyList(), emptyList(), emptyList()),
+    momentum = MomentumReportOut(MomentumLabelOut.NEUTRAL, 0.0, 0.0, 0L, 0L, emptyList(), emptyList(), emptyList()),
     projection = ProjectionReportOut(
         ProjectionMethodInput.WEIGHTED,
         emptyList(),
         emptyList(),
         null,
-        0.0,
+        0L,
         0.0,
         emptyList(),
     ),
     yearEnd = null,
-    scenarios = ScenarioReportOut(emptyList(), 0.0, 0.0, emptyList()),
+    scenarios = ScenarioReportOut(emptyList(), 0L, 0L, emptyList()),
     insights = emptyList(),
 )
 
@@ -205,7 +209,7 @@ class UnusualRepositoryTest {
                 "2026-01-01",
                 "2026-11-30",
                 ExtendedOptionsInput(null, emptyList(), ProjectionMethodInput.WEIGHTED),
-                480,
+                "Asia/Manila",
             ),
             store.calls.single(),
         )
@@ -214,12 +218,12 @@ class UnusualRepositoryTest {
             UnusualExpense(
                 7,
                 LocalDate.parse("2026-11-12"),
-                2_520.0,
+                252_000,
                 "Eating Out",
                 "#FF3B30",
                 3.4,
                 UnusualSeverity.Extreme,
-                600.0,
+                60_000,
                 4.2,
                 "Birthday dinner",
             ),
@@ -247,11 +251,11 @@ class UnusualRepositoryTest {
                 SpendingSpike(
                     9,
                     LocalDate.parse("2026-11-03"),
-                    1_500.0,
+                    150_000,
                     "Gifts",
                     "#FF2D55",
-                    400.0,
-                    450.0,
+                    40_000,
+                    45_000,
                     70,
                     3.75,
                     3.33,
@@ -277,6 +281,30 @@ class UnusualRepositoryTest {
         )
         assertEquals(LocalDate.parse("2026-01-02"), report.first)
         assertEquals(LocalDate.parse("2026-11-14"), report.last)
+    }
+
+    @Test
+    fun `a malformed month from the store fails the report with its code`() = runTest {
+        val store = UnusualStore(extendedOut(zScore(emptyList(), rateMonth = "bad"), rolling(emptyList())), emptyMap())
+        val repository = UnusualRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+
+        val failure = assertFailsWith<DomainError> { repository.report(DateRange()).first() }
+
+        assertEquals(ErrorCode.StoredDataMalformed, failure.code)
+    }
+
+    @Test
+    fun `a storage failure on a note lookup fails the report instead of hiding it`() = runTest {
+        val store =
+            object : UnusualStore(extendedOut(zScore(emptyList()), rolling(listOf(SPIKE))), emptyMap()) {
+                override fun getExpense(id: Long, zoneId: String): ExpenseRecordOut =
+                    throw FfiException.Storage(FfiErrorCode.StorageFailed, "disk")
+            }
+        val repository = UnusualRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+
+        val failure = assertFailsWith<DomainError> { repository.report(DateRange()).first() }
+
+        assertEquals(ErrorCode.StorageFailed, failure.code)
     }
 
     @Test

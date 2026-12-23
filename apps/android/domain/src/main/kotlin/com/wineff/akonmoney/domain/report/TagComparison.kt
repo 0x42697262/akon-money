@@ -8,16 +8,16 @@ data class TagComparisonRow(
     val tagId: Long,
     val name: String,
     val color: String,
-    val total: Double,
+    val totalMinor: Long,
     val count: Long,
-    val average: Double,
+    val averageMinor: Long,
     val share: Double,
-    val values: List<Double>,
+    val valuesMinor: List<Long>,
 )
 
-data class TagComparison(val months: List<YearMonth>, val rows: List<TagComparisonRow>, val grandTotal: Double) {
+data class TagComparison(val months: List<YearMonth>, val rows: List<TagComparisonRow>, val grandTotalMinor: Long) {
     companion object {
-        val EMPTY = TagComparison(emptyList(), emptyList(), 0.0)
+        val EMPTY = TagComparison(emptyList(), emptyList(), 0L)
     }
 }
 
