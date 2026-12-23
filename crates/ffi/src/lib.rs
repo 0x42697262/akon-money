@@ -13,6 +13,7 @@
 
 pub mod error;
 pub mod extended;
+pub mod momentum;
 pub mod records;
 pub mod reports;
 pub mod store_object;

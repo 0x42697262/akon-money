@@ -10,6 +10,7 @@ use rusqlite::Connection;
 
 use crate::error::FfiError;
 use crate::extended::{ExtendedOptionsInput, ExtendedReportOut, Units};
+use crate::momentum::{MomentumOptionsInput, MomentumOut};
 use crate::records::{
     AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvImportOut, CurrencyOut, CurrencyRateInput,
     DateRangeInput, DaySummaryOut, DbStatsOut, DrillFilterInput, DrillPartInput, ExpensePageOut, ExpenseQueryInput,
@@ -514,6 +515,20 @@ impl Store {
         Ok(ExtendedReportOut::new(analytics::extended::extended_metrics(&records, &options, &zone), units))
     }
 
+    /// Momentum for `from..=to` (empty = open); "today" is the current date in `zone_id`.
+    pub fn momentum(
+        &self,
+        from: String,
+        to: String,
+        options: MomentumOptionsInput,
+        zone_id: String,
+    ) -> Result<MomentumOut, FfiError> {
+        let zone = zone_of(&zone_id)?;
+        let now = now();
+        let today = zone.local_date(&now.to_rfc3339()).unwrap_or_else(|| now.date_naive());
+        self.momentum_on(from, to, options, &zone, today)
+    }
+
     pub fn lifestyle_inflation_steps(
         &self,
         steps: Vec<IncomeStepInput>,
@@ -564,6 +579,20 @@ impl Store {
 }
 
 impl Store {
+    pub(crate) fn momentum_on(
+        &self,
+        from: String,
+        to: String,
+        options: MomentumOptionsInput,
+        zone: &LocalZone,
+        today: NaiveDate,
+    ) -> Result<MomentumOut, FfiError> {
+        let options = options.into_options(from, to)?;
+        let conn = self.conn()?;
+        let records = analytics_records(store::read::expenses::dated(&conn, zone)?);
+        Ok(analytics::momentum::report(&records, &options, today, zone).into())
+    }
+
     pub(crate) fn conn(&self) -> Result<MutexGuard<'_, Connection>, FfiError> {
         self.conn.lock().map_err(|_| FfiError::storage(ErrorCode::ConnectionUnavailable))
     }
@@ -651,12 +680,14 @@ mod tests {
 
     use crate::error::FfiError;
     use crate::extended::{ExtendedOptionsInput, ProjectionMethodInput};
+    use crate::momentum::{MomentumOptionsInput, MomentumVerdictOut};
     use crate::records::{
         CsvColumnConfigOut, CsvColumnKeyInput, DrillFilterInput, ExpenseQueryInput, GroupByInput, NewExpenseInput,
         NewTagInput, SortInput,
     };
     use crate::reports::IncomeStepInput;
     use crate::store_object::Store;
+    use store::error::ErrorCode;
 
     const MANILA: &str = "Asia/Manila";
 
@@ -2136,6 +2167,85 @@ mod tests {
             );
             assert_eq!(needs.len(), 3 - undated, "{zone}");
         }
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    fn momentum_store(name: &str) -> (Store, PathBuf, i64, i64, i64) {
+        let (store, path) = new_store(name);
+        let tag = |name: &str, color: &str| NewTagInput {
+            id: None,
+            name: name.into(),
+            color: color.into(),
+            category: "Things".into(),
+            is_transfer: false,
+        };
+        let gizmos = store.create_tag(tag("Gizmos", "#5856D6")).unwrap();
+        let lease = store.create_tag(tag("Lease", "#FF3B30")).unwrap();
+        for day in 1..=28 {
+            store.create_expense(expense(10_000, &format!("2025-03-{day:02}"), &[]), MANILA.into()).unwrap();
+        }
+        let buy = store.create_expense(expense(500_000, "2025-03-10", &[gizmos.id]), MANILA.into()).unwrap();
+        store.create_expense(expense(700_000, "2025-03-14", &[lease.id]), MANILA.into()).unwrap();
+        (store, path, buy.id, gizmos.id, lease.id)
+    }
+
+    #[test]
+    fn momentum_crosses_the_boundary_in_minor_units_with_numeric_bins() {
+        let (store, path, buy, gizmos, lease) = momentum_store("momentum.db");
+        let options = MomentumOptionsInput { threshold_minor: None, excluded_tag_ids: vec![lease] };
+        let report = store.momentum("2025-03-01".into(), "2025-03-28".into(), options, MANILA.into()).unwrap();
+        assert_eq!(report.events.iter().map(|event| event.id).collect::<Vec<_>>(), [buy]);
+        let event = &report.events[0];
+        assert_eq!(
+            (event.tag_id, event.category.as_str(), event.tags.clone()),
+            (Some(gizmos), "Gizmos", vec!["Gizmos".to_string()])
+        );
+        assert_eq!((event.amount_minor, event.before_total_minor, event.after_total_minor), (500_000, 70_000, 770_000));
+        assert_eq!((event.still_counting, event.days_elapsed, event.before.len(), event.after.len()), (false, 7, 7, 7));
+        assert_eq!((report.threshold_minor, report.auto_threshold_minor), (200_000, 200_000));
+        assert_eq!(
+            (report.normal_week_minor, report.normal_day_minor, report.transaction_count),
+            (245_000, 35_000, 30)
+        );
+        assert_eq!((report.counted_count, report.still_counting_count), (1, 0));
+        assert!(matches!(report.verdict, MomentumVerdictOut::NotEnough));
+        let bounds: Vec<(Option<f64>, Option<f64>)> =
+            report.bins.iter().map(|bin| (bin.min_ratio, bin.max_ratio)).collect();
+        assert_eq!(
+            (bounds.first().copied(), bounds.last().copied()),
+            (Some((None, Some(0.5))), Some((Some(2.0), None)))
+        );
+        assert_eq!(report.by_category.iter().map(|category| category.tag_id).collect::<Vec<_>>(), [Some(gizmos)]);
+
+        let custom = MomentumOptionsInput { threshold_minor: Some(800_000), excluded_tag_ids: vec![] };
+        let custom = store.momentum("".into(), "".into(), custom, MANILA.into()).unwrap();
+        assert_eq!((custom.threshold_minor, custom.events.len()), (800_000, 0));
+
+        for zero in [0, -1] {
+            let invalid = MomentumOptionsInput { threshold_minor: Some(zero), excluded_tag_ids: vec![] };
+            let error = store.momentum("".into(), "".into(), invalid, MANILA.into()).err().unwrap();
+            assert!(matches!(error, FfiError::Validation { code: ErrorCode::AmountNotPositive, .. }), "{zero}");
+        }
+        let unknown = MomentumOptionsInput { threshold_minor: None, excluded_tag_ids: vec![] };
+        let error = store.momentum("".into(), "".into(), unknown, "Mars/Base".into()).err().unwrap();
+        assert!(matches!(error, FfiError::Validation { code: ErrorCode::ZoneUnknown { .. }, .. }));
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn momentum_counts_the_week_after_up_to_today() {
+        let (store, path, buy, _, _) = momentum_store("momentum-today.db");
+        let options = MomentumOptionsInput { threshold_minor: None, excluded_tag_ids: vec![] };
+        let today = chrono::NaiveDate::from_ymd_opt(2025, 3, 12).unwrap();
+        let zone = super::zone_of(MANILA).unwrap();
+        let report = store.momentum_on("".into(), "".into(), options, &zone, today).unwrap();
+        let event = report.events.iter().find(|event| event.id == buy).unwrap();
+        assert_eq!((event.still_counting, event.days_elapsed), (true, 2));
+        assert_eq!(event.after.iter().filter(|day| day.future).count(), 5);
+        assert_eq!(event.after_total_minor, 20_000);
+        assert_eq!(report.still_counting_count, report.events.len() as i64);
         drop(store);
         remove_if_present(&path);
     }
