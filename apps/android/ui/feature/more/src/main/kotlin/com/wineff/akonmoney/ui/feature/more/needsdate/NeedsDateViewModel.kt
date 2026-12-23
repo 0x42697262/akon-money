@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.UndatedExpense
 import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.ui.core.state.LoadRetry
@@ -32,7 +33,7 @@ sealed interface NeedsDateDialog {
 sealed interface NeedsDateEvent {
     data object Saved : NeedsDateEvent
 
-    data class SaveFailed(val cause: DomainError) : NeedsDateEvent
+    data class SaveFailed(val code: ErrorCode) : NeedsDateEvent
 }
 
 @Immutable
@@ -92,7 +93,7 @@ class NeedsDateViewModel(private val savedState: SavedStateHandle, private val d
                 dateRepair.setDate(expenseId, date)
                 eventChannel.send(NeedsDateEvent.Saved)
             } catch (error: DomainError) {
-                eventChannel.send(NeedsDateEvent.SaveFailed(error))
+                eventChannel.send(NeedsDateEvent.SaveFailed(error.code))
             } finally {
                 saving.value = false
             }
