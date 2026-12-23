@@ -76,6 +76,28 @@
         androidSdk = androidComposition.androidsdk;
         androidSdkRoot = "${androidSdk}/libexec/android-sdk";
 
+        releaseComposition = pkgs.androidenv.composeAndroidPackages {
+          platformVersions = [ "36" "37" ];
+          buildToolsVersions = [ "36.0.0" "37.0.0" ];
+          includeNDK = true;
+          ndkVersions = [ ndkVersion ];
+        };
+        releaseSdk = releaseComposition.androidsdk;
+        releaseSdkRoot = "${releaseSdk}/libexec/android-sdk";
+
+        androidEnv = sdkRoot: ''
+          # ── Android toolchain environment ──
+          export ANDROID_HOME="${sdkRoot}"
+          export ANDROID_SDK_ROOT="${sdkRoot}"
+          export NDK_HOME="${sdkRoot}/ndk/${ndkVersion}"
+          export JAVA_HOME="${pkgs.jdk17.home}"
+          # Force Gradle to use the Nix-provided aapt2 instead of downloading an
+          # incompatible prebuilt (a common Nix + Android Gradle failure).
+          export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdkRoot}/build-tools/37.0.0/aapt2"
+          # Put adb / emulator / avdmanager on PATH (they live under the SDK dir).
+          export PATH="${sdkRoot}/platform-tools:${sdkRoot}/emulator:${sdkRoot}/cmdline-tools/latest/bin:$PATH"
+        '';
+
         # ── Android emulator helpers ───────────────────────────────────────────
         # AVDs live in ~/.android/avd (writable home, not the read-only store).
         avdName = "akon";
@@ -176,16 +198,7 @@
           ];
 
           shellHook = ''
-            # ── Android toolchain environment ──
-            export ANDROID_HOME="${androidSdkRoot}"
-            export ANDROID_SDK_ROOT="${androidSdkRoot}"
-            export NDK_HOME="${androidSdkRoot}/ndk/${ndkVersion}"
-            export JAVA_HOME="${pkgs.jdk17.home}"
-            # Force Gradle to use the Nix-provided aapt2 instead of downloading an
-            # incompatible prebuilt (a common Nix + Android Gradle failure).
-            export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdkRoot}/build-tools/37.0.0/aapt2"
-            # Put adb / emulator / avdmanager on PATH (they live under the SDK dir).
-            export PATH="${androidSdkRoot}/platform-tools:${androidSdkRoot}/emulator:${androidSdkRoot}/cmdline-tools/latest/bin:$PATH"
+            ${androidEnv androidSdkRoot}
 
             echo "akon-money devshell ready"
             echo "  rust    $(rustc --version 2>/dev/null | cut -d' ' -f2)   java $(java -version 2>&1 | head -1 | cut -d'"' -f2)"
@@ -198,6 +211,18 @@
               echo "    add yourself to the 'kvm' group (or fix its perms) and re-log."
             fi
           '';
+        };
+
+        devShells.release = pkgs.mkShell {
+          packages = [
+            rustToolchain
+            releaseSdk
+            pkgs.jdk17
+            pkgs.cargo-ndk
+            pkgs.util-linux
+            pkgs.cargo-deny
+          ];
+          shellHook = androidEnv releaseSdkRoot;
         };
 
         # Lean shell for Rust-only checks (cargo test / clippy); no Android SDK.
