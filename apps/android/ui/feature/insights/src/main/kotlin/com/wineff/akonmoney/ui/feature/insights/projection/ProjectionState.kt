@@ -2,8 +2,10 @@ package com.wineff.akonmoney.ui.feature.insights.projection
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.TrafficLight
+import com.wineff.akonmoney.ui.core.state.LoadState
 import java.time.YearMonth
 
 enum class ProjectionTab { Projection, YearEnd }
@@ -89,7 +91,7 @@ sealed interface ProjectionSummary {
 
 @Immutable
 data class ProjectionState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val tab: ProjectionTab = ProjectionTab.Projection,
     val method: ProjectionMethod = ProjectionMethod.Weighted,
     val empty: Boolean = false,
@@ -103,4 +105,9 @@ class ProjectionActions(
     val onTab: (ProjectionTab) -> Unit = {},
     val onMethod: (ProjectionMethod) -> Unit = {},
     val onRecord: () -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
+
+sealed interface ProjectionEvent {
+    data class SaveFailed(val code: ErrorCode) : ProjectionEvent
+}

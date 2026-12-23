@@ -8,6 +8,7 @@ import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.report.SpikeKind
 import com.wineff.akonmoney.domain.report.UnusualSeverity
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
+import com.wineff.akonmoney.ui.core.state.LoadState
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -87,7 +88,7 @@ sealed interface UnusualDialog {
 
 @Immutable
 data class UnusualState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val tab: UnusualTab = UnusualTab.Expenses,
     val period: InsightsPeriod = InsightsPeriod(InsightsRange.All),
     val from: LocalDate? = null,
@@ -101,6 +102,7 @@ data class UnusualState(
     val spikeCount: Int = 0,
     val returns: ReturnsUi? = null,
     val dialog: UnusualDialog? = null,
+    val ratePoint: Int? = null,
 )
 
 @Stable
@@ -111,4 +113,6 @@ class UnusualActions(
     val onCustomRange: (LocalDate, LocalDate) -> Unit = { _, _ -> },
     val onDismiss: () -> Unit = {},
     val onOpenDay: (HistorySeed) -> Unit = {},
+    val onRatePoint: (Int?) -> Unit = {},
+    val onRetry: () -> Unit = {},
 )

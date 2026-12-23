@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.insights.compare
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
@@ -9,6 +10,7 @@ import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
+import com.wineff.akonmoney.ui.core.state.LoadState
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -42,7 +44,7 @@ sealed interface CompareSummary {
 
 @Immutable
 data class CompareState(
-    val loading: Boolean = true,
+    val load: LoadState = LoadState.Loading,
     val period: InsightsPeriod = CompareSelection.DEFAULT_PERIOD,
     val from: LocalDate? = null,
     val to: LocalDate? = null,
@@ -52,6 +54,7 @@ data class CompareState(
     val groups: List<TagGroup> = emptyList(),
     val picker: TagPickerState? = null,
     val dialog: CompareDialog? = null,
+    val trendPoint: Int? = null,
 ) {
     val empty: Boolean get() = selected.size < CompareConstants.MIN_TAGS
 }
@@ -65,4 +68,10 @@ class CompareActions(
     val onCustomRange: (LocalDate, LocalDate) -> Unit = { _, _ -> },
     val onDismiss: () -> Unit = {},
     val picker: TagPickerActions = TagPickerActions(),
+    val onTrendPoint: (Int?) -> Unit = {},
+    val onRetry: () -> Unit = {},
 )
+
+sealed interface CompareEvent {
+    data class SaveFailed(val code: ErrorCode) : CompareEvent
+}

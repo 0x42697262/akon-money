@@ -194,7 +194,7 @@ class FakeProjectionRepository : ProjectionRepository {
                     emptyList(),
                     emptyList(),
                     null,
-                    0.0,
+                    0L,
                     0.0,
                     emptyList(),
                 ),
@@ -208,8 +208,8 @@ class FakeProjectionRepository : ProjectionRepository {
         data.value = data.value.copy(method = method)
     }
 
-    override suspend fun setRecorded(recorded: List<StoredProjection>) {
-        data.value = data.value.copy(recorded = recorded)
+    override suspend fun record(entry: StoredProjection) {
+        data.value = data.value.copy(recorded = data.value.recorded + entry)
     }
 }
 

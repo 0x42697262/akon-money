@@ -19,6 +19,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
 import com.wineff.akonmoney.ui.core.components.AppBar
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.TagAvatar
@@ -48,6 +50,7 @@ import com.wineff.akonmoney.ui.core.components.row.pillTextColor
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerSheet
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.insights.HintText
@@ -74,8 +77,9 @@ private const val KEY_TABLE = "table"
 private const val KEY_TREND = "trend"
 
 @Composable
-fun CompareContent(state: CompareState, actions: CompareActions, initialTrendPoint: Int? = null) {
+fun CompareContent(state: CompareState, actions: CompareActions, snackbarHostState: SnackbarHostState? = null) {
     Scaffold(
+        snackbarHostState = snackbarHostState,
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(R.string.compare_title),
@@ -84,8 +88,12 @@ fun CompareContent(state: CompareState, actions: CompareActions, initialTrendPoi
             )
         },
     ) { padding ->
-        if (state.loading) {
+        if (state.load == LoadState.Loading) {
             LoadingScreen(Modifier.padding(padding))
+            return@Scaffold
+        }
+        if (state.load == LoadState.Error) {
+            ErrorScreen(actions.onRetry, Modifier.padding(padding))
             return@Scaffold
         }
         LazyColumn(
@@ -105,21 +113,23 @@ fun CompareContent(state: CompareState, actions: CompareActions, initialTrendPoi
             if (state.empty) {
                 item(key = KEY_EMPTY) { EmptyCard() }
             } else {
-                comparison(state, initialTrendPoint)
+                comparison(state, actions)
             }
         }
     }
     CompareDialogs(state, actions)
 }
 
-private fun LazyListScope.comparison(state: CompareState, initialTrendPoint: Int?) {
+private fun LazyListScope.comparison(state: CompareState, actions: CompareActions) {
     item(key = KEY_TABLE) {
         InsightCard(modifier = Modifier.testTag(TestTags.COMPARE_TABLE)) {
             state.rows.forEach { CompareRow(it) }
             HintText(stringResource(R.string.compare_share_note))
         }
     }
-    state.trend?.let { trend -> item(key = KEY_TREND) { TrendCard(trend, initialTrendPoint) } }
+    state.trend?.let { trend ->
+        item(key = KEY_TREND) { TrendCard(trend, state.trendPoint, actions.onTrendPoint) }
+    }
 }
 
 @Composable
@@ -212,7 +222,7 @@ private fun ShareBar(fraction: Float, color: Color) {
 }
 
 @Composable
-private fun TrendCard(trend: CompareTrendUi, initialPoint: Int?) {
+private fun TrendCard(trend: CompareTrendUi, point: Int?, onPoint: (Int?) -> Unit) {
     val locale = currentLocale()
     val line =
         MultiLine(
@@ -226,7 +236,8 @@ private fun TrendCard(trend: CompareTrendUi, initialPoint: Int?) {
             line = line,
             description = stringResource(R.string.compare_trend_description, trend.series.size, trend.months.size),
             chartTestTag = TestTags.COMPARE_TREND,
-            initialPoint = initialPoint,
+            selected = point,
+            onSelect = onPoint,
         )
         HintText(stringResource(R.string.compare_trend_hint))
     }

@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.insights.compare
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
@@ -18,6 +19,11 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -26,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -45,6 +52,11 @@ class CompareViewModel(
     private val categories = preferences.preferences().map { it.categories }.distinctUntilChanged()
     private val picker = savedState.getStateFlow<SavedTagPicker?>(CompareConstants.PICKER_KEY, null)
     private val customRange = savedState.getStateFlow(CompareConstants.DIALOG_KEY, false)
+    private val trendPoint = savedState.getStateFlow<Int?>(CompareConstants.TREND_POINT_KEY, null)
+    private val loadRetry = LoadRetry()
+    private val eventChannel = Channel<CompareEvent>(Channel.BUFFERED)
+
+    val events: Flow<CompareEvent> = eventChannel.receiveAsFlow()
 
     private val loaded =
         combine(selection, allTags) { chosen, tags -> chosen to selectedTags(chosen, tags) }
@@ -62,11 +74,14 @@ class CompareViewModel(
                 }
             }
 
+    private val dialogs = combine(picker, customRange, ::Pair)
+
     val state: StateFlow<CompareState> =
-        combine(loaded, allTags, categories, picker, customRange) { loaded, tags, categories, picker, custom ->
+        combine(loaded, allTags, categories, dialogs, trendPoint) { loaded, tags, categories, dialogs, point ->
+            val (picker, custom) = dialogs
             val ready = loaded.picked.size >= CompareConstants.MIN_TAGS
             CompareState(
-                loading = false,
+                load = LoadState.Content,
                 period = loaded.selection.period,
                 from = loaded.range.from,
                 to = loaded.range.to,
@@ -81,12 +96,20 @@ class CompareViewModel(
                     custom -> CompareDialog.CustomRange
                     else -> null
                 },
+                trendPoint = point,
             )
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(CompareConstants.STOP_TIMEOUT_MILLIS),
-            CompareState(),
-        )
+        }.recoverLoad(loadRetry) { CompareState(load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(CompareConstants.STOP_TIMEOUT_MILLIS),
+                CompareState(),
+            )
+
+    fun retry() = loadRetry.retry()
+
+    fun selectTrendPoint(index: Int?) {
+        savedState[CompareConstants.TREND_POINT_KEY] = index
+    }
 
     fun openPicker() {
         setPicker(TagPickerState(state.value.selected.map { it.id }))
@@ -103,11 +126,11 @@ class CompareViewModel(
     fun confirmPicker() {
         val picked = picker.value?.toState()?.selected ?: return
         setPicker(null)
-        viewModelScope.launch { compare.setTagIds(picked) }
+        viewModelScope.launch { saving { compare.setTagIds(picked) } }
     }
 
     fun removeTag(tagId: Long) {
-        viewModelScope.launch { compare.setTagIds(selection.first().tagIds - tagId) }
+        viewModelScope.launch { saving { compare.setTagIds(selection.first().tagIds - tagId) } }
     }
 
     fun setRange(range: InsightsRange) {
@@ -115,19 +138,27 @@ class CompareViewModel(
             savedState[CompareConstants.DIALOG_KEY] = true
             return
         }
-        viewModelScope.launch { compare.setPeriod(InsightsPeriod(range)) }
+        viewModelScope.launch { saving { compare.setPeriod(InsightsPeriod(range)) } }
     }
 
     fun setCustomRange(from: LocalDate, to: LocalDate) {
         savedState[CompareConstants.DIALOG_KEY] = false
         viewModelScope.launch {
-            compare.setPeriod(InsightsPeriod(InsightsRange.Custom, minOf(from, to), maxOf(from, to)))
+            saving { compare.setPeriod(InsightsPeriod(InsightsRange.Custom, minOf(from, to), maxOf(from, to))) }
         }
     }
 
     fun dismissDialog() {
         setPicker(null)
         savedState[CompareConstants.DIALOG_KEY] = false
+    }
+
+    private suspend fun saving(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (error: DomainError) {
+            eventChannel.send(CompareEvent.SaveFailed(error.code))
+        }
     }
 
     private fun editPicker(change: (TagPickerState) -> TagPickerState) {

@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.Scaffold
@@ -29,6 +30,7 @@ import com.wineff.akonmoney.ui.core.components.chart.MultiLine
 import com.wineff.akonmoney.ui.core.components.chart.MultiLineChart
 import com.wineff.akonmoney.ui.core.components.chart.monthAxisLabel
 import com.wineff.akonmoney.ui.core.components.color
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.insights.HintText
@@ -51,7 +53,7 @@ private const val KEY_SPIKES = "spikes"
 private const val KEY_RETURNS = "returns"
 
 @Composable
-fun UnusualContent(state: UnusualState, actions: UnusualActions, initialRatePoint: Int? = null) {
+fun UnusualContent(state: UnusualState, actions: UnusualActions) {
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
@@ -61,8 +63,12 @@ fun UnusualContent(state: UnusualState, actions: UnusualActions, initialRatePoin
             )
         },
     ) { padding ->
-        if (state.loading) {
+        if (state.load == LoadState.Loading) {
             LoadingScreen(Modifier.padding(padding))
+            return@Scaffold
+        }
+        if (state.load == LoadState.Error) {
+            ErrorScreen(actions.onRetry, Modifier.padding(padding))
             return@Scaffold
         }
         LazyColumn(
@@ -81,7 +87,7 @@ fun UnusualContent(state: UnusualState, actions: UnusualActions, initialRatePoin
             }
             when {
                 state.empty -> item(key = KEY_EMPTY) { EmptyCard() }
-                state.tab == UnusualTab.Expenses -> expensesTab(state, actions, initialRatePoint)
+                state.tab == UnusualTab.Expenses -> expensesTab(state, actions)
                 else -> spikesTab(state, actions)
             }
         }
@@ -109,7 +115,7 @@ private fun UnusualTab.title(): Int = when (this) {
     UnusualTab.Spikes -> R.string.unusual_tab_spikes
 }
 
-private fun LazyListScope.expensesTab(state: UnusualState, actions: UnusualActions, initialRatePoint: Int?) {
+private fun LazyListScope.expensesTab(state: UnusualState, actions: UnusualActions) {
     item(key = KEY_FEED) {
         FeedCard(
             title = stringResource(R.string.unusual_feed_title),
@@ -120,7 +126,7 @@ private fun LazyListScope.expensesTab(state: UnusualState, actions: UnusualActio
             hints = listOf(stringResource(R.string.unusual_feed_hint)),
         ) { UnusualRow(it, state.to, actions.onOpenDay) }
     }
-    state.rates?.let { rates -> item(key = KEY_RATE) { RateCard(rates, initialRatePoint) } }
+    state.rates?.let { rates -> item(key = KEY_RATE) { RateCard(rates, state.ratePoint, actions.onRatePoint) } }
     item(key = KEY_HEATMAP) { HeatmapCard(state.heatmap) }
 }
 
@@ -142,7 +148,7 @@ private fun LazyListScope.spikesTab(state: UnusualState, actions: UnusualActions
 }
 
 @Composable
-private fun RateCard(rates: RateChartUi, initialPoint: Int?) {
+private fun RateCard(rates: RateChartUi, point: Int?, onPoint: (Int?) -> Unit) {
     val locale = currentLocale()
     val line =
         MultiLine(
@@ -170,7 +176,8 @@ private fun RateCard(rates: RateChartUi, initialPoint: Int?) {
             description =
             stringResource(R.string.unusual_rate_description, rates.months.size, rates.latest, rates.baselineText),
             chartTestTag = TestTags.UNUSUAL_RATE,
-            initialPoint = initialPoint,
+            selected = point,
+            onSelect = onPoint,
         )
         HintText(stringResource(R.string.unusual_rate_hint))
     }

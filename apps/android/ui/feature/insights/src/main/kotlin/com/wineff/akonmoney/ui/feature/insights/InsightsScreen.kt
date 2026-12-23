@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.insights
 
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -9,7 +10,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
@@ -17,6 +20,7 @@ import com.wineff.akonmoney.ui.core.navigation.RouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareActions
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareContent
+import com.wineff.akonmoney.ui.feature.insights.compare.CompareEvent
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareViewModel
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillActions
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillContent
@@ -25,13 +29,15 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationActions
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationContent
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
-import kotlinx.coroutines.launch
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionActions
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionContent
+import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionEvent
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionViewModel
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualActions
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualContent
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import com.wineff.akonmoney.ui.core.R as CoreR
 
 fun routeOf(report: ReportKind): Route? = when (report) {
@@ -148,9 +154,32 @@ fun ProjectionScreen() {
                 onTab = viewModel::selectTab,
                 onMethod = viewModel::setMethod,
                 onRecord = viewModel::recordCurrent,
+                onRetry = viewModel::retry,
             )
         }
-    ProjectionContent(state, actions)
+    val snackbarHostState = LocalSnackbarHostState.current
+    ErrorCodeEffect(viewModel, viewModel.events, snackbarHostState) { event ->
+        when (event) {
+            is ProjectionEvent.SaveFailed -> event.code
+        }
+    }
+    ProjectionContent(state, actions, snackbarHostState)
+}
+
+@Composable
+private fun <T> ErrorCodeEffect(
+    key: Any,
+    events: Flow<T>,
+    snackbarHostState: SnackbarHostState,
+    codeOf: (T) -> ErrorCode,
+) {
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(key) {
+        events.collect { event ->
+            scope.launch { snackbarHostState.showSnackbar(errorMessage(resources, codeOf(event))) }
+        }
+    }
 }
 
 @Composable
@@ -176,9 +205,17 @@ fun CompareTagsScreen() {
                     onDone = viewModel::confirmPicker,
                     onDismiss = viewModel::dismissDialog,
                 ),
+                onTrendPoint = viewModel::selectTrendPoint,
+                onRetry = viewModel::retry,
             )
         }
-    CompareContent(state, actions)
+    val snackbarHostState = LocalSnackbarHostState.current
+    ErrorCodeEffect(viewModel, viewModel.events, snackbarHostState) { event ->
+        when (event) {
+            is CompareEvent.SaveFailed -> event.code
+        }
+    }
+    CompareContent(state, actions, snackbarHostState)
 }
 
 @Composable
@@ -195,6 +232,8 @@ fun UnusualSpendingScreen() {
                 onCustomRange = viewModel::setCustomRange,
                 onDismiss = viewModel::dismissDialog,
                 onOpenDay = { seed -> navigator.navigate(routeOf(InsightTarget.History(seed))) },
+                onRatePoint = viewModel::selectRatePoint,
+                onRetry = viewModel::retry,
             )
         }
     UnusualContent(state, actions)

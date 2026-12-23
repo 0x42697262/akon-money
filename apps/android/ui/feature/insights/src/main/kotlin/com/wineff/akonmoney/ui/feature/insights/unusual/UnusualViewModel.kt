@@ -13,6 +13,9 @@ import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.core.state.LoadRetry
+import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -44,6 +47,9 @@ class UnusualViewModel(
             ::periodOf,
         ).distinctUntilChanged()
     private val customRange = savedState.getStateFlow(UnusualConstants.DIALOG_KEY, false)
+    private val ratePoint = savedState.getStateFlow<Int?>(UnusualConstants.RATE_POINT_KEY, null)
+    private val view = combine(tab, customRange, ratePoint, ::UnusualView)
+    private val loadRetry = LoadRetry()
 
     private val loaded =
         period.flatMapLatest { chosen ->
@@ -54,13 +60,20 @@ class UnusualViewModel(
         }
 
     val state: StateFlow<UnusualState> =
-        combine(loaded, tags.tags().distinctUntilChanged(), tab, customRange) { loaded, tags, tab, custom ->
-            unusualState(loaded, tags, tab, custom)
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(UnusualConstants.STOP_TIMEOUT_MILLIS),
-            UnusualState(),
-        )
+        combine(loaded, tags.tags().distinctUntilChanged(), view) { loaded, tags, view ->
+            unusualState(loaded, tags, view)
+        }.recoverLoad(loadRetry) { UnusualState(load = LoadState.Error) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(UnusualConstants.STOP_TIMEOUT_MILLIS),
+                UnusualState(),
+            )
+
+    fun retry() = loadRetry.retry()
+
+    fun selectRatePoint(index: Int?) {
+        savedState[UnusualConstants.RATE_POINT_KEY] = index
+    }
 
     fun selectTab(next: UnusualTab) {
         savedState[UnusualConstants.TAB_KEY] = next.name
@@ -94,11 +107,13 @@ class UnusualViewModel(
         val format: CurrencyFormat,
     )
 
-    private fun unusualState(loaded: Loaded, tags: List<Tag>, tab: UnusualTab, custom: Boolean): UnusualState {
+    private class UnusualView(val tab: UnusualTab, val custom: Boolean, val ratePoint: Int?)
+
+    private fun unusualState(loaded: Loaded, tags: List<Tag>, view: UnusualView): UnusualState {
         val report = loaded.report
         return UnusualState(
-            loading = false,
-            tab = tab,
+            load = LoadState.Content,
+            tab = view.tab,
             period = loaded.period,
             from = loaded.range.from ?: report.first,
             to = loaded.range.to ?: report.last,
@@ -110,7 +125,8 @@ class UnusualViewModel(
             spikes = spikeRows(report, tags, loaded.format),
             spikeCount = report.spikes.size,
             returns = returnLanes(report, tags),
-            dialog = if (custom) UnusualDialog.CustomRange else null,
+            dialog = if (view.custom) UnusualDialog.CustomRange else null,
+            ratePoint = view.ratePoint,
         )
     }
 }

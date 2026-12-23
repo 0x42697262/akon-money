@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,6 +37,7 @@ import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
 import com.wineff.akonmoney.ui.core.components.AppBar
+import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.Pill
@@ -47,6 +49,7 @@ import com.wineff.akonmoney.ui.core.components.chart.ForecastLine
 import com.wineff.akonmoney.ui.core.components.chart.GroupedBarChart
 import com.wineff.akonmoney.ui.core.components.chart.monthAxisLabel
 import com.wineff.akonmoney.ui.core.components.tagColor
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.insights.HintText
@@ -75,8 +78,13 @@ private const val KEY_ACCURACY = "accuracy"
 private const val KEY_EMPTY = "empty"
 
 @Composable
-fun ProjectionContent(state: ProjectionState, actions: ProjectionActions) {
+fun ProjectionContent(
+    state: ProjectionState,
+    actions: ProjectionActions,
+    snackbarHostState: SnackbarHostState? = null,
+) {
     Scaffold(
+        snackbarHostState = snackbarHostState,
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(R.string.projection_title),
@@ -85,8 +93,12 @@ fun ProjectionContent(state: ProjectionState, actions: ProjectionActions) {
             )
         },
     ) { padding ->
-        if (state.loading) {
+        if (state.load == LoadState.Loading) {
             LoadingScreen(Modifier.padding(padding))
+            return@Scaffold
+        }
+        if (state.load == LoadState.Error) {
+            ErrorScreen(actions.onRetry, Modifier.padding(padding))
             return@Scaffold
         }
         LazyColumn(

@@ -25,15 +25,15 @@ import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
-import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
-import kotlinx.coroutines.channels.Channel
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.compare.compareSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
+import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.unusualSummary
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

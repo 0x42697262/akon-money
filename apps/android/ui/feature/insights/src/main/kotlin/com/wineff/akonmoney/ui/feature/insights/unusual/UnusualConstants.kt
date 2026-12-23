@@ -7,6 +7,7 @@ object UnusualConstants {
     const val FROM_KEY = "unusual_from"
     const val TO_KEY = "unusual_to"
     const val DIALOG_KEY = "unusual_dialog"
+    const val RATE_POINT_KEY = "unusual_rate_point"
     const val FEED_PREVIEW = 8
     const val FEED_MAX = 60
     const val MAX_LANES = 10
