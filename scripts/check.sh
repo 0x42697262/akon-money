@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one gate before a commit or a release: Rust format (report-only), clippy, tests, cargo-deny,
+# The one gate before a commit or a release: Rust format, clippy, tests, cargo-deny,
 # the script tests, then the Android verify task under the shared Gradle lock.
 # Exits non-zero on the first failing step. Usage: scripts/check.sh
 set -euo pipefail
@@ -18,25 +18,29 @@ step() {
   echo "==> $*"
 }
 
-step "cargo fmt --all --check (report-only)"
+step "cargo fmt --all --check"
 fmt_status=0
 fmt_errors="$(mktemp)"
 fmt_output="$(cargo fmt --all --check 2>"$fmt_errors")" || fmt_status=$?
 unformatted="$(grep -c '^Diff in' <<<"$fmt_output" || true)"
 if [ "$fmt_status" = 0 ]; then
+  rm -f "$fmt_errors"
   echo "ok: formatted"
+else
+  if [ "$unformatted" -gt 0 ]; then
+    echo "FAIL: cargo fmt --check finds $unformatted unformatted hunks; run cargo fmt --all:"
+    grep '^Diff in' <<<"$fmt_output" | head -n 20 || true
+  fi
+  if [ "$unformatted" = 0 ]; then
+    echo "FAIL: cargo fmt could not run (exit $fmt_status):"
+    head -n 5 "$fmt_errors" || true
+  elif [ -s "$fmt_errors" ]; then
+    echo "FAIL: cargo fmt also reported errors:"
+    head -n 5 "$fmt_errors" || true
+  fi
+  rm -f "$fmt_errors"
+  exit 1
 fi
-if [ "$unformatted" -gt 0 ]; then
-  echo "REPORT: cargo fmt --check finds $unformatted unformatted hunks; not failing on fmt yet"
-fi
-if [ "$fmt_status" != 0 ] && [ "$unformatted" = 0 ]; then
-  echo "REPORT: cargo fmt could not run (exit $fmt_status); not failing on fmt yet:"
-  grep -v '^Diff in' "$fmt_errors" | head -n 5 || true
-elif [ "$fmt_status" != 0 ] && [ -s "$fmt_errors" ]; then
-  echo "REPORT: cargo fmt also reported errors; not failing on fmt yet:"
-  grep -v '^Diff in' "$fmt_errors" | head -n 5 || true
-fi
-rm -f "$fmt_errors"
 
 step "cargo clippy --workspace --all-targets -- -D warnings"
 cargo clippy --workspace --all-targets -- -D warnings

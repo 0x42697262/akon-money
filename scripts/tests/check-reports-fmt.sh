@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Proves scripts/check.sh reports the cargo fmt result truthfully: formatted, a hunk count, or that
-# cargo fmt could not run. Runs a copy of check.sh against stub cargo and gradlew.
+# Proves scripts/check.sh gates on cargo fmt: a formatted workspace passes, while unformatted code or a
+# cargo fmt that could not run fails with the hunk count or the error. Runs a copy of check.sh against
+# stub cargo and gradlew.
 # Usage: scripts/tests/check-reports-fmt.sh
 set -euo pipefail
 
@@ -41,24 +42,28 @@ chmod +x "$sandbox/scripts/tests/noop.sh" "$sandbox/apps/android/gradlew" "$sand
 
 failures=0
 expect() {
-  local name="$1" mode="$2" want_text="$3"
-  local got_exit=0
+  local name="$1" mode="$2" want_outcome="$3" want_text="$4"
+  local got_exit=0 got_outcome=fail
   STUB_FMT="$mode" IN_NIX_SHELL=1 AKON_GRADLE_LOCK="$sandbox/gradle.lock" PATH="$sandbox/bin:$PATH" \
     bash "$sandbox/scripts/check.sh" >"$sandbox/out" 2>&1 || got_exit=$?
-  if [ "$got_exit" = 0 ] && grep -qF -- "$want_text" "$sandbox/out"; then
+  if [ "$got_exit" = 0 ]; then
+    got_outcome=pass
+  fi
+  if [ "$got_outcome" = "$want_outcome" ] && grep -qF -- "$want_text" "$sandbox/out"; then
     echo "ok: $name"
   else
-    echo "FAIL: $name: exit $got_exit, output lacks '$want_text'"
+    echo "FAIL: $name: want $want_outcome, got exit $got_exit; output must contain '$want_text'"
     sed 's/^/    /' "$sandbox/out"
     failures=$((failures + 1))
   fi
 }
 
-expect "a formatted workspace reports ok" clean "ok: formatted"
-expect "unformatted code reports the hunk count" diffs "finds 2 unformatted hunks"
-expect "a cargo fmt that cannot run is reported as such" broken "cargo fmt could not run (exit 101)"
-expect "a cargo fmt that cannot run shows its error" broken "no such command"
-expect "errors next to hunks are shown" mixed "error: expected item"
-expect "hunks next to errors are still counted" mixed "finds 1 unformatted hunks"
+expect "a formatted workspace passes" clean pass "ok: formatted"
+expect "unformatted code fails with the hunk count" diffs fail "finds 2 unformatted hunks"
+expect "unformatted code names the files" diffs fail "Diff in /src/b.rs:9:"
+expect "a cargo fmt that cannot run fails" broken fail "cargo fmt could not run (exit 101)"
+expect "a cargo fmt that cannot run shows its error" broken fail "no such command"
+expect "errors next to hunks fail and are shown" mixed fail "error: expected item"
+expect "hunks next to errors are still counted" mixed fail "finds 1 unformatted hunks"
 
 [ "$failures" = 0 ]
