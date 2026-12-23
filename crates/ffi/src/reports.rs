@@ -7,18 +7,17 @@ use analytics::inflation_steps::{
     is_month_key, IncomeStep as RustIncomeStep, StepsInflation as RustStepsInflation, StepsInflationResult,
 };
 use analytics::month_curves::MonthCurve as RustMonthCurve;
-use analytics::tiers::TierBounds as RustTierBounds;
 use analytics::overview::{
     CategoryComparison as RustCategoryComparison, Highlight as RustHighlight, MonthPace as RustMonthPace,
     Overview as RustOverview,
 };
 use analytics::report::{
-    AnalyticsReport as RustReport, Baseline as RustBaseline, Bucket as RustBucket,
-    CategoryTotal as RustCategoryTotal, Consistency as RustConsistency, DailyPoint as RustDailyPoint,
-    DayTotal as RustDayTotal, Gap as RustGap, Growth as RustGrowth, MonthChange as RustMonthChange,
-    StackedMonthly as RustStackedMonthly, Streak as RustStreak, TierBucket as RustTierBucket,
-    TopTxn as RustTopTxn,
+    AnalyticsReport as RustReport, Baseline as RustBaseline, Bucket as RustBucket, CategoryTotal as RustCategoryTotal,
+    Consistency as RustConsistency, DailyPoint as RustDailyPoint, DayTotal as RustDayTotal, Gap as RustGap,
+    Growth as RustGrowth, MonthChange as RustMonthChange, StackedMonthly as RustStackedMonthly, Streak as RustStreak,
+    TierBucket as RustTierBucket, TopTxn as RustTopTxn,
 };
+use analytics::tiers::TierBounds as RustTierBounds;
 use store::error::ErrorCode;
 
 #[derive(uniffi::Record)]
@@ -142,11 +141,7 @@ impl StackedMonthlyOut {
             months: value.months,
             series: value.series,
             color_of: value.color_of.into_iter().collect(),
-            matrix_minor: value
-                .matrix
-                .into_iter()
-                .map(|(month, row)| (month, row.into_iter().collect()))
-                .collect(),
+            matrix_minor: value.matrix.into_iter().map(|(month, row)| (month, row.into_iter().collect())).collect(),
         }
     }
 }
@@ -307,12 +302,7 @@ pub struct DailyPointOut {
 
 impl DailyPointOut {
     fn new(value: RustDailyPoint) -> Self {
-        Self {
-            date: value.date,
-            total_minor: value.total,
-            avg7_minor: value.avg7,
-            avg30_minor: value.avg30,
-        }
+        Self { date: value.date, total_minor: value.total, avg7_minor: value.avg7, avg30_minor: value.avg30 }
     }
 }
 
@@ -409,9 +399,7 @@ impl HighlightOut {
             RustHighlight::CategoryBelow { name, change_pct, total } => {
                 HighlightOut::CategoryBelow { name, change_pct, total_minor: total }
             }
-            RustHighlight::NewCategory { name, total } => {
-                HighlightOut::NewCategory { name, total_minor: total }
-            }
+            RustHighlight::NewCategory { name, total } => HighlightOut::NewCategory { name, total_minor: total },
             RustHighlight::BiggestDay { date, total, count } => {
                 HighlightOut::BiggestDay { date, total_minor: total, count: count as i64 }
             }

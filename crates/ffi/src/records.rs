@@ -24,13 +24,7 @@ pub struct TagOut {
 
 impl From<models::Tag> for TagOut {
     fn from(tag: models::Tag) -> Self {
-        Self {
-            id: tag.id,
-            name: tag.name,
-            color: tag.color,
-            category: tag.category,
-            is_transfer: tag.is_transfer,
-        }
+        Self { id: tag.id, name: tag.name, color: tag.color, category: tag.category, is_transfer: tag.is_transfer }
     }
 }
 
@@ -165,7 +159,13 @@ pub struct StoredRateOut {
 
 impl From<models::StoredRate> for StoredRateOut {
     fn from(rate: models::StoredRate) -> Self {
-        Self { from_code: rate.from_code, to_code: rate.to_code, rate_date: rate.rate_date, rate: rate.rate, source: rate.source }
+        Self {
+            from_code: rate.from_code,
+            to_code: rate.to_code,
+            rate_date: rate.rate_date,
+            rate: rate.rate,
+            source: rate.source,
+        }
     }
 }
 
@@ -384,9 +384,7 @@ pub struct RestoreOutcomeOut {
 
 impl From<models::RestoreOutcome> for RestoreOutcomeOut {
     fn from(outcome: models::RestoreOutcome) -> Self {
-        Self {
-            repaired_dates: i64::try_from(outcome.repaired_dates).unwrap_or(i64::MAX),
-        }
+        Self { repaired_dates: i64::try_from(outcome.repaired_dates).unwrap_or(i64::MAX) }
     }
 }
 

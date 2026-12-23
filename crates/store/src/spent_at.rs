@@ -27,15 +27,12 @@ pub(crate) const NEEDS_DATE_FUNCTION: &str = "spent_at_needs_date";
 /// Whether `spent_at` has no readable date, or a date outside 0000–9999 in UTC (the write rule)
 /// or in `zone`, the device zone of the read.
 pub fn needs_date(spent_at: &str, zone: &DeviceZone) -> bool {
-    out_of_range(
-        DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES).as_ref(),
-        spent_at,
-    ) || out_of_range(Some(zone), spent_at)
+    out_of_range(DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES).as_ref(), spent_at)
+        || out_of_range(Some(zone), spent_at)
 }
 
 fn out_of_range(zone: Option<&DeviceZone>, spent_at: &str) -> bool {
-    zone.and_then(|zone| zone.local_date(spent_at))
-        .is_none_or(|date| !has_four_digit_year(date.year()))
+    zone.and_then(|zone| zone.local_date(spent_at)).is_none_or(|date| !has_four_digit_year(date.year()))
 }
 
 pub(crate) fn register(conn: &Connection, zone: &DeviceZone) -> Result<(), StoreError> {
@@ -44,12 +41,7 @@ pub(crate) fn register(conn: &Connection, zone: &DeviceZone) -> Result<(), Store
         NEEDS_DATE_FUNCTION,
         1,
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-        move |context| {
-            Ok(context
-                .get_raw(0)
-                .as_str()
-                .map_or(true, |spent_at| needs_date(spent_at, &bound)))
-        },
+        move |context| Ok(context.get_raw(0).as_str().map_or(true, |spent_at| needs_date(spent_at, &bound))),
     )?;
     Ok(())
 }
@@ -67,11 +59,7 @@ pub fn repaired(spent_at: &str) -> Option<String> {
         return None;
     }
     let significant = year_digits.trim_start_matches(YEAR_PADDING);
-    let year: i32 = if significant.is_empty() {
-        MIN_SPENT_AT_YEAR
-    } else {
-        significant.parse().ok()?
-    };
+    let year: i32 = if significant.is_empty() { MIN_SPENT_AT_YEAR } else { significant.parse().ok()? };
     if !has_four_digit_year(year) {
         return None;
     }
@@ -109,11 +97,7 @@ mod tests {
             ("0000-01-01", "America/New_York", false),
             ("2026-07-07T12:00:00+08:00", "Pacific/Pago_Pago", false),
         ] {
-            assert_eq!(
-                needs_date(spent_at, &zone(id)),
-                expected,
-                "{spent_at} in {id}"
-            );
+            assert_eq!(needs_date(spent_at, &zone(id)), expected, "{spent_at} in {id}");
         }
     }
 
@@ -165,18 +149,8 @@ mod tests {
 
     #[test]
     fn every_repaired_value_is_a_date_every_read_can_place() {
-        for stored in [
-            "+02026-07-08",
-            "+2026/07/08",
-            "02026-07-08",
-            "+00000-01-01",
-            "+09999-12-31",
-        ] {
-            assert!(
-                repaired(stored)
-                    .is_some_and(|fixed| !needs_date(&fixed, &zone("Pacific/Kiritimati"))),
-                "{stored}"
-            );
+        for stored in ["+02026-07-08", "+2026/07/08", "02026-07-08", "+00000-01-01", "+09999-12-31"] {
+            assert!(repaired(stored).is_some_and(|fixed| !needs_date(&fixed, &zone("Pacific/Kiritimati"))), "{stored}");
         }
     }
 }

@@ -138,11 +138,8 @@ fn extended_linear() {
 
 #[test]
 fn extended_last_90_days() {
-    let report = report(ExtendedOptions {
-        from: LAST_90_DAYS_FROM.into(),
-        to: LAST_DAY.into(),
-        ..ExtendedOptions::default()
-    });
+    let report =
+        report(ExtendedOptions { from: LAST_90_DAYS_FROM.into(), to: LAST_DAY.into(), ..ExtendedOptions::default() });
     assert_golden("extended-last-90-days", &golden_view(&report));
 }
 

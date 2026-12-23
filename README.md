@@ -127,7 +127,7 @@ network request fetches exchange rates, and **Online exchange rates** turns it o
 
 ```sh
 nix develop
-scripts/check.sh                   # every gate: fmt (report-only), clippy, tests, cargo-deny, Gradle verify
+scripts/check.sh                   # every gate: fmt, clippy, tests, cargo-deny, Gradle verify
 cd apps/android && ./gradlew :app:assembleDebug
 scripts/release-android.sh 0.4.1   # runs check.sh, then signed release APK in dist/ + tag v0.4.1
 ```

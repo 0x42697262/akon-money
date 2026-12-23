@@ -4,8 +4,7 @@ use serde::Serialize;
 
 use crate::calendar::month_universe;
 use crate::constants::{
-    INFLATION_EXCELLENT_BELOW, INFLATION_GOOD_BELOW, INFLATION_HIGH_CREEP_AT_MOST, INFLATION_MODERATE_BELOW,
-    MIN_MONTHS,
+    INFLATION_EXCELLENT_BELOW, INFLATION_GOOD_BELOW, INFLATION_HIGH_CREEP_AT_MOST, INFLATION_MODERATE_BELOW, MIN_MONTHS,
 };
 use crate::input::Expense;
 use crate::normalize::{normalize, LocalZone};
@@ -39,7 +38,11 @@ pub(crate) fn tier_for(ratio: f64) -> InflationTier {
     }
 }
 
-pub fn lifestyle_inflation(records: &[Expense], income_multiplier: f64, zone: &LocalZone) -> Option<LifestyleInflation> {
+pub fn lifestyle_inflation(
+    records: &[Expense],
+    income_multiplier: f64,
+    zone: &LocalZone,
+) -> Option<LifestyleInflation> {
     let txns = normalize(records, zone);
     let months = month_universe(txns.iter().map(|txn| txn.date.as_str()));
     if months.len() < MIN_MONTHS || income_multiplier <= 0.0 {

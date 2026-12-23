@@ -106,7 +106,8 @@ pub fn default_impulse_threshold(txns: &[Txn]) -> f64 {
     if p35 == 0.0 || p35.is_nan() {
         return IMPULSE_FALLBACK_THRESHOLD;
     }
-    (js_round(p35 / IMPULSE_THRESHOLD_STEP) * IMPULSE_THRESHOLD_STEP).clamp(IMPULSE_MIN_THRESHOLD, IMPULSE_MAX_THRESHOLD)
+    (js_round(p35 / IMPULSE_THRESHOLD_STEP) * IMPULSE_THRESHOLD_STEP)
+        .clamp(IMPULSE_MIN_THRESHOLD, IMPULSE_MAX_THRESHOLD)
 }
 
 fn trend_of(delta: f64) -> Trend {
@@ -158,7 +159,8 @@ pub fn impulse_report(
         categories.to_vec()
     };
     let active: HashSet<&str> = active_categories.iter().map(String::as_str).collect();
-    let spent_at_by_id: HashMap<i64, &str> = records.iter().map(|record| (record.id, record.spent_at.as_str())).collect();
+    let spent_at_by_id: HashMap<i64, &str> =
+        records.iter().map(|record| (record.id, record.spent_at.as_str())).collect();
     let months = month_universe(dates_of(txns));
     let current_month = months.last().cloned().unwrap_or_default();
     let impulses: Vec<&Txn> =
@@ -180,9 +182,11 @@ pub fn impulse_report(
             }
         })
         .collect();
-    let empty = ImpulseMonthly { month: String::new(), impulse_count: 0, total_count: 0, impulse_total: 0.0, rate: 0.0 };
+    let empty =
+        ImpulseMonthly { month: String::new(), impulse_count: 0, total_count: 0, impulse_total: 0.0, rate: 0.0 };
     let current = monthly.last().cloned().unwrap_or(empty);
-    let previous = monthly.len().checked_sub(2).and_then(|index| monthly.get(index)).cloned().unwrap_or_else(|| current.clone());
+    let previous =
+        monthly.len().checked_sub(2).and_then(|index| monthly.get(index)).cloned().unwrap_or_else(|| current.clone());
     let trend_delta_pct = current.rate - previous.rate;
 
     let mut by_category: OrderedMap<String, ImpulseCategory> = OrderedMap::new();

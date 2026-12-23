@@ -5,8 +5,8 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use fixtures::constants::{
-    APP_STATE_ROWS, CURRENT_DB_FILE, CURRENT_SCHEMA_VERSION, EXPENSES_FILE, TAGS_FILE, V5_DB_FILE,
-    V5_SCHEMA_VERSION, V6_DB_FILE, V6_SCHEMA_VERSION,
+    APP_STATE_ROWS, CURRENT_DB_FILE, CURRENT_SCHEMA_VERSION, EXPENSES_FILE, TAGS_FILE, V5_DB_FILE, V5_SCHEMA_VERSION,
+    V6_DB_FILE, V6_SCHEMA_VERSION,
 };
 use fixtures::output::{default_dir, expenses_json, write_all};
 use rusqlite::{Connection, OpenFlags};
@@ -116,10 +116,7 @@ fn dataset_covers_the_shapes_the_engines_must_handle() {
             "SELECT COUNT(*) FROM expenses WHERE spent_at LIKE '%Z' AND substr(spent_at, 12, 2) >= '16'",
         ),
         ("centavo_amounts", "SELECT COUNT(*) FROM expenses WHERE amount_minor % 100 <> 0"),
-        (
-            "untagged",
-            "SELECT COUNT(*) FROM expenses WHERE id NOT IN (SELECT expense_id FROM expense_tags)",
-        ),
+        ("untagged", "SELECT COUNT(*) FROM expenses WHERE id NOT IN (SELECT expense_id FROM expense_tags)"),
         (
             "multi_tag",
             "SELECT COUNT(*) FROM (SELECT expense_id FROM expense_tags GROUP BY expense_id HAVING COUNT(*) > 1)",
@@ -138,10 +135,7 @@ fn dataset_covers_the_shapes_the_engines_must_handle() {
     for (name, sql) in checks {
         assert!(count(&conn, sql) > 0, "dataset lacks {name}");
     }
-    let months = count(
-        &conn,
-        "SELECT COUNT(DISTINCT strftime('%Y-%m', spent_at, '+8 hours')) FROM expenses",
-    );
+    let months = count(&conn, "SELECT COUNT(DISTINCT strftime('%Y-%m', spent_at, '+8 hours')) FROM expenses");
     assert!(months >= 24, "only {months} months of history");
 }
 
@@ -168,27 +162,16 @@ fn readme_lists_every_committed_fixture() {
             let name = entry.file_name().into_string().unwrap();
             name != FIXTURES_README && !name.starts_with(HIDDEN_FILE_PREFIX)
         })
-        .map(|entry| {
-            readme_mention(
-                &entry.file_name().into_string().unwrap(),
-                entry.file_type().unwrap().is_dir(),
-            )
-        })
+        .map(|entry| readme_mention(&entry.file_name().into_string().unwrap(), entry.file_type().unwrap().is_dir()))
         .filter(|mention| !readme.contains(mention.as_str()))
         .collect();
-    assert!(
-        missing.is_empty(),
-        "tests/fixtures/README.md does not list {missing:?}"
-    );
+    assert!(missing.is_empty(), "tests/fixtures/README.md does not list {missing:?}");
 }
 
 #[test]
 fn readme_names_the_current_schema_database() {
     let readme = fs::read_to_string(default_dir().join(FIXTURES_README)).unwrap();
-    let current_row = readme
-        .lines()
-        .find(|line| line.contains(CURRENT_SCHEMA_LABEL))
-        .unwrap_or_default();
+    let current_row = readme.lines().find(|line| line.contains(CURRENT_SCHEMA_LABEL)).unwrap_or_default();
     assert!(
         current_row.contains(&readme_mention(CURRENT_DB_FILE, false)),
         "the {CURRENT_SCHEMA_LABEL} row in tests/fixtures/README.md is not {CURRENT_DB_FILE}: {current_row}"

@@ -1,14 +1,6 @@
 use chrono::{Datelike, NaiveDate};
 
-pub const WEEKDAYS: [&str; 7] = [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-];
+pub const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 pub const MONTHS_PER_YEAR: i32 = 12;
 const DATE_FORMAT: &str = "%Y-%m-%d";
 pub const MONTH_KEY_LENGTH: usize = 7;
@@ -29,9 +21,7 @@ pub fn day_index_of(date: NaiveDate) -> i64 {
 
 pub fn date_from_day_index(index: i64) -> NaiveDate {
     let limit = if index < 0 { NaiveDate::MIN } else { NaiveDate::MAX };
-    chrono::TimeDelta::try_days(index)
-        .and_then(|delta| NaiveDate::default().checked_add_signed(delta))
-        .unwrap_or(limit)
+    chrono::TimeDelta::try_days(index).and_then(|delta| NaiveDate::default().checked_add_signed(delta)).unwrap_or(limit)
 }
 
 pub fn weekday_of(date: NaiveDate) -> &'static str {
@@ -93,8 +83,8 @@ pub fn month_end_day(year: i32, month: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use crate::calendar::{
-        add_months, date_from_day_index, day_index_of, day_of_year, days_in_year, format_date,
-        month_end_day, month_of, month_range, month_universe, parse_date, weekday_of,
+        add_months, date_from_day_index, day_index_of, day_of_year, days_in_year, format_date, month_end_day, month_of,
+        month_range, month_universe, parse_date, weekday_of,
     };
 
     fn day(text: &str) -> chrono::NaiveDate {

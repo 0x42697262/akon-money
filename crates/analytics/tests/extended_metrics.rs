@@ -31,7 +31,13 @@ impl Fixtures {
     }
 
     fn tag(&mut self, name: &str, category: &str) -> TagRef {
-        TagRef { id: self.id(), name: name.into(), color: "#123456".into(), category: category.into(), is_transfer: false }
+        TagRef {
+            id: self.id(),
+            name: name.into(),
+            color: "#123456".into(),
+            category: category.into(),
+            is_transfer: false,
+        }
     }
 
     fn transfer(&mut self, name: &str) -> TagRef {
@@ -160,7 +166,9 @@ fn impulse_counts_transactions_at_or_below_the_threshold_in_active_categories() 
         fx.one(80.0, "2026-01-06", &snacks),
         fx.one(300.0, "2026-01-07", &snacks),
     ];
-    let impulse = metrics_with(&records, ExtendedOptions { impulse_threshold: Some(200.0), ..ExtendedOptions::default() }).impulse;
+    let impulse =
+        metrics_with(&records, ExtendedOptions { impulse_threshold: Some(200.0), ..ExtendedOptions::default() })
+            .impulse;
     assert_eq!(impulse.threshold, 200.0);
     assert_eq!(impulse.count, 2);
     assert_eq!(impulse.total, 130.0);

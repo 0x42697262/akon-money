@@ -4,29 +4,19 @@ use crate::error::StoreError;
 use crate::models::AppStateEntry;
 
 pub fn list(conn: &Connection) -> Result<Vec<AppStateEntry>, StoreError> {
-    let mut stmt =
-        conn.prepare("SELECT key, version, value, updated_at FROM app_state ORDER BY key")?;
+    let mut stmt = conn.prepare("SELECT key, version, value, updated_at FROM app_state ORDER BY key")?;
     let rows = stmt.query_map([], row_to_entry)?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
 pub fn get(conn: &Connection, key: &str) -> Result<AppStateEntry, StoreError> {
-    conn.query_row(
-        "SELECT key, version, value, updated_at FROM app_state WHERE key = ?1",
-        params![key],
-        row_to_entry,
-    )
-    .optional()?
-    .ok_or(StoreError::NotFound)
+    conn.query_row("SELECT key, version, value, updated_at FROM app_state WHERE key = ?1", params![key], row_to_entry)
+        .optional()?
+        .ok_or(StoreError::NotFound)
 }
 
 fn row_to_entry(row: &rusqlite::Row) -> rusqlite::Result<AppStateEntry> {
-    Ok(AppStateEntry {
-        key: row.get(0)?,
-        version: row.get(1)?,
-        value: row.get(2)?,
-        updated_at: row.get(3)?,
-    })
+    Ok(AppStateEntry { key: row.get(0)?, version: row.get(1)?, value: row.get(2)?, updated_at: row.get(3)? })
 }
 
 #[cfg(test)]

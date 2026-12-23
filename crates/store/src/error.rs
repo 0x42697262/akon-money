@@ -4,9 +4,9 @@
 use thiserror::Error;
 
 use crate::constants::{
-    CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT,
-    CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE,
-    CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, MAX_CURRENCY_EXPONENT,
+    CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE,
+    CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE,
+    CSV_HEADER_SPENT_AT, MAX_CURRENCY_EXPONENT,
 };
 
 const SAME_SOURCE: &str = "same";
@@ -106,17 +106,9 @@ pub enum ErrorCode {
     #[error("invalid backup: missing '{table}' table")]
     BackupTableMissing { table: String },
     #[error("invalid backup: expense {expense_id} has {}", .problem.describe(.column))]
-    BackupExpenseValue {
-        expense_id: i64,
-        column: String,
-        problem: BackupValueProblem,
-    },
+    BackupExpenseValue { expense_id: i64, column: String, problem: BackupValueProblem },
     #[error("invalid backup: saved exchange rate {rate_id} has {}", .problem.describe(.column))]
-    BackupSavedRateValue {
-        rate_id: i64,
-        column: String,
-        problem: SavedRateProblem,
-    },
+    BackupSavedRateValue { rate_id: i64, column: String, problem: SavedRateProblem },
     #[error("invalid backup: the main currency setting is not a known currency")]
     BackupMainCurrencyUnknown,
     #[error("CSV must be UTF-8")]
@@ -134,12 +126,7 @@ pub enum ErrorCode {
     #[error("line {line}: {CSV_HEADER_CURRENCY_EXPONENT} is invalid")]
     CsvExponentInvalid { line: i64 },
     #[error("line {line}: {CSV_HEADER_CURRENCY_EXPONENT} {declared} does not match {currency} ({exponent})")]
-    CsvExponentMismatch {
-        line: i64,
-        declared: i64,
-        currency: String,
-        exponent: i64,
-    },
+    CsvExponentMismatch { line: i64, declared: i64, currency: String, exponent: i64 },
     #[error("line {line}: {CSV_HEADER_CURRENCY_EXPONENT} is too large")]
     CsvExponentTooLarge { line: i64, max: i64 },
     #[error("line {line}: {CSV_HEADER_AMOUNT_MINOR} is invalid")]
@@ -152,9 +139,7 @@ pub enum ErrorCode {
     CsvDateInvalid { line: i64 },
     #[error("line {line}: unknown {CSV_HEADER_RATE_SOURCE}: {rate_source}")]
     CsvUnknownRateSource { line: i64, rate_source: String },
-    #[error(
-        "line {line}: {CSV_HEADER_RATE_SOURCE} is required with an {CSV_HEADER_EXCHANGE_RATE}"
-    )]
+    #[error("line {line}: {CSV_HEADER_RATE_SOURCE} is required with an {CSV_HEADER_EXCHANGE_RATE}")]
     CsvRateSourceRequired { line: i64 },
     #[error("line {line}: unknown {CSV_HEADER_MAIN_CURRENCY_CODE}: {code}")]
     CsvUnknownMainCurrency { line: i64, code: String },
@@ -163,40 +148,17 @@ pub enum ErrorCode {
     #[error(
         "line {line}: {CSV_HEADER_MAIN_CURRENCY_CODE} {row_main} does not match the main currency {main}; switch the main currency before importing"
     )]
-    CsvMainCurrencyMismatch {
-        line: i64,
-        row_main: String,
-        main: String,
-    },
+    CsvMainCurrencyMismatch { line: i64, row_main: String, main: String },
     #[error("line {line}: {CSV_HEADER_MAIN_AMOUNT_MINOR} does not match the exchange rate")]
-    CsvMainAmountMismatch {
-        line: i64,
-        expected: i64,
-        converted: i64,
-    },
+    CsvMainAmountMismatch { line: i64, expected: i64, converted: i64 },
     #[error("line {line}: {CSV_HEADER_RATE_SOURCE} {rate_source} does not fit a {main} row; check its {CSV_HEADER_CURRENCY_CODE}")]
-    CsvRateSourceNotForMain {
-        line: i64,
-        rate_source: String,
-        main: String,
-    },
+    CsvRateSourceNotForMain { line: i64, rate_source: String, main: String },
     #[error(
         "line {line}: {CSV_HEADER_MAIN_AMOUNT_MINOR} does not match {CSV_HEADER_AMOUNT_MINOR} of a {main} row; check its {CSV_HEADER_CURRENCY_CODE}"
     )]
-    CsvMainAmountNotAmount {
-        line: i64,
-        main_amount: i64,
-        amount: i64,
-        main: String,
-    },
-    #[error(
-        "line {line}: {currency} rows need an exchange rate; only {main} rows can be imported"
-    )]
-    CsvRateRequired {
-        line: i64,
-        currency: String,
-        main: String,
-    },
+    CsvMainAmountNotAmount { line: i64, main_amount: i64, amount: i64, main: String },
+    #[error("line {line}: {currency} rows need an exchange rate; only {main} rows can be imported")]
+    CsvRateRequired { line: i64, currency: String, main: String },
     #[error("line {line}: {CSV_HEADER_RATE_SOURCE} '{SAME_SOURCE}' is only for {main} rows")]
     CsvSameSourceForeign { line: i64, main: String },
     #[error("line {line}: {CSV_HEADER_EXCHANGE_RATE} is invalid")]
@@ -264,9 +226,7 @@ impl StoreError {
             Self::Validation(code) => code.clone(),
             Self::NotFound => ErrorCode::NotFound,
             Self::Db(_) => ErrorCode::StorageFailed,
-            Self::UnreadableDate { expense_id } => ErrorCode::ExpenseDateUnreadable {
-                expense_id: *expense_id,
-            },
+            Self::UnreadableDate { expense_id } => ErrorCode::ExpenseDateUnreadable { expense_id: *expense_id },
             Self::Io(_) => ErrorCode::FileFailed,
         }
     }

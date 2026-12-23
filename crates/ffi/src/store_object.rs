@@ -9,20 +9,18 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::Connection;
 
 use crate::error::FfiError;
-use store::error::ErrorCode;
 use crate::extended::{ExtendedOptionsInput, ExtendedReportOut, Units};
 use crate::records::{
-    AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvImportOut, CurrencyOut,
-    CurrencyRateInput, DateRangeInput, DaySummaryOut, DbStatsOut, DrillFilterInput, DrillPartInput,
-    ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut, GroupByInput, NewExpenseInput,
-    NewTagInput, RateInputRecord, RateNeedOut, RestoreOutcomeOut, StoredRateOut, TagOut,
-    TagUsageOut, UndatedExpenseOut,
+    AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvImportOut, CurrencyOut, CurrencyRateInput,
+    DateRangeInput, DaySummaryOut, DbStatsOut, DrillFilterInput, DrillPartInput, ExpensePageOut, ExpenseQueryInput,
+    ExpenseRecordOut, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut, RestoreOutcomeOut,
+    StoredRateOut, TagOut, TagUsageOut, UndatedExpenseOut,
 };
 use crate::reports::{
-    AnalyticsReportOut, CategorySeriesOut, DrillDownOut, IncomeStepInput, LifestyleInflationOut, MonthCurveOut, MonthPaceOut,
-    OverviewOut, SpendingTierOut,
+    AnalyticsReportOut, CategorySeriesOut, DrillDownOut, IncomeStepInput, LifestyleInflationOut, MonthCurveOut,
+    MonthPaceOut, OverviewOut, SpendingTierOut,
 };
-
+use store::error::ErrorCode;
 
 #[derive(uniffi::Object)]
 pub struct Store {
@@ -94,38 +92,29 @@ impl Store {
         Ok(ExpenseRecordOut::in_zone(store::write::expenses::create(&mut conn, &input.into(), now())?, &zone))
     }
 
-    pub fn update_expense(&self, id: i64, input: NewExpenseInput, zone_id: String) -> Result<ExpenseRecordOut, FfiError> {
+    pub fn update_expense(
+        &self,
+        id: i64,
+        input: NewExpenseInput,
+        zone_id: String,
+    ) -> Result<ExpenseRecordOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
         Ok(ExpenseRecordOut::in_zone(store::write::expenses::update(&mut conn, id, &input.into(), now())?, &zone))
     }
 
     /// Sets only the `spent_at` of expense `id`, as a create would normalize it.
-    pub fn set_spent_at(
-        &self,
-        id: i64,
-        spent_at: String,
-        zone_id: String,
-    ) -> Result<ExpenseRecordOut, FfiError> {
+    pub fn set_spent_at(&self, id: i64, spent_at: String, zone_id: String) -> Result<ExpenseRecordOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
-        Ok(ExpenseRecordOut::in_zone(
-            store::write::expenses::set_spent_at(&mut conn, id, &spent_at, now())?,
-            &zone,
-        ))
+        Ok(ExpenseRecordOut::in_zone(store::write::expenses::set_spent_at(&mut conn, id, &spent_at, now())?, &zone))
     }
 
     /// The expenses every dated read leaves out because their `spent_at` has no usable date.
-    pub fn expenses_needing_date(
-        &self,
-        zone_id: String,
-    ) -> Result<Vec<UndatedExpenseOut>, FfiError> {
+    pub fn expenses_needing_date(&self, zone_id: String) -> Result<Vec<UndatedExpenseOut>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        Ok(store::read::expenses::needing_date(&conn, &zone)?
-            .into_iter()
-            .map(UndatedExpenseOut::from)
-            .collect())
+        Ok(store::read::expenses::needing_date(&conn, &zone)?.into_iter().map(UndatedExpenseOut::from).collect())
     }
 
     pub fn delete_expense(&self, id: i64) -> Result<(), FfiError> {
@@ -142,7 +131,11 @@ impl Store {
             .collect())
     }
 
-    pub fn restore_expenses(&self, inputs: Vec<NewExpenseInput>, zone_id: String) -> Result<Vec<ExpenseRecordOut>, FfiError> {
+    pub fn restore_expenses(
+        &self,
+        inputs: Vec<NewExpenseInput>,
+        zone_id: String,
+    ) -> Result<Vec<ExpenseRecordOut>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
         let rows: Vec<store::models::NewExpense> = inputs.into_iter().map(Into::into).collect();
@@ -193,7 +186,12 @@ impl Store {
         Ok(store::write::currency::remember_rate(&conn, &from_code, &to_code, &rate.into(), now())?)
     }
 
-    pub fn stored_rate(&self, from_code: String, to_code: String, rate_date: String) -> Result<Option<StoredRateOut>, FfiError> {
+    pub fn stored_rate(
+        &self,
+        from_code: String,
+        to_code: String,
+        rate_date: String,
+    ) -> Result<Option<StoredRateOut>, FfiError> {
         let conn = self.conn()?;
         Ok(store::read::currency::rate(&conn, &from_code, &to_code, &rate_date)?.map(StoredRateOut::from))
     }
@@ -322,8 +320,7 @@ impl Store {
     }
 
     pub fn import_csv_summary(&self, bytes: Vec<u8>) -> Result<CsvImportOut, FfiError> {
-        let text = String::from_utf8(bytes)
-            .map_err(|_| FfiError::invalid(ErrorCode::CsvNotUtf8))?;
+        let text = String::from_utf8(bytes).map_err(|_| FfiError::invalid(ErrorCode::CsvNotUtf8))?;
         let rows = store::write::csv_import::expenses_from_csv(&text)?;
         let mut conn = self.conn()?;
         Ok(store::write::csv_import::import_rows_summary(&mut conn, rows, now())?.into())
@@ -340,9 +337,7 @@ impl Store {
     pub fn analyze_spending(&self, from: String, to: String, zone_id: String) -> Result<AnalyticsReportOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let records = spending_only(&analytics_records(store::read::expenses::dated(
-            &conn, &zone,
-        )?));
+        let records = spending_only(&analytics_records(store::read::expenses::dated(&conn, &zone)?));
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
         Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, &zone)))
     }
@@ -359,19 +354,9 @@ impl Store {
         let conn = self.conn()?;
         let rows = store::read::expenses::dated(&conn, &zone)?;
         let records = analytics_records(rows.clone());
-        let period = Period {
-            from: date_of(&from_date)?,
-            to: date_of(&to_date)?,
-        };
-        let drill = analytics::drill_down::drill_down(
-            &records,
-            &filter.into(),
-            period,
-            date_of(&today)?,
-            &zone,
-        );
-        let mut by_id: HashMap<i64, store::models::ExpenseRecord> =
-            rows.into_iter().map(|row| (row.id, row)).collect();
+        let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
+        let drill = analytics::drill_down::drill_down(&records, &filter.into(), period, date_of(&today)?, &zone);
+        let mut by_id: HashMap<i64, store::models::ExpenseRecord> = rows.into_iter().map(|row| (row.id, row)).collect();
         let expenses = drill
             .expense_ids
             .iter()
@@ -411,12 +396,12 @@ impl Store {
     ) -> Result<AnalyticsReportOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let records = spending_only(&analytics_records(store::read::expenses::dated(
-            &conn, &zone,
-        )?));
+        let records = spending_only(&analytics_records(store::read::expenses::dated(&conn, &zone)?));
         let parts = ranges
             .iter()
-            .map(|range| analytics::report::analyze(&filter_by_date_range(&records, &range.from, &range.to, &zone), &zone))
+            .map(|range| {
+                analytics::report::analyze(&filter_by_date_range(&records, &range.from, &range.to, &zone), &zone)
+            })
             .collect();
         let merged = analytics::merge::merge_reports(parts).ok_or_else(no_ranges)?;
         Ok(AnalyticsReportOut::new(merged))
@@ -443,8 +428,12 @@ impl Store {
         let months = drills.last().map(|drill| drill.months.clone()).unwrap_or_default();
         let merged = analytics::merge::merge_drills(drills, months).ok_or_else(no_ranges)?;
         let mut by_id: HashMap<i64, store::models::ExpenseRecord> = rows.into_iter().map(|row| (row.id, row)).collect();
-        let mut expenses: Vec<ExpenseRecordOut> =
-            merged.expense_ids.iter().filter_map(|id| by_id.remove(id)).map(|record| ExpenseRecordOut::in_zone(record, &zone)).collect();
+        let mut expenses: Vec<ExpenseRecordOut> = merged
+            .expense_ids
+            .iter()
+            .filter_map(|id| by_id.remove(id))
+            .map(|record| ExpenseRecordOut::in_zone(record, &zone))
+            .collect();
         expenses.sort_by(|left, right| right.spent_at.cmp(&left.spent_at));
         Ok(DrillDownOut::new(merged, expenses))
     }
@@ -461,7 +450,8 @@ impl Store {
         let conn = self.conn()?;
         let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
-        let overview = analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), &zone);
+        let overview =
+            analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), &zone);
         Ok(OverviewOut::new(overview))
     }
 
@@ -527,11 +517,10 @@ impl Store {
         let history = store::models::ExpenseQuery { from: None, to: None, ..bounded.clone() };
         let conn = self.conn()?;
         let ids = store::read::expenses::ids(&conn, &history, &zone)?;
-        let records: Vec<analytics::input::Expense> =
-            analytics_records(store::read::expenses::dated(&conn, &zone)?)
-                .into_iter()
-                .filter(|record| ids.contains(&record.id))
-                .collect();
+        let records: Vec<analytics::input::Expense> = analytics_records(store::read::expenses::dated(&conn, &zone)?)
+            .into_iter()
+            .filter(|record| ids.contains(&record.id))
+            .collect();
         let first_spending = records
             .iter()
             .filter(|record| analytics::normalize::is_spending_expense(record))
@@ -543,7 +532,8 @@ impl Store {
             (None, None) => return Ok(Vec::new()),
         };
         let last = bounded.to.as_deref().map(date_of).transpose()?.unwrap_or(as_of);
-        let month_key = |date: NaiveDate| analytics::calendar::month_of(&analytics::calendar::format_date(date)).to_string();
+        let month_key =
+            |date: NaiveDate| analytics::calendar::month_of(&analytics::calendar::format_date(date)).to_string();
         Ok(analytics::month_curves::month_curves(&records, &month_key(first), &month_key(last), as_of, &zone)
             .into_iter()
             .map(MonthCurveOut::from)
@@ -599,7 +589,8 @@ fn no_ranges() -> FfiError {
 }
 
 fn known_currency(code: &str) -> Result<&'static store::currency::Currency, FfiError> {
-    store::currency::lookup(code).ok_or_else(|| FfiError::invalid(ErrorCode::UnknownCurrency { code: code.to_string() }))
+    store::currency::lookup(code)
+        .ok_or_else(|| FfiError::invalid(ErrorCode::UnknownCurrency { code: code.to_string() }))
 }
 
 /// Converts `amount_minor` of `from_code` at `rate` into minor units of `to_code`, with the same
@@ -622,11 +613,14 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use crate::records::{CsvColumnConfigOut, CsvColumnKeyInput, DrillFilterInput, ExpenseQueryInput, GroupByInput, NewExpenseInput, NewTagInput, SortInput};
-    use crate::extended::{ExtendedOptionsInput, ProjectionMethodInput};
     use crate::error::FfiError;
-    use crate::store_object::Store;
+    use crate::extended::{ExtendedOptionsInput, ProjectionMethodInput};
+    use crate::records::{
+        CsvColumnConfigOut, CsvColumnKeyInput, DrillFilterInput, ExpenseQueryInput, GroupByInput, NewExpenseInput,
+        NewTagInput, SortInput,
+    };
     use crate::reports::IncomeStepInput;
+    use crate::store_object::Store;
 
     const MANILA: &str = "Asia/Manila";
 
@@ -697,8 +691,14 @@ mod tests {
         let (store, path) = new_store("impossible-zone.db");
         store.create_expense(expense(1_000, "2026-11-14", &[]), MANILA.into()).unwrap();
         for unknown in ["", "Mars/Olympus", "+25:00", "480", "GMT+08:00"] {
-            assert!(matches!(store.day_summaries(all_pages(), unknown.into()), Err(FfiError::Validation { .. })), "{unknown}");
-            assert!(matches!(store.month_pace("2026-11-14".into(), unknown.into()), Err(FfiError::Validation { .. })), "{unknown}");
+            assert!(
+                matches!(store.day_summaries(all_pages(), unknown.into()), Err(FfiError::Validation { .. })),
+                "{unknown}"
+            );
+            assert!(
+                matches!(store.month_pace("2026-11-14".into(), unknown.into()), Err(FfiError::Validation { .. })),
+                "{unknown}"
+            );
         }
         drop(store);
         remove_if_present(path);
@@ -711,18 +711,18 @@ mod tests {
             store.create_expense(expense(amount, "2026-11-01", &[]), MANILA.into()).unwrap();
         }
         let page = store
-            .list_expenses(ExpenseQueryInput {
-                min_amount_minor: Some(2_000),
-                max_amount_minor: Some(3_000),
-                sort: SortInput::LowestAmount,
-                ..all_pages()
-            }, MANILA.into())
+            .list_expenses(
+                ExpenseQueryInput {
+                    min_amount_minor: Some(2_000),
+                    max_amount_minor: Some(3_000),
+                    sort: SortInput::LowestAmount,
+                    ..all_pages()
+                },
+                MANILA.into(),
+            )
             .unwrap();
         assert_eq!(page.total, 2);
-        assert_eq!(
-            page.items.iter().map(|expense| expense.main_amount_minor).collect::<Vec<_>>(),
-            vec![2_000, 3_000]
-        );
+        assert_eq!(page.items.iter().map(|expense| expense.main_amount_minor).collect::<Vec<_>>(), vec![2_000, 3_000]);
         drop(store);
         remove_if_present(path);
     }
@@ -755,7 +755,10 @@ mod tests {
         assert_eq!(store.list_expenses(all_pages(), MANILA.into()).unwrap().total, 0);
         assert!(store.delete_expenses(vec![first.id], MANILA.into()).is_err());
         let restored = store
-            .restore_expenses(vec![expense(1_000, "2026-11-01", &[0]), expense(2_000, "2026-11-02", &[])], MANILA.into())
+            .restore_expenses(
+                vec![expense(1_000, "2026-11-01", &[0]), expense(2_000, "2026-11-02", &[])],
+                MANILA.into(),
+            )
             .unwrap();
         assert_eq!(restored.len(), 2);
         assert_eq!(store.list_expenses(all_pages(), MANILA.into()).unwrap().total, 2);
@@ -767,7 +770,9 @@ mod tests {
     fn validation_errors_keep_their_message() {
         let (store, path) = new_store("validation.db");
         let result = store.create_expense(expense(0, "2026-11-01", &[]), MANILA.into());
-        assert!(matches!(result, Err(crate::error::FfiError::Validation { ref detail, .. }) if detail == "amount must be positive"));
+        assert!(
+            matches!(result, Err(crate::error::FfiError::Validation { ref detail, .. }) if detail == "amount must be positive")
+        );
         drop(store);
         remove_if_present(&path);
     }
@@ -829,12 +834,8 @@ mod tests {
     #[test]
     fn reports_count_negative_and_zero_stored_amounts_as_zero() {
         let (store, path) = new_store("reports-non-positive.db");
-        store
-            .create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into())
-            .unwrap();
-        store
-            .create_expense(expense(23_400, "2026-11-06", &[0]), MANILA.into())
-            .unwrap();
+        store.create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into()).unwrap();
+        store.create_expense(expense(23_400, "2026-11-06", &[0]), MANILA.into()).unwrap();
         {
             let conn = store.conn().unwrap();
             for amount in [-1_i64, 0, i64::MIN] {
@@ -861,9 +862,7 @@ mod tests {
                 MANILA.into(),
             )
             .unwrap();
-        let pace = store
-            .month_pace("2026-11-30".into(), MANILA.into())
-            .unwrap();
+        let pace = store.month_pace("2026-11-30".into(), MANILA.into()).unwrap();
 
         assert_eq!((overview.total_minor, pace.spent_minor), (123_400, 123_400));
         drop(store);
@@ -876,9 +875,7 @@ mod tests {
 
         for skipped in [-1_i64, 0] {
             let (store, path) = new_store(&format!("reports-exponent-{skipped}.db"));
-            store
-                .create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into())
-                .unwrap();
+            store.create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into()).unwrap();
             {
                 let conn = store.conn().unwrap();
                 conn.execute(
@@ -890,18 +887,9 @@ mod tests {
             }
             let yen = vec![CurrencyRateInput {
                 from_code: "PHP".into(),
-                rate: RateInputRecord {
-                    rate: "2.5".into(),
-                    source: RateSourceInput::Ecb,
-                    date: "2026-11-05".into(),
-                },
+                rate: RateInputRecord { rate: "2.5".into(), source: RateSourceInput::Ecb, date: "2026-11-05".into() },
             }];
-            assert_eq!(
-                store
-                    .rebase_main_currency("JPY".into(), yen, MANILA.into())
-                    .unwrap(),
-                1
-            );
+            assert_eq!(store.rebase_main_currency("JPY".into(), yen, MANILA.into()).unwrap(), 1);
 
             let report = store.analyze("".into(), "".into(), MANILA.into()).unwrap();
             let overview = store
@@ -918,9 +906,7 @@ mod tests {
                 impulse_categories: vec![],
                 projection_method: ProjectionMethodInput::Weighted,
             };
-            let extended = store
-                .extended_metrics("".into(), "".into(), options, MANILA.into())
-                .unwrap();
+            let extended = store.extended_metrics("".into(), "".into(), options, MANILA.into()).unwrap();
 
             assert_eq!(
                 (
@@ -947,7 +933,13 @@ mod tests {
         assert!(report.has_enough_history);
 
         let overview = store
-            .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), GroupByInput::Category, MANILA.into())
+            .overview(
+                "2026-11-01".into(),
+                "2026-11-30".into(),
+                "2026-11-30".into(),
+                GroupByInput::Category,
+                MANILA.into(),
+            )
             .unwrap();
         assert_eq!(overview.total_minor, 100_000);
 
@@ -1001,7 +993,13 @@ mod tests {
         assert_eq!(report.top_transactions[0].amount_minor, 12_345);
 
         let overview = store
-            .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), GroupByInput::Category, MANILA.into())
+            .overview(
+                "2026-11-01".into(),
+                "2026-11-30".into(),
+                "2026-11-30".into(),
+                GroupByInput::Category,
+                MANILA.into(),
+            )
             .unwrap();
         assert_eq!(overview.total_minor, 13_345);
         assert_eq!(overview.per_day_minor, 445);
@@ -1128,8 +1126,14 @@ mod tests {
         assert_eq!(code_of(month.into_step()), ErrorCode::IncomeMonthInvalid { value: "2026-13".into() });
         let unpaid = IncomeStepInput { from: "2026-11".into(), amount_minor: 0 };
         assert_eq!(code_of(unpaid.into_step()), ErrorCode::IncomeNotPositive);
-        assert_eq!(code_of(store.create_expense(expense(0, "2026-11-01", &[]), MANILA.into())), ErrorCode::AmountNotPositive);
-        assert!(matches!(store.get_expense(999, MANILA.into()), Err(FfiError::NotFound { code: ErrorCode::NotFound, .. })));
+        assert_eq!(
+            code_of(store.create_expense(expense(0, "2026-11-01", &[]), MANILA.into())),
+            ErrorCode::AmountNotPositive
+        );
+        assert!(matches!(
+            store.get_expense(999, MANILA.into()),
+            Err(FfiError::NotFound { code: ErrorCode::NotFound, .. })
+        ));
         drop(store);
         remove_if_present(&path);
     }
@@ -1191,7 +1195,8 @@ mod tests {
             store.create_expense(expense(amount, date, &[0]), MANILA.into()).unwrap();
         }
         let food = || crate::records::DrillFilterInput::Group { by: GroupByInput::Category, name: "Food".into() };
-        let part = crate::records::DrillPartInput { filter: food(), from: "2026-10-01".into(), to: "2026-10-31".into() };
+        let part =
+            crate::records::DrillPartInput { filter: food(), from: "2026-10-01".into(), to: "2026-10-31".into() };
         let merged = store.drill_down_parts(vec![part], "2026-10-31".into(), MANILA.into()).unwrap();
         let plain = store
             .drill_down(food(), "2026-10-01".into(), "2026-10-31".into(), "2026-10-31".into(), MANILA.into())
@@ -1304,11 +1309,14 @@ mod tests {
         let (store, path) = new_store("currency.db");
         assert_eq!(store.main_currency().unwrap().code, "PHP");
         assert_eq!(crate::store_object::evaluate_amount("120+35*2".into(), "PHP".into()).unwrap(), 19_000);
-        assert!(crate::store_object::currencies().iter().any(|currency| currency.code == "JPY" && currency.exponent == 0));
+        assert!(crate::store_object::currencies()
+            .iter()
+            .any(|currency| currency.code == "JPY" && currency.exponent == 0));
 
         let mut input = expense(2_000, "2026-11-14", &[0]);
         input.currency_code = Some("USD".into());
-        input.rate = Some(RateInputRecord { rate: "63.813".into(), source: RateSourceInput::Ecb, date: "2026-11-13".into() });
+        input.rate =
+            Some(RateInputRecord { rate: "63.813".into(), source: RateSourceInput::Ecb, date: "2026-11-13".into() });
         let created = store.create_expense(input, MANILA.into()).unwrap();
         assert_eq!((created.amount_display.as_str(), created.main_amount_minor), ("$20.00", 127_626));
 
@@ -1371,7 +1379,9 @@ mod tests {
     fn lifestyle_inflation_steps_cross_the_boundary() {
         use crate::reports::{IncomeStepInput, InflationTierOut, LifestyleInflationOut};
         let (store, path) = new_store("inflation-steps.db");
-        for (month, amount) in [("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", 1_420_000), ("2026-04", 1_420_000)] {
+        for (month, amount) in
+            [("2026-01", 1_000_000), ("2026-02", 1_000_000), ("2026-03", 1_420_000), ("2026-04", 1_420_000)]
+        {
             store.create_expense(expense(amount, &format!("{month}-05"), &[0]), MANILA.into()).unwrap();
         }
         let steps = || {
@@ -1411,7 +1421,8 @@ mod tests {
         }
         store.create_expense(expense(4_000, "2026-11-02", &[0]), MANILA.into()).unwrap();
         store.create_expense(expense(99_000, "2026-11-03", &[0]), MANILA.into()).unwrap();
-        let query = ExpenseQueryInput { from: Some("2026-10-01".into()), max_amount_minor: Some(50_000), ..all_pages() };
+        let query =
+            ExpenseQueryInput { from: Some("2026-10-01".into()), max_amount_minor: Some(50_000), ..all_pages() };
         let curves = store.month_curves(query, "2026-11-10".into(), MANILA.into()).unwrap();
         assert_eq!(curves.iter().map(|curve| curve.month.as_str()).collect::<Vec<_>>(), vec!["2026-10", "2026-11"]);
         let november = &curves[1];
@@ -1424,7 +1435,11 @@ mod tests {
         assert!(november.projected_total_minor.is_some());
         assert!(curves[0].normal.is_some());
         let empty = store
-            .month_curves(ExpenseQueryInput { search: Some("nothing".into()), ..all_pages() }, "2026-11-10".into(), MANILA.into())
+            .month_curves(
+                ExpenseQueryInput { search: Some("nothing".into()), ..all_pages() },
+                "2026-11-10".into(),
+                MANILA.into(),
+            )
             .unwrap();
         assert!(empty.is_empty());
         assert!(store.month_curves(all_pages(), "November".into(), MANILA.into()).is_err());
@@ -1461,7 +1476,13 @@ mod tests {
         assert_eq!(days.iter().map(|day| day.date.as_str()).collect::<Vec<_>>(), vec!["2026-04-01", "2026-03-15"]);
         assert_eq!(store.list_expenses(range("2026-04-01", "2026-04-30"), BERLIN.into()).unwrap().total, 1);
         let april = store
-            .overview("2026-04-01".into(), "2026-04-30".into(), "2026-04-15".into(), GroupByInput::Category, BERLIN.into())
+            .overview(
+                "2026-04-01".into(),
+                "2026-04-30".into(),
+                "2026-04-15".into(),
+                GroupByInput::Category,
+                BERLIN.into(),
+            )
             .unwrap();
         assert_eq!(april.count, 1);
         let curves = store.month_curves(all_pages(), "2026-04-15".into(), BERLIN.into()).unwrap();
@@ -1508,7 +1529,8 @@ mod tests {
         assert_eq!(store.get_expense(created.id, NEW_YORK.into()).unwrap().spent_on, "2026-11-01");
         assert_eq!(store.get_expense(created.id, MANILA.into()).unwrap().spent_on, "2026-11-02");
 
-        let updated = store.update_expense(created.id, expense_at(1_000, "2026-03-31T22:30:00Z"), BERLIN.into()).unwrap();
+        let updated =
+            store.update_expense(created.id, expense_at(1_000, "2026-03-31T22:30:00Z"), BERLIN.into()).unwrap();
         assert_eq!(updated.spent_on, "2026-04-01");
         assert_eq!(store.list_expenses(all_pages(), "Z".into()).unwrap().items[0].spent_on, "2026-03-31");
         assert_eq!(store.list_expenses(all_pages(), BERLIN.into()).unwrap().items[0].spent_on, "2026-04-01");
@@ -1601,7 +1623,10 @@ mod tests {
 
         let drill = |zone: &str| {
             let filter = DrillFilterInput::Month { month: "2026-04".into() };
-            store.drill_down(filter, "2026-04-01".into(), "2026-04-30".into(), "2026-04-30".into(), zone.into()).unwrap().count
+            store
+                .drill_down(filter, "2026-04-01".into(), "2026-04-30".into(), "2026-04-30".into(), zone.into())
+                .unwrap()
+                .count
         };
         assert_eq!((drill(berlin), drill(utc)), (1, 0), "drill_down");
 
@@ -1631,11 +1656,16 @@ mod tests {
         let pace = |zone: &str| store.month_pace("2026-04-15".into(), zone.into()).unwrap().spent_minor;
         assert!(pace(berlin) > pace(utc), "month_pace");
 
-        let first_date = |zone: &str| store.extended_metrics("".into(), "".into(), weighted(), zone.into()).unwrap().rolling.first_date;
+        let first_date = |zone: &str| {
+            store.extended_metrics("".into(), "".into(), weighted(), zone.into()).unwrap().rolling.first_date
+        };
         assert_eq!(first_date(berlin).as_deref(), Some("2026-04-01"), "extended_metrics");
         assert_eq!(first_date(utc).as_deref(), Some("2026-03-31"), "extended_metrics");
 
-        let before_months = |zone: &str| match store.lifestyle_inflation_steps(income_steps(), "2026-05-02".into(), zone.into()).unwrap() {
+        let before_months = |zone: &str| match store
+            .lifestyle_inflation_steps(income_steps(), "2026-05-02".into(), zone.into())
+            .unwrap()
+        {
             LifestyleInflationOut::NotEnoughData { before_months, .. } => before_months,
             _ => panic!("lifestyle_inflation_steps {zone}: expected NotEnoughData"),
         };
@@ -1654,7 +1684,11 @@ mod tests {
             }]
         };
         assert!(store.rebase_main_currency("EUR".into(), april_rate(), utc.into()).is_err(), "rebase_main_currency Z");
-        assert_eq!(store.rebase_main_currency("EUR".into(), april_rate(), berlin.into()).unwrap(), 1, "rebase_main_currency Berlin");
+        assert_eq!(
+            store.rebase_main_currency("EUR".into(), april_rate(), berlin.into()).unwrap(),
+            1,
+            "rebase_main_currency Berlin"
+        );
         drop(store);
         remove_if_present(path);
     }
@@ -1702,32 +1736,15 @@ mod tests {
                 [spent_at],
             )
             .unwrap();
-            conn.execute(
-                "INSERT INTO expense_tags (expense_id, tag_id) VALUES (last_insert_rowid(), 0)",
-                [],
-            )
-            .unwrap();
+            conn.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (last_insert_rowid(), 0)", []).unwrap();
         }
     }
 
-    fn unchanged_by_rows_that_need_a_date<T: PartialEq + std::fmt::Debug>(
-        name: &str,
-        read: impl Fn(&Store) -> T,
-    ) {
+    fn unchanged_by_rows_that_need_a_date<T: PartialEq + std::fmt::Debug>(name: &str, read: impl Fn(&Store) -> T) {
         let (store, path) = new_store(name);
         for month in ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"] {
-            store
-                .create_expense(
-                    expense(100_000, &format!("{month}-05"), &[0]),
-                    MANILA.into(),
-                )
-                .unwrap();
-            store
-                .create_expense(
-                    expense(40_000, &format!("{month}-06"), &[72]),
-                    MANILA.into(),
-                )
-                .unwrap();
+            store.create_expense(expense(100_000, &format!("{month}-05"), &[0]), MANILA.into()).unwrap();
+            store.create_expense(expense(40_000, &format!("{month}-06"), &[72]), MANILA.into()).unwrap();
         }
         let before = read(&store);
         add_rows_that_need_a_date(&store);
@@ -1737,17 +1754,11 @@ mod tests {
     }
 
     fn whole_history() -> Vec<crate::records::DateRangeInput> {
-        vec![crate::records::DateRangeInput {
-            from: "2026-07-01".into(),
-            to: "2026-11-30".into(),
-        }]
+        vec![crate::records::DateRangeInput { from: "2026-07-01".into(), to: "2026-11-30".into() }]
     }
 
     fn daily_food() -> DrillFilterInput {
-        DrillFilterInput::Group {
-            by: GroupByInput::Category,
-            name: "Daily Food".into(),
-        }
+        DrillFilterInput::Group { by: GroupByInput::Category, name: "Daily Food".into() }
     }
 
     #[test]
@@ -1755,11 +1766,7 @@ mod tests {
         unchanged_by_rows_that_need_a_date("undated-list.db", |store| {
             let page = store.list_expenses(all_pages(), MANILA.into()).unwrap();
             let days = store.day_summaries(all_pages(), MANILA.into()).unwrap();
-            (
-                page.total,
-                page.items.first().map(|item| item.spent_on.clone()),
-                days.len(),
-            )
+            (page.total, page.items.first().map(|item| item.spent_on.clone()), days.len())
         });
     }
 
@@ -1767,38 +1774,23 @@ mod tests {
     fn analyze_leaves_out_rows_that_need_a_date() {
         unchanged_by_rows_that_need_a_date("undated-analyze.db", |store| {
             let report = store.analyze("".into(), "".into(), MANILA.into()).unwrap();
-            (
-                report.baseline.total_outflows_minor,
-                report.baseline.num_transactions,
-                report.month_count,
-            )
+            (report.baseline.total_outflows_minor, report.baseline.num_transactions, report.month_count)
         });
     }
 
     #[test]
     fn analyze_spending_leaves_out_rows_that_need_a_date() {
         unchanged_by_rows_that_need_a_date("undated-spending.db", |store| {
-            let report = store
-                .analyze_spending("".into(), "".into(), MANILA.into())
-                .unwrap();
-            (
-                report.baseline.total_outflows_minor,
-                report.baseline.num_transactions,
-                report.month_count,
-            )
+            let report = store.analyze_spending("".into(), "".into(), MANILA.into()).unwrap();
+            (report.baseline.total_outflows_minor, report.baseline.num_transactions, report.month_count)
         });
     }
 
     #[test]
     fn analyze_spending_ranges_leave_out_rows_that_need_a_date() {
         unchanged_by_rows_that_need_a_date("undated-spending-ranges.db", |store| {
-            let report = store
-                .analyze_spending_ranges(whole_history(), MANILA.into())
-                .unwrap();
-            (
-                report.baseline.total_outflows_minor,
-                report.baseline.num_transactions,
-            )
+            let report = store.analyze_spending_ranges(whole_history(), MANILA.into()).unwrap();
+            (report.baseline.total_outflows_minor, report.baseline.num_transactions)
         });
     }
 
@@ -1814,25 +1806,15 @@ mod tests {
                     MANILA.into(),
                 )
                 .unwrap();
-            (
-                overview.total_minor,
-                overview.count,
-                overview.categories.len(),
-            )
+            (overview.total_minor, overview.count, overview.categories.len())
         });
     }
 
     #[test]
     fn overview_ranges_leave_out_rows_that_need_a_date() {
         unchanged_by_rows_that_need_a_date("undated-overview-ranges.db", |store| {
-            let overview = store
-                .overview_ranges(
-                    whole_history(),
-                    "2026-11-30".into(),
-                    GroupByInput::Tag,
-                    MANILA.into(),
-                )
-                .unwrap();
+            let overview =
+                store.overview_ranges(whole_history(), "2026-11-30".into(), GroupByInput::Tag, MANILA.into()).unwrap();
             (overview.total_minor, overview.count)
         });
     }
@@ -1840,14 +1822,8 @@ mod tests {
     #[test]
     fn month_pace_leaves_out_rows_that_need_a_date() {
         unchanged_by_rows_that_need_a_date("undated-pace.db", |store| {
-            let pace = store
-                .month_pace("2026-11-30".into(), MANILA.into())
-                .unwrap();
-            (
-                pace.spent_minor,
-                pace.previous_total_minor,
-                pace.projected_total_minor,
-            )
+            let pace = store.month_pace("2026-11-30".into(), MANILA.into()).unwrap();
+            (pace.spent_minor, pace.previous_total_minor, pace.projected_total_minor)
         });
     }
 
@@ -1855,19 +1831,9 @@ mod tests {
     fn drill_down_leaves_out_rows_that_need_a_date() {
         unchanged_by_rows_that_need_a_date("undated-drill.db", |store| {
             let drill = store
-                .drill_down(
-                    daily_food(),
-                    "2026-07-01".into(),
-                    "2026-11-30".into(),
-                    "2026-11-30".into(),
-                    MANILA.into(),
-                )
+                .drill_down(daily_food(), "2026-07-01".into(), "2026-11-30".into(), "2026-11-30".into(), MANILA.into())
                 .unwrap();
-            (
-                drill.total_minor,
-                drill.count,
-                drill.expenses.iter().map(|row| row.id).collect::<Vec<_>>(),
-            )
+            (drill.total_minor, drill.count, drill.expenses.iter().map(|row| row.id).collect::<Vec<_>>())
         });
     }
 
@@ -1879,23 +1845,15 @@ mod tests {
                 from: "2026-07-01".into(),
                 to: "2026-11-30".into(),
             }];
-            let drill = store
-                .drill_down_parts(parts, "2026-11-30".into(), MANILA.into())
-                .unwrap();
-            (
-                drill.total_minor,
-                drill.count,
-                drill.expenses.iter().map(|row| row.id).collect::<Vec<_>>(),
-            )
+            let drill = store.drill_down_parts(parts, "2026-11-30".into(), MANILA.into()).unwrap();
+            (drill.total_minor, drill.count, drill.expenses.iter().map(|row| row.id).collect::<Vec<_>>())
         });
     }
 
     #[test]
     fn category_series_leaves_out_rows_that_need_a_date() {
         unchanged_by_rows_that_need_a_date("undated-series.db", |store| {
-            let series = store
-                .category_series("Daily Food".into(), "".into(), "".into(), MANILA.into())
-                .unwrap();
+            let series = store.category_series("Daily Food".into(), "".into(), "".into(), MANILA.into()).unwrap();
             (series.months, series.total_minor, series.txn_count)
         });
     }
@@ -1908,14 +1866,8 @@ mod tests {
                 impulse_categories: vec![],
                 projection_method: ProjectionMethodInput::Weighted,
             };
-            let report = store
-                .extended_metrics("".into(), "".into(), options, MANILA.into())
-                .unwrap();
-            (
-                report.transaction_count,
-                report.rolling.first_date,
-                report.impulse.threshold_minor,
-            )
+            let report = store.extended_metrics("".into(), "".into(), options, MANILA.into()).unwrap();
+            (report.transaction_count, report.rolling.first_date, report.impulse.threshold_minor)
         });
     }
 
@@ -1924,24 +1876,13 @@ mod tests {
         use crate::reports::{IncomeStepInput, LifestyleInflationOut};
         unchanged_by_rows_that_need_a_date("undated-inflation.db", |store| {
             let steps = vec![
-                IncomeStepInput {
-                    from: "2026-01".into(),
-                    amount_minor: 4_000_000,
-                },
-                IncomeStepInput {
-                    from: "2026-09".into(),
-                    amount_minor: 5_000_000,
-                },
+                IncomeStepInput { from: "2026-01".into(), amount_minor: 4_000_000 },
+                IncomeStepInput { from: "2026-09".into(), amount_minor: 5_000_000 },
             ];
-            match store
-                .lifestyle_inflation_steps(steps, "2026-12-02".into(), MANILA.into())
-                .unwrap()
-            {
-                LifestyleInflationOut::Ready { report } => Some((
-                    report.before_avg_minor,
-                    report.after_avg_minor,
-                    report.months.len(),
-                )),
+            match store.lifestyle_inflation_steps(steps, "2026-12-02".into(), MANILA.into()).unwrap() {
+                LifestyleInflationOut::Ready { report } => {
+                    Some((report.before_avg_minor, report.after_avg_minor, report.months.len()))
+                }
                 _ => None,
             }
         });
@@ -1950,39 +1891,23 @@ mod tests {
     #[test]
     fn month_curves_leave_out_rows_that_need_a_date() {
         unchanged_by_rows_that_need_a_date("undated-curves.db", |store| {
-            let curves = store
-                .month_curves(all_pages(), "2026-11-10".into(), MANILA.into())
-                .unwrap();
-            curves
-                .iter()
-                .map(|curve| (curve.month.clone(), curve.total_minor))
-                .collect::<Vec<_>>()
+            let curves = store.month_curves(all_pages(), "2026-11-10".into(), MANILA.into()).unwrap();
+            curves.iter().map(|curve| (curve.month.clone(), curve.total_minor)).collect::<Vec<_>>()
         });
     }
 
     #[test]
     fn expenses_needing_a_date_cross_the_boundary_with_their_stored_text() {
         let (store, path) = new_store("needing-date.db");
-        store
-            .create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into())
-            .unwrap();
+        store.create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into()).unwrap();
         add_rows_that_need_a_date(&store);
 
         let rows = store.expenses_needing_date(MANILA.into()).unwrap();
 
-        assert_eq!(
-            rows.iter()
-                .map(|row| row.spent_at.as_str())
-                .collect::<Vec<_>>(),
-            NEEDS_A_DATE
-        );
+        assert_eq!(rows.iter().map(|row| row.spent_at.as_str()).collect::<Vec<_>>(), NEEDS_A_DATE);
         let first = &rows[0];
         assert_eq!(
-            (
-                first.amount_display.as_str(),
-                first.currency_code.as_str(),
-                first.notes.as_str()
-            ),
+            (first.amount_display.as_str(), first.currency_code.as_str(), first.notes.as_str()),
             ("KWD 5,000.000", "KWD", "undated")
         );
         assert_eq!(first.tags.iter().map(|tag| tag.id).collect::<Vec<_>>(), [0]);
@@ -2008,23 +1933,12 @@ mod tests {
             store.set_spent_at(9_999, "2026-11-05".into(), MANILA.into()),
             Err(FfiError::NotFound { .. })
         ));
-        let record = store
-            .set_spent_at(id, "2026-11-05".into(), MANILA.into())
-            .unwrap();
+        let record = store.set_spent_at(id, "2026-11-05".into(), MANILA.into()).unwrap();
 
-        assert_eq!(
-            (record.spent_at.as_str(), record.spent_on.as_str()),
-            ("2026-11-05", "2026-11-05")
-        );
-        assert_eq!(
-            store.expenses_needing_date(MANILA.into()).unwrap().len(),
-            NEEDS_A_DATE.len() - 1
-        );
+        assert_eq!((record.spent_at.as_str(), record.spent_on.as_str()), ("2026-11-05", "2026-11-05"));
+        assert_eq!(store.expenses_needing_date(MANILA.into()).unwrap().len(), NEEDS_A_DATE.len() - 1);
         let page = store.list_expenses(all_pages(), MANILA.into()).unwrap();
-        assert_eq!(
-            page.items.iter().map(|item| item.id).collect::<Vec<_>>(),
-            [id]
-        );
+        assert_eq!(page.items.iter().map(|item| item.id).collect::<Vec<_>>(), [id]);
         drop(store);
         remove_if_present(&path);
     }
@@ -2033,34 +1947,16 @@ mod tests {
     fn restore_db_reports_how_many_dates_it_repaired() {
         let (store, path) = new_store("restore-outcome.db");
         let (candidate, candidate_path) = new_store("restore-outcome-candidate.db");
-        candidate
-            .create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into())
-            .unwrap();
-        candidate
-            .conn()
-            .unwrap()
-            .execute("UPDATE expenses SET spent_at = '+02026-11-05'", [])
-            .unwrap();
+        candidate.create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into()).unwrap();
+        candidate.conn().unwrap().execute("UPDATE expenses SET spent_at = '+02026-11-05'", []).unwrap();
         add_rows_that_need_a_date(&candidate);
         drop(candidate);
 
-        let outcome = store
-            .restore_db(candidate_path.to_string_lossy().into_owned())
-            .unwrap();
+        let outcome = store.restore_db(candidate_path.to_string_lossy().into_owned()).unwrap();
 
         assert_eq!(outcome.repaired_dates, 1);
-        assert_eq!(
-            store.expenses_needing_date(MANILA.into()).unwrap().len(),
-            NEEDS_A_DATE.len()
-        );
-        assert_eq!(
-            store
-                .list_expenses(all_pages(), MANILA.into())
-                .unwrap()
-                .items[0]
-                .spent_on,
-            "2026-11-05"
-        );
+        assert_eq!(store.expenses_needing_date(MANILA.into()).unwrap().len(), NEEDS_A_DATE.len());
+        assert_eq!(store.list_expenses(all_pages(), MANILA.into()).unwrap().items[0].spent_on, "2026-11-05");
         drop(store);
         remove_if_present(&path);
         remove_if_present(&candidate_path);
@@ -2069,9 +1965,7 @@ mod tests {
     #[test]
     fn the_needing_date_list_and_the_reads_agree_for_the_zone_of_the_call() {
         let (store, path) = new_store("zone-edges.db");
-        store
-            .create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into())
-            .unwrap();
+        store.create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into()).unwrap();
         {
             let conn = store.conn().unwrap();
             for spent_at in ["0000-01-01T00:00:00Z", "9999-12-31T23:59:59Z"] {
@@ -2084,27 +1978,19 @@ mod tests {
                 .unwrap();
             }
         }
-        for (zone, undated) in [
-            ("Z", 0),
-            (MANILA, 2),
-            ("Europe/Berlin", 1),
-            ("Pacific/Kiritimati", 2),
-            ("America/New_York", 1),
-        ] {
+        for (zone, undated) in
+            [("Z", 0), (MANILA, 2), ("Europe/Berlin", 1), ("Pacific/Kiritimati", 2), ("America/New_York", 1)]
+        {
             let needing = store.expenses_needing_date(zone.into()).unwrap();
             let page = store.list_expenses(all_pages(), zone.into()).unwrap();
-            assert_eq!(
-                (needing.len(), page.total),
-                (undated, 3 - undated as i64),
+            assert_eq!((needing.len(), page.total), (undated, 3 - undated as i64), "{zone}");
+            assert!(
+                page.items.iter().all(|item| item.spent_on.len() == 10 && !item.spent_on.starts_with(['+', '-'])),
                 "{zone}"
             );
-            assert!(page.items.iter().all(|item| item.spent_on.len() == 10 && !item.spent_on.starts_with(['+', '-'])), "{zone}");
             let needs = store.rebase_rate_needs("EUR".into(), zone.into()).unwrap();
             assert!(
-                needs
-                    .iter()
-                    .all(|need| need.rate_date.len() == 10
-                        && !need.rate_date.starts_with(['+', '-'])),
+                needs.iter().all(|need| need.rate_date.len() == 10 && !need.rate_date.starts_with(['+', '-'])),
                 "{zone}"
             );
             assert_eq!(needs.len(), 3 - undated, "{zone}");

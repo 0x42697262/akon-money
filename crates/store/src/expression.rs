@@ -41,7 +41,8 @@ impl Ratio {
         }
         let sign = denominator.signum();
         let divisor = gcd(numerator, denominator);
-        let reduce = |value: i128| Self::checked(value.checked_mul(sign).and_then(|signed| signed.checked_div(divisor)));
+        let reduce =
+            |value: i128| Self::checked(value.checked_mul(sign).and_then(|signed| signed.checked_div(divisor)));
         Ok(Self { numerator: reduce(numerator)?, denominator: reduce(denominator)? })
     }
 
@@ -297,15 +298,10 @@ mod tests {
 
     #[test]
     fn results_at_the_edge_of_the_integer_range_are_too_large_instead_of_a_crash() {
-        for expression in [
-            "-18446744073709551616*9223372036854775808/-1",
-            "-(-170141183460469231731687303715884105727-1)",
-        ] {
-            assert_eq!(
-                evaluate_amount(expression, 2).unwrap_err().to_string(),
-                "amount is too large",
-                "{expression}"
-            );
+        for expression in
+            ["-18446744073709551616*9223372036854775808/-1", "-(-170141183460469231731687303715884105727-1)"]
+        {
+            assert_eq!(evaluate_amount(expression, 2).unwrap_err().to_string(), "amount is too large", "{expression}");
         }
     }
 }

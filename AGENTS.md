@@ -107,7 +107,8 @@ constraints above.
 Run everything inside the Nix devshell (`nix develop`, or direnv).
 
 ```sh
-scripts/check.sh                             # fmt (report-only), clippy, tests, cargo-deny, script tests, gradle verify
+scripts/check.sh                             # fmt, clippy, tests, cargo-deny, script tests, gradle verify
+cargo fmt --all                              # format Rust (rustfmt.toml: max_width 120, small heuristics Max)
 cargo test --workspace                       # Rust: store, analytics, ffi, fixtures
 cargo clippy --workspace --all-targets       # must be warning-free; rules in Cargo.toml + clippy.toml
 cargo deny check advisories licenses         # Rust advisories and licenses (deny.toml)
@@ -123,7 +124,7 @@ scripts/release-android.sh 0.4.1             # runs scripts/check.sh, then signe
 cargo run -p fixtures                        # regenerate tests/fixtures/synthetic-* (byte-reproducible)
 ```
 
-`scripts/check.sh` runs `cargo fmt --check` (report-only until the workspace is formatted), clippy,
+`scripts/check.sh` runs `cargo fmt --all --check` (fails on any unformatted code), clippy,
 the Rust tests, cargo-deny, `scripts/tests/*.sh` and `./gradlew verify` under
 `flock /tmp/akon-gradle.lock` (override with `AKON_GRADLE_LOCK`). `cargo deny` fetches the advisory
 database over the network, so `scripts/check.sh` fails offline; an offline release needs

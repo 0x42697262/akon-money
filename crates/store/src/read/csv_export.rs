@@ -6,10 +6,9 @@ use rusqlite::Connection;
 use zone::DeviceZone;
 
 use crate::constants::{
-    CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
-    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_ID,
-    CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES,
-    CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS,
+    CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT,
+    CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_ID, CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE,
+    CSV_HEADER_NOTES, CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS,
     CSV_MINUS_SIGN, SLASH_DATE_FORMAT, UTF8_BOM,
 };
 use crate::error::{ErrorCode, StoreError};
@@ -49,18 +48,10 @@ impl CsvColumnKey {
             Self::Notes => expense.notes.clone(),
             Self::SpentAt if config.spent_at_date_only => spent_at_yyyy_mm_dd(&expense.spent_at, zone),
             Self::SpentAt => expense.spent_at.clone(),
-            Self::Tags if config.tags_as_ids => expense
-                .tags
-                .iter()
-                .map(|tag| tag.id.to_string())
-                .collect::<Vec<_>>()
-                .join(","),
-            Self::Tags => expense
-                .tags
-                .iter()
-                .map(|tag| tag.name.as_str())
-                .collect::<Vec<_>>()
-                .join(", "),
+            Self::Tags if config.tags_as_ids => {
+                expense.tags.iter().map(|tag| tag.id.to_string()).collect::<Vec<_>>().join(",")
+            }
+            Self::Tags => expense.tags.iter().map(|tag| tag.name.as_str()).collect::<Vec<_>>().join(", "),
             Self::ExchangeRate => expense.exchange_rate.clone(),
             Self::RateSource => expense.rate_source.clone(),
             Self::RateDate => expense.rate_date.clone(),
@@ -129,11 +120,7 @@ pub fn expenses_to_csv_with_columns(
             .iter()
             .map(|column| {
                 let header = column.header.trim();
-                escape_field(if header.is_empty() {
-                    column.key.default_header()
-                } else {
-                    header
-                })
+                escape_field(if header.is_empty() { column.key.default_header() } else { header })
             })
             .collect::<Vec<_>>()
             .join(","),
@@ -199,8 +186,8 @@ fn own_offset_date(spent_at: &str) -> Option<NaiveDate> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_clock::fixed_now;
     use crate::models::{NewExpense, Tag};
+    use crate::test_clock::fixed_now;
 
     fn manila() -> DeviceZone {
         DeviceZone::parse("Asia/Manila").unwrap()
@@ -240,8 +227,20 @@ mod tests {
 
     fn two_tags() -> Vec<Tag> {
         vec![
-            Tag { id: 3, name: "Eating Out".into(), color: "#FF9500".into(), category: "Food".into(), is_transfer: false },
-            Tag { id: 27, name: "Date".into(), color: "#AF52DE".into(), category: "Shopping".into(), is_transfer: false },
+            Tag {
+                id: 3,
+                name: "Eating Out".into(),
+                color: "#FF9500".into(),
+                category: "Food".into(),
+                is_transfer: false,
+            },
+            Tag {
+                id: 27,
+                name: "Date".into(),
+                color: "#AF52DE".into(),
+                category: "Shopping".into(),
+                is_transfer: false,
+            },
         ]
     }
 
@@ -279,10 +278,7 @@ mod tests {
 
     #[test]
     fn default_columns_keep_the_old_columns_in_order_and_end_with_the_rate_columns() {
-        let keys: Vec<CsvColumnKey> = default_columns()
-            .into_iter()
-            .map(|column| column.key)
-            .collect();
+        let keys: Vec<CsvColumnKey> = default_columns().into_iter().map(|column| column.key).collect();
         assert_eq!(
             keys,
             vec![
@@ -322,12 +318,7 @@ mod tests {
             col(CsvColumnKey::MainCurrencyCode, "main_currency_code"),
         ];
 
-        let csv = expenses_to_csv_with_columns(
-            &[dollar, rec(24_500, "", vec![])],
-            &rate_columns,
-            &manila(),
-        )
-        .unwrap();
+        let csv = expenses_to_csv_with_columns(&[dollar, rec(24_500, "", vec![])], &rate_columns, &manila()).unwrap();
         let lines: Vec<&str> = csv.lines().collect();
 
         assert_eq!(lines[1], "63.8130,ecb_provisional,2026-11-13,127626,PHP");
@@ -339,8 +330,7 @@ mod tests {
         let mut divided = col(CsvColumnKey::MainAmountMinor, "main_amount_minor");
         divided.amount_minor_divided = true;
 
-        let csv =
-            expenses_to_csv_with_columns(&[rec(5, "", vec![])], &[divided], &manila()).unwrap();
+        let csv = expenses_to_csv_with_columns(&[rec(5, "", vec![])], &[divided], &manila()).unwrap();
 
         assert_eq!(csv.lines().nth(1), Some("5"));
     }
@@ -360,10 +350,7 @@ mod tests {
         let lines: Vec<&str> = csv.lines().collect();
 
         assert_eq!(lines[0], "Date,\"Amount, PHP\",Memo");
-        assert_eq!(
-            lines[1],
-            "2026-07-07T20:00:00+08:00,\"₱1,234.56\",\"he said \"\"great\"\"\""
-        );
+        assert_eq!(lines[1], "2026-07-07T20:00:00+08:00,\"₱1,234.56\",\"he said \"\"great\"\"\"");
     }
 
     #[test]
@@ -484,13 +471,7 @@ mod tests {
     fn rows_that_need_a_date_export_with_their_stored_text() {
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         crate::db::migrate(&conn, fixed_now()).unwrap();
-        for spent_at in [
-            "2026-07-07",
-            "+12026-07-08",
-            "-0001-01-01",
-            "9999-12-31T23:00:00-05:00",
-            "someday",
-        ] {
+        for spent_at in ["2026-07-07", "+12026-07-08", "-0001-01-01", "9999-12-31T23:00:00-05:00", "someday"] {
             conn.execute(
                 "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)
                  VALUES (100, '', ?1, '2026-07-07', '2026-07-07', 100)",
@@ -500,11 +481,7 @@ mod tests {
         }
         let mut date_only = col(CsvColumnKey::SpentAt, "date");
         date_only.spent_at_date_only = true;
-        let columns = [
-            col(CsvColumnKey::Id, "id"),
-            col(CsvColumnKey::SpentAt, "spent_at"),
-            date_only,
-        ];
+        let columns = [col(CsvColumnKey::Id, "id"), col(CsvColumnKey::SpentAt, "spent_at"), date_only];
 
         let text = String::from_utf8(csv_bytes(&conn, &columns, &manila()).unwrap()).unwrap();
 

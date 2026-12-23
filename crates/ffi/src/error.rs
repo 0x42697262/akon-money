@@ -63,173 +63,62 @@ pub enum ErrorCode {
     DivideByZero,
     RateInvalid,
     ConversionRoundsToZero,
-    NoteTooLong {
-        max_chars: i64,
-    },
+    NoteTooLong { max_chars: i64 },
     DateInvalid,
     TagNameRequired,
     CategoryNameRequired,
     TagIdNegative,
     TagNameTaken,
     TagIdOrNameTaken,
-    UnknownCurrency {
-        code: String,
-    },
-    RateRequired {
-        currency: String,
-    },
-    RateMissing {
-        currency: String,
-        date: String,
-    },
-    ExpenseDateUnreadable {
-        expense_id: i64,
-    },
-    MainCurrencyNeedsDates {
-        expense_id: i64,
-    },
+    UnknownCurrency { code: String },
+    RateRequired { currency: String },
+    RateMissing { currency: String, date: String },
+    ExpenseDateUnreadable { expense_id: i64 },
+    MainCurrencyNeedsDates { expense_id: i64 },
     AppStateKeyBlank,
-    SchemaTooNew {
-        version: i64,
-        supported: i64,
-    },
-    BackupUnreadable {
-        cause: String,
-    },
-    BackupIntegrityFailed {
-        result: String,
-    },
+    SchemaTooNew { version: i64, supported: i64 },
+    BackupUnreadable { cause: String },
+    BackupIntegrityFailed { result: String },
     BackupForeignKeysFailed,
-    BackupSchemaUnsupported {
-        version: i64,
-    },
-    BackupSchemaMismatch {
-        expected: i64,
-        found: i64,
-    },
-    BackupTableMissing {
-        table: String,
-    },
-    BackupExpenseValue {
-        expense_id: i64,
-        column: String,
-        problem: BackupValueProblem,
-    },
-    BackupSavedRateValue {
-        rate_id: i64,
-        column: String,
-        problem: SavedRateProblem,
-    },
+    BackupSchemaUnsupported { version: i64 },
+    BackupSchemaMismatch { expected: i64, found: i64 },
+    BackupTableMissing { table: String },
+    BackupExpenseValue { expense_id: i64, column: String, problem: BackupValueProblem },
+    BackupSavedRateValue { rate_id: i64, column: String, problem: SavedRateProblem },
     BackupMainCurrencyUnknown,
     CsvNotUtf8,
     CsvEmpty,
     CsvUnterminatedQuote,
-    CsvColumnMissing {
-        column: String,
-    },
-    CsvFieldRequired {
-        line: i64,
-        column: String,
-    },
-    CsvUnknownCurrency {
-        line: i64,
-        code: String,
-    },
-    CsvExponentInvalid {
-        line: i64,
-    },
-    CsvExponentMismatch {
-        line: i64,
-        declared: i64,
-        currency: String,
-        exponent: i64,
-    },
-    CsvExponentTooLarge {
-        line: i64,
-        max: i64,
-    },
-    CsvAmountInvalid {
-        line: i64,
-    },
-    CsvAmountTooPrecise {
-        line: i64,
-        exponent: i64,
-    },
-    CsvAmountTooLarge {
-        line: i64,
-    },
-    CsvDateInvalid {
-        line: i64,
-    },
-    CsvUnknownRateSource {
-        line: i64,
-        rate_source: String,
-    },
-    CsvRateSourceRequired {
-        line: i64,
-    },
-    CsvUnknownMainCurrency {
-        line: i64,
-        code: String,
-    },
-    CsvMainAmountInvalid {
-        line: i64,
-    },
-    CsvMainCurrencyMismatch {
-        line: i64,
-        row_main: String,
-        main: String,
-    },
-    CsvMainAmountMismatch {
-        line: i64,
-        expected: i64,
-        converted: i64,
-    },
-    CsvRateSourceNotForMain {
-        line: i64,
-        rate_source: String,
-        main: String,
-    },
-    CsvMainAmountNotAmount {
-        line: i64,
-        main_amount: i64,
-        amount: i64,
-        main: String,
-    },
-    CsvRateRequired {
-        line: i64,
-        currency: String,
-        main: String,
-    },
-    CsvSameSourceForeign {
-        line: i64,
-        main: String,
-    },
-    CsvRateInvalid {
-        line: i64,
-    },
-    CsvRateDateInvalid {
-        line: i64,
-    },
-    CsvMainColumnsRequired {
-        line: i64,
-        currency: String,
-    },
-    CsvUnknownTagId {
-        id: i64,
-    },
+    CsvColumnMissing { column: String },
+    CsvFieldRequired { line: i64, column: String },
+    CsvUnknownCurrency { line: i64, code: String },
+    CsvExponentInvalid { line: i64 },
+    CsvExponentMismatch { line: i64, declared: i64, currency: String, exponent: i64 },
+    CsvExponentTooLarge { line: i64, max: i64 },
+    CsvAmountInvalid { line: i64 },
+    CsvAmountTooPrecise { line: i64, exponent: i64 },
+    CsvAmountTooLarge { line: i64 },
+    CsvDateInvalid { line: i64 },
+    CsvUnknownRateSource { line: i64, rate_source: String },
+    CsvRateSourceRequired { line: i64 },
+    CsvUnknownMainCurrency { line: i64, code: String },
+    CsvMainAmountInvalid { line: i64 },
+    CsvMainCurrencyMismatch { line: i64, row_main: String, main: String },
+    CsvMainAmountMismatch { line: i64, expected: i64, converted: i64 },
+    CsvRateSourceNotForMain { line: i64, rate_source: String, main: String },
+    CsvMainAmountNotAmount { line: i64, main_amount: i64, amount: i64, main: String },
+    CsvRateRequired { line: i64, currency: String, main: String },
+    CsvSameSourceForeign { line: i64, main: String },
+    CsvRateInvalid { line: i64 },
+    CsvRateDateInvalid { line: i64 },
+    CsvMainColumnsRequired { line: i64, currency: String },
+    CsvUnknownTagId { id: i64 },
     CsvExportEmpty,
     CsvColumnsRequired,
-    ZoneUnknown {
-        zone_id: String,
-    },
-    ReportDateInvalid {
-        value: String,
-    },
+    ZoneUnknown { zone_id: String },
+    ReportDateInvalid { value: String },
     RangesRequired,
-    IncomeMonthInvalid {
-        value: String,
-    },
+    IncomeMonthInvalid { value: String },
     IncomeNotPositive,
     NotFound,
     StorageFailed,
@@ -250,43 +139,17 @@ mod tests {
             mapped,
             FfiError::Validation { code: ErrorCode::AmountNotPositive, ref detail } if detail == "amount must be positive"
         ));
-        let line = FfiError::from(StoreError::Validation(ErrorCode::CsvDateInvalid {
-            line: 4,
-        }));
-        assert!(matches!(
-            line,
-            FfiError::Validation {
-                code: ErrorCode::CsvDateInvalid { line: 4 },
-                ..
-            }
-        ));
+        let line = FfiError::from(StoreError::Validation(ErrorCode::CsvDateInvalid { line: 4 }));
+        assert!(matches!(line, FfiError::Validation { code: ErrorCode::CsvDateInvalid { line: 4 }, .. }));
     }
 
     #[test]
     fn not_found_and_db_errors_map_to_their_kinds_and_codes() {
-        assert!(matches!(
-            FfiError::from(StoreError::NotFound),
-            FfiError::NotFound {
-                code: ErrorCode::NotFound,
-                ..
-            }
-        ));
+        assert!(matches!(FfiError::from(StoreError::NotFound), FfiError::NotFound { code: ErrorCode::NotFound, .. }));
         let db = StoreError::Db(rusqlite::Error::InvalidQuery);
-        assert!(matches!(
-            FfiError::from(db),
-            FfiError::Storage {
-                code: ErrorCode::StorageFailed,
-                ..
-            }
-        ));
+        assert!(matches!(FfiError::from(db), FfiError::Storage { code: ErrorCode::StorageFailed, .. }));
         let io = StoreError::Io(std::io::Error::other("synthetic"));
-        assert!(matches!(
-            FfiError::from(io),
-            FfiError::Storage {
-                code: ErrorCode::FileFailed,
-                ..
-            }
-        ));
+        assert!(matches!(FfiError::from(io), FfiError::Storage { code: ErrorCode::FileFailed, .. }));
         let unreadable = FfiError::from(StoreError::UnreadableDate { expense_id: 7 });
         assert!(matches!(
             unreadable,

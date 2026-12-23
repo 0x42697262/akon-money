@@ -85,8 +85,7 @@ pub fn normalize(records: &[Expense], zone: &LocalZone) -> Vec<Txn> {
                 amount: minor_amount(expense, exponent),
                 exponent,
                 category: primary.map_or(UNCATEGORIZED.to_string(), |tag| label_or_uncategorized(&tag.name)),
-                super_category: primary
-                    .map_or(UNCATEGORIZED.to_string(), |tag| label_or_uncategorized(&tag.category)),
+                super_category: primary.map_or(UNCATEGORIZED.to_string(), |tag| label_or_uncategorized(&tag.category)),
                 color: primary.map_or(DEFAULT_COLOR.to_string(), |tag| color_or_default(&tag.color)),
                 is_spending: is_spending_expense(expense),
             })

@@ -77,8 +77,23 @@ pub const MORNING_ENDS_HOUR: u32 = 12;
 pub const AFTERNOON_ENDS_HOUR: u32 = 18;
 pub const UNKNOWN_HOUR: u32 = 12;
 pub const ESSENTIAL_KEYWORDS: [&str; 17] = [
-    "rent", "mortgage", "electric", "water", "internet", "insurance", "tax", "loan", "debt", "tuition",
-    "bank", "atm", "bill", "utility", "utilities", "salary", "payroll",
+    "rent",
+    "mortgage",
+    "electric",
+    "water",
+    "internet",
+    "insurance",
+    "tax",
+    "loan",
+    "debt",
+    "tuition",
+    "bank",
+    "atm",
+    "bill",
+    "utility",
+    "utilities",
+    "salary",
+    "payroll",
 ];
 
 pub const MOMENTUM_LARGE_FLOOR: f64 = 2_000.0;

@@ -10,16 +10,17 @@ pub struct TierBounds {
 
 pub fn tier_bounds(exponent: u32) -> Vec<TierBounds> {
     let scale = minor_scale(exponent);
-    let maxima: Vec<Option<i64>> = SPENDING_TIERS
-        .iter()
-        .map(|tier| tier.max.is_finite().then(|| round_minor(tier.max * scale)))
-        .collect();
+    let maxima: Vec<Option<i64>> =
+        SPENDING_TIERS.iter().map(|tier| tier.max.is_finite().then(|| round_minor(tier.max * scale))).collect();
     SPENDING_TIERS
         .iter()
         .enumerate()
         .map(|(index, tier)| TierBounds {
             label: tier.label.to_string(),
-            min_minor: index.checked_sub(1).and_then(|previous| maxima.get(previous).copied().flatten()).map(|max| max + 1),
+            min_minor: index
+                .checked_sub(1)
+                .and_then(|previous| maxima.get(previous).copied().flatten())
+                .map(|max| max + 1),
             max_minor: maxima.get(index).copied().flatten(),
         })
         .collect()
@@ -70,7 +71,9 @@ mod tests {
         for minor in [1_i64, 2_000, 2_001, 49_999, 50_000, 50_001, 500_000, 500_001, 9_999_999] {
             let hits = tiers
                 .iter()
-                .filter(|tier| tier.min_minor.is_none_or(|min| minor >= min) && tier.max_minor.is_none_or(|max| minor <= max))
+                .filter(|tier| {
+                    tier.min_minor.is_none_or(|min| minor >= min) && tier.max_minor.is_none_or(|max| minor <= max)
+                })
                 .count();
             assert_eq!(hits, 1, "{minor}");
         }

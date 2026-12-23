@@ -5,8 +5,7 @@ use serde::Serialize;
 
 use crate::calendar::{format_date, month_end_day, month_of};
 use crate::constants::{
-    BASELINE_MONTHS, HIGHLIGHT_MIN_CHANGE_PCT, HIGHLIGHT_MIN_PERIOD_TOTAL, MAX_HIGHLIGHTS, PERCENT,
-    UNCATEGORIZED,
+    BASELINE_MONTHS, HIGHLIGHT_MIN_CHANGE_PCT, HIGHLIGHT_MIN_PERIOD_TOTAL, MAX_HIGHLIGHTS, PERCENT, UNCATEGORIZED,
 };
 use crate::input::Expense;
 use crate::money::{minor_amount, minor_scale, report_exponent, round_minor, total_minor};
@@ -217,10 +216,8 @@ pub fn overview_grouped(
             .then_with(|| right.prorated.unwrap_or(0.0).total_cmp(&left.prorated.unwrap_or(0.0)))
     });
 
-    let biggest_day = by_day
-        .into_entries()
-        .into_iter()
-        .max_by(|left, right| left.1 .0.cmp(&right.1 .0).then(right.0.cmp(&left.0)));
+    let biggest_day =
+        by_day.into_entries().into_iter().max_by(|left, right| left.1 .0.cmp(&right.1 .0).then(right.0.cmp(&left.0)));
     Overview {
         from: format_date(period.from),
         to: format_date(effective_to),
@@ -250,7 +247,8 @@ fn highlights(compared: &[Compared], biggest_day: Option<(NaiveDate, (i64, usize
         .iter()
         .find(|row| row.prorated == Some(0.0) && row.category.total as f64 >= floor)
         .map(|row| Highlight::NewCategory { name: row.category.name.clone(), total: row.category.total });
-    let biggest = biggest_day.map(|(date, (total, count))| Highlight::BiggestDay { date: format_date(date), total, count });
+    let biggest =
+        biggest_day.map(|(date, (total, count))| Highlight::BiggestDay { date: format_date(date), total, count });
     let below = compared
         .iter()
         .filter(|row| row.prorated.unwrap_or(0.0) >= floor)
@@ -276,13 +274,9 @@ pub fn month_pace(records: &[Expense], today: NaiveDate, zone: &LocalZone) -> Mo
     let previous = month_start.checked_sub_months(Months::new(1)).map(|previous_start| {
         let previous_end = month_start.pred_opt().unwrap_or(previous_start);
         let previous_days = month_end_day(previous_start.year(), previous_start.month());
-        let same_day = previous_start
-            .with_day(today.day().min(previous_days))
-            .unwrap_or(previous_end);
-        let in_previous: Vec<&Spend> = spends
-            .iter()
-            .filter(|spend| previous_start <= spend.date && spend.date <= previous_end)
-            .collect();
+        let same_day = previous_start.with_day(today.day().min(previous_days)).unwrap_or(previous_end);
+        let in_previous: Vec<&Spend> =
+            spends.iter().filter(|spend| previous_start <= spend.date && spend.date <= previous_end).collect();
         let to_same_day =
             total_minor(in_previous.iter().filter(|spend| spend.date <= same_day).map(|spend| spend.amount));
         let total = total_minor(in_previous.iter().map(|spend| spend.amount));
@@ -434,7 +428,10 @@ mod tests {
             .collect();
         records.push(in_currency(100, "2026-10-03", travel_minor, exponent, TRAVEL));
         let result = overview(&records, october(), day("2026-10-31"), zone());
-        result.highlights.iter().any(|highlight| matches!(highlight, Highlight::NewCategory { name, .. } if name == "Travel"))
+        result
+            .highlights
+            .iter()
+            .any(|highlight| matches!(highlight, Highlight::NewCategory { name, .. } if name == "Travel"))
     }
 
     #[test]
@@ -455,9 +452,18 @@ mod tests {
 
         let result = overview(&records, october(), day("2026-10-31"), zone());
 
-        assert!(result.highlights.iter().any(|highlight| matches!(highlight, Highlight::CategoryAbove { name, .. } if name == "Food")));
-        assert!(result.highlights.iter().any(|highlight| matches!(highlight, Highlight::NewCategory { name, .. } if name == "Travel")));
-        assert!(result.highlights.iter().any(|highlight| matches!(highlight, Highlight::BiggestDay { date, .. } if date == "2026-10-12")));
+        assert!(result
+            .highlights
+            .iter()
+            .any(|highlight| matches!(highlight, Highlight::CategoryAbove { name, .. } if name == "Food")));
+        assert!(result
+            .highlights
+            .iter()
+            .any(|highlight| matches!(highlight, Highlight::NewCategory { name, .. } if name == "Travel")));
+        assert!(result
+            .highlights
+            .iter()
+            .any(|highlight| matches!(highlight, Highlight::BiggestDay { date, .. } if date == "2026-10-12")));
         assert!(result.highlights.len() <= 3);
     }
 

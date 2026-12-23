@@ -65,12 +65,7 @@ fn momentum_insight(momentum: &MomentumReport) -> Option<InsightText> {
         return None;
     }
     let high = recent.iter().filter(|event| event.ratio >= MOMENTUM_HIGH_RATIO).count();
-    Some(InsightText::Momentum {
-        high,
-        recent: recent.len(),
-        category: top.category.clone(),
-        ratio: top.average_ratio,
-    })
+    Some(InsightText::Momentum { high, recent: recent.len(), category: top.category.clone(), ratio: top.average_ratio })
 }
 
 fn anomaly_insight(z_score: &ZScoreReport) -> Option<InsightText> {

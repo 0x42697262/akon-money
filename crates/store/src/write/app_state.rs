@@ -9,7 +9,12 @@ pub fn put(conn: &mut Connection, key: &str, value: &str, now: DateTime<Utc>) ->
     put_in(conn, key, value, now)
 }
 
-pub(crate) fn put_in(conn: &Connection, key: &str, value: &str, now: DateTime<Utc>) -> Result<AppStateEntry, StoreError> {
+pub(crate) fn put_in(
+    conn: &Connection,
+    key: &str,
+    value: &str,
+    now: DateTime<Utc>,
+) -> Result<AppStateEntry, StoreError> {
     if key.trim().is_empty() {
         return Err(StoreError::Validation(ErrorCode::AppStateKeyBlank));
     }
@@ -70,10 +75,7 @@ mod tests {
         put(&mut conn, "akon-money:metrics:projection-method:v1", "trailing", fixed_now()).unwrap();
         put(&mut conn, "akon-money:empty", "", fixed_now()).unwrap();
 
-        assert_eq!(
-            read::app_state::get(&conn, "akon-money:metrics:projection-method:v1").unwrap().value,
-            "trailing"
-        );
+        assert_eq!(read::app_state::get(&conn, "akon-money:metrics:projection-method:v1").unwrap().value, "trailing");
         assert_eq!(read::app_state::get(&conn, "akon-money:empty").unwrap().value, "");
     }
 

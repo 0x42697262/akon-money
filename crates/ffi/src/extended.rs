@@ -2,16 +2,20 @@ use analytics::extended::anomalies::{
     AnomalyBadge, CategoryRollingSeries, HeatmapCell, MonthlyAnomalyRate, ReactivationLane, RollingAnomaly,
     RollingLabel, RollingPoint, RollingReport, ZScoreAnomaly, ZScoreReport,
 };
-use analytics::extended::impulse::{ImpulseCategory, ImpulseHeatCell, ImpulseMonthly, ImpulseReport, ImpulseWeekday, Trend};
+use analytics::extended::impulse::{
+    ImpulseCategory, ImpulseHeatCell, ImpulseMonthly, ImpulseReport, ImpulseWeekday, Trend,
+};
 use analytics::extended::insights::{InsightMetric, InsightText, MetricLinkInsight};
-use analytics::extended::momentum::{MomentumBar, MomentumCategory, MomentumEvent, MomentumLabel, MomentumReport, RatioBin};
+use analytics::extended::momentum::{
+    MomentumBar, MomentumCategory, MomentumEvent, MomentumLabel, MomentumReport, RatioBin,
+};
 use analytics::extended::projection::{
     CategoryProjection, PacePoint, ProjectionPoint, ProjectionReport, RemainingMonth, TrafficLight,
     YearEndCategoryProjection, YearEndReport,
 };
 use analytics::extended::scenarios::{
-    GoalTimeline, SavingsProposal, ScenarioCategory, ScenarioImpact, ScenarioPreset, ScenarioPresetKind, ScenarioReport,
-    ScenarioRule, ScenarioRuleType,
+    GoalTimeline, SavingsProposal, ScenarioCategory, ScenarioImpact, ScenarioPreset, ScenarioPresetKind,
+    ScenarioReport, ScenarioRule, ScenarioRuleType,
 };
 use analytics::extended::{ExtendedOptions, ExtendedReport, ProjectionMethod};
 use analytics::money::{major_to_minor, minor_to_major};
@@ -331,7 +335,8 @@ pub struct RollingReportOut {
 }
 
 fn rolling_out(value: RollingReport, has_rows: bool, units: Units) -> RollingReportOut {
-    let date = |day: i64| has_rows.then(|| analytics::calendar::format_date(analytics::calendar::date_from_day_index(day)));
+    let date =
+        |day: i64| has_rows.then(|| analytics::calendar::format_date(analytics::calendar::date_from_day_index(day)));
     RollingReportOut {
         first_date: date(value.min_day),
         last_date: date(value.max_day),
@@ -536,7 +541,12 @@ pub struct MomentumCategoryOut {
 
 impl From<MomentumCategory> for MomentumCategoryOut {
     fn from(value: MomentumCategory) -> Self {
-        Self { category: value.category, color: value.color, count: count(value.count), average_ratio: value.average_ratio }
+        Self {
+            category: value.category,
+            color: value.color,
+            count: count(value.count),
+            average_ratio: value.average_ratio,
+        }
     }
 }
 
@@ -783,7 +793,11 @@ impl YearEndReportOut {
             monthly_run_rate_minor: units.minor(value.monthly_run_rate),
             pace: value.pace.into_iter().map(|point| PacePointOut::new(point, units)).collect(),
             categories: value.categories.into_iter().map(|row| YearEndCategoryOut::new(row, units)).collect(),
-            remaining_months: value.remaining_months.into_iter().map(|row| RemainingMonthOut::new(row, units)).collect(),
+            remaining_months: value
+                .remaining_months
+                .into_iter()
+                .map(|row| RemainingMonthOut::new(row, units))
+                .collect(),
         }
     }
 }
@@ -1106,7 +1120,10 @@ fn apply_scenario(
 ) -> ScenarioImpactOut {
     let units = Units(exponent);
     let rules: Vec<ScenarioRule> = rules.into_iter().map(|rule| rule.into_rule(units)).collect();
-    ScenarioImpactOut::new(analytics::extended::scenarios::apply_scenario(&categories_of(categories, units), &rules), units)
+    ScenarioImpactOut::new(
+        analytics::extended::scenarios::apply_scenario(&categories_of(categories, units), &rules),
+        units,
+    )
 }
 
 #[uniffi::export]
@@ -1166,7 +1183,8 @@ mod tests {
 
     #[test]
     fn scenario_functions_cross_the_boundary() {
-        let impact = apply_scenario(shopping(), rule(ScenarioRuleKindRecord::ZeroMonths { months: 3.0 }), PESO_EXPONENT);
+        let impact =
+            apply_scenario(shopping(), rule(ScenarioRuleKindRecord::ZeroMonths { months: 3.0 }), PESO_EXPONENT);
         assert_eq!(impact.savings_minor, 300_000);
         assert_eq!(impact.compound.len(), 4);
 

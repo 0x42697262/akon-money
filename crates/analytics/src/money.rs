@@ -41,9 +41,7 @@ fn power_of_ten(power: u64) -> Option<i128> {
 
 fn shifted(digits: i128, shift: i64) -> i128 {
     if shift >= 0 {
-        return power_of_ten(shift.unsigned_abs())
-            .and_then(|scale| digits.checked_mul(scale))
-            .unwrap_or(i128::MAX);
+        return power_of_ten(shift.unsigned_abs()).and_then(|scale| digits.checked_mul(scale)).unwrap_or(i128::MAX);
     }
     let Some(divisor) = power_of_ten(shift.unsigned_abs()) else {
         return 0;

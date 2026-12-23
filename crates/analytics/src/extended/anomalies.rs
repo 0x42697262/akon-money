@@ -278,7 +278,8 @@ pub fn rolling_report(txns: &[Txn]) -> RollingReport {
             while history.get(recent_start).is_some_and(|row| row.day_index < txn.day_index - ROLLING_WINDOW_DAYS) {
                 recent_start += 1;
             }
-            let recent: Vec<f64> = history.get(recent_start..).unwrap_or_default().iter().map(|row| row.major()).collect();
+            let recent: Vec<f64> =
+                history.get(recent_start..).unwrap_or_default().iter().map(|row| row.major()).collect();
             let rolling_median = if recent.is_empty() {
                 median(&history.iter().map(|row| row.major()).collect::<Vec<f64>>())
             } else {

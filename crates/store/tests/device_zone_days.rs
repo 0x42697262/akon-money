@@ -5,12 +5,7 @@ use rusqlite::Connection;
 use store::models::{ExpenseQuery, Sort};
 use zone::DeviceZone;
 
-const ZONES: [&str; 4] = [
-    "Asia/Manila",
-    "America/New_York",
-    "Europe/Berlin",
-    "Pacific/Kiritimati",
-];
+const ZONES: [&str; 4] = ["Asia/Manila", "America/New_York", "Europe/Berlin", "Pacific/Kiritimati"];
 const FIRST_MONTH: (i32, u32) = (2024, 10);
 const LAST_MONTH: (i32, u32) = (2026, 12);
 const FIXED_NOW: &str = "2026-11-14T03:04:05+00:00";
@@ -58,28 +53,19 @@ fn query(from: NaiveDate, to: NaiveDate) -> ExpenseQuery {
 }
 
 fn assert_every_row_lands_on_one_day_inside_its_month(conn: &Connection) {
-    let rows: i64 = conn
-        .query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0))
-        .unwrap();
+    let rows: i64 = conn.query_row("SELECT COUNT(*) FROM expenses", [], |row| row.get(0)).unwrap();
     for id in ZONES {
         let zone = DeviceZone::parse(id).unwrap();
         let mut placed = 0;
         for (from, to) in months() {
             let filter = query(from, to);
-            let listed = store::read::expenses::list(conn, &filter, &zone)
-                .unwrap()
-                .total;
+            let listed = store::read::expenses::list(conn, &filter, &zone).unwrap().total;
             let days = store::read::expenses::day_summaries(conn, &filter, &zone).unwrap();
             let summed: u32 = days.iter().map(|day| day.count + day.transfer_count).sum();
             assert_eq!(listed, summed, "{id} {from}");
             for day in &days {
                 let date = NaiveDate::parse_from_str(&day.date, "%Y-%m-%d").unwrap();
-                assert_eq!(
-                    (date.year(), date.month()),
-                    (from.year(), from.month()),
-                    "{id} {}",
-                    day.date
-                );
+                assert_eq!((date.year(), date.month()), (from.year(), from.month()), "{id} {}", day.date);
             }
             placed += i64::from(listed);
         }
@@ -89,11 +75,8 @@ fn assert_every_row_lands_on_one_day_inside_its_month(conn: &Connection) {
 
 #[test]
 fn every_v7_fixture_row_lands_on_one_device_zone_day_inside_its_month_in_every_zone() {
-    let conn = Connection::open_with_flags(
-        fixture("synthetic-v7.db"),
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )
-    .unwrap();
+    let conn =
+        Connection::open_with_flags(fixture("synthetic-v7.db"), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     assert_every_row_lands_on_one_day_inside_its_month(&conn);
 }
 

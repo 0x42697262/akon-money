@@ -22,7 +22,8 @@ pub fn to_fixed(value: f64, digits: usize) -> String {
     let magnitude = if is_tie {
         let scale = 10f64.powi(digits as i32);
         let truncated = format!("{:.*}", digits + 1, value.abs());
-        let kept: f64 = truncated.get(..truncated.len().saturating_sub(1)).unwrap_or_default().parse().unwrap_or_default();
+        let kept: f64 =
+            truncated.get(..truncated.len().saturating_sub(1)).unwrap_or_default().parse().unwrap_or_default();
         format!("{:.*}", digits, kept + 1.0 / scale)
     } else {
         format!("{:.*}", digits, value.abs())

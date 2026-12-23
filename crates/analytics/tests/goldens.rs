@@ -24,8 +24,7 @@ const INCOME_NOW: f64 = 52_000.0;
 const COMPARED_TAG_NAMES: [&str; 3] = ["Daily Food", "Coffee", "Grocery"];
 
 fn compared_tags() -> Vec<CompareTag> {
-    let tags: Vec<TagRef> =
-        serde_json::from_str(&fs::read_to_string(fixtures_dir().join(TAGS_FILE)).unwrap()).unwrap();
+    let tags: Vec<TagRef> = serde_json::from_str(&fs::read_to_string(fixtures_dir().join(TAGS_FILE)).unwrap()).unwrap();
     COMPARED_TAG_NAMES
         .iter()
         .map(|name| {
@@ -46,12 +45,20 @@ fn analyze_all() {
 
 #[test]
 fn analyze_this_month() {
-    assert_golden("analyze-this-month", &analyze(&within(&expenses(), THIS_MONTH_FROM, LAST_DAY), zone()), report_money);
+    assert_golden(
+        "analyze-this-month",
+        &analyze(&within(&expenses(), THIS_MONTH_FROM, LAST_DAY), zone()),
+        report_money,
+    );
 }
 
 #[test]
 fn analyze_last_90_days() {
-    assert_golden("analyze-last-90-days", &analyze(&within(&expenses(), LAST_90_DAYS_FROM, LAST_DAY), zone()), report_money);
+    assert_golden(
+        "analyze-last-90-days",
+        &analyze(&within(&expenses(), LAST_90_DAYS_FROM, LAST_DAY), zone()),
+        report_money,
+    );
 }
 
 #[test]
@@ -61,13 +68,21 @@ fn analyze_2025() {
 
 #[test]
 fn lifestyle_inflation_all() {
-    assert_golden("lifestyle-inflation-all", &lifestyle_inflation(&expenses(), INCOME_NOW / INCOME_BEFORE, zone()), no_money);
+    assert_golden(
+        "lifestyle-inflation-all",
+        &lifestyle_inflation(&expenses(), INCOME_NOW / INCOME_BEFORE, zone()),
+        no_money,
+    );
 }
 
 #[test]
 fn lifestyle_inflation_2025() {
     let records = within(&expenses(), YEAR_2025_FROM, YEAR_2025_TO);
-    assert_golden("lifestyle-inflation-2025", &lifestyle_inflation(&records, INCOME_NOW / INCOME_BEFORE, zone()), no_money);
+    assert_golden(
+        "lifestyle-inflation-2025",
+        &lifestyle_inflation(&records, INCOME_NOW / INCOME_BEFORE, zone()),
+        no_money,
+    );
 }
 
 #[test]
