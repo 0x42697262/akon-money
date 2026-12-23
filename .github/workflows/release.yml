@@ -74,7 +74,7 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           umask 077
@@ -103,5 +103,12 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           apk="dist/akon-money-${version}-android-arm64.apk"
           (cd dist && sha256sum "$(basename "$apk")" > "$(basename "$apk").sha256")
+          read -r object_type object_sha < <(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" \
+            --jq '.object.type + " " + .object.sha')
+          if [ "$object_type" = tag ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/tags/$object_sha" --jq .message > "$RUNNER_TEMP/notes.md"
+          else
+            : > "$RUNNER_TEMP/notes.md"
+          fi
           gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" \
-            --repo "$GITHUB_REPOSITORY" --title "akon-money $version" --verify-tag --notes-from-tag
+            --repo "$GITHUB_REPOSITORY" --title "akon-money $version" --verify-tag --notes-file "$RUNNER_TEMP/notes.md"
