@@ -193,6 +193,8 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 ## Report errors
 
 - [ ] If a report cannot load (a storage failure), the screen shows the error screen with **Retry**.
+  On Insights → Reports, a preview that cannot load shows the error message in red and **Try again**
+  in its own row only; the other rows and the other Insights tabs keep working.
   A refused **Record current** (for example over a damaged recorded-projections value, which is
   left as it was) or tag or period change shows a snackbar with the catalog message, never an
   English error text.
