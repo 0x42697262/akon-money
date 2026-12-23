@@ -98,6 +98,26 @@ A CSV shortcut exists but needs care:
 
 A backup made by the new release is refused by the older app (unsupported schema version).
 
+## Old backups with dates the app can't read
+
+Tauri-era backups and backups from v0.4.1/v0.4.2 can hold a `spent_at` from a hand-edited CSV
+whose year is outside 0000–9999 (`+12026-07-08`, `-0001-01-01`, or an instant such as
+`9999-12-31T23:00:00-05:00` whose UTC year is 10000). Restore accepts such a backup:
+
+- Only an unambiguous bare date is rewritten during the restore: a year written with a `+` sign
+  or extra leading zeros that is 0000–9999 without them (`+02026-07-08` → `2026-07-08`). The debug
+  log records `restore_dates_repaired count=N` (no values). The rewrite happens on the temporary
+  copy before it replaces the live data, so the backup file itself is never changed.
+- Every other such row keeps its stored text and shows under More → **Needs a date**, where you
+  pick its day. Until then History, Home, Insights and the rebase leave it out; CSV export keeps it
+  with its stored text.
+- Changing the main currency is refused while a foreign-currency row still needs a date. Set the
+  dates first.
+- Going back to v0.4.x with a backup that still holds such a row: v0.4.x restores it, but its
+  screens fail on that row, as they did before. Set every date in this release, take a new
+  backup, and use that one. A CSV with such a row's stored text is refused by Import CSV… in every
+  release (`spent_at` years must be 0000–9999), so remove or fix those rows in the file first.
+
 ## Preview builds
 
 Preview and debug builds use the `.next` application ID and the debug key, so they install next to
