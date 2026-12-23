@@ -34,11 +34,13 @@ import com.wineff.akonmoney.ffi.NewTagInput
 import com.wineff.akonmoney.ffi.OverviewOut
 import com.wineff.akonmoney.ffi.RateInputRecord
 import com.wineff.akonmoney.ffi.RateNeedOut
+import com.wineff.akonmoney.ffi.RestoreOutcomeOut
 import com.wineff.akonmoney.ffi.SpendingTierOut
 import com.wineff.akonmoney.ffi.StoreInterface
 import com.wineff.akonmoney.ffi.StoredRateOut
 import com.wineff.akonmoney.ffi.TagOut
 import com.wineff.akonmoney.ffi.TagUsageOut
+import com.wineff.akonmoney.ffi.UndatedExpenseOut
 import kotlinx.coroutines.CoroutineDispatcher
 import java.time.Clock
 import java.time.Instant
@@ -129,6 +131,10 @@ open class FakeStore : StoreInterface {
 
     override fun getExpense(id: Long, zoneId: String): ExpenseRecordOut = unsupported()
 
+    override fun expensesNeedingDate(): List<UndatedExpenseOut> = unsupported()
+
+    override fun setSpentAt(id: Long, spentAt: String, zoneId: String): ExpenseRecordOut = unsupported()
+
     override fun importCsv(bytes: ByteArray): Long = unsupported()
 
     override fun importCsvSummary(bytes: ByteArray): CsvImportOut = unsupported()
@@ -190,7 +196,7 @@ open class FakeStore : StoreInterface {
         rates[Triple(fromCode, toCode, rate.date)] = StoredRateOut(fromCode, toCode, rate.date, rate.rate, source)
     }
 
-    override fun restoreDb(candidatePath: String): Unit = unsupported()
+    override fun restoreDb(candidatePath: String): RestoreOutcomeOut = unsupported()
 
     override fun retagExpenses(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Long =
         unsupported()

@@ -13,7 +13,7 @@ use crate::extended::{ExtendedOptionsInput, ExtendedReportOut, Units};
 use crate::records::{
     AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvImportOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
     CurrencyOut, CurrencyRateInput, DateRangeInput, DrillFilterInput, DrillPartInput, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut,
-    StoredRateOut, TagOut, TagUsageOut,
+    RestoreOutcomeOut, StoredRateOut, TagOut, TagUsageOut, UndatedExpenseOut,
 };
 use crate::reports::{
     AnalyticsReportOut, CategorySeriesOut, DrillDownOut, IncomeStepInput, LifestyleInflationOut, MonthCurveOut, MonthPaceOut,
@@ -98,6 +98,19 @@ impl Store {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
         Ok(ExpenseRecordOut::in_zone(store::write::expenses::update(&mut conn, id, &input.into(), now())?, &zone))
+    }
+
+    /// Sets only the `spent_at` of expense `id`, as a create would normalize it.
+    pub fn set_spent_at(&self, id: i64, spent_at: String, zone_id: String) -> Result<ExpenseRecordOut, FfiError> {
+        let zone = zone_of(&zone_id)?;
+        let mut conn = self.conn()?;
+        Ok(ExpenseRecordOut::in_zone(store::write::expenses::set_spent_at(&mut conn, id, &spent_at, now())?, &zone))
+    }
+
+    /// The expenses every dated read leaves out because their `spent_at` has no usable date.
+    pub fn expenses_needing_date(&self) -> Result<Vec<UndatedExpenseOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::expenses::needing_date(&conn)?.into_iter().map(UndatedExpenseOut::from).collect())
     }
 
     pub fn delete_expense(&self, id: i64) -> Result<(), FfiError> {
@@ -263,10 +276,9 @@ impl Store {
         Ok(store::read::backup::stats(&conn, &path)?.into())
     }
 
-    pub fn restore_db(&self, candidate_path: String) -> Result<(), FfiError> {
+    pub fn restore_db(&self, candidate_path: String) -> Result<RestoreOutcomeOut, FfiError> {
         let mut conn = self.conn()?;
-        store::write::backup::restore_from_file(&mut conn, &candidate_path, now())?;
-        Ok(())
+        Ok(store::write::backup::restore_from_file(&mut conn, &candidate_path, now())?.into())
     }
 
     pub fn snapshot_db(&self, dest_path: String) -> Result<i64, FfiError> {
@@ -1754,5 +1766,59 @@ mod tests {
             let curves = store.month_curves(all_pages(), "2026-11-10".into(), MANILA.into()).unwrap();
             curves.iter().map(|curve| (curve.month.clone(), curve.total_minor)).collect::<Vec<_>>()
         });
+    }
+
+    #[test]
+    fn expenses_needing_a_date_cross_the_boundary_with_their_stored_text() {
+        let (store, path) = new_store("needing-date.db");
+        store.create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into()).unwrap();
+        add_rows_that_need_a_date(&store);
+
+        let rows = store.expenses_needing_date().unwrap();
+
+        assert_eq!(rows.iter().map(|row| row.spent_at.as_str()).collect::<Vec<_>>(), NEEDS_A_DATE);
+        let first = &rows[0];
+        assert_eq!((first.amount_display.as_str(), first.currency_code.as_str(), first.notes.as_str()), ("KWD 5,000.000", "KWD", "undated"));
+        assert_eq!(first.tags.iter().map(|tag| tag.id).collect::<Vec<_>>(), [0]);
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn set_spent_at_moves_a_row_from_needing_a_date_into_the_list() {
+        let (store, path) = new_store("set-spent-at.db");
+        add_rows_that_need_a_date(&store);
+        let id = store.expenses_needing_date().unwrap()[0].id;
+
+        assert!(matches!(store.set_spent_at(id, "2026-11-05".into(), "Mars/Olympus".into()), Err(FfiError::Validation { .. })));
+        assert!(matches!(store.set_spent_at(id, "+12026-07-08".into(), MANILA.into()), Err(FfiError::Validation { .. })));
+        assert!(matches!(store.set_spent_at(9_999, "2026-11-05".into(), MANILA.into()), Err(FfiError::NotFound { .. })));
+        let record = store.set_spent_at(id, "2026-11-05".into(), MANILA.into()).unwrap();
+
+        assert_eq!((record.spent_at.as_str(), record.spent_on.as_str()), ("2026-11-05", "2026-11-05"));
+        assert_eq!(store.expenses_needing_date().unwrap().len(), NEEDS_A_DATE.len() - 1);
+        let page = store.list_expenses(all_pages(), MANILA.into()).unwrap();
+        assert_eq!(page.items.iter().map(|item| item.id).collect::<Vec<_>>(), [id]);
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn restore_db_reports_how_many_dates_it_repaired() {
+        let (store, path) = new_store("restore-outcome.db");
+        let (candidate, candidate_path) = new_store("restore-outcome-candidate.db");
+        candidate.create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into()).unwrap();
+        candidate.conn().unwrap().execute("UPDATE expenses SET spent_at = '+02026-11-05'", []).unwrap();
+        add_rows_that_need_a_date(&candidate);
+        drop(candidate);
+
+        let outcome = store.restore_db(candidate_path.to_string_lossy().into_owned()).unwrap();
+
+        assert_eq!(outcome.repaired_dates, 1);
+        assert_eq!(store.expenses_needing_date().unwrap().len(), NEEDS_A_DATE.len());
+        assert_eq!(store.list_expenses(all_pages(), MANILA.into()).unwrap().items[0].spent_on, "2026-11-05");
+        drop(store);
+        remove_if_present(&path);
+        remove_if_present(&candidate_path);
     }
 }

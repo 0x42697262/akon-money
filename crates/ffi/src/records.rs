@@ -352,6 +352,42 @@ impl From<models::BackupSummary> for BackupSummaryOut {
     }
 }
 
+/// An expense that needs a date, with the `spent_at` text it was saved with.
+#[derive(uniffi::Record)]
+pub struct UndatedExpenseOut {
+    pub id: i64,
+    pub amount_display: String,
+    pub currency_code: String,
+    pub notes: String,
+    pub spent_at: String,
+    pub tags: Vec<TagOut>,
+}
+
+impl From<models::ExpenseRecord> for UndatedExpenseOut {
+    fn from(record: models::ExpenseRecord) -> Self {
+        Self {
+            id: record.id,
+            amount_display: record.amount_display,
+            currency_code: record.currency_code,
+            notes: record.notes,
+            spent_at: record.spent_at,
+            tags: record.tags.into_iter().map(TagOut::from).collect(),
+        }
+    }
+}
+
+/// What a restore changed on the way in.
+#[derive(uniffi::Record)]
+pub struct RestoreOutcomeOut {
+    pub repaired_dates: i64,
+}
+
+impl From<models::RestoreOutcome> for RestoreOutcomeOut {
+    fn from(outcome: models::RestoreOutcome) -> Self {
+        Self { repaired_dates: i64::try_from(outcome.repaired_dates).unwrap_or(i64::MAX) }
+    }
+}
+
 #[derive(uniffi::Enum)]
 pub enum CsvColumnKeyInput {
     Id,
