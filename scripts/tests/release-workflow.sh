@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Proves .github/workflows/release.yml keeps the key away from the build: no secrets outside the sign
-# job, no build code in it, the sign shell built before the key exists, the key always removed, and
-# every action pinned to a commit SHA. Usage: scripts/tests/release-workflow.sh [WORKFLOW]
+# job, no build code in it, the sign shell built before the key exists, the key always removed, the
+# build only restoring caches, no cache in the sign job, and every action pinned to a commit SHA.
+# Usage: scripts/tests/release-workflow.sh [WORKFLOW]
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -67,6 +68,12 @@ prewarm_before_key() {
 key_removal_always_runs() {
   [ -n "$key_removal" ] && grep -qE $'\t +if: always\\(\\)$' <<<"$(step_of "$sign" "$key_removal")"
 }
+build_never_saves_a_cache() {
+  ! grep -E $'\t *(- )?uses: [^ ]*cache[^ ]*@' <<<"$build" | grep -vqE '/restore@'
+}
+sign_has_no_cache() {
+  ! grep -qi 'cache' <<<"$sign"
+}
 actions_pinned() {
   local uses
   uses="$(grep -E '^[[:space:]-]*uses:' "$workflow")"
@@ -79,6 +86,8 @@ check "no secret is used outside the sign job" secrets_only_in_sign
 check "the sign job runs no gradlew, cargo, check.sh or release-android.sh" sign_runs_no_build_code
 check "the sign shell is built before the key is written" prewarm_before_key
 check "the key removal step runs always" key_removal_always_runs
+check "the build job only restores caches and never saves one" build_never_saves_a_cache
+check "the sign job has no cache step" sign_has_no_cache
 check "every action is pinned to a 40-hex commit SHA" actions_pinned
 
 [ "$failures" = 0 ]
