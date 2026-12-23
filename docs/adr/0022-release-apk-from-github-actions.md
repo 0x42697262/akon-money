@@ -26,10 +26,13 @@ repository public.
   no build code: no Gradle, no cargo, no `scripts/check.sh`. It checks out the repository (for
   `scripts/sign-apk.sh` and the flake), downloads the artifact into `dist/`, builds the flake's
   `sign` devshell (`nix develop .#sign --command true`) while no key exists, writes the key from the
-  environment's secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
-  and `ANDROID_KEY_PASSWORD` to the gitignored `apps/android/release.keystore` and
+  environment's secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and
+  `ANDROID_KEY_PASSWORD`, plus the environment variable `ANDROID_KEY_ALIAS` (not a secret: as a
+  secret, its short value `akon` was masked everywhere it appears in the logs), to the gitignored `apps/android/release.keystore` and
   `apps/android/keystore.properties`, runs `scripts/sign-apk.sh` in the flake's `sign` devshell
-  (build-tools 37.0.0 and a JDK only), removes both files in a step that always runs, and publishes.
+  (build-tools 37.0.0 and a JDK only), removes both files in a step that always runs, and publishes
+  the release with the annotated tag's message, read through the GitHub API (`gh release create
+  --notes-from-tag` needs a local tag object, which the checkout doesn't fetch).
   The key never exists on a runner where Gradle plugins, Rust build scripts or their dependencies
   ran, so nothing they left running can read it.
 - `scripts/sign-apk.sh` is the only place a release is signed and verified, locally and in CI:
