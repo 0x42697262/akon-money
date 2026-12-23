@@ -34,15 +34,19 @@ fn zone_of(zone_id: &str) -> Result<LocalZone, FfiError> {
     LocalZone::parse(zone_id).ok_or_else(|| FfiError::Validation { detail: format!("unknown time zone: {zone_id}") })
 }
 
+fn counted_minor(stored: i64) -> u64 {
+    u64::try_from(stored).unwrap_or_default()
+}
+
 fn analytics_records(records: Vec<store::models::ExpenseRecord>) -> Vec<analytics::input::Expense> {
     records
         .into_iter()
         .map(|record| analytics::input::Expense {
             id: record.id,
-            amount_minor: record.amount_minor as u64,
+            amount_minor: counted_minor(record.amount_minor),
             currency_exponent: record.currency_exponent,
             spent_at: record.spent_at,
-            main_amount_minor: Some(record.main_amount_minor as u64),
+            main_amount_minor: Some(counted_minor(record.main_amount_minor)),
             main_currency_exponent: Some(record.main_currency_exponent),
             tags: record
                 .tags
@@ -774,6 +778,35 @@ mod tests {
         assert_eq!(summary.created_tags, 2);
         assert!(store.list_tags().unwrap().iter().any(|tag| tag.name == "Vet"));
 
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn reports_count_negative_and_zero_stored_amounts_as_zero() {
+        let (store, path) = new_store("reports-non-positive.db");
+        store.create_expense(expense(100_000, "2026-11-05", &[0]), MANILA.into()).unwrap();
+        store.create_expense(expense(23_400, "2026-11-06", &[0]), MANILA.into()).unwrap();
+        {
+            let conn = store.conn().unwrap();
+            for amount in [-1_i64, 0, i64::MIN] {
+                conn.execute(
+                    "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)
+                     VALUES (?1, '', '2026-11-07T12:00:00+08:00', '2026-11-07', '2026-11-07', ?1)",
+                    [amount],
+                )
+                .unwrap();
+                conn.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 0)", [conn.last_insert_rowid()])
+                    .unwrap();
+            }
+        }
+
+        let overview = store
+            .overview("2026-11-01".into(), "2026-11-30".into(), "2026-11-30".into(), GroupByInput::Category, MANILA.into())
+            .unwrap();
+        let pace = store.month_pace("2026-11-30".into(), MANILA.into()).unwrap();
+
+        assert_eq!((overview.total_minor, pace.spent_minor), (123_400, 123_400));
         drop(store);
         remove_if_present(&path);
     }
