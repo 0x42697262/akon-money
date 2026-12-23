@@ -39,10 +39,10 @@ fn analytics_records(records: Vec<store::models::ExpenseRecord>) -> Vec<analytic
         .into_iter()
         .map(|record| analytics::input::Expense {
             id: record.id,
-            amount_minor: record.amount_minor,
+            amount_minor: record.amount_minor as u64,
             currency_exponent: record.currency_exponent,
             spent_at: record.spent_at,
-            main_amount_minor: Some(record.main_amount_minor),
+            main_amount_minor: Some(record.main_amount_minor as u64),
             main_currency_exponent: Some(record.main_currency_exponent),
             tags: record
                 .tags

@@ -407,7 +407,7 @@ mod tests {
 
             let imported = &crate::read::expenses::all(&target).unwrap()[0];
             assert_eq!(imported.currency_code, code);
-            assert_eq!(imported.amount_minor, amount_minor);
+            assert_eq!(imported.amount_minor, i64::try_from(amount_minor).unwrap());
             assert_eq!(imported.amount_display, display);
         }
     }

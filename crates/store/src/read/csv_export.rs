@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use zone::DeviceZone;
 
 use crate::constants::{
-    CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
+    CSV_HEADER_AMOUNT_DISPLAY, CSV_MINUS_SIGN, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
     CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_ID, CSV_HEADER_NOTES, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, SLASH_DATE_FORMAT,
     UTF8_BOM,
 };
@@ -144,7 +144,12 @@ pub fn escape_field(field: &str) -> String {
     }
 }
 
-fn divide_minor_by_exponent(amount_minor: u64, exponent: u32) -> String {
+fn divide_minor_by_exponent(amount_minor: i64, exponent: u32) -> String {
+    let sign = if amount_minor < 0 { CSV_MINUS_SIGN.to_string() } else { String::new() };
+    format!("{sign}{}", divide_magnitude(amount_minor.unsigned_abs(), exponent))
+}
+
+fn divide_magnitude(amount_minor: u64, exponent: u32) -> String {
     let scale = exponent as usize;
     if scale == 0 {
         return amount_minor.to_string();
@@ -194,7 +199,7 @@ mod tests {
         }
     }
 
-    fn rec(amount_minor: u64, notes: &str, tags: Vec<Tag>) -> ExpenseRecord {
+    fn rec(amount_minor: i64, notes: &str, tags: Vec<Tag>) -> ExpenseRecord {
         ExpenseRecord {
             id: 1,
             amount_minor,
@@ -282,6 +287,37 @@ mod tests {
 
         assert_eq!(lines[0], "tags");
         assert_eq!(lines[1], "\"3,27\"");
+    }
+
+    #[test]
+    fn negative_and_zero_stored_amounts_export_signed() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
+        for amount in [-1_i64, 0, i64::MIN] {
+            conn.execute(
+                "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)
+                 VALUES (?1, '', '2026-07-07', '2026-07-07', '2026-07-07', ?1)",
+                [amount],
+            )
+            .unwrap();
+        }
+        let mut divided = col(CsvColumnKey::AmountMinor, "divided");
+        divided.amount_minor_divided = true;
+        let columns = [col(CsvColumnKey::AmountDisplay, "display"), col(CsvColumnKey::AmountMinor, "minor"), divided];
+
+        let bytes = csv_bytes(&conn, &columns, &manila()).unwrap();
+
+        let text = String::from_utf8(bytes).unwrap();
+        let mut lines: Vec<&str> = text.lines().skip(1).collect();
+        lines.sort_unstable();
+        assert_eq!(
+            lines,
+            vec![
+                "\"−₱92,233,720,368,547,758.08\",-9223372036854775808,-92233720368547758.08",
+                "₱0.00,0,0.00",
+                "−₱0.01,-1,-0.01",
+            ]
+        );
     }
 
     #[test]

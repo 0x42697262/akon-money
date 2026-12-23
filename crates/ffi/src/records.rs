@@ -61,7 +61,7 @@ impl ExpenseRecordOut {
         let spent_on = zone.local_date_key(&record.spent_at).unwrap_or_default();
         Self {
             id: record.id,
-            amount_minor: record.amount_minor as i64,
+            amount_minor: record.amount_minor,
             currency_code: record.currency_code,
             currency_exponent: record.currency_exponent as i64,
             notes: record.notes,
@@ -71,7 +71,7 @@ impl ExpenseRecordOut {
             updated_at: record.updated_at,
             tags: record.tags.into_iter().map(TagOut::from).collect(),
             amount_display: record.amount_display,
-            main_amount_minor: record.main_amount_minor as i64,
+            main_amount_minor: record.main_amount_minor,
             main_currency_code: record.main_currency_code,
             main_amount_display: record.main_amount_display,
             exchange_rate: record.exchange_rate,

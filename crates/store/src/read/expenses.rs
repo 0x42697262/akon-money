@@ -266,10 +266,10 @@ fn exponent_of(code: &str) -> u32 {
 }
 
 fn map_row(row: &rusqlite::Row) -> rusqlite::Result<ExpenseRecord> {
-    let amount_minor = row.get::<_, i64>("amount_minor")? as u64;
+    let amount_minor = row.get::<_, i64>("amount_minor")?;
     let exponent = row.get::<_, i64>("currency_exponent")? as u32;
     let currency_code: String = row.get("currency_code")?;
-    let main_amount_minor = row.get::<_, i64>("main_amount_minor")? as u64;
+    let main_amount_minor = row.get::<_, i64>("main_amount_minor")?;
     let main_currency_code: String = row.get("main_currency_code")?;
     let main_currency_exponent = exponent_of(&main_currency_code);
     Ok(ExpenseRecord {
@@ -559,7 +559,7 @@ mod tests {
         assert_eq!(expected[2].1, vec![3, 0]);
     }
 
-    fn november(conn: &Connection, zone: &DeviceZone) -> Vec<u64> {
+    fn november(conn: &Connection, zone: &DeviceZone) -> Vec<i64> {
         let mut filter = query();
         filter.from = Some("2026-11-01".into());
         filter.to = Some("2026-11-30".into());
@@ -603,7 +603,7 @@ mod tests {
         }
     }
 
-    fn amounts(conn: &Connection, filter: &ExpenseQuery) -> Vec<u64> {
+    fn amounts(conn: &Connection, filter: &ExpenseQuery) -> Vec<i64> {
         list(conn, filter, &manila()).unwrap().items.iter().map(|expense| expense.main_amount_minor).collect()
     }
 
@@ -747,6 +747,34 @@ mod tests {
     }
 
     #[test]
+    fn negative_and_zero_stored_amounts_render_signed() {
+        let conn = mem();
+        for (amount, display) in [
+            (-1_i64, "−₱0.01"),
+            (0, "₱0.00"),
+            (i64::MIN, "−₱92,233,720,368,547,758.08"),
+        ] {
+            conn.execute(
+                "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)
+                 VALUES (?1, '', '2026-07-07', '2026-07-07', '2026-07-07', ?1)",
+                [amount],
+            )
+            .unwrap();
+            let record = get(&conn, conn.last_insert_rowid()).unwrap();
+            assert_eq!(
+                (
+                    record.amount_minor.to_string(),
+                    record.amount_display.as_str(),
+                    record.main_amount_minor.to_string(),
+                    record.main_amount_display.as_str(),
+                ),
+                (amount.to_string(), display, amount.to_string(), display),
+                "{amount}"
+            );
+        }
+    }
+
+    #[test]
     fn day_summaries_saturate_a_day_whose_total_passes_u64() {
         let mut conn = mem();
         let transfer = transfer_tag(&conn);
@@ -877,7 +905,7 @@ mod tests {
         ExpenseQuery { from: Some(day.into()), to: Some(day.into()), ..query() }
     }
 
-    fn amounts_in(conn: &Connection, filter: &ExpenseQuery, id: &str) -> Vec<u64> {
+    fn amounts_in(conn: &Connection, filter: &ExpenseQuery, id: &str) -> Vec<i64> {
         list(conn, filter, &zone(id)).unwrap().items.iter().map(|expense| expense.main_amount_minor).collect()
     }
 
@@ -891,9 +919,9 @@ mod tests {
         create_at(&mut conn, 100, vec![], "2026-11-01T17:30:00Z");
 
         assert_eq!(amounts_in(&conn, &on_day("2026-11-02"), MANILA), vec![100]);
-        assert_eq!(amounts_in(&conn, &on_day("2026-11-01"), MANILA), Vec::<u64>::new());
+        assert_eq!(amounts_in(&conn, &on_day("2026-11-01"), MANILA), Vec::<i64>::new());
         assert_eq!(amounts_in(&conn, &on_day("2026-11-01"), NEW_YORK), vec![100]);
-        assert_eq!(amounts_in(&conn, &on_day("2026-11-02"), NEW_YORK), Vec::<u64>::new());
+        assert_eq!(amounts_in(&conn, &on_day("2026-11-02"), NEW_YORK), Vec::<i64>::new());
         assert_eq!(day_dates(&conn, &on_day("2026-11-02"), MANILA), vec!["2026-11-02"]);
         assert_eq!(ids(&conn, &on_day("2026-11-02"), &manila()).unwrap().len(), 1);
     }
@@ -905,7 +933,7 @@ mod tests {
         create_at(&mut conn, 200, vec![], "2026-10-31T20:30:00-04:00");
 
         assert_eq!(november(&conn, &manila()), vec![100, 200]);
-        assert_eq!(november(&conn, &zone(NEW_YORK)), Vec::<u64>::new());
+        assert_eq!(november(&conn, &zone(NEW_YORK)), Vec::<i64>::new());
         assert_eq!(amounts_in(&conn, &on_day("2026-10-31"), NEW_YORK), vec![100, 200]);
     }
 

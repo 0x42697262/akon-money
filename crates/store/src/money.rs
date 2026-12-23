@@ -1,6 +1,6 @@
 //! Money rendering. Amounts are integer `amount_minor`, never floats.
 
-use crate::constants::{DECIMAL_BASE, THOUSANDS_GROUP_SIZE};
+use crate::constants::{DECIMAL_BASE, DISPLAY_MINUS_SIGN, THOUSANDS_GROUP_SIZE};
 
 pub(crate) fn render_decimal(amount_minor: u64, exponent: u32) -> String {
     let (int_part, frac_part) = match DECIMAL_BASE.checked_pow(exponent) {
@@ -18,9 +18,10 @@ pub(crate) fn render_decimal(amount_minor: u64, exponent: u32) -> String {
     }
 }
 
-/// Render with a currency symbol prefix, e.g. `"₱123.45"`.
-pub fn render_with_symbol(amount_minor: u64, exponent: u32, symbol: &str) -> String {
-    format!("{symbol}{}", render_decimal(amount_minor, exponent))
+/// Render with a currency symbol prefix, e.g. `"₱123.45"`; a negative amount reads `"−₱123.45"`.
+pub fn render_with_symbol(amount_minor: i64, exponent: u32, symbol: &str) -> String {
+    let sign = if amount_minor < 0 { DISPLAY_MINUS_SIGN.to_string() } else { String::new() };
+    format!("{sign}{symbol}{}", render_decimal(amount_minor.unsigned_abs(), exponent))
 }
 
 fn group_thousands(amount: u64) -> String {

@@ -48,5 +48,10 @@ pub const INTEGRITY_CHECK_OK: &str = "ok";
 /// The pragma holding the schema version.
 pub const USER_VERSION_PRAGMA: &str = "user_version";
 
+/// Sign before a negative rendered amount, as Kotlin `formatMoney` writes it.
+pub const DISPLAY_MINUS_SIGN: char = '\u{2212}';
+/// Sign before a negative plain number in CSV export.
+pub const CSV_MINUS_SIGN: char = '-';
+
 /// Digits per thousands group in rendered amounts.
 pub const THOUSANDS_GROUP_SIZE: usize = 3;
