@@ -147,11 +147,16 @@ first Kotlin release (0.4.0 was never shipped); each later M6 report ships as th
 1. Commit everything on `main`.
 2. The owner tags and pushes: `git tag -a vX.Y.Z -m "akon-money X.Y.Z"` and
    `git push origin main vX.Y.Z`; agents never push or create release tags.
-3. The workflow runs `scripts/release-android.sh X.Y.Z --no-tag --unsigned` in `nix develop .#release`
-   (`scripts/check.sh`, then the unsigned build, with no key on disk), writes the key, signs and
-   verifies with `scripts/sign-apk.sh` (only the release key is accepted), removes the key, then
-   publishes a GitHub release with the APK and its `.sha256`. The signing key lives only in the
-   `release` environment's secrets and is on disk only during the sign step.
+3. The workflow has two jobs on separate runners. `build` has no secrets (no environment,
+   `contents: read`): it runs `scripts/release-android.sh X.Y.Z --no-tag --unsigned` in
+   `nix develop .#release` (`scripts/check.sh`, then the unsigned build) and uploads only the
+   unsigned APK as the artifact `unsigned-apk` for 1 day (it is not secret). `sign` (environment
+   `release`) runs no build code: it downloads the artifact, writes the key, signs and verifies
+   with `scripts/sign-apk.sh` in `nix develop .#sign` (only the release key is accepted), removes
+   the key, then publishes a GitHub release with the APK and its `.sha256`. The signing key lives
+   only in the `release` environment's secrets and is on disk only in the sign job. Allowed actions:
+   `actions/checkout`, `cachix/install-nix-action`, `actions/upload-artifact` and
+   `actions/download-artifact`, each pinned to a full commit SHA.
 
 A local `scripts/release-android.sh X.Y.Z` runs the same path: it builds unsigned, signs through
 `scripts/sign-apk.sh` with `apps/android/keystore.properties`, writes `dist/` and tags HEAD (refuses
