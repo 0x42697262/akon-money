@@ -921,6 +921,13 @@ mod tests {
         assert_eq!(extended.transaction_count, 8);
         assert_eq!(extended.projection.next_month.unwrap().month, "2026-12");
         assert_eq!(extended.year_end.unwrap().year, 2026);
+        let presets: Vec<&crate::extended::ScenarioPresetKindOut> =
+            extended.scenarios.presets.iter().map(|preset| &preset.preset).collect();
+        assert!(matches!(presets.first(), Some(crate::extended::ScenarioPresetKindOut::TrimTop { count: 3, .. })));
+        assert!(matches!(
+            presets.last(),
+            Some(crate::extended::ScenarioPresetKindOut::BankLarge { floor_minor: 200_000 })
+        ));
         let clipped = ExtendedOptionsInput {
             impulse_threshold_minor: Some(50_000),
             impulse_categories: vec!["Daily Food".into()],

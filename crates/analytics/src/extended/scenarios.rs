@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::constants::{
-    COMPOUND_RATE, COMPOUND_YEARS, DAYS_PER_YEAR, MOMENTUM_LARGE_FLOOR, MONTHS_PER_YEAR_F64, SHOPPING_KEYWORD,
-    SOLVER_MAX_CUT_SHARE, SOLVER_MIN_MULTIPLIER, TRIM_MULTIPLIER, TRIM_PRESET_NAME, TRIM_TOP_COUNT, ZERO_SHOPPING_MONTHS,
+    PERCENT, COMPOUND_RATE, COMPOUND_YEARS, DAYS_PER_YEAR, MOMENTUM_LARGE_FLOOR, MONTHS_PER_YEAR_F64, SHOPPING_KEYWORD,
+    SOLVER_MAX_CUT_SHARE, SOLVER_MIN_MULTIPLIER, TRIM_MULTIPLIER, TRIM_TOP_COUNT, ZERO_SHOPPING_MONTHS,
 };
 use crate::extended::projection::monthly_totals;
 use crate::extended::{descending, group_by_category, is_default_discretionary, year_of};
@@ -66,10 +66,26 @@ pub struct ScenarioImpact {
     pub compound: Vec<CompoundPoint>,
 }
 
+/// Which built-in scenario a preset is, with the values its name and description need; the entry
+/// layer renders both from its catalog.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "code", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+pub enum ScenarioPresetKind {
+    /// Cut the `count` largest discretionary categories by `cut_pct` percent.
+    TrimTop { count: usize, cut_pct: f64 },
+    /// Cap every category at its own median active month.
+    CapSpikes,
+    /// Scale this year's projected pace down to last year's level.
+    MatchLastYear,
+    /// `category` (none when no shopping-like category exists) goes to zero for `months` months.
+    ZeroShopping { category: Option<String>, months: f64 },
+    /// Redirect the annualized value of transactions of at least `floor` (major units).
+    BankLarge { floor: f64 },
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ScenarioPreset {
-    pub name: String,
-    pub description: String,
+    pub preset: ScenarioPresetKind,
     pub rules: Vec<ScenarioRule>,
     pub impact: ScenarioImpact,
 }
@@ -248,22 +264,19 @@ pub fn scenario_report(txns: &[Txn], projection: &ProjectionReport) -> ScenarioR
 
     let presets = [
         (
-            TRIM_PRESET_NAME.to_string(),
-            "Cut the three largest discretionary categories by 50%.".to_string(),
+            ScenarioPresetKind::TrimTop { count: TRIM_TOP_COUNT, cut_pct: (1.0 - TRIM_MULTIPLIER) * PERCENT },
             rules_for(discretionary.iter().copied().take(TRIM_TOP_COUNT), ScenarioRuleType::Multiplier, |_| {
                 TRIM_MULTIPLIER
             }),
         ),
         (
-            "Cap the spikes".to_string(),
-            "Cap every category at its own median active month.".to_string(),
+            ScenarioPresetKind::CapSpikes,
             rules_for(categories.iter().filter(|row| row.median_monthly > 0.0), ScenarioRuleType::CapMonthly, |row| {
                 row.median_monthly
             }),
         ),
         (
-            "Match last year".to_string(),
-            "Scale this year's projected pace down to last year's level.".to_string(),
+            ScenarioPresetKind::MatchLastYear,
             if prior_multiplier < 1.0 {
                 rules_for(&categories, ScenarioRuleType::Multiplier, |_| prior_multiplier)
             } else {
@@ -271,24 +284,23 @@ pub fn scenario_report(txns: &[Txn], projection: &ProjectionReport) -> ScenarioR
             },
         ),
         (
-            "Zero shopping challenge".to_string(),
-            shopping.map_or("No shopping-like category found yet.".to_string(), |row| {
-                format!("{} goes to zero for 3 months.", row.category)
-            }),
+            ScenarioPresetKind::ZeroShopping {
+                category: shopping.map(|row| row.category.clone()),
+                months: ZERO_SHOPPING_MONTHS,
+            },
             rules_for(shopping, ScenarioRuleType::ZeroMonths, |_| ZERO_SHOPPING_MONTHS),
         ),
         (
-            "Bank every large purchase".to_string(),
-            "Redirect the annualized value of transactions over 2k.".to_string(),
+            ScenarioPresetKind::BankLarge { floor: MOMENTUM_LARGE_FLOOR },
             rules_for(categories.iter().filter(|row| large_of(row) > 0.0), ScenarioRuleType::CapMonthly, |row| {
                 (row.baseline_monthly - large_of(row) / MONTHS_PER_YEAR_F64).max(0.0)
             }),
         ),
     ]
     .into_iter()
-    .map(|(name, description, rules)| {
+    .map(|(preset, rules)| {
         let impact = apply_scenario(&categories, &rules);
-        ScenarioPreset { name, description, rules, impact }
+        ScenarioPreset { preset, rules, impact }
     })
     .collect();
 
