@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.core.error
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
+import com.wineff.akonmoney.domain.error.BackupValueProblem
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.ui.core.R
 
@@ -51,26 +52,33 @@ private fun Resources.currencyMessage(code: ErrorCode): String? = when (code) {
 
 private fun Resources.backupMessage(code: ErrorCode): String? = when (code) {
     is ErrorCode.SchemaTooNew -> getString(R.string.error_schema_too_new, code.version, code.supported)
-
     ErrorCode.BackupUnreadable -> getString(R.string.error_backup_unreadable)
-
     ErrorCode.BackupIntegrityFailed, ErrorCode.BackupForeignKeysFailed -> getString(R.string.error_backup_damaged)
-
     is ErrorCode.BackupSchemaUnsupported -> getString(R.string.error_backup_schema_unsupported, code.version)
-
     is ErrorCode.BackupSchemaMismatch -> getString(R.string.error_backup_schema_unsupported, code.found)
-
     is ErrorCode.BackupTableMissing -> getString(R.string.error_backup_table_missing, code.table)
-
-    is ErrorCode.BackupExpenseValue ->
-        getString(R.string.error_backup_expense_value, code.expenseId, code.column)
-
-    is ErrorCode.BackupSavedRateValue ->
-        getString(R.string.error_backup_saved_rate_value, code.rateId, code.column)
-
+    is ErrorCode.BackupExpenseValue -> getString(expenseValueMessage(code.problem), code.expenseId, code.column)
+    is ErrorCode.BackupSavedRateValue -> getString(savedRateValueMessage(code.problem), code.rateId, code.column)
     ErrorCode.BackupMainCurrencyUnknown -> getString(R.string.error_backup_main_currency_unknown)
-
     else -> null
+}
+
+private fun expenseValueMessage(problem: BackupValueProblem): Int = when (problem) {
+    BackupValueProblem.NonInteger -> R.string.error_backup_expense_non_integer
+    BackupValueProblem.Unknown -> R.string.error_backup_expense_unknown
+    BackupValueProblem.ExponentOutOfRange -> R.string.error_backup_expense_out_of_range
+    BackupValueProblem.Malformed -> R.string.error_backup_expense_malformed
+    BackupValueProblem.Unreadable -> R.string.error_backup_expense_unreadable
+    BackupValueProblem.YearOutOfRange -> R.string.error_backup_expense_year_out_of_range
+}
+
+private fun savedRateValueMessage(problem: BackupValueProblem): Int = when (problem) {
+    BackupValueProblem.NonInteger -> R.string.error_backup_saved_rate_non_integer
+    BackupValueProblem.Unknown -> R.string.error_backup_saved_rate_unknown
+    BackupValueProblem.ExponentOutOfRange -> R.string.error_backup_saved_rate_out_of_range
+    BackupValueProblem.Malformed -> R.string.error_backup_saved_rate_malformed
+    BackupValueProblem.Unreadable -> R.string.error_backup_saved_rate_unreadable
+    BackupValueProblem.YearOutOfRange -> R.string.error_backup_saved_rate_year_out_of_range
 }
 
 private fun Resources.csvFileMessage(code: ErrorCode): String? = when (code) {

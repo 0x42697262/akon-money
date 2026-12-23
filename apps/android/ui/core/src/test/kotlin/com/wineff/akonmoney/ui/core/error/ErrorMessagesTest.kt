@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.core.error
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wineff.akonmoney.domain.error.BackupValueProblem
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.ui.core.R
 import org.junit.Test
@@ -163,10 +164,30 @@ class ErrorMessagesTest {
             ErrorCode.BackupSchemaUnsupported(SCHEMA) to "This backup’s schema v9 isn’t supported",
             ErrorCode.BackupSchemaMismatch(SUPPORTED, SCHEMA) to "This backup’s schema v9 isn’t supported",
             ErrorCode.BackupTableMissing("expenses") to "This backup has no expenses table",
-            ErrorCode.BackupExpenseValue(ID, "spent_at") to
+            ErrorCode.BackupExpenseValue(ID, "amount_minor", BackupValueProblem.NonInteger) to
+                "This backup can’t be restored: expense 7 has a non-integer amount_minor",
+            ErrorCode.BackupExpenseValue(ID, "currency_code", BackupValueProblem.Unknown) to
+                "This backup can’t be restored: expense 7 has an unknown currency_code",
+            ErrorCode.BackupExpenseValue(ID, "currency_exponent", BackupValueProblem.ExponentOutOfRange) to
+                "This backup can’t be restored: expense 7 has a currency_exponent outside the supported range",
+            ErrorCode.BackupExpenseValue(ID, "rate_date", BackupValueProblem.Malformed) to
+                "This backup can’t be restored: expense 7 has a malformed rate_date",
+            ErrorCode.BackupExpenseValue(ID, "spent_at", BackupValueProblem.Unreadable) to
                 "This backup can’t be restored: expense 7 has an unreadable spent_at",
-            ErrorCode.BackupSavedRateValue(ID, "from_code") to
-                "This backup can’t be restored: saved exchange rate 7 has an unreadable from_code",
+            ErrorCode.BackupExpenseValue(ID, "spent_at", BackupValueProblem.YearOutOfRange) to
+                "This backup can’t be restored: expense 7 has a spent_at year outside 0000–9999",
+            ErrorCode.BackupSavedRateValue(ID, "from_code", BackupValueProblem.Unknown) to
+                "This backup can’t be restored: saved exchange rate 7 has an unknown from_code",
+            ErrorCode.BackupSavedRateValue(ID, "rate_date", BackupValueProblem.Malformed) to
+                "This backup can’t be restored: saved exchange rate 7 has a malformed rate_date",
+            ErrorCode.BackupSavedRateValue(ID, "rate", BackupValueProblem.NonInteger) to
+                "This backup can’t be restored: saved exchange rate 7 has a non-integer rate",
+            ErrorCode.BackupSavedRateValue(ID, "rate_date", BackupValueProblem.Unreadable) to
+                "This backup can’t be restored: saved exchange rate 7 has an unreadable rate_date",
+            ErrorCode.BackupSavedRateValue(ID, "rate", BackupValueProblem.ExponentOutOfRange) to
+                "This backup can’t be restored: saved exchange rate 7 has a rate outside the supported range",
+            ErrorCode.BackupSavedRateValue(ID, "rate_date", BackupValueProblem.YearOutOfRange) to
+                "This backup can’t be restored: saved exchange rate 7 has a rate_date year outside 0000–9999",
             ErrorCode.BackupMainCurrencyUnknown to
                 "This backup can’t be restored: its main currency isn’t a known currency",
         )

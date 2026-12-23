@@ -1,7 +1,18 @@
 package com.wineff.akonmoney.data.core
 
+import com.wineff.akonmoney.domain.error.BackupValueProblem
 import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.ffi.BackupValueProblem as FfiBackupValueProblem
 import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
+
+private fun FfiBackupValueProblem.toDomain(): BackupValueProblem = when (this) {
+    FfiBackupValueProblem.NON_INTEGER -> BackupValueProblem.NonInteger
+    FfiBackupValueProblem.UNKNOWN -> BackupValueProblem.Unknown
+    FfiBackupValueProblem.EXPONENT_OUT_OF_RANGE -> BackupValueProblem.ExponentOutOfRange
+    FfiBackupValueProblem.MALFORMED -> BackupValueProblem.Malformed
+    FfiBackupValueProblem.UNREADABLE -> BackupValueProblem.Unreadable
+    FfiBackupValueProblem.YEAR_OUT_OF_RANGE -> BackupValueProblem.YearOutOfRange
+}
 
 internal fun FfiErrorCode.toDomain(): ErrorCode = validationCode() ?: backupCode() ?: csvCode() ?: facadeCode()
 
@@ -44,8 +55,8 @@ private fun FfiErrorCode.backupCode(): ErrorCode? = when (this) {
     is FfiErrorCode.BackupSchemaUnsupported -> ErrorCode.BackupSchemaUnsupported(version)
     is FfiErrorCode.BackupSchemaMismatch -> ErrorCode.BackupSchemaMismatch(expected, found)
     is FfiErrorCode.BackupTableMissing -> ErrorCode.BackupTableMissing(table)
-    is FfiErrorCode.BackupExpenseValue -> ErrorCode.BackupExpenseValue(expenseId, column)
-    is FfiErrorCode.BackupSavedRateValue -> ErrorCode.BackupSavedRateValue(rateId, column)
+    is FfiErrorCode.BackupExpenseValue -> ErrorCode.BackupExpenseValue(expenseId, column, problem.toDomain())
+    is FfiErrorCode.BackupSavedRateValue -> ErrorCode.BackupSavedRateValue(rateId, column, problem.toDomain())
     FfiErrorCode.BackupMainCurrencyUnknown -> ErrorCode.BackupMainCurrencyUnknown
     else -> null
 }

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wineff.akonmoney.domain.error.BackupValueProblem
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -52,8 +53,13 @@ class BackupErrorTest {
             messageOf(BackupEvent.Failed(ErrorCode.CsvRateRequired(CSV_LINE, "USD", "PHP")), resources),
         )
         assertEquals(
-            "This backup can’t be restored: expense 12 has an unreadable currency_code",
-            messageOf(BackupEvent.Failed(ErrorCode.BackupExpenseValue(EXPENSE_ID, "currency_code")), resources),
+            "This backup can’t be restored: expense 12 has an unknown currency_code",
+            messageOf(
+                BackupEvent.Failed(
+                    ErrorCode.BackupExpenseValue(EXPENSE_ID, "currency_code", BackupValueProblem.Unknown),
+                ),
+                resources,
+            ),
         )
         assertEquals(
             resources.getString(CoreR.string.error_generic),
