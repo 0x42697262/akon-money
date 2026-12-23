@@ -50,7 +50,7 @@ private val BIG_DECIMAL = Regex("""\bBigDecimal\b|\bjava\.math\.|\btoBigDecimal(
 private val MONEY_SUM =
     Regex(
         """\bsumOf\s*\{[^}]*(Minor|\.total|\.amount)\b|\bsumOf\s*\(|\bsumOf\s*\{[^}]*$|\.sum\(\)|""" +
-            """\b(reduce|runningFold|runningReduce|fold\w*)\s*[({]""",
+            """\b(reduce\w*|running\w*|scan\w*|fold\w*)\s*[({]""",
     )
 private const val FEATURE_SOURCES = "ui/feature/%s/src/main/kotlin/com/wineff/akonmoney/ui/feature/%s/%s"
 private fun featureFile(module: String, path: String) = FEATURE_SOURCES.format(module, module, path)
@@ -279,6 +279,13 @@ class CodeRulesTest {
                 "val e4 = rows.fold (0L) { acc, row -> acc + row.amountMinor }",
                 "val e9 = rows.foldRight(0L) { row, acc -> acc + row.amountMinor }",
                 "val e11 = rows.runningReduce { left, right -> left + right }",
+                "val g1 = rows.reduceOrNull { left, right -> left + right }",
+                "val g2 = rows.scan(0L) { acc, row -> acc + row.amountMinor }.last()",
+                "val g3 = rows.reduceRight { row, acc -> acc + row }",
+                "val g4 = rows.reduceIndexed { _, left, right -> left + right }",
+                "val g5 = rows.runningFoldIndexed(0L) { _, acc, row -> acc + row.amountMinor }",
+                "val g6 = rows.runningReduceIndexed { _, left, right -> left + right }",
+                "val g7 = rows.scanIndexed(0L) { _, acc, row -> acc + row.amountMinor }",
             )
         val missed =
             rounding.filterNot { line -> MONEY_ROUNDING.containsMatchIn(line) || BIG_DECIMAL.containsMatchIn(line) } +
