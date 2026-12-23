@@ -13,12 +13,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    environment: release
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
@@ -32,8 +31,41 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      - name: Check and build the unsigned APK (no key on disk)
-        run: nix develop .#release --command scripts/release-android.sh "${GITHUB_REF_NAME#v}" --no-tag --unsigned
+      - name: Check and build the unsigned APK
+        id: build
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          nix develop .#release --command scripts/release-android.sh "$version" --no-tag --unsigned
+          echo "apk=dist/akon-money-${version}-android-arm64-unsigned.apk" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-apk
+          path: ${{ steps.build.outputs.apk }}
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-apk
+          path: dist
 
       - name: Write the release signing key
         env:
@@ -54,15 +86,12 @@ jobs:
       - name: Sign and verify the APK
         run: |
           version="${GITHUB_REF_NAME#v}"
-          nix develop .#release --command scripts/sign-apk.sh \
+          nix develop .#sign --command scripts/sign-apk.sh \
             "dist/akon-money-${version}-android-arm64-unsigned.apk" "dist/akon-money-${version}-android-arm64.apk"
 
       - name: Remove the signing key
         if: always()
         run: rm -f apps/android/release.keystore apps/android/keystore.properties
-
-      - name: Delete the unsigned APK
-        run: rm -f "dist/akon-money-${GITHUB_REF_NAME#v}-android-arm64-unsigned.apk"
 
       - name: Publish the GitHub release
         env:
