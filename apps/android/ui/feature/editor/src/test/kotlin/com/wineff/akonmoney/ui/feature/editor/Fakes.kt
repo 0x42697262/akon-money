@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.editor
 
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DaySummary
@@ -159,7 +160,7 @@ private val CORE_RATE = Regex("""[0-9.]+""")
 
 private fun coreRate(rate: String): String =
     rate.trim().takeIf { CORE_RATE.matches(it) && it.toBigDecimalOrNull()?.signum() == 1 }
-        ?: throw DomainError.Validation("exchange rate must be a positive number like 63.81")
+        ?: throw DomainError.Validation(ErrorCode.RateInvalid, "exchange rate must be a positive number like 63.81")
 
 fun convertLikeTheCore(call: ConvertCall): Long = BigDecimal
     .valueOf(call.amountMinor, FAKE_EXPONENT)
@@ -168,7 +169,7 @@ fun convertLikeTheCore(call: ConvertCall): Long = BigDecimal
     .unscaledValue()
     .toLong()
     .takeIf { it > 0 }
-    ?: throw DomainError.Validation("converted amount rounds to zero")
+    ?: throw DomainError.Validation(ErrorCode.ConversionRoundsToZero, "converted amount rounds to zero")
 
 class FakeCurrencyRepository(
     private val rates: Map<String, RateResolution> = emptyMap(),
@@ -222,9 +223,9 @@ private class ExpressionEvaluator(text: String) {
     private var index = 0
 
     fun evaluate(): BigDecimal {
-        if (chars.isEmpty()) throw DomainError.Validation("empty")
+        if (chars.isEmpty()) throw DomainError.Validation(ErrorCode.AmountInvalid, "empty")
         val value = sum()
-        if (index != chars.length) throw DomainError.Validation("unexpected ${chars[index]}")
+        if (index != chars.length) throw DomainError.Validation(ErrorCode.AmountInvalid, "unexpected ${chars[index]}")
         return value
     }
 
@@ -249,17 +250,20 @@ private class ExpressionEvaluator(text: String) {
     }
 
     private fun factor(): BigDecimal {
-        if (index >= chars.length) throw DomainError.Validation("incomplete")
+        if (index >= chars.length) throw DomainError.Validation(ErrorCode.AmountInvalid, "incomplete")
         if (chars[index] == '(') {
             index++
             val inner = sum()
-            if (index >= chars.length || chars[index] != ')') throw DomainError.Validation("unbalanced")
+            if (index >= chars.length || chars[index] != ')') {
+                throw DomainError.Validation(ErrorCode.AmountInvalid, "unbalanced")
+            }
             index++
             return inner
         }
         val start = index
         while (index < chars.length && (chars[index].isDigit() || chars[index] == '.')) index++
-        return chars.substring(start, index).toBigDecimalOrNull() ?: throw DomainError.Validation("number")
+        return chars.substring(start, index).toBigDecimalOrNull()
+            ?: throw DomainError.Validation(ErrorCode.AmountInvalid, "number")
     }
 
     private companion object {

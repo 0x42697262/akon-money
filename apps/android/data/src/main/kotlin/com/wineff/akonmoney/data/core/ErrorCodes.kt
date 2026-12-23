@@ -1,0 +1,107 @@
+package com.wineff.akonmoney.data.core
+
+import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
+
+private val camelBoundary = Regex("([a-z0-9])([A-Z])")
+private const val PARAMS_START = '('
+
+internal fun ErrorCode.logName(): String =
+    toString().substringBefore(PARAMS_START).replace(camelBoundary, "$1_$2").lowercase()
+
+internal fun FfiErrorCode.toDomain(): ErrorCode = validationCode() ?: backupCode() ?: csvCode() ?: facadeCode()
+
+private fun FfiErrorCode.validationCode(): ErrorCode? = when (this) {
+    FfiErrorCode.AmountInvalid -> ErrorCode.AmountInvalid
+    FfiErrorCode.AmountNotPositive -> ErrorCode.AmountNotPositive
+    FfiErrorCode.AmountTooLarge -> ErrorCode.AmountTooLarge
+    FfiErrorCode.DivideByZero -> ErrorCode.DivideByZero
+    FfiErrorCode.RateInvalid -> ErrorCode.RateInvalid
+    FfiErrorCode.ConversionRoundsToZero -> ErrorCode.ConversionRoundsToZero
+    is FfiErrorCode.NoteTooLong -> ErrorCode.NoteTooLong(maxChars)
+    FfiErrorCode.DateInvalid -> ErrorCode.DateInvalid
+    FfiErrorCode.TagNameRequired -> ErrorCode.TagNameRequired
+    FfiErrorCode.CategoryNameRequired -> ErrorCode.CategoryNameRequired
+    FfiErrorCode.TagIdNegative -> ErrorCode.TagIdNegative
+    FfiErrorCode.TagNameTaken -> ErrorCode.TagNameTaken
+    FfiErrorCode.TagIdOrNameTaken -> ErrorCode.TagIdOrNameTaken
+    else -> currencyCode()
+}
+
+private fun FfiErrorCode.currencyCode(): ErrorCode? = when (this) {
+    is FfiErrorCode.UnknownCurrency -> ErrorCode.UnknownCurrency(code)
+    is FfiErrorCode.RateRequired -> ErrorCode.RateRequired(currency)
+    is FfiErrorCode.RateMissing -> ErrorCode.RateMissing(currency, date)
+    is FfiErrorCode.ExpenseDateUnreadable -> ErrorCode.ExpenseDateUnreadable(expenseId)
+    FfiErrorCode.AppStateKeyBlank -> ErrorCode.AppStateKeyBlank
+    is FfiErrorCode.SchemaTooNew -> ErrorCode.SchemaTooNew(version, supported)
+    else -> null
+}
+
+private fun FfiErrorCode.backupCode(): ErrorCode? = when (this) {
+    is FfiErrorCode.BackupUnreadable -> ErrorCode.BackupUnreadable
+    is FfiErrorCode.BackupIntegrityFailed -> ErrorCode.BackupIntegrityFailed
+    FfiErrorCode.BackupForeignKeysFailed -> ErrorCode.BackupForeignKeysFailed
+    is FfiErrorCode.BackupSchemaUnsupported -> ErrorCode.BackupSchemaUnsupported(version)
+    is FfiErrorCode.BackupSchemaMismatch -> ErrorCode.BackupSchemaMismatch(expected, found)
+    is FfiErrorCode.BackupTableMissing -> ErrorCode.BackupTableMissing(table)
+    is FfiErrorCode.BackupExpenseValue -> ErrorCode.BackupExpenseValue(expenseId, column)
+    is FfiErrorCode.BackupSavedRateValue -> ErrorCode.BackupSavedRateValue(rateId, column)
+    FfiErrorCode.BackupMainCurrencyUnknown -> ErrorCode.BackupMainCurrencyUnknown
+    else -> null
+}
+
+private fun FfiErrorCode.csvCode(): ErrorCode? = csvFileCode() ?: csvRowCode() ?: csvRateCode()
+
+private fun FfiErrorCode.csvFileCode(): ErrorCode? = when (this) {
+    FfiErrorCode.CsvNotUtf8 -> ErrorCode.CsvNotUtf8
+    FfiErrorCode.CsvEmpty -> ErrorCode.CsvEmpty
+    FfiErrorCode.CsvUnterminatedQuote -> ErrorCode.CsvUnterminatedQuote
+    is FfiErrorCode.CsvColumnMissing -> ErrorCode.CsvColumnMissing(column)
+    is FfiErrorCode.CsvUnknownTagId -> ErrorCode.CsvUnknownTagId(id)
+    FfiErrorCode.CsvExportEmpty -> ErrorCode.CsvExportEmpty
+    FfiErrorCode.CsvColumnsRequired -> ErrorCode.CsvColumnsRequired
+    else -> null
+}
+
+private fun FfiErrorCode.csvRowCode(): ErrorCode? = when (this) {
+    is FfiErrorCode.CsvFieldRequired -> ErrorCode.CsvFieldRequired(line, column)
+    is FfiErrorCode.CsvUnknownCurrency -> ErrorCode.CsvUnknownCurrency(line, code)
+    is FfiErrorCode.CsvExponentInvalid -> ErrorCode.CsvExponentInvalid(line)
+    is FfiErrorCode.CsvExponentMismatch -> ErrorCode.CsvExponentMismatch(line, declared, currency, exponent)
+    is FfiErrorCode.CsvExponentTooLarge -> ErrorCode.CsvExponentTooLarge(line, max)
+    is FfiErrorCode.CsvAmountInvalid -> ErrorCode.CsvAmountInvalid(line)
+    is FfiErrorCode.CsvAmountTooPrecise -> ErrorCode.CsvAmountTooPrecise(line, exponent)
+    is FfiErrorCode.CsvAmountTooLarge -> ErrorCode.CsvAmountTooLarge(line)
+    is FfiErrorCode.CsvDateInvalid -> ErrorCode.CsvDateInvalid(line)
+    else -> null
+}
+
+private fun FfiErrorCode.csvRateCode(): ErrorCode? = when (this) {
+    is FfiErrorCode.CsvUnknownRateSource -> ErrorCode.CsvUnknownRateSource(line, rateSource)
+    is FfiErrorCode.CsvRateSourceRequired -> ErrorCode.CsvRateSourceRequired(line)
+    is FfiErrorCode.CsvUnknownMainCurrency -> ErrorCode.CsvUnknownMainCurrency(line, code)
+    is FfiErrorCode.CsvMainAmountInvalid -> ErrorCode.CsvMainAmountInvalid(line)
+    is FfiErrorCode.CsvMainCurrencyMismatch -> ErrorCode.CsvMainCurrencyMismatch(line, rowMain, main)
+    is FfiErrorCode.CsvMainAmountMismatch -> ErrorCode.CsvMainAmountMismatch(line, expected, converted)
+    is FfiErrorCode.CsvRateSourceNotForMain -> ErrorCode.CsvRateSourceNotForMain(line, rateSource, main)
+    is FfiErrorCode.CsvMainAmountNotAmount -> ErrorCode.CsvMainAmountNotAmount(line, mainAmount, amount, main)
+    is FfiErrorCode.CsvRateRequired -> ErrorCode.CsvRateRequired(line, currency, main)
+    is FfiErrorCode.CsvSameSourceForeign -> ErrorCode.CsvSameSourceForeign(line, main)
+    is FfiErrorCode.CsvRateInvalid -> ErrorCode.CsvRateInvalid(line)
+    is FfiErrorCode.CsvRateDateInvalid -> ErrorCode.CsvRateDateInvalid(line)
+    is FfiErrorCode.CsvMainColumnsRequired -> ErrorCode.CsvMainColumnsRequired(line, currency)
+    else -> null
+}
+
+private fun FfiErrorCode.facadeCode(): ErrorCode = when (this) {
+    is FfiErrorCode.ZoneUnknown -> ErrorCode.ZoneUnknown
+    is FfiErrorCode.ReportDateInvalid -> ErrorCode.ReportDateInvalid
+    FfiErrorCode.RangesRequired -> ErrorCode.RangesRequired
+    is FfiErrorCode.IncomeMonthInvalid -> ErrorCode.IncomeMonthInvalid
+    FfiErrorCode.IncomeNotPositive -> ErrorCode.IncomeNotPositive
+    FfiErrorCode.NotFound -> ErrorCode.NotFound
+    FfiErrorCode.FileFailed -> ErrorCode.FileFailed
+    FfiErrorCode.ConnectionUnavailable -> ErrorCode.ConnectionUnavailable
+    else -> ErrorCode.StorageFailed
+}

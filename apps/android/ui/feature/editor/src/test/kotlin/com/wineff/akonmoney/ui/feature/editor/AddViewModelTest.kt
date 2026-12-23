@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.editor
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
@@ -460,7 +461,7 @@ class AddViewModelTest {
 
     @Test
     fun `a conversion the core refuses shows as invalid instead of a number`() = runTest(dispatcher) {
-        currency.convert = { throw DomainError.Validation("converted amount rounds to zero") }
+        currency.convert = { throw DomainError.Validation(ErrorCode.ConversionRoundsToZero, "rounds to zero") }
         val viewModel = viewModel()
         collecting(viewModel)
         advanceUntilIdle()
@@ -537,7 +538,7 @@ class AddViewModelTest {
 
     @Test
     fun `a manual rate the core refuses has no preview`() = runTest(dispatcher) {
-        currency.convert = { throw DomainError.Validation("converted amount rounds to zero") }
+        currency.convert = { throw DomainError.Validation(ErrorCode.ConversionRoundsToZero, "rounds to zero") }
         val viewModel = viewModel()
         collecting(viewModel)
         backgroundScope.launch { viewModel.ratePreview.collect {} }

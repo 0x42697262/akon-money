@@ -2,6 +2,7 @@ package com.wineff.akonmoney.data.core
 
 import com.wineff.akonmoney.data.DataMessages
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DaySummary
@@ -43,7 +44,7 @@ internal fun DbStatsOut.toDomain(schemaVersion: Long): DbStats =
 internal fun storeDate(text: String): LocalDate = try {
     LocalDate.parse(text.trim())
 } catch (error: DateTimeParseException) {
-    throw DomainError.Storage(DataMessages.STORE_DATE_MALFORMED, error)
+    throw DomainError.Storage(DataMessages.STORE_DATE_MALFORMED, error, ErrorCode.StoredDataMalformed)
 }
 
 internal fun optionalStoreDate(text: String): LocalDate? = text.takeIf { it.isNotBlank() }?.let(::storeDate)
@@ -51,7 +52,7 @@ internal fun optionalStoreDate(text: String): LocalDate? = text.takeIf { it.isNo
 internal fun storeMonth(text: String): YearMonth = try {
     YearMonth.parse(text.trim())
 } catch (error: DateTimeParseException) {
-    throw DomainError.Storage(DataMessages.STORE_MONTH_MALFORMED, error)
+    throw DomainError.Storage(DataMessages.STORE_MONTH_MALFORMED, error, ErrorCode.StoredDataMalformed)
 }
 
 internal fun ExpenseRecordOut.toDomain(currencies: CurrencyTable): Expense = Expense(

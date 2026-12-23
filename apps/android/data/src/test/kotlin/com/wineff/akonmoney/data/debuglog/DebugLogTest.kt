@@ -185,6 +185,26 @@ class DebugLogTest {
     }
 
     @Test
+    fun `a repository error logs its code and none of its values`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repository = DebugLogRepositoryImpl(file(), dispatcher, MemoryStreams(), backgroundScope)
+        repository.setEnabled(true)
+        val failing =
+            object : FakeStore() {
+                override fun deleteTag(id: Long) =
+                    throw FfiException.Validation(ErrorCode.CsvUnknownRateSource(3, "secret-bank"), "line 3")
+            }
+        val runner = fakeRunner(failing, dispatcher, onError = repository::recordError)
+
+        assertFailsWith<DomainError.Validation> { TagRepositoryImpl(runner).delete(7) }
+        advanceUntilIdle()
+
+        val last = repository.lines().first().last()
+        assertTrue(last.endsWith("error kind=\"validation\" code=\"csv_unknown_rate_source\""), last)
+        assertFalse(last.contains("secret-bank"), last)
+    }
+
+    @Test
     fun `the repository records in the background, exports and reports repository errors`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val streams = MemoryStreams()

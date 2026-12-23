@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.backup
 
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.CsvColumnKey
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
@@ -133,7 +134,7 @@ class BackupViewModelTest {
 
     @Test
     fun `an invalid backup reports the store's error and opens no dialog`() = runTest(dispatcher) {
-        backup.failure = DomainError.Validation("not an akon-money database")
+        backup.failure = DomainError.Validation(ErrorCode.BackupTableMissing("expenses"), "not an akon-money database")
         val viewModel = started()
         viewModel.events.test {
             viewModel.onRestorePicked(BACKUP_URI)
@@ -256,7 +257,7 @@ class BackupViewModelTest {
 
     @Test
     fun `import shows the store's line-numbered error`() = runTest(dispatcher) {
-        backup.importFailure = DomainError.Validation(CSV_ERROR)
+        backup.importFailure = DomainError.Validation(ErrorCode.AmountNotPositive, CSV_ERROR)
         val viewModel = started()
         viewModel.events.test {
             viewModel.importCsv(CSV_URI)
