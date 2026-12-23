@@ -151,8 +151,9 @@ first Kotlin release (0.4.0 was never shipped); each later M6 report ships as th
    `contents: read`): it runs `scripts/release-android.sh X.Y.Z --no-tag --unsigned` in
    `nix develop .#release` (`scripts/check.sh`, then the unsigned build) and uploads only the
    unsigned APK as the artifact `unsigned-apk` for 1 day (it is not secret). `sign` (environment
-   `release`) runs no build code: it downloads the artifact, writes the key, signs and verifies
-   with `scripts/sign-apk.sh` in `nix develop .#sign` (only the release key is accepted), removes
+   `release`, which needs the owner's approval) runs no build code: it downloads the artifact, builds
+   the `.#sign` devshell before the key exists, writes the key, signs and verifies with
+   `scripts/sign-apk.sh` in `nix develop .#sign` (only the release key is accepted), removes
    the key, then publishes a GitHub release with the APK and its `.sha256`. The signing key lives
    only in the `release` environment's secrets and is on disk only in the sign job. Allowed actions:
    `actions/checkout`, `cachix/install-nix-action`, `actions/upload-artifact` and
@@ -162,7 +163,8 @@ A local `scripts/release-android.sh X.Y.Z` runs the same path: it builds unsigne
 `scripts/sign-apk.sh` with `apps/android/keystore.properties`, writes `dist/` and tags HEAD (refuses
 a dirty tree, an existing tag or a missing keystore; `--no-tag` for a dry build). `--unsigned` stops
 after `dist/akon-money-X.Y.Z-android-arm64-unsigned.apk`, needs no keystore and never tags.
-`scripts/sign-apk.sh` is the only place a release is signed; Gradle never reads the key, but a local
-build still runs with `keystore.properties` on disk (only CI removes it for the build).
+`scripts/sign-apk.sh` is the only place a release is signed. The release build never sees the key;
+locally Gradle still loads `keystore.properties` while `check.sh` runs; in CI the key is only ever on
+the sign runner.
 
 Before installing over the old Tauri app, export a `.db` backup from it and restore it afterwards.
