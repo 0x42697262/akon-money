@@ -14,7 +14,7 @@ rate lookup.
 | Store queries | `crates/store/src/read/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_export`, `recurring`) | Read functions over `&Connection` (list/get, day summaries, stored rates, provisional needs, CSV export). `expenses::list`, `ids` and `day_summaries` take a `&DeviceZone`: `filter_sql` registers the SQL function `device_local_date(spent_at)` bound to that zone on every filtered read, and the range and weekday clauses call it, so counting, sorting and paging stay in SQL. The backup module also opens candidate files by path for validation, and `snapshot_to_file` writes a copy of the live database to a file. |
 | Store commands | `crates/store/src/write/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_import`) | Mutations. Multi-statement writes run in one `rusqlite::Transaction` (expense create/update, `retag_many`, `delete_many`, `restore_many`, tag `update` when it renumbers the tag ID, `rename_category`, `apply_rate`, `rebase_main_currency`, CSV import). Single-statement writes rely on SQLite autocommit (`app_state::put`, tag `create`/`delete`, tag `update` that keeps the ID, expense `delete`, `remember_rate`). Restore uses the SQLite backup API. |
 | CSV | `crates/store/src/read/csv_export.rs`, `crates/store/src/write/csv_import.rs` | Configurable-column export with BOM; parse + all-or-nothing import. |
-| Backup | `crates/store/src/read/backup.rs`, `crates/store/src/write/backup.rs` | `stats`, `snapshot_to_file`, `validate_db_file`, `inspect_db_file`, `validate_current_db`, `restore_from_file`. |
+| Backup | `crates/store/src/read/backup.rs`, `crates/store/src/read/backup_values.rs`, `crates/store/src/write/backup.rs` | `stats`, `snapshot_to_file`, `validate_db_file`, `inspect_db_file`, `validate_current_db` (columns, then `backup_values::validate`), `restore_from_file`. |
 | Currency + money math | `crates/store/src/currency.rs`, `crates/store/src/expression.rs`, `crates/store/src/money.rs` | Currency table (`CURRENCIES`, `lookup`, `DEFAULT_MAIN_CURRENCY = "PHP"`); exact rational arithmetic (`evaluate_amount`, `convert`, `parse_rate`); decimal rendering (`render_with_symbol`). |
 | Analytics | `crates/analytics/src/` (`report`, `overview`, `drill_down`, `drill`, `merge`, `month_curves`, `inflation_steps`, `extended/`, `normalize`, `money`, `tiers`) | Pure report engines over `analytics::input::Expense`; read `main_amount_minor` (`normalize.rs`). `LocalZone` is `zone::DeviceZone`; the engines take `&LocalZone`. `normalize` gives each row its amount as `i64` minor units at the report's exponent (`report_exponent`: the rows' main-currency exponent); `report`, `overview`, `drill_down`, `drill`, `inflation`, `merge`, `month_curves` and `inflation_steps` add them up exactly and round each derived value (averages, percentiles, baselines, projections, slopes) once with `round_minor`. Growth rows are ordered by the exact fractions of their integer half sums (`growth_pct` is f64 for display only), and rows whose growth is exactly equal keep the order their tag first appears. `extended/` still computes in f64 major units (`Txn::major`), a port of the old TypeScript engine; it is the one remaining place where money is float before `major_to_minor` (a known gap). `money` holds the one rounding rule (`round_minor`: half away from zero, like the store's `round_to_minor`; `major_to_minor` rounds a major value's shortest decimal form) plus `minor_amount` / `report_exponent`. `merge` combines reports of separate date ranges. |
 | FFI facade | `crates/ffi/src/` (`store_object.rs`, `records.rs`, `reports.rs`, `extended.rs`, `error.rs`) | `#[uniffi::Object] Store` wrapping `Mutex<Connection>`; record conversions; free functions `evaluate_amount`, `convert_amount`, `currencies`, `inspect_backup`, `validate_backup`, `spending_tiers`, `is_known_zone`, scenario functions (`apply_scenario`, `solve_scenario_savings`, `scenario_goal_timeline`, which take the currency exponent). Every money field of a report record is an `i64` in minor units named `*_minor`: the core reports pass the engine's integers through, and the extended report and scenarios convert once with `major_to_minor`; ratios and percentages stay `f64`; percentiles are `Option` (none for a merged report). Every dated read, and every call that returns expense records (`get_expense`, `create_expense`, `update_expense`, `delete_expenses`, `restore_expenses`, `list_expenses`, `drill_down`, `drill_down_parts`), takes `zone_id: String` (also `overview_ranges` and `analyze_spending_ranges`) and answers an unknown ID with `FfiError::Validation` before it writes anything. The goldens compare money exactly (`tests/fixtures/README.md` lists the 6 values that exact sums changed). |
@@ -151,10 +151,23 @@ rate lookup.
 4. Confirm: `confirmRestore` → `BackupRepositoryImpl.restore` → `store.restoreDb(path)` →
    `store::write::backup::restore_from_file`: validates again, opens the temp copy with
    `db::open_without_backup` (which migrates a v5/v6 file to v7 and writes no pre-migration copy
-   next to it), `validate_current_db` checks every column the app reads,
-   then `rusqlite::backup::Backup` copies it over the live connection.
+   next to it), `validate_current_db` checks every column the app reads and then its values
+   (`read/backup_values.rs`), then `rusqlite::backup::Backup` copies it over the live connection.
+   The value check reads `expenses` and `exchange_rates` once each, row by row, and refuses the
+   candidate with `invalid backup: expense <id> has …` (or `saved exchange rate <rowid> has …`)
+   for: a `spent_at` `zone::DeviceZone::local_date` cannot read, or whose date (UTC for an instant,
+   the write and import rule) leaves 0000–9999; a non-integer `amount_minor` / `main_amount_minor`;
+   a currency code `currency::lookup` does not know (`currency_code`, `main_currency_code`,
+   `from_code`, `to_code`, and the `akon-money:main-currency:v1` setting); a rate source
+   `RateOriginCodes` cannot parse (trimmed, any case); a `rate_date` that is not strict
+   `YYYY-MM-DD` (blank is allowed on expenses only, as `optionalStoreDate` reads it). The
+   pick-time `inspect_backup` does not run it, so such a file is refused when the restore is
+   confirmed, still before anything is replaced.
 5. Coverage: `inspect_counts_the_rows_of_older_backups_without_changing_them` (v5/v6/v7 fixtures),
-   `restores_a_v4_backup_after_migrating_it`, `validation_rejects_a_future_schema_version`.
+   `every_committed_fixture_restores`, `restores_a_v4_backup_after_migrating_it`,
+   `validation_rejects_a_future_schema_version`, the `read::backup_values` tests (one per stored
+   `spent_at` shape and one per refused value), and
+   `snapshots_and_pre_migration_copies_keep_the_format_older_sqlite_reads`.
 
 ### CSV export and import
 
@@ -185,7 +198,14 @@ rate lookup.
   `IOException`, and a UniFFI `InternalException` (an unexpected call status or handle error), to
   `DomainError.Storage`; the debug-log readers (`lines`, `info`) use it too. A Rust panic is not
   survivable: the `.so` is always built with the release profile, which sets `panic = "abort"`, so a
-  panic ends the process. Keeping the store panic-free is a phase 2 item.
+  panic ends the process. Non-test code in `store`, `zone`, `analytics` and `ffi` is therefore
+  linted (a `cfg_attr(not(test), warn(...))` block in each `lib.rs`, an error under
+  `scripts/check.sh`) against `indexing_slicing`, `string_slice`, `panic`, `unreachable`, `todo`
+  and `unimplemented`, on top of the workspace's `unwrap_used` / `expect_used`; `store`, `zone`
+  and `ffi` also deny `arithmetic_side_effects` (checked or saturating operations instead).
+  `analytics` does not yet: it has 98 such sites, mostly counters, month indexes and money sums
+  that wrap instead of panicking in release, and its integer divisions are all by non-zero
+  constants or checked powers of ten.
   `CoreRunner.reporting` forwards each `DomainError` to `DebugLogRepositoryImpl.recordError`. Network
   failures are `DomainError.Network` (`RateSource.kt`). Data the store returns in an unexpected shape
   (a malformed date or month, an unknown rate origin) is a `DomainError.Storage`, never a default.
