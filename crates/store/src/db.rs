@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::constants::USER_VERSION_PRAGMA;
-use crate::error::StoreError;
+use crate::error::{ErrorCode, StoreError};
 use crate::files::remove_if_present;
 
 pub(crate) const SCHEMA_VERSION: i64 = 7;
@@ -106,9 +106,7 @@ fn is_canonical_version(text: &str) -> bool {
 pub fn migrate(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {
     let version = user_version(conn)?;
     if version > SCHEMA_VERSION {
-        return Err(StoreError::Validation(format!(
-            "database schema version {version} is newer than supported version {SCHEMA_VERSION}"
-        )));
+        return Err(StoreError::Validation(ErrorCode::SchemaTooNew { version, supported: SCHEMA_VERSION }));
     }
     for migration in MIGRATIONS.iter().filter(|migration| migration.version > version) {
         apply(conn, migration, now)?;

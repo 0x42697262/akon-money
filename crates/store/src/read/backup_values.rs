@@ -5,17 +5,30 @@ use zone::DeviceZone;
 
 use crate::constants::{BARE_DATE_FORMAT, ISO_DATE_DASHES, ISO_DATE_LENGTH, MAX_CURRENCY_EXPONENT};
 use crate::currency::{lookup, MAIN_CURRENCY_KEY};
-use crate::error::StoreError;
+use crate::error::{BackupValueProblem, ErrorCode, StoreError};
 use crate::models::RateSource;
 use crate::read::backup::invalid_backup;
 use crate::write::expenses::has_four_digit_year;
 
 const INTEGER_TYPE: &str = "integer";
 const UTC_OFFSET_MINUTES: i32 = 0;
+const UTC_UNAVAILABLE: &str = "the UTC zone is unavailable";
+const AMOUNT_COLUMN: &str = "amount_minor";
+const MAIN_AMOUNT_COLUMN: &str = "main_amount_minor";
+const CURRENCY_COLUMN: &str = "currency_code";
+const EXPONENT_COLUMN: &str = "currency_exponent";
+const MAIN_CURRENCY_COLUMN: &str = "main_currency_code";
+const RATE_SOURCE_COLUMN: &str = "rate_source";
+const RATE_DATE_COLUMN: &str = "rate_date";
+const SPENT_AT_COLUMN: &str = "spent_at";
+const FROM_CODE_COLUMN: &str = "from_code";
+const TO_CODE_COLUMN: &str = "to_code";
+const SOURCE_COLUMN: &str = "source";
 
 pub(crate) fn validate(conn: &Connection) -> Result<(), StoreError> {
-    let utc = DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES)
-        .ok_or_else(|| refused("the UTC zone is unavailable".into()))?;
+    let utc = DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES).ok_or_else(|| {
+        StoreError::Validation(ErrorCode::BackupUnreadable { cause: UTC_UNAVAILABLE.into() })
+    })?;
     check_expenses(conn, &utc)?;
     check_saved_rates(conn)?;
     check_main_currency(conn)
@@ -31,43 +44,45 @@ fn check_expenses(conn: &Connection, utc: &DeviceZone) -> Result<(), StoreError>
         .map_err(invalid_backup)?;
     let mut rows = statement.query([]).map_err(invalid_backup)?;
     while let Some(row) = rows.next().map_err(invalid_backup)? {
-        if let Some(problem) = expense_problem(row, utc)? {
-            let id: i64 = row.get(0).map_err(invalid_backup)?;
-            return Err(refused(format!("expense {id} has {problem}")));
+        if let Some((column, problem)) = expense_problem(row, utc)? {
+            let expense_id: i64 = row.get(0).map_err(invalid_backup)?;
+            return Err(refused(ErrorCode::BackupExpenseValue { expense_id, column: column.into(), problem }));
         }
     }
     Ok(())
 }
 
-fn expense_problem(row: &Row, utc: &DeviceZone) -> Result<Option<&'static str>, StoreError> {
+type Problem = (&'static str, BackupValueProblem);
+
+fn expense_problem(row: &Row, utc: &DeviceZone) -> Result<Option<Problem>, StoreError> {
     if text(row, 1)? != Some(INTEGER_TYPE) {
-        return Ok(Some("a non-integer amount_minor"));
+        return Ok(Some((AMOUNT_COLUMN, BackupValueProblem::NonInteger)));
     }
     if text(row, 2)? != Some(INTEGER_TYPE) {
-        return Ok(Some("a non-integer main_amount_minor"));
+        return Ok(Some((MAIN_AMOUNT_COLUMN, BackupValueProblem::NonInteger)));
     }
     if !text(row, 3)?.is_some_and(known_currency) {
-        return Ok(Some("an unknown currency_code"));
+        return Ok(Some((CURRENCY_COLUMN, BackupValueProblem::Unknown)));
     }
     if !known_exponent(row.get_ref(8).map_err(invalid_backup)?) {
-        return Ok(Some("a currency_exponent outside 0-18"));
+        return Ok(Some((EXPONENT_COLUMN, BackupValueProblem::ExponentOutOfRange)));
     }
     if !text(row, 4)?.is_some_and(known_currency) {
-        return Ok(Some("an unknown main_currency_code"));
+        return Ok(Some((MAIN_CURRENCY_COLUMN, BackupValueProblem::Unknown)));
     }
     if !text(row, 5)?.is_some_and(known_source) {
-        return Ok(Some("an unknown rate_source"));
+        return Ok(Some((RATE_SOURCE_COLUMN, BackupValueProblem::Unknown)));
     }
     if !text(row, 6)?.is_some_and(|rate_date| rate_date.trim().is_empty() || is_iso_date(rate_date)) {
-        return Ok(Some("a malformed rate_date"));
+        return Ok(Some((RATE_DATE_COLUMN, BackupValueProblem::Malformed)));
     }
     Ok(spent_at_problem(text(row, 7)?, utc))
 }
 
-fn spent_at_problem(spent_at: Option<&str>, utc: &DeviceZone) -> Option<&'static str> {
+fn spent_at_problem(spent_at: Option<&str>, utc: &DeviceZone) -> Option<Problem> {
     match spent_at.and_then(|value| utc.local_date(value)) {
-        None => Some("an unreadable spent_at"),
-        Some(date) if !has_four_digit_year(date.year()) => Some("a spent_at year outside 0000-9999"),
+        None => Some((SPENT_AT_COLUMN, BackupValueProblem::Unreadable)),
+        Some(date) if !has_four_digit_year(date.year()) => Some((SPENT_AT_COLUMN, BackupValueProblem::YearOutOfRange)),
         Some(_) => None,
     }
 }
@@ -78,26 +93,26 @@ fn check_saved_rates(conn: &Connection) -> Result<(), StoreError> {
         .map_err(invalid_backup)?;
     let mut rows = statement.query([]).map_err(invalid_backup)?;
     while let Some(row) = rows.next().map_err(invalid_backup)? {
-        if let Some(problem) = saved_rate_problem(row)? {
-            let id: i64 = row.get(0).map_err(invalid_backup)?;
-            return Err(refused(format!("saved exchange rate {id} has {problem}")));
+        if let Some((column, problem)) = saved_rate_problem(row)? {
+            let rate_id: i64 = row.get(0).map_err(invalid_backup)?;
+            return Err(refused(ErrorCode::BackupSavedRateValue { rate_id, column: column.into(), problem }));
         }
     }
     Ok(())
 }
 
-fn saved_rate_problem(row: &Row) -> Result<Option<&'static str>, StoreError> {
+fn saved_rate_problem(row: &Row) -> Result<Option<Problem>, StoreError> {
     if !text(row, 1)?.is_some_and(known_currency) {
-        return Ok(Some("an unknown from_code"));
+        return Ok(Some((FROM_CODE_COLUMN, BackupValueProblem::Unknown)));
     }
     if !text(row, 2)?.is_some_and(known_currency) {
-        return Ok(Some("an unknown to_code"));
+        return Ok(Some((TO_CODE_COLUMN, BackupValueProblem::Unknown)));
     }
     if !text(row, 3)?.is_some_and(is_iso_date) {
-        return Ok(Some("a malformed rate_date"));
+        return Ok(Some((RATE_DATE_COLUMN, BackupValueProblem::Malformed)));
     }
     if !text(row, 4)?.is_some_and(known_source) {
-        return Ok(Some("an unknown source"));
+        return Ok(Some((SOURCE_COLUMN, BackupValueProblem::Unknown)));
     }
     Ok(None)
 }
@@ -108,7 +123,7 @@ fn check_main_currency(conn: &Connection) -> Result<(), StoreError> {
         .optional()
         .map_err(invalid_backup)?;
     match value {
-        Some(code) if !known_currency(&code) => Err(refused("the main currency setting is not a known currency".into())),
+        Some(code) if !known_currency(&code) => Err(refused(ErrorCode::BackupMainCurrencyUnknown)),
         _ => Ok(()),
     }
 }
@@ -148,8 +163,8 @@ fn is_iso_date(text: &str) -> bool {
     shaped && NaiveDate::parse_from_str(date, BARE_DATE_FORMAT).is_ok()
 }
 
-fn refused(detail: String) -> StoreError {
-    StoreError::Validation(format!("invalid backup: {detail}"))
+fn refused(code: ErrorCode) -> StoreError {
+    StoreError::Validation(code)
 }
 
 #[cfg(test)]
@@ -203,7 +218,7 @@ mod tests {
 
     fn refusal(conn: &Connection) -> String {
         match validate_current_db(conn) {
-            Err(StoreError::Validation(message)) => message,
+            Err(StoreError::Validation(code)) => code.to_string(),
             other => panic!("expected a refusal, got {other:?}"),
         }
     }

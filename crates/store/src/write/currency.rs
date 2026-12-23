@@ -3,7 +3,7 @@ use zone::DeviceZone;
 use rusqlite::{params, Connection};
 
 use crate::currency::{lookup, Currency, DEFAULT_MAIN_CURRENCY, MAIN_CURRENCY_KEY};
-use crate::error::StoreError;
+use crate::error::{ErrorCode, StoreError};
 use crate::models::{RateInput, RateSource};
 
 pub struct Conversion {
@@ -18,7 +18,7 @@ pub struct Conversion {
 const SAME_RATE: &str = "1";
 
 fn known(code: &str) -> Result<&'static Currency, StoreError> {
-    lookup(code).ok_or_else(|| StoreError::Validation(format!("unknown currency: {}", code.trim())))
+    lookup(code).ok_or_else(|| StoreError::Validation(ErrorCode::UnknownCurrency { code: code.trim().to_string() }))
 }
 
 pub fn main_currency(conn: &Connection) -> Result<&'static Currency, StoreError> {
@@ -74,7 +74,7 @@ pub(crate) fn convert_for(
     if currency.code == main.code {
         return Ok(same(main, amount_minor));
     }
-    let rate = rate.ok_or_else(|| StoreError::Validation(format!("exchange rate required for {}", currency.code)))?;
+    let rate = rate.ok_or_else(|| StoreError::Validation(ErrorCode::RateRequired { currency: currency.code.to_string() }))?;
     converted(currency, main, amount_minor, rate)
 }
 
@@ -175,12 +175,12 @@ pub fn rebase_main_currency(
             same(main, *amount_minor)
         } else {
             let date = rate_date_for(spent_at, zone)
-                .ok_or_else(|| StoreError::Validation(format!("expense {id} has an unreadable date")))?;
+                .ok_or(StoreError::Validation(ErrorCode::ExpenseDateUnreadable { expense_id: *id }))?;
             let rate = rates
                 .iter()
                 .find(|(code, rate)| lookup(code).is_some_and(|found| found.code == currency.code) && rate.date == date)
                 .map(|(_, rate)| rate)
-                .ok_or_else(|| StoreError::Validation(format!("missing rate for {} on {date}", currency.code)))?;
+                .ok_or_else(|| StoreError::Validation(ErrorCode::RateMissing { currency: currency.code.to_string(), date: date.clone() }))?;
             remember_rate(&tx, currency.code, main.code, rate, now)?;
             converted(currency, main, *amount_minor, rate)?
         };

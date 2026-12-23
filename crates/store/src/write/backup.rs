@@ -12,7 +12,7 @@ const BACKUP_PAUSE_MILLIS: u64 = 10;
 pub fn restore_from_file(live: &mut Connection, candidate_path: &str, now: DateTime<Utc>) -> Result<(), StoreError> {
     crate::read::backup::validate_db_file(candidate_path)?;
     let candidate = crate::db::open_without_backup(candidate_path, now).map_err(|error| match error {
-        StoreError::Db(cause) => StoreError::Validation(format!("invalid backup: {cause}")),
+        StoreError::Db(cause) => crate::read::backup::invalid_backup(cause),
         other => other,
     })?;
     crate::read::backup::validate_current_db(&candidate)?;
@@ -172,7 +172,7 @@ mod tests {
         let result = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now());
 
         assert!(
-            matches!(&result, Err(StoreError::Validation(message)) if message == "invalid backup: expense 1 has an unreadable spent_at"),
+            matches!(&result, Err(StoreError::Validation(message)) if message.to_string() == "invalid backup: expense 1 has an unreadable spent_at"),
             "{result:?}"
         );
         assert_eq!(notes(&live), ["must survive"]);
@@ -193,7 +193,7 @@ mod tests {
         let result = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now());
 
         assert!(
-            matches!(&result, Err(StoreError::Validation(message)) if message == "invalid backup: expense 7 has an unknown currency_code"),
+            matches!(&result, Err(StoreError::Validation(message)) if message.to_string() == "invalid backup: expense 7 has an unknown currency_code"),
             "{result:?}"
         );
         assert_eq!(notes(&live), ["must survive"]);

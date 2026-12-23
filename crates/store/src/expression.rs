@@ -1,10 +1,10 @@
-use crate::error::StoreError;
+use crate::error::{ErrorCode, StoreError};
 
 const DECIMAL_BASE: i128 = 10;
-const INVALID: &str = "enter an amount like 245 or 120+35*2";
-const NOT_POSITIVE: &str = "amount must be positive";
-const DIVIDE_BY_ZERO: &str = "cannot divide by zero";
-const TOO_LARGE: &str = "amount is too large";
+const INVALID: ErrorCode = ErrorCode::AmountInvalid;
+const NOT_POSITIVE: ErrorCode = ErrorCode::AmountNotPositive;
+const DIVIDE_BY_ZERO: ErrorCode = ErrorCode::DivideByZero;
+const TOO_LARGE: ErrorCode = ErrorCode::AmountTooLarge;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Token {
@@ -23,8 +23,8 @@ struct Ratio {
     denominator: i128,
 }
 
-fn invalid(message: &str) -> StoreError {
-    StoreError::Validation(message.to_string())
+fn invalid(code: ErrorCode) -> StoreError {
+    StoreError::Validation(code)
 }
 
 fn gcd(mut left: i128, mut right: i128) -> i128 {
@@ -188,8 +188,8 @@ impl Parser {
     }
 }
 
-const INVALID_RATE: &str = "exchange rate must be a positive number like 63.81";
-const CONVERTS_TO_ZERO: &str = "converted amount rounds to zero";
+const INVALID_RATE: ErrorCode = ErrorCode::RateInvalid;
+const CONVERTS_TO_ZERO: ErrorCode = ErrorCode::ConversionRoundsToZero;
 
 pub fn parse_rate(rate: &str) -> Result<(), StoreError> {
     rate_ratio(rate).map(|_| ())

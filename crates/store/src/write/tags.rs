@@ -6,7 +6,7 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, TransactionBehavior};
 
-use crate::error::StoreError;
+use crate::error::{ErrorCode, StoreError};
 use crate::models::{NewTag, Tag, DEFAULT_TAG_CATEGORY};
 use crate::read;
 
@@ -27,7 +27,7 @@ pub fn create_in(conn: &Connection, new: &NewTag, now: DateTime<Utc>) -> Result<
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
                 params![id, name, new.color, category, new.is_transfer, now],
             )
-            .map_err(|error| duplicate_or(error, "a tag with that ID or name already exists"))?;
+            .map_err(|error| duplicate_or(error, ErrorCode::TagIdOrNameTaken))?;
             read::tags::get(conn, id)
         }
         None => {
@@ -36,7 +36,7 @@ pub fn create_in(conn: &Connection, new: &NewTag, now: DateTime<Utc>) -> Result<
                  VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
                 params![name, new.color, category, new.is_transfer, now],
             )
-            .map_err(|error| duplicate_or(error, "a tag with that name already exists"))?;
+            .map_err(|error| duplicate_or(error, ErrorCode::TagNameTaken))?;
             read::tags::get(conn, conn.last_insert_rowid())
         }
     }
@@ -55,7 +55,7 @@ pub fn update(conn: &mut Connection, id: i64, new: &NewTag, now: DateTime<Utc>) 
                 "UPDATE tags SET name = ?2, color = ?3, category = ?4, is_transfer = ?5, updated_at = ?6 WHERE id = ?1",
                 params![id, name, new.color, category, new.is_transfer, now],
             )
-            .map_err(|error| duplicate_or(error, "a tag with that name already exists"))?;
+            .map_err(|error| duplicate_or(error, ErrorCode::TagNameTaken))?;
         if changed == 0 {
             return Err(StoreError::NotFound);
         }
@@ -70,7 +70,7 @@ pub fn update(conn: &mut Connection, id: i64, new: &NewTag, now: DateTime<Utc>) 
             "UPDATE tags SET id = ?2, name = ?3, color = ?4, category = ?5, is_transfer = ?6, updated_at = ?7 WHERE id = ?1",
             params![id, new_id, name, new.color, category, new.is_transfer, now],
         )
-        .map_err(|error| duplicate_or(error, "a tag with that ID or name already exists"))?;
+        .map_err(|error| duplicate_or(error, ErrorCode::TagIdOrNameTaken))?;
     if changed == 0 {
         return Err(StoreError::NotFound);
     }
@@ -93,7 +93,7 @@ pub fn delete(conn: &mut Connection, id: i64) -> Result<(), StoreError> {
 pub fn rename_category(conn: &mut Connection, from: &str, to: &str, now: DateTime<Utc>) -> Result<usize, StoreError> {
     let target = to.trim();
     if target.is_empty() {
-        return Err(StoreError::Validation("category name is required".into()));
+        return Err(StoreError::Validation(ErrorCode::CategoryNameRequired));
     }
     let now = now.to_rfc3339();
     let tx = conn.transaction()?;
@@ -108,7 +108,7 @@ pub fn rename_category(conn: &mut Connection, from: &str, to: &str, now: DateTim
 fn validate(new: &NewTag) -> Result<(String, String), StoreError> {
     let name = new.name.trim();
     if name.is_empty() {
-        return Err(StoreError::Validation("tag name is required".into()));
+        return Err(StoreError::Validation(ErrorCode::TagNameRequired));
     }
     let category = new.category.trim();
     let category = if category.is_empty() { DEFAULT_TAG_CATEGORY } else { category };
@@ -117,21 +117,19 @@ fn validate(new: &NewTag) -> Result<(String, String), StoreError> {
 
 fn validate_id(id: i64) -> Result<(), StoreError> {
     if id < 0 {
-        Err(StoreError::Validation(
-            "tag ID must be a non-negative integer".into(),
-        ))
+        Err(StoreError::Validation(ErrorCode::TagIdNegative))
     } else {
         Ok(())
     }
 }
 
-fn duplicate_or(error: rusqlite::Error, msg: &str) -> StoreError {
+fn duplicate_or(error: rusqlite::Error, code: ErrorCode) -> StoreError {
     let is_constraint = matches!(
         &error,
         rusqlite::Error::SqliteFailure(failure, _) if failure.code == rusqlite::ErrorCode::ConstraintViolation
     );
     if is_constraint {
-        StoreError::Validation(msg.to_string())
+        StoreError::Validation(code)
     } else {
         StoreError::Db(error)
     }

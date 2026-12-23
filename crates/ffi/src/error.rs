@@ -29,7 +29,7 @@ mod tests {
 
     #[test]
     fn validation_keeps_the_user_facing_text() {
-        let mapped = FfiError::from(StoreError::Validation("amount must be positive".into()));
+        let mapped = FfiError::from(StoreError::Validation(store::error::ErrorCode::AmountNotPositive));
         assert!(matches!(mapped, FfiError::Validation { ref detail } if detail == "amount must be positive"));
     }
 

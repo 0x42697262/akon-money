@@ -8,11 +8,12 @@ use rusqlite::{Connection, OpenFlags, MAIN_DB};
 
 use crate::constants::{INTEGRITY_CHECK_OK, USER_VERSION_PRAGMA};
 use crate::db::SCHEMA_VERSION;
-use crate::error::StoreError;
+use crate::error::{ErrorCode, StoreError};
 use crate::files::{remove_if_present, size_if_present};
 use crate::models::{BackupSummary, DbStats};
 
 const WAL_SUFFIX: &str = "-wal";
+const NO_INTEGRITY_RESULT: &str = "no result";
 
 /// Size of the database file plus its WAL file, and the row counts.
 pub fn stats(conn: &Connection, db_path: &str) -> Result<DbStats, StoreError> {
@@ -41,9 +42,7 @@ pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
         .map_err(invalid_backup)?;
     let version = validate_health(&conn)?;
     if !(1..=SCHEMA_VERSION).contains(&version) {
-        return Err(StoreError::Validation(format!(
-            "invalid backup: unsupported schema version {version}"
-        )));
+        return Err(StoreError::Validation(ErrorCode::BackupSchemaUnsupported { version }));
     }
 
     for table in ["expenses", "tags", "expense_tags"] {
@@ -55,9 +54,7 @@ pub fn validate_db_file(path: &str) -> Result<(), StoreError> {
             )
             .map_err(invalid_backup)?;
         if count != 1 {
-            return Err(StoreError::Validation(format!(
-                "invalid backup: missing '{table}' table"
-            )));
+            return Err(StoreError::Validation(ErrorCode::BackupTableMissing { table: table.to_string() }));
         }
     }
     Ok(())
@@ -90,9 +87,7 @@ pub fn inspect_db_file(path: &str) -> Result<BackupSummary, StoreError> {
 pub fn validate_current_db(conn: &Connection) -> Result<(), StoreError> {
     let version = validate_health(conn)?;
     if version != SCHEMA_VERSION {
-        return Err(StoreError::Validation(format!(
-            "invalid backup: expected schema version {SCHEMA_VERSION}, found {version}"
-        )));
+        return Err(StoreError::Validation(ErrorCode::BackupSchemaMismatch { expected: SCHEMA_VERSION, found: version }));
     }
 
     for sql in [
@@ -116,15 +111,11 @@ fn validate_health(conn: &Connection) -> Result<i64, StoreError> {
         checked = true;
         let result: String = row.get(0).map_err(invalid_backup)?;
         if result != INTEGRITY_CHECK_OK {
-            return Err(StoreError::Validation(format!(
-                "invalid backup: integrity check failed: {result}"
-            )));
+            return Err(StoreError::Validation(ErrorCode::BackupIntegrityFailed { result }));
         }
     }
     if !checked {
-        return Err(StoreError::Validation(
-            "invalid backup: integrity check returned no result".into(),
-        ));
+        return Err(StoreError::Validation(ErrorCode::BackupIntegrityFailed { result: NO_INTEGRITY_RESULT.into() }));
     }
 
     let mut foreign_key_check = conn
@@ -132,9 +123,7 @@ fn validate_health(conn: &Connection) -> Result<i64, StoreError> {
         .map_err(invalid_backup)?;
     let mut rows = foreign_key_check.query([]).map_err(invalid_backup)?;
     if rows.next().map_err(invalid_backup)?.is_some() {
-        return Err(StoreError::Validation(
-            "invalid backup: foreign key check failed".into(),
-        ));
+        return Err(StoreError::Validation(ErrorCode::BackupForeignKeysFailed));
     }
 
     conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0))
@@ -142,7 +131,7 @@ fn validate_health(conn: &Connection) -> Result<i64, StoreError> {
 }
 
 pub(crate) fn invalid_backup(error: rusqlite::Error) -> StoreError {
-    StoreError::Validation(format!("invalid backup: {error}"))
+    StoreError::Validation(ErrorCode::BackupUnreadable { cause: error.to_string() })
 }
 
 #[cfg(test)]
@@ -360,7 +349,7 @@ mod tests {
 
         assert!(matches!(
             validate_db_file(path.to_str().unwrap()),
-            Err(StoreError::Validation(message)) if message.contains("unsupported schema version")
+            Err(StoreError::Validation(message)) if message.to_string().contains("unsupported schema version")
         ));
         remove_if_present(&path);
     }
@@ -378,7 +367,7 @@ mod tests {
 
         assert!(matches!(
             validate_db_file(path.to_str().unwrap()),
-            Err(StoreError::Validation(message)) if message.contains("foreign key check failed")
+            Err(StoreError::Validation(message)) if message.to_string().contains("foreign key check failed")
         ));
         remove_if_present(&path);
     }
