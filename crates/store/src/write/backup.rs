@@ -18,25 +18,24 @@ pub fn restore_from_file(live: &mut Connection, candidate_path: &str, now: DateT
         other => other,
     })?;
     crate::read::backup::validate_current_db(&candidate)?;
-    let repaired_dates = repair_dates(&mut candidate, now)?;
+    let repaired_dates = repair_dates(&mut candidate)?;
 
     let backup = Backup::new(&candidate, live)?;
     backup.run_to_completion(BACKUP_PAGES_PER_STEP, Duration::from_millis(BACKUP_PAUSE_MILLIS), None)?;
     Ok(RestoreOutcome { repaired_dates })
 }
 
-fn repair_dates(candidate: &mut Connection, now: DateTime<Utc>) -> Result<u64, StoreError> {
+fn repair_dates(candidate: &mut Connection) -> Result<u64, StoreError> {
     let tx = candidate.transaction()?;
     let stored: Vec<(i64, String)> = {
         let mut statement = tx.prepare("SELECT id, spent_at FROM expenses WHERE typeof(spent_at) = 'text'")?;
         let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
         rows.collect::<rusqlite::Result<Vec<_>>>()?
     };
-    let now = now.to_rfc3339();
     let mut count: u64 = 0;
     for (id, spent_at) in stored {
         if let Some(fixed) = repaired(&spent_at) {
-            tx.execute("UPDATE expenses SET spent_at = ?2, updated_at = ?3 WHERE id = ?1", params![id, fixed, now])?;
+            tx.execute("UPDATE expenses SET spent_at = ?2 WHERE id = ?1", params![id, fixed])?;
             count = count.saturating_add(1);
         }
     }
@@ -272,6 +271,29 @@ mod tests {
                 "9999-12-31T23:00:00-05:00",
             ]
         );
+        drop(live);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
+    }
+
+    #[test]
+    fn the_restore_repair_writes_only_spent_at_and_keeps_the_backups_updated_at() {
+        let (mut live, live_path) = live("live-repair-updated.db", "replaced");
+        let candidate_path = tmp("candidate-repair-updated.db");
+        let candidate = crate::db::open(candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+        insert_expense(&candidate, "repaired");
+        candidate.execute("UPDATE expenses SET spent_at = '+02026-07-08', updated_at = '2026-01-02T03:04:05Z'", []).unwrap();
+        drop(candidate);
+
+        let outcome = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+
+        assert_eq!(outcome.repaired_dates, 1);
+        let row: (String, String, String) = live
+            .query_row("SELECT spent_at, created_at, updated_at FROM expenses", [], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(row, ("2026-07-08".into(), "2026-01-01".into(), "2026-01-02T03:04:05Z".into()));
         drop(live);
         remove_db_files(&live_path);
         remove_db_files(&candidate_path);
