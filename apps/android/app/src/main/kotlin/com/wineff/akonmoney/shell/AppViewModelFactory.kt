@@ -17,6 +17,7 @@ import com.wineff.akonmoney.ui.feature.insights.ReportSources
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareViewModel
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumViewModel
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionViewModel
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualViewModel
 import com.wineff.akonmoney.ui.feature.more.MoreViewModel
@@ -106,6 +107,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
                 )
             },
             DrillViewModel::class.java to { extras, route -> drill(extras, route) },
+            MomentumViewModel::class.java to { extras, route -> momentum(extras, route) },
         )
 
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -132,6 +134,16 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         currency = container.currency,
         zone = clock.zone,
         today = LocalDate.now(clock),
+    )
+
+    private fun momentum(extras: CreationExtras, route: Route?) = MomentumViewModel(
+        savedState = extras.createSavedStateHandle(),
+        adjust = (route as? Route.Momentum)?.adjust ?: false,
+        momentum = container.momentum,
+        tags = container.tags,
+        preferences = container.preferences,
+        currency = container.currency,
+        clock = clock,
     )
 
     private fun history(extras: CreationExtras) = HistoryViewModel(

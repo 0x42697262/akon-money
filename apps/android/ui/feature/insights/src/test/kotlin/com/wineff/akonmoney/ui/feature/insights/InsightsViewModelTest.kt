@@ -796,6 +796,7 @@ class InsightsViewModelTest {
     fun `momentum is a live report entry summarizing all time with the saved settings`() = runTest(dispatcher) {
         val viewModel = started()
         assertEquals(MomentumSummary.NoSpending, viewModel.state.value.momentum)
+        assertEquals(Route.Momentum(), routeOf(ReportKind.Momentum))
         assertEquals(MomentumCall(DateRange(), MomentumOptions()), momentum.calls.last())
 
         momentum.reportOf = { NO_BIG_MOMENTUM }

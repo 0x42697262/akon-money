@@ -73,6 +73,8 @@ sealed interface Route : Serializable {
 
     data class InsightDetail(val detail: InsightDrill) : Route
 
+    data class Momentum(val adjust: Boolean = false) : Route
+
     data class AddExpense(val seed: ExpenseSeed = ExpenseSeed()) : Route
 
     data class EditExpense(val expenseId: Long) : Route
