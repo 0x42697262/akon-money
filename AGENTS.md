@@ -147,7 +147,9 @@ environment and no secrets. It restores the Nix store (`nix-community/cache-nix-
 Cargo caches and saves them only on a push to `main`, because a tag run can restore only caches from
 its own ref or `main`. The release `build` job restores the same caches and never saves; the `sign`
 job has no cache step. `scripts/tests/ci-workflow.sh` and `scripts/tests/release-workflow.sh` check
-this; keep the restore steps identical in both workflows.
+this; keep the restore steps identical in both workflows. After a suspected dependency compromise,
+run `gh cache delete --all` before the next tag (restored build outputs and the Nix store are used
+as they are).
 
 ## Releases
 

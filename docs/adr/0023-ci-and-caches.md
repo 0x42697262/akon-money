@@ -82,9 +82,16 @@ newer ones), so two sets of keys (about 7 GB) can exist at once, still under the
   `main` run after a `flake.lock`, Gradle or `Cargo.lock` change restores the previous cache through
   the prefix and writes a new one.
 - A tag pushed before `main`'s CI run has saved the caches builds cold, as before.
-- Restored Nix store paths are trusted as they are (the action merges the store database); the
-  restored Gradle artifacts still pass `verification-metadata.xml`. Only code that ran on `main`
-  can write any of these caches, and that code is already trusted to build the release.
+- Restored dependency artifacts in Gradle's `modules-2` still pass `verification-metadata.xml`, but
+  Gradle build-cache outputs (`build-cache-1`), transforms (`9.9.0`), the unpacked wrapper
+  distribution (its `distributionSha256Sum` is checked only on download) and the restored Nix store
+  (the action merges the store database; Nix checks no hash or signature) are used as they are.
+  Only `main` runs write the caches, so no new writer is trusted. The caches do add persistence:
+  something that ran during `scripts/check.sh` on `main` (a compromised Gradle plugin or crate build
+  script) could tamper with `/nix` or `~/.gradle` before the save, and the prefix fallback carries
+  that into later keys and every later release `build` job (never `sign`).
+- Recovery: after a suspected dependency compromise, run `gh cache delete --all` before the next
+  tag, so the next `main` run rebuilds every cache from scratch.
 - The Gradle cache restored through the prefix carries old dependencies forward until Gradle's own
   cleanup drops the ones unused for 30 days; a fresh `gradle-wrapper.properties` or `libs.versions.toml` key does not start
   from empty.
