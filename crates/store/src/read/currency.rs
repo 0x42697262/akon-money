@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use crate::currency::lookup;
 use crate::models::RateSource;
+use crate::spent_at::needs_date;
 use crate::write::currency::rate_date_for;
 use zone::DeviceZone;
 
@@ -81,6 +82,9 @@ pub fn rebase_needs(conn: &Connection, new_main_code: &str, zone: &DeviceZone) -
     let mut needs = BTreeSet::new();
     for row in rows {
         let (from_code, spent_at) = row?;
+        if needs_date(&spent_at) {
+            continue;
+        }
         if let Some(rate_date) = rate_date_for(&spent_at, zone) {
             needs.insert((rate_date, from_code));
         }
@@ -92,8 +96,8 @@ pub fn rebase_needs(conn: &Connection, new_main_code: &str, zone: &DeviceZone) -
 mod tests {
     use rusqlite::Connection;
 
-    use crate::models::{RateInput, RateSource};
-    use crate::read::currency::list_rates;
+    use crate::models::{RateInput, RateNeed, RateSource};
+    use crate::read::currency::{list_rates, rebase_needs};
     use crate::test_clock::fixed_now;
     use crate::write::currency::remember_rate;
 
@@ -132,5 +136,43 @@ mod tests {
                 ("USD", "PHP", "63.813", "2026-11-13", "ecb"),
             ]
         );
+    }
+
+    fn insert_usd(conn: &Connection, spent_at: &str) -> i64 {
+        conn.execute(
+            "INSERT INTO expenses (amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at,
+                 main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date)
+             VALUES (1000, 'USD', 2, '', ?1, '2026-01-01', '2026-01-01', 58000, 'PHP', '58', 'manual', '2026-11-14')",
+            [spent_at],
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    }
+
+    #[test]
+    fn rebase_needs_leave_out_rows_that_need_a_date() {
+        let conn = mem();
+        insert_usd(&conn, "2026-11-14T12:00:00+08:00");
+        for spent_at in ["+12026-07-08", "-0001-01-01", "9999-12-31T23:00:00-05:00", "0000-01-01T00:00:00+08:00", "someday"] {
+            insert_usd(&conn, spent_at);
+        }
+        let manila = zone::DeviceZone::parse("Asia/Manila").unwrap();
+
+        let needs = rebase_needs(&conn, "EUR", &manila).unwrap();
+
+        assert_eq!(needs, vec![RateNeed { from_code: "USD".into(), rate_date: "2026-11-14".into() }]);
+    }
+
+    #[test]
+    fn rebasing_still_refuses_while_a_foreign_row_needs_a_date() {
+        let mut conn = mem();
+        insert_usd(&conn, "+12026-07-08");
+        let manila = zone::DeviceZone::parse("Asia/Manila").unwrap();
+
+        let result = crate::write::currency::rebase_main_currency(&mut conn, "EUR", &[], &manila, fixed_now());
+
+        assert!(result.is_err(), "{result:?}");
+        let main: String = conn.query_row("SELECT main_currency_code FROM expenses", [], |row| row.get(0)).unwrap();
+        assert_eq!(main, "PHP");
     }
 }
