@@ -1329,4 +1329,30 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_row_that_needs_a_date_in_the_device_zone_cannot_make_a_bill_recurring() {
+        let mut conn = mem();
+        for at in [
+            "0000-01-01T00:00:00Z",
+            "0000-01-31T12:00:00Z",
+            "0000-02-29T12:00:00Z",
+            "0000-03-31T12:00:00Z",
+        ] {
+            create_at(&mut conn, 100, vec![0], at);
+        }
+        let mut march = query();
+        march.from = Some("0000-03-01".into());
+        march.to = Some("0000-03-31".into());
+
+        let days = day_summaries(&conn, &march, &manila()).unwrap();
+
+        assert_eq!(
+            days.iter()
+                .map(|day| (day.date.as_str(), day.recurring_minor))
+                .collect::<Vec<_>>(),
+            [("0000-03-30", 0)]
+        );
+        assert_eq!(needing_date(&conn, &manila()).unwrap().len(), 1);
+    }
 }
