@@ -150,26 +150,39 @@ debug_certs
 run_sign "$sandbox/in.apk" "$sandbox/out.apk"
 check "it refuses the debug key" refused "debug key"
 check "no temp file is left after refusing the debug key" no_temp_left
+check "refusing the debug key prints no password" output_lacks_passwords
 
 other_certs
 run_sign "$sandbox/in.apk" "$sandbox/out.apk"
 check "it refuses an unexpected certificate" refused "unexpected certificate"
 check "no temp file is left after refusing a certificate" no_temp_left
+check "refusing a certificate prints no password" output_lacks_passwords
 
 release_certs
 rm -f "$sandbox/apps/android/keystore.properties"
 run_sign "$sandbox/in.apk" "$sandbox/out.apk"
 check "it fails cleanly on a missing keystore.properties" failed_before_tools "keystore.properties is missing"
+check "a missing keystore.properties prints no password" output_lacks_passwords
 
 grep -v '^keyPassword=' "$sandbox/keystore.properties" >"$sandbox/apps/android/keystore.properties"
 run_sign "$sandbox/in.apk" "$sandbox/out.apk"
 check "it fails cleanly on a keystore.properties without keyPassword" failed_before_tools "keyPassword"
+check "a missing keyPassword prints no password" output_lacks_passwords
+
+cp "$sandbox/keystore.properties" "$sandbox/apps/android/keystore.properties"
+rm -f "$sandbox/apps/android/release.keystore"
+run_sign "$sandbox/in.apk" "$sandbox/out.apk"
+check "it fails cleanly on a missing keystore file" failed_before_tools "keystore named by"
+check "a missing keystore file prints no password" output_lacks_passwords
+touch "$sandbox/apps/android/release.keystore"
 
 cp "$sandbox/keystore.properties" "$sandbox/apps/android/keystore.properties"
 run_sign "$sandbox/missing.apk" "$sandbox/out.apk"
 check "it fails cleanly on a missing input APK" failed_before_tools "no unsigned APK"
+check "a missing input APK prints no password" output_lacks_passwords
 
 run_sign "$sandbox/in.apk"
 check "it needs both arguments" failed_before_tools "Usage:"
+check "a missing argument prints no password" output_lacks_passwords
 
 [ "$failures" = 0 ]
