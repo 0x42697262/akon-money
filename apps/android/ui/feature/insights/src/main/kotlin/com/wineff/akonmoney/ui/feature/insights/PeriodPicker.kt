@@ -24,27 +24,30 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.ui.core.components.DropdownMenu
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import com.wineff.akonmoney.ui.core.R as CoreR
 
 private val ChipIconSize = 18.dp
-private const val SPAN_PATTERN = "MMM d"
-private const val SPAN_YEAR_PATTERN = "MMM d, yyyy"
 
 @Composable
 internal fun periodLabel(period: InsightsPeriod, from: LocalDate?, to: LocalDate?): String {
     if (period.range != InsightsRange.Custom || from == null || to == null) {
         return stringResource(period.range.title())
     }
-    val pattern = if (from.year == to.year) SPAN_PATTERN else SPAN_YEAR_PATTERN
-    val format = DateTimeFormatter.ofPattern(pattern, currentLocale())
-    return stringResource(R.string.insights_period_span, from.format(format), to.format(format))
+    val skeleton = if (from.year == to.year) DateSkeleton.Day else DateSkeleton.DayYear
+    val locale = currentLocale()
+    return stringResource(
+        R.string.insights_period_span,
+        DateFormats.format(from, skeleton, locale),
+        DateFormats.format(to, skeleton, locale),
+    )
 }
 
 @Composable

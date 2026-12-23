@@ -8,10 +8,9 @@ import com.wineff.akonmoney.domain.report.SpikeKind
 import com.wineff.akonmoney.domain.report.UnusualSpending
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
-import com.wineff.akonmoney.ui.core.format.formatMajor
+import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.format.formatRatio
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -26,13 +25,16 @@ fun unusualSummary(report: UnusualSpending, today: LocalDate): UnusualSummary {
     return if (count > 0) UnusualSummary.ThisMonth(count) else UnusualSummary.Quiet
 }
 
-fun ratioText(value: Double): String =
-    BigDecimal(value).setScale(UnusualConstants.RATIO_DECIMALS, RoundingMode.HALF_UP).toPlainString()
+fun ratioText(value: Double): String = formatRatio(value, UnusualConstants.RATIO_DECIMALS)
 
-private fun percentText(value: Double): String = BigDecimal(value)
-    .setScale(UnusualConstants.PERCENT_DECIMALS, RoundingMode.HALF_UP)
-    .stripTrailingZeros()
-    .toPlainString() + UnusualConstants.PERCENT_SIGN
+private fun trimmedDecimal(text: String): String = if (UnusualConstants.DECIMAL_POINT in text) {
+    text.trimEnd(UnusualConstants.TRAILING_ZERO).trimEnd(UnusualConstants.DECIMAL_POINT)
+} else {
+    text
+}
+
+private fun percentText(value: Double): String =
+    trimmedDecimal(formatRatio(value, UnusualConstants.PERCENT_DECIMALS)) + UnusualConstants.PERCENT_SIGN
 
 private class TagLookup(tags: List<Tag>) {
     private val byName = tags.distinctBy { it.name }.associateBy { it.name }
@@ -50,11 +52,11 @@ fun unusualRows(report: UnusualSpending, tags: List<Tag>, format: CurrencyFormat
             id = expense.id,
             tag = lookup.of(expense.category, expense.color),
             date = expense.date,
-            amount = formatMajor(expense.amount, format, FractionMode.Auto),
+            amount = formatMoney(expense.amountMinor, format, FractionMode.Auto),
             note = expense.note.trim(),
             severity = expense.severity,
             multiple = expense.multipleOfMedian?.let(::ratioText),
-            median = formatMajor(expense.median, format),
+            median = formatMoney(expense.medianMinor, format, FractionMode.Never),
             history = daySeed(expense.date),
         )
     }
@@ -68,11 +70,11 @@ fun spikeRows(report: UnusualSpending, tags: List<Tag>, format: CurrencyFormat):
             id = spike.id,
             tag = lookup.of(spike.category, spike.color),
             date = spike.date,
-            amount = formatMajor(spike.amount, format, FractionMode.Auto),
+            amount = formatMoney(spike.amountMinor, format, FractionMode.Auto),
             note = spike.note.trim(),
             kind = spike.kind,
             ratio = spike.ratioToMedian?.takeIf { spike.kind != SpikeKind.FreshReturn }?.let(::ratioText),
-            baseline = formatMajor(spike.rollingMedian, format),
+            baseline = formatMoney(spike.rollingMedianMinor, format, FractionMode.Never),
             gapDays = spike.gapDays?.takeIf { spike.kind != SpikeKind.Spike },
             rare = spike.id in historical,
             history = daySeed(spike.date),

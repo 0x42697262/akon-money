@@ -7,6 +7,4 @@ object ProjectionConstants {
     const val TOP_CATEGORIES = 10
     const val TOP_YEAR_CATEGORIES = 8
     const val PERCENT = 100.0
-    const val PERCENT_SIGN = "%"
-    const val MONTH_YEAR_PATTERN = "MMM yyyy"
 }

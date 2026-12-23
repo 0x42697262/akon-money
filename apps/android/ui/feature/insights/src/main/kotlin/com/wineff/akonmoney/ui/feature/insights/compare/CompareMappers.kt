@@ -8,9 +8,11 @@ import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.domain.report.TagComparison
 import com.wineff.akonmoney.domain.report.TagComparisonRow
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
-import com.wineff.akonmoney.ui.core.format.formatMajor
+import com.wineff.akonmoney.ui.core.format.FractionMode
+import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.format.formatUnsignedPercent
+import com.wineff.akonmoney.ui.core.format.minorUnit
 import java.time.LocalDate
-import kotlin.math.roundToInt
 
 fun selectedTags(selection: CompareSelection, tags: List<Tag>): List<Tag> {
     val byId = tags.associateBy { it.id }
@@ -19,9 +21,7 @@ fun selectedTags(selection: CompareSelection, tags: List<Tag>): List<Tag> {
 
 fun compareSummary(selection: CompareSelection, tags: List<Tag>): CompareSummary {
     val picked = selectedTags(selection, tags)
-    return if (picked.size <
-        CompareConstants.MIN_TAGS
-    ) {
+    return if (picked.size < CompareConstants.MIN_TAGS) {
         CompareSummary.Empty
     } else {
         CompareSummary.Ready(picked.map { it.name })
@@ -31,20 +31,22 @@ fun compareSummary(selection: CompareSelection, tags: List<Tag>): CompareSummary
 fun compareRange(period: InsightsPeriod, today: LocalDate): DateRange =
     if (period.range == InsightsRange.All) DateRange() else period.resolve(today)
 
-private fun ranked(comparison: TagComparison): List<TagComparisonRow> = comparison.rows.sortedByDescending { it.total }
+private fun ranked(comparison: TagComparison): List<TagComparisonRow> = comparison.rows.sortedByDescending {
+    it.totalMinor
+}
 
 private fun tagOf(row: TagComparisonRow, byId: Map<Long, Tag>): Tag =
     byId[row.tagId] ?: Tag(row.tagId, row.name, row.color, "", isTransfer = false)
 
-private fun shareText(share: Double): String = share.roundToInt().toString() + CompareConstants.PERCENT_SIGN
+private fun shareText(share: Double): String = formatUnsignedPercent(share / CompareConstants.PERCENT)
 
 fun compareRows(comparison: TagComparison, selected: List<Tag>, format: CurrencyFormat): List<CompareRowUi> {
     val byId = selected.associateBy { it.id }
     return ranked(comparison).map { row ->
         CompareRowUi(
             tag = tagOf(row, byId),
-            total = formatMajor(row.total, format),
-            average = formatMajor(row.average, format),
+            total = formatMoney(row.totalMinor, format, FractionMode.Never),
+            average = formatMoney(row.averageMinor, format, FractionMode.Never),
             count = row.count,
             share = shareText(row.share),
             shareFraction = (row.share / CompareConstants.PERCENT).toFloat().coerceIn(0f, 1f),
@@ -59,7 +61,12 @@ fun compareTrend(comparison: TagComparison, selected: List<Tag>, format: Currenc
         months = comparison.months,
         series =
         ranked(comparison).map { row ->
-            TrendSeriesUi(tagOf(row, byId), row.values, row.values.map { formatMajor(it, format) })
+            TrendSeriesUi(
+                tag = tagOf(row, byId),
+                values = row.valuesMinor.map { it.toDouble() },
+                texts = row.valuesMinor.map { formatMoney(it, format, FractionMode.Never) },
+            )
         },
+        axisUnit = minorUnit(format.exponent),
     )
 }

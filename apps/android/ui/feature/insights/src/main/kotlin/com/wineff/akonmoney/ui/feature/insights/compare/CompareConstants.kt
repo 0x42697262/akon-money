@@ -7,6 +7,4 @@ object CompareConstants {
     const val MIN_TAGS = 2
     const val MIN_TREND_MONTHS = 2
     const val PERCENT = 100.0
-    const val PERCENT_SIGN = "%"
-    const val MONTH_YEAR_PATTERN = "MMM yyyy"
 }

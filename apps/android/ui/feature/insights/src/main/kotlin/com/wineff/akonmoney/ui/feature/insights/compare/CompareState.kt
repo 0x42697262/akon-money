@@ -26,7 +26,7 @@ data class CompareRowUi(
 data class TrendSeriesUi(val tag: Tag, val values: List<Double>, val texts: List<String>)
 
 @Immutable
-data class CompareTrendUi(val months: List<YearMonth>, val series: List<TrendSeriesUi>)
+data class CompareTrendUi(val months: List<YearMonth>, val series: List<TrendSeriesUi>, val axisUnit: Long)
 
 sealed interface CompareDialog {
     data object Picker : CompareDialog

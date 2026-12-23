@@ -2,10 +2,11 @@ package com.wineff.akonmoney.ui.feature.insights.compare
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.insights.R
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 
 @Composable
 fun compareSummaryText(summary: CompareSummary): String = when (summary) {
@@ -15,4 +16,4 @@ fun compareSummaryText(summary: CompareSummary): String = when (summary) {
 
 @Composable
 internal fun compareMonthTitle(month: YearMonth): String =
-    month.format(DateTimeFormatter.ofPattern(CompareConstants.MONTH_YEAR_PATTERN, currentLocale()))
+    DateFormats.format(month, DateSkeleton.ShortMonthYear, currentLocale())

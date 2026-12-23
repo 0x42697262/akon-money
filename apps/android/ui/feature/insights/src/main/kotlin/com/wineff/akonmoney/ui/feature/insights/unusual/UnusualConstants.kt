@@ -14,9 +14,7 @@ object UnusualConstants {
     const val RATIO_DECIMALS = 1
     const val PERCENT_DECIMALS = 1
     const val PERCENT_SIGN = "%"
-    const val DATE_PATTERN = "MMM d"
-    const val DATE_YEAR_PATTERN = "MMM d, yyyy"
-    const val MONTH_YEAR_PATTERN = "MMM yyyy"
-    const val YEAR_PATTERN = "yyyy"
+    const val DECIMAL_POINT = '.'
+    const val TRAILING_ZERO = '0'
     const val FALLBACK_TAG_ID = -1L
 }

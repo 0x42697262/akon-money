@@ -6,11 +6,12 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.wineff.akonmoney.domain.report.SpikeKind
 import com.wineff.akonmoney.domain.report.UnusualSeverity
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.insights.R
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 
 @Composable
 fun unusualSummaryText(summary: UnusualSummary): String = when (summary) {
@@ -38,14 +39,13 @@ fun spikeLabel(kind: SpikeKind): Int = when (kind) {
 
 @Composable
 internal fun unusualDate(date: LocalDate, reference: LocalDate?): String {
-    val pattern =
-        if (date.year == (reference ?: date).year) UnusualConstants.DATE_PATTERN else UnusualConstants.DATE_YEAR_PATTERN
-    return date.format(DateTimeFormatter.ofPattern(pattern, currentLocale()))
+    val skeleton = if (date.year == (reference ?: date).year) DateSkeleton.Day else DateSkeleton.DayYear
+    return DateFormats.format(date, skeleton, currentLocale())
 }
 
 @Composable
 internal fun unusualMonth(month: YearMonth): String =
-    month.format(DateTimeFormatter.ofPattern(UnusualConstants.MONTH_YEAR_PATTERN, currentLocale()))
+    DateFormats.format(month, DateSkeleton.ShortMonthYear, currentLocale())
 
 @Composable
 internal fun rowDetail(row: UnusualRowUi, reference: LocalDate?): String {

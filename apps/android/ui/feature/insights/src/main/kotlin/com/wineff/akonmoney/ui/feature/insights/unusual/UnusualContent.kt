@@ -184,7 +184,7 @@ private fun HeatmapCard(heatmap: HeatmapUi?) {
             return@InsightCard
         }
         val locale = currentLocale()
-        val busiest = heatmap.rows.maxByOrNull { it.counts.sum() }?.tag?.name.orEmpty()
+        val busiest = heatmap.rows.maxByOrNull { row -> row.counts.sumOf { count -> count } }?.tag?.name.orEmpty()
         HeatGridChart(
             grid =
             HeatGrid(

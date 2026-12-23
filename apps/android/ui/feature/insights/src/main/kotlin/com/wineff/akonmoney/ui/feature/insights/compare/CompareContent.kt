@@ -219,6 +219,7 @@ private fun TrendCard(trend: CompareTrendUi, initialPoint: Int?) {
             axisLabels = trend.months.map { monthAxisLabel(it, locale) },
             titles = trend.months.map { compareMonthTitle(it) },
             series = trend.series.map { LineSeries(it.tag.name, it.tag.color(), it.values, it.texts) },
+            axisUnit = trend.axisUnit,
         )
     InsightCard(title = stringResource(R.string.compare_trend_title)) {
         MultiLineChart(

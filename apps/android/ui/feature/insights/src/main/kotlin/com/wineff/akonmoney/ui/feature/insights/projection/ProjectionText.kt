@@ -6,15 +6,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.TrafficLight
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.insights.R
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 
 @Composable
 internal fun projectionMonthLabel(month: YearMonth): String =
-    month.format(DateTimeFormatter.ofPattern(ProjectionConstants.MONTH_YEAR_PATTERN, currentLocale()))
+    DateFormats.format(month, DateSkeleton.ShortMonthYear, currentLocale())
 
 @Composable
 internal fun methodLabel(method: ProjectionMethod): String = stringResource(
