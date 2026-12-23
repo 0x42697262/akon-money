@@ -67,6 +67,9 @@ jobs:
           name: unsigned-apk
           path: dist
 
+      - name: Build the sign shell before the key exists
+        run: nix develop .#sign --command true
+
       - name: Write the release signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
