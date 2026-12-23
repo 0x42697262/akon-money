@@ -38,6 +38,7 @@ internal fun CsvExportDialog(dialog: BackupDialog.CsvExport, actions: BackupActi
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
                 Text(text = stringResource(R.string.csv_subtitle), style = MaterialTheme.typography.bodySmall)
+                Text(text = stringResource(R.string.csv_rate_columns_hint), style = MaterialTheme.typography.bodySmall)
                 LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
                     itemsIndexed(dialog.columns, key = { _, column -> column.key.name }) { index, column ->
                         CsvColumnRow(column, first = index == 0, last = index == dialog.columns.lastIndex, actions)

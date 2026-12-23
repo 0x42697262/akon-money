@@ -146,6 +146,11 @@ pub enum CsvColumnKey {
     Notes,
     SpentAt,
     Tags,
+    ExchangeRate,
+    RateSource,
+    RateDate,
+    MainAmountMinor,
+    MainCurrencyCode,
 }
 
 /// One configured CSV export column: which field, under what header, and any

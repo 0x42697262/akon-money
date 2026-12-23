@@ -77,10 +77,16 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
 ### CSV import and export
 - **Export CSV…** lets you choose, reorder and rename columns. Options: tag IDs instead of names,
   amounts divided by the currency exponent, and `YYYY/MM/DD` dates. It shows the file size before you save.
+  By default the file ends with each row's `exchange_rate`, `rate_source`, `rate_date`,
+  `main_amount_minor` and `main_currency_code`, so foreign-currency rows can be imported again.
 - **Import CSV…** adds rows, all or nothing. It needs `amount_minor`, `spent_at` and `tags` columns
-  in any order; `notes`, `currency_code` and `currency_exponent` are optional. Rows in a currency
-  other than the main one are refused with a `line N:` error (the file carries no exchange rate);
-  rows without a currency code are stored in the main currency.
+  in any order; `notes`, `currency_code`, `currency_exponent` and the rate columns are optional.
+  A row in a currency other than the main one is imported with its exported rate when it carries
+  the rate columns, and only if that rate gives the same main amount; without a rate it is refused
+  with a `line N:` error. Rows exported under a different main currency are refused (change the
+  main currency first). Rows without a currency code are stored in the main currency, unless their
+  rate columns show they are foreign (a `rate_source` other than `same`, or a main amount that
+  differs from the amount); those are refused, so keep `currency_code` on with the rate columns.
 
 ### Settings
 - **Appearance**: Light, Dark or System theme, Dynamic color, and color presets adapted from Mihon

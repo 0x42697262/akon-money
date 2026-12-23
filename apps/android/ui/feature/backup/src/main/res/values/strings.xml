@@ -41,6 +41,7 @@
 
     <string name="csv_title">CSV export</string>
     <string name="csv_subtitle">Choose columns and edit header names before saving.</string>
+    <string name="csv_rate_columns_hint">Keep the exchange rate and main amount columns to import foreign-currency rows again.</string>
     <string name="csv_move_up">Move column up</string>
     <string name="csv_move_down">Move column down</string>
     <string name="csv_flag_tags_as_ids">Use tag IDs</string>

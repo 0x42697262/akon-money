@@ -174,6 +174,15 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   tag". The new tag exists in **Tags**; existing names match case-insensitively.
 - [ ] Import a file with an unknown numeric tag ID or a bad date: an error is shown and no rows are
   added (all or nothing).
+- [ ] The CSV export dialog lists `exchange_rate`, `rate_source`, `rate_date`, `main_amount_minor` and
+  `main_currency_code` last, all on, under the line "Keep the exchange rate and main amount columns to
+  import foreign-currency rows again." With one PHP, one USD and one JPY expense, export with the
+  defaults, delete the three expenses, and import the file: "Imported 3 expenses"; each row shows the
+  same amount, currency, main amount and rate (Saved rates is unchanged).
+- [ ] Turn the rate columns off, export, and import that file: an error `line N: USD rows need an
+  exchange rate; only PHP rows can be imported` is shown and no rows are added.
+- [ ] In the file from the first check, change one USD row's `main_amount_minor` by 1 and import: an
+  error `line N: main_amount_minor … does not match … from the exchange rate`; no rows are added.
 
 ## Debug log
 

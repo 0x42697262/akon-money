@@ -13,7 +13,7 @@ rate lookup.
 | Device-zone dates | `crates/zone/src/lib.rs` | `DeviceZone::parse` reads the device zone ID (an IANA name, `Z` or `±HH:MM`) against the tz database bundled into the `.so` (jiff `TimeZoneDatabase::bundled()`, jiff-tzdb, IANA 2026f). `local_date` turns a stored `spent_at` into the device-zone calendar date: an instant (`…Z`, `…+08:00`, also with a space separator or without seconds) through the zone's rules at that instant, a bare `YYYY-MM-DD` as its own date, and any other text that starts with `YYYY-MM-DD` (an offset-less timestamp) as that date; anything else `None`. It is the only place a local date is computed: store and analytics use it, and every `ExpenseRecordOut` carries its result as `spent_on`, which Kotlin reads instead of parsing `spent_at`. |
 | Store queries | `crates/store/src/read/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_export`, `recurring`) | Read functions over `&Connection` (list/get, day summaries, stored rates, provisional needs, CSV export). `expenses::list`, `ids` and `day_summaries` take a `&DeviceZone`: `filter_sql` registers the SQL function `device_local_date(spent_at)` bound to that zone on every filtered read, and the range and weekday clauses call it, so counting, sorting and paging stay in SQL. The backup module also opens candidate files by path for validation, and `snapshot_to_file` writes a copy of the live database to a file. |
 | Store commands | `crates/store/src/write/` (`expenses`, `tags`, `currency`, `app_state`, `backup`, `csv_import`) | Mutations. Multi-statement writes run in one `rusqlite::Transaction` (expense create/update, `retag_many`, `delete_many`, `restore_many`, tag `update` when it renumbers the tag ID, `rename_category`, `apply_rate`, `rebase_main_currency`, CSV import). Single-statement writes rely on SQLite autocommit (`app_state::put`, tag `create`/`delete`, tag `update` that keeps the ID, expense `delete`, `remember_rate`). Restore uses the SQLite backup API. |
-| CSV | `crates/store/src/read/csv_export.rs`, `crates/store/src/write/csv_import.rs` | Configurable-column export with BOM; parse + all-or-nothing import. |
+| CSV | `crates/store/src/read/csv_export.rs`, `crates/store/src/write/csv_import.rs` | Configurable-column export with BOM, including each row's exchange rate and main amount; parse + all-or-nothing import that recreates foreign-currency rows from those columns. |
 | Backup | `crates/store/src/read/backup.rs`, `crates/store/src/write/backup.rs` | `stats`, `snapshot_to_file`, `validate_db_file`, `inspect_db_file`, `validate_current_db`, `restore_from_file`. |
 | Currency + money math | `crates/store/src/currency.rs`, `crates/store/src/expression.rs`, `crates/store/src/money.rs` | Currency table (`CURRENCIES`, `lookup`, `DEFAULT_MAIN_CURRENCY = "PHP"`); exact rational arithmetic (`evaluate_amount`, `convert`, `parse_rate`); decimal rendering (`render_with_symbol`). |
 | Analytics | `crates/analytics/src/` (`report`, `overview`, `drill_down`, `drill`, `merge`, `month_curves`, `inflation_steps`, `extended/`, `normalize`, `money`, `tiers`) | Pure report engines over `analytics::input::Expense`; read `main_amount_minor` (`normalize.rs`). `LocalZone` is `zone::DeviceZone`; the engines take `&LocalZone`. `normalize` gives each row its amount as `i64` minor units at the report's exponent (`report_exponent`: the rows' main-currency exponent); `report`, `overview`, `drill_down`, `drill`, `inflation`, `merge`, `month_curves` and `inflation_steps` add them up exactly and round each derived value (averages, percentiles, baselines, projections, slopes) once with `round_minor`. Growth rows are ordered by the exact fractions of their integer half sums (`growth_pct` is f64 for display only), and rows whose growth is exactly equal keep the order their tag first appears. `extended/` still computes in f64 major units (`Txn::major`), a port of the old TypeScript engine; it is the one remaining place where money is float before `major_to_minor` (a known gap). `money` holds the one rounding rule (`round_minor`: half away from zero, like the store's `round_to_minor`; `major_to_minor` rounds a major value's shortest decimal form) plus `minor_amount` / `report_exponent`. `merge` combines reports of separate date ranges. |
@@ -161,24 +161,41 @@ rate lookup.
 ### CSV export and import
 
 1. Export: `BackupViewModel.openCsvExport` loads `backup.defaultCsvColumns()` → `store::read::csv_export::default_columns`:
-   `id, amount_display, amount_minor, currency_code, currency_exponent, notes, spent_at, tags`; `CsvExportDialog`
-   lets the user toggle, rename, reorder columns and set `tags_as_ids`, `amount_minor_divided`, `spent_at_date_only`.
+   `id, amount_display, amount_minor, currency_code, currency_exponent, notes, spent_at, tags`, then the rate
+   columns `exchange_rate, rate_source, rate_date, main_amount_minor, main_currency_code` (all on by default;
+   new columns only ever go at the end); `CsvExportDialog` lets the user toggle, rename, reorder columns and set
+   `tags_as_ids`, `amount_minor_divided`, `spent_at_date_only`, and says to keep the rate columns for
+   foreign-currency rows.
 2. `exportCsv(uri)` → `BackupRepositoryImpl.exportCsv(columns, target)` → `store.exportCsv(columns, zoneId())` →
    `csv_bytes`: UTF-8 BOM + RFC 4180 rows (`escape_field`), `\r\n` line ends; written via `openOutput`.
    `spent_at` is written as stored; with `spent_at_date_only` it is the device-zone local date
    (`DeviceZone::local_date`, the same date History and `spent_on` show) as `YYYY/MM/DD`, and text
-   with no readable date is written as it is.
+   with no readable date is written as it is. The rate columns are the stored `exchange_rate` text,
+   `rate_source` code (`same`, `ecb`, `ecb_provisional`, `manual`), `rate_date`, and
+   `main_amount_minor` (always integer minor units) with `main_currency_code`; a main-currency row
+   writes `1,same,,<amount>,<main>`.
 3. Import: `importCsv(uri)` reads the document bytes → `store.importCsvSummary(bytes)` → FFI requires UTF-8 →
    `write::csv_import::expenses_from_csv` (all parsing in Rust): required `amount_minor`, `spent_at`, `tags`
-   (any order); optional `notes`, `currency_code`, `currency_exponent`; other columns are ignored. A
-   `currency_code` must be a known code (else `line N: unknown currency`), and a `currency_exponent`
-   that disagrees with it is a `line N:` error; `spent_at` years must be 0000–9999.
+   (any order); optional `notes`, `currency_code`, `currency_exponent` and the five rate columns; other
+   columns are ignored. A `currency_code` must be a known code (else `line N: unknown currency`), and a
+   `currency_exponent` that disagrees with it is a `line N:` error; `spent_at` years must be 0000–9999.
+   A non-blank `rate_source` must be a known code (case-insensitive), an `exchange_rate` needs a
+   `rate_source`, `main_currency_code` must be a known code and `main_amount_minor` an integer, each
+   else a `line N:` error.
 4. `import_rows_summary` runs one transaction: tag values resolve as numeric ids (unknown id → error) or
-   case-insensitive names; missing names are created with category `Custom` and the default color;
-   a row whose currency is not the main currency is refused (`line N: <code> rows need an exchange
-   rate; only <main> rows can be imported`, nothing is imported); a row without a currency code is
-   stored in the main currency. Each row goes through `write::expenses::create_in`. Returns
-   `imported` and `created_tags`.
+   case-insensitive names; missing names are created with category `Custom` and the default color.
+   A row whose `main_currency_code` is not the current main currency is refused (rebasing is its own
+   flow). A row in another currency than the main one needs `exchange_rate` (else `line N: <code> rows
+   need an exchange rate; only <main> rows can be imported`), a `rate_source` other than `same`, a
+   `YYYY-MM-DD` or `YYYY/MM/DD` `rate_date` (the data layer parses it back with `LocalDate.parse`),
+   `main_amount_minor` and `main_currency_code`; it is created with that `RateInput`, and the main
+   amount the rate gives must equal the exported `main_amount_minor`. A row that resolves to the main
+   currency (its `currency_code`, or none) is refused when it carries a `rate_source` other than
+   `same` or a `main_amount_minor` other than its `amount_minor`, so a foreign row exported without
+   `currency_code` is not relabeled; otherwise it ignores the rate columns, and a row without a
+   currency code is stored in the main currency. Any refusal
+   imports nothing. Each row goes through `write::expenses::create_in`; imported rates are not
+   written to `exchange_rates`. Returns `imported` and `created_tags`.
 
 ## Cross-cutting
 
