@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.insights
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
@@ -93,10 +94,10 @@ class InsightsViewModelTest {
         viewModel.events.test {
             viewModel.setRange(InsightsRange.LastMonth)
             advanceUntilIdle()
-            assertIs<InsightsEvent.SaveFailed>(awaitItem())
+            assertEquals(InsightsEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
             viewModel.setCustomRange(NOV_1, NOV_30)
             advanceUntilIdle()
-            assertIs<InsightsEvent.SaveFailed>(awaitItem())
+            assertEquals(InsightsEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
     }
 
@@ -115,7 +116,7 @@ class InsightsViewModelTest {
         viewModel.events.test {
             viewModel.setGroupBy(GroupBy.Tag)
             advanceUntilIdle()
-            assertIs<InsightsEvent.SaveFailed>(awaitItem())
+            assertEquals(InsightsEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
         assertEquals(GroupBy.Category, viewModel.state.value.groupBy)
         assertEquals(LoadState.Content, viewModel.state.value.load)
@@ -233,7 +234,7 @@ class InsightsViewModelTest {
                 filter.storageFailing = true
                 viewModel.confirmResetFilters()
                 advanceUntilIdle()
-                assertIs<InsightsEvent.SaveFailed>(awaitItem())
+                assertEquals(InsightsEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
                 expectNoEvents()
             }
             assertEquals(0, filter.resets)

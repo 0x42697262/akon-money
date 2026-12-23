@@ -81,7 +81,7 @@ class CurrencySettingsViewModelTest {
         viewModel.events.test {
             viewModel.setOnlineRates(false)
             advanceUntilIdle()
-            assertIs<CurrencyEvent.SaveFailed>(awaitItem())
+            assertEquals(CurrencyEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
     }
 

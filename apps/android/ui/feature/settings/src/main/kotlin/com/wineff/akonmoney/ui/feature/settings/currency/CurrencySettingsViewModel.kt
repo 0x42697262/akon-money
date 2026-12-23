@@ -56,7 +56,7 @@ sealed interface CurrencyDialog {
 sealed interface CurrencyEvent {
     data class Switched(val currency: Currency, val updated: Int) : CurrencyEvent
 
-    data class SaveFailed(val cause: DomainError) : CurrencyEvent
+    data class SaveFailed(val code: ErrorCode) : CurrencyEvent
 }
 
 @Immutable
@@ -137,7 +137,7 @@ class CurrencySettingsViewModel(
             try {
                 block()
             } catch (error: DomainError) {
-                eventChannel.send(CurrencyEvent.SaveFailed(error))
+                eventChannel.send(CurrencyEvent.SaveFailed(error.code))
             }
         }
     }

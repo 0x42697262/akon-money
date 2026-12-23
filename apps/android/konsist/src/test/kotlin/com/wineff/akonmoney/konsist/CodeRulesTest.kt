@@ -28,7 +28,11 @@ private const val SCOPE_HOME = "app/src/main/kotlin/com/wineff/akonmoney/Applica
 private val AD_HOC_SCOPE = Regex("""\b(CoroutineScope|SupervisorJob)\(|\bGlobalScope\b""")
 private val EXEMPT_CATCH_NAME = Regex("""catch\s*\(\s*(ignore|expected)\w*\s*:""")
 private val OF_PATTERN = Regex("""\bofPattern\(""")
-private val ERROR_TEXT = Regex("""\.(message|localizedMessage)\b|\b(error|failure|cause|exception)\.detail\b""")
+private val ERROR_TEXT =
+    Regex(
+        """\.(message|localizedMessage)\b|\b(error|failure|cause|exception)\.(detail|toString\(\))""" +
+            """|\$(error|failure|cause|exception)\b|\$\{[^}]*\b(error|failure|cause|exception)\b""",
+    )
 private const val UI_ROOT = "ui"
 private const val APP_ROOT = "app"
 private val TAG_LITERAL = Regex("""\b(testTag\(\s*"|(tag|testTag|testTagPrefix)\s*=\s*")""")
@@ -187,6 +191,11 @@ class CodeRulesTest {
                 "eventChannel.send(BackupEvent.Failed(error.message))",
                 "text = error.localizedMessage",
                 "Text(failure.detail)",
+                "snackbarHostState.showSnackbar(event.cause.toString())",
+                "showSnackbar(error.toString())",
+                "Text(\"Failed: \$error\")",
+                "Text(\"Failed: \${event.cause}\")",
+                "Text(\"\${exception.code}\")",
             )
         assertTrue(old.all { ERROR_TEXT.containsMatchIn(it) }, "error text pattern misses: $old")
         assertTrue(!ERROR_TEXT.containsMatchIn("subtitle = stringResource(license.detail)"))

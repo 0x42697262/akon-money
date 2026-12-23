@@ -129,7 +129,7 @@ class InflationViewModelTest {
         viewModel.events.test {
             viewModel.saveStep()
             advanceUntilIdle()
-            assertIs<InflationEvent.SaveFailed>(awaitItem())
+            assertEquals(InflationEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
         val sheet = assertIs<InflationSheet.Step>(viewModel.state.value.sheet)
         assertEquals("52000", sheet.amount)

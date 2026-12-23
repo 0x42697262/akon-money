@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -75,7 +76,7 @@ data class SettingsState(
 }
 
 sealed interface SettingsEvent {
-    data class SaveFailed(val cause: DomainError) : SettingsEvent
+    data class SaveFailed(val code: ErrorCode) : SettingsEvent
 }
 
 class SettingsViewModel(private val preferences: PreferencesRepository) : ViewModel() {
@@ -173,7 +174,7 @@ class SettingsViewModel(private val preferences: PreferencesRepository) : ViewMo
             try {
                 block()
             } catch (error: DomainError) {
-                eventChannel.send(SettingsEvent.SaveFailed(error))
+                eventChannel.send(SettingsEvent.SaveFailed(error.code))
             }
         }
     }

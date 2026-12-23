@@ -150,7 +150,7 @@ class HistoryViewModel(
             try {
                 block()
             } catch (error: DomainError) {
-                eventChannel.send(HistoryEvent.SaveFailed(error))
+                eventChannel.send(HistoryEvent.SaveFailed(error.code))
             }
         }
     }

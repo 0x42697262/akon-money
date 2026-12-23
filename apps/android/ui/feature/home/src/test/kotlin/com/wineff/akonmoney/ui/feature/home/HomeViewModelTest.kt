@@ -82,7 +82,7 @@ class HomeViewModelTest {
             viewModel.events.test {
                 viewModel.onPageShown(HomePage.Calendar)
                 advanceUntilIdle()
-                assertIs<HomeEvent.SaveFailed>(awaitItem())
+                assertEquals(HomeEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
             }
             assertEquals(LoadState.Content, viewModel.state.value.load)
         }

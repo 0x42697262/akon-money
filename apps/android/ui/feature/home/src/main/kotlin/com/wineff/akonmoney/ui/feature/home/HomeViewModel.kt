@@ -138,7 +138,7 @@ class HomeViewModel(
                 val current = prefs.first()
                 if (current.homeStartLastViewed && current.homeLastPage != page) preferences.setHomeLastPage(page)
             } catch (error: DomainError) {
-                eventChannel.send(HomeEvent.SaveFailed(error))
+                eventChannel.send(HomeEvent.SaveFailed(error.code))
             }
         }
     }

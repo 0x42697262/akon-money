@@ -1,7 +1,6 @@
 package com.wineff.akonmoney.ui.feature.history
 
 import androidx.compose.runtime.Immutable
-import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseSort
@@ -207,5 +206,5 @@ sealed interface HistoryEvent {
 
     data class Error(val code: ErrorCode) : HistoryEvent
 
-    data class SaveFailed(val cause: DomainError) : HistoryEvent
+    data class SaveFailed(val code: ErrorCode) : HistoryEvent
 }

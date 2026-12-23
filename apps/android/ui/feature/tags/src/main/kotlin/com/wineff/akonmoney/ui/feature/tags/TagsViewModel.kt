@@ -130,7 +130,7 @@ class TagsViewModel(
             } catch (_: DomainError.StoredValueMalformed) {
                 eventChannel.send(TagsEvent.IconsUnreadable(IconRetry(saved.id, form.icon)))
             } catch (error: DomainError) {
-                eventChannel.send(TagsEvent.SavedWithoutSettings(error))
+                eventChannel.send(TagsEvent.SavedWithoutSettings(error.code))
             }
         }
     }
@@ -245,7 +245,7 @@ class TagsViewModel(
             } catch (_: DomainError.StoredValueMalformed) {
                 eventChannel.send(TagsEvent.IconsUnreadable(IconRetry(id, icon = null)))
             } catch (error: DomainError) {
-                eventChannel.send(TagsEvent.SavedWithoutSettings(error))
+                eventChannel.send(TagsEvent.SavedWithoutSettings(error.code))
             }
         }
     }
@@ -359,7 +359,7 @@ class TagsViewModel(
             try {
                 retryIconOrReset(retry)
             } catch (error: DomainError) {
-                eventChannel.send(TagsEvent.SavedWithoutSettings(error))
+                eventChannel.send(TagsEvent.SavedWithoutSettings(error.code))
             }
         }
     }

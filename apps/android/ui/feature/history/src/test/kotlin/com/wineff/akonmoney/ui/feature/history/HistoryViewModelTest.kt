@@ -97,7 +97,7 @@ class HistoryViewModelTest {
         viewModel.events.test {
             viewModel.setGroup(HistoryGroup.Week)
             advanceUntilIdle()
-            assertIs<HistoryEvent.SaveFailed>(awaitItem())
+            assertEquals(HistoryEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
         assertEquals(LoadState.Content, viewModel.state.value.load)
     }
@@ -125,7 +125,7 @@ class HistoryViewModelTest {
         viewModel.events.test {
             viewModel.onPageShown(HistoryPage.Months)
             advanceUntilIdle()
-            assertIs<HistoryEvent.SaveFailed>(awaitItem())
+            assertEquals(HistoryEvent.SaveFailed(ErrorCode.StorageFailed), awaitItem())
         }
         assertEquals(LoadState.Content, viewModel.state.value.load)
     }

@@ -65,7 +65,7 @@ class TagsViewModelTest {
 
             viewModel.events.test {
                 viewModel.saveTag()
-                assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+                assertEquals(TagsEvent.SavedWithoutSettings(ErrorCode.StorageFailed), awaitItem())
             }
             viewModel.saveTag()
 
@@ -82,7 +82,7 @@ class TagsViewModelTest {
 
         viewModel.events.test {
             viewModel.saveTag()
-            assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+            assertEquals(TagsEvent.SavedWithoutSettings(ErrorCode.StorageFailed), awaitItem())
         }
 
         assertEquals(PreferenceDefaults.categories + "Trips" + "Noodles", preferences.categoryWrites.single())
@@ -99,7 +99,7 @@ class TagsViewModelTest {
             viewModel.events.test {
                 viewModel.confirmDeleteTag()
                 assertEquals(TagsEvent.TagDeleted("Coffee"), awaitItem())
-                assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+                assertEquals(TagsEvent.SavedWithoutSettings(ErrorCode.StorageFailed), awaitItem())
                 expectNoEvents()
             }
             assertEquals(listOf(COFFEE.id), tags.deleted)
@@ -230,7 +230,7 @@ class TagsViewModelTest {
                 viewModel.askResetIcons(retry)
                 icons.storageFailing = true
                 viewModel.confirmResetIcons()
-                assertIs<TagsEvent.SavedWithoutSettings>(awaitItem())
+                assertEquals(TagsEvent.SavedWithoutSettings(ErrorCode.StorageFailed), awaitItem())
                 expectNoEvents()
             }
             assertEquals(0, icons.resets)

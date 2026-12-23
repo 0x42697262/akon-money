@@ -224,7 +224,7 @@ class InsightsViewModel(
             try {
                 block()
             } catch (error: DomainError) {
-                eventChannel.send(InsightsEvent.SaveFailed(error))
+                eventChannel.send(InsightsEvent.SaveFailed(error.code))
             }
         }
     }
