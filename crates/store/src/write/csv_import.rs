@@ -101,9 +101,10 @@ pub fn import_rows_summary(
             rate,
         };
         let record = write::expenses::create_in(&tx, &expense, now)?;
-        let mismatch = row
-            .main_amount_minor
-            .filter(|expected| expense.rate.is_some() && i64::try_from(*expected).ok() != Some(record.main_amount_minor));
+        let mismatch = row.main_amount_minor.filter(|expected| {
+            expense.rate.is_some()
+                && i64::try_from(*expected).ok() != Some(record.main_amount_minor)
+        });
         if let Some(expected) = mismatch {
             return Err(StoreError::Validation(format!(
                 "line {}: {CSV_HEADER_MAIN_AMOUNT_MINOR} {expected} does not match {} from the exchange rate",
