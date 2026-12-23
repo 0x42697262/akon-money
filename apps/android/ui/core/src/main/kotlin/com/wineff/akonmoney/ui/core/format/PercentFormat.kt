@@ -23,12 +23,13 @@ fun formatUnsignedPercent(ratio: Double): String =
 
 fun roundsToZeroPercent(ratio: Double): Boolean = wholePercent(abs(ratio)).signum() == 0
 
-fun formatPercent(ratio: Double, decimals: Int): String {
-    val percent =
-        BigDecimal
-            .valueOf(ratio)
-            .movePointRight(FormatConstants.PERCENT_SCALE)
-            .setScale(decimals, RoundingMode.HALF_UP)
+fun formatPercent(ratio: Double, decimals: Int): String =
+    decimalPercent(BigDecimal.valueOf(ratio).movePointRight(FormatConstants.PERCENT_SCALE), decimals)
+
+fun formatPercentPoints(percent: Double, decimals: Int): String = decimalPercent(BigDecimal.valueOf(percent), decimals)
+
+private fun decimalPercent(points: BigDecimal, decimals: Int): String {
+    val percent = points.setScale(decimals, RoundingMode.HALF_UP)
     val sign = if (percent.signum() < 0) FormatConstants.MINUS_SIGN.toString() else ""
     return "$sign${percent.abs().stripTrailingZeros().toPlainString()}${FormatConstants.PERCENT_SIGN}"
 }

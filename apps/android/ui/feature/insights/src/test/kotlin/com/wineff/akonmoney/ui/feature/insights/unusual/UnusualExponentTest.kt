@@ -1,6 +1,8 @@
 package com.wineff.akonmoney.ui.feature.insights.unusual
 
+import com.wineff.akonmoney.domain.report.UnusualRate
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import java.time.YearMonth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -46,5 +48,16 @@ class UnusualExponentTest {
         assertEquals(listOf("2%", "3.5%", "4.1%", "2.8%", "6.3%", "7.5%"), chart.rateTexts)
         assertEquals("5%", chart.baselineText)
         assertEquals("7.5%", chart.latest)
+    }
+
+    @Test
+    fun `rate texts round the rate's own decimal ties`() {
+        val ties = listOf(8.35, 28.75, 0.35, 9.45)
+        val rates =
+            ties.mapIndexed { index, rate -> UnusualRate(YearMonth.of(2026, index + 1), 1, 1, rate) }
+        val chart = checkNotNull(rateChart(SAMPLE_UNUSUAL.copy(rates = rates, baselinePct = 10.95)))
+
+        assertEquals(listOf("8.4%", "28.8%", "0.4%", "9.5%"), chart.rateTexts)
+        assertEquals("11%", chart.baselineText)
     }
 }

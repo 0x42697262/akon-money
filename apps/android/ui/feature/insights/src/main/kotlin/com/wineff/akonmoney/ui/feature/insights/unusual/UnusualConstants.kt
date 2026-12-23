@@ -14,6 +14,5 @@ object UnusualConstants {
     const val MIN_RATE_MONTHS = 2
     const val RATIO_DECIMALS = 1
     const val PERCENT_DECIMALS = 1
-    const val PERCENT = 100.0
     const val FALLBACK_TAG_ID = -1L
 }
