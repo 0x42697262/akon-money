@@ -11,6 +11,7 @@ use crate::error::StoreError;
 use crate::models::{DaySummary, ExpenseQuery, ExpenseRecord, Page, Sort, Tag, CURRENCY_SYMBOL};
 use crate::read::recurring::{self, Charge};
 use crate::read::tags;
+use crate::spent_at::{self, needs_date, NEEDS_DATE_FUNCTION};
 
 const COLS: &str = "id, amount_minor, currency_code, currency_exponent, \
     main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date, \
@@ -40,11 +41,12 @@ fn filter_sql(conn: &Connection, query: &ExpenseQuery, zone: &DeviceZone) -> Res
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
         move |context| Ok(context.get_raw(0).as_str().ok().and_then(|spent_at| bound.local_date_key(spent_at))),
     )?;
+    spent_at::register(conn)?;
     Ok(filter_clauses(query))
 }
 
 fn filter_clauses(query: &ExpenseQuery) -> (String, Vec<Value>) {
-    let mut clauses: Vec<String> = Vec::new();
+    let mut clauses: Vec<String> = vec![format!("NOT {NEEDS_DATE_FUNCTION}(spent_at)")];
     let mut args: Vec<Value> = Vec::new();
 
     if let Some(term) = query.search.as_deref().map(str::trim).filter(|term| !term.is_empty()) {
@@ -105,12 +107,7 @@ fn filter_clauses(query: &ExpenseQuery) -> (String, Vec<Value>) {
             args.push(Value::Integer(i64::from(*day)));
         }
     }
-    let where_sql = if clauses.is_empty() {
-        String::new()
-    } else {
-        format!("WHERE {}", clauses.join(" AND "))
-    };
-    (where_sql, args)
+    (format!("WHERE {}", clauses.join(" AND ")), args)
 }
 
 pub fn list(conn: &Connection, query: &ExpenseQuery, zone: &DeviceZone) -> Result<Page<ExpenseRecord>, StoreError> {
@@ -232,6 +229,9 @@ fn spending_charges(conn: &Connection, zone: &DeviceZone) -> Result<Vec<Charge>,
     let mut charges = Vec::new();
     for row in rows {
         let (id, spent_at, amount, tags) = row?;
+        if needs_date(&spent_at) {
+            continue;
+        }
         let date = zone.local_date(&spent_at).ok_or(StoreError::UnreadableDate { expense_id: id })?;
         let tag_ids = tags.split(',').filter_map(|tag| tag.parse().ok()).collect();
         charges.push(Charge { id, date, amount_minor: amount.max(0) as u64, tag_ids });
@@ -239,7 +239,7 @@ fn spending_charges(conn: &Connection, zone: &DeviceZone) -> Result<Vec<Charge>,
     Ok(charges)
 }
 
-/// Every expense (no pagination), newest first — used for CSV export.
+/// Every expense (no pagination), newest first, including rows that need a date — used for CSV export.
 pub fn all(conn: &Connection) -> Result<Vec<ExpenseRecord>, StoreError> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {COLS} FROM expenses ORDER BY datetime(spent_at) DESC, id DESC"
@@ -249,6 +249,21 @@ pub fn all(conn: &Connection) -> Result<Vec<ExpenseRecord>, StoreError> {
         .collect::<rusqlite::Result<Vec<_>>>()?;
     attach_tags(&mut items, tags::by_expense(conn)?);
     Ok(items)
+}
+
+/// [`all`] without the rows that need a date (see [`crate::spent_at`]) — used for reports.
+pub fn dated(conn: &Connection) -> Result<Vec<ExpenseRecord>, StoreError> {
+    let mut rows = all(conn)?;
+    rows.retain(|row| !needs_date(&row.spent_at));
+    Ok(rows)
+}
+
+/// The rows that need a date, oldest id first, with their stored `spent_at` text.
+pub fn needing_date(conn: &Connection) -> Result<Vec<ExpenseRecord>, StoreError> {
+    let mut rows = all(conn)?;
+    rows.retain(|row| needs_date(&row.spent_at));
+    rows.sort_by_key(|row| row.id);
+    Ok(rows)
 }
 
 fn attach_tags(items: &mut [ExpenseRecord], mut tags_by_expense: HashMap<i64, Vec<Tag>>) {
@@ -806,30 +821,115 @@ mod tests {
         conn.last_insert_rowid()
     }
 
-    #[test]
-    fn day_summaries_report_a_row_with_an_unreadable_date_instead_of_dropping_it() {
+    const NEEDS_A_DATE: [&str; 8] = [
+        "+12026-07-08",
+        "+10000-01-01",
+        "-0001-01-01",
+        "9999-12-31T23:00:00-05:00",
+        "0000-01-01T00:00:00+08:00",
+        "sometime in November",
+        "2026/11/14",
+        "",
+    ];
+    const ZONES: [&str; 4] = [MANILA, NEW_YORK, BERLIN, "Pacific/Kiritimati"];
+
+    fn with_rows_that_need_a_date() -> (Connection, i64, Vec<i64>) {
         let mut conn = mem();
         create_at(&mut conn, 100, vec![0], "2026-11-14T12:00:00+08:00");
-        let broken = insert_raw(&conn, "sometime in November");
-
-        let result = day_summaries(&conn, &query(), &manila());
-
-        assert!(matches!(result, Err(StoreError::UnreadableDate { expense_id }) if expense_id == broken), "{result:?}");
+        let dated = conn.last_insert_rowid();
+        let undated = NEEDS_A_DATE
+            .iter()
+            .map(|spent_at| {
+                let id = insert_raw(&conn, spent_at);
+                conn.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 0)", [id]).unwrap();
+                id
+            })
+            .collect();
+        (conn, dated, undated)
     }
 
     #[test]
-    fn day_summaries_report_an_unreadable_date_in_the_recurring_history_too() {
-        let mut conn = mem();
-        create_at(&mut conn, 100, vec![0], "2026-11-14T12:00:00+08:00");
-        let broken = insert_raw(&conn, "not a date");
-        conn.execute("INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 0)", [broken]).unwrap();
+    fn day_summaries_leave_out_a_row_that_needs_a_date_instead_of_failing() {
+        let (conn, _, _) = with_rows_that_need_a_date();
+        for id in ZONES {
+            let summaries = day_summaries(&conn, &query(), &zone(id)).unwrap();
+            assert_eq!(summaries.iter().map(|day| (day.count, day.spent_minor)).collect::<Vec<_>>(), [(1, 100)], "{id}");
+        }
+    }
+
+    #[test]
+    fn day_summaries_leave_a_row_that_needs_a_date_out_of_the_recurring_history_too() {
+        let (conn, _, _) = with_rows_that_need_a_date();
         let mut filter = query();
         filter.from = Some("2026-11-01".into());
         filter.to = Some("2026-11-30".into());
 
-        let result = day_summaries(&conn, &filter, &manila());
+        let summaries = day_summaries(&conn, &filter, &manila()).unwrap();
 
-        assert!(matches!(result, Err(StoreError::UnreadableDate { expense_id }) if expense_id == broken), "{result:?}");
+        assert_eq!(summaries.iter().map(|day| (day.date.as_str(), day.recurring_minor)).collect::<Vec<_>>(), [("2026-11-14", 0)]);
+    }
+
+    #[test]
+    fn list_leaves_out_rows_that_need_a_date_in_every_sort_and_zone() {
+        let (conn, dated, _) = with_rows_that_need_a_date();
+        for sort in [Sort::Newest, Sort::Oldest, Sort::HighestAmount, Sort::LowestAmount] {
+            for id in ZONES {
+                let page = list(&conn, &ExpenseQuery { sort, ..query() }, &zone(id)).unwrap();
+                assert_eq!((page.total, page.items.iter().map(|item| item.id).collect::<Vec<_>>()), (1, vec![dated]), "{id}");
+            }
+        }
+        let mut search = query();
+        search.search = Some("raw".into());
+        assert_eq!(list(&conn, &search, &manila()).unwrap().total, 0);
+    }
+
+    #[test]
+    fn ids_leave_out_rows_that_need_a_date() {
+        let (conn, dated, _) = with_rows_that_need_a_date();
+        for id in ZONES {
+            assert_eq!(ids(&conn, &query(), &zone(id)).unwrap(), HashSet::from([dated]), "{id}");
+        }
+    }
+
+    #[test]
+    fn dated_and_needing_date_split_every_row_by_its_stored_text() {
+        let (conn, dated_id, undated) = with_rows_that_need_a_date();
+
+        assert_eq!(dated(&conn).unwrap().iter().map(|row| row.id).collect::<Vec<_>>(), [dated_id]);
+        let needing = needing_date(&conn).unwrap();
+        assert_eq!(needing.iter().map(|row| row.id).collect::<Vec<_>>(), undated);
+        assert_eq!(needing.iter().map(|row| row.spent_at.as_str()).collect::<Vec<_>>(), NEEDS_A_DATE);
+        assert!(needing.iter().all(|row| row.tags.iter().map(|tag| tag.id).eq([0])));
+        assert_eq!(all(&conn).unwrap().len(), NEEDS_A_DATE.len() + 1);
+    }
+
+    #[test]
+    fn every_shape_a_read_can_place_on_a_day_stays_dated() {
+        let conn = mem();
+        for spent_at in [
+            "2026-07-07T04:00:00.000Z",
+            "2026-07-07T12:00:00+08:00",
+            "2026-07-07",
+            "0026-07-07",
+            "+2026-07-08",
+            "+02026-07-08",
+            "-0000-01-01",
+            "0000-01-01",
+            "9999-12-31",
+            "0000-01-01T00:00:00Z",
+            "9999-12-31T23:59:59Z",
+            "9999-12-31T23:00:00+08:00",
+            "2026-07-07 12:00:00+08:00",
+            "2026-12-31T23:59:60Z",
+            "2026-11-14T23:30:00",
+            " 2026-07-07 ",
+            "2026-1-4",
+            "2026-07-07 notes",
+        ] {
+            insert_raw(&conn, spent_at);
+        }
+        assert!(needing_date(&conn).unwrap().is_empty());
+        assert_eq!(list(&conn, &query(), &manila()).unwrap().total, 18);
     }
 
     #[test]
