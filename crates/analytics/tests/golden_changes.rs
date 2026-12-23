@@ -27,6 +27,28 @@ fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(REPO_ROOT)
 }
 
+fn base_commit_available() -> bool {
+    Command::new("git")
+        .args(["cat-file", "-e", &format!("{BASE_COMMIT}^{{commit}}")])
+        .current_dir(repo())
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+fn current_golden(name: &str) -> String {
+    fs::read_to_string(repo().join(GOLDENS).join(name)).unwrap()
+}
+
+#[test]
+fn goldens_hold_the_six_exact_halves() {
+    for (file, change) in &HALF_CHANGES {
+        let golden = current_golden(file);
+        let line = golden.split('\n').nth(change.line - 1).unwrap();
+        assert_eq!(line, change.new, "{file}:{}", change.line);
+        assert!(!golden.contains(change.old.trim()), "{file} still holds {}", change.old.trim());
+    }
+}
+
 fn base_golden(name: &str) -> String {
     let output = Command::new("git")
         .arg("show")
@@ -60,11 +82,15 @@ fn expected_from_base(name: &str, base: &str) -> String {
 
 #[test]
 fn goldens_differ_from_the_base_commit_only_by_the_listed_values() {
+    if !base_commit_available() {
+        eprintln!("skipped: commit {BASE_COMMIT} is not in this checkout, so only the six listed lines were checked");
+        return;
+    }
     let names = golden_names();
     assert_eq!(names.len(), 15);
     for name in names {
         let base = base_golden(&name);
-        let current = fs::read_to_string(repo().join(GOLDENS).join(&name)).unwrap();
+        let current = current_golden(&name);
         assert!(current == expected_from_base(&name, &base), "{name} differs from {BASE_COMMIT} outside the listed changes");
     }
 }
