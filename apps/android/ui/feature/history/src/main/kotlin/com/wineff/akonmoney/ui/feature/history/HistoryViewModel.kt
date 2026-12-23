@@ -449,23 +449,20 @@ class HistoryViewModel(
         timelineEntries(items, group, data.summaries.associateBy { it.date }, today, format, weekStart)
     }
 
-    private fun selectedDaysOf(
-        day: SelectedExpenses,
-        summaries: List<DaySummary>,
-        main: Currency,
-    ): SelectedDays? = day.days.takeIf { it.isNotEmpty() }?.let { days ->
-        SelectedDays(
-            days = days,
-            total = formatMoney(
-                summaries.filter {
-                    it.date in days
-                }.sumOf { it.spentMinor },
-                main.format(),
-                FractionMode.Auto,
-            ),
-            items = day.items.map { it.toItem(clock.zone, main.code) },
-        )
-    }
+    private fun selectedDaysOf(day: SelectedExpenses, summaries: List<DaySummary>, main: Currency): SelectedDays? =
+        day.days.takeIf { it.isNotEmpty() }?.let { days ->
+            SelectedDays(
+                days = days,
+                total = formatMoney(
+                    summaries.filter {
+                        it.date in days
+                    }.sumOf { it.spentMinor },
+                    main.format(),
+                    FractionMode.Auto,
+                ),
+                items = day.items.map { it.toItem(clock.zone, main.code) },
+            )
+        }
 
     private fun selectedRow(amountMinor: Long, inMainCurrency: Boolean, tagIds: List<Long>): SelectedRow =
         SelectedRow(if (inMainCurrency) amountMinor else 0L, tagIds)

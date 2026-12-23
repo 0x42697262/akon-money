@@ -614,7 +614,8 @@ class HistoryViewModelTest {
                 object : CurrencyRepository by fake {
                     override fun mainCurrency(): Flow<Currency> = flowOf(usd)
                 }
-            val viewModel = HistoryViewModel(SavedStateHandle(), expenses, FakeTagRepository(), dollars, preferences, CLOCK)
+            val viewModel =
+                HistoryViewModel(SavedStateHandle(), expenses, FakeTagRepository(), dollars, preferences, CLOCK)
             backgroundScope.launch { viewModel.state.collect {} }
             advanceUntilIdle()
             val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
