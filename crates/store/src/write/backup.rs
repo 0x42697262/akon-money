@@ -166,7 +166,7 @@ mod tests {
         let candidate_path = tmp("candidate-bad-value.db");
         let candidate = crate::db::open(candidate_path.to_str().unwrap(), fixed_now()).unwrap();
         insert_expense(&candidate, "should not import");
-        candidate.execute("UPDATE expenses SET spent_at = 'someday'", []).unwrap();
+        candidate.execute("UPDATE expenses SET spent_at = CAST('someday' AS BLOB)", []).unwrap();
         drop(candidate);
 
         let result = restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now());
@@ -176,6 +176,28 @@ mod tests {
             "{result:?}"
         );
         assert_eq!(notes(&live), ["must survive"]);
+        drop(live);
+        remove_db_files(&live_path);
+        remove_db_files(&candidate_path);
+    }
+
+    #[test]
+    fn a_candidate_whose_only_problem_is_an_unreadable_spent_at_restores_with_the_text_kept() {
+        let (mut live, live_path) = live("live-undated.db", "replaced");
+        let candidate_path = tmp("candidate-undated.db");
+        let candidate = crate::db::open(candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+        insert_expense(&candidate, "kept");
+        candidate.execute("UPDATE expenses SET spent_at = '+12026-07-08'", []).unwrap();
+        insert_expense(&candidate, "garbage");
+        candidate.execute("UPDATE expenses SET spent_at = 'someday' WHERE notes = 'garbage'", []).unwrap();
+        drop(candidate);
+
+        restore_from_file(&mut live, candidate_path.to_str().unwrap(), fixed_now()).unwrap();
+
+        let mut statement = live.prepare("SELECT spent_at FROM expenses ORDER BY id").unwrap();
+        let stored: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+        assert_eq!(stored, ["+12026-07-08", "someday"]);
+        drop(statement);
         drop(live);
         remove_db_files(&live_path);
         remove_db_files(&candidate_path);

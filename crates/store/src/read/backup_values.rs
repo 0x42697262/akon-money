@@ -1,27 +1,22 @@
-use chrono::{Datelike, NaiveDate};
+use chrono::NaiveDate;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row};
-use zone::DeviceZone;
 
 use crate::constants::{BARE_DATE_FORMAT, ISO_DATE_DASHES, ISO_DATE_LENGTH, MAX_CURRENCY_EXPONENT};
 use crate::currency::{lookup, MAIN_CURRENCY_KEY};
 use crate::error::StoreError;
 use crate::models::RateSource;
 use crate::read::backup::invalid_backup;
-use crate::write::expenses::has_four_digit_year;
 
 const INTEGER_TYPE: &str = "integer";
-const UTC_OFFSET_MINUTES: i32 = 0;
 
 pub(crate) fn validate(conn: &Connection) -> Result<(), StoreError> {
-    let utc = DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES)
-        .ok_or_else(|| refused("the UTC zone is unavailable".into()))?;
-    check_expenses(conn, &utc)?;
+    check_expenses(conn)?;
     check_saved_rates(conn)?;
     check_main_currency(conn)
 }
 
-fn check_expenses(conn: &Connection, utc: &DeviceZone) -> Result<(), StoreError> {
+fn check_expenses(conn: &Connection) -> Result<(), StoreError> {
     let mut statement = conn
         .prepare(
             "SELECT id, typeof(amount_minor), typeof(main_amount_minor), currency_code, main_currency_code,
@@ -31,7 +26,7 @@ fn check_expenses(conn: &Connection, utc: &DeviceZone) -> Result<(), StoreError>
         .map_err(invalid_backup)?;
     let mut rows = statement.query([]).map_err(invalid_backup)?;
     while let Some(row) = rows.next().map_err(invalid_backup)? {
-        if let Some(problem) = expense_problem(row, utc)? {
+        if let Some(problem) = expense_problem(row)? {
             let id: i64 = row.get(0).map_err(invalid_backup)?;
             return Err(refused(format!("expense {id} has {problem}")));
         }
@@ -39,7 +34,7 @@ fn check_expenses(conn: &Connection, utc: &DeviceZone) -> Result<(), StoreError>
     Ok(())
 }
 
-fn expense_problem(row: &Row, utc: &DeviceZone) -> Result<Option<&'static str>, StoreError> {
+fn expense_problem(row: &Row) -> Result<Option<&'static str>, StoreError> {
     if text(row, 1)? != Some(INTEGER_TYPE) {
         return Ok(Some("a non-integer amount_minor"));
     }
@@ -61,15 +56,10 @@ fn expense_problem(row: &Row, utc: &DeviceZone) -> Result<Option<&'static str>, 
     if !text(row, 6)?.is_some_and(|rate_date| rate_date.trim().is_empty() || is_iso_date(rate_date)) {
         return Ok(Some("a malformed rate_date"));
     }
-    Ok(spent_at_problem(text(row, 7)?, utc))
-}
-
-fn spent_at_problem(spent_at: Option<&str>, utc: &DeviceZone) -> Option<&'static str> {
-    match spent_at.and_then(|value| utc.local_date(value)) {
-        None => Some("an unreadable spent_at"),
-        Some(date) if !has_four_digit_year(date.year()) => Some("a spent_at year outside 0000-9999"),
-        Some(_) => None,
+    if text(row, 7)?.is_none() {
+        return Ok(Some("an unreadable spent_at"));
     }
+    Ok(None)
 }
 
 fn check_saved_rates(conn: &Connection) -> Result<(), StoreError> {
@@ -268,31 +258,46 @@ mod tests {
     }
 
     #[test]
-    fn an_unreadable_spent_at_is_refused() {
-        for spent_at in ["", "yesterday", "2026/07/07", "07/07/2026", "2026-13-01"] {
-            assert_eq!(
-                refusal(&with_spent_at(spent_at)),
-                "invalid backup: expense 1 has an unreadable spent_at",
-                "{spent_at}"
-            );
+    fn a_spent_at_no_read_can_place_on_a_day_passes() {
+        for spent_at in ["", "yesterday", "2026/07/07", "07/07/2026", "2026-13-01", "never"] {
+            assert_accepted(&with_spent_at(spent_at), spent_at);
         }
-        let (conn, _) = with_expense_value("spent_at", rusqlite::types::Value::Blob(b"2026-07-07".to_vec()));
-        assert_eq!(refusal(&conn), "invalid backup: expense 1 has an unreadable spent_at");
     }
 
     #[test]
-    fn a_spent_at_year_outside_four_digits_is_refused() {
+    fn every_spent_at_shape_old_versions_stored_outside_four_digit_years_passes() {
         for spent_at in [
             "+10000-01-01",
+            "+12026-07-08",
+            "-0001-01-01",
             "-0001-12-31",
             "0000-01-01T00:00:00+08:00",
             "9999-12-31T23:00:00-05:00",
         ] {
-            assert_eq!(
-                refusal(&with_spent_at(spent_at)),
-                "invalid backup: expense 1 has a spent_at year outside 0000-9999",
-                "{spent_at}"
-            );
+            assert_accepted(&with_spent_at(spent_at), spent_at);
+        }
+    }
+
+    #[test]
+    fn a_spent_at_that_is_not_text_is_still_refused() {
+        let (conn, _) = with_expense_value("spent_at", rusqlite::types::Value::Blob(b"2026-07-07".to_vec()));
+        assert_eq!(refusal(&conn), "invalid backup: expense 1 has an unreadable spent_at");
+        let (conn, _) = with_expense_value("spent_at", rusqlite::types::Value::Blob(vec![0xFF, 0xFE]));
+        assert_eq!(refusal(&conn), "invalid backup: expense 1 has an unreadable spent_at");
+    }
+
+    #[test]
+    fn a_row_with_an_unreadable_spent_at_is_still_refused_for_its_other_values() {
+        for (column, value, problem) in [
+            ("currency_code", text("XXX"), "an unknown currency_code"),
+            ("rate_source", text("bank"), "an unknown rate_source"),
+            ("rate_date", text("14/11/2026"), "a malformed rate_date"),
+            ("amount_minor", rusqlite::types::Value::Real(1.5), "a non-integer amount_minor"),
+        ] {
+            let conn = candidate();
+            let id = insert(&conn, "+12026-07-08");
+            conn.execute(&format!("UPDATE expenses SET {column} = ?1 WHERE id = ?2"), params![value, id]).unwrap();
+            assert_eq!(refusal(&conn), format!("invalid backup: expense {id} has {problem}"), "{column}");
         }
     }
 
@@ -429,7 +434,8 @@ mod tests {
         insert(&conn, "2026-07-07");
         insert(&conn, "2026-07-08");
         let bad = insert(&conn, "never");
-        insert(&conn, "also never");
-        assert_eq!(refusal(&conn), format!("invalid backup: expense {bad} has an unreadable spent_at"));
+        let later = insert(&conn, "also never");
+        conn.execute("UPDATE expenses SET currency_code = 'XXX' WHERE id IN (?1, ?2)", [bad, later]).unwrap();
+        assert_eq!(refusal(&conn), format!("invalid backup: expense {bad} has an unknown currency_code"));
     }
 }
