@@ -108,6 +108,15 @@ pub const MOMENTUM_RATIO_BINS: [(&str, f64, f64); 6] = [
     ("1.5-2.0x", 1.5, 2.0),
     (">2.0x", 2.0, f64::INFINITY),
 ];
+pub const MOMENTUM_MIN_COUNTED: usize = 4;
+pub const MOMENTUM_BIN_BOUNDS: [(Option<f64>, Option<f64>); 6] = [
+    (None, Some(0.5)),
+    (Some(0.5), Some(0.8)),
+    (Some(0.8), Some(1.0)),
+    (Some(1.0), Some(1.5)),
+    (Some(1.5), Some(2.0)),
+    (Some(2.0), None),
+];
 
 pub const PROJECTION_RECENT_MONTHS: usize = 6;
 pub const PROJECTION_TRAILING_MONTHS: usize = 3;

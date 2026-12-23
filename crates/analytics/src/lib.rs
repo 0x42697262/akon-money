@@ -19,6 +19,7 @@ pub mod inflation;
 pub mod inflation_steps;
 pub mod input;
 pub mod merge;
+pub mod momentum;
 pub mod money;
 pub mod month_curves;
 pub mod normalize;
