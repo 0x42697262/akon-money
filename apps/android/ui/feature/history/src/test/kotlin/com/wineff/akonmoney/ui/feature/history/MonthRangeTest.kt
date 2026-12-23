@@ -1,7 +1,7 @@
 package com.wineff.akonmoney.ui.feature.history
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -43,7 +43,6 @@ class MonthRangeTest {
 
     private var range by mutableStateOf<DayRange?>(null)
     private val picked = mutableListOf<DayRange?>()
-    private var cardCompositions = 0
 
     private fun card(): MonthCard {
         val summaries = (1..TODAY.dayOfMonth).map { DaySummary(NOVEMBER.atDay(it), DAILY_MINOR, 1, 0) }
@@ -56,27 +55,27 @@ class MonthRangeTest {
         val base = card()
         compose.setContent {
             AkonTheme {
-                CompositionLocalProvider(LocalMonthCardProbe provides { cardCompositions++ }) {
-                    val current = range
-                    val shown =
-                        base.copy(
-                            range = current,
-                            selectedDays = current?.let { SelectedDays(it, listOf(it.end), "₱7,200", emptyList()) },
-                        )
-                    MonthsPage(
-                        HistoryState(today = TODAY, load = LoadState.Content, months = listOf(shown)),
-                        HistoryActions(
-                            onSelectRange = { _, chosen ->
-                                picked += chosen
-                                range = chosen
-                            },
-                        ),
-                        PaddingValues(),
+                val current = range
+                val shown =
+                    base.copy(
+                        range = current,
+                        selectedDays = current?.let { SelectedDays(it, listOf(it.end), "₱7,200", emptyList()) },
                     )
-                }
+                MonthsPage(
+                    HistoryState(today = TODAY, load = LoadState.Content, months = listOf(shown)),
+                    HistoryActions(
+                        onSelectRange = { _, chosen ->
+                            picked += chosen
+                            range = chosen
+                        },
+                    ),
+                    PaddingValues(),
+                )
             }
         }
     }
+
+    private fun recompositions(): Long = Recomposer.runningRecomposers.value.sumOf { it.changeCount }
 
     private val chartTag = TestTags.HISTORY_MONTH_CHART_PREFIX + NOVEMBER
 
@@ -165,7 +164,7 @@ class MonthRangeTest {
     }
 
     @Test
-    fun `the card does not recompose while a range is dragged`() {
+    fun `nothing recomposes while a range is dragged, so the card stays as it is`() {
         show()
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag(chartTag).performTouchInput {
@@ -173,14 +172,14 @@ class MonthRangeTest {
             moveBy(Offset(width / NOVEMBER.lengthOfMonth() * 2f, 0f))
         }
         compose.mainClock.advanceTimeByFrame()
-        val started = cardCompositions
+        val started = recompositions()
 
         repeat(FRAMES) {
             compose.onNodeWithTag(chartTag).performTouchInput { moveBy(Offset(SMALL_STEP_PX * 4, 0f)) }
             compose.mainClock.advanceTimeByFrame()
         }
 
-        assertEquals(started, cardCompositions)
+        assertEquals(started, recompositions())
         assertEquals(emptyList(), picked)
         compose.onNodeWithTag(chartTag).performTouchInput { up() }
         compose.mainClock.advanceTimeByFrame()

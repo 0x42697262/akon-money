@@ -24,7 +24,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,8 +74,6 @@ private val weekdayLabels =
         R.string.home_weekday_saturday,
         R.string.home_weekday_sunday,
     )
-
-internal val LocalDayCellProbe = staticCompositionLocalOf<(LocalDate) -> Unit> { {} }
 
 private fun orderedWeekdays(weekStart: WeekStart): List<Int> =
     if (weekStart == WeekStart.Sunday) listOf(weekdayLabels.last()) + weekdayLabels.dropLast(1) else weekdayLabels
@@ -241,7 +238,6 @@ private fun DayCell(
     onLongClick: () -> Unit,
     modifier: Modifier,
 ) {
-    LocalDayCellProbe.current(day.date)
     val colors = MaterialTheme.colorScheme
     val background =
         when {

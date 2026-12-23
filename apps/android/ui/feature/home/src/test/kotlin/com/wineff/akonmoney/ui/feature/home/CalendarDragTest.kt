@@ -3,7 +3,7 @@ package com.wineff.akonmoney.ui.feature.home
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,7 +81,6 @@ class CalendarDragTest {
     private var month by mutableStateOf(NOV)
     private var next = 0
     private var previous = 0
-    private var cellCompositions = 0
     private lateinit var pager: PagerState
 
     private fun show(canGoNext: Boolean = true) {
@@ -89,28 +88,28 @@ class CalendarDragTest {
         compose.setContent {
             AkonTheme(themeMode = ThemeMode.Dark) {
                 pager = rememberPagerState(initialPage = HomePage.Calendar.ordinal) { HomePage.entries.size }
-                CompositionLocalProvider(LocalDayCellProbe provides { cellCompositions++ }) {
-                    HomeContent(
-                        state = sampleState().copy(today = TODAY, calendar = calendarOf(month, canGoNext)),
-                        pagerState = pager,
-                        actions =
-                        HomeActions(
-                            onNextMonth = {
-                                next++
-                                month = month.plusMonths(1)
-                            },
-                            onPreviousMonth = {
-                                previous++
-                                month = month.minusMonths(1)
-                            },
-                        ),
-                        snackbarHostState = remember { SnackbarHostState() },
-                    )
-                }
+                HomeContent(
+                    state = sampleState().copy(today = TODAY, calendar = calendarOf(month, canGoNext)),
+                    pagerState = pager,
+                    actions =
+                    HomeActions(
+                        onNextMonth = {
+                            next++
+                            month = month.plusMonths(1)
+                        },
+                        onPreviousMonth = {
+                            previous++
+                            month = month.minusMonths(1)
+                        },
+                    ),
+                    snackbarHostState = remember { SnackbarHostState() },
+                )
             }
         }
         frame()
     }
+
+    private fun recompositions(): Long = Recomposer.runningRecomposers.value.sumOf { it.changeCount }
 
     private fun frame() = compose.mainClock.advanceTimeByFrame()
 
@@ -256,16 +255,17 @@ class CalendarDragTest {
     }
 
     @Test
-    fun `day cells do not recompose while the drag moves`() {
+    fun `nothing recomposes while the drag moves, so the day cells stay as they are`() {
         show()
         press()
         drag(-SLOP_PX)
         drag(-STEP_PX)
-        val afterStart = cellCompositions
+        frame()
+        val afterStart = recompositions()
 
         repeat(FRAMES) { drag(-SMALL_STEP_PX) }
 
-        assertEquals(afterStart, cellCompositions)
+        assertEquals(afterStart, recompositions())
         assertTrue(abs(monthX(NOV)) > 0f)
     }
 

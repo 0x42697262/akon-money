@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -49,7 +48,6 @@ import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
-import java.time.YearMonth
 import java.util.Locale
 
 private val CardShape = RoundedCornerShape(16.dp)
@@ -77,11 +75,8 @@ internal fun MonthsPage(state: HistoryState, actions: HistoryActions, contentPad
     }
 }
 
-internal val LocalMonthCardProbe = staticCompositionLocalOf<(YearMonth) -> Unit> { {} }
-
 @Composable
 private fun MonthCardView(card: MonthCard, actions: HistoryActions) {
-    LocalMonthCardProbe.current(card.month)
     val day = card.selectedDays
     val compact = !card.isCurrent
     Surface(
