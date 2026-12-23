@@ -1,7 +1,3 @@
-//! Value checks a migrated restore candidate must pass before it replaces the live database.
-//!
-//! Each table is read once, row by row, so a large backup is never loaded into memory.
-
 use chrono::{Datelike, NaiveDate};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row};
@@ -17,10 +13,6 @@ use crate::write::expenses::has_four_digit_year;
 const INTEGER_TYPE: &str = "integer";
 const UTC_OFFSET_MINUTES: i32 = 0;
 
-/// Refuse a candidate holding a value the app cannot read back: an unreadable `spent_at` or one
-/// whose year leaves 0000–9999, a non-integer amount, an unknown currency code or rate source, a
-/// `currency_exponent` outside what CSV import accepts, or a `rate_date` that is neither blank
-/// (expenses only) nor `YYYY-MM-DD`.
 pub(crate) fn validate(conn: &Connection) -> Result<(), StoreError> {
     let utc = DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES)
         .ok_or_else(|| refused("the UTC zone is unavailable".into()))?;
