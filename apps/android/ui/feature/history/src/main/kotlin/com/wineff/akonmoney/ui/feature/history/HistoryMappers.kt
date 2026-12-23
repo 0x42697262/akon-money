@@ -15,6 +15,7 @@ import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.format.FormatConstants
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.dayLabel
+import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatCompact
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.format.formatSignedPercent
@@ -27,14 +28,15 @@ import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
-internal fun Expense.toItem(zone: ZoneId, currency: CurrencyFormat): HistoryItem = HistoryItem(
+internal fun Expense.toItem(zone: ZoneId, mainCurrencyCode: String): HistoryItem = HistoryItem(
     id = id,
     note = notes,
     tags = tags,
     date = spentOn,
     time = runCatching { OffsetDateTime.parse(spentAt).atZoneSameInstant(zone).toLocalTime() }.getOrNull(),
-    amount = formatMoney(mainAmountMinor, currency, FractionMode.Auto),
+    amount = formatMoney(mainAmountMinor, mainCurrency.format(), FractionMode.Auto),
     amountMinor = mainAmountMinor,
+    inMainCurrency = mainCurrency.code == mainCurrencyCode,
     isTransfer = !isSpending,
     ratePending = rateSource == RateOrigin.EcbProvisional,
 )

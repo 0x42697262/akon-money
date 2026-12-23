@@ -29,6 +29,7 @@ data class HistoryItem(
     val amountMinor: Long,
     val isTransfer: Boolean,
     val ratePending: Boolean = false,
+    val inMainCurrency: Boolean = true,
 )
 
 sealed interface TimelineEntry {

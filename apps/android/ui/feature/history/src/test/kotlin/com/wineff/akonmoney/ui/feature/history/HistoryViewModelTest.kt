@@ -20,6 +20,7 @@ import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.state.LoadState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -597,6 +598,37 @@ class HistoryViewModelTest {
         assertFalse(viewModel.state.value.canLoadMore)
         assertTrue(expenses.queries.all { it.pageSize <= HistoryConstants.PAGE_SIZE })
     }
+
+    @Test
+    fun `a row skipped by a rebase keeps its own currency and stays out of the selection total`() =
+        runTest(dispatcher) {
+            val usd = Currency("USD", "$", 2, true)
+            val converted = expense(1, TODAY.toString(), 100_000, "Converted", FOOD).copy(
+                mainAmountMinor = 1_567,
+                mainCurrency = usd,
+            )
+            val skipped = expense(2, TODAY.toString(), -1, "Skipped", FOOD, time = "08:00:00")
+            expenses = FakeExpenseRepository(listOf(converted, skipped))
+            val fake = FakeCurrencyRepository()
+            val dollars =
+                object : CurrencyRepository by fake {
+                    override fun mainCurrency(): Flow<Currency> = flowOf(usd)
+                }
+            val viewModel = HistoryViewModel(SavedStateHandle(), expenses, FakeTagRepository(), dollars, preferences, CLOCK)
+            backgroundScope.launch { viewModel.state.collect {} }
+            advanceUntilIdle()
+            val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }
+
+            assertEquals(mapOf(1L to "$15.67", 2L to "\u2212₱0.01"), rows.associate { it.id to it.amount })
+            rows.forEach(viewModel::toggleSelection)
+            advanceUntilIdle()
+            assertEquals("$15.67", viewModel.state.value.selection?.total)
+            viewModel.clearSelection()
+            viewModel.selectAll()
+            advanceUntilIdle()
+            assertEquals(2, viewModel.state.value.selection?.count)
+            assertEquals("$15.67", viewModel.state.value.selection?.total)
+        }
 
     @Test
     fun `select all picks every match, not only the loaded page`() = runTest(dispatcher) {
