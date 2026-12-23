@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.editor
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.Tag
@@ -276,7 +277,7 @@ class EditViewModelTest {
         val viewModel = viewModel(id = 9_999)
 
         viewModel.events.test {
-            assertIs<EditorEvent.Error>(awaitItem())
+            assertEquals(EditorEvent.Error(ErrorCode.NotFound), awaitItem())
             assertEquals(EditorEvent.Close, awaitItem())
         }
     }

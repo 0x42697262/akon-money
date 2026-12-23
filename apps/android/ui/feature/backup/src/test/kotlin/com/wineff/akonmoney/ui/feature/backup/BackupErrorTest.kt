@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
@@ -17,6 +18,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import com.wineff.akonmoney.ui.core.R as CoreR
+
+private const val CSV_LINE = 3L
+private const val EXPENSE_ID = 12L
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp")
@@ -39,5 +43,21 @@ class BackupErrorTest {
         composeRule.onNodeWithTag(TestTags.ERROR_RETRY).performClick()
 
         assertEquals(1, retries)
+    }
+
+    @Test
+    fun `a failed import or restore reads as the message for its code`() {
+        assertEquals(
+            "Line 3: USD rows need an exchange rate; only PHP rows can be imported",
+            messageOf(BackupEvent.Failed(ErrorCode.CsvRateRequired(CSV_LINE, "USD", "PHP")), resources),
+        )
+        assertEquals(
+            "This backup can’t be restored: expense 12 has an unreadable currency_code",
+            messageOf(BackupEvent.Failed(ErrorCode.BackupExpenseValue(EXPENSE_ID, "currency_code")), resources),
+        )
+        assertEquals(
+            resources.getString(CoreR.string.error_generic),
+            messageOf(BackupEvent.Failed(ErrorCode.StorageFailed), resources),
+        )
     }
 }

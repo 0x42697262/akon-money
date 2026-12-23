@@ -5,7 +5,6 @@
     <string name="tags_new">New tag</string>
     <string name="tags_manage_categories">Categories</string>
     <string name="tags_reorder">Drag to reorder</string>
-    <string name="tags_error">Something went wrong</string>
     <string name="tags_deleted">Deleted “%1$s”</string>
     <string name="tags_empty_title">No tags yet</string>
     <string name="tags_empty_message">Tags group your expenses. Add one with New tag.</string>

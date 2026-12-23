@@ -9,6 +9,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.color.ColorMath
 import com.wineff.akonmoney.domain.color.Hsv
 import com.wineff.akonmoney.domain.color.Rgb
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.ui.core.icons.IconGroup
 import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
@@ -82,7 +83,7 @@ class TagsScreenshotTest {
                     showId = true,
                     newCategory = "Noodles",
                     customColor = "#12AB",
-                    error = TagFormError.Store("a tag with that name already exists"),
+                    error = TagFormError.Store(ErrorCode.TagNameTaken),
                 ),
                 categories = sampleState().categories,
                 actions = TagsActions(),

@@ -325,7 +325,7 @@ class HomeViewModelTest {
         collecting(viewModel)
         viewModel.events.test {
             viewModel.onBackupPicked("content://bad.db")
-            assertEquals(HomeEvent.Error("not an akon-money backup"), awaitItem())
+            assertEquals(HomeEvent.Error(ErrorCode.BackupUnreadable), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
         assertNull(viewModel.state.value.dialog)

@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.editor
 
 import androidx.compose.runtime.Immutable
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
@@ -34,7 +35,7 @@ sealed interface AmountPreview {
 
     data class Value(val minor: Long, val display: String) : AmountPreview
 
-    data class Invalid(val message: String?) : AmountPreview
+    data class Invalid(val code: ErrorCode) : AmountPreview
 }
 
 sealed interface RateState {
@@ -106,5 +107,5 @@ sealed interface EditorEvent {
 
     data object Close : EditorEvent
 
-    data class Error(val message: String?) : EditorEvent
+    data class Error(val code: ErrorCode) : EditorEvent
 }

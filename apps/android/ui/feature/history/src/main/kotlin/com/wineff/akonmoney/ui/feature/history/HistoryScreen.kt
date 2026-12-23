@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
 import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.LocalHistorySeed
@@ -114,7 +115,7 @@ private fun HistoryEventEffect(
 
                 is HistoryEvent.Error ->
                     scope.launch {
-                        snackbarHostState.showSnackbar(event.message ?: resources.getString(R.string.history_error))
+                        snackbarHostState.showSnackbar(errorMessage(resources, event.code))
                     }
 
                 is HistoryEvent.SaveFailed ->

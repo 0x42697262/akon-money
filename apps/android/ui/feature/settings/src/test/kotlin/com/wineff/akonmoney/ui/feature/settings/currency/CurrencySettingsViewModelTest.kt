@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.settings.currency
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.MainCurrencyChange
@@ -270,7 +271,7 @@ class CurrencySettingsViewModelTest {
         viewModel.confirmSwitch()
         advanceUntilIdle()
 
-        assertEquals(CurrencyDialog.Failed(JPY, "disk full"), viewModel.state.value.dialog)
+        assertEquals(CurrencyDialog.Failed(JPY, ErrorCode.StorageFailed), viewModel.state.value.dialog)
         viewModel.dismiss()
         advanceUntilIdle()
         assertNull(viewModel.state.value.dialog)

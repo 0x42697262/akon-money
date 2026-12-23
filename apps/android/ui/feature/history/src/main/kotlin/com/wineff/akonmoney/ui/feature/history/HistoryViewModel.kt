@@ -257,7 +257,7 @@ class HistoryViewModel(
                     },
                 )
             } catch (error: DomainError) {
-                eventChannel.send(HistoryEvent.Error(error.message))
+                eventChannel.send(HistoryEvent.Error(error.code))
             }
         }
     }
@@ -304,7 +304,7 @@ class HistoryViewModel(
                 }
                 setSelection(emptyMap())
             } catch (error: DomainError) {
-                eventChannel.send(HistoryEvent.Error(error.message))
+                eventChannel.send(HistoryEvent.Error(error.code))
             }
         }
     }
@@ -327,7 +327,7 @@ class HistoryViewModel(
                 val deleted = expenses.deleteMany(ids)
                 if (deleted.isNotEmpty()) eventChannel.send(HistoryEvent.Deleted(deleted))
             } catch (error: DomainError) {
-                eventChannel.send(HistoryEvent.Error(error.message))
+                eventChannel.send(HistoryEvent.Error(error.code))
             }
         }
     }

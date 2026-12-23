@@ -28,7 +28,6 @@
     <string name="editor_invalid_amount">Check the amount</string>
     <string name="editor_tags">Tags</string>
     <string name="editor_ok">OK</string>
-    <string name="editor_error">Something went wrong</string>
 
     <string name="edit_title">Edit expense</string>
     <string name="edit_new_title">New expense</string>

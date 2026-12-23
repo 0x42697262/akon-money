@@ -32,7 +32,9 @@ import kotlin.test.assertTrue
 private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-11-15T04:00:00Z"), ZoneId.of("Asia/Manila"))
 private const val BACKUP_URI = "content://docs/backup.db"
 private const val CSV_URI = "content://docs/expenses.csv"
-private const val CSV_ERROR = "line 3: amount must be positive"
+private const val CSV_ERROR = "line 3: USD rows need an exchange rate; only PHP rows can be imported"
+private const val CSV_ERROR_LINE = 3L
+private val CSV_ERROR_CODE = ErrorCode.CsvRateRequired(CSV_ERROR_LINE, "USD", "PHP")
 
 class BackupViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -138,7 +140,7 @@ class BackupViewModelTest {
         val viewModel = started()
         viewModel.events.test {
             viewModel.onRestorePicked(BACKUP_URI)
-            assertEquals(BackupEvent.Failed("not an akon-money database"), awaitItem())
+            assertEquals(BackupEvent.Failed(ErrorCode.BackupTableMissing("expenses")), awaitItem())
         }
         assertNull(viewModel.state.value.dialog)
         assertTrue(backup.restored.isEmpty())
@@ -257,11 +259,11 @@ class BackupViewModelTest {
 
     @Test
     fun `import shows the store's line-numbered error`() = runTest(dispatcher) {
-        backup.importFailure = DomainError.Validation(ErrorCode.AmountNotPositive, CSV_ERROR)
+        backup.importFailure = DomainError.Validation(CSV_ERROR_CODE, CSV_ERROR)
         val viewModel = started()
         viewModel.events.test {
             viewModel.importCsv(CSV_URI)
-            assertEquals(BackupEvent.Failed(CSV_ERROR), awaitItem())
+            assertEquals(BackupEvent.Failed(CSV_ERROR_CODE), awaitItem())
         }
         assertNull(viewModel.state.value.task)
     }

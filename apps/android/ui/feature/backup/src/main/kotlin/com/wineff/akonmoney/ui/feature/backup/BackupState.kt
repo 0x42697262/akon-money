@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.backup
 
 import androidx.compose.runtime.Immutable
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.CsvColumnKey
@@ -68,7 +69,7 @@ sealed interface BackupEvent {
 
     data class CsvImported(val count: Int, val createdTags: Int = 0) : BackupEvent
 
-    data class Failed(val message: String?) : BackupEvent
+    data class Failed(val code: ErrorCode) : BackupEvent
 }
 
 @Immutable

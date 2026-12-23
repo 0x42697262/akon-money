@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.format.formatBytes
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
@@ -17,7 +18,6 @@ import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
-import com.wineff.akonmoney.ui.core.R as CoreR
 
 @Composable
 fun BackupScreen() {
@@ -69,7 +69,7 @@ fun BackupScreen() {
     BackupContent(state, actions, snackbarHostState)
 }
 
-private fun messageOf(event: BackupEvent, resources: Resources): String = when (event) {
+internal fun messageOf(event: BackupEvent, resources: Resources): String = when (event) {
     is BackupEvent.BackupCreated -> resources.getString(
         R.string.backup_created,
         formatBytes(event.sizeBytes, resources),
@@ -84,7 +84,7 @@ private fun messageOf(event: BackupEvent, resources: Resources): String = when (
 
     is BackupEvent.CsvImported -> importedMessage(event, resources)
 
-    is BackupEvent.Failed -> event.message ?: resources.getString(CoreR.string.error_generic)
+    is BackupEvent.Failed -> errorMessage(resources, event.code)
 }
 
 private fun importedMessage(event: BackupEvent.CsvImported, resources: Resources): String {

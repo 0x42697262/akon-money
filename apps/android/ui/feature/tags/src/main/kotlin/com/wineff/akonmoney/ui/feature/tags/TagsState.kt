@@ -5,6 +5,7 @@ import com.wineff.akonmoney.domain.color.ColorMath
 import com.wineff.akonmoney.domain.color.Hsv
 import com.wineff.akonmoney.domain.color.Rgb
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.ui.core.icons.IconGroup
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -43,7 +44,7 @@ sealed interface TagFormError {
 
     data object ColorInvalid : TagFormError
 
-    data class Store(val message: String) : TagFormError
+    data class Store(val code: ErrorCode) : TagFormError
 }
 
 @Immutable
@@ -70,7 +71,7 @@ sealed interface CategoryNameError {
 
     data object Duplicate : CategoryNameError
 
-    data class Store(val message: String) : CategoryNameError
+    data class Store(val code: ErrorCode) : CategoryNameError
 }
 
 @Immutable
@@ -151,7 +152,7 @@ data class TagsState(
 sealed interface TagsEvent {
     data class TagDeleted(val name: String) : TagsEvent
 
-    data class Error(val message: String?) : TagsEvent
+    data class Error(val code: ErrorCode) : TagsEvent
 
     data class SavedWithoutSettings(val cause: DomainError) : TagsEvent
 

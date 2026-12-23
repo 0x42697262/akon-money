@@ -140,11 +140,11 @@ class TagsViewModel(
         return try {
             if (editingId == null) tags.create(draft) else tags.update(editingId, draft)
         } catch (error: DomainError.Validation) {
-            dialog.value = TagsDialog.Editor(form.copy(error = TagFormError.Store(error.message)))
+            dialog.value = TagsDialog.Editor(form.copy(error = TagFormError.Store(error.code)))
             null
         } catch (error: DomainError) {
             dialog.value = TagsDialog.Editor(form)
-            eventChannel.send(TagsEvent.Error(error.message))
+            eventChannel.send(TagsEvent.Error(error.code))
             null
         }
     }
@@ -236,7 +236,7 @@ class TagsViewModel(
             try {
                 tags.delete(id)
             } catch (error: DomainError) {
-                eventChannel.send(TagsEvent.Error(error.message))
+                eventChannel.send(TagsEvent.Error(error.code))
                 return@launch
             }
             eventChannel.send(TagsEvent.TagDeleted(form.name))
@@ -304,9 +304,9 @@ class TagsViewModel(
                 }
                 dialog.value = TagsDialog.Categories
             } catch (failure: DomainError.Validation) {
-                dialog.value = current.copy(error = CategoryNameError.Store(failure.message))
+                dialog.value = current.copy(error = CategoryNameError.Store(failure.code))
             } catch (failure: DomainError) {
-                eventChannel.send(TagsEvent.Error(failure.message))
+                eventChannel.send(TagsEvent.Error(failure.code))
             }
         }
     }
@@ -391,7 +391,7 @@ class TagsViewModel(
         try {
             block()
         } catch (error: DomainError) {
-            eventChannel.send(TagsEvent.Error(error.message))
+            eventChannel.send(TagsEvent.Error(error.code))
         }
     }
 

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.Route
@@ -16,7 +17,6 @@ import com.wineff.akonmoney.ui.feature.editor.AmountPreview
 import com.wineff.akonmoney.ui.feature.editor.EditorDialog
 import com.wineff.akonmoney.ui.feature.editor.EditorDialogHost
 import com.wineff.akonmoney.ui.feature.editor.EditorEvent
-import com.wineff.akonmoney.ui.feature.editor.R
 import com.wineff.akonmoney.ui.feature.editor.RateState
 
 @Composable
@@ -73,8 +73,7 @@ private fun EditEventEffect(viewModel: EditViewModel, snackbarHostState: Snackba
 
                 is EditorEvent.OpenForm -> navigator.navigate(Route.NewExpenseForm(event.seed))
 
-                is EditorEvent.Error ->
-                    snackbarHostState.showSnackbar(event.message ?: resources.getString(R.string.editor_error))
+                is EditorEvent.Error -> snackbarHostState.showSnackbar(errorMessage(resources, event.code))
             }
         }
     }

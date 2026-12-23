@@ -164,7 +164,7 @@ class HomeViewModel(
                 val summary = backup.validate(FileLocation.Document(uri))
                 transient.update { it.copy(dialog = HomeDialog.ConfirmRestore(uri, summary)) }
             } catch (error: DomainError) {
-                eventChannel.send(HomeEvent.Error(error.message))
+                eventChannel.send(HomeEvent.Error(error.code))
             } finally {
                 transient.update { it.copy(restoring = false) }
             }
@@ -179,7 +179,7 @@ class HomeViewModel(
                 backup.restore(FileLocation.Document(dialog.uri))
                 eventChannel.send(HomeEvent.Restored)
             } catch (error: DomainError) {
-                eventChannel.send(HomeEvent.Error(error.message))
+                eventChannel.send(HomeEvent.Error(error.code))
             } finally {
                 transient.update { it.copy(restoring = false) }
             }

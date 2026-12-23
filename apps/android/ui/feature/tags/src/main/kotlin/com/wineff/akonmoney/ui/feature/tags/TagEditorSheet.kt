@@ -52,6 +52,7 @@ import com.wineff.akonmoney.ui.core.components.TagAvatar
 import com.wineff.akonmoney.ui.core.components.TagGlyph
 import com.wineff.akonmoney.ui.core.components.tagColor
 import com.wineff.akonmoney.ui.core.components.tagIcon
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
 import com.wineff.akonmoney.ui.core.theme.padding
@@ -392,7 +393,7 @@ private fun TransferRow(form: TagForm, actions: TagsActions) {
 private fun StoreError(form: TagForm) {
     val error = form.error as? TagFormError.Store ?: return
     Text(
-        text = error.message.replaceFirstChar { it.titlecase(currentLocale()) },
+        text = errorMessage(error.code),
         modifier = Modifier.testTag(TestTags.TAG_EDITOR_ERROR),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
