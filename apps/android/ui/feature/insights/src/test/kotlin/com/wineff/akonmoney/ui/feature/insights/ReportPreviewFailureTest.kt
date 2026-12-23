@@ -117,6 +117,8 @@ class ReportPreviewFailureTest {
     @Test
     fun `retrying the projection preview loads it again`() = runTest(dispatcher) {
         val viewModel = started(projectionSource = failingProjection)
+        assertEquals(ProjectionSummary.Failed(ErrorCode.StorageFailed), viewModel.state.value.projection)
+        assertEquals(LoadState.Content, viewModel.state.value.load)
 
         failure.failing = false
         viewModel.retryReport(ReportKind.Projection)
@@ -129,6 +131,8 @@ class ReportPreviewFailureTest {
     @Test
     fun `retrying the unusual spending preview loads it again`() = runTest(dispatcher) {
         val viewModel = started(unusualSource = failingUnusual)
+        assertEquals(UnusualSummary.Failed(ErrorCode.StorageFailed), viewModel.state.value.unusual)
+        assertEquals(LoadState.Content, viewModel.state.value.load)
 
         failure.failing = false
         viewModel.retryReport(ReportKind.Unusual)
@@ -140,6 +144,8 @@ class ReportPreviewFailureTest {
     @Test
     fun `retrying the compare tags preview loads it again`() = runTest(dispatcher) {
         val viewModel = started(compareSource = failingCompare)
+        assertEquals(CompareSummary.Failed(ErrorCode.StorageFailed), viewModel.state.value.compare)
+        assertEquals(LoadState.Content, viewModel.state.value.load)
 
         failure.failing = false
         viewModel.retryReport(ReportKind.CompareTags)
