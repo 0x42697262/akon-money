@@ -4,18 +4,24 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -28,9 +34,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.report.ProjectionMethod
@@ -60,6 +70,8 @@ private val ListBottom = 16.dp
 private val RowGap = 8.dp
 private val RowVertical = 6.dp
 private val DotSize = 8.dp
+private val MethodMinHeight = 48.dp
+private val MethodLabelInset = 32.dp
 private val SparkWidth = 54.dp
 private val SparkHeight = 28.dp
 private val SparkBarGap = 2.dp
@@ -152,9 +164,45 @@ private fun LazyListScope.projectionTab(
 
 @Composable
 private fun MethodToggle(method: ProjectionMethod, onMethod: (ProjectionMethod) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
-    ) {
+    val style = MaterialTheme.typography.labelMedium
+    val measurer = rememberTextMeasurer()
+    val labels = ProjectionMethod.entries.map { methodLabel(it) }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
+        val slot = constraints.maxWidth / labels.size
+        val inset = with(LocalDensity.current) { MethodLabelInset.roundToPx() }
+        val fits = labels.all { measurer.measure(it, style, maxLines = 1).size.width + inset <= slot }
+        if (fits) {
+            MethodSegments(method, onMethod)
+        } else {
+            MethodList(method, onMethod)
+        }
+    }
+}
+
+@Composable
+private fun MethodList(method: ProjectionMethod, onMethod: (ProjectionMethod) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
+        ProjectionMethod.entries.forEach { option ->
+            Row(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MethodMinHeight)
+                    .selectable(selected = method == option, onClick = { onMethod(option) }, role = Role.RadioButton)
+                    .testTag(TestTags.PROJECTION_METHOD_PREFIX + option.name.lowercase()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RowGap),
+            ) {
+                RadioButton(selected = method == option, onClick = null)
+                Text(text = methodLabel(option), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MethodSegments(method: ProjectionMethod, onMethod: (ProjectionMethod) -> Unit) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().heightIn(min = MethodMinHeight)) {
         ProjectionMethod.entries.forEachIndexed { index, option ->
             SegmentedButton(
                 selected = method == option,
@@ -220,6 +268,7 @@ private fun FanCard(fan: FanUi) {
 @Composable
 private fun CategoryRow(row: CategoryProjectionUi) {
     val peakColor = MaterialTheme.colorScheme.error
+    val largeText = LocalDensity.current.fontScale > 1f
     Row(
         modifier =
         Modifier
@@ -237,24 +286,29 @@ private fun CategoryRow(row: CategoryProjectionUi) {
         horizontalArrangement = Arrangement.spacedBy(RowGap),
     ) {
         Box(modifier = Modifier.size(DotSize).clip(CircleShape).background(tagColor(row.color)))
-        Text(
-            text = row.name,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = row.name,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (row.newPeak && largeText) PeakPill(peakColor)
+        }
         Sparkline(row.recent)
         AmountText(text = row.projected)
-        if (row.newPeak) {
-            Pill(
-                text = stringResource(R.string.projection_new_peak),
-                color = peakColor.copy(alpha = BADGE_ALPHA),
-                contentColor = peakColor,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
+        if (row.newPeak && !largeText) PeakPill(peakColor)
     }
+}
+
+@Composable
+private fun PeakPill(color: Color) {
+    Pill(
+        text = stringResource(R.string.projection_new_peak),
+        color = color.copy(alpha = BADGE_ALPHA),
+        contentColor = color,
+        style = MaterialTheme.typography.labelSmall,
+    )
 }
 
 @Composable

@@ -37,6 +37,7 @@ import com.wineff.akonmoney.ui.core.components.row.pillTextColor
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.feature.insights.HintText
 import com.wineff.akonmoney.ui.feature.insights.InsightCard
+import com.wineff.akonmoney.ui.feature.insights.NameAmountRow
 import com.wineff.akonmoney.ui.feature.insights.R
 import java.time.LocalDate
 
@@ -125,16 +126,17 @@ private fun FeedRow(
             tint = pillTextColor(color).color(),
         )
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = tag.name,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                AmountText(text = amount)
-            }
+            NameAmountRow(
+                name = {
+                    Text(
+                        text = tag.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                amount = { AmountText(text = amount) },
+            )
             if (note.isNotEmpty()) {
                 Text(
                     text = note,
