@@ -7,6 +7,7 @@ import com.wineff.akonmoney.data.tag.TagRepositoryImpl
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.ffi.ErrorCode
 import com.wineff.akonmoney.ffi.ExpenseRecordOut
 import com.wineff.akonmoney.ffi.FfiException
 import com.wineff.akonmoney.ffi.InternalException
@@ -27,11 +28,12 @@ import kotlin.test.assertIs
 class CoreRunnerTest {
     @Test
     fun `ffi errors map to domain errors with their detail`() {
-        val validation =
-            assertIs<DomainError.Validation>(FfiException.Validation("amount must be positive").toDomainError())
+        val refusal = FfiException.Validation(ErrorCode.AmountNotPositive, "amount must be positive")
+        val validation = assertIs<DomainError.Validation>(refusal.toDomainError())
         assertEquals("amount must be positive", validation.message)
-        assertIs<DomainError.NotFound>(FfiException.NotFound("not found").toDomainError())
-        assertEquals("disk", assertIs<DomainError.Storage>(FfiException.Storage("disk").toDomainError()).message)
+        assertIs<DomainError.NotFound>(FfiException.NotFound(ErrorCode.NotFound, "not found").toDomainError())
+        val disk = FfiException.Storage(ErrorCode.StorageFailed, "disk")
+        assertEquals("disk", assertIs<DomainError.Storage>(disk.toDomainError()).message)
         assertIs<DomainError.Storage>(IOException("gone").toDomainError())
     }
 
@@ -50,7 +52,7 @@ class CoreRunnerTest {
     fun `calls through the runner surface domain errors`() = runTest {
         val failing =
             object : FakeStore() {
-                override fun deleteTag(id: Long) = throw FfiException.NotFound("not found")
+                override fun deleteTag(id: Long) = throw FfiException.NotFound(ErrorCode.NotFound, "not found")
             }
         val tags = TagRepositoryImpl(fakeRunner(failing, StandardTestDispatcher(testScheduler)))
 
@@ -69,7 +71,7 @@ class CoreRunnerTest {
                 }
 
                 override fun createTag(input: NewTagInput): TagOut {
-                    if (input.name.isBlank()) throw FfiException.Validation("name required")
+                    if (input.name.isBlank()) throw FfiException.Validation(ErrorCode.TagNameRequired, "name required")
                     return TagOut(stored.size.toLong(), input.name, input.color, input.category, input.isTransfer)
                         .also { stored += it }
                 }

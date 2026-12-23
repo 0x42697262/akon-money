@@ -8,6 +8,7 @@ import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.domain.repository.LogLevel
+import com.wineff.akonmoney.ffi.ErrorCode
 import com.wineff.akonmoney.ffi.FfiException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -199,7 +200,8 @@ class DebugLogTest {
 
         val failing =
             object : FakeStore() {
-                override fun deleteTag(id: Long) = throw FfiException.Validation("tag 7 \"Coffee\" in use")
+                override fun deleteTag(id: Long) =
+                    throw FfiException.Validation(ErrorCode.TagNameTaken, "tag 7 \"Coffee\" in use")
             }
         val runner = fakeRunner(failing, dispatcher, onError = repository::recordError)
         assertFailsWith<DomainError.Validation> { TagRepositoryImpl(runner).delete(7) }

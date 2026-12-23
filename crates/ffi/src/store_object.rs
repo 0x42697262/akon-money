@@ -9,6 +9,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::Connection;
 
 use crate::error::FfiError;
+use store::error::ErrorCode;
 use crate::extended::{ExtendedOptionsInput, ExtendedReportOut, Units};
 use crate::records::{
     AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvImportOut, DaySummaryOut, DbStatsOut, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut,
@@ -20,9 +21,6 @@ use crate::reports::{
     OverviewOut, SpendingTierOut,
 };
 
-const NOT_POSITIVE_MESSAGE: &str = "amount must be positive";
-const TOO_LARGE_MESSAGE: &str = "amount is too large";
-const POISONED_MESSAGE: &str = "database connection is unavailable after an earlier failure";
 
 #[derive(uniffi::Object)]
 pub struct Store {
@@ -31,7 +29,7 @@ pub struct Store {
 }
 
 fn zone_of(zone_id: &str) -> Result<LocalZone, FfiError> {
-    LocalZone::parse(zone_id).ok_or_else(|| FfiError::Validation { detail: format!("unknown time zone: {zone_id}") })
+    LocalZone::parse(zone_id).ok_or_else(|| FfiError::invalid(ErrorCode::ZoneUnknown { zone_id: zone_id.to_string() }))
 }
 
 fn counted_minor(stored: i64) -> u64 {
@@ -70,7 +68,7 @@ fn now() -> DateTime<Utc> {
 
 fn date_of(text: &str) -> Result<NaiveDate, FfiError> {
     analytics::calendar::parse_date(text)
-        .ok_or_else(|| FfiError::Validation { detail: format!("invalid date: {text}") })
+        .ok_or_else(|| FfiError::invalid(ErrorCode::ReportDateInvalid { value: text.to_string() }))
 }
 
 #[uniffi::export]
@@ -295,7 +293,7 @@ impl Store {
 
     pub fn import_csv_summary(&self, bytes: Vec<u8>) -> Result<CsvImportOut, FfiError> {
         let text = String::from_utf8(bytes)
-            .map_err(|_| FfiError::Validation { detail: "CSV must be UTF-8".into() })?;
+            .map_err(|_| FfiError::invalid(ErrorCode::CsvNotUtf8))?;
         let rows = store::write::csv_import::expenses_from_csv(&text)?;
         let mut conn = self.conn()?;
         Ok(store::write::csv_import::import_rows_summary(&mut conn, rows, now())?.into())
@@ -510,11 +508,11 @@ impl Store {
 
 impl Store {
     pub(crate) fn conn(&self) -> Result<MutexGuard<'_, Connection>, FfiError> {
-        self.conn.lock().map_err(|_| FfiError::Storage { detail: POISONED_MESSAGE.into() })
+        self.conn.lock().map_err(|_| FfiError::storage(ErrorCode::ConnectionUnavailable))
     }
 
     fn path(&self) -> Result<String, FfiError> {
-        self.path.lock().map(|path| path.clone()).map_err(|_| FfiError::Storage { detail: POISONED_MESSAGE.into() })
+        self.path.lock().map(|path| path.clone()).map_err(|_| FfiError::storage(ErrorCode::ConnectionUnavailable))
     }
 }
 
@@ -548,15 +546,15 @@ fn is_known_zone(zone_id: String) -> bool {
 fn evaluate_amount(expression: String, currency_code: String) -> Result<i64, FfiError> {
     let currency = known_currency(&currency_code)?;
     let minor = store::expression::evaluate_amount(&expression, currency.exponent)?;
-    i64::try_from(minor).map_err(|_| FfiError::Validation { detail: TOO_LARGE_MESSAGE.into() })
+    i64::try_from(minor).map_err(|_| FfiError::invalid(ErrorCode::AmountTooLarge))
 }
 
 fn no_ranges() -> FfiError {
-    FfiError::Validation { detail: "pick at least one date range".into() }
+    FfiError::invalid(ErrorCode::RangesRequired)
 }
 
 fn known_currency(code: &str) -> Result<&'static store::currency::Currency, FfiError> {
-    store::currency::lookup(code).ok_or_else(|| FfiError::Validation { detail: format!("unknown currency: {code}") })
+    store::currency::lookup(code).ok_or_else(|| FfiError::invalid(ErrorCode::UnknownCurrency { code: code.to_string() }))
 }
 
 /// Converts `amount_minor` of `from_code` at `rate` into minor units of `to_code`, with the same
@@ -568,9 +566,9 @@ fn convert_amount(amount_minor: i64, from_code: String, rate: String, to_code: S
     let amount = u64::try_from(amount_minor)
         .ok()
         .filter(|amount| *amount > 0)
-        .ok_or_else(|| FfiError::Validation { detail: NOT_POSITIVE_MESSAGE.into() })?;
+        .ok_or_else(|| FfiError::invalid(ErrorCode::AmountNotPositive))?;
     let converted = store::expression::convert(amount, from.exponent, &rate, to.exponent)?;
-    i64::try_from(converted).map_err(|_| FfiError::Validation { detail: TOO_LARGE_MESSAGE.into() })
+    i64::try_from(converted).map_err(|_| FfiError::invalid(ErrorCode::AmountTooLarge))
 }
 
 #[cfg(test)]
@@ -583,6 +581,7 @@ mod tests {
     use crate::extended::{ExtendedOptionsInput, ProjectionMethodInput};
     use crate::error::FfiError;
     use crate::store_object::Store;
+    use crate::reports::IncomeStepInput;
 
     const MANILA: &str = "Asia/Manila";
 
@@ -723,7 +722,7 @@ mod tests {
     fn validation_errors_keep_their_message() {
         let (store, path) = new_store("validation.db");
         let result = store.create_expense(expense(0, "2026-11-01", &[]), MANILA.into());
-        assert!(matches!(result, Err(crate::error::FfiError::Validation { ref detail }) if detail == "amount must be positive"));
+        assert!(matches!(result, Err(crate::error::FfiError::Validation { ref detail, .. }) if detail == "amount must be positive"));
         drop(store);
         remove_if_present(&path);
     }
@@ -991,7 +990,7 @@ mod tests {
 
     fn refused(result: Result<i64, crate::error::FfiError>) -> String {
         match result {
-            Err(crate::error::FfiError::Validation { detail }) => detail,
+            Err(crate::error::FfiError::Validation { detail, .. }) => detail,
             other => panic!("expected a validation error, got {other:?}"),
         }
     }
@@ -1036,6 +1035,51 @@ mod tests {
     fn an_amount_above_the_i64_range_is_refused_instead_of_wrapping() {
         let result = crate::store_object::evaluate_amount("10000000000000000000".into(), "JPY".into());
         assert_eq!(refused(result), "amount is too large");
+    }
+
+    fn code_of<T>(result: Result<T, FfiError>) -> store::error::ErrorCode {
+        match result {
+            Err(FfiError::Validation { code, .. }) => code,
+            Err(other) => panic!("expected a validation error, got {other:?}"),
+            Ok(_) => panic!("expected a validation error, got a value"),
+        }
+    }
+
+    #[test]
+    fn facade_failures_carry_their_code() {
+        use store::error::ErrorCode;
+        let (store, path) = new_store("facade-codes.db");
+        assert_eq!(
+            code_of(store.month_pace("2026-11-14".into(), "Mars/Olympus".into())),
+            ErrorCode::ZoneUnknown { zone_id: "Mars/Olympus".into() }
+        );
+        assert_eq!(
+            code_of(store.month_pace("someday".into(), MANILA.into())),
+            ErrorCode::ReportDateInvalid { value: "someday".into() }
+        );
+        assert_eq!(code_of(store.import_csv_summary(vec![0xFF, 0xFE])), ErrorCode::CsvNotUtf8);
+        assert_eq!(
+            code_of(store.overview_ranges(Vec::new(), "2026-11-14".into(), GroupByInput::Category, MANILA.into())),
+            ErrorCode::RangesRequired
+        );
+        assert_eq!(
+            code_of(crate::store_object::evaluate_amount("1".into(), "XYZ".into())),
+            ErrorCode::UnknownCurrency { code: "XYZ".into() }
+        );
+        assert_eq!(
+            code_of(crate::store_object::evaluate_amount("10000000000000000000".into(), "JPY".into())),
+            ErrorCode::AmountTooLarge
+        );
+        assert_eq!(code_of(converted(0, "USD", "1", "PHP")), ErrorCode::AmountNotPositive);
+        assert_eq!(code_of(converted(100, "USD", "abc", "PHP")), ErrorCode::RateInvalid);
+        let month = IncomeStepInput { from: "2026-13".into(), amount_minor: 1 };
+        assert_eq!(code_of(month.into_step()), ErrorCode::IncomeMonthInvalid { value: "2026-13".into() });
+        let unpaid = IncomeStepInput { from: "2026-11".into(), amount_minor: 0 };
+        assert_eq!(code_of(unpaid.into_step()), ErrorCode::IncomeNotPositive);
+        assert_eq!(code_of(store.create_expense(expense(0, "2026-11-01", &[]), MANILA.into())), ErrorCode::AmountNotPositive);
+        assert!(matches!(store.get_expense(999, MANILA.into()), Err(FfiError::NotFound { code: ErrorCode::NotFound, .. })));
+        drop(store);
+        remove_if_present(&path);
     }
 
     #[test]
