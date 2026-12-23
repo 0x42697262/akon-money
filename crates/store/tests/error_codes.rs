@@ -577,7 +577,7 @@ fn backup_file_checks_name_their_failure() {
 #[test]
 fn backup_value_checks_name_the_row_column_and_problem() {
     use BackupValueProblem::{
-        ExponentOutOfRange, Malformed, NonInteger, Unknown, Unreadable, YearOutOfRange,
+        ExponentOutOfRange, Malformed, NonInteger, Unknown, Unreadable,
     };
     assert_eq!(
         backup_value("amount_minor", "1.5"),
@@ -608,13 +608,15 @@ fn backup_value_checks_name_the_row_column_and_problem() {
         expense_value("rate_date", Malformed)
     );
     assert_eq!(
-        backup_value("spent_at", "'yesterday'"),
+        backup_value("spent_at", "X'32303236'"),
         expense_value("spent_at", Unreadable)
     );
-    assert_eq!(
-        backup_value("spent_at", "'+10000-01-01'"),
-        expense_value("spent_at", YearOutOfRange)
-    );
+    for needs_a_date in ["'yesterday'", "'+10000-01-01'"] {
+        let conn = mem();
+        let id = insert_expense(&conn, SPENT_AT);
+        conn.execute(&format!("UPDATE expenses SET spent_at = {needs_a_date} WHERE id = ?1"), [id]).unwrap();
+        assert!(store::read::backup::validate_current_db(&conn).is_ok(), "{needs_a_date}");
+    }
 
     let conn = mem();
     conn.execute(

@@ -57,6 +57,9 @@ fun MoreContent(
     Scaffold(snackbarHostState = snackbarHostState) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.MORE_LIST), contentPadding = padding) {
             item { LogoHeader(state, actions.onRetry) }
+            if (state.load == LoadState.Content && state.undatedCount > 0) {
+                item { NeedsDateRow(state.undatedCount, actions) }
+            }
             item {
                 MoreRow(
                     item = MoreItem.Tags,
@@ -151,6 +154,22 @@ private fun LogoHeader(state: MoreState, onRetry: () -> Unit) {
 }
 
 @Composable
+private fun NeedsDateRow(count: Int, actions: MoreActions) {
+    MoreRow(
+        item = MoreItem.NeedsDate,
+        title = stringResource(R.string.more_needs_date),
+        subtitle =
+        pluralStringResource(
+            R.plurals.more_needs_date_summary,
+            count,
+            NumberFormat.getIntegerInstance(currentLocale()).format(count),
+        ),
+        icon = AkonIcons.Event,
+        actions = actions,
+    )
+}
+
+@Composable
 private fun tagsSummary(state: MoreState): String? {
     if (state.load != LoadState.Content) return null
     return stringResource(
@@ -187,6 +206,7 @@ private fun ComingSoonDialog(item: MoreItem, actions: MoreActions) {
 @Composable
 private fun titleOf(item: MoreItem): String = stringResource(
     when (item) {
+        MoreItem.NeedsDate -> R.string.more_needs_date
         MoreItem.Tags -> R.string.more_tags
         MoreItem.Backup -> R.string.more_backup
         MoreItem.Settings -> R.string.more_settings

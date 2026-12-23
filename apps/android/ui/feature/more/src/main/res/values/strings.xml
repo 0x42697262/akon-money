@@ -25,6 +25,23 @@
     <string name="more_coming_soon_title">Coming in the next build</string>
     <string name="more_coming_soon_message">%1$s is not ready in this build yet.</string>
     <string name="more_ok">OK</string>
+    <string name="more_needs_date">Needs a date</string>
+    <plurals name="more_needs_date_summary">
+        <item quantity="one">%1$s expense has a date the app can’t read</item>
+        <item quantity="other">%1$s expenses have a date the app can’t read</item>
+    </plurals>
+
+    <string name="needs_date_title">Needs a date</string>
+    <string name="needs_date_intro">These expenses were saved with a date the app can’t read, so History and reports leave them out. Pick the day each one happened.</string>
+    <string name="needs_date_saved_as">Saved as: %1$s</string>
+    <string name="needs_date_saved_as_blank">Saved as: (blank)</string>
+    <string name="needs_date_no_tags">No tags</string>
+    <string name="needs_date_tag_separator">", "</string>
+    <string name="needs_date_set">Set date</string>
+    <string name="needs_date_picker_ok">Save</string>
+    <string name="needs_date_empty_title">Every expense has a date</string>
+    <string name="needs_date_empty_message">Expenses you dated now show in History and reports.</string>
+    <string name="needs_date_saved">Date saved. The expense is back in History.</string>
 
 
     <string name="about_title">About</string>

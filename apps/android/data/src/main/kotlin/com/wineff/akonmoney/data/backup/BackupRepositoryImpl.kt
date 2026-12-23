@@ -3,6 +3,7 @@ package com.wineff.akonmoney.data.backup
 import android.content.ContentResolver
 import android.net.Uri
 import com.wineff.akonmoney.data.DataConstants
+import com.wineff.akonmoney.data.DataLogEvents
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.domain.model.BackupSummary
@@ -12,6 +13,7 @@ import com.wineff.akonmoney.domain.model.CsvImportResult
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.ffi.CsvColumnConfigOut
 import com.wineff.akonmoney.ffi.CsvColumnKeyInput
 import kotlinx.coroutines.flow.Flow
@@ -51,8 +53,15 @@ internal class BackupRepositoryImpl(
 
     override suspend fun restore(source: FileLocation) = withLocalCopy(source, DataConstants.TEMP_DB_SUFFIX) { path ->
         runner.call { core.validateBackup(path) }
-        runner.write { store.restoreDb(path) }
-        Unit
+        val outcome = runner.write { store.restoreDb(path) }
+        if (outcome.repairedDates > 0) {
+            runner.log.record(
+                LogLevel.Info,
+                DataLogEvents.STORE_SERVICE,
+                DataLogEvents.RESTORE_DATES_REPAIRED,
+                mapOf(DataLogEvents.COUNT_FIELD to outcome.repairedDates),
+            )
+        }
     }
 
     override suspend fun snapshot(target: FileLocation): Long = when (target) {

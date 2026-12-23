@@ -71,6 +71,10 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
 - **Restore…** checks the file first, shows its counts and schema version, and then replaces all
   expenses, tags and saved settings after one confirmation. Backups from older schema versions are
   migrated during restore.
+- Older backups can hold a date the app can't read (a year like `+12026` or `-0001` from a
+  hand-edited CSV). Restore keeps them: an unambiguous one (`+02026-07-08`) is fixed on the way
+  in, and the rest wait under More → **Needs a date**, where you pick each day. Until then
+  History and reports leave them out; CSV export keeps them.
 - Upgrading to a release with a newer schema first copies the database to
   `akon-money.db.pre-v<old version>.bak` in the app's private storage (see `docs/rollback.md`).
 

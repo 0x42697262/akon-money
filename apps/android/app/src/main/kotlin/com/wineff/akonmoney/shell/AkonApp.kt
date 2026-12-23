@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
 import cafe.adriel.voyager.transitions.SlideTransition
@@ -136,6 +137,18 @@ private fun AppShell(container: AppContainer) {
     }
 }
 
+private val pushedScreens: Map<Route, Screen> =
+    mapOf(
+        Route.Tags to TagsRouteScreen,
+        Route.SettingsAdvanced to AdvancedRouteScreen,
+        Route.SettingsCurrency to CurrencyRouteScreen,
+        Route.DebugLog to DebugLogRouteScreen,
+        Route.LifestyleInflation to LifestyleInflationRouteScreen,
+        Route.About to AboutRouteScreen,
+        Route.Backup to BackupRouteScreen,
+        Route.NeedsDate to NeedsDateRouteScreen,
+    )
+
 private class AppRouteNavigator(
     private val navigator: Navigator,
     private val selectedTab: MutableState<Route>,
@@ -150,25 +163,11 @@ private class AppRouteNavigator(
 
             is Route.EditExpense, is Route.NewExpenseForm -> navigator.push(EditorScreen(route))
 
-            Route.Tags -> navigator.push(TagsRouteScreen)
-
             Route.Settings,
             Route.SettingsAppearance,
             Route.SettingsGeneral,
             Route.SettingsTags,
             -> navigator.push(SettingsRouteScreen(route))
-
-            Route.SettingsAdvanced -> navigator.push(AdvancedRouteScreen)
-
-            Route.SettingsCurrency -> navigator.push(CurrencyRouteScreen)
-
-            Route.DebugLog -> navigator.push(DebugLogRouteScreen)
-
-            Route.LifestyleInflation -> navigator.push(LifestyleInflationRouteScreen)
-
-            Route.About -> navigator.push(AboutRouteScreen)
-
-            Route.Backup -> navigator.push(BackupRouteScreen)
 
             is Route.InsightDetail -> navigator.push(InsightDetailRouteScreen(route))
 
@@ -182,6 +181,16 @@ private class AppRouteNavigator(
                 navigator.popUntilRoot()
                 selectedTab.value = route
             }
+
+            Route.Tags,
+            Route.SettingsAdvanced,
+            Route.SettingsCurrency,
+            Route.DebugLog,
+            Route.LifestyleInflation,
+            Route.About,
+            Route.Backup,
+            Route.NeedsDate,
+            -> navigator.push(pushedScreens.getValue(route))
         }
     }
 

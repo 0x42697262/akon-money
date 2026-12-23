@@ -1,4 +1,4 @@
-//! Expense commands: create / update / delete.
+//! Expense commands: create / update / set_spent_at / delete.
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use rusqlite::{params, Connection};
@@ -120,6 +120,28 @@ pub fn update(
     let rec = read::expenses::get(&tx, id)?;
     tx.commit()?;
     Ok(rec)
+}
+
+/// Sets only the `spent_at` of expense `id` (normalized like a create), for a row that needs a date.
+pub fn set_spent_at(
+    conn: &mut Connection,
+    id: i64,
+    spent_at: &str,
+    now: DateTime<Utc>,
+) -> Result<ExpenseRecord, StoreError> {
+    let spent_at = normalize_spent_at(spent_at)
+        .ok_or(StoreError::Validation(ErrorCode::DateInvalid))?;
+    let tx = conn.transaction()?;
+    let changed = tx.execute(
+        "UPDATE expenses SET spent_at = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, spent_at, now.to_rfc3339()],
+    )?;
+    if changed == 0 {
+        return Err(StoreError::NotFound);
+    }
+    let record = read::expenses::get(&tx, id)?;
+    tx.commit()?;
+    Ok(record)
 }
 
 pub fn delete(conn: &mut Connection, id: i64) -> Result<(), StoreError> {
@@ -458,5 +480,96 @@ mod tests {
         expense.spent_at = "2026/07/07".into();
         let rec = create(&mut conn, &expense, fixed_now()).unwrap();
         assert_eq!(rec.spent_at, "2026-07-07");
+    }
+
+    fn insert_undated(conn: &Connection, spent_at: &str) -> i64 {
+        conn.execute(
+            "INSERT INTO expenses (amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at,
+                 main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date)
+             VALUES (1000, 'USD', 2, 'undated', ?1, '2026-01-01', '2026-01-01', 58000, 'PHP', '58', 'manual', '2026-11-14')",
+            [spent_at],
+        )
+        .unwrap();
+        let id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO expense_tags (expense_id, tag_id) VALUES (?1, 3)",
+            [id],
+        )
+        .unwrap();
+        id
+    }
+
+    #[test]
+    fn set_spent_at_gives_a_row_that_needs_a_date_its_date_and_keeps_the_rest() {
+        let mut conn = mem();
+        let id = insert_undated(&conn, "+12026-07-08");
+        let later = fixed_now() + chrono::Duration::hours(1);
+
+        let record = set_spent_at(&mut conn, id, "2026/07/08", later).unwrap();
+
+        assert_eq!(record.spent_at, "2026-07-08");
+        assert_eq!(record.updated_at, later.to_rfc3339());
+        assert_eq!(
+            (
+                record.amount_minor,
+                record.currency_code.as_str(),
+                record.main_amount_minor,
+                record.exchange_rate.as_str()
+            ),
+            (1000, "USD", 58000, "58")
+        );
+        assert_eq!(
+            (
+                record.rate_source.as_str(),
+                record.rate_date.as_str(),
+                record.notes.as_str()
+            ),
+            ("manual", "2026-11-14", "undated")
+        );
+        assert_eq!(tag_ids(&conn, id), [3]);
+        let manila = zone::DeviceZone::parse("Asia/Manila").unwrap();
+        assert!(read::expenses::needing_date(&conn, &manila)
+            .unwrap()
+            .is_empty());
+        assert_eq!(read::expenses::dated(&conn, &manila).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn set_spent_at_takes_an_instant_like_a_create() {
+        let mut conn = mem();
+        let id = insert_undated(&conn, "someday");
+        let record =
+            set_spent_at(&mut conn, id, " 2026-07-08T12:00:00+08:00 ", fixed_now()).unwrap();
+        assert_eq!(record.spent_at, "2026-07-08T12:00:00+08:00");
+    }
+
+    #[test]
+    fn set_spent_at_refuses_a_date_a_create_would_refuse_and_changes_nothing() {
+        let mut conn = mem();
+        let id = insert_undated(&conn, "someday");
+        for bad in [
+            "+12026-07-08",
+            "-0001-01-01",
+            "9999-12-31T23:00:00-05:00",
+            "yesterday",
+            "",
+        ] {
+            let err = set_spent_at(&mut conn, id, bad, fixed_now()).unwrap_err();
+            assert_eq!(err.to_string(), "invalid date", "{bad}");
+        }
+        let stored = read::expenses::get(&conn, id).unwrap();
+        assert_eq!(
+            (stored.spent_at.as_str(), stored.updated_at.as_str()),
+            ("someday", "2026-01-01")
+        );
+    }
+
+    #[test]
+    fn set_spent_at_on_a_missing_row_is_not_found() {
+        let mut conn = mem();
+        assert!(matches!(
+            set_spent_at(&mut conn, 404, "2026-07-08", fixed_now()),
+            Err(StoreError::NotFound)
+        ));
     }
 }

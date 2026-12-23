@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.logName
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
@@ -22,6 +23,7 @@ import java.time.ZoneId
 
 interface AppContainer {
     val expenses: ExpenseRepository
+    val dateRepair: DateRepairRepository
     val tags: TagRepository
     val reports: ReportRepository
     val currency: CurrencyRepository
@@ -39,6 +41,7 @@ class DataAppContainer(context: Context) : AppContainer {
     private val data: DataLayer = DataLayer(context, scope, clock = clock)
 
     override val expenses: ExpenseRepository get() = data.expenses
+    override val dateRepair: DateRepairRepository get() = data.dateRepair
     override val tags: TagRepository get() = data.tags
     override val reports: ReportRepository get() = data.reports
     override val currency: CurrencyRepository get() = data.currency

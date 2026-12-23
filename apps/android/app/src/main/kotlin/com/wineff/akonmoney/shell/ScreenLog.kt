@@ -24,6 +24,7 @@ object ScreenNames {
     const val LIFESTYLE_INFLATION = "lifestyle_inflation"
     const val ABOUT = "about"
     const val BACKUP = "backup"
+    const val NEEDS_DATE = "needs_date"
     const val ADD_EXPENSE = "add_expense"
     const val EDIT_EXPENSE = "edit_expense"
     const val NEW_EXPENSE_FORM = "new_expense_form"
@@ -47,6 +48,7 @@ private val screenNames: Map<Route, String> =
         Route.LifestyleInflation to ScreenNames.LIFESTYLE_INFLATION,
         Route.About to ScreenNames.ABOUT,
         Route.Backup to ScreenNames.BACKUP,
+        Route.NeedsDate to ScreenNames.NEEDS_DATE,
     )
 
 fun screenName(route: Route): String = when (route) {

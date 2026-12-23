@@ -47,6 +47,7 @@ import com.wineff.akonmoney.ui.feature.insights.LifestyleInflationScreen
 import com.wineff.akonmoney.ui.feature.more.AboutScreen
 import com.wineff.akonmoney.ui.feature.more.MoreScreen
 import com.wineff.akonmoney.ui.feature.more.about.AboutVersion
+import com.wineff.akonmoney.ui.feature.more.needsdate.NeedsDateScreen
 import com.wineff.akonmoney.ui.feature.settings.AdvancedScreen
 import com.wineff.akonmoney.ui.feature.settings.CurrencySettingsScreen
 import com.wineff.akonmoney.ui.feature.settings.DebugLogScreen
@@ -208,6 +209,11 @@ data class InsightDetailRouteScreen(val route: Route.InsightDetail) : Screen {
 data object BackupRouteScreen : Screen {
     @Composable
     override fun Content() = BackupScreen()
+}
+
+data object NeedsDateRouteScreen : Screen {
+    @Composable
+    override fun Content() = NeedsDateScreen()
 }
 
 data object GalleryScreen : Screen {

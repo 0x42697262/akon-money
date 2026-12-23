@@ -32,6 +32,7 @@ mod files;
 pub mod models;
 pub mod money;
 pub mod read;
+pub mod spent_at;
 pub mod write;
 
 #[cfg(test)]
