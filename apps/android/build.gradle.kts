@@ -34,8 +34,52 @@ val detektCli: Configuration by configurations.creating {
     isCanBeConsumed = false
 }
 
+val robolectricAndroidAll: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 dependencies {
     detektCli(libs.detekt.cli)
+    robolectricAndroidAll(libs.robolectric.android.all.instrumented)
+}
+
+val robolectricAndroidAllDir = layout.buildDirectory.dir("robolectric-android-all")
+
+val syncRobolectricAndroidAll =
+    tasks.register<Sync>("syncRobolectricAndroidAll") {
+        from(robolectricAndroidAll)
+        into(robolectricAndroidAllDir)
+    }
+
+abstract class RobolectricOfflineArguments : CommandLineArgumentProvider {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val androidAllJars: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val dependencyDir: DirectoryProperty
+
+    override fun asArguments(): List<String> =
+        listOf(
+            "-Drobolectric.offline=true",
+            "-Drobolectric.dependency.dir=${dependencyDir.get().asFile.absolutePath}",
+        )
+}
+
+subprojects {
+    listOf("com.android.application", "com.android.library").forEach { pluginId ->
+        pluginManager.withPlugin(pluginId) {
+            tasks.withType<Test>().configureEach {
+                jvmArgumentProviders.add(
+                    objects.newInstance<RobolectricOfflineArguments>().apply {
+                        androidAllJars.from(syncRobolectricAndroidAll)
+                        dependencyDir.set(robolectricAndroidAllDir)
+                    },
+                )
+            }
+        }
+    }
 }
 
 val detektCheck =
