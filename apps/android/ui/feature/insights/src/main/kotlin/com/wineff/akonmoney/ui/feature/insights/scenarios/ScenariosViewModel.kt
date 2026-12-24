@@ -189,9 +189,9 @@ class ScenariosViewModel(
 
     init {
         if (adjust && savedState.get<Boolean>(ScenariosConstants.DEEP_LINK_KEY) != true) {
-            savedState[ScenariosConstants.DEEP_LINK_KEY] = true
             viewModelScope.launch {
                 latest.filterNotNull().first()
+                savedState[ScenariosConstants.DEEP_LINK_KEY] = true
                 openAdjust()
             }
         }

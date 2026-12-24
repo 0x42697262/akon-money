@@ -501,6 +501,18 @@ class ScenariosViewModelTest {
     }
 
     @Test
+    fun `a process death before the first load still opens the deep link's adjust sheet once`() = runTest(dispatcher) {
+        scenarios.silent = true
+        val first = SavedStateHandle()
+        assertNull(started(first, adjust = true).state.value.sheet)
+
+        scenarios.silent = false
+        val restored = started(first.afterProcessDeath(), adjust = true)
+
+        assertIs<ScenarioSheet.Adjust>(restored.state.value.sheet)
+    }
+
+    @Test
     fun `the deep link opens adjust once, not again after a rebuilt saved state`() = runTest(dispatcher) {
         val first = SavedStateHandle()
         assertIs<ScenarioSheet.Adjust>(started(first, adjust = true).state.value.sheet)

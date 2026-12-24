@@ -22,6 +22,7 @@ import com.wineff.akonmoney.domain.report.ScenarioTagImpact
 import com.wineff.akonmoney.domain.report.ScenariosReport
 import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.ui.feature.insights.FailureSwitch
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -131,11 +132,13 @@ class FakeScenariosRepository(report: ScenariosReport = SAMPLE_SCENARIOS, saved:
     val replaced = mutableListOf<List<SavedScenario>>()
     val failure = FailureSwitch(failing = false)
     var unreadable = false
+    var silent = false
     var reportCalls = 0
     val applied = mutableListOf<Pair<Int, Int>>()
 
     override fun report(): Flow<ScenariosReport> {
         reportCalls += 1
+        if (silent) return flow { awaitCancellation() }
         return failure.guard(reports)
     }
 
