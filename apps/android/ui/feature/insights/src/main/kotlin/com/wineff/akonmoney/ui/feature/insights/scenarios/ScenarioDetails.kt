@@ -162,7 +162,7 @@ private fun SavingRow(row: SavingRowUi, index: Int) {
             Box(
                 Modifier.fillMaxWidth().height(
                     TrackHeight,
-                ).background(MaterialTheme.colorScheme.surfaceContainerHighest, TrackShape),
+                ).background(scenarioTrack(), TrackShape),
             ) {
                 Box(
                     Modifier.fillMaxWidth(
@@ -339,7 +339,7 @@ private fun GoalResult(goal: GoalUi) {
         GoalLine(
             stringResource(R.string.scenarios_goal_now, durationText(goal.baselineMonths)),
             1f,
-            MaterialTheme.colorScheme.outline,
+            MaterialTheme.colorScheme.onSurfaceVariant,
         )
         GoalLine(
             stringResource(R.string.scenarios_goal_whatif, durationText(goal.scenarioMonths)),
@@ -379,7 +379,7 @@ private fun GoalLine(label: String, fraction: Float, color: Color) {
         Box(
             Modifier.fillMaxWidth().height(
                 TrackHeight,
-            ).background(MaterialTheme.colorScheme.surfaceContainerHighest, TrackShape),
+            ).background(scenarioTrack(), TrackShape),
         ) {
             Box(Modifier.fillMaxWidth(width).height(TrackHeight).background(color, TrackShape))
         }

@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.insights.scenarios
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -106,7 +107,7 @@ internal fun EditorPage(state: ScenariosState, actions: ScenariosActions, snackb
                 top = padding.calculateTopPadding(),
             ).testTag(TestTags.SCENARIOS_EDITOR),
         ) {
-            StickyBar(editor, actions.onDetails)
+            StickyBar(editor, compact = state.sheet != null, onDetails = actions.onDetails)
             Box(modifier = Modifier.weight(1f)) {
                 EditorRows(editor, actions.onOpenTag)
                 TagPanel((state.sheet as? ScenarioSheet.TagChange)?.ui, actions)
@@ -198,7 +199,7 @@ internal fun tweened(target: Long): Long {
 }
 
 @Composable
-private fun StickyBar(editor: EditorUi, onDetails: () -> Unit) {
+private fun StickyBar(editor: EditorUi, compact: Boolean, onDetails: () -> Unit) {
     Surface(
         onClick = onDetails,
         modifier =
@@ -217,12 +218,16 @@ private fun StickyBar(editor: EditorUi, onDetails: () -> Unit) {
                 StickyHeadline(editor, Modifier.weight(1f))
                 Icon(AkonIcons.ChevronRight, contentDescription = stringResource(R.string.scenarios_sticky_open))
             }
-            WhatIfBar(editor.whatIfFraction)
-            val whatIf = money(tweened(editor.scenarioYearMinor), editor.format)
-            NameAmountRow(
-                name = { HintText(stringResource(R.string.scenarios_sticky_whatif, whatIf)) },
-                amount = { HintText(stringResource(R.string.scenarios_sticky_now, editor.baselineYear)) },
-            )
+            AnimatedVisibility(visible = !compact) {
+                Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                    WhatIfBar(editor.whatIfFraction)
+                    val whatIf = money(tweened(editor.scenarioYearMinor), editor.format)
+                    NameAmountRow(
+                        name = { HintText(stringResource(R.string.scenarios_sticky_whatif, whatIf)) },
+                        amount = { HintText(stringResource(R.string.scenarios_sticky_now, editor.baselineYear)) },
+                    )
+                }
+            }
         }
     }
 }

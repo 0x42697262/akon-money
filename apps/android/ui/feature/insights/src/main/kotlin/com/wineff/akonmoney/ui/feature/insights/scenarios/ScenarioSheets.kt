@@ -443,7 +443,7 @@ internal fun AdjustContent(ui: AdjustUi, actions: ScenariosActions) {
         ) {
             OutlinedButton(
                 onClick = actions.onResetAdjust,
-                modifier = Modifier.weight(1f).fillMaxHeight().testTag(TestTags.SCENARIOS_ADJUST_RESET),
+                modifier = Modifier.fillMaxHeight().testTag(TestTags.SCENARIOS_ADJUST_RESET),
             ) {
                 Text(stringResource(R.string.scenarios_reset), textAlign = TextAlign.Center)
             }

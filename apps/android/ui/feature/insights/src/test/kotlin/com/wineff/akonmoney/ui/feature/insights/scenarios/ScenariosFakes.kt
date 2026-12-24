@@ -81,9 +81,12 @@ val EATING_OUT_TAG = scenarioTag(3, "Eating Out", 200_200L, "#FF9500")
 val COFFEE_TAG = scenarioTag(102, "Coffee", 151_700L, "#A2845E")
 val GADGETS_TAG = scenarioTag(6, "Gadgets", 166_100L, "#AF52DE")
 
+private val FIXTURE_CATEGORIES =
+    mapOf("Rent" to "Bills", "Grocery" to "Food", "Eating Out" to "Food", "Coffee" to "Food", "Gadgets" to "Shopping")
+
 val SCENARIO_TAGS =
     listOf(RENT_TAG, GROCERY_TAG, EATING_OUT_TAG, COFFEE_TAG, GADGETS_TAG).map {
-        Tag(it.tagId, it.name, it.color, "Food", isTransfer = false)
+        Tag(it.tagId, it.name, it.color, FIXTURE_CATEGORIES.getValue(it.name), isTransfer = false)
     }
 
 val SAMPLE_BASELINE =

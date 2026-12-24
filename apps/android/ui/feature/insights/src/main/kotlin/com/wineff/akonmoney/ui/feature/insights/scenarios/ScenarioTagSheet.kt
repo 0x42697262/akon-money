@@ -153,34 +153,34 @@ private fun DraggablePanel(sheet: TagSheetUi, actions: ScenariosActions) {
 
 @Composable
 internal fun TagSheetContent(sheet: TagSheetUi, actions: ScenariosActions) {
-    Column(
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                start = MaterialTheme.padding.large,
-                end = MaterialTheme.padding.large,
-                bottom = MaterialTheme.padding.medium,
-            ),
-        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+    val sides = Modifier.padding(horizontal = MaterialTheme.padding.large)
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = MaterialTheme.padding.medium)) {
+        Column(
+            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).then(sides),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
         ) {
-            TagAvatar(sheet.tag.color(), sheet.tag.glyph(), size = HeaderAvatar, iconSize = HeaderGlyph)
-            Text(sheet.name, style = MaterialTheme.typography.titleLarge)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+            ) {
+                TagAvatar(sheet.tag.color(), sheet.tag.glyph(), size = HeaderAvatar, iconSize = HeaderGlyph)
+                Text(sheet.name, style = MaterialTheme.typography.titleLarge)
+            }
+            ModeChips(sheet.mode, actions.onMode)
+            when (sheet.mode) {
+                ScenarioRuleKind.Multiplier -> CutControls(sheet, actions.onCut)
+                ScenarioRuleKind.CapMonthly -> CapControls(sheet, actions)
+                ScenarioRuleKind.ZeroMonths -> PauseControls(sheet, actions.onPause)
+                null -> ChooseNote(sheet.combined)
+            }
         }
-        ModeChips(sheet.mode, actions.onMode)
-        when (sheet.mode) {
-            ScenarioRuleKind.Multiplier -> CutControls(sheet, actions.onCut)
-            ScenarioRuleKind.CapMonthly -> CapControls(sheet, actions)
-            ScenarioRuleKind.ZeroMonths -> PauseControls(sheet, actions.onPause)
-            null -> ChooseNote(sheet.combined)
+        Column(
+            modifier = sides.padding(top = MaterialTheme.padding.medium),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+        ) {
+            Preview(sheet)
+            SheetButtons(sheet, actions)
         }
-        Preview(sheet)
-        SheetButtons(sheet, actions)
     }
 }
 

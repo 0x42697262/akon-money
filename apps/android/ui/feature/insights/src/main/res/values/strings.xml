@@ -497,6 +497,7 @@
     <string name="scenarios_entry_empty">Needs some spending first</string>
     <string name="scenarios_entry_month">Needs a complete month first</string>
     <string name="scenarios_context">You spend %1$s a year. Try a change and see what it frees up.</string>
+    <string name="scenarios_context_unreadable">You spend %1$s a year.</string>
     <string name="scenarios_new">New what-if</string>
     <string name="scenarios_unreadable_new">New what-ifs are off until the saved ones can be read.</string>
     <string name="scenarios_retry">Try again</string>
@@ -569,7 +570,7 @@
     <string name="scenarios_save">Save</string>
     <string name="scenarios_more">More options</string>
     <string name="scenarios_rename_title">Rename %1$s</string>
-    <string name="scenarios_sticky">Saves %1$s a\u00A0year\u00A0· %2$s a\u00A0month</string>
+    <string name="scenarios_sticky">Saves %1$s\u00A0a\u00A0year\u00A0· %2$s\u00A0a\u00A0month</string>
     <string name="scenarios_sticky_none">No changes yet · tap a tag to try one</string>
     <string name="scenarios_sticky_whatif">What-if\u00A0%1$s</string>
     <string name="scenarios_sticky_now">Now\u00A0%1$s</string>
@@ -612,8 +613,8 @@
     <string name="scenarios_cut_all">All of it</string>
     <string name="scenarios_cap_field">At most</string>
     <plurals name="scenarios_pause_note">
-        <item quantity="one">No spending on %1$s for that long in the next %2$d month.</item>
-        <item quantity="other">No spending on %1$s for that long in the next %2$d months.</item>
+        <item quantity="one">No spending on %1$s for that long in the next %2$d\u00A0month.</item>
+        <item quantity="other">No spending on %1$s for that long in the next %2$d\u00A0months.</item>
     </plurals>
     <string name="scenarios_minus">−</string>
     <string name="scenarios_plus">+</string>
@@ -637,8 +638,8 @@
     <string name="scenarios_no_changes">No changes yet.</string>
     <string name="scenarios_growth_title">If you put it aside</string>
     <plurals name="scenarios_growth_after">
-        <item quantity="one">after %1$d year</item>
-        <item quantity="other">after %1$d years</item>
+        <item quantity="one">after %1$d\u00A0year</item>
+        <item quantity="other">after %1$d\u00A0years</item>
     </plurals>
     <string name="scenarios_growth_note">Putting %1$s aside each year, growing %2$s a year.</string>
     <string name="scenarios_growth_none">Make a change to see what the savings could grow to.</string>

@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 private const val AA_TEXT = 4.5f
+private const val NON_TEXT = 3f
 
 private class Palette(val texts: Map<String, Color>, val surfaces: Map<String, Color>)
 
@@ -61,6 +62,25 @@ class ScenariosContrastTest {
                     }
                 }
             }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+    }
+
+    @Test
+    fun `the bar tracks reach 3 to 1 on their card in every theme`() {
+        val failures = mutableListOf<String>()
+        compose.setContent {
+            ThemePreset.entries.forEach { preset ->
+                listOf(ThemeMode.Dark, ThemeMode.Light).forEach { mode ->
+                    listOf(false, true).forEach { pureBlack ->
+                        AkonTheme(themeMode = mode, preset = preset, pureBlack = pureBlack) {
+                            val ratio = contrastRatio(scenarioTrack(), MaterialTheme.colorScheme.surfaceContainer)
+                            if (ratio < NON_TEXT) failures += "$preset $mode black=$pureBlack: $ratio"
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 }

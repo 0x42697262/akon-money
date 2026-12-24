@@ -111,7 +111,7 @@ private fun HomeList(home: HomeUi, actions: ScenariosActions, contentPadding: Pa
         modifier = Modifier.fillMaxSize().testTag(TestTags.SCENARIOS_HOME),
         contentPadding = contentPadding,
     ) {
-        item(key = KEY_CONTEXT) { Context(home.yearly) }
+        item(key = KEY_CONTEXT) { Context(home.yearly, canCreate = home.unreadable == null) }
         item(key = KEY_NEW) { NewButton(actions.onNew, enabled = home.unreadable == null) }
         item(key = KEY_LABEL) { SectionLabel(stringResource(R.string.scenarios_yours)) }
         val unreadable = home.unreadable
@@ -129,8 +129,9 @@ private fun HomeList(home: HomeUi, actions: ScenariosActions, contentPadding: Pa
 }
 
 @Composable
-private fun Context(yearly: String) {
-    val template = stringResource(R.string.scenarios_context, yearly)
+private fun Context(yearly: String, canCreate: Boolean) {
+    val template =
+        stringResource(if (canCreate) R.string.scenarios_context else R.string.scenarios_context_unreadable, yearly)
     val start = template.indexOf(yearly)
     val text =
         buildAnnotatedString {

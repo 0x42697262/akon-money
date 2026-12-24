@@ -1,6 +1,8 @@
 package com.wineff.akonmoney.ui.feature.insights.scenarios
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.report.SavedScenario
@@ -26,7 +29,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+
+private const val LARGE_TEXT = 2f
+private const val SHORT_PHONE = "w360dp-h740dp-night-xhdpi"
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h1400dp")
@@ -82,7 +89,7 @@ class ScenariosContentTest {
             )
         compose.setContent { AkonTheme { ScenariosContent(editorState(), actions) } }
 
-        compose.onNodeWithText("Saves ₱40,512 a\u00A0year\u00A0· ₱3,376 a\u00A0month").assertIsDisplayed()
+        compose.onNodeWithText("Saves ₱40,512\u00A0a\u00A0year\u00A0· ₱3,376\u00A0a\u00A0month").assertIsDisplayed()
         compose.onNodeWithText("Half as much").assertIsDisplayed()
         compose.onNodeWithText("At most ₱7,000 a month").assertIsDisplayed()
         compose.onNodeWithText("₱9,375 → ₱7,000 /mo").assertIsDisplayed()
@@ -187,7 +194,7 @@ class ScenariosContentTest {
         }
 
         compose.onNodeWithText("Make a change to see what the savings could grow to.").assertIsDisplayed()
-        compose.onAllNodesWithText("after 10 years").assertCountEquals(0)
+        compose.onAllNodesWithText("after 10\u00A0years").assertCountEquals(0)
         compose.onAllNodesWithText("Year 10").assertCountEquals(0)
     }
 
@@ -216,6 +223,39 @@ class ScenariosContentTest {
         compose.waitForIdle()
 
         assertEquals(before, compose.onNodeWithTag(TestTags.SCENARIOS_TAG_PREFIX + "Grocery").fetchSemanticsNode().id)
+    }
+
+    @Test
+    fun `unreadable saved what-ifs read as full sentences and the intro does not invite a change`() {
+        compose.setContent { AkonTheme { ScenariosContent(homeState(unreadable = true), ScenariosActions()) } }
+
+        compose.onNodeWithText("left as they are.", substring = true).assertIsDisplayed()
+        compose.onAllNodesWithText("Try a change", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `reset to defaults stays on one line`() {
+        compose.setContent {
+            AkonTheme {
+                ScenarioSheetFrame {
+                    AdjustContent(AdjustUi(600, 1_200, 50, "6%", 10, listOf(5, 10, 20), 6), ScenariosActions())
+                }
+            }
+        }
+
+        assertEquals(1, lineCount(compose.onNodeWithText("Reset to defaults")))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(fontScale = LARGE_TEXT, qualifiers = SHORT_PHONE)
+    fun `at 200 percent on a phone the tag sheet's live line and done stay on screen`() {
+        val sheet = ScenarioSheet.TagChange(tagSheet(EAT_IN_MORE, "Grocery", "7000"))
+        compose.setContent { AkonTheme { ScenariosContent(editorState(sheet = sheet), ScenariosActions()) } }
+
+        compose.onNodeWithText("This tag:", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag(TestTags.SCENARIOS_TAG_DONE).assertIsDisplayed()
     }
 
     @Test
@@ -324,4 +364,10 @@ class ScenariosContentTest {
         compose.onNodeWithText("6%").performClick()
         assertEquals(1, adjusted)
     }
+}
+
+private fun lineCount(node: SemanticsNodeInteraction): Int {
+    val layouts = mutableListOf<TextLayoutResult>()
+    node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+    return layouts.single().lineCount
 }

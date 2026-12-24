@@ -134,7 +134,7 @@
     <string name="error_category_name_required">Category name is required</string>
     <string name="error_tag_id_negative">Tag ID must be a non-negative integer</string>
     <string name="error_tag_name_taken">A tag with that name already exists</string>
-    <string name="error_saved_scenarios_unreadable">Your saved what-ifs are in a format this app can’t read, so they were left as they are</string>
+    <string name="error_saved_scenarios_unreadable">Your saved what-ifs are in a format this app can’t read, so they were left as they are.</string>
     <string name="error_scenario_name_required">Give the what-if a name</string>
     <string name="error_tag_id_or_name_taken">A tag with that ID or name already exists</string>
     <string name="error_unknown_currency">Unknown currency: %1$s</string>
