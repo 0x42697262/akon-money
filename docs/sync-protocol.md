@@ -428,6 +428,12 @@ Capture rules:
   writes in the same transaction: the domain rows, the new `sync_entity` row, and one outbox row
   per changed entity with the next `device_seq` and an HLC from §3 rule 1. A local write always
   wins locally because of the per-entity bump, whatever the device clock says.
+- **No op too large to send.** Capture encodes each payload and refuses a write whose padded body
+  would exceed `MAX_OP_PLAINTEXT_BYTES`: the whole write fails with `SyncValueTooLarge { kind }`
+  and nothing is stored. That covers an oversized `app_state` value, a restored row with a huge
+  note, and a sign-up register fill (which then fails, naming the kind, until the user trims it).
+  So an op that can never be encrypted never reaches the outbox, where, pushed in `device_seq`
+  order, it would block every later op and every snapshot.
 - Encryption happens at push time, not in the write transaction, so a key rotation between the
   write and the push only changes the epoch used.
 - When the server acknowledges an outbox row (§9), the row moves to `sync_own_ops` and
@@ -501,8 +507,11 @@ XChaCha20-Poly1305 under `K_snap[e]` with AAD = `snapshot_format` ‖ `account_i
 `key_epoch` ‖ `base_seq` ‖ u32 chunk index ‖ u32 chunk count. The server cannot reorder, drop or
 swap chunks undetected.
 
-**Who and when.** A device MAY write a snapshot only when its outbox is empty and it has pulled to
-the head; ops it could not apply go into `held`. It SHOULD when
+**Who and when.** A device MAY write a snapshot when it has pulled to the head; ops it could not
+apply go into `held`. Its outbox may be non-empty: the register already holds those states, so the
+snapshot carries them, while `device_seqs` lists only acknowledged seqs, so the outbox still
+pushes them afterwards (idempotent by §7.2). That lets a one-device account that hit
+`507 QuotaExceeded` with unpushed rows compact and free space. It SHOULD when
 at least `SNAPSHOT_EVERY_OPS` ops or `SNAPSHOT_EVERY_BYTES` bytes lie above the current snapshot. A
 snapshot is also written at sign-up (the first one) and at a key rotation.
 
@@ -1017,7 +1026,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | 422 | `BadPadding` | | bug: report, stop |
 | 426 | `AppTooOld` | `min_format` | ask the user to update |
 | 429 | `RateLimited` | `retry_after_s` | wait |
-| 507 | `QuotaExceeded` | `limit_bytes` | stop pushing, show it |
+| 507 | `QuotaExceeded` | `limit_bytes` | stop pushing, write a snapshot (§11), retry; show it if still over |
 | 503 | `Unavailable` | `retry_after_s` | back off |
 
 **Client error codes** join the closed Rust `ErrorCode` (strings in `:ui:core`, the debug log
@@ -1026,7 +1035,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 `SyncLoginFailed`, `SyncRecoveryKeyTypo`, `SyncRecoveryFailed`, `SyncServerKeyMismatch`,
 `SyncTamperSuspected { check }`, `SyncKeyEpochChanged`, `SyncDeviceRevoked`,
 `SyncDeviceLimitReached { max }`, `SyncReauthRequired`, `SyncClockPoisoned`,
-`SyncDeviceClockWrong`, `SyncAppTooOld`, `SyncQuotaExceeded`,
+`SyncDeviceClockWrong`, `SyncValueTooLarge { kind }`, `SyncAppTooOld`, `SyncQuotaExceeded`,
 `SyncRateLimited`, `SyncUnavailable`, plus the existing network error for transport failures.
 
 ## 17. Limits and named constants
