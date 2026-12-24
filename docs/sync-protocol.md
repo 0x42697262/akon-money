@@ -5,8 +5,8 @@
   [threat-model.md](threat-model.md); which settings sync in [sync-app-state.md](sync-app-state.md).
 - Nothing here is implemented yet. Until sync ships, the app is local-only.
 - Items still to decide are marked **open (O-n)** and collected in §20. The owner's decisions of
-  2026-12-25 (proposal §9, A1–C3) are applied and marked DECIDED there. Claims not checked against a
-  primary source are marked **unverified**.
+  2026-12-25 (proposal §9, A1–C3) are applied and marked DECIDED there. Claims not checked against
+  a primary source are marked **unverified**.
 - MUST, MUST NOT, SHOULD and MAY have their RFC 2119 meaning.
 - Every number below is a named constant (§17); tests use the constants, not the literals.
 
