@@ -215,15 +215,17 @@ internal fun HeatGrid(
     selected: HeatCellUi?,
     dayLabel: @Composable (DayOfWeek) -> String,
     partLabel: @Composable (ImpulseDayPart) -> String,
+    partShortLabel: @Composable (ImpulseDayPart) -> String,
     onCell: (DayOfWeek, ImpulseDayPart) -> Unit,
 ) {
     val parts = ImpulseDayPart.entries
     val rows = heat.groupBy { it.day }.entries.toList()
     val names = rows.map { dayLabel(it.key) }
     val headers = parts.map { partLabel(it) }
+    val shortHeaders = parts.map { partShortLabel(it) }
     val labelWidth = rememberLabelWidth(names, MaterialTheme.typography.bodySmall)
     Column(verticalArrangement = Arrangement.spacedBy(CellGap)) {
-        HeatHeader(headers, labelWidth)
+        HeatHeader(headers, shortHeaders, labelWidth)
         rows.forEachIndexed { row, (_, cells) ->
             Row(
                 horizontalArrangement = Arrangement.spacedBy(CellGap),
@@ -251,20 +253,19 @@ internal fun HeatGrid(
 }
 
 @Composable
-private fun HeatHeader(headers: List<String>, labelWidth: Dp) {
+private fun HeatHeader(headers: List<String>, shortHeaders: List<String>, labelWidth: Dp) {
     val base = MaterialTheme.typography.labelSmall
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val columns = headers.size.coerceAtLeast(1)
         val cell = with(density) { ((maxWidth - labelWidth - CellGap * columns) / columns).toPx() }
-        val widest = headers.maxOfOrNull { measurer.measure(it, base).size.width } ?: 0
-        val room = cell * FIT_MARGIN
-        val scale = if (widest > room && widest > 0) room / widest else 1f
+        val fit = fitHeaders(headers, shortHeaders, cell * FIT_MARGIN) { measurer.measure(it, base).size.width.toFloat() }
+        val scale = fit.scale
         val style = base.copy(fontSize = base.fontSize * scale, letterSpacing = base.letterSpacing * scale)
         Row(horizontalArrangement = Arrangement.spacedBy(CellGap)) {
             Box(modifier = Modifier.width(labelWidth))
-            headers.forEach { header ->
+            fit.labels.forEach { header ->
                 Text(
                     text = header,
                     modifier = Modifier.weight(1f),

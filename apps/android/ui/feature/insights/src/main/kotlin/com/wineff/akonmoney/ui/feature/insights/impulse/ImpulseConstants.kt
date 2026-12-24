@@ -21,6 +21,5 @@ object ImpulseConstants {
     const val HEAT_ALPHA_SPAN = 0.88f
     const val FALLBACK_TAG_ID = -1L
     const val HOURS_PER_DAY = 24
-    const val DOT_SEPARATOR = " · "
     const val SENTENCE_SEPARATOR = " "
 }

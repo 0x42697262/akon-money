@@ -342,6 +342,7 @@ private fun HeatCard(state: ImpulseState, actions: ImpulseActions) {
             selected = state.selectedCell,
             dayLabel = { dayShort(it) },
             partLabel = { partName(it) },
+            partShortLabel = { partShortName(it) },
             onCell = actions.onCell,
         )
         val cell = state.selectedCell

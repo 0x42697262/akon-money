@@ -453,6 +453,10 @@
     <string name="impulse_part_morning">Morning</string>
     <string name="impulse_part_afternoon">Afternoon</string>
     <string name="impulse_part_evening">Evening</string>
+    <string name="impulse_part_night_short">Night</string>
+    <string name="impulse_part_morning_short">Morn.</string>
+    <string name="impulse_part_afternoon_short">Aft.</string>
+    <string name="impulse_part_evening_short">Eve.</string>
     <string name="impulse_part_night_lower">night</string>
     <string name="impulse_part_morning_lower">morning</string>
     <string name="impulse_part_afternoon_lower">afternoon</string>

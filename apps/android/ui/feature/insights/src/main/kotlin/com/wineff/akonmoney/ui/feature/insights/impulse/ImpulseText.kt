@@ -58,10 +58,21 @@ private fun partLower(part: ImpulseDayPart): Int = when (part) {
 @Composable
 internal fun partName(part: ImpulseDayPart): String = stringResource(partTitle(part))
 
+@StringRes
+private fun partShort(part: ImpulseDayPart): Int = when (part) {
+    ImpulseDayPart.Night -> R.string.impulse_part_night_short
+    ImpulseDayPart.Morning -> R.string.impulse_part_morning_short
+    ImpulseDayPart.Afternoon -> R.string.impulse_part_afternoon_short
+    ImpulseDayPart.Evening -> R.string.impulse_part_evening_short
+}
+
 @Composable
-internal fun dayPartsLine(parts: List<DayPartUi>): String = parts
-    .map { stringResource(R.string.impulse_heat_part_range, partName(it.part), it.startHour, it.endHour) }
-    .joinToString(ImpulseConstants.DOT_SEPARATOR)
+internal fun partShortName(part: ImpulseDayPart): String = stringResource(partShort(part))
+
+@Composable
+internal fun dayPartsLine(parts: List<DayPartUi>): String = joinUnbroken(
+    parts.map { stringResource(R.string.impulse_heat_part_range, partName(it.part), it.startHour, it.endHour) },
+)
 
 @Composable
 internal fun cellInfo(cell: HeatCellUi): String = pluralStringResource(
