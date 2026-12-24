@@ -205,10 +205,12 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   7 days after ("so far" while counting), Normal week, Week after vs normal, the other big buys, and
   **Open expense** opens that expense in the editor.
 - [ ] Scrolled: "How the week after compares" (six bins, labels like "under 0.5×" and "2.0× or more")
-  and "By category" around the 1× line.
-- [ ] ⚙ → **Adjust Momentum**: Auto shows "Right now that is ₱X"; Custom amount with an empty field or
-  0 shows "Enter an amount above ₱0" and Done is disabled; "That makes N big purchases" follows the
-  draft. **Leave out these tags** opens the shared tag picker, and the chosen tags show as the same
+  and "By tag" around the 1× line.
+- [ ] ⚙ → **Adjust Momentum** (⚙ is off while the report loads or shows an error): Auto shows "Right
+  now that is ₱X", the Amount field shows it grouped ("₱2,000") and Done works at once; Custom amount
+  hides the Auto note, an empty field or 0 shows "Enter an amount above ₱0", letters show "Enter an
+  amount like 245 or 120+35*2" and a huge number "Amount is too large", each with Done disabled;
+  "That makes N big purchases" follows the draft after a short pause in typing. **Leave out these tags** opens the shared tag picker, and the chosen tags show as the same
   chips as in the picker (tag icon circle, name, ✕). Done reloads the report; Reset to defaults
   returns to Auto with no tags.
 - [ ] A purchase with a left-out tag (for example Rent) is no longer listed, but the days around
@@ -216,7 +218,10 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] Settings → General → **Reports → Momentum** shows the current settings ("Auto, no tags left
   out" or "₱2,500 or more, 2 tags left out") and opens the report with Adjust open.
 - [ ] Export a `.db` backup, change the Momentum settings, restore the backup: the earlier settings
-  and left-out tags come back. Rename a left-out tag: it stays left out.
+  and left-out tags come back. Rename a left-out tag: it stays left out. Change a left-out tag's
+  ID in the tag editor: it stays left out under the new ID. Delete a left-out tag, then create a
+  new tag (it may get the same ID): the new tag is not left out, and Settings counts only the
+  chips Adjust shows.
 - [ ] After changing the main currency, a custom amount reads as Auto until it is entered again.
 - [ ] An empty period shows "No big purchases yet" with **Adjust**; a failing load shows the error
   screen with **Retry**, and the Reports row shows its own **Try again**. 200% text and the light

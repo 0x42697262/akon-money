@@ -24,9 +24,10 @@ excluded_tag_ids }`, `MomentumOut`). Its rules:
 
 1. **Big purchase.** Auto is max(2,000 major units of the main currency, the 90th percentile of
    the period's amounts), the formula the port uses. The percentile leaves out expenses with a
-   left-out tag (as the approved mockup does), and the line is the smallest whole minor amount at
-   or above it, so "Big = ₱X or more" is exact and, with no tags left out, the events are the
-   port's events (`crates/analytics/tests/momentum.rs`). A custom amount in minor units replaces
+   left-out tag (as the approved mockup does), and the line is the percentile rounded to the
+   nearest whole minor unit (`round_minor`), so float noise never adds a minor unit (402,000.0000001
+   is ₱4,020, not ₱4,020.01) and, with no tags left out, the events are the port's events
+   (`crates/analytics/tests/momentum.rs`). A custom amount in minor units replaces
    Auto; an amount of 0 or less is refused with `AmountNotPositive`.
 2. **Left-out tags.** An expense with any left-out tag is never an event, but it still counts in
    the daily totals and in the normal week.
@@ -50,6 +51,11 @@ excluded_tag_ids }`, `MomentumOut`). Its rules:
    no sentence comes from Rust.
 9. **Bins.** Six bins cross as numeric bounds `min_ratio` / `max_ratio` with `null` open ends
    (lower bound inclusive, upper exclusive); Kotlin formats the labels.
+
+The report also returns the rules it used (`MomentumRulesOut`: the Auto floor in minor units at
+the report exponent, the top percent, the Busier and Quieter thresholds, the minimum counted
+events and the window length), so Kotlin keeps no copy of them: the tones, the gauge zones, the
+"needs N" text and the Auto note read these values.
 
 Money is integer minor units at the report exponent end to end, rounded once in Rust
 (`analytics::money::round_minor`, half away from zero) for the normal week, the normal day and
@@ -76,17 +82,23 @@ ADR 0003) holds exact JSON:
   `akon-money:tag-icons:v1` already do. An id survives a rename (a name would silently stop
   matching) and a `.db` backup restore (the backup carries `tags` and `app_state` together, so the
   ids still name the same tags; checked in
-  `momentum_settings_and_their_tag_ids_survive_a_rename_and_a_backup_restore`). A deleted tag's
-  id matches nothing and is harmless. A CSV import carries no `app_state`.
+  `momentum_settings_and_their_tag_ids_survive_a_rename_and_a_backup_restore`). SQLite reuses
+  ids (`tags.id INTEGER PRIMARY KEY`, no AUTOINCREMENT), and the tag editor can renumber a tag,
+  so a dead id is never kept: the tag editor moves the id when it renumbers a tag and removes it
+  when it deletes one (as it does for the tag icon), and every reader (the report, the Reports
+  row, the Adjust draft, the save and the Settings summary) keeps only ids of tags that exist.
+  A tag created later with a deleted tag's id is therefore not left out. A CSV import carries no
+  `app_state`.
 - A malformed value reads as the defaults and is reported once by the stored-value audit like
   the other keys.
 
 **Screens.** `Route.Momentum(adjust)` opens the report (period picker, verdict card with gauge,
-the event list with 15-day strips, bins, by category, the event sheet with "Open expense", and
+the event list with 15-day strips, bins, by tag, the event sheet with "Open expense", and
 the empty, loading and error states). The Adjust sheet (⚙, the "Adjust" link, and Settings →
 General → Reports → Momentum, which opens it with `adjust = true`) sets Auto or a custom amount
 and the left-out tags, chosen with the shared tag picker and shown with its selected-tag chips.
-Insights → Reports shows Momentum live, with its own summary and Retry.
+Insights → Reports shows Momentum live, with its own summary and Retry; it loads only once the
+Reports tab opens, so the other tabs never wait for it.
 
 ## Consequences
 
