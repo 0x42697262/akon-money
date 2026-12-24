@@ -94,13 +94,14 @@ UTF-8 JSON, one object:
 | Kind | Fields |
 |---|---|
 | `expense` | `amount_minor` (i64), `currency_code`, `currency_exponent` (i64), `main_amount_minor` (i64), `main_currency_code`, `exchange_rate` (decimal text), `rate_source`, `rate_date`, `notes`, `spent_at` (the stored text, any of the forms the store holds), `created_at`, `updated_at`, `tags` (sorted, distinct tag entity ids) |
-| `tag` | `name`, `color`, `category`, `is_transfer` (bool), `created_at`, `updated_at` |
+| `tag` | `number` (i64 ≥ 0, the tag number the user sees and may edit; stored as `tags.id`), `name`, `color`, `category`, `is_transfer` (bool), `created_at`, `updated_at` |
 | `setting` | `key`, `version` (i64), `value` (exact string, §7.6), `updated_at` |
 | `rate` | `from_code`, `to_code`, `rate_date`, `rate` (decimal text), `source`, `fetched_at` |
 
-Integer row ids (`expenses.id`, `tags.id`) never travel: they are local. **Open O-3:** tag ids are
-user-visible and editable (`akon-money.modifiableTagIds`), and expense ids are shown with
-`akon-money.showTransactionIds`; with sync they differ per device.
+**Identity is the UUID.** A tag's number (`tags.id`, user-visible and editable with
+`akon-money.modifiableTagIds`) is synced data, the same on every device (§7.4); expenses refer to
+tags by entity id, never by number. Expense ids (`expenses.id`) stay local and may differ per
+device, including where `akon-money.showTransactionIds` shows them (decided 2026-12-25, A1).
 
 **Padding.** Before encryption the body is `u32_be(len) || json || zero bytes`, padded to the
 smallest size in `PAD_BUCKETS` (256, 512, 1,024, … 65,536 bytes) that fits. A decrypted body with a
@@ -200,15 +201,24 @@ register is materialized, as pure functions of the live register, so they conver
 - **Tag references.** An expense lists tag entity ids. A link is materialized in `expense_tags`
   only while that tag is live. A deleted tag needs no expense ops; a tag that arrives later
   appears on its expenses then.
-- **Tag name uniqueness** (`tags.name UNIQUE`, byte for byte). Two devices can create the same name
-  offline. Among live tags with the same name, the one with the smallest `(created_at, id)` keeps
-  it; the others are materialized as `name (2)`, `name (3)`, … in that order, skipping names in
-  use. The suffix is local; no op is written until the user edits the tag. (**open O-4**: confirm,
-  or merge such tags instead.)
-- **Values that hold local tag ids** (`setting` values listed in `sync-app-state.md`): the payload
-  carries tag entity ids, and each device maps them to and from its local integer ids with a codec
-  per key; an id with no live tag is left out when materialized and comes back when the tag does.
-  (**open O-5**: the codec per key.)
+- **The same tag name means the same tag** (`tags.name UNIQUE`, byte for byte; decided
+  2026-12-25, A2). Two devices can create or rename tags to the same name offline. Among live tags
+  with the same name, the one with the smallest `(created_at, id)` is the canonical tag; the others
+  become its aliases: they are not materialized, and every expense link to an alias is
+  materialized as a link to the canonical tag (one link if the expense lists both). Every device
+  computes the same merge, and no op is needed. If the canonical tag is deleted, the next alias in
+  that order becomes canonical. A local rename onto an existing name is still refused
+  (`TagNameTaken`), as today.
+- **Tag numbers are synced and unique** (decided 2026-12-25, A1). Among canonical tags with the
+  same `number` (two devices created different tags offline and both took the next free number),
+  the smallest `(created_at, id)` keeps it; each other one, in that order, is materialized with the
+  next number above the largest number in use. A local create picks a free number as today; any
+  local edit writes the tag's materialized number. A local change of a number onto one in use is
+  still refused (`TagIdOrNameTaken`).
+- **Values that hold tag numbers** (`setting` values marked in `sync-app-state.md`) sync as their
+  exact strings: tag numbers are the same on every device after the rules above, so no
+  translation is needed. A number whose tag was merged away or renumbered refers to the canonical
+  or winning tag, or to no tag, which readers treat like a deleted tag's number today.
 
 ### 7.5 Main currency changes
 
@@ -717,9 +727,9 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 |---|---|---|
 | O-1 | The value of `SYNC_UUID_NAMESPACE` | phase 2 |
 | O-2 | Account identifier: a user-chosen name or a generated id printed on the recovery sheet | phase 3 |
-| O-3 | Tag and expense integer ids are user-visible (`modifiableTagIds`, `showTransactionIds`) and differ per device | owner, phase 2 |
-| O-4 | Tag name collisions: suffix (proposed) or merge the tags | owner, phase 2 |
-| O-5 | The codec per setting key that maps local tag ids to tag entity ids | phase 2 |
+| O-3 | **DECIDED 2026-12-25 (A1):** tag numbers are synced data, the same on every device; identity is the UUID; expense ids stay local (§4, §7.4) | done |
+| O-4 | **DECIDED 2026-12-25 (A2):** the same tag name means the same tag; offline duplicates merge deterministically on every device (§7.4) | done |
+| O-5 | **DECIDED 2026-12-25 (follows from A1):** no codec; setting values with tag numbers sync as exact strings (§7.4) | done |
 | O-6 | Main currency changes racing with expense edits (§7.5) | phase 2 |
 | O-7 | Fork consistency: a hash chain per device and an out-of-band head check | after v1 |
 | O-8 | Tombstone garbage collection once every device has pulled past it | after v1 |

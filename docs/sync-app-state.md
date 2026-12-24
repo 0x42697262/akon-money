@@ -31,13 +31,14 @@ Softer doubt, proposed to sync: the remembered view selections `akon-money:insig
 
 ## Every key
 
-"Tag ids" means the value holds local integer tag ids, which differ per device: those values are
-translated to tag entity ids on the wire (`docs/sync-protocol.md` §7.4, open O-5).
+"Tag ids" means the value holds tag numbers (`tags.id`). Tag numbers are synced and the same on
+every device (decided 2026-12-25), so these values sync as their exact strings like every other key
+(`docs/sync-protocol.md` §7.4).
 
 | Key | Holds | Written by | Tag ids | Sync |
 |---|---|---|---|---|
-| `akon-money.showTransactionIds` | show expense ids | Kotlin | | yes (ids differ per device, open O-3) |
-| `akon-money.modifiableTagIds` | allow editing tag ids | Kotlin | | yes (open O-3) |
+| `akon-money.showTransactionIds` | show expense ids | Kotlin | | yes (expense ids stay local and may differ per device) |
+| `akon-money.modifiableTagIds` | allow editing tag ids | Kotlin | | yes (tag numbers are synced) |
 | `akon-money.categories` | the category names | Kotlin | | yes |
 | `akon-money:income:v1` | income before and now | Kotlin | | yes |
 | `akon-money:income-steps:v1` | income steps | Kotlin | | yes |

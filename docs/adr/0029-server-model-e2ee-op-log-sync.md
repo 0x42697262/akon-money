@@ -207,7 +207,9 @@ Until phase 5 ships, the app stays local-only.
 - Schema v8 adds UUIDs, HLCs, the outbox and sync tables, by an additive migration that keeps
   every row; restores of v5–v7 backups keep working. What a `.db` restore means for a signed-in
   device is an open item in `docs/sync-protocol.md`.
-- `app_state` keys and values stay byte-compatible; values that hold local integer tag ids need a
-  translation on the wire (open item).
+- `app_state` keys and values stay byte-compatible. Tag numbers become synced data, the same on
+  every device (the UUID is the identity), so values that hold tag numbers sync unchanged; expense
+  ids stay local. Tags with the same name are the same tag: offline duplicates merge
+  deterministically on every device (decided 2026-12-25).
 - Phase 4 adds a deploy path for the server, which gets its own ADR (secrets, the OPAQUE server
   setup backup, `workers_dev = false`, spending limits).
