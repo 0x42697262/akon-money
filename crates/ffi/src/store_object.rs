@@ -10,6 +10,7 @@ use rusqlite::Connection;
 
 use crate::error::FfiError;
 use crate::extended::{ExtendedOptionsInput, ExtendedReportOut, Units};
+use crate::impulse::{ImpulseOptionsInput, ImpulseOut};
 use crate::momentum::{MomentumOptionsInput, MomentumOut};
 use crate::records::{
     AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvImportOut, CurrencyOut, CurrencyRateInput,
@@ -529,6 +530,31 @@ impl Store {
         self.momentum_on(from, to, options, &zone, today)
     }
 
+    /// Impulse for `from..=to` (empty = open); Auto and the trend also read outside the period.
+    pub fn impulse(
+        &self,
+        from: String,
+        to: String,
+        options: ImpulseOptionsInput,
+        zone_id: String,
+    ) -> Result<ImpulseOut, FfiError> {
+        let options = options.into_options(from, to)?;
+        let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let tags: Vec<analytics::input::TagRef> = store::read::tags::list(&conn)?
+            .into_iter()
+            .map(|tag| analytics::input::TagRef {
+                id: tag.id,
+                name: tag.name,
+                color: tag.color,
+                category: tag.category,
+                is_transfer: tag.is_transfer,
+            })
+            .collect();
+        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
+        Ok(analytics::impulse::report(&records, &tags, &options, &zone).into())
+    }
+
     pub fn lifestyle_inflation_steps(
         &self,
         steps: Vec<IncomeStepInput>,
@@ -680,6 +706,7 @@ mod tests {
 
     use crate::error::FfiError;
     use crate::extended::{ExtendedOptionsInput, ProjectionMethodInput};
+    use crate::impulse::{ImpulseDayPartOut, ImpulseOptionsInput, ImpulseTrendOut};
     use crate::momentum::{MomentumOptionsInput, MomentumVerdictOut};
     use crate::records::{
         CsvColumnConfigOut, CsvColumnKeyInput, DrillFilterInput, ExpenseQueryInput, GroupByInput, NewExpenseInput,
@@ -2292,5 +2319,149 @@ mod tests {
         assert_eq!(report.still_counting_count, report.events.len() as i64);
         drop(store);
         remove_if_present(&path);
+    }
+
+    fn seeded_tag(store: &Store, name: &str) -> i64 {
+        store.list_tags().unwrap().into_iter().find(|tag| tag.name == name).unwrap().id
+    }
+
+    fn impulse_store(name: &str) -> (Store, PathBuf, i64, i64, i64) {
+        let (store, path) = new_store(name);
+        let snacks = seeded_tag(&store, "Snacks");
+        let tag = |name: &str, color: &str| NewTagInput {
+            id: None,
+            name: name.into(),
+            color: color.into(),
+            category: "Food".into(),
+            is_transfer: false,
+        };
+        let coffee = store.create_tag(tag("coffee", "#8E5A3C")).unwrap().id;
+        let lunch = store.create_tag(tag("Lunch", "#FF3B30")).unwrap().id;
+        for day in 1..=8 {
+            store.create_expense(expense(10_000, &format!("2025-02-{day:02}"), &[lunch]), MANILA.into()).unwrap();
+        }
+        store.create_expense(expense(8_000, "2025-02-10", &[coffee]), MANILA.into()).unwrap();
+        store.create_expense(expense(12_000, "2025-03-03", &[lunch, coffee]), MANILA.into()).unwrap();
+        store.create_expense(expense(6_000, "2025-03-04", &[snacks]), MANILA.into()).unwrap();
+        let bare = NewExpenseInput { spent_at: "2025-03-05".into(), ..expense(7_000, "2025-03-05", &[coffee]) };
+        store.create_expense(bare, MANILA.into()).unwrap();
+        store.create_expense(expense(90_000, "2025-03-06", &[lunch]), MANILA.into()).unwrap();
+        (store, path, coffee, snacks, lunch)
+    }
+
+    #[test]
+    fn impulse_crosses_the_boundary_in_minor_units_with_codes() {
+        let (store, path, coffee, snacks, lunch) = impulse_store("impulse.db");
+        let options = ImpulseOptionsInput { threshold_minor: None, tag_ids: None };
+        let report = store.impulse("2025-03-01".into(), "2025-03-31".into(), options, MANILA.into()).unwrap();
+        assert_eq!((report.auto_threshold_minor, report.threshold_minor), (10_000, 10_000));
+        assert!(report.uses_default_tags);
+        assert_eq!(report.tag_ids, report.default_tag_ids);
+        assert_eq!(report.tag_ids.len(), 7);
+        assert!(report.tag_ids.contains(&coffee) && report.tag_ids.contains(&snacks));
+        assert_eq!((report.history_count, report.transaction_count), (13, 4));
+        let current = report.current.as_ref().unwrap();
+        assert_eq!(
+            (current.month.as_str(), current.small_count, current.purchase_count, current.small_total_minor),
+            ("2025-03", 2, 4, 13_000)
+        );
+        let previous = report.previous.as_ref().unwrap();
+        assert_eq!((previous.month.as_str(), previous.small_count, previous.purchase_count), ("2025-02", 1, 9));
+        assert!(matches!(report.trend, ImpulseTrendOut::Up));
+        assert_eq!(report.trend_points, 39);
+        assert_eq!(report.average_minor, 6_500);
+        let top: Vec<(i64, i64, i64)> =
+            report.top_tags.iter().map(|tag| (tag.tag_id, tag.count, tag.total_minor)).collect();
+        assert_eq!(top, [(coffee, 1, 7_000), (snacks, 1, 6_000)]);
+        assert_eq!((report.period_count, report.period_total_minor, report.untimed_count), (2, 13_000, 1));
+        assert_eq!(report.weekdays.len(), 7);
+        assert_eq!(report.heat.len(), 28);
+        let timed: Vec<(u32, bool, i64)> = report
+            .heat
+            .iter()
+            .filter(|cell| cell.count > 0)
+            .map(|cell| (cell.iso_weekday, matches!(cell.part, ImpulseDayPartOut::Afternoon), cell.total_minor))
+            .collect();
+        assert_eq!(timed, [(2, true, 6_000)]);
+        let rules = &report.rules;
+        assert_eq!(
+            (rules.percentile, rules.flat_band_pts, rules.day_part_end_hours.clone()),
+            (35.0, 1.0, vec![6, 12, 18])
+        );
+        assert_eq!(
+            (rules.step_minor, rules.floor_minor, rules.cap_minor, rules.fallback_minor),
+            (5_000, 5_000, 100_000, 10_000)
+        );
+
+        let chosen = ImpulseOptionsInput { threshold_minor: Some(12_000), tag_ids: Some(vec![lunch, 999]) };
+        let chosen = store.impulse("".into(), "".into(), chosen, MANILA.into()).unwrap();
+        assert_eq!(
+            (chosen.tag_ids.clone(), chosen.uses_default_tags, chosen.threshold_minor),
+            (vec![lunch], false, 12_000)
+        );
+        assert_eq!(chosen.current.unwrap().small_count, 1);
+
+        for zero in [0, -1] {
+            let invalid = ImpulseOptionsInput { threshold_minor: Some(zero), tag_ids: None };
+            let error = store.impulse("".into(), "".into(), invalid, MANILA.into()).err().unwrap();
+            assert!(matches!(error, FfiError::Validation { code: ErrorCode::AmountNotPositive, .. }), "{zero}");
+        }
+        let unknown = ImpulseOptionsInput { threshold_minor: None, tag_ids: None };
+        let error = store.impulse("".into(), "".into(), unknown, "Mars/Base".into()).err().unwrap();
+        assert!(matches!(error, FfiError::Validation { code: ErrorCode::ZoneUnknown { .. }, .. }));
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn impulse_defaults_follow_a_renamed_or_deleted_tag_by_name_and_chosen_ids_drop_deleted_tags() {
+        let (store, path, coffee, snacks, _) = impulse_store("impulse-defaults.db");
+        let renamed = NewTagInput {
+            id: None,
+            name: "Kape".into(),
+            color: "#8E5A3C".into(),
+            category: "Food".into(),
+            is_transfer: false,
+        };
+        store.update_tag(coffee, renamed).unwrap();
+        let open = || ImpulseOptionsInput { threshold_minor: None, tag_ids: None };
+        let report = store.impulse("".into(), "".into(), open(), MANILA.into()).unwrap();
+        assert_eq!(report.default_tag_ids.len(), 6);
+        assert!(!report.default_tag_ids.contains(&coffee));
+        store.delete_tag(snacks).unwrap();
+        let report = store.impulse("".into(), "".into(), open(), MANILA.into()).unwrap();
+        assert_eq!(report.default_tag_ids.len(), 5);
+        assert!(!report.default_tag_ids.contains(&snacks));
+        let kept = ImpulseOptionsInput { threshold_minor: None, tag_ids: Some(vec![coffee, snacks]) };
+        let report = store.impulse("".into(), "".into(), kept, MANILA.into()).unwrap();
+        assert_eq!((report.tag_ids.clone(), report.uses_default_tags), (vec![coffee], false));
+        drop(store);
+        remove_if_present(&path);
+    }
+
+    #[test]
+    fn impulse_settings_and_their_tag_ids_survive_a_backup_restore() {
+        let (source, source_path, coffee, snacks, _) = impulse_store("impulse-snap-source.db");
+        let key = "akon-money:impulse:settings:v1";
+        let (low, high) = (coffee.min(snacks), coffee.max(snacks));
+        let value = format!(r#"{{"threshold_minor":12000,"currency":"PHP","tag_ids":[{low},{high}]}}"#);
+        source.put_app_state(key.into(), value.clone()).unwrap();
+        let snapshot = tmp("impulse-snap-file.db");
+        remove_if_present(&snapshot);
+        source.snapshot_db(snapshot.to_string_lossy().into_owned()).unwrap();
+        let (target, target_path) = new_store("impulse-snap-target.db");
+        target.restore_db(snapshot.to_string_lossy().into_owned()).unwrap();
+        let saved =
+            target.list_app_state().unwrap().into_iter().find(|entry| entry.key == key).map(|entry| entry.value);
+        assert_eq!(saved, Some(value));
+        let options = ImpulseOptionsInput { threshold_minor: Some(12_000), tag_ids: Some(vec![low, high]) };
+        let report = target.impulse("".into(), "".into(), options, MANILA.into()).unwrap();
+        assert_eq!(report.tag_ids, vec![low, high]);
+        assert_eq!(report.top_tags.iter().map(|tag| tag.name.as_str()).collect::<Vec<_>>(), ["coffee", "Snacks"]);
+        drop(source);
+        drop(target);
+        remove_if_present(&source_path);
+        remove_if_present(&target_path);
+        remove_if_present(&snapshot);
     }
 }

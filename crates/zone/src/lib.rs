@@ -93,6 +93,16 @@ impl DeviceZone {
         self.wall_time(text).map(|moment| moment.hour())
     }
 
+    /// The local hour of a `spent_at` that carries a time of day; `None` for a bare date, which
+    /// has no time, and for text without a readable time.
+    pub fn timed_local_hour(&self, spent_at: &str) -> Option<u32> {
+        let text = spent_at.trim();
+        if NaiveDate::parse_from_str(text, BARE_DATE_FORMAT).is_ok() {
+            return None;
+        }
+        self.wall_time(text).map(|moment| moment.hour())
+    }
+
     fn wall_time(&self, text: &str) -> Option<NaiveDateTime> {
         if let Some(moment) = instant_of(text) {
             return self.local_time_of(moment);
@@ -208,6 +218,18 @@ mod tests {
         assert_eq!(zone("Asia/Manila").local_hour("2026-07-07T21:10:00+08:00"), Some(21));
         assert_eq!(zone("Asia/Manila").local_hour("2026-07-07"), Some(8));
         assert_eq!(zone("Asia/Manila").local_hour("yesterday"), None);
+    }
+
+    #[test]
+    fn only_a_spent_at_with_a_time_of_day_has_a_timed_hour() {
+        let manila = zone("Asia/Manila");
+        assert_eq!(manila.timed_local_hour("2026-07-06T17:30:00.000Z"), Some(1));
+        assert_eq!(manila.timed_local_hour("2026-07-07T21:10:00+08:00"), Some(21));
+        assert_eq!(manila.timed_local_hour("2026-07-07 06:05+08:00"), Some(6));
+        assert_eq!(zone("America/New_York").timed_local_hour("2026-01-15T23:00:00"), Some(23));
+        for untimed in ["2026-07-07", " 2026-07-07 ", "yesterday", ""] {
+            assert_eq!(manila.timed_local_hour(untimed), None, "{untimed}");
+        }
     }
 
     #[test]

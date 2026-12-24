@@ -10,6 +10,7 @@ import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
+import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
@@ -147,6 +148,7 @@ data class InsightsState(
     val compare: CompareSummary = CompareSummary.Empty,
     val unusual: UnusualSummary = UnusualSummary.NotEnoughData,
     val momentum: MomentumSummary = MomentumSummary.NoSpending,
+    val impulse: ImpulseSummary = ImpulseSummary.NoSpending,
     val dialog: InsightsDialog? = null,
     val monthSelection: BarSelection = BarSelection(),
     val selectedMonths: List<YearMonth> = emptyList(),

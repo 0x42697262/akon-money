@@ -35,6 +35,7 @@ New decisions get the next number here instead of a planning-note ID.
 | [0022](0022-release-apk-from-github-actions.md) | Build the signed release APK in GitHub Actions on a version tag |
 | [0023](0023-ci-and-caches.md) | Check every push to main and every pull request, and warm the release caches from main |
 | [0024](0024-momentum-report.md) | Insights → Reports: Momentum, on its own Rust path with saved settings |
+| [0025](0025-impulse-report.md) | Insights → Reports: Impulse, on its own Rust path with saved settings |
 
 ## Planning IDs cited in commits and tracked files
 

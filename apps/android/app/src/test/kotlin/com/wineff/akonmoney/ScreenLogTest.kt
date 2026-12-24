@@ -42,4 +42,10 @@ class ScreenLogTest {
         assertEquals("momentum", screenName(Route.Momentum()))
         assertEquals("momentum", screenName(Route.Momentum(adjust = true)))
     }
+
+    @Test
+    fun `the impulse report logs one screen name with or without the adjust deep link`() {
+        assertEquals("impulse", screenName(Route.Impulse()))
+        assertEquals("impulse", screenName(Route.Impulse(adjust = true)))
+    }
 }

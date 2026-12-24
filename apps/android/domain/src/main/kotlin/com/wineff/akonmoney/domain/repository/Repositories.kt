@@ -26,6 +26,7 @@ import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.ImpulseSettings
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
@@ -45,6 +46,8 @@ import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.DrillPart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.ImpulseOptions
+import com.wineff.akonmoney.domain.report.ImpulseReport
 import com.wineff.akonmoney.domain.report.IncomeStep
 import com.wineff.akonmoney.domain.report.IncomeSteps
 import com.wineff.akonmoney.domain.report.LifestyleInflation
@@ -167,6 +170,10 @@ interface UnusualRepository {
 
 interface MomentumRepository {
     fun report(range: DateRange, options: MomentumOptions): Flow<MomentumReport>
+}
+
+interface ImpulseRepository {
+    fun report(range: DateRange, options: ImpulseOptions): Flow<ImpulseReport>
 }
 
 interface ReportPreviewRepository {
@@ -298,4 +305,6 @@ interface PreferencesRepository {
     suspend fun setRecentColors(colors: List<String>)
 
     suspend fun setMomentumSettings(settings: MomentumSettings)
+
+    suspend fun setImpulseSettings(settings: ImpulseSettings)
 }

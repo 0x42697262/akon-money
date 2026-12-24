@@ -385,4 +385,111 @@
     <string name="momentum_add_tags">Add tags</string>
     <string name="momentum_reset">Reset to defaults</string>
     <string name="momentum_done">Done</string>
+    <string name="impulse_title">Impulse</string>
+    <string name="impulse_entry_loading">Counting your small extras…</string>
+    <string name="impulse_entry_empty">Needs some spending first</string>
+    <string name="impulse_entry_this_month">%1$s of purchases were small extras this month</string>
+    <string name="impulse_entry_month">%1$s of purchases in %2$s were small extras</string>
+    <string name="impulse_headline_so_far">%1$s so far</string>
+    <string name="impulse_headline_caption">of purchases were small extras</string>
+    <string name="impulse_stat_total">total</string>
+    <plurals name="impulse_stat_of">
+        <item quantity="one">of %1$d purchase</item>
+        <item quantity="other">of %1$d purchases</item>
+    </plurals>
+    <string name="impulse_stat_average">average</string>
+    <plurals name="impulse_pill_up">
+        <item quantity="one">▲ %1$d pt</item>
+        <item quantity="other">▲ %1$d pts</item>
+    </plurals>
+    <plurals name="impulse_pill_down">
+        <item quantity="one">▼ %1$d pt</item>
+        <item quantity="other">▼ %1$d pts</item>
+    </plurals>
+    <string name="impulse_pill_flat">≈ Flat</string>
+    <string name="impulse_pill_none">No earlier month</string>
+    <string name="impulse_vs_up">Up from %1$s in %2$s.</string>
+    <string name="impulse_vs_down">Down from %1$s in %2$s.</string>
+    <string name="impulse_vs_flat">About the same as %1$s (%2$s).</string>
+    <string name="impulse_vs_up_whole">Up from %1$s in all of %2$s.</string>
+    <string name="impulse_vs_down_whole">Down from %1$s in all of %2$s.</string>
+    <string name="impulse_vs_flat_whole">About the same as all of %1$s (%2$s).</string>
+    <string name="impulse_vs_none">No purchases in %1$s to compare with.</string>
+    <string name="impulse_mostly_one">Mostly %1$s.</string>
+    <string name="impulse_mostly_two">Mostly %1$s and %2$s.</string>
+    <string name="impulse_line">Small = %1$s or less</string>
+    <string name="impulse_how_auto">Auto</string>
+    <string name="impulse_how_custom">your amount</string>
+    <plurals name="impulse_how">
+        <item quantity="one">(%1$s · %2$d tag)</item>
+        <item quantity="other">(%1$s · %2$d tags)</item>
+    </plurals>
+    <string name="impulse_adjust">Adjust</string>
+    <string name="impulse_top_title">Top tags in %1$s</string>
+    <string name="impulse_top_none">No small extras in %1$s.</string>
+    <string name="impulse_top_count">%1$d×</string>
+    <string name="impulse_top_more">+ %1$d more</string>
+    <string name="impulse_months_title">Share of purchases by month</string>
+    <string name="impulse_months_capped">last %1$d</string>
+    <string name="impulse_months_hint">Tap a month for its numbers.</string>
+    <plurals name="impulse_month_info">
+        <item quantity="one">%1$s: %2$s · %3$d of %4$d purchase · %5$s</item>
+        <item quantity="other">%1$s: %2$s · %3$d of %4$d purchases · %5$s</item>
+    </plurals>
+    <string name="impulse_months_description">Share of purchases that were small extras, by month</string>
+    <string name="impulse_weekdays_title">By weekday</string>
+    <string name="impulse_weekdays_hint">Small extras in %1$s.</string>
+    <string name="impulse_weekday_value">%1$d · %2$s</string>
+    <string name="impulse_heat_title">When they happen</string>
+    <string name="impulse_heat_part_range">%1$s %2$d–%3$d</string>
+    <string name="impulse_heat_hint">Tap a cell for its count and total.</string>
+    <plurals name="impulse_heat_info">
+        <item quantity="one">%1$s %2$s · %3$d small extra · %4$s</item>
+        <item quantity="other">%1$s %2$s · %3$d small extras · %4$s</item>
+    </plurals>
+    <plurals name="impulse_heat_untimed">
+        <item quantity="one">%1$d without a time is left out here; it still counts above.</item>
+        <item quantity="other">%1$d without a time are left out here; they still count above.</item>
+    </plurals>
+    <string name="impulse_heat_cell_description">%1$s %2$s, %3$d</string>
+    <string name="impulse_part_night">Night</string>
+    <string name="impulse_part_morning">Morning</string>
+    <string name="impulse_part_afternoon">Afternoon</string>
+    <string name="impulse_part_evening">Evening</string>
+    <string name="impulse_part_night_short">Night</string>
+    <string name="impulse_part_morning_short">Morn.</string>
+    <string name="impulse_part_afternoon_short">Aft.</string>
+    <string name="impulse_part_evening_short">Eve.</string>
+    <string name="impulse_part_night_lower">night</string>
+    <string name="impulse_part_morning_lower">morning</string>
+    <string name="impulse_part_afternoon_lower">afternoon</string>
+    <string name="impulse_part_evening_lower">evening</string>
+    <string name="impulse_empty_history_title">No spending yet</string>
+    <string name="impulse_empty_history_body">Add some expenses and Impulse will show how many of them are small extras.</string>
+    <string name="impulse_empty_period_title">No spending in this period</string>
+    <string name="impulse_empty_period_body">Try a longer period.</string>
+    <string name="impulse_period_all">your history</string>
+    <string name="impulse_period_this_month">this month</string>
+    <string name="impulse_period_last_month">last month</string>
+    <string name="impulse_period_three_months">the last 3 months</string>
+    <string name="impulse_period_twelve_months">the last 12 months</string>
+    <string name="impulse_period_custom">this period</string>
+    <string name="impulse_adjust_title">Adjust Impulse</string>
+    <string name="impulse_small_is">A small purchase is</string>
+    <string name="impulse_mode_auto">Auto</string>
+    <string name="impulse_mode_custom">Custom amount</string>
+    <string name="impulse_auto_note">Auto: the smallest %1$s of all your purchases, rounded to %2$s, between %3$s and %4$s. Right now that is %5$s.</string>
+    <string name="impulse_amount">Up to</string>
+    <string name="impulse_amount_error">Enter an amount above %1$s</string>
+    <string name="impulse_tags_title">Count these tags as impulse-prone</string>
+    <string name="impulse_tags_hint">A small purchase with any of these tags counts as a small extra. Transfers never do.</string>
+    <string name="impulse_tags_error">Choose at least one tag</string>
+    <string name="impulse_add_tags">Add tags</string>
+    <string name="impulse_picker_title">Impulse-prone tags</string>
+    <plurals name="impulse_count_note">
+        <item quantity="one">That makes %1$d small extra in %2$s (%3$s of purchases).</item>
+        <item quantity="other">That makes %1$d small extras in %2$s (%3$s of purchases).</item>
+    </plurals>
+    <string name="impulse_reset">Reset to defaults</string>
+    <string name="impulse_done">Done</string>
 </resources>

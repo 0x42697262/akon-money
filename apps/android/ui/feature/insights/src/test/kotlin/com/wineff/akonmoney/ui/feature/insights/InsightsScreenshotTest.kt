@@ -26,6 +26,7 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillDay
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillRow
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillState
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillTagChip
+import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
@@ -165,6 +166,17 @@ class InsightsScreenshotTest {
             loaded(InsightsTab.Reports).copy(
                 unusual = UnusualSummary.ThisMonth(3),
                 momentum = MomentumSummary.Ready("1.3"),
+            ),
+            InsightsActions(),
+        )
+    }
+
+    @Test
+    fun reportsWithImpulse() = capture("impulse-reports-entry", prefix = "t110") {
+        InsightsContent(
+            loaded(InsightsTab.Reports).copy(
+                momentum = MomentumSummary.Ready("1.3"),
+                impulse = ImpulseSummary.Ready("41%", YearMonth.of(2026, 11), thisMonth = true),
             ),
             InsightsActions(),
         )

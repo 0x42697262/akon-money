@@ -35,6 +35,8 @@ import com.wineff.akonmoney.ui.core.theme.DISABLED_ALPHA
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.compare.compareSummaryText
+import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseSummary
+import com.wineff.akonmoney.ui.feature.insights.impulse.impulseSummaryText
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummaryText
 import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
@@ -217,6 +219,7 @@ internal fun LazyListScope.reportsTab(
     compare: CompareSummary,
     unusual: UnusualSummary,
     momentum: MomentumSummary,
+    impulse: ImpulseSummary,
     onOpenReport: (ReportKind) -> Unit,
     onRetryReport: (ReportKind) -> Unit,
 ) {
@@ -256,6 +259,14 @@ internal fun LazyListScope.reportsTab(
                     momentumSummaryText(momentum),
                     onOpenReport,
                     retry.takeIf { momentum is MomentumSummary.Failed },
+                )
+
+            ReportKind.Impulse ->
+                LiveReportRow(
+                    report,
+                    impulseSummaryText(impulse),
+                    onOpenReport,
+                    retry.takeIf { impulse is ImpulseSummary.Failed },
                 )
 
             else -> ReportRow(report)

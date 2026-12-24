@@ -29,6 +29,7 @@ import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.ImpulseSettings
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
@@ -48,6 +49,10 @@ import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.DrillPart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.ImpulseOptions
+import com.wineff.akonmoney.domain.report.ImpulseReport
+import com.wineff.akonmoney.domain.report.ImpulseRules
+import com.wineff.akonmoney.domain.report.ImpulseTrend
 import com.wineff.akonmoney.domain.report.IncomeStep
 import com.wineff.akonmoney.domain.report.IncomeSteps
 import com.wineff.akonmoney.domain.report.LifestyleInflation
@@ -73,6 +78,7 @@ import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.repository.ImpulseRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.domain.repository.MomentumRepository
@@ -154,6 +160,7 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val compare: CompareRepository = FakeCompareRepository()
     override val unusual: UnusualRepository = FakeUnusualRepository()
     override val momentum: MomentumRepository = FakeMomentumRepository()
+    override val impulse: ImpulseRepository = FakeImpulseRepository()
     override val previews: ReportPreviewRepository = FakeReportPreviewRepository(projection, unusual)
     override val backup: BackupRepository = FakeBackupRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
@@ -194,6 +201,34 @@ class FakeMomentumRepository : MomentumRepository {
             events = emptyList(),
             bins = emptyList(),
             byCategory = emptyList(),
+        ),
+    )
+}
+
+class FakeImpulseRepository : ImpulseRepository {
+    override fun report(range: DateRange, options: ImpulseOptions): Flow<ImpulseReport> = flowOf(
+        ImpulseReport(
+            rules = ImpulseRules(35.0, 5_000L, 5_000L, 100_000L, 10_000L, 1.0, listOf(6, 12, 18)),
+            thresholdMinor = 10_000L,
+            autoThresholdMinor = 10_000L,
+            tagIds = emptyList(),
+            defaultTagIds = emptyList(),
+            usesDefaultTags = true,
+            historyCount = 0,
+            transactionCount = 0,
+            current = null,
+            previous = null,
+            trend = ImpulseTrend.NoEarlier,
+            trendDeltaPts = 0.0,
+            trendPoints = 0,
+            averageMinor = 0L,
+            topTags = emptyList(),
+            months = emptyList(),
+            weekdays = emptyList(),
+            heat = emptyList(),
+            periodCount = 0,
+            periodTotalMinor = 0L,
+            untimedCount = 0,
         ),
     )
 }
@@ -478,6 +513,8 @@ class FakePreferencesRepository : PreferencesRepository {
     override suspend fun setRecentColors(colors: List<String>) = prefs.update { it.copy(recentColors = colors) }
 
     override suspend fun setMomentumSettings(settings: MomentumSettings) = prefs.update { it.copy(momentum = settings) }
+
+    override suspend fun setImpulseSettings(settings: ImpulseSettings) = prefs.update { it.copy(impulse = settings) }
 
     override suspend fun resetInsightsFilter() = prefs.update {
         it.copy(insightsGroupBy = Preferences().insightsGroupBy)

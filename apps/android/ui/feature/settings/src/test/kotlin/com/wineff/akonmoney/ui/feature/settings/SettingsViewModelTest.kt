@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.ImpulseSettings
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
@@ -112,6 +113,22 @@ class SettingsViewModelTest {
         val viewModel = started()
 
         assertEquals(MomentumRow(amount = null, leftOut = 1), viewModel.state.value.momentum)
+    }
+
+    @Test
+    fun `the impulse summary reads default tags until ids are saved and counts only live ones`() = runTest(dispatcher) {
+        tags.items.value = listOf(RENT_TAG)
+        val viewModel = started()
+        assertEquals(ImpulseRow(amount = null, tags = null), viewModel.state.value.impulse)
+
+        preferences.setImpulseSettings(ImpulseSettings(15_000L, "PHP", listOf(RENT_TAG.id, BILLS_TAG.id)))
+        advanceUntilIdle()
+        assertEquals(ImpulseRow(amount = "₱150", tags = 1), viewModel.state.value.impulse)
+
+        tags.items.value = emptyList()
+        currency.main.value = USD
+        advanceUntilIdle()
+        assertEquals(ImpulseRow(amount = null, tags = null), viewModel.state.value.impulse)
     }
 
     @Test

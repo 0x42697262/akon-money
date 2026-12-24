@@ -153,15 +153,28 @@ class TagsViewModel(
         val editingId = form.editingId
         if (category !in latest.categories) preferences.setCategories(latest.categories + category)
         if (editingId != null && editingId != savedId) {
-            moveMomentumTag(editingId, savedId)
+            moveReportTags(editingId, savedId)
             preferences.setTagIcon(editingId, null)
         }
         if (latest.preferences.tagIcons[savedId] != form.icon) preferences.setTagIcon(savedId, form.icon)
     }
 
-    private suspend fun moveMomentumTag(from: Long, to: Long?) {
+    private suspend fun moveReportTags(from: Long, to: Long?) {
         val momentum = latest.preferences.momentum
-        if (momentum.leavesOut(from)) preferences.setMomentumSettings(momentum.movingTag(from, to))
+        val impulse = latest.preferences.impulse
+        val failures =
+            listOfNotNull(
+                attempt { if (momentum.leavesOut(from)) preferences.setMomentumSettings(momentum.movingTag(from, to)) },
+                attempt { if (impulse.chooses(from)) preferences.setImpulseSettings(impulse.movingTag(from, to)) },
+            )
+        failures.firstOrNull()?.let { throw it }
+    }
+
+    private suspend fun attempt(write: suspend () -> Unit): DomainError? = try {
+        write()
+        null
+    } catch (error: DomainError) {
+        error
     }
 
     fun openIconPicker() {
@@ -249,7 +262,7 @@ class TagsViewModel(
             }
             eventChannel.send(TagsEvent.TagDeleted(form.name))
             try {
-                moveMomentumTag(id, null)
+                moveReportTags(id, null)
             } catch (error: DomainError) {
                 eventChannel.send(TagsEvent.SavedWithoutSettings(error.code))
             }

@@ -176,6 +176,8 @@ private class AppRouteNavigator(
 
             is Route.Momentum -> navigator.push(MomentumRouteScreen(route))
 
+            is Route.Impulse -> navigator.push(ImpulseRouteScreen(route))
+
             is Route.HistoryFiltered -> {
                 historySeed.value = route.seed
                 navigator.popUntilRoot()
