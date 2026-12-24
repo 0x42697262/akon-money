@@ -247,7 +247,8 @@ register is materialized, as pure functions of the live register, so they conver
     "renamed" tag.
   - When a pull turns one of this device's tags into an alias, this device rewrites that tag's
     number to the canonical tag's number in the tag-number settings it last wrote itself (whose
-    register HLC carries this device's id), as local ops in the pull's transaction.
+    register HLC carries this device's current or a former id, `sync_former_ids`), as local ops in
+    the pull's transaction.
   - A local rename onto an existing name is still refused (`TagNameTaken`), as today. If the
     canonical tag is deleted elsewhere, the next alias in order-key order becomes canonical.
 - **Tag numbers are synced and unique** (decided 2026-12-25, A1). Among canonical tags with the
@@ -328,6 +329,8 @@ pre-migration copy `<db>.pre-v7.bak` is made as for every step. Proposed shape (
 | `sync_entity(kind, id, hlc, deleted, payload)`, primary key `(kind, id)` | the register (§7.1), tombstones included |
 | `sync_outbox(device_seq PRIMARY KEY, op_id UNIQUE, kind, entity_id, hlc, payload, created_at)` | ops not yet acknowledged |
 | `sync_device_seq(device_id PRIMARY KEY, last_device_seq)` | tamper checks (§10); this device's own row moves on every acknowledgment |
+| `sync_former_ids(device_id PRIMARY KEY)` | this device's earlier `device_id`s after re-joins, for the "own writes" rules (§7.4, §7.5) |
+| `sync_entity_prev(kind, id, hlc, deleted, payload)` | the previous register, only while a re-join is in progress (§14.3) |
 | `sync_own_ops(device_seq PRIMARY KEY, op_id UNIQUE)` | this device's acknowledged ops, kept until a snapshot covers them, for the `OwnOps` check |
 | `sync_pending(seq PRIMARY KEY, op_id, header, payload, format_version, reason)` | deferred ops (§12); `payload` is the decrypted plaintext, so a key rotation never makes it unreadable |
 | `sync_rejected(op_id PRIMARY KEY, seq, code, payload, validation_version)` | rejected ops (§7.3); `payload` (plaintext) only for invalid-value rows, which are validated again after an update |
@@ -579,24 +582,39 @@ The Backup screen offers the automatic backup for export (phase 5). The newest
 them. A fresh install's seeded tags are replaced the same way. Sign-up is the opposite case: the
 device's data becomes the account's first snapshot.
 
-**Re-join: signing in again to the same account keeps offline edits.** A device whose identity
+**Re-join: signing in again to the same account keeps offline edits.** A device whose data
 belongs to this account signs in again after it was revoked (key rotation, recovery, "Also sign
-out other devices", a removal), after `KeyEpochChanged`, or after the identity check on open
-(§8). Its data is this account's data plus edits it could not push, so nothing is replaced
-blindly:
+out other devices", a removal), after `KeyEpochChanged`, or while its identity is unknown (§8).
+Its data is this account's data plus edits it could not push, so nothing is replaced blindly, and
+the original last-writer-wins order between devices is kept:
 
 1. write the automatic `.db` backup, as for a join;
-2. sign in (steps 1–4 above): a new `device_id`, token and DK, written to the identity file;
-3. rebuild the register from the account's snapshot and tail (the old register is set aside);
-4. re-push what the server does not have: for every entity whose row in the old register has a
-   higher HLC than its rebuilt row (or no rebuilt row), and whose `hlc.ms` is not above
-   `now + MAX_CLOCK_DRIFT_MS` (so clamped far-future stamps stay clamped), write the old state as
-   a local op (a new HLC by §3 rule 1, the new `device_id`, the next new `device_seq`, a new
-   `op_id`). This covers unpushed outbox ops, and ops the server acknowledged and then lost in a
-   rollback. Every other old row, and the old outbox, is dropped: an edit whose state is below the
-   rebuilt winner would have lost on every device anyway;
-5. materialize from the register and show what happened ("12 changes made offline were kept; 1
-   was replaced by a newer change on another device").
+2. sign in (steps 1–4 above): a new `device_id`, token and DK, written to the identity file; the
+   previous `device_id` is added to `sync_former_ids`, so the "own writes" rules (§7.4, §7.5) still
+   recognize this device's earlier writes;
+3. in one local transaction, move the register into `sync_entity_prev` (a v8 table that holds rows
+   only while a re-join is in progress; a crash resumes from it), then rebuild the register from
+   the account's snapshot and tail;
+4. re-push what the server lacks. For each previous row `P` whose rebuilt row `R` is missing or has
+   a lower HLC:
+   - skip `P` if `P.hlc.ms` is above `now + MAX_CLOCK_DRIFT_MS` and another device wrote it (a
+     far-future state a rotation clamped must stay clamped);
+   - otherwise write `P`'s state as a local op with the **original** `(P.ms, P.counter)` and the
+     new `device_id`. Only if that value is not above `R` (`P` won only on the device-id tiebreak),
+     or `P` is this device's own far-future write, use the smallest value above `R`,
+     `tick(R.ms, R.counter + 1)`, never "now";
+   - raise `l` to at least every value written, and give each op the next `device_seq` and a new
+     `op_id`.
+
+   This covers unpushed outbox ops and ops the server acknowledged and then lost in a rollback.
+   Because states keep their original `(ms, counter)`, two offline devices that re-join in either
+   order end with the newer edit, as plain last writer wins would. After a reset, every device
+   that holds the same lost state re-pushes it with the same `(ms, counter)`, so it costs at most
+   one op per device per lost entity and one of them wins. Every other previous row, and the old
+   outbox, is dropped: its state is already in the rebuilt register or lost to a newer edit;
+5. empty `sync_entity_prev`, materialize, and show what happened ("12 changes made offline were
+   kept; 1 was replaced by a newer change on another device; 2 changes to items a stolen device
+   had stamped in the future were kept").
 
 The old `device_id` stays revoked; its ops already in the log keep their HLCs.
 
