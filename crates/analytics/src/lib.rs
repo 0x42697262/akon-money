@@ -15,6 +15,7 @@ pub mod constants;
 pub mod drill;
 pub mod drill_down;
 pub mod extended;
+pub mod impulse;
 pub mod inflation;
 pub mod inflation_steps;
 pub mod input;
