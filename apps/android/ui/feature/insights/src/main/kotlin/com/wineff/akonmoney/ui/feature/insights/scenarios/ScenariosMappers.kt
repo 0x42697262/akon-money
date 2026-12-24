@@ -217,11 +217,13 @@ internal fun homeUi(
     val entries = (saved as? SavedLoad.Ready)?.scenarios.orEmpty()
     val cards = entries.mapIndexed { index, entry ->
         val names = changedTags(entry.rules)
+        val occurrence = entries.take(index).count { it.name == entry.name }
         CardUi(
             name = entry.name,
             savings = money(savings.getOrNull(index) ?: 0L, format),
             tags = names.take(ScenariosConstants.CARD_TAGS).map { tags.of(it, null) },
             more = (names.size - ScenariosConstants.CARD_TAGS).coerceAtLeast(0),
+            key = CardKey(entry.name, occurrence),
         )
     }
     return HomeUi(money(report.baselineAnnualMinor, format), cards, (saved as? SavedLoad.Unreadable)?.code)

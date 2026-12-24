@@ -3,12 +3,16 @@ package com.wineff.akonmoney.ui.feature.insights.scenarios
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.domain.report.SavedScenario
 import com.wineff.akonmoney.domain.report.ScenarioPresetCode
 import com.wineff.akonmoney.domain.report.ScenarioRule
 import com.wineff.akonmoney.domain.report.ScenarioRuleKind
@@ -73,6 +77,31 @@ class ScenariosContentTest {
         compose.onNodeWithTag(TestTags.SCENARIOS_SAVE).assertIsEnabled().performClick()
         compose.onNodeWithTag(TestTags.SCENARIOS_NAME).performClick()
         assertEquals(listOf("tag Rent", "details", "save", "rename"), calls)
+    }
+
+    @Test
+    fun `tag and card names that look like list keys never clash`() {
+        val rules =
+            listOf(
+                ScenarioRule("tag:Coffee", ScenarioRuleKind.Multiplier, 0.5),
+                ScenarioRule("header_changed", ScenarioRuleKind.Multiplier, 0.5),
+                ScenarioRule("header_others", ScenarioRuleKind.Multiplier, 0.5),
+            )
+        compose.setContent { AkonTheme { ScenariosContent(editorState(rules), ScenariosActions()) } }
+        compose.onNodeWithText("tag:Coffee").assertIsDisplayed()
+        compose.onNodeWithText("Coffee").assertExists()
+    }
+
+    @Test
+    fun `saved cards with clashing or repeated names all show`() {
+        val names = listOf("a", "1x") + (2..10).map { "n$it" } + listOf("x", "Same", "Same")
+        val saved = names.map { SavedScenario(it, emptyList()) }
+        compose.setContent { AkonTheme { ScenariosContent(homeState(saved), ScenariosActions()) } }
+        compose.onNodeWithText("1x").assertExists()
+        compose.onNodeWithTag(TestTags.SCENARIOS_HOME).performScrollToNode(hasText("x"))
+        compose.onNodeWithTag(
+            TestTags.SCENARIOS_HOME,
+        ).performScrollToNode(hasTestTag(TestTags.SCENARIOS_CARD_PREFIX + 13))
     }
 
     @Test

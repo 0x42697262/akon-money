@@ -78,7 +78,6 @@ private const val NAME_SHARE = 0.3f
 private const val WHAT_IF_ANIMATION = "whatIf"
 private const val BAR_ANIMATION = "bar"
 private const val GHOST_ANIMATION = "ghost"
-private const val ROW_KEY = "tag:"
 
 @Composable
 internal fun EditorPage(state: ScenariosState, actions: ScenariosActions, snackbarHostState: SnackbarHostState?) {
@@ -278,15 +277,13 @@ private fun EditorRows(editor: EditorUi, onOpenTag: (String) -> Unit) {
     ) {
         if (editor.changed.isNotEmpty()) {
             item(key = KEY_CHANGED) { SectionLabel(stringResource(R.string.scenarios_changed), Modifier.animateItem()) }
-            items(editor.changed, key = {
-                it.name
-            }) { row -> TagRow(row, onOpenTag, Modifier.animateItem()) }
+            items(editor.changed, key = { RowKey(it.name) }) { row -> TagRow(row, onOpenTag, Modifier.animateItem()) }
         }
         item(key = KEY_OTHERS) {
             val label = if (editor.changed.isEmpty()) R.string.scenarios_your_tags else R.string.scenarios_other_tags
             SectionLabel(stringResource(label), Modifier.animateItem())
         }
-        items(editor.others, key = { ROW_KEY + it.name }) { row -> TagRow(row, onOpenTag, Modifier.animateItem()) }
+        items(editor.others, key = { RowKey(it.name) }) { row -> TagRow(row, onOpenTag, Modifier.animateItem()) }
     }
 }
 
@@ -408,5 +405,5 @@ private fun TagRowWords(row: TagRowUi) {
     }
 }
 
-private const val KEY_CHANGED = "header_changed"
-private const val KEY_OTHERS = "header_others"
+private const val KEY_CHANGED = 0
+private const val KEY_OTHERS = 1

@@ -119,7 +119,7 @@ private fun HomeList(home: HomeUi, actions: ScenariosActions, contentPadding: Pa
             home.cards.isEmpty() -> item(key = KEY_NONE) { None() }
 
             else ->
-                itemsIndexed(home.cards, key = { index, card -> CARD_KEY + index + card.name }) { index, card ->
+                itemsIndexed(home.cards, key = { _, card -> card.key }) { index, card ->
                     SavedCard(card, index, actions, Modifier.animateItem())
                 }
         }
@@ -334,4 +334,3 @@ private const val KEY_NEW = "new"
 private const val KEY_LABEL = "label"
 private const val KEY_UNREADABLE = "unreadable"
 private const val KEY_NONE = "none"
-private const val CARD_KEY = "card:"

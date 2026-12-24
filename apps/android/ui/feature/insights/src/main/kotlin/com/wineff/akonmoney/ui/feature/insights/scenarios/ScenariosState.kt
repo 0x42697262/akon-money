@@ -37,8 +37,20 @@ sealed interface ChangeWords {
     data class Combined(val count: Int) : ChangeWords
 }
 
+data class RowKey(val tag: String) : Serializable {
+    private companion object {
+        private const val serialVersionUID: Long = 1L
+    }
+}
+
+data class CardKey(val name: String, val occurrence: Int) : Serializable {
+    private companion object {
+        private const val serialVersionUID: Long = 1L
+    }
+}
+
 @Immutable
-data class CardUi(val name: String, val savings: String, val tags: List<Tag>, val more: Int)
+data class CardUi(val name: String, val savings: String, val tags: List<Tag>, val more: Int, val key: CardKey)
 
 @Immutable
 data class HomeUi(val yearly: String, val cards: List<CardUi>, val unreadable: ErrorCode?)
