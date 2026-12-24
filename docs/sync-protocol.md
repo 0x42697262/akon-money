@@ -448,9 +448,13 @@ an out-of-band head comparison (fork consistency).
 §4 payload with its `format_version`, tombstones included, unknown fields kept) and `held` (every op
 this device keeps in `sync_pending` or as an invalid value in `sync_rejected`, as plaintext with its
 `format_version`). `held` means compaction never drops an op that some device could not apply.
+`held` is bounded: deferred entries are kept (the server accepts only formats it knows), while
+invalid-value entries are dropped from the snapshot written at a key rotation and beyond
+`MAX_HELD_INVALID` (oldest HLC first). A dropped entry that a newer device holds as valid comes
+back when that device re-joins (§14.3).
 
 **Encryption.** Split the UTF-8 document into chunks of `SNAPSHOT_CHUNK_BYTES`; each chunk is
-XChaCha20-Poly1305 under `K_snap[e]` with AAD = `format_version` ‖ `account_id` ‖ `snapshot_id` ‖
+XChaCha20-Poly1305 under `K_snap[e]` with AAD = `snapshot_format` ‖ `account_id` ‖ `snapshot_id` ‖
 `key_epoch` ‖ `base_seq` ‖ u32 chunk index ‖ u32 chunk count. The server cannot reorder, drop or
 swap chunks undetected.
 
@@ -464,9 +468,10 @@ snapshot is also written at sign-up (the first one) and at a key rotation.
 1. `POST /v1/snapshots` with `key_epoch`, `base_seq`, `chunk_count`, `total_bytes` → `snapshot_id`.
 2. `PUT /v1/snapshots/{id}/chunks/{index}` for every chunk.
 3. `POST /v1/snapshots/{id}/commit` with `prev_snapshot_id` (the nil UUID if none). The server
-   commits only if `prev_snapshot_id` is current, `base_seq` is above the current snapshot's and
-   at most the head, the epoch is current and every chunk is there; else `409 SnapshotConflict`.
-   On commit it deletes the previous snapshot and the ops at or below `base_seq`.
+   commits only if `prev_snapshot_id` is current, `base_seq` is above the current snapshot's and at
+   most the head, the epoch is current and every chunk is there; else `409 SnapshotConflict`. On
+   commit it deletes the previous snapshot and the ops at or below `base_seq`, and raises each
+   device's `compacted_device_seq` to the highest `device_seq` of its deleted ops (§15).
 
 Uncommitted uploads expire after `SNAPSHOT_STAGING_TTL`.
 
@@ -706,12 +711,12 @@ server's state is trusted for normal sync; it never blocks a reset. The app expl
    token.** After a point-in-time restore the server may know none of the current tokens (the
    restore point can predate the latest rotation, a recovery or this device's sign-in). A reset
    login runs like any login (pinned server key checked, dummy records for unknown accounts),
-   creates a new device row on the restored state, and returns a device token and a
-   `reauth_token`. The client uses `export_key` only to build the new `W_p`; it never trusts or
-   unwraps the restored, older wrap. If the passphrase changed after the restore point, the
-   restored server holds the older OPAQUE record: the app says so, and the owner uses the
-   passphrase the account had then, or the recovery key valid then (`/recovery/start` with the same
-   intent).
+   creates a new device row on the restored state (exempt from `MAX_DEVICES`, since every other
+   device is revoked in step 3), and returns a device token and a `reauth_token`. The client uses
+   `export_key` only to build the new `W_p`; it never trusts or unwraps the restored, older wrap. If
+   the passphrase changed after the restore point, the restored server holds the older OPAQUE
+   record: the app says so, and the owner uses the passphrase the account had then, or the recovery
+   key valid then (`/recovery/start` with the same intent).
 2. The device takes the new `device_id` (the old one goes to `sync_former_ids`) and treats its own
    register as the source: it does not pull (its marks are newer than the restored state, so its
    register already holds everything the server has), clears its outbox and `sync_own_ops` (their
@@ -831,7 +836,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | `POST /register/finish` | none | `account_id`, `account_name`, `registration_upload`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `ksf_version`, `device` → `device_token`, `key_epoch` |
 | `POST /login/start` | none | `account_name`, `credential_request`, `intent` (`sign_in` or `reset`) → `login_id`, `credential_response`, `ksf_version` |
 | `POST /login/finish` | none | `login_id`, `credential_finalization`, `device` → `account_id`, `device_token`, `key_epoch`, `wrap_p` (with its version); with `intent: reset`, also `reauth_token` |
-| `POST /recovery/start` | none | `account_name`, `recovery_auth` → `recovery_token`, `account_id`, `wrap_r` (with its version), `wrap_p_version`, `key_epoch`, `ksf_version` |
+| `POST /recovery/start` | none | `account_name`, `recovery_auth`, `intent` (`recover` or `reset`) → `recovery_token`, `account_id`, `wrap_r` (with its version), `wrap_p_version`, `key_epoch`, `ksf_version` |
 | `POST /recovery/finish` | recovery token | `registration_upload`, `wrap_p`, `device` → `device_token` |
 | `POST /reauth/start`, `POST /reauth/finish` | device | as login (`ksf_version` from start) → `reauth_token`, `wrap_p` (with its version), `wrap_r_version`, `key_epoch` |
 | `GET /head` | device | → `head_seq`, `snapshot_id`, `snapshot_base_seq`, `key_epoch`, `min_format`, `max_format` |
@@ -856,9 +861,12 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 2. per envelope: `account_id` and `device_id` match the token; `format_version` in range;
    `key_epoch` current; `body_len` matches and is a padding class;
 3. `op_id`s already stored are answered with their seq (`duplicate: true`) and skipped; an
-   unknown `op_id` whose `device_seq` is at or below the caller's `last_device_seq` was stored and
-   then compacted: it is answered `duplicate: true, compacted: true` with no seq and skipped (the
-   server keeps `last_device_seq` per device forever, so idempotency survives compaction);
+   unknown `op_id` whose `device_seq` is at or below the caller's `compacted_device_seq` (the
+   highest `device_seq` of that device's ops a compaction deleted, kept per device forever) was
+   stored and then compacted: it is answered `duplicate: true, compacted: true` with no seq and
+   skipped, so idempotency survives compaction. An unknown `op_id` whose `device_seq` is above that
+   watermark but at or below `last_device_seq` (the seq is still in the log under another `op_id`)
+   is a client bug: `409 DeviceSeqConflict`, and nothing in the batch is stored;
 4. the remaining envelopes have `device_seq` exactly `last_device_seq + 1, + 2, …`;
 5. if any remain: `base_seq == head_seq`, quota; then all are stored with seqs
    `head + 1 …` in one transaction, or none are.
@@ -877,6 +885,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | 404 | `NotFound` | | |
 | 403 | `ReauthRequired` | | ask for the passphrase, re-auth, retry (§14.6) |
 | 409 | `HeadMoved` | `head_seq` | pull, retry (§9) |
+| 409 | `DeviceSeqConflict` | `device_seq` | bug: report, stop |
 | 409 | `SnapshotConflict` | `snapshot_id`, `base_seq` | drop the staged snapshot |
 | 409 | `KeyEpochStale` | `key_epoch` | re-join (§14.3) for the new DK |
 | 409 | `WrapVersionStale` | `wrap_version` | re-read, retry |
@@ -927,6 +936,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `MAX_OPS_PER_DAY` | 100,000 per account (a restore or CSV import that changes 50,000 rows and removes as many fits in one day) | server |
 | `LOGIN_RATE` | 10 per minute per account and per IP (`/login`) | server |
 | `REAUTH_RATE` | 10 per minute per device token (`/reauth`), never per account, so an outsider cannot lock out signed-in devices | server |
+| `REAUTH_FAILS_BEFORE_DELAY` | 5 failed re-auths per account per hour; each further failure waits twice as long as the last, up to `REAUTH_DELAY_MAX_S` = 60 s; never a lockout, and a success resets it | server |
 | `REGISTER_RATE` | 5 per hour per IP | server |
 | `RECOVERY_RATE` | 5 per hour per account and per IP | server |
 | `REAUTH_TTL` | 5 min | server |
@@ -942,6 +952,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `SERVER_MIN_FORMAT` / `SERVER_MAX_FORMAT` | 1 / 1 | server |
 | `VALIDATION_VERSION` | 1; raised whenever a value rule is loosened | client |
 | `SNAPSHOT_FORMAT` | 1 | client |
+| `MAX_HELD_INVALID` | 1,000 invalid-value entries per snapshot | client |
 | `SYNC_PROPTEST_CASES` / `FUZZ_CI_SECONDS` | set in phase 2 | tests |
 | `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1` | client |
 

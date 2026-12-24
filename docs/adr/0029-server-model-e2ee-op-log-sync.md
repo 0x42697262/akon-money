@@ -104,7 +104,8 @@ the server cannot read an amount, so that rule needs a restatement for this proj
 - **Signing in again to the same account** (after a revocation, a rotation or a recovery) keeps
   the edits the device could not push; only signing in to a different account replaces local data
   (decided 2026-12-25).
-- **Server reset:** after a point-in-time restore or any rollback, devices stop with a rollback
+- **Server reset** (pending owner check, `docs/sync-protocol.md` §20 R-7): after a
+  point-in-time restore or any rollback, devices stop with a rollback
   error, and the owner re-seeds the server from the device with the most data through a key
   rotation; the other devices re-join.
 
