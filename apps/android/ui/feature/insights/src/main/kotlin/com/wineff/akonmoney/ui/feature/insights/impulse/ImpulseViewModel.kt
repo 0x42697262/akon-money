@@ -142,9 +142,9 @@ class ImpulseViewModel(
 
     init {
         if (adjust && savedState.get<Boolean>(ImpulseConstants.DEEP_LINK_KEY) != true) {
-            savedState[ImpulseConstants.DEEP_LINK_KEY] = true
             viewModelScope.launch {
                 val loaded = latest.filterNotNull().first()
+                savedState[ImpulseConstants.DEEP_LINK_KEY] = true
                 setDraft(draftOf(loaded))
             }
         }
@@ -333,7 +333,7 @@ class ImpulseViewModel(
             from = loaded.range.from,
             to = loaded.range.to,
             empty = impulseEmpty(report),
-            headline = headlineUi(report, today, format, custom),
+            headline = headlineUi(report, today, format, custom, loaded.range),
             topTags = topTagsUi(report, lookup, format),
             moreTags = (report.topTags.size - ImpulseConstants.TOP_TAGS).coerceAtLeast(0),
             months = months,

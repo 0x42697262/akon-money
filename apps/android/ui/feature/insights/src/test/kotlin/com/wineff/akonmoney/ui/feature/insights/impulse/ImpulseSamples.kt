@@ -34,31 +34,33 @@ val IMPULSE_RULES = ImpulseRules(
     dayPartEndHours = listOf(6, 12, 18),
 )
 
-private val RATES = listOf(37.0, 35.5, 30.2, 42.1, 40.0, 33.3, 36.0, 38.4, 38.0, 37.1, 40.6, 39.1, 40.8)
 private val SMALLS = listOf(17, 16, 14, 21, 20, 15, 18, 19, 19, 18, 21, 18, 20)
 private val PURCHASES = listOf(46, 45, 46, 50, 50, 45, 50, 49, 50, 48, 52, 46, 49)
 private val FIRST_MONTH: YearMonth = YearMonth.of(2025, 11)
 
-val IMPULSE_MONTHS: List<ImpulseMonth> = RATES.indices.map { index ->
+private const val EXTRA_MINOR = 9_513L
+private const val PERCENT = 100.0
+
+val IMPULSE_MONTHS: List<ImpulseMonth> = SMALLS.indices.map { index ->
     ImpulseMonth(
         month = FIRST_MONTH.plusMonths(index.toLong()),
         smallCount = SMALLS[index],
         purchaseCount = PURCHASES[index],
-        smallTotalMinor = SMALLS[index] * 9_513L,
-        ratePct = RATES[index],
+        smallTotalMinor = SMALLS[index] * EXTRA_MINOR,
+        ratePct = SMALLS[index] * PERCENT / PURCHASES[index],
     )
 }
 
-private val WEEKDAY_COUNTS = listOf(119, 117, 124, 116, 120, 83, 89)
+private val WEEKDAY_COUNTS = listOf(36, 35, 38, 34, 37, 27, 29)
 private val HEAT_COUNTS =
     listOf(
-        listOf(0, 65, 32, 22),
-        listOf(0, 70, 33, 14),
-        listOf(0, 86, 27, 11),
-        listOf(0, 69, 34, 13),
-        listOf(1, 68, 32, 19),
-        listOf(0, 39, 31, 13),
-        listOf(0, 45, 28, 16),
+        listOf(0, 20, 9, 6),
+        listOf(0, 21, 9, 5),
+        listOf(0, 25, 8, 5),
+        listOf(0, 20, 10, 4),
+        listOf(1, 19, 10, 7),
+        listOf(0, 11, 9, 5),
+        listOf(0, 13, 9, 7),
     )
 
 val SAMPLE_IMPULSE = ImpulseReport(
@@ -70,10 +72,10 @@ val SAMPLE_IMPULSE = ImpulseReport(
     usesDefaultTags = true,
     historyCount = 2_104,
     transactionCount = 637,
-    current = IMPULSE_MONTHS.last().copy(smallTotalMinor = 190_260L),
+    current = IMPULSE_MONTHS.last(),
     previous = IMPULSE_MONTHS[IMPULSE_MONTHS.size - 2],
     trend = ImpulseTrend.Up,
-    trendDeltaPts = 1.7,
+    trendDeltaPts = 1.69,
     trendPoints = 2,
     averageMinor = 9_513L,
     topTags =
@@ -84,16 +86,16 @@ val SAMPLE_IMPULSE = ImpulseReport(
     ),
     months = IMPULSE_MONTHS,
     weekdays = DayOfWeek.entries.mapIndexed { index, day ->
-        ImpulseWeekdayTotal(day, WEEKDAY_COUNTS[index], WEEKDAY_COUNTS[index] * 10_180L)
+        ImpulseWeekdayTotal(day, WEEKDAY_COUNTS[index], WEEKDAY_COUNTS[index] * EXTRA_MINOR)
     },
     heat = DayOfWeek.entries.flatMapIndexed { row, day ->
         ImpulseDayPart.entries.mapIndexed { column, part ->
             val count = HEAT_COUNTS[row][column]
-            ImpulseTimeCell(day, part, count, count * 11_273L)
+            ImpulseTimeCell(day, part, count, count * EXTRA_MINOR)
         }
     },
-    periodCount = 768,
-    periodTotalMinor = 7_780_000L,
+    periodCount = 236,
+    periodTotalMinor = 236 * EXTRA_MINOR,
     untimedCount = 3,
 )
 

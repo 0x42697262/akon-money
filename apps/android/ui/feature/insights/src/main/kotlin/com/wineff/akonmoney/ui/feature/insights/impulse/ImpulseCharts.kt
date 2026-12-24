@@ -37,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -55,7 +54,6 @@ import com.wineff.akonmoney.ui.core.components.chart.MonthAxis
 import com.wineff.akonmoney.ui.core.theme.padding
 import java.time.DayOfWeek
 import java.time.YearMonth
-import kotlin.math.abs
 
 private const val GROW_MILLIS = 550
 private const val BAR_STEP_MILLIS = 25
@@ -63,6 +61,7 @@ private const val TRACK_STEP_MILLIS = 35
 private const val CELL_STEP_MILLIS = 18
 private const val ENTRANCE_LABEL = "impulse_entrance"
 private const val FIT_MARGIN = 0.92f
+private const val STACK_SHARE = 0.5f
 private val ChartHeight = 110.dp
 private val MaxSlot = 56.dp
 private val BarGap = 4.dp
@@ -149,18 +148,12 @@ internal fun MonthBars(
                 }
             }
         }
+        val highlighted = selected ?: months.lastOrNull { it.current }?.month
         MonthAxis(
             months = months.map { it.month },
             modifier = Modifier.padding(top = AxisTop),
-            color = { month ->
-                if (month ==
-                    months.lastOrNull { it.current }?.month
-                ) {
-                    scheme.onSurface
-                } else {
-                    Color.Unspecified
-                }
-            },
+            selected = selected,
+            color = { month -> if (month == highlighted) scheme.onSurface else Color.Unspecified },
         )
     }
 }
@@ -168,28 +161,52 @@ internal fun MonthBars(
 @Composable
 internal fun WeekdayRows(weekdays: List<WeekdayUi>, label: @Composable (DayOfWeek) -> String) {
     val color = MaterialTheme.colorScheme.primary
+    val style = MaterialTheme.typography.bodySmall
     val names = weekdays.map { label(it.day) }
-    val labelWidth = rememberLabelWidth(names, MaterialTheme.typography.bodySmall)
-    weekdays.forEachIndexed { index, day ->
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-        ) {
-            Text(
-                text = names[index],
-                modifier = Modifier.width(labelWidth),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FillTrack(day.fraction, color, index, Modifier.weight(1f))
-            Text(
-                text = weekdayValue(day),
-                textAlign = TextAlign.End,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    val values = weekdays.map { weekdayValue(it) }
+    val labelWidth = rememberLabelWidth(names, style)
+    val valueWidth = rememberLabelWidth(values, style)
+    val gap = MaterialTheme.padding.small
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stacked = labelWidth + valueWidth + gap * 2 > maxWidth * STACK_SHARE
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            weekdays.forEachIndexed { index, day ->
+                val valueTag = TestTags.IMPULSE_WEEKDAY_VALUE_PREFIX + day.day.name
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        Text(
+                            text = names[index],
+                            modifier = Modifier.width(labelWidth),
+                            style = style,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FillTrack(
+                            day.fraction,
+                            color,
+                            index,
+                            Modifier.weight(1f).testTag(TestTags.IMPULSE_WEEKDAY_TRACK_PREFIX + day.day.name),
+                        )
+                        if (!stacked) ValueText(values[index], Modifier.width(valueWidth).testTag(valueTag))
+                    }
+                    if (stacked) ValueText(values[index], Modifier.fillMaxWidth().testTag(valueTag))
+                }
+            }
         }
     }
+}
+
+@Composable
+internal fun ValueText(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        textAlign = TextAlign.End,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -198,15 +215,27 @@ internal fun HeatGrid(
     selected: HeatCellUi?,
     dayLabel: @Composable (DayOfWeek) -> String,
     partLabel: @Composable (ImpulseDayPart) -> String,
+    partShortLabel: @Composable (ImpulseDayPart) -> String,
     onCell: (DayOfWeek, ImpulseDayPart) -> Unit,
 ) {
     val parts = ImpulseDayPart.entries
     val rows = heat.groupBy { it.day }.entries.toList()
     val names = rows.map { dayLabel(it.key) }
     val headers = parts.map { partLabel(it) }
+    val shortHeaders = parts.map { partShortLabel(it) }
     val labelWidth = rememberLabelWidth(names, MaterialTheme.typography.bodySmall)
+    val scheme = MaterialTheme.colorScheme
+    val shades =
+        remember(scheme.primary, scheme.surfaceContainerHighest, scheme.onSurface, scheme.inverseOnSurface) {
+            heatShades(
+                scheme.primary,
+                scheme.surfaceContainerHighest,
+                listOf(scheme.onSurface, scheme.inverseOnSurface),
+                ImpulseConstants.HEAT_STEPS,
+            )
+        }
     Column(verticalArrangement = Arrangement.spacedBy(CellGap)) {
-        HeatHeader(headers, labelWidth)
+        HeatHeader(headers, shortHeaders, labelWidth)
         rows.forEachIndexed { row, (_, cells) ->
             Row(
                 horizontalArrangement = Arrangement.spacedBy(CellGap),
@@ -221,6 +250,7 @@ internal fun HeatGrid(
                 cells.forEachIndexed { column, cell ->
                     HeatCell(
                         cell = cell,
+                        shade = shades.getOrNull(cell.level - 1),
                         index = row * parts.size + column,
                         selected = selected?.day == cell.day && selected.part == cell.part,
                         description = cellDescription(cell),
@@ -234,20 +264,20 @@ internal fun HeatGrid(
 }
 
 @Composable
-private fun HeatHeader(headers: List<String>, labelWidth: Dp) {
+private fun HeatHeader(headers: List<String>, shortHeaders: List<String>, labelWidth: Dp) {
     val base = MaterialTheme.typography.labelSmall
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val columns = headers.size.coerceAtLeast(1)
         val cell = with(density) { ((maxWidth - labelWidth - CellGap * columns) / columns).toPx() }
-        val widest = headers.maxOfOrNull { measurer.measure(it, base).size.width } ?: 0
-        val room = cell * FIT_MARGIN
-        val scale = if (widest > room && widest > 0) room / widest else 1f
+        val widthOf: (String) -> Float = { measurer.measure(it, base).size.width.toFloat() }
+        val fit = fitHeaders(headers, shortHeaders, cell * FIT_MARGIN, widthOf)
+        val scale = fit.scale
         val style = base.copy(fontSize = base.fontSize * scale, letterSpacing = base.letterSpacing * scale)
         Row(horizontalArrangement = Arrangement.spacedBy(CellGap)) {
             Box(modifier = Modifier.width(labelWidth))
-            headers.forEach { header ->
+            fit.labels.forEach { header ->
                 Text(
                     text = header,
                     modifier = Modifier.weight(1f),
@@ -263,7 +293,7 @@ private fun HeatHeader(headers: List<String>, labelWidth: Dp) {
 }
 
 @Composable
-private fun rememberLabelWidth(texts: List<String>, style: TextStyle): Dp {
+internal fun rememberLabelWidth(texts: List<String>, style: TextStyle): Dp {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     return remember(texts, style, density) {
@@ -275,6 +305,7 @@ private fun rememberLabelWidth(texts: List<String>, style: TextStyle): Dp {
 @Composable
 private fun HeatCell(
     cell: HeatCellUi,
+    shade: HeatShade?,
     index: Int,
     selected: Boolean,
     description: String,
@@ -284,16 +315,14 @@ private fun HeatCell(
     val scheme = MaterialTheme.colorScheme
     val entrance by rememberEntrance(index, CELL_STEP_MILLIS)
     val shape = RoundedCornerShape(CellCorner)
-    val fill = scheme.primary.copy(alpha = cell.alpha)
-    val shade = fill.compositeLuminance(scheme.surfaceContainerHighest)
-    val text = listOf(scheme.onSurface, scheme.inverseOnSurface).maxBy { abs(it.luminance() - shade) }
+    val fill = shade?.fill ?: scheme.surfaceContainerHighest
+    val text = shade?.text ?: scheme.onSurface
     Box(
         modifier =
         modifier
             .height(CellHeight)
             .alpha(entrance)
             .clip(shape)
-            .background(scheme.surfaceContainerHighest)
             .background(fill)
             .then(if (selected) Modifier.border(BorderStroke(SelectedBorder, scheme.onSurface), shape) else Modifier)
             .clickable(role = Role.Button, onClick = onClick)
@@ -311,12 +340,4 @@ private fun HeatCell(
             )
         }
     }
-}
-
-private fun Color.compositeLuminance(under: Color): Float {
-    val top = alpha
-    val red = red * top + under.red * (1 - top)
-    val green = green * top + under.green * (1 - top)
-    val blue = blue * top + under.blue * (1 - top)
-    return Color(red, green, blue).luminance()
 }

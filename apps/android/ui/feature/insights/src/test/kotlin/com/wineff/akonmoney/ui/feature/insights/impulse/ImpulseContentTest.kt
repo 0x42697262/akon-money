@@ -26,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.test.assertEquals
 
@@ -83,6 +84,27 @@ class ImpulseContentTest {
     }
 
     @Test
+    fun `a cut previous month reads as all of that month`() {
+        var state by mutableStateOf(impulseState(from = LocalDate.parse("2026-10-15")))
+        compose.setContent { AkonTheme { ImpulseContent(state, ImpulseActions()) } }
+        compose.onNodeWithText("Up from 39% in all of October. Mostly Coffee and Snacks.").assertIsDisplayed()
+
+        state =
+            impulseState(
+                SAMPLE_IMPULSE.copy(trend = ImpulseTrend.Flat, trendPoints = 0),
+                from = LocalDate.parse("2026-10-15"),
+            )
+        compose.onNodeWithText("About the same as all of October (39%). Mostly Coffee and Snacks.").assertIsDisplayed()
+
+        state =
+            impulseState(
+                SAMPLE_IMPULSE.copy(trend = ImpulseTrend.Down, trendPoints = 1),
+                from = LocalDate.parse("2026-10-15"),
+            )
+        compose.onNodeWithText("Down from 39% in all of October. Mostly Coffee and Snacks.").assertIsDisplayed()
+    }
+
+    @Test
     fun `the adjust button is off while the report loads or failed`() {
         var state by mutableStateOf(ImpulseState(load = LoadState.Loading))
         compose.setContent { AkonTheme { ImpulseContent(state, ImpulseActions()) } }
@@ -123,7 +145,7 @@ class ImpulseContentTest {
         compose.onNodeWithTag(TestTags.IMPULSE_LIST).performScrollToNode(hasTestTag(TestTags.IMPULSE_HEAT_INFO))
         compose.onNodeWithTag(
             TestTags.IMPULSE_HEAT_INFO,
-        ).assertTextEquals("Saturday evening · 13 small extras · ₱1,465.49")
+        ).assertTextEquals("Saturday evening · 5 small extras · ₱475.65")
         compose.onNodeWithTag(TestTags.IMPULSE_LIST).performScrollToNode(hasTestTag(TestTags.IMPULSE_UNTIMED))
         compose
             .onNodeWithTag(TestTags.IMPULSE_UNTIMED)
@@ -154,6 +176,7 @@ class ImpulseContentTest {
             TestTags.IMPULSE_COUNT_NOTE,
         ).assertTextEquals("That makes 20 small extras in November (41% of purchases).")
         compose.onNodeWithTag(TestTags.IMPULSE_DONE).assertIsEnabled()
+        compose.onNodeWithTag(TestTags.IMPULSE_ADD_TAGS).assertTextEquals("Add tags")
 
         adjust = impulseAdjust(tags = emptyList())
         compose.onNodeWithTag(TestTags.IMPULSE_TAGS_ERROR).assertTextEquals("Choose at least one tag")

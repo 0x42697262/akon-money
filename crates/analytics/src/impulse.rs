@@ -185,16 +185,17 @@ fn active_tags(tags: &[TagRef], chosen: &[i64]) -> (Vec<i64>, Vec<i64>, bool) {
     }
 }
 
-/// Impulse over the spending expenses in `options.from..=options.to` (empty = open). The Auto
-/// amount reads the whole history and the trend reads the calendar month before the headline
-/// month, also outside the period. `tags` are every tag in the store, for the default names.
+/// Impulse over the spending expenses in `options.from..=options.to` (empty = open). The month
+/// rows and the headline read only the period; the Auto amount reads the whole history and the
+/// trend reads the whole calendar month before the headline month, also outside the period.
+/// `tags` are every tag in the store, for the default names.
 pub fn report(records: &[Expense], tags: &[TagRef], options: &ImpulseOptions, zone: &LocalZone) -> Impulse {
     let exponent = report_exponent(records);
     let rules = rules(exponent);
     let (tag_ids, default_tag_ids, uses_default_tags) = active_tags(tags, &options.tag_ids);
     let chosen: HashSet<i64> = tag_ids.iter().copied().collect();
     let by_id: HashMap<i64, &Expense> = records.iter().map(|expense| (expense.id, expense)).collect();
-    let txns: Vec<Txn> = normalize(records, zone).into_iter().filter(|txn| txn.is_spending).collect();
+    let txns: Vec<Txn> = normalize(records, zone).into_iter().filter(|txn| txn.is_spending && txn.amount > 0).collect();
     let amounts: Vec<f64> = txns.iter().map(|txn| txn.amount as f64).collect();
     let auto_threshold_minor = auto_threshold(&amounts, &rules);
     let threshold_minor = options.threshold_minor.unwrap_or(auto_threshold_minor);
@@ -205,8 +206,8 @@ pub fn report(records: &[Expense], tags: &[TagRef], options: &ImpulseOptions, zo
         by_id.get(&txn.id).and_then(|expense| expense.tags.iter().find(|tag| chosen.contains(&tag.id)))
     };
     let is_small = |txn: &Txn| matched_tag(txn).is_some();
-    let month_row = |month: &str| -> ImpulseMonth {
-        let all: Vec<&Txn> = txns.iter().filter(|txn| txn.month() == month).collect();
+    let month_row = |pool: &[&Txn], month: &str| -> ImpulseMonth {
+        let all: Vec<&Txn> = pool.iter().copied().filter(|txn| txn.month() == month).collect();
         let small: Vec<i64> = all.iter().filter(|txn| is_small(txn)).map(|txn| txn.amount).collect();
         ImpulseMonth {
             month: month.to_string(),
@@ -217,16 +218,20 @@ pub fn report(records: &[Expense], tags: &[TagRef], options: &ImpulseOptions, zo
         }
     };
 
+    let history: Vec<&Txn> = txns.iter().collect();
     let scoped: Vec<&Txn> = txns.iter().filter(|txn| in_period(txn, options)).collect();
     let months: Vec<ImpulseMonth> = match (scoped.first(), scoped.last()) {
-        (Some(first), Some(last)) => {
-            month_range(month_of(&first.date), month_of(&last.date)).iter().map(|month| month_row(month)).collect()
-        }
+        (Some(first), Some(last)) => month_range(month_of(&first.date), month_of(&last.date))
+            .iter()
+            .map(|month| month_row(&scoped, month))
+            .collect(),
         _ => Vec::new(),
     };
     let current = months.last().cloned();
-    let previous =
-        current.as_ref().map(|month| month_row(&add_months(&month.month, -1))).filter(|month| month.purchase_count > 0);
+    let previous = current
+        .as_ref()
+        .map(|month| month_row(&history, &add_months(&month.month, -1)))
+        .filter(|month| month.purchase_count > 0);
     let (trend, trend_delta_pts) = match (&current, &previous) {
         (Some(now), Some(before)) => {
             let delta = now.rate_pct - before.rate_pct;
@@ -448,6 +453,38 @@ mod tests {
     }
 
     #[test]
+    fn top_tags_come_only_from_the_headline_month_even_when_the_period_has_more() {
+        let records = vec![
+            buy(1, "2026-02-03", 5_000, &[SNACKS]),
+            buy(2, "2026-02-04", 5_000, &[SNACKS]),
+            buy(3, "2026-02-05", 5_000, &[SNACKS]),
+            buy(4, "2026-03-02", 6_000, &[COFFEE]),
+        ];
+        let options = ImpulseOptions { threshold_minor: Some(10_000), tag_ids: vec![COFFEE, SNACKS], ..period("", "") };
+        let result = run(&records, &options);
+        assert_eq!(result.current.clone().unwrap().month, "2026-03");
+        let top: Vec<(i64, usize, i64)> =
+            result.top_tags.iter().map(|tag| (tag.tag_id, tag.count, tag.total_minor)).collect();
+        assert_eq!(top, [(COFFEE, 1, 6_000)]);
+        assert_eq!(result.period_count, 4);
+    }
+
+    #[test]
+    fn an_amount_of_zero_is_neither_a_small_extra_nor_a_purchase() {
+        let mut zero = buy(1, "2026-03-02", 0, &[COFFEE]);
+        zero.main_amount_minor = Some(0);
+        let records = vec![zero, buy(2, "2026-03-03", 5_000, &[COFFEE]), buy(3, "2026-03-04", 90_000, &[LUNCH])];
+        let options = ImpulseOptions { threshold_minor: Some(10_000), ..period("", "") };
+        let result = run(&records, &options);
+        let current = result.current.clone().unwrap();
+        assert_eq!((current.small_count, current.purchase_count), (1, 2));
+        assert!((current.rate_pct - 50.0).abs() < 1e-9);
+        assert_eq!((result.history_count, result.period_count), (2, 1));
+        assert_eq!(result.weekdays.iter().map(|day| day.count).sum::<usize>(), 1);
+        assert_eq!(run(&records[..1], &options).history_count, 0);
+    }
+
+    #[test]
     fn an_expense_with_a_transfer_tag_is_never_a_purchase() {
         let records = vec![buy(1, "2026-03-02", 5_000, &[COFFEE, SAVINGS]), buy(2, "2026-03-03", 5_000, &[COFFEE])];
         let options = ImpulseOptions { threshold_minor: Some(10_000), ..period("", "") };
@@ -505,6 +542,31 @@ mod tests {
         down.extend(month_of_buys(100, "2026-03", 2, 10));
         let result = run(&down, &options);
         assert_eq!(result.trend, ImpulseTrend::Down);
+    }
+
+    #[test]
+    fn a_mid_month_custom_range_counts_only_its_own_days_in_the_bars_and_the_headline() {
+        let records = vec![
+            buy(1, "2026-03-01", 5_000, &[COFFEE]),
+            buy(2, "2026-03-20", 5_000, &[COFFEE]),
+            buy(3, "2026-04-05", 5_000, &[COFFEE]),
+            buy(4, "2026-04-25", 5_000, &[COFFEE]),
+            buy(5, "2026-04-26", 5_000, &[SNACKS]),
+            buy(6, "2026-04-08", 90_000, &[LUNCH]),
+        ];
+        let options = ImpulseOptions { threshold_minor: Some(10_000), ..period("2026-03-15", "2026-04-10") };
+        let result = run(&records, &options);
+        let months: Vec<(&str, usize, usize)> =
+            result.months.iter().map(|month| (month.month.as_str(), month.small_count, month.purchase_count)).collect();
+        assert_eq!(months, [("2026-03", 1, 1), ("2026-04", 1, 2)]);
+        let current = result.current.clone().unwrap();
+        assert_eq!((current.small_count, current.small_total_minor), (1, 5_000));
+        assert_eq!(result.top_tags.iter().map(|tag| (tag.tag_id, tag.count)).collect::<Vec<_>>(), [(COFFEE, 1)]);
+        assert_eq!(result.period_count, 2);
+        assert_eq!(result.weekdays.iter().map(|day| day.count).sum::<usize>(), 2);
+        assert_eq!(result.months.iter().map(|month| month.small_count).sum::<usize>(), result.period_count);
+        let previous = result.previous.unwrap();
+        assert_eq!((previous.month.as_str(), previous.small_count, previous.purchase_count), ("2026-03", 2, 2));
     }
 
     #[test]

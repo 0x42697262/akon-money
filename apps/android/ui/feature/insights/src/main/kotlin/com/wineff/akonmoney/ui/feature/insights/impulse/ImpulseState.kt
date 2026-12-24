@@ -35,6 +35,7 @@ data class HeadlineUi(
     val threshold: String,
     val custom: Boolean,
     val tagCount: Int,
+    val previousWhole: Boolean,
 )
 
 @Immutable
@@ -55,13 +56,7 @@ data class MonthBarUi(
 data class WeekdayUi(val day: DayOfWeek, val count: Int, val total: String, val fraction: Float)
 
 @Immutable
-data class HeatCellUi(
-    val day: DayOfWeek,
-    val part: ImpulseDayPart,
-    val count: Int,
-    val total: String,
-    val alpha: Float,
-)
+data class HeatCellUi(val day: DayOfWeek, val part: ImpulseDayPart, val count: Int, val total: String, val level: Int)
 
 @Immutable
 data class DayPartUi(val part: ImpulseDayPart, val startHour: Int, val endHour: Int)

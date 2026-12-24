@@ -860,6 +860,35 @@ class TagsViewModelTest {
         }
 
     @Test
+    fun `a refused Momentum write still drops the deleted tag from Impulse`() = runTest(dispatcher) {
+        preferences.prefs.value =
+            Preferences(
+                momentum = MomentumSettings(excludedTagIds = listOf(ELECTRICITY.id)),
+                impulse = ImpulseSettings(tagIds = listOf(COFFEE.id, ELECTRICITY.id)),
+            )
+        val refusing =
+            object : PreferencesRepository by preferences {
+                override suspend fun setMomentumSettings(settings: MomentumSettings): Unit =
+                    throw DomainError.Storage(STORAGE_FAILURE)
+            }
+        val viewModel = TagsViewModel(SavedStateHandle(), tags, refusing)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        viewModel.openEdit(ELECTRICITY.id)
+        viewModel.askDeleteTag()
+
+        viewModel.events.test {
+            viewModel.confirmDeleteTag()
+            advanceUntilIdle()
+            assertIs<TagsEvent.TagDeleted>(awaitItem())
+            assertEquals(TagsEvent.SavedWithoutSettings(ErrorCode.StorageFailed), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertEquals(listOf(COFFEE.id), preferences.prefs.value.impulse.tagIds)
+        assertEquals(listOf(ELECTRICITY.id), preferences.prefs.value.momentum.excludedTagIds)
+    }
+
+    @Test
     fun `deleting the last impulse-prone tag returns Impulse to the default names`() = runTest(dispatcher) {
         preferences.prefs.value = Preferences(impulse = ImpulseSettings(tagIds = listOf(ELECTRICITY.id)))
         val viewModel = started()

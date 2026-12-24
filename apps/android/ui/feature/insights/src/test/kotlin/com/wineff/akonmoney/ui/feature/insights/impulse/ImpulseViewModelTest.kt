@@ -125,8 +125,9 @@ class ImpulseViewModelTest {
         assertEquals(DayOfWeek.entries, state.weekdays.map { it.day })
         assertEquals(1f, state.weekdays.single { it.day == DayOfWeek.WEDNESDAY }.fraction)
         assertEquals(28, state.heat.size)
-        assertEquals(0f, state.heat.first().alpha)
-        assertEquals(1f, state.heat.maxOf { it.alpha }, 1e-6f)
+        assertEquals(0, state.heat.first().level)
+        assertEquals(ImpulseConstants.HEAT_STEPS, state.heat.maxOf { it.level })
+        assertEquals(1, state.heat.filter { it.count > 0 }.minOf { it.level })
         assertEquals(listOf(0 to 6, 6 to 12, 12 to 18, 18 to 24), state.dayParts.map { it.startHour to it.endHour })
         assertEquals(3, state.untimed)
     }
@@ -177,13 +178,32 @@ class ImpulseViewModelTest {
     }
 
     @Test
+    fun `the trend names the whole previous month only when the period cuts that month's bar`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertFalse(assertNotNull(viewModel.state.value.headline).previousWhole)
+
+        viewModel.setCustomRange(LocalDate.parse("2026-10-15"), LocalDate.parse("2026-11-14"))
+        advanceUntilIdle()
+        assertTrue(assertNotNull(viewModel.state.value.headline).previousWhole)
+
+        viewModel.setCustomRange(LocalDate.parse("2026-10-01"), LocalDate.parse("2026-11-14"))
+        advanceUntilIdle()
+        assertFalse(assertNotNull(viewModel.state.value.headline).previousWhole)
+
+        impulse.reportOf = { SAMPLE_IMPULSE.copy(months = IMPULSE_MONTHS.takeLast(1)) }
+        viewModel.setCustomRange(LocalDate.parse("2026-10-20"), LocalDate.parse("2026-11-14"))
+        advanceUntilIdle()
+        assertFalse(assertNotNull(viewModel.state.value.headline).previousWhole)
+    }
+
+    @Test
     fun `a period change asks for its range and clears the selected month and cell`() = runTest(dispatcher) {
         val viewModel = started()
         viewModel.selectMonth(YearMonth.of(2026, 10))
         viewModel.selectCell(DayOfWeek.SATURDAY, ImpulseDayPart.Evening)
         advanceUntilIdle()
         assertEquals(YearMonth.of(2026, 10), viewModel.state.value.selectedMonth?.month)
-        assertEquals(13, viewModel.state.value.selectedCell?.count)
+        assertEquals(5, viewModel.state.value.selectedCell?.count)
 
         viewModel.setRange(InsightsRange.ThisMonth)
         advanceUntilIdle()
@@ -215,7 +235,7 @@ class ImpulseViewModelTest {
 
         val restored = started(handle.afterProcessDeath()).state.value
         assertEquals(YearMonth.of(2026, 9), restored.selectedMonth?.month)
-        assertEquals(86, restored.selectedCell?.count)
+        assertEquals(25, restored.selectedCell?.count)
 
         viewModel.selectMonth(YearMonth.of(2026, 9))
         viewModel.selectCell(DayOfWeek.WEDNESDAY, ImpulseDayPart.Morning)
@@ -401,6 +421,18 @@ class ImpulseViewModelTest {
 
         assertNull(restored.state.value.dialog)
         assertNull(started(adjust = false).state.value.dialog)
+    }
+
+    @Test
+    fun `a process death before the first load still opens the deep link's adjust sheet once`() = runTest(dispatcher) {
+        impulse.silent = true
+        val first = SavedStateHandle()
+        assertNull(started(first, adjust = true).state.value.dialog)
+
+        impulse.silent = false
+        val restored = started(first.afterProcessDeath(), adjust = true)
+
+        assertEquals(ImpulseDialog.Adjust, restored.state.value.dialog)
     }
 
     @Test

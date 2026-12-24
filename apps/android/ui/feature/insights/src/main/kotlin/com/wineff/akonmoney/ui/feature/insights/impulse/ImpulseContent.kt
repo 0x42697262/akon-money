@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.HorizontalDivider
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.report.ImpulseTrend
 import com.wineff.akonmoney.ui.core.TestTags
@@ -243,13 +245,15 @@ private fun TopTagsCard(headline: HeadlineUi, state: ImpulseState) {
         if (state.topTags.isEmpty()) {
             HintText(stringResource(R.string.impulse_top_none, monthName(headline.month)))
         }
-        state.topTags.forEachIndexed { index, top -> TopTagRow(top, index) }
+        val counts = state.topTags.map { stringResource(R.string.impulse_top_count, it.count) }
+        val countWidth = rememberLabelWidth(counts, MaterialTheme.typography.bodySmall)
+        state.topTags.forEachIndexed { index, top -> TopTagRow(top, index, counts[index], countWidth) }
         if (state.moreTags > 0) HintText(stringResource(R.string.impulse_top_more, state.moreTags))
     }
 }
 
 @Composable
-private fun TopTagRow(top: TopTagUi, index: Int) {
+private fun TopTagRow(top: TopTagUi, index: Int, count: String, countWidth: Dp) {
     val color = top.tag.color()
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -278,8 +282,13 @@ private fun TopTagRow(top: TopTagUi, index: Int) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             ) {
-                FillTrack(top.fraction, color, index, Modifier.weight(1f))
-                HintText(stringResource(R.string.impulse_top_count, top.count))
+                FillTrack(
+                    top.fraction,
+                    color,
+                    index,
+                    Modifier.weight(1f).testTag(TestTags.IMPULSE_TOP_TRACK_PREFIX + top.tag.id),
+                )
+                ValueText(count, Modifier.width(countWidth))
             }
         }
     }
@@ -333,6 +342,7 @@ private fun HeatCard(state: ImpulseState, actions: ImpulseActions) {
             selected = state.selectedCell,
             dayLabel = { dayShort(it) },
             partLabel = { partName(it) },
+            partShortLabel = { partShortName(it) },
             onCell = actions.onCell,
         )
         val cell = state.selectedCell

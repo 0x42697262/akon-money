@@ -48,6 +48,19 @@ class MonthAxisLabelsTest {
     }
 
     @Test
+    fun `a selected month keeps its label and its close neighbors give way`() {
+        val twelve = months(YearMonth.of(2025, 12), 12)
+        val october = 10
+        val labels =
+            monthAxisLabels(twelve, Locale.US, slotWidth = 3 * CHAR_WIDTH - 1, widthOf = width, selected = october)
+        assertEquals(listOf(null, "Jan", null, "Mar", null, "May", null, "Jul", null, null, "Oct", null), labels)
+        val wide = monthAxisLabels(twelve, Locale.US, slotWidth = 9 * CHAR_WIDTH, widthOf = width, selected = october)
+        assertEquals(12, wide.filterNotNull().size)
+        val newest = monthAxisLabels(twelve, Locale.US, slotWidth = 3 * CHAR_WIDTH - 1, widthOf = width, selected = 11)
+        assertEquals("Nov", newest.last())
+    }
+
+    @Test
     fun `no months give no labels and a slot of no width keeps only the newest`() {
         assertEquals(emptyList(), monthAxisLabels(emptyList(), Locale.US, slotWidth = 10f, widthOf = width))
         val two = months(YearMonth.of(2026, 1), 2)

@@ -410,6 +410,9 @@
     <string name="impulse_vs_up">Up from %1$s in %2$s.</string>
     <string name="impulse_vs_down">Down from %1$s in %2$s.</string>
     <string name="impulse_vs_flat">About the same as %1$s (%2$s).</string>
+    <string name="impulse_vs_up_whole">Up from %1$s in all of %2$s.</string>
+    <string name="impulse_vs_down_whole">Down from %1$s in all of %2$s.</string>
+    <string name="impulse_vs_flat_whole">About the same as all of %1$s (%2$s).</string>
     <string name="impulse_vs_none">No purchases in %1$s to compare with.</string>
     <string name="impulse_mostly_one">Mostly %1$s.</string>
     <string name="impulse_mostly_two">Mostly %1$s and %2$s.</string>
@@ -452,6 +455,10 @@
     <string name="impulse_part_morning">Morning</string>
     <string name="impulse_part_afternoon">Afternoon</string>
     <string name="impulse_part_evening">Evening</string>
+    <string name="impulse_part_night_short">Night</string>
+    <string name="impulse_part_morning_short">Morn.</string>
+    <string name="impulse_part_afternoon_short">Aft.</string>
+    <string name="impulse_part_evening_short">Eve.</string>
     <string name="impulse_part_night_lower">night</string>
     <string name="impulse_part_morning_lower">morning</string>
     <string name="impulse_part_afternoon_lower">afternoon</string>
@@ -476,7 +483,7 @@
     <string name="impulse_tags_title">Count these tags as impulse-prone</string>
     <string name="impulse_tags_hint">A small purchase with any of these tags counts as a small extra. Transfers never do.</string>
     <string name="impulse_tags_error">Choose at least one tag</string>
-    <string name="impulse_add_tags">Choose tags</string>
+    <string name="impulse_add_tags">Add tags</string>
     <string name="impulse_picker_title">Impulse-prone tags</string>
     <plurals name="impulse_count_note">
         <item quantity="one">That makes %1$d small extra in %2$s (%3$s of purchases).</item>
