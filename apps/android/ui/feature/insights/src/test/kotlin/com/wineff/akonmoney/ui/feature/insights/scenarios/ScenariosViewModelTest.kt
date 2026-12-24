@@ -16,6 +16,7 @@ import com.wineff.akonmoney.ui.feature.insights.FakeCurrencyRepository
 import com.wineff.akonmoney.ui.feature.insights.FakePreferencesRepository
 import com.wineff.akonmoney.ui.feature.insights.FakeTagRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -566,6 +567,66 @@ class ScenariosViewModelTest {
             advanceUntilIdle()
             assertEquals(listOf("Dining", "Grocery"), scenarios.stored.value.single().rules.map { it.tag })
         }
+
+    private fun renamedEverywhere(newId: Long) {
+        tags.items.value =
+            SCENARIO_TAGS.map { if (it.name == "Eating Out") it.copy(id = newId, name = "Dining") else it }
+        scenarios.stored.value =
+            listOf(SavedScenario("Less eating out", listOf(ScenarioRule("Dining", ScenarioRuleKind.Multiplier, 0.5))))
+    }
+
+    @Test
+    fun `a draft follows a renumber with a new name from the stored rewrite`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openSaved(0)
+        advanceUntilIdle()
+        renamedEverywhere(newId = 4_242L)
+        advanceUntilIdle()
+        assertEquals(listOf("Dining"), viewModel.editor().changed.map { it.name })
+        assertFalse(viewModel.editor().dirty)
+    }
+
+    @Test
+    fun `a tag deleted and its id reused by a new tag in one emission is not a rename`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openSaved(0)
+        advanceUntilIdle()
+        tags.items.value = SCENARIO_TAGS.map { if (it.name == "Eating Out") it.copy(name = "Brand new") else it }
+        advanceUntilIdle()
+        assertEquals(listOf("Eating Out"), viewModel.editor().changed.map { it.name })
+        viewModel.rename()
+        viewModel.setNameText("Still eating out")
+        viewModel.confirmName()
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(listOf("Eating Out"), scenarios.stored.value.single().rules.map { it.tag })
+    }
+
+    @Test
+    fun `after a process death a rename made meanwhile is followed`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        started(handle).openSaved(0)
+        advanceUntilIdle()
+        val restoredHandle = handle.afterProcessDeath()
+        renamedEverywhere(newId = 3L)
+        val restored = started(restoredHandle)
+        assertEquals(listOf("Dining"), restored.editor().changed.map { it.name })
+        assertFalse(restored.editor().dirty)
+    }
+
+    @Test
+    fun `saving a new what-if whose tag was renamed meanwhile is refused with a reason`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.startPreset(ScenarioPresetCode.TrimTop, "Trim the top 3")
+        advanceUntilIdle()
+        tags.items.value = SCENARIO_TAGS.map { if (it.name == "Eating Out") it.copy(name = "Dining") else it }
+        advanceUntilIdle()
+        val event = async { viewModel.events.first() }
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(ScenariosEvent.StaleTags, event.await())
+        assertEquals(listOf("Less eating out"), scenarios.stored.value.map { it.name })
+    }
 
     @Test
     fun `rename and delete from home write at once and delete can be undone`() = runTest(dispatcher) {

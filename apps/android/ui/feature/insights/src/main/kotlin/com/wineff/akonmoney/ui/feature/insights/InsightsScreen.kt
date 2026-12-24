@@ -385,7 +385,7 @@ fun ScenariosScreen(route: Route.Scenarios) {
 private fun undoOf(event: ScenariosEvent): ScenarioUndo? = when (event) {
     is ScenariosEvent.Deleted -> event.undo
     is ScenariosEvent.Merged -> event.undo
-    is ScenariosEvent.Saved, is ScenariosEvent.Failed -> null
+    is ScenariosEvent.Saved, is ScenariosEvent.Failed, ScenariosEvent.StaleTags -> null
 }
 
 private fun scenariosEventText(resources: Resources, event: ScenariosEvent): String = when (event) {
@@ -399,6 +399,8 @@ private fun scenariosEventText(resources: Resources, event: ScenariosEvent): Str
     }
 
     is ScenariosEvent.Failed -> errorMessage(resources, event.code)
+
+    ScenariosEvent.StaleTags -> resources.getString(R.string.scenarios_stale_tags)
 }
 
 private fun scenariosActions(viewModel: ScenariosViewModel, back: () -> Unit) = ScenariosActions(

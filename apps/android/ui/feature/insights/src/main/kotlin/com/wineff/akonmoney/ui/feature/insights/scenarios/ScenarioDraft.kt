@@ -74,3 +74,18 @@ internal fun SavedScenarioDraft.renamingTags(renamed: Map<String, String>): Save
     }
     return copy(rules = rename(rules), baselineRules = rename(baselineRules))
 }
+
+internal fun storedRenames(baseline: List<DraftRule>, stored: List<ScenarioRule>): Map<String, String> {
+    val sameShape =
+        baseline.size == stored.size &&
+            baseline.zip(stored).all { (before, after) ->
+                before.kind == after.kind.name && before.value == after.value
+            }
+    if (!sameShape) return emptyMap()
+    val pairs = baseline.zip(stored).filter { (before, after) -> before.tag != after.tag }.map { (before, after) ->
+        before.tag to
+            after.tag
+    }
+    val renamed = pairs.toMap()
+    return renamed.takeIf { pairs.all { (old, new) -> renamed[old] == new } }.orEmpty()
+}

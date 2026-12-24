@@ -509,6 +509,7 @@
     <string name="scenarios_rename">Rename</string>
     <string name="scenarios_delete">Delete</string>
     <string name="scenarios_deleted">Deleted “%1$s”</string>
+    <string name="scenarios_stale_tags">A tag in this what-if was renamed or deleted while you edited it. Change or remove it, then save.</string>
     <string name="scenarios_saved">Saved “%1$s”</string>
     <string name="scenarios_undo">Undo</string>
     <string name="scenarios_empty_title">No spending yet</string>

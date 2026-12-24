@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.preferences.ScenariosSettings
 import com.wineff.akonmoney.domain.report.GoalTimeline
 import com.wineff.akonmoney.domain.report.SavedScenario
@@ -98,7 +99,8 @@ class ScenariosViewModel(
     private val edits = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private val latest = MutableStateFlow<Base?>(null)
     private val latestImpact = MutableStateFlow<ScenarioImpact?>(null)
-    private val allTags = tags.tags().distinctUntilChanged()
+    private val latestTags = MutableStateFlow<List<Tag>?>(null)
+    private val allTags = tags.tags().distinctUntilChanged().onEach { latestTags.value = it }
 
     val events: Flow<ScenariosEvent> = eventChannel.receiveAsFlow()
 
@@ -116,7 +118,10 @@ class ScenariosViewModel(
                 preferences.preferences().map { it.scenarios }.distinctUntilChanged(),
                 currency.mainCurrency().distinctUntilChanged(),
                 ::Base,
-            ).onEach { latest.value = it }
+            ).onEach {
+                latest.value = it
+                followStoredRenames(it)
+            }
                 .map<Base, BaseLoad> { BaseLoad.Ready(it) }
                 .catchDomainError { BaseLoad.Failed(it.code) }
         }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(ScenariosConstants.STOP_TIMEOUT_MILLIS), replay = 1)
@@ -200,7 +205,6 @@ class ScenariosViewModel(
 
     init {
         viewModelScope.launch { for (edit in edits) edit() }
-        viewModelScope.launch { followTagRenames() }
         if (adjust && savedState.get<Boolean>(ScenariosConstants.DEEP_LINK_KEY) != true) {
             viewModelScope.launch {
                 latest.filterNotNull().first()
@@ -417,7 +421,12 @@ class ScenariosViewModel(
     private fun writeDraft(snapshot: SavedScenarioDraft, base: Base, leave: Boolean) {
         queue {
             val current = draft.value ?: snapshot
-            val written = write(savedWith(base.scenarios, current.toSaved(), current.savedName))
+            val stored = latest.value ?: base
+            if (staleTags(current, stored)) {
+                eventChannel.send(ScenariosEvent.StaleTags)
+                return@queue
+            }
+            val written = write(savedWith(stored.scenarios, current.toSaved(), current.savedName))
             if (written) {
                 editDraft {
                     it.copy(
@@ -529,16 +538,19 @@ class ScenariosViewModel(
         null
     }
 
-    private suspend fun followTagRenames() {
-        var known: Map<Long, String>? = null
-        allTags.catchDomainError { emptyList() }.collect { tags ->
-            val names = tags.associate { it.id to it.name }
-            val renamed = known.orEmpty().mapNotNull { (id, old) ->
-                names[id]?.takeIf { it != old }?.let { old to it }
-            }.toMap()
-            known = names
-            if (renamed.isNotEmpty()) queue { editDraft { it.renamingTags(renamed) } }
-        }
+    private fun followStoredRenames(base: Base) {
+        val current = draft.value ?: return
+        val stored = base.scenarios.firstOrNull { it.name == current.savedName } ?: return
+        val renamed = storedRenames(current.baselineRules, stored.rules)
+        if (renamed.isNotEmpty()) queue { editDraft { it.renamingTags(renamed) } }
+    }
+
+    private fun staleTags(current: SavedScenarioDraft, base: Base): Boolean {
+        val live = latestTags.value?.mapTo(HashSet()) { it.name } ?: return false
+        val stored = base.scenarios.firstOrNull {
+            it.name == current.savedName
+        }?.rules.orEmpty().mapTo(HashSet()) { it.tag }
+        return current.rules.any { it.tag !in live && it.tag !in stored }
     }
 
     private fun currentRules(): List<ScenarioRule> = draft.value?.rules?.toRules().orEmpty()

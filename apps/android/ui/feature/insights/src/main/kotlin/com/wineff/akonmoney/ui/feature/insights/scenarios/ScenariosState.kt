@@ -241,6 +241,8 @@ sealed interface ScenariosEvent {
     data class Merged(val added: Int, val kept: Int, val undo: ScenarioUndo) : ScenariosEvent
 
     data class Failed(val code: ErrorCode) : ScenariosEvent
+
+    data object StaleTags : ScenariosEvent
 }
 
 @Stable
