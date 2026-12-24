@@ -114,6 +114,11 @@ Logically impossible for the server, and therefore not attempted:
   the WebAssembly figure is unverified).
 - **Fallback: AWS, ECS or EC2,** as a second adapter over the same `crates/sync` (an axum binary
   over SQLite). The owner chose AWS over the Hetzner VM the research recommended as the fallback.
+- **One host at a time.** Phase 4 builds and deploys only the Cloudflare adapter. The AWS adapter
+  is the fallback: it is built when the project has to leave Cloudflare (or `workers-rs` blocks
+  something), and it replaces the Cloudflare deployment instead of running next to it. Hetzner is
+  not an option. Keeping every rule in `crates/sync`, with one contract test suite (protocol
+  §19.5), is what keeps that switch an adapter swap.
 - Risks accepted: `workers-rs` is pre-1.0 and the Durable Objects API is proprietary. The exit
   path is the fallback adapter or self-hosted workerd; the sync rules never depend on the host.
 
@@ -183,7 +188,8 @@ Until phase 5 ships, the app stays local-only.
 - **Also considered:** SRP-6a (no independent audit of the Rust crate) and Bitwarden-style auth
   hashes (precomputation is possible) instead of OPAQUE; a generated 6-word passphrase (the owner
   chose a self-chosen one with a meter); 1Password-style two-secret mode (off: every new device
-  would also need the printed key).
+  would also need the printed key); a Hetzner VM on NixOS as the fallback host (the research's
+  pick; the owner chose AWS instead).
 
 ## Consequences
 

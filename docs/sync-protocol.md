@@ -612,7 +612,8 @@ version, its license and advisories pass `cargo deny check advisories licenses` 
 | `uuid` (v4, v5), `unicode-normalization`, `zxcvbn` | not crypto | |
 
 Server-only: `worker` (workers-rs, pre-1.0, pinned; build tools from Nix, not downloaded) for
-Cloudflare; `axum` and `rusqlite` for the AWS fallback.
+Cloudflare (phase 4); `axum` and `rusqlite` for the AWS fallback adapter, only when it is built
+(ADR 0029 §5: one host at a time).
 
 ## 19. Test plan
 
@@ -690,8 +691,8 @@ From each committed fixture (`synthetic-v5.db`, `-v6.db`, `-v7.db`) to v8:
 
 ### 19.5 Server contract tests (phase 4)
 
-One suite, run against the in-memory log, the rusqlite adapter (AWS fallback) and the Durable
-Object adapter under `wrangler dev`: compare-and-set, deduplication by `op_id`, `device_seq`
+One suite, run in phase 4 against the in-memory log and the Durable Object adapter under
+`wrangler dev`; the AWS fallback adapter must pass the same suite before it replaces Cloudflare: compare-and-set, deduplication by `op_id`, `device_seq`
 contiguity, padding classes, `410` after compaction, snapshot compare-and-set, epoch fencing,
 quotas, rate limits, revocation, account deletion, and dummy logins.
 
