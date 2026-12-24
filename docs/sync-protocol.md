@@ -427,7 +427,7 @@ page's transaction and reports `SyncTamperSuspected { check }`:
 | Check | Rule | Catches |
 |---|---|---|
 | `SeqGap` | a page's seqs are exactly `N+1 … N+k` | dropped ops |
-| `Rollback` | `key_epoch` is never below the epoch high-water mark (checked at sign-in, re-auth and recovery before any wrap is used, and on every response); within an epoch, `head_seq` and the snapshot `base_seq` are never below their marks (§14.7); this decides whether the server is trusted for normal sync and never blocks a server reset (§14.5) | a server restored to an older state (point-in-time restore, a re-seed, a malicious host), an old snapshot served again, or an old key epoch whose DK a thief holds |
+| `Rollback` | `key_epoch` is never below the epoch high-water mark, and a returned `W_p` version never below its mark, (checked at sign-in, re-auth and recovery before any wrap is used, and on every response); within an epoch, `head_seq` and the snapshot `base_seq` are never below their marks (§14.7); this decides whether the server is trusted for normal sync and never blocks a server reset (§14.5) | a server restored to an older state (point-in-time restore, a re-seed, a malicious host), an old snapshot served again, or an old key epoch whose DK a thief holds |
 | `DeviceSeq` | per device, `device_seq == last_device_seq + 1`; an already seen `op_id` is a harmless duplicate; a lower `device_seq` with a new `op_id`, or a higher one, fails | dropped, reordered or replayed ops of one device |
 | `OwnOps` | an op with this device's `device_id` must match a row in `sync_own_ops` or the outbox with the same `device_seq` and `op_id` | ops forged under this device's id (needs DK) or swapped |
 | `Header` | `account_id` is this account; `key_epoch` equals the device's epoch; `format_version` is known or deferred (§12) | ops moved between accounts or epochs |
@@ -712,21 +712,29 @@ server's state is trusted for normal sync; it never blocks a reset. The app expl
    restore point can predate the latest rotation, a recovery or this device's sign-in). A reset
    login runs like any login (pinned server key checked, dummy records for unknown accounts),
    creates a new device row on the restored state (exempt from `MAX_DEVICES`, since every other
-   device is revoked in step 3), and returns a device token and a `reauth_token`. The client uses
-   `export_key` only to build the new `W_p`; it never trusts or unwraps the restored, older wrap. If
-   the passphrase changed after the restore point, the restored server holds the older OPAQUE
-   record: the app says so, and the owner uses the passphrase the account had then, or the recovery
-   key valid then (`/recovery/start` with the same intent).
-2. The device takes the new `device_id` (the old one goes to `sync_former_ids`) and treats its own
+   device is revoked in step 3), and returns a device token and a `reauth_token`. The client never
+   trusts or unwraps the restored, older wrap. If the passphrase changed after the restore point,
+   the restored server holds the older OPAQUE record: the app says so, and the owner logs in with
+   the passphrase the account had then, or the recovery key valid then (`/recovery/start` with the
+   same intent).
+2. **A reset always re-registers OPAQUE in the same flow**, as a passphrase change does
+   (`/passphrase/start` with the reset's `reauth_token`), and builds the new `W_p` from the new
+   `export_key`, never from the login's. When the restored `W_p` version is below this device's
+   `W_p` version mark (the passphrase was changed after the restore point), the new passphrase
+   **must differ** from the one used to log in, so a retired passphrase never comes back: a host
+   that restores an old state cannot make the owner re-adopt a passphrase the host may know. The
+   owner usually types the current passphrase again.
+3. The device takes the new `device_id` (the old one goes to `sync_former_ids`) and treats its own
    register as the source: it does not pull (its marks are newer than the restored state, so its
    register already holds everything the server has), clears its outbox and `sync_own_ops` (their
    states are in the register), and restarts `device_seq` at 1.
-3. Then key rotation steps 2–6 with `reset: true`: other devices revoked, the clamp, a snapshot of
-   this register at `new_epoch = max(server epoch, this device's epoch mark) + 1` with `base_seq`
+4. Then key rotation steps 2 (revoke only; no push or pull) to 6 with `reset: true`, the new
+   registration upload and the new `W_p`: other devices revoked, the clamp, a snapshot of this
+   register at `new_epoch = max(server epoch, this device's epoch mark) + 1` with `base_seq`
    = the server's head. The server accepts `expected_epoch` = its current epoch, requires
    `new_epoch` to equal `max(its epoch, epoch_mark) + 1` and to be at most its epoch +
    `MAX_RESET_EPOCH_JUMP`, and continues seqs from its own head.
-4. Every other device then sees a newer epoch, re-joins with the passphrase (§14.3), and re-pushes,
+5. Every other device then sees a newer epoch, re-joins with the passphrase (§14.3), and re-pushes,
    in original order, anything it holds that the reset snapshot lacks.
 
 A host alone cannot fake a reset: a newer epoch needs a wrap that opens with the passphrase and a
@@ -774,10 +782,10 @@ their unpushed edits remain in their automatic backups.
   `noBackupFilesDir` as DK and the token) holds `account_id`, `device_id`, the device token and
   DK. It is never in the database, so no `.db` backup can clone a device's sync identity.
 - **High-water marks** live next to it, per `account_id`, and survive sign-out, re-join and any
-  restore: the highest `key_epoch` seen, and for that epoch the highest `head_seq` and snapshot
-  `base_seq`. They are written after each committed page, so they can lag the database but never
-  lead it; checks use the larger of the file and `sync_account`. A device that never saw the
-  account (a fresh install) has no marks and trusts its first sign-in.
+  restore: the highest `key_epoch` seen, the highest `W_p` version seen, and for that epoch the
+  highest `head_seq` and snapshot `base_seq`. They are written after each committed page, so they
+  can lag the database but never lead it; checks use the larger of the file and `sync_account`. A
+  device that never saw the account (a fresh install) has no marks and trusts its first sign-in.
 - **Every `.db` restore drops the candidate's `sync_*` tables;** they belong to whichever device
   made the backup. Not signed in, the restore runs as today (validate, migrate and repair a temp
   copy, then the SQLite Backup API copies it over the live database), and the temp copy's `sync_*`
@@ -855,7 +863,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | `POST /passphrase/start` | device + `reauth_token` | `registration_request` → `registration_response`, `ksf_version` |
 | `PUT /passphrase` | device + `reauth_token` | `registration_upload`, `wrap_p` (version + 1), `sign_out_others` → `204` |
 | `PUT /recovery-key` | device + `reauth_token` | `wrap_r` (version + 1), `recovery_auth_hash` → `204` |
-| `POST /keys/rotate` | device + `reauth_token` | `expected_epoch`, `new_epoch`, `reset`, `epoch_mark`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `snapshot_id` → `key_epoch` |
+| `POST /keys/rotate` | device + `reauth_token` | `expected_epoch`, `new_epoch`, `reset`, `epoch_mark`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `snapshot_id`, and with `reset: true` also `registration_upload` (the new OPAQUE record, required) → `key_epoch` |
 | `DELETE /account` | device + `reauth_token` | → `204`; deletes the log, snapshots, wraps, password file and devices |
 
 **Server checks on `POST /ops`** (shape, never meaning), in this order:
