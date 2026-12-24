@@ -8,6 +8,7 @@ import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.preferences.ImpulseSettings
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
@@ -819,6 +820,55 @@ class TagsViewModelTest {
 
         assertEquals(ELECTRICITY.id, tags.items.value.single { it.name == "Solar" }.id)
         assertEquals(listOf(COFFEE.id), preferences.prefs.value.momentum.excludedTagIds)
+    }
+
+    @Test
+    fun `renumbering an impulse-prone tag keeps it chosen for Impulse under its new id`() = runTest(dispatcher) {
+        preferences.prefs.value =
+            Preferences(modifiableTagIds = true, impulse = ImpulseSettings(tagIds = listOf(COFFEE.id, ELECTRICITY.id)))
+        val viewModel = started()
+        viewModel.openEdit(ELECTRICITY.id)
+        viewModel.updateForm(viewModel.form().copy(idText = "112"))
+        viewModel.saveTag()
+        advanceUntilIdle()
+
+        assertEquals(listOf(COFFEE.id, 112L), preferences.prefs.value.impulse.tagIds)
+    }
+
+    @Test
+    fun `deleting an impulse-prone tag drops it, so a new tag that reuses its id is not chosen`() =
+        runTest(dispatcher) {
+            preferences.prefs.value =
+                Preferences(
+                    modifiableTagIds = true,
+                    impulse = ImpulseSettings(tagIds = listOf(COFFEE.id, ELECTRICITY.id)),
+                )
+            val viewModel = started()
+            viewModel.openEdit(ELECTRICITY.id)
+            viewModel.askDeleteTag()
+            viewModel.confirmDeleteTag()
+            advanceUntilIdle()
+            assertEquals(listOf(COFFEE.id), preferences.prefs.value.impulse.tagIds)
+
+            viewModel.openNew()
+            viewModel.updateForm(viewModel.form().copy(name = "Solar", idText = ELECTRICITY.id.toString()))
+            viewModel.saveTag()
+            advanceUntilIdle()
+
+            assertEquals(ELECTRICITY.id, tags.items.value.single { it.name == "Solar" }.id)
+            assertEquals(listOf(COFFEE.id), preferences.prefs.value.impulse.tagIds)
+        }
+
+    @Test
+    fun `deleting the last impulse-prone tag returns Impulse to the default names`() = runTest(dispatcher) {
+        preferences.prefs.value = Preferences(impulse = ImpulseSettings(tagIds = listOf(ELECTRICITY.id)))
+        val viewModel = started()
+        viewModel.openEdit(ELECTRICITY.id)
+        viewModel.askDeleteTag()
+        viewModel.confirmDeleteTag()
+        advanceUntilIdle()
+
+        assertEquals(ImpulseSettings.DEFAULT, preferences.prefs.value.impulse)
     }
 
     private fun TagsViewModel.picker(): IconPickerState = assertIs<TagsDialog.IconPicker>(state.value.dialog).picker
