@@ -172,6 +172,7 @@ internal fun WeekdayRows(weekdays: List<WeekdayUi>, label: @Composable (DayOfWee
         val stacked = labelWidth + valueWidth + gap * 2 > maxWidth * STACK_SHARE
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             weekdays.forEachIndexed { index, day ->
+                val valueTag = TestTags.IMPULSE_WEEKDAY_VALUE_PREFIX + day.day.name
                 Column {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -189,9 +190,9 @@ internal fun WeekdayRows(weekdays: List<WeekdayUi>, label: @Composable (DayOfWee
                             index,
                             Modifier.weight(1f).testTag(TestTags.IMPULSE_WEEKDAY_TRACK_PREFIX + day.day.name),
                         )
-                        if (!stacked) ValueText(values[index], Modifier.width(valueWidth))
+                        if (!stacked) ValueText(values[index], Modifier.width(valueWidth).testTag(valueTag))
                     }
-                    if (stacked) ValueText(values[index], Modifier.fillMaxWidth())
+                    if (stacked) ValueText(values[index], Modifier.fillMaxWidth().testTag(valueTag))
                 }
             }
         }
