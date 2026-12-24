@@ -427,7 +427,7 @@ page's transaction and reports `SyncTamperSuspected { check }`:
 | Check | Rule | Catches |
 |---|---|---|
 | `SeqGap` | a page's seqs are exactly `N+1 … N+k` | dropped ops |
-| `Rollback` | `key_epoch` is never below the epoch high-water mark (checked at sign-in, re-auth and recovery before any wrap is used, and on every response); within an epoch, `head_seq` and the snapshot `base_seq` are never below their marks (§14.7) | a server restored to an older state (point-in-time restore, a re-seed, a malicious host), an old snapshot served again, or an old key epoch whose DK a thief holds |
+| `Rollback` | `key_epoch` is never below the epoch high-water mark (checked at sign-in, re-auth and recovery before any wrap is used, and on every response); within an epoch, `head_seq` and the snapshot `base_seq` are never below their marks (§14.7); this decides whether the server is trusted for normal sync and never blocks a server reset (§14.5) | a server restored to an older state (point-in-time restore, a re-seed, a malicious host), an old snapshot served again, or an old key epoch whose DK a thief holds |
 | `DeviceSeq` | per device, `device_seq == last_device_seq + 1`; an already seen `op_id` is a harmless duplicate; a lower `device_seq` with a new `op_id`, or a higher one, fails | dropped, reordered or replayed ops of one device |
 | `OwnOps` | an op with this device's `device_id` must match a row in `sync_own_ops` or the outbox with the same `device_seq` and `op_id` | ops forged under this device's id (needs DK) or swapped |
 | `Header` | `account_id` is this account; `key_epoch` equals the device's epoch; `format_version` is known or deferred (§12) | ops moved between accounts or epochs |
@@ -698,14 +698,36 @@ sync settings.
 
 **Server reset.** When the server lost data or was rolled back (a point-in-time restore, a
 restored server backup, a re-seed after an outage, or a malicious host), devices report
-`SyncTamperSuspected { Rollback }` and stop. The app explains it and offers "Reset the server copy
-from this device" on the device with the most data (the highest head mark). That is a key rotation
-(steps 1–6) with `reset: true` and a new epoch of `max(server epoch, this device's epoch mark) + 1`:
-the server accepts it with `expected_epoch` equal to its current epoch even though the device's
-marks are ahead, keeps its device rows (all others revoked) and continues seqs from its own head.
-Every other device then sees a newer epoch, re-joins with the passphrase (§14.3), and re-pushes
-anything it holds that the reset snapshot lacks. A host alone cannot fake a reset: a newer epoch
-needs a wrap that opens with the passphrase and a snapshot under its DK.
+`SyncTamperSuspected { Rollback }` and stop normal sync. The rollback check decides only whether the
+server's state is trusted for normal sync; it never blocks a reset. The app explains it and offers
+"Reset the server copy from this device" on the device with the most data (the highest head mark):
+
+1. **Authenticate with the passphrase through `/login` with `intent: "reset"`, not with the device
+   token.** After a point-in-time restore the server may know none of the current tokens (the
+   restore point can predate the latest rotation, a recovery or this device's sign-in). A reset
+   login runs like any login (pinned server key checked, dummy records for unknown accounts),
+   creates a new device row on the restored state, and returns a device token and a
+   `reauth_token`. The client uses `export_key` only to build the new `W_p`; it never trusts or
+   unwraps the restored, older wrap. If the passphrase changed after the restore point, the
+   restored server holds the older OPAQUE record: the app says so, and the owner uses the
+   passphrase the account had then, or the recovery key valid then (`/recovery/start` with the same
+   intent).
+2. The device takes the new `device_id` (the old one goes to `sync_former_ids`) and treats its own
+   register as the source: it does not pull (its marks are newer than the restored state, so its
+   register already holds everything the server has), clears its outbox and `sync_own_ops` (their
+   states are in the register), and restarts `device_seq` at 1.
+3. Then key rotation steps 2–6 with `reset: true`: other devices revoked, the clamp, a snapshot of
+   this register at `new_epoch = max(server epoch, this device's epoch mark) + 1` with `base_seq`
+   = the server's head. The server accepts `expected_epoch` = its current epoch, requires
+   `new_epoch` to equal `max(its epoch, epoch_mark) + 1` and to be at most its epoch +
+   `MAX_RESET_EPOCH_JUMP`, and continues seqs from its own head.
+4. Every other device then sees a newer epoch, re-joins with the passphrase (§14.3), and re-pushes,
+   in original order, anything it holds that the reset snapshot lacks.
+
+A host alone cannot fake a reset: a newer epoch needs a wrap that opens with the passphrase and a
+snapshot under its DK. Last resort, if no passphrase or recovery key the restored server knows
+works: sign up a new account from the device with the most data; the other devices join it, and
+their unpushed edits remain in their automatic backups.
 
 ### 14.6 Devices
 
@@ -807,8 +829,8 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 |---|---|---|
 | `POST /register/start` | none | `account_name`, `registration_request` → `registration_response`, `ksf_version` |
 | `POST /register/finish` | none | `account_id`, `account_name`, `registration_upload`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `ksf_version`, `device` → `device_token`, `key_epoch` |
-| `POST /login/start` | none | `account_name`, `credential_request` → `login_id`, `credential_response`, `ksf_version` |
-| `POST /login/finish` | none | `login_id`, `credential_finalization`, `device` → `account_id`, `device_token`, `key_epoch`, `wrap_p` (with its version) |
+| `POST /login/start` | none | `account_name`, `credential_request`, `intent` (`sign_in` or `reset`) → `login_id`, `credential_response`, `ksf_version` |
+| `POST /login/finish` | none | `login_id`, `credential_finalization`, `device` → `account_id`, `device_token`, `key_epoch`, `wrap_p` (with its version); with `intent: reset`, also `reauth_token` |
 | `POST /recovery/start` | none | `account_name`, `recovery_auth` → `recovery_token`, `account_id`, `wrap_r` (with its version), `wrap_p_version`, `key_epoch`, `ksf_version` |
 | `POST /recovery/finish` | recovery token | `registration_upload`, `wrap_p`, `device` → `device_token` |
 | `POST /reauth/start`, `POST /reauth/finish` | device | as login (`ksf_version` from start) → `reauth_token`, `wrap_p` (with its version), `wrap_r_version`, `key_epoch` |
@@ -825,7 +847,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | `POST /passphrase/start` | device + `reauth_token` | `registration_request` → `registration_response`, `ksf_version` |
 | `PUT /passphrase` | device + `reauth_token` | `registration_upload`, `wrap_p` (version + 1), `sign_out_others` → `204` |
 | `PUT /recovery-key` | device + `reauth_token` | `wrap_r` (version + 1), `recovery_auth_hash` → `204` |
-| `POST /keys/rotate` | device + `reauth_token` | `expected_epoch`, `new_epoch`, `reset`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `snapshot_id` → `key_epoch` |
+| `POST /keys/rotate` | device + `reauth_token` | `expected_epoch`, `new_epoch`, `reset`, `epoch_mark`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `snapshot_id` → `key_epoch` |
 | `DELETE /account` | device + `reauth_token` | → `204`; deletes the log, snapshots, wraps, password file and devices |
 
 **Server checks on `POST /ops`** (shape, never meaning), in this order:
@@ -908,6 +930,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `REGISTER_RATE` | 5 per hour per IP | server |
 | `RECOVERY_RATE` | 5 per hour per account and per IP | server |
 | `REAUTH_TTL` | 5 min | server |
+| `MAX_RESET_EPOCH_JUMP` | 16: a reset may raise the epoch by at most this much | server |
 | `LINK_TOKEN_TTL` | 10 min (QR linking, deferred, §14.8) | server |
 | `ARGON2_M_KIB` / `ARGON2_T` / `ARGON2_P` | 65,536 / 3 / 4 | client |
 | `PASSPHRASE_MIN_CODE_POINTS` | 12 (decided by the owner; NIST rev 4 says 15) | client |
