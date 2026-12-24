@@ -30,7 +30,7 @@
 | Asset | Where it lives | If disclosed | If changed or lost |
 |---|---|---|---|
 | **Expense data** (expenses, tags, settings, saved rates) | plaintext in each device's SQLite and in `.db` backups; ciphertext on the server | the owner's whole spending history | wrong totals; lost history |
-| **Automatic sign-in backups** (`akon-money-before-sign-in-<date>.db`, the newest 3) | plaintext, in app-private storage; excluded from Android backup and device transfer (`docs/facts.md` F-32, F-33); deleted on uninstall | the owner's whole spending history, like any `.db` backup | lost on uninstall; the account and other devices still hold the data |
+| **Automatic backups** (join backups `akon-money-before-sign-in-<date>.db`, kept until the user exports or deletes them; re-join backups `akon-money-before-re-join-<date>.db`, the newest 3 within 90 days) | plaintext, in app-private storage; excluded from Android backup and device transfer (`docs/facts.md` F-32, F-33); deleted on uninstall | the owner's whole spending history, like any `.db` backup | lost on uninstall; the account and other devices still hold the data |
 | **DK** (data key, one per key epoch) | sealed by AndroidKeyStore on each device; wrapped twice on the server; in memory during sync | every op and snapshot of that epoch decrypts | lost: the server copy is unreadable; devices keep local data |
 | **Passphrase** | the owner's memory or password manager; in memory only while typed | with the server's data: DK | forgotten: use the recovery key |
 | **Recovery key** | the printed sheet; in memory only while typed | with `W_r` from the server: DK; it also authorizes a passphrase reset | lost together with the passphrase: the server copy is unrecoverable |

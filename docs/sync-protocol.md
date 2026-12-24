@@ -716,9 +716,21 @@ such a device when it holds data:
    again if any write landed since step 2 and, in the §8 step-3 transaction, replaces every synced
    table with the staged state; device-only settings (`sync-app-state.md`) stay.
 
-The Backup screen offers the automatic backup for export (phase 5). The newest
-`AUTO_BACKUPS_KEPT` are kept; they live in app-private storage, so uninstalling the app deletes
-them. A fresh install's seeded tags are replaced the same way. Sign-up is the opposite case: the
+**Automatic backups and how long they live.** They live in app-private storage (uninstalling the
+app deletes them), and the Backup screen lists them for export or deletion (phase 5).
+
+- A **join backup** (`akon-money-before-sign-in-<date>.db`, both the one before the download and the
+  one under the lock) holds data that exists nowhere else once the join has replaced it. It is
+  **never deleted automatically**: it stays until the user exports or deletes it from the Backup
+  screen, which shows each backup's size and the total ("Backups use 48 MB"). The same holds for
+  any other automatic backup that may be the only copy of something (the sign-up backup for a
+  removed key, §14.2).
+- A **re-join backup** (`akon-money-before-re-join-<date>.db`) holds the live state before a
+  re-join, whose dropped states are last-writer-wins losers that also lost on every other device.
+  Only these rotate: the newest `REJOIN_BACKUPS_KEPT` are kept, and none older than
+  `REJOIN_BACKUP_MAX_AGE_DAYS`.
+
+A fresh install's seeded tags are replaced the same way. Sign-up is the opposite case: the
 device's data becomes the account's first snapshot.
 
 **Re-join: signing in again to the same account keeps offline edits.** A device whose data
@@ -728,7 +740,8 @@ identity is unknown (§8).
 Its data is this account's data plus edits it could not push, so nothing is replaced blindly, and
 the original last-writer-wins order between devices is kept:
 
-1. write the automatic `.db` backup, as for a join;
+1. write an automatic re-join backup (`akon-money-before-re-join-<date>.db`, rotated as stated
+   above);
 2. sign in (steps 1–5 above) for a new `device_id`, token and DK; the stage now holds the
    account's state, and local edits went on as usual meanwhile;
 3. in the §8 step-3 transaction (under the connection lock), with `P` = the **live** register at
@@ -1063,7 +1076,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `SERVER_BACKUP_INTERVAL` | 24 hours (phase 4) | server |
 | `MAX_DEVICES` | 6 | server |
 | `DEVICE_ACTIVATION_TTL` | 1 hour: a device row whose token was never used expires | server |
-| `AUTO_BACKUPS_KEPT` | 3 automatic sign-in backups per device | client |
+| `REJOIN_BACKUPS_KEPT` / `REJOIN_BACKUP_MAX_AGE_DAYS` | 3 / 90: re-join backups only; join backups are never pruned automatically | client |
 | `REBASE_FALLBACK_DAYS` | 7: after this, any device rebases a mismatched expense | client |
 | `ACCOUNT_QUOTA_BYTES` | 256 MiB | server |
 | `MAX_OPS_PER_DAY` | 100,000 per account (a restore or CSV import that changes 50,000 rows and removes as many fits in one day) | server |
@@ -1239,7 +1252,10 @@ such as (G2-M4), (G3-M2), (G4-M1) or (G5-M1) name a finding of the second to fif
 14. Former ids: after a re-join, this device's earlier writes still count as its own for the rebase,
     alias and renumber rules (G2-L5).
 15. Join to another account: local data replaced after the automatic backup; a failed backup
-    aborts the sign-in; only `AUTO_BACKUPS_KEPT` backups are kept.
+    aborts the sign-in. **A join backup survives any number of later re-join backups** and any
+    age; only re-join backups rotate (by `REJOIN_BACKUPS_KEPT` and `REJOIN_BACKUP_MAX_AGE_DAYS`);
+    the Backup screen shows sizes, and a join backup goes only when the user exports or deletes it
+    (G6-M1).
 
 **C. Merge and materialization (§7)**
 
@@ -1543,8 +1559,8 @@ change to one of these, updates this table in the same commit.
 | # | Path | Why it is safe | Where |
 |---|---|---|---|
 | D1 | Identity **mismatch** empties `sync_*` and re-joins with an empty register | Reachable only from a database copied from another device outside the app: identity flows keep the live `sync_account` until their locked step 3, a pending row or a former id means resume, an identity with an empty `sync_account` is unknown, the not-signed-in restore drops `sync_*`, the signed-in restore is a row diff. The re-join writes the automatic backup first; the emptied outbox belonged to the other device | §8 |
-| D2 | **Join** replaces every synced table (A3) | Only for another account or a device with no sync data; warning; automatic backup (a failure aborts), again under the connection lock before the replacing transaction if anything was written since; an empty account is completed, never joined | §14.2, §14.3 |
-| D3 | **Re-join** drops live states below the staged winner, and the old outbox | The plain last-writer-wins result; original `(ms, counter)` kept; edits made during the download or after a crash are in `P` at the locked step 3; counted and shown; backup first | §14.3 |
+| D2 | **Join** replaces every synced table (A3) | Only for another account or a device with no sync data; warning; automatic backup (a failure aborts), again under the connection lock before the replacing transaction if anything was written since; an empty account is completed, never joined; the join backup is never pruned automatically (D15) | §14.2, §14.3 |
+| D3 | **Re-join** drops live states below the staged winner, and the old outbox | The plain last-writer-wins result; original `(ms, counter)` kept; edits made during the download or after a crash are in `P` at the locked step 3; counted and shown; a re-join backup first (rotated, D15) | §14.3 |
 | D4 | **Signed-in restore** tombstones live rows (A4) | Warning (naming settings and rates for v5 and v6 backups); a row diff through normal capture; upserts first; `SyncClockPoisoned` instead of a partial restore; other devices' backups keep the earlier data | §14.7 |
 | D5 | **Not-signed-in restore** page copy | Only with an empty `sync_account`; today's behavior, started by the user | §14.7 |
 | D6 | **Sign-out** empties `sync_*` | Pushes the outbox first or warns; the database step before the file deletion, so a crash lands in unknown; a later sign-in to the same account is a join, with its backup | §8 |
@@ -1556,6 +1572,27 @@ change to one of these, updates this table in the same commit.
 | D12 | **Recovery key replaced** | Only by explicit user actions (recovery, "Replace the recovery key", a rotation) or by the device that generated an unconfirmed key; a join or re-join never replaces it; confirmation is account state on the server | §14.1 |
 | D13 | A thief's **vandalism and compaction** | Restore any `.db` or automatic backup (a local write wins by the bump), or a point-in-time restore and a server reset | §14.6 |
 | D14 | **Oversized write** refused | Refused at capture with `SyncValueTooLarge`; nothing stored, nothing blocked | §8 |
+| D15 | **Automatic backups deleted** | A join backup (the only copy of the data a join replaced) and the sign-up backup for a removed key are never deleted automatically, only by the user from the Backup screen, which shows their sizes; only re-join backups rotate (by count and age), and the states they hold are last-writer-wins losers that also lost on every other device | §14.3 |
+
+**Automatic deletions** (each checked for being the only copy of anything):
+
+| # | What is deleted, and when | Why it is never the only copy | Where |
+|---|---|---|---|
+| A1 | Outbox rows when the server acknowledges them | They move to `sync_own_ops`; the server holds the op | §8, §9 |
+| A2 | Outbox and `sync_own_ops` rows covered by a loaded snapshot's `device_seqs` | Only acknowledged seqs are listed, so the server already has each op, and the snapshot holds its state | §11 |
+| A3 | The old outbox at a re-join's step 3 | Every state it produced is in `P` (the live register) and is re-pushed unless the staged state beats it | §14.3 |
+| A4 | The resetting device's outbox and own ops | Their states are in the register uploaded as the reset snapshot | §14.5 |
+| A5 | Server ops at or below a committed snapshot's `base_seq` | The snapshot holds every entity's winning state, tombstones and `held` entries | §11 |
+| A6 | The previous server snapshot at a commit | The new snapshot covers everything it covered | §11 |
+| A7 | Uncommitted snapshot uploads after `SNAPSHOT_STAGING_TTL` | The uploading device still holds the data | §11 |
+| A8 | A stage with no pending row, deleted on open | Server data that can be fetched again; the live tables are untouched | §14.3 |
+| A9 | `sync_pending` rows after they are replayed | Their states are in the register by then | §12 |
+| A10 | `held` invalid-value entries beyond the cap or at a rotation | A device that holds one as valid re-pushes it at its re-join | §11 |
+| A11 | Re-join backups (count and age) | Their dropped states lost by last writer wins on every device (D15) | §14.3 |
+| A12 | Unused or abandoned device rows, and expired reset rows | They hold no data | §14.5, §14.6 |
+| A13 | Server copies in R2 under their retention (O-23) | Encrypted copies of the server, whose data every device also holds | §11 |
+| A14 | The pre-migration copy `<db>.pre-v<old>.bak` (newest only) | Existing behavior outside sync (Hard constraint 1); the migrated database holds every row | §8 |
+| A15 | Tombstones | Not deleted in v1 (open O-8) | §11 |
 
 **Lockout** (sync, sign-in or recovery):
 
