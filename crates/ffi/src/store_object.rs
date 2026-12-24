@@ -2255,6 +2255,12 @@ mod tests {
             (Some((None, Some(0.5))), Some((Some(2.0), None)))
         );
         assert_eq!(report.by_category.iter().map(|category| category.tag_id).collect::<Vec<_>>(), [Some(gizmos)]);
+        let rules = &report.rules;
+        assert_eq!(
+            (rules.floor_minor, rules.top_percent, rules.busier_at, rules.quieter_at),
+            (200_000, 10.0, 1.15, 0.85)
+        );
+        assert_eq!((rules.min_counted, rules.window_days), (4, 7));
 
         let custom = MomentumOptionsInput { threshold_minor: Some(800_000), excluded_tag_ids: vec![] };
         let custom = store.momentum("".into(), "".into(), custom, MANILA.into()).unwrap();

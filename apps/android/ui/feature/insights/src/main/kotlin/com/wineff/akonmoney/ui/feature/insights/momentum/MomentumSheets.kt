@@ -108,8 +108,8 @@ internal fun EventSheetContent(purchase: PurchaseUi, today: LocalDate?, onOpenEx
 @Composable
 private fun SheetChart(purchase: PurchaseUi, today: LocalDate?) {
     val colors = momentumColors()
-    val first = purchase.date.minusDays(MomentumConstants.DAYS.toLong())
-    val last = purchase.date.plusDays(MomentumConstants.DAYS.toLong())
+    val first = purchase.date.minusDays(purchase.windowDays.toLong())
+    val last = purchase.date.plusDays(purchase.windowDays.toLong())
     DayBars(
         purchase = purchase,
         chart = true,
@@ -140,14 +140,14 @@ private fun SheetChart(purchase: PurchaseUi, today: LocalDate?) {
 
 @Composable
 private fun SheetRows(purchase: PurchaseUi, today: LocalDate?) {
-    SheetRow(stringResource(R.string.momentum_sheet_before, MomentumConstants.DAYS)) {
+    SheetRow(stringResource(R.string.momentum_sheet_before, purchase.windowDays)) {
         AmountText(text = purchase.beforeTotal)
     }
     SheetRow(
         label =
         stringResource(
             if (purchase.stillCounting) R.string.momentum_sheet_after_so_far else R.string.momentum_sheet_after,
-            MomentumConstants.DAYS,
+            purchase.windowDays,
         ),
         note = leavesOutNote(purchase),
     ) { AmountText(text = purchase.afterTotal) }
@@ -241,8 +241,8 @@ internal fun AdjustSheetContent(adjust: AdjustUi, range: InsightsRange, actions:
 
 @Composable
 private fun autoNote(adjust: AdjustUi, period: String): String = adjust.auto?.let {
-    stringResource(R.string.momentum_auto_note, MomentumConstants.AUTO_TOP_PERCENT, period, adjust.floor, it)
-} ?: stringResource(R.string.momentum_auto_note_pending, MomentumConstants.AUTO_TOP_PERCENT, period, adjust.floor)
+    stringResource(R.string.momentum_auto_note, adjust.topPercent, period, adjust.floor, it)
+} ?: stringResource(R.string.momentum_auto_note_pending, adjust.topPercent, period, adjust.floor)
 
 @Composable
 private fun LeftOutTags(adjust: AdjustUi, actions: MomentumActions) {

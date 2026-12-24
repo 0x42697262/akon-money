@@ -194,8 +194,8 @@ private fun LazyListScope.report(state: MomentumState, actions: MomentumActions)
             EventRow(purchase, state.today, actions.onOpenEvent)
         }
     }
-    item(key = KEY_EVENTS_LEGEND) { CardSegment(Segment.Bottom) { EventsLegend() } }
-    if (state.bins.isNotEmpty()) item(key = KEY_BINS) { BinsCard(state.bins) }
+    item(key = KEY_EVENTS_LEGEND) { CardSegment(Segment.Bottom) { EventsLegend(state.windowDays) } }
+    if (state.bins.isNotEmpty()) item(key = KEY_BINS) { BinsCard(state.bins, state.windowDays) }
     if (state.categories.isNotEmpty()) item(key = KEY_CATEGORIES) { CategoriesCard(state.categories) }
 }
 
@@ -248,7 +248,7 @@ private fun VerdictCard(verdict: VerdictUi, state: MomentumState, onAdjust: () -
                         R.plurals.momentum_not_enough_body_all,
                         verdict.counted,
                         verdict.needed,
-                        MomentumConstants.DAYS,
+                        verdict.windowDays,
                         verdict.counted,
                     )
                 } else {
@@ -256,7 +256,7 @@ private fun VerdictCard(verdict: VerdictUi, state: MomentumState, onAdjust: () -
                         R.plurals.momentum_not_enough_body,
                         verdict.counted,
                         verdict.needed,
-                        MomentumConstants.DAYS,
+                        verdict.windowDays,
                         verdict.counted,
                         periodPhrase(state.period.range),
                     )
@@ -269,7 +269,7 @@ private fun VerdictCard(verdict: VerdictUi, state: MomentumState, onAdjust: () -
                     R.plurals.momentum_still_counting,
                     verdict.stillCounting,
                     verdict.stillCounting,
-                    MomentumConstants.DAYS,
+                    verdict.windowDays,
                 ),
             )
         }
@@ -291,7 +291,7 @@ private fun VerdictRatio(verdict: VerdictUi) {
         )
         HintText(stringResource(R.string.momentum_ratio_caption))
     }
-    Gauge(verdict.ratio, verdict.mark)
+    Gauge(verdict)
     HintText(basedOnText(verdict))
 }
 
@@ -345,7 +345,7 @@ private fun EventsHeader(count: Int) {
 @Composable
 internal fun RatioPill(purchase: PurchaseUi, exact: Boolean = false) {
     if (purchase.stillCounting) {
-        TonePill(countingPillText(purchase.daysElapsed), RatioTone.Neutral)
+        TonePill(countingPillText(purchase), RatioTone.Neutral)
     } else {
         TonePill(ratioPillText(if (exact) purchase.ratioExact else purchase.ratio, purchase.tone), purchase.tone)
     }
@@ -422,36 +422,36 @@ private fun EventRow(purchase: PurchaseUi, today: LocalDate?, onOpen: (Long) -> 
 @Composable
 internal fun stripDescription(purchase: PurchaseUi): String = stringResource(
     R.string.momentum_strip_description,
-    MomentumConstants.DAYS,
+    purchase.windowDays,
     purchase.beforeTotal,
-    MomentumConstants.DAYS,
+    purchase.windowDays,
     purchase.afterTotal,
 )
 
 @Composable
-private fun EventsLegend() {
+private fun EventsLegend(windowDays: Int) {
     val colors = momentumColors()
     FlowRow(
         modifier = Modifier.padding(top = MaterialTheme.padding.small),
         horizontalArrangement = Arrangement.spacedBy(LegendGap),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
     ) {
-        LegendSwatch(colors.before, stringResource(R.string.momentum_legend_before, MomentumConstants.DAYS))
+        LegendSwatch(colors.before, stringResource(R.string.momentum_legend_before, windowDays))
         LegendSwatch(colors.buy, stringResource(R.string.momentum_legend_purchase))
-        LegendSwatch(colors.after, stringResource(R.string.momentum_legend_after, MomentumConstants.DAYS))
+        LegendSwatch(colors.after, stringResource(R.string.momentum_legend_after, windowDays))
         LegendDiamond(colors.other, stringResource(R.string.momentum_legend_other))
         LegendDashed(colors.line, stringResource(R.string.momentum_legend_normal))
     }
 }
 
 @Composable
-private fun BinsCard(bins: List<BinUi>) {
+private fun BinsCard(bins: List<BinUi>, windowDays: Int) {
     val colors = momentumColors()
     InsightCard(
         modifier = Modifier.testTag(TestTags.MOMENTUM_BINS),
         title = stringResource(R.string.momentum_bins_title),
     ) {
-        HintText(stringResource(R.string.momentum_bins_hint, MomentumConstants.DAYS))
+        HintText(stringResource(R.string.momentum_bins_hint, windowDays))
         bins.forEach { bin ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,

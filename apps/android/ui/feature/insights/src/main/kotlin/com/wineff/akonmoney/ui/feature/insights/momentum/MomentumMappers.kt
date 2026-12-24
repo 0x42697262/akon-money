@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.report.MomentumCategoryAverage
 import com.wineff.akonmoney.domain.report.MomentumDay
 import com.wineff.akonmoney.domain.report.MomentumPurchase
 import com.wineff.akonmoney.domain.report.MomentumReport
+import com.wineff.akonmoney.domain.report.MomentumRules
 import com.wineff.akonmoney.domain.report.MomentumVerdict
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
@@ -28,7 +29,7 @@ fun momentumSummary(report: MomentumReport): MomentumSummary = when {
     report.events.isEmpty() -> MomentumSummary.NoBigPurchases
 
     report.verdict == MomentumVerdict.NotEnough ->
-        MomentumSummary.NeedsMore(MomentumReport.MIN_COUNTED, report.countedCount)
+        MomentumSummary.NeedsMore(report.rules.minCounted, report.countedCount)
 
     else -> MomentumSummary.Ready(formatRatio(report.averageRatio, MomentumConstants.ROW_RATIO_DECIMALS))
 }
@@ -50,9 +51,9 @@ internal class MomentumTags(tags: List<Tag>) {
     fun known(ids: List<Long>): List<Tag> = ids.mapNotNull(byId::get)
 }
 
-fun ratioTone(ratio: Double): RatioTone = when {
-    ratio >= MomentumReport.BUSIER_AT -> RatioTone.Warm
-    ratio <= MomentumReport.QUIETER_AT -> RatioTone.Cool
+fun ratioTone(ratio: Double, rules: MomentumRules): RatioTone = when {
+    ratio >= rules.busierAt -> RatioTone.Warm
+    ratio <= rules.quieterAt -> RatioTone.Cool
     else -> RatioTone.Neutral
 }
 
@@ -72,7 +73,7 @@ fun verdictUi(report: MomentumReport, format: CurrencyFormat, custom: Boolean, l
         ratio = formatRatio(report.averageRatio, MomentumConstants.EXACT_RATIO_DECIMALS),
         mark = gaugeMark(report.averageRatio),
         counted = report.countedCount,
-        needed = MomentumReport.MIN_COUNTED,
+        needed = report.rules.minCounted,
         normalWeek = money(report.normalWeekMinor, format),
         change = formatPercentPoints(abs(report.changePct), MomentumConstants.PERCENT_DECIMALS),
         direction = direction,
@@ -80,6 +81,11 @@ fun verdictUi(report: MomentumReport, format: CurrencyFormat, custom: Boolean, l
         threshold = money(report.thresholdMinor, format),
         custom = custom,
         leftOut = leftOut,
+        quieterAt = formatRatio(report.rules.quieterAt, MomentumConstants.EXACT_RATIO_DECIMALS),
+        busierAt = formatRatio(report.rules.busierAt, MomentumConstants.EXACT_RATIO_DECIMALS),
+        lowMark = gaugeMark(report.rules.quieterAt),
+        highMark = gaugeMark(report.rules.busierAt),
+        windowDays = report.rules.windowDays,
     )
 }
 
@@ -112,7 +118,7 @@ internal fun purchaseUi(
         tagNames = purchase.tags,
         ratio = formatRatio(purchase.ratio, MomentumConstants.ROW_RATIO_DECIMALS),
         ratioExact = formatRatio(purchase.ratio, MomentumConstants.EXACT_RATIO_DECIMALS),
-        tone = ratioTone(purchase.ratio),
+        tone = ratioTone(purchase.ratio, report.rules),
         stillCounting = purchase.stillCounting,
         daysElapsed = purchase.daysElapsed,
         before = purchase.before.map(::bar),
@@ -128,6 +134,7 @@ internal fun purchaseUi(
             OtherBuyUi(it.id, it.date, money(it.amountMinor, format), tags.of(it.tagId, it.category, it.color))
         },
         othersTotal = money(purchase.othersTotalMinor, format),
+        windowDays = report.rules.windowDays,
     )
 }
 

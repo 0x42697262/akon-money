@@ -34,6 +34,11 @@ data class VerdictUi(
     val threshold: String,
     val custom: Boolean,
     val leftOut: List<String>,
+    val quieterAt: String,
+    val busierAt: String,
+    val lowMark: Float,
+    val highMark: Float,
+    val windowDays: Int,
 )
 
 @Immutable
@@ -70,6 +75,7 @@ data class PurchaseUi(
     val normalDay: String,
     val others: List<OtherBuyUi>,
     val othersTotal: String,
+    val windowDays: Int,
 )
 
 @Immutable
@@ -97,6 +103,7 @@ data class AdjustUi(
     val symbol: String,
     val floor: String,
     val zero: String,
+    val topPercent: Int,
 )
 
 sealed interface MomentumDialog {
@@ -151,6 +158,7 @@ data class MomentumState(
     val adjust: AdjustUi? = null,
     val picker: TagPickerState? = null,
     val groups: List<TagGroup> = emptyList(),
+    val windowDays: Int = 0,
 )
 
 @Stable

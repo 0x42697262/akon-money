@@ -1,5 +1,5 @@
 use analytics::momentum::{
-    Momentum, MomentumBin, MomentumCategory, MomentumDay, MomentumEvent, MomentumOptions, MomentumOther,
+    Momentum, MomentumBin, MomentumCategory, MomentumDay, MomentumEvent, MomentumOptions, MomentumOther, MomentumRules,
     MomentumVerdict,
 };
 use store::error::ErrorCode;
@@ -161,7 +161,31 @@ impl From<MomentumCategory> for MomentumCategoryAverageOut {
 }
 
 #[derive(uniffi::Record)]
+pub struct MomentumRulesOut {
+    pub floor_minor: i64,
+    pub top_percent: f64,
+    pub busier_at: f64,
+    pub quieter_at: f64,
+    pub min_counted: i64,
+    pub window_days: i64,
+}
+
+impl From<MomentumRules> for MomentumRulesOut {
+    fn from(rules: MomentumRules) -> Self {
+        Self {
+            floor_minor: rules.floor_minor,
+            top_percent: rules.top_percent,
+            busier_at: rules.busier_at,
+            quieter_at: rules.quieter_at,
+            min_counted: count(rules.min_counted),
+            window_days: rules.window_days,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
 pub struct MomentumOut {
+    pub rules: MomentumRulesOut,
     pub verdict: MomentumVerdictOut,
     pub average_ratio: f64,
     pub change_pct: f64,
@@ -180,6 +204,7 @@ pub struct MomentumOut {
 impl From<Momentum> for MomentumOut {
     fn from(report: Momentum) -> Self {
         Self {
+            rules: report.rules.into(),
             verdict: report.verdict.into(),
             average_ratio: report.average_ratio,
             change_pct: report.change_pct,

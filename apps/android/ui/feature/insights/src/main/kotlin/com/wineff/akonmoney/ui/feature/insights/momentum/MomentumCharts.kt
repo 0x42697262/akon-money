@@ -216,7 +216,9 @@ private fun DrawScope.drawDiamond(center: Offset, color: Color) {
 }
 
 @Composable
-internal fun Gauge(ratio: String, mark: Float, modifier: Modifier = Modifier) {
+internal fun Gauge(verdict: VerdictUi, modifier: Modifier = Modifier) {
+    val ratio = verdict.ratio
+    val mark = verdict.mark
     val colors = momentumColors()
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
@@ -225,8 +227,8 @@ internal fun Gauge(ratio: String, mark: Float, modifier: Modifier = Modifier) {
         animationSpec = tween(GROW_MILLIS, easing = FastOutSlowInEasing),
         label = GAUGE_LABEL,
     )
-    val low = gaugeMark(MomentumReport.QUIETER_AT)
-    val high = gaugeMark(MomentumReport.BUSIER_AT)
+    val low = verdict.lowMark
+    val high = verdict.highMark
     val markColor = MaterialTheme.colorScheme.onSurface
     val description = stringResource(R.string.momentum_gauge_description, ratio)
     Column(modifier = modifier.fillMaxWidth()) {
@@ -255,19 +257,13 @@ internal fun Gauge(ratio: String, mark: Float, modifier: Modifier = Modifier) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(MarkerMargin)) {
             GaugeLabel(
-                stringResource(
-                    R.string.momentum_gauge_quieter,
-                    formatRatio(MomentumReport.QUIETER_AT, MomentumConstants.EXACT_RATIO_DECIMALS),
-                ),
+                stringResource(R.string.momentum_gauge_quieter, verdict.quieterAt),
                 TextAlign.Start,
                 Modifier.weight(1f),
             )
             GaugeLabel(stringResource(R.string.momentum_gauge_same), TextAlign.Center, Modifier.weight(1f))
             GaugeLabel(
-                stringResource(
-                    R.string.momentum_gauge_busier,
-                    formatRatio(MomentumReport.BUSIER_AT, MomentumConstants.EXACT_RATIO_DECIMALS),
-                ),
+                stringResource(R.string.momentum_gauge_busier, verdict.busierAt),
                 TextAlign.End,
                 Modifier.weight(1f),
             )

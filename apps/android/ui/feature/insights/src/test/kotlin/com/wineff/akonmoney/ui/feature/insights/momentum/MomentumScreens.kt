@@ -39,6 +39,7 @@ fun momentumState(
         bins = if (counted) binsUi(report.bins) else emptyList(),
         categories = if (counted) report.byCategory.map { categoryUi(it, lookup) } else emptyList(),
         groups = tagGroups(MOMENTUM_TAGS.filterNot { it.isTransfer }, listOf("Shopping", "Bills")),
+        windowDays = report.rules.windowDays,
     )
 }
 
@@ -61,6 +62,7 @@ fun adjustUi(
     symbol = "₱",
     floor = "₱2,000",
     zero = "₱0",
+    topPercent = 10,
 )
 
 @Composable

@@ -104,8 +104,8 @@ internal fun ratioPillText(ratio: String, tone: RatioTone): String = stringResou
 )
 
 @Composable
-internal fun countingPillText(daysElapsed: Int): String =
-    stringResource(R.string.momentum_still_counting_pill, daysElapsed, MomentumConstants.DAYS)
+internal fun countingPillText(purchase: PurchaseUi): String =
+    stringResource(R.string.momentum_still_counting_pill, purchase.daysElapsed, purchase.windowDays)
 
 @Composable
 internal fun shortDate(date: LocalDate, today: LocalDate?): String {

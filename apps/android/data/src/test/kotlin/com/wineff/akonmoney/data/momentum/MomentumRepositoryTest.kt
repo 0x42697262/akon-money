@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.report.MomentumCategoryAverage
 import com.wineff.akonmoney.domain.report.MomentumDay
 import com.wineff.akonmoney.domain.report.MomentumOptions
 import com.wineff.akonmoney.domain.report.MomentumOtherBuy
+import com.wineff.akonmoney.domain.report.MomentumRules
 import com.wineff.akonmoney.domain.report.MomentumVerdict
 import com.wineff.akonmoney.ffi.FfiException
 import com.wineff.akonmoney.ffi.MomentumBinOut
@@ -19,6 +20,7 @@ import com.wineff.akonmoney.ffi.MomentumOptionsInput
 import com.wineff.akonmoney.ffi.MomentumOtherBuyOut
 import com.wineff.akonmoney.ffi.MomentumOut
 import com.wineff.akonmoney.ffi.MomentumPurchaseOut
+import com.wineff.akonmoney.ffi.MomentumRulesOut
 import com.wineff.akonmoney.ffi.MomentumVerdictOut
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -45,6 +47,7 @@ private fun day(date: String, total: Long, other: Long = 0, future: Boolean = fa
 
 private val sample =
     MomentumOut(
+        rules = MomentumRulesOut(250_000, 15.0, 1.2, 0.8, 5, 6),
         verdict = MomentumVerdictOut.BUSIER,
         averageRatio = 1.25,
         changePct = 25.0,
@@ -96,6 +99,7 @@ class MomentumRepositoryTest {
             store.calls,
         )
         assertEquals(MomentumVerdict.Busier, report.verdict)
+        assertEquals(MomentumRules(250_000, 15.0, 1.2, 0.8, 5, 6), report.rules)
         assertEquals(
             listOf(300_000L, 200_000L, 70_000L, 10_000L),
             listOf(report.thresholdMinor, report.autoThresholdMinor, report.normalWeekMinor, report.normalDayMinor),

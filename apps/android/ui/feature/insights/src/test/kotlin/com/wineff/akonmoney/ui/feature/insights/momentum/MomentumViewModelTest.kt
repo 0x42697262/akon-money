@@ -114,7 +114,7 @@ class MomentumViewModelTest {
         assertEquals("₱12,499", counting.amount)
         assertTrue(counting.stillCounting)
         assertEquals(2, counting.daysElapsed)
-        assertEquals(MomentumConstants.DAYS, counting.before.size)
+        assertEquals(MOMENTUM_RULES.windowDays, counting.before.size)
         assertEquals(listOf(false, false, true, true, true, true, true), counting.after.map { it.future })
         val withOther = purchases.single { it.id == 503L }
         assertEquals(1, withOther.others.size)
@@ -134,6 +134,28 @@ class MomentumViewModelTest {
         assertEquals(HEALTH.name, row.tag.name)
         assertEquals(HEALTH.color, row.tag.color)
         assertEquals(MomentumConstants.FALLBACK_TAG_ID, row.tag.id)
+    }
+
+    @Test
+    fun `tones, the gauge, the needed count and the auto floor come from the report's rules`() = runTest(dispatcher) {
+        val rules = MOMENTUM_RULES.copy(floorMinor = 300_000L, topPercent = 15.0, busierAt = 2.0, quieterAt = 0.5)
+        momentum.reportOf = { SAMPLE_MOMENTUM.copy(rules = rules.copy(minCounted = 9, windowDays = 6)) }
+        val viewModel = started()
+        val state = viewModel.state.value
+
+        assertEquals(RatioTone.Neutral, state.purchases.single { it.id == 503L }.tone)
+        assertEquals(RatioTone.Neutral, state.purchases.single { it.id == 502L }.tone)
+        val verdict = assertNotNull(state.verdict)
+        assertEquals(9, verdict.needed)
+        assertEquals("0.50" to "2.00", verdict.quieterAt to verdict.busierAt)
+        assertEquals(gaugeMark(0.5) to gaugeMark(2.0), verdict.lowMark to verdict.highMark)
+        assertEquals(6, state.windowDays)
+        assertEquals(6, state.purchases.first().windowDays)
+
+        viewModel.openAdjust()
+        advanceUntilIdle()
+        val adjust = assertNotNull(viewModel.state.value.adjust)
+        assertEquals("₱3,000" to 15, adjust.floor to adjust.topPercent)
     }
 
     @Test

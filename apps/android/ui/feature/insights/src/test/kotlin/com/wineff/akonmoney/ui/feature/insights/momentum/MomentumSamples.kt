@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.report.MomentumDay
 import com.wineff.akonmoney.domain.report.MomentumOtherBuy
 import com.wineff.akonmoney.domain.report.MomentumPurchase
 import com.wineff.akonmoney.domain.report.MomentumReport
+import com.wineff.akonmoney.domain.report.MomentumRules
 import com.wineff.akonmoney.domain.report.MomentumVerdict
 import com.wineff.akonmoney.ui.feature.insights.compare.EATING_OUT
 import java.time.LocalDate
@@ -20,6 +21,15 @@ val CLOTHES = Tag(35, "Clothes", "#AF52DE", "Shopping", false)
 val RENT = Tag(36, "Rent", "#8E8E93", "Bills", false)
 val SAVINGS = Tag(37, "Savings", "#34C759", "Banking", true)
 val MOMENTUM_TAGS = listOf(GADGETS, APPLIANCES, HEALTH, SHOPPING, CLOTHES, RENT, EATING_OUT, SAVINGS)
+
+val MOMENTUM_RULES = MomentumRules(
+    floorMinor = 200_000L,
+    topPercent = 10.0,
+    busierAt = 1.15,
+    quieterAt = 0.85,
+    minCounted = 4,
+    windowDays = 7,
+)
 
 private const val NORMAL_WEEK = 612_000L
 private const val NORMAL_DAY = 87_429L
@@ -42,7 +52,7 @@ private fun purchase(
     after: List<Long>,
     others: List<MomentumOtherBuy> = emptyList(),
     tags: List<String> = listOf(tag.name),
-    daysElapsed: Int = MomentumReport.DAYS_PER_WINDOW,
+    daysElapsed: Int = MOMENTUM_RULES.windowDays,
 ): MomentumPurchase {
     val bought = day(date)
     val otherDays = others.associate { (it.date.toEpochDay() - bought.toEpochDay() - 1).toInt() to it.amountMinor }
@@ -58,9 +68,9 @@ private fun purchase(
         afterTotalMinor = after.sumOf { it },
         baselineWeekMinor = NORMAL_WEEK,
         ratio = ratio,
-        stillCounting = daysElapsed < MomentumReport.DAYS_PER_WINDOW,
+        stillCounting = daysElapsed < MOMENTUM_RULES.windowDays,
         daysElapsed = daysElapsed,
-        before = window(bought.minusDays(MomentumReport.DAYS_PER_WINDOW.toLong()), before),
+        before = window(bought.minusDays(MOMENTUM_RULES.windowDays.toLong()), before),
         after = window(bought.plusDays(1), after, otherDays),
         others = others,
         othersTotalMinor = others.sumOf { it.amountMinor },
@@ -162,6 +172,7 @@ val MOMENTUM_CATEGORIES =
 
 val EMPTY_MOMENTUM =
     MomentumReport(
+        rules = MOMENTUM_RULES,
         verdict = MomentumVerdict.NotEnough,
         averageRatio = 0.0,
         changePct = 0.0,
@@ -179,6 +190,7 @@ val EMPTY_MOMENTUM =
 
 val SAMPLE_MOMENTUM =
     MomentumReport(
+        rules = MOMENTUM_RULES,
         verdict = MomentumVerdict.Busier,
         averageRatio = 1.3067,
         changePct = 30.67,

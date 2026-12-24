@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
+import kotlin.math.roundToInt
 
 class MomentumViewModel(
     private val savedState: SavedStateHandle,
@@ -305,9 +306,10 @@ class MomentumViewModel(
                 view.custom -> MomentumDialog.CustomRange
                 else -> null
             },
-            adjust = view.draft?.let { adjustUi(it, preview, lookup, loaded.inputs.main, format) },
+            adjust = view.draft?.let { adjustUi(it, preview, lookup, loaded, format) },
             picker = view.picker?.toState(),
             groups = tagGroups(tags.filterNot { it.isTransfer }, categories),
+            windowDays = report.rules.windowDays,
         )
     }
 
@@ -315,9 +317,10 @@ class MomentumViewModel(
         saved: SavedMomentumDraft,
         preview: Preview?,
         tags: MomentumTags,
-        main: Currency,
+        loaded: Loaded,
         format: CurrencyFormat,
     ): AdjustUi {
+        val rules = (preview?.report ?: loaded.report).rules
         val current = preview?.takeIf { it.parsed.draft == saved }
         val invalid = current != null && saved.custom && current.parsed.amount == null
         val report = preview?.report
@@ -329,9 +332,10 @@ class MomentumViewModel(
             auto = report?.let { money(it.autoThresholdMinor, format) },
             count = report?.events?.size?.takeIf { current != null && !invalid },
             excluded = tags.known(saved.excluded),
-            symbol = main.symbol,
-            floor = money(MomentumConstants.AUTO_FLOOR_MAJOR, CurrencyFormat(main.symbol, 0)),
+            symbol = loaded.inputs.main.symbol,
+            floor = money(rules.floorMinor, format),
             zero = money(0L, format),
+            topPercent = rules.topPercent.roundToInt(),
         )
     }
 

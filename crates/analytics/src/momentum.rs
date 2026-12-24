@@ -89,7 +89,18 @@ pub struct MomentumCategory {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MomentumRules {
+    pub floor_minor: i64,
+    pub top_percent: f64,
+    pub busier_at: f64,
+    pub quieter_at: f64,
+    pub min_counted: usize,
+    pub window_days: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Momentum {
+    pub rules: MomentumRules,
     pub verdict: MomentumVerdict,
     pub average_ratio: f64,
     pub change_pct: f64,
@@ -141,9 +152,19 @@ fn in_period(txn: &Txn, options: &MomentumOptions) -> bool {
         && (options.to.is_empty() || txn.date.as_str() <= options.to.as_str())
 }
 
-fn auto_threshold(amounts: &[f64], exponent: u32) -> i64 {
-    let line = round_minor(percentile(amounts, P90));
-    major_to_minor(MOMENTUM_LARGE_FLOOR, exponent).max(line)
+fn rules(exponent: u32) -> MomentumRules {
+    MomentumRules {
+        floor_minor: major_to_minor(MOMENTUM_LARGE_FLOOR, exponent),
+        top_percent: PERCENT - P90,
+        busier_at: MOMENTUM_HIGH_RATIO,
+        quieter_at: MOMENTUM_LOW_RATIO,
+        min_counted: MOMENTUM_MIN_COUNTED,
+        window_days: DAYS_PER_WEEK,
+    }
+}
+
+fn auto_threshold(amounts: &[f64], floor_minor: i64) -> i64 {
+    floor_minor.max(round_minor(percentile(amounts, P90)))
 }
 
 fn verdict_for(counted: usize, average_ratio: f64) -> MomentumVerdict {
@@ -280,7 +301,8 @@ pub fn report(records: &[Expense], options: &MomentumOptions, today: NaiveDate, 
     let scope = scope(records, &options.excluded_tag_ids, zone);
     let scoped: Vec<&Txn> = scope.txns.iter().filter(|txn| in_period(txn, options)).collect();
     let eligible: Vec<f64> = scoped.iter().filter(|txn| scope.can_be_event(txn)).map(|txn| txn.amount as f64).collect();
-    let auto_threshold_minor = auto_threshold(&eligible, exponent);
+    let rules = rules(exponent);
+    let auto_threshold_minor = auto_threshold(&eligible, rules.floor_minor);
     let threshold_minor = options.threshold_minor.unwrap_or(auto_threshold_minor);
     let is_big = |txn: &Txn| scope.can_be_event(txn) && txn.amount >= threshold_minor;
 
@@ -311,6 +333,7 @@ pub fn report(records: &[Expense], options: &MomentumOptions, today: NaiveDate, 
     let ratios: Vec<f64> = counted.iter().map(|event| event.ratio).collect();
     let average_ratio = if ratios.is_empty() { NEUTRAL_RATIO } else { mean(&ratios) };
     Momentum {
+        rules,
         verdict: verdict_for(counted.len(), average_ratio),
         average_ratio,
         change_pct: (average_ratio - NEUTRAL_RATIO) * PERCENT,
@@ -620,6 +643,21 @@ mod tests {
             ]
         );
         assert_eq!(result.bins.iter().map(|bin| bin.count).collect::<Vec<_>>(), [0, 0, 0, 4, 0, 0]);
+    }
+
+    #[test]
+    fn the_report_carries_the_rules_it_used_with_the_floor_at_the_report_exponent() {
+        let result = run(&daily("2026-03-01", "2026-03-05", DAILY), &period("", ""), "2026-04-30");
+        let rules = &result.rules;
+        assert_eq!((rules.floor_minor, rules.top_percent), (200_000, 10.0));
+        assert_eq!((rules.busier_at, rules.quieter_at), (1.15, 0.85));
+        assert_eq!((rules.min_counted, rules.window_days), (4, 7));
+
+        let yen: Vec<Expense> = daily("2026-03-01", "2026-03-05", DAILY)
+            .into_iter()
+            .map(|expense| Expense { currency_exponent: 0, ..expense })
+            .collect();
+        assert_eq!(run(&yen, &period("", ""), "2026-04-30").rules.floor_minor, 2_000);
     }
 
     #[test]

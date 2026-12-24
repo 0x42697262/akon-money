@@ -47,7 +47,17 @@ data class MomentumCategoryAverage(
     val averageRatio: Double,
 )
 
+data class MomentumRules(
+    val floorMinor: Long,
+    val topPercent: Double,
+    val busierAt: Double,
+    val quieterAt: Double,
+    val minCounted: Int,
+    val windowDays: Int,
+)
+
 data class MomentumReport(
+    val rules: MomentumRules,
     val verdict: MomentumVerdict,
     val averageRatio: Double,
     val changePct: Double,
@@ -61,11 +71,4 @@ data class MomentumReport(
     val events: List<MomentumPurchase>,
     val bins: List<MomentumBin>,
     val byCategory: List<MomentumCategoryAverage>,
-) {
-    companion object {
-        const val DAYS_PER_WINDOW = 7
-        const val MIN_COUNTED = 4
-        const val BUSIER_AT = 1.15
-        const val QUIETER_AT = 0.85
-    }
-}
+)

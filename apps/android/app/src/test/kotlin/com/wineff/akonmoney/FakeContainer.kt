@@ -53,6 +53,7 @@ import com.wineff.akonmoney.domain.report.IncomeSteps
 import com.wineff.akonmoney.domain.report.LifestyleInflation
 import com.wineff.akonmoney.domain.report.MomentumOptions
 import com.wineff.akonmoney.domain.report.MomentumReport
+import com.wineff.akonmoney.domain.report.MomentumRules
 import com.wineff.akonmoney.domain.report.MomentumVerdict
 import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.report.MonthPace
@@ -179,6 +180,7 @@ class FakeUnusualRepository : UnusualRepository {
 class FakeMomentumRepository : MomentumRepository {
     override fun report(range: DateRange, options: MomentumOptions): Flow<MomentumReport> = flowOf(
         MomentumReport(
+            rules = MomentumRules(200_000L, 10.0, 1.15, 0.85, 4, 7),
             verdict = MomentumVerdict.NotEnough,
             averageRatio = 0.0,
             changePct = 0.0,

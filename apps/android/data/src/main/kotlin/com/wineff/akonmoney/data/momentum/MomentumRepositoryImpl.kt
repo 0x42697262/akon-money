@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.report.MomentumOptions
 import com.wineff.akonmoney.domain.report.MomentumOtherBuy
 import com.wineff.akonmoney.domain.report.MomentumPurchase
 import com.wineff.akonmoney.domain.report.MomentumReport
+import com.wineff.akonmoney.domain.report.MomentumRules
 import com.wineff.akonmoney.domain.report.MomentumVerdict
 import com.wineff.akonmoney.domain.repository.MomentumRepository
 import com.wineff.akonmoney.ffi.MomentumBinOut
@@ -35,6 +36,15 @@ internal class MomentumRepositoryImpl(private val runner: CoreRunner) : Momentum
 }
 
 internal fun momentumReport(out: MomentumOut): MomentumReport = MomentumReport(
+    rules =
+    MomentumRules(
+        floorMinor = out.rules.floorMinor,
+        topPercent = out.rules.topPercent,
+        busierAt = out.rules.busierAt,
+        quieterAt = out.rules.quieterAt,
+        minCounted = out.rules.minCounted.toInt(),
+        windowDays = out.rules.windowDays.toInt(),
+    ),
     verdict = out.verdict.toDomain(),
     averageRatio = out.averageRatio,
     changePct = out.changePct,
