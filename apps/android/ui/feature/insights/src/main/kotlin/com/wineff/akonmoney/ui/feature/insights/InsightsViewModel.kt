@@ -15,6 +15,7 @@ import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.ReportPreviews
 import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.ImpulseRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.MomentumRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -29,6 +30,8 @@ import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.compare.compareSummary
+import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseSummary
+import com.wineff.akonmoney.ui.feature.insights.impulse.impulseSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
 import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
@@ -65,6 +68,7 @@ class ReportSources(
     val compare: CompareRepository,
     val tags: TagRepository,
     val momentum: MomentumRepository,
+    val impulse: ImpulseRepository,
 )
 
 private sealed interface PreviewLoad {
@@ -91,6 +95,7 @@ class InsightsViewModel(
     private val previewRetry = LoadRetry()
     private val compareRetry = LoadRetry()
     private val momentumRetry = LoadRetry()
+    private val impulseRetry = LoadRetry()
     private val eventChannel = Channel<InsightsEvent>(Channel.BUFFERED)
 
     val events: Flow<InsightsEvent> = eventChannel.receiveAsFlow()
@@ -215,8 +220,33 @@ class InsightsViewModel(
                     .flatMapLatest { options -> sources.momentum.report(DateRange(), options).map(::momentumSummary) }
                     .recoverLoad(momentumRetry) { MomentumSummary.Failed(it.code) }
             }.onStart { emit(MomentumSummary.Loading) }
+    private val impulseOptions =
+        combine(
+            prefs.map { it.impulse }.distinctUntilChanged(),
+            sources.tags.tags().map { tags -> tags.mapTo(HashSet()) { it.id } }.distinctUntilChanged(),
+            currency.mainCurrency().distinctUntilChanged(),
+        ) { settings, tagIds, main ->
+            settings.keepingTags(tagIds).options(main.code)
+        }.distinctUntilChanged()
+    private val impulseEntry =
+        tab
+            .filter { it == InsightsTab.Reports }
+            .take(1)
+            .flatMapLatest {
+                impulseOptions
+                    .flatMapLatest { options ->
+                        sources.impulse.report(DateRange(), options).map { impulseSummary(it, today) }
+                    }.recoverLoad(impulseRetry) { ImpulseSummary.Failed(it.code) }
+            }.onStart { emit(ImpulseSummary.Loading) }
     private val reportEntries =
-        combine(inflation, projectionEntry, compareEntry, unusualEntry, momentumEntry, ::ReportEntries)
+        combine(
+            combine(inflation, projectionEntry, compareEntry, ::Triple),
+            unusualEntry,
+            momentumEntry,
+            impulseEntry,
+        ) { (inflation, projection, compare), unusual, momentum, impulse ->
+            ReportEntries(inflation, projection, compare, unusual, momentum, impulse)
+        }
 
     val state: StateFlow<InsightsState> =
         combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, reportEntries, ::Triple)) {
@@ -234,6 +264,7 @@ class InsightsViewModel(
                 compare = entries.compare,
                 unusual = entries.unusual,
                 momentum = entries.momentum,
+                impulse = entries.impulse,
                 monthSelection = months,
                 weekdaySelection = weekdays,
                 selectedWeekdays = chosenDays,
@@ -259,7 +290,8 @@ class InsightsViewModel(
             ReportKind.Projection, ReportKind.Unusual -> previewRetry.retry()
             ReportKind.CompareTags -> compareRetry.retry()
             ReportKind.Momentum -> momentumRetry.retry()
-            ReportKind.LifestyleInflation, ReportKind.Impulse, ReportKind.Scenarios -> Unit
+            ReportKind.Impulse -> impulseRetry.retry()
+            ReportKind.LifestyleInflation, ReportKind.Scenarios -> Unit
         }
     }
 
@@ -354,6 +386,7 @@ class InsightsViewModel(
         val compare: CompareSummary,
         val unusual: UnusualSummary,
         val momentum: MomentumSummary,
+        val impulse: ImpulseSummary,
     )
 
     private data class Inputs(

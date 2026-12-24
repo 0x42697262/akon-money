@@ -26,6 +26,10 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillActions
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillContent
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillState
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
+import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseActions
+import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseContent
+import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseEvent
+import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationActions
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationContent
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
@@ -50,6 +54,7 @@ fun routeOf(report: ReportKind): Route? = when (report) {
     ReportKind.CompareTags -> Route.CompareTags
     ReportKind.Unusual -> Route.UnusualSpending
     ReportKind.Momentum -> Route.Momentum()
+    ReportKind.Impulse -> Route.Impulse()
     else -> null
 }
 
@@ -278,6 +283,52 @@ private fun momentumActions(viewModel: MomentumViewModel, navigator: RouteNaviga
     onCustom = viewModel::setCustom,
     onAmount = viewModel::setAmount,
     onRemoveExcluded = viewModel::removeExcluded,
+    onAddTags = viewModel::openPicker,
+    picker =
+    TagPickerActions(
+        onToggle = viewModel::pickerToggle,
+        onRemove = viewModel::pickerRemove,
+        onQuery = viewModel::pickerQuery,
+        onCategory = viewModel::pickerCategory,
+        onDone = viewModel::confirmPicker,
+        onDismiss = viewModel::dismissDialog,
+    ),
+    onReset = viewModel::resetAdjust,
+    onDone = viewModel::saveAdjust,
+    onRetry = viewModel::retry,
+)
+
+@Composable
+fun ImpulseScreen(route: Route.Impulse) {
+    val viewModel = routeViewModel<ImpulseViewModel>(route)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalRouteNavigator.current
+    val actions = remember(viewModel, navigator) { impulseActions(viewModel, navigator) }
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is ImpulseEvent.SaveFailed ->
+                    scope.launch { snackbarHostState.showSnackbar(errorMessage(resources, event.code)) }
+            }
+        }
+    }
+    ImpulseContent(state, actions, snackbarHostState)
+}
+
+private fun impulseActions(viewModel: ImpulseViewModel, navigator: RouteNavigator) = ImpulseActions(
+    onBack = navigator::back,
+    onRange = viewModel::setRange,
+    onCustomRange = viewModel::setCustomRange,
+    onDismiss = viewModel::dismissDialog,
+    onMonth = viewModel::selectMonth,
+    onCell = viewModel::selectCell,
+    onAdjust = viewModel::openAdjust,
+    onCustom = viewModel::setCustom,
+    onAmount = viewModel::setAmount,
+    onRemoveTag = viewModel::removeTag,
     onAddTags = viewModel::openPicker,
     picker =
     TagPickerActions(

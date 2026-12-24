@@ -37,6 +37,8 @@ import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.DrillPart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.ImpulseOptions
+import com.wineff.akonmoney.domain.report.ImpulseReport
 import com.wineff.akonmoney.domain.report.IncomeStep
 import com.wineff.akonmoney.domain.report.IncomeSteps
 import com.wineff.akonmoney.domain.report.LifestyleInflation
@@ -54,6 +56,7 @@ import com.wineff.akonmoney.domain.report.TagComparison
 import com.wineff.akonmoney.domain.report.UnusualSpending
 import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.ImpulseRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
 import com.wineff.akonmoney.domain.repository.MomentumRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -411,6 +414,22 @@ class FakeMomentumRepository(var reportOf: (MomentumCall) -> MomentumReport) : M
 
     override fun report(range: DateRange, options: MomentumOptions): Flow<MomentumReport> {
         val call = MomentumCall(range, options)
+        calls += call
+        if (silent) return flow { awaitCancellation() }
+        return failure.guard(changes.map { reportOf(call) })
+    }
+}
+
+data class ImpulseCall(val range: DateRange, val options: ImpulseOptions)
+
+class FakeImpulseRepository(var reportOf: (ImpulseCall) -> ImpulseReport) : ImpulseRepository {
+    val calls = mutableListOf<ImpulseCall>()
+    val changes = MutableStateFlow(0)
+    val failure = FailureSwitch(failing = false)
+    var silent = false
+
+    override fun report(range: DateRange, options: ImpulseOptions): Flow<ImpulseReport> {
+        val call = ImpulseCall(range, options)
         calls += call
         if (silent) return flow { awaitCancellation() }
         return failure.guard(changes.map { reportOf(call) })

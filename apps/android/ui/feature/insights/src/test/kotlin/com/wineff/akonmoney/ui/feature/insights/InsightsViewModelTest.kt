@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
+import com.wineff.akonmoney.domain.preferences.ImpulseSettings
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
@@ -15,6 +16,7 @@ import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Highlight
+import com.wineff.akonmoney.domain.report.ImpulseOptions
 import com.wineff.akonmoney.domain.report.InflationReport
 import com.wineff.akonmoney.domain.report.InflationTier
 import com.wineff.akonmoney.domain.report.LifestyleInflation
@@ -34,6 +36,9 @@ import com.wineff.akonmoney.ui.feature.insights.compare.COMPARE_TAGS
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.compare.EATING_OUT
 import com.wineff.akonmoney.ui.feature.insights.compare.SNACKS
+import com.wineff.akonmoney.ui.feature.insights.impulse.EMPTY_IMPULSE
+import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseSummary
+import com.wineff.akonmoney.ui.feature.insights.impulse.SAMPLE_IMPULSE
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingChange
@@ -96,8 +101,9 @@ class InsightsViewModelTest {
     private val tags = FakeTagRepository(COMPARE_TAGS)
     private val unusual = FakeUnusualRepository()
     private val momentum = FakeMomentumRepository(reportOf = { EMPTY_MOMENTUM })
+    private val impulse = FakeImpulseRepository(reportOf = { EMPTY_IMPULSE })
     private val sources =
-        ReportSources(income, FakeReportPreviewRepository(projection, unusual), compare, tags, momentum)
+        ReportSources(income, FakeReportPreviewRepository(projection, unusual), compare, tags, momentum, impulse)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -316,7 +322,14 @@ class InsightsViewModelTest {
                 handle,
                 reports,
                 preferences,
-                ReportSources(income, FakeReportPreviewRepository(projection, unusual), compare, tags, momentum),
+                ReportSources(
+                    income,
+                    FakeReportPreviewRepository(projection, unusual),
+                    compare,
+                    tags,
+                    momentum,
+                    impulse,
+                ),
                 FakeCurrencyRepository(),
                 CLOCK,
             )
@@ -857,6 +870,63 @@ class InsightsViewModelTest {
 
         assertEquals(listOf(ReportKind.Impulse, ReportKind.Scenarios), reports.takeLast(2))
         assertEquals(ReportKind.Momentum, reports[reports.size - 3])
+    }
+
+    @Test
+    fun `impulse is a live report entry summarizing all time with the saved settings`() = runTest(dispatcher) {
+        val viewModel = started(onReports())
+        assertEquals(ImpulseSummary.NoSpending, viewModel.state.value.impulse)
+        assertEquals(Route.Impulse(), routeOf(ReportKind.Impulse))
+        assertEquals(ImpulseCall(DateRange(), ImpulseOptions()), impulse.calls.last())
+
+        impulse.reportOf = { SAMPLE_IMPULSE }
+        impulse.changes.value += 1
+        advanceUntilIdle()
+        assertEquals(
+            ImpulseSummary.Ready("41%", YearMonth.of(2026, 11), thisMonth = true),
+            viewModel.state.value.impulse,
+        )
+
+        impulse.reportOf = { SAMPLE_IMPULSE.copy(current = SAMPLE_IMPULSE.previous) }
+        impulse.changes.value += 1
+        advanceUntilIdle()
+        assertEquals(
+            ImpulseSummary.Ready("39%", YearMonth.of(2026, 10), thisMonth = false),
+            viewModel.state.value.impulse,
+        )
+
+        tags.items.value = COMPARE_TAGS
+        preferences.setImpulseSettings(ImpulseSettings(15_000L, "PHP", listOf(COFFEE.id, GONE_TAG_ID)))
+        advanceUntilIdle()
+        assertEquals(ImpulseCall(DateRange(), ImpulseOptions(15_000L, listOf(COFFEE.id))), impulse.calls.last())
+
+        impulse.failure.failing = true
+        preferences.setImpulseSettings(ImpulseSettings(20_000L, "PHP", listOf(COFFEE.id)))
+        advanceUntilIdle()
+        assertIs<ImpulseSummary.Failed>(viewModel.state.value.impulse)
+        impulse.failure.failing = false
+        viewModel.retryReport(ReportKind.Impulse)
+        advanceUntilIdle()
+        assertIs<ImpulseSummary.Ready>(viewModel.state.value.impulse)
+    }
+
+    @Test
+    fun `impulse loads only once Reports opens and never holds up the rest of Insights`() = runTest(dispatcher) {
+        impulse.silent = true
+        val viewModel = started()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+        assertEquals(ImpulseSummary.Loading, viewModel.state.value.impulse)
+        assertEquals(emptyList(), impulse.calls)
+
+        viewModel.selectTab(InsightsTab.Reports)
+        advanceUntilIdle()
+        assertEquals(ImpulseSummary.Loading, viewModel.state.value.impulse)
+        assertEquals(1, impulse.calls.size)
+
+        viewModel.selectTab(InsightsTab.Overview)
+        viewModel.selectTab(InsightsTab.Reports)
+        advanceUntilIdle()
+        assertEquals(1, impulse.calls.size)
     }
 
     @Test

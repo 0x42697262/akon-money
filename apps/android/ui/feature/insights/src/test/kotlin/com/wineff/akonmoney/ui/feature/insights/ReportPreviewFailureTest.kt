@@ -12,6 +12,7 @@ import com.wineff.akonmoney.domain.repository.UnusualRepository
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.compare.COMPARE_TAGS
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
+import com.wineff.akonmoney.ui.feature.insights.impulse.EMPTY_IMPULSE
 import com.wineff.akonmoney.ui.feature.insights.momentum.EMPTY_MOMENTUM
 import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
@@ -72,7 +73,14 @@ class ReportPreviewFailureTest {
     ): InsightsViewModel {
         previews = FakeReportPreviewRepository(projectionSource, unusualSource)
         val sources =
-            ReportSources(FakeIncomeRepository(), previews, compareSource, FakeTagRepository(COMPARE_TAGS), momentum)
+            ReportSources(
+                FakeIncomeRepository(),
+                previews,
+                compareSource,
+                FakeTagRepository(COMPARE_TAGS),
+                momentum,
+                FakeImpulseRepository(reportOf = { EMPTY_IMPULSE }),
+            )
         val viewModel =
             InsightsViewModel(
                 SavedStateHandle(),

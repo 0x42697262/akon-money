@@ -16,6 +16,7 @@ import com.wineff.akonmoney.ui.feature.insights.InsightsViewModel
 import com.wineff.akonmoney.ui.feature.insights.ReportSources
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareViewModel
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
+import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
 import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumViewModel
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionViewModel
@@ -72,6 +73,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
                         container.compare,
                         container.tags,
                         container.momentum,
+                        container.impulse,
                     ),
                     container.currency,
                     clock,
@@ -110,6 +112,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             },
             DrillViewModel::class.java to { extras, route -> drill(extras, route) },
             MomentumViewModel::class.java to { extras, route -> momentum(extras, route) },
+            ImpulseViewModel::class.java to { extras, route -> impulse(extras, route) },
         )
 
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -142,6 +145,16 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         savedState = extras.createSavedStateHandle(),
         adjust = (route as? Route.Momentum)?.adjust ?: false,
         momentum = container.momentum,
+        tags = container.tags,
+        preferences = container.preferences,
+        currency = container.currency,
+        clock = clock,
+    )
+
+    private fun impulse(extras: CreationExtras, route: Route?) = ImpulseViewModel(
+        savedState = extras.createSavedStateHandle(),
+        adjust = (route as? Route.Impulse)?.adjust ?: false,
+        impulse = container.impulse,
         tags = container.tags,
         preferences = container.preferences,
         currency = container.currency,
