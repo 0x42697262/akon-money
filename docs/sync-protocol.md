@@ -182,6 +182,11 @@ Binary, big-endian. The 90-byte header is the AEAD associated data, byte for byt
   ‖ u32 `key_epoch` ‖ u32 `version`. Whoever reads a wrap therefore always has the version it was
   sealed with. A client replacing a wrap seals it with the current version + 1; the server stores
   it only if that is its stored version + 1 (compare-and-set), else `409 WrapVersionStale`.
+- **`W_p` also carries a passphrase generation:** `u32 version ‖ u32 passphrase_generation ‖ nonce
+  ‖ ciphertext`, both bound in the AAD. The generation is 1 at sign-up and grows by one each time a
+  passphrase is set (a passphrase change, a recovery, a reset's re-registration); a key rotation or
+  a recovery-key replacement keeps it. It tells a device whether the passphrase changed since a
+  given `W_p`, which the version alone cannot (a rotation also replaces `W_p`).
 - **OPAQUE ciphersuite:** OPRF ristretto255, key exchange TripleDH over ristretto255 with SHA-512,
   key stretching Argon2id with `ARGON2_M_KIB = 65,536`, `ARGON2_T = 3`, `ARGON2_P = 4`. The server
   stores `ksf_version` with the account and returns it from every `*/start` call, before the client
@@ -460,7 +465,7 @@ page's transaction and reports `SyncTamperSuspected { check }`:
 | Check | Rule | Catches |
 |---|---|---|
 | `SeqGap` | a page's seqs are exactly `N+1 … N+k` | dropped ops |
-| `Rollback` | `key_epoch` is never below the epoch high-water mark, and a returned `W_p` version never below its mark, (checked at sign-in, re-auth and recovery before any wrap is used, and on every response); within an epoch, `head_seq` and the snapshot `base_seq` are never below their marks (§14.7); this decides whether the server is trusted for normal sync and never blocks a server reset (§14.5) | a server restored to an older state (point-in-time restore, a re-seed, a malicious host), an old snapshot served again, or an old key epoch whose DK a thief holds |
+| `Rollback` | `key_epoch` is never below the epoch high-water mark, and a returned `(key_epoch, W_p version)` pair never below its mark pair (so a newer epoch, as after a reset, starts a new comparison; marks only go up and are raised as soon as a higher pair's wrap opens), (checked at sign-in, re-auth and recovery before any wrap is used, and on every response); within an epoch, `head_seq` and the snapshot `base_seq` are never below their marks (§14.7); this decides whether the server is trusted for normal sync and never blocks a server reset (§14.5) | a server restored to an older state (point-in-time restore, a re-seed, a malicious host), an old snapshot served again, or an old key epoch whose DK a thief holds |
 | `DeviceSeq` | per device, `device_seq == last_device_seq + 1`; an already seen `op_id` is a harmless duplicate; a lower `device_seq` with a new `op_id`, or a higher one, fails | dropped, reordered or replayed ops of one device |
 | `OwnOps` | an op with this device's `device_id` must match a row in `sync_own_ops` or the outbox with the same `device_seq` and `op_id` | ops forged under this device's id (needs DK) or swapped |
 | `Header` | `account_id` is this account; `key_epoch` equals the device's epoch; `format_version` is known or deferred (§12) | ops moved between accounts or epochs |
@@ -767,11 +772,20 @@ server's state is trusted for normal sync; it never blocks a reset. The app expl
    same intent).
 2. **A reset always re-registers OPAQUE in the same flow**, as a passphrase change does
    (`/passphrase/start` with the reset's `reauth_token`), and builds the new `W_p` from the new
-   `export_key`, never from the login's. When the restored `W_p` version is below this device's
-   `W_p` version mark (the passphrase was changed after the restore point), the new passphrase
-   **must differ** from the one used to log in, so a retired passphrase never comes back: a host
-   that restores an old state cannot make the owner re-adopt a passphrase the host may know. The
-   owner usually types the current passphrase again.
+   `export_key`, never from the login's. The new `W_p` has the server's stored version + 1, the new
+   epoch, and passphrase generation `max(restored generation, this device's generation mark) + 1`,
+   so its `(key_epoch, W_p version)` pair is above every device's mark (the epoch is), and the
+   other devices accept it and raise their marks when they re-join; the resetting device does the
+   same, so no device reports `Rollback` afterwards.
+   - When the restored passphrase generation is below this device's generation mark (the
+     passphrase was changed after the restore point), the new passphrase **must differ** from the
+     one used to log in, so a retired passphrase never comes back: a host that restores an old
+     state cannot make the owner re-adopt a passphrase the host may know. The owner usually types
+     the current passphrase again.
+   - A device that was offline during a passphrase change has a lower generation mark, so the rule
+     above cannot fire there. Every reset therefore also shows: "If you changed your passphrase
+     after <restore date>, the passphrase you just used is an old one. Set your current
+     passphrase or a new one." Keeping the login passphrase needs an explicit confirmation.
 3. In the §8 step-3 transaction, the device takes the new `device_id` (the old one goes to
    `sync_former_ids`) and treats its own
    register as the source: it does not pull (its marks are newer than the restored state, so its
@@ -833,7 +847,8 @@ their unpushed edits remain in their automatic backups.
   `noBackupFilesDir` as DK and the token) holds `account_id`, `device_id`, the device token and
   DK. It is never in the database, so no `.db` backup can clone a device's sync identity.
 - **High-water marks** live next to it, per `account_id`, and survive sign-out, re-join and any
-  restore: the highest `key_epoch` seen, the highest `W_p` version seen, and for that epoch the
+  restore: the highest `key_epoch` seen, the highest `(key_epoch, W_p version)` pair seen
+  (compared in that order), the highest passphrase generation seen, and for that epoch the
   highest `head_seq` and snapshot `base_seq`. They are written after each committed page, so they
   can lag the database but never lead it; checks use the larger of the file and `sync_account`. A
   device that never saw the account (a fresh install) has no marks and trusts its first sign-in.
