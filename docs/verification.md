@@ -306,6 +306,9 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   rule stays with "No recent spending under this tag, so this change does nothing" and can be
   removed. A saved what-if made in the old app with two rules for one tag reads "2 changes
   combined" until that tag is changed.
+- [ ] Delete two what-ifs quickly: each snackbar's **Undo** brings back the one it names. A delete's
+  Undo after a merge in the editor leaves the merge alone. The limit field shows "7,000", refuses
+  "-500", "abc" or "." with its own message (Done off) and takes "0".
 - [ ] Home: ⋮ → Rename and Delete work at once; Delete has **Undo**. After a process kill in the
   editor (with the tag sheet open), the what-if, its unsaved changes and the sheet come back.
 - [ ] Restore a backup with a zero-amount row in an old month: Scenarios' yearly amount and window

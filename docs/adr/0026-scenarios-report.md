@@ -88,7 +88,8 @@ Scenarios code and its goldens are unchanged.
 - One codec in Rust, `store::scenario_json`, reads and writes it; Kotlin only sees records
   (`Store.saved_what_ifs`, `Store.replace_saved_what_ifs`). Strings are escaped as
   `JSON.stringify` does; numbers are written as JavaScript's `Number.prototype.toString` writes
-  them (shortest round-trip digits, plain between 1e-6 and 1e21, else `1e+21`).
+  them (shortest round-trip digits, the even one of two equally close shortest forms, plain between
+  1e-6 and 1e21, else `1e+21`). This matched node 24's `JSON.stringify` on 70,000 sample values.
 - A value **reads only if writing it back gives the same bytes.** Anything else (corrupt JSON, an
   unknown field or type, other spacing, `0.50`) is `SavedScenariosUnreadable`: home shows the error,
   and the store refuses every write and skips the rename rewrite, so the value is never changed.
@@ -127,14 +128,28 @@ different questions and the owner adjusts Impulse alone.
   stays visible above the tag sheet; "Changed" first (the plain-words change, the new bar over a
   ghost of the old one, the yearly savings), then the other tags by monthly spending. The tag
   sheet: Spend less (10 / 25 / 50 % / All of it and a 5 % slider), Set a monthly limit (an amount
-  field, any amount ≥ 0, and a slider to 120 % of the month in ₱100 steps), Pause for a while
+  field read by Rust's `evaluate_limit`, any amount ≥ 0, shown grouped, with each failure's own
+  message and Done off while the text does not read, and a slider to 120 % of the month in ₱100
+  steps that names the chosen amount), Pause for a while
   (1–12 months), the live line "This tag: ₱A → ₱B a month · saves ₱C a year", Remove change, Done;
   it is drawn inside the editor below the sticky bar and can be dragged down. Leaving with unsaved
   changes asks Keep editing / Discard / Save.
 - **Details**: savings a year (a month, spent a year, share of spending), savings by tag (bars
   growing in a stagger), "If you put it aside" (the growth line draws; ⚙ shows the rate) and the
   goal with "At your current pace" and "With this what-if" timelines.
-- The draft, the page, the open sheet and its texts live in `SavedStateHandle` (process death).
+- The draft, the page, the open sheet and its texts live in `SavedStateHandle` (process death). A
+  goal typed just before a process death is saved after the restore.
+- Tag-sheet edits, merges, removals and saves run one at a time, in the order they were made, so
+  an older result never lands last and an edit made while a save is written is kept (and reads as
+  unsaved).
+- Each Undo carries what it restores in its own snackbar event, and a new snackbar replaces the
+  old one: a delete's Undo puts back that what-if (unless one with its name exists again), and a
+  merge's Undo puts back the rules only if they have not changed since.
+- A draft open while a tag is renamed follows the new name by tag id, so Save never writes the old
+  name back over Rust's rename rewrite.
+- Unreadable saved what-ifs turn New what-if off with a reason and offer Try again.
+- List keys are typed (one per tag, the same in Changed and the other tags; one per card
+  occurrence), so no tag or what-if name can clash with another key, and a changed tag moves up.
 - Every bar track in a list spans the full row under its name and value line, so the tracks of one
   list share one width and a long amount never shortens its bar.
 - The savings (green) and warning (amber) texts take a theme-aware shade of the app's colors that
@@ -142,7 +157,8 @@ different questions and the owner adjusts Impulse alone.
   over every theme preset, light and dark, with and without pure black.
 - Insights → Reports → **Scenarios** reads "Try what-ifs on ₱X a year" (loaded only once Reports
   opens, with its own Retry); Settings → General → Reports → **Scenarios** sums up the growth,
-  length and goal and opens the report with Adjust open (`adjust = true`, once). The opened flag is
+  length and goal (checked against Rust's rules through `what_if_rules`; a stored value outside
+  them reads as the default) and opens the report with Adjust open (`adjust = true`, once). The opened flag is
   saved only with the first loaded report, so a process death before the load still opens Adjust.
 
 ## Consequences
