@@ -37,7 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -55,7 +55,6 @@ import com.wineff.akonmoney.ui.core.components.chart.MonthAxis
 import com.wineff.akonmoney.ui.core.theme.padding
 import java.time.DayOfWeek
 import java.time.YearMonth
-import kotlin.math.abs
 
 private const val GROW_MILLIS = 550
 private const val BAR_STEP_MILLIS = 25
@@ -285,8 +284,8 @@ private fun HeatCell(
     val entrance by rememberEntrance(index, CELL_STEP_MILLIS)
     val shape = RoundedCornerShape(CellCorner)
     val fill = scheme.primary.copy(alpha = cell.alpha)
-    val shade = fill.compositeLuminance(scheme.surfaceContainerHighest)
-    val text = listOf(scheme.onSurface, scheme.inverseOnSurface).maxBy { abs(it.luminance() - shade) }
+    val shade = fill.compositeOver(scheme.surfaceContainerHighest)
+    val text = readableOn(shade, listOf(scheme.onSurface, scheme.inverseOnSurface))
     Box(
         modifier =
         modifier
@@ -311,12 +310,4 @@ private fun HeatCell(
             )
         }
     }
-}
-
-private fun Color.compositeLuminance(under: Color): Float {
-    val top = alpha
-    val red = red * top + under.red * (1 - top)
-    val green = green * top + under.green * (1 - top)
-    val blue = blue * top + under.blue * (1 - top)
-    return Color(red, green, blue).luminance()
 }
