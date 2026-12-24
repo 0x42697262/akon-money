@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Proves scripts/ci-passed.sh trusts only a push-to-main run of ci.yml in this repository for the exact
-# commit: success passes (exit 0), a running one is polled, failed, cancelled or timed-out fails
-# (exit 1), and pull request, other-branch, other-commit or fork runs count as no run (exit 3).
+# commit: success passes (exit 0), a queued or running one is not waited for (exit 3, run the checks),
+# failed, cancelled or timed-out fails (exit 1), and pull request, other-branch, other-commit or fork runs
+# count as no run (exit 3).
 # Runs the script against a fake gh on PATH that replays canned API answers.
 # Usage: scripts/tests/ci-passed.sh
 set -euo pipefail
@@ -55,7 +56,6 @@ answers() {
 ci_passed() {
   got_exit=0
   FAKE_GH_DIR="$sandbox/gh" PATH="$sandbox/bin:$PATH" GITHUB_REPOSITORY="$repo" \
-    AKON_CI_POLL_SECONDS=0 AKON_CI_MAX_POLLS="${max_polls:-5}" \
     bash "$repo_root/scripts/ci-passed.sh" "$@" >"$sandbox/stdout" 2>"$sandbox/stderr" || got_exit=$?
   got_calls="$(cat "$sandbox/gh/count" 2>/dev/null || echo 0)"
 }
@@ -85,20 +85,19 @@ else
 fi
 
 answers "$(run 502 push main "$sha" in_progress "")" "$(run 502 push main "$sha" completed success)"
-expect "a run in progress that then succeeds passes" 0 2 502
+expect "a run in progress is not waited for: the release runs the checks" 3 1 ""
 
-answers "$(run 503 push main "$sha" queued "")" "$(run 503 push main "$sha" in_progress "")" \
-  "$(run 503 push main "$sha" completed failure)"
-expect "a queued run that then fails fails" 1 3 ""
+answers "$(run 503 push main "$sha" queued "")" "$(run 503 push main "$sha" completed success)"
+expect "a queued run is not waited for: the release runs the checks" 3 1 ""
+
+answers "$(run 503 push main "$sha" completed failure)"
+expect "a failed run fails" 1 1 ""
 if grep -qF "503" "$sandbox/stderr" && grep -qF "failure" "$sandbox/stderr"; then
   echo "ok: a failed run is named with its conclusion"
 else
   echo "FAIL: stderr does not name run 503 and its conclusion: $(cat "$sandbox/stderr")"
   failures=$((failures + 1))
 fi
-
-answers "$(run 504 push main "$sha" completed failure)"
-expect "a failed run fails" 1 1 ""
 
 answers "$(run 505 push main "$sha" completed cancelled)"
 expect "a cancelled run fails" 1 1 ""
@@ -108,11 +107,6 @@ expect "a timed-out run fails" 1 1 ""
 
 answers "$(run 507 push main "$sha" completed "")"
 expect "a completed run with no conclusion fails" 1 1 ""
-
-max_polls=3
-answers "$(run 508 push main "$sha" in_progress "")"
-expect "a run still in progress after the last poll fails" 1 4 ""
-unset max_polls
 
 answers ""
 expect "no run for the commit means none found" 3 1 ""
@@ -156,12 +150,6 @@ expect "the newest push run on main decides in any order" 0 1 521
 
 answers "!error"
 expect "an API error fails" 1 1 ""
-
-answers "$(run 522 push main "$sha" in_progress "")" "!error"
-expect "an API error while polling fails" 1 2 ""
-
-answers "$(run 523 push main "$sha" in_progress "")" ""
-expect "a run that vanishes while polling fails" 1 2 ""
 
 answers "$(run 524 push main "$sha" completed success)"
 for bad in "" "HEAD" "${sha:0:39}" "${sha^^}" "$sha "; do

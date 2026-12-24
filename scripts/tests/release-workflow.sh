@@ -14,6 +14,8 @@ repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 workflow="${1:-$repo_root/.github/workflows/release.yml}"
 ci_passed="${2:-$repo_root/scripts/ci-passed.sh}"
 
+readonly LOOKUP_MAX_MINUTES=5
+
 failures=0
 check() {
   local name="$1"
@@ -143,6 +145,11 @@ skip_checks_only_when_ci_passed() {
     && grep -qF $'\t''            skip_checks=(--skip-checks)' <<<"$build_step" \
     && grep -qF '          elif [ "$CHECKS" != run ]; then' <<<"$build_step"
 }
+lookup_does_not_wait() {
+  local minutes
+  minutes="$(awk -F '\t' '$2 ~ /^        timeout-minutes: [0-9]+$/ { sub(/.*: /, "", $2); print $2 }' <<<"$lookup")"
+  [ -n "$minutes" ] && [ "$minutes" -le "$LOOKUP_MAX_MINUTES" ]
+}
 failed_ci_fails_the_release() {
   [ -n "$lookup" ] \
     && [ "$(grep -c 'checks=skip' "$workflow" || true)" = 1 ] \
@@ -168,6 +175,7 @@ check "after checkout and before the build, the CI lookup asks about the checked
   lookup_asks_about_the_checked_out_commit
 check "the CI lookup asks only for ci.yml push runs on main for the exact SHA" ci_query_filters_push_main_and_sha
 check "--skip-checks is passed only when the CI lookup's output is skip" skip_checks_only_when_ci_passed
+check "the CI lookup never waits for a run: its step times out within $LOOKUP_MAX_MINUTES minutes" lookup_does_not_wait
 check "a failed, cancelled or timed-out CI run fails the release; only none found runs the checks" \
   failed_ci_fails_the_release
 

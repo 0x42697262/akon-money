@@ -2,9 +2,10 @@
 # Asks the GitHub API whether ci.yml passed on a push to main for exactly this commit, so the release
 # build can skip running scripts/check.sh again (ADR 0028). Only a push run on main of this repository's
 # .github/workflows/ci.yml for the exact SHA counts: pull request runs, other branches, other commits and
-# forks never do. The newest such run decides; a queued or running one is polled until it ends.
+# forks never do. The newest such run decides, and only once it has completed: a queued or running one is
+# not waited for, so the release runs the checks itself and is never slower than without this lookup.
 # Prints the passing run's id. Needs GITHUB_REPOSITORY and a gh token with actions: read.
-# Exit: 0 passed, 3 no such run (run the checks), 1 failed, cancelled, timed out or the API failed, 2 usage.
+# Exit: 0 passed, 3 no completed run (run the checks), 1 failed, cancelled or the API failed, 2 usage.
 # Usage: scripts/ci-passed.sh COMMIT_SHA
 set -euo pipefail
 
@@ -12,13 +13,11 @@ readonly CI_WORKFLOW_FILE="ci.yml"
 readonly CI_WORKFLOW_PATH=".github/workflows/ci.yml"
 readonly CI_EVENT="push"
 readonly CI_BRANCH="main"
-readonly POLL_SECONDS="${AKON_CI_POLL_SECONDS:-60}"
-readonly MAX_POLLS="${AKON_CI_MAX_POLLS:-45}"
 readonly RUNS_PER_PAGE=100
 readonly EXIT_PASSED=0
 readonly EXIT_FAILED=1
 readonly EXIT_USAGE=2
-readonly EXIT_NONE=3
+readonly EXIT_RUN_CHECKS=3
 
 sha="${1:-}"
 repo="${GITHUB_REPOSITORY:-}"
@@ -28,10 +27,6 @@ if [ "$#" != 1 ] || ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
 fi
 if ! [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
   echo "ERROR: GITHUB_REPOSITORY must be OWNER/REPO, got '$repo'" >&2
-  exit "$EXIT_USAGE"
-fi
-if ! [[ "$POLL_SECONDS" =~ ^[0-9]+$ && "$MAX_POLLS" =~ ^[0-9]+$ ]]; then
-  echo "ERROR: AKON_CI_POLL_SECONDS and AKON_CI_MAX_POLLS must be whole numbers" >&2
   exit "$EXIT_USAGE"
 fi
 
@@ -54,34 +49,21 @@ newest_run() {
     ' <<<"$runs"
 }
 
-polls=0
-seen=""
-while :; do
-  run="$(newest_run)" || exit "$EXIT_FAILED"
-  if [ -z "$run" ]; then
-    if [ -n "$seen" ]; then
-      echo "ERROR: CI run $seen for $sha is gone from the API" >&2
-      exit "$EXIT_FAILED"
-    fi
-    echo "No $CI_EVENT run of $CI_WORKFLOW_PATH on $CI_BRANCH for $sha; the release runs scripts/check.sh" >&2
-    exit "$EXIT_NONE"
-  fi
-  IFS=$'\t' read -r run_id run_status run_conclusion <<<"$run"
-  seen="$run_id"
-  if [ "$run_status" = completed ]; then
-    if [ "$run_conclusion" = success ]; then
-      echo "CI run $run_id already passed on $sha" >&2
-      echo "$run_id"
-      exit "$EXIT_PASSED"
-    fi
-    echo "ERROR: CI run $run_id on $sha ended with '${run_conclusion:-no conclusion}'; fix main or re-run it" >&2
-    exit "$EXIT_FAILED"
-  fi
-  if [ "$polls" -ge "$MAX_POLLS" ]; then
-    echo "ERROR: CI run $run_id on $sha is still '$run_status' after $polls polls of ${POLL_SECONDS}s" >&2
-    exit "$EXIT_FAILED"
-  fi
-  polls=$((polls + 1))
-  echo "CI run $run_id on $sha is '$run_status'; checking again in ${POLL_SECONDS}s ($polls/$MAX_POLLS)" >&2
-  sleep "$POLL_SECONDS"
-done
+run="$(newest_run)" || exit "$EXIT_FAILED"
+if [ -z "$run" ]; then
+  echo "No $CI_EVENT run of $CI_WORKFLOW_PATH on $CI_BRANCH for $sha; the release runs scripts/check.sh" >&2
+  exit "$EXIT_RUN_CHECKS"
+fi
+IFS=$'\t' read -r run_id run_status run_conclusion <<<"$run"
+if [ "$run_status" != completed ]; then
+  echo "CI run $run_id on $sha is '$run_status'; not waiting, the release runs scripts/check.sh" \
+    "(push the tag after main's CI has passed to skip it)" >&2
+  exit "$EXIT_RUN_CHECKS"
+fi
+if [ "$run_conclusion" = success ]; then
+  echo "CI run $run_id already passed on $sha" >&2
+  echo "$run_id"
+  exit "$EXIT_PASSED"
+fi
+echo "ERROR: CI run $run_id on $sha ended with '${run_conclusion:-no conclusion}'" >&2
+exit "$EXIT_FAILED"

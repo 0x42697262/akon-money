@@ -29,7 +29,7 @@ jobs:
 
       - name: Find a passing CI run for this commit
         id: ci
-        timeout-minutes: 50
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
