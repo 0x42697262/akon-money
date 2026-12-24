@@ -133,6 +133,20 @@ class ScenariosViewModelTest {
     }
 
     @Test
+    fun `the sticky bar closes the tag sheet before it opens the details`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openSaved(0)
+        viewModel.openTag("Grocery")
+        viewModel.openDetails()
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.sheet)
+        assertEquals(ScenariosPage.Details, viewModel.state.value.page)
+        viewModel.back()
+        advanceUntilIdle()
+        assertEquals(ScenariosPage.Editor, viewModel.state.value.page)
+    }
+
+    @Test
     fun `unreadable saved what-ifs show an error on home and are never written`() = runTest(dispatcher) {
         scenarios.unreadable = true
         val viewModel = started()

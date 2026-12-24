@@ -437,7 +437,9 @@ class ScenariosViewModel(
     }
 
     fun openDetails() {
-        if (draft.value != null) setPage(ScenariosPage.Details)
+        if (draft.value == null) return
+        closeSheet()
+        setPage(ScenariosPage.Details)
     }
 
     fun keepEditing() {
