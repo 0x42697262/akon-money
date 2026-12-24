@@ -154,8 +154,9 @@ class FakeReportRepository(
 
 class FakeTagRepository(initial: List<Tag> = SAMPLE_TAGS) : TagRepository {
     val items = MutableStateFlow(initial)
+    val failure = FailureSwitch(failing = false)
 
-    override fun tags(): Flow<List<Tag>> = items
+    override fun tags(): Flow<List<Tag>> = failure.guard(items)
 
     override fun mostUsed(limit: Int): Flow<List<Tag>> = items.map { it.take(limit) }
 

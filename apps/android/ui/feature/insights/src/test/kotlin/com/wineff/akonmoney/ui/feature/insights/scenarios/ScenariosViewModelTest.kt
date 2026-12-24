@@ -122,6 +122,17 @@ class ScenariosViewModelTest {
     }
 
     @Test
+    fun `retry also restarts after the tags fail to load`() = runTest(dispatcher) {
+        tags.failure.failing = true
+        val viewModel = started()
+        assertEquals(LoadState.Error, viewModel.state.value.load)
+        tags.failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+    }
+
+    @Test
     fun `unreadable saved what-ifs show an error on home and are never written`() = runTest(dispatcher) {
         scenarios.unreadable = true
         val viewModel = started()

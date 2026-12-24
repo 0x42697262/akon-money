@@ -186,11 +186,13 @@ class ScenariosViewModel(
         }.catchDomainError { ScenariosState(load = LoadState.Error) }
 
     val state: StateFlow<ScenariosState> =
-        baseLoad
-            .map { it is BaseLoad.Failed }
-            .distinctUntilChanged()
-            .flatMapLatest { failed -> if (failed) flowOf(ScenariosState(load = LoadState.Error)) else content }
-            .stateIn(
+        retries
+            .flatMapLatest {
+                baseLoad
+                    .map { it is BaseLoad.Failed }
+                    .distinctUntilChanged()
+                    .flatMapLatest { failed -> if (failed) flowOf(ScenariosState(load = LoadState.Error)) else content }
+            }.stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(ScenariosConstants.STOP_TIMEOUT_MILLIS),
                 ScenariosState(),
