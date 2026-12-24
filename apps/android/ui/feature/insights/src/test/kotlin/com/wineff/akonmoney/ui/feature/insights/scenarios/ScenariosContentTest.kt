@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.insights.scenarios
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -203,6 +204,18 @@ class ScenariosContentTest {
         compose.onNodeWithText(
             "Monthly amounts use your last 6 complete months; recent months weigh more. Transfers are left out.",
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a tag that gets a change keeps its row and moves up into changed`() {
+        val rules = mutableStateOf(EAT_IN_MORE.take(1))
+        compose.setContent { AkonTheme { ScenariosContent(editorState(rules.value), ScenariosActions()) } }
+        val before = compose.onNodeWithTag(TestTags.SCENARIOS_TAG_PREFIX + "Grocery").fetchSemanticsNode().id
+
+        rules.value = EAT_IN_MORE
+        compose.waitForIdle()
+
+        assertEquals(before, compose.onNodeWithTag(TestTags.SCENARIOS_TAG_PREFIX + "Grocery").fetchSemanticsNode().id)
     }
 
     @Test

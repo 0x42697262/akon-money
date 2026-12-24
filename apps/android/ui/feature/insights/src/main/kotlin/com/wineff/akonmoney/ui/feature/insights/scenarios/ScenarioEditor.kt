@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.insights.scenarios
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -278,19 +279,34 @@ private fun WhatIfBar(fraction: Float) {
 
 @Composable
 private fun EditorRows(editor: EditorUi, onOpenTag: (String) -> Unit) {
+    val othersLabel = if (editor.changed.isEmpty()) R.string.scenarios_your_tags else R.string.scenarios_other_tags
+    val entries =
+        buildList {
+            if (editor.changed.isNotEmpty()) add(EditorEntry.Label(KEY_CHANGED, R.string.scenarios_changed))
+            editor.changed.forEach { add(EditorEntry.Row(it)) }
+            add(EditorEntry.Label(KEY_OTHERS, othersLabel))
+            editor.others.forEach { add(EditorEntry.Row(it)) }
+        }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = MaterialTheme.padding.large),
     ) {
-        if (editor.changed.isNotEmpty()) {
-            item(key = KEY_CHANGED) { SectionLabel(stringResource(R.string.scenarios_changed), Modifier.animateItem()) }
-            items(editor.changed, key = { RowKey(it.name) }) { row -> TagRow(row, onOpenTag, Modifier.animateItem()) }
+        items(entries, key = EditorEntry::key, contentType = { it::class }) { entry ->
+            when (entry) {
+                is EditorEntry.Label -> SectionLabel(stringResource(entry.text), Modifier.animateItem())
+                is EditorEntry.Row -> TagRow(entry.row, onOpenTag, Modifier.animateItem())
+            }
         }
-        item(key = KEY_OTHERS) {
-            val label = if (editor.changed.isEmpty()) R.string.scenarios_your_tags else R.string.scenarios_other_tags
-            SectionLabel(stringResource(label), Modifier.animateItem())
-        }
-        items(editor.others, key = { RowKey(it.name) }) { row -> TagRow(row, onOpenTag, Modifier.animateItem()) }
+    }
+}
+
+private sealed interface EditorEntry {
+    val key: Any
+
+    data class Label(override val key: Int, @StringRes val text: Int) : EditorEntry
+
+    data class Row(val row: TagRowUi) : EditorEntry {
+        override val key: Any get() = RowKey(row.name)
     }
 }
 
