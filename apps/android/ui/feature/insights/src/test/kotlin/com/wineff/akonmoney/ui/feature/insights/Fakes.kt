@@ -61,6 +61,7 @@ import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -403,10 +404,12 @@ class FakeMomentumRepository(var reportOf: (MomentumCall) -> MomentumReport) : M
     val calls = mutableListOf<MomentumCall>()
     val changes = MutableStateFlow(0)
     val failure = FailureSwitch(failing = false)
+    var silent = false
 
     override fun report(range: DateRange, options: MomentumOptions): Flow<MomentumReport> {
         val call = MomentumCall(range, options)
         calls += call
+        if (silent) return flow { awaitCancellation() }
         return failure.guard(changes.map { reportOf(call) })
     }
 }

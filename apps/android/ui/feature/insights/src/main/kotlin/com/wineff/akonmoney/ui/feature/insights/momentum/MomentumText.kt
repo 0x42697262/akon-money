@@ -16,6 +16,7 @@ import java.time.LocalDate
 
 @Composable
 fun momentumSummaryText(summary: MomentumSummary): String = when (summary) {
+    MomentumSummary.Loading -> stringResource(R.string.momentum_entry_loading)
     MomentumSummary.NoSpending -> stringResource(R.string.momentum_entry_empty)
     MomentumSummary.NoBigPurchases -> stringResource(R.string.momentum_entry_no_big)
     is MomentumSummary.NeedsMore -> stringResource(R.string.momentum_entry_needs_more, summary.needed, summary.counted)

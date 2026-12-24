@@ -795,7 +795,7 @@ class InsightsViewModelTest {
 
     @Test
     fun `momentum is a live report entry summarizing all time with the saved settings`() = runTest(dispatcher) {
-        val viewModel = started()
+        val viewModel = started(onReports())
         assertEquals(MomentumSummary.NoSpending, viewModel.state.value.momentum)
         assertEquals(Route.Momentum(), routeOf(ReportKind.Momentum))
         assertEquals(MomentumCall(DateRange(), MomentumOptions()), momentum.calls.last())
@@ -822,9 +822,31 @@ class InsightsViewModelTest {
     }
 
     @Test
+    fun `momentum loads only once Reports opens and never holds up the rest of Insights`() = runTest(dispatcher) {
+        momentum.silent = true
+        val viewModel = started()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+        assertEquals(MomentumSummary.Loading, viewModel.state.value.momentum)
+        assertEquals(emptyList(), momentum.calls)
+
+        viewModel.selectTab(InsightsTab.Reports)
+        advanceUntilIdle()
+        assertEquals(InsightsTab.Reports, viewModel.state.value.tab)
+        assertEquals(MomentumSummary.Loading, viewModel.state.value.momentum)
+        assertEquals(1, momentum.calls.size)
+
+        viewModel.selectTab(InsightsTab.Overview)
+        viewModel.selectTab(InsightsTab.Reports)
+        advanceUntilIdle()
+        assertEquals(1, momentum.calls.size)
+    }
+
+    private fun onReports() = SavedStateHandle(mapOf(InsightsConstants.TAB_STATE_KEY to InsightsTab.Reports))
+
+    @Test
     fun `the momentum entry leaves out only tags that still exist`() = runTest(dispatcher) {
         preferences.setMomentumSettings(MomentumSettings(excludedTagIds = listOf(COFFEE.id, GONE_TAG_ID)))
-        started()
+        started(onReports())
 
         assertEquals(MomentumOptions(null, listOf(COFFEE.id)), momentum.calls.last().options)
     }

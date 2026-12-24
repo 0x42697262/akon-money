@@ -43,13 +43,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.DayOfWeek
@@ -195,7 +198,7 @@ class InsightsViewModel(
                 is PreviewLoad.Failed -> UnusualSummary.Failed(load.code)
             }
         }
-    private val momentumEntry =
+    private val momentumOptions =
         combine(
             prefs.map { it.momentum }.distinctUntilChanged(),
             sources.tags.tags().map { tags -> tags.mapTo(HashSet()) { it.id } }.distinctUntilChanged(),
@@ -203,8 +206,15 @@ class InsightsViewModel(
         ) { settings, tagIds, main ->
             settings.keepingTags(tagIds).options(main.code)
         }.distinctUntilChanged()
-            .flatMapLatest { options -> sources.momentum.report(DateRange(), options).map(::momentumSummary) }
-            .recoverLoad(momentumRetry) { MomentumSummary.Failed(it.code) }
+    private val momentumEntry =
+        tab
+            .filter { it == InsightsTab.Reports }
+            .take(1)
+            .flatMapLatest {
+                momentumOptions
+                    .flatMapLatest { options -> sources.momentum.report(DateRange(), options).map(::momentumSummary) }
+                    .recoverLoad(momentumRetry) { MomentumSummary.Failed(it.code) }
+            }.onStart { emit(MomentumSummary.Loading) }
     private val reportEntries =
         combine(inflation, projectionEntry, compareEntry, unusualEntry, momentumEntry, ::ReportEntries)
 

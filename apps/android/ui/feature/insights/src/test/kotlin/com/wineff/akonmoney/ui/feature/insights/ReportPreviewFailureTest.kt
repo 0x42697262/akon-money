@@ -123,6 +123,8 @@ class ReportPreviewFailureTest {
         runTest(dispatcher) {
             momentum.failure.failing = true
             val viewModel = started()
+            viewModel.selectTab(InsightsTab.Reports)
+            advanceUntilIdle()
             val failed = viewModel.state.value
 
             assertEquals(LoadState.Content, failed.load)

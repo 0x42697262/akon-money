@@ -117,6 +117,8 @@ sealed interface MomentumDialog {
 }
 
 sealed interface MomentumSummary {
+    data object Loading : MomentumSummary
+
     data object NoSpending : MomentumSummary
 
     data object NoBigPurchases : MomentumSummary
