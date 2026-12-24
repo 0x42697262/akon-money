@@ -155,7 +155,8 @@ as they are).
 
 Built by GitHub Actions on a version tag (`.github/workflows/release.yml`, ADR 0022). Versions continue the old app's 0.3.x line; versionCode = major·10⁶ + minor·10³ +
 patch (0.4.1 = 4001), so a release installs over the previous one with the same key. 0.4.1 is the
-first Kotlin release (0.4.0 was never shipped); each later M6 report ships as the next patch.
+first Kotlin release (0.4.0 was never shipped). Each new report or feature ships as the next minor
+(Momentum 0.5.0, Impulse 0.6.0, Scenarios 0.7.0); fixes ship as patches (0.5.1).
 
 1. Commit everything on `main`.
 2. The owner tags and pushes: `git tag -a vX.Y.Z -m "akon-money X.Y.Z"` and
