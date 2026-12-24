@@ -74,6 +74,7 @@
 | R | The owner cannot tell which device made a change | each op carries its `device_id` and `device_seq` inside the authenticated header; the device list shows names | P2, P5 |
 | I | DK, the passphrase or the recovery key end up in `app_state`, a log or a screenshot | never in `app_state` or any table; the debug log records error code names only; screenshots blocked on key screens | P3, P5, now (log rule) |
 | I | Android cloud backup or device transfer copies the database | `allowBackup="false"`, data extraction rules exclude everything (`docs/facts.md` F-32, F-33) | now |
+| D | A restore of an old `.db` backup while signed in replaces the data on every device | a warning first; the restored states and tombstones are ordinary ops, so the other devices' own `.db` backups still hold the earlier data | P5 |
 | I | A `.db` backup leaks content | stated in the UI: a backup is plaintext; keys are never in it | P5 |
 | D | A stolen, unrevoked phone writes junk or deletes everything | revoke plus rotate keys; every op stays in the server log until the next snapshot, and other devices keep their local copy and `.db` backups | P5 |
 | E | Malicious server data exploits a parser | all parsing and validation in Rust with no-panic lints; size limits before decoding | P2, P3 |

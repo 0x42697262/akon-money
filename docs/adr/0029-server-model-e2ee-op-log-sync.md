@@ -205,8 +205,9 @@ Until phase 5 ships, the app stays local-only.
   Every device still holds the full data locally, and `.db` backups stay the last line of
   defense.
 - Schema v8 adds UUIDs, HLCs, the outbox and sync tables, by an additive migration that keeps
-  every row; restores of v5–v7 backups keep working. What a `.db` restore means for a signed-in
-  device is an open item in `docs/sync-protocol.md`.
+  every row; restores of v5–v7 backups keep working. A `.db` restore while signed in is one big
+  local edit that replaces the data on every signed-in device, after a warning (decided
+  2026-12-25).
 - `app_state` keys and values stay byte-compatible. Tag numbers become synced data, the same on
   every device (the UUID is the identity), so values that hold tag numbers sync unchanged; expense
   ids stay local. Tags with the same name are the same tag: offline duplicates merge

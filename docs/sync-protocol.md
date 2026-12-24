@@ -501,12 +501,17 @@ For a lost device or a suspected leak. Revocation alone does not help if DK was 
 - Keys, wraps, the recovery key, `export_key` and tokens MUST NOT go in `app_state` or any table:
   `.db` backups carry the whole database.
 - `account_id`, `device_id`, cursors and HLCs are not secret and live in `sync_account`.
-- **A `.db` restore on a signed-in device** (**open O-16**): restoring an old backup cannot "undo"
-  the account, because newer HLCs win, and a v5–v7 backup gets new UUIDs, so it would duplicate
-  everything. Proposed: a restore while signed in asks "Replace the account's data with this
-  backup?"; yes writes tombstones for every live entity and upserts for every restored row with
-  fresh HLCs; the restore always clears the `sync_*` tables taken from the file and keeps this
-  device's own sync state.
+- **A `.db` restore on a signed-in device is one big local edit that syncs to every device**
+  (decided 2026-12-25, A4). Without a rule it would do nothing useful: newer HLCs win over the
+  backup's states, and a v5–v7 backup gets new UUIDs, so it would duplicate everything. So:
+  1. a warning first: "Restoring replaces the data on all your signed-in devices.";
+  2. the restore runs as today, in one transaction, and in the same transaction writes an upsert
+     with a fresh HLC for every restored entity (matched by UUID when the file is a v8 backup of
+     the same account, else with new UUIDs) and a tombstone for every live entity the backup does
+     not hold; device-only settings restore locally and do not sync;
+  3. the `sync_*` tables in the file are discarded; this device keeps its own sync state.
+
+  The ops then sync like any edit (in batches, §9). Not signed in: a restore works as today.
 
 ## 15. Endpoints
 
@@ -602,7 +607,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `SNAPSHOT_STAGING_TTL` | 1 hour | server |
 | `MAX_DEVICES` | 6 | server |
 | `ACCOUNT_QUOTA_BYTES` | 256 MiB | server |
-| `MAX_OPS_PER_DAY` | 20,000 per account (a CSV import of 10,000 rows fits) | server |
+| `MAX_OPS_PER_DAY` | 50,000 per account (a restore over 20,000 rows, a tombstone plus an upsert each, fits) | server |
 | `LOGIN_RATE` | 10 per minute per account and per IP | server |
 | `REGISTER_RATE` | 5 per hour per IP | server |
 | `RECOVERY_RATE` | 5 per hour per account and per IP | server |
@@ -750,7 +755,7 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-13 | Passphrase change: sign out other devices by default or not | owner, phase 5 |
 | O-14 | QR device linking: an audited HPKE crate and its own review | after v1 |
 | O-15 | AndroidKeyStore key with or without user authentication (background sync needs it without) | phase 3 |
-| O-16 | What a `.db` restore does on a signed-in device (§14.7) | owner, phase 2 |
+| O-16 | **DECIDED 2026-12-25 (A4):** a `.db` restore while signed in is one big local edit that syncs to every device, after a warning (§14.7) | done |
 | O-17 | The Worker-to-Durable-Object request body limit, which sets `SNAPSHOT_CHUNK_BYTES` | phase 4 |
 | O-18 | Whether RUSTSEC-2026-0387 affects `opaque-ke` 4.0.1 | phase 3 |
 | O-19 | `argon2` and `hkdf` state no audit; accept them (the owner's named set) or find a report | owner, phase 3 |
