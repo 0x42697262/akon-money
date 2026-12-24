@@ -13,6 +13,7 @@
 
 pub mod error;
 pub mod extended;
+pub mod impulse;
 pub mod momentum;
 pub mod records;
 pub mod reports;
