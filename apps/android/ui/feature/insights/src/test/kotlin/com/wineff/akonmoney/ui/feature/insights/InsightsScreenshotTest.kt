@@ -31,6 +31,7 @@ import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +69,19 @@ private fun loaded(
         days = daysUi(report, window, PESO),
     )
 }
+
+private fun allReports(): InsightsState = loaded(InsightsTab.Reports).copy(
+    inflation = InflationSummary.Ready(
+        InflationTier.Moderate,
+        InflationHeadline.ShareOfRaise("42%", "₱5,040", "₱12,000"),
+    ),
+    projection = ProjectionSummary.Ready("₱29,481", "₱36,760", 2026, "₱365,000"),
+    compare = CompareSummary.Ready(listOf("Coffee", "Snacks", "Eating Out")),
+    unusual = UnusualSummary.ThisMonth(3),
+    momentum = MomentumSummary.Ready("1.3"),
+    impulse = ImpulseSummary.Ready("41%", YearMonth.of(2026, 11), thisMonth = true),
+    scenarios = ScenariosSummary.Ready("₱319,044"),
+)
 
 private const val LARGE_TEXT_SCALE = 2f
 private const val LARGE_TEXT_QUALIFIERS = "w360dp-h1600dp-night-xhdpi"
@@ -133,64 +147,43 @@ class InsightsScreenshotTest {
     fun days() = capture("days") { InsightsContent(loaded(InsightsTab.Days), InsightsActions()) }
 
     @Test
-    fun reports() = capture("reports") { InsightsContent(loaded(InsightsTab.Reports), InsightsActions()) }
+    fun reportsBeforeAnySpending() = capture("reports") {
+        InsightsContent(loaded(InsightsTab.Reports), InsightsActions())
+    }
 
     @Test
     fun reportsWithInflation() = capture("reports-entry", prefix = "t082") {
-        val summary =
-            InflationSummary.Ready(InflationTier.Moderate, InflationHeadline.ShareOfRaise("42%", "₱5,040", "₱12,000"))
-        InsightsContent(
-            loaded(InsightsTab.Reports).copy(inflation = summary, momentum = MomentumSummary.Ready("1.3")),
-            InsightsActions(),
-        )
+        InsightsContent(allReports(), InsightsActions())
     }
 
     @Test
     fun reportsWithProjection() = capture("reports-entry", prefix = "t094") {
-        val projection = ProjectionSummary.Ready("₱29,481", "₱36,760", 2026, "₱365,000")
-        InsightsContent(
-            loaded(InsightsTab.Reports).copy(projection = projection, momentum = MomentumSummary.Ready("1.3")),
-            InsightsActions(),
-        )
+        InsightsContent(allReports(), InsightsActions())
     }
 
     @Test
     fun reportsWithCompare() = capture("reports-entry", prefix = "t061") {
-        val compare = CompareSummary.Ready(listOf("Coffee", "Snacks", "Eating Out"))
-        InsightsContent(loaded(InsightsTab.Reports).copy(compare = compare), InsightsActions())
+        InsightsContent(allReports(), InsightsActions())
     }
 
     @Test
     fun reportsWithMomentum() = capture("momentum-reports-entry", prefix = "t100") {
-        InsightsContent(
-            loaded(InsightsTab.Reports).copy(
-                unusual = UnusualSummary.ThisMonth(3),
-                momentum = MomentumSummary.Ready("1.3"),
-            ),
-            InsightsActions(),
-        )
+        InsightsContent(allReports(), InsightsActions())
     }
 
     @Test
     fun reportsWithImpulse() = capture("impulse-reports-entry", prefix = "t110") {
-        InsightsContent(
-            loaded(InsightsTab.Reports).copy(
-                momentum = MomentumSummary.Ready("1.3"),
-                impulse = ImpulseSummary.Ready("41%", YearMonth.of(2026, 11), thisMonth = true),
-            ),
-            InsightsActions(),
-        )
+        InsightsContent(allReports(), InsightsActions())
+    }
+
+    @Test
+    fun reportsWithScenarios() = capture("scenarios-reports-entry", prefix = "t120") {
+        InsightsContent(allReports(), InsightsActions())
     }
 
     @Test
     fun reportsWithUnusual() = capture("reports-entry", prefix = "t062") {
-        InsightsContent(
-            loaded(InsightsTab.Reports).copy(
-                unusual = UnusualSummary.ThisMonth(3),
-                momentum = MomentumSummary.Ready("1.3"),
-            ),
-            InsightsActions(),
-        )
+        InsightsContent(allReports(), InsightsActions())
     }
 
     @Test

@@ -25,6 +25,7 @@ import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
+import com.wineff.akonmoney.domain.preferences.ScenariosSettings
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
@@ -194,6 +195,8 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setMomentumSettings(settings: MomentumSettings) = Unit
 
     override suspend fun setImpulseSettings(settings: ImpulseSettings) = Unit
+
+    override suspend fun setScenariosSettings(settings: ScenariosSettings) = Unit
 
     override suspend fun resetInsightsFilter() = Unit
 

@@ -181,3 +181,26 @@ pub struct AppStateEntry {
     pub value: String,
     pub updated_at: String,
 }
+
+/// How a saved what-if rule changes its tag; the old app's kebab-case `type`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum SavedRuleKind {
+    Multiplier,
+    CapMonthly,
+    ZeroMonths,
+}
+
+/// One rule of a saved what-if: the tag by name and the value in the old app's unit.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SavedScenarioRule {
+    pub category: String,
+    pub kind: SavedRuleKind,
+    pub value: f64,
+}
+
+/// One saved what-if of `akon-money:metrics:saved-scenarios:v1`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SavedScenario {
+    pub name: String,
+    pub rules: Vec<SavedScenarioRule>,
+}

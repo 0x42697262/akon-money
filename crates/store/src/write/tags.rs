@@ -9,6 +9,7 @@ use rusqlite::{params, Connection, TransactionBehavior};
 use crate::error::{ErrorCode, StoreError};
 use crate::models::{NewTag, Tag, DEFAULT_TAG_CATEGORY};
 use crate::read;
+use crate::write::saved_scenarios;
 
 pub fn create(conn: &mut Connection, new: &NewTag, now: DateTime<Utc>) -> Result<Tag, StoreError> {
     create_in(conn, new, now)
@@ -43,38 +44,33 @@ pub fn create_in(conn: &Connection, new: &NewTag, now: DateTime<Utc>) -> Result<
 }
 
 /// Update tag `id`. When `new.id` is `Some(other)`, the tag is renumbered and
-/// every expense link is remapped in the same transaction.
+/// every expense link is remapped in the same transaction. A new name is also written into the
+/// saved what-ifs, which name their tags, in that transaction.
 pub fn update(conn: &mut Connection, id: i64, new: &NewTag, now: DateTime<Utc>) -> Result<Tag, StoreError> {
     let (name, category) = validate(new)?;
-    let now = now.to_rfc3339();
+    let stamp = now.to_rfc3339();
     let new_id = new.id.unwrap_or(id);
-
-    if new_id == id {
-        let changed = conn
-            .execute(
-                "UPDATE tags SET name = ?2, color = ?3, category = ?4, is_transfer = ?5, updated_at = ?6 WHERE id = ?1",
-                params![id, name, new.color, category, new.is_transfer, now],
-            )
-            .map_err(|error| duplicate_or(error, ErrorCode::TagNameTaken))?;
-        if changed == 0 {
-            return Err(StoreError::NotFound);
-        }
-        return read::tags::get(conn, id);
+    if new_id != id {
+        validate_id(new_id)?;
     }
-
-    validate_id(new_id)?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    tx.execute_batch("PRAGMA defer_foreign_keys = ON;")?;
-    let changed = tx
-        .execute(
+    let old_name = read::tags::get(&tx, id)?.name;
+    if new_id == id {
+        tx.execute(
+            "UPDATE tags SET name = ?2, color = ?3, category = ?4, is_transfer = ?5, updated_at = ?6 WHERE id = ?1",
+            params![id, name, new.color, category, new.is_transfer, stamp],
+        )
+        .map_err(|error| duplicate_or(error, ErrorCode::TagNameTaken))?;
+    } else {
+        tx.execute_batch("PRAGMA defer_foreign_keys = ON;")?;
+        tx.execute(
             "UPDATE tags SET id = ?2, name = ?3, color = ?4, category = ?5, is_transfer = ?6, updated_at = ?7 WHERE id = ?1",
-            params![id, new_id, name, new.color, category, new.is_transfer, now],
+            params![id, new_id, name, new.color, category, new.is_transfer, stamp],
         )
         .map_err(|error| duplicate_or(error, ErrorCode::TagIdOrNameTaken))?;
-    if changed == 0 {
-        return Err(StoreError::NotFound);
+        tx.execute("UPDATE expense_tags SET tag_id = ?2 WHERE tag_id = ?1", params![id, new_id])?;
     }
-    tx.execute("UPDATE expense_tags SET tag_id = ?2 WHERE tag_id = ?1", params![id, new_id])?;
+    saved_scenarios::rename_tag_in(&tx, &old_name, &name, now)?;
     tx.commit()?;
     read::tags::get(conn, new_id)
 }
@@ -260,6 +256,80 @@ mod tests {
             create(&mut conn, &new_tag(None, "Coffee", "#111111", "Custom", false), fixed_now()),
             Err(StoreError::Validation(_))
         ));
+    }
+
+    const SAVED_KEY: &str = "akon-money:metrics:saved-scenarios:v1";
+    const SAVED: &str = concat!(
+        r#"[{"name":"Less eating out","rules":[{"category":"Eating Out","type":"multiplier","value":0.5}]},"#,
+        r#"{"name":"Old","rules":[{"category":"Eating Out","type":"multiplier","value":0.30000000000000004},"#,
+        r#"{"category":"Eating Out","type":"cap-monthly","value":1234.5},"#,
+        r#"{"category":"Eating Outside","type":"zero-months","value":2}]}]"#
+    );
+
+    fn saved(conn: &Connection) -> String {
+        read::app_state::get(conn, SAVED_KEY).unwrap().value
+    }
+
+    fn with_saved(value: &str) -> (Connection, i64) {
+        let mut conn = mem();
+        let id = read::tags::list(&conn).unwrap().into_iter().find(|tag| tag.name == "Eating Out").unwrap().id;
+        crate::write::app_state::put(&mut conn, SAVED_KEY, value, fixed_now()).unwrap();
+        (conn, id)
+    }
+
+    #[test]
+    fn a_rename_rewrites_only_the_tag_names_in_the_saved_what_ifs() {
+        let (mut conn, id) = with_saved(SAVED);
+        update(&mut conn, id, &new_tag(None, "Dining \"out\"", "#000000", "Food", false), fixed_now()).unwrap();
+        let expected = SAVED.replace(r#""category":"Eating Out""#, r#""category":"Dining \"out\"""#);
+        assert_eq!(saved(&conn), expected);
+        assert!(saved(&conn).contains(r#""category":"Eating Outside""#));
+    }
+
+    #[test]
+    fn a_renumber_with_a_new_name_rewrites_them_too_and_a_same_name_edit_leaves_them() {
+        let (mut conn, id) = with_saved(SAVED);
+        update(&mut conn, id, &new_tag(None, "Eating Out", "#FFFFFF", "Treats", false), fixed_now()).unwrap();
+        assert_eq!(saved(&conn), SAVED);
+        update(&mut conn, id, &new_tag(Some(400), "Takeout", "#FFFFFF", "Treats", false), fixed_now()).unwrap();
+        assert_eq!(saved(&conn), SAVED.replace(r#""category":"Eating Out""#, r#""category":"Takeout""#));
+    }
+
+    #[test]
+    fn an_unreadable_value_is_left_as_it_is_and_the_rename_still_lands() {
+        let odd = r#"[ {"name":"A","rules":[{"category":"Eating Out","type":"multiplier","value":0.50}]}]"#;
+        let (mut conn, id) = with_saved(odd);
+        update(&mut conn, id, &new_tag(None, "Takeout", "#000000", "Food", false), fixed_now()).unwrap();
+        assert_eq!(saved(&conn), odd);
+        assert_eq!(read::tags::get(&conn, id).unwrap().name, "Takeout");
+    }
+
+    #[test]
+    fn a_failing_rewrite_rolls_the_whole_rename_back_in_place_and_on_a_renumber() {
+        let (mut conn, id) = with_saved(SAVED);
+        conn.execute_batch(
+            "CREATE TRIGGER refuse_saved BEFORE UPDATE ON app_state BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+        let in_place = update(&mut conn, id, &new_tag(None, "Takeout", "#000000", "Food", false), fixed_now());
+        assert!(in_place.is_err());
+        assert_eq!(read::tags::get(&conn, id).unwrap().name, "Eating Out");
+        let renumbered = update(&mut conn, id, &new_tag(Some(777), "Takeout", "#000000", "Food", false), fixed_now());
+        assert!(renumbered.is_err());
+        assert!(read::tags::get(&conn, 777).is_err());
+        assert_eq!(read::tags::get(&conn, id).unwrap().name, "Eating Out");
+        assert_eq!(saved(&conn), SAVED);
+    }
+
+    #[test]
+    fn a_refused_rename_leaves_the_saved_what_ifs_unchanged() {
+        let (mut conn, id) = with_saved(SAVED);
+        create(&mut conn, &new_tag(None, "Takeout", "#000000", "Food", false), fixed_now()).unwrap();
+        let refused = update(&mut conn, id, &new_tag(None, "Takeout", "#000000", "Food", false), fixed_now());
+        assert!(matches!(refused, Err(StoreError::Validation(ErrorCode::TagNameTaken))));
+        let renumbered = update(&mut conn, id, &new_tag(Some(900), "Takeout", "#000000", "Food", false), fixed_now());
+        assert!(matches!(renumbered, Err(StoreError::Validation(ErrorCode::TagIdOrNameTaken))));
+        assert_eq!(saved(&conn), SAVED);
     }
 
     #[test]

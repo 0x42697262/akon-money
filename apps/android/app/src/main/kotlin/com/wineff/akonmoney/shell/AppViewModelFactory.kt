@@ -20,6 +20,7 @@ import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
 import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumViewModel
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionViewModel
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosViewModel
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualViewModel
 import com.wineff.akonmoney.ui.feature.more.MoreViewModel
 import com.wineff.akonmoney.ui.feature.more.needsdate.NeedsDateViewModel
@@ -49,7 +50,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             NeedsDateViewModel::class.java to
                 { extras, _ -> NeedsDateViewModel(extras.createSavedStateHandle(), container.dateRepair) },
             SettingsViewModel::class.java to { _, _ ->
-                SettingsViewModel(container.preferences, container.currency, container.tags)
+                SettingsViewModel(container.preferences, container.currency, container.tags, container.scenarios)
             },
             CurrencySettingsViewModel::class.java to { extras, _ ->
                 CurrencySettingsViewModel(
@@ -74,6 +75,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
                         container.tags,
                         container.momentum,
                         container.impulse,
+                        container.scenarios,
                     ),
                     container.currency,
                     clock,
@@ -113,6 +115,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             DrillViewModel::class.java to { extras, route -> drill(extras, route) },
             MomentumViewModel::class.java to { extras, route -> momentum(extras, route) },
             ImpulseViewModel::class.java to { extras, route -> impulse(extras, route) },
+            ScenariosViewModel::class.java to { extras, route -> scenarios(extras, route) },
         )
 
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -159,6 +162,15 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         preferences = container.preferences,
         currency = container.currency,
         clock = clock,
+    )
+
+    private fun scenarios(extras: CreationExtras, route: Route?) = ScenariosViewModel(
+        savedState = extras.createSavedStateHandle(),
+        adjust = (route as? Route.Scenarios)?.adjust ?: false,
+        scenarios = container.scenarios,
+        tags = container.tags,
+        preferences = container.preferences,
+        currency = container.currency,
     )
 
     private fun history(extras: CreationExtras) = HistoryViewModel(

@@ -153,7 +153,7 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] **Reports**: "Lifestyle inflation", "Projection and year-end", "Compare tags" and "Unusual
   spending" are live, each with a summary line ("Next month ₱… – ₱…", "Pick tags to compare" or
   "<tag> vs <tag>", "Nothing unusual lately" or the count this month); Momentum and Impulse are
-  live too (see their sections), and Scenarios shows "Coming soon".
+  live too (see their sections), and so is Scenarios; no row shows "Coming soon" any more.
 
 ## Projection and year-end
 
@@ -194,7 +194,7 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 
 - [ ] Insights → Reports: **Momentum** is a live row (not Coming soon) with "After a big buy you
   spend 1.3× a normal week", "Needs 4 big purchases to tell · N so far", "No big purchases yet" or
-  "Needs some spending first"; Scenarios stays Coming soon.
+  "Needs some spending first".
 - [ ] The report opens on **All**; changing the period reloads it. The verdict card shows the pill
   (▲ Busier / ▼ Quieter / ≈ About the same / Not enough yet), the ratio, the gauge mark sliding into
   place, "Based on N big purchases…" and "Big = ₱X or more (Auto)" with **Adjust**.
@@ -269,6 +269,60 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] A period without spending shows "No spending in this period"; no spending at all shows "No
   spending yet"; a failing load shows the error screen with **Retry**, and the Reports row shows
   its own **Try again**. 200% text and the light theme keep every amount and label readable.
+
+## Scenarios
+
+- [ ] Before installing, note the saved what-ifs the old app left (`akon-money:metrics:saved-scenarios:v1`,
+  for example "Less eating out"). After installing, they appear on the Scenarios home with the
+  same names and rules; open one, change nothing, go back: no question is asked, and a `.db`
+  export still holds the value byte for byte.
+- [ ] Insights → Reports: **Scenarios** is a live row with "Try what-ifs on ₱X a year", "Needs
+  some spending first" or "Needs a complete month first"; it loads only once Reports opens.
+- [ ] Home reads "You spend ₱X a year"; the yearly amount does not change while you add expenses
+  this month (the baseline uses complete months) and moves on the first of the next month.
+- [ ] **New what-if** → **Pick from suggestions**: each preset shows its savings, or is dimmed with
+  a reason (no flexible tags, no spending last year, already at last year's pace, no purchases of
+  ₱2,000 or more, saves nothing). Trim and Pause pick only Coffee, Snacks, Eating Out, Fun,
+  Gadgets, Clothes, Gifts or Shopping; no preset ever pauses or zeroes Rent.
+- [ ] **I want to save ₱__ a year**: typing updates the proposal live; "Leave bills and rent alone"
+  is on and keeps Rent and bill tags out; a too-large target says how far the tags go; a bad
+  amount shows the error and Create is off. **Start from scratch** opens an empty what-if.
+- [ ] Editor: tapping a tag opens the sheet below the sticky bar, which stays readable; Spend less
+  (chips and the 5 % slider), Set a monthly limit (the field takes 0 and any amount; the slider
+  reaches 120 % of the month in ₱100 steps) and Pause for a while (1–12 months) update "This tag:
+  ₱A → ₱B a month · saves ₱C a year", the sticky numbers (they count up or down) and the row's bar
+  over its ghost bar; the changed tag slides up into "Changed". Remove change and Done close the
+  sheet; dragging it down closes it too.
+- [ ] ⋮ → **Add suggestions** / **Save a set amount** add only tags you have not changed; the
+  snackbar says "N tags added, M kept yours" and **Undo** restores your changes.
+- [ ] The title (tap to rename) shows the unsaved dot until **Save**; saving under the name of
+  another saved what-if asks first ("Replaces the saved one") and replaces it in place. Back with
+  unsaved changes asks Keep editing / Discard / Save.
+- [ ] The sticky bar opens **Details**: savings a year, by tag (bars grow in), "If you put it aside"
+  (the line draws; ⚙ sets 0–12 % and 5 / 10 / 20 years, saved only on Done; Reset to defaults
+  returns to 6 % and 10 years) and the goal: entering a goal and a monthly set-aside shows "At your
+  current pace" and "With this what-if … sooner"; leaving and reopening keeps both amounts.
+- [ ] Rename a tag that a saved what-if uses: the what-if shows the new name. Delete such a tag: the
+  rule stays with "No recent spending under this tag, so this change does nothing" and can be
+  removed. A saved what-if made in the old app with two rules for one tag reads "2 changes
+  combined" until that tag is changed.
+- [ ] Save a goal, switch the main currency, open Scenarios, switch back: the goal is still there.
+- [ ] Open a saved what-if, change a tag, then rename that tag in Tags (also with a renumber): back in
+  the editor the row shows the new name and Save keeps it.
+- [ ] At 200 % text the tag sheet's live line and Done stay on screen without scrolling.
+- [ ] Delete two what-ifs quickly: each snackbar's **Undo** brings back the one it names. A delete's
+  Undo after a merge in the editor leaves the merge alone. The limit field shows "7,000", refuses
+  "-500", "abc" or "." with its own message (Done off) and takes "0".
+- [ ] Home: ⋮ → Rename and Delete work at once; Delete has **Undo**. After a process kill in the
+  editor (with the tag sheet open), the what-if, its unsaved changes and the sheet come back.
+- [ ] Restore a backup with a zero-amount row in an old month: Scenarios' yearly amount and window
+  do not change because of it. In every theme preset (light and dark, pure black on and off) the
+  green savings and amber warning texts stay easy to read.
+- [ ] Settings → General → **Reports → Scenarios** reads "Default growth, default length" (then
+  e.g. "6.5% a year, 20 years, goal ₱200,000") and opens Scenarios with Adjust open, once.
+- [ ] No spending shows "No spending yet"; spending only this month shows "No complete month yet";
+  a failing load shows the error screen with **Retry**, and the Reports row its own **Try again**.
+  200% text and the light theme keep every amount and label readable.
 
 ## Report errors
 

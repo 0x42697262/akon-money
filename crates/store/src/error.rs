@@ -91,6 +91,10 @@ pub enum ErrorCode {
     MainCurrencyNeedsDates { expense_id: i64 },
     #[error("app state key must not be blank")]
     AppStateKeyBlank,
+    #[error("the saved what-ifs are not in the format this app reads, so they are left unchanged")]
+    SavedScenariosUnreadable,
+    #[error("a what-if needs a name")]
+    ScenarioNameRequired,
     #[error("database schema version {version} is newer than supported version {supported}")]
     SchemaTooNew { version: i64, supported: i64 },
     #[error("invalid backup: {cause}")]

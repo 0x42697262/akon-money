@@ -103,6 +103,7 @@ internal fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavig
     onHeaderTapFilter = viewModel::setHeaderTapFilter,
     onMomentum = { navigator.navigate(Route.Momentum(adjust = true)) },
     onImpulse = { navigator.navigate(Route.Impulse(adjust = true)) },
+    onScenarios = { navigator.navigate(Route.Scenarios(adjust = true)) },
 )
 
 @Composable

@@ -135,6 +135,7 @@ data class Preferences(
     val recentColors: List<String> = emptyList(),
     val momentum: MomentumSettings = MomentumSettings.DEFAULT,
     val impulse: ImpulseSettings = ImpulseSettings.DEFAULT,
+    val scenarios: ScenariosSettings = ScenariosSettings.DEFAULT,
 ) {
     val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage
 

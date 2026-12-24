@@ -41,6 +41,8 @@ private fun expectedReading(code: ErrorCode): Reads = when (code) {
     is ErrorCode.ExpenseDateUnreadable -> Reads.Specific
     is ErrorCode.MainCurrencyNeedsDates -> Reads.Specific
     ErrorCode.AppStateKeyBlank -> Reads.Generic
+    ErrorCode.SavedScenariosUnreadable -> Reads.Specific
+    ErrorCode.ScenarioNameRequired -> Reads.Specific
     is ErrorCode.SchemaTooNew -> Reads.Specific
     ErrorCode.BackupUnreadable -> Reads.Specific
     ErrorCode.BackupIntegrityFailed -> Reads.Specific
@@ -135,6 +137,9 @@ class ErrorMessagesTest {
             ErrorCode.TagIdNegative to "Tag ID must be a non-negative integer",
             ErrorCode.TagNameTaken to "A tag with that name already exists",
             ErrorCode.TagIdOrNameTaken to "A tag with that ID or name already exists",
+            ErrorCode.SavedScenariosUnreadable to
+                "Your saved what-ifs are in a format this app can’t read, so they were left as they are.",
+            ErrorCode.ScenarioNameRequired to "Give the what-if a name",
         )
     }
 

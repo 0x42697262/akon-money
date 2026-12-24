@@ -20,6 +20,7 @@ import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
+import com.wineff.akonmoney.domain.preferences.ScenariosSettings
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
@@ -82,6 +83,7 @@ object PreferenceKeys {
     const val RECENT_COLORS = "akon-money:recent-colors:v1"
     const val MOMENTUM_SETTINGS = "akon-money:momentum:settings:v1"
     const val IMPULSE_SETTINGS = "akon-money:impulse:settings:v1"
+    const val SCENARIOS_SETTINGS = "akon-money:scenarios:settings:v1"
 }
 
 internal object PreferenceFields {
@@ -103,6 +105,11 @@ internal object PreferenceFields {
     const val MOMENTUM_CURRENCY = "currency"
     const val MOMENTUM_EXCLUDED = "excluded_tag_ids"
     const val IMPULSE_TAGS = "tag_ids"
+    const val SCENARIOS_GROWTH = "growth_basis_points"
+    const val SCENARIOS_YEARS = "chart_years"
+    const val SCENARIOS_GOAL = "goal_minor"
+    const val SCENARIOS_SET_ASIDE = "set_aside_minor"
+    const val SCENARIOS_CURRENCY = "currency"
 }
 
 object PreferenceCodec {
@@ -214,6 +221,7 @@ object PreferenceCodec {
             PreferenceKeys.RECENT_COLORS to ::isColorArray,
             PreferenceKeys.MOMENTUM_SETTINGS to ::isMomentumSettings,
             PreferenceKeys.IMPULSE_SETTINGS to ::isImpulseSettings,
+            PreferenceKeys.SCENARIOS_SETTINGS to ::isScenariosSettings,
         )
 
     fun malformedKeys(raw: Map<String, String>): Set<String> =
@@ -273,6 +281,7 @@ object PreferenceCodec {
             recentColors = decodeColors(raw[PreferenceKeys.RECENT_COLORS]),
             momentum = decodeMomentumSettings(raw[PreferenceKeys.MOMENTUM_SETTINGS]),
             impulse = decodeImpulseSettings(raw[PreferenceKeys.IMPULSE_SETTINGS]),
+            scenarios = decodeScenariosSettings(raw[PreferenceKeys.SCENARIOS_SETTINGS]),
         )
     }
 
@@ -282,6 +291,16 @@ object PreferenceCodec {
             PreferenceFields.MOMENTUM_CURRENCY to (settings.thresholdCurrency?.let(::JsonPrimitive) ?: JsonNull),
             PreferenceFields.MOMENTUM_EXCLUDED to
                 JsonArray(settings.excludedTagIds.distinct().sorted().map(::JsonPrimitive)),
+        ),
+    ).toString()
+
+    fun encodeScenariosSettings(settings: ScenariosSettings): String = JsonObject(
+        mapOf(
+            PreferenceFields.SCENARIOS_GROWTH to (settings.growthBasisPoints?.let(::JsonPrimitive) ?: JsonNull),
+            PreferenceFields.SCENARIOS_YEARS to (settings.chartYears?.let(::JsonPrimitive) ?: JsonNull),
+            PreferenceFields.SCENARIOS_GOAL to (settings.goalMinor?.let(::JsonPrimitive) ?: JsonNull),
+            PreferenceFields.SCENARIOS_SET_ASIDE to (settings.setAsideMinor?.let(::JsonPrimitive) ?: JsonNull),
+            PreferenceFields.SCENARIOS_CURRENCY to (settings.currency?.let(::JsonPrimitive) ?: JsonNull),
         ),
     ).toString()
 
@@ -452,6 +471,36 @@ object PreferenceCodec {
             (currency == null || currency == JsonNull || (currency as? JsonPrimitive)?.isString == true) &&
             (tags == null || tags == JsonNull || tags.toString().let(::isIdArray))
     } == true
+
+    private fun isScenariosSettings(raw: String): Boolean = parseObject(raw)?.let { saved ->
+        val numbers =
+            listOf(
+                PreferenceFields.SCENARIOS_GROWTH,
+                PreferenceFields.SCENARIOS_YEARS,
+                PreferenceFields.SCENARIOS_GOAL,
+                PreferenceFields.SCENARIOS_SET_ASIDE,
+            ).map { saved[it] }
+        val currency = saved[PreferenceFields.SCENARIOS_CURRENCY]
+        numbers.all { it == null || it == JsonNull || it.wholeNumber() != null } &&
+            (currency == null || currency == JsonNull || (currency as? JsonPrimitive)?.isString == true)
+    } == true
+
+    private fun decodeScenariosSettings(raw: String?): ScenariosSettings {
+        val saved = parseObject(raw) ?: return ScenariosSettings.DEFAULT
+        val goal = saved[PreferenceFields.SCENARIOS_GOAL].positiveLong()
+        val setAside = saved[PreferenceFields.SCENARIOS_SET_ASIDE].positiveLong()
+        val currency = (saved[PreferenceFields.SCENARIOS_CURRENCY] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return ScenariosSettings(
+            growthBasisPoints = saved[PreferenceFields.SCENARIOS_GROWTH].wholeNumber()?.toInt(),
+            chartYears = saved[PreferenceFields.SCENARIOS_YEARS].wholeNumber()?.takeIf { it > 0 }?.toInt(),
+            goalMinor = goal,
+            setAsideMinor = setAside,
+            currency = currency.takeIf { goal != null || setAside != null },
+        )
+    }
+
+    private fun JsonElement?.wholeNumber(): Long? =
+        (this as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it in 0..Int.MAX_VALUE }
 
     private fun decodeImpulseSettings(raw: String?): ImpulseSettings {
         val saved = parseObject(raw) ?: return ImpulseSettings.DEFAULT

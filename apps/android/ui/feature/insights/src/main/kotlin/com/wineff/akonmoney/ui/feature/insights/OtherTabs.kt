@@ -15,7 +15,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -26,12 +25,10 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
-import com.wineff.akonmoney.ui.core.components.Pill
 import com.wineff.akonmoney.ui.core.components.tagColor
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.InsightIcons
 import com.wineff.akonmoney.ui.core.settings.widget.PreferenceGroupHeader
-import com.wineff.akonmoney.ui.core.theme.DISABLED_ALPHA
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.compare.compareSummaryText
@@ -43,6 +40,8 @@ import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
 import com.wineff.akonmoney.ui.feature.insights.momentum.momentumSummaryText
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummaryText
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosSummary
+import com.wineff.akonmoney.ui.feature.insights.scenarios.scenariosSummaryText
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.unusualSummaryText
 import com.wineff.akonmoney.ui.core.R as CoreR
@@ -220,6 +219,7 @@ internal fun LazyListScope.reportsTab(
     unusual: UnusualSummary,
     momentum: MomentumSummary,
     impulse: ImpulseSummary,
+    scenarios: ScenariosSummary,
     onOpenReport: (ReportKind) -> Unit,
     onRetryReport: (ReportKind) -> Unit,
 ) {
@@ -269,7 +269,13 @@ internal fun LazyListScope.reportsTab(
                     retry.takeIf { impulse is ImpulseSummary.Failed },
                 )
 
-            else -> ReportRow(report)
+            ReportKind.Scenarios ->
+                LiveReportRow(
+                    report,
+                    scenariosSummaryText(scenarios),
+                    onOpenReport,
+                    retry.takeIf { scenarios is ScenariosSummary.Failed },
+                )
         }
     }
 }
@@ -316,31 +322,6 @@ private fun LiveReportRow(
 @Composable
 private fun subtitleColor(failed: Boolean): Color =
     if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-
-@Composable
-private fun ReportRow(report: ReportKind) {
-    Row(
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.medium)
-            .testTag(TestTags.INSIGHTS_REPORT_PREFIX + report.name.lowercase()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
-    ) {
-        Icon(
-            report.icon(),
-            contentDescription = null,
-            modifier = Modifier.alpha(DISABLED_ALPHA),
-        )
-        Text(
-            text = stringResource(report.title()),
-            modifier = Modifier.weight(1f).alpha(DISABLED_ALPHA),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Pill(text = stringResource(R.string.insights_coming_soon), style = MaterialTheme.typography.labelSmall)
-    }
-}
 
 private fun ReportKind.icon(): ImageVector = when (this) {
     ReportKind.Projection -> InsightIcons.QueryStats

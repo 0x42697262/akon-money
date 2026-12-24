@@ -18,6 +18,7 @@ import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
+import com.wineff.akonmoney.domain.preferences.ScenariosSettings
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
@@ -180,6 +181,9 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setMomentumSettings(settings: MomentumSettings) = prefs.update { it.copy(momentum = settings) }
 
     override suspend fun setImpulseSettings(settings: ImpulseSettings) = prefs.update { it.copy(impulse = settings) }
+
+    override suspend fun setScenariosSettings(settings: ScenariosSettings) =
+        prefs.update { it.copy(scenarios = settings) }
 
     override suspend fun resetInsightsFilter() = prefs.update {
         it.copy(insightsGroupBy = Preferences().insightsGroupBy)

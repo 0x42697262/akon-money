@@ -51,6 +51,9 @@ import com.wineff.akonmoney.ui.feature.insights.momentum.RENT
 import com.wineff.akonmoney.ui.feature.insights.momentum.SAMPLE_MOMENTUM
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.projectionData
+import com.wineff.akonmoney.ui.feature.insights.scenarios.EMPTY_SCENARIOS
+import com.wineff.akonmoney.ui.feature.insights.scenarios.FakeScenariosRepository
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.SAMPLE_UNUSUAL
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import kotlinx.coroutines.Dispatchers
@@ -102,8 +105,17 @@ class InsightsViewModelTest {
     private val unusual = FakeUnusualRepository()
     private val momentum = FakeMomentumRepository(reportOf = { EMPTY_MOMENTUM })
     private val impulse = FakeImpulseRepository(reportOf = { EMPTY_IMPULSE })
+    private val scenarios = FakeScenariosRepository()
     private val sources =
-        ReportSources(income, FakeReportPreviewRepository(projection, unusual), compare, tags, momentum, impulse)
+        ReportSources(
+            income,
+            FakeReportPreviewRepository(projection, unusual),
+            compare,
+            tags,
+            momentum,
+            impulse,
+            scenarios,
+        )
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -329,6 +341,7 @@ class InsightsViewModelTest {
                     tags,
                     momentum,
                     impulse,
+                    scenarios,
                 ),
                 FakeCurrencyRepository(),
                 CLOCK,
@@ -927,6 +940,41 @@ class InsightsViewModelTest {
         viewModel.selectTab(InsightsTab.Reports)
         advanceUntilIdle()
         assertEquals(1, impulse.calls.size)
+    }
+
+    @Test
+    fun `scenarios is a live report entry with the yearly spending, loaded only once Reports opens`() =
+        runTest(dispatcher) {
+            val viewModel = started()
+            assertEquals(ScenariosSummary.Loading, viewModel.state.value.scenarios)
+            assertEquals(0, scenarios.reportCalls)
+            assertEquals(Route.Scenarios(), routeOf(ReportKind.Scenarios))
+
+            viewModel.selectTab(InsightsTab.Reports)
+            advanceUntilIdle()
+            assertEquals(ScenariosSummary.Ready("₱319,044"), viewModel.state.value.scenarios)
+            viewModel.selectTab(InsightsTab.Overview)
+            viewModel.selectTab(InsightsTab.Reports)
+            advanceUntilIdle()
+            assertEquals(1, scenarios.reportCalls)
+
+            scenarios.reports.value = EMPTY_SCENARIOS.copy(historyCount = 4)
+            advanceUntilIdle()
+            assertEquals(ScenariosSummary.NoCompleteMonth, viewModel.state.value.scenarios)
+            scenarios.reports.value = EMPTY_SCENARIOS
+            advanceUntilIdle()
+            assertEquals(ScenariosSummary.NoSpending, viewModel.state.value.scenarios)
+        }
+
+    @Test
+    fun `a failed scenarios entry shows its error and retries on its own`() = runTest(dispatcher) {
+        scenarios.failure.failing = true
+        val viewModel = started(onReports())
+        assertIs<ScenariosSummary.Failed>(viewModel.state.value.scenarios)
+        scenarios.failure.failing = false
+        viewModel.retryReport(ReportKind.Scenarios)
+        advanceUntilIdle()
+        assertIs<ScenariosSummary.Ready>(viewModel.state.value.scenarios)
     }
 
     @Test

@@ -182,5 +182,15 @@
         <item quantity="one">%1$s, %2$d tag</item>
         <item quantity="other">%1$s, %2$d tags</item>
     </plurals>
+    <string name="settings_scenarios">Scenarios</string>
+    <string name="settings_scenarios_rate">%1$s a year</string>
+    <string name="settings_scenarios_default_rate">Default growth</string>
+    <plurals name="settings_scenarios_years">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
+    </plurals>
+    <string name="settings_scenarios_default_years">default length</string>
+    <string name="settings_scenarios_summary">%1$s, %2$s</string>
+    <string name="settings_scenarios_with_goal">%1$s, goal %2$s</string>
     <string name="settings_reports_info">Report settings are saved in the database, so backups carry them.</string>
 </resources>

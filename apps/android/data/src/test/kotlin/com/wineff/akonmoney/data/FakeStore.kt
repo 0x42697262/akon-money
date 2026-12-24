@@ -39,6 +39,7 @@ import com.wineff.akonmoney.ffi.OverviewOut
 import com.wineff.akonmoney.ffi.RateInputRecord
 import com.wineff.akonmoney.ffi.RateNeedOut
 import com.wineff.akonmoney.ffi.RestoreOutcomeOut
+import com.wineff.akonmoney.ffi.SavedWhatIfRecord
 import com.wineff.akonmoney.ffi.SpendingTierOut
 import com.wineff.akonmoney.ffi.StoreInterface
 import com.wineff.akonmoney.ffi.StoredRateOut
@@ -46,6 +47,14 @@ import com.wineff.akonmoney.ffi.TagComparisonOut
 import com.wineff.akonmoney.ffi.TagOut
 import com.wineff.akonmoney.ffi.TagUsageOut
 import com.wineff.akonmoney.ffi.UndatedExpenseOut
+import com.wineff.akonmoney.ffi.WhatIfBaselineRecord
+import com.wineff.akonmoney.ffi.WhatIfEditInput
+import com.wineff.akonmoney.ffi.WhatIfGoalOut
+import com.wineff.akonmoney.ffi.WhatIfImpactOut
+import com.wineff.akonmoney.ffi.WhatIfProposalOut
+import com.wineff.akonmoney.ffi.WhatIfReportOut
+import com.wineff.akonmoney.ffi.WhatIfRuleRecord
+import com.wineff.akonmoney.ffi.WhatIfRulesOut
 import kotlinx.coroutines.CoroutineDispatcher
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -114,6 +123,12 @@ open class FakeStore : StoreInterface {
 
     override fun impulse(from: String, to: String, options: ImpulseOptionsInput, zoneId: String): ImpulseOut =
         unsupported()
+
+    override fun whatIfs(zoneId: String): WhatIfReportOut = unsupported()
+
+    override fun savedWhatIfs(): List<SavedWhatIfRecord> = unsupported()
+
+    override fun replaceSavedWhatIfs(scenarios: List<SavedWhatIfRecord>): Unit = unsupported()
 
     override fun applyRate(fromCode: String, rate: RateInputRecord): Long = unsupported()
 
@@ -236,11 +251,18 @@ open class FakeStore : StoreInterface {
         .sortedWith(compareBy({ it.fromCode }, { it.toCode }))
 }
 
-internal class FakeCore(override val store: StoreInterface, private val knownZone: (String) -> Boolean = { true }) :
-    AkonCore {
+internal class FakeCore(
+    override val store: StoreInterface,
+    private val whatIf: WhatIfCalls = WhatIfCalls(),
+    private val knownZone: (String) -> Boolean = { true },
+) : AkonCore {
     override fun currencies(): List<CurrencyOut> = TEST_CURRENCIES
 
     override fun evaluateAmount(expression: String, currencyCode: String): Long = throw UnsupportedOperationException()
+
+    override fun evaluateLimit(expression: String, currencyCode: String): Long = whatIf.limit(expression, currencyCode)
+
+    override fun whatIfRules(exponent: Int): WhatIfRulesOut = whatIf.rules(exponent)
 
     override fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long =
         throw UnsupportedOperationException()
@@ -256,8 +278,40 @@ internal class FakeCore(override val store: StoreInterface, private val knownZon
 
     override fun minorToLegacyMajor(minor: Long, exponent: Int): Double = BigDecimal.valueOf(minor, exponent).toDouble()
 
+    override fun whatIfApply(
+        baseline: WhatIfBaselineRecord,
+        rules: List<WhatIfRuleRecord>,
+        growthBp: Int,
+        years: Int,
+    ): WhatIfImpactOut = whatIf.apply(baseline, rules, growthBp, years)
+
+    override fun whatIfSolve(
+        baseline: WhatIfBaselineRecord,
+        targetMinor: Long,
+        leaveBills: Boolean,
+    ): WhatIfProposalOut = whatIf.solve(baseline, targetMinor, leaveBills)
+
+    override fun whatIfGoal(goalMinor: Long, setAsideMinor: Long, savingsAnnualMinor: Long): WhatIfGoalOut? =
+        whatIf.goal(goalMinor, setAsideMinor, savingsAnnualMinor)
+
+    override fun whatIfRule(tag: String, edit: WhatIfEditInput, exponent: Int): WhatIfRuleRecord =
+        whatIf.rule(tag, edit, exponent)
+
     override fun close() = Unit
 }
+
+internal class WhatIfCalls(
+    val apply: (WhatIfBaselineRecord, List<WhatIfRuleRecord>, Int, Int) -> WhatIfImpactOut = { _, _, _, _ ->
+        throw UnsupportedOperationException()
+    },
+    val solve: (WhatIfBaselineRecord, Long, Boolean) -> WhatIfProposalOut = { _, _, _ ->
+        throw UnsupportedOperationException()
+    },
+    val goal: (Long, Long, Long) -> WhatIfGoalOut? = { _, _, _ -> throw UnsupportedOperationException() },
+    val rule: (String, WhatIfEditInput, Int) -> WhatIfRuleRecord = { _, _, _ -> throw UnsupportedOperationException() },
+    val limit: (String, String) -> Long = { _, _ -> throw UnsupportedOperationException() },
+    val rules: (Int) -> WhatIfRulesOut = { throw UnsupportedOperationException() },
+)
 
 internal data class LoggedEvent(
     val level: LogLevel,
@@ -282,4 +336,5 @@ internal fun fakeRunner(
     clock: Clock = clockAt("2026-11-15T04:00:00Z"),
     onError: (DomainError) -> Unit = {},
     log: EventLog = RecordingLog(),
-): CoreRunner = CoreRunner({ FakeCore(store) }, dispatcher, clock, onError, log)
+    whatIf: WhatIfCalls = WhatIfCalls(),
+): CoreRunner = CoreRunner({ FakeCore(store, whatIf = whatIf) }, dispatcher, clock, onError, log)

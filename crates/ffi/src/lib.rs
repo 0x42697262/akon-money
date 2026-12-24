@@ -17,6 +17,7 @@ pub mod impulse;
 pub mod momentum;
 pub mod records;
 pub mod reports;
+pub mod scenarios;
 pub mod store_object;
 
 uniffi::setup_scaffolding!();

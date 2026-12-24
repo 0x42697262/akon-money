@@ -34,6 +34,7 @@ import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
+import com.wineff.akonmoney.domain.preferences.ScenariosSettings
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
@@ -45,6 +46,7 @@ import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.DrillPart
+import com.wineff.akonmoney.domain.report.GoalTimeline
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.ImpulseOptions
 import com.wineff.akonmoney.domain.report.ImpulseReport
@@ -59,6 +61,14 @@ import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.ProjectionData
 import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.ReportPreviews
+import com.wineff.akonmoney.domain.report.SavedScenario
+import com.wineff.akonmoney.domain.report.ScenarioBaseline
+import com.wineff.akonmoney.domain.report.ScenarioEdit
+import com.wineff.akonmoney.domain.report.ScenarioImpact
+import com.wineff.akonmoney.domain.report.ScenarioProposal
+import com.wineff.akonmoney.domain.report.ScenarioRule
+import com.wineff.akonmoney.domain.report.ScenarioRules
+import com.wineff.akonmoney.domain.report.ScenariosReport
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
 import com.wineff.akonmoney.domain.report.TagComparison
@@ -174,6 +184,31 @@ interface MomentumRepository {
 
 interface ImpulseRepository {
     fun report(range: DateRange, options: ImpulseOptions): Flow<ImpulseReport>
+}
+
+interface ScenariosRepository {
+    fun report(): Flow<ScenariosReport>
+
+    fun saved(): Flow<List<SavedScenario>>
+
+    suspend fun replaceSaved(scenarios: List<SavedScenario>)
+
+    suspend fun apply(
+        baseline: ScenarioBaseline,
+        rules: List<ScenarioRule>,
+        growthBasisPoints: Int,
+        years: Int,
+    ): ScenarioImpact
+
+    suspend fun solve(baseline: ScenarioBaseline, targetMinor: Long, leaveBills: Boolean): ScenarioProposal
+
+    suspend fun goal(goalMinor: Long, setAsideMinor: Long, savingsAnnualMinor: Long): GoalTimeline?
+
+    suspend fun rule(tag: String, edit: ScenarioEdit, exponent: Int): ScenarioRule
+
+    suspend fun limit(text: String, currencyCode: String): Long
+
+    suspend fun rules(): ScenarioRules
 }
 
 interface ReportPreviewRepository {
@@ -307,4 +342,6 @@ interface PreferencesRepository {
     suspend fun setMomentumSettings(settings: MomentumSettings)
 
     suspend fun setImpulseSettings(settings: ImpulseSettings)
+
+    suspend fun setScenariosSettings(settings: ScenariosSettings)
 }

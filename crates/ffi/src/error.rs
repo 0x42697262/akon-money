@@ -76,6 +76,8 @@ pub enum ErrorCode {
     ExpenseDateUnreadable { expense_id: i64 },
     MainCurrencyNeedsDates { expense_id: i64 },
     AppStateKeyBlank,
+    SavedScenariosUnreadable,
+    ScenarioNameRequired,
     SchemaTooNew { version: i64, supported: i64 },
     BackupUnreadable { cause: String },
     BackupIntegrityFailed { result: String },

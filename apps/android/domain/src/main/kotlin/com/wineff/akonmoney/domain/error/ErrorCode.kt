@@ -39,6 +39,10 @@ sealed interface ErrorCode {
 
     data object AppStateKeyBlank : ErrorCode
 
+    data object SavedScenariosUnreadable : ErrorCode
+
+    data object ScenarioNameRequired : ErrorCode
+
     data class SchemaTooNew(val version: Long, val supported: Long) : ErrorCode
 
     data object BackupUnreadable : ErrorCode

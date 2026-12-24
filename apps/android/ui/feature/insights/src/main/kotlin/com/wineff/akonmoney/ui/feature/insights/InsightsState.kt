@@ -14,6 +14,7 @@ import com.wineff.akonmoney.ui.feature.insights.impulse.ImpulseSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -149,6 +150,7 @@ data class InsightsState(
     val unusual: UnusualSummary = UnusualSummary.NotEnoughData,
     val momentum: MomentumSummary = MomentumSummary.NoSpending,
     val impulse: ImpulseSummary = ImpulseSummary.NoSpending,
+    val scenarios: ScenariosSummary = ScenariosSummary.NoSpending,
     val dialog: InsightsDialog? = null,
     val monthSelection: BarSelection = BarSelection(),
     val selectedMonths: List<YearMonth> = emptyList(),

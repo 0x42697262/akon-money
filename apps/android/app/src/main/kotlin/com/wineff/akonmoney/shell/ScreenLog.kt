@@ -34,6 +34,7 @@ object ScreenNames {
     const val INSIGHT_DETAIL = "insight_detail"
     const val MOMENTUM = "momentum"
     const val IMPULSE = "impulse"
+    const val SCENARIOS = "scenarios"
 }
 
 private val screenNames: Map<Route, String> =
@@ -67,6 +68,7 @@ fun screenName(route: Route): String = when (route) {
     is Route.InsightDetail -> ScreenNames.INSIGHT_DETAIL
     is Route.Momentum -> ScreenNames.MOMENTUM
     is Route.Impulse -> ScreenNames.IMPULSE
+    is Route.Scenarios -> ScreenNames.SCENARIOS
     else -> screenNames.getValue(route)
 }
 

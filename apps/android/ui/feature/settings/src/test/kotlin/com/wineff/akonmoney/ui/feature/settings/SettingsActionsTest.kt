@@ -45,4 +45,13 @@ class SettingsActionsTest {
 
         assertEquals(listOf<Route>(Route.Impulse(adjust = true)), routes)
     }
+
+    @Test
+    fun `the Scenarios row opens the report with its Adjust sheet`() {
+        val viewModel = SettingsViewModel(FakePreferencesRepository(), FakeCurrencyRepository(), FakeTagRepository())
+
+        settingsActions(viewModel, navigator).onScenarios()
+
+        assertEquals(listOf<Route>(Route.Scenarios(adjust = true)), routes)
+    }
 }

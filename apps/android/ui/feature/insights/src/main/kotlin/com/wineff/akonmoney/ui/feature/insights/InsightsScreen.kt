@@ -1,5 +1,7 @@
 package com.wineff.akonmoney.ui.feature.insights
 
+import android.content.res.Resources
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -41,6 +43,11 @@ import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionActions
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionContent
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionEvent
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionViewModel
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenarioUndo
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosActions
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosContent
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosEvent
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosViewModel
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualActions
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualContent
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualViewModel
@@ -55,6 +62,7 @@ fun routeOf(report: ReportKind): Route? = when (report) {
     ReportKind.Unusual -> Route.UnusualSpending
     ReportKind.Momentum -> Route.Momentum()
     ReportKind.Impulse -> Route.Impulse()
+    ReportKind.Scenarios -> Route.Scenarios()
     else -> null
 }
 
@@ -342,6 +350,99 @@ private fun impulseActions(viewModel: ImpulseViewModel, navigator: RouteNavigato
     onReset = viewModel::resetAdjust,
     onDone = viewModel::saveAdjust,
     onRetry = viewModel::retry,
+)
+
+@Composable
+fun ScenariosScreen(route: Route.Scenarios) {
+    val viewModel = routeViewModel<ScenariosViewModel>(route)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalRouteNavigator.current
+    val back = remember(viewModel, navigator) { { if (!viewModel.back()) navigator.back() } }
+    val actions = remember(viewModel, back) { scenariosActions(viewModel, back) }
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    BackHandler(onBack = back)
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            scope.launch {
+                val token = undoOf(event)
+                val undo = token != null
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = scenariosEventText(resources, event),
+                        actionLabel = resources.getString(R.string.scenarios_undo).takeIf { undo },
+                        duration = if (undo) SnackbarDuration.Long else SnackbarDuration.Short,
+                    )
+                if (result == SnackbarResult.ActionPerformed) token?.let(viewModel::undo)
+            }
+        }
+    }
+    ScenariosContent(state, actions, snackbarHostState)
+}
+
+private fun undoOf(event: ScenariosEvent): ScenarioUndo? = when (event) {
+    is ScenariosEvent.Deleted -> event.undo
+    is ScenariosEvent.Merged -> event.undo
+    is ScenariosEvent.Saved, is ScenariosEvent.Failed, ScenariosEvent.StaleTags -> null
+}
+
+private fun scenariosEventText(resources: Resources, event: ScenariosEvent): String = when (event) {
+    is ScenariosEvent.Saved -> resources.getString(R.string.scenarios_saved, event.name)
+
+    is ScenariosEvent.Deleted -> resources.getString(R.string.scenarios_deleted, event.name)
+
+    is ScenariosEvent.Merged -> {
+        val added = resources.getQuantityString(R.plurals.scenarios_merged, event.added, event.added)
+        if (event.kept > 0) resources.getString(R.string.scenarios_merged_kept, added, event.kept) else added
+    }
+
+    is ScenariosEvent.Failed -> errorMessage(resources, event.code)
+
+    ScenariosEvent.StaleTags -> resources.getString(R.string.scenarios_stale_tags)
+}
+
+private fun scenariosActions(viewModel: ScenariosViewModel, back: () -> Unit) = ScenariosActions(
+    onBack = back,
+    onRetry = viewModel::retry,
+    onNew = viewModel::openNew,
+    onNewStep = viewModel::newStep,
+    onStartScratch = viewModel::startScratch,
+    onStartPreset = viewModel::startPreset,
+    onStartSolve = viewModel::startSolve,
+    onSolveText = viewModel::setSolveText,
+    onLeaveBills = viewModel::setLeaveBills,
+    onOpenSaved = viewModel::openSaved,
+    onRenameSaved = viewModel::renameSaved,
+    onDeleteSaved = viewModel::deleteSaved,
+    onOpenTag = viewModel::openTag,
+    onMode = viewModel::chooseMode,
+    onCut = viewModel::setCut,
+    onCapText = viewModel::setCapText,
+    onCap = viewModel::setCap,
+    onPause = viewModel::setPause,
+    onRemoveChange = viewModel::removeChange,
+    onCloseSheet = viewModel::closeSheet,
+    onRename = viewModel::rename,
+    onNameText = viewModel::setNameText,
+    onConfirmName = viewModel::confirmName,
+    onSave = { viewModel.save() },
+    onAddSuggestions = viewModel::addSuggestions,
+    onAddSolver = viewModel::addSolver,
+    onMergePreset = viewModel::mergePreset,
+    onMergeSolve = viewModel::mergeSolve,
+    onDetails = viewModel::openDetails,
+    onKeepEditing = viewModel::keepEditing,
+    onDiscard = viewModel::discard,
+    onSaveAndLeave = viewModel::saveAndLeave,
+    onGoalText = viewModel::setGoalText,
+    onSetAsideText = viewModel::setSetAsideText,
+    onAdjust = viewModel::openAdjust,
+    onRate = viewModel::setRate,
+    onYears = viewModel::setYears,
+    onResetAdjust = viewModel::resetAdjust,
+    onSaveAdjust = viewModel::saveAdjust,
 )
 
 @Composable

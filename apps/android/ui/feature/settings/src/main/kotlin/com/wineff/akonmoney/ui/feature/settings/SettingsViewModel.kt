@@ -21,14 +21,18 @@ import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.ThemePreset
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.report.ScenarioRules
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.format.formatPercentPoints
 import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.catchDomainError
 import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +41,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -60,6 +65,8 @@ data class MomentumRow(val amount: String?, val leftOut: Int)
 
 data class ImpulseRow(val amount: String?, val tags: Int?)
 
+data class ScenariosRow(val rate: String?, val years: Int?, val goal: String?)
+
 @Immutable
 data class SettingsState(
     val load: LoadState = LoadState.Loading,
@@ -67,6 +74,7 @@ data class SettingsState(
     val comingSoon: SettingsItem? = null,
     val mainCurrency: Currency? = null,
     val tagIds: Set<Long> = emptySet(),
+    val scenarioRules: ScenarioRules? = null,
 ) {
     val momentum: MomentumRow
         get() {
@@ -86,6 +94,25 @@ data class SettingsState(
                     settings.customThreshold(main.code)?.let { formatMoney(it, main.format(), FractionMode.Auto) }
                 }
             return ImpulseRow(amount = amount, tags = settings.tagIds?.size)
+        }
+
+    val scenarios: ScenariosRow
+        get() {
+            val settings = preferences.scenarios
+            val goal =
+                mainCurrency?.let { main ->
+                    settings.goal(main.code)?.let { formatMoney(it, main.format(), FractionMode.Never) }
+                }
+            val rules = scenarioRules
+            val rate =
+                settings.growthBasisPoints?.takeIf { rules != null && settings.growth(rules) == it }?.let {
+                    formatPercentPoints(
+                        it / SettingsConstants.BASIS_POINTS_PER_PERCENT,
+                        SettingsConstants.RATE_DECIMALS,
+                    )
+                }
+            val years = settings.chartYears?.takeIf { rules != null && settings.years(rules) == it }
+            return ScenariosRow(rate = rate, years = years, goal = goal)
         }
 
     val homeStart: StartChoice<HomePage>
@@ -117,6 +144,7 @@ class SettingsViewModel(
     private val preferences: PreferencesRepository,
     currency: CurrencyRepository,
     tags: TagRepository,
+    scenarios: ScenariosRepository? = null,
 ) : ViewModel() {
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
 
@@ -130,13 +158,15 @@ class SettingsViewModel(
             comingSoon,
             currency.mainCurrency(),
             tags.tags().map { all -> all.mapTo(HashSet()) { it.id } }.distinctUntilChanged(),
-        ) { prefs, soon, main, tagIds ->
+            flow { emit(scenarios?.rules()) }.catchDomainError { null },
+        ) { prefs, soon, main, tagIds, scenarioRules ->
             SettingsState(
                 load = LoadState.Content,
                 preferences = prefs,
                 comingSoon = soon,
                 mainCurrency = main,
                 tagIds = tagIds,
+                scenarioRules = scenarioRules,
             )
         }.recoverLoad(loadRetry) { SettingsState(load = LoadState.Error) }
             .stateIn(
@@ -237,4 +267,6 @@ object SettingsConstants {
     val MOST_USED_COUNTS: List<Int> = listOf(4, 6, 8, 10, 12)
     const val EXPORT_MIME_TYPE = "text/plain"
     const val LOG_HEADER_ITEMS = 2
+    const val BASIS_POINTS_PER_PERCENT = 100.0
+    const val RATE_DECIMALS = 1
 }

@@ -318,9 +318,25 @@ private fun reportsGroup(state: SettingsState, actions: SettingsActions): Prefer
                 showChevron = true,
                 onClick = actions.onImpulse,
             ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(R.string.settings_scenarios),
+                subtitle = scenariosSummary(state.scenarios),
+                showChevron = true,
+                onClick = actions.onScenarios,
+            ),
             Preference.PreferenceItem.InfoPreference(title = stringResource(R.string.settings_reports_info)),
         ),
     )
+}
+
+@Composable
+private fun scenariosSummary(scenarios: ScenariosRow): String {
+    val rate = scenarios.rate?.let { stringResource(R.string.settings_scenarios_rate, it) }
+        ?: stringResource(R.string.settings_scenarios_default_rate)
+    val years = scenarios.years?.let { pluralStringResource(R.plurals.settings_scenarios_years, it, it) }
+        ?: stringResource(R.string.settings_scenarios_default_years)
+    val growth = stringResource(R.string.settings_scenarios_summary, rate, years)
+    return scenarios.goal?.let { stringResource(R.string.settings_scenarios_with_goal, growth, it) } ?: growth
 }
 
 @Composable

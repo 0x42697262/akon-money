@@ -5,14 +5,27 @@ import com.wineff.akonmoney.ffi.CurrencyOut
 import com.wineff.akonmoney.ffi.SpendingTierOut
 import com.wineff.akonmoney.ffi.Store
 import com.wineff.akonmoney.ffi.StoreInterface
+import com.wineff.akonmoney.ffi.WhatIfBaselineRecord
+import com.wineff.akonmoney.ffi.WhatIfEditInput
+import com.wineff.akonmoney.ffi.WhatIfGoalOut
+import com.wineff.akonmoney.ffi.WhatIfImpactOut
+import com.wineff.akonmoney.ffi.WhatIfProposalOut
+import com.wineff.akonmoney.ffi.WhatIfRuleRecord
+import com.wineff.akonmoney.ffi.WhatIfRulesOut
 import com.wineff.akonmoney.ffi.convertAmount as ffiConvertAmount
 import com.wineff.akonmoney.ffi.currencies as ffiCurrencies
 import com.wineff.akonmoney.ffi.evaluateAmount as ffiEvaluateAmount
+import com.wineff.akonmoney.ffi.evaluateLimit as ffiEvaluateLimit
 import com.wineff.akonmoney.ffi.inspectBackup as ffiInspectBackup
 import com.wineff.akonmoney.ffi.isKnownZone as ffiIsKnownZone
 import com.wineff.akonmoney.ffi.legacyMajorToMinor as ffiLegacyMajorToMinor
 import com.wineff.akonmoney.ffi.minorToLegacyMajor as ffiMinorToLegacyMajor
 import com.wineff.akonmoney.ffi.spendingTiers as ffiSpendingTiers
+import com.wineff.akonmoney.ffi.whatIfApply as ffiWhatIfApply
+import com.wineff.akonmoney.ffi.whatIfGoal as ffiWhatIfGoal
+import com.wineff.akonmoney.ffi.whatIfRule as ffiWhatIfRule
+import com.wineff.akonmoney.ffi.whatIfRules as ffiWhatIfRules
+import com.wineff.akonmoney.ffi.whatIfSolve as ffiWhatIfSolve
 
 internal interface AkonCore : AutoCloseable {
     val store: StoreInterface
@@ -20,6 +33,8 @@ internal interface AkonCore : AutoCloseable {
     fun currencies(): List<CurrencyOut>
 
     fun evaluateAmount(expression: String, currencyCode: String): Long
+
+    fun evaluateLimit(expression: String, currencyCode: String): Long
 
     fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long
 
@@ -32,6 +47,21 @@ internal interface AkonCore : AutoCloseable {
     fun legacyMajorToMinor(major: Double, exponent: Int): Long
 
     fun minorToLegacyMajor(minor: Long, exponent: Int): Double
+
+    fun whatIfApply(
+        baseline: WhatIfBaselineRecord,
+        rules: List<WhatIfRuleRecord>,
+        growthBp: Int,
+        years: Int,
+    ): WhatIfImpactOut
+
+    fun whatIfSolve(baseline: WhatIfBaselineRecord, targetMinor: Long, leaveBills: Boolean): WhatIfProposalOut
+
+    fun whatIfGoal(goalMinor: Long, setAsideMinor: Long, savingsAnnualMinor: Long): WhatIfGoalOut?
+
+    fun whatIfRule(tag: String, edit: WhatIfEditInput, exponent: Int): WhatIfRuleRecord
+
+    fun whatIfRules(exponent: Int): WhatIfRulesOut
 }
 
 internal class FfiCore(path: String) : AkonCore {
@@ -43,6 +73,9 @@ internal class FfiCore(path: String) : AkonCore {
 
     override fun evaluateAmount(expression: String, currencyCode: String): Long =
         ffiEvaluateAmount(expression, currencyCode)
+
+    override fun evaluateLimit(expression: String, currencyCode: String): Long =
+        ffiEvaluateLimit(expression, currencyCode)
 
     override fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long =
         ffiConvertAmount(amountMinor, fromCode, rate, toCode)
@@ -58,6 +91,27 @@ internal class FfiCore(path: String) : AkonCore {
 
     override fun minorToLegacyMajor(minor: Long, exponent: Int): Double =
         ffiMinorToLegacyMajor(minor, exponent.toUInt())
+
+    override fun whatIfApply(
+        baseline: WhatIfBaselineRecord,
+        rules: List<WhatIfRuleRecord>,
+        growthBp: Int,
+        years: Int,
+    ): WhatIfImpactOut = ffiWhatIfApply(baseline, rules, growthBp.toUInt(), years.toUInt())
+
+    override fun whatIfSolve(
+        baseline: WhatIfBaselineRecord,
+        targetMinor: Long,
+        leaveBills: Boolean,
+    ): WhatIfProposalOut = ffiWhatIfSolve(baseline, targetMinor, leaveBills)
+
+    override fun whatIfGoal(goalMinor: Long, setAsideMinor: Long, savingsAnnualMinor: Long): WhatIfGoalOut? =
+        ffiWhatIfGoal(goalMinor, setAsideMinor, savingsAnnualMinor)
+
+    override fun whatIfRule(tag: String, edit: WhatIfEditInput, exponent: Int): WhatIfRuleRecord =
+        ffiWhatIfRule(tag, edit, exponent.toUInt())
+
+    override fun whatIfRules(exponent: Int): WhatIfRulesOut = ffiWhatIfRules(exponent.toUInt())
 
     override fun close() = opened.close()
 }

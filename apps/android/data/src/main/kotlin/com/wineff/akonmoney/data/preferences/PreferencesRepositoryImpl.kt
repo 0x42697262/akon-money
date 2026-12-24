@@ -18,6 +18,7 @@ import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
+import com.wineff.akonmoney.domain.preferences.ScenariosSettings
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
@@ -157,6 +158,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
 
     override suspend fun setImpulseSettings(settings: ImpulseSettings) =
         put(PreferenceKeys.IMPULSE_SETTINGS, PreferenceCodec.encodeImpulseSettings(settings))
+
+    override suspend fun setScenariosSettings(settings: ScenariosSettings) =
+        put(PreferenceKeys.SCENARIOS_SETTINGS, PreferenceCodec.encodeScenariosSettings(settings))
 
     private suspend fun reset(key: String, value: String) {
         put(key, value)
