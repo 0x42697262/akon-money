@@ -660,16 +660,21 @@ platform's approximate per-location rate limiter.
 
 ## 18. Crates
 
-Crypto comes only from audited crates; no hand-rolled primitives. Each is pinned to an exact
-version, its license and advisories pass `cargo deny check advisories licenses` (already in
-`scripts/check.sh`), and a version bump is its own reviewed commit.
+Crypto comes only from the crates below, accepted by the owner on 2026-12-25 (B5); no hand-rolled
+primitives. `opaque-ke` 4.x and RustCrypto `argon2` and `hkdf` are accepted although only an older
+`opaque-ke` was audited and `argon2` and `hkdf` state no audit, on three conditions:
+
+1. each is pinned to an exact version, and a version bump is its own reviewed commit;
+2. its license and advisories pass `cargo deny check advisories licenses` (already in
+   `scripts/check.sh`); an advisory blocks adoption or the bump;
+3. RFC known-answer vectors pin its behavior (§19.2).
 
 | Crate | Use | Audit (as stated by the crate, read 2026-12-25) |
 |---|---|---|
-| `opaque-ke` 4.0.x (`argon2`, ristretto255 features) | OPAQUE client and server | NCC Group, June 2021, on v0.5.0, fixes in v1.2.0; 4.x not re-audited. **Open O-18**: whether RUSTSEC-2026-0387 affects 4.0.1 (5.0.0-pre.0 says it fixes it); run `cargo deny` before adopting. |
+| `opaque-ke` 4.0.x (`argon2`, ristretto255 features) | OPAQUE client and server | NCC Group, June 2021, on v0.5.0, fixes in v1.2.0; 4.x not re-audited; accepted (B5). **Open O-18**: whether RUSTSEC-2026-0387 affects 4.0.1 (5.0.0-pre.0 says it fixes it); run `cargo deny` before adopting. |
 | `chacha20poly1305` 0.11.x (`XChaCha20Poly1305`) | op, snapshot, wrap and name encryption | one NCC Group audit, no significant findings (crate README) |
-| `argon2` 0.6.x | key stretching inside OPAQUE | none stated in the README (**open O-19**) |
-| `hkdf` 0.13.x, `sha2` | key derivation, token and checksum hashes | none stated in the README (**open O-19**) |
+| `argon2` 0.6.x | key stretching inside OPAQUE | none stated in the README; accepted (B5) |
+| `hkdf` 0.13.x, `sha2` | key derivation, token and checksum hashes | none stated in the README; accepted (B5) |
 | `rand_core` / `getrandom` (OS RNG), `zeroize` | randomness, wiping secrets | |
 | `uuid` (v4, v5), `unicode-normalization`, `zxcvbn` | not crypto | |
 
@@ -795,8 +800,8 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-15 | AndroidKeyStore key with or without user authentication (background sync needs it without) | phase 3 |
 | O-16 | **DECIDED 2026-12-25 (A4):** a `.db` restore while signed in is one big local edit that syncs to every device, after a warning (§14.7) | done |
 | O-17 | The Worker-to-Durable-Object request body limit, which sets `SNAPSHOT_CHUNK_BYTES` | phase 4 |
-| O-18 | Whether RUSTSEC-2026-0387 affects `opaque-ke` 4.0.1 | phase 3 |
-| O-19 | `argon2` and `hkdf` state no audit; accept them (the owner's named set) or find a report | owner, phase 3 |
+| O-18 | Whether RUSTSEC-2026-0387 affects `opaque-ke` 4.0.1: `cargo deny` decides at adoption (B5); if it does, take the fixed release | phase 3 |
+| O-19 | **DECIDED 2026-12-25 (B5):** `argon2`, `hkdf` and `opaque-ke` 4.x accepted: pinned, checked by `cargo deny`, pinned by RFC known-answer vectors (§18) | done |
 | O-20 | The blocklist's source, license and size | phase 3 |
 | O-21 | Real WebAssembly CPU time of the OPAQUE server on Workers; Philippines latency to the nearest Durable Object location | phase 4 |
 | O-22 | Compress snapshots before encryption or not | phase 4 |

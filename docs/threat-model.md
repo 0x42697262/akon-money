@@ -91,7 +91,7 @@
 | T | Divergence between devices | deterministic last-writer-wins by HLC; property-based convergence tests | P2 |
 | I | Nonce reuse breaks the AEAD | XChaCha20-Poly1305 with 24-byte random nonces from the OS RNG, fresh per encryption | P3 |
 | I | Secrets linger in memory | `zeroize` types; secrets never cross to Kotlin except as sealed blobs | P3 |
-| I | A broken or backdoored primitive | audited crates only, pinned, `cargo deny` advisories; RFC known-answer vectors | P3 |
+| I | A broken or backdoored primitive | only the four accepted crates (two without a stated audit), pinned, `cargo deny` advisories; RFC known-answer vectors | P3 |
 | D | A huge or malformed op aborts the `.so` (panic = abort) | clippy no-panic and checked-arithmetic lints extended to `crates/sync`; size limits; fuzzing of the decoders | P2 |
 | D | Ops a device cannot read block sync | deferral to `sync_pending`; no snapshot while anything is pending | P2 |
 | E | A migration loses rows | additive v8 migration, pre-migration copy, row-for-row migration tests on v5–v7 fixtures | P2 |
@@ -162,6 +162,6 @@
 |---|---|
 | Now | Android backup opt-out; error-code-only debug log; release signing split; pinned actions; synthetic fixtures; no secrets in CI |
 | P2 | additive v8 migration and its tests; per-device seqs and every tamper check; deterministic merge and convergence tests; shared validation on apply; deferral; no-panic lints on `crates/sync`; fuzzing the decoders |
-| P3 | OPAQUE with Argon2id and the pinned server key; DK wraps; recovery key with checksum; XChaCha20-Poly1305 with header AAD; audited, pinned crates and known-answer vectors; passphrase policy and meter; AndroidKeyStore sealing; nothing secret in `app_state` |
+| P3 | OPAQUE with Argon2id and the pinned server key; DK wraps; recovery key with checksum; XChaCha20-Poly1305 with header AAD; the accepted, pinned crates and known-answer vectors; passphrase policy and meter; AndroidKeyStore sealing; nothing secret in `app_state` |
 | P4 | per-account Durable Object; compare-and-set appends and snapshots; deduplication; epoch fencing; rate limits, size limits, padding classes, quotas; dummy records; redacted logs; Cloudflare account hardening; encrypted export; the AWS fallback adapter |
 | P5 | revoke and rotate in the UI; device list; screenshot blocking and typed confirmation of the recovery key; the "a backup is plaintext" notice; sync status and tamper errors shown through `errorMessage(code)` |

@@ -104,8 +104,9 @@ Sync rules (ADR 0029; apply as soon as sync code lands):
   the OPAQUE `export_key`, key wraps and device tokens stay out of the database, because `.db`
   backups carry all of it. DK and the device token are sealed with AndroidKeyStore in a file under
   `noBackupFilesDir`.
-- Only audited crypto crates (`opaque-ke`; RustCrypto `chacha20poly1305`, `argon2`, `hkdf`), pinned
-  and checked with `cargo deny`; no hand-rolled primitives. All crypto and sync rules live in Rust
+- Only the crypto crates ADR 0029 accepts (`opaque-ke` 4.x; RustCrypto `chacha20poly1305`,
+  `argon2`, `hkdf`), each pinned to an exact version, checked with `cargo deny` and pinned by RFC
+  known-answer vectors; no hand-rolled primitives. A new crypto crate needs an ADR. All crypto and sync rules live in Rust
   (`crates/sync`); Kotlin passes bytes and shows codes.
 - Every synced write saves its op in the same transaction (the outbox). Merge is last writer wins
   per entity by HLC with the device id as the tiebreak. Sync-visible schema changes are additive;

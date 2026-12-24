@@ -154,8 +154,11 @@ setting except three device-only keys, chosen by the owner on 2026-12-25:
 - Test-first, as in `AGENTS.md`, plus property-based convergence tests, RFC known-answer vectors
   for the crypto, fault injection (a server that drops, reorders or replays ops) and reviewer
   mutation tests.
-- Only audited crypto crates and no hand-rolled primitives: `opaque-ke`, and RustCrypto
-  `chacha20poly1305`, `argon2` and `hkdf`. Each is version-pinned and checked with `cargo deny`.
+- Only these crypto crates, and no hand-rolled primitives: `opaque-ke` 4.x, and RustCrypto
+  `chacha20poly1305`, `argon2` and `hkdf`. `chacha20poly1305` has an NCC Group audit; `opaque-ke`
+  was audited by NCC Group in 2021 on an older version; `argon2` and `hkdf` state no audit. The
+  owner accepted all four (2026-12-25) on condition that each is pinned to an exact version,
+  checked with `cargo deny`, and pinned by RFC known-answer vectors.
 
 ### 9. Phases
 
