@@ -235,6 +235,19 @@ devices that do this concurrently write equivalent states and converge by 7.2. (
 2). Keys the app does not read (left by the old app) sync too, unchanged. Keys and wraps are never
 in `app_state` (§14.7).
 
+**Device-only keys** (decided 2026-12-25, A5) are the constant `DEVICE_ONLY_KEYS`:
+`akon-money:home-last-page:v1`, `akon-money:history-last-page:v1` and
+`akon-money:dynamic-color:v1`. Every other key syncs, the theme included. A device-only key:
+
+- is never captured in the outbox and never written into a snapshot;
+- keeps its local value through sign-in (§14.3) and key rotation;
+- restored from a `.db` backup, changes only this device (§14.7);
+- received in an op anyway (a bug or a newer app that changed the list) is recorded as seen and
+  not materialized.
+
+Moving a key into or out of the list later is a protocol change with its own `format_version`
+decision.
+
 ## 8. Local capture: schema v8 and the outbox
 
 Schema v8 is one forward, additive migration in `crates/store/src/db.rs` (Hard constraint 1); the
@@ -619,6 +632,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `PASSPHRASE_MIN_GUESSES_LOG10` | 10 (open O-11) | client |
 | `RECOVERY_KEY_BYTES` / `RECOVERY_CHECKSUM_BYTES` | 32 / 2 | client |
 | `SERVER_MIN_FORMAT` / `SERVER_MAX_FORMAT` | 1 / 1 | server |
+| `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1` | client |
 
 Quotas and rate limits are enforced in the account's own Durable Object (exact), not only by the
 platform's approximate per-location rate limiter.
@@ -669,7 +683,9 @@ clock everywhere; every random case prints its seed.
   4. applying any accepted op again changes nothing (idempotence); applying a set of ops in any
      permutation gives the same register (commutativity);
   5. snapshot plus tail equals full replay;
-  6. every device's HLC never goes backward, and every `device_seq` sequence is dense.
+  6. every device's HLC never goes backward, and every `device_seq` sequence is dense;
+  7. a key in `DEVICE_ONLY_KEYS` never appears in an envelope or a snapshot, and keeps each
+     device's own value.
 - Runs `SYNC_PROPTEST_CASES` cases in CI (a named constant; more locally through an environment
   variable read by the test harness only).
 

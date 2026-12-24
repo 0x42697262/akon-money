@@ -90,7 +90,8 @@ outbox, sync tables) lands in `crates/store` as a forward migration.
   also use checked or saturating arithmetic (`arithmetic_side_effects`).
 - Settings and other UI state persist as exact strings in the DB `app_state` table (keys like
   `akon-money.categories`, `akon-money:<name>:v1`), so backups carry them. With sync, every key
-  syncs as its exact string unless the owner marks it device-only (`docs/sync-app-state.md`).
+  syncs as its exact string, except the device-only `akon-money:home-last-page:v1`,
+  `akon-money:history-last-page:v1` and `akon-money:dynamic-color:v1` (`docs/sync-app-state.md`).
 
 Sync rules (ADR 0029; apply as soon as sync code lands):
 

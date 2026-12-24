@@ -142,8 +142,9 @@ Full policy: `docs/sync-protocol.md` §13.
 ### 7. What syncs
 
 Every synced entity (expenses with their tags, tags, saved exchange rates) and every `app_state`
-setting. `docs/sync-app-state.md` lists every key and flags those that look device-only, for the
-owner to confirm.
+setting except three device-only keys, chosen by the owner on 2026-12-25:
+`akon-money:home-last-page:v1`, `akon-money:history-last-page:v1` and
+`akon-money:dynamic-color:v1`. The theme syncs. `docs/sync-app-state.md` lists every key.
 
 ### 8. Testing and crypto
 

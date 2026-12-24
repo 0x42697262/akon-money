@@ -2,9 +2,9 @@
 
 - Status: inventory for [ADR 0029](adr/0029-server-model-e2ee-op-log-sync.md), read from the code on
   2026-12-25. Nothing syncs yet.
-- The owner's rule (proposal §8.3): **every synced entity and every `app_state` setting syncs.**
-  This file lists every key the code reads or writes, and flags the ones that look device-only
-  ("device-only?") for the owner to confirm. Until the owner answers, they sync.
+- The owner's rule (proposal §8.3): **every synced entity and every `app_state` setting syncs**,
+  except the three device-only keys the owner chose on 2026-12-25 (proposal §9, A5). This file
+  lists every key the code reads or writes.
 - Found with `rg -o '"akon-money[.:][^"]*"' crates apps` (the Kotlin keys are the constants in
   `PreferenceKeys`, `apps/android/data/src/main/kotlin/com/wineff/akonmoney/data/preferences/PreferenceCodec.kt`),
   plus the old Tauri app's keys from `git grep` at `e03f012~1`.
@@ -13,21 +13,20 @@
 - Keys, wraps, tokens and the recovery key are never in `app_state` (`docs/sync-protocol.md`
   §14.7).
 
-## Flagged for the owner: device-only?
+## Device-only keys (decided 2026-12-25)
 
-| Key | Holds | Why it may be device-only |
+These three never sync; each device keeps its own value (`DEVICE_ONLY_KEYS`,
+`docs/sync-protocol.md` §7.6):
+
+| Key | Holds | Why device-only |
 |---|---|---|
-| `akon-money:theme-mode:v1` | light, dark or system | a tablet and a phone may want different themes |
-| `akon-money:theme-preset:v1` | the color preset | same |
-| `akon-money:pure-black:v1` | pure black backgrounds | an OLED phone versus an LCD tablet |
-| `akon-money:dynamic-color:v1` | wallpaper colors (Android 12+) | depends on each device's wallpaper and Android version |
-| `akon-money:home-last-page:v1` | the last Home page viewed | navigation state; syncing it moves the other device's start page |
+| `akon-money:home-last-page:v1` | the last Home page viewed | navigation state; syncing it would move the other device's start page |
 | `akon-money:history-last-page:v1` | the last History page viewed | same |
-| `akon-money:online-rates:v1` | whether this app may fetch rates | a per-device network choice; rates fetched on one device sync to the others anyway |
+| `akon-money:dynamic-color:v1` | wallpaper colors (Android 12+) | depends on each device's wallpaper and Android version |
 
-Softer doubt, proposed to sync: the remembered view selections `akon-money:insights-period:v1`,
-`akon-money:dashboard:filter:v1`, `akon-money:compare-period:v1` and
-`akon-money:insights-monthly-range:v1` (changing the period on one device changes it on the other).
+Everything else syncs, including the ones flagged as doubtful in the first draft: `theme-mode`,
+`theme-preset`, `pure-black`, `online-rates`, and the remembered view selections
+(`insights-period`, `dashboard:filter`, `compare-period`, `insights-monthly-range`).
 
 ## Every key
 
@@ -49,15 +48,15 @@ every device (decided 2026-12-25), so these values sync as their exact strings l
 | `akon-money:compare-period:v1` | Compare period | Kotlin | | yes (view selection) |
 | `akon-money:dashboard:filter:v1` | Insights filter (preset, from, to, group by) | Kotlin | | yes (view selection) |
 | `akon-money:main-currency:v1` | the main currency | Rust (rebase) | | yes, with the rebase rule (`docs/sync-protocol.md` §7.5) |
-| `akon-money:theme-mode:v1` | theme mode | Kotlin | | **device-only?** |
-| `akon-money:theme-preset:v1` | theme preset | Kotlin | | **device-only?** |
-| `akon-money:pure-black:v1` | pure black | Kotlin | | **device-only?** |
-| `akon-money:dynamic-color:v1` | dynamic color | Kotlin | | **device-only?** |
+| `akon-money:theme-mode:v1` | theme mode | Kotlin | | yes |
+| `akon-money:theme-preset:v1` | theme preset | Kotlin | | yes |
+| `akon-money:pure-black:v1` | pure black | Kotlin | | yes |
+| `akon-money:dynamic-color:v1` | dynamic color | Kotlin | | **no: device-only** |
 | `akon-money:home-start-page:v1` | Home start page, or `last-viewed` | Kotlin | | yes |
 | `akon-money:history-start-page:v1` | History start page, or `last-viewed` | Kotlin | | yes |
-| `akon-money:home-last-page:v1` | last Home page | Kotlin | | **device-only?** |
-| `akon-money:history-last-page:v1` | last History page | Kotlin | | **device-only?** |
-| `akon-money:online-rates:v1` | online rates on or off | Kotlin | | **device-only?** |
+| `akon-money:home-last-page:v1` | last Home page | Kotlin | | **no: device-only** |
+| `akon-money:history-last-page:v1` | last History page | Kotlin | | **no: device-only** |
+| `akon-money:online-rates:v1` | online rates on or off | Kotlin | | yes |
 | `akon-money:add-currencies:v1` | currencies offered in the Add sheet | Kotlin | | yes |
 | `akon-money:tag-order:v1` | tag order | Kotlin | yes | yes (list, see below) |
 | `akon-money:unusual-day-factor:v1` | Unusual spending factor | Kotlin | | yes |
