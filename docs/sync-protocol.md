@@ -212,24 +212,44 @@ register is materialized, as pure functions of the live register, so they conver
 - **Tag references.** An expense lists tag entity ids. A link is materialized in `expense_tags`
   only while that tag is live. A deleted tag needs no expense ops; a tag that arrives later
   appears on its expenses then.
+- **Order key.** Where tags are ordered below, the key is `(created_at, id)`: the stored
+  `created_at` text, then the entity UUID text, both compared byte by byte.
 - **The same tag name means the same tag** (`tags.name UNIQUE`, byte for byte; decided
   2026-12-25, A2). Two devices can create or rename tags to the same name offline. Among live tags
-  with the same name, the one with the smallest `(created_at, id)` is the canonical tag; the others
-  become its aliases: they are not materialized, and every expense link to an alias is
-  materialized as a link to the canonical tag (one link if the expense lists both). Every device
-  computes the same merge, and no op is needed. If the canonical tag is deleted, the next alias in
-  that order becomes canonical. A local rename onto an existing name is still refused
-  (`TagNameTaken`), as today.
+  with the same name, the one with the smallest order key is the canonical tag; the others are its
+  aliases: they are not materialized, and every expense link to an alias is materialized as a link
+  to the canonical tag (one link if the expense lists both). Every device computes the same merge.
+  - A local **delete or rename** of a tag applies the same change, in the same transaction, to every
+    live alias of it (one op each), so a merged duplicate never reappears as a "deleted" or
+    "renamed" tag.
+  - When a pull turns one of this device's tags into an alias, this device rewrites that tag's
+    number to the canonical tag's number in the tag-number settings it last wrote itself (whose
+    register HLC carries this device's id), as local ops in the pull's transaction.
+  - A local rename onto an existing name is still refused (`TagNameTaken`), as today. If the
+    canonical tag is deleted elsewhere, the next alias in order-key order becomes canonical.
 - **Tag numbers are synced and unique** (decided 2026-12-25, A1). Among canonical tags with the
-  same `number` (two devices created different tags offline and both took the next free number),
-  the smallest `(created_at, id)` keeps it; each other one, in that order, is materialized with the
-  next number above the largest number in use. A local create picks a free number as today; any
-  local edit writes the tag's materialized number. A local change of a number onto one in use is
-  still refused (`TagIdOrNameTaken`).
+  same `number` (two devices took the same free number offline), the smallest order key keeps it.
+  Each other one is **renumbered by an op**, so the result is stable:
+  - who: the device that last wrote the losing tag (the device id in its register HLC), once it has
+    pulled to the head; if that device is revoked (per the device list), the first device that sees
+    the collision;
+  - what: one op per losing tag, in order-key order, setting `number` to one more than the largest
+    `number` of any live tag row in the register (aliases included), and, in the same transaction,
+    the same old-to-new rewrite in the tag-number settings this device last wrote itself (only the
+    renumbering author's own settings surely meant the losing tag);
+  - concurrent renumbers converge by §7.2, and a renumber that collides again is resolved the
+    same way. Until the op arrives, every device materializes the losing tag with that same
+    provisional number.
+  - Materializing a number change rewrites `tags.id` and its `expense_tags` rows in one
+    transaction with deferred foreign keys, as `write::tags::update` does today. A local create
+    picks a free number as today; a local change onto a number in use is still refused
+    (`TagIdOrNameTaken`).
 - **Values that hold tag numbers** (`setting` values marked in `sync-app-state.md`) sync as their
-  exact strings: tag numbers are the same on every device after the rules above, so no
-  translation is needed. A number whose tag was merged away or renumbered refers to the canonical
-  or winning tag, or to no tag, which readers treat like a deleted tag's number today.
+  exact strings. A number names whichever tag holds it now, or no tag, which readers treat like a
+  deleted tag's number today. The two rewrites above keep each device's own settings on the right
+  tag; a value last written by another device that used a lost or aliased number points at the
+  number's new owner or at nothing. That is a limit of number-keyed settings, which Hard
+  constraint 2 keeps.
 
 ### 7.5 Main currency changes
 
