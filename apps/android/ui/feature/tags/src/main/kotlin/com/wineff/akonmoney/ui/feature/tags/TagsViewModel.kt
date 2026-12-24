@@ -161,9 +161,20 @@ class TagsViewModel(
 
     private suspend fun moveReportTags(from: Long, to: Long?) {
         val momentum = latest.preferences.momentum
-        if (momentum.leavesOut(from)) preferences.setMomentumSettings(momentum.movingTag(from, to))
         val impulse = latest.preferences.impulse
-        if (impulse.chooses(from)) preferences.setImpulseSettings(impulse.movingTag(from, to))
+        val failures =
+            listOfNotNull(
+                attempt { if (momentum.leavesOut(from)) preferences.setMomentumSettings(momentum.movingTag(from, to)) },
+                attempt { if (impulse.chooses(from)) preferences.setImpulseSettings(impulse.movingTag(from, to)) },
+            )
+        failures.firstOrNull()?.let { throw it }
+    }
+
+    private suspend fun attempt(write: suspend () -> Unit): DomainError? = try {
+        write()
+        null
+    } catch (error: DomainError) {
+        error
     }
 
     fun openIconPicker() {
