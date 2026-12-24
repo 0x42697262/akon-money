@@ -543,6 +543,28 @@ class MomentumViewModelTest {
     }
 
     @Test
+    fun `done is on without waiting for the preview, in Auto and for a valid custom amount`() = runTest(dispatcher) {
+        preferences.prefs.value =
+            preferences.prefs.value.copy(momentum = MomentumSettings(excludedTagIds = listOf(RENT.id)))
+        val viewModel = started()
+        momentum.silent = true
+        viewModel.openAdjust()
+        viewModel.removeExcluded(RENT.id)
+        advanceUntilIdle()
+        val auto = assertNotNull(viewModel.state.value.adjust)
+        assertNull(auto.count)
+        assertTrue(auto.canSave)
+
+        viewModel.setCustom(true)
+        viewModel.setAmount("4500")
+        advanceUntilIdle()
+        val custom = assertNotNull(viewModel.state.value.adjust)
+        assertFalse(custom.invalid)
+        assertNull(custom.count)
+        assertTrue(custom.canSave)
+    }
+
+    @Test
     fun `a refused save reports its code and keeps the sheet open`() = runTest(dispatcher) {
         val refusing =
             object : PreferencesRepository by preferences {

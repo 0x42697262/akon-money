@@ -115,7 +115,7 @@ class MomentumViewModel(
                 }
             }
 
-    private val view = combine(customRange, eventId, draft, picker, ::View)
+    private val view = combine(customRange, eventId, draft, picker, parsed, ::View)
 
     val state: StateFlow<MomentumState> =
         combine(loaded, combine(allTags, categories, ::Pair), view, preview) {
@@ -317,7 +317,7 @@ class MomentumViewModel(
                 view.custom -> MomentumDialog.CustomRange
                 else -> null
             },
-            adjust = view.draft?.let { adjustUi(it, preview, lookup, loaded, format) },
+            adjust = view.draft?.let { adjustUi(it, view.parsed, preview, lookup, loaded, format) },
             picker = view.picker?.toState(),
             groups = tagGroups(tags.filterNot { it.isTransfer }, categories),
             windowDays = report.rules.windowDays,
@@ -326,22 +326,24 @@ class MomentumViewModel(
 
     private fun adjustUi(
         saved: SavedMomentumDraft,
+        parsed: Parsed?,
         preview: Preview?,
         tags: MomentumTags,
         loaded: Loaded,
         format: CurrencyFormat,
     ): AdjustUi {
         val rules = (preview?.report ?: loaded.report).rules
+        val amount = parsed?.takeIf { it.draft == saved }
+        val invalid = saved.custom && amount != null && amount.amount == null
         val current = preview?.takeIf { it.parsed.draft == saved }
-        val invalid = current != null && saved.custom && current.parsed.amount == null
         val report = preview?.report
         return AdjustUi(
             custom = saved.custom,
             text = saved.text,
             invalid = invalid,
-            canSave = current != null && !invalid,
+            canSave = !saved.custom || amount?.amount != null,
             auto = report?.let { money(it.autoThresholdMinor, format) },
-            count = report?.events?.size?.takeIf { current != null && !invalid },
+            count = current?.report?.events?.size?.takeIf { !invalid },
             excluded = tags.known(saved.excluded),
             symbol = loaded.inputs.main.symbol,
             floor = money(rules.floorMinor, format),
@@ -368,6 +370,7 @@ class MomentumViewModel(
         val eventId: Long?,
         val draft: SavedMomentumDraft?,
         val picker: SavedTagPicker?,
+        val parsed: Parsed?,
     )
 }
 
