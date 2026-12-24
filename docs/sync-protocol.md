@@ -73,9 +73,22 @@ stored last value; `tick(m, c)` means `(m, c)`, or `(m + 1, 0)` if `c` would pas
      The op is still applied with its own `r` (merging never depends on the receiver's clock).
 3. The new `l` is saved in the same transaction as the op it stamped or applied.
 
-**Ceiling.** A payload whose `hlc.ms >= HLC_MS_REJECT_AT` (2^47, the year 6429) is invalid
-(§7.3). The rule uses a constant, not the receiver's clock, so every device decides the same way,
-and the bump always has room below 2^48.
+**Ceiling and headroom.**
+
+- A payload whose `hlc.ms >= HLC_MS_REJECT_AT` (2^47, the year 6429) is malformed (§7.3). The rule
+  uses a constant, not the receiver's clock, so every device decides the same way.
+- A device never writes an op that others would reject. A local stamp (a device step or a bump)
+  whose `ms` would reach `HLC_MS_LOCAL_LIMIT` (2^46, the year 4199) is refused, and the write fails
+  as a whole:
+  - after a bump (the entity's winner is far in the future, a stolen device or a wrong clock):
+    `SyncClockPoisoned`, and the app offers "Rotate keys", whose clamp (§14.5) brings the winner
+    back to now so the write succeeds afterwards;
+  - after a device step (this device's own clock is far in the future): `SyncDeviceClockWrong`,
+    and the app asks to fix the clock.
+- Any fixed ceiling with a finite counter has a last value, so a bump can never be promised to fit;
+  the refusal replaces that promise. The gap between `HLC_MS_LOCAL_LIMIT` and `HLC_MS_REJECT_AT` is
+  the headroom: every op an honest device writes is below both, and the gap from `HLC_MS_REJECT_AT`
+  to 2^48 keeps `tick` from ever overflowing the 48-bit field.
 
 A device clock far in the future makes that device's writes win against concurrent writes until
 real time catches up, but never against a later local write anywhere (the bump). A device with DK
@@ -850,7 +863,8 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 `SyncPassphraseTooLong { max }`, `SyncPassphraseBlocklisted`, `SyncPassphraseWeak`,
 `SyncLoginFailed`, `SyncRecoveryKeyTypo`, `SyncRecoveryFailed`, `SyncServerKeyMismatch`,
 `SyncTamperSuspected { check }`, `SyncKeyEpochChanged`, `SyncDeviceRevoked`,
-`SyncDeviceLimitReached { max }`, `SyncReauthRequired`, `SyncAppTooOld`, `SyncQuotaExceeded`,
+`SyncDeviceLimitReached { max }`, `SyncReauthRequired`, `SyncClockPoisoned`,
+`SyncDeviceClockWrong`, `SyncAppTooOld`, `SyncQuotaExceeded`,
 `SyncRateLimited`, `SyncUnavailable`, plus the existing network error for transport failures.
 
 ## 17. Limits and named constants
@@ -859,7 +873,8 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 |---|---|---|
 | `HLC_COUNTER_MAX` | `0xFFFF` | client |
 | `MAX_CLOCK_DRIFT_MS` | 300,000 (5 min): remote clocks further ahead do not move the local clock | client |
-| `HLC_MS_REJECT_AT` | 2^47 ms (the year 6429): an op at or above it is invalid | both |
+| `HLC_MS_REJECT_AT` | 2^47 ms (the year 6429): an op at or above it is malformed | both |
+| `HLC_MS_LOCAL_LIMIT` | 2^46 ms (the year 4199): a local stamp at or above it is refused | client |
 | `PAD_BUCKETS` | 1,024 · 2^k bytes up to 65,536 (a fixed set; the floor hides tombstones) | both |
 | `MAX_OP_PLAINTEXT_BYTES` | 65,536 | both |
 | `MAX_BATCH_OPS` | 500 | both |
@@ -942,7 +957,10 @@ as (H1) or (M5) name the finding of this lane's first design review that the tes
 4. **A local edit after receiving a far-ahead op still wins on every device**: the per-entity bump
    puts it above the winner (H1). The bump never moves `l`.
 5. Validation: an HLC whose device part differs from the header is malformed; an HLC at or above
-   `HLC_MS_REJECT_AT` is malformed; just below is accepted and a bump from it still fits (H2).
+   `HLC_MS_REJECT_AT` is malformed and one just below is accepted (H2). A local bump above a winner
+   at `(2^47 − 1, 0xFFFF)`, or at any value whose bump reaches `HLC_MS_LOCAL_LIMIT`, is refused
+   with `SyncClockPoisoned`, writes nothing, and succeeds after a rotation's clamp; a device clock
+   at or above the limit gives `SyncDeviceClockWrong` (M6 of the second review).
 6. Rotation clamps register rows above `now + MAX_CLOCK_DRIFT_MS` and leaves the others; the new
    snapshot carries the clamped values; afterwards a restore beats a thief's far-future tombstones
    (H2).
