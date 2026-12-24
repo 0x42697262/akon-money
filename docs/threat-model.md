@@ -150,7 +150,8 @@
 - **A stolen unlocked device** keeps access until it is revoked and keys are rotated; data written
   before rotation stays readable to whoever copied DK.
 - **A device removed as "No longer used"** does not trigger a rotation. If it was in fact
-  compromised, whoever copied DK can read data written later, until a rotation.
+  compromised, whoever copied DK can read data written later, until a rotation, if they also get
+  the server's ciphertext (a host breach or a malicious server; the revoked token no longer pulls).
 - **A frozen or forked view** served by a malicious server is not detected in v1 (open O-7).
 - **`.db` backups are plaintext** and are the owner's responsibility once exported.
 - **Pre-1.0 `workers-rs`** and a proprietary Durable Objects API; the exit is the AWS adapter.
