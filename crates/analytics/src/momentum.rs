@@ -526,6 +526,21 @@ mod tests {
     }
 
     #[test]
+    fn an_event_six_days_old_is_still_counting_and_one_seven_days_old_is_counted() {
+        let mut records = daily("2026-03-01", "2026-03-31", DAILY);
+        records.push(expense(1, day("2026-03-24"), 5_000, &[GADGETS]));
+        records.push(expense(2, day("2026-03-25"), 5_000, &[GADGETS]));
+        let result = run(&records, &period("", ""), "2026-03-31");
+        let states: Vec<(i64, bool, i64)> =
+            result.events.iter().map(|event| (event.id, event.still_counting, event.days_elapsed)).collect();
+        assert_eq!(states, [(2, true, 6), (1, false, 7)]);
+        assert_eq!((result.counted_count, result.still_counting_count), (1, 1));
+        let counted = &result.events[1];
+        assert_eq!(counted.after.iter().filter(|day| day.future).count(), 0);
+        assert_eq!(result.events[0].after.iter().filter(|day| day.future).count(), 1);
+    }
+
+    #[test]
     fn fewer_than_four_counted_events_is_not_enough() {
         let result = run(&five_events(), &period("2026-01-15", ""), "2026-03-31");
         assert_eq!(result.counted_count, 3);
