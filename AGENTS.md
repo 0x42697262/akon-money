@@ -79,12 +79,12 @@ switching hosts is an adapter swap. Schema v8 (UUIDs, HLC, outbox, sync tables) 
   (Konsist).
 - Errors: every failure the user can see is a variant of the closed Rust `ErrorCode` with the values
   its message needs; it crosses the FFI as `FfiError { code, detail }` and reaches Kotlin as
-  `DomainError.code`. `detail` (the code's English text) leaves out amounts but may echo a CSV cell
-  value (an unknown currency or rate source), so it is never logged or shown, and neither is the
-  code's `toString()`; the debug log records only the code's name. Screens show errors only through
-  `errorMessage(code)` in `:ui:core` (strings in its `strings.xml`), never `.message` (Konsist); the
-  debug log records the code, not the text. Rust builds no user-facing sentences: analytics insights
-  and scenario presets are codes with values too.
+  `DomainError.code`. `detail` (the code's English text) leaves out amounts but may echo a CSV cell value
+  (an unknown currency or rate source), so it is never logged or shown, and neither is the code's
+  `toString()`; the debug log records only the code's name. Screens
+  show errors only through `errorMessage(code)` in `:ui:core` (strings in its `strings.xml`), never
+  `.message` (Konsist); the debug log records the code, not the text. Rust builds no user-facing
+  sentences: analytics insights and scenario presets are codes with values too.
 - Rust store functions drop the noun (`read::tags::most_used`); every write runs in a transaction.
 - The `.so` aborts on any panic. Non-test code in `store`, `zone`, `analytics` and `ffi` must not
   index, slice, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, `unwrap` or `expect`
@@ -179,15 +179,16 @@ scripts/sign-apk.sh UNSIGNED.apk OUT.apk     # zipalign + apksigner with apps/an
 cargo run -p fixtures                        # regenerate tests/fixtures/synthetic-* (byte-reproducible)
 ```
 
-`scripts/check.sh` runs `cargo fmt --all --check` (fails on any unformatted code), clippy, the Rust
-tests, cargo-deny, `scripts/tests/*.sh` and `./gradlew verify` under `flock /tmp/akon-gradle.lock`
-(override with `AKON_GRADLE_LOCK`). `cargo deny` fetches the advisory database over the network, so
-`scripts/check.sh` fails offline; an offline release needs `scripts/release-android.sh X.Y.Z
---skip-checks` (it prints a warning and still tags). Gradle checks every dependency against
-`apps/android/gradle/verification-metadata.xml`; after a dependency change, regenerate it from an
-empty Gradle cache, the way CI resolves (a warm cache skips some BOM and parent POM files and CI
-then fails): `GRADLE_USER_HOME=$(mktemp -d) ./gradlew --write-verification-metadata sha256 help
-verify :app:assembleDebug :app:assembleRelease` and review the diff.
+`scripts/check.sh` runs `cargo fmt --all --check` (fails on any unformatted code), clippy,
+the Rust tests, cargo-deny, `scripts/tests/*.sh` and `./gradlew verify` under
+`flock /tmp/akon-gradle.lock` (override with `AKON_GRADLE_LOCK`). `cargo deny` fetches the advisory
+database over the network, so `scripts/check.sh` fails offline; an offline release needs
+`scripts/release-android.sh X.Y.Z --skip-checks` (it prints a warning and still tags). Gradle checks
+every dependency against `apps/android/gradle/verification-metadata.xml`; after a dependency change,
+regenerate it from an empty Gradle cache, the way CI resolves (a warm cache skips some BOM and
+parent POM files and CI then fails):
+`GRADLE_USER_HOME=$(mktemp -d) ./gradlew --write-verification-metadata sha256 help verify :app:assembleDebug :app:assembleRelease`
+and review the diff.
 
 Robolectric runs offline (ADR 0027): the root `build.gradle.kts` resolves
 `org.robolectric:android-all-instrumented` (version `robolectric-android-all` in
@@ -213,29 +214,29 @@ as they are).
 
 ## Releases
 
-Built by GitHub Actions on a version tag (`.github/workflows/release.yml`, ADR 0022). Versions
-continue the old app's 0.3.x line; versionCode = major·10⁶ + minor·10³ + patch (0.4.1 = 4001), so a
-release installs over the previous one with the same key. 0.4.1 is the first Kotlin release (0.4.0
-was never shipped). Each new report or feature ships as the next minor (Momentum 0.5.0, Impulse
-0.6.0, Scenarios 0.7.0); fixes ship as patches (0.5.1).
+Built by GitHub Actions on a version tag (`.github/workflows/release.yml`, ADR 0022). Versions continue the old app's 0.3.x line; versionCode = major·10⁶ + minor·10³ +
+patch (0.4.1 = 4001), so a release installs over the previous one with the same key. 0.4.1 is the
+first Kotlin release (0.4.0 was never shipped). Each new report or feature ships as the next minor
+(Momentum 0.5.0, Impulse 0.6.0, Scenarios 0.7.0); fixes ship as patches (0.5.1).
 
 1. Commit everything on `main`.
-2. The owner pushes `main`, waits for its CI run to pass (green check), then tags and pushes the
-   tag: `git tag -a vX.Y.Z -m "akon-money X.Y.Z"` and `git push origin vX.Y.Z`. Pushing both
-   together (`git push origin main vX.Y.Z`) also works, but the release then runs `scripts/check.sh`
-   itself (ADR 0028). Agents never push or create release tags.
-3. The workflow has two jobs on separate runners. `build` has no secrets (no environment, `contents:
-   read`, `actions: read`): `scripts/ci-passed.sh` (ADR 0028) looks for a `ci.yml` push run on
-   `main` for the tagged commit (never waiting; failed or timed out fails the release), then it runs
-   `scripts/release-android.sh X.Y.Z --no-tag --unsigned` in `nix develop .#release`
+2. The owner pushes `main`, waits for its CI run to pass (green check), then tags and pushes the tag:
+   `git tag -a vX.Y.Z -m "akon-money X.Y.Z"` and `git push origin vX.Y.Z`. Pushing both together
+   (`git push origin main vX.Y.Z`) also works, but the release then runs `scripts/check.sh` itself
+   (ADR 0028). Agents never push or create release tags.
+3. The workflow has two jobs on separate runners. `build` has no secrets (no environment,
+   `contents: read`, `actions: read`): `scripts/ci-passed.sh` (ADR 0028) looks for a `ci.yml` push run
+   on `main` for the tagged commit (never waiting; failed or timed out fails the release),
+   then it runs `scripts/release-android.sh X.Y.Z --no-tag --unsigned` in `nix develop .#release`
    (`scripts/check.sh`, skipped with `--skip-checks` only when that run already passed; then the
    unsigned build) and uploads only the unsigned APK as the artifact `unsigned-apk` for 1 day (it is
-   not secret). `sign` (environment `release`, which needs the owner's approval) runs no build code:
-   it downloads the artifact, builds the `.#sign` devshell before the key exists, writes the key,
-   signs and verifies with `scripts/sign-apk.sh` in `nix develop .#sign` (only the release key is
-   accepted), removes the key, then publishes a GitHub release with the APK and its `.sha256`. The
-   signing key lives only in the `release` environment's secrets and is on disk only in the sign
-   job. Allowed actions: `actions/checkout`, `cachix/install-nix-action`, `actions/upload-artifact`,
+   not secret). `sign` (environment
+   `release`, which needs the owner's approval) runs no build code: it downloads the artifact, builds
+   the `.#sign` devshell before the key exists, writes the key, signs and verifies with
+   `scripts/sign-apk.sh` in `nix develop .#sign` (only the release key is accepted), removes
+   the key, then publishes a GitHub release with the APK and its `.sha256`. The signing key lives
+   only in the `release` environment's secrets and is on disk only in the sign job. Allowed actions:
+   `actions/checkout`, `cachix/install-nix-action`, `actions/upload-artifact`,
    `actions/download-artifact`, `actions/cache/restore`, `actions/cache/save`,
    `nix-community/cache-nix-action/restore` and `nix-community/cache-nix-action/save`, each pinned
    to a full commit SHA; the repository's Actions allowlist gives each subdirectory action its own
@@ -246,7 +247,7 @@ A local `scripts/release-android.sh X.Y.Z` runs the same path: it builds unsigne
 a dirty tree, an existing tag or a missing keystore; `--no-tag` for a dry build). `--unsigned` stops
 after `dist/akon-money-X.Y.Z-android-arm64-unsigned.apk`, needs no keystore and never tags.
 `scripts/sign-apk.sh` is the only place a release is signed. The release build never sees the key;
-locally Gradle still loads `keystore.properties` while `check.sh` runs; in CI the key is only ever
-on the sign runner.
+locally Gradle still loads `keystore.properties` while `check.sh` runs; in CI the key is only ever on
+the sign runner.
 
 Before installing over the old Tauri app, export a `.db` backup from it and restore it afterwards.
