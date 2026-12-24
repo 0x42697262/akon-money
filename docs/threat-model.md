@@ -87,6 +87,7 @@
 | T | A server drops, reorders or replays ops | dense server seqs, per-device seq contiguity, head high-water mark (`SeqGap`, `DeviceSeq`, `Rollback`) | P2 |
 | T | A server moves a ciphertext to another account, epoch or position | header as AAD; snapshot chunk AAD with index and count | P2, P3 |
 | T | A plaintext downgrade (the Actual Budget gap) | no plaintext path: every body is decrypted, never trusted as plain | P3 |
+| T | A device with DK stamps far-future HLCs (a thief, or a clock set to 2099), so its writes and deletes outrank everything | a local write or restore always bumps above the current winner; a fixed HLC ceiling; key rotation clamps future HLCs in the new snapshot | P2, P5 |
 | T | A device with DK writes well-formed but invalid content | every device validates with the same rules and rejects it the same way (`sync_rejected`) | P2 |
 | T | Divergence between devices | deterministic last-writer-wins by HLC; property-based convergence tests | P2 |
 | I | Nonce reuse breaks the AEAD | XChaCha20-Poly1305 with 24-byte random nonces from the OS RNG, fresh per encryption | P3 |

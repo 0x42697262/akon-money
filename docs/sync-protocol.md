@@ -64,7 +64,7 @@ stored last value; `tick(m, c)` means `(m, c)`, or `(m + 1, 0)` if `c` would pas
      `tick(row.ms, row.c + 1)` with this device's id instead; `l` stays at `t` (the bump never
      drags the device clock);
    - so a local write is always above the entity's current winner: it wins locally, and it wins
-     on every device that has seen the same winner (H1 in the round-3 review).
+     on every device that has seen the same winner.
 2. *Receive* a remote value `r` while applying a pulled op or a snapshot entity:
    - if `r.ms <= now + MAX_CLOCK_DRIFT_MS`: `m = max(l.ms, r.ms, now)`; counter `max(l.c, r.c) + 1`
      if `m == l.ms == r.ms`, `l.c + 1` if `m == l.ms`, `r.c + 1` if `m == r.ms`, else `0`; then
@@ -517,7 +517,12 @@ sync settings.
 2. Revoke every other device (`DELETE /v1/devices/{id}`), push the outbox, pull to the head.
 3. Make `DK[e+1]` and a new `RK`; build `W_p` (same `export_key`), `W_r` and the hash, epoch
    `e+1`.
-4. Upload a snapshot at epoch `e+1` with `base_seq` = head (staged with the `reauth_token`).
+4. **Clamp future HLCs:** in one local transaction, every register row whose `hlc.ms` is above
+   `now + MAX_CLOCK_DRIFT_MS` gets the HLC `tick(now)` with this device's id (state unchanged).
+   This undoes far-future stamps left by a stolen device or a wrong clock. Then upload a snapshot
+   at epoch `e+1` with `base_seq` = head (staged with the `reauth_token`), built from the clamped
+   register. Every other device is revoked by step 2 and re-joins from this snapshot (§14.3), so
+   every device ends with the same clamped values.
 5. `POST /v1/keys/rotate` with `expected_epoch = e`, the wraps, the hash and `snapshot_id`. The
    server, atomically: sets the epoch to `e+1`, replaces the wraps, commits the snapshot, deletes
    the ops at or below `base_seq`. Afterwards it refuses ops under epoch `e` (`409 KeyEpochStale`).
