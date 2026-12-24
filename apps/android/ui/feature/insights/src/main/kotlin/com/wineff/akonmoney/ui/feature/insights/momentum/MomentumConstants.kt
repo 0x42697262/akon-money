@@ -23,4 +23,6 @@ object MomentumConstants {
     const val CENTER = 0.5f
     const val FALLBACK_TAG_ID = -1L
     const val NAMED_LEFT_OUT = 2
+    const val SPACE = ' '
+    const val NO_BREAK_SPACE = '\u00A0'
 }

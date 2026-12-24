@@ -306,7 +306,11 @@ private fun ThresholdLine(verdict: VerdictUi, onAdjust: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f, fill = false)) {
+        FlowRow(
+            modifier = Modifier.weight(1f, fill = false),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = stringResource(R.string.momentum_line, verdict.threshold),
                 style = MaterialTheme.typography.bodyMedium,

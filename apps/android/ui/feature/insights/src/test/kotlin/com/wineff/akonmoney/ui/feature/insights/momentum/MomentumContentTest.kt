@@ -6,11 +6,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.preferences.InsightsRange
@@ -181,6 +183,33 @@ class MomentumContentTest {
 
         adjust = adjustUi(custom = true, text = "0", invalid = true, error = ErrorCode.AmountNotPositive)
         compose.onNodeWithText("Enter an amount above ₱0").assertIsDisplayed()
+    }
+
+    @Test
+    fun `custom mode hides the auto note`() {
+        compose.setContent {
+            AkonTheme {
+                AdjustSheetContent(adjustUi(custom = true, text = "4500"), InsightsRange.All, MomentumActions())
+            }
+        }
+
+        compose.onNodeWithText("Auto: your top", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `another big buy keeps its tag name on one line`() {
+        compose.setContent {
+            AkonTheme { EventSheetContent(samplePurchase(503L), MOMENTUM_TODAY) {} }
+        }
+        compose.onNodeWithText("Eating\u00A0Out", substring = true).assertExists()
+    }
+
+    @Test
+    fun `the averages card is titled by tag, like its hint`() {
+        compose.setContent { AkonTheme { MomentumContent(momentumState(), MomentumActions()) } }
+
+        compose.onNodeWithTag(TestTags.MOMENTUM_LIST).performScrollToNode(hasText("By tag"))
+        compose.onNodeWithText("By tag").assertIsDisplayed()
     }
 
     @Test

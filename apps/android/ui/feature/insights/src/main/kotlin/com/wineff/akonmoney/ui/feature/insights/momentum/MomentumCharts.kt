@@ -91,8 +91,8 @@ internal fun momentumColors(): MomentumColors {
     return MomentumColors(
         before = scheme.outline,
         after = scheme.primary,
-        buy = scheme.onSurface,
-        other = scheme.tertiary,
+        buy = MaterialTheme.akonColors.purchaseMark,
+        other = MaterialTheme.akonColors.otherPurchaseMark,
         line = scheme.onSurfaceVariant,
         warm = MaterialTheme.akonColors.warn,
         cool = MaterialTheme.akonColors.good,

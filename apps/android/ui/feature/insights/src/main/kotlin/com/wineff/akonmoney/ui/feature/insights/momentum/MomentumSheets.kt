@@ -26,11 +26,13 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -62,6 +64,7 @@ private val RowVertical = 8.dp
 private val SectionTop = 12.dp
 private val ChipIconSize = 18.dp
 private val LegendGap = 12.dp
+private val RowGap = 12.dp
 private const val MODE_COUNT = 2
 private const val CUSTOM_INDEX = 1
 
@@ -154,11 +157,16 @@ private fun SheetRows(purchase: PurchaseUi, today: LocalDate?) {
         note = leavesOutNote(purchase),
     ) { AmountText(text = purchase.afterTotal) }
     SheetRow(stringResource(R.string.momentum_sheet_normal_week)) { AmountText(text = purchase.normalWeek) }
-    SheetRow(stringResource(R.string.momentum_sheet_vs)) { RatioPill(purchase, exact = true) }
+    SheetRow(stringResource(R.string.momentum_sheet_vs), sideBySide = true) { RatioPill(purchase, exact = true) }
     val mark = momentumColors().other
     purchase.others.forEach { other ->
         SheetRow(
-            label = stringResource(R.string.momentum_sheet_other, shortDate(other.date, today), other.tag.name),
+            label =
+            stringResource(
+                R.string.momentum_sheet_other,
+                shortDate(other.date, today),
+                other.tag.name.replace(MomentumConstants.SPACE, MomentumConstants.NO_BREAK_SPACE),
+            ),
             note = stringResource(R.string.momentum_sheet_other_note),
             mark = mark,
         ) { AmountText(text = other.amount) }
@@ -182,7 +190,13 @@ private fun AxisLabel(text: String) {
 }
 
 @Composable
-private fun SheetRow(label: String, note: String? = null, mark: Color? = null, value: @Composable () -> Unit) {
+private fun SheetRow(
+    label: String,
+    note: String? = null,
+    mark: Color? = null,
+    sideBySide: Boolean = false,
+    value: @Composable () -> Unit,
+) {
     val markText = stringResource(R.string.momentum_other_mark_prefix)
     val text =
         buildAnnotatedString {
@@ -191,19 +205,34 @@ private fun SheetRow(label: String, note: String? = null, mark: Color? = null, v
         }
     Column(modifier = Modifier.fillMaxWidth()) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        NameAmountRow(
-            modifier = Modifier.padding(vertical = RowVertical),
-            name = {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            amount = { value() },
-        )
+        if (sideBySide) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = RowVertical),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RowGap),
+            ) {
+                SheetLabel(text, Modifier.weight(1f))
+                value()
+            }
+        } else {
+            NameAmountRow(
+                modifier = Modifier.padding(vertical = RowVertical),
+                name = { SheetLabel(text) },
+                amount = { value() },
+            )
+        }
         note?.let { HintText(it, Modifier.padding(bottom = RowVertical)) }
     }
+}
+
+@Composable
+private fun SheetLabel(text: AnnotatedString, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -233,7 +262,7 @@ internal fun AdjustSheetContent(adjust: AdjustUi, range: InsightsRange, actions:
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ModeToggle(adjust.custom, actions.onCustom)
-        HintText(autoNote(adjust, period))
+        if (!adjust.custom) HintText(autoNote(adjust, period))
         AmountField(adjust, actions)
         adjust.count?.let { HintText(pluralStringResource(R.plurals.momentum_count_note, it, it, period)) }
         LeftOutTags(adjust, actions)
@@ -306,7 +335,7 @@ private fun ModeToggle(custom: Boolean, onCustom: (Boolean) -> Unit) {
 @Composable
 private fun AmountField(adjust: AdjustUi, actions: MomentumActions) {
     OutlinedTextField(
-        value = adjust.text,
+        value = adjust.shown,
         onValueChange = actions.onAmount,
         modifier = Modifier.fillMaxWidth().testTag(TestTags.MOMENTUM_AMOUNT),
         enabled = adjust.custom,

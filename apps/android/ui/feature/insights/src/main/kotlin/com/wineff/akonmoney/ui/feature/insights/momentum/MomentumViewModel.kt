@@ -21,7 +21,9 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.SavedTagPicker
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
+import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
+import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.format.minorToInput
 import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -49,6 +51,8 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import kotlin.math.roundToInt
+
+private const val NO_SYMBOL = ""
 
 class MomentumViewModel(
     private val savedState: SavedStateHandle,
@@ -353,8 +357,12 @@ class MomentumViewModel(
             zero = money(0L, format),
             topPercent = rules.topPercent.roundToInt(),
             error = error,
+            shown = if (saved.custom) saved.text else shownAuto((report ?: loaded.report).autoThresholdMinor, format),
         )
     }
+
+    private fun shownAuto(minor: Long, format: CurrencyFormat): String =
+        formatMoney(minor, CurrencyFormat(NO_SYMBOL, format.exponent), FractionMode.Auto)
 
     private data class Inputs(val period: InsightsPeriod, val settings: MomentumSettings, val main: Currency)
 

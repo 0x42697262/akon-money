@@ -340,7 +340,7 @@
     <string name="momentum_bin_under">under %1$s×</string>
     <string name="momentum_bin_range">%1$s–%2$s×</string>
     <string name="momentum_bin_over">%1$s× or more</string>
-    <string name="momentum_categories_title">By category</string>
+    <string name="momentum_categories_title">By tag</string>
     <string name="momentum_categories_hint">Average week after, per first tag of the big purchase. The line marks a normal week (1×).</string>
     <string name="momentum_category_name">%1$s · %2$d</string>
     <string name="momentum_empty_spending_title">No spending in this period</string>

@@ -66,6 +66,7 @@ fun adjustUi(
     zero = "₱0",
     topPercent = 10,
     error = error,
+    shown = if (custom) text else "2,000",
 )
 
 @Composable

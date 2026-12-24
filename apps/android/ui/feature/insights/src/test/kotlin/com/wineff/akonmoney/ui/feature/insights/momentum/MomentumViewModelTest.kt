@@ -313,6 +313,7 @@ class MomentumViewModelTest {
         val adjust = assertNotNull(viewModel.state.value.adjust)
         assertFalse(adjust.custom)
         assertEquals("2000", adjust.text)
+        assertEquals("2,000", adjust.shown)
         assertEquals("₱2,000", adjust.auto)
         assertEquals(MOMENTUM_EVENTS.size, adjust.count)
         assertTrue(adjust.canSave)
