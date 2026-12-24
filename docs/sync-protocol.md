@@ -329,14 +329,15 @@ page's transaction and reports `SyncTamperSuspected { check }`:
 | Check | Rule | Catches |
 |---|---|---|
 | `SeqGap` | a page's seqs are exactly `N+1 … N+k` | dropped ops |
-| `Rollback` | `head_seq >= head_high_water` and a snapshot's `base_seq` never decreases | a server restored to an older state, or an old snapshot served again |
+| `Rollback` | `key_epoch` is never below the epoch high-water mark (checked at sign-in, re-auth and recovery before any wrap is used, and on every response); within an epoch, `head_seq` and the snapshot `base_seq` are never below their marks (§14.7) | a server restored to an older state (point-in-time restore, a re-seed, a malicious host), an old snapshot served again, or an old key epoch whose DK a thief holds |
 | `DeviceSeq` | per device, `device_seq == last_device_seq + 1`; an already seen `op_id` is a harmless duplicate; a lower `device_seq` with a new `op_id`, or a higher one, fails | dropped, reordered or replayed ops of one device |
 | `OwnOps` | an op with this device's `device_id` must match a row in `sync_own_ops` or the outbox with the same `device_seq` and `op_id` | ops forged under this device's id (needs DK) or swapped |
-| `Header` | `account_id` is this account; `key_epoch` is the current epoch; `format_version` is known or deferred (§12) | ops moved between accounts or epochs |
+| `Header` | `account_id` is this account; `key_epoch` equals the device's epoch; `format_version` is known or deferred (§12) | ops moved between accounts or epochs |
 | `Aead` | the body decrypts under `K_op[key_epoch]` with the header as AAD | any change to a header field or body; a plaintext "downgrade" |
 
-An AEAD failure under a newer epoch than the device holds is not tampering: it is `KeyEpochChanged`
-(the device must sign in again, §14.5).
+Order: the epoch is checked before anything else. An op or a head with a **newer** epoch than the
+device holds is not tampering: it is `KeyEpochChanged`, and the device re-joins (§14.3) without
+trying to decrypt. An **older** epoch fails `Rollback`. Only then do `Header` and `Aead` run.
 
 Not detectable in v1: a server that shows one device a frozen or forked view (it withholds new ops
 from it but keeps its log consistent). **Open O-7:** a hash chain over each device's envelopes and
@@ -375,6 +376,13 @@ register by §7.2, set `last_device_seq` to the larger of local and snapshot val
 or below the snapshot's `device_seqs` for this device are deleted: the server already has them.
 The other outbox rows stay and keep their HLCs. Writing a snapshot prunes `sync_own_ops` the same
 way.
+
+**Server backups** (phase 4). The platform's per-object export is not meant for fleet backups, so
+a Durable Object alarm copies the account's rows (ops, snapshots, wraps, the OPAQUE record and
+device rows, all already encrypted or non-secret) to a private R2 bucket every
+`SERVER_BACKUP_INTERVAL`. Restoring one, like a point-in-time restore, is a rollback: devices
+detect it and the owner runs a server reset (§14.5). (**open O-23**: retention, and the restore
+runbook.)
 
 **Tombstones** stay in snapshots for v1. **Open O-8:** dropping a tombstone is safe only once every
 device has pulled past it; the server knows each device's cursor, so this is possible later.
@@ -512,11 +520,13 @@ blindly:
 1. write the automatic `.db` backup, as for a join;
 2. sign in (steps 1–4 above): a new `device_id`, token and DK, written to the identity file;
 3. rebuild the register from the account's snapshot and tail (the old register is set aside);
-4. take the old outbox: drop rows covered by the snapshot's `device_seqs[old device_id]` or seen
-   in the tail by `op_id`; for each remaining op, if its original HLC is above the rebuilt
-   register row of its entity, re-stamp it (a new HLC by §3 rule 1, the new `device_id`, the next
-   new `device_seq`, a new `op_id`), apply it locally and keep it in the outbox; otherwise drop it,
-   since it would have lost to a newer edit on every device anyway;
+4. re-push what the server does not have: for every entity whose row in the old register has a
+   higher HLC than its rebuilt row (or no rebuilt row), and whose `hlc.ms` is not above
+   `now + MAX_CLOCK_DRIFT_MS` (so clamped far-future stamps stay clamped), write the old state as
+   a local op (a new HLC by §3 rule 1, the new `device_id`, the next new `device_seq`, a new
+   `op_id`). This covers unpushed outbox ops, and ops the server acknowledged and then lost in a
+   rollback. Every other old row, and the old outbox, is dropped: an edit whose state is below the
+   rebuilt winner would have lost on every device anyway;
 5. materialize from the register and show what happened ("12 changes made offline were kept; 1
    was replaced by a newer change on another device").
 
@@ -561,6 +571,17 @@ sync settings.
 6. Show the new recovery key and confirm its last group (§14.1). Other devices re-join with the
    passphrase (§14.3) and keep the edits they could not push.
 
+**Server reset.** When the server lost data or was rolled back (a point-in-time restore, a
+restored server backup, a re-seed after an outage, or a malicious host), devices report
+`SyncTamperSuspected { Rollback }` and stop. The app explains it and offers "Reset the server copy
+from this device" on the device with the most data (the highest head mark). That is a key rotation
+(steps 1–6) with `reset: true` and a new epoch of `max(server epoch, this device's epoch mark) + 1`:
+the server accepts it with `expected_epoch` equal to its current epoch even though the device's
+marks are ahead, keeps its device rows (all others revoked) and continues seqs from its own head.
+Every other device then sees a newer epoch, re-joins with the passphrase (§14.3), and re-pushes
+anything it holds that the reset snapshot lacks. A host alone cannot fake a reset: a newer epoch
+needs a wrap that opens with the passphrase and a snapshot under its DK.
+
 ### 14.6 Devices
 
 - The device token is 32 random bytes, sent as `Authorization: Bearer`; the server stores
@@ -588,6 +609,11 @@ sync settings.
 - **The identity file** (`sync-identity`, in the same AndroidKeyStore-sealed blob under
   `noBackupFilesDir` as DK and the token) holds `account_id`, `device_id`, the device token and
   DK. It is never in the database, so no `.db` backup can clone a device's sync identity.
+- **High-water marks** live next to it, per `account_id`, and survive sign-out, re-join and any
+  restore: the highest `key_epoch` seen, and for that epoch the highest `head_seq` and snapshot
+  `base_seq`. They are written after each committed page, so they can lag the database but never
+  lead it; checks use the larger of the file and `sync_account`. A device that never saw the
+  account (a fresh install) has no marks and trusts its first sign-in.
 - **Every `.db` restore drops the candidate's `sync_*` tables;** they belong to whichever device
   made the backup. Not signed in, the restore runs as today (validate, migrate and repair a temp
   copy, then the SQLite Backup API copies it over the live database), and the temp copy's `sync_*`
@@ -662,7 +688,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | `POST /passphrase/start` | device + `reauth_token` | `registration_request` → `registration_response` |
 | `PUT /passphrase` | device + `reauth_token` | `registration_upload`, `wrap_p`, `expected_wrap_version`, `sign_out_others` → `wrap_version` |
 | `PUT /recovery-key` | device + `reauth_token` | `wrap_r`, `recovery_auth_hash`, `expected_wrap_version` → `wrap_version` |
-| `POST /keys/rotate` | device + `reauth_token` | `expected_epoch`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `snapshot_id` → `key_epoch` |
+| `POST /keys/rotate` | device + `reauth_token` | `expected_epoch`, `new_epoch`, `reset`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `snapshot_id` → `key_epoch` |
 | `DELETE /account` | device + `reauth_token` | → `204`; deletes the log, snapshots, wraps, password file and devices |
 
 **Server checks on `POST /ops`** (shape, never meaning), in this order:
@@ -731,6 +757,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `MAX_SNAPSHOT_BYTES` | 64 MiB | server |
 | `SNAPSHOT_EVERY_OPS` / `SNAPSHOT_EVERY_BYTES` | 1,000 / 1 MiB | client |
 | `SNAPSHOT_STAGING_TTL` | 1 hour | server |
+| `SERVER_BACKUP_INTERVAL` | 24 hours (phase 4) | server |
 | `MAX_DEVICES` | 6 | server |
 | `AUTO_BACKUPS_KEPT` | 3 automatic sign-in backups per device | client |
 | `ACCOUNT_QUOTA_BYTES` | 256 MiB | server |
@@ -901,6 +928,7 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-20 | The blocklist's source, license and size | phase 3 |
 | O-21 | Real WebAssembly CPU time of the OPAQUE server on Workers; Philippines latency to the nearest Durable Object location | phase 4 |
 | O-22 | Compress snapshots before encryption or not | phase 4 |
+| O-23 | Server backups to R2: retention, and the runbook to restore one (then a server reset, §14.5) | phase 4 |
 
 Owner decisions of 2026-12-25 without an open-item number:
 

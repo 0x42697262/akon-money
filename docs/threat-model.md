@@ -107,13 +107,14 @@
 | S | Account enumeration | dummy OPAQUE records and dummy recovery hashes for unknown accounts | P4 |
 | S | A stolen device token | token revocation from any other device; rotation | P4, P5 |
 | T | Appends out of order or twice | compare-and-set on the head; `UNIQUE(op_id)`; `device_seq` contiguity; single writer per account | P4 |
+| T | A rollback (point-in-time restore, a restored server backup, a malicious host) serves an old head, an old snapshot, or an old key epoch whose DK a thief holds | high-water marks for epoch, head and snapshot per account, kept outside the database and across sign-in; an older epoch is refused before any wrap is used; a server reset is a passphrase-authorized rotation from a device; a fresh install trusts its first sign-in | P2, P3, P4 |
 | T | Two devices compact at once and lose ops | snapshot compare-and-set on the previous snapshot id and `base_seq` | P4 |
 | T | Ops written under an old key after a rotation | epoch fencing (`KeyEpochStale`) | P4 |
 | R | No record of device changes | the server keeps revoked device rows with `revoked_at`; device adds and removals are visible in the device list | P4 |
 | I | The server database leaks | it holds only ciphertext, wraps, OPAQUE records and token hashes; the passphrase policy and meter limit offline guessing | P3, P4 |
 | I | Logs leak secrets or bodies | log event names, account and request ids and sizes only; never bodies, tokens, OPAQUE messages or wraps | P4 |
 | D | Floods, oversized bodies, storage exhaustion | rate limits, batch and op size limits, padding classes, per-account quota, `MAX_DEVICES` | P4 |
-| D | Total loss of server data | every device holds the full data; re-seed from a device snapshot; 30-day point-in-time restore on Durable Objects; app-level encrypted export to R2 | P4 |
+| D | Total loss of server data | every device holds the full data; the server reset (protocol §14.5) re-seeds from a device and the other devices re-push what it lacks; 30-day point-in-time restore on Durable Objects; daily encrypted copies to R2 (protocol §11) | P4 |
 | E | One account reads another's data | one Durable Object per account, addressed only by the token's account; contract tests for cross-account access | P4 |
 
 ### 5.4 Cloudflare account
