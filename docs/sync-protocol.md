@@ -510,7 +510,8 @@ sync settings.
 5. `POST /v1/keys/rotate` with `expected_epoch = e`, the wraps, the hash and `snapshot_id`. The
    server, atomically: sets the epoch to `e+1`, replaces the wraps, commits the snapshot, deletes
    the ops at or below `base_seq`. Afterwards it refuses ops under epoch `e` (`409 KeyEpochStale`).
-6. Show the new recovery key and confirm its last group (§14.1). Other devices sign in again with the passphrase.
+6. Show the new recovery key and confirm its last group (§14.1). Other devices sign in again with
+   the passphrase.
 
 ### 14.6 Devices
 
@@ -785,8 +786,8 @@ From each committed fixture (`synthetic-v5.db`, `-v6.db`, `-v7.db`) to v8:
 One suite, run in phase 4 against the in-memory log and the Durable Object adapter under
 `wrangler dev` (the AWS fallback is documented, not built; if it is ever built, it must pass the
 same suite before it replaces Cloudflare): compare-and-set, deduplication by `op_id`,
-`device_seq` contiguity, padding classes, `410` after compaction, snapshot compare-and-set, epoch fencing,
-quotas, rate limits, revocation, account deletion, and dummy logins.
+`device_seq` contiguity, padding classes, `410` after compaction, snapshot compare-and-set, epoch
+fencing, quotas, rate limits, revocation, account deletion, and dummy logins.
 
 ### 19.6 Passphrase policy tests (phase 3)
 

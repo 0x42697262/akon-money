@@ -156,8 +156,8 @@
 - **A mis-copied recovery key** is found only at recovery: confirmation types back the last group
   only (the owner's choice), so an error in another group is not caught at sign-up.
 - **`.db` backups are plaintext** and are the owner's responsibility once exported.
-- **Pre-1.0 `workers-rs`** and a proprietary Durable Objects API; the exit is the documented AWS fallback (not built) or
-  self-hosted workerd.
+- **Pre-1.0 `workers-rs`** and a proprietary Durable Objects API; the exit is the documented AWS
+  fallback (not built) or self-hosted workerd.
 
 ## 7. Mitigations by phase
 
