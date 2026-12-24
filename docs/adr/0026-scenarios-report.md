@@ -105,8 +105,10 @@ Scenarios code and its goldens are unchanged.
 - Default: every field `null` (the growth and length come from the rules record: 6 %, 10 years).
 - The rate is in basis points (0–1,200, 50 a step), the years one of 5, 10, 20.
 - The goal and the monthly set-aside are minor units of `currency` and count only while it is
-  still the main currency (like Momentum's custom amount). They are saved as typed, 600 ms after
-  the last keystroke, when the text is a valid amount or empty.
+  still the main currency (like Momentum's custom amount). They are saved only after the user
+  types (600 ms after the last keystroke, when the text is a valid amount or empty) or when typed
+  text comes back after a process death; opening Scenarios never writes the settings, so a goal in
+  another currency and a partly valid value stay as stored.
 - The settings hold no tag ids, so the tag editor has nothing to move or drop for Scenarios; the
   saved what-ifs name their tags and follow a rename in Rust (decision 7).
 
@@ -132,7 +134,9 @@ different questions and the owner adjusts Impulse alone.
   message and Done off while the text does not read, and a slider to 120 % of the month in ₱100
   steps that names the chosen amount), Pause for a while
   (1–12 months), the live line "This tag: ₱A → ₱B a month · saves ₱C a year", Remove change, Done;
-  it is drawn inside the editor below the sticky bar and can be dragged down. Leaving with unsaved
+  it is drawn inside the editor below the sticky bar and can be dragged down. Its controls scroll
+  while the live line and the buttons stay pinned at its bottom, and while it is open the sticky
+  bar shows only the savings line, so at 200 % text on a 740 dp phone both stay on screen. Leaving with unsaved
   changes asks Keep editing / Discard / Save.
 - **Details**: savings a year (a month, spent a year, share of spending), savings by tag (bars
   growing in a stagger), "If you put it aside" (the growth line draws; ⚙ shows the rate) and the
@@ -145,16 +149,21 @@ different questions and the owner adjusts Impulse alone.
 - Each Undo carries what it restores in its own snackbar event, and a new snackbar replaces the
   old one: a delete's Undo puts back that what-if (unless one with its name exists again), and a
   merge's Undo puts back the rules only if they have not changed since.
-- A draft open while a tag is renamed follows the new name by tag id, so Save never writes the old
-  name back over Rust's rename rewrite.
+- A draft follows Rust's rename rewrite of its saved entry: when the stored entry differs from the
+  draft's baseline only in tag names (same kinds and values in the same order), the draft takes
+  those names. This covers a renumber with a new name and a rename made during a process death,
+  and a deleted tag whose id a new tag reuses is not a rename. Save then refuses any rule whose tag
+  is neither a live tag nor in the stored entry, with a message, so it never writes a stale name.
 - Unreadable saved what-ifs turn New what-if off with a reason and offer Try again.
 - List keys are typed (one per tag, the same in Changed and the other tags; one per card
-  occurrence), so no tag or what-if name can clash with another key, and a changed tag moves up.
+  occurrence), so no tag or what-if name can clash with another key. Both editor sections are one
+  keyed list, so a tag that gets a change keeps its row and moves up.
 - Every bar track in a list spans the full row under its name and value line, so the tracks of one
   list share one width and a long amount never shortens its bar.
 - The savings (green) and warning (amber) texts take a theme-aware shade of the app's colors that
   reaches 4.5:1 on every surface they sit on (background and the four surface containers), checked
-  over every theme preset, light and dark, with and without pure black.
+  over every theme preset, light and dark, with and without pure black. The By-tag and goal bar
+  tracks take a shade of `outlineVariant` that reaches 3:1 on their card, checked the same way.
 - Insights → Reports → **Scenarios** reads "Try what-ifs on ₱X a year" (loaded only once Reports
   opens, with its own Retry); Settings → General → Reports → **Scenarios** sums up the growth,
   length and goal (checked against Rust's rules through `what_if_rules`; a stored value outside

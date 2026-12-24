@@ -306,6 +306,10 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   rule stays with "No recent spending under this tag, so this change does nothing" and can be
   removed. A saved what-if made in the old app with two rules for one tag reads "2 changes
   combined" until that tag is changed.
+- [ ] Save a goal, switch the main currency, open Scenarios, switch back: the goal is still there.
+- [ ] Open a saved what-if, change a tag, then rename that tag in Tags (also with a renumber): back in
+  the editor the row shows the new name and Save keeps it.
+- [ ] At 200 % text the tag sheet's live line and Done stay on screen without scrolling.
 - [ ] Delete two what-ifs quickly: each snackbar's **Undo** brings back the one it names. A delete's
   Undo after a merge in the editor leaves the merge alone. The limit field shows "7,000", refuses
   "-500", "abc" or "." with its own message (Done off) and takes "0".
