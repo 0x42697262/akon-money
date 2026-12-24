@@ -187,7 +187,8 @@ fn active_tags(tags: &[TagRef], chosen: &[i64]) -> (Vec<i64>, Vec<i64>, bool) {
 
 /// Impulse over the spending expenses in `options.from..=options.to` (empty = open). The month
 /// rows and the headline read only the period; the Auto amount reads the whole history and the
-/// trend reads the whole calendar month before the headline month, also outside the period. `tags` are every tag in the store, for the default names.
+/// trend reads the whole calendar month before the headline month, also outside the period.
+/// `tags` are every tag in the store, for the default names.
 pub fn report(records: &[Expense], tags: &[TagRef], options: &ImpulseOptions, zone: &LocalZone) -> Impulse {
     let exponent = report_exponent(records);
     let rules = rules(exponent);
