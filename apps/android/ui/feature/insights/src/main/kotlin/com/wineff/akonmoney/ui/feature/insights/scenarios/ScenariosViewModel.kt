@@ -388,7 +388,7 @@ class ScenariosViewModel(
         } else {
             editDraft { it.copy(name = name) }
             setSheet(null)
-            if (open.thenSave) save(confirmed = true)
+            if (open.thenSave) save(confirmed = true, leave = open.thenLeave)
         }
     }
 
@@ -399,7 +399,7 @@ class ScenariosViewModel(
         val collides = base.scenarios.any { it.name == current.name && it.name != current.savedName }
         if (collides && !confirmed) {
             savedState[ScenariosConstants.NAME_TEXT_KEY] = current.name
-            setSheet(SavedSheet(SheetKinds.NAME, thenSave = true))
+            setSheet(SavedSheet(SheetKinds.NAME, thenSave = true, thenLeave = leave))
         } else {
             writeDraft(current, base, leave)
         }

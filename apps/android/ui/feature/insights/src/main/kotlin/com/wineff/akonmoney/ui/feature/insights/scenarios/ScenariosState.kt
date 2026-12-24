@@ -310,6 +310,7 @@ data class SavedSheet(
     val tag: String? = null,
     val forSaved: String? = null,
     val thenSave: Boolean = false,
+    val thenLeave: Boolean = false,
 ) : Serializable {
     private companion object {
         private const val serialVersionUID: Long = 1L

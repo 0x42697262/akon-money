@@ -480,6 +480,22 @@ class ScenariosViewModelTest {
     }
 
     @Test
+    fun `save in the unsaved dialog leaves after a same-name save is confirmed`() = runTest(dispatcher) {
+        scenarios.stored.value = listOf(LESS_EATING_OUT, OLD_COMBINED)
+        val viewModel = started()
+        viewModel.startPreset(ScenarioPresetCode.PauseTag, "Less eating out")
+        advanceUntilIdle()
+        viewModel.back()
+        viewModel.saveAndLeave()
+        advanceUntilIdle()
+        assertTrue(assertIs<ScenarioSheet.Name>(viewModel.state.value.sheet).ui.replaces)
+        viewModel.confirmName()
+        advanceUntilIdle()
+        assertEquals(ScenariosPage.Home, viewModel.state.value.page)
+        assertEquals(ScenarioRuleKind.ZeroMonths, scenarios.stored.value.first().rules.single().kind)
+    }
+
+    @Test
     fun `rename and delete from home write at once and delete can be undone`() = runTest(dispatcher) {
         scenarios.stored.value = listOf(LESS_EATING_OUT, OLD_COMBINED)
         val viewModel = started()
