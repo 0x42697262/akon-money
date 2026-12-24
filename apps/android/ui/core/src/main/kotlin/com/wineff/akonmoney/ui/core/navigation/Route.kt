@@ -77,6 +77,8 @@ sealed interface Route : Serializable {
 
     data class Impulse(val adjust: Boolean = false) : Route
 
+    data class Scenarios(val adjust: Boolean = false) : Route
+
     data class AddExpense(val seed: ExpenseSeed = ExpenseSeed()) : Route
 
     data class EditExpense(val expenseId: Long) : Route

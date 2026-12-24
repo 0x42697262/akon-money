@@ -16,6 +16,7 @@ import com.wineff.akonmoney.ui.feature.insights.impulse.EMPTY_IMPULSE
 import com.wineff.akonmoney.ui.feature.insights.momentum.EMPTY_MOMENTUM
 import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.scenarios.FakeScenariosRepository
 import com.wineff.akonmoney.ui.feature.insights.unusual.SAMPLE_UNUSUAL
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +81,7 @@ class ReportPreviewFailureTest {
                 FakeTagRepository(COMPARE_TAGS),
                 momentum,
                 FakeImpulseRepository(reportOf = { EMPTY_IMPULSE }),
+                FakeScenariosRepository(),
             )
         val viewModel =
             InsightsViewModel(

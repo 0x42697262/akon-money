@@ -31,6 +31,7 @@ import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -177,6 +178,18 @@ class InsightsScreenshotTest {
             loaded(InsightsTab.Reports).copy(
                 momentum = MomentumSummary.Ready("1.3"),
                 impulse = ImpulseSummary.Ready("41%", YearMonth.of(2026, 11), thisMonth = true),
+            ),
+            InsightsActions(),
+        )
+    }
+
+    @Test
+    fun reportsWithScenarios() = capture("scenarios-reports-entry", prefix = "t120") {
+        InsightsContent(
+            loaded(InsightsTab.Reports).copy(
+                momentum = MomentumSummary.Ready("1.3"),
+                impulse = ImpulseSummary.Ready("41%", YearMonth.of(2026, 11), thisMonth = true),
+                scenarios = ScenariosSummary.Ready("₱319,044"),
             ),
             InsightsActions(),
         )

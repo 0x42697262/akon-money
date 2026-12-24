@@ -21,6 +21,7 @@ import com.wineff.akonmoney.domain.repository.MomentumRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.SavedBarSelection
@@ -38,6 +39,8 @@ import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
 import com.wineff.akonmoney.ui.feature.insights.momentum.momentumSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummary
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosSummary
+import com.wineff.akonmoney.ui.feature.insights.scenarios.scenariosSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.unusualSummary
 import kotlinx.coroutines.channels.Channel
@@ -69,6 +72,7 @@ class ReportSources(
     val tags: TagRepository,
     val momentum: MomentumRepository,
     val impulse: ImpulseRepository,
+    val scenarios: ScenariosRepository,
 )
 
 private sealed interface PreviewLoad {
@@ -96,6 +100,7 @@ class InsightsViewModel(
     private val compareRetry = LoadRetry()
     private val momentumRetry = LoadRetry()
     private val impulseRetry = LoadRetry()
+    private val scenariosRetry = LoadRetry()
     private val eventChannel = Channel<InsightsEvent>(Channel.BUFFERED)
 
     val events: Flow<InsightsEvent> = eventChannel.receiveAsFlow()
@@ -238,14 +243,24 @@ class InsightsViewModel(
                         sources.impulse.report(DateRange(), options).map { impulseSummary(it, today) }
                     }.recoverLoad(impulseRetry) { ImpulseSummary.Failed(it.code) }
             }.onStart { emit(ImpulseSummary.Loading) }
+    private val scenariosEntry =
+        tab
+            .filter { it == InsightsTab.Reports }
+            .take(1)
+            .flatMapLatest {
+                combine(sources.scenarios.report(), currency.mainCurrency().distinctUntilChanged()) { report, main ->
+                    scenariosSummary(report, main.format())
+                }.recoverLoad(scenariosRetry) { ScenariosSummary.Failed(it.code) }
+            }.onStart { emit(ScenariosSummary.Loading) }
     private val reportEntries =
         combine(
             combine(inflation, projectionEntry, compareEntry, ::Triple),
             unusualEntry,
             momentumEntry,
             impulseEntry,
-        ) { (inflation, projection, compare), unusual, momentum, impulse ->
-            ReportEntries(inflation, projection, compare, unusual, momentum, impulse)
+            scenariosEntry,
+        ) { (inflation, projection, compare), unusual, momentum, impulse, scenarios ->
+            ReportEntries(inflation, projection, compare, unusual, momentum, impulse, scenarios)
         }
 
     val state: StateFlow<InsightsState> =
@@ -265,6 +280,7 @@ class InsightsViewModel(
                 unusual = entries.unusual,
                 momentum = entries.momentum,
                 impulse = entries.impulse,
+                scenarios = entries.scenarios,
                 monthSelection = months,
                 weekdaySelection = weekdays,
                 selectedWeekdays = chosenDays,
@@ -291,7 +307,8 @@ class InsightsViewModel(
             ReportKind.CompareTags -> compareRetry.retry()
             ReportKind.Momentum -> momentumRetry.retry()
             ReportKind.Impulse -> impulseRetry.retry()
-            ReportKind.LifestyleInflation, ReportKind.Scenarios -> Unit
+            ReportKind.Scenarios -> scenariosRetry.retry()
+            ReportKind.LifestyleInflation -> Unit
         }
     }
 
@@ -387,6 +404,7 @@ class InsightsViewModel(
         val unusual: UnusualSummary,
         val momentum: MomentumSummary,
         val impulse: ImpulseSummary,
+        val scenarios: ScenariosSummary,
     )
 
     private data class Inputs(

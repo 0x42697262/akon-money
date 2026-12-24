@@ -22,6 +22,7 @@ import com.wineff.akonmoney.ui.core.navigation.LocalViewModelFactory
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.feature.insights.impulse.EMPTY_IMPULSE
 import com.wineff.akonmoney.ui.feature.insights.momentum.EMPTY_MOMENTUM
+import com.wineff.akonmoney.ui.feature.insights.scenarios.FakeScenariosRepository
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +65,7 @@ class ResetSnackbarTest {
                     FakeTagRepository(),
                     FakeMomentumRepository(reportOf = { EMPTY_MOMENTUM }),
                     FakeImpulseRepository(reportOf = { EMPTY_IMPULSE }),
+                    FakeScenariosRepository(),
                 ),
                 FakeCurrencyRepository(),
                 SNACKBAR_CLOCK,
