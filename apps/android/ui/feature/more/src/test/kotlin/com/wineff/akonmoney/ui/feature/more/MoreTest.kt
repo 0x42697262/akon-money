@@ -17,6 +17,7 @@ import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.domain.preferences.ImpulseSettings
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
@@ -191,6 +192,8 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setRecentColors(colors: List<String>) = Unit
 
     override suspend fun setMomentumSettings(settings: MomentumSettings) = Unit
+
+    override suspend fun setImpulseSettings(settings: ImpulseSettings) = Unit
 
     override suspend fun resetInsightsFilter() = Unit
 

@@ -11,6 +11,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.ImpulseSettings
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
@@ -153,6 +154,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
 
     override suspend fun setMomentumSettings(settings: MomentumSettings) =
         put(PreferenceKeys.MOMENTUM_SETTINGS, PreferenceCodec.encodeMomentumSettings(settings))
+
+    override suspend fun setImpulseSettings(settings: ImpulseSettings) =
+        put(PreferenceKeys.IMPULSE_SETTINGS, PreferenceCodec.encodeImpulseSettings(settings))
 
     private suspend fun reset(key: String, value: String) {
         put(key, value)

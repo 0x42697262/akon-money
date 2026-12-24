@@ -11,6 +11,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
+import com.wineff.akonmoney.domain.preferences.ImpulseSettings
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
@@ -80,6 +81,7 @@ object PreferenceKeys {
     const val BREAKDOWN_GROUP = "akon-money:breakdown-group:v1"
     const val RECENT_COLORS = "akon-money:recent-colors:v1"
     const val MOMENTUM_SETTINGS = "akon-money:momentum:settings:v1"
+    const val IMPULSE_SETTINGS = "akon-money:impulse:settings:v1"
 }
 
 internal object PreferenceFields {
@@ -100,6 +102,7 @@ internal object PreferenceFields {
     const val MOMENTUM_THRESHOLD = "threshold_minor"
     const val MOMENTUM_CURRENCY = "currency"
     const val MOMENTUM_EXCLUDED = "excluded_tag_ids"
+    const val IMPULSE_TAGS = "tag_ids"
 }
 
 object PreferenceCodec {
@@ -210,6 +213,7 @@ object PreferenceCodec {
             PreferenceKeys.CHART_SELECT_MODE to chartSelectModes.accepts(),
             PreferenceKeys.RECENT_COLORS to ::isColorArray,
             PreferenceKeys.MOMENTUM_SETTINGS to ::isMomentumSettings,
+            PreferenceKeys.IMPULSE_SETTINGS to ::isImpulseSettings,
         )
 
     fun malformedKeys(raw: Map<String, String>): Set<String> =
@@ -268,6 +272,7 @@ object PreferenceCodec {
             chartSelectMode = chartSelectModes.decode(raw[PreferenceKeys.CHART_SELECT_MODE], defaults.chartSelectMode),
             recentColors = decodeColors(raw[PreferenceKeys.RECENT_COLORS]),
             momentum = decodeMomentumSettings(raw[PreferenceKeys.MOMENTUM_SETTINGS]),
+            impulse = decodeImpulseSettings(raw[PreferenceKeys.IMPULSE_SETTINGS]),
         )
     }
 
@@ -277,6 +282,21 @@ object PreferenceCodec {
             PreferenceFields.MOMENTUM_CURRENCY to (settings.thresholdCurrency?.let(::JsonPrimitive) ?: JsonNull),
             PreferenceFields.MOMENTUM_EXCLUDED to
                 JsonArray(settings.excludedTagIds.distinct().sorted().map(::JsonPrimitive)),
+        ),
+    ).toString()
+
+    fun encodeImpulseSettings(settings: ImpulseSettings): String = JsonObject(
+        mapOf(
+            PreferenceFields.MOMENTUM_THRESHOLD to (settings.thresholdMinor?.let(::JsonPrimitive) ?: JsonNull),
+            PreferenceFields.MOMENTUM_CURRENCY to (settings.thresholdCurrency?.let(::JsonPrimitive) ?: JsonNull),
+            PreferenceFields.IMPULSE_TAGS to
+                (
+                    settings.tagIds
+                        ?.distinct()
+                        ?.sorted()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { ids -> JsonArray(ids.map(::JsonPrimitive)) } ?: JsonNull
+                    ),
         ),
     ).toString()
 
@@ -423,6 +443,27 @@ object PreferenceCodec {
             (currency == null || currency == JsonNull || (currency as? JsonPrimitive)?.isString == true) &&
             (excluded == null || excluded.toString().let(::isIdArray))
     } == true
+
+    private fun isImpulseSettings(raw: String): Boolean = parseObject(raw)?.let { saved ->
+        val threshold = saved[PreferenceFields.MOMENTUM_THRESHOLD]
+        val currency = saved[PreferenceFields.MOMENTUM_CURRENCY]
+        val tags = saved[PreferenceFields.IMPULSE_TAGS]
+        (threshold == null || threshold == JsonNull || threshold.positiveLong() != null) &&
+            (currency == null || currency == JsonNull || (currency as? JsonPrimitive)?.isString == true) &&
+            (tags == null || tags == JsonNull || tags.toString().let(::isIdArray))
+    } == true
+
+    private fun decodeImpulseSettings(raw: String?): ImpulseSettings {
+        val saved = parseObject(raw) ?: return ImpulseSettings.DEFAULT
+        val threshold = saved[PreferenceFields.MOMENTUM_THRESHOLD].positiveLong()
+        val currency = (saved[PreferenceFields.MOMENTUM_CURRENCY] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val tags = saved[PreferenceFields.IMPULSE_TAGS]?.takeIf { it is JsonArray }?.toString()
+        return ImpulseSettings(
+            thresholdMinor = threshold,
+            thresholdCurrency = currency.takeIf { threshold != null },
+            tagIds = tags?.let(::decodeTagOrder)?.sorted()?.takeIf { it.isNotEmpty() },
+        )
+    }
 
     private fun JsonElement?.positiveLong(): Long? =
         (this as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it > 0 }

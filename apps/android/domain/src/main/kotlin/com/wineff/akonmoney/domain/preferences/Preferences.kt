@@ -134,6 +134,7 @@ data class Preferences(
     val chartSelectMode: ChartSelectMode = ChartSelectMode.Multi,
     val recentColors: List<String> = emptyList(),
     val momentum: MomentumSettings = MomentumSettings.DEFAULT,
+    val impulse: ImpulseSettings = ImpulseSettings.DEFAULT,
 ) {
     val homeOpensOn: HomePage get() = if (homeStartLastViewed) homeLastPage else homeStartPage
 
