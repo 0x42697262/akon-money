@@ -23,8 +23,8 @@ A new path computes only Impulse: `analytics::impulse::report` and
 `Store::impulse(from, to, options, zone_id)` (`ImpulseOptionsInput { threshold_minor, tag_ids }`,
 `ImpulseOut`). Its rules:
 
-1. **Small (Auto).** The 35th percentile of the amounts of **every** spending expense in the
-   history (not the period), rounded to the nearest ₱50 step (a half rounds up) and kept between
+1. **Small (Auto).** The 35th percentile of the amounts of **every** purchase in the history (not
+   the period), rounded to the nearest ₱50 step (a half rounds up) and kept between
    ₱50 and ₱1,000; ₱100 when that percentile is 0 (no spending yet). The steps are major units of the main
    currency converted with `major_to_minor` at the report exponent, so the rule is the port's
    (`crates/analytics/tests/impulse.rs` checks that Auto equals the port's whole-history line) and
@@ -38,10 +38,16 @@ A new path computes only Impulse: `analytics::impulse::report` and
    their own defaults by name the same way. Chosen ids that no longer name a spending tag are
    dropped; when none is left, the default names apply again. The report returns the ids it used
    (`tag_ids`), the default ids (`default_tag_ids`, for Reset) and `uses_default_tags`.
-3. **Transfers.** An expense with a transfer tag is never a purchase (as everywhere else).
-4. **Months.** The bars cover every month from the period's first to its last spending month, gaps
-   included at 0. The headline month is the last of them. Each month returns its small-extra count,
-   its purchase count, the small extras' total and the rate in percent (`f64`).
+3. **Purchases.** A purchase is a spending expense with an amount above zero. An expense with a
+   transfer tag is never a purchase (as everywhere else), and neither is a row that counts as 0
+   minor (a restored zero or negative amount, see `analytics_records`), so such rows don't raise
+   the rate, the counts or the Auto percentile.
+4. **Months.** The bars cover every month from the period's first to its last purchase month, gaps
+   included at 0, and each bar counts only the period's own days: a Custom range from 15 March to
+   10 April counts 15–31 March and 1–10 April, so the bars and the headline agree with the top
+   tags, the weekdays and the heatmap. The headline month is the last bar. Each month returns its
+   small-extra count, its purchase count, the small extras' total and the rate in percent (`f64`).
+   Only the previous month of rule 5 is read as a whole calendar month from the whole history.
 5. **Trend.** The headline month is always compared with the calendar month before it, read from
    the whole history even when that month is outside the period. A month before with no purchases
    gives `NoEarlier`. The difference in points inside the flat band (±1 point, exclusive) is
@@ -100,7 +106,7 @@ count and total, "N without a time" note), and the empty, loading and error stat
 tracks and cells grow or fade in with a short stagger. The Adjust sheet (⚙, the "Adjust" link, and
 Settings → General → Reports → Impulse, which opens it with `adjust = true`) sets Auto or a custom
 amount and the impulse-prone tags, chosen with the shared tag picker and shown with its
-selected-tag chips; Reset returns the draft to Auto and the default tags, and nothing is saved
+selected-tag chips ("Add tags", as in Momentum); Reset returns the draft to Auto and the default tags, and nothing is saved
 until Done. Insights → Reports shows Impulse live with its own summary and Retry; it loads only once
 the Reports tab opens.
 
