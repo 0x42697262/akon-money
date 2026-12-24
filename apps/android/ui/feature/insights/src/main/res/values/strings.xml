@@ -477,7 +477,7 @@
     <string name="impulse_tags_title">Count these tags as impulse-prone</string>
     <string name="impulse_tags_hint">A small purchase with any of these tags counts as a small extra. Transfers never do.</string>
     <string name="impulse_tags_error">Choose at least one tag</string>
-    <string name="impulse_add_tags">Choose tags</string>
+    <string name="impulse_add_tags">Add tags</string>
     <string name="impulse_picker_title">Impulse-prone tags</string>
     <plurals name="impulse_count_note">
         <item quantity="one">That makes %1$d small extra in %2$s (%3$s of purchases).</item>

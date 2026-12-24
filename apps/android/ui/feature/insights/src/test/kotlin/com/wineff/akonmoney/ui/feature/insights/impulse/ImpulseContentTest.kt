@@ -154,6 +154,7 @@ class ImpulseContentTest {
             TestTags.IMPULSE_COUNT_NOTE,
         ).assertTextEquals("That makes 20 small extras in November (41% of purchases).")
         compose.onNodeWithTag(TestTags.IMPULSE_DONE).assertIsEnabled()
+        compose.onNodeWithTag(TestTags.IMPULSE_ADD_TAGS).assertTextEquals("Add tags")
 
         adjust = impulseAdjust(tags = emptyList())
         compose.onNodeWithTag(TestTags.IMPULSE_TAGS_ERROR).assertTextEquals("Choose at least one tag")
