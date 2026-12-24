@@ -354,12 +354,13 @@ pre-migration copy `<db>.pre-v7.bak` is made as for every step. Proposed shape (
 | Change | Purpose |
 |---|---|
 | `expenses.uuid TEXT`, `tags.uuid TEXT`, each backfilled with a UUIDv4 per row, then a unique index | entity ids |
-| `sync_account` (one row): `account_id`, `device_id` (copies, checked against the identity file on open), `pending_device_id` (set only while an identity flow is between its two transactions), `server_url`, `key_epoch`, `hlc_last`, `next_device_seq`, `pulled_seq`, `head_high_water`, `snapshot_id`, `snapshot_base_seq` | device sync state; no secrets |
+| `sync_account` (one row): `account_id`, `device_id` (copies, checked against the identity file on open), `server_url`, `key_epoch`, `hlc_last`, `next_device_seq`, `pulled_seq`, `head_high_water`, `snapshot_id`, `snapshot_base_seq` | device sync state; no secrets |
 | `sync_entity(kind, id, hlc, deleted, payload)`, primary key `(kind, id)` | the register (§7.1), tombstones included |
 | `sync_outbox(device_seq PRIMARY KEY, op_id UNIQUE, kind, entity_id, hlc, payload, created_at)` | ops not yet acknowledged |
 | `sync_device_seq(device_id PRIMARY KEY, last_device_seq)` | tamper checks (§10); this device's own row moves on every acknowledgment |
 | `sync_former_ids(device_id PRIMARY KEY)` | this device's earlier `device_id`s after re-joins, for the "own writes" rules (§7.4, §7.5) |
-| `sync_entity_prev(kind, id, hlc, deleted, payload)` | the previous register, only while a re-join is in progress (§14.3) |
+| `sync_pending_identity` (at most one row): `account_id`, `device_id` | an identity flow between its two transactions (§8 write order); the live `sync_account` stays untouched until the second one |
+| `sync_rejoin_stage(kind, id, hlc, deleted, payload)` plus its staged cursor and device seqs | the account's state downloaded during a join or re-join, kept apart from the live register until the second transaction (§14.3) |
 | `sync_own_ops(device_seq PRIMARY KEY, op_id UNIQUE)` | this device's acknowledged ops, kept until a snapshot covers them, for the `OwnOps` check |
 | `sync_pending(seq PRIMARY KEY, op_id, header, payload, format_version, reason)` | deferred ops (§12); `payload` is the decrypted plaintext, so a key rotation never makes it unreadable |
 | `sync_rejected(op_id PRIMARY KEY, seq, code, payload, validation_version)` | rejected ops (§7.3); `payload` (plaintext) only for invalid-value rows, which are validated again after an update |
@@ -368,16 +369,17 @@ Capture rules:
 
 - Capture runs while `sync_account` has a row and the identity check below did not find a
   mismatch. Before sign-up nothing is captured; the first snapshot (§11) carries the whole state.
-- **Write order: the database is the commit point.** Every flow that changes the identity
-  (sign-up, join, re-join, recovery, reset) commits its database change first and writes the
-  identity file second:
-  1. after the server answered (`register/finish`, `login/finish`, `recovery/finish` or a reset
-     login), one transaction writes `sync_account` with `pending_device_id` set to the new id (a
-     new row for a sign-up or a join; for a sign-up it also fills the register, §14.2) and, for a
-     re-join, moves the register into `sync_entity_prev`;
-  2. the sealed identity file is written atomically (a temp file, then a rename);
-  3. a second transaction sets `device_id` to the pending id, adds the previous id to
-     `sync_former_ids`, clears `pending_device_id`, and the flow continues.
+- **Write order: the database is the commit point, and the live register is never moved.** Every
+  flow that changes the identity (sign-up, join, re-join, recovery, reset) does its network work
+  first, without touching the live tables, then commits in this order:
+  1. one transaction writes `sync_pending_identity` (the new `account_id` and `device_id`); the
+     live `sync_account`, register and outbox are unchanged, and capture goes on against them;
+  2. the sealed identity file is written atomically: a temp file, `fsync` of the file, a rename,
+     `fsync` of the directory, so a power loss cannot bring the old file back after step 3;
+  3. one transaction, under the store's connection lock (so no write lands in between), applies
+     the flow's local part (§14.2, §14.3, §14.5) against the live tables as they are at that
+     moment, sets `sync_account` to the new identity, adds the previous `device_id` to
+     `sync_former_ids`, and deletes `sync_pending_identity`.
 
   Sign-out runs the other way round: one transaction empties the `sync_*` tables (after pushing
   the outbox, or a warning that unpushed edits stay local only), then the identity file is
@@ -385,13 +387,13 @@ Capture rules:
 - **Identity check on open.** `:data` passes the identity's `account_id` and `device_id` (not the
   secrets) to the store when it opens the database, or says that the identity is unknown. Four
   cases, checked in this order:
-  - **Resume:** `pending_device_id` is set, or the identity names an id in `sync_former_ids`. An
-    identity flow was interrupted, and this is never a mismatch. If the identity names the pending
-    id, the file write finished: run step 3 and continue the flow (a re-join goes on from
-    `sync_entity_prev`). Otherwise the file write did not happen and the new token is lost: clear
-    the marker, keep `sync_entity_prev`, the register and the outbox, and ask the user to sign in
-    again; that sign-in continues the interrupted flow, and a re-join reuses the rows already in
-    `sync_entity_prev` instead of moving the register again.
+  - **Resume:** `sync_pending_identity` has a row, or the identity names an id in
+    `sync_former_ids`. An identity flow was interrupted; this is never a mismatch, and nothing has
+    been replaced yet. If the identity names the pending identity, the file write finished: run
+    step 3 (fetching the staged state again with the new token if it is incomplete). Otherwise the
+    file write did not happen and the new token is lost: delete the pending row and the stage, and
+    ask the user to sign in again. Until step 3 runs, the live register is complete, so capture and
+    the per-entity bump work as always, and step 3 later takes every such edit into account.
   - **Match:** the identity's `account_id` and `device_id` equal `sync_account`'s: sync as normal.
   - **Unknown, never destructive:** `sync_account` exists but the identity file is missing or cannot
     be read (an AndroidKeyStore key the OS invalidated, an unseal error, a transient failure), or
@@ -403,13 +405,14 @@ Capture rules:
     read failure is retried on the next open. Signing in to the account named by
     `sync_account.account_id` is a re-join with the kept register (§14.3); any other sign-in is a
     join, with its warning and automatic backup.
-  - **Mismatch, the only destructive case:** no pending marker, a readable identity file, and it
-    names another `account_id` than `sync_account`, or a `device_id` that is neither
+  - **Mismatch, the only destructive case:** no pending row, a readable identity file, and it names
+    another `account_id` than `sync_account`, or a `device_id` that is neither
     `sync_account.device_id` nor in `sync_former_ids`. The database belongs to another device
     (copied outside the app). The store empties every `sync_*` table in one transaction, and the
-    device re-joins (§14.3) with an empty previous register, so its tables become the account's
-    data. No app flow reaches this: the not-signed-in restore drops `sync_*`, the signed-in restore
-    is a row diff, and every identity flow commits the database before the identity file.
+    device re-joins (§14.3) with an empty register, so its tables become the account's data. No app
+    flow reaches this: the not-signed-in restore drops `sync_*`, the signed-in restore is a row
+    diff, every identity flow keeps the live `sync_account` until its step 3, and a pending row
+    always means resume.
 - Every store write that changes a synced entity, including bulk ones (CSV import, backup restore,
   rename category, delete many, restore many, rebase main currency, tag bulk add and remove),
   writes in the same transaction: the domain rows, the new `sync_entity` row, and one outbox row
@@ -621,10 +624,10 @@ a typo but cannot say which group.
 3. Build `W_p` and `W_r` (epoch 1, each at version 1) and `auth_r`.
 4. `POST /v1/register/finish` with `account_id`, `account_name`, the upload, `W_p`, `W_r`,
    SHA-256(`auth_r`), `ksf_version` and the device (`device_id`, encrypted name) → device token.
-5. In one transaction, create `sync_account` (with `pending_device_id`, §8 write order) and fill
-   the register: one `sync_entity` row per expense, tag, rate and synced setting, each with an HLC
-   from §3 rule 1 (device-only keys excluded); nothing goes to the outbox. Then write the identity
-   file, promote the pending id, write the first snapshot (§11) from that register, and sync.
+5. Follow the §8 write order. Its step 3 creates `sync_account` and fills the register: one
+   `sync_entity` row per expense, tag, rate and synced setting, each with an HLC from §3 rule 1
+   (device-only keys excluded); nothing goes to the outbox. Then write the first snapshot (§11)
+   from that register, and sync.
 
 A crash after `register/finish` but before step 5 leaves an account with no snapshot on the server
 and nothing on the device. Signing in to an **empty account** (no snapshot and an empty log) never
@@ -651,8 +654,11 @@ such a device when it holds data:
    data. A backup is saved first.");
 2. writes an automatic `.db` backup with the existing snapshot code (`snapshot_to_file`) into
    app-private storage, named `akon-money-before-sign-in-<date>.db`, and stops if that fails;
-3. replaces every synced table with the account's snapshot and tail; device-only settings
-   (`sync-app-state.md`) stay.
+3. downloads the account's snapshot and tail into `sync_rejoin_stage` (the live tables are
+   untouched, and the app works as usual meanwhile), then, in the §8 step-3 transaction, writes the
+   automatic backup again if any write landed since step 2, and replaces every synced table with
+   the staged state; device-only settings (`sync-app-state.md`) stay. Because step 3 holds the
+   store's connection lock, no write lands between that backup and the replacement.
 
 The Backup screen offers the automatic backup for export (phase 5). The newest
 `AUTO_BACKUPS_KEPT` are kept; they live in app-private storage, so uninstalling the app deletes
@@ -667,15 +673,15 @@ Its data is this account's data plus edits it could not push, so nothing is repl
 the original last-writer-wins order between devices is kept:
 
 1. write the automatic `.db` backup, as for a join;
-2. sign in (steps 1–4 above) for a new `device_id`, token and DK, and follow the §8 write order:
-   one transaction sets `pending_device_id` and moves the register into `sync_entity_prev` (a v8
-   table that holds rows only while a re-join is in progress; if it already holds rows from an
-   interrupted re-join, they are kept and the register is not moved again); then the identity
-   file; then the second transaction, which adds the previous `device_id` to `sync_former_ids`, so
-   the "own writes" rules (§7.4, §7.5) still recognize this device's earlier writes;
-3. rebuild the register from the account's snapshot and tail;
-4. re-push what the server lacks. For each previous row `P` whose rebuilt row `R` is missing or has
-   a lower HLC:
+2. sign in (steps 1–4 above) for a new `device_id`, token and DK, write `sync_pending_identity` and
+   the identity file (§8 write order, steps 1–2);
+3. download the account's snapshot and tail into `sync_rejoin_stage`, with its own cursor and
+   device seqs and the usual §10 checks. The live register, outbox and tables are untouched, and
+   local edits go on as usual (with the old `device_id` in their HLCs);
+4. in the §8 step-3 transaction (under the connection lock), with `P` = the **live** register at
+   that moment (so every edit made up to then counts, including edits made after a crash and
+   before a resumed re-join) and `R` = the staged row of the same entity, re-push what the server
+   lacks. For each `P` whose `R` is missing or has a lower HLC:
    - skip `P` if `P.hlc.ms` is above `now + MAX_CLOCK_DRIFT_MS` and another device wrote it (a
      far-future state a rotation clamped must stay clamped);
    - otherwise write `P`'s state as a local op with the **original** `(P.ms, P.counter)` and the
@@ -689,11 +695,14 @@ the original last-writer-wins order between devices is kept:
    Because states keep their original `(ms, counter)`, two offline devices that re-join in either
    order end with the newer edit, as plain last writer wins would. After a reset, every device
    that holds the same lost state re-pushes it with the same `(ms, counter)`, so it costs at most
-   one op per device per lost entity and one of them wins. Every other previous row, and the old
-   outbox, is dropped: its state is already in the rebuilt register or lost to a newer edit;
-5. empty `sync_entity_prev`, materialize, and show what happened ("12 changes made offline were
-   kept; 1 was replaced by a newer change on another device; 2 changes to items a stolen device
-   had stamped in the future were kept").
+   one op per device per lost entity and one of them wins. Every other live row, and the old
+   outbox, is dropped: its state is already in the staged state or lost to a newer edit. In the
+   same transaction the staged rows become the register, the re-push ops are applied on top, the
+   staged cursor and device seqs are installed, the stage is emptied, `sync_account` takes the new
+   identity, and the tables are materialized;
+5. show what happened ("12 changes made offline were kept; 1 was replaced by a newer change on
+   another device; 2 changes to items a stolen device had stamped in the future were kept"), then
+   pull on from the staged cursor.
 
 The old `device_id` stays revoked; its ops already in the log keep their HLCs.
 
@@ -709,7 +718,8 @@ The old `device_id` stays revoked; its ops already in the log keep their HLCs.
   `recovery_token` (valid `REAUTH_TTL`), `W_r`, `key_epoch` (an unknown account or a wrong key gets
   the same `401`, compared against a dummy hash); unwrap DK; new OPAQUE registration;
   `POST /v1/recovery/finish` (upload, new `W_p`, device) → the server replaces the password file
-  and `W_p`, revokes every device (they re-join, §14.3), and signs this one in. The app then
+  and `W_p`, revokes every device (they re-join, §14.3), and signs this one in (its local part is a
+  re-join's steps 3–5). The app then
   suggests a new recovery key
   and a key rotation.
 - **Replace the recovery key** (no leak suspected): re-authenticate, `PUT /v1/recovery-key` with
@@ -762,7 +772,8 @@ server's state is trusted for normal sync; it never blocks a reset. The app expl
    **must differ** from the one used to log in, so a retired passphrase never comes back: a host
    that restores an old state cannot make the owner re-adopt a passphrase the host may know. The
    owner usually types the current passphrase again.
-3. The device takes the new `device_id` (the old one goes to `sync_former_ids`) and treats its own
+3. In the §8 step-3 transaction, the device takes the new `device_id` (the old one goes to
+   `sync_former_ids`) and treats its own
    register as the source: it does not pull (its marks are newer than the restored state, so its
    register already holds everything the server has), clears its outbox and `sync_own_ops` (their
    states are in the register), and restarts `device_seq` at 1.
