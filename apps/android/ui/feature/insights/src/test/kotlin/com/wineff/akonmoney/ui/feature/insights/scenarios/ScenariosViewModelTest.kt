@@ -496,6 +496,44 @@ class ScenariosViewModelTest {
     }
 
     @Test
+    fun `a draft open across a tag rename picks up the new name and never writes the old one back`() =
+        runTest(dispatcher) {
+            val viewModel = started()
+            viewModel.openSaved(0)
+            advanceUntilIdle()
+            tags.items.value = SCENARIO_TAGS.map { if (it.name == "Eating Out") it.copy(name = "Dining") else it }
+            scenarios.stored.value =
+                listOf(
+                    SavedScenario("Less eating out", listOf(ScenarioRule("Dining", ScenarioRuleKind.Multiplier, 0.5))),
+                )
+            scenarios.reports.value =
+                SAMPLE_SCENARIOS.copy(
+                    baseline =
+                    SAMPLE_BASELINE.copy(
+                        tags = SAMPLE_BASELINE.tags.map {
+                            if (it.name ==
+                                "Eating Out"
+                            ) {
+                                it.copy(name = "Dining")
+                            } else {
+                                it
+                            }
+                        },
+                    ),
+                )
+            advanceUntilIdle()
+            assertFalse(viewModel.editor().dirty)
+            assertEquals(listOf("Dining"), viewModel.editor().changed.map { it.name })
+
+            viewModel.openTag("Grocery")
+            viewModel.chooseMode(ScenarioRuleKind.Multiplier)
+            advanceUntilIdle()
+            viewModel.save()
+            advanceUntilIdle()
+            assertEquals(listOf("Dining", "Grocery"), scenarios.stored.value.single().rules.map { it.tag })
+        }
+
+    @Test
     fun `rename and delete from home write at once and delete can be undone`() = runTest(dispatcher) {
         scenarios.stored.value = listOf(LESS_EATING_OUT, OLD_COMBINED)
         val viewModel = started()

@@ -200,6 +200,7 @@ class ScenariosViewModel(
 
     init {
         viewModelScope.launch { for (edit in edits) edit() }
+        viewModelScope.launch { followTagRenames() }
         if (adjust && savedState.get<Boolean>(ScenariosConstants.DEEP_LINK_KEY) != true) {
             viewModelScope.launch {
                 latest.filterNotNull().first()
@@ -515,6 +516,18 @@ class ScenariosViewModel(
     } catch (error: DomainError) {
         eventChannel.send(ScenariosEvent.Failed(error.code))
         null
+    }
+
+    private suspend fun followTagRenames() {
+        var known: Map<Long, String>? = null
+        allTags.catchDomainError { emptyList() }.collect { tags ->
+            val names = tags.associate { it.id to it.name }
+            val renamed = known.orEmpty().mapNotNull { (id, old) ->
+                names[id]?.takeIf { it != old }?.let { old to it }
+            }.toMap()
+            known = names
+            if (renamed.isNotEmpty()) queue { editDraft { it.renamingTags(renamed) } }
+        }
     }
 
     private fun currentRules(): List<ScenarioRule> = draft.value?.rules?.toRules().orEmpty()

@@ -64,3 +64,13 @@ internal fun savedWith(saved: List<SavedScenario>, entry: SavedScenario, replaci
     val position = saved.take(anchor).count { it.name != replacing && it.name != entry.name }
     return kept.take(position) + entry + kept.drop(position)
 }
+
+internal fun SavedScenarioDraft.renamingTags(renamed: Map<String, String>): SavedScenarioDraft {
+    val rename = { rules: List<DraftRule> ->
+        rules.mapTo(ArrayList()) { rule ->
+            renamed[rule.tag]?.let { rule.copy(tag = it) }
+                ?: rule
+        }
+    }
+    return copy(rules = rename(rules), baselineRules = rename(baselineRules))
+}
