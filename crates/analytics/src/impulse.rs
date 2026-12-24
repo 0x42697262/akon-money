@@ -194,7 +194,7 @@ pub fn report(records: &[Expense], tags: &[TagRef], options: &ImpulseOptions, zo
     let (tag_ids, default_tag_ids, uses_default_tags) = active_tags(tags, &options.tag_ids);
     let chosen: HashSet<i64> = tag_ids.iter().copied().collect();
     let by_id: HashMap<i64, &Expense> = records.iter().map(|expense| (expense.id, expense)).collect();
-    let txns: Vec<Txn> = normalize(records, zone).into_iter().filter(|txn| txn.is_spending).collect();
+    let txns: Vec<Txn> = normalize(records, zone).into_iter().filter(|txn| txn.is_spending && txn.amount > 0).collect();
     let amounts: Vec<f64> = txns.iter().map(|txn| txn.amount as f64).collect();
     let auto_threshold_minor = auto_threshold(&amounts, &rules);
     let threshold_minor = options.threshold_minor.unwrap_or(auto_threshold_minor);
@@ -459,14 +459,28 @@ mod tests {
             buy(3, "2026-02-05", 5_000, &[SNACKS]),
             buy(4, "2026-03-02", 6_000, &[COFFEE]),
         ];
-        let options =
-            ImpulseOptions { threshold_minor: Some(10_000), tag_ids: vec![COFFEE, SNACKS], ..period("", "") };
+        let options = ImpulseOptions { threshold_minor: Some(10_000), tag_ids: vec![COFFEE, SNACKS], ..period("", "") };
         let result = run(&records, &options);
         assert_eq!(result.current.clone().unwrap().month, "2026-03");
         let top: Vec<(i64, usize, i64)> =
             result.top_tags.iter().map(|tag| (tag.tag_id, tag.count, tag.total_minor)).collect();
         assert_eq!(top, [(COFFEE, 1, 6_000)]);
         assert_eq!(result.period_count, 4);
+    }
+
+    #[test]
+    fn an_amount_of_zero_is_neither_a_small_extra_nor_a_purchase() {
+        let mut zero = buy(1, "2026-03-02", 0, &[COFFEE]);
+        zero.main_amount_minor = Some(0);
+        let records = vec![zero, buy(2, "2026-03-03", 5_000, &[COFFEE]), buy(3, "2026-03-04", 90_000, &[LUNCH])];
+        let options = ImpulseOptions { threshold_minor: Some(10_000), ..period("", "") };
+        let result = run(&records, &options);
+        let current = result.current.clone().unwrap();
+        assert_eq!((current.small_count, current.purchase_count), (1, 2));
+        assert!((current.rate_pct - 50.0).abs() < 1e-9);
+        assert_eq!((result.history_count, result.period_count), (2, 1));
+        assert_eq!(result.weekdays.iter().map(|day| day.count).sum::<usize>(), 1);
+        assert_eq!(run(&records[..1], &options).history_count, 0);
     }
 
     #[test]
