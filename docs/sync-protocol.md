@@ -85,6 +85,11 @@ stored last value; `tick(m, c)` means `(m, c)`, or `(m + 1, 0)` if `c` would pas
     back to now so the write succeeds afterwards;
   - after a device step (this device's own clock is far in the future): `SyncDeviceClockWrong`,
     and the app asks to fix the clock.
+  - **Automatic writes are skipped, never failed:** a write the app makes on its own inside a pull
+    or a re-join (a renumber op, a fallback rebase, an own rebase, an alias or tag-number settings
+    rewrite, a re-join re-push) that the limit refuses is left out, its code name logged, and the
+    rest of the transaction commits. A value a thief planted can therefore never block a pull, nor
+    the pull to the head that a rotation needs; the skipped write runs again after the clamp.
 - Any fixed ceiling with a finite counter has a last value, so a bump can never be promised to fit;
   the refusal replaces that promise. The gap between `HLC_MS_LOCAL_LIMIT` and `HLC_MS_REJECT_AT` is
   the headroom: every op an honest device writes is below both, and the gap from `HLC_MS_REJECT_AT`
@@ -743,7 +748,9 @@ server's state is trusted for normal sync; it never blocks a reset. The app expl
    restore point can predate the latest rotation, a recovery or this device's sign-in). A reset
    login runs like any login (pinned server key checked, dummy records for unknown accounts),
    creates a new device row on the restored state (exempt from `MAX_DEVICES`, since every other
-   device is revoked in step 3), and returns a device token and a `reauth_token`. The client never
+   device is revoked in step 4), and returns a device token and a `reauth_token`. A reset device
+   row not followed by `POST /keys/rotate` within `REAUTH_TTL` expires, so an abandoned reset
+   leaves nothing behind. The client never
    trusts or unwraps the restored, older wrap. If the passphrase changed after the restore point,
    the restored server holds the older OPAQUE record: the app says so, and the owner logs in with
    the passphrase the account had then, or the recovery key valid then (`/recovery/start` with the
@@ -776,7 +783,9 @@ their unpushed edits remain in their automatic backups.
 ### 14.6 Devices
 
 - The device token is 32 random bytes, sent as `Authorization: Bearer`; the server stores
-  SHA-256 of it and compares in constant time. At most `MAX_DEVICES` live devices.
+  SHA-256 of it and compares in constant time. At most `MAX_DEVICES` live devices. A device row
+  whose token is never used within `DEVICE_ACTIVATION_TTL` after it was created (a sign-in whose
+  identity file was never written, §8) expires and frees its place.
 - `GET /v1/devices` lists `device_id`, the encrypted name (`K_name`), `created_at`,
   `last_seen_at` and which one is the caller. `DELETE /v1/devices/{id}` revokes: the token is
   deleted, the row is kept with `revoked_at` so its past ops stay valid, and its appends get `403`.
@@ -818,11 +827,14 @@ their unpushed edits remain in their automatic backups.
   can lag the database but never lead it; checks use the larger of the file and `sync_account`. A
   device that never saw the account (a fresh install) has no marks and trusts its first sign-in.
 - **Every `.db` restore drops the candidate's `sync_*` tables;** they belong to whichever device
-  made the backup. Not signed in, the restore runs as today (validate, migrate and repair a temp
-  copy, then the SQLite Backup API copies it over the live database), and the temp copy's `sync_*`
-  tables are emptied before that copy. The identity check on open (§8) is the backstop.
-- **Signed in, a restore is a diff of logical rows, never a page copy** (decided 2026-12-25, A4:
-  one big local edit that syncs to every device, after a warning):
+  made the backup. **A non-empty `sync_account` always means the diff path below**, whatever the
+  identity check says (match, resume or unknown), so a restore never drops a kept outbox or
+  register. Only with an empty `sync_account` (never signed in, or signed out) does the restore run
+  as today (validate, migrate and repair a temp copy, then the SQLite Backup API copies it over the
+  live database), with the temp copy's `sync_*` tables emptied before that copy. The identity check
+  on open (§8) is the backstop.
+- **With a `sync_account`, a restore is a diff of logical rows, never a page copy** (decided
+  2026-12-25, A4: one big local edit that syncs to every device, after a warning):
   1. a warning first: "Restoring replaces the data on all your signed-in devices." A v5 backup has
      no settings (`app_state` came in v6) and a v5 or v6 backup has no saved rates (v7), so the
      restore tombstones every synced setting or saved rate on every device; the warning says so
@@ -839,7 +851,9 @@ their unpushed edits remain in their automatic backups.
   4. in one transaction, through the normal capture path (§8): an upsert for every candidate row
      whose content differs from its match (a new UUID when it has none), then a tombstone for every
      live entity with no candidate row. HLCs come from §3 rule 1, so the restore wins on every
-     device, even over far-future stamps;
+     device, even over far-future stamps below the local limit. If any matched entity's winner is
+     so far ahead that its bump reaches `HLC_MS_LOCAL_LIMIT`, the whole restore fails with
+     `SyncClockPoisoned` and the app asks to rotate keys first (§3);
   5. outbox order is all upserts before all tombstones, so while other devices pull the restore
      page by page, or if `MAX_OPS_PER_DAY` stops it halfway, they show old plus restored rows,
      never an empty ledger;
@@ -972,6 +986,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `SNAPSHOT_STAGING_TTL` | 1 hour | server |
 | `SERVER_BACKUP_INTERVAL` | 24 hours (phase 4) | server |
 | `MAX_DEVICES` | 6 | server |
+| `DEVICE_ACTIVATION_TTL` | 1 hour: a device row whose token was never used expires | server |
 | `AUTO_BACKUPS_KEPT` | 3 automatic sign-in backups per device | client |
 | `REBASE_FALLBACK_DAYS` | 7: after this, any device rebases a mismatched expense | client |
 | `ACCOUNT_QUOTA_BYTES` | 256 MiB | server |
