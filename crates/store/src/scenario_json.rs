@@ -16,8 +16,8 @@ const VALUE: &str = "value";
 const MULTIPLIER: &str = "multiplier";
 const CAP_MONTHLY: &str = "cap-monthly";
 const ZERO_MONTHS: &str = "zero-months";
-const PLAIN_MIN: f64 = 1e-6;
-const PLAIN_LIMIT: f64 = 1e21;
+const PLAIN_POINT_LIMIT: i32 = 21;
+const PLAIN_POINT_FLOOR: i32 = -6;
 const HEX_RADIX: u32 = 16;
 const UNICODE_ESCAPE_DIGITS: usize = 4;
 const HIGH_SURROGATES: std::ops::RangeInclusive<u32> = 0xD800..=0xDBFF;
@@ -257,23 +257,100 @@ pub fn js_string(text: &str) -> String {
 }
 
 /// A number as JavaScript's `Number.prototype.toString` writes it: the shortest digits that read
-/// back to the same value, plain between 1e-6 and 1e21, else `1e+21` style; `null` for NaN and
-/// infinities, as `JSON.stringify` writes them.
+/// back to the same value (of two equally close shortest forms, the one ending in an even digit),
+/// plain between 1e-6 and 1e21, else `1e+21` style; `null` for NaN and infinities, as
+/// `JSON.stringify` writes them.
 pub fn js_number(value: f64) -> String {
-    let magnitude = value.abs();
     if !value.is_finite() {
         return "null".to_string();
     }
     if value == 0.0 {
         return "0".to_string();
     }
-    if (PLAIN_MIN..PLAIN_LIMIT).contains(&magnitude) {
-        return format!("{value}");
+    let magnitude = value.abs();
+    let body = match shortest_even(magnitude) {
+        Some((digits, point)) => js_layout(&digits, point),
+        None => format!("{magnitude}"),
+    };
+    if value < 0.0 {
+        format!("-{body}")
+    } else {
+        body
     }
-    let scientific = format!("{value:e}");
-    match scientific.split_once('e') {
-        Some((mantissa, power)) if !power.starts_with('-') => format!("{mantissa}e+{power}"),
-        _ => scientific,
+}
+
+/// The digits of `text` (a `{:e}` rendering) without the dot and trailing zeros, and the
+/// position of the decimal point after the first digit's place (`0.d1d2… × 10^point`).
+fn scientific(text: &str) -> Option<(String, i32)> {
+    let (mantissa, power) = text.split_once('e')?;
+    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let digits = digits.trim_end_matches('0').to_string();
+    let point = power.parse::<i32>().ok()?.checked_add(1)?;
+    (!digits.is_empty()).then_some((digits, point))
+}
+
+/// The point position of `digits` read as an integer whose last digit sits at `last_place`.
+fn point_of(digits: &str, last_place: i32) -> Option<i32> {
+    last_place.checked_add(i32::try_from(digits.len()).ok()?)
+}
+
+fn normalized(number: u64, last_place: i32) -> Option<(String, i32)> {
+    let text = number.to_string();
+    let point = point_of(&text, last_place)?;
+    let digits = text.trim_end_matches('0').to_string();
+    (!digits.is_empty()).then_some((digits, point))
+}
+
+/// Rust's shortest round-trip digits, moved to the even neighbor when the value lies exactly
+/// halfway between the two and the neighbor reads back to the same value.
+fn shortest_even(magnitude: f64) -> Option<(String, i32)> {
+    let (digits, point) = scientific(&format!("{magnitude:e}"))?;
+    let shortest = digits.parse::<u64>().ok()?;
+    if shortest % 2 == 0 {
+        return Some((digits, point));
+    }
+    let last_place = point.checked_sub(i32::try_from(digits.len()).ok()?)?;
+    let exact = scientific(&format!("{magnitude:.1100e}"))?;
+    let half_place = last_place.checked_sub(1)?;
+    let tens = shortest.checked_mul(10)?;
+    let below = (tens.checked_sub(5)?, shortest.checked_sub(1)?);
+    let above = (tens.checked_add(5)?, shortest.checked_add(1)?);
+    let even = [below, above].into_iter().find_map(|(middle, neighbor)| {
+        let tie = normalized(middle, half_place)?;
+        let candidate = normalized(neighbor, last_place)?;
+        let reads_back = js_layout(&candidate.0, candidate.1).parse::<f64>().ok() == Some(magnitude);
+        (tie == exact && reads_back).then_some(candidate)
+    });
+    if let Some(candidate) = even {
+        return Some(candidate);
+    }
+    Some((digits, point))
+}
+
+fn zeros(count: i32) -> String {
+    "0".repeat(usize::try_from(count).unwrap_or_default())
+}
+
+/// ECMAScript's `Number::toString` layout of `0.digits × 10^point`.
+fn js_layout(digits: &str, point: i32) -> String {
+    let count = i32::try_from(digits.len()).unwrap_or(i32::MAX);
+    let split = usize::try_from(point).unwrap_or_default();
+    match point {
+        _ if count <= point && point <= PLAIN_POINT_LIMIT => format!("{digits}{}", zeros(point.saturating_sub(count))),
+        _ if 0 < point && point <= PLAIN_POINT_LIMIT => {
+            let whole: String = digits.chars().take(split).collect();
+            let fraction: String = digits.chars().skip(split).collect();
+            format!("{whole}.{fraction}")
+        }
+        _ if PLAIN_POINT_FLOOR < point && point <= 0 => format!("0.{}{digits}", zeros(point.saturating_neg())),
+        _ => {
+            let first: String = digits.chars().take(1).collect();
+            let rest: String = digits.chars().skip(1).collect();
+            let power = point.saturating_sub(1);
+            let sign = if power < 0 { "-" } else { "+" };
+            let dot = if rest.is_empty() { String::new() } else { format!(".{rest}") };
+            format!("{first}{dot}e{sign}{}", power.unsigned_abs())
+        }
     }
 }
 
@@ -339,6 +416,17 @@ mod tests {
         ] {
             assert_eq!(js_number(value), text, "{value}");
         }
+    }
+
+    #[test]
+    fn a_tie_between_two_shortest_forms_takes_the_even_digit_as_javascript_does() {
+        for text in ["252140045.16601562", "29330.825805664062"] {
+            let value: f64 = text.parse().unwrap();
+            assert_eq!(js_number(value), text);
+            assert_eq!(js_number(-value), format!("-{text}"));
+        }
+        let raw = r#"[{"name":"T","rules":[{"category":"F","type":"cap-monthly","value":29330.825805664062}]}]"#;
+        assert_eq!(encode(&decode(raw).unwrap()), raw);
     }
 
     #[test]
