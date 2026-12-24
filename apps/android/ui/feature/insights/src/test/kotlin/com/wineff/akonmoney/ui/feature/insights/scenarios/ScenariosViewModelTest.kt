@@ -238,6 +238,26 @@ class ScenariosViewModelTest {
         }
 
     @Test
+    fun `leave bills and rent alone is on again at every new solver start`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openNew()
+        viewModel.newStep(NewStep.Solve)
+        viewModel.setLeaveBills(false)
+        viewModel.closeSheet()
+        viewModel.openNew()
+        viewModel.newStep(NewStep.Solve)
+        viewModel.setSolveText("50000")
+        advanceUntilIdle()
+        assertTrue(assertNotNull(assertIs<ScenarioSheet.New>(viewModel.state.value.sheet).solver).leaveBills)
+
+        viewModel.setLeaveBills(false)
+        viewModel.startScratch("New what-if")
+        viewModel.addSolver()
+        advanceUntilIdle()
+        assertTrue(assertNotNull(assertIs<ScenarioSheet.Solve>(viewModel.state.value.sheet).solver).leaveBills)
+    }
+
+    @Test
     fun `the tag sheet sets one change per tag in each mode and the changed tag moves up`() = runTest(dispatcher) {
         val viewModel = started()
         viewModel.startScratch("New what-if")

@@ -243,6 +243,11 @@ class ScenariosViewModel(
 
     fun newStep(step: NewStep) {
         val current = sheet.value?.takeIf { it.kind == SheetKinds.NEW } ?: return
+        if (step == NewStep.Solve &&
+            current.step != NewStep.Solve.name
+        ) {
+            savedState[ScenariosConstants.LEAVE_BILLS_KEY] = true
+        }
         setSheet(current.copy(step = step.name))
     }
 
@@ -427,7 +432,10 @@ class ScenariosViewModel(
 
     fun addSuggestions() = setSheet(SavedSheet(SheetKinds.SUGGEST))
 
-    fun addSolver() = setSheet(SavedSheet(SheetKinds.SOLVE))
+    fun addSolver() {
+        savedState[ScenariosConstants.LEAVE_BILLS_KEY] = true
+        setSheet(SavedSheet(SheetKinds.SOLVE))
+    }
 
     fun mergePreset(code: ScenarioPresetCode) {
         val preset = latest.value?.report?.presets?.firstOrNull { it.code == code && it.block == null } ?: return
