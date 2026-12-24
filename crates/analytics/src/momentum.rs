@@ -142,7 +142,7 @@ fn in_period(txn: &Txn, options: &MomentumOptions) -> bool {
 }
 
 fn auto_threshold(amounts: &[f64], exponent: u32) -> i64 {
-    let line = percentile(amounts, P90).ceil() as i64;
+    let line = round_minor(percentile(amounts, P90));
     major_to_minor(MOMENTUM_LARGE_FLOOR, exponent).max(line)
 }
 
@@ -414,6 +414,19 @@ mod tests {
         let result = run(&records, &period("", ""), "2026-04-30");
         assert_eq!(result.auto_threshold_minor, 300_001);
         assert_eq!(ids(&result), [2]);
+    }
+
+    #[test]
+    fn auto_line_rounds_float_noise_to_the_nearest_minor_unit() {
+        let start = day("2026-03-01");
+        let mut records: Vec<Expense> =
+            (0..11).map(|index| expense(10 + index, start + Duration::days(index), 100, &[LUNCH])).collect();
+        records.push(expense(1, day("2026-03-20"), 4_000, &[GADGETS]));
+        records.push(expense(2, day("2026-03-21"), 4_100, &[GADGETS]));
+        records.push(expense(3, day("2026-03-22"), 4_100, &[GADGETS]));
+        let result = run(&records, &period("", ""), "2026-04-30");
+        assert_eq!(result.auto_threshold_minor, 407_000);
+        assert_eq!(ids(&result), [3, 2]);
     }
 
     #[test]
