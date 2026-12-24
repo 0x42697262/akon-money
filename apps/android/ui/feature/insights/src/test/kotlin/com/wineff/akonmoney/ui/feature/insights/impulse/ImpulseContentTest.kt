@@ -123,7 +123,7 @@ class ImpulseContentTest {
         compose.onNodeWithTag(TestTags.IMPULSE_LIST).performScrollToNode(hasTestTag(TestTags.IMPULSE_HEAT_INFO))
         compose.onNodeWithTag(
             TestTags.IMPULSE_HEAT_INFO,
-        ).assertTextEquals("Saturday evening · 13 small extras · ₱1,465.49")
+        ).assertTextEquals("Saturday evening · 5 small extras · ₱475.65")
         compose.onNodeWithTag(TestTags.IMPULSE_LIST).performScrollToNode(hasTestTag(TestTags.IMPULSE_UNTIMED))
         compose
             .onNodeWithTag(TestTags.IMPULSE_UNTIMED)

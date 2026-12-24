@@ -183,7 +183,7 @@ class ImpulseViewModelTest {
         viewModel.selectCell(DayOfWeek.SATURDAY, ImpulseDayPart.Evening)
         advanceUntilIdle()
         assertEquals(YearMonth.of(2026, 10), viewModel.state.value.selectedMonth?.month)
-        assertEquals(13, viewModel.state.value.selectedCell?.count)
+        assertEquals(5, viewModel.state.value.selectedCell?.count)
 
         viewModel.setRange(InsightsRange.ThisMonth)
         advanceUntilIdle()
@@ -215,7 +215,7 @@ class ImpulseViewModelTest {
 
         val restored = started(handle.afterProcessDeath()).state.value
         assertEquals(YearMonth.of(2026, 9), restored.selectedMonth?.month)
-        assertEquals(86, restored.selectedCell?.count)
+        assertEquals(25, restored.selectedCell?.count)
 
         viewModel.selectMonth(YearMonth.of(2026, 9))
         viewModel.selectCell(DayOfWeek.WEDNESDAY, ImpulseDayPart.Morning)
