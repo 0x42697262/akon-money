@@ -354,7 +354,7 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
 
 | Rule | Value | NIST rev 4 |
 |---|---|---|
-| Minimum length | `PASSPHRASE_MIN_CODE_POINTS = 15` (**open O-9**: the owner said 12) | 15 for a single-factor password (SHALL); 8 only inside multi-factor |
+| Minimum length | `PASSPHRASE_MIN_CODE_POINTS = 12`, **decided** by the owner (2026-12-25, final); below NIST, see the note below | 15 for a single-factor password (SHALL); 8 only inside multi-factor |
 | Maximum length | `PASSPHRASE_MAX_CODE_POINTS = 256` | allow at least 64 (SHOULD) |
 | Counting | Unicode code points, after normalization | each code point counts as one character (SHALL) |
 | Characters | any Unicode, spaces included | printing ASCII, space and Unicode (SHOULD) |
@@ -368,6 +368,11 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
 | Paste, password managers, show-password toggle | allowed | SHALL allow managers; SHOULD allow paste and display |
 | Trimming | none: the normalized string is used as typed | MAY |
 
+- **The minimum length is 12, below NIST.** NIST SP 800-63B rev 4 requires at least 15
+  characters for a password used as a single factor, and this passphrase is the only secret a
+  sign-in needs. The owner chose 12 knowingly (2026-12-25, final). The blocklist and the meter
+  therefore carry more weight than NIST assumes, for the reason in the last bullet: a 12-character
+  passphrase built from a pattern or a common phrase is cheap to guess offline.
 - **Normalization is frozen** once the first account exists: a passphrase normalized differently
   at login no longer matches. NIST rev 4 recommends NFC; NFKC also folds compatibility characters
   (full-width letters, ligatures), which is kinder to different keyboards and loses a little
@@ -377,7 +382,8 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
   `ASSUMED_OFFLINE_GUESSES_PER_SECOND = 1e6` (a large rented fleet against Argon2id; unverified
   estimate from the research). Proposed: refuse below `PASSPHRASE_MIN_GUESSES_LOG10 = 10` (zxcvbn's
   top score) and warn below 14 (**open O-11**: block, warn, or meter only).
-- **Why the meter matters more here than in NIST's setting.** NIST's 15-character minimum and its
+- **Why the meter and the blocklist matter more here than in NIST's setting.** NIST's
+  15-character minimum (which this app does not meet) and its
   note that "excessively large blocklists are of little incremental security benefit" assume an
   attacker limited to online guessing, which the server throttles. OPAQUE gives that online limit,
   but whoever copies the server's data and the OPAQUE server setup secret (a breach, a malicious
@@ -581,7 +587,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `REAUTH_TTL` | 5 min | server |
 | `LINK_TOKEN_TTL` | 10 min (QR linking, later) | server |
 | `ARGON2_M_KIB` / `ARGON2_T` / `ARGON2_P` | 65,536 / 3 / 4 | client |
-| `PASSPHRASE_MIN_CODE_POINTS` | 15 (open O-9) | client |
+| `PASSPHRASE_MIN_CODE_POINTS` | 12 (decided by the owner; NIST rev 4 says 15) | client |
 | `PASSPHRASE_MAX_CODE_POINTS` | 256 | client |
 | `PASSPHRASE_MIN_GUESSES_LOG10` | 10 (open O-11) | client |
 | `RECOVERY_KEY_BYTES` / `RECOVERY_CHECKSUM_BYTES` | 32 / 2 | client |
@@ -713,7 +719,7 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-6 | Main currency changes racing with expense edits (§7.5) | phase 2 |
 | O-7 | Fork consistency: a hash chain per device and an out-of-band head check | after v1 |
 | O-8 | Tombstone garbage collection once every device has pulled past it | after v1 |
-| O-9 | `PASSPHRASE_MIN_CODE_POINTS`: 12 (owner) or 15 (NIST rev 4, the default) | owner |
+| O-9 | ~~`PASSPHRASE_MIN_CODE_POINTS`~~ **Decided 2026-12-25: 12** (owner, final; NIST rev 4 says 15, see §13) | done |
 | O-10 | Normalization: NFKC (brief) or NFC (NIST rev 4); frozen at the first account | owner, before phase 3 |
 | O-11 | The meter: block below a guess estimate, warn, or meter only | owner, phase 3 |
 | O-12 | Joining a device that already holds data: "discard and join" only (proposed) or merge | owner, phase 2 |

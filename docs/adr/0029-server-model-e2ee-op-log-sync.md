@@ -6,7 +6,8 @@
 - Amends: [0003](0003-app-state-byte-compatible-keys.md) (`app_state` settings also sync; keys and
   key wraps never go in `app_state`)
 - Recorded from: the owner's decisions of 2026-12-24 and 2026-12-25 in
-  `docs/planning/sync/proposal.md` §1–5 and §8, and the research behind it in the same folder
+  `docs/planning/sync/proposal.md` §1–5 and §8, the owner's final decision on the minimum
+  passphrase length (12, 2026-12-25), and the research behind it in the same folder
   (`research-signal.md`, `research-etebase-actual.md`, `research-hosting.md`; gitignored, local
   only, every claim there cited to a pinned commit or vendor page)
 - Detailed in: [`docs/sync-protocol.md`](../sync-protocol.md) (draft v1, with the test plan and
@@ -121,10 +122,17 @@ Logically impossible for the server, and therefore not attempted:
 The owner chooses the passphrase; the app shows a strength meter. The rules follow NIST
 SP 800-63B rev 4: no composition rules, no forced rotation, at least 64 characters allowed, any
 Unicode (normalized) and spaces, an offline blocklist check on the phone, and an entropy estimate
-(zxcvbn-style) as the meter. The minimum length is one named constant: the owner said 12, NIST
-rev 4 requires 15 for a single-factor password; the default is 15 until the owner decides. The
-meter matters more than in NIST's setting because a server breach allows offline guessing at
-Argon2id cost. Full policy: `docs/sync-protocol.md` §13.
+(zxcvbn-style) as the meter.
+
+- **Minimum length: 12 code points**, one named constant (`PASSPHRASE_MIN_CODE_POINTS = 12`),
+  decided by the owner on 2026-12-25 as final.
+- This is below NIST SP 800-63B rev 4, which requires at least 15 characters for a password used
+  as a single factor, as this passphrase is. The owner chose 12 knowingly.
+- Because of that, and because a server breach allows offline guessing at Argon2id cost with no
+  rate limit, the blocklist and the strength meter carry more weight than in NIST's setting,
+  which assumes online guessing throttled by the server. Length alone says little about strength.
+
+Full policy: `docs/sync-protocol.md` §13.
 
 ### 7. What syncs
 
@@ -184,7 +192,9 @@ Until phase 5 ships, the app stays local-only.
 - The server learns metadata: which account syncs when, from which IP, how many ops and roughly
   how large (bodies are padded). It never learns amounts, notes, tags or settings.
 - A server breach exposes the passphrase wraps to offline guessing at Argon2id cost; the
-  passphrase policy and the meter are the defense (`docs/threat-model.md`).
+  passphrase policy and the meter are the defense (`docs/threat-model.md`). With a 12-character
+  minimum, below NIST rev 4's 15, the blocklist and the meter are what keep short passphrases
+  strong.
 - Losing both the passphrase and the recovery key makes the server copy unrecoverable by design.
   Every device still holds the full data locally, and `.db` backups stay the last line of
   defense.
