@@ -290,14 +290,13 @@ fn spends<'a>(records: &'a [Expense], zone: &LocalZone, exponent: u32) -> Vec<Sp
         .iter()
         .filter(|expense| expense.tags.iter().all(|tag| !tag.is_transfer))
         .filter_map(|expense| {
+            let amount = crate::money::minor_amount(expense, exponent);
+            if amount <= 0 {
+                return None;
+            }
             let date = zone.local_date(&expense.spent_at)?;
             let text = format_date(date);
-            Some(Spend {
-                date,
-                month: month_of(&text).to_string(),
-                amount: crate::money::minor_amount(expense, exponent),
-                tag: expense.tags.first(),
-            })
+            Some(Spend { date, month: month_of(&text).to_string(), amount, tag: expense.tags.first() })
         })
         .collect();
     rows.sort_by_key(|row| row.date);
@@ -312,7 +311,8 @@ struct TagTotals<'a> {
     large: i64,
 }
 
-/// The baseline and the presets over every spending expense: the window is the last
+/// The baseline and the presets over every spending expense above zero (a restored row that counts
+/// as 0 counts nowhere): the window is the last
 /// `window_months` complete calendar months before `today`'s month, starting no earlier than the
 /// first spending month; a month without spending counts as 0. `tags` are every tag in the store,
 /// for the flexible names.
@@ -784,6 +784,22 @@ mod tests {
         assert_eq!(report.window, ["2026-06"]);
         assert_eq!(monthly(&report, "Grocery"), 0);
         assert_eq!(monthly(&report, " coffee "), 120_000);
+    }
+
+    #[test]
+    fn an_amount_of_zero_counts_nowhere_not_even_as_the_first_spending_month() {
+        let records = vec![
+            buy(1, "2026-01-03", 0, &[GROCERY]),
+            buy(2, "2026-05-03", 30_000, &[GROCERY]),
+            buy(3, "2026-06-03", 0, &[]),
+        ];
+        let report = run(&records, "2026-07-01");
+        assert_eq!(report.window, ["2026-05", "2026-06"]);
+        assert_eq!(report.history_count, 1);
+        assert_eq!(monthly(&report, "Grocery"), 10_000);
+        let only_zero = run(&[buy(1, "2026-05-03", 0, &[GROCERY])], "2026-07-01");
+        assert_eq!(only_zero.history_count, 0);
+        assert!(only_zero.window.is_empty());
     }
 
     #[test]
