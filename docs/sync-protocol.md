@@ -35,7 +35,7 @@ rate address the same entity. `SYNC_UUID_NAMESPACE` is generated once in phase 2
 |---|---|---|---|
 | `account_id` | client, at registration | UUIDv4 | The server refuses a collision. Not secret. |
 | `account_name` | user, at registration | NFC, lowercase, 3–64 code points | The OPAQUE credential identifier (**open O-2**: a name or a generated id on the printed sheet). |
-| `device_id` | client, at each sign-in | UUIDv4 | A new id on every sign-in and after a `.db` restore; never copied between devices. |
+| `device_id` | client, at each sign-in | UUIDv4 | A new id on every sign-in. Kept in the identity file outside the database (§14.7), so a `.db` backup or copy never carries it to another device. |
 | `op_id` | client, per op | UUIDv4 | Unique per account; the server's idempotency key. |
 | entity id | §1 | UUID | Stored as `uuid` columns on `expenses` and `tags` (§8). |
 | `snapshot_id` | server | UUIDv4 | |
@@ -267,7 +267,7 @@ pre-migration copy `<db>.pre-v7.bak` is made as for every step. Proposed shape (
 | Change | Purpose |
 |---|---|
 | `expenses.uuid TEXT`, `tags.uuid TEXT`, each backfilled with a UUIDv4 per row, then a unique index | entity ids |
-| `sync_account` (one row): `account_id`, `device_id`, `server_url`, `key_epoch`, `hlc_last`, `next_device_seq`, `pulled_seq`, `head_high_water`, `snapshot_id`, `snapshot_base_seq` | device sync state; no secrets |
+| `sync_account` (one row): `account_id`, `device_id` (copies, checked against the identity file on open), `server_url`, `key_epoch`, `hlc_last`, `next_device_seq`, `pulled_seq`, `head_high_water`, `snapshot_id`, `snapshot_base_seq` | device sync state; no secrets |
 | `sync_entity(kind, id, hlc, deleted, payload)`, primary key `(kind, id)` | the register (§7.1), tombstones included |
 | `sync_outbox(device_seq PRIMARY KEY, op_id UNIQUE, kind, entity_id, hlc, payload, created_at)` | ops not yet acknowledged |
 | `sync_device_seq(device_id PRIMARY KEY, last_device_seq)` | tamper checks (§10) |
@@ -276,8 +276,13 @@ pre-migration copy `<db>.pre-v7.bak` is made as for every step. Proposed shape (
 
 Capture rules:
 
-- Capture runs only while `sync_account` has a row. Before sign-up nothing is captured; the first
-  snapshot (§11) carries the whole state.
+- Capture runs only while `sync_account` has a row that matches the identity file (§14.7).
+  Before sign-up nothing is captured; the first snapshot (§11) carries the whole state.
+- **Identity check on open.** `:data` passes the identity's `account_id` and `device_id` (not the
+  secrets) to the store when it opens the database. If `sync_account` does not match, or exists
+  with no identity file, the database came from a backup, a copy or an interrupted restore: the
+  store empties every `sync_*` table in one transaction; if an identity exists, the device then
+  re-joins (§14.3).
 - Every store write that changes a synced entity, including bulk ones (CSV import, backup restore,
   rename category, delete many, restore many, rebase main currency, tag bulk add and remove),
   writes in the same transaction: the domain rows, the new `sync_entity` row, and one outbox row
@@ -553,17 +558,36 @@ sync settings.
 - Keys, wraps, the recovery key, `export_key` and tokens MUST NOT go in `app_state` or any table:
   `.db` backups carry the whole database.
 - `account_id`, `device_id`, cursors and HLCs are not secret and live in `sync_account`.
-- **A `.db` restore on a signed-in device is one big local edit that syncs to every device**
-  (decided 2026-12-25, A4). Without a rule it would do nothing useful: newer HLCs win over the
-  backup's states, and a v5–v7 backup gets new UUIDs, so it would duplicate everything. So:
+- **The identity file** (`sync-identity`, in the same AndroidKeyStore-sealed blob under
+  `noBackupFilesDir` as DK and the token) holds `account_id`, `device_id`, the device token and
+  DK. It is never in the database, so no `.db` backup can clone a device's sync identity.
+- **Every `.db` restore drops the candidate's `sync_*` tables;** they belong to whichever device
+  made the backup. Not signed in, the restore runs as today (validate, migrate and repair a temp
+  copy, then the SQLite Backup API copies it over the live database), and the temp copy's `sync_*`
+  tables are emptied before that copy. The identity check on open (§8) is the backstop.
+- **Signed in, a restore is a diff of logical rows, never a page copy** (decided 2026-12-25, A4:
+  one big local edit that syncs to every device, after a warning):
   1. a warning first: "Restoring replaces the data on all your signed-in devices.";
-  2. the restore runs as today, in one transaction, and in the same transaction writes an upsert
-     with a fresh HLC for every restored entity (matched by UUID when the file is a v8 backup of
-     the same account, else with new UUIDs) and a tombstone for every live entity the backup does
-     not hold; device-only settings restore locally and do not sync;
-  3. the `sync_*` tables in the file are discarded; this device keeps its own sync state.
+  2. the candidate is validated, migrated and repaired in its temp copy as today, then read row by
+     row; the live database is never overwritten, so the live register, `sync_account` and outbox
+     stay intact;
+  3. candidate rows are matched to live entities: by entity UUID when the candidate is a v8 file
+     whose own `sync_account.account_id` (read, then ignored) is this account; otherwise by natural
+     key: a tag by name (A2), a setting by key, a rate by `(from_code, to_code, rate_date)`, an
+     expense by its local `expenses.id` (v5–v7 backups come from the phone the data started on,
+     where those ids match; a wrong pairing only reuses another UUID, and the final content is the
+     same);
+  4. in one transaction, through the normal capture path (§8): an upsert for every candidate row
+     whose content differs from its match (a new UUID when it has none), then a tombstone for every
+     live entity with no candidate row. HLCs come from §3 rule 1, so the restore wins on every
+     device, even over far-future stamps;
+  5. outbox order is all upserts before all tombstones, so while other devices pull the restore
+     page by page, or if `MAX_OPS_PER_DAY` stops it halfway, they show old plus restored rows,
+     never an empty ledger;
+  6. device-only settings are written locally without capture.
 
-  The ops then sync like any edit (in batches, §9). Not signed in: a restore works as today.
+  Restoring unchanged data writes no ops; the op count is the rows that differ plus the rows
+  removed.
 
 ### 14.8 QR device linking (deferred)
 
@@ -679,7 +703,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `SNAPSHOT_STAGING_TTL` | 1 hour | server |
 | `MAX_DEVICES` | 6 | server |
 | `ACCOUNT_QUOTA_BYTES` | 256 MiB | server |
-| `MAX_OPS_PER_DAY` | 50,000 per account (a restore over 20,000 rows, a tombstone plus an upsert each, fits) | server |
+| `MAX_OPS_PER_DAY` | 100,000 per account (a restore or CSV import that changes 50,000 rows and removes as many fits in one day) | server |
 | `LOGIN_RATE` | 10 per minute per account and per IP | server |
 | `REGISTER_RATE` | 5 per hour per IP | server |
 | `RECOVERY_RATE` | 5 per hour per account and per IP | server |

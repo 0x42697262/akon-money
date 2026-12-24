@@ -216,7 +216,8 @@ v1.
 - Schema v8 adds UUIDs, HLCs, the outbox and sync tables, by an additive migration that keeps
   every row; restores of v5–v7 backups keep working. A `.db` restore while signed in is one big
   local edit that replaces the data on every signed-in device, after a warning (decided
-  2026-12-25).
+  2026-12-25); it is computed as a diff of logical rows, never a page copy. A device's sync
+  identity lives outside the database, so a backup never clones it.
 - `app_state` keys and values stay byte-compatible. Tag numbers become synced data, the same on
   every device (the UUID is the identity), so values that hold tag numbers sync unchanged; expense
   ids stay local. Tags with the same name are the same tag: offline duplicates merge
