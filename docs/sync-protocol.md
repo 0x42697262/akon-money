@@ -360,7 +360,7 @@ pre-migration copy `<db>.pre-v7.bak` is made as for every step. Proposed shape (
 | Change | Purpose |
 |---|---|
 | `expenses.uuid TEXT`, `tags.uuid TEXT`, each backfilled with a UUIDv4 per row, then a unique index | entity ids |
-| `sync_account` (one row): `account_id`, `device_id` (copies, checked against the identity file on open), `server_url`, `key_epoch`, `hlc_last`, `next_device_seq`, `pulled_seq`, `head_high_water`, `snapshot_id`, `snapshot_base_seq`, `recovery_key_confirmed` | device sync state; no secrets |
+| `sync_account` (one row): `account_id`, `device_id` (copies, checked against the identity file on open), `server_url`, `key_epoch`, `hlc_last`, `next_device_seq`, `pulled_seq`, `head_high_water`, `snapshot_id`, `snapshot_base_seq` | device sync state; no secrets |
 | `sync_entity(kind, id, hlc, deleted, payload)`, primary key `(kind, id)` | the register (§7.1), tombstones included |
 | `sync_outbox(device_seq PRIMARY KEY, op_id UNIQUE, kind, entity_id, hlc, payload, created_at)` | ops not yet acknowledged |
 | `sync_device_seq(device_id PRIMARY KEY, last_device_seq)` | tamper checks (§10); this device's own row moves on every acknowledgment |
@@ -616,11 +616,25 @@ decoder treats non-zero spare bits as a typo. Input ignores case, spaces and hyp
 once, after the sign-up's local transaction (and after a key rotation or a replacement), blocks
 screenshots, and offers a printable sheet with the account name and server URL.
 
-**A recovery key counts only once confirmed.** `sync_account.recovery_key_confirmed` is set when
-the user types back the last group. While it is not set (a crash before the key was shown, or a
-sign-up completed later from another attempt), the app re-authenticates, replaces the key
-(`PUT /recovery-key`, a new `RK`, `W_r` and hash) and shows the new one, so the account never keeps
-a recovery key the owner never saw.
+**Recovery-key confirmation is account state, kept on the server.** Next to `W_r` the server
+stores, in the clear (none of it is secret): `wrap_r_version`, `wrap_r_created_by` (the
+`device_id` that generated that key; the server sets it to the caller on every request that stores
+a new `W_r`: sign-up, a recovery-key replacement, a rotation) and
+`recovery_key_confirmed_version`. Every device sees them
+in the login, re-auth and head responses.
+
+- The device that generated a key shows it; when the user types back the last group, it calls
+  `POST /recovery-key/confirm` with that `wrap_r_version`, and the server sets
+  `recovery_key_confirmed_version` to it.
+- **A join or re-join never replaces the recovery key.** Only explicit user actions make a new
+  one: "Forgot passphrase" (recovery, which then suggests a new key), "Replace the recovery key"
+  (a lost printout), and a key rotation, whose new key is part of the rotation.
+- **An unconfirmed key** (`recovery_key_confirmed_version` below `wrap_r_version`) is handled by the
+  device that generated it (`wrap_r_created_by` is its current or a former id): it cannot show the
+  key again (the key is never stored), so it asks the user to create a new one (re-auth,
+  `PUT /recovery-key`, show, confirm). Every other device only shows a notice, "Your recovery key
+  was never confirmed", with the same action, which the user starts explicitly. A sign-up
+  completed after a crash (§14.2) runs this step as part of the sign-up.
 
 **Confirmation types back the last group only** (decided 2026-12-25, C2): the user types the last
 5 characters, compared after the same input normalization, before the key counts as saved. This
@@ -644,7 +658,8 @@ a typo but cannot say which group.
 A crash after `register/finish` but before step 5 leaves an account with no snapshot on the server
 and nothing on the device. Signing in to an **empty account** (no snapshot and an empty log) never
 replaces local data: it completes the sign-up from this device's data (step 5), and, because the
-crashed attempt's recovery key was never confirmed, replaces and shows the recovery key (§14.1).
+crashed attempt's recovery key was never confirmed, its last step is creating, showing and
+confirming a new recovery key (§14.1).
 If two devices do this at once, the second one's first snapshot fails its compare-and-set, and it
 then joins.
 
@@ -927,11 +942,11 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | `POST /register/start` | none | `account_name`, `registration_request` → `registration_response`, `ksf_version` |
 | `POST /register/finish` | none | `account_id`, `account_name`, `registration_upload`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `ksf_version`, `device` → `device_token`, `key_epoch` |
 | `POST /login/start` | none | `account_name`, `credential_request`, `intent` (`sign_in` or `reset`) → `login_id`, `credential_response`, `ksf_version` |
-| `POST /login/finish` | none | `login_id`, `credential_finalization`, `device` → `account_id`, `device_token`, `key_epoch`, `wrap_p` (with its version); with `intent: reset`, also `reauth_token` |
+| `POST /login/finish` | none | `login_id`, `credential_finalization`, `device` → `account_id`, `device_token`, `key_epoch`, `wrap_p` (with its version), the recovery-key state (`wrap_r_version`, `wrap_r_created_by`, `recovery_key_confirmed_version`); with `intent: reset`, also `reauth_token` |
 | `POST /recovery/start` | none | `account_name`, `recovery_auth`, `intent` (`recover` or `reset`) → `recovery_token`, `account_id`, `wrap_r` (with its version), `wrap_p_version`, `key_epoch`, `ksf_version` |
 | `POST /recovery/finish` | recovery token | `registration_upload`, `wrap_p`, `device` → `device_token` |
-| `POST /reauth/start`, `POST /reauth/finish` | device | as login (`ksf_version` from start) → `reauth_token`, `wrap_p` (with its version), `wrap_r_version`, `key_epoch` |
-| `GET /head` | device | → `head_seq`, `snapshot_id`, `snapshot_base_seq`, `key_epoch`, `min_format`, `max_format` |
+| `POST /reauth/start`, `POST /reauth/finish` | device | as login (`ksf_version` from start) → `reauth_token`, `wrap_p` (with its version), `wrap_r_version`, `wrap_r_created_by`, `recovery_key_confirmed_version`, `key_epoch` |
+| `GET /head` | device | → `head_seq`, `snapshot_id`, `snapshot_base_seq`, `key_epoch`, `min_format`, `max_format`, `wrap_r_version`, `recovery_key_confirmed_version` |
 | `POST /ops` | device | `base_seq`, `envelopes[]` → `accepted[] {op_id, seq, duplicate, compacted}`, `head_seq` |
 | `GET /ops?after=N&limit=L` | device | → `ops[] {seq, envelope}`, `head_seq`, `more` |
 | `POST /snapshots` | device (+ `reauth_token` for epoch `e+1`) | `key_epoch`, `base_seq`, `chunk_count`, `total_bytes` → `snapshot_id` |
@@ -944,6 +959,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | `POST /passphrase/start` | device + `reauth_token` | `registration_request` → `registration_response`, `ksf_version` |
 | `PUT /passphrase` | device + `reauth_token` | `registration_upload`, `wrap_p` (version + 1), `sign_out_others` → `204` |
 | `PUT /recovery-key` | device + `reauth_token` | `wrap_r` (version + 1), `recovery_auth_hash` → `204` |
+| `POST /recovery-key/confirm` | device | `wrap_r_version` → `204`; sets `recovery_key_confirmed_version` if that is the current `W_r` |
 | `POST /keys/rotate` | device + `reauth_token` | `expected_epoch`, `new_epoch`, `reset`, `epoch_mark`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `snapshot_id`, and with `reset: true` also `registration_upload` (the new OPAQUE record, required) → `key_epoch` |
 | `DELETE /account` | device + `reauth_token` | → `204`; deletes the log, snapshots, wraps, password file and devices |
 
