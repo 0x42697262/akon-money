@@ -43,4 +43,5 @@ class SettingsActions(
     val onHeaderTapFilter: (Boolean) -> Unit = {},
     val onMomentum: () -> Unit = {},
     val onImpulse: () -> Unit = {},
+    val onScenarios: () -> Unit = {},
 )

@@ -27,6 +27,7 @@ import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.format.formatPercentPoints
 import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
@@ -60,6 +61,8 @@ data class MomentumRow(val amount: String?, val leftOut: Int)
 
 data class ImpulseRow(val amount: String?, val tags: Int?)
 
+data class ScenariosRow(val rate: String?, val years: Int?, val goal: String?)
+
 @Immutable
 data class SettingsState(
     val load: LoadState = LoadState.Loading,
@@ -86,6 +89,23 @@ data class SettingsState(
                     settings.customThreshold(main.code)?.let { formatMoney(it, main.format(), FractionMode.Auto) }
                 }
             return ImpulseRow(amount = amount, tags = settings.tagIds?.size)
+        }
+
+    val scenarios: ScenariosRow
+        get() {
+            val settings = preferences.scenarios
+            val goal =
+                mainCurrency?.let { main ->
+                    settings.goal(main.code)?.let { formatMoney(it, main.format(), FractionMode.Never) }
+                }
+            val rate =
+                settings.growthBasisPoints?.let {
+                    formatPercentPoints(
+                        it / SettingsConstants.BASIS_POINTS_PER_PERCENT,
+                        SettingsConstants.RATE_DECIMALS,
+                    )
+                }
+            return ScenariosRow(rate = rate, years = settings.chartYears, goal = goal)
         }
 
     val homeStart: StartChoice<HomePage>
@@ -237,4 +257,6 @@ object SettingsConstants {
     val MOST_USED_COUNTS: List<Int> = listOf(4, 6, 8, 10, 12)
     const val EXPORT_MIME_TYPE = "text/plain"
     const val LOG_HEADER_ITEMS = 2
+    const val BASIS_POINTS_PER_PERCENT = 100.0
+    const val RATE_DECIMALS = 1
 }

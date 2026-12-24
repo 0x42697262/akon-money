@@ -15,6 +15,7 @@ import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
+import com.wineff.akonmoney.domain.preferences.ScenariosSettings
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
@@ -129,6 +130,20 @@ class SettingsViewModelTest {
         currency.main.value = USD
         advanceUntilIdle()
         assertEquals(ImpulseRow(amount = null, tags = null), viewModel.state.value.impulse)
+    }
+
+    @Test
+    fun `the scenarios summary shows the saved growth and the goal only in its currency`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(ScenariosRow(rate = null, years = null, goal = null), viewModel.state.value.scenarios)
+
+        preferences.setScenariosSettings(ScenariosSettings(650, 20, 20_000_000L, null, "PHP"))
+        advanceUntilIdle()
+        assertEquals(ScenariosRow(rate = "6.5%", years = 20, goal = "₱200,000"), viewModel.state.value.scenarios)
+
+        currency.main.value = USD
+        advanceUntilIdle()
+        assertEquals(ScenariosRow(rate = "6.5%", years = 20, goal = null), viewModel.state.value.scenarios)
     }
 
     @Test
