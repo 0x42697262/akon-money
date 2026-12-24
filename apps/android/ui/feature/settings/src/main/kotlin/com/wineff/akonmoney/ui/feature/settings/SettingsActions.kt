@@ -19,7 +19,6 @@ class SettingsActions(
     val onBack: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onOpen: (SettingsItem) -> Unit = {},
-    val onDismiss: () -> Unit = {},
     val onThemeMode: (ThemeMode) -> Unit = {},
     val onTheme: (ThemeSelection) -> Unit = {},
     val onPureBlack: (Boolean) -> Unit = {},

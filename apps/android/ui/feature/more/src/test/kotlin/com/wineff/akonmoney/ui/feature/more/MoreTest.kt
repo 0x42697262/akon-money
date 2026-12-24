@@ -60,7 +60,6 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import com.wineff.akonmoney.ui.core.theme.ThemeMode as UiThemeMode
 
 private const val EXPENSE_TOTAL = 2_814L
@@ -278,18 +277,6 @@ class MoreTest {
         assertEquals(2, viewModel.state.value.undatedCount)
         undated.rows.value = undated.rows.value.drop(1)
         assertEquals(1, viewModel.state.value.undatedCount)
-    }
-
-    @Test
-    fun `unfinished rows open the coming soon notice`() = runTest(dispatcher) {
-        val viewModel =
-            MoreViewModel(CountingExpenses(0), FixedTags(TAGS), FixedPreferences(Preferences()), CountingUndated())
-        backgroundScope.launch { viewModel.state.collect {} }
-
-        viewModel.showComingSoon(MoreItem.Backup)
-        assertEquals(MoreItem.Backup, viewModel.state.value.comingSoon)
-        viewModel.dismiss()
-        assertNull(viewModel.state.value.comingSoon)
     }
 
     @Test

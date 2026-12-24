@@ -11,7 +11,6 @@ import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -27,7 +26,6 @@ data class MoreState(
     val tagCount: Int = 0,
     val categoryCount: Int = 0,
     val undatedCount: Int = 0,
-    val comingSoon: MoreItem? = null,
 )
 
 class MoreViewModel(
@@ -36,7 +34,6 @@ class MoreViewModel(
     preferences: PreferencesRepository,
     dateRepair: DateRepairRepository,
 ) : ViewModel() {
-    private val comingSoon = MutableStateFlow<MoreItem?>(null)
     private val loadRetry = LoadRetry()
 
     val state: StateFlow<MoreState> =
@@ -45,28 +42,18 @@ class MoreViewModel(
             tags.tags(),
             preferences.preferences(),
             dateRepair.expensesNeedingDate().map { it.size },
-            comingSoon,
-        ) { total, allTags, prefs, undated, soon ->
+        ) { total, allTags, prefs, undated ->
             MoreState(
                 load = LoadState.Content,
                 expenseCount = total,
                 tagCount = allTags.size,
                 categoryCount = (prefs.categories + allTags.map { it.category }).distinct().size,
                 undatedCount = undated,
-                comingSoon = soon,
             )
         }.recoverLoad(loadRetry) { MoreState(load = LoadState.Error) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(MoreConstants.STOP_TIMEOUT_MILLIS), MoreState())
 
     fun retry() = loadRetry.retry()
-
-    fun showComingSoon(item: MoreItem) {
-        comingSoon.value = item
-    }
-
-    fun dismiss() {
-        comingSoon.value = null
-    }
 }
 
 object MoreConstants {
