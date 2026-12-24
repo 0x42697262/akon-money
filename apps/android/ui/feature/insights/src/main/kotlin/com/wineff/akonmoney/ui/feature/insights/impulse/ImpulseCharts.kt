@@ -62,6 +62,7 @@ private const val TRACK_STEP_MILLIS = 35
 private const val CELL_STEP_MILLIS = 18
 private const val ENTRANCE_LABEL = "impulse_entrance"
 private const val FIT_MARGIN = 0.92f
+private const val STACK_SHARE = 0.5f
 private val ChartHeight = 110.dp
 private val MaxSlot = 56.dp
 private val BarGap = 4.dp
@@ -167,28 +168,51 @@ internal fun MonthBars(
 @Composable
 internal fun WeekdayRows(weekdays: List<WeekdayUi>, label: @Composable (DayOfWeek) -> String) {
     val color = MaterialTheme.colorScheme.primary
+    val style = MaterialTheme.typography.bodySmall
     val names = weekdays.map { label(it.day) }
-    val labelWidth = rememberLabelWidth(names, MaterialTheme.typography.bodySmall)
-    weekdays.forEachIndexed { index, day ->
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-        ) {
-            Text(
-                text = names[index],
-                modifier = Modifier.width(labelWidth),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FillTrack(day.fraction, color, index, Modifier.weight(1f))
-            Text(
-                text = weekdayValue(day),
-                textAlign = TextAlign.End,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    val values = weekdays.map { weekdayValue(it) }
+    val labelWidth = rememberLabelWidth(names, style)
+    val valueWidth = rememberLabelWidth(values, style)
+    val gap = MaterialTheme.padding.small
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stacked = labelWidth + valueWidth + gap * 2 > maxWidth * STACK_SHARE
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            weekdays.forEachIndexed { index, day ->
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        Text(
+                            text = names[index],
+                            modifier = Modifier.width(labelWidth),
+                            style = style,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FillTrack(
+                            day.fraction,
+                            color,
+                            index,
+                            Modifier.weight(1f).testTag(TestTags.IMPULSE_WEEKDAY_TRACK_PREFIX + day.day.name),
+                        )
+                        if (!stacked) ValueText(values[index], Modifier.width(valueWidth))
+                    }
+                    if (stacked) ValueText(values[index], Modifier.fillMaxWidth())
+                }
+            }
         }
     }
+}
+
+@Composable
+internal fun ValueText(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        textAlign = TextAlign.End,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -262,7 +286,7 @@ private fun HeatHeader(headers: List<String>, labelWidth: Dp) {
 }
 
 @Composable
-private fun rememberLabelWidth(texts: List<String>, style: TextStyle): Dp {
+internal fun rememberLabelWidth(texts: List<String>, style: TextStyle): Dp {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     return remember(texts, style, density) {

@@ -30,6 +30,7 @@ import java.time.YearMonth
 import kotlin.test.assertEquals
 
 private const val SATURDAY_EVENING = 23
+private const val LARGE_TEXT_SCALE = 2f
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp")
@@ -129,6 +130,28 @@ class ImpulseContentTest {
             .onNodeWithTag(TestTags.IMPULSE_UNTIMED)
             .assertTextEquals("3 without a time are left out here; they still count above.")
     }
+
+    private fun trackWidths(prefix: String, keys: List<String>): List<Float> = keys.map { key ->
+        compose.onNodeWithTag(prefix + key, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
+    }
+
+    private fun assertTracksShareOneWidth() {
+        compose.setContent { AkonTheme { ImpulseContent(impulseState(), ImpulseActions()) } }
+        val tags = SAMPLE_IMPULSE.topTags.map { it.tagId.toString() }
+        assertEquals(1, trackWidths(TestTags.IMPULSE_TOP_TRACK_PREFIX, tags).distinct().size)
+        compose.onNodeWithTag(TestTags.IMPULSE_LIST).performScrollToNode(hasTestTag(TestTags.IMPULSE_WEEKDAYS))
+        val days = DayOfWeek.entries.map { it.name }
+        val widths = trackWidths(TestTags.IMPULSE_WEEKDAY_TRACK_PREFIX, days)
+        assertEquals(1, widths.distinct().size, widths.toString())
+    }
+
+    @Test
+    fun `every weekday and top tag bar has the same track, so a smaller count never draws longer`() =
+        assertTracksShareOneWidth()
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = "w360dp-h1600dp")
+    fun `at 200 percent text the bars still share one track`() = assertTracksShareOneWidth()
 
     @Test
     fun `the two empty states name what is missing`() {
