@@ -78,7 +78,7 @@
 | T | A `.db` backup restored on another device clones the first device's sync identity | the identity (account, device id, token, DK) lives outside the database; every restore drops the candidate's `sync_*` tables; an identity check on open | P2, P3 |
 | D | A restore of an old `.db` backup while signed in replaces the data on every device | a warning first; the restore is a row diff written as ordinary ops, upserts first; the restored states and tombstones are ordinary ops, so the other devices' own `.db` backups still hold the earlier data | P5 |
 | I | A `.db` backup leaks content | stated in the UI: a backup is plaintext; keys are never in it | P5 |
-| D | A stolen, unrevoked phone writes junk or deletes everything | removing it as "Lost or stolen" revokes it and rotates keys automatically; every op stays in the server log until the next snapshot, and other devices keep their local copy and `.db` backups | P5 |
+| D | A stolen, unrevoked phone writes junk, deletes everything, or compacts the vandalized state | without the passphrase it cannot revoke other devices, rotate keys or delete the account (re-auth); removing it as "Lost or stolen" revokes it and rotates keys; undo by restoring a `.db` or automatic backup on another device (a local write wins everywhere), or a point-in-time restore and a server reset | P4, P5 |
 | E | Malicious server data exploits a parser | all parsing and validation in Rust with no-panic lints; size limits before decoding | P2, P3 |
 
 ### 5.2 Rust core (`store`, `sync`, crypto, `ffi`)

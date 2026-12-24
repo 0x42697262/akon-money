@@ -652,9 +652,20 @@ needs a wrap that opens with the passphrase and a snapshot under its DK.
 - `GET /v1/devices` lists `device_id`, the encrypted name (`K_name`), `created_at`,
   `last_seen_at` and which one is the caller. `DELETE /v1/devices/{id}` revokes: the token is
   deleted, the row is kept with `revoked_at` so its past ops stay valid, and its appends get `403`.
+- **Privileged actions need a fresh OPAQUE re-auth** (a `reauth_token`, valid `REAUTH_TTL`), not
+  only a device token: revoking another device, key rotation and server reset, passphrase change,
+  replacing the recovery key, a snapshot at a new epoch, and deleting the account. A device may
+  revoke itself (sign out) with its token alone. So a thief holding an unlocked phone, without the
+  passphrase, cannot sign the owner's other devices out, rotate keys or delete the account.
+- **Routine compaction stays token-only** (it runs in the background). A thief can still write
+  ops and commit a snapshot of a vandalized state, which drops the compacted history from the
+  server. The undo paths are: restoring any `.db` backup or automatic backup on a signed-in device
+  (a local write, so it wins on every device, §14.7), or a Durable Object point-in-time restore
+  followed by a server reset (§14.5).
 - **Removing a device asks why** (decided 2026-12-25, B4). The reason is a local choice and is not
   sent to the server:
-  - "No longer used" (the default): revoke only; keys are not rotated.
+  - "No longer used" (the default): revoke only, after the passphrase re-auth every revocation of
+    another device needs; keys are not rotated.
   - "Lost or stolen": revoke, then rotate keys automatically (§14.5). The app asks for the
     passphrase first, since rotation re-authenticates, and says that the remaining devices will
     have to sign in again. If rotation fails or is cancelled, the device stays revoked and the app
@@ -747,7 +758,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | `GET /snapshots/current` | device | → `snapshot_id`, `key_epoch`, `base_seq`, `chunk_count`, `total_bytes` |
 | `GET /snapshots/{id}/chunks/{i}` | device | → chunk bytes |
 | `GET /devices` | device | → `devices[]` |
-| `DELETE /devices/{id}` | device | → `204` |
+| `DELETE /devices/{id}` | device for its own id (sign out); device + `reauth_token` for any other device | → `204` |
 | `POST /passphrase/start` | device + `reauth_token` | `registration_request` → `registration_response`, `ksf_version` |
 | `PUT /passphrase` | device + `reauth_token` | `registration_upload`, `wrap_p` (version + 1), `sign_out_others` → `204` |
 | `PUT /recovery-key` | device + `reauth_token` | `wrap_r` (version + 1), `recovery_auth_hash` → `204` |
