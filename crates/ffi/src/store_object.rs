@@ -22,6 +22,7 @@ use crate::reports::{
     AnalyticsReportOut, CategorySeriesOut, DrillDownOut, IncomeStepInput, LifestyleInflationOut, MonthCurveOut,
     MonthPaceOut, OverviewOut, SpendingTierOut, TagComparisonOut,
 };
+use crate::scenarios::{SavedWhatIfRecord, WhatIfReportOut};
 use store::error::ErrorCode;
 
 #[derive(uniffi::Object)]
@@ -59,6 +60,18 @@ fn analytics_records(records: Vec<store::models::ExpenseRecord>) -> Vec<analytic
                     is_transfer: tag.is_transfer,
                 })
                 .collect(),
+        })
+        .collect()
+}
+
+fn analytics_tags(tags: Vec<store::models::Tag>) -> Vec<analytics::input::TagRef> {
+    tags.into_iter()
+        .map(|tag| analytics::input::TagRef {
+            id: tag.id,
+            name: tag.name,
+            color: tag.color,
+            category: tag.category,
+            is_transfer: tag.is_transfer,
         })
         .collect()
 }
@@ -541,18 +554,33 @@ impl Store {
         let options = options.into_options(from, to)?;
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let tags: Vec<analytics::input::TagRef> = store::read::tags::list(&conn)?
-            .into_iter()
-            .map(|tag| analytics::input::TagRef {
-                id: tag.id,
-                name: tag.name,
-                color: tag.color,
-                category: tag.category,
-                is_transfer: tag.is_transfer,
-            })
-            .collect();
+        let tags = analytics_tags(store::read::tags::list(&conn)?);
         let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
         Ok(analytics::impulse::report(&records, &tags, &options, &zone).into())
+    }
+
+    /// Scenarios' baseline and presets; "today" is the current date in `zone_id`, so the current,
+    /// partial month is left out of the baseline.
+    pub fn what_ifs(&self, zone_id: String) -> Result<WhatIfReportOut, FfiError> {
+        let zone = zone_of(&zone_id)?;
+        let now = now();
+        let today = zone.local_date(&now.to_rfc3339()).unwrap_or_else(|| now.date_naive());
+        self.what_ifs_on(&zone, today)
+    }
+
+    /// The saved what-ifs; `SavedScenariosUnreadable` when the stored value is not exactly the
+    /// old app's format.
+    pub fn saved_what_ifs(&self) -> Result<Vec<SavedWhatIfRecord>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::saved_scenarios::list(&conn)?.into_iter().map(Into::into).collect())
+    }
+
+    /// Replaces the saved what-ifs in the old app's exact format; an unreadable stored value is
+    /// never overwritten.
+    pub fn replace_saved_what_ifs(&self, scenarios: Vec<SavedWhatIfRecord>) -> Result<(), FfiError> {
+        let scenarios: Vec<store::models::SavedScenario> = scenarios.into_iter().map(Into::into).collect();
+        let mut conn = self.conn()?;
+        Ok(store::write::saved_scenarios::replace(&mut conn, &scenarios, now())?)
     }
 
     pub fn lifestyle_inflation_steps(
@@ -617,6 +645,13 @@ impl Store {
         let conn = self.conn()?;
         let records = analytics_records(store::read::expenses::dated(&conn, zone)?);
         Ok(analytics::momentum::report(&records, &options, today, zone).into())
+    }
+
+    pub(crate) fn what_ifs_on(&self, zone: &LocalZone, today: NaiveDate) -> Result<WhatIfReportOut, FfiError> {
+        let conn = self.conn()?;
+        let tags = analytics_tags(store::read::tags::list(&conn)?);
+        let records = analytics_records(store::read::expenses::dated(&conn, zone)?);
+        Ok(analytics::scenarios::report(&records, &tags, today, zone).into())
     }
 
     pub(crate) fn conn(&self) -> Result<MutexGuard<'_, Connection>, FfiError> {
