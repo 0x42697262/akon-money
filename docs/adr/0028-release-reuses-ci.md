@@ -1,4 +1,4 @@
-# 0027. The release build skips scripts/check.sh when CI on main already passed on the same commit
+# 0028. The release build skips scripts/check.sh when CI on main already passed on the same commit
 
 - Status: accepted
 - Amends: [0022](0022-release-apk-from-github-actions.md) (the release `build` job ran `scripts/check.sh`

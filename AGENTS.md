@@ -169,7 +169,7 @@ first Kotlin release (0.4.0 was never shipped). Each new report or feature ships
 2. The owner tags and pushes: `git tag -a vX.Y.Z -m "akon-money X.Y.Z"` and
    `git push origin main vX.Y.Z`; agents never push or create release tags.
 3. The workflow has two jobs on separate runners. `build` has no secrets (no environment,
-   `contents: read`, `actions: read`): `scripts/ci-passed.sh` (ADR 0027) looks for a `ci.yml` push run
+   `contents: read`, `actions: read`): `scripts/ci-passed.sh` (ADR 0028) looks for a `ci.yml` push run
    on `main` for the tagged commit (waiting while it runs; failed or cancelled fails the release),
    then it runs `scripts/release-android.sh X.Y.Z --no-tag --unsigned` in `nix develop .#release`
    (`scripts/check.sh`, skipped with `--skip-checks` only when that run passed; then the unsigned

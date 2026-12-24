@@ -4,7 +4,7 @@
 # build only restoring caches, no cache in the sign job, and every action pinned to a commit SHA. Also that
 # the build skips scripts/check.sh only when scripts/ci-passed.sh found a passing push-to-main CI run for
 # the checked-out commit, that anything else but none found fails the release, and that only the build job
-# can read Actions runs (ADR 0027).
+# can read Actions runs (ADR 0028).
 # Usage: scripts/tests/release-workflow.sh [WORKFLOW [CI_PASSED_SCRIPT]]
 # The single-quoted patterns match literal $ text in the workflow and the script.
 # shellcheck disable=SC2016

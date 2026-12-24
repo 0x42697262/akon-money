@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Supersedes in part: [0006](0006-local-only-releases.md) (where the release APK is built)
-- Amended by: [0027](0027-release-reuses-ci.md) (the build skips `scripts/check.sh` when CI on `main` already
+- Amended by: [0028](0028-release-reuses-ci.md) (the build skips `scripts/check.sh` when CI on `main` already
   passed on the same commit)
 - Recorded from: the owner's request (2026-12-23), the owner's decisions to sign in a separate step and then a separate job, `.github/workflows/release.yml` and `scripts/sign-apk.sh`
 
@@ -16,13 +16,13 @@ repository public.
 
 - `.github/workflows/release.yml` runs on a pushed tag matching `vMAJOR.MINOR.PATCH`.
 - It runs two jobs on separate runners, `build` and `sign`.
-- `build` has no environment and only `contents: read` (plus `actions: read` since ADR 0027), so no
-  secret exists in it. It runs the same
-  script as a local release, inside the flake's `release` devshell (the Android SDK and NDK without
-  the emulator and system images):
+- `build` has no environment and only `contents: read` (plus `actions: read` since ADR 0028), so no
+  secret exists in it. It runs the same script as a local release, inside the flake's `release`
+  devshell (the Android SDK and NDK without the emulator and system images):
   `nix develop .#release --command scripts/release-android.sh VERSION --no-tag --unsigned`. So
-  `scripts/check.sh` runs first (ADR 0027: unless CI on `main` already passed on the commit), and Gradle builds `app-release-unsigned.apk` because the script
-  points `akon.keystoreProperties` at a path that cannot exist. It uploads only
+  `scripts/check.sh` runs first (ADR 0028: unless CI on `main` already passed on the commit), and
+  Gradle builds `app-release-unsigned.apk` because the script points `akon.keystoreProperties` at a
+  path that cannot exist. It uploads only
   `dist/akon-money-VERSION-android-arm64-unsigned.apk` as the artifact `unsigned-apk`, kept for
   1 day; the unsigned APK is not secret.
 - `sign` (`needs: build`) runs in the GitHub environment `release` with `contents: write`, and runs

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Asks the GitHub API whether ci.yml passed on a push to main for exactly this commit, so the release
-# build can skip running scripts/check.sh again (ADR 0027). Only a push run on main of this repository's
+# build can skip running scripts/check.sh again (ADR 0028). Only a push run on main of this repository's
 # .github/workflows/ci.yml for the exact SHA counts: pull request runs, other branches, other commits and
 # forks never do. The newest such run decides; a queued or running one is polled until it ends.
 # Prints the passing run's id. Needs GITHUB_REPOSITORY and a gh token with actions: read.

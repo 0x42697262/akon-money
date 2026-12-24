@@ -38,7 +38,7 @@ New decisions get the next number here instead of a planning-note ID.
 | [0025](0025-impulse-report.md) | Insights → Reports: Impulse, on its own Rust path with saved settings |
 | [0026](0026-scenarios-report.md) | Insights → Reports: Scenarios (what-ifs), on its own Rust path, with the old saved what-ifs kept byte for byte |
 | [0027](0027-robolectric-offline-android-all.md) | Robolectric reads the android-all jar that Gradle resolved and verified, never the network |
-| [0027](0027-release-reuses-ci.md) | The release build skips `scripts/check.sh` when CI on main already passed on the same commit |
+| [0028](0028-release-reuses-ci.md) | The release build skips `scripts/check.sh` when CI on main already passed on the same commit |
 
 ## Planning IDs cited in commits and tracked files
 
