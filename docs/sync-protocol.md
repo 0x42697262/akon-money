@@ -812,10 +812,10 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | 503 | `Unavailable` | `retry_after_s` | back off |
 
 **Client error codes** join the closed Rust `ErrorCode` (strings in `:ui:core`, the debug log
-records only the name). Proposed variants: `SyncPassphraseTooShort { min }`, `SyncPassphraseTooLong
-{ max }`, `SyncPassphraseBlocklisted`, `SyncPassphraseWeak`, `SyncLoginFailed`,
-`SyncRecoveryKeyTypo`, `SyncRecoveryFailed`, `SyncServerKeyMismatch`, `SyncTamperSuspected { check
-}`, `SyncKeyEpochChanged`, `SyncDeviceRevoked`, `SyncDeviceLimitReached { max }`,
+records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
+`SyncPassphraseTooLong { max }`, `SyncPassphraseBlocklisted`, `SyncPassphraseWeak`,
+`SyncLoginFailed`, `SyncRecoveryKeyTypo`, `SyncRecoveryFailed`, `SyncServerKeyMismatch`,
+`SyncTamperSuspected { check }`, `SyncKeyEpochChanged`, `SyncDeviceRevoked`, `SyncDeviceLimitReached { max }`,
 `SyncReauthRequired`, `SyncAppTooOld`, `SyncQuotaExceeded`, `SyncRateLimited`, `SyncUnavailable`,
 plus the existing network error for transport failures.
 
@@ -907,8 +907,8 @@ as (H1) or (M5) name the finding of this lane's first design review that the tes
    step and the op is still applied with its own HLC.
 4. **A local edit after receiving a far-ahead op still wins on every device**: the per-entity bump
    puts it above the winner (H1). The bump never moves `l`.
-5. Validation: an HLC whose device part differs from the header is malformed; `hlc.ms >=
-   HLC_MS_REJECT_AT` is malformed; just below is accepted and a bump from it still fits (H2).
+5. Validation: an HLC whose device part differs from the header is malformed; an HLC at or above
+   `HLC_MS_REJECT_AT` is malformed; just below is accepted and a bump from it still fits (H2).
 6. Rotation clamps register rows above `now + MAX_CLOCK_DRIFT_MS` and leaves the others; the new
    snapshot carries the clamped values; afterwards a restore beats a thief's far-future tombstones
    (H2).
