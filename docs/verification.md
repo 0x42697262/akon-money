@@ -152,8 +152,8 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   "Streaks and gaps" rows open History for that span.
 - [ ] **Reports**: "Lifestyle inflation", "Projection and year-end", "Compare tags" and "Unusual
   spending" are live, each with a summary line ("Next month ₱… – ₱…", "Pick tags to compare" or
-  "<tag> vs <tag>", "Nothing unusual lately" or the count this month); Impulse, Scenarios and
-  Momentum show "Coming soon".
+  "<tag> vs <tag>", "Nothing unusual lately" or the count this month); Momentum and Impulse are
+  live too (see their sections), and Scenarios shows "Coming soon".
 
 ## Projection and year-end
 
@@ -194,7 +194,7 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 
 - [ ] Insights → Reports: **Momentum** is a live row (not Coming soon) with "After a big buy you
   spend 1.3× a normal week", "Needs 4 big purchases to tell · N so far", "No big purchases yet" or
-  "Needs some spending first"; Impulse and Scenarios stay Coming soon.
+  "Needs some spending first"; Scenarios stays Coming soon.
 - [ ] The report opens on **All**; changing the period reloads it. The verdict card shows the pill
   (▲ Busier / ▼ Quieter / ≈ About the same / Not enough yet), the ratio, the gauge mark sliding into
   place, "Based on N big purchases…" and "Big = ₱X or more (Auto)" with **Adjust**.
@@ -226,6 +226,45 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] An empty period shows "No big purchases yet" with **Adjust**; a failing load shows the error
   screen with **Retry**, and the Reports row shows its own **Try again**. 200% text and the light
   theme keep every amount and label readable.
+
+## Impulse
+
+- [ ] Insights → Reports: **Impulse** is a live row (not Coming soon) with "41% of purchases were
+  small extras this month" (or "… in October were small extras" when this month has no spending)
+  or "Needs some spending first"; it loads only once Reports opens.
+- [ ] The report opens on **All**; changing the period reloads it. The headline card shows
+  "November so far" (only for the current month), the rate, the total, "N of M purchases", the
+  average, the trend pill (▲ N pts / ▼ N pts / ≈ Flat / No earlier month), "Up from 39% in
+  October. Mostly Coffee and Snacks." and "Small = ₱150 or less (Auto · 7 tags)" with **Adjust**.
+  On **This month** the trend still compares with last month.
+- [ ] On a fresh install (no saved Impulse settings) the tags are Coffee, Snacks, Eating Out, Fun,
+  Gadgets, Clothes and Gifts if they exist; an expense tagged Lunch + Coffee counts as a small
+  extra.
+- [ ] Top tags, the monthly bars (last 12; month labels are full names or three letters, never one
+  letter, and thin out on a narrow screen or at 200% text) and the weekday bars grow in; tapping a
+  bar shows "October: 39% · 18 of 46 purchases · ₱1,712.34", tapping it again clears it.
+- [ ] The heatmap cells fade in; tapping a cell shows "Saturday evening · 13 small extras ·
+  ₱1,465.49" with an outline; an expense saved without a time (a date-only row, for example from
+  an old backup or a CSV import) is not in the heatmap, the note "N without a time are left out
+  here" appears, and it still counts in the headline and weekday bars.
+- [ ] ⚙ → **Adjust Impulse** (⚙ is off while the report loads or shows an error): Auto shows "Auto:
+  the smallest 35% of all your purchases, rounded to ₱50, between ₱50 and ₱1,000. Right now that is
+  ₱X" and the same Auto in every period; Custom amount checks the field like Momentum ("Enter an
+  amount above ₱0"); removing every tag shows "Choose at least one tag" and Done is off; "That
+  makes N small extras in November (X% of purchases)" follows the draft; **Choose tags** opens the
+  shared tag picker and the chips match it; Reset to defaults returns to Auto and the default tags
+  without saving; Done saves and reloads.
+- [ ] Settings → General → **Reports → Impulse** shows "Auto, default tags" before the first save,
+  then "Auto, 7 tags" or "₱150 or less, 3 tags", and opens the report with Adjust open; after a
+  process kill with Adjust open, it is still open once, not again after closing.
+- [ ] Export a `.db` backup, change the Impulse settings, restore the backup: the earlier settings
+  come back. Rename a chosen tag: it stays chosen. Change a chosen tag's ID in the tag editor: it
+  stays chosen under the new ID. Delete a chosen tag, then create a new tag (it may get the same
+  ID): the new tag is not chosen. Delete every chosen tag: Impulse returns to the default names.
+- [ ] After changing the main currency, a custom amount reads as Auto until it is entered again.
+- [ ] A period without spending shows "No spending in this period"; no spending at all shows "No
+  spending yet"; a failing load shows the error screen with **Retry**, and the Reports row shows
+  its own **Try again**. 200% text and the light theme keep every amount and label readable.
 
 ## Report errors
 
