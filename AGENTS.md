@@ -105,7 +105,7 @@ Sync rules (ADR 0029; apply as soon as sync code lands):
   backups carry all of it. DK and the device token are sealed with AndroidKeyStore in a file under
   `noBackupFilesDir`.
 - Only the crypto crates ADR 0029 accepts (`opaque-ke` 4.x; RustCrypto `chacha20poly1305`,
-  `argon2`, `hkdf`), each pinned to an exact version, checked with `cargo deny` and pinned by RFC
+  `argon2`, `hkdf` with `sha2`), each pinned to an exact version, checked with `cargo deny` and pinned by RFC
   known-answer vectors; no hand-rolled primitives. A new crypto crate needs an ADR. All crypto and sync rules live in Rust
   (`crates/sync`); Kotlin passes bytes and shows codes.
 - Every synced write saves its op in the same transaction (the outbox). Merge is last writer wins
