@@ -52,7 +52,9 @@ A new path computes only Impulse: `analytics::impulse::report` and
    the whole history even when that month is outside the period. A month before with no purchases
    gives `NoEarlier`. The difference in points inside the flat band (±1 point, exclusive) is
    `Flat`, above it `Up`, below it `Down`; the report also returns the difference rounded to whole
-   points (`trend_points`, a half rounding up) for the pill, so Kotlin does no rounding.
+   points (`trend_points`, a half rounding up) for the pill, so Kotlin does no rounding. When the
+   period cuts that month's bar (a Custom range that starts after its 1st), the two rates for the
+   month differ, so the sentence says so: "Up from 17% in all of March".
 6. **Top tags.** The headline month's small extras grouped by the first chosen tag on each
    expense (not the first tag), most extras first, then the larger total, then the name.
 7. **Weekdays and heatmap.** Weekdays (ISO numbers, Monday first) count every small extra in the
@@ -103,7 +105,10 @@ ADR 0003) holds exact JSON:
 the comparison sentence, "Small = ₱X or less (Auto · N tags)" with **Adjust**), top tags, the
 monthly bars (last 12, tap for the month's numbers), weekdays, the heatmap (tap a cell for its
 count and total, "N without a time" note), and the empty, loading and error states. The bars,
-tracks and cells grow or fade in with a short stagger. The Adjust sheet (⚙, the "Adjust" link, and
+tracks and cells grow or fade in with a short stagger. The heatmap colors a cell with one of five
+fill steps built from the theme's primary color over the cell track, keeping only fills whose
+number (the theme's on-surface or inverse color, or black or white for a theme where none fits)
+reaches a WCAG contrast of 4.5:1; every theme preset is checked in dark and light. The Adjust sheet (⚙, the "Adjust" link, and
 Settings → General → Reports → Impulse, which opens it with `adjust = true`) sets Auto or a custom
 amount and the impulse-prone tags, chosen with the shared tag picker and shown with its
 selected-tag chips ("Add tags", as in Momentum); Reset returns the draft to Auto and the default tags, and nothing is saved
