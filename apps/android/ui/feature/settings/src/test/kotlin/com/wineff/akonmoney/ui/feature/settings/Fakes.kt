@@ -13,6 +13,8 @@ import com.wineff.akonmoney.domain.model.MainCurrencyChange
 import com.wineff.akonmoney.domain.model.RateNeed
 import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
@@ -37,6 +39,7 @@ import com.wineff.akonmoney.domain.repository.DebugLogInfo
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -233,4 +236,25 @@ class FakeCurrencyRepository(main: Currency = PHP) : CurrencyRepository {
         requested += currencyCode
         return change(currencyCode)
     }
+}
+
+val RENT_TAG = Tag(36L, "Rent", "#8E8E93", "Bills", isTransfer = false)
+val BILLS_TAG = Tag(37L, "Bills", "#8E8E93", "Bills", isTransfer = false)
+
+class FakeTagRepository(initial: List<Tag> = listOf(RENT_TAG, BILLS_TAG)) : TagRepository {
+    val items = MutableStateFlow(initial)
+
+    override fun tags(): Flow<List<Tag>> = items
+
+    override fun mostUsed(limit: Int): Flow<List<Tag>> = items.map { it.take(limit) }
+
+    override fun usage(): Flow<Map<Long, Long>> = flowOf(emptyMap())
+
+    override suspend fun renameCategory(from: String, to: String): Int = 0
+
+    override suspend fun create(draft: TagDraft): Tag = throw UnsupportedOperationException()
+
+    override suspend fun update(id: Long, draft: TagDraft): Tag = throw UnsupportedOperationException()
+
+    override suspend fun delete(id: Long) = Unit
 }

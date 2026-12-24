@@ -12,6 +12,9 @@ data class MomentumSettings(
     fun options(mainCode: String): MomentumOptions =
         MomentumOptions(customThreshold(mainCode), excludedTagIds.distinct().sorted())
 
+    fun keepingTags(liveTagIds: Set<Long>): MomentumSettings =
+        copy(excludedTagIds = excludedTagIds.filter { it in liveTagIds }.distinct().sorted())
+
     fun withAmount(thresholdMinor: Long?, mainCode: String): MomentumSettings =
         copy(thresholdMinor = thresholdMinor, thresholdCurrency = thresholdMinor?.let { mainCode })
 

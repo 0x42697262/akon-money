@@ -23,6 +23,7 @@ import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
@@ -35,6 +36,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -61,15 +64,16 @@ data class SettingsState(
     val preferences: Preferences = Preferences(),
     val comingSoon: SettingsItem? = null,
     val mainCurrency: Currency? = null,
+    val tagIds: Set<Long> = emptySet(),
 ) {
     val momentum: MomentumRow
         get() {
-            val settings = preferences.momentum
+            val settings = preferences.momentum.keepingTags(tagIds)
             val amount =
                 mainCurrency?.let { main ->
                     settings.customThreshold(main.code)?.let { formatMoney(it, main.format(), FractionMode.Auto) }
                 }
-            return MomentumRow(amount = amount, leftOut = settings.excludedTagIds.distinct().size)
+            return MomentumRow(amount = amount, leftOut = settings.excludedTagIds.size)
         }
 
     val homeStart: StartChoice<HomePage>
@@ -97,8 +101,11 @@ sealed interface SettingsEvent {
     data class SaveFailed(val code: ErrorCode) : SettingsEvent
 }
 
-class SettingsViewModel(private val preferences: PreferencesRepository, currency: CurrencyRepository) :
-    ViewModel() {
+class SettingsViewModel(
+    private val preferences: PreferencesRepository,
+    currency: CurrencyRepository,
+    tags: TagRepository,
+) : ViewModel() {
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
 
     val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
@@ -106,8 +113,19 @@ class SettingsViewModel(private val preferences: PreferencesRepository, currency
     private val loadRetry = LoadRetry()
 
     val state: StateFlow<SettingsState> =
-        combine(preferences.preferences(), comingSoon, currency.mainCurrency()) { prefs, soon, main ->
-            SettingsState(load = LoadState.Content, preferences = prefs, comingSoon = soon, mainCurrency = main)
+        combine(
+            preferences.preferences(),
+            comingSoon,
+            currency.mainCurrency(),
+            tags.tags().map { all -> all.mapTo(HashSet()) { it.id } }.distinctUntilChanged(),
+        ) { prefs, soon, main, tagIds ->
+            SettingsState(
+                load = LoadState.Content,
+                preferences = prefs,
+                comingSoon = soon,
+                mainCurrency = main,
+                tagIds = tagIds,
+            )
         }.recoverLoad(loadRetry) { SettingsState(load = LoadState.Error) }
             .stateIn(
                 viewModelScope,

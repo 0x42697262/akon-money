@@ -63,10 +63,12 @@ class MomentumViewModel(
             ::periodOf,
         ).distinctUntilChanged()
     private val prefs = preferences.preferences()
-    private val settings = prefs.map { it.momentum }.distinctUntilChanged()
     private val categories = prefs.map { it.categories }.distinctUntilChanged()
     private val main = currency.mainCurrency().distinctUntilChanged()
     private val allTags = tags.tags().distinctUntilChanged()
+    private val liveTagIds = allTags.map { all -> all.mapTo(HashSet()) { it.id } }.distinctUntilChanged()
+    private val settings =
+        combine(prefs.map { it.momentum }, liveTagIds) { saved, ids -> saved.keepingTags(ids) }.distinctUntilChanged()
     private val customRange = savedState.getStateFlow(MomentumConstants.DIALOG_KEY, false)
     private val eventId = savedState.getStateFlow<Long?>(MomentumConstants.EVENT_KEY, null)
     private val draft = savedState.getStateFlow<SavedMomentumDraft?>(MomentumConstants.DRAFT_KEY, null)
@@ -87,12 +89,13 @@ class MomentumViewModel(
         combine(draft, main, ::Pair).mapLatest { (saved, main) -> saved?.let { Parsed(it, parse(it, main)) } }
 
     private val preview =
-        combine(parsed, period, ::Pair).flatMapLatest { (parsed, period) ->
+        combine(parsed, period, liveTagIds, ::Triple).flatMapLatest { (parsed, period, live) ->
             if (parsed == null) {
                 flowOf(null)
             } else {
                 val threshold = parsed.amount.takeIf { parsed.draft.custom }
-                val options = MomentumOptions(threshold, parsed.draft.excluded.distinct().sorted())
+                val options =
+                    MomentumOptions(threshold, parsed.draft.excluded.filter { it in live }.distinct().sorted())
                 momentum
                     .report(momentumRange(period, today), options)
                     .map<MomentumReport, Preview?> { Preview(parsed, it) }
@@ -208,7 +211,8 @@ class MomentumViewModel(
             val next =
                 MomentumSettings.DEFAULT
                     .withAmount(amount.takeIf { current.custom }, main.code)
-                    .copy(excludedTagIds = current.excluded.distinct().sorted())
+                    .copy(excludedTagIds = current.excluded)
+                    .keepingTags(liveTagIds.first())
             try {
                 preferences.setMomentumSettings(next)
                 savedState[MomentumConstants.PICKER_KEY] = null

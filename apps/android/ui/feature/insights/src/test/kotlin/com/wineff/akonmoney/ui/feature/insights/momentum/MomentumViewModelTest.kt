@@ -47,6 +47,7 @@ private val CLOCK: Clock = Clock.fixed(Instant.parse("2026-11-14T04:00:00Z"), Zo
 private val USD = Currency("USD", "$", 2, onlineRates = true)
 private const val CENTS = 100L
 private const val SYNTHETIC_REFUSAL = "synthetic refusal"
+private const val GONE_TAG_ID = 999L
 
 class MomentumViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -444,6 +445,43 @@ class MomentumViewModelTest {
         viewModel.removeExcluded(RENT.id)
         advanceUntilIdle()
         assertEquals(emptyList(), assertNotNull(viewModel.state.value.adjust).excluded)
+    }
+
+    @Test
+    fun `a left-out id with no tag behind it is dropped from the options, the draft and the save`() =
+        runTest(dispatcher) {
+            val saved = MomentumSettings(excludedTagIds = listOf(RENT.id, GONE_TAG_ID))
+            preferences.prefs.value = preferences.prefs.value.copy(momentum = saved)
+            val viewModel = started()
+            assertEquals(MomentumOptions(null, listOf(RENT.id)), momentum.calls.last().options)
+
+            viewModel.openAdjust()
+            viewModel.openPicker()
+            advanceUntilIdle()
+            assertEquals(listOf(RENT.id), assertNotNull(viewModel.state.value.picker).selected)
+            viewModel.dismissDialog()
+            viewModel.saveAdjust()
+            advanceUntilIdle()
+
+            assertEquals(MomentumSettings(excludedTagIds = listOf(RENT.id)), preferences.prefs.value.momentum)
+        }
+
+    @Test
+    fun `a left-out tag deleted while adjust is open is not saved`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openAdjust()
+        viewModel.openPicker()
+        viewModel.pickerToggle(RENT.id)
+        viewModel.pickerToggle(GADGETS.id)
+        viewModel.confirmPicker()
+        advanceUntilIdle()
+
+        tags.items.value = MOMENTUM_TAGS - RENT
+        advanceUntilIdle()
+        viewModel.saveAdjust()
+        advanceUntilIdle()
+
+        assertEquals(MomentumSettings(excludedTagIds = listOf(GADGETS.id)), preferences.prefs.value.momentum)
     }
 
     @Test

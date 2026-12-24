@@ -84,6 +84,7 @@ private val DEC_1_2025: LocalDate = LocalDate.parse("2025-12-01")
 
 private const val MALFORMED_SETTING = "synthetic malformed setting"
 private const val STORAGE_FAILURE = "synthetic storage failure"
+private const val GONE_TAG_ID = 999L
 
 class InsightsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -814,9 +815,18 @@ class InsightsViewModelTest {
         advanceUntilIdle()
         assertEquals(MomentumSummary.Ready("1.3"), viewModel.state.value.momentum)
 
+        tags.items.value = COMPARE_TAGS + RENT
         preferences.setMomentumSettings(MomentumSettings(500_000L, "PHP", listOf(RENT.id)))
         advanceUntilIdle()
         assertEquals(MomentumCall(DateRange(), MomentumOptions(500_000L, listOf(RENT.id))), momentum.calls.last())
+    }
+
+    @Test
+    fun `the momentum entry leaves out only tags that still exist`() = runTest(dispatcher) {
+        preferences.setMomentumSettings(MomentumSettings(excludedTagIds = listOf(COFFEE.id, GONE_TAG_ID)))
+        started()
+
+        assertEquals(MomentumOptions(null, listOf(COFFEE.id)), momentum.calls.last().options)
     }
 
     @Test

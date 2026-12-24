@@ -26,6 +26,7 @@ private fun withMomentum(settings: MomentumSettings) = SettingsState(
     load = LoadState.Content,
     preferences = Preferences(momentum = settings),
     mainCurrency = PHP,
+    tagIds = setOf(RENT_ID, BILLS_ID),
 )
 
 @RunWith(AndroidJUnit4::class)

@@ -65,7 +65,7 @@ class SettingsViewModelTest {
                 override suspend fun setBreakdownGroupBy(groupBy: GroupBy): Unit =
                     throw DomainError.Storage(SYNTHETIC_LOG_FAILURE)
             }
-        val viewModel = SettingsViewModel(refusing, FakeCurrencyRepository())
+        val viewModel = SettingsViewModel(refusing, FakeCurrencyRepository(), FakeTagRepository())
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
 
@@ -84,7 +84,7 @@ class SettingsViewModelTest {
             object : PreferencesRepository by preferences {
                 override fun preferences(): Flow<Preferences> = failure.guard(preferences.preferences())
             }
-        val viewModel = SettingsViewModel(guarded, FakeCurrencyRepository())
+        val viewModel = SettingsViewModel(guarded, FakeCurrencyRepository(), FakeTagRepository())
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         assertEquals(LoadState.Error, viewModel.state.value.load)
@@ -96,12 +96,22 @@ class SettingsViewModelTest {
     }
 
     private val currency = FakeCurrencyRepository()
+    private val tags = FakeTagRepository()
 
     private fun TestScope.started(): SettingsViewModel {
-        val viewModel = SettingsViewModel(preferences, currency)
+        val viewModel = SettingsViewModel(preferences, currency, tags)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
+    }
+
+    @Test
+    fun `the momentum summary counts only left-out tags that still exist, like the chips`() = runTest(dispatcher) {
+        tags.items.value = listOf(RENT_TAG)
+        preferences.setMomentumSettings(MomentumSettings(excludedTagIds = listOf(RENT_TAG.id, BILLS_TAG.id)))
+        val viewModel = started()
+
+        assertEquals(MomentumRow(amount = null, leftOut = 1), viewModel.state.value.momentum)
     }
 
     @Test

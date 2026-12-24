@@ -196,11 +196,12 @@ class InsightsViewModel(
             }
         }
     private val momentumEntry =
-        combine(prefs.map { it.momentum }.distinctUntilChanged(), currency.mainCurrency().distinctUntilChanged()) {
-                settings,
-                main,
-            ->
-            settings.options(main.code)
+        combine(
+            prefs.map { it.momentum }.distinctUntilChanged(),
+            sources.tags.tags().map { tags -> tags.mapTo(HashSet()) { it.id } }.distinctUntilChanged(),
+            currency.mainCurrency().distinctUntilChanged(),
+        ) { settings, tagIds, main ->
+            settings.keepingTags(tagIds).options(main.code)
         }.distinctUntilChanged()
             .flatMapLatest { options -> sources.momentum.report(DateRange(), options).map(::momentumSummary) }
             .recoverLoad(momentumRetry) { MomentumSummary.Failed(it.code) }
