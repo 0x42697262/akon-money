@@ -437,9 +437,19 @@ account name and server URL.
    `key_epoch`, `W_p`. A failed proof is `401 LoginFailed`, the same for an unknown account.
 4. Unwrap DK, seal it (§14.7), load the snapshot and the tail.
 
-**Joining with local data.** A device that already holds expenses either discards its local data
-(after offering a `.db` backup) or uploads it as new entities, which can duplicate expenses.
-Proposed v1: only "discard and join" (**open O-12**). A fresh install's seeded tags are discarded.
+**Signing in replaces local data** (decided 2026-12-25, A3). Two histories are never merged.
+Signing in on a device that holds data:
+
+1. says so before the sign-in completes ("This phone's data will be replaced by the account's
+   data. A backup is saved first.");
+2. writes an automatic `.db` backup with the existing snapshot code (`snapshot_to_file`) into
+   app-private storage, named `akon-money-before-sign-in-<date>.db`, and stops if that fails;
+3. replaces every synced table with the account's snapshot and tail; device-only settings
+   (`sync-app-state.md`) stay.
+
+The Backup screen offers the automatic backup for export (phase 5); it lives in app-private
+storage, so uninstalling the app deletes it. A fresh install's seeded tags are replaced the same
+way. Sign-up is the opposite case: the device's data becomes the account's first snapshot.
 
 ### 14.4 Passphrase change and recovery
 
@@ -736,7 +746,7 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-9 | ~~`PASSPHRASE_MIN_CODE_POINTS`~~ **Decided 2026-12-25: 12** (owner, final; NIST rev 4 says 15, see §13) | done |
 | O-10 | **DECIDED 2026-12-25:** NFC, as NIST rev 4 recommends; frozen at the first account (§13) | done |
 | O-11 | The meter: block below a guess estimate, warn, or meter only | owner, phase 3 |
-| O-12 | Joining a device that already holds data: "discard and join" only (proposed) or merge | owner, phase 2 |
+| O-12 | **DECIDED 2026-12-25 (A3):** signing in replaces local data with the account's, after an automatic `.db` backup; no merging (§14.3) | done |
 | O-13 | Passphrase change: sign out other devices by default or not | owner, phase 5 |
 | O-14 | QR device linking: an audited HPKE crate and its own review | after v1 |
 | O-15 | AndroidKeyStore key with or without user authentication (background sync needs it without) | phase 3 |
