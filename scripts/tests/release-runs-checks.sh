@@ -134,6 +134,11 @@ expect_message() {
 
 expect "an option before the version stops before anything runs" 1 "" --skip-checks 9.9.9
 expect_message "an option before the version is named in the error" "'--skip-checks'" --skip-checks 9.9.9
+expect_message "--skip-checks warns that check.sh did not run" \
+  "WARNING: --skip-checks given; releasing without scripts/check.sh" 9.9.9 --no-tag --skip-checks
+AKON_SKIP_CHECKS_REASON="CI run 42 already passed on abc123" expect_message \
+  "--skip-checks says why in the warning" \
+  "releasing without scripts/check.sh: CI run 42 already passed on abc123" 9.9.9 --no-tag --skip-checks
 
 gradle_builds_unsigned() {
   local props
