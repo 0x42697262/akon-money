@@ -229,6 +229,16 @@ class ScenariosContentTest {
     }
 
     @Test
+    fun `a goal centuries away still reads its real number of years`() {
+        val details = detailsState().let {
+            it.copy(details = it.details?.copy(goal = GoalUi(36_000_000_000L, 36_000_000_001L)))
+        }
+        compose.setContent { AkonTheme { ScenariosContent(details, ScenariosActions()) } }
+
+        compose.onNodeWithText("At your current pace: 3000000000 years").assertExists()
+    }
+
+    @Test
     fun `details read the savings, the growth and the goal timelines`() {
         var adjusted = 0
         compose.setContent {

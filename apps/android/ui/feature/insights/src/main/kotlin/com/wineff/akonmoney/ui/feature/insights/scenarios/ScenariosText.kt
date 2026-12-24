@@ -65,18 +65,22 @@ internal fun blockText(block: ScenarioPresetBlock, preset: PresetUi): String = w
 
 @Composable
 internal fun durationText(months: Long): String {
-    val years = (months / ScenariosConstants.MONTHS_PER_YEAR).toInt()
-    val rest = (months % ScenariosConstants.MONTHS_PER_YEAR).toInt()
-    val monthText = pluralStringResource(R.plurals.scenarios_months, rest, rest)
+    val years = months / ScenariosConstants.MONTHS_PER_YEAR
+    val rest = months % ScenariosConstants.MONTHS_PER_YEAR
     return when {
-        years == 0 -> pluralStringResource(R.plurals.scenarios_months, months.toInt(), months.toInt())
+        years == 0L -> countText(R.plurals.scenarios_months, months)
 
-        rest == 0 -> pluralStringResource(R.plurals.scenarios_years, years, years)
+        rest == 0L -> countText(R.plurals.scenarios_years, years)
 
-        else -> stringResource(
-            R.string.scenarios_years_months,
-            pluralStringResource(R.plurals.scenarios_years, years, years),
-            monthText,
-        )
+        else ->
+            stringResource(
+                R.string.scenarios_years_months,
+                countText(R.plurals.scenarios_years, years),
+                countText(R.plurals.scenarios_months, rest),
+            )
     }
 }
+
+@Composable
+private fun countText(plural: Int, count: Long): String =
+    pluralStringResource(plural, count.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), count)
