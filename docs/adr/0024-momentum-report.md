@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Recorded from: the owner-approved Momentum plan and interactive mockup (local planning notes,
-  `docs/planning/kotlin-rewrite/momentum/`, gitignored) and the lane `feat/momentum` (target 0.4.4)
+  `docs/planning/kotlin-rewrite/momentum/`, gitignored) and the lane `feat/momentum` (target 0.5.0)
 
 ## Context
 
