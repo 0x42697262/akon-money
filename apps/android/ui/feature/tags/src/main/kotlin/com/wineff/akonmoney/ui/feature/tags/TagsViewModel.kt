@@ -152,8 +152,16 @@ class TagsViewModel(
     private suspend fun saveTagSettings(form: TagForm, savedId: Long, category: String) {
         val editingId = form.editingId
         if (category !in latest.categories) preferences.setCategories(latest.categories + category)
-        if (editingId != null && editingId != savedId) preferences.setTagIcon(editingId, null)
+        if (editingId != null && editingId != savedId) {
+            moveMomentumTag(editingId, savedId)
+            preferences.setTagIcon(editingId, null)
+        }
         if (latest.preferences.tagIcons[savedId] != form.icon) preferences.setTagIcon(savedId, form.icon)
+    }
+
+    private suspend fun moveMomentumTag(from: Long, to: Long?) {
+        val momentum = latest.preferences.momentum
+        if (momentum.leavesOut(from)) preferences.setMomentumSettings(momentum.movingTag(from, to))
     }
 
     fun openIconPicker() {
@@ -240,6 +248,11 @@ class TagsViewModel(
                 return@launch
             }
             eventChannel.send(TagsEvent.TagDeleted(form.name))
+            try {
+                moveMomentumTag(id, null)
+            } catch (error: DomainError) {
+                eventChannel.send(TagsEvent.SavedWithoutSettings(error.code))
+            }
             try {
                 preferences.setTagIcon(id, null)
             } catch (_: DomainError.StoredValueMalformed) {

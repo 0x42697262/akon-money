@@ -15,6 +15,11 @@ data class MomentumSettings(
     fun keepingTags(liveTagIds: Set<Long>): MomentumSettings =
         copy(excludedTagIds = excludedTagIds.filter { it in liveTagIds }.distinct().sorted())
 
+    fun leavesOut(tagId: Long): Boolean = tagId in excludedTagIds
+
+    fun movingTag(from: Long, to: Long?): MomentumSettings =
+        copy(excludedTagIds = excludedTagIds.mapNotNull { if (it == from) to else it }.distinct().sorted())
+
     fun withAmount(thresholdMinor: Long?, mainCode: String): MomentumSettings =
         copy(thresholdMinor = thresholdMinor, thresholdCurrency = thresholdMinor?.let { mainCode })
 
