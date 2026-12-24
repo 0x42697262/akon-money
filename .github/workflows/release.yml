@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
@@ -25,6 +26,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Find a passing CI run for this commit
+        id: ci
+        timeout-minutes: 50
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(git rev-parse 'HEAD^{commit}')"
+          echo "Tag $GITHUB_REF_NAME is commit $sha (GITHUB_SHA $GITHUB_SHA)"
+          status=0
+          run_id="$(scripts/ci-passed.sh "$sha")" || status=$?
+          case "$status" in
+            0) echo "checks=skip" >> "$GITHUB_OUTPUT" ;;
+            3) echo "checks=run" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::CI on main did not pass for $sha (exit $status); fix main or re-run CI, then push a new tag"; exit 1 ;;
+          esac
+          { echo "sha=$sha"; echo "run=$run_id"; } >> "$GITHUB_OUTPUT"
 
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
@@ -61,9 +79,21 @@ jobs:
 
       - name: Check and build the unsigned APK
         id: build
+        env:
+          CHECKS: ${{ steps.ci.outputs.checks }}
+          CI_RUN: ${{ steps.ci.outputs.run }}
+          CI_SHA: ${{ steps.ci.outputs.sha }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          nix develop .#release --command scripts/release-android.sh "$version" --no-tag --unsigned
+          skip_checks=()
+          if [ "$CHECKS" = skip ]; then
+            skip_checks=(--skip-checks)
+            export AKON_SKIP_CHECKS_REASON="CI run $CI_RUN already passed on $CI_SHA"
+          elif [ "$CHECKS" != run ]; then
+            echo "::error::the CI lookup decided neither skip nor run: '$CHECKS'"
+            exit 1
+          fi
+          nix develop .#release --command scripts/release-android.sh "$version" --no-tag --unsigned "${skip_checks[@]}"
           echo "apk=dist/akon-money-${version}-android-arm64-unsigned.apk" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
