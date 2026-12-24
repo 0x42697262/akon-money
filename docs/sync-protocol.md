@@ -4,7 +4,8 @@
   [ADR 0029](adr/0029-server-model-e2ee-op-log-sync.md); threats in
   [threat-model.md](threat-model.md); which settings sync in [sync-app-state.md](sync-app-state.md).
 - Nothing here is implemented yet. Until sync ships, the app is local-only.
-- Items still to decide are marked **open (O-n)** and collected in §20. Claims not checked against a
+- Items still to decide are marked **open (O-n)** and collected in §20. The owner's decisions of
+  2026-12-25 (proposal §9, A1–C3) are applied and marked DECIDED there. Claims not checked against a
   primary source are marked **unverified**.
 - MUST, MUST NOT, SHOULD and MAY have their RFC 2119 meaning.
 - Every number below is a named constant (§17); tests use the constants, not the literals.
@@ -815,7 +816,7 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-6 | Main currency changes racing with expense edits (§7.5) | phase 2 |
 | O-7 | Fork consistency: a hash chain per device and an out-of-band head check | after v1 |
 | O-8 | Tombstone garbage collection once every device has pulled past it | after v1 |
-| O-9 | ~~`PASSPHRASE_MIN_CODE_POINTS`~~ **Decided 2026-12-25: 12** (owner, final; NIST rev 4 says 15, see §13) | done |
+| O-9 | **DECIDED 2026-12-25:** `PASSPHRASE_MIN_CODE_POINTS = 12` (owner, final; NIST rev 4 says 15, see §13) | done |
 | O-10 | **DECIDED 2026-12-25:** NFC, as NIST rev 4 recommends; frozen at the first account (§13) | done |
 | O-11 | **DECIDED 2026-12-25 (B1):** the meter blocks below "Fair" (estimate under 10^10 guesses) and warns on "Fair" (§13) | done |
 | O-12 | **DECIDED 2026-12-25 (A3):** signing in replaces local data with the account's, after an automatic `.db` backup; no merging (§14.3) | done |
@@ -829,3 +830,12 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-20 | The blocklist's source, license and size | phase 3 |
 | O-21 | Real WebAssembly CPU time of the OPAQUE server on Workers; Philippines latency to the nearest Durable Object location | phase 4 |
 | O-22 | Compress snapshots before encryption or not | phase 4 |
+
+Owner decisions of 2026-12-25 without an open-item number:
+
+| Decision | Where |
+|---|---|
+| **DECIDED 2026-12-25 (A5):** device-only keys are `home-last-page`, `history-last-page` and `dynamic-color`; everything else syncs, the theme included | §7.6, `sync-app-state.md` |
+| **DECIDED 2026-12-25 (B4):** removing a device does not rotate keys by default; "Lost or stolen" rotates automatically | §14.5, §14.6 |
+| **DECIDED 2026-12-25 (C2):** recovery key confirmation types back the last group only | §14.1 |
+| **DECIDED 2026-12-25 (C3):** the AWS fallback is documented, not built | §18, ADR 0029 §5 |
