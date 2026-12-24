@@ -305,6 +305,23 @@ mod tests {
     }
 
     #[test]
+    fn a_failing_rewrite_rolls_the_whole_rename_back_in_place_and_on_a_renumber() {
+        let (mut conn, id) = with_saved(SAVED);
+        conn.execute_batch(
+            "CREATE TRIGGER refuse_saved BEFORE UPDATE ON app_state BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+        let in_place = update(&mut conn, id, &new_tag(None, "Takeout", "#000000", "Food", false), fixed_now());
+        assert!(in_place.is_err());
+        assert_eq!(read::tags::get(&conn, id).unwrap().name, "Eating Out");
+        let renumbered = update(&mut conn, id, &new_tag(Some(777), "Takeout", "#000000", "Food", false), fixed_now());
+        assert!(renumbered.is_err());
+        assert!(read::tags::get(&conn, 777).is_err());
+        assert_eq!(read::tags::get(&conn, id).unwrap().name, "Eating Out");
+        assert_eq!(saved(&conn), SAVED);
+    }
+
+    #[test]
     fn a_refused_rename_leaves_the_saved_what_ifs_unchanged() {
         let (mut conn, id) = with_saved(SAVED);
         create(&mut conn, &new_tag(None, "Takeout", "#000000", "Food", false), fixed_now()).unwrap();
