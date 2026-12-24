@@ -54,22 +54,32 @@ An HLC value is `(ms, counter, device_id)`:
 **Text form** (stored and sent): `{ms:012x}-{counter:04x}-{device_id as 32 lowercase hex}`, 50
 characters. Plain byte order of the text equals the order of the tuple, so `ORDER BY hlc` works.
 
-**Rules** (the clock is passed in; domain code never reads the system clock):
+**Rules** (the clock is passed in; domain code never reads the system clock). `l` is the device's
+stored last value; `tick(m, c)` means `(m, c)`, or `(m + 1, 0)` if `c` would pass
+`HLC_COUNTER_MAX`.
 
-1. *Local event* (every captured op): with `now` and the stored last value `l`:
-   - if `now > l.ms`: `(now, 0)`;
-   - else `(l.ms, l.counter + 1)`, and if the counter would pass `HLC_COUNTER_MAX`:
-     `(l.ms + 1, 0)`.
-2. *Receive* a remote value `r` while applying a pulled op:
-   - `r_ms = r.ms` if `r.ms <= now + MAX_CLOCK_DRIFT_MS`, else the receiving clock ignores `r`
-     (the op is still applied with its own `r`; only the local clock does not jump);
-   - `m = max(l.ms, r_ms, now)`; counter: `max(l.c, r.c) + 1` if `m == l.ms == r_ms`,
-     `l.c + 1` if `m == l.ms`, `r.c + 1` if `m == r_ms`, else `0` (same overflow rule).
-3. The new last value is saved in the same transaction as the op it stamped or applied.
+1. *Local event* (every captured op, including bulk writes and restores) for entity `x`:
+   - device step: `t = tick(now, 0)` if `now > l.ms`, else `tick(l.ms, l.c + 1)`; set `l = t`;
+   - **per-entity bump:** if `x` has a register row with `row.hlc >= t`, the op is stamped
+     `tick(row.ms, row.c + 1)` with this device's id instead; `l` stays at `t` (the bump never
+     drags the device clock);
+   - so a local write is always above the entity's current winner: it wins locally, and it wins
+     on every device that has seen the same winner (H1 in the round-3 review).
+2. *Receive* a remote value `r` while applying a pulled op or a snapshot entity:
+   - if `r.ms <= now + MAX_CLOCK_DRIFT_MS`: `m = max(l.ms, r.ms, now)`; counter `max(l.c, r.c) + 1`
+     if `m == l.ms == r.ms`, `l.c + 1` if `m == l.ms`, `r.c + 1` if `m == r.ms`, else `0`; then
+     `l = tick(m, counter)`;
+   - else the remote clock is clamped out: `l` advances as for a local device step, ignoring `r`.
+     The op is still applied with its own `r` (merging never depends on the receiver's clock).
+3. The new `l` is saved in the same transaction as the op it stamped or applied.
 
-A device clock far in the future makes that device's writes win until real time catches up. The
-drift bound limits how far one device can drag the others' clocks; it cannot stop a device with DK
-from choosing any HLC (threat model, "stolen device").
+**Ceiling.** A payload whose `hlc.ms >= HLC_MS_REJECT_AT` (2^47, the year 6429) is invalid
+(§7.3). The rule uses a constant, not the receiver's clock, so every device decides the same way,
+and the bump always has room below 2^48.
+
+A device clock far in the future makes that device's writes win against concurrent writes until
+real time catches up, but never against a later local write anywhere (the bump). A device with DK
+can still choose any HLC below the ceiling; key rotation clamps such values (§14.5).
 
 ## 4. Op payload (the plaintext body)
 
@@ -183,8 +193,8 @@ the same register. Those two properties are what the convergence tests check (§
 
 Every device validates a decrypted payload before step 7.2, with the same Rust rules:
 
-- the JSON shape of §4; the id rule of §1 for `setting` and `rate`; `hlc` well-formed and its
-  device part equal to the header's `device_id`;
+- the JSON shape of §4; the id rule of §1 for `setting` and `rate`; `hlc` well-formed, below
+  `HLC_MS_REJECT_AT`, and its device part equal to the header's `device_id`;
 - `state` values pass the rules a `.db` restore accepts (`store::read::backup_values`), not the
   editor's stricter input rules, so any row a device can hold (for example an old unreadable
   `spent_at`) can sync;
@@ -271,8 +281,8 @@ Capture rules:
 - Every store write that changes a synced entity, including bulk ones (CSV import, backup restore,
   rename category, delete many, restore many, rebase main currency, tag bulk add and remove),
   writes in the same transaction: the domain rows, the new `sync_entity` row, and one outbox row
-  per changed entity with the next `device_seq` and a new HLC (§3). A local write always wins
-  locally, because its HLC is above every HLC the device has seen.
+  per changed entity with the next `device_seq` and an HLC from §3 rule 1. A local write always
+  wins locally because of the per-entity bump, whatever the device clock says.
 - Encryption happens at push time, not in the write transaction, so a key rotation between the
   write and the push only changes the epoch used.
 - Outbox rows are deleted when the server acknowledges them (§9).
@@ -649,7 +659,8 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | Constant | Value | Where |
 |---|---|---|
 | `HLC_COUNTER_MAX` | `0xFFFF` | client |
-| `MAX_CLOCK_DRIFT_MS` | 300,000 (5 min) | client |
+| `MAX_CLOCK_DRIFT_MS` | 300,000 (5 min): remote clocks further ahead do not move the local clock | client |
+| `HLC_MS_REJECT_AT` | 2^47 ms (the year 6429): an op at or above it is invalid | both |
 | `PAD_BUCKETS` | 256 · 2^k bytes up to 65,536 | both |
 | `MAX_OP_PLAINTEXT_BYTES` | 65,536 | both |
 | `MAX_BATCH_OPS` | 500 | both |
