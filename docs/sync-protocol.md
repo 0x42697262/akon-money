@@ -178,8 +178,10 @@ Binary, big-endian. The 90-byte header is the AEAD associated data, byte for byt
 
 - **Wraps:** `W_p = XChaCha20-Poly1305(K_wrap_p, nonce, DK[e])` and the same for `W_r` with
   `K_wrap_r`. Each wrap has **its own version counter** (`W_p` and `W_r` are replaced at different
-  times), carried in the blob: `u32 version ‖ nonce ‖ ciphertext`, with AAD = label ‖ `account_id`
-  ‖ u32 `key_epoch` ‖ u32 `version`. Whoever reads a wrap therefore always has the version it was
+  times), carried in the blob: `u32 version ‖ nonce ‖ ciphertext` for `W_r`, with AAD = label ‖
+  `account_id` ‖ u32 `key_epoch` ‖ u32 `version`; `W_p` adds the passphrase generation below, to
+  both the blob and the AAD (label ‖ `account_id` ‖ u32 `key_epoch` ‖ u32 `version` ‖ u32
+  `passphrase_generation`). Whoever reads a wrap therefore always has the version it was
   sealed with. A client replacing a wrap seals it with the current version + 1; the server stores
   it only if that is its stored version + 1 (compare-and-set), else `409 WrapVersionStale`.
 - **`W_p` also carries a passphrase generation:**
@@ -770,7 +772,7 @@ The old `device_id` stays revoked; its ops already in the log keep their HLCs.
   the same `401`, compared against a dummy hash); unwrap DK; new OPAQUE registration;
   `POST /v1/recovery/finish` (upload, new `W_p`, device) → the server replaces the password file
   and `W_p`, revokes every device (they re-join, §14.3), and signs this one in (its local part is a
-  re-join's steps 3–5). The app then
+  re-join's steps 3–4). The app then
   suggests a new recovery key
   and a key rotation.
 - **Replace the recovery key** (no leak suspected): re-authenticate, `PUT /v1/recovery-key` with
@@ -858,8 +860,9 @@ their unpushed edits remain in their automatic backups.
   whose token is never used within `DEVICE_ACTIVATION_TTL` after it was created (a sign-in whose
   identity file was never written, §8) expires and frees its place.
 - `GET /v1/devices` lists `device_id`, the encrypted name (`K_name`), `created_at`,
-  `last_seen_at` and which one is the caller. `DELETE /v1/devices/{id}` revokes: the token is
-  deleted, the row is kept with `revoked_at` so its past ops stay valid, and its appends get `403`.
+  `last_seen_at` and which one is the caller. `DELETE /v1/devices/{id}` revokes: the row is kept
+  with `revoked_at` so its past ops stay valid, its token hash is kept only to recognize it as a
+  `prior_device_token` at a later login (§17 `LOGIN_RATE`), and its appends get `403`.
 - **Privileged actions need a fresh OPAQUE re-auth** (a `reauth_token`, valid `REAUTH_TTL`), not
   only a device token: revoking another device, key rotation and server reset, passphrase change,
   replacing the recovery key, a snapshot at a new epoch, and deleting the account. A device may
@@ -962,9 +965,9 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 |---|---|---|
 | `POST /register/start` | none | `account_name`, `registration_request` → `registration_response`, `ksf_version` |
 | `POST /register/finish` | none | `account_id`, `account_name`, `registration_upload`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `ksf_version`, `device` → `device_token`, `key_epoch` |
-| `POST /login/start` | none | `account_name`, `credential_request`, `intent` (`sign_in` or `reset`) → `login_id`, `credential_response`, `ksf_version` |
+| `POST /login/start` | none | `account_name`, `credential_request`, `intent` (`sign_in` or `reset`), optional `prior_device_token` → `login_id`, `credential_response`, `ksf_version` |
 | `POST /login/finish` | none | `login_id`, `credential_finalization`, `device` → `account_id`, `device_token`, `key_epoch`, `wrap_p` (with its version), the recovery-key state (`wrap_r_version`, `wrap_r_created_by`, `recovery_key_confirmed_version`); with `intent: reset`, also `reauth_token` |
-| `POST /recovery/start` | none | `account_name`, `recovery_auth`, `intent` (`recover` or `reset`) → `recovery_token`, `account_id`, `wrap_r` (with its version), `wrap_p_version`, `key_epoch`, `ksf_version` |
+| `POST /recovery/start` | none | `account_name`, `recovery_auth`, `intent` (`recover` or `reset`), optional `prior_device_token` → `recovery_token`, `account_id`, `wrap_r` (with its version), `wrap_p_version`, `wrap_p_generation`, `key_epoch`, `ksf_version` |
 | `POST /recovery/finish` | recovery token | `registration_upload`, `wrap_p`, `device` → `device_token` |
 | `POST /reauth/start`, `POST /reauth/finish` | device | as login (`ksf_version` from start) → `reauth_token`, `wrap_p` (with its version), `wrap_r_version`, `wrap_r_created_by`, `recovery_key_confirmed_version`, `key_epoch` |
 | `GET /head` | device | → `head_seq`, `snapshot_id`, `snapshot_base_seq`, `key_epoch`, `min_format`, `max_format`, `wrap_r_version`, `recovery_key_confirmed_version` |
@@ -1064,7 +1067,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `REBASE_FALLBACK_DAYS` | 7: after this, any device rebases a mismatched expense | client |
 | `ACCOUNT_QUOTA_BYTES` | 256 MiB | server |
 | `MAX_OPS_PER_DAY` | 100,000 per account (a restore or CSV import that changes 50,000 rows and removes as many fits in one day) | server |
-| `LOGIN_RATE` | 10 per minute per account and per IP (`/login`) | server |
+| `LOGIN_RATE` | 10 per minute per account and per IP (`/login`, `/recovery/start`), and separately 10 per minute per prior device token: a login or reset that presents a revoked or expired token of this account (`prior_device_token`) counts only in that token's bucket, so an outsider who knows the account name cannot hold up re-joins and resets | server |
 | `REAUTH_RATE` | 10 per minute per device token (`/reauth`), never per account, so an outsider cannot lock out signed-in devices | server |
 | `REAUTH_FAILS_BEFORE_DELAY` | 5 failed re-auths per account per hour; each further failure waits twice as long as the last, up to `REAUTH_DELAY_MAX_S` = 60 s; never a lockout, and a success resets it | server |
 | `REGISTER_RATE` | 5 per hour per IP | server |
