@@ -612,7 +612,8 @@ The old `device_id` stays revoked; its ops already in the log keep their HLCs.
   `recovery_token` (valid `REAUTH_TTL`), `W_r`, `key_epoch` (an unknown account or a wrong key gets
   the same `401`, compared against a dummy hash); unwrap DK; new OPAQUE registration;
   `POST /v1/recovery/finish` (upload, new `W_p`, device) → the server replaces the password file
-  and `W_p`, revokes every device, and signs this one in. The app then suggests a new recovery key
+  and `W_p`, revokes every device (they re-join, §14.3), and signs this one in. The app then
+  suggests a new recovery key
   and a key rotation.
 - **Replace the recovery key** (no leak suspected): re-authenticate, `PUT /v1/recovery-key` with
   the new `W_r` and hash.
@@ -672,9 +673,9 @@ needs a wrap that opens with the passphrase and a snapshot under its DK.
   - "No longer used" (the default): revoke only, after the passphrase re-auth every revocation of
     another device needs; keys are not rotated.
   - "Lost or stolen": revoke, then rotate keys automatically (§14.5). The app asks for the
-    passphrase first, since rotation re-authenticates, and says that the remaining devices will
-    have to sign in again. If rotation fails or is cancelled, the device stays revoked and the app
-    keeps offering "Rotate keys" until it succeeds.
+    passphrase first, since rotation re-authenticates, and says that the remaining devices will have
+    to re-join (keeping their unpushed edits). If rotation fails or is cancelled, the device stays
+    revoked and the app keeps offering "Rotate keys" until it succeeds.
 - **Adding a device** in v1 is passphrase sign-in only (§14.3). QR linking is deferred (§14.8).
 
 ### 14.7 Secrets on the phone
@@ -684,7 +685,8 @@ needs a wrap that opens with the passphrase and a snapshot under its DK.
   and stored in a file under `noBackupFilesDir`, never in the database.
 - Keys, wraps, the recovery key, `export_key` and tokens MUST NOT go in `app_state` or any table:
   `.db` backups carry the whole database.
-- `account_id`, `device_id`, cursors and HLCs are not secret and live in `sync_account`.
+- Cursors and HLCs are not secret and live in `sync_account`, with copies of `account_id` and
+  `device_id` that the identity check on open compares with the identity file (§8).
 - **The identity file** (`sync-identity`, in the same AndroidKeyStore-sealed blob under
   `noBackupFilesDir` as DK and the token) holds `account_id`, `device_id`, the device token and
   DK. It is never in the database, so no `.db` backup can clone a device's sync identity.
@@ -790,15 +792,15 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | HTTP | Code | Values | Client action |
 |---|---|---|---|
 | 400 | `Malformed` | `field` | bug: report, stop |
-| 401 | `Unauthenticated` | | sign in again |
+| 401 | `Unauthenticated` | | re-join (§14.3) |
 | 401 | `LoginFailed` | | wrong passphrase or account (one message for both) |
 | 401 | `RecoveryFailed` | | wrong recovery key or account |
-| 403 | `DeviceRevoked` | | sign in again |
+| 403 | `DeviceRevoked` | | re-join (§14.3), keeping unpushed edits |
 | 404 | `NotFound` | | |
 | 403 | `ReauthRequired` | | ask for the passphrase, re-auth, retry (§14.6) |
 | 409 | `HeadMoved` | `head_seq` | pull, retry (§9) |
 | 409 | `SnapshotConflict` | `snapshot_id`, `base_seq` | drop the staged snapshot |
-| 409 | `KeyEpochStale` | `key_epoch` | sign in again (new DK) |
+| 409 | `KeyEpochStale` | `key_epoch` | re-join (§14.3) for the new DK |
 | 409 | `WrapVersionStale` | `wrap_version` | re-read, retry |
 | 409 | `DeviceLimitReached` | `max` | remove a device |
 | 409 | `AccountNameTaken` | | choose another name |

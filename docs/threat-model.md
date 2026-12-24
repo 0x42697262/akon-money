@@ -34,7 +34,7 @@
 | **DK** (data key, one per key epoch) | sealed by AndroidKeyStore on each device; wrapped twice on the server; in memory during sync | every op and snapshot of that epoch decrypts | lost: the server copy is unreadable; devices keep local data |
 | **Passphrase** | the owner's memory or password manager; in memory only while typed | with the server's data: DK | forgotten: use the recovery key |
 | **Recovery key** | the printed sheet; in memory only while typed | with `W_r` from the server: DK; it also authorizes a passphrase reset | lost together with the passphrase: the server copy is unrecoverable |
-| **Device tokens** | sealed on each device; SHA-256 on the server | read and append ciphertext, list and revoke devices (no plaintext without DK) | revoked: sign in again |
+| **Device tokens** | sealed on each device; SHA-256 on the server | read and append ciphertext, list devices, sign itself out, compact (no plaintext without DK; revoking others needs the passphrase) | revoked: re-join, keeping unpushed edits |
 | **OPAQUE server setup secret** (`oprf_seed` and the server key pair) | a Worker secret; an offline copy with the owner | with the account records: offline passphrase guessing; impersonating the server to the app | lost: every passphrase login fails until re-registration through the recovery key and an app update with the new pinned key |
 | *Supporting:* Cloudflare credentials and API tokens, the release signing key, the pinned server key in the APK | the owner's accounts; the GitHub `release` environment (ADR 0022) | deploy a malicious server; sign a malicious app | outage; no updates |
 | *Metadata* | the server and Cloudflare logs | when, how often, from which IP, how many ops and roughly how large | |
@@ -126,7 +126,7 @@
 | S | Account takeover by guessing the passphrase online | OPAQUE; `LOGIN_RATE` per account and per IP in the account's Durable Object; one answer for a wrong passphrase and an unknown account | P4 |
 | D | Lockout: an attacker who knows the account name burns `LOGIN_RATE` or `RECOVERY_RATE` | signed-in devices never log in again (tokens), and re-auth is limited per device token, not per account, so they keep working; only a new sign-in or a recovery waits; per-IP limits; the account name is not public | P4 |
 | S | Account enumeration | dummy OPAQUE records and dummy recovery hashes for unknown accounts | P4 |
-| S | A stolen device token | token revocation from any other device; rotation | P4, P5 |
+| S | A stolen device token | revocation from any other device (with the passphrase); rotation | P4, P5 |
 | T | Appends out of order or twice | compare-and-set on the head; `UNIQUE(op_id)`; `device_seq` contiguity; single writer per account | P4 |
 | T | A rollback (point-in-time restore, a restored server backup, a malicious host) serves an old head, an old snapshot, or an old key epoch whose DK a thief holds | high-water marks for epoch, head and snapshot per account, kept outside the database and across sign-in; an older epoch is refused before any wrap is used; a server reset is a passphrase-authorized rotation from a device; a fresh install trusts its first sign-in | P2, P3, P4 |
 | T | Two devices compact at once and lose ops | snapshot compare-and-set on the previous snapshot id and `base_seq` | P4 |
