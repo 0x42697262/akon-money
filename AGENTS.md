@@ -4,11 +4,20 @@ Guidance for coding agents (and new contributors) working in this repo.
 
 ## What this is
 
-**Akon Money**: a local-only, multi-currency (main currency PHP by default) Android expense tracker.
-Native Kotlin + Jetpack Compose UI (Mihon-style) on top of a Rust core (SQLite via rusqlite, exposed
-through UniFFI). No server, no sync, no auth — all data lives in one SQLite file on the device. The
-app is in daily use on the owner's phone: **existing on-device data must always survive your
-changes** (see Hard constraints).
+**Akon Money**: a multi-currency (main currency PHP by default) Android expense tracker. Native
+Kotlin + Jetpack Compose UI (Mihon-style) on top of a Rust core (SQLite via rusqlite, exposed
+through UniFFI). The app is in daily use on the owner's phone: **existing on-device data must
+always survive your changes** (see Hard constraints).
+
+**Today the shipped app is local-only:** no server, no sync, no auth; all data lives in one SQLite
+file on the device. **A server model is planned** (ADR 0029,
+[`docs/adr/0029-server-model-e2ee-op-log-sync.md`](docs/adr/0029-server-model-e2ee-op-log-sync.md)):
+one account per person, end-to-end encrypted op-log sync between that person's devices, a server
+that never reads content, no shared spaces and no PIN. It ships in phases (local ops and merge,
+crypto, server, Android); until the last phase ships, the app stays local-only and `README.md`
+keeps describing it that way. The design is in `docs/sync-protocol.md` (draft v1),
+`docs/threat-model.md` and `docs/sync-app-state.md`; the owner's sync planning notes are in
+`docs/planning/sync/` (gitignored, local only).
 
 The previous Tauri + Vue app was removed (commit e03f012); git history keeps it. Planning notes live
 in `docs/planning/kotlin-rewrite/` (gitignored, local only): decisions D-xx, assumptions A-xx,
@@ -39,6 +48,21 @@ tests/fixtures/      synthetic data + analytics goldens (judges for crates/analy
 scripts/             check.sh (all gates), release-android.sh (release APK), sign-apk.sh (the only signer), ci-passed.sh (release reuses CI), material-symbols-font.sh
 ```
 
+Planned for sync (ADR 0029; not in the tree yet):
+
+```
+crates/sync/         host-neutral protocol: HLC, op payloads and envelopes, merge, tamper checks, snapshots,
+                     server rules over a storage trait, crypto (OPAQUE, wraps, AEAD); no I/O, tested natively
+server/
+└── cloudflare/      the host: Workers + one SQLite Durable Object per account (workers-rs), a thin adapter
+```
+
+One host at a time. The AWS fallback (ECS or EC2, an axum binary over SQLite) is documented in
+ADR 0029, not built: there is no `server/aws/` unless the project has to leave Cloudflare, and then
+it replaces Cloudflare instead of running next to it. The sync rules never depend on the host:
+switching hosts is an adapter swap. Schema v8 (UUIDs, HLC, outbox, sync tables) lands in
+`crates/store` as a forward migration.
+
 ## Architecture rules
 
 - Feature modules depend only on `:ui:core` and `:domain`; never on each other, `:data` or
@@ -67,7 +91,36 @@ scripts/             check.sh (all gates), release-android.sh (release APK), sig
   (clippy, through a `cfg_attr(not(test), ...)` block in each `lib.rs`); `store`, `zone` and `ffi`
   also use checked or saturating arithmetic (`arithmetic_side_effects`).
 - Settings and other UI state persist as exact strings in the DB `app_state` table (keys like
-  `akon-money.categories`, `akon-money:<name>:v1`), so backups carry them.
+  `akon-money.categories`, `akon-money:<name>:v1`), so backups carry them. With sync, every key
+  syncs as its exact string, except the device-only `akon-money:home-last-page:v1`,
+  `akon-money:history-last-page:v1` and `akon-money:dynamic-color:v1` (`docs/sync-app-state.md`).
+
+Sync rules (ADR 0029; apply as soon as sync code lands):
+
+- Server authority, restating guidelines §8 for end-to-end encryption: **the server is
+  authoritative for order, identity, the device list, the key epoch, quotas and limits; clients are
+  authoritative for content, validated by the same deterministic Rust rules on every device.** The
+  server checks shape (auth, seq, size, epoch, format version), never meaning; never add a content
+  rule to the server or a second copy of one in Kotlin.
+- Keys and wraps never go in `app_state` or any other table: DK, the recovery key, the passphrase,
+  the OPAQUE `export_key`, key wraps and device tokens stay out of the database, because `.db`
+  backups carry all of it. DK, the device token and the sync identity (account id, device id) are
+  sealed with AndroidKeyStore in a file under `noBackupFilesDir`, so a backup never clones a
+  device's identity; every restore drops the candidate's `sync_*` tables, and a signed-in restore
+  is a diff of logical rows, never a page copy.
+- A local write is stamped above the entity's current winner (the per-entity HLC bump); privileged
+  sync actions (revoking another device, rotation, passphrase change) need a fresh OPAQUE re-auth.
+- Only the crypto crates ADR 0029 accepts (`opaque-ke` 4.x; RustCrypto `chacha20poly1305`,
+  `argon2`, `hkdf` with `sha2`), each pinned to an exact version, checked with `cargo deny` and
+  pinned by RFC known-answer vectors; no hand-rolled primitives. A new crypto crate needs an ADR.
+  All crypto and sync rules live in Rust (`crates/sync`); Kotlin passes bytes and shows codes.
+- Every synced write saves its op in the same transaction (the outbox). Merge is last writer wins
+  per entity by HLC with the device id as the tiebreak. Sync-visible schema changes are additive;
+  anything else raises the op `format_version`.
+- `crates/sync` follows the same no-panic and checked-arithmetic clippy rules as `store` and `ffi`
+  (it runs in the `.so` and in the Worker, where a panic aborts too).
+- Sync tests: property-based convergence, RFC known-answer vectors, a malicious-server fake that
+  drops, reorders and replays ops, and row-for-row migration tests (`docs/sync-protocol.md` §19).
 
 ## Hard constraints (user data on a real device)
 
@@ -99,8 +152,9 @@ scripts/             check.sh (all gates), release-android.sh (release APK), sig
 
 Also follow [`docs/engineering-guidelines.md`](docs/engineering-guidelines.md) (the owner's
 stack-agnostic rules) and run its section 17 checklist before calling a task done. This file wins
-where they differ: e.g. no comments at all in Kotlin (not even KDoc), and the schema and app_state
-constraints above.
+where they differ: e.g. no comments at all in Kotlin (not even KDoc), the schema and app_state
+constraints above, and §8 ("the server is authoritative"), which the sync rules above restate for
+end-to-end encryption.
 
 ## Build, test, verify
 

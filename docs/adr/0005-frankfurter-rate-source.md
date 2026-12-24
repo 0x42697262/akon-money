@@ -1,6 +1,8 @@
 # 0005. Frankfurter (ECB) as the exchange-rate source
 
-- Status: accepted
+- Status: accepted; superseded in part by [0029](0029-server-model-e2ee-op-log-sync.md) (once
+  sync is on, the rate fetch is no longer the only network traffic, and encrypted expense data
+  leaves the device)
 - Recorded from: `5fef75f`, `3c1294d`, `5b1db05`, `616683b` (2026-11-15 to 2026-11-17), `README.md`
 
 ## Context

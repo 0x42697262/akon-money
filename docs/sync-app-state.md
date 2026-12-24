@@ -1,0 +1,104 @@
+# Which `app_state` keys sync
+
+- Status: inventory for [ADR 0029](adr/0029-server-model-e2ee-op-log-sync.md), read from the code on
+  2026-12-25. Nothing syncs yet.
+- The owner's rule (proposal §8.3): **every synced entity and every `app_state` setting syncs**,
+  except the three device-only keys the owner chose on 2026-12-25 (proposal §9, A5). This file
+  lists every key the code reads or writes.
+- Found with `rg -o '"akon-money[.:][^"]*"' crates apps` (the Kotlin keys are the constants in
+  `PreferenceKeys`, `apps/android/data/src/main/kotlin/com/wineff/akonmoney/data/preferences/PreferenceCodec.kt`),
+  plus the old Tauri app's keys from `git grep` at `e03f012~1`.
+- How a key syncs: one `setting` entity per key, its value copied as the exact string
+  (`docs/sync-protocol.md` §7.6), so keys and formats stay byte-compatible (Hard constraint 2).
+- Keys, wraps, tokens and the recovery key are never in `app_state` (`docs/sync-protocol.md`
+  §14.7).
+
+## Device-only keys (decided 2026-12-25)
+
+These three never sync; each device keeps its own value (`DEVICE_ONLY_KEYS`,
+`docs/sync-protocol.md` §7.6):
+
+| Key | Holds | Why device-only |
+|---|---|---|
+| `akon-money:home-last-page:v1` | the last Home page viewed | navigation state; syncing it would move the other device's start page |
+| `akon-money:history-last-page:v1` | the last History page viewed | same |
+| `akon-money:dynamic-color:v1` | wallpaper colors (Android 12+) | depends on each device's wallpaper and Android version |
+
+Everything else syncs, including the ones flagged as doubtful in the first draft: `theme-mode`,
+`theme-preset`, `pure-black`, `online-rates`, and the remembered view selections
+(`insights-period`, `dashboard:filter`, `compare-period`, `insights-monthly-range`).
+
+## Every key
+
+"Tag ids" means the value holds tag numbers (`tags.id`). Tag numbers are synced and the same on
+every device (decided 2026-12-25), so these values sync as their exact strings like every other key
+(`docs/sync-protocol.md` §7.4).
+
+| Key | Holds | Written by | Tag ids | Sync |
+|---|---|---|---|---|
+| `akon-money.showTransactionIds` | show expense ids | Kotlin | | yes (expense ids stay local and may differ per device) |
+| `akon-money.modifiableTagIds` | allow editing tag ids | Kotlin | | yes (tag numbers are synced) |
+| `akon-money.categories` | the category names | Kotlin | | yes |
+| `akon-money:income:v1` | income before and now | Kotlin | | yes |
+| `akon-money:income-steps:v1` | income steps | Kotlin | | yes |
+| `akon-money:metrics:projection-method:v1` | the projection method | Kotlin | | yes |
+| `akon-money:metrics:projection-store:v1` | saved projections (a list) | Kotlin | | yes (list, see below) |
+| `akon-money:metrics:compare-tags:v1` | Compare tags selection | Kotlin | yes | yes |
+| `akon-money:metrics:saved-scenarios:v1` | the old saved what-ifs (categories by name) | Rust | | yes (list, see below) |
+| `akon-money:compare-period:v1` | Compare period | Kotlin | | yes (view selection) |
+| `akon-money:dashboard:filter:v1` | Insights filter (preset, from, to, group by) | Kotlin | | yes (view selection) |
+| `akon-money:main-currency:v1` | the main currency | Rust (rebase) | | yes, with the rebase rule (`docs/sync-protocol.md` §7.5) |
+| `akon-money:theme-mode:v1` | theme mode | Kotlin | | yes |
+| `akon-money:theme-preset:v1` | theme preset | Kotlin | | yes |
+| `akon-money:pure-black:v1` | pure black | Kotlin | | yes |
+| `akon-money:dynamic-color:v1` | dynamic color | Kotlin | | **no: device-only** |
+| `akon-money:home-start-page:v1` | Home start page, or `last-viewed` | Kotlin | | yes |
+| `akon-money:history-start-page:v1` | History start page, or `last-viewed` | Kotlin | | yes |
+| `akon-money:home-last-page:v1` | last Home page | Kotlin | | **no: device-only** |
+| `akon-money:history-last-page:v1` | last History page | Kotlin | | **no: device-only** |
+| `akon-money:online-rates:v1` | online rates on or off | Kotlin | | yes |
+| `akon-money:add-currencies:v1` | currencies offered in the Add sheet | Kotlin | | yes |
+| `akon-money:tag-order:v1` | tag order | Kotlin | yes | yes (list, see below) |
+| `akon-money:unusual-day-factor:v1` | Unusual spending factor | Kotlin | | yes |
+| `akon-money:unusual-day-max:v1` | Unusual spending days per month | Kotlin | | yes |
+| `akon-money:week-start:v1` | first day of the week | Kotlin | | yes |
+| `akon-money:most-used-tags:v1` | how many most-used tags to show (a count) | Kotlin | | yes |
+| `akon-money:insights-period:v1` | Insights period | Kotlin | | yes (view selection) |
+| `akon-money:insights-monthly-range:v1` | monthly totals range | Kotlin | | yes (view selection) |
+| `akon-money:swipe-delete:v1` | swipe-to-delete setting | Kotlin | | yes |
+| `akon-money:tag-icons:v1` | tag id → icon name | Kotlin | yes | yes (map, see below) |
+| `akon-money:row-style:v1` | row style | Kotlin | | yes |
+| `akon-money:tag-icons-mode:v1` | where tag icons show | Kotlin | | yes |
+| `akon-money:empty-note-mode:v1` | what an empty note shows | Kotlin | | yes |
+| `akon-money:empty-note-text:v1` | the empty note text | Kotlin | | yes |
+| `akon-money:history-group:v1` | History grouping | Kotlin | | yes |
+| `akon-money:header-tap-filter:v1` | header tap filters | Kotlin | | yes |
+| `akon-money:repeat-label:v1` | Repeat shows | Kotlin | | yes |
+| `akon-money:chart-select-mode:v1` | chart selection mode | Kotlin | | yes |
+| `akon-money:breakdown-group:v1` | Breakdown grouping | Kotlin | | yes |
+| `akon-money:recent-colors:v1` | recently used colors | Kotlin | | yes (list, see below) |
+| `akon-money:momentum:settings:v1` | Momentum settings (`excluded_tag_ids`) | Kotlin | yes | yes |
+| `akon-money:impulse:settings:v1` | Impulse settings (`tag_ids`) | Kotlin | yes | yes |
+| `akon-money:scenarios:settings:v1` | Scenarios settings | Kotlin | | yes |
+
+**Left by the old Tauri app, no longer read** (they can still sit in an upgraded phone's
+`app_state` and in its backups): `akon-money:metrics:impulse-threshold:v1` and
+`akon-money:metrics:impulse-cats:v1`. Sync: yes, copied unchanged like any key the app does not
+know. The Tauri app never mirrored `akon-money:expenses:v2` into `app_state`.
+
+**Not in `app_state`, so not synced:** the debug-log switch is the file `debug-log.enabled` and the
+log is `debug.log` (`DataConstants`); both stay on the device.
+
+## Merge caveat: lists and maps
+
+A key is one entity, so two devices that change the same key offline keep only the later value.
+For most keys that is the expected result. For values that are lists or maps both devices add to
+(`tag-icons`, `tag-order`, `metrics:projection-store`, `metrics:saved-scenarios`, `recent-colors`),
+a concurrent change on the other device is lost. A single person rarely does that on two devices at
+once; finer merges for these keys can be added later as a new `format_version`.
+
+**Cross-entity writes.** Renaming a tag also rewrites the old name in
+`akon-money:metrics:saved-scenarios:v1` (`crates/store/src/write/tags.rs`), in the same
+transaction, so both changes are captured as ops together. A concurrent edit of the saved what-ifs
+on another device can win by HLC and keep the old name there. Tag renumbers and merged tags
+rewrite only the settings the renumbering device wrote itself (`docs/sync-protocol.md` §7.4).
