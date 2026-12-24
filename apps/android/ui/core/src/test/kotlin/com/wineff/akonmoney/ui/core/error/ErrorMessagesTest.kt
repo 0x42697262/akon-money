@@ -138,7 +138,7 @@ class ErrorMessagesTest {
             ErrorCode.TagNameTaken to "A tag with that name already exists",
             ErrorCode.TagIdOrNameTaken to "A tag with that ID or name already exists",
             ErrorCode.SavedScenariosUnreadable to
-                "Your saved what-ifs are in a format this app can’t read, so they were left as they are",
+                "Your saved what-ifs are in a format this app can’t read, so they were left as they are.",
             ErrorCode.ScenarioNameRequired to "Give the what-if a name",
         )
     }
