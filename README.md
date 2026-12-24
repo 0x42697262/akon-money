@@ -60,7 +60,14 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   - **Unusual spending**: unusual expenses against what you usually spend on each tag, the unusual
     rate by month, where they cluster, spikes against the last 30 days, and comebacks after 30 or
     more quiet days.
-  - Impulse, Scenarios and Momentum are listed as "Coming soon".
+  - **Momentum**: whether the week after a big purchase is usually busier, quieter or about the
+    same as a normal week, with each big purchase's 15 days, a custom big line and left-out tags.
+  - **Impulse**: how many purchases were small extras in impulse-prone tags, the trend against the
+    month before, top tags, months, weekdays and a weekday by time-of-day heatmap.
+  - **Scenarios**: what-ifs that spend less on a tag, cap it per month or pause it, with saved
+    what-ifs, suggestions, a savings target, growth over the years and a goal timeline.
+  - Momentum, Impulse and Scenarios each have an Adjust sheet, also reachable from
+    **Settings → General → Reports**.
 
 ### Tags and categories
 - Each tag has a name, a category, a color (grid, spectrum, sliders or hex), and an icon (or
