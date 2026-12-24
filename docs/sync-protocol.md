@@ -364,7 +364,9 @@ Capture rules:
    original seq, or has none if it was compacted (`compacted: true`); duplicates never move the
    cursor backward.
 4. `409 HeadMoved`: pull (below), then retry, at most `APPEND_RETRY_MAX` times per sync run, with
-   exponential backoff and jitter capped at `SYNC_BACKOFF_MAX_MS`.
+   exponential backoff and jitter capped at `SYNC_BACKOFF_MAX_MS`. Under contention one device
+   can use up its retries while another streams batches; it still makes progress on a later run,
+   and both devices belong to one person, so this is accepted.
 
 **Pull** (`GET /v1/ops?after=N&limit=L`, `L <= PULL_PAGE_MAX`):
 
@@ -542,10 +544,13 @@ a typo but cannot say which group.
 1. Check the passphrase (§13). Make `account_id`, `device_id`, `DK[1]` and `RK`.
 2. OPAQUE registration: `POST /v1/register/start` (`account_name`, registration request) →
    registration response; the client finishes → registration upload and `export_key`.
-3. Build `W_p` and `W_r` (epoch 1, `wrap_version` 1) and `auth_r`.
+3. Build `W_p` and `W_r` (epoch 1, each at version 1) and `auth_r`.
 4. `POST /v1/register/finish` with `account_id`, `account_name`, the upload, `W_p`, `W_r`,
    SHA-256(`auth_r`), `ksf_version` and the device (`device_id`, encrypted name) → device token.
-5. Create `sync_account`, write the first snapshot (§11) from the whole local state, then sync.
+5. In one transaction, create `sync_account` and fill the register: one `sync_entity` row per
+   expense, tag, rate and synced setting, each with an HLC from §3 rule 1 (device-only keys
+   excluded); nothing goes to the outbox. Then write the first snapshot (§11) from that register,
+   and sync.
 
 ### 14.3 Sign-in on another device
 

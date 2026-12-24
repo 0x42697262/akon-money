@@ -6,8 +6,9 @@
 - Amends: [0003](0003-app-state-byte-compatible-keys.md) (`app_state` settings also sync; keys and
   key wraps never go in `app_state`)
 - Recorded from: the owner's decisions of 2026-12-24 and 2026-12-25 in
-  `docs/planning/sync/proposal.md` §1–5 and §8, the owner's final decision on the minimum
-  passphrase length (12, 2026-12-25), and the research behind it in the same folder
+  `docs/planning/sync/proposal.md` §1–5, §8 and §9 (A1–C3), the owner's final decision on the
+  minimum passphrase length (12, 2026-12-25), the round-3 design review of this lane (rollback,
+  re-join, restore and HLC fixes in `docs/sync-protocol.md`), and the research behind it in the same folder
   (`research-signal.md`, `research-etebase-actual.md`, `research-hosting.md`; gitignored, local
   only, every claim there cited to a pinned commit or vendor page)
 - Detailed in: [`docs/sync-protocol.md`](../sync-protocol.md) (draft v1, with the test plan and
@@ -53,9 +54,10 @@ the server cannot read an amount, so that rule needs a restatement for this proj
   the merge is a rule per entity.
 - **Local capture is a transactional outbox:** the domain write and its op are saved in the same
   SQLite transaction (guidelines §7.1).
-- **The server keeps an append-only log per account.** Its plaintext header holds the account,
-  the server seq, the op id, the device id, the per-device seq, the key epoch, the format version
-  and the size. The body is AEAD-encrypted with the header as associated data.
+- **The server keeps an append-only log per account.** Each op's plaintext header holds the
+  account, the op id, the device id, the per-device seq, the key epoch, the format version and the
+  size; the body is AEAD-encrypted with that header as associated data. The server-assigned seq is
+  stored next to the envelope, not in it (it does not exist when the client encrypts).
   - An append carries a compare-and-set on the head seq; a duplicate op id is ignored and
     answered with its original seq.
   - A pull asks for the ops "after seq N".

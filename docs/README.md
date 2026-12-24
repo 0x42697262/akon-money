@@ -8,7 +8,7 @@
 | [verification.md](verification.md) | Manual checklist: one check per user-facing behavior on a device or emulator |
 | [rollback.md](rollback.md) | How to go back to the previous release without losing data |
 | [sync-protocol.md](sync-protocol.md) | Planned sync protocol (draft v1, ADR 0029): ops, merge, snapshots, keys, endpoints, passphrase policy and test plan |
-| [sync-app-state.md](sync-app-state.md) | Every `app_state` key, whether it syncs, and the keys flagged as maybe device-only |
+| [sync-app-state.md](sync-app-state.md) | Every `app_state` key, whether it syncs, and the three device-only keys |
 | [threat-model.md](threat-model.md) | Threat model for the planned sync (ADR 0029): assets, actors, STRIDE per component, mitigations by phase |
 | [engineering-guidelines.md](engineering-guidelines.md) | The owner's stack-agnostic engineering rules (`AGENTS.md` wins where they differ) |
 

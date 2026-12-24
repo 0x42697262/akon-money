@@ -96,3 +96,9 @@ For most keys that is the expected result. For values that are lists or maps bot
 (`tag-icons`, `tag-order`, `metrics:projection-store`, `metrics:saved-scenarios`, `recent-colors`),
 a concurrent change on the other device is lost. A single person rarely does that on two devices at
 once; finer merges for these keys can be added later as a new `format_version`.
+
+**Cross-entity writes.** Renaming a tag also rewrites the old name in
+`akon-money:metrics:saved-scenarios:v1` (`crates/store/src/write/tags.rs`), in the same
+transaction, so both changes are captured as ops together. A concurrent edit of the saved what-ifs
+on another device can win by HLC and keep the old name there. Tag renumbers and merged tags
+rewrite only the settings the renumbering device wrote itself (`docs/sync-protocol.md` §7.4).
