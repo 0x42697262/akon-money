@@ -3,7 +3,7 @@
 # commit: success passes (exit 0), a queued or running one is not waited for (exit 3, run the checks),
 # only a failed or timed-out run fails (exit 1, printing its id), any other conclusion (cancelled, skipped,
 # none, ...) runs the checks (exit 3), and pull request, other-branch, other-commit or fork runs count as no
-# run (exit 3).
+# run (exit 3). A failing or hanging API call is retried 3 times in all, then the checks run (exit 3).
 # Runs the script against a fake gh on PATH that replays canned API answers.
 # Usage: scripts/tests/ci-passed.sh
 set -euo pipefail
@@ -26,6 +26,9 @@ printf '%s\n' "$*" >>"$FAKE_GH_DIR/calls"
 answer="$FAKE_GH_DIR/answer.$count"
 if [ ! -f "$answer" ]; then
   answer="$FAKE_GH_DIR/answer.$(cat "$FAKE_GH_DIR/answers")"
+fi
+if [ "$(cat "$answer")" = "!hang" ]; then
+  exec sleep 30
 fi
 if [ "$(cat "$answer")" = "!error" ]; then
   echo "HTTP 502: Bad Gateway" >&2
@@ -57,6 +60,7 @@ answers() {
 ci_passed() {
   got_exit=0
   FAKE_GH_DIR="$sandbox/gh" PATH="$sandbox/bin:$PATH" GITHUB_REPOSITORY="$repo" \
+    AKON_CI_API_RETRY_SECONDS=0 AKON_CI_API_TIMEOUT_SECONDS=1 \
     bash "$repo_root/scripts/ci-passed.sh" "$@" >"$sandbox/stdout" 2>"$sandbox/stderr" || got_exit=$?
   got_calls="$(cat "$sandbox/gh/count" 2>/dev/null || echo 0)"
 }
@@ -149,7 +153,19 @@ $(run 521 push main "$sha" completed success)"
 expect "the newest push run on main decides in any order" 0 1 521
 
 answers "!error"
-expect "an API error fails" 1 1 ""
+expect "an API that keeps failing is asked 3 times, then the release runs the checks" 3 3 ""
+
+answers "!error" "$(run 528 push main "$sha" completed success)"
+expect "one API error is retried, and the run that passed then counts" 0 2 528
+
+answers "!error" "!error" "$(run 529 push main "$sha" completed failure)"
+expect "two API errors are retried, and the run that failed then counts" 1 3 529
+
+answers "!hang" "$(run 530 push main "$sha" completed success)"
+expect "an API call that hangs is cut off and retried" 0 2 530
+
+answers "!hang"
+expect "an API that keeps hanging is asked 3 times, then the release runs the checks" 3 3 ""
 
 answers "$(run 524 push main "$sha" completed success)"
 for bad in "" "HEAD" "${sha:0:39}" "${sha^^}" "$sha "; do
