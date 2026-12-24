@@ -54,8 +54,8 @@
 | Protected (confidentiality and integrity against everyone right of the boundary) | Not protected |
 |---|---|
 | amounts, currencies, notes, dates, tags, settings, rates, device names | that an account exists and its name (the server stores it; login does not reveal it) |
-| which entity an op touches, and whether it is a create, edit or delete | timing, op counts, IP addresses, the number of devices |
-| the order and completeness of each device's ops (detected, §10 of the protocol) | approximate sizes (bodies are padded to powers of two) |
+| which entity an op touches, and whether it is a create, edit or delete (every op is padded to at least 1,024 bytes) | timing, op counts, IP addresses, the number of devices |
+| the order and completeness of each device's ops (detected, §10 of the protocol) | approximate sizes: fixed buckets of 1,024 · 2^k bytes; an expense with many tags or a long setting value lands in a larger bucket |
 | the passphrase against online guessing (OPAQUE plus rate limits) | the passphrase against offline guessing after a server breach: only its strength protects it |
 | content at rest on the server and in the host's backups | content in `.db` backups, which are plaintext by design |
 | | content on an unlocked, stolen phone until the device is revoked and keys rotated |

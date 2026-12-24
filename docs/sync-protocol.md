@@ -115,8 +115,12 @@ tags by entity id, never by number. Expense ids (`expenses.id`) stay local and m
 device, including where `akon-money.showTransactionIds` shows them (decided 2026-12-25, A1).
 
 **Padding.** Before encryption the body is `u32_be(len) || json || zero bytes`, padded to the
-smallest size in `PAD_BUCKETS` (256, 512, 1,024, … 65,536 bytes) that fits. A decrypted body with a
-wrong length or non-zero padding is invalid.
+smallest size in `PAD_BUCKETS` (1,024, 2,048, 4,096, … 65,536 bytes) that fits. A decrypted body
+with a wrong length or non-zero padding is malformed. The 1,024-byte floor puts tombstones and
+ordinary upserts of every kind (a tombstone is about 150 bytes, an expense upsert with a few tags
+about 500) in the same bucket, so the server cannot tell a create, an edit and a delete apart. An
+expense with many tags or a long setting value lands in a larger bucket, which shows only that it
+is large.
 
 ## 5. Envelope
 
@@ -805,7 +809,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `HLC_COUNTER_MAX` | `0xFFFF` | client |
 | `MAX_CLOCK_DRIFT_MS` | 300,000 (5 min): remote clocks further ahead do not move the local clock | client |
 | `HLC_MS_REJECT_AT` | 2^47 ms (the year 6429): an op at or above it is invalid | both |
-| `PAD_BUCKETS` | 256 · 2^k bytes up to 65,536 | both |
+| `PAD_BUCKETS` | 1,024 · 2^k bytes up to 65,536 (a fixed set; the floor hides tombstones) | both |
 | `MAX_OP_PLAINTEXT_BYTES` | 65,536 | both |
 | `MAX_BATCH_OPS` | 500 | both |
 | `MAX_BATCH_BYTES` | 1 MiB | both |
