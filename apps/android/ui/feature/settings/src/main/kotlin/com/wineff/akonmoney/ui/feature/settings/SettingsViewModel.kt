@@ -36,7 +36,6 @@ import com.wineff.akonmoney.ui.core.state.catchDomainError
 import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -71,7 +70,6 @@ data class ScenariosRow(val rate: String?, val years: Int?, val goal: String?)
 data class SettingsState(
     val load: LoadState = LoadState.Loading,
     val preferences: Preferences = Preferences(),
-    val comingSoon: SettingsItem? = null,
     val mainCurrency: Currency? = null,
     val tagIds: Set<Long> = emptySet(),
     val scenarioRules: ScenarioRules? = null,
@@ -149,21 +147,18 @@ class SettingsViewModel(
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
 
     val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
-    private val comingSoon = MutableStateFlow<SettingsItem?>(null)
     private val loadRetry = LoadRetry()
 
     val state: StateFlow<SettingsState> =
         combine(
             preferences.preferences(),
-            comingSoon,
             currency.mainCurrency(),
             tags.tags().map { all -> all.mapTo(HashSet()) { it.id } }.distinctUntilChanged(),
             flow { emit(scenarios?.rules()) }.catchDomainError { null },
-        ) { prefs, soon, main, tagIds, scenarioRules ->
+        ) { prefs, main, tagIds, scenarioRules ->
             SettingsState(
                 load = LoadState.Content,
                 preferences = prefs,
-                comingSoon = soon,
                 mainCurrency = main,
                 tagIds = tagIds,
                 scenarioRules = scenarioRules,
@@ -176,14 +171,6 @@ class SettingsViewModel(
             )
 
     fun retry() = loadRetry.retry()
-
-    fun showComingSoon(item: SettingsItem) {
-        comingSoon.value = item
-    }
-
-    fun dismiss() {
-        comingSoon.value = null
-    }
 
     fun setThemeMode(mode: ThemeMode) = launch { preferences.setThemeMode(mode) }
 

@@ -13,8 +13,6 @@
     <string name="settings_backup_summary">Database backups, CSV</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_advanced_summary">Debug log, database info</string>
-    <string name="settings_coming_soon_title">Coming in the next build</string>
-    <string name="settings_coming_soon_message">%1$s is not ready in this build yet.</string>
     <string name="settings_ok">OK</string>
 
     <string name="settings_pure_black">Pure black dark mode</string>

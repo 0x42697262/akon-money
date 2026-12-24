@@ -58,7 +58,7 @@ internal fun SettingsRouteContent(
     snackbarHostState: SnackbarHostState? = null,
 ) {
     when {
-        route !in PreferencePages -> SettingsRootContent(state, actions, snackbarHostState)
+        route !in PreferencePages -> SettingsRootContent(actions, snackbarHostState)
         state.load == LoadState.Error -> SettingsErrorContent(actions)
         route == Route.SettingsAppearance -> AppearanceContent(state, actions)
         route == Route.SettingsGeneral -> GeneralContent(state, actions)
@@ -79,7 +79,6 @@ internal fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavig
             SettingsItem.Backup -> navigator.navigate(Route.Backup)
         }
     },
-    onDismiss = viewModel::dismiss,
     onThemeMode = viewModel::setThemeMode,
     onTheme = viewModel::setTheme,
     onPureBlack = viewModel::setPureBlack,

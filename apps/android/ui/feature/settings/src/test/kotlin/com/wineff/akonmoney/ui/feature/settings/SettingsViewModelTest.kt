@@ -46,7 +46,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val SYNTHETIC_LOG_FAILURE = "synthetic log failure"
@@ -294,17 +293,6 @@ class SettingsViewModelTest {
         viewModel.setSwipeDelete(SwipeDelete.Off)
         advanceUntilIdle()
         assertEquals(SwipeDelete.Off, viewModel.state.value.preferences.swipeDelete)
-    }
-
-    @Test
-    fun `unfinished sections open the coming soon notice`() = runTest(dispatcher) {
-        val viewModel = started()
-        viewModel.showComingSoon(SettingsItem.Currency)
-        advanceUntilIdle()
-        assertEquals(SettingsItem.Currency, viewModel.state.value.comingSoon)
-        viewModel.dismiss()
-        advanceUntilIdle()
-        assertNull(viewModel.state.value.comingSoon)
     }
 
     @Test

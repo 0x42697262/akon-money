@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +43,7 @@ private val LogoTopPadding = 48.dp
 private val LogoBottomPadding = 24.dp
 
 @Stable
-class MoreActions(val onOpen: (MoreItem) -> Unit = {}, val onDismiss: () -> Unit = {}, val onRetry: () -> Unit = {})
+class MoreActions(val onOpen: (MoreItem) -> Unit = {}, val onRetry: () -> Unit = {})
 
 @Composable
 fun MoreContent(
@@ -101,7 +100,6 @@ fun MoreContent(
             }
         }
     }
-    state.comingSoon?.let { item -> ComingSoonDialog(item, actions) }
 }
 
 @Composable
@@ -189,29 +187,3 @@ private fun MoreRow(item: MoreItem, title: String, subtitle: String?, icon: Imag
         onPreferenceClick = { actions.onOpen(item) },
     )
 }
-
-@Composable
-private fun ComingSoonDialog(item: MoreItem, actions: MoreActions) {
-    AlertDialog(
-        onDismissRequest = actions.onDismiss,
-        modifier = Modifier.testTag(TestTags.MORE_COMING_SOON),
-        title = { Text(text = stringResource(R.string.more_coming_soon_title)) },
-        text = { Text(text = stringResource(R.string.more_coming_soon_message, titleOf(item))) },
-        confirmButton = {
-            TextButton(onClick = actions.onDismiss) { Text(text = stringResource(R.string.more_ok)) }
-        },
-    )
-}
-
-@Composable
-private fun titleOf(item: MoreItem): String = stringResource(
-    when (item) {
-        MoreItem.NeedsDate -> R.string.more_needs_date
-        MoreItem.Tags -> R.string.more_tags
-        MoreItem.Backup -> R.string.more_backup
-        MoreItem.Settings -> R.string.more_settings
-        MoreItem.DebugLog -> R.string.more_debug_log
-        MoreItem.About -> R.string.more_about
-        MoreItem.Gallery -> R.string.more_gallery
-    },
-)

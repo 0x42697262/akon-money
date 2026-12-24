@@ -48,12 +48,7 @@ class SettingsScreenshotTest {
     }
 
     @Test
-    fun settingsRoot() = capture("settings") { SettingsRootContent(LOADED, SettingsActions()) }
-
-    @Test
-    fun settingsComingSoon() = capture("settings-coming-soon") {
-        SettingsRootContent(LOADED.copy(comingSoon = SettingsItem.Currency), SettingsActions())
-    }
+    fun settingsRoot() = capture("settings") { SettingsRootContent(SettingsActions()) }
 
     @Test
     fun appearance() = capture("appearance") { AppearanceContent(LOADED, SettingsActions()) }

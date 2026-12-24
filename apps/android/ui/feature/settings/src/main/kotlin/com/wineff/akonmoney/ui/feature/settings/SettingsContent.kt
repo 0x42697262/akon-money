@@ -5,10 +5,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,7 +76,7 @@ private val rootRows =
     )
 
 @Composable
-fun SettingsRootContent(state: SettingsState, actions: SettingsActions, snackbarHostState: SnackbarHostState? = null) {
+fun SettingsRootContent(actions: SettingsActions, snackbarHostState: SnackbarHostState? = null) {
     SettingsScaffold(stringResource(R.string.settings_title), actions.onBack, snackbarHostState) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(TestTags.SETTINGS_LIST),
@@ -97,20 +94,6 @@ fun SettingsRootContent(state: SettingsState, actions: SettingsActions, snackbar
                 }
             }
         }
-    }
-    state.comingSoon?.let { item ->
-        AlertDialog(
-            onDismissRequest = actions.onDismiss,
-            modifier = Modifier.testTag(TestTags.SETTINGS_COMING_SOON),
-            title = { Text(text = stringResource(R.string.settings_coming_soon_title)) },
-            text = {
-                val title = rootRows.first { it.item == item }.title
-                Text(text = stringResource(R.string.settings_coming_soon_message, stringResource(title)))
-            },
-            confirmButton = {
-                TextButton(onClick = actions.onDismiss) { Text(text = stringResource(R.string.settings_ok)) }
-            },
-        )
     }
 }
 

@@ -30,7 +30,6 @@ fun MoreScreen(versionName: String, onOpenGallery: (() -> Unit)?) {
                         MoreItem.Backup -> navigator.navigate(Route.Backup)
                     }
                 },
-                onDismiss = viewModel::dismiss,
                 onRetry = viewModel::retry,
             )
         }
