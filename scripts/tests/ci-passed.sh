@@ -95,6 +95,9 @@ expect "a run in progress is not waited for: the release runs the checks" 3 1 ""
 answers "$(run 503 push main "$sha" queued "")" "$(run 503 push main "$sha" completed success)"
 expect "a queued run is not waited for: the release runs the checks" 3 1 ""
 
+answers "$(run 504 push main "$sha" in_progress success)"
+expect "a run still in progress with a stale success (a re-run) runs the checks" 3 1 ""
+
 answers "$(run 503 push main "$sha" completed failure)"
 expect "a failed run fails and prints its id" 1 1 503
 if grep -qF "503" "$sandbox/stderr" && grep -qF "failure" "$sandbox/stderr"; then
