@@ -878,7 +878,7 @@ class InsightsViewModelTest {
     }
 
     @Test
-    fun `momentum sits with the live reports, before the coming soon ones`() = runTest(dispatcher) {
+    fun `momentum comes right before impulse and scenarios, the last two reports`() = runTest(dispatcher) {
         val reports = started().state.value.reports
 
         assertEquals(listOf(ReportKind.Impulse, ReportKind.Scenarios), reports.takeLast(2))
