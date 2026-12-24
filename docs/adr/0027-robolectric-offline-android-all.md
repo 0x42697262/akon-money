@@ -34,8 +34,9 @@ IOException`); the next runs passed.
   second guard (without the directory it fails loudly instead of downloading).
 - A test with a new SDK level fails loudly until its jar is added: `Path is not a file:
   …/android-all-instrumented-….jar` for SDKs up to 35, or, for SDK 36 and later, a sandbox error
-  that the level needs Java 21 (the devshell has 17) before the jar is even looked up. Its jar is added to the configuration (version from `DefaultSdkProvider` of the Robolectric in
-  use) and `verification-metadata.xml` is regenerated. A Robolectric upgrade must update
+  that the level needs Java 21 (the devshell has 17) before the jar is even looked up. Its jar is
+  added to the configuration (version from `DefaultSdkProvider` of the Robolectric in use) and
+  `verification-metadata.xml` is regenerated. A Robolectric upgrade must update
   `robolectric-android-all` the same way when the preinstrumented version or the build changes.
 
 ## Consequences
