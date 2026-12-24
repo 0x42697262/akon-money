@@ -246,7 +246,7 @@ fn evaluate_minor(expression: &str, exponent: u32) -> Result<i128, StoreError> {
 
 #[cfg(test)]
 mod tests {
-    use crate::error::StoreError;
+    use crate::error::{ErrorCode, StoreError};
     use crate::expression::{evaluate_amount, evaluate_limit};
 
     fn pesos(expression: &str) -> u64 {
@@ -262,6 +262,12 @@ mod tests {
         assert_eq!(evaluate_limit("0", 2).unwrap(), 0);
         assert_eq!(evaluate_limit("0.00", 2).unwrap(), 0);
         assert_eq!(evaluate_limit("3,000", 2).unwrap(), 300_000);
+        for negative in ["-500", "5-10", "-0.01"] {
+            assert!(
+                matches!(evaluate_limit(negative, 2), Err(StoreError::Validation(ErrorCode::AmountNotPositive))),
+                "{negative}"
+            );
+        }
         for bad in ["", ".", "-500", "abc", "1e", "5-10"] {
             assert!(matches!(evaluate_limit(bad, 2), Err(StoreError::Validation(_))), "{bad}");
         }
