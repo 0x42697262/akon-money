@@ -126,7 +126,7 @@ Logically impossible for the server, and therefore not attempted:
 
 The owner chooses the passphrase; the app shows a strength meter. The rules follow NIST
 SP 800-63B rev 4: no composition rules, no forced rotation, at least 64 characters allowed, any
-Unicode (normalized) and spaces, an offline blocklist check on the phone, and an entropy estimate
+Unicode (normalized to NFC) and spaces, an offline blocklist check on the phone, and an entropy estimate
 (zxcvbn-style) as the meter.
 
 - **Minimum length: 12 code points**, one named constant (`PASSPHRASE_MIN_CODE_POINTS = 12`),

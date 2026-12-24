@@ -33,7 +33,7 @@ rate address the same entity. `SYNC_UUID_NAMESPACE` is generated once in phase 2
 | Id | Made by | Format | Notes |
 |---|---|---|---|
 | `account_id` | client, at registration | UUIDv4 | The server refuses a collision. Not secret. |
-| `account_name` | user, at registration | NFKC, lowercase, 3–64 code points | The OPAQUE credential identifier (**open O-2**: a name or a generated id on the printed sheet). |
+| `account_name` | user, at registration | NFC, lowercase, 3–64 code points | The OPAQUE credential identifier (**open O-2**: a name or a generated id on the printed sheet). |
 | `device_id` | client, at each sign-in | UUIDv4 | A new id on every sign-in and after a `.db` restore; never copied between devices. |
 | `op_id` | client, per op | UUIDv4 | Unique per account; the server's idempotency key. |
 | entity id | §1 | UUID | Stored as `uuid` columns on `expenses` and `tags` (§8). |
@@ -358,7 +358,7 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
 | Maximum length | `PASSPHRASE_MAX_CODE_POINTS = 256` | allow at least 64 (SHOULD) |
 | Counting | Unicode code points, after normalization | each code point counts as one character (SHALL) |
 | Characters | any Unicode, spaces included | printing ASCII, space and Unicode (SHOULD) |
-| Normalization | NFKC, as the owner's brief says (**open O-10**) | NFC (SHOULD) |
+| Normalization | NFC, **decided** by the owner (2026-12-25) | NFC (SHOULD) |
 | Composition rules | none | none (SHALL NOT) |
 | Forced rotation | none; forced change only on evidence of compromise (a server breach notice) | the same (SHALL NOT / SHALL) |
 | Blocklist | offline, bundled, compared on the whole normalized and lowercased passphrase; plus context words (`akon`, `akon money`, `akonmoney`, `akon-money`, the account name and derivatives) | SHALL compare the whole password; breach corpora, dictionary words, context words |
@@ -373,10 +373,12 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
   sign-in needs. The owner chose 12 knowingly (2026-12-25, final). The blocklist and the meter
   therefore carry more weight than NIST assumes, for the reason in the last bullet: a 12-character
   passphrase built from a pattern or a common phrase is cheap to guess offline.
-- **Normalization is frozen** once the first account exists: a passphrase normalized differently
-  at login no longer matches. NIST rev 4 recommends NFC; NFKC also folds compatibility characters
-  (full-width letters, ligatures), which is kinder to different keyboards and loses a little
-  entropy. Decide before phase 3.
+- **Normalization is NFC** (Unicode Normalization Form C), as NIST rev 4 recommends, applied to
+  the passphrase before OPAQUE at sign-up, sign-in, passphrase change and recovery, and to the
+  account name. It is frozen once the first account exists: a passphrase normalized differently at
+  sign-in no longer matches. NFC joins canonically equivalent forms (a precomposed `é` and `e` plus
+  a combining accent) but keeps compatibility characters (full-width letters, ligatures) distinct,
+  so a passphrase typed with a full-width keyboard differs from its ASCII look-alike.
 - **The meter** is a zxcvbn-style guess estimate (crate `zxcvbn`), fed the account name as a user
   input, shown as a label and as an estimated offline cracking time at
   `ASSUMED_OFFLINE_GUESSES_PER_SECOND = 1e6` (a large rented fleet against Argon2id; unverified
@@ -698,8 +700,9 @@ quotas, rate limits, revocation, account deletion, and dummy logins.
 
 ### 19.6 Passphrase policy tests (phase 3)
 
-NFKC-equivalent inputs give the same OPAQUE result; length counted in code points after
-normalization (combining marks, emoji, full-width forms); the exact boundary at
+Canonically equivalent inputs (precomposed and decomposed accents) give the same OPAQUE result,
+while compatibility forms (full-width letters, ligatures) stay distinct under NFC; length counted
+in code points after normalization (combining marks, emoji); the exact boundary at
 `PASSPHRASE_MIN_CODE_POINTS` and `PASSPHRASE_MAX_CODE_POINTS`; blocklist hits on the whole
 passphrase only, case-insensitive, including context words; the meter threshold.
 
@@ -721,7 +724,7 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-7 | Fork consistency: a hash chain per device and an out-of-band head check | after v1 |
 | O-8 | Tombstone garbage collection once every device has pulled past it | after v1 |
 | O-9 | ~~`PASSPHRASE_MIN_CODE_POINTS`~~ **Decided 2026-12-25: 12** (owner, final; NIST rev 4 says 15, see §13) | done |
-| O-10 | Normalization: NFKC (brief) or NFC (NIST rev 4); frozen at the first account | owner, before phase 3 |
+| O-10 | **DECIDED 2026-12-25:** NFC, as NIST rev 4 recommends; frozen at the first account (§13) | done |
 | O-11 | The meter: block below a guess estimate, warn, or meter only | owner, phase 3 |
 | O-12 | Joining a device that already holds data: "discard and join" only (proposed) or merge | owner, phase 2 |
 | O-13 | Passphrase change: sign out other devices by default or not | owner, phase 5 |
