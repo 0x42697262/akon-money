@@ -104,6 +104,7 @@ pub struct Impulse {
     pub previous: Option<ImpulseMonth>,
     pub trend: ImpulseTrend,
     pub trend_delta_pts: f64,
+    pub trend_points: i64,
     pub average_minor: i64,
     pub top_tags: Vec<ImpulseTag>,
     pub months: Vec<ImpulseMonth>,
@@ -144,6 +145,11 @@ fn trend_of(delta: f64, flat_band: f64) -> ImpulseTrend {
         _ if delta > 0.0 => ImpulseTrend::Up,
         _ => ImpulseTrend::Down,
     }
+}
+
+/// The trend in whole points for the pill: the size of the change, a half rounding up.
+fn whole_points(delta: f64) -> i64 {
+    round_minor(delta.abs())
 }
 
 fn day_part_of(hour: u32) -> ImpulseDayPart {
@@ -297,6 +303,7 @@ pub fn report(records: &[Expense], tags: &[TagRef], options: &ImpulseOptions, zo
         previous,
         trend,
         trend_delta_pts,
+        trend_points: whole_points(trend_delta_pts),
         average_minor,
         top_tags,
         months,
@@ -310,7 +317,7 @@ pub fn report(records: &[Expense], tags: &[TagRef], options: &ImpulseOptions, zo
 
 #[cfg(test)]
 mod tests {
-    use crate::impulse::{report, trend_of, Impulse, ImpulseDayPart, ImpulseOptions, ImpulseTrend};
+    use crate::impulse::{report, trend_of, whole_points, Impulse, ImpulseDayPart, ImpulseOptions, ImpulseTrend};
     use crate::input::{Expense, TagRef};
     use crate::normalize::LocalZone;
 
@@ -451,6 +458,14 @@ mod tests {
     }
 
     #[test]
+    fn the_trend_pill_reads_whole_points_with_a_half_rounding_up() {
+        assert_eq!(whole_points(0.49), 0);
+        assert_eq!(whole_points(1.5), 2);
+        assert_eq!(whole_points(-2.5), 3);
+        assert_eq!(whole_points(10.000_000_000_000_004), 10);
+    }
+
+    #[test]
     fn the_flat_band_is_one_point_on_either_side() {
         assert_eq!(trend_of(0.0, 1.0), ImpulseTrend::Flat);
         assert_eq!(trend_of(0.99, 1.0), ImpulseTrend::Flat);
@@ -484,6 +499,7 @@ mod tests {
         assert_eq!((previous.month.as_str(), previous.small_count, previous.purchase_count), ("2026-02", 2, 10));
         assert_eq!(result.trend, ImpulseTrend::Up);
         assert!((result.trend_delta_pts - 10.0).abs() < 1e-9, "{}", result.trend_delta_pts);
+        assert_eq!(result.trend_points, 10);
 
         let mut down = month_of_buys(1, "2026-02", 3, 10);
         down.extend(month_of_buys(100, "2026-03", 2, 10));

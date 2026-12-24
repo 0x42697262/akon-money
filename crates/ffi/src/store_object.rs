@@ -2368,6 +2368,7 @@ mod tests {
         let previous = report.previous.as_ref().unwrap();
         assert_eq!((previous.month.as_str(), previous.small_count, previous.purchase_count), ("2025-02", 1, 9));
         assert!(matches!(report.trend, ImpulseTrendOut::Up));
+        assert_eq!(report.trend_points, 39);
         assert_eq!(report.average_minor, 6_500);
         let top: Vec<(i64, i64, i64)> =
             report.top_tags.iter().map(|tag| (tag.tag_id, tag.count, tag.total_minor)).collect();
