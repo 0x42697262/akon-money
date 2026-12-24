@@ -34,7 +34,7 @@ rate address the same entity. `SYNC_UUID_NAMESPACE` is generated once in phase 2
 | Id | Made by | Format | Notes |
 |---|---|---|---|
 | `account_id` | client, at registration | UUIDv4 | The server refuses a collision. Not secret. |
-| `account_name` | user, at registration | NFC, lowercase, 3–64 code points | The OPAQUE credential identifier (**open O-2**: a name or a generated id on the printed sheet). |
+| `account_name` | user, at registration | NFC, then the locale-independent Unicode lowercase mapping (Rust `str::to_lowercase`), then NFC again; 3–64 code points | The OPAQUE credential identifier (**open O-2**: a name or a generated id on the printed sheet). |
 | `device_id` | client, at each sign-in | UUIDv4 | A new id on every sign-in. Kept in the identity file outside the database (§14.7), so a `.db` backup or copy never carries it to another device. |
 | `op_id` | client, per op | UUIDv4 | Unique per account; the server's idempotency key. |
 | entity id | §1 | UUID | Stored as `uuid` columns on `expenses` and `tags` (§8). |
@@ -155,13 +155,19 @@ Binary, big-endian. The 90-byte header is the AEAD associated data, byte for byt
 | `auth_r` | HKDF-SHA256(`RK`, info `"akon-money/v1/auth/recovery"`); the server stores SHA-256(`auth_r`) |
 
 - **Wraps:** `W_p = XChaCha20-Poly1305(K_wrap_p, nonce, DK[e])` and the same for `W_r` with
-  `K_wrap_r`, with AAD = label ‖ `account_id` ‖ u32 `key_epoch` ‖ u32 `wrap_version`. Stored as
-  `nonce ‖ ciphertext`. `wrap_version` grows by one on every replacement; the server replaces a
-  wrap only with a compare-and-set on it.
+  `K_wrap_r`. Each wrap has **its own version counter** (`W_p` and `W_r` are replaced at different
+  times), carried in the blob: `u32 version ‖ nonce ‖ ciphertext`, with AAD = label ‖ `account_id`
+  ‖ u32 `key_epoch` ‖ u32 `version`. Whoever reads a wrap therefore always has the version it was
+  sealed with. A client replacing a wrap seals it with the current version + 1; the server stores
+  it only if that is its stored version + 1 (compare-and-set), else `409 WrapVersionStale`.
 - **OPAQUE ciphersuite:** OPRF ristretto255, key exchange TripleDH over ristretto255 with SHA-512,
   key stretching Argon2id with `ARGON2_M_KIB = 65,536`, `ARGON2_T = 3`, `ARGON2_P = 4`. The server
-  stores `ksf_version` with the account so later clients know the parameters; raising them means a
-  new registration (the passphrase-change flow).
+  stores `ksf_version` with the account and returns it from every `*/start` call, before the client
+  runs the key stretching; a client that does not know the version stops with `SyncAppTooOld`.
+  Raising the parameters means a new registration (the passphrase-change flow).
+- **The pinned server key** (`PINNED_OPAQUE_SERVER_KEY`) is checked on every OPAQUE flow: the
+  login and re-auth responses (§14.3), and the registration responses of sign-up, passphrase
+  change and recovery, before the registration upload is sent.
 - `auth_r` may go to the server in plain (over TLS): it is a 256-bit value derived with a label of
   its own, so it reveals nothing about `K_wrap_r`, and a fast hash is enough for it (the Signal
   recovery-password pattern). Recovery therefore keeps working even if the OPAQUE server setup is
@@ -515,7 +521,8 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
 
 32 random bytes plus a 2-byte checksum (the first 2 bytes of
 SHA-256(`"akon-money/v1/recovery-checksum"` ‖ key)) = 34 bytes, written in Crockford base32 as 55
-characters in 11 groups of 5. Input ignores case, spaces and hyphens and maps `I`, `L` → `1`,
+characters in 11 groups of 5. 55 characters hold 275 bits, so the last 3 bits are zero, and a
+decoder treats non-zero spare bits as a typo. Input ignores case, spaces and hyphens and maps `I`, `L` → `1`,
 `O` → `0`. A checksum mismatch is caught offline (`RecoveryKeyTypo`). The app shows it once at
 sign-up (and after a key rotation or a replacement), blocks screenshots, and offers a printable
 sheet with the account name and server URL.
@@ -588,8 +595,8 @@ The old `device_id` stays revoked; its ops already in the log keep their HLCs.
 
 - **Change** (signed in): re-authenticate (`/v1/reauth/start`, `/v1/reauth/finish`, an OPAQUE login
   bound to this device, giving a `reauth_token` valid `REAUTH_TTL`); run a new registration with the
-  new passphrase (`/v1/passphrase/start`); `PUT /v1/passphrase` with the upload, the new `W_p` and
-  `expected_wrap_version`. No data is re-encrypted. Other devices stay signed in (each has its own
+  new passphrase (`/v1/passphrase/start`); `PUT /v1/passphrase` with the upload and the new `W_p`
+  (sealed with its version + 1). No data is re-encrypted. Other devices stay signed in (each has its own
   token); the screen offers an optional "Also sign out other devices", off by default, sent as
   `sign_out_others` (decided 2026-12-25, B3).
 - **Forgot the passphrase:** type `RK` → `POST /v1/recovery/start` (`account_name`, `auth_r`) →
@@ -720,13 +727,13 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 
 | Method and path | Auth | Request → response |
 |---|---|---|
-| `POST /register/start` | none | `account_name`, `registration_request` → `registration_response` |
+| `POST /register/start` | none | `account_name`, `registration_request` → `registration_response`, `ksf_version` |
 | `POST /register/finish` | none | `account_id`, `account_name`, `registration_upload`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `ksf_version`, `device` → `device_token`, `key_epoch` |
-| `POST /login/start` | none | `account_name`, `credential_request` → `login_id`, `credential_response` |
-| `POST /login/finish` | none | `login_id`, `credential_finalization`, `device` → `account_id`, `device_token`, `key_epoch`, `wrap_p`, `wrap_version` |
-| `POST /recovery/start` | none | `account_name`, `recovery_auth` → `recovery_token`, `account_id`, `wrap_r`, `key_epoch` |
+| `POST /login/start` | none | `account_name`, `credential_request` → `login_id`, `credential_response`, `ksf_version` |
+| `POST /login/finish` | none | `login_id`, `credential_finalization`, `device` → `account_id`, `device_token`, `key_epoch`, `wrap_p` (with its version) |
+| `POST /recovery/start` | none | `account_name`, `recovery_auth` → `recovery_token`, `account_id`, `wrap_r` (with its version), `wrap_p_version`, `key_epoch`, `ksf_version` |
 | `POST /recovery/finish` | recovery token | `registration_upload`, `wrap_p`, `device` → `device_token` |
-| `POST /reauth/start`, `POST /reauth/finish` | device | as login → `reauth_token`, `wrap_p` |
+| `POST /reauth/start`, `POST /reauth/finish` | device | as login (`ksf_version` from start) → `reauth_token`, `wrap_p` (with its version), `wrap_r_version`, `key_epoch` |
 | `GET /head` | device | → `head_seq`, `snapshot_id`, `snapshot_base_seq`, `key_epoch`, `min_format`, `max_format` |
 | `POST /ops` | device | `base_seq`, `envelopes[]` → `accepted[] {op_id, seq, duplicate, compacted}`, `head_seq` |
 | `GET /ops?after=N&limit=L` | device | → `ops[] {seq, envelope}`, `head_seq`, `more` |
@@ -737,9 +744,9 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | `GET /snapshots/{id}/chunks/{i}` | device | → chunk bytes |
 | `GET /devices` | device | → `devices[]` |
 | `DELETE /devices/{id}` | device | → `204` |
-| `POST /passphrase/start` | device + `reauth_token` | `registration_request` → `registration_response` |
-| `PUT /passphrase` | device + `reauth_token` | `registration_upload`, `wrap_p`, `expected_wrap_version`, `sign_out_others` → `wrap_version` |
-| `PUT /recovery-key` | device + `reauth_token` | `wrap_r`, `recovery_auth_hash`, `expected_wrap_version` → `wrap_version` |
+| `POST /passphrase/start` | device + `reauth_token` | `registration_request` → `registration_response`, `ksf_version` |
+| `PUT /passphrase` | device + `reauth_token` | `registration_upload`, `wrap_p` (version + 1), `sign_out_others` → `204` |
+| `PUT /recovery-key` | device + `reauth_token` | `wrap_r` (version + 1), `recovery_auth_hash` → `204` |
 | `POST /keys/rotate` | device + `reauth_token` | `expected_epoch`, `new_epoch`, `reset`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `snapshot_id` → `key_epoch` |
 | `DELETE /account` | device + `reauth_token` | → `204`; deletes the log, snapshots, wraps, password file and devices |
 
