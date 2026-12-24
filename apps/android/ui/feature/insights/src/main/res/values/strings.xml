@@ -411,6 +411,9 @@
     <string name="impulse_vs_up">Up from %1$s in %2$s.</string>
     <string name="impulse_vs_down">Down from %1$s in %2$s.</string>
     <string name="impulse_vs_flat">About the same as %1$s (%2$s).</string>
+    <string name="impulse_vs_up_whole">Up from %1$s in all of %2$s.</string>
+    <string name="impulse_vs_down_whole">Down from %1$s in all of %2$s.</string>
+    <string name="impulse_vs_flat_whole">About the same as all of %1$s (%2$s).</string>
     <string name="impulse_vs_none">No purchases in %1$s to compare with.</string>
     <string name="impulse_mostly_one">Mostly %1$s.</string>
     <string name="impulse_mostly_two">Mostly %1$s and %2$s.</string>

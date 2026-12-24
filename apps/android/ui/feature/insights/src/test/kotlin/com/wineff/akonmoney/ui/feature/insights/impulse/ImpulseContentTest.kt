@@ -26,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.test.assertEquals
 
@@ -80,6 +81,19 @@ class ImpulseContentTest {
         compose.onNodeWithText("No purchases in October to compare with.").assertIsDisplayed()
         compose.onNodeWithText("(your amount · 4 tags)").assertIsDisplayed()
         compose.onNodeWithText("No small extras in November.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a cut previous month reads as all of that month`() {
+        var state by mutableStateOf(impulseState(from = LocalDate.parse("2026-10-15")))
+        compose.setContent { AkonTheme { ImpulseContent(state, ImpulseActions()) } }
+        compose.onNodeWithText("Up from 39% in all of October. Mostly Coffee and Snacks.").assertIsDisplayed()
+
+        state = impulseState(SAMPLE_IMPULSE.copy(trend = ImpulseTrend.Flat, trendPoints = 0), from = LocalDate.parse("2026-10-15"))
+        compose.onNodeWithText("About the same as all of October (39%). Mostly Coffee and Snacks.").assertIsDisplayed()
+
+        state = impulseState(SAMPLE_IMPULSE.copy(trend = ImpulseTrend.Down, trendPoints = 1), from = LocalDate.parse("2026-10-15"))
+        compose.onNodeWithText("Down from 39% in all of October. Mostly Coffee and Snacks.").assertIsDisplayed()
     }
 
     @Test

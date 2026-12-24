@@ -35,6 +35,7 @@ data class HeadlineUi(
     val threshold: String,
     val custom: Boolean,
     val tagCount: Int,
+    val previousWhole: Boolean,
 )
 
 @Immutable

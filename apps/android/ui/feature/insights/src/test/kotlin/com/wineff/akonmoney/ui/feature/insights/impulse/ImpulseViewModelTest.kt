@@ -177,6 +177,25 @@ class ImpulseViewModelTest {
     }
 
     @Test
+    fun `the trend names the whole previous month only when the period cuts that month's bar`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertFalse(assertNotNull(viewModel.state.value.headline).previousWhole)
+
+        viewModel.setCustomRange(LocalDate.parse("2026-10-15"), LocalDate.parse("2026-11-14"))
+        advanceUntilIdle()
+        assertTrue(assertNotNull(viewModel.state.value.headline).previousWhole)
+
+        viewModel.setCustomRange(LocalDate.parse("2026-10-01"), LocalDate.parse("2026-11-14"))
+        advanceUntilIdle()
+        assertFalse(assertNotNull(viewModel.state.value.headline).previousWhole)
+
+        impulse.reportOf = { SAMPLE_IMPULSE.copy(months = IMPULSE_MONTHS.takeLast(1)) }
+        viewModel.setCustomRange(LocalDate.parse("2026-10-20"), LocalDate.parse("2026-11-14"))
+        advanceUntilIdle()
+        assertFalse(assertNotNull(viewModel.state.value.headline).previousWhole)
+    }
+
+    @Test
     fun `a period change asks for its range and clears the selected month and cell`() = runTest(dispatcher) {
         val viewModel = started()
         viewModel.selectMonth(YearMonth.of(2026, 10))

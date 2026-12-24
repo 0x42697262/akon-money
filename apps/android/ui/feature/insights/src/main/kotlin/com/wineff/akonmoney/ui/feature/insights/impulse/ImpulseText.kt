@@ -132,9 +132,9 @@ internal fun versusText(headline: HeadlineUi): String {
     val rate = headline.previousRate.orEmpty()
     val versus =
         when (headline.trend) {
-            ImpulseTrend.Up -> stringResource(R.string.impulse_vs_up, rate, previous)
-            ImpulseTrend.Down -> stringResource(R.string.impulse_vs_down, rate, previous)
-            ImpulseTrend.Flat -> stringResource(R.string.impulse_vs_flat, previous, rate)
+            ImpulseTrend.Up -> stringResource(versus(headline, VersusKind.Up), rate, previous)
+            ImpulseTrend.Down -> stringResource(versus(headline, VersusKind.Down), rate, previous)
+            ImpulseTrend.Flat -> stringResource(versus(headline, VersusKind.Flat), previous, rate)
             ImpulseTrend.NoEarlier -> stringResource(R.string.impulse_vs_none, previous)
         }
     val mostly =
@@ -144,6 +144,23 @@ internal fun versusText(headline: HeadlineUi): String {
             else -> stringResource(R.string.impulse_mostly_two, headline.mostly[0], headline.mostly[1])
         }
     return listOfNotNull(versus, mostly).joinToString(ImpulseConstants.SENTENCE_SEPARATOR)
+}
+
+private enum class VersusKind { Up, Down, Flat }
+
+@StringRes
+private fun versus(headline: HeadlineUi, kind: VersusKind): Int = if (headline.previousWhole) {
+    when (kind) {
+        VersusKind.Up -> R.string.impulse_vs_up_whole
+        VersusKind.Down -> R.string.impulse_vs_down_whole
+        VersusKind.Flat -> R.string.impulse_vs_flat_whole
+    }
+} else {
+    when (kind) {
+        VersusKind.Up -> R.string.impulse_vs_up
+        VersusKind.Down -> R.string.impulse_vs_down
+        VersusKind.Flat -> R.string.impulse_vs_flat
+    }
 }
 
 @Composable

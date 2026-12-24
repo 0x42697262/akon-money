@@ -40,7 +40,13 @@ internal class ImpulseTags(tags: List<Tag>) {
     fun known(ids: List<Long>): List<Tag> = ids.mapNotNull(byId::get)
 }
 
-internal fun headlineUi(report: ImpulseReport, today: LocalDate, format: CurrencyFormat, custom: Boolean): HeadlineUi? {
+internal fun headlineUi(
+    report: ImpulseReport,
+    today: LocalDate,
+    format: CurrencyFormat,
+    custom: Boolean,
+    range: DateRange = DateRange(),
+): HeadlineUi? {
     val current = report.current ?: return null
     return HeadlineUi(
         month = current.month,
@@ -57,7 +63,14 @@ internal fun headlineUi(report: ImpulseReport, today: LocalDate, format: Currenc
         threshold = money(report.thresholdMinor, format),
         custom = custom,
         tagCount = report.tagIds.size,
+        previousWhole = cutsPreviousMonth(report, current.month, range),
     )
+}
+
+private fun cutsPreviousMonth(report: ImpulseReport, month: YearMonth, range: DateRange): Boolean {
+    val previous = month.minusMonths(1)
+    val from = range.from ?: return false
+    return report.months.any { it.month == previous } && from.isAfter(previous.atDay(1))
 }
 
 internal fun topTagsUi(report: ImpulseReport, tags: ImpulseTags, format: CurrencyFormat): List<TopTagUi> {

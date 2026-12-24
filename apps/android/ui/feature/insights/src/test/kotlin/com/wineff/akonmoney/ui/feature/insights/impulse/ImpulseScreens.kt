@@ -1,12 +1,14 @@
 package com.wineff.akonmoney.ui.feature.insights.impulse
 
 import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.report.ImpulseReport
 import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.state.LoadState
+import java.time.LocalDate
 import java.time.YearMonth
 
 val IMPULSE_PESO = CurrencyFormat("₱", 2)
@@ -17,6 +19,7 @@ fun impulseState(
     range: InsightsRange = InsightsRange.All,
     month: YearMonth? = null,
     cell: Int? = null,
+    from: LocalDate? = null,
 ): ImpulseState {
     val months = monthBarsUi(report, IMPULSE_PESO)
     val heat = heatUi(report, IMPULSE_PESO)
@@ -24,7 +27,7 @@ fun impulseState(
         load = LoadState.Content,
         period = InsightsPeriod(range),
         empty = impulseEmpty(report),
-        headline = headlineUi(report, IMPULSE_TODAY, IMPULSE_PESO, custom),
+        headline = headlineUi(report, IMPULSE_TODAY, IMPULSE_PESO, custom, DateRange(from, from?.let { IMPULSE_TODAY })),
         topTags = topTagsUi(report, ImpulseTags(IMPULSE_TAGS), IMPULSE_PESO),
         moreTags = (report.topTags.size - ImpulseConstants.TOP_TAGS).coerceAtLeast(0),
         months = months,
