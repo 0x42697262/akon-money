@@ -4,8 +4,10 @@
 # .github/workflows/ci.yml for the exact SHA counts: pull request runs, other branches, other commits and
 # forks never do. The newest such run decides, and only once it has completed: a queued or running one is
 # not waited for, so the release runs the checks itself and is never slower than without this lookup.
-# Prints the passing run's id. Needs GITHUB_REPOSITORY and a gh token with actions: read.
-# Exit: 0 passed, 3 no completed run (run the checks), 1 failed, cancelled or the API failed, 2 usage.
+# Only a completed failure or timed_out fails the release; anything that proves neither (cancelled, skipped,
+# no conclusion, ...) runs the checks. Prints the deciding run's id when it passed or failed.
+# Needs GITHUB_REPOSITORY and a gh token with actions: read.
+# Exit: 0 passed, 3 no proof either way (run the checks), 1 failed, timed out or the API failed, 2 usage.
 # Usage: scripts/ci-passed.sh COMMIT_SHA
 set -euo pipefail
 
@@ -60,10 +62,20 @@ if [ "$run_status" != completed ]; then
     "(push the tag after main's CI has passed to skip it)" >&2
   exit "$EXIT_RUN_CHECKS"
 fi
-if [ "$run_conclusion" = success ]; then
-  echo "CI run $run_id already passed on $sha" >&2
-  echo "$run_id"
-  exit "$EXIT_PASSED"
-fi
-echo "ERROR: CI run $run_id on $sha ended with '${run_conclusion:-no conclusion}'" >&2
-exit "$EXIT_FAILED"
+case "$run_conclusion" in
+  success)
+    echo "CI run $run_id already passed on $sha" >&2
+    echo "$run_id"
+    exit "$EXIT_PASSED"
+    ;;
+  failure | timed_out)
+    echo "ERROR: CI run $run_id on $sha ended with '$run_conclusion'" >&2
+    echo "$run_id"
+    exit "$EXIT_FAILED"
+    ;;
+  *)
+    echo "CI run $run_id on $sha ended with '${run_conclusion:-no conclusion}', which proves nothing;" \
+      "the release runs scripts/check.sh" >&2
+    exit "$EXIT_RUN_CHECKS"
+    ;;
+esac

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Proves scripts/ci-passed.sh trusts only a push-to-main run of ci.yml in this repository for the exact
 # commit: success passes (exit 0), a queued or running one is not waited for (exit 3, run the checks),
-# failed, cancelled or timed-out fails (exit 1), and pull request, other-branch, other-commit or fork runs
-# count as no run (exit 3).
+# only a failed or timed-out run fails (exit 1, printing its id), any other conclusion (cancelled, skipped,
+# none, ...) runs the checks (exit 3), and pull request, other-branch, other-commit or fork runs count as no
+# run (exit 3).
 # Runs the script against a fake gh on PATH that replays canned API answers.
 # Usage: scripts/tests/ci-passed.sh
 set -euo pipefail
@@ -91,7 +92,7 @@ answers "$(run 503 push main "$sha" queued "")" "$(run 503 push main "$sha" comp
 expect "a queued run is not waited for: the release runs the checks" 3 1 ""
 
 answers "$(run 503 push main "$sha" completed failure)"
-expect "a failed run fails" 1 1 ""
+expect "a failed run fails and prints its id" 1 1 503
 if grep -qF "503" "$sandbox/stderr" && grep -qF "failure" "$sandbox/stderr"; then
   echo "ok: a failed run is named with its conclusion"
 else
@@ -99,14 +100,13 @@ else
   failures=$((failures + 1))
 fi
 
-answers "$(run 505 push main "$sha" completed cancelled)"
-expect "a cancelled run fails" 1 1 ""
-
 answers "$(run 506 push main "$sha" completed timed_out)"
-expect "a timed-out run fails" 1 1 ""
+expect "a timed-out run fails and prints its id" 1 1 506
 
-answers "$(run 507 push main "$sha" completed "")"
-expect "a completed run with no conclusion fails" 1 1 ""
+for conclusion in cancelled skipped stale startup_failure neutral action_required ""; do
+  answers "$(run 507 push main "$sha" completed "$conclusion")"
+  expect "a run that ended '$conclusion' proves nothing: the release runs the checks" 3 1 ""
+done
 
 answers ""
 expect "no run for the commit means none found" 3 1 ""
@@ -138,11 +138,11 @@ expect "a run of another workflow file is never trusted" 3 1 ""
 answers "$(run 515 pull_request main "$sha" completed success)
 $(run 516 push feature "$sha" completed success)
 $(run 517 push main "$sha" completed failure)"
-expect "only the push run on main counts among others" 1 1 ""
+expect "only the push run on main counts among others" 1 1 517
 
 answers "$(run 520 push main "$sha" completed failure)
 $(run 518 push main "$sha" completed success)"
-expect "the newest push run on main decides" 1 1 ""
+expect "the newest push run on main decides" 1 1 520
 
 answers "$(run 518 push main "$sha" completed failure)
 $(run 521 push main "$sha" completed success)"

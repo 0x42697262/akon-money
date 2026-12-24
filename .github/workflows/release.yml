@@ -40,7 +40,8 @@ jobs:
           case "$status" in
             0) echo "checks=skip" >> "$GITHUB_OUTPUT" ;;
             3) echo "checks=run" >> "$GITHUB_OUTPUT" ;;
-            *) echo "::error::CI on main did not pass for $sha (exit $status); fix main or re-run CI, then push a new tag"; exit 1 ;;
+            1) echo "::error::CI run $run_id on main failed for $sha. Fix main and push a new version, or re-run CI if it was a flake, then re-run this release"; exit 1 ;;
+            *) echo "::error::scripts/ci-passed.sh stopped with exit $status for $sha"; exit 1 ;;
           esac
           { echo "sha=$sha"; echo "run=$run_id"; } >> "$GITHUB_OUTPUT"
 

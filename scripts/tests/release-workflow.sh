@@ -156,6 +156,7 @@ failed_ci_fails_the_release() {
     && [ "$(grep -c 'checks=run' "$workflow" || true)" = 1 ] \
     && grep -qE $'\t {12}0\\) echo "checks=skip" >> "\\$GITHUB_OUTPUT" ;;$' <<<"$lookup" \
     && grep -qE $'\t {12}3\\) echo "checks=run" >> "\\$GITHUB_OUTPUT" ;;$' <<<"$lookup" \
+    && grep -qE $'\t {12}1\\) echo "::error::CI run \\$run_id on main failed for \\$sha[^"]*re-run CI[^"]*re-run[^"]*"; exit 1 ;;$' <<<"$lookup" \
     && grep -qE $'\t {12}\\*\\) echo "::error::[^"]*"; exit 1 ;;$' <<<"$lookup" \
     && ! grep -qE 'continue-on-error' <<<"$build"
 }
@@ -176,7 +177,7 @@ check "after checkout and before the build, the CI lookup asks about the checked
 check "the CI lookup asks only for ci.yml push runs on main for the exact SHA" ci_query_filters_push_main_and_sha
 check "--skip-checks is passed only when the CI lookup's output is skip" skip_checks_only_when_ci_passed
 check "the CI lookup never waits for a run: its step times out within $LOOKUP_MAX_MINUTES minutes" lookup_does_not_wait
-check "a failed, cancelled or timed-out CI run fails the release; only none found runs the checks" \
+check "a failed or timed-out CI run fails the release with recovery advice; exit 3 runs the checks" \
   failed_ci_fails_the_release
 
 [ "$failures" = 0 ]
