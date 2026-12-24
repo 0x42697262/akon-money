@@ -382,7 +382,9 @@ Capture rules:
      live `sync_account`, register and outbox are unchanged, and capture goes on against them;
   2. the sealed identity file is written atomically: a temp file, `fsync` of the file, a rename,
      `fsync` of the directory, so a power loss cannot bring the old file back after step 3;
-  3. one transaction, under the store's connection lock (so no write lands in between), applies
+  3. holding the store's connection lock, the flow first writes any automatic backup it needs (the
+     online backup cannot run inside a write transaction on the same connection), then one
+     transaction, still under that lock (so no write lands in between), applies
      the flow's local part (§14.2, §14.3, §14.5) against the live tables as they are at that
      moment, sets `sync_account` to the new identity, adds the previous `device_id` to
      `sync_former_ids`, and deletes `sync_pending_identity`.
@@ -393,13 +395,15 @@ Capture rules:
 - **Identity check on open.** `:data` passes the identity's `account_id` and `device_id` (not the
   secrets) to the store when it opens the database, or says that the identity is unknown. Four
   cases, checked in this order:
-  - **Resume:** `sync_pending_identity` has a row, or the identity names an id in
-    `sync_former_ids`. An identity flow was interrupted; this is never a mismatch, and nothing has
-    been replaced yet. If the identity names the pending identity, the file write finished: run
-    step 3 (fetching the staged state again with the new token if it is incomplete). Otherwise the
-    file write did not happen and the new token is lost: delete the pending row and the stage, and
-    ask the user to sign in again. Until step 3 runs, the live register is complete, so capture and
-    the per-entity bump work as always, and step 3 later takes every such edit into account.
+  - **Resume:** `sync_pending_identity` has a row, or the identity names an id in `sync_former_ids`.
+    An identity flow was interrupted; this is never a mismatch, and nothing has been replaced yet.
+    If the identity names the pending identity, the file write finished: run step 3 (fetching the
+    staged state again with the new token if it is incomplete; if that token has expired,
+    `DEVICE_ACTIVATION_TTL`, the fetch gets `401`: delete the pending row and the stage, and ask the
+    user to sign in again). Otherwise the file write did not happen and the new token is lost:
+    delete the pending row and the stage, and ask the user to sign in again. Until step 3 runs, the
+    live register is complete, so capture and the per-entity bump work as always, and step 3 later
+    takes every such edit into account.
   - **Match:** the identity's `account_id` and `device_id` equal `sync_account`'s: sync as normal.
   - **Unknown, never destructive:** `sync_account` exists but the identity file is missing or cannot
     be read (an AndroidKeyStore key the OS invalidated, an unseal error, a transient failure), or
@@ -672,8 +676,21 @@ then joins.
    `SyncServerKeyMismatch`.
 3. `POST /v1/login/finish` (`login_id`, finalization, device) → `account_id`, device token,
    `key_epoch`, `W_p`. A failed proof is `401 LoginFailed`, the same for an unknown account.
-4. Unwrap DK, seal it (§14.7), and download the snapshot and the tail into `sync_rejoin_stage`;
-   the join or re-join rules below apply it.
+4. Unwrap DK; write `sync_pending_identity` and the sealed identity file (§8 write order, steps
+   1–2).
+5. Download the account's snapshot and tail into `sync_rejoin_stage`, with the stage's own cursor,
+   device seqs, deferred ops and rejected ops, and the usual §10 checks. The live register, outbox
+   and tables are untouched, and local edits go on as usual (with the old `device_id`).
+6. Apply the stage in the §8 step-3 transaction, by the join or re-join rules below. Before that
+   transaction begins, while already holding the store's connection lock, the flow writes the
+   automatic backup it needs (the SQLite online backup cannot run inside a write transaction on the
+   same connection); holding the lock from the backup through the commit means no write lands in
+   between.
+
+This is the only order. The stage's deferred and rejected ops (§7.3) are kept with it: a join
+installs them in place of the live ones (which belong to the old account or to no account); a
+re-join merges them with the live `sync_pending` and `sync_rejected` rows by `op_id`. A stage with
+no `sync_pending_identity` row (a crash, or a resume that gave up) is deleted on the next open.
 
 **Join: signing in replaces local data** (decided 2026-12-25, A3). Two histories are never merged.
 This applies when neither the identity file nor `sync_account` names the account being signed into
@@ -684,11 +701,9 @@ such a device when it holds data:
    data. A backup is saved first.");
 2. writes an automatic `.db` backup with the existing snapshot code (`snapshot_to_file`) into
    app-private storage, named `akon-money-before-sign-in-<date>.db`, and stops if that fails;
-3. downloads the account's snapshot and tail into `sync_rejoin_stage` (the live tables are
-   untouched, and the app works as usual meanwhile), then, in the §8 step-3 transaction, writes the
-   automatic backup again if any write landed since step 2, and replaces every synced table with
-   the staged state; device-only settings (`sync-app-state.md`) stay. Because step 3 holds the
-   store's connection lock, no write lands between that backup and the replacement.
+3. signs in (steps 1–5 above), then, holding the connection lock, writes the automatic backup
+   again if any write landed since step 2 and, in the §8 step-3 transaction, replaces every synced
+   table with the staged state; device-only settings (`sync-app-state.md`) stay.
 
 The Backup screen offers the automatic backup for export (phase 5). The newest
 `AUTO_BACKUPS_KEPT` are kept; they live in app-private storage, so uninstalling the app deletes
@@ -703,12 +718,9 @@ Its data is this account's data plus edits it could not push, so nothing is repl
 the original last-writer-wins order between devices is kept:
 
 1. write the automatic `.db` backup, as for a join;
-2. sign in (steps 1–4 above) for a new `device_id`, token and DK, write `sync_pending_identity` and
-   the identity file (§8 write order, steps 1–2);
-3. download the account's snapshot and tail into `sync_rejoin_stage`, with its own cursor and
-   device seqs and the usual §10 checks. The live register, outbox and tables are untouched, and
-   local edits go on as usual (with the old `device_id` in their HLCs);
-4. in the §8 step-3 transaction (under the connection lock), with `P` = the **live** register at
+2. sign in (steps 1–5 above) for a new `device_id`, token and DK; the stage now holds the
+   account's state, and local edits went on as usual meanwhile;
+3. in the §8 step-3 transaction (under the connection lock), with `P` = the **live** register at
    that moment (so every edit made up to then counts, including edits made after a crash and
    before a resumed re-join) and `R` = the staged row of the same entity, re-push what the server
    lacks. For each `P` whose `R` is missing or has a lower HLC:
@@ -728,9 +740,9 @@ the original last-writer-wins order between devices is kept:
    one op per device per lost entity and one of them wins. Every other live row, and the old
    outbox, is dropped: its state is already in the staged state or lost to a newer edit. In the
    same transaction the staged rows become the register, the re-push ops are applied on top, the
-   staged cursor and device seqs are installed, the stage is emptied, `sync_account` takes the new
-   identity, and the tables are materialized;
-5. show what happened ("12 changes made offline were kept; 1 was replaced by a newer change on
+   staged cursor, device seqs, deferred and rejected ops are installed (merged with the live ones),
+   the stage is emptied, `sync_account` takes the new identity, and the tables are materialized;
+4. show what happened ("12 changes made offline were kept; 1 was replaced by a newer change on
    another device; 2 changes to items a stolen device had stamped in the future were kept"), then
    pull on from the staged cursor.
 
