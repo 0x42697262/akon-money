@@ -528,10 +528,10 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
 32 random bytes plus a 2-byte checksum (the first 2 bytes of
 SHA-256(`"akon-money/v1/recovery-checksum"` ‖ key)) = 34 bytes, written in Crockford base32 as 55
 characters in 11 groups of 5. 55 characters hold 275 bits, so the last 3 bits are zero, and a
-decoder treats non-zero spare bits as a typo. Input ignores case, spaces and hyphens and maps `I`, `L` → `1`,
-`O` → `0`. A checksum mismatch is caught offline (`RecoveryKeyTypo`). The app shows it once at
-sign-up (and after a key rotation or a replacement), blocks screenshots, and offers a printable
-sheet with the account name and server URL.
+decoder treats non-zero spare bits as a typo. Input ignores case, spaces and hyphens and maps `I`,
+`L` → `1`, `O` → `0`. A checksum mismatch is caught offline (`RecoveryKeyTypo`). The app shows it
+once at sign-up (and after a key rotation or a replacement), blocks screenshots, and offers a
+printable sheet with the account name and server URL.
 
 **Confirmation types back the last group only** (decided 2026-12-25, C2): the user types the last
 5 characters, compared after the same input normalization, before the key counts as saved. This
@@ -605,8 +605,8 @@ The old `device_id` stays revoked; its ops already in the log keep their HLCs.
 - **Change** (signed in): re-authenticate (`/v1/reauth/start`, `/v1/reauth/finish`, an OPAQUE login
   bound to this device, giving a `reauth_token` valid `REAUTH_TTL`); run a new registration with the
   new passphrase (`/v1/passphrase/start`); `PUT /v1/passphrase` with the upload and the new `W_p`
-  (sealed with its version + 1). No data is re-encrypted. Other devices stay signed in (each has its own
-  token); the screen offers an optional "Also sign out other devices", off by default, sent as
+  (sealed with its version + 1). No data is re-encrypted. Other devices stay signed in (each has its
+  own token); the screen offers an optional "Also sign out other devices", off by default, sent as
   `sign_out_others` (decided 2026-12-25, B3).
 - **Forgot the passphrase:** type `RK` → `POST /v1/recovery/start` (`account_name`, `auth_r`) →
   `recovery_token` (valid `REAUTH_TTL`), `W_r`, `key_epoch` (an unknown account or a wrong key gets
@@ -1003,11 +1003,11 @@ the exact `ErrorCode` and an unchanged local database:
 
 1. Envelope and padding encoding against frozen vectors; the 1,024-byte floor; non-zero padding
    is malformed.
-2. `SeqGap` (one op dropped); `DeviceSeq` (a device's op dropped and renumbered, two ops
-   reordered, an old op replayed under a new seq); `OwnOps` (an op under this device's id it never
-   wrote); `Header` and `Aead` (one bit flipped in each header field and in the body, bodies swapped,
-   an envelope moved to another account or epoch, a plaintext body); `Rollback` (a lower head, an
-   older snapshot after a newer one, a lower epoch at sign-in and in a response).
+2. `SeqGap` (one op dropped); `DeviceSeq` (a device's op dropped and renumbered, two ops reordered,
+   an old op replayed under a new seq); `OwnOps` (an op under this device's id it never wrote);
+   `Header` and `Aead` (one bit flipped in each header field and in the body, bodies swapped, an
+   envelope moved to another account or epoch, a plaintext body); `Rollback` (a lower head, an older
+   snapshot after a newer one, a lower epoch at sign-in and in a response).
 3. A newer epoch is `KeyEpochChanged` with no decryption attempted (L2).
 4. High-water marks survive sign-out, re-join and a restore; a fresh install has none.
 5. Snapshot chunks reordered, dropped or swapped fail the chunk AEAD.

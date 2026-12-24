@@ -8,9 +8,9 @@
 - Recorded from: the owner's decisions of 2026-12-24 and 2026-12-25 in
   `docs/planning/sync/proposal.md` §1–5, §8 and §9 (A1–C3), the owner's final decision on the
   minimum passphrase length (12, 2026-12-25), the round-3 design review of this lane (rollback,
-  re-join, restore and HLC fixes in `docs/sync-protocol.md`), and the research behind it in the same folder
-  (`research-signal.md`, `research-etebase-actual.md`, `research-hosting.md`; gitignored, local
-  only, every claim there cited to a pinned commit or vendor page)
+  re-join, restore and HLC fixes in `docs/sync-protocol.md`), and the research behind it in the same
+  folder (`research-signal.md`, `research-etebase-actual.md`, `research-hosting.md`; gitignored,
+  local only, every claim there cited to a pinned commit or vendor page)
 - Detailed in: [`docs/sync-protocol.md`](../sync-protocol.md) (draft v1, with the test plan and
   the passphrase policy), [`docs/threat-model.md`](../threat-model.md) and
   [`docs/sync-app-state.md`](../sync-app-state.md) (which `app_state` keys sync)
@@ -87,12 +87,15 @@ the server cannot read an amount, so that rule needs a restatement for this proj
     with an optional "Also sign out other devices";
   - forgot the passphrase: unwrap DK with the recovery key, then set a new passphrase;
   - lost device or suspected leak ("rotate keys"): a new DK, key epoch + 1, a new snapshot, new
-    wraps and a new recovery key; the other devices are signed out and sign in again.
-- **Devices:** each device has its own random token, stored hashed on the server; unlinking a
-  device revokes its token. Removing a device does not rotate keys by default; rotation runs
-  automatically when the reason given is "Lost or stolen" (decided 2026-12-25). A device is added by passphrase sign-in. Linking by QR code from an
-  existing device (an ephemeral key plus a single-use token valid for 10 minutes) is deferred to a
-  later phase (decided 2026-12-25); its design is sketched in `docs/sync-protocol.md` §14.8.
+    wraps and a new recovery key; the other devices are signed out and re-join with the
+    passphrase, keeping the edits they could not push.
+- **Devices:** each device has its own random token, stored hashed on the server; unlinking a device
+  revokes its token. Removing a device does not rotate keys by default; rotation runs automatically
+  when the reason given is "Lost or stolen" (decided 2026-12-25). Revoking another device, like
+  every privileged action, needs a fresh passphrase re-auth. A device is added by passphrase
+  sign-in. Linking by QR code from an existing device (an ephemeral key plus a single-use token
+  valid for 10 minutes) is deferred to a later phase (decided 2026-12-25); its design is sketched in
+  `docs/sync-protocol.md` §14.8.
 - **On the phone:** DK and the device token are sealed with an AndroidKeyStore key and stored
   outside the database. Keys and wraps never go into `app_state`, because `.db` backups carry
   that table.
@@ -158,10 +161,10 @@ setting except three device-only keys, chosen by the owner on 2026-12-25:
   for the crypto, fault injection (a server that drops, reorders or replays ops) and reviewer
   mutation tests.
 - Only these crypto crates, and no hand-rolled primitives: `opaque-ke` 4.x, and RustCrypto
-  `chacha20poly1305`, `argon2` and `hkdf` (with `sha2`). `chacha20poly1305` has an NCC Group audit; `opaque-ke`
-  was audited by NCC Group in 2021 on an older version; `argon2` and `hkdf` state no audit. The
-  owner accepted all four (2026-12-25) on condition that each is pinned to an exact version,
-  checked with `cargo deny`, and pinned by RFC known-answer vectors.
+  `chacha20poly1305`, `argon2` and `hkdf` (with `sha2`). `chacha20poly1305` has an NCC Group audit;
+  `opaque-ke` was audited by NCC Group in 2021 on an older version; `argon2` and `hkdf` state no
+  audit. The owner accepted all four (2026-12-25) on condition that each is pinned to an exact
+  version, checked with `cargo deny`, and pinned by RFC known-answer vectors.
 
 ### 9. Phases
 

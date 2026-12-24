@@ -10,7 +10,8 @@ through UniFFI). The app is in daily use on the owner's phone: **existing on-dev
 always survive your changes** (see Hard constraints).
 
 **Today the shipped app is local-only:** no server, no sync, no auth; all data lives in one SQLite
-file on the device. **A server model is planned** ([ADR 0029](docs/adr/0029-server-model-e2ee-op-log-sync.md)):
+file on the device. **A server model is planned** (ADR 0029,
+[`docs/adr/0029-server-model-e2ee-op-log-sync.md`](docs/adr/0029-server-model-e2ee-op-log-sync.md)):
 one account per person, end-to-end encrypted op-log sync between that person's devices, a server
 that never reads content, no shared spaces and no PIN. It ships in phases (local ops and merge,
 crypto, server, Android); until the last phase ships, the app stays local-only and `README.md`
@@ -58,8 +59,9 @@ server/
 
 One host at a time. The AWS fallback (ECS or EC2, an axum binary over SQLite) is documented in
 ADR 0029, not built: there is no `server/aws/` unless the project has to leave Cloudflare, and then
-it replaces Cloudflare instead of running next to it. The sync rules never depend on the host: switching hosts is an adapter swap. Schema v8 (UUIDs, HLC,
-outbox, sync tables) lands in `crates/store` as a forward migration.
+it replaces Cloudflare instead of running next to it. The sync rules never depend on the host:
+switching hosts is an adapter swap. Schema v8 (UUIDs, HLC, outbox, sync tables) lands in
+`crates/store` as a forward migration.
 
 ## Architecture rules
 
@@ -105,9 +107,9 @@ Sync rules (ADR 0029; apply as soon as sync code lands):
   backups carry all of it. DK and the device token are sealed with AndroidKeyStore in a file under
   `noBackupFilesDir`.
 - Only the crypto crates ADR 0029 accepts (`opaque-ke` 4.x; RustCrypto `chacha20poly1305`,
-  `argon2`, `hkdf` with `sha2`), each pinned to an exact version, checked with `cargo deny` and pinned by RFC
-  known-answer vectors; no hand-rolled primitives. A new crypto crate needs an ADR. All crypto and sync rules live in Rust
-  (`crates/sync`); Kotlin passes bytes and shows codes.
+  `argon2`, `hkdf` with `sha2`), each pinned to an exact version, checked with `cargo deny` and
+  pinned by RFC known-answer vectors; no hand-rolled primitives. A new crypto crate needs an ADR.
+  All crypto and sync rules live in Rust (`crates/sync`); Kotlin passes bytes and shows codes.
 - Every synced write saves its op in the same transaction (the outbox). Merge is last writer wins
   per entity by HLC with the device id as the tiebreak. Sync-visible schema changes are additive;
   anything else raises the op `format_version`.
