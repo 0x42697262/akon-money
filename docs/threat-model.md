@@ -144,7 +144,8 @@
 - **Offline guessing after a server breach** is possible; the passphrase policy, the blocklist and
   the meter (protocol §13) are the only defense. The minimum length is 12 by the owner's choice,
   below NIST SP 800-63B rev 4's 15 for a single-factor password, so the blocklist and the meter
-  carry that much more weight. Two-secret mode, which would remove it, is off by
+  carry that much more weight. The meter refuses "Weak" (under 10^10 guesses) but accepts "Fair"
+  with a warning, and "Fair" falls to a large offline fleet in hours to years. Two-secret mode, which would remove it, is off by
   the owner's choice.
 - **A stolen unlocked device** keeps access until it is revoked and keys are rotated; data written
   before rotation stays readable to whoever copied DK.

@@ -402,11 +402,20 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
   sign-in no longer matches. NFC joins canonically equivalent forms (a precomposed `é` and `e` plus
   a combining accent) but keeps compatibility characters (full-width letters, ligatures) distinct,
   so a passphrase typed with a full-width keyboard differs from its ASCII look-alike.
-- **The meter** is a zxcvbn-style guess estimate (crate `zxcvbn`), fed the account name as a user
-  input, shown as a label and as an estimated offline cracking time at
+- **The meter** is a zxcvbn-style guess estimate (crate `zxcvbn`, its `guesses_log10`), fed the
+  account name as a user input, shown as a label and as an estimated offline cracking time at
   `ASSUMED_OFFLINE_GUESSES_PER_SECOND = 1e6` (a large rented fleet against Argon2id; unverified
-  estimate from the research). Proposed: refuse below `PASSPHRASE_MIN_GUESSES_LOG10 = 10` (zxcvbn's
-  top score) and warn below 14 (**open O-11**: block, warn, or meter only).
+  estimate from the research). **It blocks below "Fair"** (decided 2026-12-25, B1):
+
+  | Label | Estimate | Result | Time to try every guess at 1e6/s (at 1e3/s, one GPU) |
+  |---|---|---|---|
+  | Weak | below `PASSPHRASE_MIN_GUESSES_LOG10 = 10` | refused, with the reason | under 2.8 hours (under 116 days) |
+  | Fair | 10 up to `PASSPHRASE_STRONG_GUESSES_LOG10 = 14` | accepted, with a warning to make it longer | 2.8 hours to 3.2 years (116 days to 3,200 years) |
+  | Strong | 14 and above | accepted | over 3.2 years (over 3,200 years) |
+
+  The refusal runs after the length and blocklist checks and gives its own reason
+  (`SyncPassphraseWeak`). Refusing on an estimate is not a composition rule: it names no character
+  classes. "Fair" is weak against a well-funded offline attacker; the warning says so.
 - **Why the meter and the blocklist matter more here than in NIST's setting.** NIST's
   15-character minimum (which this app does not meet) and its
   note that "excessively large blocklists are of little incremental security benefit" assume an
@@ -629,7 +638,9 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `ARGON2_M_KIB` / `ARGON2_T` / `ARGON2_P` | 65,536 / 3 / 4 | client |
 | `PASSPHRASE_MIN_CODE_POINTS` | 12 (decided by the owner; NIST rev 4 says 15) | client |
 | `PASSPHRASE_MAX_CODE_POINTS` | 256 | client |
-| `PASSPHRASE_MIN_GUESSES_LOG10` | 10 (open O-11) | client |
+| `PASSPHRASE_MIN_GUESSES_LOG10` | 10: below is "Weak" and refused | client |
+| `PASSPHRASE_STRONG_GUESSES_LOG10` | 14: "Strong" from here | client |
+| `ASSUMED_OFFLINE_GUESSES_PER_SECOND` | 1e6 (display only) | client |
 | `RECOVERY_KEY_BYTES` / `RECOVERY_CHECKSUM_BYTES` | 32 / 2 | client |
 | `SERVER_MIN_FORMAT` / `SERVER_MAX_FORMAT` | 1 / 1 | server |
 | `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1` | client |
@@ -745,7 +756,8 @@ Canonically equivalent inputs (precomposed and decomposed accents) give the same
 while compatibility forms (full-width letters, ligatures) stay distinct under NFC; length counted
 in code points after normalization (combining marks, emoji); the exact boundary at
 `PASSPHRASE_MIN_CODE_POINTS` and `PASSPHRASE_MAX_CODE_POINTS`; blocklist hits on the whole
-passphrase only, case-insensitive, including context words; the meter threshold.
+passphrase only, case-insensitive, including context words; the label boundaries at exactly 10
+and 14, and a refusal below 10 with `SyncPassphraseWeak`.
 
 ### 19.7 Mutation tests (review)
 
@@ -766,7 +778,7 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-8 | Tombstone garbage collection once every device has pulled past it | after v1 |
 | O-9 | ~~`PASSPHRASE_MIN_CODE_POINTS`~~ **Decided 2026-12-25: 12** (owner, final; NIST rev 4 says 15, see §13) | done |
 | O-10 | **DECIDED 2026-12-25:** NFC, as NIST rev 4 recommends; frozen at the first account (§13) | done |
-| O-11 | The meter: block below a guess estimate, warn, or meter only | owner, phase 3 |
+| O-11 | **DECIDED 2026-12-25 (B1):** the meter blocks below "Fair" (estimate under 10^10 guesses) and warns on "Fair" (§13) | done |
 | O-12 | **DECIDED 2026-12-25 (A3):** signing in replaces local data with the account's, after an automatic `.db` backup; no merging (§14.3) | done |
 | O-13 | Passphrase change: sign out other devices by default or not | owner, phase 5 |
 | O-14 | QR device linking: an audited HPKE crate and its own review | after v1 |
