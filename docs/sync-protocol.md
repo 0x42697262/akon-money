@@ -481,8 +481,9 @@ a typo but cannot say which group.
    `key_epoch`, `W_p`. A failed proof is `401 LoginFailed`, the same for an unknown account.
 4. Unwrap DK, seal it (§14.7), load the snapshot and the tail.
 
-**Signing in replaces local data** (decided 2026-12-25, A3). Two histories are never merged.
-Signing in on a device that holds data:
+**Join: signing in replaces local data** (decided 2026-12-25, A3). Two histories are never
+merged. This applies when the device has no identity file, or its identity belongs to another
+account. Signing in on such a device when it holds data:
 
 1. says so before the sign-in completes ("This phone's data will be replaced by the account's
    data. A backup is saved first.");
@@ -491,9 +492,29 @@ Signing in on a device that holds data:
 3. replaces every synced table with the account's snapshot and tail; device-only settings
    (`sync-app-state.md`) stay.
 
-The Backup screen offers the automatic backup for export (phase 5); it lives in app-private
-storage, so uninstalling the app deletes it. A fresh install's seeded tags are replaced the same
-way. Sign-up is the opposite case: the device's data becomes the account's first snapshot.
+The Backup screen offers the automatic backup for export (phase 5). The newest
+`AUTO_BACKUPS_KEPT` are kept; they live in app-private storage, so uninstalling the app deletes
+them. A fresh install's seeded tags are replaced the same way. Sign-up is the opposite case: the
+device's data becomes the account's first snapshot.
+
+**Re-join: signing in again to the same account keeps offline edits.** A device whose identity
+belongs to this account signs in again after it was revoked (key rotation, recovery, "Also sign
+out other devices", a removal), after `KeyEpochChanged`, or after the identity check on open
+(§8). Its data is this account's data plus edits it could not push, so nothing is replaced
+blindly:
+
+1. write the automatic `.db` backup, as for a join;
+2. sign in (steps 1–4 above): a new `device_id`, token and DK, written to the identity file;
+3. rebuild the register from the account's snapshot and tail (the old register is set aside);
+4. take the old outbox: drop rows covered by the snapshot's `device_seqs[old device_id]` or seen
+   in the tail by `op_id`; for each remaining op, if its original HLC is above the rebuilt
+   register row of its entity, re-stamp it (a new HLC by §3 rule 1, the new `device_id`, the next
+   new `device_seq`, a new `op_id`), apply it locally and keep it in the outbox; otherwise drop it,
+   since it would have lost to a newer edit on every device anyway;
+5. materialize from the register and show what happened ("12 changes made offline were kept; 1
+   was replaced by a newer change on another device").
+
+The old `device_id` stays revoked; its ops already in the log keep their HLCs.
 
 ### 14.4 Passphrase change and recovery
 
@@ -531,8 +552,8 @@ sync settings.
 5. `POST /v1/keys/rotate` with `expected_epoch = e`, the wraps, the hash and `snapshot_id`. The
    server, atomically: sets the epoch to `e+1`, replaces the wraps, commits the snapshot, deletes
    the ops at or below `base_seq`. Afterwards it refuses ops under epoch `e` (`409 KeyEpochStale`).
-6. Show the new recovery key and confirm its last group (§14.1). Other devices sign in again with
-   the passphrase.
+6. Show the new recovery key and confirm its last group (§14.1). Other devices re-join with the
+   passphrase (§14.3) and keep the edits they could not push.
 
 ### 14.6 Devices
 
@@ -702,6 +723,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `SNAPSHOT_EVERY_OPS` / `SNAPSHOT_EVERY_BYTES` | 1,000 / 1 MiB | client |
 | `SNAPSHOT_STAGING_TTL` | 1 hour | server |
 | `MAX_DEVICES` | 6 | server |
+| `AUTO_BACKUPS_KEPT` | 3 automatic sign-in backups per device | client |
 | `ACCOUNT_QUOTA_BYTES` | 256 MiB | server |
 | `MAX_OPS_PER_DAY` | 100,000 per account (a restore or CSV import that changes 50,000 rows and removes as many fits in one day) | server |
 | `LOGIN_RATE` | 10 per minute per account and per IP | server |
