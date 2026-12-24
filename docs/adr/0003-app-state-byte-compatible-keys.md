@@ -1,6 +1,8 @@
 # 0003. Settings live in `app_state` with byte-compatible keys
 
 - Status: accepted
+- Amended by: [0029](0029-server-model-e2ee-op-log-sync.md) (`app_state` settings also sync;
+  keys and key wraps never go in `app_state`)
 - Recorded from: `c5b643a`, `8df26bb` (2026-11-14), `AGENTS.md`, `IncomeRepositoryTest.kt` (A-11)
 
 ## Context
