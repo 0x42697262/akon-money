@@ -30,7 +30,9 @@ exist for the port. Its rules:
 1. **Baseline.** Per tag, the weighted average (weights 1, 2, …, n, the newest heaviest) of the last
    six **complete** calendar months before today's month in the device zone; the window starts no
    earlier than the first spending month, and a month without spending counts as 0. Only spending
-   counts (transfers are out). The monthly amount is rounded once to minor units; the year is
+   counts (transfers are out), and an amount of zero or less counts nowhere: a restored row that
+   counts as 0 neither starts the window early nor counts as history. The monthly amount is rounded
+   once to minor units; the year is
    12 × the month. When there is spending but no complete month yet, the report has no tags
    (`window` is empty) and the screen says so.
 2. **Tag.** An expense counts under its first tag, as everywhere in Rust today (not the
@@ -133,9 +135,15 @@ different questions and the owner adjusts Impulse alone.
   growing in a stagger), "If you put it aside" (the growth line draws; ⚙ shows the rate) and the
   goal with "At your current pace" and "With this what-if" timelines.
 - The draft, the page, the open sheet and its texts live in `SavedStateHandle` (process death).
+- Every bar track in a list spans the full row under its name and value line, so the tracks of one
+  list share one width and a long amount never shortens its bar.
+- The savings (green) and warning (amber) texts take a theme-aware shade of the app's colors that
+  reaches 4.5:1 on every surface they sit on (background and the four surface containers), checked
+  over every theme preset, light and dark, with and without pure black.
 - Insights → Reports → **Scenarios** reads "Try what-ifs on ₱X a year" (loaded only once Reports
   opens, with its own Retry); Settings → General → Reports → **Scenarios** sums up the growth,
-  length and goal and opens the report with Adjust open (`adjust = true`, once).
+  length and goal and opens the report with Adjust open (`adjust = true`, once). The opened flag is
+  saved only with the first loaded report, so a process death before the load still opens Adjust.
 
 ## Consequences
 

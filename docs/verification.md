@@ -308,6 +308,9 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   combined" until that tag is changed.
 - [ ] Home: ⋮ → Rename and Delete work at once; Delete has **Undo**. After a process kill in the
   editor (with the tag sheet open), the what-if, its unsaved changes and the sheet come back.
+- [ ] Restore a backup with a zero-amount row in an old month: Scenarios' yearly amount and window
+  do not change because of it. In every theme preset (light and dark, pure black on and off) the
+  green savings and amber warning texts stay easy to read.
 - [ ] Settings → General → **Reports → Scenarios** reads "Default growth, default length" (then
   e.g. "6.5% a year, 20 years, goal ₱200,000") and opens Scenarios with Adjust open, once.
 - [ ] No spending shows "No spending yet"; spending only this month shows "No complete month yet";
