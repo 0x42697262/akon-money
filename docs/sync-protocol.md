@@ -337,13 +337,24 @@ pre-migration copy `<db>.pre-v7.bak` is made as for every step. Proposed shape (
 
 Capture rules:
 
-- Capture runs only while `sync_account` has a row that matches the identity file (§14.7).
-  Before sign-up nothing is captured; the first snapshot (§11) carries the whole state.
+- Capture runs while `sync_account` has a row and the identity check below did not find a
+  mismatch. Before sign-up nothing is captured; the first snapshot (§11) carries the whole state.
 - **Identity check on open.** `:data` passes the identity's `account_id` and `device_id` (not the
-  secrets) to the store when it opens the database. If `sync_account` does not match, or exists
-  with no identity file, the database came from a backup, a copy or an interrupted restore: the
-  store empties every `sync_*` table in one transaction; if an identity exists, the device then
-  re-joins (§14.3).
+  secrets) to the store when it opens the database, or says that the identity is unknown. Three
+  cases:
+  - **Match:** sync as normal.
+  - **Mismatch:** the identity file was read and names another `account_id` or `device_id` than
+    `sync_account`. The database belongs to another device or account (a copied file, an
+    interrupted restore). The store empties every `sync_*` table in one transaction, and the device
+    re-joins (§14.3) with an empty previous register, so its tables become the account's data.
+  - **Unknown:** `sync_account` exists, but the identity file is missing or cannot be read (an
+    AndroidKeyStore key the OS invalidated, an unseal error, a transient failure). **Nothing is
+    emptied or dropped:** the register, outbox and `sync_own_ops` stay; local edits keep being
+    captured into the outbox under the old `device_id`, so no edit escapes sync; no network sync
+    runs; the app asks the user to sign in again. A read failure is retried on the next open.
+    Signing in to the account named by `sync_account.account_id` is a re-join with the kept
+    register (§14.3); signing in to another account is a join (local data replaced after the
+    automatic backup).
 - Every store write that changes a synced entity, including bulk ones (CSV import, backup restore,
   rename category, delete many, restore many, rebase main currency, tag bulk add and remove),
   writes in the same transaction: the domain rows, the new `sync_entity` row, and one outbox row
@@ -566,9 +577,10 @@ a typo but cannot say which group.
    `key_epoch`, `W_p`. A failed proof is `401 LoginFailed`, the same for an unknown account.
 4. Unwrap DK, seal it (§14.7), load the snapshot and the tail.
 
-**Join: signing in replaces local data** (decided 2026-12-25, A3). Two histories are never
-merged. This applies when the device has no identity file, or its identity belongs to another
-account. Signing in on such a device when it holds data:
+**Join: signing in replaces local data** (decided 2026-12-25, A3). Two histories are never merged.
+This applies when neither the identity file nor `sync_account` names the account being signed into
+(a fresh install, a device that never synced, or one synced with another account). Signing in on
+such a device when it holds data:
 
 1. says so before the sign-in completes ("This phone's data will be replaced by the account's
    data. A backup is saved first.");
@@ -584,7 +596,8 @@ device's data becomes the account's first snapshot.
 
 **Re-join: signing in again to the same account keeps offline edits.** A device whose data
 belongs to this account signs in again after it was revoked (key rotation, recovery, "Also sign
-out other devices", a removal), after `KeyEpochChanged`, or while its identity is unknown (§8).
+out other devices", a removal), after `KeyEpochChanged`, after an identity mismatch, or while its
+identity is unknown (§8).
 Its data is this account's data plus edits it could not push, so nothing is replaced blindly, and
 the original last-writer-wins order between devices is kept:
 

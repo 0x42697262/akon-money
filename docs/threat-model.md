@@ -73,6 +73,7 @@
 | S | Another app reads the device token to act as this device | token sealed by AndroidKeyStore in `noBackupFilesDir`; app-private storage | P3, P5 |
 | T | A tampered APK | release signing in a separate job, certificate pinned in `scripts/sign-apk.sh` | now |
 | D | A device revoked while offline (rotation, recovery, sign-out-others) loses the edits it could not push | re-join of the same account keeps and re-stamps the outbox; only edits that lost to a newer change are dropped, and the user is told; an automatic backup first | P2, P5 |
+| D | The sealed identity file is lost or unreadable (a key the OS invalidated, an unseal error), and the next open or sign-in drops unpushed edits | "identity unknown" keeps the register and outbox, keeps capturing, blocks only network sync, and a sign-in to the same account is a re-join; only a readable mismatch empties the sync tables | P2, P3 |
 | D | Signing in on a phone that holds data wipes it | sign-in replaces local data only after a warning and an automatic `.db` backup, and stops if the backup fails | P5 |
 | R | The owner cannot tell which device made a change | each op carries its `device_id` and `device_seq` inside the authenticated header; the device list shows names | P2, P5 |
 | I | DK, the passphrase or the recovery key end up in `app_state`, a log or a screenshot | never in `app_state` or any table; the debug log records error code names only; screenshots blocked on key screens | P3, P5, now (log rule) |
