@@ -183,7 +183,7 @@ class ScenariosScreenshotTest {
     @Test
     fun adjust() = capture("adjust") {
         ScenarioSheetFrame {
-            AdjustContent(AdjustUi(650, 1_200, 50, "6.5%", 20, listOf(5, 10, 20)), ScenariosActions())
+            AdjustContent(AdjustUi(650, 1_200, 50, "6.5%", 20, listOf(5, 10, 20), 6), ScenariosActions())
         }
     }
 
@@ -219,6 +219,15 @@ class ScenariosScreenshotTest {
     fun editorLargeText() = capture("editor-font-200") {
         ScenariosContent(
             editorState(sheet = ScenarioSheet.TagChange(tagSheet(EAT_IN_MORE, "Eating Out"))),
+            ScenariosActions(),
+        )
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = PHONE)
+    fun editorLargeTextPhone() = capture("editor-font-200-phone") {
+        ScenariosContent(
+            editorState(sheet = ScenarioSheet.TagChange(tagSheet(EAT_IN_MORE, "Grocery", "7000"))),
             ScenariosActions(),
         )
     }

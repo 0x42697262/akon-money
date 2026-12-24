@@ -1,11 +1,14 @@
 package com.wineff.akonmoney.ui.feature.insights.scenarios
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -78,7 +81,7 @@ class ScenariosContentTest {
             )
         compose.setContent { AkonTheme { ScenariosContent(editorState(), actions) } }
 
-        compose.onNodeWithText("Saves ₱40,512 a\u00A0year · ₱3,376 a\u00A0month").assertIsDisplayed()
+        compose.onNodeWithText("Saves ₱40,512 a\u00A0year\u00A0· ₱3,376 a\u00A0month").assertIsDisplayed()
         compose.onNodeWithText("Half as much").assertIsDisplayed()
         compose.onNodeWithText("At most ₱7,000 a month").assertIsDisplayed()
         compose.onNodeWithText("₱9,375 → ₱7,000 /mo").assertIsDisplayed()
@@ -168,6 +171,41 @@ class ScenariosContentTest {
     }
 
     @Test
+    fun `the monthly limit reads grouped and its slider names the chosen amount`() {
+        val sheet = ScenarioSheet.TagChange(tagSheet(EAT_IN_MORE, "Grocery", "7000"))
+        compose.setContent { AkonTheme { ScenariosContent(editorState(sheet = sheet), ScenariosActions()) } }
+
+        compose.onNodeWithTag(TestTags.SCENARIOS_CAP_FIELD).assertTextContains("7,000", substring = true)
+        compose.onNodeWithText("₱7,000").assertIsDisplayed()
+    }
+
+    @Test
+    fun `details without savings show only the growth hint`() {
+        compose.setContent {
+            AkonTheme { ScenariosContent(detailsState(emptyList(), goal = false), ScenariosActions()) }
+        }
+
+        compose.onNodeWithText("Make a change to see what the savings could grow to.").assertIsDisplayed()
+        compose.onAllNodesWithText("after 10 years").assertCountEquals(0)
+        compose.onAllNodesWithText("Year 10").assertCountEquals(0)
+    }
+
+    @Test
+    fun `adjust explains which months the amounts come from`() {
+        compose.setContent {
+            AkonTheme {
+                ScenarioSheetFrame {
+                    AdjustContent(AdjustUi(600, 1_200, 50, "6%", 10, listOf(5, 10, 20), 6), ScenariosActions())
+                }
+            }
+        }
+
+        compose.onNodeWithText(
+            "Monthly amounts use your last 6 complete months; recent months weigh more. Transfers are left out.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun `the pause stepper stops at its limits`() {
         val calls = mutableListOf<Int>()
         val rules = listOf(ScenarioRule("Coffee", ScenarioRuleKind.ZeroMonths, 12.0))
@@ -205,7 +243,7 @@ class ScenariosContentTest {
 
         compose.onNodeWithText("Saves nothing right now").assertIsDisplayed()
         compose.onNodeWithTag(TestTags.SCENARIOS_PRESET_PREFIX + ScenarioPresetCode.CapSpikes.name).assertIsNotEnabled()
-        compose.onNodeWithText("+₱31,080").assertIsDisplayed()
+        compose.onNodeWithText("+₱31,080 a year").assertIsDisplayed()
         compose.onNodeWithTag(TestTags.SCENARIOS_PRESET_PREFIX + ScenarioPresetCode.TrimTop.name).performClick()
         assertEquals(listOf(ScenarioPresetCode.TrimTop), picked)
     }
@@ -257,7 +295,7 @@ class ScenariosContentTest {
         }
         compose.setContent { AkonTheme { ScenariosContent(details, ScenariosActions()) } }
 
-        compose.onNodeWithText("At your current pace: 3000000000 years").assertExists()
+        compose.onNodeWithText("At your current pace: 3000000000\u00A0years").assertExists()
     }
 
     @Test
@@ -268,7 +306,7 @@ class ScenariosContentTest {
         }
 
         compose.onNodeWithText("₱40,512").assertIsDisplayed()
-        compose.onNodeWithText("At your current pace: 3 years 4 months").assertIsDisplayed()
+        compose.onNodeWithText("At your current pace: 3\u00A0years 4\u00A0months").assertIsDisplayed()
         compose.onNodeWithTag(TestTags.SCENARIOS_GROWTH).assertIsDisplayed()
         compose.onNodeWithText("6%").performClick()
         assertEquals(1, adjusted)

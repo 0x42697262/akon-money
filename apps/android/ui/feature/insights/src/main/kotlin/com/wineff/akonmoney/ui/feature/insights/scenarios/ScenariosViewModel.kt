@@ -812,6 +812,7 @@ class ScenariosViewModel(
             rate = ratePercent(adjust.rateBp),
             years = adjust.years,
             choices = report.rules.chartYears,
+            windowMonths = report.rules.windowMonths,
         )
 
         private fun tagSheet(
@@ -842,7 +843,7 @@ class ScenariosViewModel(
                     capMinor = capMinor,
                     capMaxMinor = capMax,
                     capStepMinor = report.rules.capStepMinor,
-                    capMax = money(capMax, format),
+                    capChosen = money(capMinor, format),
                     pauseMonths = change?.pauseMonths?.takeIf { change.kind == ScenarioRuleKind.ZeroMonths } ?: 0,
                     pauseMin = report.rules.pauseMinMonths,
                     pauseMax = report.rules.pauseMaxMonths,

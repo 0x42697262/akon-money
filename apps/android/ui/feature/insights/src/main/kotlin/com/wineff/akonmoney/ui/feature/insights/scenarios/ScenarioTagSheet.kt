@@ -269,6 +269,7 @@ private fun CapControls(sheet: TagSheetUi, actions: ScenariosActions) {
         isError = sheet.capError != null,
         supportingText = sheet.capError?.let { code -> { Text(errorMessage(code)) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        visualTransformation = GroupedDigits,
     )
     val step = sheet.capStepMinor.coerceAtLeast(1L)
     val stops = (sheet.capMaxMinor / step).toInt().coerceAtLeast(1)
@@ -282,7 +283,11 @@ private fun CapControls(sheet: TagSheetUi, actions: ScenariosActions) {
             colors = quietTicks(),
             modifier = Modifier.weight(1f).testTag(TestTags.SCENARIOS_CAP_SLIDER),
         )
-        HintText(sheet.capMax, Modifier.padding(start = MaterialTheme.padding.small))
+        Text(
+            sheet.capChosen,
+            modifier = Modifier.padding(start = MaterialTheme.padding.small),
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 

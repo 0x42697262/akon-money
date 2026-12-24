@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.DropdownMenu
@@ -71,6 +73,7 @@ private val BarHeight = 6.dp
 private val RowAvatar = 36.dp
 private val RowGlyph = 20.dp
 private val DirtyDot = 8.dp
+private val TitleMinSize = 14.sp
 private val GhostStroke = 1.dp
 private const val GHOST_ALPHA = 0.55f
 private const val TRACK_ALPHA = 0.35f
@@ -118,7 +121,16 @@ private fun EditorTitle(editor: EditorUi, onRename: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
-        Text(editor.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(
+            editor.name,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(
+                minFontSize = TitleMinSize,
+                maxFontSize = MaterialTheme.typography.titleLarge.fontSize,
+            ),
+            modifier = Modifier.weight(1f, fill = false),
+        )
         if (editor.dirty) {
             val unsaved = stringResource(R.string.scenarios_unsaved)
             Box(
@@ -205,16 +217,11 @@ private fun StickyBar(editor: EditorUi, onDetails: () -> Unit) {
                 Icon(AkonIcons.ChevronRight, contentDescription = stringResource(R.string.scenarios_sticky_open))
             }
             WhatIfBar(editor.whatIfFraction)
-            Row {
-                HintText(
-                    stringResource(
-                        R.string.scenarios_sticky_whatif,
-                        money(tweened(editor.scenarioYearMinor), editor.format),
-                    ),
-                    Modifier.weight(1f),
-                )
-                HintText(stringResource(R.string.scenarios_sticky_now, editor.baselineYear))
-            }
+            val whatIf = money(tweened(editor.scenarioYearMinor), editor.format)
+            NameAmountRow(
+                name = { HintText(stringResource(R.string.scenarios_sticky_whatif, whatIf)) },
+                amount = { HintText(stringResource(R.string.scenarios_sticky_now, editor.baselineYear)) },
+            )
         }
     }
 }
@@ -225,7 +232,7 @@ private fun StickyHeadline(editor: EditorUi, modifier: Modifier) {
         Text(
             stringResource(R.string.scenarios_sticky_none),
             modifier = modifier,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
         )
         return
     }
@@ -234,7 +241,7 @@ private fun StickyHeadline(editor: EditorUi, modifier: Modifier) {
     Text(
         highlighted(stringResource(R.string.scenarios_sticky, year, month), year),
         modifier = modifier,
-        style = MaterialTheme.typography.bodyLarge,
+        style = MaterialTheme.typography.bodyMedium,
     )
 }
 

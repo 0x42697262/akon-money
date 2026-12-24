@@ -29,11 +29,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import java.time.YearMonth
 import kotlin.math.ceil
+import kotlin.math.pow
 import kotlin.math.roundToLong
 
 private const val MONTHS = 12L
 private const val CENTS = 100.0
 private const val PERCENT = 100.0
+private const val BASIS_POINTS = 10_000.0
 
 val SCENARIO_RULES =
     ScenarioRules(
@@ -188,8 +190,13 @@ class FakeScenariosRepository(report: ScenariosReport = SAMPLE_SCENARIOS, saved:
             savingsMonthlyMinor = (savings / MONTHS.toDouble()).roundToLong(),
             savingsSharePct = if (base > 0) savings * PERCENT / base else 0.0,
             tags = tags,
-            growth = (0..years).map { GrowthPoint(it, savings * it) },
+            growth = (0..years).map { GrowthPoint(it, grown(savings, it, growthBasisPoints)) },
         )
+    }
+
+    private fun grown(annual: Long, years: Int, basisPoints: Int): Long {
+        val rate = basisPoints / BASIS_POINTS
+        return if (rate <= 0.0) annual * years else (annual * ((1 + rate).pow(years) - 1) / rate).roundToLong()
     }
 
     private fun impactOf(tag: ScenarioTag?, name: String, rules: List<ScenarioRule>): ScenarioTagImpact {

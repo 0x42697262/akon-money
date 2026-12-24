@@ -208,7 +208,7 @@ private fun PresetList(presets: List<PresetUi>, onPick: (ScenarioPresetCode, Str
                             Text(
                                 if (block == null) presetDetail(preset) else blockText(block, preset),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     },
@@ -284,6 +284,7 @@ private fun SolverBody(solver: SolverUi, actions: ScenariosActions) {
         isError = solver.error != null,
         supportingText = solver.error?.let { code -> { Text(errorMessage(code)) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        visualTransformation = GroupedDigits,
     )
     Row(
         modifier =
@@ -435,6 +436,7 @@ internal fun AdjustContent(ui: AdjustUi, actions: ScenariosActions) {
                 ) { Text(pluralStringResource(R.plurals.scenarios_years, years, years)) }
             }
         }
+        HintText(pluralStringResource(R.plurals.scenarios_adjust_note, ui.windowMonths, ui.windowMonths))
         Row(
             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),

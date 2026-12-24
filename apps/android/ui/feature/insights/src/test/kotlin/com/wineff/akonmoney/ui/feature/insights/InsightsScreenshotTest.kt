@@ -141,7 +141,13 @@ class InsightsScreenshotTest {
         val summary =
             InflationSummary.Ready(InflationTier.Moderate, InflationHeadline.ShareOfRaise("42%", "₱5,040", "₱12,000"))
         InsightsContent(
-            loaded(InsightsTab.Reports).copy(inflation = summary, momentum = MomentumSummary.Ready("1.3")),
+            loaded(
+                InsightsTab.Reports,
+            ).copy(
+                inflation = summary,
+                momentum = MomentumSummary.Ready("1.3"),
+                scenarios = ScenariosSummary.Ready("₱319,044"),
+            ),
             InsightsActions(),
         )
     }
@@ -150,7 +156,13 @@ class InsightsScreenshotTest {
     fun reportsWithProjection() = capture("reports-entry", prefix = "t094") {
         val projection = ProjectionSummary.Ready("₱29,481", "₱36,760", 2026, "₱365,000")
         InsightsContent(
-            loaded(InsightsTab.Reports).copy(projection = projection, momentum = MomentumSummary.Ready("1.3")),
+            loaded(
+                InsightsTab.Reports,
+            ).copy(
+                projection = projection,
+                momentum = MomentumSummary.Ready("1.3"),
+                scenarios = ScenariosSummary.Ready("₱319,044"),
+            ),
             InsightsActions(),
         )
     }
@@ -158,7 +170,10 @@ class InsightsScreenshotTest {
     @Test
     fun reportsWithCompare() = capture("reports-entry", prefix = "t061") {
         val compare = CompareSummary.Ready(listOf("Coffee", "Snacks", "Eating Out"))
-        InsightsContent(loaded(InsightsTab.Reports).copy(compare = compare), InsightsActions())
+        InsightsContent(
+            loaded(InsightsTab.Reports).copy(compare = compare, scenarios = ScenariosSummary.Ready("₱319,044")),
+            InsightsActions(),
+        )
     }
 
     @Test
@@ -167,6 +182,7 @@ class InsightsScreenshotTest {
             loaded(InsightsTab.Reports).copy(
                 unusual = UnusualSummary.ThisMonth(3),
                 momentum = MomentumSummary.Ready("1.3"),
+                scenarios = ScenariosSummary.Ready("₱319,044"),
             ),
             InsightsActions(),
         )
@@ -178,6 +194,7 @@ class InsightsScreenshotTest {
             loaded(InsightsTab.Reports).copy(
                 momentum = MomentumSummary.Ready("1.3"),
                 impulse = ImpulseSummary.Ready("41%", YearMonth.of(2026, 11), thisMonth = true),
+                scenarios = ScenariosSummary.Ready("₱319,044"),
             ),
             InsightsActions(),
         )
@@ -201,6 +218,7 @@ class InsightsScreenshotTest {
             loaded(InsightsTab.Reports).copy(
                 unusual = UnusualSummary.ThisMonth(3),
                 momentum = MomentumSummary.Ready("1.3"),
+                scenarios = ScenariosSummary.Ready("₱319,044"),
             ),
             InsightsActions(),
         )

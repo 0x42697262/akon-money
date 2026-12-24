@@ -188,41 +188,50 @@ private fun GrowthCard(details: DetailsUi, onAdjust: () -> Unit) {
             )
         },
     ) {
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-        ) {
-            Text(details.growthFinal, style = MaterialTheme.typography.headlineSmall)
-            HintText(pluralStringResource(R.plurals.scenarios_growth_after, details.years, details.years))
+        if (details.growsNothing) {
+            HintText(stringResource(R.string.scenarios_growth_none))
+        } else {
+            GrowthBody(details)
         }
-        if (details.growsNothing) HintText(stringResource(R.string.scenarios_growth_none)) else GrowthChart(details)
-        Row(modifier = Modifier.fillMaxWidth()) {
-            val middle = (details.years / MID).takeIf { details.years % MID == 0 }
-            val ticks = listOfNotNull(0, middle, details.years)
-            ticks.forEachIndexed { index, year ->
-                val align =
-                    when (index) {
-                        0 -> TextAlign.Start
-                        ticks.lastIndex -> TextAlign.End
-                        else -> TextAlign.Center
-                    }
-                Text(
-                    if (year ==
-                        0
-                    ) {
-                        stringResource(R.string.scenarios_now)
-                    } else {
-                        stringResource(R.string.scenarios_year, year)
-                    },
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = align,
-                )
-            }
-        }
-        HintText(stringResource(R.string.scenarios_growth_note, details.savingsYear, details.rate))
     }
+}
+
+@Composable
+private fun GrowthBody(details: DetailsUi) {
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+    ) {
+        Text(details.growthFinal, style = MaterialTheme.typography.headlineSmall)
+        HintText(pluralStringResource(R.plurals.scenarios_growth_after, details.years, details.years))
+    }
+    GrowthChart(details)
+    Row(modifier = Modifier.fillMaxWidth()) {
+        val middle = (details.years / MID).takeIf { details.years % MID == 0 }
+        val ticks = listOfNotNull(0, middle, details.years)
+        ticks.forEachIndexed { index, year ->
+            val align =
+                when (index) {
+                    0 -> TextAlign.Start
+                    ticks.lastIndex -> TextAlign.End
+                    else -> TextAlign.Center
+                }
+            Text(
+                if (year ==
+                    0
+                ) {
+                    stringResource(R.string.scenarios_now)
+                } else {
+                    stringResource(R.string.scenarios_year, year)
+                },
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = align,
+            )
+        }
+    }
+    HintText(stringResource(R.string.scenarios_growth_note, details.savingsYear, details.rate))
 }
 
 @Composable
@@ -317,6 +326,7 @@ private fun AmountField(
         isError = error != null,
         supportingText = error?.let { code -> { Text(errorMessage(code)) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        visualTransformation = GroupedDigits,
     )
 }
 

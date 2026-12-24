@@ -543,7 +543,7 @@
         <item quantity="one">%1$d\u00A0tag</item>
         <item quantity="other">%1$d\u00A0tags</item>
     </plurals>
-    <string name="scenarios_preset_saves">+%1$s</string>
+    <string name="scenarios_preset_saves">+%1$s a year</string>
     <string name="scenarios_block_no_flexible">No flexible tags with recent spending</string>
     <string name="scenarios_block_no_last_year">No spending last year to compare</string>
     <string name="scenarios_block_at_last_year">Already at last year’s pace</string>
@@ -568,10 +568,10 @@
     <string name="scenarios_save">Save</string>
     <string name="scenarios_more">More options</string>
     <string name="scenarios_rename_title">Rename %1$s</string>
-    <string name="scenarios_sticky">Saves %1$s a\u00A0year · %2$s a\u00A0month</string>
+    <string name="scenarios_sticky">Saves %1$s a\u00A0year\u00A0· %2$s a\u00A0month</string>
     <string name="scenarios_sticky_none">No changes yet · tap a tag to try one</string>
-    <string name="scenarios_sticky_whatif">What-if %1$s</string>
-    <string name="scenarios_sticky_now">Now %1$s</string>
+    <string name="scenarios_sticky_whatif">What-if\u00A0%1$s</string>
+    <string name="scenarios_sticky_now">Now\u00A0%1$s</string>
     <string name="scenarios_sticky_open">See the details</string>
     <string name="scenarios_changed">Changed</string>
     <string name="scenarios_other_tags">Other tags</string>
@@ -653,12 +653,12 @@
     <string name="scenarios_goal_sooner">%1$s sooner</string>
     <string name="scenarios_goal_same">Same time: this what-if doesn’t change it.</string>
     <plurals name="scenarios_months">
-        <item quantity="one">%1$d month</item>
-        <item quantity="other">%1$d months</item>
+        <item quantity="one">%1$d\u00A0month</item>
+        <item quantity="other">%1$d\u00A0months</item>
     </plurals>
     <plurals name="scenarios_years">
-        <item quantity="one">%1$d year</item>
-        <item quantity="other">%1$d years</item>
+        <item quantity="one">%1$d\u00A0year</item>
+        <item quantity="other">%1$d\u00A0years</item>
     </plurals>
     <string name="scenarios_years_months">%1$s %2$s</string>
     <string name="scenarios_adjust_title">Adjust Scenarios</string>

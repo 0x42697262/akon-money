@@ -159,7 +159,7 @@ data class TagSheetUi(
     val capMinor: Long,
     val capMaxMinor: Long,
     val capStepMinor: Long,
-    val capMax: String,
+    val capChosen: String,
     val pauseMonths: Int,
     val pauseMin: Int,
     val pauseMax: Int,
@@ -185,6 +185,7 @@ data class AdjustUi(
     val rate: String,
     val years: Int,
     val choices: List<Int>,
+    val windowMonths: Int,
 )
 
 sealed interface ScenarioSheet {
