@@ -815,9 +815,9 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 `SyncPassphraseTooLong { max }`, `SyncPassphraseBlocklisted`, `SyncPassphraseWeak`,
 `SyncLoginFailed`, `SyncRecoveryKeyTypo`, `SyncRecoveryFailed`, `SyncServerKeyMismatch`,
-`SyncTamperSuspected { check }`, `SyncKeyEpochChanged`, `SyncDeviceRevoked`, `SyncDeviceLimitReached { max }`,
-`SyncReauthRequired`, `SyncAppTooOld`, `SyncQuotaExceeded`, `SyncRateLimited`, `SyncUnavailable`,
-plus the existing network error for transport failures.
+`SyncTamperSuspected { check }`, `SyncKeyEpochChanged`, `SyncDeviceRevoked`,
+`SyncDeviceLimitReached { max }`, `SyncReauthRequired`, `SyncAppTooOld`, `SyncQuotaExceeded`,
+`SyncRateLimited`, `SyncUnavailable`, plus the existing network error for transport failures.
 
 ## 17. Limits and named constants
 
