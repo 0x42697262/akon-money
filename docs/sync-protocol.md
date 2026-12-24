@@ -360,7 +360,7 @@ pre-migration copy `<db>.pre-v7.bak` is made as for every step. Proposed shape (
 | Change | Purpose |
 |---|---|
 | `expenses.uuid TEXT`, `tags.uuid TEXT`, each backfilled with a UUIDv4 per row, then a unique index | entity ids |
-| `sync_account` (one row): `account_id`, `device_id` (copies, checked against the identity file on open), `server_url`, `key_epoch`, `hlc_last`, `next_device_seq`, `pulled_seq`, `head_high_water`, `snapshot_id`, `snapshot_base_seq` | device sync state; no secrets |
+| `sync_account` (one row): `account_id`, `device_id` (copies, checked against the identity file on open), `server_url`, `key_epoch`, `hlc_last`, `next_device_seq`, `pulled_seq`, `head_high_water`, `snapshot_id`, `snapshot_base_seq`, `recovery_key_confirmed` | device sync state; no secrets |
 | `sync_entity(kind, id, hlc, deleted, payload)`, primary key `(kind, id)` | the register (§7.1), tombstones included |
 | `sync_outbox(device_seq PRIMARY KEY, op_id UNIQUE, kind, entity_id, hlc, payload, created_at)` | ops not yet acknowledged |
 | `sync_device_seq(device_id PRIMARY KEY, last_device_seq)` | tamper checks (§10); this device's own row moves on every acknowledgment |
@@ -613,8 +613,14 @@ SHA-256(`"akon-money/v1/recovery-checksum"` ‖ key)) = 34 bytes, written in Cro
 characters in 11 groups of 5. 55 characters hold 275 bits, so the last 3 bits are zero, and a
 decoder treats non-zero spare bits as a typo. Input ignores case, spaces and hyphens and maps `I`,
 `L` → `1`, `O` → `0`. A checksum mismatch is caught offline (`RecoveryKeyTypo`). The app shows it
-once at sign-up (and after a key rotation or a replacement), blocks screenshots, and offers a
-printable sheet with the account name and server URL.
+once, after the sign-up's local transaction (and after a key rotation or a replacement), blocks
+screenshots, and offers a printable sheet with the account name and server URL.
+
+**A recovery key counts only once confirmed.** `sync_account.recovery_key_confirmed` is set when
+the user types back the last group. While it is not set (a crash before the key was shown, or a
+sign-up completed later from another attempt), the app re-authenticates, replaces the key
+(`PUT /recovery-key`, a new `RK`, `W_r` and hash) and shows the new one, so the account never keeps
+a recovery key the owner never saw.
 
 **Confirmation types back the last group only** (decided 2026-12-25, C2): the user types the last
 5 characters, compared after the same input normalization, before the key counts as saved. This
@@ -637,8 +643,10 @@ a typo but cannot say which group.
 
 A crash after `register/finish` but before step 5 leaves an account with no snapshot on the server
 and nothing on the device. Signing in to an **empty account** (no snapshot and an empty log) never
-replaces local data: it completes the sign-up from this device's data (step 5). If two devices do
-this at once, the second one's first snapshot fails its compare-and-set, and it then joins.
+replaces local data: it completes the sign-up from this device's data (step 5), and, because the
+crashed attempt's recovery key was never confirmed, replaces and shows the recovery key (§14.1).
+If two devices do this at once, the second one's first snapshot fails its compare-and-set, and it
+then joins.
 
 ### 14.3 Sign-in on another device
 
