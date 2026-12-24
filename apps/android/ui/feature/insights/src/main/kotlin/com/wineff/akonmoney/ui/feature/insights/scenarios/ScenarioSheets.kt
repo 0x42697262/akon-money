@@ -66,6 +66,7 @@ private val SolveGlyph = 16.dp
 private const val DISABLED_ALPHA = 0.5f
 private const val SNAP = 0.5f
 private const val PRESET_NAME_SHARE = 0.6f
+private const val STEP_ANIMATION = "newStep"
 
 @Composable
 internal fun ScenarioSheets(state: ScenariosState, actions: ScenariosActions) {
@@ -106,7 +107,7 @@ private fun SheetTitle(text: String) {
 internal fun NewSheetContent(sheet: ScenarioSheet.New, actions: ScenariosActions) {
     AnimatedContent(targetState = sheet.step, transitionSpec = {
         fadeIn() togetherWith fadeOut()
-    }, label = "newStep") { step ->
+    }, label = STEP_ANIMATION) { step ->
         Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium)) {
             when (step) {
                 NewStep.Menu -> NewMenu(sheet, actions)

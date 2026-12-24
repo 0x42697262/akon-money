@@ -23,6 +23,7 @@ import com.wineff.akonmoney.ui.feature.insights.R
 
 private const val PUSH_MILLIS = 280
 private const val PUSH_DIVISOR = 4
+private const val PAGE_ANIMATION = "scenariosPage"
 
 @Composable
 fun ScenariosContent(state: ScenariosState, actions: ScenariosActions, snackbarHostState: SnackbarHostState? = null) {
@@ -49,7 +50,7 @@ private fun Frame(actions: ScenariosActions, content: @Composable (Modifier) -> 
 
 @Composable
 private fun Pages(state: ScenariosState, actions: ScenariosActions, snackbarHostState: SnackbarHostState?) {
-    AnimatedContent(targetState = state.page, transitionSpec = { push() }, label = "scenariosPage") { page ->
+    AnimatedContent(targetState = state.page, transitionSpec = { push() }, label = PAGE_ANIMATION) { page ->
         when (page) {
             ScenariosPage.Home -> HomePage(state, actions, snackbarHostState)
             ScenariosPage.Editor -> EditorPage(state, actions, snackbarHostState)

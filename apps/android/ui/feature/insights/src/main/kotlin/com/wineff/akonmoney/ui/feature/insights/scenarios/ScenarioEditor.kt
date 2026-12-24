@@ -58,7 +58,6 @@ import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.TagAvatar
 import com.wineff.akonmoney.ui.core.components.color
 import com.wineff.akonmoney.ui.core.components.glyph
-import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.InsightIcons
 import com.wineff.akonmoney.ui.core.theme.akonColors
@@ -77,6 +76,10 @@ private val GhostStroke = 1.dp
 private const val GHOST_ALPHA = 0.55f
 private const val TRACK_ALPHA = 0.35f
 private const val NAME_SHARE = 0.3f
+private const val WHAT_IF_ANIMATION = "whatIf"
+private const val BAR_ANIMATION = "bar"
+private const val GHOST_ANIMATION = "ghost"
+private const val ROW_KEY = "tag:"
 
 @Composable
 internal fun EditorPage(state: ScenariosState, actions: ScenariosActions, snackbarHostState: SnackbarHostState?) {
@@ -252,7 +255,11 @@ internal fun highlighted(text: String, part: String) = buildAnnotatedString {
 
 @Composable
 private fun WhatIfBar(fraction: Float) {
-    val width by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(ScenariosConstants.BAR_MILLIS), label = "whatIf")
+    val width by animateFloatAsState(
+        fraction.coerceIn(0f, 1f),
+        tween(ScenariosConstants.BAR_MILLIS),
+        label = WHAT_IF_ANIMATION,
+    )
     Box(
         modifier =
         Modifier
@@ -274,18 +281,18 @@ private fun EditorRows(editor: EditorUi, onOpenTag: (String) -> Unit) {
             item(key = KEY_CHANGED) { SectionLabel(stringResource(R.string.scenarios_changed), Modifier.animateItem()) }
             items(editor.changed, key = {
                 it.name
-            }) { row -> TagRow(row, editor.format, onOpenTag, Modifier.animateItem()) }
+            }) { row -> TagRow(row, onOpenTag, Modifier.animateItem()) }
         }
         item(key = KEY_OTHERS) {
             val label = if (editor.changed.isEmpty()) R.string.scenarios_your_tags else R.string.scenarios_other_tags
             SectionLabel(stringResource(label), Modifier.animateItem())
         }
-        items(editor.others, key = { it.name }) { row -> TagRow(row, editor.format, onOpenTag, Modifier.animateItem()) }
+        items(editor.others, key = { ROW_KEY + it.name }) { row -> TagRow(row, onOpenTag, Modifier.animateItem()) }
     }
 }
 
 @Composable
-private fun TagRow(row: TagRowUi, format: CurrencyFormat, onOpenTag: (String) -> Unit, modifier: Modifier) {
+private fun TagRow(row: TagRowUi, onOpenTag: (String) -> Unit, modifier: Modifier) {
     Column(
         modifier = modifier.fillMaxWidth().clickable {
             onOpenTag(row.name)
@@ -359,7 +366,7 @@ private fun TagBars(row: TagRowUi) {
     val next by animateFloatAsState(
         row.nextFraction.coerceIn(0f, 1f),
         tween(ScenariosConstants.BAR_MILLIS),
-        label = "bar",
+        label = BAR_ANIMATION,
     )
     val ghost by animateFloatAsState(
         if (row.words !=
@@ -370,7 +377,7 @@ private fun TagBars(row: TagRowUi) {
             0f
         },
         tween(ScenariosConstants.BAR_MILLIS),
-        label = "ghost",
+        label = GHOST_ANIMATION,
     )
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(BarHeight)) {
         val full = maxWidth

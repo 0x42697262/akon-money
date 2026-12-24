@@ -71,6 +71,7 @@ private val ListBottom = 24.dp
 private val StatWidth = 88.dp
 private const val AREA_ALPHA = 0.16f
 private const val MID = 2
+private const val GOAL_ANIMATION = "goal"
 
 @Composable
 internal fun DetailsPage(state: ScenariosState, actions: ScenariosActions, snackbarHostState: SnackbarHostState?) {
@@ -359,7 +360,11 @@ private fun GoalResult(goal: GoalUi) {
 
 @Composable
 private fun GoalLine(label: String, fraction: Float, color: Color) {
-    val width by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(ScenariosConstants.BAR_MILLIS), label = "goal")
+    val width by animateFloatAsState(
+        fraction.coerceIn(0f, 1f),
+        tween(ScenariosConstants.BAR_MILLIS),
+        label = GOAL_ANIMATION,
+    )
     Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall)) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
         Box(

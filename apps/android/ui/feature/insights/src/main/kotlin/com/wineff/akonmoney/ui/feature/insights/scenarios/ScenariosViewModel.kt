@@ -279,12 +279,16 @@ class ScenariosViewModel(
         val pending = savedState.get<SavedUndo>(ScenariosConstants.UNDO_KEY) ?: return
         savedState[ScenariosConstants.UNDO_KEY] = null
         pending.rules?.let { rules -> editDraft { it.copy(rules = rules) } }
-        val name = pending.deletedName ?: return
-        val rules = pending.deleted ?: return
+        val name = pending.deletedName
+        val rules = pending.deleted
+        if (name != null && rules != null) restoreDeleted(SavedScenario(name, rules.toRules()), pending.deletedAt)
+    }
+
+    private fun restoreDeleted(entry: SavedScenario, at: Int) {
         viewModelScope.launch {
             val all = latest.value?.scenarios ?: return@launch
-            val at = pending.deletedAt.coerceIn(0, all.size)
-            write(all.take(at) + SavedScenario(name, rules.toRules()) + all.drop(at))
+            val position = at.coerceIn(0, all.size)
+            write(all.take(position) + entry + all.drop(position))
         }
     }
 
@@ -298,8 +302,11 @@ class ScenariosViewModel(
     fun chooseMode(kind: ScenarioRuleKind) {
         val tag = openTagName() ?: return
         val own = currentRules().filter { it.tag == tag }
-        if (own.size == 1 && own.single().kind == kind) return
-        val base = latest.value ?: return
+        val base = latest.value
+        if (base != null && (own.size != 1 || own.single().kind != kind)) startMode(tag, kind, base)
+    }
+
+    private fun startMode(tag: String, kind: ScenarioRuleKind, base: Base) {
         val row = base.report.baseline.tags.firstOrNull { it.name == tag }
         val rules = base.report.rules
         val edit =
@@ -364,28 +371,33 @@ class ScenariosViewModel(
     }
 
     fun confirmName() {
-        val open = sheet.value?.takeIf { it.kind == SheetKinds.NAME } ?: return
+        val open = sheet.value?.takeIf { it.kind == SheetKinds.NAME }
         val name = nameText.value.trim()
-        if (name.isEmpty()) return
+        if (open == null || name.isEmpty()) return
         val forSaved = open.forSaved
         if (forSaved != null) {
             renameEntry(forSaved, name)
-            return
+        } else {
+            editDraft { it.copy(name = name) }
+            setSheet(null)
+            if (open.thenSave) save(confirmed = true)
         }
-        editDraft { it.copy(name = name) }
-        setSheet(null)
-        if (open.thenSave) save(confirmed = true)
     }
 
     fun save(confirmed: Boolean = false, leave: Boolean = false) {
-        val current = draft.value ?: return
-        val base = latest.value ?: return
+        val current = draft.value
+        val base = latest.value
+        if (current == null || base == null) return
         val collides = base.scenarios.any { it.name == current.name && it.name != current.savedName }
         if (collides && !confirmed) {
             savedState[ScenariosConstants.NAME_TEXT_KEY] = current.name
             setSheet(SavedSheet(SheetKinds.NAME, thenSave = true))
-            return
+        } else {
+            writeDraft(current, base, leave)
         }
+    }
+
+    private fun writeDraft(current: SavedScenarioDraft, base: Base, leave: Boolean) {
         viewModelScope.launch {
             val entry = current.toSaved()
             if (!write(savedWith(base.scenarios, entry, current.savedName))) return@launch
@@ -453,10 +465,11 @@ class ScenariosViewModel(
     }
 
     fun setYears(years: Int) {
-        val rules = latest.value?.report?.rules ?: return
-        val current = adjustDraft.value ?: return
-        if (years !in rules.chartYears) return
-        savedState[ScenariosConstants.ADJUST_KEY] = current.copy(years = years, reset = false)
+        val known = latest.value?.report?.rules?.chartYears.orEmpty()
+        val current = adjustDraft.value
+        if (current != null && years in known) {
+            savedState[ScenariosConstants.ADJUST_KEY] = current.copy(years = years, reset = false)
+        }
     }
 
     fun resetAdjust() {
@@ -496,8 +509,9 @@ class ScenariosViewModel(
     private fun openTagName(): String? = sheet.value?.takeIf { it.kind == SheetKinds.TAG }?.tag
 
     private fun capInput(tag: String): String? {
-        val base = latest.value ?: return null
-        val rule = currentRules().firstOrNull { it.tag == tag && it.kind == ScenarioRuleKind.CapMonthly } ?: return null
+        val base = latest.value
+        val rule = currentRules().firstOrNull { it.tag == tag && it.kind == ScenarioRuleKind.CapMonthly }
+        if (base == null || rule == null) return null
         return capMinorOf(rule, base)?.let { minorToInput(it, base.main.exponent) }
     }
 
@@ -573,9 +587,10 @@ class ScenariosViewModel(
 
     private suspend fun solvedRules(): List<ScenarioRule>? {
         val base = latest.value ?: return null
-        val parsed = parseAmount(solveText.value, base.main, allowZero = false)
-        val target = parsed.minor ?: return null
-        return scenarios.solve(base.report.baseline, target, leaveBills.value).rules.takeIf { it.isNotEmpty() }
+        val target = parseAmount(solveText.value, base.main, allowZero = false).minor
+        return target?.let {
+            scenarios.solve(base.report.baseline, it, leaveBills.value).rules
+        }?.takeIf { it.isNotEmpty() }
     }
 
     private suspend fun solve(input: SolveInput): SolverResult {
@@ -618,11 +633,14 @@ class ScenariosViewModel(
         val main = base.main
         val goal = goalText.value?.let { parseAmount(it, main, allowZero = false) }
         val setAside = setAsideText.value?.let { parseAmount(it, main, allowZero = false) }
-        if (listOfNotNull(goal, setAside).any { it.error != null && it.text.isNotBlank() }) return
+        val invalid = listOfNotNull(goal, setAside).any { it.error != null && it.text.isNotBlank() }
         val goalMinor = if (goal == null) base.settings.goal(main.code) else goal.minor
         val setAsideMinor = if (setAside == null) base.settings.setAside(main.code) else setAside.minor
         val next = base.settings.withAmounts(goalMinor, setAsideMinor, main.code)
-        if (next == base.settings) return
+        if (!invalid && next != base.settings) storeSettings(next)
+    }
+
+    private suspend fun storeSettings(next: ScenariosSettings) {
         try {
             preferences.setScenariosSettings(next)
         } catch (error: DomainError) {
