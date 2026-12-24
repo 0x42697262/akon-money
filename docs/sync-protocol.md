@@ -344,9 +344,10 @@ Capture rules:
   cases:
   - **Match:** sync as normal.
   - **Mismatch:** the identity file was read and names another `account_id` or `device_id` than
-    `sync_account`. The database belongs to another device or account (a copied file, an
-    interrupted restore). The store empties every `sync_*` table in one transaction, and the device
-    re-joins (§14.3) with an empty previous register, so its tables become the account's data.
+    `sync_account`, or `sync_account` is empty. The database belongs to another device or account (a
+    copied file, an interrupted restore). The store empties every `sync_*` table in one transaction,
+    and the device re-joins (§14.3) with an empty previous register, so its tables become the
+    account's data.
   - **Unknown:** `sync_account` exists, but the identity file is missing or cannot be read (an
     AndroidKeyStore key the OS invalidated, an unseal error, a transient failure). **Nothing is
     emptied or dropped:** the register, outbox and `sync_own_ops` stay; local edits keep being
