@@ -81,7 +81,8 @@ the server cannot read an amount, so that rule needs a restatement for this proj
   online beyond its rate limit. The app pins the server's OPAQUE public key. An unknown account
   gets a dummy record, so the server does not reveal which accounts exist.
 - **Operations:**
-  - change the passphrase: a new wrap; no data is re-encrypted;
+  - change the passphrase: a new wrap; no data is re-encrypted; other devices stay signed in,
+    with an optional "Also sign out other devices";
   - forgot the passphrase: unwrap DK with the recovery key, then set a new passphrase;
   - lost device or suspected leak ("rotate keys"): a new DK, key epoch + 1, a new snapshot, new
     wraps and a new recovery key; the other devices are signed out and sign in again.

@@ -478,8 +478,9 @@ way. Sign-up is the opposite case: the device's data becomes the account's first
 - **Change** (signed in): re-authenticate (`/v1/reauth/start`, `/v1/reauth/finish`, an OPAQUE login
   bound to this device, giving a `reauth_token` valid `REAUTH_TTL`); run a new registration with the
   new passphrase (`/v1/passphrase/start`); `PUT /v1/passphrase` with the upload, the new `W_p` and
-  `expected_wrap_version`. No data is re-encrypted. Other devices stay signed in unless the user
-  ticks "Sign out other devices" (**open O-13**: default).
+  `expected_wrap_version`. No data is re-encrypted. Other devices stay signed in (each has its own
+  token); the screen offers an optional "Also sign out other devices", off by default, sent as
+  `sign_out_others` (decided 2026-12-25, B3).
 - **Forgot the passphrase:** type `RK` → `POST /v1/recovery/start` (`account_name`, `auth_r`) →
   `recovery_token` (valid `REAUTH_TTL`), `W_r`, `key_epoch` (an unknown account or a wrong key gets
   the same `401`, compared against a dummy hash); unwrap DK; new OPAQUE registration;
@@ -780,7 +781,7 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-10 | **DECIDED 2026-12-25:** NFC, as NIST rev 4 recommends; frozen at the first account (§13) | done |
 | O-11 | **DECIDED 2026-12-25 (B1):** the meter blocks below "Fair" (estimate under 10^10 guesses) and warns on "Fair" (§13) | done |
 | O-12 | **DECIDED 2026-12-25 (A3):** signing in replaces local data with the account's, after an automatic `.db` backup; no merging (§14.3) | done |
-| O-13 | Passphrase change: sign out other devices by default or not | owner, phase 5 |
+| O-13 | **DECIDED 2026-12-25 (B3):** a passphrase change keeps other devices signed in, with an optional "Also sign out other devices" (§14.4) | done |
 | O-14 | QR device linking: an audited HPKE crate and its own review | after v1 |
 | O-15 | AndroidKeyStore key with or without user authentication (background sync needs it without) | phase 3 |
 | O-16 | **DECIDED 2026-12-25 (A4):** a `.db` restore while signed in is one big local edit that syncs to every device, after a warning (§14.7) | done |
