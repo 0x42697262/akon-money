@@ -17,6 +17,7 @@ import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -28,12 +29,13 @@ fun monthAxisLabels(
     locale: Locale,
     slotWidth: Float,
     widthOf: (String) -> Float,
+    selected: Int? = null,
 ): List<String?> {
     val full = months.map { it.month.getDisplayName(TextStyle.FULL, locale) }
     return if (slotWidth > 0f && full.all { widthOf(it) <= slotWidth }) {
         full
     } else {
-        thinnedShortLabels(months, locale, slotWidth, widthOf)
+        thinnedShortLabels(months, locale, slotWidth, widthOf, selected)
     }
 }
 
@@ -42,19 +44,25 @@ private fun thinnedShortLabels(
     locale: Locale,
     slotWidth: Float,
     widthOf: (String) -> Float,
+    selected: Int?,
 ): List<String?> {
     val short = months.map { monthAxisLabel(it, locale) }
     val widest = short.maxOfOrNull(widthOf) ?: 0f
     val newest = months.lastIndex
     val stride =
         if (slotWidth > 0f) ceil(widest / slotWidth).toInt().coerceIn(1, months.size.coerceAtLeast(1)) else months.size
-    return short.mapIndexed { index, text -> text.takeIf { (newest - index) % stride == 0 } }
+    val chosen = selected?.takeIf { it in short.indices }
+    return short.mapIndexed { index, text ->
+        val near = chosen != null && index != chosen && abs(index - chosen) < stride
+        text.takeIf { index == chosen || (!near && (newest - index) % stride == 0) }
+    }
 }
 
 @Composable
 fun MonthAxis(
     months: List<YearMonth>,
     modifier: Modifier = Modifier,
+    selected: YearMonth? = null,
     color: (YearMonth) -> Color = { Color.Unspecified },
 ) {
     val style = MaterialTheme.typography.labelSmall
@@ -65,11 +73,13 @@ fun MonthAxis(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val gap = with(density) { LabelGap.toPx() }
         val slot = with(density) { maxWidth.toPx() } / months.size.coerceAtLeast(1)
+        val chosen = months.indexOf(selected).takeIf { it >= 0 }
         val labels =
-            remember(months, locale, slot, style) {
-                monthAxisLabels(months, locale, slot - gap) { measurer.measure(it, style).size.width.toFloat() }
+            remember(months, locale, slot, style, chosen) {
+                monthAxisLabels(months, locale, slot - gap, { measurer.measure(it, style).size.width.toFloat() }, chosen)
             }
         val shown = labels.withIndex().filter { it.value != null }
+        val first = shown.indexOfFirst { it.index == chosen }
         Layout(
             modifier = Modifier.fillMaxWidth(),
             content = {
@@ -92,14 +102,15 @@ fun MonthAxis(
                     val center = (shown[order].index + HALF) * slot
                     (center - placeable.width / 2f).coerceIn(0f, (width - placeable.width).coerceAtLeast(0).toFloat())
                 }
+            val priority = listOfNotNull(first.takeIf { it >= 0 }) + placeables.indices.reversed().filter { it != first }
             val kept = mutableListOf<Int>()
-            var limit = Float.MAX_VALUE
-            for (order in placeables.indices.reversed()) {
-                val right = lefts[order] + placeables[order].width
-                if (right + gap <= limit || kept.isEmpty()) {
-                    kept += order
-                    limit = lefts[order]
+            priority.forEach { order ->
+                val left = lefts[order]
+                val right = left + placeables[order].width
+                val clear = kept.all { other ->
+                    right + gap <= lefts[other] || lefts[other] + placeables[other].width + gap <= left
                 }
+                if (clear) kept += order
             }
             val height = placeables.maxOfOrNull { it.height } ?: 0
             layout(width, height) {

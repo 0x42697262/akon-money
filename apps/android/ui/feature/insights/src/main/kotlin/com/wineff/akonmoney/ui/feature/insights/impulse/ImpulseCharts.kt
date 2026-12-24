@@ -149,18 +149,12 @@ internal fun MonthBars(
                 }
             }
         }
+        val highlighted = selected ?: months.lastOrNull { it.current }?.month
         MonthAxis(
             months = months.map { it.month },
             modifier = Modifier.padding(top = AxisTop),
-            color = { month ->
-                if (month ==
-                    months.lastOrNull { it.current }?.month
-                ) {
-                    scheme.onSurface
-                } else {
-                    Color.Unspecified
-                }
-            },
+            selected = selected,
+            color = { month -> if (month == highlighted) scheme.onSurface else Color.Unspecified },
         )
     }
 }
