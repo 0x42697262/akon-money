@@ -260,7 +260,8 @@ private fun HeatHeader(headers: List<String>, shortHeaders: List<String>, labelW
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val columns = headers.size.coerceAtLeast(1)
         val cell = with(density) { ((maxWidth - labelWidth - CellGap * columns) / columns).toPx() }
-        val fit = fitHeaders(headers, shortHeaders, cell * FIT_MARGIN) { measurer.measure(it, base).size.width.toFloat() }
+        val widthOf: (String) -> Float = { measurer.measure(it, base).size.width.toFloat() }
+        val fit = fitHeaders(headers, shortHeaders, cell * FIT_MARGIN, widthOf)
         val scale = fit.scale
         val style = base.copy(fontSize = base.fontSize * scale, letterSpacing = base.letterSpacing * scale)
         Row(horizontalArrangement = Arrangement.spacedBy(CellGap)) {

@@ -26,7 +26,12 @@ class ImpulseSamplesTest {
         assertEquals(sample.periodTotalMinor, sample.weekdays.sumOf { it.totalMinor })
         assertEquals(sample.periodTotalMinor, sample.months.sumOf { it.smallTotalMinor })
         sample.months.forEach { month ->
-            assertEquals(month.smallCount * PERCENT / month.purchaseCount, month.ratePct, RATE_TOLERANCE, month.month.toString())
+            assertEquals(
+                month.smallCount * PERCENT / month.purchaseCount,
+                month.ratePct,
+                RATE_TOLERANCE,
+                month.month.toString(),
+            )
         }
         assertEquals(sample.current, sample.months.last())
         assertEquals(sample.current?.smallTotalMinor, sample.topTags.sumOf { it.totalMinor })

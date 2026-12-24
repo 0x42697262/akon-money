@@ -74,10 +74,10 @@ fun MonthAxis(
         val gap = with(density) { LabelGap.toPx() }
         val slot = with(density) { maxWidth.toPx() } / months.size.coerceAtLeast(1)
         val chosen = months.indexOf(selected).takeIf { it >= 0 }
-        val labels =
-            remember(months, locale, slot, style, chosen) {
-                monthAxisLabels(months, locale, slot - gap, { measurer.measure(it, style).size.width.toFloat() }, chosen)
-            }
+        val widthOf: (String) -> Float = { measurer.measure(it, style).size.width.toFloat() }
+        val labels = remember(months, locale, slot, style, chosen) {
+            monthAxisLabels(months, locale, slot - gap, widthOf, chosen)
+        }
         val shown = labels.withIndex().filter { it.value != null }
         val first = shown.indexOfFirst { it.index == chosen }
         Layout(
@@ -102,7 +102,8 @@ fun MonthAxis(
                     val center = (shown[order].index + HALF) * slot
                     (center - placeable.width / 2f).coerceIn(0f, (width - placeable.width).coerceAtLeast(0).toFloat())
                 }
-            val priority = listOfNotNull(first.takeIf { it >= 0 }) + placeables.indices.reversed().filter { it != first }
+            val others = placeables.indices.reversed().filter { it != first }
+            val priority = listOfNotNull(first.takeIf { it >= 0 }) + others
             val kept = mutableListOf<Int>()
             priority.forEach { order ->
                 val left = lefts[order]
