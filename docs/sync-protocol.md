@@ -182,11 +182,12 @@ Binary, big-endian. The 90-byte header is the AEAD associated data, byte for byt
   ‖ u32 `key_epoch` ‖ u32 `version`. Whoever reads a wrap therefore always has the version it was
   sealed with. A client replacing a wrap seals it with the current version + 1; the server stores
   it only if that is its stored version + 1 (compare-and-set), else `409 WrapVersionStale`.
-- **`W_p` also carries a passphrase generation:** `u32 version ‖ u32 passphrase_generation ‖ nonce ‖
-  ciphertext`, both bound in the AAD. The generation is 1 at sign-up and grows by one each time a
-  passphrase is set (a passphrase change, a recovery, a reset's re-registration); a key rotation or
-  a recovery-key replacement keeps it. It tells a device whether the passphrase changed since a
-  given `W_p`, which the version alone cannot (a rotation also replaces `W_p`).
+- **`W_p` also carries a passphrase generation:**
+  `u32 version ‖ u32 passphrase_generation ‖ nonce ‖ ciphertext`, both bound in the AAD. The
+  generation is 1 at sign-up and grows by one each time a passphrase is set (a passphrase change, a
+  recovery, a reset's re-registration); a key rotation or a recovery-key replacement keeps it. It
+  tells a device whether the passphrase changed since a given `W_p`, which the version alone cannot
+  (a rotation also replaces `W_p`).
 - **OPAQUE ciphersuite:** OPRF ristretto255, key exchange TripleDH over ristretto255 with SHA-512,
   key stretching Argon2id with `ARGON2_M_KIB = 65,536`, `ARGON2_T = 3`, `ARGON2_P = 4`. The server
   stores `ksf_version` with the account and returns it from every `*/start` call, before the client
