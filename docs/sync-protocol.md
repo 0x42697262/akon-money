@@ -1506,3 +1506,44 @@ decision's intent, and the recommendation is to accept):
 | R-6 | O-6 | **DECIDED 2026-12-25 (owner):** Expenses not yet rebased to a new main currency (a missing rate) are left out of main-currency totals and listed as pending | §7.5 |
 | R-7 | new | "Reset the server copy from this device" (passphrase, then a key rotation) after a server rollback; the other devices re-join | §14.5 |
 
+
+## 21. Destructive and lockout paths (authoritative list)
+
+Every path that can remove data or stop sync, sign-in or recovery, with why it is safe. It merges
+the author's list and the independent list of this lane's fifth design review. A new path, or a
+change to one of these, updates this table in the same commit.
+
+**Destructive** (local data, sync tables or the ledger):
+
+| # | Path | Why it is safe | Where |
+|---|---|---|---|
+| D1 | Identity **mismatch** empties `sync_*` and re-joins with an empty register | Reachable only from a database copied from another device outside the app: identity flows keep the live `sync_account` until their locked step 3, a pending row or a former id means resume, an identity with an empty `sync_account` is unknown, the not-signed-in restore drops `sync_*`, the signed-in restore is a row diff. The re-join writes the automatic backup first; the emptied outbox belonged to the other device | §8 |
+| D2 | **Join** replaces every synced table (A3) | Only for another account or a device with no sync data; warning; automatic backup (a failure aborts), again under the connection lock before the replacing transaction if anything was written since; an empty account is completed, never joined | §14.2, §14.3 |
+| D3 | **Re-join** drops live states below the staged winner, and the old outbox | The plain last-writer-wins result; original `(ms, counter)` kept; edits made during the download or after a crash are in `P` at the locked step 3; counted and shown; backup first | §14.3 |
+| D4 | **Signed-in restore** tombstones live rows (A4) | Warning (naming settings and rates for v5 and v6 backups); a row diff through normal capture; upserts first; `SyncClockPoisoned` instead of a partial restore; other devices' backups keep the earlier data | §14.7 |
+| D5 | **Not-signed-in restore** page copy | Only with an empty `sync_account`; today's behavior, started by the user | §14.7 |
+| D6 | **Sign-out** empties `sync_*` | Pushes the outbox first or warns; the database step before the file deletion, so a crash lands in unknown; a later sign-in to the same account is a join, with its backup | §8 |
+| D7 | **Reset** clears the resetting device's outbox and own ops; the server drops ops at or below `base_seq` | Their states are in the uploaded register; the other devices re-join and re-push | §14.5 |
+| D8 | **Rotation, recovery and compaction** delete server ops and revoke devices | States are in the committed snapshot; idempotency survives through `compacted_device_seq`; revoked devices re-join with their edits | §11, §14.4, §14.5 |
+| D9 | **Clamp** of far-future HLCs at a rotation | The HLC only, not the state; own far-future edits are re-pushed just above the clamp and counted | §14.3, §14.5 |
+| D10 | **Skipped automatic writes**, dropped `held` invalid entries, malformed ops | Skipped writes re-run after the clamp; a dropped `held` entry that another device holds as valid comes back at its re-join; malformed ops come only from a bug or a device holding DK | §3, §7.3, §11 |
+| D11 | **Alias delete and rename propagation, renumber, rebase** | User-intended or derived values (R-3, R-4, R-6) | §7.4, §7.5 |
+| D12 | **Recovery key replaced** | Only by explicit user actions (recovery, "Replace the recovery key", a rotation) or by the device that generated an unconfirmed key; a join or re-join never replaces it; confirmation is account state on the server | §14.1 |
+| D13 | A thief's **vandalism and compaction** | Restore any `.db` or automatic backup (a local write wins by the bump), or a point-in-time restore and a server reset | §14.6 |
+| D14 | **Oversized write** refused | Refused at capture with `SyncValueTooLarge`; nothing stored, nothing blocked | §8 |
+
+**Lockout** (sync, sign-in or recovery):
+
+| # | Path | Why it is safe | Where |
+|---|---|---|---|
+| L1 | `Rollback` (epoch, `(epoch, W_p version)`, head and snapshot marks) | Blocks only normal sync; a reset is always reachable by passphrase or recovery key through a reset login; afterwards every device accepts the higher epoch pair and raises its marks | §10, §14.5 |
+| L2 | A reset after the passphrase changed past the restore point | The old passphrase or the recovery key valid then logs in, then a re-registration; the generation rule and the always-on warning; last resort: a new account from the device with the most data | §14.5 |
+| L3 | Identity **unknown** or **resume** | Data kept and capture running; a sign-in re-joins or completes the flow; an expired token on resume asks for a sign-in | §8 |
+| L4 | `SyncClockPoisoned`, `SyncDeviceClockWrong` | Rotate keys (the clamp), or fix the clock; automatic writes are skipped, so pulls never block | §3 |
+| L5 | `DeviceRevoked`, `KeyEpochStale`, `401` | Re-join with the passphrase, keeping unpushed edits | §14.3, §16 |
+| L6 | `DeviceSeqConflict`, `DeviceSeqGap` (stop) | No honest path reuses a seq: a new `device_id` on every flow, covered outbox rows deleted at snapshot load | §9, §15 |
+| L7 | `MAX_DEVICES` | Reset logins exempt; unused and abandoned rows expire; removing a device needs the passphrase | §14.5, §14.6 |
+| L8 | Login, recovery and re-auth rates | Re-joins and resets use their prior token's bucket; signed-in devices need no login; failed re-auths slow down but never lock out | §17 |
+| L9 | `413`, `507` in the outbox | Oversized ops never reach the outbox; a device over quota may compact with unpushed rows | §8, §11 |
+| L10 | `AppTooOld`, unknown `ksf_version` or `snapshot_format` | Update the app; deferred ops wait in `sync_pending` | §12 |
+| L11 | **Recovery impossible** (both secrets lost, or the key silently replaced) | Losing both is unrecoverable by design (ADR 0029); a silent replacement cannot happen (D12) | §14.1 |
