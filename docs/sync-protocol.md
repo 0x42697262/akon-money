@@ -1081,7 +1081,7 @@ Tests come first and are seen failing for the right reason (`AGENTS.md`). Fixed 
 clock everywhere; every random case prints its seed. Phase 2 has no network: the server is the
 real `crates/sync` server rules over an in-memory log, and a malicious fake where stated. Tags such
 as (H1) or (M5) name the finding of this lane's first design review that the test guards; tags
-such as (G2-M4) or (G3-M2) name a finding of the second or third review.
+such as (G2-M4), (G3-M2) or (G4-M1) name a finding of the second, third or fourth review.
 
 ### 19.1 Phase 2: local, in test-first order
 
@@ -1121,38 +1121,48 @@ such as (G2-M4) or (G3-M2) name a finding of the second or third review.
    re-join and rotation, and an op for one is recorded but not materialized.
 4. Nothing is captured before sign-up; sign-up fills the register for every synced row with no
    outbox rows, and the first snapshot equals the register.
-5. Identity check on open, four cases (G2-M5, G3-M2):
+5. Identity check on open, four cases (G2-M5, G3-M2, G4-M2):
    - match: normal sync;
-   - **resume** (`pending_device_id` set, or the identity names a former id): nothing emptied; if
-     the identity names the pending id the flow completes, otherwise the user signs in again and
-     the flow continues;
+   - **resume** (a `sync_pending_identity` row, or the identity names a former id): nothing
+     emptied or replaced; if the identity names the pending identity the flow completes, otherwise
+     the pending row and the stage are deleted and the user signs in again;
    - **unknown** (missing or unreadable identity file, or an identity with an empty
      `sync_account`): the register, outbox and `sync_own_ops` are kept, local edits are still
      captured while `sync_account` exists, no network sync runs; a transient read failure on one
      open and success on the next changes nothing; after an unknown identity, signing in to the
      account in `sync_account` is a re-join that keeps the register and pushes the captured edits,
      and any other sign-in is a join with its warning and backup;
-   - **mismatch** (no marker, a readable identity naming another account, or a device id that is
-     neither current nor former): the `sync_*` tables are emptied and a re-join with an empty
-     previous register starts; no app flow produces this case.
-   - **Crash injection in both windows of every identity flow** (G3-M2), each ending with no data
-     lost and the flow resumable:
-     - sign-up after `register/finish` and before the database transaction: a later sign-in to
-       the now empty account completes the sign-up from local data and replaces nothing; two
-       devices doing so at once: the second's first snapshot fails its compare-and-set and it
-       joins;
-     - sign-up after the database transaction and before the identity file: resume;
-     - re-join after the login and before the database transaction: identity still matches, the
-       push fails, and the re-join runs again;
-     - re-join after the database transaction and before the identity file: resume keeps
-       `sync_entity_prev`, the register and the outbox, and the next sign-in reuses
-       `sync_entity_prev`;
-     - re-join, recovery or reset after the identity file and before the second transaction:
-       resume completes it;
-     - a join to another account after its database transaction and before the identity file:
-       resume, never a mismatch;
+   - **mismatch** (no pending row, a readable identity naming another account, or a device id that
+     is neither current nor former): the `sync_*` tables are emptied and a re-join with an empty
+     register starts; no app flow produces this case.
+   - **The live register is never moved** by an identity flow: during the download into
+     `sync_rejoin_stage` and while a pending row waits, the register, outbox and tables stay whole,
+     capture runs against them, and the per-entity bump compares with the full register.
+   - **Crash injection in both windows of every identity flow** (G3-M2, G4-L3), each ending with no
+     data lost and the flow resumable:
+     - sign-up after `register/finish` and before the pending row: a later sign-in to the now empty
+       account completes the sign-up from local data and replaces nothing; two devices doing so at
+       once: the second's first snapshot fails its compare-and-set and it joins;
+     - sign-up after the pending row and before the identity file: resume (pending row deleted,
+       not signed in, the empty-account rule applies on the next sign-in);
+     - re-join after the login and before the pending row: identity still matches, the push fails,
+       and the re-join runs again;
+     - re-join after the pending row and before the identity file: resume deletes the pending row
+       and the stage; the register, outbox and tables are exactly as before the attempt;
+     - re-join, recovery or reset after the identity file and before the step-3 transaction:
+       resume completes it, fetching the stage again if it is incomplete;
+     - a join from a device whose identity names **another** account, crashing after the pending
+       row and before the identity file: resume, never a mismatch, because the live `sync_account`
+       is untouched until step 3 (G4-L3);
+     - a power loss right after the identity file's rename: the `fsync` of the file and the
+       directory means the new file is there when step 3 has committed;
      - sign-out after its database step and before the identity file is deleted: unknown, with an
        offer to finish signing out.
+   - **Crash plus later edits** (G4-M2): a re-join crashes in either window; the user then adds five
+     expenses and edits two existing ones (the edits bump above their winners); the next sign-in's
+     re-join takes all seven from the live register at its step-3 transaction, re-pushes them, and
+     they win over older states on every device. The same holds for edits made while the download
+     into the stage is still running.
 6. An acknowledgment moves outbox rows to `sync_own_ops` and moves this device's
    `last_device_seq`; a snapshot written afterwards records that seq (M5); `OwnOps` passes for a
    tracked op and fails for a forged one; a covering snapshot prunes `sync_own_ops`.
@@ -1169,9 +1179,8 @@ such as (G2-M4) or (G3-M2) name a finding of the second or third review.
     after both re-join, in either order, X2 wins, as it would under plain last writer wins (G2-M4).
 11. Re-pushed states keep their original `(ms, counter)` with the new `device_id`; only a state
     that won on the device-id tiebreak gets `tick(R.ms, R.counter + 1)`, never "now"; `l` is raised
-    to every value written; `sync_entity_prev` survives a crash mid-re-join and the re-join
-    resumes; rows already in it from an interrupted re-join are reused, never overwritten by a
-    second move (G3-M2).
+    to every value written; a crash during the download leaves a stage that is discarded or
+    completed, never a moved register (G3-M2, G4-M2).
 12. **After a server reset, N devices re-push the same lost state:** one winner, by original
     order, and at most one op per device per lost entity (G2-M4).
 13. Former ids: after a re-join, this device's earlier writes still count as its own for the rebase,
@@ -1330,7 +1339,18 @@ longer locally, and every crash becomes a regression test.
   reports `Rollback` before the wrap is used; the mark survives sign-out, re-join and a restore
   (G3-M1).
 - A reset always runs a new registration and builds `W_p` from the new `export_key`; below the
-  `W_p` version mark, a new passphrase equal to the login one is refused (G3-M1).
+  device's passphrase-generation mark, a new passphrase equal to the login one is refused (G3-M1);
+  above it, keeping the login passphrase needs the explicit confirmation after the warning
+  (G4-L1).
+- **A reset across a passphrase change does not lock anyone out** (G4-M1): with `W_p` at version 3
+  on every device and the server restored to version 1, the reset seals `W_p` at version 2 in the
+  new epoch; every other device re-joins and accepts it because its `(key_epoch, W_p version)` pair
+  is higher, and raises its marks; the resetting device's next re-auth passes; a normal sign-in
+  that returns a lower pair (same epoch, older version) still reports `Rollback`.
+- The passphrase generation stays the same through a rotation and a recovery-key replacement, and
+  grows on a passphrase change, a recovery and a reset.
+- **A sign-up completed after a crash** replaces the unconfirmed recovery key (`PUT /recovery-key`)
+  and shows the new one; a key counts only after its last group is typed back (G4-L2).
 - The pinned server key is checked in the registration responses of sign-up, passphrase change
   and recovery, and in login and re-auth; a mismatch aborts before `export_key` or the upload is
   used (L8). An unknown `ksf_version` stops with `SyncAppTooOld` before any key stretching.
@@ -1375,7 +1395,8 @@ replaces Cloudflare):
 - **a reset after a point-in-time restore to before a passphrase change:** the reset login with
   the old passphrase succeeds, `/keys/rotate` with `reset: true` refuses a call without a
   `registration_upload`, and afterwards a login with the old passphrase fails while the new one
-  works (G3-M1);
+  works (G3-M1); then every other device re-joins and the resetting device re-authenticates
+  without `Rollback` (G4-M1);
 - a reset device row not followed by `/keys/rotate` within `REAUTH_TTL` expires, and a device row
   whose token is never used within `DEVICE_ACTIVATION_TTL` expires and frees its `MAX_DEVICES`
   place (G3-L4).
