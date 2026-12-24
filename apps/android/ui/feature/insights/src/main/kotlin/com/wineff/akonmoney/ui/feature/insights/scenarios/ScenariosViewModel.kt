@@ -147,10 +147,18 @@ class ScenariosViewModel(
     private val view =
         combine(page, draft, sheet, unsaved) { page, draft, sheet, unsaved -> View(page, draft, sheet, unsaved) }
 
-    private val texts =
-        combine(nameText, capText, adjustDraft, solveText, leaveBills) { name, cap, adjust, solve, leave ->
-            Texts(name, cap, adjust, solve, leave)
+    private val capCheck: Flow<Pair<String, ErrorCode?>> =
+        combine(capText, base.map { it.main }.distinctUntilChanged(), ::Pair).mapLatest { (text, main) ->
+            text to limitOf(text, main).second
         }
+
+    private val texts =
+        combine(
+            combine(nameText, capText, adjustDraft, solveText, leaveBills) { name, cap, adjust, solve, leave ->
+                Texts(name, cap, adjust, solve, leave, null)
+            },
+            capCheck,
+        ) { texts, check -> texts.withCap(check.second.takeIf { check.first == texts.cap }) }
 
     private val content: Flow<ScenariosState> =
         combine(
@@ -329,8 +337,7 @@ class ScenariosViewModel(
         val tag = openTagName() ?: return
         savedState[ScenariosConstants.CAP_TEXT_KEY] = text
         queue {
-            val main = latest.value?.main
-            val minor = main?.let { parseAmount(text, it, allowZero = true).minor }
+            val minor = latest.value?.main?.let { limitOf(text, it).first }
             if (minor != null) applyEditNow(tag, ScenarioEdit.Cap(minor))
         }
     }
@@ -599,14 +606,14 @@ class ScenariosViewModel(
 
     private suspend fun solvedRules(): List<ScenarioRule>? {
         val base = latest.value ?: return null
-        val target = parseAmount(solveText.value, base.main, allowZero = false).minor
+        val target = parseAmount(solveText.value, base.main).minor
         return target?.let {
             scenarios.solve(base.report.baseline, it, leaveBills.value).rules
         }?.takeIf { it.isNotEmpty() }
     }
 
     private suspend fun solve(input: SolveInput): SolverResult {
-        val parsed = parseAmount(input.text, input.base.main, allowZero = false)
+        val parsed = parseAmount(input.text, input.base.main)
         val target =
             parsed.minor ?: return SolverResult(input.text, null, null, parsed.error.takeIf { input.text.isNotBlank() })
         val proposal = scenarios.solve(input.base.report.baseline, target, input.leaveBills)
@@ -617,12 +624,11 @@ class ScenariosViewModel(
     private suspend fun goalOf(input: GoalInput): Goal {
         val main = input.base.main
         val goal =
-            parseAmount(input.goal ?: storedText(input.base.settings.goal(main.code), main), main, allowZero = false)
+            parseAmount(input.goal ?: storedText(input.base.settings.goal(main.code), main), main)
         val setAside =
             parseAmount(
                 input.setAside ?: storedText(input.base.settings.setAside(main.code), main),
                 main,
-                allowZero = false,
             )
         val savings = input.impact?.savingsAnnualMinor ?: 0L
         val timeline =
@@ -643,8 +649,8 @@ class ScenariosViewModel(
     private suspend fun saveGoal() {
         val base = latest.value ?: return
         val main = base.main
-        val goal = goalText.value?.let { parseAmount(it, main, allowZero = false) }
-        val setAside = setAsideText.value?.let { parseAmount(it, main, allowZero = false) }
+        val goal = goalText.value?.let { parseAmount(it, main) }
+        val setAside = setAsideText.value?.let { parseAmount(it, main) }
         val invalid = listOfNotNull(goal, setAside).any { it.error != null && it.text.isNotBlank() }
         val goalMinor = if (goal == null) base.settings.goal(main.code) else goal.minor
         val setAsideMinor = if (setAside == null) base.settings.setAside(main.code) else setAside.minor
@@ -660,12 +666,16 @@ class ScenariosViewModel(
         }
     }
 
-    private suspend fun parseAmount(text: String, main: Currency, allowZero: Boolean): Parsed {
+    private suspend fun limitOf(text: String, main: Currency): Pair<Long?, ErrorCode?> = try {
+        scenarios.limit(text.trim(), main.code) to null
+    } catch (error: DomainError) {
+        null to error.code
+    }
+
+    private suspend fun parseAmount(text: String, main: Currency): Parsed {
         val trimmed = text.trim()
         return when {
             trimmed.isEmpty() -> Parsed(text, null, ErrorCode.AmountNotPositive)
-
-            allowZero && Regex(ScenariosConstants.ZERO_AMOUNT).matches(trimmed) -> Parsed(text, 0L, null)
 
             else ->
                 try {
@@ -791,14 +801,7 @@ class ScenariosViewModel(
             val change = row?.change
             val capMinor = change?.capMonthlyMinor?.takeIf { change.kind == ScenarioRuleKind.CapMonthly } ?: 0L
             val capMax = (baseRow?.capMaxMinor ?: report.rules.capStepMinor).coerceAtLeast(report.rules.capStepMinor)
-            val capError =
-                if (own.singleOrNull()?.kind == ScenarioRuleKind.CapMonthly &&
-                    texts.cap.isBlank()
-                ) {
-                    ErrorCode.AmountNotPositive
-                } else {
-                    null
-                }
+            val capError = texts.capError.takeIf { own.singleOrNull()?.kind == ScenarioRuleKind.CapMonthly }
             return ScenarioSheet.TagChange(
                 TagSheetUi(
                     name = name,
@@ -842,5 +845,8 @@ class ScenariosViewModel(
         val adjust: SavedAdjust?,
         val solve: String,
         val leaveBills: Boolean,
-    )
+        val capError: ErrorCode?,
+    ) {
+        fun withCap(error: ErrorCode?): Texts = Texts(name, cap, adjust, solve, leaveBills, error)
+    }
 }

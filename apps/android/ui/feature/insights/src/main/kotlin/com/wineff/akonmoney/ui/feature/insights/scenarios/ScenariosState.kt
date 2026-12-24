@@ -155,7 +155,9 @@ data class TagSheetUi(
     val savings: String?,
     val symbol: String,
     val noSpending: Boolean,
-)
+) {
+    val canFinish: Boolean get() = capError == null
+}
 
 @Immutable
 data class NameSheetUi(val text: String, val replaces: Boolean, val thenSave: Boolean, val forCard: Boolean) {

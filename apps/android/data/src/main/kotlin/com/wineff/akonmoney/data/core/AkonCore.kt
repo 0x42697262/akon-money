@@ -14,6 +14,7 @@ import com.wineff.akonmoney.ffi.WhatIfRuleRecord
 import com.wineff.akonmoney.ffi.convertAmount as ffiConvertAmount
 import com.wineff.akonmoney.ffi.currencies as ffiCurrencies
 import com.wineff.akonmoney.ffi.evaluateAmount as ffiEvaluateAmount
+import com.wineff.akonmoney.ffi.evaluateLimit as ffiEvaluateLimit
 import com.wineff.akonmoney.ffi.inspectBackup as ffiInspectBackup
 import com.wineff.akonmoney.ffi.isKnownZone as ffiIsKnownZone
 import com.wineff.akonmoney.ffi.legacyMajorToMinor as ffiLegacyMajorToMinor
@@ -30,6 +31,8 @@ internal interface AkonCore : AutoCloseable {
     fun currencies(): List<CurrencyOut>
 
     fun evaluateAmount(expression: String, currencyCode: String): Long
+
+    fun evaluateLimit(expression: String, currencyCode: String): Long
 
     fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long
 
@@ -66,6 +69,9 @@ internal class FfiCore(path: String) : AkonCore {
 
     override fun evaluateAmount(expression: String, currencyCode: String): Long =
         ffiEvaluateAmount(expression, currencyCode)
+
+    override fun evaluateLimit(expression: String, currencyCode: String): Long =
+        ffiEvaluateLimit(expression, currencyCode)
 
     override fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long =
         ffiConvertAmount(amountMinor, fromCode, rate, toCode)

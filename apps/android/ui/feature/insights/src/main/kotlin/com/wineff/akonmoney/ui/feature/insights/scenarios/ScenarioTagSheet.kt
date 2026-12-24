@@ -367,6 +367,7 @@ private fun SheetButtons(sheet: TagSheetUi, actions: ScenariosActions) {
         }
         Button(
             onClick = actions.onCloseSheet,
+            enabled = sheet.canFinish,
             modifier = Modifier.weight(1f).fillMaxHeight().testTag(TestTags.SCENARIOS_TAG_DONE),
         ) {
             Text(stringResource(R.string.scenarios_done))

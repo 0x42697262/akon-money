@@ -228,7 +228,7 @@ class ScenariosViewModelTest {
         assertEquals(ChangeWords.AtMost("₱3,000"), viewModel.editor().changed.single().words)
         viewModel.setCapText("")
         advanceUntilIdle()
-        assertEquals(ErrorCode.AmountNotPositive, viewModel.tagSheet().capError)
+        assertEquals(ErrorCode.AmountInvalid, viewModel.tagSheet().capError)
         viewModel.setCapText("0")
         advanceUntilIdle()
         assertEquals(0L, viewModel.tagSheet().capMinor)
@@ -253,6 +253,35 @@ class ScenariosViewModelTest {
         assertTrue(viewModel.editor().changed.isEmpty())
         assertFalse(viewModel.editor().dirty)
     }
+
+    @Test
+    fun `any monthly limit that does not read shows its own error, keeps the last limit and blocks done`() =
+        runTest(dispatcher) {
+            val viewModel = started()
+            viewModel.startScratch("New what-if")
+            viewModel.openTag("Grocery")
+            viewModel.chooseMode(ScenarioRuleKind.CapMonthly)
+            advanceUntilIdle()
+            viewModel.setCapText("3000")
+            advanceUntilIdle()
+            assertTrue(viewModel.tagSheet().canFinish)
+            for ((text, code) in listOf(
+                "-500" to ErrorCode.AmountNotPositive,
+                "abc" to ErrorCode.AmountInvalid,
+                "." to ErrorCode.AmountInvalid,
+            )) {
+                viewModel.setCapText(text)
+                advanceUntilIdle()
+                assertEquals(code, viewModel.tagSheet().capError, text)
+                assertEquals(300_000L, viewModel.tagSheet().capMinor, text)
+                assertFalse(viewModel.tagSheet().canFinish, text)
+            }
+            viewModel.setCapText("0")
+            advanceUntilIdle()
+            assertEquals(null, viewModel.tagSheet().capError)
+            assertEquals(0L, viewModel.tagSheet().capMinor)
+            assertTrue(viewModel.tagSheet().canFinish)
+        }
 
     @Test
     fun `an old entry with several rules per tag stays byte-for-byte until that tag is edited`() = runTest(dispatcher) {

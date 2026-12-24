@@ -219,22 +219,35 @@ pub fn convert(amount_minor: u64, from_exponent: u32, rate: &str, to_exponent: u
 }
 
 pub fn evaluate_amount(expression: &str, exponent: u32) -> Result<u64, StoreError> {
-    let mut parser = Parser { tokens: tokenize(expression)?, position: 0 };
-    let value = parser.expression()?;
-    if parser.position != parser.tokens.len() {
-        return Err(invalid(INVALID));
-    }
-    let minor = value.round_to_minor(exponent)?;
+    let minor = evaluate_minor(expression, exponent)?;
     if minor <= 0 {
         return Err(invalid(NOT_POSITIVE));
     }
     u64::try_from(minor).map_err(|_| invalid(TOO_LARGE))
 }
 
+/// Like [`evaluate_amount`], but zero is allowed: a limit of nothing (a what-if's monthly cap).
+pub fn evaluate_limit(expression: &str, exponent: u32) -> Result<u64, StoreError> {
+    let minor = evaluate_minor(expression, exponent)?;
+    if minor < 0 {
+        return Err(invalid(NOT_POSITIVE));
+    }
+    u64::try_from(minor).map_err(|_| invalid(TOO_LARGE))
+}
+
+fn evaluate_minor(expression: &str, exponent: u32) -> Result<i128, StoreError> {
+    let mut parser = Parser { tokens: tokenize(expression)?, position: 0 };
+    let value = parser.expression()?;
+    if parser.position != parser.tokens.len() {
+        return Err(invalid(INVALID));
+    }
+    value.round_to_minor(exponent)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::error::StoreError;
-    use crate::expression::evaluate_amount;
+    use crate::expression::{evaluate_amount, evaluate_limit};
 
     fn pesos(expression: &str) -> u64 {
         evaluate_amount(expression, 2).unwrap()
@@ -242,6 +255,17 @@ mod tests {
 
     fn rejected(expression: &str) -> bool {
         matches!(evaluate_amount(expression, 2), Err(StoreError::Validation(_)))
+    }
+
+    #[test]
+    fn a_limit_may_be_zero_but_never_negative_blank_or_a_lone_dot() {
+        assert_eq!(evaluate_limit("0", 2).unwrap(), 0);
+        assert_eq!(evaluate_limit("0.00", 2).unwrap(), 0);
+        assert_eq!(evaluate_limit("3,000", 2).unwrap(), 300_000);
+        for bad in ["", ".", "-500", "abc", "1e", "5-10"] {
+            assert!(matches!(evaluate_limit(bad, 2), Err(StoreError::Validation(_))), "{bad}");
+        }
+        assert!(matches!(evaluate_amount("0", 2), Err(StoreError::Validation(_))));
     }
 
     #[test]

@@ -24,7 +24,6 @@ object ScenariosConstants {
     const val MONTHS_PER_YEAR = 12L
     const val FALLBACK_TAG_ID = -1L
     const val UNTAGGED_COLOR = "#8E8E93"
-    const val ZERO_AMOUNT = "^0*(\\.0*)?$"
     const val TWEEN_MILLIS = 380
     const val BAR_MILLIS = 420
     const val GROWTH_DRAW_MILLIS = 700

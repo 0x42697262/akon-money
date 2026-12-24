@@ -259,6 +259,8 @@ internal class FakeCore(
 
     override fun evaluateAmount(expression: String, currencyCode: String): Long = throw UnsupportedOperationException()
 
+    override fun evaluateLimit(expression: String, currencyCode: String): Long = whatIf.limit(expression, currencyCode)
+
     override fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long =
         throw UnsupportedOperationException()
 
@@ -304,6 +306,7 @@ internal class WhatIfCalls(
     },
     val goal: (Long, Long, Long) -> WhatIfGoalOut? = { _, _, _ -> throw UnsupportedOperationException() },
     val rule: (String, WhatIfEditInput, Int) -> WhatIfRuleRecord = { _, _, _ -> throw UnsupportedOperationException() },
+    val limit: (String, String) -> Long = { _, _ -> throw UnsupportedOperationException() },
 )
 
 internal data class LoggedEvent(

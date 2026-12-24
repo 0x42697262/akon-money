@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.report.ScenarioPresetCode
 import com.wineff.akonmoney.domain.report.ScenarioRule
 import com.wineff.akonmoney.domain.report.ScenarioRuleKind
@@ -111,6 +112,17 @@ class ScenariosContentTest {
         compose.onNodeWithTag(TestTags.SCENARIOS_REMOVE_CHANGE).performClick()
         compose.onNodeWithTag(TestTags.SCENARIOS_TAG_DONE).performClick()
         assertEquals(listOf("cut 25", "mode ZeroMonths", "remove", "done"), calls)
+    }
+
+    @Test
+    fun `a monthly limit that does not read names its error and turns done off`() {
+        val sheet = tagSheet(EAT_IN_MORE, "Grocery", "abc").copy(capError = ErrorCode.AmountInvalid)
+        compose.setContent {
+            AkonTheme { ScenariosContent(editorState(sheet = ScenarioSheet.TagChange(sheet)), ScenariosActions()) }
+        }
+
+        compose.onNodeWithText("Enter an amount like 245 or 120+35*2").assertIsDisplayed()
+        compose.onNodeWithTag(TestTags.SCENARIOS_TAG_DONE).assertIsNotEnabled()
     }
 
     @Test

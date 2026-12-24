@@ -263,6 +263,13 @@ class FakeScenariosRepository(report: ScenariosReport = SAMPLE_SCENARIOS, saved:
         return ruleOf(tag, edit)
     }
 
+    override suspend fun limit(text: String, currencyCode: String): Long =
+        text.trim().replace(",", "").toLongOrNull()?.takeIf { it >= 0 }?.let { it * CENTS.toLong() }
+            ?: throw DomainError.Validation(
+                if (text.trim().startsWith("-")) ErrorCode.AmountNotPositive else ErrorCode.AmountInvalid,
+                "refused",
+            )
+
     private fun ruleOf(tag: String, edit: ScenarioEdit): ScenarioRule = when (edit) {
         is ScenarioEdit.Cut -> ScenarioRule(tag, ScenarioRuleKind.Multiplier, (PERCENT - edit.percent) / PERCENT)
         is ScenarioEdit.Cap -> ScenarioRule(tag, ScenarioRuleKind.CapMonthly, edit.monthlyMinor / CENTS)

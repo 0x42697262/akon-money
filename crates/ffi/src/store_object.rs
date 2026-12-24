@@ -710,6 +710,15 @@ fn evaluate_amount(expression: String, currency_code: String) -> Result<i64, Ffi
     i64::try_from(minor).map_err(|_| FfiError::invalid(ErrorCode::AmountTooLarge))
 }
 
+/// A what-if's monthly limit in minor units of `currency_code`: like `evaluate_amount`, but 0 is
+/// allowed.
+#[uniffi::export]
+fn evaluate_limit(expression: String, currency_code: String) -> Result<i64, FfiError> {
+    let currency = known_currency(&currency_code)?;
+    let minor = store::expression::evaluate_limit(&expression, currency.exponent)?;
+    i64::try_from(minor).map_err(|_| FfiError::invalid(ErrorCode::AmountTooLarge))
+}
+
 fn no_ranges() -> FfiError {
     FfiError::invalid(ErrorCode::RangesRequired)
 }

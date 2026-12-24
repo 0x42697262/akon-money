@@ -70,6 +70,10 @@ internal class ScenariosRepositoryImpl(private val runner: CoreRunner) : Scenari
     override suspend fun rule(tag: String, edit: ScenarioEdit, exponent: Int): ScenarioRule = runner.call {
         core.whatIfRule(tag, edit.toInput(), exponent).toDomain()
     }
+
+    override suspend fun limit(text: String, currencyCode: String): Long = runner.call {
+        core.evaluateLimit(text, currencyCode)
+    }
 }
 
 internal fun scenariosReport(out: WhatIfReportOut): ScenariosReport = ScenariosReport(

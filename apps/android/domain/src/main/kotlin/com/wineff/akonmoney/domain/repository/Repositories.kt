@@ -204,6 +204,8 @@ interface ScenariosRepository {
     suspend fun goal(goalMinor: Long, setAsideMinor: Long, savingsAnnualMinor: Long): GoalTimeline?
 
     suspend fun rule(tag: String, edit: ScenarioEdit, exponent: Int): ScenarioRule
+
+    suspend fun limit(text: String, currencyCode: String): Long
 }
 
 interface ReportPreviewRepository {

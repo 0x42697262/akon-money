@@ -174,6 +174,7 @@ class ScenariosRepositoryTest {
                     )
                 },
                 goal = { goal, setAside, _ -> WhatIfGoalOut(goal / setAside, 1) },
+                limit = { text, code -> if (text == "0" && code == "PHP") 0L else 1L },
                 rule = { tag, edit, _ ->
                     val months = (edit as WhatIfEditInput.Pause).months.toDouble()
                     WhatIfRuleRecord(tag, WhatIfRuleKind.ZERO_MONTHS, months)
@@ -191,5 +192,6 @@ class ScenariosRepositoryTest {
         assertEquals(listOf(0L, 600_000L, 1_200_000L), impact.growth.map { it.valueMinor })
         assertEquals(1_000, repository.solve(baseline, 1_000, true).achievedMinor)
         assertEquals(GoalTimeline(40, 1), repository.goal(20_000_000, 500_000, 0))
+        assertEquals(0L, repository.limit("0", "PHP"))
     }
 }
