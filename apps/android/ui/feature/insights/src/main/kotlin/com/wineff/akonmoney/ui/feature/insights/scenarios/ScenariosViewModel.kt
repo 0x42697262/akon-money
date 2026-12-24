@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -209,8 +208,8 @@ class ScenariosViewModel(
             }
         }
         viewModelScope.launch {
+            latest.filterNotNull().first()
             combine(goalText, setAsideText, ::Pair)
-                .drop(1)
                 .debounce(ScenariosConstants.GOAL_SAVE_DEBOUNCE_MILLIS)
                 .collect { saveGoal() }
         }

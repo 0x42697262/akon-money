@@ -719,6 +719,19 @@ class ScenariosViewModelTest {
         }
 
     @Test
+    fun `a goal typed just before a process death is still saved after the restore`() = runTest(dispatcher) {
+        val restored =
+            SavedStateHandle(
+                mapOf(ScenariosConstants.GOAL_TEXT_KEY to "200000", ScenariosConstants.SET_ASIDE_TEXT_KEY to "5000"),
+            )
+        started(restored)
+        assertEquals(
+            ScenariosSettings(goalMinor = 20_000_000L, setAsideMinor = 500_000L, currency = "PHP"),
+            preferences.preferences().first().scenarios,
+        )
+    }
+
+    @Test
     fun `adjust changes the growth and years only on done, reset goes back to the rules`() = runTest(dispatcher) {
         val viewModel = started()
         viewModel.openAdjust()
