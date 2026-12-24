@@ -88,6 +88,24 @@
 | | Threat | Mitigation | Phase |
 |---|---|---|---|
 | S | Ops forged under another device's id | AEAD under DK binds every header field; the `OwnOps` check rejects forged own ops | P2, P3 |
+| T | A server drops, reorders or replays ops | dense server seqs, per-device seq contiguity, head high-water mark (`SeqGap`, `DeviceSeq`, `Rollback`) | P2 | additive v8 migration and its tests; per-entity HLC bump and the HLC ceiling; the identity check on open; restore as a row diff that drops the candidate's `sync_*`; re-join that keeps and re-stamps offline edits; own-op tracking; per-device seqs and every tamper check; deterministic merge, tag merge and renumber ops, the rebase rule, and convergence tests; shared validation with re-validation after updates; deferral and `held` snapshot entries; no-panic lints on `crates/sync`; fuzzing the decoders |
+| P3 | OPAQUE with Argon2id and the pinned server key on every flow; DK wraps with their own versions; recovery key with checksum; XChaCha20-Poly1305 with header AAD; the accepted, pinned crates and known-answer vectors; passphrase policy and meter; AndroidKeyStore sealing of the identity file; high-water marks outside the database; nothing secret in `app_state` |
+| P4 | per-account Durable Object; compare-and-set appends and snapshots; deduplication that survives compaction; epoch fencing; re-auth for privileged actions; rate limits (re-auth per device), size limits, fixed padding buckets, quotas; dummy records; redacted logs; Cloudflare account hardening and deploy rules; daily encrypted copies to R2; the server reset |
+| P5 | revoke (with re-auth) and rotate in the UI; device list; screenshot blocking and typed confirmation of the recovery key's last group; the "a backup is plaintext" notice; restore and sign-in warnings; the re-join summary of kept offline edits; the rollback explanation and "Reset the server copy"; sync status and tamper errors shown through `errorMessage(code)` |
+| R | The owner cannot tell which device made a change | each op carries its `device_id` and `device_seq` inside the authenticated header; the device list shows names | P2, P5 |
+| I | DK, the passphrase or the recovery key end up in `app_state`, a log or a screenshot | never in `app_state` or any table; the debug log records error code names only; screenshots blocked on key screens | P3, P5, now (log rule) |
+| I | Android cloud backup or device transfer copies the database | `allowBackup="false"`, data extraction rules exclude everything (`docs/facts.md` F-32, F-33) | now |
+| T | A `.db` backup restored on another device clones the first device's sync identity | the identity (account, device id, token, DK) lives outside the database; every restore drops the candidate's `sync_*` tables; an identity check on open | P2, P3 |
+| D | A restore of an old `.db` backup while signed in replaces the data on every device | a warning first; the restore is a row diff written as ordinary ops, upserts first; the restored states and tombstones are ordinary ops, so the other devices' own `.db` backups still hold the earlier data | P5 |
+| I | A `.db` backup leaks content | stated in the UI: a backup is plaintext; keys are never in it | P5 |
+| D | A stolen, unrevoked phone writes junk, deletes everything, or compacts the vandalized state | without the passphrase it cannot revoke other devices, rotate keys or delete the account (re-auth); removing it as "Lost or stolen" revokes it and rotates keys; undo by restoring a `.db` or automatic backup on another device (a local write wins everywhere), or a point-in-time restore and a server reset | P4, P5 |
+| E | Malicious server data exploits a parser | all parsing and validation in Rust with no-panic lints; size limits before decoding | P2, P3 |
+
+### 5.2 Rust core (`store`, `sync`, crypto, `ffi`)
+
+| | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Ops forged under another device's id | AEAD under DK binds every header field; the `OwnOps` check rejects forged own ops | P2, P3 |
 | T | A server drops, reorders or replays ops | dense server seqs, per-device seq contiguity, head high-water mark (`SeqGap`, `DeviceSeq`, `Rollback`) | P2 |
 | T | A server moves a ciphertext to another account, epoch or position | header as AAD; snapshot chunk AAD with index and count | P2, P3 |
 | T | A plaintext downgrade (the Actual Budget gap) | no plaintext path: every body is decrypted, never trusted as plain | P3 |
@@ -153,14 +171,21 @@
   the meter (protocol §13) are the only defense. The minimum length is 12 by the owner's choice,
   below NIST SP 800-63B rev 4's 15 for a single-factor password, so the blocklist and the meter
   carry that much more weight. The meter refuses "Weak" (under 10^10 guesses) but accepts "Fair"
-  with a warning, and "Fair" falls to a large offline fleet in hours to years. Two-secret mode, which would remove it, is off by
-  the owner's choice.
+  with a warning, and "Fair" falls to a large offline fleet in hours to years. Two-secret mode,
+  which would remove it, is off by the owner's choice.
 - **A stolen unlocked device** keeps access until it is revoked and keys are rotated; data written
   before rotation stays readable to whoever copied DK.
 - **A device removed as "No longer used"** does not trigger a rotation. If it was in fact
   compromised, whoever copied DK can read data written later, until a rotation, if they also get
   the server's ciphertext (a host breach or a malicious server; the revoked token no longer pulls).
 - **A frozen or forked view** served by a malicious server is not detected in v1 (open O-7).
+- **A fresh install trusts its first sign-in:** it has no high-water marks yet, so a rolled-back
+  server is detected only by devices that saw the newer state.
+- **A thief can compact a vandalized state** with the device token alone (compaction is routine).
+  The undo is a `.db` or automatic backup restored on another device, or a point-in-time restore
+  and a server reset.
+- **Number-keyed settings** written by another device that used a tag number later lost in a
+  collision point at the number's new owner (protocol §7.4; Hard constraint 2 keeps the format).
 - **A mis-copied recovery key** is found only at recovery: confirmation types back the last group
   only (the owner's choice), so an error in another group is not caught at sign-up.
 - **`.db` backups are plaintext** and are the owner's responsibility once exported.
