@@ -971,6 +971,14 @@ mod tests {
     }
 
     #[test]
+    fn a_pause_after_another_rule_on_the_same_tag_counts_from_the_baseline_month_as_the_old_app_did() {
+        let base = baseline(vec![base_tag("Fun", 100_000, false)]);
+        let rules = [rule("Fun", ScenarioRuleKind::Multiplier, 0.5), rule("Fun", ScenarioRuleKind::ZeroMonths, 2.0)];
+        let impact = apply(&base, &rules, 0, 0);
+        assert_eq!(impact.tags[0].scenario_annual_minor, 1_000_000);
+    }
+
+    #[test]
     fn growth_compounds_the_yearly_savings_from_year_zero() {
         let base = baseline(vec![base_tag("Fun", 100_000, false)]);
         let impact = apply(&base, &[rule("Fun", ScenarioRuleKind::Multiplier, 0.0)], 600, 2);
