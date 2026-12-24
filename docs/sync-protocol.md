@@ -270,7 +270,8 @@ pre-migration copy `<db>.pre-v7.bak` is made as for every step. Proposed shape (
 | `sync_account` (one row): `account_id`, `device_id` (copies, checked against the identity file on open), `server_url`, `key_epoch`, `hlc_last`, `next_device_seq`, `pulled_seq`, `head_high_water`, `snapshot_id`, `snapshot_base_seq` | device sync state; no secrets |
 | `sync_entity(kind, id, hlc, deleted, payload)`, primary key `(kind, id)` | the register (§7.1), tombstones included |
 | `sync_outbox(device_seq PRIMARY KEY, op_id UNIQUE, kind, entity_id, hlc, payload, created_at)` | ops not yet acknowledged |
-| `sync_device_seq(device_id PRIMARY KEY, last_device_seq)` | tamper checks (§10) |
+| `sync_device_seq(device_id PRIMARY KEY, last_device_seq)` | tamper checks (§10); this device's own row moves on every acknowledgment |
+| `sync_own_ops(device_seq PRIMARY KEY, op_id UNIQUE)` | this device's acknowledged ops, kept until a snapshot covers them, for the `OwnOps` check |
 | `sync_pending(seq PRIMARY KEY, op_id, header, payload, reason)` | deferred ops (§12) |
 | `sync_rejected(op_id PRIMARY KEY, seq, code)` | invalid ops (§7.3) |
 
@@ -290,7 +291,8 @@ Capture rules:
   wins locally because of the per-entity bump, whatever the device clock says.
 - Encryption happens at push time, not in the write transaction, so a key rotation between the
   write and the push only changes the epoch used.
-- Outbox rows are deleted when the server acknowledges them (§9).
+- When the server acknowledges an outbox row (§9), the row moves to `sync_own_ops` and
+  `sync_device_seq` for this device moves to its `device_seq`, in one transaction.
 
 ## 9. Push and pull
 
@@ -299,9 +301,11 @@ Capture rules:
 1. Take up to `MAX_BATCH_OPS` outbox rows (at most `MAX_BATCH_BYTES`) in `device_seq` order and
    encrypt each (§5) under the current epoch.
 2. Send them with `base_seq = pulled_seq`.
-3. `200`: delete the acknowledged rows. If the server stored new ops, it returns their seqs, which
-   follow `base_seq` without a gap, so `pulled_seq` moves to the last one in the same transaction.
-   Ops reported as duplicates keep their original seq and never move the cursor backward.
+3. `200`: move the acknowledged rows to `sync_own_ops` and set this device's `last_device_seq`
+   (§8). If the server stored new ops, it returns their seqs, which follow `base_seq` without a
+   gap, so `pulled_seq` moves to the last one in the same transaction. A duplicate keeps its
+   original seq, or has none if it was compacted (`compacted: true`); duplicates never move the
+   cursor backward.
 4. `409 HeadMoved`: pull (below), then retry, at most `APPEND_RETRY_MAX` times per sync run, with
    exponential backoff and jitter capped at `SYNC_BACKOFF_MAX_MS`.
 
@@ -309,8 +313,8 @@ Capture rules:
 
 1. Check the page (§10), decrypt, validate (§7.3), apply (§7.2) and materialize, and set
    `pulled_seq` to the page's last seq: all in one transaction per page.
-2. An op whose `op_id` is still in the outbox (its acknowledgment was lost) deletes that outbox
-   row.
+2. An own op whose `op_id` is still in the outbox (its acknowledgment was lost) is acknowledged
+   the same way (moved to `sync_own_ops`).
 3. Repeat while `more` is true.
 4. `410 CursorCompacted`: load the current snapshot (§11), then pull after its `base_seq`.
 
@@ -327,7 +331,7 @@ page's transaction and reports `SyncTamperSuspected { check }`:
 | `SeqGap` | a page's seqs are exactly `N+1 … N+k` | dropped ops |
 | `Rollback` | `head_seq >= head_high_water` and a snapshot's `base_seq` never decreases | a server restored to an older state, or an old snapshot served again |
 | `DeviceSeq` | per device, `device_seq == last_device_seq + 1`; an already seen `op_id` is a harmless duplicate; a lower `device_seq` with a new `op_id`, or a higher one, fails | dropped, reordered or replayed ops of one device |
-| `OwnOps` | an op with this device's `device_id` must be one this device wrote, with the same `device_seq` and `op_id` | ops forged under this device's id (needs DK) or swapped |
+| `OwnOps` | an op with this device's `device_id` must match a row in `sync_own_ops` or the outbox with the same `device_seq` and `op_id` | ops forged under this device's id (needs DK) or swapped |
 | `Header` | `account_id` is this account; `key_epoch` is the current epoch; `format_version` is known or deferred (§12) | ops moved between accounts or epochs |
 | `Aead` | the body decrypts under `K_op[key_epoch]` with the header as AAD | any change to a header field or body; a plaintext "downgrade" |
 
@@ -366,9 +370,11 @@ snapshot is also written at sign-up (the first one) and at a key rotation.
 Uncommitted uploads expire after `SNAPSHOT_STAGING_TTL`.
 
 **Loading** (a new device, or `410`): download and verify every chunk, merge every entity into the
-register by §7.2 (local ops not yet pushed stay in the outbox and keep their HLCs), set
-`last_device_seq` to the larger of local and snapshot values, set `pulled_seq = base_seq`, then pull
-the tail.
+register by §7.2, set `last_device_seq` to the larger of local and snapshot values, set
+`pulled_seq = base_seq`, then pull the tail. Outbox and `sync_own_ops` rows with `device_seq` at
+or below the snapshot's `device_seqs` for this device are deleted: the server already has them.
+The other outbox rows stay and keep their HLCs. Writing a snapshot prunes `sync_own_ops` the same
+way.
 
 **Tombstones** stay in snapshots for v1. **Open O-8:** dropping a tombstone is safe only once every
 device has pulled past it; the server knows each device's cursor, so this is possible later.
@@ -644,7 +650,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | `POST /recovery/finish` | recovery token | `registration_upload`, `wrap_p`, `device` → `device_token` |
 | `POST /reauth/start`, `POST /reauth/finish` | device | as login → `reauth_token`, `wrap_p` |
 | `GET /head` | device | → `head_seq`, `snapshot_id`, `snapshot_base_seq`, `key_epoch`, `min_format`, `max_format` |
-| `POST /ops` | device | `base_seq`, `envelopes[]` → `accepted[] {op_id, seq, duplicate}`, `head_seq` |
+| `POST /ops` | device | `base_seq`, `envelopes[]` → `accepted[] {op_id, seq, duplicate, compacted}`, `head_seq` |
 | `GET /ops?after=N&limit=L` | device | → `ops[] {seq, envelope}`, `head_seq`, `more` |
 | `POST /snapshots` | device (+ `reauth_token` for epoch `e+1`) | `key_epoch`, `base_seq`, `chunk_count`, `total_bytes` → `snapshot_id` |
 | `PUT /snapshots/{id}/chunks/{i}` | device | chunk bytes → `204` |
@@ -664,7 +670,10 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 1. token valid and device live; batch within `MAX_BATCH_OPS` and `MAX_BATCH_BYTES`; rate limit;
 2. per envelope: `account_id` and `device_id` match the token; `format_version` in range;
    `key_epoch` current; `body_len` matches and is a padding class;
-3. `op_id`s already stored are answered with their seq (`duplicate: true`) and skipped;
+3. `op_id`s already stored are answered with their seq (`duplicate: true`) and skipped; an
+   unknown `op_id` whose `device_seq` is at or below the caller's `last_device_seq` was stored and
+   then compacted: it is answered `duplicate: true, compacted: true` with no seq and skipped (the
+   server keeps `last_device_seq` per device forever, so idempotency survives compaction);
 4. the remaining envelopes have `device_seq` exactly `last_device_seq + 1, + 2, …`;
 5. if any remain: `base_seq == head_seq`, quota; then all are stored with seqs
    `head + 1 …` in one transaction, or none are.
