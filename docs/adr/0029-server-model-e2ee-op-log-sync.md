@@ -116,9 +116,10 @@ Logically impossible for the server, and therefore not attempted:
   the WebAssembly figure is unverified).
 - **Fallback: AWS, ECS or EC2,** as a second adapter over the same `crates/sync` (an axum binary
   over SQLite). The owner chose AWS over the Hetzner VM the research recommended as the fallback.
-- **One host at a time.** Phase 4 builds and deploys only the Cloudflare adapter. The AWS adapter
-  is the fallback: it is built when the project has to leave Cloudflare (or `workers-rs` blocks
-  something), and it replaces the Cloudflare deployment instead of running next to it. Hetzner is
+- **One host at a time.** Phase 4 builds and deploys only the Cloudflare adapter. The AWS fallback
+  is **documented, not built** (decided 2026-12-25): it exists as this section and the research,
+  and would be built only if the project had to leave Cloudflare (or `workers-rs` blocked
+  something), replacing the Cloudflare deployment instead of running next to it. Hetzner is
   not an option. Keeping every rule in `crates/sync`, with one contract test suite (protocol
   §19.5), is what keeps that switch an adapter swap.
 - Risks accepted: `workers-rs` is pre-1.0 and the Durable Objects API is proprietary. The exit

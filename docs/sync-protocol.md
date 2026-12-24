@@ -701,8 +701,8 @@ primitives. `opaque-ke` 4.x and RustCrypto `argon2` and `hkdf` are accepted alth
 | `uuid` (v4, v5), `unicode-normalization`, `zxcvbn` | not crypto | |
 
 Server-only: `worker` (workers-rs, pre-1.0, pinned; build tools from Nix, not downloaded) for
-Cloudflare (phase 4); `axum` and `rusqlite` for the AWS fallback adapter, only when it is built
-(ADR 0029 §5: one host at a time).
+Cloudflare (phase 4). The AWS fallback (`axum` and `rusqlite`) is documented, not built (ADR 0029
+§5).
 
 ## 19. Test plan
 
@@ -783,8 +783,9 @@ From each committed fixture (`synthetic-v5.db`, `-v6.db`, `-v7.db`) to v8:
 ### 19.5 Server contract tests (phase 4)
 
 One suite, run in phase 4 against the in-memory log and the Durable Object adapter under
-`wrangler dev`; the AWS fallback adapter must pass the same suite before it replaces Cloudflare: compare-and-set, deduplication by `op_id`, `device_seq`
-contiguity, padding classes, `410` after compaction, snapshot compare-and-set, epoch fencing,
+`wrangler dev` (the AWS fallback is documented, not built; if it is ever built, it must pass the
+same suite before it replaces Cloudflare): compare-and-set, deduplication by `op_id`,
+`device_seq` contiguity, padding classes, `410` after compaction, snapshot compare-and-set, epoch fencing,
 quotas, rate limits, revocation, account deletion, and dummy logins.
 
 ### 19.6 Passphrase policy tests (phase 3)

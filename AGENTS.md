@@ -53,12 +53,12 @@ Planned for sync (ADR 0029; not in the tree yet):
 crates/sync/         host-neutral protocol: HLC, op payloads and envelopes, merge, tamper checks, snapshots,
                      server rules over a storage trait, crypto (OPAQUE, wraps, AEAD); no I/O, tested natively
 server/
-├── cloudflare/      first host: Workers + one SQLite Durable Object per account (workers-rs), a thin adapter
-└── aws/             fallback only: ECS or EC2, an axum binary over SQLite; built if Cloudflare must be left
+└── cloudflare/      the host: Workers + one SQLite Durable Object per account (workers-rs), a thin adapter
 ```
 
-One host at a time: Cloudflare first; AWS replaces it only if needed, never runs next to it. The
-sync rules never depend on the host: switching hosts is an adapter swap. Schema v8 (UUIDs, HLC,
+One host at a time. The AWS fallback (ECS or EC2, an axum binary over SQLite) is documented in
+ADR 0029, not built: there is no `server/aws/` unless the project has to leave Cloudflare, and then
+it replaces Cloudflare instead of running next to it. The sync rules never depend on the host: switching hosts is an adapter swap. Schema v8 (UUIDs, HLC,
 outbox, sync tables) lands in `crates/store` as a forward migration.
 
 ## Architecture rules
