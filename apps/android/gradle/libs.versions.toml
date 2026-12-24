@@ -17,6 +17,7 @@ detekt = "1.23.8"
 konsist = "0.18.1"
 roborazzi = "1.77.0"
 robolectric = "4.17"
+robolectric-android-all = "15-robolectric-13954326-i7"
 androidx-test-runner = "1.7.0"
 androidx-test-junit = "1.3.0"
 java = "17"
@@ -60,6 +61,7 @@ konsist = { module = "com.lemonappdev:konsist", version.ref = "konsist" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+robolectric-android-all-instrumented = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-android-all" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

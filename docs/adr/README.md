@@ -37,6 +37,7 @@ New decisions get the next number here instead of a planning-note ID.
 | [0024](0024-momentum-report.md) | Insights → Reports: Momentum, on its own Rust path with saved settings |
 | [0025](0025-impulse-report.md) | Insights → Reports: Impulse, on its own Rust path with saved settings |
 | [0026](0026-scenarios-report.md) | Insights → Reports: Scenarios (what-ifs), on its own Rust path, with the old saved what-ifs kept byte for byte |
+| [0027](0027-robolectric-offline-android-all.md) | Robolectric reads the android-all jar that Gradle resolved and verified, never the network |
 
 ## Planning IDs cited in commits and tracked files
 
