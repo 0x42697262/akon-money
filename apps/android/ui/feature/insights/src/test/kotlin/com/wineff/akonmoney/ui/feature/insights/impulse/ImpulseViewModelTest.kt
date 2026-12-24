@@ -404,6 +404,19 @@ class ImpulseViewModelTest {
     }
 
     @Test
+    fun `a process death before the first load still opens the deep link's adjust sheet once`() =
+        runTest(dispatcher) {
+            impulse.silent = true
+            val first = SavedStateHandle()
+            assertNull(started(first, adjust = true).state.value.dialog)
+
+            impulse.silent = false
+            val restored = started(first.afterProcessDeath(), adjust = true)
+
+            assertEquals(ImpulseDialog.Adjust, restored.state.value.dialog)
+        }
+
+    @Test
     fun `the adjust draft and the open picker survive process death`() = runTest(dispatcher) {
         val handle = SavedStateHandle()
         val viewModel = started(handle)

@@ -142,9 +142,9 @@ class ImpulseViewModel(
 
     init {
         if (adjust && savedState.get<Boolean>(ImpulseConstants.DEEP_LINK_KEY) != true) {
-            savedState[ImpulseConstants.DEEP_LINK_KEY] = true
             viewModelScope.launch {
                 val loaded = latest.filterNotNull().first()
+                savedState[ImpulseConstants.DEEP_LINK_KEY] = true
                 setDraft(draftOf(loaded))
             }
         }
