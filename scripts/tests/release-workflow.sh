@@ -3,8 +3,9 @@
 # job, no build code in it, the sign shell built before the key exists, the key always removed, the
 # build only restoring caches, no cache in the sign job, and every action pinned to a commit SHA. Also that
 # the build skips scripts/check.sh only when scripts/ci-passed.sh found a passing push-to-main CI run for
-# the checked-out commit, that anything else but none found fails the release, and that only the build job
-# can read Actions runs (ADR 0028).
+# the checked-out commit, that the lookup never waits (a 5-minute step timeout), that its exit 1 (a failed
+# or timed-out run) fails the release with recovery advice while exit 3 runs the checks, and that only the
+# build job can read Actions runs (ADR 0028).
 # Usage: scripts/tests/release-workflow.sh [WORKFLOW [CI_PASSED_SCRIPT]]
 # The single-quoted patterns match literal $ text in the workflow and the script.
 # shellcheck disable=SC2016
