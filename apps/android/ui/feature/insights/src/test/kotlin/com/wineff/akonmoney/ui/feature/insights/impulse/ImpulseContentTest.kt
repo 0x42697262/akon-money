@@ -89,10 +89,18 @@ class ImpulseContentTest {
         compose.setContent { AkonTheme { ImpulseContent(state, ImpulseActions()) } }
         compose.onNodeWithText("Up from 39% in all of October. Mostly Coffee and Snacks.").assertIsDisplayed()
 
-        state = impulseState(SAMPLE_IMPULSE.copy(trend = ImpulseTrend.Flat, trendPoints = 0), from = LocalDate.parse("2026-10-15"))
+        state =
+            impulseState(
+                SAMPLE_IMPULSE.copy(trend = ImpulseTrend.Flat, trendPoints = 0),
+                from = LocalDate.parse("2026-10-15"),
+            )
         compose.onNodeWithText("About the same as all of October (39%). Mostly Coffee and Snacks.").assertIsDisplayed()
 
-        state = impulseState(SAMPLE_IMPULSE.copy(trend = ImpulseTrend.Down, trendPoints = 1), from = LocalDate.parse("2026-10-15"))
+        state =
+            impulseState(
+                SAMPLE_IMPULSE.copy(trend = ImpulseTrend.Down, trendPoints = 1),
+                from = LocalDate.parse("2026-10-15"),
+            )
         compose.onNodeWithText("Down from 39% in all of October. Mostly Coffee and Snacks.").assertIsDisplayed()
     }
 

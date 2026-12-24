@@ -27,7 +27,18 @@ fun impulseState(
         load = LoadState.Content,
         period = InsightsPeriod(range),
         empty = impulseEmpty(report),
-        headline = headlineUi(report, IMPULSE_TODAY, IMPULSE_PESO, custom, DateRange(from, from?.let { IMPULSE_TODAY })),
+        headline = headlineUi(
+            report,
+            IMPULSE_TODAY,
+            IMPULSE_PESO,
+            custom,
+            DateRange(
+                from,
+                from?.let {
+                    IMPULSE_TODAY
+                },
+            ),
+        ),
         topTags = topTagsUi(report, ImpulseTags(IMPULSE_TAGS), IMPULSE_PESO),
         moreTags = (report.topTags.size - ImpulseConstants.TOP_TAGS).coerceAtLeast(0),
         months = months,

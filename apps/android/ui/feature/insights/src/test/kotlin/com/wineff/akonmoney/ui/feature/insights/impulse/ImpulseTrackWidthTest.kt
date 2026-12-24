@@ -41,7 +41,8 @@ class ImpulseTrackWidthTest {
             ),
         )
 
-    private fun bounds(tag: String): Rect = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    private fun bounds(tag: String): Rect =
+        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
     private fun shown(): Map<DayOfWeek, Pair<Rect, Rect>> {
         compose.setContent { AkonTheme { ImpulseContent(impulseState(uneven), ImpulseActions()) } }
