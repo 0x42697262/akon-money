@@ -1122,7 +1122,7 @@ Tests come first and are seen failing for the right reason (`AGENTS.md`). Fixed 
 clock everywhere; every random case prints its seed. Phase 2 has no network: the server is the
 real `crates/sync` server rules over an in-memory log, and a malicious fake where stated. Tags such
 as (H1) or (M5) name the finding of this lane's first design review that the test guards; tags
-such as (G2-M4), (G3-M2) or (G4-M1) name a finding of the second, third or fourth review.
+such as (G2-M4), (G3-M2), (G4-M1) or (G5-M1) name a finding of the second to fifth reviews.
 
 ### 19.1 Phase 2: local, in test-first order
 
@@ -1204,29 +1204,41 @@ such as (G2-M4), (G3-M2) or (G4-M1) name a finding of the second, third or fourt
      re-join takes all seven from the live register at its step-3 transaction, re-pushes them, and
      they win over older states on every device. The same holds for edits made while the download
      into the stage is still running.
+   - **Staged-flow loose ends** (G5-L1, G5-L2, G5-L3): a join that crashes during its download
+     leaves a stage that is deleted on the next open (no pending row); staged deferred and
+     invalid-value ops survive step 3 (a join installs them, a re-join merges them with the live
+     ones by `op_id`); a resume whose token expired (`DEVICE_ACTIVATION_TTL`) gets `401`, deletes
+     the pending row and the stage, and asks for a sign-in; the automatic backup is taken while
+     holding the connection lock and before `BEGIN`, and a write attempted from another thread in
+     between waits until the replacing transaction commits.
 6. An acknowledgment moves outbox rows to `sync_own_ops` and moves this device's
    `last_device_seq`; a snapshot written afterwards records that seq (M5); `OwnOps` passes for a
    tracked op and fails for a forged one; a covering snapshot prunes `sync_own_ops`.
-7. **Response lost, then compaction, then retry:** the server answers `duplicate, compacted` and
+7. **Oversized writes and quota** (G5-L4): an `app_state` value, a restored row or a sign-up fill
+   whose padded body would exceed `MAX_OP_PLAINTEXT_BYTES` is refused with
+   `SyncValueTooLarge { kind }`, stores nothing and never enters the outbox; a one-device account
+   that gets `507 QuotaExceeded` with unpushed rows writes a snapshot that already carries them,
+   frees space, and then pushes the outbox, whose ops apply as no-ops where the snapshot has them.
+8. **Response lost, then compaction, then retry:** the server answers `duplicate, compacted` and
    the device carries on. Variant: the device pulls first, gets `410`, loads the snapshot, and its
    covered outbox rows are deleted (H4).
-8. **Re-join with a pending outbox** after being revoked while offline (a rotation on another
+9. **Re-join with a pending outbox** after being revoked while offline (a rotation on another
    device): edits above the rebuilt winner are re-stamped and pushed, edits below it are dropped
    and counted, and the automatic backup is written first (H3).
-9. Re-join after a server rollback: ops the server acknowledged and then lost are re-pushed from
+10. Re-join after a server rollback: ops the server acknowledged and then lost are re-pushed from
    the old register; far-future states another device wrote stay clamped, while this device's own
    far-future-bumped edits are re-pushed just above the clamped winner and counted (G2-L9).
-10. **Two offline devices during a rotation** (the phone edits X at t1, the tablet at t2 > t1):
+11. **Two offline devices during a rotation** (the phone edits X at t1, the tablet at t2 > t1):
     after both re-join, in either order, X2 wins, as it would under plain last writer wins (G2-M4).
-11. Re-pushed states keep their original `(ms, counter)` with the new `device_id`; only a state
+12. Re-pushed states keep their original `(ms, counter)` with the new `device_id`; only a state
     that won on the device-id tiebreak gets `tick(R.ms, R.counter + 1)`, never "now"; `l` is raised
     to every value written; a crash during the download leaves a stage that is discarded or
     completed, never a moved register (G3-M2, G4-M2).
-12. **After a server reset, N devices re-push the same lost state:** one winner, by original
+13. **After a server reset, N devices re-push the same lost state:** one winner, by original
     order, and at most one op per device per lost entity (G2-M4).
-13. Former ids: after a re-join, this device's earlier writes still count as its own for the rebase,
+14. Former ids: after a re-join, this device's earlier writes still count as its own for the rebase,
     alias and renumber rules (G2-L5).
-14. Join to another account: local data replaced after the automatic backup; a failed backup
+15. Join to another account: local data replaced after the automatic backup; a failed backup
     aborts the sign-in; only `AUTO_BACKUPS_KEPT` backups are kept.
 
 **C. Merge and materialization (§7)**
@@ -1390,8 +1402,16 @@ longer locally, and every crash becomes a regression test.
   that returns a lower pair (same epoch, older version) still reports `Rollback`.
 - The passphrase generation stays the same through a rotation and a recovery-key replacement, and
   grows on a passphrase change, a recovery and a reset.
-- **A sign-up completed after a crash** replaces the unconfirmed recovery key (`PUT /recovery-key`)
-  and shows the new one; a key counts only after its last group is typed back (G4-L2).
+- **A sign-up completed after a crash** ends by creating, showing and confirming a new recovery
+  key, because the crashed attempt's key was never confirmed (G4-L2).
+- **The recovery key is account state** (G5-M1): after the phone signs up and confirms the key, a
+  join on the tablet, a re-join after a rotation elsewhere and a recovery re-join leave
+  `wrap_r_version` and `recovery_key_confirmed_version` unchanged; the version changes only where
+  a key was generated and shown (sign-up, "Replace the recovery key", a rotation). An unconfirmed
+  key is replaced by the device that generated it (current or former id), after the user agrees;
+  every other device only shows the notice and never calls `PUT /recovery-key` on its own.
+- Recovery reads `wrap_p_generation` and seals the new `W_p` with generation + 1; the `W_p` AAD
+  includes the generation, so a blob with an altered generation fails to open (G5-L6).
 - The pinned server key is checked in the registration responses of sign-up, passphrase change
   and recovery, and in login and re-auth; a mismatch aborts before `export_key` or the upload is
   used (L8). An unknown `ksf_version` stops with `SyncAppTooOld` before any key stretching.
@@ -1440,7 +1460,12 @@ replaces Cloudflare):
   without `Rollback` (G4-M1);
 - a reset device row not followed by `/keys/rotate` within `REAUTH_TTL` expires, and a device row
   whose token is never used within `DEVICE_ACTIVATION_TTL` expires and frees its `MAX_DEVICES`
-  place (G3-L4).
+  place (G3-L4);
+- `POST /recovery-key/confirm` sets `recovery_key_confirmed_version` only for the current
+  `wrap_r_version`; every request that stores a new `W_r` sets `wrap_r_created_by` to the caller
+  (G5-M1);
+- an outsider exhausting the account's `LOGIN_RATE` does not delay a re-join or a reset that
+  presents its `prior_device_token`, which has its own bucket (G5-L5).
 
 ### 19.4 Phase 5: Android
 
