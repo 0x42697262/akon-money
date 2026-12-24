@@ -267,16 +267,20 @@ register is materialized, as pure functions of the live register, so they conver
 - **Tag numbers are synced and unique** (decided 2026-12-25, A1). Among canonical tags with the
   same `number` (two devices took the same free number offline), the smallest order key keeps it.
   Each other one is **renumbered by an op**, so the result is stable:
-  - who: the device that last wrote the losing tag (the device id in its register HLC), once it has
-    pulled to the head; if that device is revoked (per the device list), the first device that sees
-    the collision;
+  - who: any device that sees the collision after pulling to the head, at once, so a silent last
+    writer (a phone in a drawer) never leaves the tag on a provisional number;
   - what: one op per losing tag, in order-key order, setting `number` to one more than the largest
-    `number` of any live tag row in the register (aliases included), and, in the same transaction,
-    the same old-to-new rewrite in the tag-number settings this device last wrote itself (only the
-    renumbering author's own settings surely meant the losing tag);
+    `number` of any live tag row in the register (aliases included);
   - concurrent renumbers converge by §7.2, and a renumber that collides again is resolved the
-    same way. Until the op arrives, every device materializes the losing tag with that same
-    provisional number.
+    same way; this ends once devices sync without renumbering at the same moment. Until the op
+    arrives, every device materializes the losing tag with that same provisional number;
+  - **own settings follow the tag:** whenever a transaction (a pull or a local write) changes the
+    materialized number of a tag, and that tag's register row before the transaction carries this
+    device's current or a former id, or the change is this device's own edit, this device rewrites
+    the old number to the new one in the tag-number settings it last wrote itself, in the same
+    transaction. So the losing tag's author moves its settings from the lost number to the
+    provisional one when it first sees the collision, and again to the final number when the
+    renumber arrives; only that device's settings surely meant the losing tag.
   - Materializing a number change rewrites `tags.id` and its `expense_tags` rows in one
     transaction with deferred foreign keys, as `write::tags::update` does today. A local create
     picks a free number as today; a local change onto a number in use is still refused
