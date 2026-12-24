@@ -493,6 +493,8 @@ way. Sign-up is the opposite case: the device's data becomes the account's first
 ### 14.5 Key rotation
 
 For a lost device or a suspected leak. Revocation alone does not help if DK was already copied.
+It starts automatically when a device is removed as "Lost or stolen" (§14.6), or by hand from the
+sync settings.
 
 1. Re-authenticate (gives `export_key` again; the passphrase is unchanged).
 2. Revoke every other device (`DELETE /v1/devices/{id}`), push the outbox, pull to the head.
@@ -511,6 +513,13 @@ For a lost device or a suspected leak. Revocation alone does not help if DK was 
 - `GET /v1/devices` lists `device_id`, the encrypted name (`K_name`), `created_at`,
   `last_seen_at` and which one is the caller. `DELETE /v1/devices/{id}` revokes: the token is
   deleted, the row is kept with `revoked_at` so its past ops stay valid, and its appends get `403`.
+- **Removing a device asks why** (decided 2026-12-25, B4). The reason is a local choice and is not
+  sent to the server:
+  - "No longer used" (the default): revoke only; keys are not rotated.
+  - "Lost or stolen": revoke, then rotate keys automatically (§14.5). The app asks for the
+    passphrase first, since rotation re-authenticates, and says that the remaining devices will
+    have to sign in again. If rotation fails or is cancelled, the device stays revoked and the app
+    keeps offering "Rotate keys" until it succeeds.
 - **QR linking** from an existing device (an ephemeral public key, a single-use link token valid
   `LINK_TOKEN_TTL`, DK sent encrypted to that key through a server relay) is planned but not in
   v1: it is a second path for DK and needs an audited HPKE crate and its own review (**open

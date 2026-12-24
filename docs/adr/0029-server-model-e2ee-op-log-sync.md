@@ -87,7 +87,8 @@ the server cannot read an amount, so that rule needs a restatement for this proj
   - lost device or suspected leak ("rotate keys"): a new DK, key epoch + 1, a new snapshot, new
     wraps and a new recovery key; the other devices are signed out and sign in again.
 - **Devices:** each device has its own random token, stored hashed on the server; unlinking a
-  device revokes its token. A device is added by passphrase login. Linking by QR code from an
+  device revokes its token. Removing a device does not rotate keys by default; rotation runs
+  automatically when the reason given is "Lost or stolen" (decided 2026-12-25). A device is added by passphrase login. Linking by QR code from an
   existing device (an ephemeral key plus a single-use token valid for 10 minutes) is planned but
   needs its own review (see `docs/sync-protocol.md`, open items).
 - **On the phone:** DK and the device token are sealed with an AndroidKeyStore key and stored

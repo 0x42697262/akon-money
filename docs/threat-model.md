@@ -76,7 +76,7 @@
 | I | Android cloud backup or device transfer copies the database | `allowBackup="false"`, data extraction rules exclude everything (`docs/facts.md` F-32, F-33) | now |
 | D | A restore of an old `.db` backup while signed in replaces the data on every device | a warning first; the restored states and tombstones are ordinary ops, so the other devices' own `.db` backups still hold the earlier data | P5 |
 | I | A `.db` backup leaks content | stated in the UI: a backup is plaintext; keys are never in it | P5 |
-| D | A stolen, unrevoked phone writes junk or deletes everything | revoke plus rotate keys; every op stays in the server log until the next snapshot, and other devices keep their local copy and `.db` backups | P5 |
+| D | A stolen, unrevoked phone writes junk or deletes everything | removing it as "Lost or stolen" revokes it and rotates keys automatically; every op stays in the server log until the next snapshot, and other devices keep their local copy and `.db` backups | P5 |
 | E | Malicious server data exploits a parser | all parsing and validation in Rust with no-panic lints; size limits before decoding | P2, P3 |
 
 ### 5.2 Rust core (`store`, `sync`, crypto, `ffi`)
@@ -149,6 +149,8 @@
   the owner's choice.
 - **A stolen unlocked device** keeps access until it is revoked and keys are rotated; data written
   before rotation stays readable to whoever copied DK.
+- **A device removed as "No longer used"** does not trigger a rotation. If it was in fact
+  compromised, whoever copied DK can read data written later, until a rotation.
 - **A frozen or forked view** served by a malicious server is not detected in v1 (open O-7).
 - **`.db` backups are plaintext** and are the owner's responsibility once exported.
 - **Pre-1.0 `workers-rs`** and a proprietary Durable Objects API; the exit is the AWS adapter.
