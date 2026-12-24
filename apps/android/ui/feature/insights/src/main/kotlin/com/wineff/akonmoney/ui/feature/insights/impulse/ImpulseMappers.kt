@@ -110,14 +110,10 @@ internal fun weekdaysUi(report: ImpulseReport, format: CurrencyFormat): List<Wee
 
 fun heatUi(report: ImpulseReport, format: CurrencyFormat): List<HeatCellUi> {
     val largest = maxOf(1, report.heat.maxOfOrNull { it.count } ?: 0)
+    val steps = ImpulseConstants.HEAT_STEPS
     return report.heat.map { cell ->
-        val alpha =
-            if (cell.count == 0) {
-                0f
-            } else {
-                ImpulseConstants.MIN_HEAT_ALPHA + ImpulseConstants.HEAT_ALPHA_SPAN * cell.count / largest
-            }
-        HeatCellUi(cell.day, cell.part, cell.count, money(cell.totalMinor, format), alpha)
+        val level = if (cell.count == 0) 0 else ((cell.count * steps + largest - 1) / largest).coerceIn(1, steps)
+        HeatCellUi(cell.day, cell.part, cell.count, money(cell.totalMinor, format), level)
     }
 }
 

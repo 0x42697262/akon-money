@@ -61,7 +61,7 @@ data class HeatCellUi(
     val part: ImpulseDayPart,
     val count: Int,
     val total: String,
-    val alpha: Float,
+    val level: Int,
 )
 
 @Immutable

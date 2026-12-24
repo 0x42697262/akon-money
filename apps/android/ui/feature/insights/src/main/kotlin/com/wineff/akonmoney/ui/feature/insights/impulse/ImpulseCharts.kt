@@ -37,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -225,6 +224,16 @@ internal fun HeatGrid(
     val headers = parts.map { partLabel(it) }
     val shortHeaders = parts.map { partShortLabel(it) }
     val labelWidth = rememberLabelWidth(names, MaterialTheme.typography.bodySmall)
+    val scheme = MaterialTheme.colorScheme
+    val shades =
+        remember(scheme.primary, scheme.surfaceContainerHighest, scheme.onSurface, scheme.inverseOnSurface) {
+            heatShades(
+                scheme.primary,
+                scheme.surfaceContainerHighest,
+                listOf(scheme.onSurface, scheme.inverseOnSurface),
+                ImpulseConstants.HEAT_STEPS,
+            )
+        }
     Column(verticalArrangement = Arrangement.spacedBy(CellGap)) {
         HeatHeader(headers, shortHeaders, labelWidth)
         rows.forEachIndexed { row, (_, cells) ->
@@ -241,6 +250,7 @@ internal fun HeatGrid(
                 cells.forEachIndexed { column, cell ->
                     HeatCell(
                         cell = cell,
+                        shade = shades.getOrNull(cell.level - 1),
                         index = row * parts.size + column,
                         selected = selected?.day == cell.day && selected.part == cell.part,
                         description = cellDescription(cell),
@@ -295,6 +305,7 @@ internal fun rememberLabelWidth(texts: List<String>, style: TextStyle): Dp {
 @Composable
 private fun HeatCell(
     cell: HeatCellUi,
+    shade: HeatShade?,
     index: Int,
     selected: Boolean,
     description: String,
@@ -304,16 +315,14 @@ private fun HeatCell(
     val scheme = MaterialTheme.colorScheme
     val entrance by rememberEntrance(index, CELL_STEP_MILLIS)
     val shape = RoundedCornerShape(CellCorner)
-    val fill = scheme.primary.copy(alpha = cell.alpha)
-    val shade = fill.compositeOver(scheme.surfaceContainerHighest)
-    val text = readableOn(shade, listOf(scheme.onSurface, scheme.inverseOnSurface))
+    val fill = shade?.fill ?: scheme.surfaceContainerHighest
+    val text = shade?.text ?: scheme.onSurface
     Box(
         modifier =
         modifier
             .height(CellHeight)
             .alpha(entrance)
             .clip(shape)
-            .background(scheme.surfaceContainerHighest)
             .background(fill)
             .then(if (selected) Modifier.border(BorderStroke(SelectedBorder, scheme.onSurface), shape) else Modifier)
             .clickable(role = Role.Button, onClick = onClick)

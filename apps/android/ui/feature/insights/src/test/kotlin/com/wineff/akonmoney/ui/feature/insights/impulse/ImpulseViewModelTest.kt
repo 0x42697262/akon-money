@@ -125,8 +125,9 @@ class ImpulseViewModelTest {
         assertEquals(DayOfWeek.entries, state.weekdays.map { it.day })
         assertEquals(1f, state.weekdays.single { it.day == DayOfWeek.WEDNESDAY }.fraction)
         assertEquals(28, state.heat.size)
-        assertEquals(0f, state.heat.first().alpha)
-        assertEquals(1f, state.heat.maxOf { it.alpha }, 1e-6f)
+        assertEquals(0, state.heat.first().level)
+        assertEquals(ImpulseConstants.HEAT_STEPS, state.heat.maxOf { it.level })
+        assertEquals(1, state.heat.filter { it.count > 0 }.minOf { it.level })
         assertEquals(listOf(0 to 6, 6 to 12, 12 to 18, 18 to 24), state.dayParts.map { it.startHour to it.endHour })
         assertEquals(3, state.untimed)
     }
