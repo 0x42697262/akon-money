@@ -58,6 +58,7 @@ internal fun impulseReport(out: ImpulseOut): ImpulseReport = ImpulseReport(
     previous = out.previous?.toDomain(),
     trend = out.trend.toDomain(),
     trendDeltaPts = out.trendDeltaPts,
+    trendPoints = out.trendPoints.toInt(),
     averageMinor = out.averageMinor,
     topTags = out.topTags.map { it.toDomain() },
     months = out.months.map { it.toDomain() },

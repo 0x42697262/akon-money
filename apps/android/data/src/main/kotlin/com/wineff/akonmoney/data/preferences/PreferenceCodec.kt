@@ -10,8 +10,8 @@ import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
-import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.ImpulseSettings
+import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MomentumSettings

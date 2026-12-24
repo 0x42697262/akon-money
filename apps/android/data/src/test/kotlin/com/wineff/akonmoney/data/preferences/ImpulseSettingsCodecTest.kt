@@ -58,9 +58,20 @@ class ImpulseSettingsCodecTest {
     @Test
     fun `only broken impulse settings are malformed`() {
         listOf(CUSTOM_JSON, DEFAULT_JSON, """{"tag_ids":[]}""", "{}").forEach { good ->
-            assertEquals(emptySet(), PreferenceCodec.malformedKeys(mapOf(PreferenceKeys.IMPULSE_SETTINGS to good)), good)
+            assertEquals(
+                emptySet(),
+                PreferenceCodec.malformedKeys(mapOf(PreferenceKeys.IMPULSE_SETTINGS to good)),
+                good,
+            )
         }
-        listOf("{", "[]", """{"threshold_minor":-5}""", """{"tag_ids":["3"]}""", """{"tag_ids":3}""", """{"currency":1}""")
+        listOf(
+            "{",
+            "[]",
+            """{"threshold_minor":-5}""",
+            """{"tag_ids":["3"]}""",
+            """{"tag_ids":3}""",
+            """{"currency":1}""",
+        )
             .forEach { broken ->
                 assertEquals(
                     setOf(PreferenceKeys.IMPULSE_SETTINGS),

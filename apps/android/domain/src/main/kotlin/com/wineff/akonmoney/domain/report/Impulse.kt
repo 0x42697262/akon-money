@@ -46,6 +46,7 @@ data class ImpulseReport(
     val previous: ImpulseMonth?,
     val trend: ImpulseTrend,
     val trendDeltaPts: Double,
+    val trendPoints: Int,
     val averageMinor: Long,
     val topTags: List<ImpulseTag>,
     val months: List<ImpulseMonth>,

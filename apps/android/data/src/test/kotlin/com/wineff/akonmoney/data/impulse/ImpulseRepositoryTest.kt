@@ -59,6 +59,7 @@ private val sample =
         previous = ImpulseMonthOut("2026-10", 18, 46, 170_000, 39.1),
         trend = ImpulseTrendOut.UP,
         trendDeltaPts = 1.7,
+        trendPoints = 2,
         averageMinor = 9_513,
         topTags = listOf(ImpulseTagOut(3, "Snacks", "#FF9500", 6, 28_800)),
         months = listOf(ImpulseMonthOut("2026-11", 20, 49, 190_260, 40.8)),
@@ -82,13 +83,19 @@ class ImpulseRepositoryTest {
             store.calls,
         )
         assertEquals(ImpulseRules(35.0, 5_000, 5_000, 100_000, 10_000, 1.0, listOf(6, 12, 18)), report.rules)
-        assertEquals(listOf(20_000L, 15_000L, 9_513L), listOf(report.thresholdMinor, report.autoThresholdMinor, report.averageMinor))
+        assertEquals(
+            listOf(20_000L, 15_000L, 9_513L),
+            listOf(report.thresholdMinor, report.autoThresholdMinor, report.averageMinor),
+        )
         assertEquals(listOf(3L, 10L) to listOf(2L, 3L), report.tagIds to report.defaultTagIds)
         assertEquals(false, report.usesDefaultTags)
-        assertEquals(listOf(300, 49, 20, 2), listOf(report.historyCount, report.transactionCount, report.periodCount, report.untimedCount))
+        assertEquals(
+            listOf(300, 49, 20, 2),
+            listOf(report.historyCount, report.transactionCount, report.periodCount, report.untimedCount),
+        )
         assertEquals(ImpulseMonth(YearMonth.of(2026, 11), 20, 49, 190_260, 40.8), report.current)
         assertEquals(YearMonth.of(2026, 10), report.previous?.month)
-        assertEquals(ImpulseTrend.Up to 1.7, report.trend to report.trendDeltaPts)
+        assertEquals(Triple(ImpulseTrend.Up, 1.7, 2), Triple(report.trend, report.trendDeltaPts, report.trendPoints))
         assertEquals(listOf(ImpulseTag(3, "Snacks", "#FF9500", 6, 28_800)), report.topTags)
         assertEquals(listOf(ImpulseWeekdayTotal(DayOfWeek.SATURDAY, 2, 3_000)), report.weekdays)
         assertEquals(listOf(ImpulseTimeCell(DayOfWeek.SUNDAY, ImpulseDayPart.Evening, 1, 1_500)), report.heat)
