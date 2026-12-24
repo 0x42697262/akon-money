@@ -36,6 +36,8 @@ private fun Resources.tagMessage(code: ErrorCode): String? = when (code) {
     ErrorCode.TagIdNegative -> getString(R.string.error_tag_id_negative)
     ErrorCode.TagNameTaken -> getString(R.string.error_tag_name_taken)
     ErrorCode.TagIdOrNameTaken -> getString(R.string.error_tag_id_or_name_taken)
+    ErrorCode.SavedScenariosUnreadable -> getString(R.string.error_saved_scenarios_unreadable)
+    ErrorCode.ScenarioNameRequired -> getString(R.string.error_scenario_name_required)
     else -> null
 }
 

@@ -21,6 +21,7 @@ import com.wineff.akonmoney.data.projection.ProjectionRepositoryImpl
 import com.wineff.akonmoney.data.rates.FrankfurterRateSource
 import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.data.report.ReportRepositoryImpl
+import com.wineff.akonmoney.data.scenarios.ScenariosRepositoryImpl
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
 import com.wineff.akonmoney.data.unusual.UnusualRepositoryImpl
 import com.wineff.akonmoney.domain.repository.BackupRepository
@@ -36,6 +37,7 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -88,6 +90,7 @@ class DataLayer(
     val unusual: UnusualRepository = UnusualRepositoryImpl(runner)
     val momentum: MomentumRepository = MomentumRepositoryImpl(runner)
     val impulse: ImpulseRepository = ImpulseRepositoryImpl(runner)
+    val scenarios: ScenariosRepository = ScenariosRepositoryImpl(runner)
     val previews: ReportPreviewRepository = ReportPreviewRepositoryImpl(runner)
     val backup: BackupRepository =
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)

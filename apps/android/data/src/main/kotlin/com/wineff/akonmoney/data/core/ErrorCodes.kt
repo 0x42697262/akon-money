@@ -50,6 +50,8 @@ private fun FfiErrorCode.currencyCode(): ErrorCode? = when (this) {
     is FfiErrorCode.ExpenseDateUnreadable -> ErrorCode.ExpenseDateUnreadable(expenseId)
     is FfiErrorCode.MainCurrencyNeedsDates -> ErrorCode.MainCurrencyNeedsDates(expenseId)
     FfiErrorCode.AppStateKeyBlank -> ErrorCode.AppStateKeyBlank
+    FfiErrorCode.SavedScenariosUnreadable -> ErrorCode.SavedScenariosUnreadable
+    FfiErrorCode.ScenarioNameRequired -> ErrorCode.ScenarioNameRequired
     is FfiErrorCode.SchemaTooNew -> ErrorCode.SchemaTooNew(version, supported)
     else -> null
 }

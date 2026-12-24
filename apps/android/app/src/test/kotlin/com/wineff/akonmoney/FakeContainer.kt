@@ -37,6 +37,7 @@ import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
+import com.wineff.akonmoney.domain.preferences.ScenariosSettings
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
@@ -48,6 +49,7 @@ import com.wineff.akonmoney.domain.report.CompareSelection
 import com.wineff.akonmoney.domain.report.DrillDown
 import com.wineff.akonmoney.domain.report.DrillFilter
 import com.wineff.akonmoney.domain.report.DrillPart
+import com.wineff.akonmoney.domain.report.GoalTimeline
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.ImpulseOptions
 import com.wineff.akonmoney.domain.report.ImpulseReport
@@ -67,6 +69,15 @@ import com.wineff.akonmoney.domain.report.ProjectionData
 import com.wineff.akonmoney.domain.report.ProjectionMethod
 import com.wineff.akonmoney.domain.report.ProjectionReport
 import com.wineff.akonmoney.domain.report.ReportPreviews
+import com.wineff.akonmoney.domain.report.SavedScenario
+import com.wineff.akonmoney.domain.report.ScenarioBaseline
+import com.wineff.akonmoney.domain.report.ScenarioEdit
+import com.wineff.akonmoney.domain.report.ScenarioImpact
+import com.wineff.akonmoney.domain.report.ScenarioProposal
+import com.wineff.akonmoney.domain.report.ScenarioRule
+import com.wineff.akonmoney.domain.report.ScenarioRuleKind
+import com.wineff.akonmoney.domain.report.ScenarioRules
+import com.wineff.akonmoney.domain.report.ScenariosReport
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
 import com.wineff.akonmoney.domain.report.TagComparison
@@ -86,6 +97,7 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
 import kotlinx.coroutines.CoroutineScope
@@ -161,6 +173,7 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val unusual: UnusualRepository = FakeUnusualRepository()
     override val momentum: MomentumRepository = FakeMomentumRepository()
     override val impulse: ImpulseRepository = FakeImpulseRepository()
+    override val scenarios: ScenariosRepository = FakeScenariosRepository()
     override val previews: ReportPreviewRepository = FakeReportPreviewRepository(projection, unusual)
     override val backup: BackupRepository = FakeBackupRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
@@ -231,6 +244,57 @@ class FakeImpulseRepository : ImpulseRepository {
             untimedCount = 0,
         ),
     )
+}
+
+class FakeScenariosRepository : ScenariosRepository {
+    private val rules =
+        ScenarioRules(
+            windowMonths = 6,
+            trimCount = 3,
+            trimCutPct = 50,
+            pausePresetMonths = 3,
+            pauseMinMonths = 1,
+            pauseMaxMonths = 12,
+            largeFloorMinor = 200_000L,
+            solverMaxCutPct = 50,
+            growthDefaultBp = 600,
+            growthMaxBp = 1_200,
+            growthStepBp = 50,
+            chartYears = listOf(5, 10, 20),
+            chartYearsDefault = 10,
+            cutStepPct = 5,
+            quickCutsPct = listOf(10, 25, 50, 100),
+            capStepMinor = 10_000L,
+            capSliderPct = 120,
+            defaultCutPct = 25,
+            defaultPauseMonths = 2,
+        )
+    private val saved = MutableStateFlow<List<SavedScenario>>(emptyList())
+
+    override fun report(): Flow<ScenariosReport> = flowOf(
+        ScenariosReport(rules, ScenarioBaseline(2, emptyList(), 0L), 0L, emptyList(), 0, emptyList()),
+    )
+
+    override fun saved(): Flow<List<SavedScenario>> = saved
+
+    override suspend fun replaceSaved(scenarios: List<SavedScenario>) {
+        saved.value = scenarios
+    }
+
+    override suspend fun apply(
+        baseline: ScenarioBaseline,
+        rules: List<ScenarioRule>,
+        growthBasisPoints: Int,
+        years: Int,
+    ): ScenarioImpact = ScenarioImpact(0L, 0L, 0L, 0L, 0.0, emptyList(), emptyList())
+
+    override suspend fun solve(baseline: ScenarioBaseline, targetMinor: Long, leaveBills: Boolean): ScenarioProposal =
+        ScenarioProposal(emptyList(), targetMinor, 0L)
+
+    override suspend fun goal(goalMinor: Long, setAsideMinor: Long, savingsAnnualMinor: Long): GoalTimeline? = null
+
+    override suspend fun rule(tag: String, edit: ScenarioEdit, exponent: Int): ScenarioRule =
+        ScenarioRule(tag, ScenarioRuleKind.Multiplier, 1.0)
 }
 
 class FakeReportPreviewRepository(
@@ -515,6 +579,9 @@ class FakePreferencesRepository : PreferencesRepository {
     override suspend fun setMomentumSettings(settings: MomentumSettings) = prefs.update { it.copy(momentum = settings) }
 
     override suspend fun setImpulseSettings(settings: ImpulseSettings) = prefs.update { it.copy(impulse = settings) }
+
+    override suspend fun setScenariosSettings(settings: ScenariosSettings) =
+        prefs.update { it.copy(scenarios = settings) }
 
     override suspend fun resetInsightsFilter() = prefs.update {
         it.copy(insightsGroupBy = Preferences().insightsGroupBy)

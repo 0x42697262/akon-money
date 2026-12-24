@@ -73,6 +73,10 @@ private fun expectedDomain(code: FfiErrorCode): ErrorCode = when (code) {
 
     FfiErrorCode.AppStateKeyBlank -> ErrorCode.AppStateKeyBlank
 
+    FfiErrorCode.SavedScenariosUnreadable -> ErrorCode.SavedScenariosUnreadable
+
+    FfiErrorCode.ScenarioNameRequired -> ErrorCode.ScenarioNameRequired
+
     is FfiErrorCode.SchemaTooNew -> ErrorCode.SchemaTooNew(code.version, code.supported)
 
     is FfiErrorCode.BackupUnreadable -> ErrorCode.BackupUnreadable
@@ -195,6 +199,8 @@ class ErrorCodeMappingTest {
         FfiErrorCode.ExpenseDateUnreadable(ID) to ErrorCode.ExpenseDateUnreadable(ID),
         FfiErrorCode.MainCurrencyNeedsDates(ID) to ErrorCode.MainCurrencyNeedsDates(ID),
         FfiErrorCode.AppStateKeyBlank to ErrorCode.AppStateKeyBlank,
+        FfiErrorCode.SavedScenariosUnreadable to ErrorCode.SavedScenariosUnreadable,
+        FfiErrorCode.ScenarioNameRequired to ErrorCode.ScenarioNameRequired,
         FfiErrorCode.SchemaTooNew(LINE, SECOND) to ErrorCode.SchemaTooNew(LINE, SECOND),
         FfiErrorCode.BackupUnreadable("file is not a database") to ErrorCode.BackupUnreadable,
         FfiErrorCode.BackupIntegrityFailed("page 2") to ErrorCode.BackupIntegrityFailed,

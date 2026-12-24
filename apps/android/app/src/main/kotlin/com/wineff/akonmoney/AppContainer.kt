@@ -19,6 +19,7 @@ import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,7 @@ interface AppContainer {
     val unusual: UnusualRepository
     val momentum: MomentumRepository
     val impulse: ImpulseRepository
+    val scenarios: ScenariosRepository
     val previews: ReportPreviewRepository
     val backup: BackupRepository
     val debugLog: DebugLogRepository
@@ -64,6 +66,7 @@ class DataAppContainer(context: Context) : AppContainer {
     override val unusual: UnusualRepository get() = data.unusual
     override val momentum: MomentumRepository get() = data.momentum
     override val impulse: ImpulseRepository get() = data.impulse
+    override val scenarios: ScenariosRepository get() = data.scenarios
     override val previews: ReportPreviewRepository get() = data.previews
     override val backup: BackupRepository get() = data.backup
     override val debugLog: DebugLogRepository get() = data.debugLog
