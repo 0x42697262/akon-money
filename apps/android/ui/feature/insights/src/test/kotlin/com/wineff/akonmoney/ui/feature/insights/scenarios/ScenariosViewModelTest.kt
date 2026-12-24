@@ -739,6 +739,26 @@ class ScenariosViewModelTest {
         }
 
     @Test
+    fun `opening scenarios never rewrites a goal saved in another currency`() = runTest(dispatcher) {
+        val stored = ScenariosSettings(goalMinor = 5_000_000L, setAsideMinor = 100_000L, currency = "USD")
+        preferences.setScenariosSettings(stored)
+        started()
+        advanceUntilIdle()
+        assertEquals(stored, preferences.preferences().first().scenarios)
+    }
+
+    @Test
+    fun `opening scenarios never rewrites a partly valid settings value`() = runTest(dispatcher) {
+        val decoded = ScenariosSettings(growthBasisPoints = 650, goalMinor = 5_000_000L)
+        preferences.setScenariosSettings(decoded)
+        val viewModel = started()
+        viewModel.openSaved(0)
+        viewModel.openDetails()
+        advanceUntilIdle()
+        assertEquals(decoded, preferences.preferences().first().scenarios)
+    }
+
+    @Test
     fun `a goal typed just before a process death is still saved after the restore`() = runTest(dispatcher) {
         val restored =
             SavedStateHandle(
