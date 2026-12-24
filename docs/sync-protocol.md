@@ -784,7 +784,10 @@ their unpushed edits remain in their automatic backups.
   tables are emptied before that copy. The identity check on open (§8) is the backstop.
 - **Signed in, a restore is a diff of logical rows, never a page copy** (decided 2026-12-25, A4:
   one big local edit that syncs to every device, after a warning):
-  1. a warning first: "Restoring replaces the data on all your signed-in devices.";
+  1. a warning first: "Restoring replaces the data on all your signed-in devices." A v5 backup has
+     no settings (`app_state` came in v6) and a v5 or v6 backup has no saved rates (v7), so the
+     restore tombstones every synced setting or saved rate on every device; the warning says so
+     ("Settings and saved exchange rates will be reset on all devices.");
   2. the candidate is validated, migrated and repaired in its temp copy as today, then read row by
      row; the live database is never overwritten, so the live register, `sync_account` and outbox
      stay intact;
