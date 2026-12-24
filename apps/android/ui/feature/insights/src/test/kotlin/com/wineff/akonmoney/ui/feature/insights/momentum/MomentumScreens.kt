@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.report.MomentumReport
@@ -51,6 +52,7 @@ fun adjustUi(
     text: String = "2000",
     invalid: Boolean = false,
     excluded: List<Long> = listOf(RENT.id, APPLIANCES.id),
+    error: ErrorCode? = if (invalid) ErrorCode.AmountNotPositive else null,
 ): AdjustUi = AdjustUi(
     custom = custom,
     text = text,
@@ -63,6 +65,7 @@ fun adjustUi(
     floor = "₱2,000",
     zero = "₱0",
     topPercent = 10,
+    error = error,
 )
 
 @Composable

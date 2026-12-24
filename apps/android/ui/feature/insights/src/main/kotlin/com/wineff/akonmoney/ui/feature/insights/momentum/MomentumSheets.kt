@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
@@ -45,6 +46,7 @@ import com.wineff.akonmoney.ui.core.components.AmountText
 import com.wineff.akonmoney.ui.core.components.tagpicker.SelectedTagChips
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerSheet
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
+import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.insights.HintText
@@ -313,10 +315,17 @@ private fun AmountField(adjust: AdjustUi, actions: MomentumActions) {
         prefix = { Text(text = adjust.symbol) },
         isError = adjust.invalid,
         supportingText =
-        if (adjust.invalid) {
-            { Text(text = stringResource(R.string.momentum_amount_error, adjust.zero)) }
-        } else {
-            null
+        adjust.error?.let { code ->
+            {
+                Text(
+                    text =
+                    if (code == ErrorCode.AmountNotPositive) {
+                        stringResource(R.string.momentum_amount_error, adjust.zero)
+                    } else {
+                        errorMessage(code)
+                    },
+                )
+            }
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { if (adjust.canSave) actions.onDone() }),

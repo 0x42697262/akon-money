@@ -104,6 +104,7 @@ data class AdjustUi(
     val floor: String,
     val zero: String,
     val topPercent: Int,
+    val error: ErrorCode? = null,
 )
 
 sealed interface MomentumDialog {

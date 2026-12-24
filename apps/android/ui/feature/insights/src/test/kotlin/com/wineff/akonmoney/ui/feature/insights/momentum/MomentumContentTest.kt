@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -165,6 +166,21 @@ class MomentumContentTest {
 
         compose.onNodeWithText("Enter an amount above ₱0").assertIsDisplayed()
         compose.onNodeWithTag(TestTags.MOMENTUM_DONE).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `an amount that is not a number or too large shows its own message`() {
+        var adjust by mutableStateOf(
+            adjustUi(custom = true, text = "abc", invalid = true, error = ErrorCode.AmountInvalid),
+        )
+        compose.setContent { AkonTheme { AdjustSheetContent(adjust, InsightsRange.All, MomentumActions()) } }
+        compose.onNodeWithText("Enter an amount like 245 or 120+35*2").assertIsDisplayed()
+
+        adjust = adjustUi(custom = true, text = "9999999999999", invalid = true, error = ErrorCode.AmountTooLarge)
+        compose.onNodeWithText("Amount is too large").assertIsDisplayed()
+
+        adjust = adjustUi(custom = true, text = "0", invalid = true, error = ErrorCode.AmountNotPositive)
+        compose.onNodeWithText("Enter an amount above ₱0").assertIsDisplayed()
     }
 
     @Test

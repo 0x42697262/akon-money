@@ -50,6 +50,7 @@ private const val CENTS = 100L
 private const val SYNTHETIC_REFUSAL = "synthetic refusal"
 private const val GONE_TAG_ID = 999L
 private const val TYPING_GAP_MILLIS = 50L
+private const val TOO_LARGE_TEXT = "9999999999999"
 
 class MomentumViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -59,8 +60,14 @@ class MomentumViewModelTest {
     private val currency =
         FakeCurrencyRepository().apply {
             evaluate = { text, _ ->
-                text.trim().toLongOrNull()?.let { it * CENTS }
-                    ?: throw DomainError.Validation(ErrorCode.AmountInvalid, SYNTHETIC_REFUSAL)
+                when {
+                    text.trim() == TOO_LARGE_TEXT ->
+                        throw DomainError.Validation(ErrorCode.AmountTooLarge, SYNTHETIC_REFUSAL)
+
+                    else ->
+                        text.trim().toLongOrNull()?.let { it * CENTS }
+                            ?: throw DomainError.Validation(ErrorCode.AmountInvalid, SYNTHETIC_REFUSAL)
+                }
             }
         }
 
@@ -597,6 +604,29 @@ class MomentumViewModelTest {
         advanceUntilIdle()
         assertNull(viewModel.state.value.dialog)
     }
+
+    @Test
+    fun `a custom amount that is not a number, too large or not above zero has its own error code`() =
+        runTest(dispatcher) {
+            val viewModel = started()
+            viewModel.openAdjust()
+            viewModel.setCustom(true)
+            val cases =
+                listOf(
+                    "abc" to ErrorCode.AmountInvalid,
+                    TOO_LARGE_TEXT to ErrorCode.AmountTooLarge,
+                    "0" to ErrorCode.AmountNotPositive,
+                    "" to ErrorCode.AmountNotPositive,
+                    "2500" to null,
+                )
+            for ((text, code) in cases) {
+                viewModel.setAmount(text)
+                advanceUntilIdle()
+                val adjust = assertNotNull(viewModel.state.value.adjust)
+                assertEquals(code, adjust.error, text)
+                assertEquals(code != null, adjust.invalid, text)
+            }
+        }
 
     @Test
     fun `a refused save reports its code and keeps the sheet open`() = runTest(dispatcher) {

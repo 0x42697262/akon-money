@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.model.Tag
@@ -91,7 +92,7 @@ class MomentumViewModel(
         }.onEach { latest.value = it }
 
     private val parsed =
-        combine(draft, main, ::Pair).mapLatest { (saved, main) -> saved?.let { Parsed(it, parse(it, main)) } }
+        combine(draft, main, ::Pair).mapLatest { (saved, main) -> saved?.let { parse(it, main) } }
 
     private val preview =
         combine(parsed.debounce(MomentumConstants.PREVIEW_DEBOUNCE_MILLIS), period, liveTagIds, ::Triple)
@@ -217,7 +218,7 @@ class MomentumViewModel(
         val current = draft.value ?: return
         viewModelScope.launch {
             val main = main.first()
-            val amount = parse(current, main)
+            val amount = parse(current, main).amount
             if (current.custom && amount == null) return@launch
             val next =
                 MomentumSettings.DEFAULT
@@ -253,12 +254,14 @@ class MomentumViewModel(
         editDraft { it.copy(excluded = ArrayList(chosen)) }
     }
 
-    private suspend fun parse(saved: SavedMomentumDraft, main: Currency): Long? {
-        if (!saved.custom || saved.text.isBlank()) return null
+    private suspend fun parse(saved: SavedMomentumDraft, main: Currency): Parsed {
+        if (!saved.custom) return Parsed(saved, null, null)
+        if (saved.text.isBlank()) return Parsed(saved, null, ErrorCode.AmountNotPositive)
         return try {
-            currency.evaluateAmount(saved.text.trim(), main.code).takeIf { it > 0 }
-        } catch (_: DomainError) {
-            null
+            val amount = currency.evaluateAmount(saved.text.trim(), main.code)
+            if (amount > 0) Parsed(saved, amount, null) else Parsed(saved, null, ErrorCode.AmountNotPositive)
+        } catch (error: DomainError) {
+            Parsed(saved, null, error.code)
         }
     }
 
@@ -333,7 +336,8 @@ class MomentumViewModel(
     ): AdjustUi {
         val rules = (preview?.report ?: loaded.report).rules
         val amount = parsed?.takeIf { it.draft == saved }
-        val invalid = saved.custom && amount != null && amount.amount == null
+        val error = amount?.error.takeIf { saved.custom }
+        val invalid = error != null
         val current = preview?.takeIf { it.parsed.draft == saved }
         val report = preview?.report
         return AdjustUi(
@@ -348,6 +352,7 @@ class MomentumViewModel(
             floor = money(rules.floorMinor, format),
             zero = money(0L, format),
             topPercent = rules.topPercent.roundToInt(),
+            error = error,
         )
     }
 
@@ -360,7 +365,7 @@ class MomentumViewModel(
         val report: MomentumReport,
     )
 
-    private data class Parsed(val draft: SavedMomentumDraft, val amount: Long?)
+    private data class Parsed(val draft: SavedMomentumDraft, val amount: Long?, val error: ErrorCode?)
 
     private class Preview(val parsed: Parsed, val report: MomentumReport?)
 
