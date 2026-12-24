@@ -88,24 +88,6 @@
 | | Threat | Mitigation | Phase |
 |---|---|---|---|
 | S | Ops forged under another device's id | AEAD under DK binds every header field; the `OwnOps` check rejects forged own ops | P2, P3 |
-| T | A server drops, reorders or replays ops | dense server seqs, per-device seq contiguity, head high-water mark (`SeqGap`, `DeviceSeq`, `Rollback`) | P2 | additive v8 migration and its tests; per-entity HLC bump and the HLC ceiling; the identity check on open; restore as a row diff that drops the candidate's `sync_*`; re-join that keeps and re-stamps offline edits; own-op tracking; per-device seqs and every tamper check; deterministic merge, tag merge and renumber ops, the rebase rule, and convergence tests; shared validation with re-validation after updates; deferral and `held` snapshot entries; no-panic lints on `crates/sync`; fuzzing the decoders |
-| P3 | OPAQUE with Argon2id and the pinned server key on every flow; DK wraps with their own versions; recovery key with checksum; XChaCha20-Poly1305 with header AAD; the accepted, pinned crates and known-answer vectors; passphrase policy and meter; AndroidKeyStore sealing of the identity file; high-water marks outside the database; nothing secret in `app_state` |
-| P4 | per-account Durable Object; compare-and-set appends and snapshots; deduplication that survives compaction; epoch fencing; re-auth for privileged actions; rate limits (re-auth per device), size limits, fixed padding buckets, quotas; dummy records; redacted logs; Cloudflare account hardening and deploy rules; daily encrypted copies to R2; the server reset |
-| P5 | revoke (with re-auth) and rotate in the UI; device list; screenshot blocking and typed confirmation of the recovery key's last group; the "a backup is plaintext" notice; restore and sign-in warnings; the re-join summary of kept offline edits; the rollback explanation and "Reset the server copy"; sync status and tamper errors shown through `errorMessage(code)` |
-| R | The owner cannot tell which device made a change | each op carries its `device_id` and `device_seq` inside the authenticated header; the device list shows names | P2, P5 |
-| I | DK, the passphrase or the recovery key end up in `app_state`, a log or a screenshot | never in `app_state` or any table; the debug log records error code names only; screenshots blocked on key screens | P3, P5, now (log rule) |
-| I | Android cloud backup or device transfer copies the database | `allowBackup="false"`, data extraction rules exclude everything (`docs/facts.md` F-32, F-33) | now |
-| T | A `.db` backup restored on another device clones the first device's sync identity | the identity (account, device id, token, DK) lives outside the database; every restore drops the candidate's `sync_*` tables; an identity check on open | P2, P3 |
-| D | A restore of an old `.db` backup while signed in replaces the data on every device | a warning first; the restore is a row diff written as ordinary ops, upserts first; the restored states and tombstones are ordinary ops, so the other devices' own `.db` backups still hold the earlier data | P5 |
-| I | A `.db` backup leaks content | stated in the UI: a backup is plaintext; keys are never in it | P5 |
-| D | A stolen, unrevoked phone writes junk, deletes everything, or compacts the vandalized state | without the passphrase it cannot revoke other devices, rotate keys or delete the account (re-auth); removing it as "Lost or stolen" revokes it and rotates keys; undo by restoring a `.db` or automatic backup on another device (a local write wins everywhere), or a point-in-time restore and a server reset | P4, P5 |
-| E | Malicious server data exploits a parser | all parsing and validation in Rust with no-panic lints; size limits before decoding | P2, P3 |
-
-### 5.2 Rust core (`store`, `sync`, crypto, `ffi`)
-
-| | Threat | Mitigation | Phase |
-|---|---|---|---|
-| S | Ops forged under another device's id | AEAD under DK binds every header field; the `OwnOps` check rejects forged own ops | P2, P3 |
 | T | A server drops, reorders or replays ops | dense server seqs, per-device seq contiguity, head high-water mark (`SeqGap`, `DeviceSeq`, `Rollback`) | P2 |
 | T | A server moves a ciphertext to another account, epoch or position | header as AAD; snapshot chunk AAD with index and count | P2, P3 |
 | T | A plaintext downgrade (the Actual Budget gap) | no plaintext path: every body is decrypted, never trusted as plain | P3 |
@@ -116,7 +98,7 @@
 | I | Secrets linger in memory | `zeroize` types; secrets never cross to Kotlin except as sealed blobs | P3 |
 | I | A broken or backdoored primitive | only the four accepted crates (two without a stated audit), pinned, `cargo deny` advisories; RFC known-answer vectors | P3 |
 | D | A huge or malformed op aborts the `.so` (panic = abort) | clippy no-panic and checked-arithmetic lints extended to `crates/sync`; size limits; fuzzing of the decoders | P2 |
-| D | Ops a device cannot read block sync | deferral to `sync_pending`; no snapshot while anything is pending | P2 |
+| D | Ops a device cannot read block sync | deferral to `sync_pending`; snapshots carry ops a device could not apply in `held`, so compaction never drops them | P2 |
 | E | A migration loses rows | additive v8 migration, pre-migration copy, row-for-row migration tests on v5–v7 fixtures | P2 |
 
 ### 5.3 Sync server (Worker and Durable Objects; the AWS fallback is documented, not built)
@@ -197,7 +179,7 @@
 | Phase | Mitigations |
 |---|---|
 | Now | Android backup opt-out; error-code-only debug log; release signing split; pinned actions; synthetic fixtures; no secrets in CI |
-| P2 | additive v8 migration and its tests; per-device seqs and every tamper check; deterministic merge and convergence tests; shared validation on apply; deferral; no-panic lints on `crates/sync`; fuzzing the decoders |
-| P3 | OPAQUE with Argon2id and the pinned server key; DK wraps; recovery key with checksum; XChaCha20-Poly1305 with header AAD; the accepted, pinned crates and known-answer vectors; passphrase policy and meter; AndroidKeyStore sealing; nothing secret in `app_state` |
-| P4 | per-account Durable Object; compare-and-set appends and snapshots; deduplication; epoch fencing; rate limits, size limits, padding classes, quotas; dummy records; redacted logs; Cloudflare account hardening; encrypted export |
-| P5 | revoke and rotate in the UI; device list; screenshot blocking and typed confirmation of the recovery key's last group; the "a backup is plaintext" notice; sync status and tamper errors shown through `errorMessage(code)` |
+| P2 | additive v8 migration and its tests; per-entity HLC bump and the HLC ceiling; the identity check on open; restore as a row diff that drops the candidate's `sync_*`; re-join that keeps and re-stamps offline edits; own-op tracking; per-device seqs and every tamper check; deterministic merge, tag merge and renumber ops, the rebase rule, and convergence tests; shared validation with re-validation after updates; deferral and `held` snapshot entries; no-panic lints on `crates/sync`; fuzzing the decoders |
+| P3 | OPAQUE with Argon2id and the pinned server key on every flow; DK wraps with their own versions; recovery key with checksum; XChaCha20-Poly1305 with header AAD; the accepted, pinned crates and known-answer vectors; passphrase policy and meter; AndroidKeyStore sealing of the identity file; high-water marks outside the database; nothing secret in `app_state` |
+| P4 | per-account Durable Object; compare-and-set appends and snapshots; deduplication that survives compaction; epoch fencing; re-auth for privileged actions; rate limits (re-auth per device), size limits, fixed padding buckets, quotas; dummy records; redacted logs; Cloudflare account hardening and deploy rules; daily encrypted copies to R2; the server reset |
+| P5 | revoke (with re-auth) and rotate in the UI; device list; screenshot blocking and typed confirmation of the recovery key's last group; the "a backup is plaintext" notice; restore and sign-in warnings; the re-join summary of kept offline edits; the rollback explanation and "Reset the server copy"; sync status and tamper errors shown through `errorMessage(code)` |
