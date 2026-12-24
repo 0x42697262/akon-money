@@ -357,13 +357,14 @@ class ScenariosViewModelTest {
         viewModel.mergePreset(ScenarioPresetCode.TrimTop)
         advanceUntilIdle()
 
-        assertEquals(ScenariosEvent.Merged(added = 2, kept = 1), events.single())
+        val merged = assertIs<ScenariosEvent.Merged>(events.single())
+        assertEquals(2 to 1, merged.added to merged.kept)
         val changed = viewModel.editor().changed
         assertEquals(listOf("Eating Out", "Gadgets", "Coffee"), changed.map { it.name })
         assertEquals(ChangeWords.Paused(2), changed.first().words)
         assertNull(viewModel.state.value.sheet)
 
-        viewModel.undo()
+        viewModel.undo(merged.undo)
         advanceUntilIdle()
         assertEquals(before, viewModel.editor().changed.map { it.name to it.words })
     }
@@ -439,11 +440,58 @@ class ScenariosViewModelTest {
         viewModel.deleteSaved(0)
         advanceUntilIdle()
         assertEquals(listOf("Older"), scenarios.stored.value.map { it.name })
-        assertEquals(ScenariosEvent.Deleted("Less eating out"), events.single())
-        viewModel.undo()
+        val deleted = assertIs<ScenariosEvent.Deleted>(events.single())
+        assertEquals("Less eating out", deleted.name)
+        viewModel.undo(deleted.undo)
         advanceUntilIdle()
         assertEquals(listOf("Less eating out", "Older"), scenarios.stored.value.map { it.name })
     }
+
+    @Test
+    fun `two quick deletes undo each one by its own snackbar`() = runTest(dispatcher) {
+        scenarios.stored.value = listOf(LESS_EATING_OUT, OLD_COMBINED, SavedScenario("Third", emptyList()))
+        val viewModel = started()
+        val events = mutableListOf<ScenariosEvent>()
+        backgroundScope.launch { viewModel.events.collect { events += it } }
+        viewModel.deleteSaved(0)
+        advanceUntilIdle()
+        viewModel.deleteSaved(0)
+        advanceUntilIdle()
+        val (first, second) = events.map { assertIs<ScenariosEvent.Deleted>(it) }
+        assertEquals("Less eating out" to "Old", first.name to second.name)
+
+        viewModel.undo(first.undo)
+        advanceUntilIdle()
+        assertEquals(listOf("Less eating out", "Third"), scenarios.stored.value.map { it.name })
+
+        viewModel.undo(second.undo)
+        advanceUntilIdle()
+        assertEquals(setOf("Less eating out", "Old", "Third"), scenarios.stored.value.map { it.name }.toSet())
+        assertEquals(OLD_COMBINED.rules, scenarios.stored.value.first { it.name == "Old" }.rules)
+    }
+
+    @Test
+    fun `a delete's undo after a merge restores the deleted what-if and leaves the merge alone`() =
+        runTest(dispatcher) {
+            scenarios.stored.value = listOf(LESS_EATING_OUT, OLD_COMBINED)
+            val viewModel = started()
+            val events = mutableListOf<ScenariosEvent>()
+            backgroundScope.launch { viewModel.events.collect { events += it } }
+            viewModel.deleteSaved(1)
+            advanceUntilIdle()
+            viewModel.openSaved(0)
+            viewModel.addSuggestions()
+            viewModel.mergePreset(ScenarioPresetCode.TrimTop)
+            advanceUntilIdle()
+            val merged = viewModel.editor().changed.map { it.name }
+
+            viewModel.undo(assertIs<ScenariosEvent.Deleted>(events.first()).undo)
+            advanceUntilIdle()
+
+            assertEquals(listOf("Less eating out", "Old"), scenarios.stored.value.map { it.name })
+            assertEquals(merged, viewModel.editor().changed.map { it.name })
+            assertEquals(listOf("Eating Out", "Gadgets", "Coffee"), merged)
+        }
 
     @Test
     fun `the draft, the page and the open tag sheet survive process death`() = runTest(dispatcher) {

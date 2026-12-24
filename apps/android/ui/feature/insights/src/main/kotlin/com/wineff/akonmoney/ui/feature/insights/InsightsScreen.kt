@@ -43,6 +43,7 @@ import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionActions
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionContent
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionEvent
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionViewModel
+import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenarioUndo
 import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosActions
 import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosContent
 import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosEvent
@@ -365,18 +366,26 @@ fun ScenariosScreen(route: Route.Scenarios) {
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             scope.launch {
-                val undo = event is ScenariosEvent.Deleted || event is ScenariosEvent.Merged
+                val token = undoOf(event)
+                val undo = token != null
+                snackbarHostState.currentSnackbarData?.dismiss()
                 val result =
                     snackbarHostState.showSnackbar(
                         message = scenariosEventText(resources, event),
                         actionLabel = resources.getString(R.string.scenarios_undo).takeIf { undo },
                         duration = if (undo) SnackbarDuration.Long else SnackbarDuration.Short,
                     )
-                if (result == SnackbarResult.ActionPerformed) viewModel.undo()
+                if (result == SnackbarResult.ActionPerformed) token?.let(viewModel::undo)
             }
         }
     }
     ScenariosContent(state, actions, snackbarHostState)
+}
+
+private fun undoOf(event: ScenariosEvent): ScenarioUndo? = when (event) {
+    is ScenariosEvent.Deleted -> event.undo
+    is ScenariosEvent.Merged -> event.undo
+    is ScenariosEvent.Saved, is ScenariosEvent.Failed -> null
 }
 
 private fun scenariosEventText(resources: Resources, event: ScenariosEvent): String = when (event) {
@@ -405,7 +414,6 @@ private fun scenariosActions(viewModel: ScenariosViewModel, back: () -> Unit) = 
     onOpenSaved = viewModel::openSaved,
     onRenameSaved = viewModel::renameSaved,
     onDeleteSaved = viewModel::deleteSaved,
-    onUndo = viewModel::undo,
     onOpenTag = viewModel::openTag,
     onMode = viewModel::chooseMode,
     onCut = viewModel::setCut,

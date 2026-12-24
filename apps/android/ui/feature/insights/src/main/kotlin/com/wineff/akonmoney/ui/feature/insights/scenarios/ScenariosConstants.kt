@@ -14,7 +14,6 @@ object ScenariosConstants {
     const val ADJUST_KEY = "scenarios_adjust"
     const val GOAL_TEXT_KEY = "scenarios_goal_text"
     const val SET_ASIDE_TEXT_KEY = "scenarios_set_aside_text"
-    const val UNDO_KEY = "scenarios_undo"
     const val DEEP_LINK_KEY = "scenarios_deep_link_opened"
     const val CARD_TAGS = 4
     const val WHOLE_PERCENT = 100
@@ -30,5 +29,4 @@ object ScenariosConstants {
     const val BAR_MILLIS = 420
     const val GROWTH_DRAW_MILLIS = 700
     const val STAGGER_MILLIS = 40
-    const val UNDO_SNACKBAR_MILLIS = 5_000L
 }

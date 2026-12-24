@@ -270,25 +270,22 @@ class ScenariosViewModel(
         val entry = all.getOrNull(index) ?: return
         viewModelScope.launch {
             if (!write(all.filterIndexed { position, _ -> position != index })) return@launch
-            savedState[ScenariosConstants.UNDO_KEY] = SavedUndo(null, entry.name, index, entry.rules.toDraftRules())
-            eventChannel.send(ScenariosEvent.Deleted(entry.name))
+            eventChannel.send(ScenariosEvent.Deleted(entry.name, ScenarioUndo.Restore(entry, index)))
         }
     }
 
-    fun undo() {
-        val pending = savedState.get<SavedUndo>(ScenariosConstants.UNDO_KEY) ?: return
-        savedState[ScenariosConstants.UNDO_KEY] = null
-        pending.rules?.let { rules -> editDraft { it.copy(rules = rules) } }
-        val name = pending.deletedName
-        val rules = pending.deleted
-        if (name != null && rules != null) restoreDeleted(SavedScenario(name, rules.toRules()), pending.deletedAt)
+    fun undo(token: ScenarioUndo) {
+        when (token) {
+            is ScenarioUndo.Restore -> restoreDeleted(token.entry, token.at)
+            is ScenarioUndo.Rules -> if (currentRules() == token.after) setRules(token.before)
+        }
     }
 
     private fun restoreDeleted(entry: SavedScenario, at: Int) {
         viewModelScope.launch {
             val all = latest.value?.scenarios ?: return@launch
             val position = at.coerceIn(0, all.size)
-            write(all.take(position) + entry + all.drop(position))
+            if (all.none { it.name == entry.name }) write(all.take(position) + entry + all.drop(position))
         }
     }
 
@@ -542,10 +539,17 @@ class ScenariosViewModel(
     private fun merge(add: List<ScenarioRule>) {
         val current = draft.value ?: return
         val result = merged(current.rules.toRules(), add)
-        savedState[ScenariosConstants.UNDO_KEY] = SavedUndo(ArrayList(current.rules), null, 0, null)
         setRules(result.rules)
         setSheet(null)
-        viewModelScope.launch { eventChannel.send(ScenariosEvent.Merged(result.added, result.kept)) }
+        viewModelScope.launch {
+            eventChannel.send(
+                ScenariosEvent.Merged(
+                    result.added,
+                    result.kept,
+                    ScenarioUndo.Rules(current.rules.toRules(), result.rules),
+                ),
+            )
+        }
     }
 
     private fun renameEntry(from: String, to: String) {
@@ -574,7 +578,6 @@ class ScenariosViewModel(
     private fun leaveEditor() {
         setPage(ScenariosPage.Home)
         savedState[ScenariosConstants.DRAFT_KEY] = null
-        savedState[ScenariosConstants.UNDO_KEY] = null
     }
 
     private fun setPage(next: ScenariosPage) {

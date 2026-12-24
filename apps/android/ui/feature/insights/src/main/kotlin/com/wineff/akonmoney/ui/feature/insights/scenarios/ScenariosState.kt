@@ -4,8 +4,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.report.SavedScenario
 import com.wineff.akonmoney.domain.report.ScenarioPresetBlock
 import com.wineff.akonmoney.domain.report.ScenarioPresetCode
+import com.wineff.akonmoney.domain.report.ScenarioRule
 import com.wineff.akonmoney.domain.report.ScenarioRuleKind
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -209,12 +211,18 @@ sealed interface ScenariosSummary {
     data class Failed(val code: ErrorCode) : ScenariosSummary
 }
 
+sealed interface ScenarioUndo {
+    data class Restore(val entry: SavedScenario, val at: Int) : ScenarioUndo
+
+    data class Rules(val before: List<ScenarioRule>, val after: List<ScenarioRule>) : ScenarioUndo
+}
+
 sealed interface ScenariosEvent {
     data class Saved(val name: String) : ScenariosEvent
 
-    data class Deleted(val name: String) : ScenariosEvent
+    data class Deleted(val name: String, val undo: ScenarioUndo) : ScenariosEvent
 
-    data class Merged(val added: Int, val kept: Int) : ScenariosEvent
+    data class Merged(val added: Int, val kept: Int, val undo: ScenarioUndo) : ScenariosEvent
 
     data class Failed(val code: ErrorCode) : ScenariosEvent
 }
@@ -233,7 +241,6 @@ class ScenariosActions(
     val onOpenSaved: (Int) -> Unit = {},
     val onRenameSaved: (Int) -> Unit = {},
     val onDeleteSaved: (Int) -> Unit = {},
-    val onUndo: () -> Unit = {},
     val onOpenTag: (String) -> Unit = {},
     val onMode: (ScenarioRuleKind) -> Unit = {},
     val onCut: (Int) -> Unit = {},
@@ -296,17 +303,6 @@ data class SavedSheet(
 }
 
 data class SavedAdjust(val rateBp: Int, val years: Int, val reset: Boolean) : Serializable {
-    private companion object {
-        private const val serialVersionUID: Long = 1L
-    }
-}
-
-data class SavedUndo(
-    val rules: ArrayList<DraftRule>?,
-    val deletedName: String?,
-    val deletedAt: Int,
-    val deleted: ArrayList<DraftRule>?,
-) : Serializable {
     private companion object {
         private const val serialVersionUID: Long = 1L
     }
