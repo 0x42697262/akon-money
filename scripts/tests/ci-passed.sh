@@ -129,6 +129,12 @@ expect "a push run on another branch is never trusted" 3 1 ""
 answers "$(run 512 push main "$other_sha" completed success)"
 expect "a run for another commit is never trusted" 3 1 ""
 
+answers "$(run 526 push main "${sha:0:39}8" completed success)"
+expect "a run whose commit differs only in the last digit is never trusted" 3 1 ""
+
+answers "$(run 527 push main "${sha:0:7}" completed success)"
+expect "a run whose commit is only the 7-digit prefix is never trusted" 3 1 ""
+
 answers "$(run 513 push main "$sha" completed success fork/akon-money)"
 expect "a run from another repository is never trusted" 3 1 ""
 
