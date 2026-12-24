@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.insights.momentum
 
 object MomentumConstants {
     const val STOP_TIMEOUT_MILLIS = 5_000L
+    const val PREVIEW_DEBOUNCE_MILLIS = 300L
     const val RANGE_KEY = "momentum_range"
     const val FROM_KEY = "momentum_from"
     const val TO_KEY = "momentum_to"

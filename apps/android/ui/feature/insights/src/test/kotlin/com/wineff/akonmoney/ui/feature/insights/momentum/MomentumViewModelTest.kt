@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -48,6 +49,7 @@ private val USD = Currency("USD", "$", 2, onlineRates = true)
 private const val CENTS = 100L
 private const val SYNTHETIC_REFUSAL = "synthetic refusal"
 private const val GONE_TAG_ID = 999L
+private const val TYPING_GAP_MILLIS = 50L
 
 class MomentumViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -506,6 +508,38 @@ class MomentumViewModelTest {
         advanceUntilIdle()
 
         assertEquals(MomentumSettings(excludedTagIds = listOf(GADGETS.id)), preferences.prefs.value.momentum)
+    }
+
+    @Test
+    fun `the deep link and an unchanged draft reuse the loaded report instead of asking the store again`() =
+        runTest(dispatcher) {
+            val viewModel = started(adjust = true)
+            assertEquals(MomentumDialog.Adjust, viewModel.state.value.dialog)
+            assertEquals(MOMENTUM_EVENTS.size, assertNotNull(viewModel.state.value.adjust).count)
+            assertEquals(1, momentum.calls.size)
+
+            viewModel.dismissDialog()
+            viewModel.openAdjust()
+            advanceUntilIdle()
+            assertEquals(1, momentum.calls.size)
+        }
+
+    @Test
+    fun `typing a custom amount asks the store once the typing pauses`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openAdjust()
+        viewModel.setCustom(true)
+        advanceUntilIdle()
+        val before = momentum.calls.size
+
+        for (text in listOf("3", "35", "350", "3500")) {
+            viewModel.setAmount(text)
+            advanceTimeBy(TYPING_GAP_MILLIS)
+        }
+        advanceUntilIdle()
+
+        assertEquals(listOf(MomentumOptions(350_000L, emptyList())), momentum.calls.drop(before).map { it.options })
+        assertEquals(MOMENTUM_EVENTS.size, assertNotNull(viewModel.state.value.adjust).count)
     }
 
     @Test

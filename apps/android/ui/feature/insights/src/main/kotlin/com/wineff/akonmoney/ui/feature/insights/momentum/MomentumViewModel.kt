@@ -28,10 +28,13 @@ import com.wineff.akonmoney.ui.core.state.catchDomainError
 import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -76,33 +79,41 @@ class MomentumViewModel(
     private val picker = savedState.getStateFlow<SavedTagPicker?>(MomentumConstants.PICKER_KEY, null)
     private val loadRetry = LoadRetry()
     private val eventChannel = Channel<MomentumEvent>(Channel.BUFFERED)
-    private var latest: Loaded? = null
+    private val latest = MutableStateFlow<Loaded?>(null)
 
     val events: Flow<MomentumEvent> = eventChannel.receiveAsFlow()
 
     private val loaded =
         combine(period, settings, main, ::Inputs).flatMapLatest { inputs ->
             val range = momentumRange(inputs.period, today)
-            momentum.report(range, inputs.settings.options(inputs.main.code)).map { Loaded(inputs, range, it) }
-        }.onEach { latest = it }
+            val options = inputs.settings.options(inputs.main.code)
+            momentum.report(range, options).map { Loaded(inputs, range, options, it) }
+        }.onEach { latest.value = it }
 
     private val parsed =
         combine(draft, main, ::Pair).mapLatest { (saved, main) -> saved?.let { Parsed(it, parse(it, main)) } }
 
     private val preview =
-        combine(parsed, period, liveTagIds, ::Triple).flatMapLatest { (parsed, period, live) ->
-            if (parsed == null) {
-                flowOf(null)
-            } else {
-                val threshold = parsed.amount.takeIf { parsed.draft.custom }
-                val options =
-                    MomentumOptions(threshold, parsed.draft.excluded.filter { it in live }.distinct().sorted())
-                momentum
-                    .report(momentumRange(period, today), options)
-                    .map<MomentumReport, Preview?> { Preview(parsed, it) }
-                    .catchDomainError { Preview(parsed, null) }
+        combine(parsed.debounce(MomentumConstants.PREVIEW_DEBOUNCE_MILLIS), period, liveTagIds, ::Triple)
+            .flatMapLatest { (parsed, period, live) ->
+                if (parsed == null) {
+                    flowOf(null)
+                } else {
+                    val threshold = parsed.amount.takeIf { parsed.draft.custom }
+                    val options =
+                        MomentumOptions(threshold, parsed.draft.excluded.filter { it in live }.distinct().sorted())
+                    val range = momentumRange(period, today)
+                    val known = latest.value?.takeIf { it.range == range && it.options == options }
+                    if (known != null) {
+                        flowOf(Preview(parsed, known.report))
+                    } else {
+                        momentum
+                            .report(range, options)
+                            .map<MomentumReport, Preview?> { Preview(parsed, it) }
+                            .catchDomainError { Preview(parsed, null) }
+                    }
+                }
             }
-        }
 
     private val view = combine(customRange, eventId, draft, picker, ::View)
 
@@ -167,14 +178,14 @@ class MomentumViewModel(
     }
 
     fun openAdjust() {
-        val known = latest
+        val known = latest.value
         if (known != null) {
             setDraft(draftOf(known.inputs.settings, known.inputs.main, known.report.autoThresholdMinor))
             return
         }
         viewModelScope.launch {
-            val auto = loaded.map<Loaded, Long?> { it.report.autoThresholdMinor }.catchDomainError { null }.first()
-            setDraft(draftOf(settings.first(), main.first(), auto))
+            val loaded = latest.filterNotNull().first()
+            setDraft(draftOf(loaded.inputs.settings, loaded.inputs.main, loaded.report.autoThresholdMinor))
         }
     }
 
@@ -187,7 +198,7 @@ class MomentumViewModel(
     fun setCustom(custom: Boolean) = editDraft { current ->
         val text =
             if (custom && current.text.isBlank()) {
-                latest?.let { minorToInput(it.report.autoThresholdMinor, it.inputs.main.exponent) }.orEmpty()
+                latest.value?.let { minorToInput(it.report.autoThresholdMinor, it.inputs.main.exponent) }.orEmpty()
             } else {
                 current.text
             }
@@ -199,7 +210,7 @@ class MomentumViewModel(
     fun removeExcluded(tagId: Long) = editDraft { it.copy(excluded = ArrayList(it.excluded - tagId)) }
 
     fun resetAdjust() = editDraft {
-        val auto = latest?.let { minorToInput(it.report.autoThresholdMinor, it.inputs.main.exponent) }
+        val auto = latest.value?.let { minorToInput(it.report.autoThresholdMinor, it.inputs.main.exponent) }
         SavedMomentumDraft(false, auto.orEmpty(), ArrayList())
     }
 
@@ -341,7 +352,12 @@ class MomentumViewModel(
 
     private data class Inputs(val period: InsightsPeriod, val settings: MomentumSettings, val main: Currency)
 
-    private class Loaded(val inputs: Inputs, val range: DateRange, val report: MomentumReport)
+    private class Loaded(
+        val inputs: Inputs,
+        val range: DateRange,
+        val options: MomentumOptions,
+        val report: MomentumReport,
+    )
 
     private data class Parsed(val draft: SavedMomentumDraft, val amount: Long?)
 
