@@ -520,10 +520,7 @@ sync settings.
     passphrase first, since rotation re-authenticates, and says that the remaining devices will
     have to sign in again. If rotation fails or is cancelled, the device stays revoked and the app
     keeps offering "Rotate keys" until it succeeds.
-- **QR linking** from an existing device (an ephemeral public key, a single-use link token valid
-  `LINK_TOKEN_TTL`, DK sent encrypted to that key through a server relay) is planned but not in
-  v1: it is a second path for DK and needs an audited HPKE crate and its own review (**open
-  O-14**).
+- **Adding a device** in v1 is passphrase sign-in only (§14.3). QR linking is deferred (§14.8).
 
 ### 14.7 Secrets on the phone
 
@@ -544,6 +541,25 @@ sync settings.
   3. the `sync_*` tables in the file are discarded; this device keeps its own sync state.
 
   The ops then sync like any edit (in batches, §9). Not signed in: a restore works as today.
+
+### 14.8 QR device linking (deferred)
+
+Deferred to a later phase (decided 2026-12-25, C1): passphrase sign-in (§14.3) is the only way to
+add a device until then. Nothing below is part of v1, its endpoints are not in §15, and it needs
+its own protocol revision, an accepted HPKE crate (an ADR) and its own review before it is built.
+The sketch, modeled on Signal's provisioning v2:
+
+1. The new device makes an ephemeral key pair and shows a QR code holding a hash of its public key
+   and a one-time pre-shared key.
+2. The signed-in device scans it, asks the server for a link token (single use, valid
+   `LINK_TOKEN_TTL`), and sends, through a server relay capped in size, DK, the key epoch, the
+   account id and the link token, encrypted with HPKE to the new device's public key (checked
+   against the hash in the QR code) and bound to the pre-shared key.
+3. The new device registers with the link token; the server burns the token in the same
+   transaction as the device insert and enforces `MAX_DEVICES`.
+
+The server only relays: it can neither read the envelope nor swap the key undetected. It is a
+second path for DK, which is why it waits.
 
 ## 15. Endpoints
 
@@ -644,7 +660,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `REGISTER_RATE` | 5 per hour per IP | server |
 | `RECOVERY_RATE` | 5 per hour per account and per IP | server |
 | `REAUTH_TTL` | 5 min | server |
-| `LINK_TOKEN_TTL` | 10 min (QR linking, later) | server |
+| `LINK_TOKEN_TTL` | 10 min (QR linking, deferred, §14.8) | server |
 | `ARGON2_M_KIB` / `ARGON2_T` / `ARGON2_P` | 65,536 / 3 / 4 | client |
 | `PASSPHRASE_MIN_CODE_POINTS` | 12 (decided by the owner; NIST rev 4 says 15) | client |
 | `PASSPHRASE_MAX_CODE_POINTS` | 256 | client |
@@ -796,7 +812,7 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-11 | **DECIDED 2026-12-25 (B1):** the meter blocks below "Fair" (estimate under 10^10 guesses) and warns on "Fair" (§13) | done |
 | O-12 | **DECIDED 2026-12-25 (A3):** signing in replaces local data with the account's, after an automatic `.db` backup; no merging (§14.3) | done |
 | O-13 | **DECIDED 2026-12-25 (B3):** a passphrase change keeps other devices signed in, with an optional "Also sign out other devices" (§14.4) | done |
-| O-14 | QR device linking: an audited HPKE crate and its own review | after v1 |
+| O-14 | **DECIDED 2026-12-25 (C1):** passphrase sign-in first; QR device linking deferred to a later phase, design sketched in §14.8 | done |
 | O-15 | AndroidKeyStore key with or without user authentication (background sync needs it without) | phase 3 |
 | O-16 | **DECIDED 2026-12-25 (A4):** a `.db` restore while signed in is one big local edit that syncs to every device, after a warning (§14.7) | done |
 | O-17 | The Worker-to-Durable-Object request body limit, which sets `SNAPSHOT_CHUNK_BYTES` | phase 4 |

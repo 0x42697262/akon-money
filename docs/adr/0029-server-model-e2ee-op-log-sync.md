@@ -88,9 +88,9 @@ the server cannot read an amount, so that rule needs a restatement for this proj
     wraps and a new recovery key; the other devices are signed out and sign in again.
 - **Devices:** each device has its own random token, stored hashed on the server; unlinking a
   device revokes its token. Removing a device does not rotate keys by default; rotation runs
-  automatically when the reason given is "Lost or stolen" (decided 2026-12-25). A device is added by passphrase login. Linking by QR code from an
-  existing device (an ephemeral key plus a single-use token valid for 10 minutes) is planned but
-  needs its own review (see `docs/sync-protocol.md`, open items).
+  automatically when the reason given is "Lost or stolen" (decided 2026-12-25). A device is added by passphrase sign-in. Linking by QR code from an
+  existing device (an ephemeral key plus a single-use token valid for 10 minutes) is deferred to a
+  later phase (decided 2026-12-25); its design is sketched in `docs/sync-protocol.md` §14.8.
 - **On the phone:** DK and the device token are sealed with an AndroidKeyStore key and stored
   outside the database. Keys and wraps never go into `app_state`, because `.db` backups carry
   that table.
@@ -171,7 +171,8 @@ Each phase is its own lane, review and minor release:
 4. server: `crates/sync` server rules plus the Workers adapter;
 5. Android: onboarding, sync status, background sync, the device list and revoke, key rotation.
 
-Until phase 5 ships, the app stays local-only.
+Until phase 5 ships, the app stays local-only. QR device linking comes in a later phase, after
+v1.
 
 ## Alternatives rejected
 
