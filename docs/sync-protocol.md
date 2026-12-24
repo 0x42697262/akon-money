@@ -1,0 +1,729 @@
+# Sync protocol (draft v1)
+
+- Status: **draft v1**, for phase 2 (local) to drive test-first work. Decided by
+  [ADR 0029](adr/0029-server-model-e2ee-op-log-sync.md); threats in
+  [threat-model.md](threat-model.md); which settings sync in [sync-app-state.md](sync-app-state.md).
+- Nothing here is implemented yet. Until sync ships, the app is local-only.
+- Items still to decide are marked **open (O-n)** and collected in §20. Claims not checked against a
+  primary source are marked **unverified**.
+- MUST, MUST NOT, SHOULD and MAY have their RFC 2119 meaning.
+- Every number below is a named constant (§17); tests use the constants, not the literals.
+
+## 1. Scope
+
+One account per person, several devices of that person, no sharing. Every device holds the full
+dataset in its local SQLite and works offline. The server orders and stores encrypted ops, never
+reads them, and is not trusted with content (ADR 0029 §4).
+
+Synced entity kinds in v1:
+
+| Kind | Local rows | Entity id |
+|---|---|---|
+| `expense` | one `expenses` row plus its `expense_tags` rows | random UUIDv4 |
+| `tag` | one `tags` row | random UUIDv4 |
+| `setting` | one `app_state` row | UUIDv5(`SYNC_UUID_NAMESPACE`, `"setting:" + key`) |
+| `rate` | one `exchange_rates` row | UUIDv5(`SYNC_UUID_NAMESPACE`, `"rate:" + from + "/" + to + "/" + rate_date`) |
+
+Settings and rates use name-based ids, so two devices that write the same key or fetch the same
+rate address the same entity. `SYNC_UUID_NAMESPACE` is generated once in phase 2 and then frozen
+(**open O-1**: its value).
+
+## 2. Identifiers
+
+| Id | Made by | Format | Notes |
+|---|---|---|---|
+| `account_id` | client, at registration | UUIDv4 | The server refuses a collision. Not secret. |
+| `account_name` | user, at registration | NFKC, lowercase, 3–64 code points | The OPAQUE credential identifier (**open O-2**: a name or a generated id on the printed sheet). |
+| `device_id` | client, at each sign-in | UUIDv4 | A new id on every sign-in and after a `.db` restore; never copied between devices. |
+| `op_id` | client, per op | UUIDv4 | Unique per account; the server's idempotency key. |
+| entity id | §1 | UUID | Stored as `uuid` columns on `expenses` and `tags` (§8). |
+| `snapshot_id` | server | UUIDv4 | |
+
+In binary headers a UUID is its 16 raw bytes; in JSON and SQLite it is the lowercase hyphenated
+text form.
+
+## 3. Hybrid logical clock (HLC)
+
+An HLC value is `(ms, counter, device_id)`:
+
+- `ms`: 48-bit Unix time in milliseconds;
+- `counter`: 16 bits, `0..=HLC_COUNTER_MAX` (`0xFFFF`);
+- `device_id`: the authoring device, which makes every value unique and is the tiebreak.
+
+**Text form** (stored and sent): `{ms:012x}-{counter:04x}-{device_id as 32 lowercase hex}`, 50
+characters. Plain byte order of the text equals the order of the tuple, so `ORDER BY hlc` works.
+
+**Rules** (the clock is passed in; domain code never reads the system clock):
+
+1. *Local event* (every captured op): with `now` and the stored last value `l`:
+   - if `now > l.ms`: `(now, 0)`;
+   - else `(l.ms, l.counter + 1)`, and if the counter would pass `HLC_COUNTER_MAX`:
+     `(l.ms + 1, 0)`.
+2. *Receive* a remote value `r` while applying a pulled op:
+   - `r_ms = r.ms` if `r.ms <= now + MAX_CLOCK_DRIFT_MS`, else the receiving clock ignores `r`
+     (the op is still applied with its own `r`; only the local clock does not jump);
+   - `m = max(l.ms, r_ms, now)`; counter: `max(l.c, r.c) + 1` if `m == l.ms == r_ms`,
+     `l.c + 1` if `m == l.ms`, `r.c + 1` if `m == r_ms`, else `0` (same overflow rule).
+3. The new last value is saved in the same transaction as the op it stamped or applied.
+
+A device clock far in the future makes that device's writes win until real time catches up. The
+drift bound limits how far one device can drag the others' clocks; it cannot stop a device with DK
+from choosing any HLC (threat model, "stolen device").
+
+## 4. Op payload (the plaintext body)
+
+UTF-8 JSON, one object:
+
+```json
+{
+  "kind": "expense",
+  "id": "4f0c2c4e-6a59-4c1e-9d55-0f6c1d2b9a10",
+  "hlc": "0193f1e2a3b4-0000-6b1f0c9e2d4a4f7e8a1b2c3d4e5f6071",
+  "deleted": false,
+  "state": { }
+}
+```
+
+- `deleted: true` is a tombstone; `state` is then `null`.
+- A payload MUST be rejected as invalid (§7.3) if `hlc`'s device part differs from the header's
+  `device_id`.
+- Unknown fields inside `state` MUST be kept (§12).
+
+**`state` per kind** (field names follow the v7 columns; values are exactly what the store holds):
+
+| Kind | Fields |
+|---|---|
+| `expense` | `amount_minor` (i64), `currency_code`, `currency_exponent` (i64), `main_amount_minor` (i64), `main_currency_code`, `exchange_rate` (decimal text), `rate_source`, `rate_date`, `notes`, `spent_at` (the stored text, any of the forms the store holds), `created_at`, `updated_at`, `tags` (sorted, distinct tag entity ids) |
+| `tag` | `name`, `color`, `category`, `is_transfer` (bool), `created_at`, `updated_at` |
+| `setting` | `key`, `version` (i64), `value` (exact string, §7.6), `updated_at` |
+| `rate` | `from_code`, `to_code`, `rate_date`, `rate` (decimal text), `source`, `fetched_at` |
+
+Integer row ids (`expenses.id`, `tags.id`) never travel: they are local. **Open O-3:** tag ids are
+user-visible and editable (`akon-money.modifiableTagIds`), and expense ids are shown with
+`akon-money.showTransactionIds`; with sync they differ per device.
+
+**Padding.** Before encryption the body is `u32_be(len) || json || zero bytes`, padded to the
+smallest size in `PAD_BUCKETS` (256, 512, 1,024, … 65,536 bytes) that fits. A decrypted body with a
+wrong length or non-zero padding is invalid.
+
+## 5. Envelope
+
+Binary, big-endian. The 90-byte header is the AEAD associated data, byte for byte.
+
+| Offset | Size | Field | Rule |
+|---|---|---|---|
+| 0 | 2 | `format_version` | u16; `1` for this draft |
+| 2 | 16 | `account_id` | |
+| 18 | 16 | `op_id` | |
+| 34 | 16 | `device_id` | |
+| 50 | 8 | `device_seq` | u64, starts at 1, +1 per op of this device |
+| 58 | 4 | `key_epoch` | u32, starts at 1 |
+| 62 | 4 | `body_len` | u32, ciphertext length including the 16-byte tag |
+| 66 | 24 | `nonce` | random, from the OS RNG, fresh for every encryption |
+| 90 | `body_len` | ciphertext | XChaCha20-Poly1305(`K_op[key_epoch]`, nonce, padded body, AAD = bytes 0..90) |
+
+- The server-assigned `seq` is not in the envelope (it does not exist when the client encrypts).
+  The server returns it next to the envelope.
+- `body_len - 16` MUST be one of `PAD_BUCKETS`, so the server can check padding classes without
+  the key.
+- A retried op is re-encrypted with a new nonce; the server deduplicates by `op_id`, so the
+  ciphertext may differ between attempts.
+
+## 6. Keys and encryption
+
+| Key | Derivation |
+|---|---|
+| `DK[e]` | 32 random bytes, one per key epoch `e` |
+| `K_op[e]` | HKDF-SHA256(ikm `DK[e]`, no salt, info `"akon-money/v1/op"`) |
+| `K_snap[e]` | HKDF-SHA256(`DK[e]`, info `"akon-money/v1/snapshot"`) |
+| `K_name[e]` | HKDF-SHA256(`DK[e]`, info `"akon-money/v1/device-name"`) |
+| `K_wrap_p` | HKDF-SHA256(OPAQUE `export_key`, info `"akon-money/v1/wrap/passphrase"`) |
+| `RK` | 32 random bytes, the printed recovery key |
+| `K_wrap_r` | HKDF-SHA256(`RK`, info `"akon-money/v1/wrap/recovery"`) |
+| `auth_r` | HKDF-SHA256(`RK`, info `"akon-money/v1/auth/recovery"`); the server stores SHA-256(`auth_r`) |
+
+- **Wraps:** `W_p = XChaCha20-Poly1305(K_wrap_p, nonce, DK[e])` and the same for `W_r` with
+  `K_wrap_r`, with AAD = label ‖ `account_id` ‖ u32 `key_epoch` ‖ u32 `wrap_version`. Stored as
+  `nonce ‖ ciphertext`. `wrap_version` grows by one on every replacement; the server replaces a
+  wrap only with a compare-and-set on it.
+- **OPAQUE ciphersuite:** OPRF ristretto255, key exchange TripleDH over ristretto255 with SHA-512,
+  key stretching Argon2id with `ARGON2_M_KIB = 65,536`, `ARGON2_T = 3`, `ARGON2_P = 4`. The server
+  stores `ksf_version` with the account so later clients know the parameters; raising them means a
+  new registration (the passphrase-change flow).
+- `auth_r` may go to the server in plain (over TLS): it is a 256-bit value derived with a label of
+  its own, so it reveals nothing about `K_wrap_r`, and a fast hash is enough for it (the Signal
+  recovery-password pattern). Recovery therefore keeps working even if the OPAQUE server setup is
+  lost.
+- Secrets are held in `zeroize` types and never logged, put in `app_state`, or sent to Kotlin
+  except as the sealed blob (§14.7).
+
+## 7. Apply and merge
+
+### 7.1 The register
+
+Each device keeps one row per entity in `sync_entity` (§8): `(kind, id) → (hlc, deleted, payload)`.
+The materialized tables (`expenses`, `tags`, `app_state`, `exchange_rates`) are a function of
+these rows (§7.4, §7.5).
+
+### 7.2 Last writer wins
+
+Applying a valid op `o` for `(kind, id)`:
+
+1. If `sync_entity` has no row: insert `o`.
+2. Else if `o.hlc > row.hlc` (text order, §3): replace the row with `o`.
+3. Else (lower or equal): keep the row; `o` is recorded as seen and changes nothing.
+
+A tombstone is an ordinary state: a later upsert brings the entity back, an earlier one loses.
+Applying the same op twice equals applying it once; applying any set of ops in any order gives
+the same register. Those two properties are what the convergence tests check (§19.1).
+
+### 7.3 Validation
+
+Every device validates a decrypted payload before step 7.2, with the same Rust rules:
+
+- the JSON shape of §4; the id rule of §1 for `setting` and `rate`; `hlc` well-formed and its
+  device part equal to the header's `device_id`;
+- `state` values pass the rules a `.db` restore accepts (`store::read::backup_values`), not the
+  editor's stricter input rules, so any row a device can hold (for example an old unreadable
+  `spent_at`) can sync;
+- `expense.tags` are well-formed UUIDs, sorted and distinct.
+
+An invalid op is recorded in `sync_rejected` with its error code, never becomes a winner, and is
+not retried. Because every device runs the same rules, every device rejects it the same way.
+Tightening a rule for already-synced data needs a new `format_version` (§12).
+
+### 7.4 Cross-entity rules (materialization)
+
+The register is per entity; a few store invariants span entities. They are applied when the
+register is materialized, as pure functions of the live register, so they converge too:
+
+- **Tag references.** An expense lists tag entity ids. A link is materialized in `expense_tags`
+  only while that tag is live. A deleted tag needs no expense ops; a tag that arrives later
+  appears on its expenses then.
+- **Tag name uniqueness** (`tags.name UNIQUE`, byte for byte). Two devices can create the same name
+  offline. Among live tags with the same name, the one with the smallest `(created_at, id)` keeps
+  it; the others are materialized as `name (2)`, `name (3)`, … in that order, skipping names in
+  use. The suffix is local; no op is written until the user edits the tag. (**open O-4**: confirm,
+  or merge such tags instead.)
+- **Values that hold local tag ids** (`setting` values listed in `sync-app-state.md`): the payload
+  carries tag entity ids, and each device maps them to and from its local integer ids with a codec
+  per key; an id with no live tag is left out when materialized and comes back when the tag does.
+  (**open O-5**: the codec per key.)
+
+### 7.5 Main currency changes
+
+Changing `akon-money:main-currency:v1` rebases every expense's main amount in Rust. A device that
+changes it writes, in one transaction, the `setting` op and an `expense` upsert for every rebased
+expense. An expense edited concurrently on another device under the old main currency can win by
+HLC and then holds the old `main_currency_code`. Proposed rule: after a pull, a device that finds
+live expenses whose `main_currency_code` differs from the setting rebases them and writes upserts;
+devices that do this concurrently write equivalent states and converge by 7.2. (**open O-6**.)
+
+### 7.6 Settings
+
+`setting.value` is the exact stored string, so `app_state` stays byte-compatible (Hard constraint
+2). Keys the app does not read (left by the old app) sync too, unchanged. Keys and wraps are never
+in `app_state` (§14.7).
+
+## 8. Local capture: schema v8 and the outbox
+
+Schema v8 is one forward, additive migration in `crates/store/src/db.rs` (Hard constraint 1); the
+pre-migration copy `<db>.pre-v7.bak` is made as for every step. Proposed shape (final in phase 2):
+
+| Change | Purpose |
+|---|---|
+| `expenses.uuid TEXT`, `tags.uuid TEXT`, each backfilled with a UUIDv4 per row, then a unique index | entity ids |
+| `sync_account` (one row): `account_id`, `device_id`, `server_url`, `key_epoch`, `hlc_last`, `next_device_seq`, `pulled_seq`, `head_high_water`, `snapshot_id`, `snapshot_base_seq` | device sync state; no secrets |
+| `sync_entity(kind, id, hlc, deleted, payload)`, primary key `(kind, id)` | the register (§7.1), tombstones included |
+| `sync_outbox(device_seq PRIMARY KEY, op_id UNIQUE, kind, entity_id, hlc, payload, created_at)` | ops not yet acknowledged |
+| `sync_device_seq(device_id PRIMARY KEY, last_device_seq)` | tamper checks (§10) |
+| `sync_pending(seq PRIMARY KEY, op_id, header, payload, reason)` | deferred ops (§12) |
+| `sync_rejected(op_id PRIMARY KEY, seq, code)` | invalid ops (§7.3) |
+
+Capture rules:
+
+- Capture runs only while `sync_account` has a row. Before sign-up nothing is captured; the first
+  snapshot (§11) carries the whole state.
+- Every store write that changes a synced entity, including bulk ones (CSV import, backup restore,
+  rename category, delete many, restore many, rebase main currency, tag bulk add and remove),
+  writes in the same transaction: the domain rows, the new `sync_entity` row, and one outbox row
+  per changed entity with the next `device_seq` and a new HLC (§3). A local write always wins
+  locally, because its HLC is above every HLC the device has seen.
+- Encryption happens at push time, not in the write transaction, so a key rotation between the
+  write and the push only changes the epoch used.
+- Outbox rows are deleted when the server acknowledges them (§9).
+
+## 9. Push and pull
+
+**Push** (`POST /v1/ops`):
+
+1. Take up to `MAX_BATCH_OPS` outbox rows (at most `MAX_BATCH_BYTES`) in `device_seq` order and
+   encrypt each (§5) under the current epoch.
+2. Send them with `base_seq = pulled_seq`.
+3. `200`: delete the acknowledged rows. If the server stored new ops, it returns their seqs, which
+   follow `base_seq` without a gap, so `pulled_seq` moves to the last one in the same transaction.
+   Ops reported as duplicates keep their original seq and never move the cursor backward.
+4. `409 HeadMoved`: pull (below), then retry, at most `APPEND_RETRY_MAX` times per sync run, with
+   exponential backoff and jitter capped at `SYNC_BACKOFF_MAX_MS`.
+
+**Pull** (`GET /v1/ops?after=N&limit=L`, `L <= PULL_PAGE_MAX`):
+
+1. Check the page (§10), decrypt, validate (§7.3), apply (§7.2) and materialize, and set
+   `pulled_seq` to the page's last seq: all in one transaction per page.
+2. An op whose `op_id` is still in the outbox (its acknowledgment was lost) deletes that outbox
+   row.
+3. Repeat while `more` is true.
+4. `410 CursorCompacted`: load the current snapshot (§11), then pull after its `base_seq`.
+
+`GET /v1/head` is the cheap "anything new?" call; a device pulls only when the head moved. Phase 5
+decides when sync runs (on a write, on app start and foreground, and a periodic WorkManager job).
+
+## 10. Tamper detection (client side)
+
+The server is trusted for availability only. Each check failing stops the sync run, rolls back the
+page's transaction and reports `SyncTamperSuspected { check }`:
+
+| Check | Rule | Catches |
+|---|---|---|
+| `SeqGap` | a page's seqs are exactly `N+1 … N+k` | dropped ops |
+| `Rollback` | `head_seq >= head_high_water` and a snapshot's `base_seq` never decreases | a server restored to an older state, or an old snapshot served again |
+| `DeviceSeq` | per device, `device_seq == last_device_seq + 1`; an already seen `op_id` is a harmless duplicate; a lower `device_seq` with a new `op_id`, or a higher one, fails | dropped, reordered or replayed ops of one device |
+| `OwnOps` | an op with this device's `device_id` must be one this device wrote, with the same `device_seq` and `op_id` | ops forged under this device's id (needs DK) or swapped |
+| `Header` | `account_id` is this account; `key_epoch` is the current epoch; `format_version` is known or deferred (§12) | ops moved between accounts or epochs |
+| `Aead` | the body decrypts under `K_op[key_epoch]` with the header as AAD | any change to a header field or body; a plaintext "downgrade" |
+
+An AEAD failure under a newer epoch than the device holds is not tampering: it is `KeyEpochChanged`
+(the device must sign in again, §14.5).
+
+Not detectable in v1: a server that shows one device a frozen or forked view (it withholds new ops
+from it but keeps its log consistent). **Open O-7:** a hash chain over each device's envelopes and
+an out-of-band head comparison (fork consistency).
+
+## 11. Snapshots and compaction
+
+**Content.** One JSON document: `format_version`, `account_id`, `key_epoch`, `base_seq`,
+`device_seqs` (every device's last `device_seq` covered), and `entities`: every `sync_entity` row as
+a §4 payload, tombstones included. Unknown fields are kept.
+
+**Encryption.** Split the UTF-8 document into chunks of `SNAPSHOT_CHUNK_BYTES`; each chunk is
+XChaCha20-Poly1305 under `K_snap[e]` with AAD = `format_version` ‖ `account_id` ‖ `snapshot_id` ‖
+`key_epoch` ‖ `base_seq` ‖ u32 chunk index ‖ u32 chunk count. The server cannot reorder, drop or
+swap chunks undetected.
+
+**Who and when.** A device MAY write a snapshot only when its outbox is empty, it has pulled to
+the head, and `sync_pending` is empty (it must never compact ops it could not read). It SHOULD when
+at least `SNAPSHOT_EVERY_OPS` ops or `SNAPSHOT_EVERY_BYTES` bytes lie above the current snapshot. A
+snapshot is also written at sign-up (the first one) and at a key rotation.
+
+**Upload with compare-and-set.**
+
+1. `POST /v1/snapshots` with `key_epoch`, `base_seq`, `chunk_count`, `total_bytes` → `snapshot_id`.
+2. `PUT /v1/snapshots/{id}/chunks/{index}` for every chunk.
+3. `POST /v1/snapshots/{id}/commit` with `prev_snapshot_id` (the nil UUID if none). The server
+   commits only if `prev_snapshot_id` is current, `base_seq` is above the current snapshot's and
+   at most the head, the epoch is current and every chunk is there; else `409 SnapshotConflict`.
+   On commit it deletes the previous snapshot and the ops at or below `base_seq`.
+
+Uncommitted uploads expire after `SNAPSHOT_STAGING_TTL`.
+
+**Loading** (a new device, or `410`): download and verify every chunk, merge every entity into the
+register by §7.2 (local ops not yet pushed stay in the outbox and keep their HLCs), set
+`last_device_seq` to the larger of local and snapshot values, set `pulled_seq = base_seq`, then pull
+the tail.
+
+**Tombstones** stay in snapshots for v1. **Open O-8:** dropping a tombstone is safe only once every
+device has pulled past it; the server knows each device's cursor, so this is possible later.
+
+## 12. Format versions and deferral
+
+- A sync-visible schema change is additive: a new optional field with a default, or a new kind.
+  Older devices ignore unknown fields but keep them in `sync_entity.payload`, and a local edit
+  writes the stored payload with only the known fields replaced.
+- A change that is not additive raises `format_version`. A device that receives an op with a
+  higher `format_version`, an unknown `kind`, or a payload it cannot parse stores it in
+  `sync_pending` (still counting its `device_seq` for §10), moves its cursor on, and replays
+  pending ops in seq order after an app update. Order does not matter for §7.2.
+- The server accepts `format_version` in `[SERVER_MIN_FORMAT, SERVER_MAX_FORMAT]`. Raising the
+  minimum forces old apps to update: they get `426 AppTooOld`.
+
+## 13. Passphrase policy
+
+Follows NIST SP 800-63B rev 4, §3.1.1.2 "Password Verifiers"
+(<https://pages.nist.gov/800-63-4/sp800-63b/authenticators/#passwordver>, read 2026-12-25), with
+the differences stated here. All checks run on the phone, in Rust, before OPAQUE.
+
+| Rule | Value | NIST rev 4 |
+|---|---|---|
+| Minimum length | `PASSPHRASE_MIN_CODE_POINTS = 15` (**open O-9**: the owner said 12) | 15 for a single-factor password (SHALL); 8 only inside multi-factor |
+| Maximum length | `PASSPHRASE_MAX_CODE_POINTS = 256` | allow at least 64 (SHOULD) |
+| Counting | Unicode code points, after normalization | each code point counts as one character (SHALL) |
+| Characters | any Unicode, spaces included | printing ASCII, space and Unicode (SHOULD) |
+| Normalization | NFKC, as the owner's brief says (**open O-10**) | NFC (SHOULD) |
+| Composition rules | none | none (SHALL NOT) |
+| Forced rotation | none; forced change only on evidence of compromise (a server breach notice) | the same (SHALL NOT / SHALL) |
+| Blocklist | offline, bundled, compared on the whole normalized and lowercased passphrase; plus context words (`akon`, `akon money`, `akonmoney`, `akon-money`, the account name and derivatives) | SHALL compare the whole password; breach corpora, dictionary words, context words |
+| Rejection reason | shown (too short, too long, on the blocklist) | SHALL |
+| Guidance | the strength meter below | SHALL offer guidance |
+| Hints, security questions | none | SHALL NOT |
+| Paste, password managers, show-password toggle | allowed | SHALL allow managers; SHOULD allow paste and display |
+| Trimming | none: the normalized string is used as typed | MAY |
+
+- **Normalization is frozen** once the first account exists: a passphrase normalized differently
+  at login no longer matches. NIST rev 4 recommends NFC; NFKC also folds compatibility characters
+  (full-width letters, ligatures), which is kinder to different keyboards and loses a little
+  entropy. Decide before phase 3.
+- **The meter** is a zxcvbn-style guess estimate (crate `zxcvbn`), fed the account name as a user
+  input, shown as a label and as an estimated offline cracking time at
+  `ASSUMED_OFFLINE_GUESSES_PER_SECOND = 1e6` (a large rented fleet against Argon2id; unverified
+  estimate from the research). Proposed: refuse below `PASSPHRASE_MIN_GUESSES_LOG10 = 10` (zxcvbn's
+  top score) and warn below 14 (**open O-11**: block, warn, or meter only).
+- **Why the meter matters more here than in NIST's setting.** NIST's 15-character minimum and its
+  note that "excessively large blocklists are of little incremental security benefit" assume an
+  attacker limited to online guessing, which the server throttles. OPAQUE gives that online limit,
+  but whoever copies the server's data and the OPAQUE server setup secret (a breach, a malicious
+  host, or the owner's own leaked credentials) can guess offline, paying one Argon2id run per guess
+  (about 139 ms on a laptop CPU; GPU rigs are faster) with no limit. Length alone is not
+  strength: `Password12345678` has 16 characters and is in every cracking list. So the blocklist
+  should be large and the meter carries the rest.
+- The recovery key needs no policy: it is 256 random bits.
+
+## 14. Accounts, devices and key operations
+
+### 14.1 Recovery key format
+
+32 random bytes plus a 2-byte checksum (the first 2 bytes of
+SHA-256(`"akon-money/v1/recovery-checksum"` ‖ key)) = 34 bytes, written in Crockford base32 as 55
+characters in 11 groups of 5. Input ignores case, spaces and hyphens and maps `I`, `L` → `1`,
+`O` → `0`. A checksum mismatch is caught offline (`RecoveryKeyTypo`). The app shows it once at
+sign-up, asks the user to type it back, blocks screenshots, and offers a printable sheet with the
+account name and server URL.
+
+### 14.2 Sign-up
+
+1. Check the passphrase (§13). Make `account_id`, `device_id`, `DK[1]` and `RK`.
+2. OPAQUE registration: `POST /v1/register/start` (`account_name`, registration request) →
+   registration response; the client finishes → registration upload and `export_key`.
+3. Build `W_p` and `W_r` (epoch 1, `wrap_version` 1) and `auth_r`.
+4. `POST /v1/register/finish` with `account_id`, `account_name`, the upload, `W_p`, `W_r`,
+   SHA-256(`auth_r`), `ksf_version` and the device (`device_id`, encrypted name) → device token.
+5. Create `sync_account`, write the first snapshot (§11) from the whole local state, then sync.
+
+### 14.3 Sign-in on another device
+
+1. `POST /v1/login/start` (`account_name`, credential request) → `login_id`, credential response.
+   An unknown account gets opaque-ke's dummy record, indistinguishable in shape and size.
+2. The client finishes and MUST check the server's static public key against
+   `PINNED_OPAQUE_SERVER_KEY` before using `export_key` (RFC 9807 §6); a mismatch aborts with
+   `SyncServerKeyMismatch`.
+3. `POST /v1/login/finish` (`login_id`, finalization, device) → `account_id`, device token,
+   `key_epoch`, `W_p`. A failed proof is `401 LoginFailed`, the same for an unknown account.
+4. Unwrap DK, seal it (§14.7), load the snapshot and the tail.
+
+**Joining with local data.** A device that already holds expenses either discards its local data
+(after offering a `.db` backup) or uploads it as new entities, which can duplicate expenses.
+Proposed v1: only "discard and join" (**open O-12**). A fresh install's seeded tags are discarded.
+
+### 14.4 Passphrase change and recovery
+
+- **Change** (signed in): re-authenticate (`/v1/reauth/start`, `/v1/reauth/finish`, an OPAQUE login
+  bound to this device, giving a `reauth_token` valid `REAUTH_TTL`); run a new registration with the
+  new passphrase (`/v1/passphrase/start`); `PUT /v1/passphrase` with the upload, the new `W_p` and
+  `expected_wrap_version`. No data is re-encrypted. Other devices stay signed in unless the user
+  ticks "Sign out other devices" (**open O-13**: default).
+- **Forgot the passphrase:** type `RK` → `POST /v1/recovery/start` (`account_name`, `auth_r`) →
+  `recovery_token` (valid `REAUTH_TTL`), `W_r`, `key_epoch` (an unknown account or a wrong key gets
+  the same `401`, compared against a dummy hash); unwrap DK; new OPAQUE registration;
+  `POST /v1/recovery/finish` (upload, new `W_p`, device) → the server replaces the password file
+  and `W_p`, revokes every device, and signs this one in. The app then suggests a new recovery key
+  and a key rotation.
+- **Replace the recovery key** (no leak suspected): re-authenticate, `PUT /v1/recovery-key` with
+  the new `W_r` and hash.
+
+### 14.5 Key rotation
+
+For a lost device or a suspected leak. Revocation alone does not help if DK was already copied.
+
+1. Re-authenticate (gives `export_key` again; the passphrase is unchanged).
+2. Revoke every other device (`DELETE /v1/devices/{id}`), push the outbox, pull to the head.
+3. Make `DK[e+1]` and a new `RK`; build `W_p` (same `export_key`), `W_r` and the hash, epoch
+   `e+1`.
+4. Upload a snapshot at epoch `e+1` with `base_seq` = head (staged with the `reauth_token`).
+5. `POST /v1/keys/rotate` with `expected_epoch = e`, the wraps, the hash and `snapshot_id`. The
+   server, atomically: sets the epoch to `e+1`, replaces the wraps, commits the snapshot, deletes
+   the ops at or below `base_seq`. Afterwards it refuses ops under epoch `e` (`409 KeyEpochStale`).
+6. Show and confirm the new recovery key. Other devices sign in again with the passphrase.
+
+### 14.6 Devices
+
+- The device token is 32 random bytes, sent as `Authorization: Bearer`; the server stores
+  SHA-256 of it and compares in constant time. At most `MAX_DEVICES` live devices.
+- `GET /v1/devices` lists `device_id`, the encrypted name (`K_name`), `created_at`,
+  `last_seen_at` and which one is the caller. `DELETE /v1/devices/{id}` revokes: the token is
+  deleted, the row is kept with `revoked_at` so its past ops stay valid, and its appends get `403`.
+- **QR linking** from an existing device (an ephemeral public key, a single-use link token valid
+  `LINK_TOKEN_TTL`, DK sent encrypted to that key through a server relay) is planned but not in
+  v1: it is a second path for DK and needs an audited HPKE crate and its own review (**open
+  O-14**).
+
+### 14.7 Secrets on the phone
+
+- DK and the device token are sealed with an AES-256-GCM key in AndroidKeyStore (StrongBox when
+  present), without a user-authentication requirement so background sync works (**open O-15**),
+  and stored in a file under `noBackupFilesDir`, never in the database.
+- Keys, wraps, the recovery key, `export_key` and tokens MUST NOT go in `app_state` or any table:
+  `.db` backups carry the whole database.
+- `account_id`, `device_id`, cursors and HLCs are not secret and live in `sync_account`.
+- **A `.db` restore on a signed-in device** (**open O-16**): restoring an old backup cannot "undo"
+  the account, because newer HLCs win, and a v5–v7 backup gets new UUIDs, so it would duplicate
+  everything. Proposed: a restore while signed in asks "Replace the account's data with this
+  backup?"; yes writes tombstones for every live entity and upserts for every restored row with
+  fresh HLCs; the restore always clears the `sync_*` tables taken from the file and keeps this
+  device's own sync state.
+
+## 15. Endpoints
+
+HTTPS only, under `/v1`. Request and response bodies are JSON; binary fields are base64url without
+padding; snapshot chunks are `application/octet-stream`. Every response carries an `x-request-id`.
+
+| Method and path | Auth | Request → response |
+|---|---|---|
+| `POST /register/start` | none | `account_name`, `registration_request` → `registration_response` |
+| `POST /register/finish` | none | `account_id`, `account_name`, `registration_upload`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `ksf_version`, `device` → `device_token`, `key_epoch` |
+| `POST /login/start` | none | `account_name`, `credential_request` → `login_id`, `credential_response` |
+| `POST /login/finish` | none | `login_id`, `credential_finalization`, `device` → `account_id`, `device_token`, `key_epoch`, `wrap_p`, `wrap_version` |
+| `POST /recovery/start` | none | `account_name`, `recovery_auth` → `recovery_token`, `account_id`, `wrap_r`, `key_epoch` |
+| `POST /recovery/finish` | recovery token | `registration_upload`, `wrap_p`, `device` → `device_token` |
+| `POST /reauth/start`, `POST /reauth/finish` | device | as login → `reauth_token`, `wrap_p` |
+| `GET /head` | device | → `head_seq`, `snapshot_id`, `snapshot_base_seq`, `key_epoch`, `min_format`, `max_format` |
+| `POST /ops` | device | `base_seq`, `envelopes[]` → `accepted[] {op_id, seq, duplicate}`, `head_seq` |
+| `GET /ops?after=N&limit=L` | device | → `ops[] {seq, envelope}`, `head_seq`, `more` |
+| `POST /snapshots` | device (+ `reauth_token` for epoch `e+1`) | `key_epoch`, `base_seq`, `chunk_count`, `total_bytes` → `snapshot_id` |
+| `PUT /snapshots/{id}/chunks/{i}` | device | chunk bytes → `204` |
+| `POST /snapshots/{id}/commit` | device | `prev_snapshot_id` → `snapshot_id`, `base_seq` |
+| `GET /snapshots/current` | device | → `snapshot_id`, `key_epoch`, `base_seq`, `chunk_count`, `total_bytes` |
+| `GET /snapshots/{id}/chunks/{i}` | device | → chunk bytes |
+| `GET /devices` | device | → `devices[]` |
+| `DELETE /devices/{id}` | device | → `204` |
+| `POST /passphrase/start` | device + `reauth_token` | `registration_request` → `registration_response` |
+| `PUT /passphrase` | device + `reauth_token` | `registration_upload`, `wrap_p`, `expected_wrap_version`, `sign_out_others` → `wrap_version` |
+| `PUT /recovery-key` | device + `reauth_token` | `wrap_r`, `recovery_auth_hash`, `expected_wrap_version` → `wrap_version` |
+| `POST /keys/rotate` | device + `reauth_token` | `expected_epoch`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `snapshot_id` → `key_epoch` |
+| `DELETE /account` | device + `reauth_token` | → `204`; deletes the log, snapshots, wraps, password file and devices |
+
+**Server checks on `POST /ops`** (shape, never meaning), in this order:
+
+1. token valid and device live; batch within `MAX_BATCH_OPS` and `MAX_BATCH_BYTES`; rate limit;
+2. per envelope: `account_id` and `device_id` match the token; `format_version` in range;
+   `key_epoch` current; `body_len` matches and is a padding class;
+3. `op_id`s already stored are answered with their seq (`duplicate: true`) and skipped;
+4. the remaining envelopes have `device_seq` exactly `last_device_seq + 1, + 2, …`;
+5. if any remain: `base_seq == head_seq`, quota; then all are stored with seqs
+   `head + 1 …` in one transaction, or none are.
+
+## 16. Error codes
+
+**Wire codes.** The body is `{"code": "...", ...values}`; values never include secrets.
+
+| HTTP | Code | Values | Client action |
+|---|---|---|---|
+| 400 | `Malformed` | `field` | bug: report, stop |
+| 401 | `Unauthenticated` | | sign in again |
+| 401 | `LoginFailed` | | wrong passphrase or account (one message for both) |
+| 401 | `RecoveryFailed` | | wrong recovery key or account |
+| 403 | `DeviceRevoked` | | sign in again |
+| 404 | `NotFound` | | |
+| 409 | `HeadMoved` | `head_seq` | pull, retry (§9) |
+| 409 | `SnapshotConflict` | `snapshot_id`, `base_seq` | drop the staged snapshot |
+| 409 | `KeyEpochStale` | `key_epoch` | sign in again (new DK) |
+| 409 | `WrapVersionStale` | `wrap_version` | re-read, retry |
+| 409 | `DeviceLimitReached` | `max` | remove a device |
+| 409 | `AccountNameTaken` | | choose another name |
+| 410 | `CursorCompacted` | `snapshot_id`, `base_seq` | load the snapshot (§11) |
+| 413 | `TooLarge` | `limit` | split the batch |
+| 422 | `DeviceSeqGap` | `expected` | bug: report, stop |
+| 422 | `BadPadding` | | bug: report, stop |
+| 426 | `AppTooOld` | `min_format` | ask the user to update |
+| 429 | `RateLimited` | `retry_after_s` | wait |
+| 507 | `QuotaExceeded` | `limit_bytes` | stop pushing, show it |
+| 503 | `Unavailable` | `retry_after_s` | back off |
+
+**Client error codes** join the closed Rust `ErrorCode` (strings in `:ui:core`, the debug log
+records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
+`SyncPassphraseTooLong { max }`, `SyncPassphraseBlocklisted`, `SyncPassphraseWeak`,
+`SyncLoginFailed`, `SyncRecoveryKeyTypo`, `SyncRecoveryFailed`, `SyncServerKeyMismatch`,
+`SyncTamperSuspected { check }`, `SyncKeyEpochChanged`, `SyncDeviceRevoked`,
+`SyncDeviceLimitReached { max }`, `SyncAppTooOld`, `SyncQuotaExceeded`, `SyncRateLimited`,
+`SyncUnavailable`, plus the existing network error for transport failures.
+
+## 17. Limits and named constants
+
+| Constant | Value | Where |
+|---|---|---|
+| `HLC_COUNTER_MAX` | `0xFFFF` | client |
+| `MAX_CLOCK_DRIFT_MS` | 300,000 (5 min) | client |
+| `PAD_BUCKETS` | 256 · 2^k bytes up to 65,536 | both |
+| `MAX_OP_PLAINTEXT_BYTES` | 65,536 | both |
+| `MAX_BATCH_OPS` | 500 | both |
+| `MAX_BATCH_BYTES` | 1 MiB | both |
+| `PULL_PAGE_MAX` | 1,000 ops | server |
+| `APPEND_RETRY_MAX` | 5 | client |
+| `SYNC_BACKOFF_MAX_MS` | 60,000 | client |
+| `SNAPSHOT_CHUNK_BYTES` | 1 MiB (**open O-17**: the Worker-to-Durable-Object body limit) | both |
+| `MAX_SNAPSHOT_BYTES` | 64 MiB | server |
+| `SNAPSHOT_EVERY_OPS` / `SNAPSHOT_EVERY_BYTES` | 1,000 / 1 MiB | client |
+| `SNAPSHOT_STAGING_TTL` | 1 hour | server |
+| `MAX_DEVICES` | 6 | server |
+| `ACCOUNT_QUOTA_BYTES` | 256 MiB | server |
+| `MAX_OPS_PER_DAY` | 20,000 per account (a CSV import of 10,000 rows fits) | server |
+| `LOGIN_RATE` | 10 per minute per account and per IP | server |
+| `REGISTER_RATE` | 5 per hour per IP | server |
+| `RECOVERY_RATE` | 5 per hour per account and per IP | server |
+| `REAUTH_TTL` | 5 min | server |
+| `LINK_TOKEN_TTL` | 10 min (QR linking, later) | server |
+| `ARGON2_M_KIB` / `ARGON2_T` / `ARGON2_P` | 65,536 / 3 / 4 | client |
+| `PASSPHRASE_MIN_CODE_POINTS` | 15 (open O-9) | client |
+| `PASSPHRASE_MAX_CODE_POINTS` | 256 | client |
+| `PASSPHRASE_MIN_GUESSES_LOG10` | 10 (open O-11) | client |
+| `RECOVERY_KEY_BYTES` / `RECOVERY_CHECKSUM_BYTES` | 32 / 2 | client |
+| `SERVER_MIN_FORMAT` / `SERVER_MAX_FORMAT` | 1 / 1 | server |
+
+Quotas and rate limits are enforced in the account's own Durable Object (exact), not only by the
+platform's approximate per-location rate limiter.
+
+## 18. Crates
+
+Crypto comes only from audited crates; no hand-rolled primitives. Each is pinned to an exact
+version, its license and advisories pass `cargo deny check advisories licenses` (already in
+`scripts/check.sh`), and a version bump is its own reviewed commit.
+
+| Crate | Use | Audit (as stated by the crate, read 2026-12-25) |
+|---|---|---|
+| `opaque-ke` 4.0.x (`argon2`, ristretto255 features) | OPAQUE client and server | NCC Group, June 2021, on v0.5.0, fixes in v1.2.0; 4.x not re-audited. **Open O-18**: whether RUSTSEC-2026-0387 affects 4.0.1 (5.0.0-pre.0 says it fixes it); run `cargo deny` before adopting. |
+| `chacha20poly1305` 0.11.x (`XChaCha20Poly1305`) | op, snapshot, wrap and name encryption | one NCC Group audit, no significant findings (crate README) |
+| `argon2` 0.6.x | key stretching inside OPAQUE | none stated in the README (**open O-19**) |
+| `hkdf` 0.13.x, `sha2` | key derivation, token and checksum hashes | none stated in the README (**open O-19**) |
+| `rand_core` / `getrandom` (OS RNG), `zeroize` | randomness, wiping secrets | |
+| `uuid` (v4, v5), `unicode-normalization`, `zxcvbn` | not crypto | |
+
+Server-only: `worker` (workers-rs, pre-1.0, pinned; build tools from Nix, not downloaded) for
+Cloudflare; `axum` and `rusqlite` for the AWS fallback.
+
+## 19. Test plan
+
+Tests come first and are seen failing for the right reason (`AGENTS.md`). Fixed seeds and a fixed
+clock everywhere; every random case prints its seed.
+
+### 19.1 Property-based convergence (`proptest`, phase 2)
+
+- **Model:** `N` simulated devices (2 to 5), each a real store on an in-memory SQLite database
+  with the real capture, merge and materialization code, and one simulated server running the
+  real `crates/sync` server rules over an in-memory log.
+- **Actions:** random interleavings of: create, edit and delete expenses; create, rename and
+  delete tags; tag bulk add and remove; put settings (including tag-id settings); save rates;
+  change the main currency; push; pull (whole or partial pages); snapshot; load a snapshot; go
+  offline for many steps; a key rotation.
+- **Faults:** a request dropped; a response dropped after the server stored the ops; a request
+  delivered twice; pages delivered out of order or repeated (as an honest but flaky transport,
+  which the client must absorb or report); a device's clock jumping forward and back.
+- **Properties, after quiescence** (every device pushes until its outbox is empty, then pulls to
+  the head):
+  1. every device's materialized state (a canonical dump of expenses, tags, `app_state` and rates
+     by entity id) is byte-equal to every other's;
+  2. it equals the reference model: for each entity, the valid op with the greatest HLC among all
+     accepted ops;
+  3. no acknowledged op is lost: each is the winner of its entity or beaten by a higher HLC;
+  4. applying any accepted op again changes nothing (idempotence); applying a set of ops in any
+     permutation gives the same register (commutativity);
+  5. snapshot plus tail equals full replay;
+  6. every device's HLC never goes backward, and every `device_seq` sequence is dense.
+- Runs `SYNC_PROPTEST_CASES` cases in CI (a named constant; more locally through an environment
+  variable read by the test harness only).
+
+### 19.2 Known-answer vectors (phases 2 and 3)
+
+- OPAQUE: RFC 9807 Appendix C vectors for the ristretto255-SHA512 suite, through our wrapper with a
+  test-only identity key-stretching suite (the RFC vectors use the identity KSF).
+- Argon2id: RFC 9106 §5.3 (with secret and associated data), and one vector at our parameters
+  frozen from the `argon2` crate.
+- AEAD: ChaCha20-Poly1305 RFC 8439 §2.8.2, and XChaCha20-Poly1305 from
+  draft-irtf-cfrg-xchacha-03 Appendix A.3 (a draft, not an RFC).
+- HKDF-SHA256: RFC 5869 Appendix A.1–A.3.
+- Our own frozen vectors in `tests/fixtures/sync/` (generated once, then judged like the analytics
+  goldens): envelope encoding, padding, every key derivation label, `W_p` and `W_r`, recovery key
+  encoding and checksum, HLC text form and order, payload JSON per kind, snapshot chunk AAD.
+
+### 19.3 Tamper and fault tests (phases 2 and 4)
+
+A malicious fake server, one test per check in §10; each asserts the exact `ErrorCode` and that
+the local database is unchanged:
+
+- drops one op (`SeqGap`); drops a device's op and renumbers (`DeviceSeq`);
+- reorders two ops of one device (`DeviceSeq`); replays an old op under a new seq (`DeviceSeq`);
+- returns a lower head, or an older snapshot after a newer one (`Rollback`);
+- serves an op under this device's id that it never wrote (`OwnOps`);
+- flips one bit in each header field and in the body, swaps bodies between envelopes, moves an
+  envelope to another account or epoch, sends a plaintext body (`Aead`, `Header`);
+- reorders, drops or swaps snapshot chunks (chunk AEAD);
+- answers the OPAQUE login with another server key (`SyncServerKeyMismatch`, `export_key` never
+  used);
+- dummy-record logins for unknown accounts: same response shape and size as real ones.
+
+### 19.4 Migration tests (phase 2)
+
+From each committed fixture (`synthetic-v5.db`, `-v6.db`, `-v7.db`) to v8:
+
+- the row count of every table is unchanged, and every v7 column value is byte-equal;
+- every expense and tag has a distinct, well-formed UUIDv4;
+- `app_state` rows are byte-identical (`key`, `version`, `value`, `updated_at`);
+- the `sync_*` tables are empty and nothing is captured before sign-up;
+- `<db>.pre-v7.bak` exists and equals the original file;
+- opening the migrated file again changes nothing;
+- a v8 database restores as a backup, and v5–v7 backups still restore;
+- `crates/fixtures` gains a byte-reproducible `synthetic-v8.db` (UUIDs from a seeded generator, in
+  fixtures only).
+
+### 19.5 Server contract tests (phase 4)
+
+One suite, run against the in-memory log, the rusqlite adapter (AWS fallback) and the Durable
+Object adapter under `wrangler dev`: compare-and-set, deduplication by `op_id`, `device_seq`
+contiguity, padding classes, `410` after compaction, snapshot compare-and-set, epoch fencing,
+quotas, rate limits, revocation, account deletion, and dummy logins.
+
+### 19.6 Passphrase policy tests (phase 3)
+
+NFKC-equivalent inputs give the same OPAQUE result; length counted in code points after
+normalization (combining marks, emoji, full-width forms); the exact boundary at
+`PASSPHRASE_MIN_CODE_POINTS` and `PASSPHRASE_MAX_CODE_POINTS`; blocklist hits on the whole
+passphrase only, case-insensitive, including context words; the meter threshold.
+
+### 19.7 Mutation tests (review)
+
+The reviewer runs `cargo mutants` on the merge, materialization and tamper-check modules of
+`crates/sync`; every surviving mutant is killed by a new test or justified in the review.
+
+## 20. Open items
+
+| # | Item | Decide in |
+|---|---|---|
+| O-1 | The value of `SYNC_UUID_NAMESPACE` | phase 2 |
+| O-2 | Account identifier: a user-chosen name or a generated id printed on the recovery sheet | phase 3 |
+| O-3 | Tag and expense integer ids are user-visible (`modifiableTagIds`, `showTransactionIds`) and differ per device | owner, phase 2 |
+| O-4 | Tag name collisions: suffix (proposed) or merge the tags | owner, phase 2 |
+| O-5 | The codec per setting key that maps local tag ids to tag entity ids | phase 2 |
+| O-6 | Main currency changes racing with expense edits (§7.5) | phase 2 |
+| O-7 | Fork consistency: a hash chain per device and an out-of-band head check | after v1 |
+| O-8 | Tombstone garbage collection once every device has pulled past it | after v1 |
+| O-9 | `PASSPHRASE_MIN_CODE_POINTS`: 12 (owner) or 15 (NIST rev 4, the default) | owner |
+| O-10 | Normalization: NFKC (brief) or NFC (NIST rev 4); frozen at the first account | owner, before phase 3 |
+| O-11 | The meter: block below a guess estimate, warn, or meter only | owner, phase 3 |
+| O-12 | Joining a device that already holds data: "discard and join" only (proposed) or merge | owner, phase 2 |
+| O-13 | Passphrase change: sign out other devices by default or not | owner, phase 5 |
+| O-14 | QR device linking: an audited HPKE crate and its own review | after v1 |
+| O-15 | AndroidKeyStore key with or without user authentication (background sync needs it without) | phase 3 |
+| O-16 | What a `.db` restore does on a signed-in device (§14.7) | owner, phase 2 |
+| O-17 | The Worker-to-Durable-Object request body limit, which sets `SNAPSHOT_CHUNK_BYTES` | phase 4 |
+| O-18 | Whether RUSTSEC-2026-0387 affects `opaque-ke` 4.0.1 | phase 3 |
+| O-19 | `argon2` and `hkdf` state no audit; accept them (the owner's named set) or find a report | owner, phase 3 |
+| O-20 | The blocklist's source, license and size | phase 3 |
+| O-21 | Real WebAssembly CPU time of the OPAQUE server on Workers; Philippines latency to the nearest Durable Object location | phase 4 |
+| O-22 | Compress snapshots before encryption or not | phase 4 |

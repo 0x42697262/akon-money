@@ -7,6 +7,7 @@
 | [facts.md](facts.md) | Confirmed facts about Frankfurter, Android SAF, SQLite and the platform, with sources |
 | [verification.md](verification.md) | Manual checklist: one check per user-facing behavior on a device or emulator |
 | [rollback.md](rollback.md) | How to go back to the previous release without losing data |
+| [sync-protocol.md](sync-protocol.md) | Planned sync protocol (draft v1, ADR 0029): ops, merge, snapshots, keys, endpoints, passphrase policy and test plan |
 | [engineering-guidelines.md](engineering-guidelines.md) | The owner's stack-agnostic engineering rules (`AGENTS.md` wins where they differ) |
 
 Commands, layout and hard constraints live in [`AGENTS.md`](../AGENTS.md); `scripts/check.sh` runs
