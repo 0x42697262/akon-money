@@ -108,12 +108,12 @@ count and total, "N without a time" note), and the empty, loading and error stat
 tracks and cells grow or fade in with a short stagger. The heatmap colors a cell with one of five
 fill steps built from the theme's primary color over the cell track, keeping only fills whose
 number (the theme's on-surface or inverse color, or black or white for a theme where none fits)
-reaches a WCAG contrast of 4.5:1; every theme preset is checked in dark and light. The Adjust sheet (⚙, the "Adjust" link, and
-Settings → General → Reports → Impulse, which opens it with `adjust = true`) sets Auto or a custom
-amount and the impulse-prone tags, chosen with the shared tag picker and shown with its
-selected-tag chips ("Add tags", as in Momentum); Reset returns the draft to Auto and the default
-tags, and nothing is saved until Done. Insights → Reports shows Impulse live with its own summary and Retry; it loads only once
-the Reports tab opens.
+reaches a WCAG contrast of 4.5:1; every theme preset is checked in dark and light. The Adjust
+sheet (⚙, the "Adjust" link, and Settings → General → Reports → Impulse, which opens it with
+`adjust = true`) sets Auto or a custom amount and the impulse-prone tags, chosen with the shared
+tag picker and shown with its selected-tag chips ("Add tags", as in Momentum); Reset returns the
+draft to Auto and the default tags, and nothing is saved until Done. Insights → Reports shows
+Impulse live with its own summary and Retry; it loads only once the Reports tab opens.
 
 **Shared month labels.** `MonthAxis` and `monthAxisLabels` in `:ui:core` label month bars with the
 full month name when every name fits its slot, else the three-letter form, and thin the labels out
