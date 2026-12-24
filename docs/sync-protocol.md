@@ -1148,3 +1148,17 @@ Owner decisions of 2026-12-25 without an open-item number:
 | **DECIDED 2026-12-25 (B4):** removing a device does not rotate keys by default; "Lost or stolen" rotates automatically | §14.5, §14.6 |
 | **DECIDED 2026-12-25 (C2):** recovery key confirmation types back the last group only | §14.1 |
 | **DECIDED 2026-12-25 (C3):** the AWS fallback is documented, not built | §18, ADR 0029 §5 |
+
+**Owner check needed** (round-3 design fixes that refine an owner decision; each keeps the
+decision's intent, and the recommendation is to accept):
+
+| # | Refines | Change | Where |
+|---|---|---|---|
+| R-1 | A3 | Signing in again to the **same** account keeps and re-stamps the edits the device could not push (after the automatic backup); only a join to another account, or a device with no identity, replaces local data | §14.3 |
+| R-2 | A4 | A signed-in restore is a diff of logical rows (matched by UUID, else tag name, setting key, rate key or local expense id), upserts before tombstones; `MAX_OPS_PER_DAY` raised to 100,000 | §14.7, §17 |
+| R-3 | A2 | Deleting or renaming a tag also deletes or renames its hidden duplicates, so a merged tag never comes back | §7.4 |
+| R-4 | A1 | A tag that loses a number collision is renumbered by an op from the device that last wrote it; settings another device wrote with the lost number keep pointing at the number's new owner | §7.4 |
+| R-5 | B4 | Revoking another device always asks for the passphrase, also for "No longer used" | §14.6 |
+| R-6 | O-6 | Expenses not yet rebased to a new main currency (a missing rate) are left out of main-currency totals and listed as pending | §7.5 |
+| R-7 | new | "Reset the server copy from this device" (passphrase, then a key rotation) after a server rollback; the other devices re-join | §14.5 |
+
