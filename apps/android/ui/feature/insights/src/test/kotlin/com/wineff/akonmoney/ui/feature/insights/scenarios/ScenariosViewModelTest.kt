@@ -288,6 +288,42 @@ class ScenariosViewModelTest {
     }
 
     @Test
+    fun `editing one tag of an old entry leaves every other tag's several rules byte for byte and in order`() =
+        runTest(dispatcher) {
+            val coffee =
+                listOf(
+                    ScenarioRule("Coffee", ScenarioRuleKind.ZeroMonths, 1.5),
+                    ScenarioRule("Coffee", ScenarioRuleKind.Multiplier, 0.30000000000000004),
+                )
+            scenarios.stored.value = listOf(SavedScenario("Two old tags", OLD_COMBINED.rules.take(2) + coffee))
+            val viewModel = started()
+            viewModel.openSaved(0)
+            viewModel.openTag("Grocery")
+            viewModel.chooseMode(ScenarioRuleKind.ZeroMonths)
+            advanceUntilIdle()
+            viewModel.save()
+            advanceUntilIdle()
+            assertEquals(
+                listOf(ScenarioRule("Grocery", ScenarioRuleKind.ZeroMonths, 2.0)) + coffee,
+                scenarios.stored.value.single().rules,
+            )
+        }
+
+    @Test
+    fun `opening a saved what-if and going back asks nothing and is not dirty`() = runTest(dispatcher) {
+        scenarios.stored.value = listOf(OLD_COMBINED)
+        val viewModel = started()
+        viewModel.openSaved(0)
+        advanceUntilIdle()
+        assertFalse(viewModel.editor().dirty)
+        assertTrue(viewModel.back())
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.unsavedDialog)
+        assertEquals(ScenariosPage.Home, viewModel.state.value.page)
+        assertTrue(scenarios.replaced.isEmpty())
+    }
+
+    @Test
     fun `a rule for a tag without spending is shown as doing nothing and can be removed`() = runTest(dispatcher) {
         scenarios.stored.value =
             listOf(SavedScenario("Gone", listOf(ScenarioRule("Old tag", ScenarioRuleKind.Multiplier, 0.5))))
