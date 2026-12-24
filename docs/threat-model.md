@@ -109,7 +109,7 @@
 | | Threat | Mitigation | Phase |
 |---|---|---|---|
 | S | Account takeover by guessing the passphrase online | OPAQUE; `LOGIN_RATE` per account and per IP in the account's Durable Object; one answer for a wrong passphrase and an unknown account | P4 |
-| S | A thief with an unlocked phone guesses the passphrase online through re-auth (outside `LOGIN_RATE`) | `REAUTH_RATE` per token plus a per-account slow-down after `REAUTH_FAILS_BEFORE_DELAY` failures, never a lockout; the meter's floor of 10^10 guesses | P4 |
+| S | A thief with an unlocked phone guesses the passphrase online through re-auth, or through a revoked phone's `prior_device_token` login bucket (both outside the per-account `LOGIN_RATE`) | `REAUTH_RATE` per token plus a per-account slow-down after `REAUTH_FAILS_BEFORE_DELAY` failures, applied to both, never a lockout; the meter's floor of 10^10 guesses | P4 |
 | D | Lockout: an attacker who knows the account name burns `LOGIN_RATE` or `RECOVERY_RATE` | signed-in devices need no login (tokens), and re-auth is limited per device token; devices that must log in again (a re-join after a rotation or recovery, or a reset) present their revoked or expired token and get its own bucket; only a fresh install's sign-in, or a device whose token a point-in-time restore forgot, waits on the account bucket; per-IP limits; the account name is not public | P4 |
 | S | Account enumeration | dummy OPAQUE records and dummy recovery hashes for unknown accounts | P4 |
 | S | A stolen device token | revocation from any other device (with the passphrase); rotation | P4, P5 |

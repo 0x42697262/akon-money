@@ -87,9 +87,11 @@ stored last value; `tick(m, c)` means `(m, c)`, or `(m + 1, 0)` if `c` would pas
     and the app asks to fix the clock.
   - **Automatic writes are skipped, never failed:** a write the app makes on its own inside a pull
     or a re-join (a renumber op, a fallback rebase, an own rebase, an alias or tag-number settings
-    rewrite, a re-join re-push) that the limit refuses is left out, its code name logged, and the
-    rest of the transaction commits. A value a thief planted can therefore never block a pull, nor
-    the pull to the head that a rotation needs; the skipped write runs again after the clamp.
+    rewrite, a re-join re-push) that the HLC limit refuses, or that the size limit refuses
+    (`SyncValueTooLarge`, §8), is left out, its code name logged, and the rest of the transaction
+    commits. A value a thief planted can therefore never block a pull, nor
+    the pull to the head that a rotation needs; the skipped write runs again after the clamp, or,
+    for a size refusal, after the user trims the value.
 - Any fixed ceiling with a finite counter has a last value, so a bump can never be promised to fit;
   the refusal replaces that promise. The gap between `HLC_MS_LOCAL_LIMIT` and `HLC_MS_REJECT_AT` is
   the headroom: every op an honest device writes is below both, and the gap from `HLC_MS_REJECT_AT`
@@ -433,7 +435,10 @@ Capture rules:
 - **No op too large to send.** Capture encodes each payload and refuses a write whose padded body
   would exceed `MAX_OP_PLAINTEXT_BYTES`: the whole write fails with `SyncValueTooLarge { kind }`
   and nothing is stored. That covers an oversized `app_state` value, a restored row with a huge
-  note, and a sign-up register fill (which then fails, naming the kind, until the user trims it).
+  note, and a sign-up register fill. At sign-up the app names what is too large: a setting the app
+  reads is trimmed through its screen; a key the app no longer reads (a Tauri-era key such as
+  `akon-money:metrics:impulse-cats:v1`, which no screen edits) is offered for removal, after an
+  automatic sign-up backup that is kept like a join backup (§14.3); then the sign-up succeeds.
   So an op that can never be encrypted never reaches the outbox, where, pushed in `device_seq`
   order, it would block every later op and every snapshot.
 - Encryption happens at push time, not in the write transaction, so a key rotation between the
@@ -520,6 +525,9 @@ snapshot is also written at sign-up (the first one) and at a key rotation.
 **Upload with compare-and-set.**
 
 1. `POST /v1/snapshots` with `key_epoch`, `base_seq`, `chunk_count`, `total_bytes` → `snapshot_id`.
+   Staged chunks are measured against `MAX_SNAPSHOT_BYTES` only, never against
+   `ACCOUNT_QUOTA_BYTES`, and the quota at commit counts the new snapshot in place of the one it
+   replaces, so a device over quota can always stage and commit the snapshot that frees space.
 2. `PUT /v1/snapshots/{id}/chunks/{index}` for every chunk.
 3. `POST /v1/snapshots/{id}/commit` with `prev_snapshot_id` (the nil UUID if none). The server
    commits only if `prev_snapshot_id` is current, `base_seq` is above the current snapshot's and at
@@ -672,7 +680,9 @@ a typo but cannot say which group.
 
 A crash after `register/finish` but before step 5 leaves an account with no snapshot on the server
 and nothing on the device. Signing in to an **empty account** (no snapshot and an empty log) never
-replaces local data: it completes the sign-up from this device's data (step 5), and, because the
+replaces local data: it completes the sign-up from this device's data (step 5), after a warning
+("This account has no data yet; this device's data becomes the account's. Use the device that
+holds the most data.") and a confirmation, and, because the
 crashed attempt's recovery key was never confirmed, its last step is creating, showing and
 confirming a new recovery key (§14.1).
 If two devices do this at once, the second one's first snapshot fails its compare-and-set, and it
@@ -998,7 +1008,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | `PUT /recovery-key` | device + `reauth_token` | `wrap_r` (version + 1), `recovery_auth_hash` → `204` |
 | `POST /recovery-key/confirm` | device | `wrap_r_version` → `204`; sets `recovery_key_confirmed_version` if that is the current `W_r` |
 | `POST /keys/rotate` | device + `reauth_token` | `expected_epoch`, `new_epoch`, `reset`, `epoch_mark`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `snapshot_id`, and with `reset: true` also `registration_upload` (the new OPAQUE record, required) → `key_epoch` |
-| `DELETE /account` | device + `reauth_token` | → `204`; deletes the log, snapshots, wraps, password file and devices |
+| `DELETE /account` | device + `reauth_token` | → `204`; deletes the log, snapshots, wraps, password file and devices; the server keeps only the `account_id` and its device token hashes for `DELETED_ACCOUNT_NOTICE_DAYS`, so the other devices get `410 AccountDeleted` instead of `401` |
 
 **Server checks on `POST /ops`** (shape, never meaning), in this order:
 
@@ -1037,6 +1047,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | 409 | `DeviceLimitReached` | `max` | remove a device |
 | 409 | `AccountNameTaken` | | choose another name |
 | 410 | `CursorCompacted` | `snapshot_id`, `base_seq` | load the snapshot (§11) |
+| 410 | `AccountDeleted` | | the account was deleted on another device: offer "Keep the data on this device" (sign out, local data stays) or "Sign up again" |
 | 413 | `TooLarge` | `limit` | split the batch |
 | 422 | `DeviceSeqGap` | `expected` | bug: report, stop |
 | 422 | `BadPadding` | | bug: report, stop |
@@ -1050,8 +1061,8 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 `SyncPassphraseTooLong { max }`, `SyncPassphraseBlocklisted`, `SyncPassphraseWeak`,
 `SyncLoginFailed`, `SyncRecoveryKeyTypo`, `SyncRecoveryFailed`, `SyncServerKeyMismatch`,
 `SyncTamperSuspected { check }`, `SyncKeyEpochChanged`, `SyncDeviceRevoked`,
-`SyncDeviceLimitReached { max }`, `SyncReauthRequired`, `SyncClockPoisoned`,
-`SyncDeviceClockWrong`, `SyncValueTooLarge { kind }`, `SyncAppTooOld`, `SyncQuotaExceeded`,
+`SyncDeviceLimitReached { max }`, `SyncReauthRequired`, `SyncClockPoisoned`, `SyncDeviceClockWrong`,
+`SyncValueTooLarge { kind }`, `SyncAccountDeleted`, `SyncAppTooOld`, `SyncQuotaExceeded`,
 `SyncRateLimited`, `SyncUnavailable`, plus the existing network error for transport failures.
 
 ## 17. Limits and named constants
@@ -1079,10 +1090,11 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `REJOIN_BACKUPS_KEPT` / `REJOIN_BACKUP_MAX_AGE_DAYS` | 3 / 90: re-join backups only; join backups are never pruned automatically | client |
 | `REBASE_FALLBACK_DAYS` | 7: after this, any device rebases a mismatched expense | client |
 | `ACCOUNT_QUOTA_BYTES` | 256 MiB | server |
+| `DELETED_ACCOUNT_NOTICE_DAYS` | 90: how long a deleted account's id and token hashes answer `410 AccountDeleted` | server |
 | `MAX_OPS_PER_DAY` | 100,000 per account (a restore or CSV import that changes 50,000 rows and removes as many fits in one day) | server |
 | `LOGIN_RATE` | 10 per minute per account and per IP (`/login`, `/recovery/start`), and separately 10 per minute per prior device token: a login or reset that presents a revoked or expired token of this account (`prior_device_token`) counts only in that token's bucket, so an outsider who knows the account name cannot hold up re-joins and resets | server |
 | `REAUTH_RATE` | 10 per minute per device token (`/reauth`), never per account, so an outsider cannot lock out signed-in devices | server |
-| `REAUTH_FAILS_BEFORE_DELAY` | 5 failed re-auths per account per hour; each further failure waits twice as long as the last, up to `REAUTH_DELAY_MAX_S` = 60 s; never a lockout, and a success resets it | server |
+| `REAUTH_FAILS_BEFORE_DELAY` | 5 failed re-auths per account per hour; each further failure waits twice as long as the last, up to `REAUTH_DELAY_MAX_S` = 60 s; never a lockout, and a success resets it | server; the same slow-down applies to failed logins in a `prior_device_token` bucket |
 | `REGISTER_RATE` | 5 per hour per IP | server |
 | `RECOVERY_RATE` | 5 per hour per account and per IP | server |
 | `REAUTH_TTL` | 5 min | server |
@@ -1573,6 +1585,7 @@ change to one of these, updates this table in the same commit.
 | D13 | A thief's **vandalism and compaction** | Restore any `.db` or automatic backup (a local write wins by the bump), or a point-in-time restore and a server reset | §14.6 |
 | D14 | **Oversized write** refused | Refused at capture with `SyncValueTooLarge`; nothing stored, nothing blocked | §8 |
 | D15 | **Automatic backups deleted** | A join backup (the only copy of the data a join replaced) and the sign-up backup for a removed key are never deleted automatically, only by the user from the Backup screen, which shows their sizes; only re-join backups rotate (by count and age), and the states they hold are last-writer-wins losers that also lost on every other device | §14.3 |
+| D16 | **Empty-account completion** makes this device's data the account's | A warning and confirmation suggest the device with the most data; a device that signs in afterwards joins, with a join backup that is never pruned automatically (D15) | §14.2 |
 
 **Automatic deletions** (each checked for being the only copy of anything):
 
@@ -1609,3 +1622,5 @@ change to one of these, updates this table in the same commit.
 | L9 | `413`, `507` in the outbox | Oversized ops never reach the outbox; a device over quota may compact with unpushed rows | §8, §11 |
 | L10 | `AppTooOld`, unknown `ksf_version` or `snapshot_format` | Update the app; deferred ops wait in `sync_pending` | §12 |
 | L11 | **Recovery impossible** (both secrets lost, or the key silently replaced) | Losing both is unrecoverable by design (ADR 0029); a silent replacement cannot happen (D12) | §14.1 |
+| L12 | **Account deleted on another device** | `410 AccountDeleted` (for `DELETED_ACCOUNT_NOTICE_DAYS`) instead of an endless `LoginFailed`; the device offers to keep its data locally (sign out) or to sign up again | §15, §16 |
+| L13 | **Sign-up blocked by an oversized value** | The app names it: a setting it reads is trimmed through its screen; a key it no longer reads is offered for removal after a kept backup | §8 |
