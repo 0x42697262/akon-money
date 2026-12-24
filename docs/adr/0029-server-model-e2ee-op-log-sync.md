@@ -64,7 +64,8 @@ the server cannot read an amount, so that rule needs a restatement for this proj
 - **Conflicts:** last writer wins per entity, ordered by HLC with the device id as the tiebreak.
   The rule is deterministic, so every device converges. Per-field merging (Actual) was not chosen:
   a single person rarely edits one expense on two devices at once, and an expense's amount,
-  currency and main-currency amount must change together.
+  currency and main-currency amount must change together. A local write is always stamped above
+  the entity's current winner, so a device with a wrong clock can never make a later edit lose.
 - **Compaction:** a client writes an encrypted snapshot with a compare-and-set; the server then
   drops the ops at or below it. A new device loads the snapshot plus the tail.
 - **Schema evolution:** ops carry a format version; a device defers ops it does not understand
@@ -96,9 +97,16 @@ the server cannot read an amount, so that rule needs a restatement for this proj
   sign-in. Linking by QR code from an existing device (an ephemeral key plus a single-use token
   valid for 10 minutes) is deferred to a later phase (decided 2026-12-25); its design is sketched in
   `docs/sync-protocol.md` §14.8.
-- **On the phone:** DK and the device token are sealed with an AndroidKeyStore key and stored
-  outside the database. Keys and wraps never go into `app_state`, because `.db` backups carry
-  that table.
+- **On the phone:** DK, the device token and the device's sync identity (account id, device id)
+  are sealed with an AndroidKeyStore key and stored outside the database, with the rollback
+  high-water marks next to them. Keys and wraps never go into `app_state`, because `.db` backups
+  carry that table, and a backup never clones a device's identity.
+- **Signing in again to the same account** (after a revocation, a rotation or a recovery) keeps
+  the edits the device could not push; only signing in to a different account replaces local data
+  (decided 2026-12-25).
+- **Server reset:** after a point-in-time restore or any rollback, devices stop with a rollback
+  error, and the owner re-seeds the server from the device with the most data through a key
+  rotation; the other devices re-join.
 
 ### 4. Server authority (guidelines §8, restated for end-to-end encryption)
 

@@ -795,6 +795,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | 401 | `RecoveryFailed` | | wrong recovery key or account |
 | 403 | `DeviceRevoked` | | sign in again |
 | 404 | `NotFound` | | |
+| 403 | `ReauthRequired` | | ask for the passphrase, re-auth, retry (§14.6) |
 | 409 | `HeadMoved` | `head_seq` | pull, retry (§9) |
 | 409 | `SnapshotConflict` | `snapshot_id`, `base_seq` | drop the staged snapshot |
 | 409 | `KeyEpochStale` | `key_epoch` | sign in again (new DK) |
@@ -811,12 +812,12 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | 503 | `Unavailable` | `retry_after_s` | back off |
 
 **Client error codes** join the closed Rust `ErrorCode` (strings in `:ui:core`, the debug log
-records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
-`SyncPassphraseTooLong { max }`, `SyncPassphraseBlocklisted`, `SyncPassphraseWeak`,
-`SyncLoginFailed`, `SyncRecoveryKeyTypo`, `SyncRecoveryFailed`, `SyncServerKeyMismatch`,
-`SyncTamperSuspected { check }`, `SyncKeyEpochChanged`, `SyncDeviceRevoked`,
-`SyncDeviceLimitReached { max }`, `SyncAppTooOld`, `SyncQuotaExceeded`, `SyncRateLimited`,
-`SyncUnavailable`, plus the existing network error for transport failures.
+records only the name). Proposed variants: `SyncPassphraseTooShort { min }`, `SyncPassphraseTooLong
+{ max }`, `SyncPassphraseBlocklisted`, `SyncPassphraseWeak`, `SyncLoginFailed`,
+`SyncRecoveryKeyTypo`, `SyncRecoveryFailed`, `SyncServerKeyMismatch`, `SyncTamperSuspected { check
+}`, `SyncKeyEpochChanged`, `SyncDeviceRevoked`, `SyncDeviceLimitReached { max }`,
+`SyncReauthRequired`, `SyncAppTooOld`, `SyncQuotaExceeded`, `SyncRateLimited`, `SyncUnavailable`,
+plus the existing network error for transport failures.
 
 ## 17. Limits and named constants
 
