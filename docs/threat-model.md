@@ -1,0 +1,159 @@
+# Threat model: server model with end-to-end encrypted sync
+
+- Status: for [ADR 0029](adr/0029-server-model-e2ee-op-log-sync.md); the protocol it refers to is
+  [sync-protocol.md](sync-protocol.md) (draft v1). Nothing here is built yet: today the app is
+  local-only and only the "now" controls exist.
+- Phases: **P2** local (schema v8, ops, merge), **P3** crypto, **P4** server, **P5** Android
+  (onboarding, background sync, devices, rotation). **Now** = already in place.
+- Method: assets, actors, then STRIDE (spoofing, tampering, repudiation, information disclosure,
+  denial of service, elevation of privilege) per component. Every mitigation names its phase.
+
+## 1. System and trust boundaries
+
+```
+ Phone / tablet (trusted while unlocked and not stolen)          Untrusted
+ ┌──────────────────────────────────────────────┐        ┌───────────────────────────────┐
+ │ Kotlin UI ── :data ── UniFFI ── Rust core     │  TLS   │ Cloudflare Worker             │
+ │                         ├ store (SQLite, plain)│ ─────▶ │  └ Durable Object per account │
+ │                         └ sync + crypto        │        │     (log, snapshots, wraps,   │
+ │ AndroidKeyStore: seals DK and device token     │        │      devices, quotas)         │
+ └──────────────────────────────────────────────┘        └───────────────────────────────┘
+        ▲ .db backups (plaintext) leave by hand          Cloudflare account, GitHub repo and CI
+```
+
+- The device is the only place content exists in plaintext (plus `.db` backups the owner exports).
+- Everything right of the line is trusted for availability only, never for confidentiality or
+  integrity of content. That includes the owner's own Cloudflare configuration.
+
+## 2. Assets
+
+| Asset | Where it lives | If disclosed | If changed or lost |
+|---|---|---|---|
+| **Expense data** (expenses, tags, settings, saved rates) | plaintext in each device's SQLite and in `.db` backups; ciphertext on the server | the owner's whole spending history | wrong totals; lost history |
+| **DK** (data key, one per key epoch) | sealed by AndroidKeyStore on each device; wrapped twice on the server; in memory during sync | every op and snapshot of that epoch decrypts | lost: the server copy is unreadable; devices keep local data |
+| **Passphrase** | the owner's memory or password manager; in memory only while typed | with the server's data: DK | forgotten: use the recovery key |
+| **Recovery key** | the printed sheet; in memory only while typed | with `W_r` from the server: DK; it also authorizes a passphrase reset | lost together with the passphrase: the server copy is unrecoverable |
+| **Device tokens** | sealed on each device; SHA-256 on the server | read and append ciphertext, list and revoke devices (no plaintext without DK) | revoked: sign in again |
+| **OPAQUE server setup secret** (`oprf_seed` and the server key pair) | a Worker secret; an offline copy with the owner | with the account records: offline passphrase guessing; impersonating the server to the app | lost: every passphrase login fails until re-registration through the recovery key and an app update with the new pinned key |
+| *Supporting:* Cloudflare credentials and API tokens, the release signing key, the pinned server key in the APK | the owner's accounts; the GitHub `release` environment (ADR 0022) | deploy a malicious server; sign a malicious app | outage; no updates |
+| *Metadata* | the server and Cloudflare logs | when, how often, from which IP, how many ops and roughly how large | |
+
+## 3. Actors
+
+| Actor | Can | Cannot (by design) |
+|---|---|---|
+| **The host** (Cloudflare or AWS staff, a legal order, a host breach) | read and copy everything on the server; see IPs and timing | read content or keys; test passphrases without paying Argon2id per guess |
+| **A network attacker** | observe and block traffic, try to impersonate the server | read or change anything inside TLS; pass OPAQUE without the pinned server key |
+| **A thief of a phone or a backup** | an unlocked phone: everything the app shows, and sync until revoked; a locked phone: little (Android file-based encryption); a `.db` backup: all content, in plaintext | get DK out of a `.db` backup (keys are never in the database) |
+| **The owner's own misconfiguration** | expose a public `*.workers.dev` URL, log request bodies, leak an API token, leave spending uncapped, lose the OPAQUE setup secret | expose content: everything that reaches the server is already encrypted |
+| **A malicious server** (compromised code or operator acting against clients) | drop, reorder, replay or withhold ops; serve old snapshots; lie about the device list; guess passphrases offline from its own records | forge or alter an op without DK; make devices accept a gap, reorder or replay without a `SyncTamperSuspected` error (except a frozen or forked view, O-7) |
+| *A malicious dependency* (supply chain) | run code in the build, the app or the Worker | sign a release (the key exists only in the sign job, ADR 0022) |
+
+## 4. What is protected and what is not
+
+| Protected (confidentiality and integrity against everyone right of the boundary) | Not protected |
+|---|---|
+| amounts, currencies, notes, dates, tags, settings, rates, device names | that an account exists and its name (the server stores it; login does not reveal it) |
+| which entity an op touches, and whether it is a create, edit or delete | timing, op counts, IP addresses, the number of devices |
+| the order and completeness of each device's ops (detected, §10 of the protocol) | approximate sizes (bodies are padded to powers of two) |
+| the passphrase against online guessing (OPAQUE plus rate limits) | the passphrase against offline guessing after a server breach: only its strength protects it |
+| content at rest on the server and in the host's backups | content in `.db` backups, which are plaintext by design |
+| | content on an unlocked, stolen phone until the device is revoked and keys rotated |
+| | availability: the server can refuse service; devices keep working offline |
+
+## 5. STRIDE per component
+
+### 5.1 Phone app (Kotlin, Android)
+
+| | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | A fake server or phishing screen collects the passphrase | the passphrase goes only into OPAQUE, which never sends it; the pinned server key is checked before `export_key` is used | P3 |
+| S | Another app reads the device token to act as this device | token sealed by AndroidKeyStore in `noBackupFilesDir`; app-private storage | P3, P5 |
+| T | A tampered APK | release signing in a separate job, certificate pinned in `scripts/sign-apk.sh` | now |
+| R | The owner cannot tell which device made a change | each op carries its `device_id` and `device_seq` inside the authenticated header; the device list shows names | P2, P5 |
+| I | DK, the passphrase or the recovery key end up in `app_state`, a log or a screenshot | never in `app_state` or any table; the debug log records error code names only; screenshots blocked on key screens | P3, P5, now (log rule) |
+| I | Android cloud backup or device transfer copies the database | `allowBackup="false"`, data extraction rules exclude everything (`docs/facts.md` F-32, F-33) | now |
+| I | A `.db` backup leaks content | stated in the UI: a backup is plaintext; keys are never in it | P5 |
+| D | A stolen, unrevoked phone writes junk or deletes everything | revoke plus rotate keys; every op stays in the server log until the next snapshot, and other devices keep their local copy and `.db` backups | P5 |
+| E | Malicious server data exploits a parser | all parsing and validation in Rust with no-panic lints; size limits before decoding | P2, P3 |
+
+### 5.2 Rust core (`store`, `sync`, crypto, `ffi`)
+
+| | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Ops forged under another device's id | AEAD under DK binds every header field; the `OwnOps` check rejects forged own ops | P2, P3 |
+| T | A server drops, reorders or replays ops | dense server seqs, per-device seq contiguity, head high-water mark (`SeqGap`, `DeviceSeq`, `Rollback`) | P2 |
+| T | A server moves a ciphertext to another account, epoch or position | header as AAD; snapshot chunk AAD with index and count | P2, P3 |
+| T | A plaintext downgrade (the Actual Budget gap) | no plaintext path: every body is decrypted, never trusted as plain | P3 |
+| T | A device with DK writes well-formed but invalid content | every device validates with the same rules and rejects it the same way (`sync_rejected`) | P2 |
+| T | Divergence between devices | deterministic last-writer-wins by HLC; property-based convergence tests | P2 |
+| I | Nonce reuse breaks the AEAD | XChaCha20-Poly1305 with 24-byte random nonces from the OS RNG, fresh per encryption | P3 |
+| I | Secrets linger in memory | `zeroize` types; secrets never cross to Kotlin except as sealed blobs | P3 |
+| I | A broken or backdoored primitive | audited crates only, pinned, `cargo deny` advisories; RFC known-answer vectors | P3 |
+| D | A huge or malformed op aborts the `.so` (panic = abort) | clippy no-panic and checked-arithmetic lints extended to `crates/sync`; size limits; fuzzing of the decoders | P2 |
+| D | Ops a device cannot read block sync | deferral to `sync_pending`; no snapshot while anything is pending | P2 |
+| E | A migration loses rows | additive v8 migration, pre-migration copy, row-for-row migration tests on v5–v7 fixtures | P2 |
+
+### 5.3 Sync server (Worker and Durable Objects, or the AWS fallback)
+
+| | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Account takeover by guessing the passphrase online | OPAQUE; `LOGIN_RATE` per account and per IP in the account's Durable Object; one answer for a wrong passphrase and an unknown account | P4 |
+| S | Account enumeration | dummy OPAQUE records and dummy recovery hashes for unknown accounts | P4 |
+| S | A stolen device token | token revocation from any other device; rotation | P4, P5 |
+| T | Appends out of order or twice | compare-and-set on the head; `UNIQUE(op_id)`; `device_seq` contiguity; single writer per account | P4 |
+| T | Two devices compact at once and lose ops | snapshot compare-and-set on the previous snapshot id and `base_seq` | P4 |
+| T | Ops written under an old key after a rotation | epoch fencing (`KeyEpochStale`) | P4 |
+| R | No record of device changes | the server keeps revoked device rows with `revoked_at`; device adds and removals are visible in the device list | P4 |
+| I | The server database leaks | it holds only ciphertext, wraps, OPAQUE records and token hashes; the passphrase policy and meter limit offline guessing | P3, P4 |
+| I | Logs leak secrets or bodies | log event names, account and request ids and sizes only; never bodies, tokens, OPAQUE messages or wraps | P4 |
+| D | Floods, oversized bodies, storage exhaustion | rate limits, batch and op size limits, padding classes, per-account quota, `MAX_DEVICES` | P4 |
+| D | Total loss of server data | every device holds the full data; re-seed from a device snapshot; 30-day point-in-time restore on Durable Objects; app-level encrypted export to R2 | P4 |
+| E | One account reads another's data | one Durable Object per account, addressed only by the token's account; contract tests for cross-account access | P4 |
+
+### 5.4 Cloudflare account
+
+| | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Someone logs in as the owner | security-key 2FA; scoped API tokens with expiry; no global API key | P4 |
+| T | A malicious Worker is deployed | deploys only from reviewed commits; the app does not trust the server for content anyway, and the pinned key limits impersonation to a holder of the setup secret | P4 |
+| T | A public `*.workers.dev` route or an exposed preview | `workers_dev = false` in the checked-in `wrangler.toml`; one custom route | P4 |
+| I | Secrets leak (setup secret, tokens) | `wrangler secret` with `secrets.required`; the setup secret's offline copy in the owner's password manager; never in git or logs | P4 |
+| I | Cloudflare logs show IPs and timing | accepted: metadata is not protected (§4) | — |
+| D | A runaway bill or account suspension | Workers and Durable Objects spending limits; the AWS fallback adapter as the exit | P4 |
+| E | An over-scoped CI token | no Cloudflare token in CI until the deploy ADR decides otherwise | P4 |
+
+### 5.5 GitHub repository and CI
+
+| | Threat | Mitigation | Phase |
+|---|---|---|---|
+| S | Someone pushes a release tag | `v*` tag ruleset; the `release` environment needs the owner's approval (ADR 0022) | now |
+| T | A compromised action or dependency | actions pinned to commit SHAs; Gradle verification metadata; `cargo deny`; caches written only from `main` (ADR 0023) | now |
+| T | A pull request runs with secrets | no `pull_request_target`; read-only token; no secrets in CI (ADR 0023) | now |
+| T | The pinned server key or protocol constants changed in a sneaky commit | they are named constants with known-answer tests; changes are reviewed commits | P3 |
+| R | Unreviewed changes to protocol rules | conventional commits, reviewed lanes, mutation testing on the merge and tamper checks | P2 |
+| I | Secrets or real data committed | `keystore.properties` and `*.keystore` gitignored; synthetic fixtures only (ADR 0007); no server secrets in the repo | now, P4 |
+| D | CI caches poisoned | caches saved only on `main`; `gh cache delete --all` after a suspected compromise | now |
+| E | The build steals the signing key | the key exists only on the sign runner, which runs no build code (ADR 0022) | now |
+
+## 6. Accepted risks
+
+- **Metadata** (timing, sizes, IPs, op counts, device count) is visible to the host.
+- **Offline guessing after a server breach** is possible; the passphrase policy, the blocklist and
+  the meter (protocol §13) are the only defense. Two-secret mode, which would remove it, is off by
+  the owner's choice.
+- **A stolen unlocked device** keeps access until it is revoked and keys are rotated; data written
+  before rotation stays readable to whoever copied DK.
+- **A frozen or forked view** served by a malicious server is not detected in v1 (open O-7).
+- **`.db` backups are plaintext** and are the owner's responsibility once exported.
+- **Pre-1.0 `workers-rs`** and a proprietary Durable Objects API; the exit is the AWS adapter.
+
+## 7. Mitigations by phase
+
+| Phase | Mitigations |
+|---|---|
+| Now | Android backup opt-out; error-code-only debug log; release signing split; pinned actions; synthetic fixtures; no secrets in CI |
+| P2 | additive v8 migration and its tests; per-device seqs and every tamper check; deterministic merge and convergence tests; shared validation on apply; deferral; no-panic lints on `crates/sync`; fuzzing the decoders |
+| P3 | OPAQUE with Argon2id and the pinned server key; DK wraps; recovery key with checksum; XChaCha20-Poly1305 with header AAD; audited, pinned crates and known-answer vectors; passphrase policy and meter; AndroidKeyStore sealing; nothing secret in `app_state` |
+| P4 | per-account Durable Object; compare-and-set appends and snapshots; deduplication; epoch fencing; rate limits, size limits, padding classes, quotas; dummy records; redacted logs; Cloudflare account hardening; encrypted export; the AWS fallback adapter |
+| P5 | revoke and rotate in the UI; device list; screenshot blocking and typed confirmation of the recovery key; the "a backup is plaintext" notice; sync status and tamper errors shown through `errorMessage(code)` |
