@@ -136,6 +136,13 @@ parent POM files and CI then fails):
 `GRADLE_USER_HOME=$(mktemp -d) ./gradlew --write-verification-metadata sha256 help verify :app:assembleDebug :app:assembleRelease`
 and review the diff.
 
+Robolectric runs offline (ADR 0027): the root `build.gradle.kts` resolves
+`org.robolectric:android-all-instrumented` (version `robolectric-android-all` in
+`libs.versions.toml`, for `@Config(sdk = [35])`) through Gradle, so it is verified and cached, and
+gives every Android test task `robolectric.offline=true` and `robolectric.dependency.dir`. A test on
+another SDK level, or a Robolectric upgrade, needs the matching version from that release's
+`DefaultSdkProvider` and a regenerated `verification-metadata.xml`.
+
 Emulator helpers from the devshell: `avd-create`, `emu-start`, `emu-view`. Disk on the dev machine
 is tight: build only the ABIs you need and delete scratch outputs.
 
