@@ -86,6 +86,41 @@ class MomentumContentTest {
     }
 
     @Test
+    fun `over all time the hints ask for a lower amount, not a longer period`() {
+        compose.setContent {
+            AkonTheme { MomentumContent(momentumState(NO_BIG_MOMENTUM), MomentumActions()) }
+        }
+
+        compose
+            .onNodeWithText("Momentum looks at purchases of ₱2,000 or more. None in your history; try a lower amount.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `over all time not enough asks for a lower amount, not a longer period`() {
+        compose.setContent {
+            AkonTheme { MomentumContent(momentumState(NOT_ENOUGH_MOMENTUM), MomentumActions()) }
+        }
+
+        compose
+            .onNodeWithText(
+                "Momentum needs at least 4 big purchases that are 7 or more days old. " +
+                    "There are 2 in your history. Try a lower amount.",
+            )
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `over all time no spending asks for expenses, not a longer period`() {
+        compose.setContent {
+            AkonTheme { MomentumContent(momentumState(EMPTY_MOMENTUM), MomentumActions()) }
+        }
+
+        compose.onNodeWithText("No spending yet").assertIsDisplayed()
+        compose.onNodeWithText("Add expenses that aren't transfers to see Momentum.").assertIsDisplayed()
+    }
+
+    @Test
     fun `the event sheet lists its weeks and opens the expense`() {
         val opened = mutableListOf<Long>()
         compose.setContent {

@@ -38,6 +38,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.report.MomentumVerdict
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AmountText
@@ -143,12 +144,17 @@ private fun EmptyState(state: MomentumState, empty: MomentumEmpty, actions: Mome
     Column(modifier = modifier.fillMaxSize()) {
         Period(state, actions)
         val period = periodPhrase(state.period.range)
+        val allTime = state.period.range == InsightsRange.All
+        val spendingTitle =
+            if (allTime) R.string.momentum_empty_spending_title_all else R.string.momentum_empty_spending_title
+        val spendingBody =
+            if (allTime) R.string.momentum_empty_spending_body_all else R.string.momentum_empty_spending_body
         when (empty) {
             MomentumEmpty.NoSpending ->
                 EmptyScreen(
-                    title = stringResource(R.string.momentum_empty_spending_title),
+                    title = stringResource(spendingTitle),
                     modifier = Modifier.weight(1f).testTag(TestTags.MOMENTUM_EMPTY),
-                    message = stringResource(R.string.momentum_empty_spending_body),
+                    message = stringResource(spendingBody),
                     icon = InsightIcons.Speed,
                 )
 
@@ -157,11 +163,11 @@ private fun EmptyState(state: MomentumState, empty: MomentumEmpty, actions: Mome
                     title = stringResource(R.string.momentum_empty_big_title),
                     modifier = Modifier.weight(1f).testTag(TestTags.MOMENTUM_EMPTY),
                     message =
-                    stringResource(
-                        if (state.custom) R.string.momentum_empty_big_body_custom else R.string.momentum_empty_big_body,
-                        state.threshold,
-                        period,
-                    ),
+                    when {
+                        allTime -> stringResource(R.string.momentum_empty_big_body_all, state.threshold)
+                        state.custom -> stringResource(R.string.momentum_empty_big_body_custom, state.threshold, period)
+                        else -> stringResource(R.string.momentum_empty_big_body, state.threshold, period)
+                    },
                     icon = InsightIcons.Speed,
                     actions =
                     listOf(
@@ -237,14 +243,24 @@ private fun VerdictCard(verdict: VerdictUi, state: MomentumState, onAdjust: () -
             VerdictRatio(verdict)
         } else {
             HintText(
-                pluralStringResource(
-                    R.plurals.momentum_not_enough_body,
-                    verdict.counted,
-                    verdict.needed,
-                    MomentumConstants.DAYS,
-                    verdict.counted,
-                    periodPhrase(state.period.range),
-                ),
+                if (state.period.range == InsightsRange.All) {
+                    pluralStringResource(
+                        R.plurals.momentum_not_enough_body_all,
+                        verdict.counted,
+                        verdict.needed,
+                        MomentumConstants.DAYS,
+                        verdict.counted,
+                    )
+                } else {
+                    pluralStringResource(
+                        R.plurals.momentum_not_enough_body,
+                        verdict.counted,
+                        verdict.needed,
+                        MomentumConstants.DAYS,
+                        verdict.counted,
+                        periodPhrase(state.period.range),
+                    )
+                },
             )
         }
         if (verdict.stillCounting > 0) {

@@ -285,6 +285,10 @@
         <item quantity="one">Momentum needs at least %1$d big purchases that are %2$d or more days old. There is %3$d in %4$s. Try a longer period or a lower amount.</item>
         <item quantity="other">Momentum needs at least %1$d big purchases that are %2$d or more days old. There are %3$d in %4$s. Try a longer period or a lower amount.</item>
     </plurals>
+    <plurals name="momentum_not_enough_body_all">
+        <item quantity="one">Momentum needs at least %1$d big purchases that are %2$d or more days old. There is %3$d in your history. Try a lower amount.</item>
+        <item quantity="other">Momentum needs at least %1$d big purchases that are %2$d or more days old. There are %3$d in your history. Try a lower amount.</item>
+    </plurals>
     <string name="momentum_ratio">%1$s×</string>
     <string name="momentum_ratio_caption">a normal week</string>
     <string name="momentum_gauge_quieter">Quieter ≤%1$s×</string>
@@ -343,6 +347,9 @@
     <string name="momentum_empty_big_title">No big purchases yet</string>
     <string name="momentum_empty_big_body">Momentum looks at purchases of %1$s or more. None in %2$s; try a longer period.</string>
     <string name="momentum_empty_big_body_custom">Momentum looks at purchases of %1$s or more. None in %2$s; try a longer period or a lower amount.</string>
+    <string name="momentum_empty_spending_title_all">No spending yet</string>
+    <string name="momentum_empty_spending_body_all">Add expenses that aren\'t transfers to see Momentum.</string>
+    <string name="momentum_empty_big_body_all">Momentum looks at purchases of %1$s or more. None in your history; try a lower amount.</string>
     <string name="momentum_period_all">your history</string>
     <string name="momentum_period_this_month">this month</string>
     <string name="momentum_period_last_month">last month</string>
