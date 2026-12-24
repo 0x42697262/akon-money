@@ -29,6 +29,10 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillViewModel
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationActions
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationContent
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationViewModel
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumActions
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumContent
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumEvent
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumViewModel
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionActions
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionContent
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionEvent
@@ -45,6 +49,7 @@ fun routeOf(report: ReportKind): Route? = when (report) {
     ReportKind.Projection -> Route.Projection
     ReportKind.CompareTags -> Route.CompareTags
     ReportKind.Unusual -> Route.UnusualSpending
+    ReportKind.Momentum -> Route.Momentum()
     else -> null
 }
 
@@ -239,6 +244,54 @@ fun UnusualSpendingScreen() {
         }
     UnusualContent(state, actions)
 }
+
+@Composable
+fun MomentumScreen(route: Route.Momentum) {
+    val viewModel = routeViewModel<MomentumViewModel>(route)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val navigator = LocalRouteNavigator.current
+    val actions = remember(viewModel, navigator) { momentumActions(viewModel, navigator) }
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is MomentumEvent.OpenExpense -> navigator.navigate(Route.EditExpense(event.expenseId))
+
+                is MomentumEvent.SaveFailed ->
+                    scope.launch { snackbarHostState.showSnackbar(errorMessage(resources, event.code)) }
+            }
+        }
+    }
+    MomentumContent(state, actions, snackbarHostState)
+}
+
+private fun momentumActions(viewModel: MomentumViewModel, navigator: RouteNavigator) = MomentumActions(
+    onBack = navigator::back,
+    onRange = viewModel::setRange,
+    onCustomRange = viewModel::setCustomRange,
+    onDismiss = viewModel::dismissDialog,
+    onOpenEvent = viewModel::openEvent,
+    onOpenExpense = viewModel::openExpense,
+    onAdjust = viewModel::openAdjust,
+    onCustom = viewModel::setCustom,
+    onAmount = viewModel::setAmount,
+    onRemoveExcluded = viewModel::removeExcluded,
+    onAddTags = viewModel::openPicker,
+    picker =
+    TagPickerActions(
+        onToggle = viewModel::pickerToggle,
+        onRemove = viewModel::pickerRemove,
+        onQuery = viewModel::pickerQuery,
+        onCategory = viewModel::pickerCategory,
+        onDone = viewModel::confirmPicker,
+        onDismiss = viewModel::dismissDialog,
+    ),
+    onReset = viewModel::resetAdjust,
+    onDone = viewModel::saveAdjust,
+    onRetry = viewModel::retry,
+)
 
 @Composable
 fun InsightDetailScreen(route: Route.InsightDetail) {

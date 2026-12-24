@@ -17,6 +17,7 @@ import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import org.junit.Rule
@@ -46,12 +47,14 @@ class ReportPreviewRetryTest {
         projection: ProjectionSummary = ProjectionSummary.Empty,
         compare: CompareSummary = CompareSummary.Empty,
         unusual: UnusualSummary = UnusualSummary.NotEnoughData,
+        momentum: MomentumSummary = MomentumSummary.NoSpending,
     ) = InsightsState(
         load = LoadState.Content,
         tab = InsightsTab.Reports,
         projection = projection,
         compare = compare,
         unusual = unusual,
+        momentum = momentum,
     )
 
     private fun assertRetryOnly(report: ReportKind, retried: List<ReportKind>) {
@@ -91,5 +94,13 @@ class ReportPreviewRetryTest {
         show(failedReports(unusual = UnusualSummary.Failed(ErrorCode.StorageFailed)), retried)
 
         assertRetryOnly(ReportKind.Unusual, retried)
+    }
+
+    @Test
+    fun `a failed momentum preview shows its error and retry in its row only`() {
+        val retried = mutableListOf<ReportKind>()
+        show(failedReports(momentum = MomentumSummary.Failed(ErrorCode.StorageFailed)), retried)
+
+        assertRetryOnly(ReportKind.Momentum, retried)
     }
 }

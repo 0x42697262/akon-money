@@ -190,6 +190,43 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] An empty range: "No spending in this range. Widen the range or add expenses that aren't transfers."
 - [ ] An expense that needs a date (More → Needs a date) is not counted in any report until it is dated.
 
+## Momentum
+
+- [ ] Insights → Reports: **Momentum** is a live row (not Coming soon) with "After a big buy you
+  spend 1.3× a normal week", "Needs 4 big purchases to tell · N so far", "No big purchases yet" or
+  "Needs some spending first"; Impulse and Scenarios stay Coming soon.
+- [ ] The report opens on **All**; changing the period reloads it. The verdict card shows the pill
+  (▲ Busier / ▼ Quieter / ≈ About the same / Not enough yet), the ratio, the gauge mark sliding into
+  place, "Based on N big purchases…" and "Big = ₱X or more (Auto)" with **Adjust**.
+- [ ] Each big purchase shows a 15-day strip (7 before, the purchase marker, 7 after) whose bars grow
+  in; a purchase from the last 7 days says "Still counting · d of 7 days" with empty future days and
+  is not in the average; another big buy in the week after shows ◆ and "another big buy after".
+- [ ] Tapping a purchase opens the sheet: the 15-day chart with the normal-day line, 7 days before,
+  7 days after ("so far" while counting), Normal week, Week after vs normal, the other big buys, and
+  **Open expense** opens that expense in the editor.
+- [ ] Scrolled: "How the week after compares" (six bins, labels like "under 0.5×" and "2.0× or more")
+  and "By tag" around the 1× line.
+- [ ] ⚙ → **Adjust Momentum** (⚙ is off while the report loads or shows an error): Auto shows "Right
+  now that is ₱X", the Amount field shows it grouped ("₱2,000") and Done works at once; Custom amount
+  hides the Auto note, an empty field or 0 shows "Enter an amount above ₱0", letters show "Enter an
+  amount like 245 or 120+35*2" and a huge number "Amount is too large", each with Done disabled;
+  "That makes N big purchases" follows the draft after a short pause in typing. **Leave out these tags** opens the shared tag picker, and the chosen tags show as the same
+  chips as in the picker (tag icon circle, name, ✕). Done reloads the report; Reset to defaults
+  returns to Auto with no tags.
+- [ ] A purchase with a left-out tag (for example Rent) is no longer listed, but the days around
+  other purchases and the normal week still count it.
+- [ ] Settings → General → **Reports → Momentum** shows the current settings ("Auto, no tags left
+  out" or "₱2,500 or more, 2 tags left out") and opens the report with Adjust open.
+- [ ] Export a `.db` backup, change the Momentum settings, restore the backup: the earlier settings
+  and left-out tags come back. Rename a left-out tag: it stays left out. Change a left-out tag's
+  ID in the tag editor: it stays left out under the new ID. Delete a left-out tag, then create a
+  new tag (it may get the same ID): the new tag is not left out, and Settings counts only the
+  chips Adjust shows.
+- [ ] After changing the main currency, a custom amount reads as Auto until it is entered again.
+- [ ] An empty period shows "No big purchases yet" with **Adjust**; a failing load shows the error
+  screen with **Retry**, and the Reports row shows its own **Try again**. 200% text and the light
+  theme keep every amount and label readable.
+
 ## Report errors
 
 - [ ] If a report cannot load (a storage failure), the screen shows the error screen with **Retry**.

@@ -66,7 +66,7 @@ internal fun SettingsRouteContent(
     }
 }
 
-private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavigator) = SettingsActions(
+internal fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavigator) = SettingsActions(
     onBack = navigator::back,
     onRetry = viewModel::retry,
     onOpen = { item ->
@@ -101,6 +101,7 @@ private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNaviga
     onEmptyNoteMode = viewModel::setEmptyNoteMode,
     onEmptyNoteText = viewModel::setEmptyNoteText,
     onHeaderTapFilter = viewModel::setHeaderTapFilter,
+    onMomentum = { navigator.navigate(Route.Momentum(adjust = true)) },
 )
 
 @Composable

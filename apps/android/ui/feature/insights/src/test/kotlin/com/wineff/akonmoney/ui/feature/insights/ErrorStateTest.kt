@@ -19,6 +19,9 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillState
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationActions
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationContent
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationState
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumActions
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumContent
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumState
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionActions
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionContent
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionState
@@ -120,6 +123,20 @@ class ErrorStateTest {
         composeRule.setContent {
             AkonTheme {
                 UnusualContent(UnusualState(load = LoadState.Error), UnusualActions(onRetry = { retries++ }))
+            }
+        }
+
+        composeRule.onNodeWithTag(TestTags.ERROR_SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(TestTags.ERROR_RETRY).performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun `momentum shows the error screen and its retry calls back`() {
+        var retries = 0
+        composeRule.setContent {
+            AkonTheme {
+                MomentumContent(MomentumState(load = LoadState.Error), MomentumActions(onRetry = { retries++ }))
             }
         }
 

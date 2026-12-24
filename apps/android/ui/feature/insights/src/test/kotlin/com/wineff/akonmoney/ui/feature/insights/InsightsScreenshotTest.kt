@@ -28,6 +28,7 @@ import com.wineff.akonmoney.ui.feature.insights.drill.DrillState
 import com.wineff.akonmoney.ui.feature.insights.drill.DrillTagChip
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
 import org.junit.Test
@@ -137,13 +138,19 @@ class InsightsScreenshotTest {
     fun reportsWithInflation() = capture("reports-entry", prefix = "t082") {
         val summary =
             InflationSummary.Ready(InflationTier.Moderate, InflationHeadline.ShareOfRaise("42%", "₱5,040", "₱12,000"))
-        InsightsContent(loaded(InsightsTab.Reports).copy(inflation = summary), InsightsActions())
+        InsightsContent(
+            loaded(InsightsTab.Reports).copy(inflation = summary, momentum = MomentumSummary.Ready("1.3")),
+            InsightsActions(),
+        )
     }
 
     @Test
     fun reportsWithProjection() = capture("reports-entry", prefix = "t094") {
         val projection = ProjectionSummary.Ready("₱29,481", "₱36,760", 2026, "₱365,000")
-        InsightsContent(loaded(InsightsTab.Reports).copy(projection = projection), InsightsActions())
+        InsightsContent(
+            loaded(InsightsTab.Reports).copy(projection = projection, momentum = MomentumSummary.Ready("1.3")),
+            InsightsActions(),
+        )
     }
 
     @Test
@@ -153,8 +160,25 @@ class InsightsScreenshotTest {
     }
 
     @Test
+    fun reportsWithMomentum() = capture("momentum-reports-entry", prefix = "t100") {
+        InsightsContent(
+            loaded(InsightsTab.Reports).copy(
+                unusual = UnusualSummary.ThisMonth(3),
+                momentum = MomentumSummary.Ready("1.3"),
+            ),
+            InsightsActions(),
+        )
+    }
+
+    @Test
     fun reportsWithUnusual() = capture("reports-entry", prefix = "t062") {
-        InsightsContent(loaded(InsightsTab.Reports).copy(unusual = UnusualSummary.ThisMonth(3)), InsightsActions())
+        InsightsContent(
+            loaded(InsightsTab.Reports).copy(
+                unusual = UnusualSummary.ThisMonth(3),
+                momentum = MomentumSummary.Ready("1.3"),
+            ),
+            InsightsActions(),
+        )
     }
 
     @Test

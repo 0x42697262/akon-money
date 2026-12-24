@@ -12,6 +12,8 @@ import com.wineff.akonmoney.domain.repository.UnusualRepository
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.insights.compare.COMPARE_TAGS
 import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
+import com.wineff.akonmoney.ui.feature.insights.momentum.EMPTY_MOMENTUM
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.SAMPLE_UNUSUAL
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
@@ -41,6 +43,7 @@ class ReportPreviewFailureTest {
     private val projection = FakeProjectionRepository()
     private val unusual = FakeUnusualRepository()
     private val compare = FakeCompareRepository()
+    private val momentum = FakeMomentumRepository(reportOf = { EMPTY_MOMENTUM })
     private lateinit var previews: FakeReportPreviewRepository
 
     @BeforeTest
@@ -68,7 +71,8 @@ class ReportPreviewFailureTest {
         compareSource: CompareRepository = compare,
     ): InsightsViewModel {
         previews = FakeReportPreviewRepository(projectionSource, unusualSource)
-        val sources = ReportSources(FakeIncomeRepository(), previews, compareSource, FakeTagRepository(COMPARE_TAGS))
+        val sources =
+            ReportSources(FakeIncomeRepository(), previews, compareSource, FakeTagRepository(COMPARE_TAGS), momentum)
         val viewModel =
             InsightsViewModel(
                 SavedStateHandle(),
@@ -113,6 +117,30 @@ class ReportPreviewFailureTest {
         assertEquals(ProjectionSummary.Empty, state.projection)
         assertEquals(UnusualSummary.NotEnoughData, state.unusual)
     }
+
+    @Test
+    fun `a failing momentum preview leaves the rest of Insights working and retries on its own`() =
+        runTest(dispatcher) {
+            momentum.failure.failing = true
+            val viewModel = started()
+            viewModel.selectTab(InsightsTab.Reports)
+            advanceUntilIdle()
+            val failed = viewModel.state.value
+
+            assertEquals(LoadState.Content, failed.load)
+            assertNotNull(failed.overview)
+            assertEquals(MomentumSummary.Failed(ErrorCode.StorageFailed), failed.momentum)
+            assertEquals(UnusualSummary.NotEnoughData, failed.unusual)
+            assertEquals(CompareSummary.Empty, failed.compare)
+            val previewLoads = previews.collections
+
+            momentum.failure.failing = false
+            viewModel.retryReport(ReportKind.Momentum)
+            advanceUntilIdle()
+
+            assertEquals(MomentumSummary.NoSpending, viewModel.state.value.momentum)
+            assertEquals(previewLoads, previews.collections)
+        }
 
     @Test
     fun `retrying the projection preview loads it again`() = runTest(dispatcher) {

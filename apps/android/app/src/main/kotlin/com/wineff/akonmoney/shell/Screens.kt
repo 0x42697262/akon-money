@@ -45,6 +45,7 @@ import com.wineff.akonmoney.ui.feature.insights.CompareTagsScreen
 import com.wineff.akonmoney.ui.feature.insights.InsightDetailScreen
 import com.wineff.akonmoney.ui.feature.insights.InsightsScreen
 import com.wineff.akonmoney.ui.feature.insights.LifestyleInflationScreen
+import com.wineff.akonmoney.ui.feature.insights.MomentumScreen
 import com.wineff.akonmoney.ui.feature.insights.ProjectionScreen
 import com.wineff.akonmoney.ui.feature.insights.UnusualSpendingScreen
 import com.wineff.akonmoney.ui.feature.more.AboutScreen
@@ -222,6 +223,13 @@ data class InsightDetailRouteScreen(val route: Route.InsightDetail) : Screen {
 
     @Composable
     override fun Content() = InsightDetailScreen(route)
+}
+
+data class MomentumRouteScreen(val route: Route.Momentum) : Screen {
+    override val key: String = route.toString()
+
+    @Composable
+    override fun Content() = MomentumScreen(route)
 }
 
 data object BackupRouteScreen : Screen {

@@ -36,4 +36,10 @@ class ScreenLogTest {
 
         assertEquals(expected, expected.mapValues { (route, _) -> screenName(route) })
     }
+
+    @Test
+    fun `the momentum report logs one screen name with or without the adjust deep link`() {
+        assertEquals("momentum", screenName(Route.Momentum()))
+        assertEquals("momentum", screenName(Route.Momentum(adjust = true)))
+    }
 }

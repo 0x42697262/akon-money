@@ -28,6 +28,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
+import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
@@ -47,6 +48,8 @@ import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.IncomeStep
 import com.wineff.akonmoney.domain.report.IncomeSteps
 import com.wineff.akonmoney.domain.report.LifestyleInflation
+import com.wineff.akonmoney.domain.report.MomentumOptions
+import com.wineff.akonmoney.domain.report.MomentumReport
 import com.wineff.akonmoney.domain.report.MonthCurve
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
@@ -160,6 +163,10 @@ interface CompareRepository {
 
 interface UnusualRepository {
     fun report(range: DateRange): Flow<UnusualSpending>
+}
+
+interface MomentumRepository {
+    fun report(range: DateRange, options: MomentumOptions): Flow<MomentumReport>
 }
 
 interface ReportPreviewRepository {
@@ -289,4 +296,6 @@ interface PreferencesRepository {
     suspend fun setBreakdownGroupBy(groupBy: GroupBy)
 
     suspend fun setRecentColors(colors: List<String>)
+
+    suspend fun setMomentumSettings(settings: MomentumSettings)
 }

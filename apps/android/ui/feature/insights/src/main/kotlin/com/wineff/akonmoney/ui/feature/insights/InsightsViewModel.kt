@@ -16,6 +16,7 @@ import com.wineff.akonmoney.domain.report.ReportPreviews
 import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
+import com.wineff.akonmoney.domain.repository.MomentumRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
@@ -30,6 +31,8 @@ import com.wineff.akonmoney.ui.feature.insights.compare.CompareSummary
 import com.wineff.akonmoney.ui.feature.insights.compare.compareSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.inflationSummary
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
+import com.wineff.akonmoney.ui.feature.insights.momentum.momentumSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.projectionSummary
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualSummary
@@ -40,13 +43,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.DayOfWeek
@@ -58,6 +64,7 @@ class ReportSources(
     val previews: ReportPreviewRepository,
     val compare: CompareRepository,
     val tags: TagRepository,
+    val momentum: MomentumRepository,
 )
 
 private sealed interface PreviewLoad {
@@ -83,6 +90,7 @@ class InsightsViewModel(
     private val loadRetry = LoadRetry()
     private val previewRetry = LoadRetry()
     private val compareRetry = LoadRetry()
+    private val momentumRetry = LoadRetry()
     private val eventChannel = Channel<InsightsEvent>(Channel.BUFFERED)
 
     val events: Flow<InsightsEvent> = eventChannel.receiveAsFlow()
@@ -190,7 +198,25 @@ class InsightsViewModel(
                 is PreviewLoad.Failed -> UnusualSummary.Failed(load.code)
             }
         }
-    private val reportEntries = combine(inflation, projectionEntry, compareEntry, unusualEntry, ::ReportEntries)
+    private val momentumOptions =
+        combine(
+            prefs.map { it.momentum }.distinctUntilChanged(),
+            sources.tags.tags().map { tags -> tags.mapTo(HashSet()) { it.id } }.distinctUntilChanged(),
+            currency.mainCurrency().distinctUntilChanged(),
+        ) { settings, tagIds, main ->
+            settings.keepingTags(tagIds).options(main.code)
+        }.distinctUntilChanged()
+    private val momentumEntry =
+        tab
+            .filter { it == InsightsTab.Reports }
+            .take(1)
+            .flatMapLatest {
+                momentumOptions
+                    .flatMapLatest { options -> sources.momentum.report(DateRange(), options).map(::momentumSummary) }
+                    .recoverLoad(momentumRetry) { MomentumSummary.Failed(it.code) }
+            }.onStart { emit(MomentumSummary.Loading) }
+    private val reportEntries =
+        combine(inflation, projectionEntry, compareEntry, unusualEntry, momentumEntry, ::ReportEntries)
 
     val state: StateFlow<InsightsState> =
         combine(data, weekdayLists, selections, selectedDay, combine(tab, dialog, reportEntries, ::Triple)) {
@@ -207,6 +233,7 @@ class InsightsViewModel(
                 projection = entries.projection,
                 compare = entries.compare,
                 unusual = entries.unusual,
+                momentum = entries.momentum,
                 monthSelection = months,
                 weekdaySelection = weekdays,
                 selectedWeekdays = chosenDays,
@@ -231,7 +258,8 @@ class InsightsViewModel(
         when (report) {
             ReportKind.Projection, ReportKind.Unusual -> previewRetry.retry()
             ReportKind.CompareTags -> compareRetry.retry()
-            ReportKind.LifestyleInflation, ReportKind.Impulse, ReportKind.Scenarios, ReportKind.Momentum -> Unit
+            ReportKind.Momentum -> momentumRetry.retry()
+            ReportKind.LifestyleInflation, ReportKind.Impulse, ReportKind.Scenarios -> Unit
         }
     }
 
@@ -325,6 +353,7 @@ class InsightsViewModel(
         val projection: ProjectionSummary,
         val compare: CompareSummary,
         val unusual: UnusualSummary,
+        val momentum: MomentumSummary,
     )
 
     private data class Inputs(

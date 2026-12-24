@@ -8,6 +8,7 @@ import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
+import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.report.CompareSelection
@@ -17,6 +18,7 @@ import com.wineff.akonmoney.domain.report.Highlight
 import com.wineff.akonmoney.domain.report.InflationReport
 import com.wineff.akonmoney.domain.report.InflationTier
 import com.wineff.akonmoney.domain.report.LifestyleInflation
+import com.wineff.akonmoney.domain.report.MomentumOptions
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
@@ -36,6 +38,12 @@ import com.wineff.akonmoney.ui.feature.insights.inflation.InflationHeadline
 import com.wineff.akonmoney.ui.feature.insights.inflation.InflationSummary
 import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingChange
 import com.wineff.akonmoney.ui.feature.insights.inflation.SpendingTrend
+import com.wineff.akonmoney.ui.feature.insights.momentum.EMPTY_MOMENTUM
+import com.wineff.akonmoney.ui.feature.insights.momentum.MomentumSummary
+import com.wineff.akonmoney.ui.feature.insights.momentum.NOT_ENOUGH_MOMENTUM
+import com.wineff.akonmoney.ui.feature.insights.momentum.NO_BIG_MOMENTUM
+import com.wineff.akonmoney.ui.feature.insights.momentum.RENT
+import com.wineff.akonmoney.ui.feature.insights.momentum.SAMPLE_MOMENTUM
 import com.wineff.akonmoney.ui.feature.insights.projection.ProjectionSummary
 import com.wineff.akonmoney.ui.feature.insights.projection.projectionData
 import com.wineff.akonmoney.ui.feature.insights.unusual.SAMPLE_UNUSUAL
@@ -76,6 +84,7 @@ private val DEC_1_2025: LocalDate = LocalDate.parse("2025-12-01")
 
 private const val MALFORMED_SETTING = "synthetic malformed setting"
 private const val STORAGE_FAILURE = "synthetic storage failure"
+private const val GONE_TAG_ID = 999L
 
 class InsightsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -86,7 +95,9 @@ class InsightsViewModelTest {
     private val compare = FakeCompareRepository()
     private val tags = FakeTagRepository(COMPARE_TAGS)
     private val unusual = FakeUnusualRepository()
-    private val sources = ReportSources(income, FakeReportPreviewRepository(projection, unusual), compare, tags)
+    private val momentum = FakeMomentumRepository(reportOf = { EMPTY_MOMENTUM })
+    private val sources =
+        ReportSources(income, FakeReportPreviewRepository(projection, unusual), compare, tags, momentum)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -305,7 +316,7 @@ class InsightsViewModelTest {
                 handle,
                 reports,
                 preferences,
-                ReportSources(income, FakeReportPreviewRepository(projection, unusual), compare, tags),
+                ReportSources(income, FakeReportPreviewRepository(projection, unusual), compare, tags, momentum),
                 FakeCurrencyRepository(),
                 CLOCK,
             )
@@ -781,6 +792,72 @@ class InsightsViewModelTest {
 
             assertEquals(UnusualSummary.ThisMonth(3), viewModel.state.value.unusual)
         }
+
+    @Test
+    fun `momentum is a live report entry summarizing all time with the saved settings`() = runTest(dispatcher) {
+        val viewModel = started(onReports())
+        assertEquals(MomentumSummary.NoSpending, viewModel.state.value.momentum)
+        assertEquals(Route.Momentum(), routeOf(ReportKind.Momentum))
+        assertEquals(MomentumCall(DateRange(), MomentumOptions()), momentum.calls.last())
+
+        momentum.reportOf = { NO_BIG_MOMENTUM }
+        momentum.changes.value += 1
+        advanceUntilIdle()
+        assertEquals(MomentumSummary.NoBigPurchases, viewModel.state.value.momentum)
+
+        momentum.reportOf = { NOT_ENOUGH_MOMENTUM }
+        momentum.changes.value += 1
+        advanceUntilIdle()
+        assertEquals(MomentumSummary.NeedsMore(4, 2), viewModel.state.value.momentum)
+
+        momentum.reportOf = { SAMPLE_MOMENTUM }
+        momentum.changes.value += 1
+        advanceUntilIdle()
+        assertEquals(MomentumSummary.Ready("1.3"), viewModel.state.value.momentum)
+
+        tags.items.value = COMPARE_TAGS + RENT
+        preferences.setMomentumSettings(MomentumSettings(500_000L, "PHP", listOf(RENT.id)))
+        advanceUntilIdle()
+        assertEquals(MomentumCall(DateRange(), MomentumOptions(500_000L, listOf(RENT.id))), momentum.calls.last())
+    }
+
+    @Test
+    fun `momentum loads only once Reports opens and never holds up the rest of Insights`() = runTest(dispatcher) {
+        momentum.silent = true
+        val viewModel = started()
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+        assertEquals(MomentumSummary.Loading, viewModel.state.value.momentum)
+        assertEquals(emptyList(), momentum.calls)
+
+        viewModel.selectTab(InsightsTab.Reports)
+        advanceUntilIdle()
+        assertEquals(InsightsTab.Reports, viewModel.state.value.tab)
+        assertEquals(MomentumSummary.Loading, viewModel.state.value.momentum)
+        assertEquals(1, momentum.calls.size)
+
+        viewModel.selectTab(InsightsTab.Overview)
+        viewModel.selectTab(InsightsTab.Reports)
+        advanceUntilIdle()
+        assertEquals(1, momentum.calls.size)
+    }
+
+    private fun onReports() = SavedStateHandle(mapOf(InsightsConstants.TAB_STATE_KEY to InsightsTab.Reports))
+
+    @Test
+    fun `the momentum entry leaves out only tags that still exist`() = runTest(dispatcher) {
+        preferences.setMomentumSettings(MomentumSettings(excludedTagIds = listOf(COFFEE.id, GONE_TAG_ID)))
+        started(onReports())
+
+        assertEquals(MomentumOptions(null, listOf(COFFEE.id)), momentum.calls.last().options)
+    }
+
+    @Test
+    fun `momentum sits with the live reports, before the coming soon ones`() = runTest(dispatcher) {
+        val reports = started().state.value.reports
+
+        assertEquals(listOf(ReportKind.Impulse, ReportKind.Scenarios), reports.takeLast(2))
+        assertEquals(ReportKind.Momentum, reports[reports.size - 3])
+    }
 
     @Test
     fun `unusual spending says nothing unusual when this month has no flags`() = runTest(dispatcher) {

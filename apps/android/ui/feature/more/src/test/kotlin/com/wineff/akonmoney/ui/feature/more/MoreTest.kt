@@ -19,6 +19,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
+import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
@@ -188,6 +189,8 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setBreakdownGroupBy(groupBy: GroupBy) = Unit
 
     override suspend fun setRecentColors(colors: List<String>) = Unit
+
+    override suspend fun setMomentumSettings(settings: MomentumSettings) = Unit
 
     override suspend fun resetInsightsFilter() = Unit
 

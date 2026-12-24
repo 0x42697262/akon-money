@@ -19,6 +19,7 @@ import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
+import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
@@ -38,6 +39,8 @@ import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.IncomeStep
 import com.wineff.akonmoney.domain.report.IncomeSteps
 import com.wineff.akonmoney.domain.report.LifestyleInflation
+import com.wineff.akonmoney.domain.report.MomentumOptions
+import com.wineff.akonmoney.domain.report.MomentumReport
 import com.wineff.akonmoney.domain.report.MonthPace
 import com.wineff.akonmoney.domain.report.Overview
 import com.wineff.akonmoney.domain.report.ProjectionData
@@ -51,12 +54,14 @@ import com.wineff.akonmoney.domain.report.UnusualSpending
 import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.IncomeRepository
+import com.wineff.akonmoney.domain.repository.MomentumRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ProjectionRepository
 import com.wineff.akonmoney.domain.repository.ReportPreviewRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -235,6 +240,8 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
 
     override suspend fun setRecentColors(colors: List<String>) = prefs.update { it.copy(recentColors = colors) }
 
+    override suspend fun setMomentumSettings(settings: MomentumSettings) = prefs.update { it.copy(momentum = settings) }
+
     override suspend fun resetInsightsFilter() = prefs.update {
         it.copy(insightsGroupBy = Preferences().insightsGroupBy)
     }
@@ -388,5 +395,21 @@ class FakeReportPreviewRepository(
     override fun previews(): Flow<ReportPreviews> = flow {
         collections += 1
         emitAll(combine(projection.projection(), unusual.report(DateRange()), ::ReportPreviews))
+    }
+}
+
+data class MomentumCall(val range: DateRange, val options: MomentumOptions)
+
+class FakeMomentumRepository(var reportOf: (MomentumCall) -> MomentumReport) : MomentumRepository {
+    val calls = mutableListOf<MomentumCall>()
+    val changes = MutableStateFlow(0)
+    val failure = FailureSwitch(failing = false)
+    var silent = false
+
+    override fun report(range: DateRange, options: MomentumOptions): Flow<MomentumReport> {
+        val call = MomentumCall(range, options)
+        calls += call
+        if (silent) return flow { awaitCancellation() }
+        return failure.guard(changes.map { reportOf(call) })
     }
 }
