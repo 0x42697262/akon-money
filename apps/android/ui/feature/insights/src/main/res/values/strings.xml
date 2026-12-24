@@ -372,8 +372,8 @@
     <string name="momentum_big_is">A big purchase is</string>
     <string name="momentum_mode_auto">Auto</string>
     <string name="momentum_mode_custom">Custom amount</string>
-    <string name="momentum_auto_note">Auto: your top %1$d%% of purchases in %2$s, and at least %3$s. Right now that is %4$s.</string>
-    <string name="momentum_auto_note_pending">Auto: your top %1$d%% of purchases in %2$s, and at least %3$s.</string>
+    <string name="momentum_auto_note">Auto: your top %1$s of purchases in %2$s, and at least %3$s. Right now that is %4$s.</string>
+    <string name="momentum_auto_note_pending">Auto: your top %1$s of purchases in %2$s, and at least %3$s.</string>
     <string name="momentum_amount">Amount</string>
     <string name="momentum_amount_error">Enter an amount above %1$s</string>
     <plurals name="momentum_count_note">

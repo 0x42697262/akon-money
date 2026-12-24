@@ -103,7 +103,7 @@ data class AdjustUi(
     val symbol: String,
     val floor: String,
     val zero: String,
-    val topPercent: Int,
+    val topPercent: String,
     val error: ErrorCode? = null,
     val shown: String = "",
 )

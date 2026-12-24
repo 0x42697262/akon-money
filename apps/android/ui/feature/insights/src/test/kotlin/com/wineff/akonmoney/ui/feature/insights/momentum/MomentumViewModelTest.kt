@@ -164,7 +164,7 @@ class MomentumViewModelTest {
         viewModel.openAdjust()
         advanceUntilIdle()
         val adjust = assertNotNull(viewModel.state.value.adjust)
-        assertEquals("₱3,000" to 15, adjust.floor to adjust.topPercent)
+        assertEquals("₱3,000" to "15%", adjust.floor to adjust.topPercent)
     }
 
     @Test

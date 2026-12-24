@@ -64,7 +64,7 @@ fun adjustUi(
     symbol = "₱",
     floor = "₱2,000",
     zero = "₱0",
-    topPercent = 10,
+    topPercent = "10%",
     error = error,
     shown = if (custom) text else "2,000",
 )

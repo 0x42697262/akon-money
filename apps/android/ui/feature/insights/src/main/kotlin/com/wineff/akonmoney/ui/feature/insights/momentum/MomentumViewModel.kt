@@ -24,6 +24,7 @@ import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
+import com.wineff.akonmoney.ui.core.format.formatPercentPoints
 import com.wineff.akonmoney.ui.core.format.minorToInput
 import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -50,7 +51,6 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
-import kotlin.math.roundToInt
 
 private const val NO_SYMBOL = ""
 
@@ -258,15 +258,17 @@ class MomentumViewModel(
         editDraft { it.copy(excluded = ArrayList(chosen)) }
     }
 
-    private suspend fun parse(saved: SavedMomentumDraft, main: Currency): Parsed {
-        if (!saved.custom) return Parsed(saved, null, null)
-        if (saved.text.isBlank()) return Parsed(saved, null, ErrorCode.AmountNotPositive)
-        return try {
-            val amount = currency.evaluateAmount(saved.text.trim(), main.code)
-            if (amount > 0) Parsed(saved, amount, null) else Parsed(saved, null, ErrorCode.AmountNotPositive)
-        } catch (error: DomainError) {
-            Parsed(saved, null, error.code)
-        }
+    private suspend fun parse(saved: SavedMomentumDraft, main: Currency): Parsed = when {
+        !saved.custom -> Parsed(saved, null, null)
+        saved.text.isBlank() -> Parsed(saved, null, ErrorCode.AmountNotPositive)
+        else -> evaluate(saved, main)
+    }
+
+    private suspend fun evaluate(saved: SavedMomentumDraft, main: Currency): Parsed = try {
+        val amount = currency.evaluateAmount(saved.text.trim(), main.code)
+        if (amount > 0) Parsed(saved, amount, null) else Parsed(saved, null, ErrorCode.AmountNotPositive)
+    } catch (error: DomainError) {
+        Parsed(saved, null, error.code)
     }
 
     private fun editDraft(change: (SavedMomentumDraft) -> SavedMomentumDraft) {
@@ -355,7 +357,7 @@ class MomentumViewModel(
             symbol = loaded.inputs.main.symbol,
             floor = money(rules.floorMinor, format),
             zero = money(0L, format),
-            topPercent = rules.topPercent.roundToInt(),
+            topPercent = formatPercentPoints(rules.topPercent, MomentumConstants.PERCENT_DECIMALS),
             error = error,
             shown = if (saved.custom) saved.text else shownAuto((report ?: loaded.report).autoThresholdMinor, format),
         )
