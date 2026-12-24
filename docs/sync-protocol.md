@@ -1147,7 +1147,8 @@ Tests come first and are seen failing for the right reason (`AGENTS.md`). Fixed 
 clock everywhere; every random case prints its seed. Phase 2 has no network: the server is the
 real `crates/sync` server rules over an in-memory log, and a malicious fake where stated. Tags such
 as (H1) or (M5) name the finding of this lane's first design review that the test guards; tags
-such as (G2-M4), (G3-M2), (G4-M1) or (G5-M1) name a finding of the second to fifth reviews.
+such as (G2-M4), (G3-M2), (G4-M1), (G5-M1) or (G6-M1) name a finding of the second to sixth
+reviews.
 
 ### 19.1 Phase 2: local, in test-first order
 
@@ -1172,7 +1173,9 @@ such as (G2-M4), (G3-M2), (G4-M1) or (G5-M1) name a finding of the second to fif
 7. **An automatic write refused by `HLC_MS_LOCAL_LIMIT` is skipped**: a pull that would renumber,
    rebase or rewrite settings over a poisoned entity commits everything else, logs the code name,
    and the skipped write runs after a rotation's clamp; the pull to the head a rotation needs is
-   never blocked (G3-L2).
+   never blocked (G3-L2). The same holds for an automatic write that would exceed
+   `MAX_OP_PLAINTEXT_BYTES` (an alias or renumber rewrite that grows a tag-number setting): it is
+   skipped with `SyncValueTooLarge` logged, and the pull commits (G6-L1).
 
 **B. Capture, outbox and identity (§8, §9, §14.3, §14.7)**
 
@@ -1207,8 +1210,9 @@ such as (G2-M4), (G3-M2), (G4-M1) or (G5-M1) name a finding of the second to fif
    - **Crash injection in both windows of every identity flow** (G3-M2, G4-L3), each ending with no
      data lost and the flow resumable:
      - sign-up after `register/finish` and before the pending row: a later sign-in to the now empty
-       account completes the sign-up from local data and replaces nothing; two devices doing so at
-       once: the second's first snapshot fails its compare-and-set and it joins;
+       account completes the sign-up from local data and replaces nothing, after the "this account
+       has no data yet" warning and a confirmation (G6-L4); two devices doing so at once: the
+       second's first snapshot fails its compare-and-set and it joins, keeping its join backup;
      - sign-up after the pending row and before the identity file: resume (pending row deleted,
        not signed in, the empty-account rule applies on the next sign-in);
      - re-join after the login and before the pending row: identity still matches, the push fails,
@@ -1244,6 +1248,9 @@ such as (G2-M4), (G3-M2), (G4-M1) or (G5-M1) name a finding of the second to fif
    `SyncValueTooLarge { kind }`, stores nothing and never enters the outbox; a one-device account
    that gets `507 QuotaExceeded` with unpushed rows writes a snapshot that already carries them,
    frees space, and then pushes the outbox, whose ops apply as no-ops where the snapshot has them.
+   Sign-up with an oversized legacy key (`akon-money:metrics:impulse-cats:v1` holding more than
+   `MAX_OP_PLAINTEXT_BYTES`) names it, offers its removal after a kept sign-up backup, and then
+   succeeds; an oversized setting the app reads names its screen instead (G6-L2).
 8. **Response lost, then compaction, then retry:** the server answers `duplicate, compacted` and
    the device carries on. Variant: the device pulls first, gets `410`, loads the snapshot, and its
    covered outbox rows are deleted (H4).
@@ -1493,7 +1500,14 @@ replaces Cloudflare):
   `wrap_r_version`; every request that stores a new `W_r` sets `wrap_r_created_by` to the caller
   (G5-M1);
 - an outsider exhausting the account's `LOGIN_RATE` does not delay a re-join or a reset that
-  presents its `prior_device_token`, which has its own bucket (G5-L5).
+  presents its `prior_device_token`, which has its own bucket (G5-L5); failed logins in that
+  bucket get the per-account slow-down after `REAUTH_FAILS_BEFORE_DELAY` (G6-L5);
+- a device over `ACCOUNT_QUOTA_BYTES` stages and commits the snapshot that frees space: staged
+  chunks count only against `MAX_SNAPSHOT_BYTES`, and the commit counts the new snapshot in place
+  of the old one (G6-L3);
+- after `DELETE /account` on one device, another device's next request gets `410 AccountDeleted`
+  (not `401` and an endless `LoginFailed`), and "Keep the data on this device" signs out with the
+  local data intact (G6-L4).
 
 ### 19.4 Phase 5: Android
 
