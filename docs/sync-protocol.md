@@ -200,9 +200,22 @@ Every device validates a decrypted payload before step 7.2, with the same Rust r
   `spent_at`) can sync;
 - `expense.tags` are well-formed UUIDs, sorted and distinct.
 
-An invalid op is recorded in `sync_rejected` with its error code, never becomes a winner, and is
-not retried. Because every device runs the same rules, every device rejects it the same way.
-Tightening a rule for already-synced data needs a new `format_version` (§12).
+Every decrypted op has exactly one of four outcomes:
+
+| Outcome | When | Kept as |
+|---|---|---|
+| **Applied** | passes every rule | the register (§7.2) |
+| **Deferred** | a newer `format_version` or an unknown `kind` (§12) | `sync_pending`, plaintext |
+| **Invalid value** | the shape is right, but a `state` value fails a value rule: an unknown currency or `rate_source`, a value out of range, a tag reference that is not a UUID | `sync_rejected` with its plaintext payload and the app's `VALIDATION_VERSION`; never a winner while invalid |
+| **Malformed** | wrong padding or length, not JSON, a missing or mistyped `kind`, `id`, `hlc`, `deleted` or `state`, the HLC device part differs from the header, an HLC at or above the ceiling, the `setting` or `rate` id rule fails | `sync_rejected`, code only; never retried (only a bug or a device with DK produces it) |
+
+- After an app update raises `VALIDATION_VERSION`, every invalid-value op is validated again and
+  applied by §7.2 if it now passes; order does not matter.
+- **Loosening** a value rule (a new currency, a new `rate_source`) raises `VALIDATION_VERSION`.
+  **Tightening** a rule for already-synced data raises `format_version` (§12), so older ops keep the
+  rules of their version.
+- Devices on the same app version decide the same way; devices on different versions converge once
+  they run the same version.
 
 ### 7.4 Cross-entity rules (materialization)
 
@@ -306,8 +319,8 @@ pre-migration copy `<db>.pre-v7.bak` is made as for every step. Proposed shape (
 | `sync_outbox(device_seq PRIMARY KEY, op_id UNIQUE, kind, entity_id, hlc, payload, created_at)` | ops not yet acknowledged |
 | `sync_device_seq(device_id PRIMARY KEY, last_device_seq)` | tamper checks (§10); this device's own row moves on every acknowledgment |
 | `sync_own_ops(device_seq PRIMARY KEY, op_id UNIQUE)` | this device's acknowledged ops, kept until a snapshot covers them, for the `OwnOps` check |
-| `sync_pending(seq PRIMARY KEY, op_id, header, payload, reason)` | deferred ops (§12) |
-| `sync_rejected(op_id PRIMARY KEY, seq, code)` | invalid ops (§7.3) |
+| `sync_pending(seq PRIMARY KEY, op_id, header, payload, format_version, reason)` | deferred ops (§12); `payload` is the decrypted plaintext, so a key rotation never makes it unreadable |
+| `sync_rejected(op_id PRIMARY KEY, seq, code, payload, validation_version)` | rejected ops (§7.3); `payload` (plaintext) only for invalid-value rows, which are validated again after an update |
 
 Capture rules:
 
@@ -379,17 +392,19 @@ an out-of-band head comparison (fork consistency).
 
 ## 11. Snapshots and compaction
 
-**Content.** One JSON document: `format_version`, `account_id`, `key_epoch`, `base_seq`,
-`device_seqs` (every device's last `device_seq` covered), and `entities`: every `sync_entity` row as
-a §4 payload, tombstones included. Unknown fields are kept.
+**Content.** One JSON document: `snapshot_format`, `account_id`, `key_epoch`, `base_seq`,
+`device_seqs` (every device's last `device_seq` covered), `entities` (every `sync_entity` row as a
+§4 payload with its `format_version`, tombstones included, unknown fields kept) and `held` (every op
+this device keeps in `sync_pending` or as an invalid value in `sync_rejected`, as plaintext with its
+`format_version`). `held` means compaction never drops an op that some device could not apply.
 
 **Encryption.** Split the UTF-8 document into chunks of `SNAPSHOT_CHUNK_BYTES`; each chunk is
 XChaCha20-Poly1305 under `K_snap[e]` with AAD = `format_version` ‖ `account_id` ‖ `snapshot_id` ‖
 `key_epoch` ‖ `base_seq` ‖ u32 chunk index ‖ u32 chunk count. The server cannot reorder, drop or
 swap chunks undetected.
 
-**Who and when.** A device MAY write a snapshot only when its outbox is empty, it has pulled to
-the head, and `sync_pending` is empty (it must never compact ops it could not read). It SHOULD when
+**Who and when.** A device MAY write a snapshot only when its outbox is empty and it has pulled to
+the head; ops it could not apply go into `held`. It SHOULD when
 at least `SNAPSHOT_EVERY_OPS` ops or `SNAPSHOT_EVERY_BYTES` bytes lie above the current snapshot. A
 snapshot is also written at sign-up (the first one) and at a key rotation.
 
@@ -404,9 +419,11 @@ snapshot is also written at sign-up (the first one) and at a key rotation.
 
 Uncommitted uploads expire after `SNAPSHOT_STAGING_TTL`.
 
-**Loading** (a new device, or `410`): download and verify every chunk, merge every entity into the
-register by §7.2, set `last_device_seq` to the larger of local and snapshot values, set
-`pulled_seq = base_seq`, then pull the tail. Outbox and `sync_own_ops` rows with `device_seq` at
+**Loading** (a new device, or `410`): download and verify every chunk. A `snapshot_format` the app
+does not know stops with `SyncAppTooOld` (the app must update first). Every entity and every
+`held` entry then goes through §7.3 like a pulled op: applied by §7.2, deferred into
+`sync_pending`, or rejected. Then set `last_device_seq` to the larger of local and snapshot values,
+set `pulled_seq = base_seq`, and pull the tail. Outbox and `sync_own_ops` rows with `device_seq` at
 or below the snapshot's `device_seqs` for this device are deleted: the server already has them.
 The other outbox rows stay and keep their HLCs. Writing a snapshot prunes `sync_own_ops` the same
 way.
@@ -427,9 +444,10 @@ device has pulled past it; the server knows each device's cursor, so this is pos
   Older devices ignore unknown fields but keep them in `sync_entity.payload`, and a local edit
   writes the stored payload with only the known fields replaced.
 - A change that is not additive raises `format_version`. A device that receives an op with a
-  higher `format_version`, an unknown `kind`, or a payload it cannot parse stores it in
+  higher `format_version` or an unknown `kind`, in a pull or inside a snapshot, stores it in
   `sync_pending` (still counting its `device_seq` for §10), moves its cursor on, and replays
-  pending ops in seq order after an app update. Order does not matter for §7.2.
+  pending ops after an app update. Order does not matter for §7.2. Anything else that does not
+  parse is malformed (§7.3).
 - The server accepts `format_version` in `[SERVER_MIN_FORMAT, SERVER_MAX_FORMAT]`. Raising the
   minimum forces old apps to update: they get `426 AppTooOld`.
 
@@ -809,6 +827,8 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `ASSUMED_OFFLINE_GUESSES_PER_SECOND` | 1e6 (display only) | client |
 | `RECOVERY_KEY_BYTES` / `RECOVERY_CHECKSUM_BYTES` | 32 / 2 | client |
 | `SERVER_MIN_FORMAT` / `SERVER_MAX_FORMAT` | 1 / 1 | server |
+| `VALIDATION_VERSION` | 1; raised whenever a value rule is loosened | client |
+| `SNAPSHOT_FORMAT` | 1 | client |
 | `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1` | client |
 
 Quotas and rate limits are enforced in the account's own Durable Object (exact), not only by the
