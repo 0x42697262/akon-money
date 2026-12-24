@@ -52,7 +52,8 @@ repository public.
 
 ## Consequences
 
-- A release is: commit on `main`, then `git tag -a vX.Y.Z -m "…"` and `git push origin vX.Y.Z`.
+- A release is: commit on `main`, then `git tag -a vX.Y.Z -m "…"` and `git push origin vX.Y.Z`
+  (ADR 0028: after `main`'s CI passed, to skip a second `scripts/check.sh`).
   The local script still works for an offline or dry build.
 - The unsigned APK passes between the jobs as an artifact; anyone who can read the workflow run can
   download it for 1 day. It holds nothing secret, and the signed APK is published anyway.

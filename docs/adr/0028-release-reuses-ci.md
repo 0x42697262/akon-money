@@ -12,7 +12,9 @@
 A release is tagged on a commit that is already on `main`, and `ci.yml` (ADR 0023) ran
 `scripts/check.sh` on it when it was pushed. The release `build` job then ran `scripts/check.sh`
 again: about 12 of a release's 24 minutes, repeating a result GitHub already has. The owner wants
-that repeat skipped, but only on evidence that cannot come from untrusted code.
+that repeat skipped, but only on evidence that cannot come from untrusted code. The rule: skip
+`scripts/check.sh` only on proof that it passed; anything unclear runs it; only a real failure fails
+the release.
 
 ## Decision
 
@@ -21,7 +23,7 @@ that repeat skipped, but only on evidence that cannot come from untrusted code.
   tag is peeled to the commit that is built, and runs `scripts/ci-passed.sh SHA` with the job's own
   token (`GH_TOKEN: ${{ github.token }}`). No new secret, no new action: `gh` is preinstalled on the
   `ubuntu-24.04` runner and has jq built in.
-- `scripts/ci-passed.sh` makes one API call, repeated while it polls:
+- `scripts/ci-passed.sh` makes one API call (retried when it fails, see below):
 
   ```sh
   gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
@@ -32,15 +34,20 @@ that repeat skipped, but only on evidence that cannot come from untrusted code.
   field again on its side (event `push`, `head_branch` `main`, `head_sha` the exact 40-hex SHA,
   `head_repository.full_name` this repository and `path` `.github/workflows/ci.yml`) and keeps only
   the newest matching run (highest id).
-  - That run `completed` with `success`: exit 0 and print the run id. The workflow outputs
-    `checks=skip`.
-  - Queued or in progress: poll every 60 s, at most 45 times (`AKON_CI_POLL_SECONDS`,
-    `AKON_CI_MAX_POLLS`); then decide as above.
-  - Completed with anything else (failure, cancelled, timed out, no conclusion), still running after
-    the last poll, gone from the API while polling, or the API failing: exit 1, and the release
-    fails with an `::error::` naming the commit. A broken or unanswered lookup never turns into a skip.
-  - No matching run: exit 3. The workflow outputs `checks=run` and the build runs `scripts/check.sh`
-    as before, e.g. for a tag on a commit that was never pushed to `main`.
+  - Skip (exit 0, prints the run id): that run is already `completed` with `success`. The workflow
+    outputs `checks=skip`.
+  - Fail (exit 1, prints the run id): that run `completed` with `failure` or `timed_out`. The release
+    fails with `::error::CI run ID on main failed for SHA. Fix main and push a new version, or re-run
+    CI if it was a flake, then re-run this release`.
+  - Run the checks (exit 3): no matching run (for example a tag on a commit never pushed to `main`),
+    a run still queued or in progress (it is never waited for), or a run that ended with anything
+    that proves neither (`cancelled`, `skipped`, `stale`, `startup_failure`, `neutral`,
+    `action_required`, no conclusion). The workflow outputs `checks=run` and the build runs
+    `scripts/check.sh` as before.
+  - Each API call has 30 s (`timeout`); a call that fails or hangs is tried again after 5 s, 3 times
+    in all. When none answers, exit 3: the checks run, the release never fails on the API. The step
+    has a 5-minute timeout. A broken or unanswered lookup never turns into a skip.
+  - The workflow fails the build on any other exit (2 is a usage error, a bug in the workflow).
 - The build step reads `steps.ci.outputs.checks`: `skip` adds `--skip-checks` and sets
   `AKON_SKIP_CHECKS_REASON="CI run ID already passed on SHA"`, which `scripts/release-android.sh` adds
   to its warning, so the log says why; `run` passes no flag; any other value fails the build.
@@ -62,18 +69,23 @@ that repeat skipped, but only on evidence that cannot come from untrusted code.
   `scripts/check.sh` and `ci.yml`. A commit that weakened them would have weakened the release's own
   `scripts/check.sh` run just the same; skipping adds no new trust.
 - Without that evidence the release runs `scripts/check.sh` itself; with contrary evidence it fails.
-- `scripts/tests/ci-passed.sh` runs the script against a fake `gh` on `PATH` (success, in progress
-  then success or failure, failure, cancelled, timed out, none, pull request only, another branch,
-  another commit, another repository, another workflow, API errors). `scripts/tests/release-workflow.sh`
-  checks the permissions, the query and its filters, that `--skip-checks` appears once, only under
-  `if [ "$CHECKS" = skip ]` from the lookup's output, and that anything but none found fails.
+- `scripts/tests/ci-passed.sh` runs the script against a fake `gh` on `PATH` (success, queued and in
+  progress, failure, timed out, every other conclusion, none, pull request only, another branch,
+  another commit, a commit equal but for its last digit, a 7-digit prefix, another repository,
+  another workflow, API errors and hangs with retries). `scripts/tests/release-workflow.sh` checks
+  the permissions, the query and its filters, the 5-minute step timeout, that `--skip-checks`
+  appears once, only under `if [ "$CHECKS" = skip ]` from the lookup's output, and that exit 1
+  fails the release with the recovery advice.
 
 ## Consequences
 
-- A release on a commit whose `main` CI passed only builds and signs (about 12 minutes saved). A tag
-  pushed right after `main` waits for that CI run (up to 45 minutes) instead of checking twice.
-- If `main`'s CI failed or was cancelled for that commit (for example a queued run replaced by a
-  newer push, ADR 0023), the release fails. Fix `main` and tag the fixed commit, or re-run the
-  cancelled CI run and then re-run the release.
+- The saving (about 12 minutes of the release's build job) comes only when the tag is pushed after
+  `main`'s CI run for that commit has passed: push `main`, wait for its green check, then push the
+  tag. Pushing both together (`git push origin main vX.Y.Z`) still works; the CI run is then not
+  finished, the release runs `scripts/check.sh` itself and takes as long as before. It never waits,
+  so it is never slower than before this change.
+- If `main`'s CI failed or timed out for that commit, the release fails: fix `main` and push a new
+  version, or re-run CI if it was a flake, then re-run the release. A cancelled run (for example a
+  queued run replaced by a newer push, ADR 0023) proves nothing, so the release just runs the checks.
 - A `main` CI run that passed despite a flaky check is trusted as it is; it is the same check.
 - A local `scripts/release-android.sh` still runs `scripts/check.sh` unless `--skip-checks` is given.

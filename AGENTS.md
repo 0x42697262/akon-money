@@ -166,15 +166,17 @@ first Kotlin release (0.4.0 was never shipped). Each new report or feature ships
 (Momentum 0.5.0, Impulse 0.6.0, Scenarios 0.7.0); fixes ship as patches (0.5.1).
 
 1. Commit everything on `main`.
-2. The owner tags and pushes: `git tag -a vX.Y.Z -m "akon-money X.Y.Z"` and
-   `git push origin main vX.Y.Z`; agents never push or create release tags.
+2. The owner pushes `main`, waits for its CI run to pass (green check), then tags and pushes the tag:
+   `git tag -a vX.Y.Z -m "akon-money X.Y.Z"` and `git push origin vX.Y.Z`. Pushing both together
+   (`git push origin main vX.Y.Z`) also works, but the release then runs `scripts/check.sh` itself
+   (ADR 0028). Agents never push or create release tags.
 3. The workflow has two jobs on separate runners. `build` has no secrets (no environment,
    `contents: read`, `actions: read`): `scripts/ci-passed.sh` (ADR 0028) looks for a `ci.yml` push run
-   on `main` for the tagged commit (waiting while it runs; failed or cancelled fails the release),
+   on `main` for the tagged commit (never waiting; failed or timed out fails the release),
    then it runs `scripts/release-android.sh X.Y.Z --no-tag --unsigned` in `nix develop .#release`
-   (`scripts/check.sh`, skipped with `--skip-checks` only when that run passed; then the unsigned
-   build) and uploads only the
-   unsigned APK as the artifact `unsigned-apk` for 1 day (it is not secret). `sign` (environment
+   (`scripts/check.sh`, skipped with `--skip-checks` only when that run already passed; then the
+   unsigned build) and uploads only the unsigned APK as the artifact `unsigned-apk` for 1 day (it is
+   not secret). `sign` (environment
    `release`, which needs the owner's approval) runs no build code: it downloads the artifact, builds
    the `.#sign` devshell before the key exists, writes the key, signs and verifies with
    `scripts/sign-apk.sh` in `nix develop .#sign` (only the release key is accepted), removes
