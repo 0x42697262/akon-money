@@ -210,7 +210,7 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions, editingEmptyN
                 onCheckedChange = actions.onShowIds,
             ),
             unusualDaysGroup(state, actions),
-            reportsGroup(state.momentum, actions.onMomentum),
+            reportsGroup(state, actions),
         )
     SettingsPage(stringResource(R.string.settings_general), actions.onBack, items)
     if (editing) {
@@ -291,7 +291,8 @@ internal fun swipeDeleteSummaries(): Map<SwipeDelete, String> =
     mapOf(SwipeDelete.Off to stringResource(R.string.settings_swipe_off_summary))
 
 @Composable
-private fun reportsGroup(momentum: MomentumRow, onMomentum: () -> Unit): Preference.PreferenceGroup {
+private fun reportsGroup(state: SettingsState, actions: SettingsActions): Preference.PreferenceGroup {
+    val momentum = state.momentum
     val amount =
         momentum.amount?.let { stringResource(R.string.settings_momentum_amount, it) }
             ?: stringResource(R.string.settings_momentum_auto)
@@ -309,11 +310,26 @@ private fun reportsGroup(momentum: MomentumRow, onMomentum: () -> Unit): Prefere
                 title = stringResource(R.string.settings_momentum),
                 subtitle = summary,
                 showChevron = true,
-                onClick = onMomentum,
+                onClick = actions.onMomentum,
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(R.string.settings_impulse),
+                subtitle = impulseSummary(state.impulse),
+                showChevron = true,
+                onClick = actions.onImpulse,
             ),
             Preference.PreferenceItem.InfoPreference(title = stringResource(R.string.settings_reports_info)),
         ),
     )
+}
+
+@Composable
+private fun impulseSummary(impulse: ImpulseRow): String {
+    val amount =
+        impulse.amount?.let { stringResource(R.string.settings_impulse_amount, it) }
+            ?: stringResource(R.string.settings_impulse_auto)
+    return impulse.tags?.let { count -> pluralStringResource(R.plurals.settings_impulse_tags, count, amount, count) }
+        ?: stringResource(R.string.settings_impulse_default_tags, amount)
 }
 
 @Composable

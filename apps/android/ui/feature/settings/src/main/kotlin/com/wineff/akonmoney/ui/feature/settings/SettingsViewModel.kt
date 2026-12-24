@@ -58,6 +58,8 @@ sealed interface ThemeSelection {
 
 data class MomentumRow(val amount: String?, val leftOut: Int)
 
+data class ImpulseRow(val amount: String?, val tags: Int?)
+
 @Immutable
 data class SettingsState(
     val load: LoadState = LoadState.Loading,
@@ -74,6 +76,16 @@ data class SettingsState(
                     settings.customThreshold(main.code)?.let { formatMoney(it, main.format(), FractionMode.Auto) }
                 }
             return MomentumRow(amount = amount, leftOut = settings.excludedTagIds.size)
+        }
+
+    val impulse: ImpulseRow
+        get() {
+            val settings = preferences.impulse.keepingTags(tagIds)
+            val amount =
+                mainCurrency?.let { main ->
+                    settings.customThreshold(main.code)?.let { formatMoney(it, main.format(), FractionMode.Auto) }
+                }
+            return ImpulseRow(amount = amount, tags = settings.tagIds?.size)
         }
 
     val homeStart: StartChoice<HomePage>
