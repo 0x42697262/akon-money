@@ -66,7 +66,7 @@ internal fun SettingsRouteContent(
     }
 }
 
-private fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavigator) = SettingsActions(
+internal fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavigator) = SettingsActions(
     onBack = navigator::back,
     onRetry = viewModel::retry,
     onOpen = { item ->
