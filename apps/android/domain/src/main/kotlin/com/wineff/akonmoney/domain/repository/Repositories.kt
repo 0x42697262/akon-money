@@ -67,6 +67,7 @@ import com.wineff.akonmoney.domain.report.ScenarioEdit
 import com.wineff.akonmoney.domain.report.ScenarioImpact
 import com.wineff.akonmoney.domain.report.ScenarioProposal
 import com.wineff.akonmoney.domain.report.ScenarioRule
+import com.wineff.akonmoney.domain.report.ScenarioRules
 import com.wineff.akonmoney.domain.report.ScenariosReport
 import com.wineff.akonmoney.domain.report.SpendingTier
 import com.wineff.akonmoney.domain.report.StoredProjection
@@ -206,6 +207,8 @@ interface ScenariosRepository {
     suspend fun rule(tag: String, edit: ScenarioEdit, exponent: Int): ScenarioRule
 
     suspend fun limit(text: String, currencyCode: String): Long
+
+    suspend fun rules(): ScenarioRules
 }
 
 interface ReportPreviewRepository {

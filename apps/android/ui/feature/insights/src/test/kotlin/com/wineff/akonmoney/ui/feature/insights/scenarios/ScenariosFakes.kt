@@ -270,6 +270,8 @@ class FakeScenariosRepository(report: ScenariosReport = SAMPLE_SCENARIOS, saved:
                 "refused",
             )
 
+    override suspend fun rules(): ScenarioRules = SCENARIO_RULES
+
     private fun ruleOf(tag: String, edit: ScenarioEdit): ScenarioRule = when (edit) {
         is ScenarioEdit.Cut -> ScenarioRule(tag, ScenarioRuleKind.Multiplier, (PERCENT - edit.percent) / PERCENT)
         is ScenarioEdit.Cap -> ScenarioRule(tag, ScenarioRuleKind.CapMonthly, edit.monthlyMinor / CENTS)

@@ -213,7 +213,8 @@ pub struct GoalTimeline {
     pub scenario_months: i64,
 }
 
-fn rules(exponent: u32) -> ScenarioRules {
+/// The rules Scenarios uses at `exponent`, without any data.
+pub fn rules(exponent: u32) -> ScenarioRules {
     ScenarioRules {
         window_months: count_u32(PROJECTION_RECENT_MONTHS),
         trim_count: count_u32(TRIM_TOP_COUNT),

@@ -11,6 +11,7 @@ import com.wineff.akonmoney.ffi.WhatIfGoalOut
 import com.wineff.akonmoney.ffi.WhatIfImpactOut
 import com.wineff.akonmoney.ffi.WhatIfProposalOut
 import com.wineff.akonmoney.ffi.WhatIfRuleRecord
+import com.wineff.akonmoney.ffi.WhatIfRulesOut
 import com.wineff.akonmoney.ffi.convertAmount as ffiConvertAmount
 import com.wineff.akonmoney.ffi.currencies as ffiCurrencies
 import com.wineff.akonmoney.ffi.evaluateAmount as ffiEvaluateAmount
@@ -23,6 +24,7 @@ import com.wineff.akonmoney.ffi.spendingTiers as ffiSpendingTiers
 import com.wineff.akonmoney.ffi.whatIfApply as ffiWhatIfApply
 import com.wineff.akonmoney.ffi.whatIfGoal as ffiWhatIfGoal
 import com.wineff.akonmoney.ffi.whatIfRule as ffiWhatIfRule
+import com.wineff.akonmoney.ffi.whatIfRules as ffiWhatIfRules
 import com.wineff.akonmoney.ffi.whatIfSolve as ffiWhatIfSolve
 
 internal interface AkonCore : AutoCloseable {
@@ -58,6 +60,8 @@ internal interface AkonCore : AutoCloseable {
     fun whatIfGoal(goalMinor: Long, setAsideMinor: Long, savingsAnnualMinor: Long): WhatIfGoalOut?
 
     fun whatIfRule(tag: String, edit: WhatIfEditInput, exponent: Int): WhatIfRuleRecord
+
+    fun whatIfRules(exponent: Int): WhatIfRulesOut
 }
 
 internal class FfiCore(path: String) : AkonCore {
@@ -106,6 +110,8 @@ internal class FfiCore(path: String) : AkonCore {
 
     override fun whatIfRule(tag: String, edit: WhatIfEditInput, exponent: Int): WhatIfRuleRecord =
         ffiWhatIfRule(tag, edit, exponent.toUInt())
+
+    override fun whatIfRules(exponent: Int): WhatIfRulesOut = ffiWhatIfRules(exponent.toUInt())
 
     override fun close() = opened.close()
 }

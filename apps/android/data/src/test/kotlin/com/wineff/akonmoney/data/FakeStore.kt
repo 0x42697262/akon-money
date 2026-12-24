@@ -54,6 +54,7 @@ import com.wineff.akonmoney.ffi.WhatIfImpactOut
 import com.wineff.akonmoney.ffi.WhatIfProposalOut
 import com.wineff.akonmoney.ffi.WhatIfReportOut
 import com.wineff.akonmoney.ffi.WhatIfRuleRecord
+import com.wineff.akonmoney.ffi.WhatIfRulesOut
 import kotlinx.coroutines.CoroutineDispatcher
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -261,6 +262,8 @@ internal class FakeCore(
 
     override fun evaluateLimit(expression: String, currencyCode: String): Long = whatIf.limit(expression, currencyCode)
 
+    override fun whatIfRules(exponent: Int): WhatIfRulesOut = whatIf.rules(exponent)
+
     override fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long =
         throw UnsupportedOperationException()
 
@@ -307,6 +310,7 @@ internal class WhatIfCalls(
     val goal: (Long, Long, Long) -> WhatIfGoalOut? = { _, _, _ -> throw UnsupportedOperationException() },
     val rule: (String, WhatIfEditInput, Int) -> WhatIfRuleRecord = { _, _, _ -> throw UnsupportedOperationException() },
     val limit: (String, String) -> Long = { _, _ -> throw UnsupportedOperationException() },
+    val rules: (Int) -> WhatIfRulesOut = { throw UnsupportedOperationException() },
 )
 
 internal data class LoggedEvent(

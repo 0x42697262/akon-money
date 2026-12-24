@@ -23,6 +23,7 @@ private fun withScenarios(settings: ScenariosSettings) = SettingsState(
     load = LoadState.Content,
     preferences = Preferences(scenarios = settings),
     mainCurrency = PHP,
+    scenarioRules = SETTINGS_SCENARIO_RULES,
 )
 
 @RunWith(AndroidJUnit4::class)

@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.data.scenarios
 
+import com.wineff.akonmoney.data.DataConstants
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.domain.report.GoalTimeline
 import com.wineff.akonmoney.domain.report.GrowthPoint
@@ -73,6 +74,10 @@ internal class ScenariosRepositoryImpl(private val runner: CoreRunner) : Scenari
 
     override suspend fun limit(text: String, currencyCode: String): Long = runner.call {
         core.evaluateLimit(text, currencyCode)
+    }
+
+    override suspend fun rules(): ScenarioRules = runner.call {
+        core.whatIfRules(DataConstants.FALLBACK_EXPONENT).toDomain()
     }
 }
 

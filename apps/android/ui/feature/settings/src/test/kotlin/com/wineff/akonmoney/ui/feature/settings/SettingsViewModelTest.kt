@@ -26,6 +26,7 @@ import com.wineff.akonmoney.domain.report.UnusualDayRule
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
 import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogEvent
@@ -100,8 +101,8 @@ class SettingsViewModelTest {
     private val currency = FakeCurrencyRepository()
     private val tags = FakeTagRepository()
 
-    private fun TestScope.started(): SettingsViewModel {
-        val viewModel = SettingsViewModel(preferences, currency, tags)
+    private fun TestScope.started(scenarios: ScenariosRepository? = null): SettingsViewModel {
+        val viewModel = SettingsViewModel(preferences, currency, tags, scenarios)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
@@ -134,7 +135,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `the scenarios summary shows the saved growth and the goal only in its currency`() = runTest(dispatcher) {
-        val viewModel = started()
+        val viewModel = started(scenarios = FakeScenariosRules())
         assertEquals(ScenariosRow(rate = null, years = null, goal = null), viewModel.state.value.scenarios)
 
         preferences.setScenariosSettings(ScenariosSettings(650, 20, 20_000_000L, null, "PHP"))
@@ -144,6 +145,14 @@ class SettingsViewModelTest {
         currency.main.value = USD
         advanceUntilIdle()
         assertEquals(ScenariosRow(rate = "6.5%", years = 20, goal = null), viewModel.state.value.scenarios)
+    }
+
+    @Test
+    fun `stored growth and years outside the rules read as the defaults`() = runTest(dispatcher) {
+        val viewModel = started(scenarios = FakeScenariosRules())
+        preferences.setScenariosSettings(ScenariosSettings(5_000, 7, null, null, null))
+        advanceUntilIdle()
+        assertEquals(ScenariosRow(rate = null, years = null, goal = null), viewModel.state.value.scenarios)
     }
 
     @Test

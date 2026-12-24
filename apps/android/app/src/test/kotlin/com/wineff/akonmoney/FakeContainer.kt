@@ -297,6 +297,8 @@ class FakeScenariosRepository : ScenariosRepository {
         ScenarioRule(tag, ScenarioRuleKind.Multiplier, 1.0)
 
     override suspend fun limit(text: String, currencyCode: String): Long = 0L
+
+    override suspend fun rules(): ScenarioRules = rules
 }
 
 class FakeReportPreviewRepository(

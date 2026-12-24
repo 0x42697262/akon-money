@@ -50,7 +50,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             NeedsDateViewModel::class.java to
                 { extras, _ -> NeedsDateViewModel(extras.createSavedStateHandle(), container.dateRepair) },
             SettingsViewModel::class.java to { _, _ ->
-                SettingsViewModel(container.preferences, container.currency, container.tags)
+                SettingsViewModel(container.preferences, container.currency, container.tags, container.scenarios)
             },
             CurrencySettingsViewModel::class.java to { extras, _ ->
                 CurrencySettingsViewModel(

@@ -483,6 +483,12 @@ fn what_if_goal(goal_minor: i64, set_aside_minor: i64, savings_annual_minor: i64
     analytics::scenarios::goal(goal_minor, set_aside_minor, savings_annual_minor).map(Into::into)
 }
 
+/// Scenarios' rules at `exponent`, for screens that show the saved settings without a report.
+#[uniffi::export]
+fn what_if_rules(exponent: u32) -> WhatIfRulesOut {
+    analytics::scenarios::rules(exponent).into()
+}
+
 /// The rule a tag-sheet change saves, in the old app's units at `exponent`.
 #[uniffi::export]
 fn what_if_rule(tag: String, edit: WhatIfEditInput, exponent: u32) -> WhatIfRuleRecord {
@@ -499,8 +505,8 @@ mod tests {
     use crate::error::FfiError;
     use crate::records::{NewExpenseInput, NewTagInput};
     use crate::scenarios::{
-        what_if_apply, what_if_goal, what_if_rule, what_if_solve, SavedWhatIfRecord, WhatIfEditInput, WhatIfGoalOut,
-        WhatIfPresetBlock, WhatIfPresetCode, WhatIfRuleKind, WhatIfRuleRecord,
+        what_if_apply, what_if_goal, what_if_rule, what_if_rules, what_if_solve, SavedWhatIfRecord, WhatIfEditInput,
+        WhatIfGoalOut, WhatIfPresetBlock, WhatIfPresetCode, WhatIfRuleKind, WhatIfRuleRecord,
     };
     use crate::store_object::Store;
     use analytics::normalize::LocalZone;
@@ -637,6 +643,14 @@ mod tests {
         assert_eq!(proposal.rules[0].tag, "Eating Out");
         drop(store);
         cleanup(&path);
+    }
+
+    #[test]
+    fn the_rules_cross_without_any_data_at_the_given_exponent() {
+        let rules = what_if_rules(2);
+        assert_eq!((rules.growth_default_bp, rules.growth_max_bp, rules.chart_years_default), (600, 1_200, 10));
+        assert_eq!(rules.cap_step_minor, 10_000);
+        assert_eq!(what_if_rules(0).cap_step_minor, 100);
     }
 
     #[test]
