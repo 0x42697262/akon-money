@@ -690,6 +690,57 @@ class ScenariosViewModelTest {
     }
 
     @Test
+    fun `a merge's undo after a later edit leaves the rules alone`() = runTest(dispatcher) {
+        val viewModel = started()
+        val events = mutableListOf<ScenariosEvent>()
+        backgroundScope.launch { viewModel.events.collect { events += it } }
+        viewModel.openSaved(0)
+        viewModel.addSuggestions()
+        viewModel.mergePreset(ScenarioPresetCode.TrimTop)
+        advanceUntilIdle()
+        viewModel.openTag("Grocery")
+        viewModel.chooseMode(ScenarioRuleKind.Multiplier)
+        advanceUntilIdle()
+        val edited = viewModel.editor().changed.map { it.name }
+
+        viewModel.undo(assertIs<ScenariosEvent.Merged>(events.single()).undo)
+        advanceUntilIdle()
+        assertEquals(edited, viewModel.editor().changed.map { it.name })
+    }
+
+    @Test
+    fun `a delete's undo does nothing once a what-if with that name exists again`() = runTest(dispatcher) {
+        val viewModel = started()
+        val events = mutableListOf<ScenariosEvent>()
+        backgroundScope.launch { viewModel.events.collect { events += it } }
+        viewModel.deleteSaved(0)
+        advanceUntilIdle()
+        viewModel.startPreset(ScenarioPresetCode.PauseTag, "Less eating out")
+        viewModel.save()
+        advanceUntilIdle()
+
+        viewModel.undo(assertIs<ScenariosEvent.Deleted>(events.first()).undo)
+        advanceUntilIdle()
+        assertEquals(listOf("Less eating out"), scenarios.stored.value.map { it.name })
+        assertEquals(ScenarioRuleKind.ZeroMonths, scenarios.stored.value.single().rules.single().kind)
+    }
+
+    @Test
+    fun `save writes an edit still queued when it was tapped`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openSaved(0)
+        viewModel.openTag("Grocery")
+        viewModel.chooseMode(ScenarioRuleKind.Multiplier)
+        advanceUntilIdle()
+        scenarios.ruleDelays.add(100L)
+        viewModel.setCut(50)
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(0.5, scenarios.stored.value.single().rules.first { it.tag == "Grocery" }.value)
+        assertFalse(viewModel.editor().dirty)
+    }
+
+    @Test
     fun `two quick deletes undo each one by its own snackbar`() = runTest(dispatcher) {
         scenarios.stored.value = listOf(LESS_EATING_OUT, OLD_COMBINED, SavedScenario("Third", emptyList()))
         val viewModel = started()
