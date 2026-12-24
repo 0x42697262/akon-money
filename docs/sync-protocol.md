@@ -991,7 +991,8 @@ Cloudflare (phase 4). The AWS fallback (`axum` and `rusqlite`) is documented, no
 Tests come first and are seen failing for the right reason (`AGENTS.md`). Fixed seeds and a fixed
 clock everywhere; every random case prints its seed. Phase 2 has no network: the server is the
 real `crates/sync` server rules over an in-memory log, and a malicious fake where stated. Tags such
-as (H1) or (M5) name the finding of this lane's first design review that the test guards.
+as (H1) or (M5) name the finding of this lane's first design review that the test guards; tags
+such as (G2-M4) name a finding of the second review.
 
 ### 19.1 Phase 2: local, in test-first order
 
@@ -1009,7 +1010,7 @@ as (H1) or (M5) name the finding of this lane's first design review that the tes
    `HLC_MS_REJECT_AT` is malformed and one just below is accepted (H2). A local bump above a winner
    at `(2^47 − 1, 0xFFFF)`, or at any value whose bump reaches `HLC_MS_LOCAL_LIMIT`, is refused
    with `SyncClockPoisoned`, writes nothing, and succeeds after a rotation's clamp; a device clock
-   at or above the limit gives `SyncDeviceClockWrong` (M6 of the second review).
+   at or above the limit gives `SyncDeviceClockWrong` (G2-M6).
 6. Rotation clamps register rows above `now + MAX_CLOCK_DRIFT_MS` and leaves the others; the new
    snapshot carries the clamped values; afterwards a restore beats a thief's far-future tombstones
    (H2).
@@ -1027,8 +1028,15 @@ as (H1) or (M5) name the finding of this lane's first design review that the tes
    re-join and rotation, and an op for one is recorded but not materialized.
 4. Nothing is captured before sign-up; sign-up fills the register for every synced row with no
    outbox rows, and the first snapshot equals the register.
-5. Identity check on open: a database whose `sync_account` does not match the identity file, or
-   has no identity file, gets its `sync_*` tables emptied; with an identity, re-join starts.
+5. Identity check on open, three cases (G2-M5):
+   - match: normal sync;
+   - **mismatch** (a readable identity naming another account or device, or no `sync_account`):
+     the `sync_*` tables are emptied and a re-join with an empty previous register starts;
+   - **unknown** (missing or unreadable identity file): the register, outbox and `sync_own_ops`
+     are kept, local edits are still captured, no network sync runs; a transient read failure on
+     one open and success on the next changes nothing;
+   - after an unknown identity, signing in to the account in `sync_account` is a re-join that
+     keeps the register and pushes the captured edits; signing in to another account is a join.
 6. An acknowledgment moves outbox rows to `sync_own_ops` and moves this device's
    `last_device_seq`; a snapshot written afterwards records that seq (M5); `OwnOps` passes for a
    tracked op and fails for a forged one; a covering snapshot prunes `sync_own_ops`.
@@ -1039,8 +1047,19 @@ as (H1) or (M5) name the finding of this lane's first design review that the tes
    device): edits above the rebuilt winner are re-stamped and pushed, edits below it are dropped
    and counted, and the automatic backup is written first (H3).
 9. Re-join after a server rollback: ops the server acknowledged and then lost are re-pushed from
-   the old register; clamped far-future stamps are not.
-10. Join to another account: local data replaced after the automatic backup; a failed backup
+   the old register; far-future states another device wrote stay clamped, while this device's own
+   far-future-bumped edits are re-pushed just above the clamped winner and counted (G2-L9).
+10. **Two offline devices during a rotation** (the phone edits X at t1, the tablet at t2 > t1):
+    after both re-join, in either order, X2 wins, as it would under plain last writer wins (G2-M4).
+11. Re-pushed states keep their original `(ms, counter)` with the new `device_id`; only a state
+    that won on the device-id tiebreak gets `tick(R.ms, R.counter + 1)`, never "now"; `l` is raised
+    to every value written; `sync_entity_prev` survives a crash mid-re-join and the re-join
+    resumes.
+12. **After a server reset, N devices re-push the same lost state:** one winner, by original
+    order, and at most one op per device per lost entity (G2-M4).
+13. Former ids: after a re-join, this device's earlier writes still count as its own for the rebase,
+    alias and renumber rules (G2-L5).
+14. Join to another account: local data replaced after the automatic backup; a failed backup
     aborts the sign-in; only `AUTO_BACKUPS_KEPT` backups are kept.
 
 **C. Merge and materialization (§7)**
@@ -1052,18 +1071,28 @@ as (H1) or (M5) name the finding of this lane's first design review that the tes
    expense. A local rename onto an alias's name is refused. **Deleting or renaming the canonical
    tag** also deletes or renames its aliases, so "Coffee" does not reappear (M2). If the canonical
    tag is deleted elsewhere, the next alias becomes canonical.
-4. A number collision: the losing tag's last writer renumbers it by an op to the largest number +
-   1; a later colliding create on a third device is resolved the same way; once the ops arrive, the
-   materialized numbers no longer change (M3). If the last writer is revoked, the first device to
-   see it renumbers without touching settings.
-5. Tag-number settings after a renumber or an alias merge: the renumbering device's own settings
-   follow the tag; settings another device wrote are unchanged.
+4. A number collision: the first device that sees it renumbers the losing tag by an op to the
+   largest number + 1; a later colliding create on a third device is resolved the same way; once
+   the ops arrive, the materialized numbers no longer change (M3). **A silent last writer** (never
+   syncs again) does not leave the tag provisional: another device renumbers it (G2-L4).
+5. Tag-number settings: the losing tag's author rewrites its own settings from the lost number to
+   the provisional one when it first sees the collision, and to the final one when the renumber
+   arrives; settings another device wrote are unchanged; after an alias merge the author's own
+   settings move to the canonical number.
 6. A renumber rewrites `tags.id` and its `expense_tags` rows with deferred foreign keys.
-7. Main currency (M4): the author writes the setting and every upsert; a concurrent edit is
-   rebased by its own last writer only after pulling to the head, never on a partial page; a
-   missing rate leaves the expense "pending rebase", out of main-currency sums, until the rate
-   arrives; two concurrent changes end with every expense in the winning currency; no other
-   device writes rebase ops.
+7. Main currency (M4): the author writes the setting and every upsert; each device rebases its
+   own mismatched expenses only after pulling to the head, never on a partial page; a missing rate
+   leaves the expense "pending rebase" until the rate arrives; two concurrent changes end with
+   every expense in the winning currency; no device rebases another device's expense before the
+   fallback applies.
+8. **An offline create before a main-currency change** (the tablet creates N under PHP at t=90,
+   the phone switches to USD at t=100, the tablet syncs at t=110) is rebased by the tablet after
+   it pulls, and no expense stays pending (G2-M3).
+9. Fallback: a mismatched expense whose last writer is revoked is rebased at once by the next
+   device that pulls; one whose writer is silent is rebased after `REBASE_FALLBACK_DAYS`;
+   concurrent fallback rebases converge (G2-M3).
+10. Every `crates/analytics` engine leaves "pending rebase" expenses out of main-currency sums and
+    reports their count, with new goldens for each engine (G2-M3).
 
 **D. Versions and validation (§7.3, §11, §12)**
 
@@ -1079,6 +1108,9 @@ as (H1) or (M5) name the finding of this lane's first design review that the tes
    lands in its own place (§7.3).
 6. A device holding pending and invalid-value ops writes a snapshot with them in `held`; a fresh
    device that loads it reaches the same outcome; compaction loses nothing.
+7. `held` stays bounded: with more than `MAX_HELD_INVALID` garbage invalid-value ops the oldest are
+   dropped, a rotation snapshot drops them all, deferred entries are always kept, and an entry a
+   newer device holds as valid comes back when that device re-joins (G2-L6).
 
 **E. Restore and migration (§8, §14.7)**
 
@@ -1097,7 +1129,12 @@ as (H1) or (M5) name the finding of this lane's first design review that the tes
    unchanged data, the live register, `sync_account` and outbox intact, and the restored state wins
    on every device, even over far-future stamps (H5, M12).
 5. Device-only keys restore only locally.
-6. A v8 database restores as a backup, and v5–v7 backups still restore. `crates/fixtures` gains a
+6. A v5 backup (no `app_state`, no saved rates) restored while signed in tombstones every synced
+   setting and saved rate on every device, after the warning that names them; a v6 backup does the
+   same for saved rates.
+7. A restore on a revoked device that still holds its identity is captured as usual; the push
+   fails with `DeviceRevoked`, and the re-join pushes the restored state.
+8. A v8 database restores as a backup, and v5–v7 backups still restore. `crates/fixtures` gains a
    byte-reproducible `synthetic-v8.db` (UUIDs from a seeded generator, in fixtures only).
 
 **F. Envelopes and tamper checks (§4, §5, §10)**, with a malicious fake server; each test asserts
@@ -1128,7 +1165,8 @@ longer locally, and every crash becomes a regression test.
   every rate); push; pull (whole or partial pages); snapshot; load a snapshot; go offline for many
   steps; a key rotation; revoke a device while it is offline with pending ops, then re-join; a
   restore while signed in; a server rollback followed by a server reset; one device's clock far
-  ahead.
+  ahead; a device's identity file becoming unreadable, then a sign-in; two devices offline during
+  a rotation, re-joining in random order.
 - **Faults:** a request dropped; a response dropped after the server stored the ops (then
   compaction); a request delivered twice; pages delivered out of order or repeated (an honest but
   flaky transport, which the client must absorb or report); a device's clock jumping forward and
@@ -1145,7 +1183,9 @@ longer locally, and every crash becomes a regression test.
   5. applying any accepted op again changes nothing; any permutation gives the same register;
   6. snapshot plus tail equals full replay;
   7. every device's `l` never goes backward, and every `device_seq` sequence is dense;
-  8. a key in `DEVICE_ONLY_KEYS` never appears in an envelope or a snapshot.
+  8. a key in `DEVICE_ONLY_KEYS` never appears in an envelope or a snapshot;
+  9. after any re-join or server reset, each entity's winner equals the winner by original
+     `(ms, counter)` order among the states the devices held (G2-M4).
 - Runs `SYNC_PROPTEST_CASES` cases in CI (a named constant; more locally through an environment
   variable read by the test harness only).
 
@@ -1195,7 +1235,16 @@ replaces Cloudflare):
   and a signed-in device keeps working while an outsider exhausts the account's login limit;
 - rotation with `reset: true` after a simulated point-in-time restore; devices detect the rollback
   and recover through the reset;
-- revocation, account deletion, dummy logins; the daily R2 copy alarm.
+- revocation, account deletion, dummy logins; the daily R2 copy alarm;
+- **server reset after a point-in-time restore** to before the latest rotation, and to before the
+  resetting device existed: the reset login with `intent: reset` succeeds without a token the
+  restored server knows, is exempt from `MAX_DEVICES`, the rotation with `reset: true` commits, and
+  every other device re-joins (G2-M1); `new_epoch` above `max(server, epoch_mark) + 1` or beyond
+  `MAX_RESET_EPOCH_JUMP` is refused (G2-L8);
+- an unknown `op_id` at a `device_seq` above `compacted_device_seq` and at or below
+  `last_device_seq` gets `409 DeviceSeqConflict` and stores nothing (G2-L3);
+- failed re-auths slow down per account after `REAUTH_FAILS_BEFORE_DELAY`, never lock out, and a
+  success resets the delay (G2-L7).
 
 ### 19.4 Phase 5: Android
 
