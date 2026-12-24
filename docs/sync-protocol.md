@@ -857,6 +857,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `SERVER_MIN_FORMAT` / `SERVER_MAX_FORMAT` | 1 / 1 | server |
 | `VALIDATION_VERSION` | 1; raised whenever a value rule is loosened | client |
 | `SNAPSHOT_FORMAT` | 1 | client |
+| `SYNC_PROPTEST_CASES` / `FUZZ_CI_SECONDS` | set in phase 2 | tests |
 | `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1` | client |
 
 Quotas and rate limits are enforced in the account's own Durable Object (exact), not only by the
@@ -889,100 +890,223 @@ Cloudflare (phase 4). The AWS fallback (`axum` and `rusqlite`) is documented, no
 ## 19. Test plan
 
 Tests come first and are seen failing for the right reason (`AGENTS.md`). Fixed seeds and a fixed
-clock everywhere; every random case prints its seed.
+clock everywhere; every random case prints its seed. Phase 2 has no network: the server is the
+real `crates/sync` server rules over an in-memory log, and a malicious fake where stated. Tags such
+as (H1) or (M5) name the finding of this lane's first design review that the test guards.
 
-### 19.1 Property-based convergence (`proptest`, phase 2)
+### 19.1 Phase 2: local, in test-first order
+
+**A. HLC and the clock (§3)**
+
+1. Text order equals tuple order (property, including counter `0` and `0xFFFF`, `ms` 0 and just
+   below `HLC_MS_REJECT_AT`).
+2. Device step for `now > l.ms`, `now == l.ms` and a backward wall-clock jump: `l` never goes
+   back. Counter overflow rolls into `ms + 1`.
+3. Receive within `MAX_CLOCK_DRIFT_MS` follows the formula; beyond it, `l` moves only by a device
+   step and the op is still applied with its own HLC.
+4. **A local edit after receiving a far-ahead op still wins on every device**: the per-entity bump
+   puts it above the winner (H1). The bump never moves `l`.
+5. Validation: an HLC whose device part differs from the header is malformed; `hlc.ms >=
+   HLC_MS_REJECT_AT` is malformed; just below is accepted and a bump from it still fits (H2).
+6. Rotation clamps register rows above `now + MAX_CLOCK_DRIFT_MS` and leaves the others; the new
+   snapshot carries the clamped values; afterwards a restore beats a thief's far-future tombstones
+   (H2).
+
+**B. Capture, outbox and identity (§8, §9, §14.3, §14.7)**
+
+1. A crash injected at each step inside a write transaction leaves no domain row, register row or
+   outbox row.
+2. Capture completeness: after every store write path (expense create, update, `set_spent_at`,
+   delete, delete many, restore many; tag create, update, delete; rename category; tag bulk add
+   and remove; CSV import; main currency rebase; `app_state` put; rate save; restore), the
+   register equals the materialized tables, with one outbox row per changed entity in
+   `device_seq` order.
+3. Device-only keys are never captured or put in a snapshot, keep their value through sign-in,
+   re-join and rotation, and an op for one is recorded but not materialized.
+4. Nothing is captured before sign-up; sign-up fills the register for every synced row with no
+   outbox rows, and the first snapshot equals the register.
+5. Identity check on open: a database whose `sync_account` does not match the identity file, or
+   has no identity file, gets its `sync_*` tables emptied; with an identity, re-join starts.
+6. An acknowledgment moves outbox rows to `sync_own_ops` and moves this device's
+   `last_device_seq`; a snapshot written afterwards records that seq (M5); `OwnOps` passes for a
+   tracked op and fails for a forged one; a covering snapshot prunes `sync_own_ops`.
+7. **Response lost, then compaction, then retry:** the server answers `duplicate, compacted` and
+   the device carries on. Variant: the device pulls first, gets `410`, loads the snapshot, and its
+   covered outbox rows are deleted (H4).
+8. **Re-join with a pending outbox** after being revoked while offline (a rotation on another
+   device): edits above the rebuilt winner are re-stamped and pushed, edits below it are dropped
+   and counted, and the automatic backup is written first (H3).
+9. Re-join after a server rollback: ops the server acknowledged and then lost are re-pushed from
+   the old register; clamped far-future stamps are not.
+10. Join to another account: local data replaced after the automatic backup; a failed backup
+    aborts the sign-in; only `AUTO_BACKUPS_KEPT` backups are kept.
+
+**C. Merge and materialization (§7)**
+
+1. Last writer wins: higher wins, lower or equal changes nothing; tombstone and resurrection;
+   idempotence and any permutation give the same register (property).
+2. A tag tombstoned and then brought back: its expense links come back.
+3. The same name created on two devices: one materialized tag, links merged, one link per
+   expense. A local rename onto an alias's name is refused. **Deleting or renaming the canonical
+   tag** also deletes or renames its aliases, so "Coffee" does not reappear (M2). If the canonical
+   tag is deleted elsewhere, the next alias becomes canonical.
+4. A number collision: the losing tag's last writer renumbers it by an op to the largest number +
+   1; a later colliding create on a third device is resolved the same way; once the ops arrive, the
+   materialized numbers no longer change (M3). If the last writer is revoked, the first device to
+   see it renumbers without touching settings.
+5. Tag-number settings after a renumber or an alias merge: the renumbering device's own settings
+   follow the tag; settings another device wrote are unchanged.
+6. A renumber rewrites `tags.id` and its `expense_tags` rows with deferred foreign keys.
+7. Main currency (M4): the author writes the setting and every upsert; a concurrent edit is
+   rebased by its own last writer only after pulling to the head, never on a partial page; a
+   missing rate leaves the expense "pending rebase", out of main-currency sums, until the rate
+   arrives; two concurrent changes end with every expense in the winning currency; no other
+   device writes rebase ops.
+
+**D. Versions and validation (§7.3, §11, §12)**
+
+1. Unknown fields survive a local edit on an older device.
+2. An op from a newer `format_version` is deferred, the cursor moves on, its `device_seq` still
+   counts; after a simulated update it is replayed, and the device ends equal to one that applied
+   it directly.
+3. **A rule loosened in a newer version does not diverge:** an invalid-value op on the old
+   `VALIDATION_VERSION` is applied after the update (M6).
+4. **Snapshot load with entities in a newer format:** they go to `sync_pending`; an unknown
+   `snapshot_format` stops with `SyncAppTooOld` (M7).
+5. The boundary table: every malformed case, every invalid-value case and every deferred case
+   lands in its own place (§7.3).
+6. A device holding pending and invalid-value ops writes a snapshot with them in `held`; a fresh
+   device that loads it reaches the same outcome; compaction loses nothing.
+
+**E. Restore and migration (§8, §14.7)**
+
+1. From each fixture (`synthetic-v5.db`, `-v6.db`, `-v7.db`) to v8: the row count of every table
+   is unchanged and every v7 column value is equal; every expense and tag has a distinct,
+   well-formed UUIDv4; `app_state` rows are byte-identical (`key`, `version`, `value`,
+   `updated_at`); the `sync_*` tables are empty; the pre-migration copy named for the fixture's
+   version (`<db>.pre-v5.bak`, `.pre-v6.bak`, `.pre-v7.bak`) exists and is logically equal to the
+   original (a canonical dump; `VACUUM INTO` is not byte-equal); opening again changes nothing.
+2. Every insert path after v8 writes a UUID (no NULL `uuid`): create, CSV import, restore many,
+   seeded tags, restore.
+3. **A v8 backup from another device restored while not signed in:** the candidate's `sync_*`
+   tables are dropped before the copy, nothing is captured, and the identity is untouched (H5).
+4. **Signed-in restore** of a v5–v7 backup and of a same-account v8 backup: exactly the expected
+   upserts and tombstones under the matching rules, all upserts before all tombstones, no ops for
+   unchanged data, the live register, `sync_account` and outbox intact, and the restored state wins
+   on every device, even over far-future stamps (H5, M12).
+5. Device-only keys restore only locally.
+6. A v8 database restores as a backup, and v5–v7 backups still restore. `crates/fixtures` gains a
+   byte-reproducible `synthetic-v8.db` (UUIDs from a seeded generator, in fixtures only).
+
+**F. Envelopes and tamper checks (§4, §5, §10)**, with a malicious fake server; each test asserts
+the exact `ErrorCode` and an unchanged local database:
+
+1. Envelope and padding encoding against frozen vectors; the 1,024-byte floor; non-zero padding
+   is malformed.
+2. `SeqGap` (one op dropped); `DeviceSeq` (a device's op dropped and renumbered, two ops
+   reordered, an old op replayed under a new seq); `OwnOps` (an op under this device's id it never
+   wrote); `Header` and `Aead` (one bit flipped in each header field and in the body, bodies swapped,
+   an envelope moved to another account or epoch, a plaintext body); `Rollback` (a lower head, an
+   older snapshot after a newer one, a lower epoch at sign-in and in a response).
+3. A newer epoch is `KeyEpochChanged` with no decryption attempted (L2).
+4. High-water marks survive sign-out, re-join and a restore; a fresh install has none.
+5. Snapshot chunks reordered, dropped or swapped fail the chunk AEAD.
+
+**G. Fuzzing:** `cargo fuzz` targets for the envelope header, the padded body, the payload JSON of
+each kind, and the snapshot document and chunk decoders; each runs `FUZZ_CI_SECONDS` in CI and
+longer locally, and every crash becomes a regression test.
+
+**H. Convergence (property-based, `proptest`)**
 
 - **Model:** `N` simulated devices (2 to 5), each a real store on an in-memory SQLite database
-  with the real capture, merge and materialization code, and one simulated server running the
-  real `crates/sync` server rules over an in-memory log.
-- **Actions:** random interleavings of: create, edit and delete expenses; create, rename and
-  delete tags; tag bulk add and remove; put settings (including tag-id settings); save rates;
-  change the main currency; push; pull (whole or partial pages); snapshot; load a snapshot; go
-  offline for many steps; a key rotation.
-- **Faults:** a request dropped; a response dropped after the server stored the ops; a request
-  delivered twice; pages delivered out of order or repeated (as an honest but flaky transport,
-  which the client must absorb or report); a device's clock jumping forward and back.
+  with the real capture, merge and materialization code, and the in-memory server.
+- **Actions:** random interleavings of: create, edit and delete expenses; create, rename, renumber
+  and delete tags, including the same name or number on two devices; tag bulk add and remove; put
+  settings (including tag-number settings); save rates; change the main currency (with and without
+  every rate); push; pull (whole or partial pages); snapshot; load a snapshot; go offline for many
+  steps; a key rotation; revoke a device while it is offline with pending ops, then re-join; a
+  restore while signed in; a server rollback followed by a server reset; one device's clock far
+  ahead.
+- **Faults:** a request dropped; a response dropped after the server stored the ops (then
+  compaction); a request delivered twice; pages delivered out of order or repeated (an honest but
+  flaky transport, which the client must absorb or report); a device's clock jumping forward and
+  back.
 - **Properties, after quiescence** (every device pushes until its outbox is empty, then pulls to
   the head):
   1. every device's materialized state (a canonical dump of expenses, tags, `app_state` and rates
-     by entity id) is byte-equal to every other's;
+     by entity id) is byte-equal to every other's, except device-only keys;
   2. it equals the reference model: for each entity, the valid op with the greatest HLC among all
-     accepted ops;
-  3. no acknowledged op is lost: each is the winner of its entity or beaten by a higher HLC;
-  4. applying any accepted op again changes nothing (idempotence); applying a set of ops in any
-     permutation gives the same register (commutativity);
-  5. snapshot plus tail equals full replay;
-  6. every device's HLC never goes backward, and every `device_seq` sequence is dense;
-  7. a key in `DEVICE_ONLY_KEYS` never appears in an envelope or a snapshot, and keeps each
-     device's own value.
+     accepted ops, then the materialization rules of §7.4 and §7.5;
+  3. no acknowledged op is lost: each is the winner of its entity or beaten by a higher HLC, also
+     across a rollback and reset;
+  4. no local edit made after a device saw an entity's winner is beaten by that winner (the bump);
+  5. applying any accepted op again changes nothing; any permutation gives the same register;
+  6. snapshot plus tail equals full replay;
+  7. every device's `l` never goes backward, and every `device_seq` sequence is dense;
+  8. a key in `DEVICE_ONLY_KEYS` never appears in an envelope or a snapshot.
 - Runs `SYNC_PROPTEST_CASES` cases in CI (a named constant; more locally through an environment
   variable read by the test harness only).
 
-### 19.2 Known-answer vectors (phases 2 and 3)
+### 19.2 Phase 3: crypto
 
-- OPAQUE: RFC 9807 Appendix C vectors for the ristretto255-SHA512 suite, through our wrapper with a
-  test-only identity key-stretching suite (the RFC vectors use the identity KSF).
-- Argon2id: RFC 9106 §5.3 (with secret and associated data), and one vector at our parameters
-  frozen from the `argon2` crate.
-- AEAD: ChaCha20-Poly1305 RFC 8439 §2.8.2, and XChaCha20-Poly1305 from
-  draft-irtf-cfrg-xchacha-03 Appendix A.3 (a draft, not an RFC).
-- HKDF-SHA256: RFC 5869 Appendix A.1–A.3.
-- Our own frozen vectors in `tests/fixtures/sync/` (generated once, then judged like the analytics
-  goldens): envelope encoding, padding, every key derivation label, `W_p` and `W_r`, recovery key
-  encoding and checksum, HLC text form and order, payload JSON per kind, snapshot chunk AAD.
+- Known-answer vectors:
+  - OPAQUE: RFC 9807 Appendix C vectors for the ristretto255-SHA512 suite, through our wrapper
+    with a test-only identity key-stretching suite (the RFC vectors use the identity KSF);
+  - Argon2id: RFC 9106 §5.3 (with secret and associated data), and one vector at our parameters
+    frozen from the `argon2` crate;
+  - AEAD: ChaCha20-Poly1305 RFC 8439 §2.8.2, and XChaCha20-Poly1305 from
+    draft-irtf-cfrg-xchacha-03 Appendix A.3 (a draft, not an RFC);
+  - HKDF-SHA256: RFC 5869 Appendix A.1–A.3;
+  - our own frozen vectors in `tests/fixtures/sync/` (generated once, then judged like the
+    analytics goldens): every key derivation label, `W_p` and `W_r` with their versions, recovery
+    key encoding and checksum, payload JSON per kind, snapshot chunk AAD.
+- Wraps: **recovery after a passphrase change** opens `W_r` at version 1 while `W_p` is at version
+  2 (M8); a wrap sealed with the wrong version fails; `409 WrapVersionStale` on a stale replace.
+- The pinned server key is checked in the registration responses of sign-up, passphrase change
+  and recovery, and in login and re-auth; a mismatch aborts before `export_key` or the upload is
+  used (L8). An unknown `ksf_version` stops with `SyncAppTooOld` before any key stretching.
+- Recovery key: non-zero spare bits and a wrong checksum are typos; case, spaces, hyphens and the
+  `I`, `L`, `O` mappings are accepted (L9).
+- Account names: NFC, locale-independent lowercase (a Turkish dotted `İ` maps the same on every
+  device), NFC again.
+- Passphrase policy: canonically equivalent inputs (precomposed and decomposed accents) give the
+  same OPAQUE result, while compatibility forms (full-width letters, ligatures) stay distinct under
+  NFC; length counted in code points after normalization (combining marks, emoji); the exact
+  boundary at `PASSPHRASE_MIN_CODE_POINTS` and `PASSPHRASE_MAX_CODE_POINTS`; blocklist hits on the
+  whole passphrase only, case-insensitive, including context words; the label boundaries at exactly
+  10 and 14, and a refusal below 10 with `SyncPassphraseWeak`.
+- The identity file and the high-water marks round-trip through AndroidKeyStore sealing, and a
+  sealed blob from another device does not open.
 
-### 19.3 Tamper and fault tests (phases 2 and 4)
+### 19.3 Phase 4: server contract tests
 
-A malicious fake server, one test per check in §10; each asserts the exact `ErrorCode` and that
-the local database is unchanged:
+One suite, run against the in-memory log and the Durable Object adapter under `wrangler dev` (the
+AWS fallback is documented, not built; if it is ever built, it must pass the same suite before it
+replaces Cloudflare):
 
-- drops one op (`SeqGap`); drops a device's op and renumbers (`DeviceSeq`);
-- reorders two ops of one device (`DeviceSeq`); replays an old op under a new seq (`DeviceSeq`);
-- returns a lower head, or an older snapshot after a newer one (`Rollback`);
-- serves an op under this device's id that it never wrote (`OwnOps`);
-- flips one bit in each header field and in the body, swaps bodies between envelopes, moves an
-  envelope to another account or epoch, sends a plaintext body (`Aead`, `Header`);
-- reorders, drops or swaps snapshot chunks (chunk AEAD);
-- answers the OPAQUE login with another server key (`SyncServerKeyMismatch`, `export_key` never
-  used);
-- dummy-record logins for unknown accounts: same response shape and size as real ones.
+- compare-and-set appends; deduplication by `op_id`, and by `device_seq` after compaction
+  (`compacted: true`); `device_seq` contiguity; padding classes; `410` after compaction; snapshot
+  compare-and-set; epoch fencing; quotas;
+- re-auth required for revoking another device, rotation, reset, passphrase change, recovery key
+  replacement, a new-epoch snapshot and account deletion; a device revokes itself with its token;
+- rate limits: `LOGIN_RATE` and `RECOVERY_RATE` per account and IP, `REAUTH_RATE` per device token,
+  and a signed-in device keeps working while an outsider exhausts the account's login limit;
+- rotation with `reset: true` after a simulated point-in-time restore; devices detect the rollback
+  and recover through the reset;
+- revocation, account deletion, dummy logins; the daily R2 copy alarm.
 
-### 19.4 Migration tests (phase 2)
+### 19.4 Phase 5: Android
 
-From each committed fixture (`synthetic-v5.db`, `-v6.db`, `-v7.db`) to v8:
+Instrumented and Roborazzi tests for the sign-in and restore warnings, the re-join summary, the
+rollback explanation and "Reset the server copy", the removal reason with its re-auth, the
+recovery key screen (screenshots blocked, last group typed back), and every sync error shown
+through `errorMessage(code)`.
 
-- the row count of every table is unchanged, and every v7 column value is byte-equal;
-- every expense and tag has a distinct, well-formed UUIDv4;
-- `app_state` rows are byte-identical (`key`, `version`, `value`, `updated_at`);
-- the `sync_*` tables are empty and nothing is captured before sign-up;
-- `<db>.pre-v7.bak` exists and equals the original file;
-- opening the migrated file again changes nothing;
-- a v8 database restores as a backup, and v5–v7 backups still restore;
-- `crates/fixtures` gains a byte-reproducible `synthetic-v8.db` (UUIDs from a seeded generator, in
-  fixtures only).
+### 19.5 Mutation tests (review)
 
-### 19.5 Server contract tests (phase 4)
-
-One suite, run in phase 4 against the in-memory log and the Durable Object adapter under
-`wrangler dev` (the AWS fallback is documented, not built; if it is ever built, it must pass the
-same suite before it replaces Cloudflare): compare-and-set, deduplication by `op_id`,
-`device_seq` contiguity, padding classes, `410` after compaction, snapshot compare-and-set, epoch
-fencing, quotas, rate limits, revocation, account deletion, and dummy logins.
-
-### 19.6 Passphrase policy tests (phase 3)
-
-Canonically equivalent inputs (precomposed and decomposed accents) give the same OPAQUE result,
-while compatibility forms (full-width letters, ligatures) stay distinct under NFC; length counted
-in code points after normalization (combining marks, emoji); the exact boundary at
-`PASSPHRASE_MIN_CODE_POINTS` and `PASSPHRASE_MAX_CODE_POINTS`; blocklist hits on the whole
-passphrase only, case-insensitive, including context words; the label boundaries at exactly 10
-and 14, and a refusal below 10 with `SyncPassphraseWeak`.
-
-### 19.7 Mutation tests (review)
-
-The reviewer runs `cargo mutants` on the merge, materialization and tamper-check modules of
-`crates/sync`; every surviving mutant is killed by a new test or justified in the review.
+The reviewer runs `cargo mutants` on the HLC, merge, materialization, re-join and tamper-check
+modules of `crates/sync`; every surviving mutant is killed by a new test or justified in the
+review.
 
 ## 20. Open items
 
