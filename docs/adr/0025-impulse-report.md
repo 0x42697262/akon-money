@@ -24,8 +24,8 @@ A new path computes only Impulse: `analytics::impulse::report` and
 `ImpulseOut`). Its rules:
 
 1. **Small (Auto).** The 35th percentile of the amounts of **every** purchase in the history (not
-   the period), rounded to the nearest ₱50 step (a half rounds up) and kept between
-   ₱50 and ₱1,000; ₱100 when that percentile is 0 (no spending yet). The steps are major units of the main
+   the period), rounded to the nearest ₱50 step (a half rounds up) and kept between ₱50 and
+   ₱1,000; ₱100 when that percentile is 0 (no spending yet). The steps are major units of the main
    currency converted with `major_to_minor` at the report exponent, so the rule is the port's
    (`crates/analytics/tests/impulse.rs` checks that Auto equals the port's whole-history line) and
    it is the same in every period. A custom amount in minor units replaces Auto; 0 or less is
@@ -111,8 +111,8 @@ number (the theme's on-surface or inverse color, or black or white for a theme w
 reaches a WCAG contrast of 4.5:1; every theme preset is checked in dark and light. The Adjust sheet (⚙, the "Adjust" link, and
 Settings → General → Reports → Impulse, which opens it with `adjust = true`) sets Auto or a custom
 amount and the impulse-prone tags, chosen with the shared tag picker and shown with its
-selected-tag chips ("Add tags", as in Momentum); Reset returns the draft to Auto and the default tags, and nothing is saved
-until Done. Insights → Reports shows Impulse live with its own summary and Retry; it loads only once
+selected-tag chips ("Add tags", as in Momentum); Reset returns the draft to Auto and the default
+tags, and nothing is saved until Done. Insights → Reports shows Impulse live with its own summary and Retry; it loads only once
 the Reports tab opens.
 
 **Shared month labels.** `MonthAxis` and `monthAxisLabels` in `:ui:core` label month bars with the
