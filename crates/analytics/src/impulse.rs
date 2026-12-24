@@ -452,6 +452,24 @@ mod tests {
     }
 
     #[test]
+    fn top_tags_come_only_from_the_headline_month_even_when_the_period_has_more() {
+        let records = vec![
+            buy(1, "2026-02-03", 5_000, &[SNACKS]),
+            buy(2, "2026-02-04", 5_000, &[SNACKS]),
+            buy(3, "2026-02-05", 5_000, &[SNACKS]),
+            buy(4, "2026-03-02", 6_000, &[COFFEE]),
+        ];
+        let options =
+            ImpulseOptions { threshold_minor: Some(10_000), tag_ids: vec![COFFEE, SNACKS], ..period("", "") };
+        let result = run(&records, &options);
+        assert_eq!(result.current.clone().unwrap().month, "2026-03");
+        let top: Vec<(i64, usize, i64)> =
+            result.top_tags.iter().map(|tag| (tag.tag_id, tag.count, tag.total_minor)).collect();
+        assert_eq!(top, [(COFFEE, 1, 6_000)]);
+        assert_eq!(result.period_count, 4);
+    }
+
+    #[test]
     fn an_expense_with_a_transfer_tag_is_never_a_purchase() {
         let records = vec![buy(1, "2026-03-02", 5_000, &[COFFEE, SAVINGS]), buy(2, "2026-03-03", 5_000, &[COFFEE])];
         let options = ImpulseOptions { threshold_minor: Some(10_000), ..period("", "") };
