@@ -565,6 +565,40 @@ class MomentumViewModelTest {
     }
 
     @Test
+    fun `adjust in the error state keeps no hidden draft that would pop open after retry`() = runTest(dispatcher) {
+        momentum.failure.failing = true
+        val viewModel = started()
+        viewModel.openAdjust()
+        advanceUntilIdle()
+
+        momentum.failure.failing = false
+        viewModel.retry()
+        advanceUntilIdle()
+
+        assertEquals(LoadState.Content, viewModel.state.value.load)
+        assertNull(viewModel.state.value.dialog)
+        assertNull(viewModel.state.value.adjust)
+    }
+
+    @Test
+    fun `changing the period closes an open purchase so it never reopens on the way back`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openEvent(503L)
+        advanceUntilIdle()
+
+        viewModel.setRange(InsightsRange.ThreeMonths)
+        viewModel.setRange(InsightsRange.All)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.dialog)
+
+        viewModel.openEvent(503L)
+        viewModel.setCustomRange(LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-31"))
+        viewModel.setRange(InsightsRange.All)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.dialog)
+    }
+
+    @Test
     fun `a refused save reports its code and keeps the sheet open`() = runTest(dispatcher) {
         val refusing =
             object : PreferencesRepository by preferences {

@@ -1,6 +1,10 @@
 package com.wineff.akonmoney.ui.feature.insights.momentum
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,6 +14,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +46,19 @@ class MomentumContentTest {
         compose.onNodeWithTag(TestTags.MOMENTUM_ADJUST_LINK).performClick()
         compose.onNodeWithTag(TestTags.MOMENTUM_SETTINGS).performClick()
         assertEquals(2, adjusted)
+    }
+
+    @Test
+    fun `the adjust button is off while the report loads or failed`() {
+        var state by mutableStateOf(MomentumState(load = LoadState.Loading))
+        compose.setContent { AkonTheme { MomentumContent(state, MomentumActions()) } }
+        compose.onNodeWithTag(TestTags.MOMENTUM_SETTINGS).assertIsNotEnabled()
+
+        state = MomentumState(load = LoadState.Error)
+        compose.onNodeWithTag(TestTags.MOMENTUM_SETTINGS).assertIsNotEnabled()
+
+        state = momentumState()
+        compose.onNodeWithTag(TestTags.MOMENTUM_SETTINGS).assertIsEnabled()
     }
 
     @Test

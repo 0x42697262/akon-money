@@ -103,7 +103,11 @@ fun MomentumContent(state: MomentumState, actions: MomentumActions, snackbarHost
                 title = stringResource(R.string.momentum_title),
                 navigateUp = actions.onBack,
                 actions = {
-                    IconButton(onClick = actions.onAdjust, modifier = Modifier.testTag(TestTags.MOMENTUM_SETTINGS)) {
+                    IconButton(
+                        onClick = actions.onAdjust,
+                        enabled = state.load == LoadState.Content,
+                        modifier = Modifier.testTag(TestTags.MOMENTUM_SETTINGS),
+                    ) {
                         Icon(AkonIcons.Settings, contentDescription = stringResource(R.string.momentum_adjust_title))
                     }
                 },

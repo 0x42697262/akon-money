@@ -135,7 +135,10 @@ class MomentumViewModel(
     init {
         if (adjust && savedState.get<Boolean>(MomentumConstants.DEEP_LINK_KEY) != true) {
             savedState[MomentumConstants.DEEP_LINK_KEY] = true
-            openAdjust()
+            viewModelScope.launch {
+                val loaded = latest.filterNotNull().first()
+                setDraft(draftOf(loaded.inputs.settings, loaded.inputs.main, loaded.report.autoThresholdMinor))
+            }
         }
     }
 
@@ -146,6 +149,7 @@ class MomentumViewModel(
             savedState[MomentumConstants.DIALOG_KEY] = true
             return
         }
+        savedState[MomentumConstants.EVENT_KEY] = null
         savedState[MomentumConstants.RANGE_KEY] = range.name
         savedState[MomentumConstants.FROM_KEY] = null
         savedState[MomentumConstants.TO_KEY] = null
@@ -153,6 +157,7 @@ class MomentumViewModel(
 
     fun setCustomRange(from: LocalDate, to: LocalDate) {
         savedState[MomentumConstants.DIALOG_KEY] = false
+        savedState[MomentumConstants.EVENT_KEY] = null
         savedState[MomentumConstants.RANGE_KEY] = InsightsRange.Custom.name
         savedState[MomentumConstants.FROM_KEY] = minOf(from, to).toString()
         savedState[MomentumConstants.TO_KEY] = maxOf(from, to).toString()
@@ -178,15 +183,9 @@ class MomentumViewModel(
     }
 
     fun openAdjust() {
-        val known = latest.value
-        if (known != null) {
-            setDraft(draftOf(known.inputs.settings, known.inputs.main, known.report.autoThresholdMinor))
-            return
-        }
-        viewModelScope.launch {
-            val loaded = latest.filterNotNull().first()
-            setDraft(draftOf(loaded.inputs.settings, loaded.inputs.main, loaded.report.autoThresholdMinor))
-        }
+        val known = latest.value ?: return
+        if (state.value.load != LoadState.Content) return
+        setDraft(draftOf(known.inputs.settings, known.inputs.main, known.report.autoThresholdMinor))
     }
 
     private fun draftOf(saved: MomentumSettings, main: Currency, auto: Long?): SavedMomentumDraft {
