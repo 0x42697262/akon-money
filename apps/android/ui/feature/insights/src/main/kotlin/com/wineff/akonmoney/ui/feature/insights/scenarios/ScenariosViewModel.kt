@@ -95,6 +95,7 @@ class ScenariosViewModel(
     private val setAsideText = savedState.getStateFlow<String?>(ScenariosConstants.SET_ASIDE_TEXT_KEY, null)
     private val retries = MutableStateFlow(0)
     private val eventChannel = Channel<ScenariosEvent>(Channel.BUFFERED)
+    private val edits = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private val latest = MutableStateFlow<Base?>(null)
     private val latestImpact = MutableStateFlow<ScenarioImpact?>(null)
     private val allTags = tags.tags().distinctUntilChanged()
@@ -188,6 +189,7 @@ class ScenariosViewModel(
             )
 
     init {
+        viewModelScope.launch { for (edit in edits) edit() }
         if (adjust && savedState.get<Boolean>(ScenariosConstants.DEEP_LINK_KEY) != true) {
             viewModelScope.launch {
                 latest.filterNotNull().first()
@@ -277,7 +279,7 @@ class ScenariosViewModel(
     fun undo(token: ScenarioUndo) {
         when (token) {
             is ScenarioUndo.Restore -> restoreDeleted(token.entry, token.at)
-            is ScenarioUndo.Rules -> if (currentRules() == token.after) setRules(token.before)
+            is ScenarioUndo.Rules -> queue { if (currentRules() == token.after) setRules(token.before) }
         }
     }
 
@@ -326,10 +328,10 @@ class ScenariosViewModel(
     fun setCapText(text: String) {
         val tag = openTagName() ?: return
         savedState[ScenariosConstants.CAP_TEXT_KEY] = text
-        viewModelScope.launch {
-            val main = latest.value?.main ?: return@launch
-            val parsed = parseAmount(text, main, allowZero = true)
-            parsed.minor?.let { applyEditNow(tag, ScenarioEdit.Cap(it)) }
+        queue {
+            val main = latest.value?.main
+            val minor = main?.let { parseAmount(text, it, allowZero = true).minor }
+            if (minor != null) applyEditNow(tag, ScenarioEdit.Cap(minor))
         }
     }
 
@@ -348,7 +350,7 @@ class ScenariosViewModel(
 
     fun removeChange() {
         val tag = openTagName() ?: return
-        setRules(withoutTag(currentRules(), tag))
+        queue { setRules(withoutTag(currentRules(), tag)) }
         closeSheet()
     }
 
@@ -394,18 +396,21 @@ class ScenariosViewModel(
         }
     }
 
-    private fun writeDraft(current: SavedScenarioDraft, base: Base, leave: Boolean) {
-        viewModelScope.launch {
-            val entry = current.toSaved()
-            if (!write(savedWith(base.scenarios, entry, current.savedName))) return@launch
-            val stored = current.copy(
-                baselineName = current.name,
-                baselineRules = ArrayList(current.rules),
-                savedName = current.name,
-            )
-            savedState[ScenariosConstants.DRAFT_KEY] = stored
-            eventChannel.send(ScenariosEvent.Saved(current.name))
-            if (leave) leaveEditor()
+    private fun writeDraft(snapshot: SavedScenarioDraft, base: Base, leave: Boolean) {
+        queue {
+            val current = draft.value ?: snapshot
+            val written = write(savedWith(base.scenarios, current.toSaved(), current.savedName))
+            if (written) {
+                editDraft {
+                    it.copy(
+                        baselineName = current.name,
+                        baselineRules = ArrayList(current.rules),
+                        savedName = current.name,
+                    )
+                }
+                eventChannel.send(ScenariosEvent.Saved(current.name))
+                if (leave) leaveEditor()
+            }
         }
     }
 
@@ -520,7 +525,11 @@ class ScenariosViewModel(
             ?: base.report.baseline.tags.firstOrNull { it.name == rule.tag }?.defaultCapMinor
 
     private fun applyEdit(tag: String, edit: ScenarioEdit) {
-        viewModelScope.launch { applyEditNow(tag, edit) }
+        queue { applyEditNow(tag, edit) }
+    }
+
+    private fun queue(edit: suspend () -> Unit) {
+        edits.trySend(edit)
     }
 
     private suspend fun applyEditNow(tag: String, edit: ScenarioEdit) {
@@ -537,11 +546,11 @@ class ScenariosViewModel(
     }
 
     private fun merge(add: List<ScenarioRule>) {
-        val current = draft.value ?: return
-        val result = merged(current.rules.toRules(), add)
-        setRules(result.rules)
         setSheet(null)
-        viewModelScope.launch {
+        queue {
+            val current = draft.value ?: return@queue
+            val result = merged(current.rules.toRules(), add)
+            setRules(result.rules)
             eventChannel.send(
                 ScenariosEvent.Merged(
                     result.added,

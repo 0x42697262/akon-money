@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -445,6 +446,44 @@ class ScenariosViewModelTest {
         viewModel.undo(deleted.undo)
         advanceUntilIdle()
         assertEquals(listOf("Less eating out", "Older"), scenarios.stored.value.map { it.name })
+    }
+
+    @Test
+    fun `tag-sheet edits land in the order they were made, even when an earlier one is slower`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.startScratch("New what-if")
+        viewModel.openTag("Grocery")
+        viewModel.chooseMode(ScenarioRuleKind.Multiplier)
+        advanceUntilIdle()
+        scenarios.ruleDelays.addAll(listOf(100L, 0L))
+        viewModel.setCut(10)
+        viewModel.setCut(50)
+        advanceUntilIdle()
+        assertEquals(50, viewModel.tagSheet().cutPct)
+
+        scenarios.ruleDelays.add(100L)
+        viewModel.setCut(20)
+        viewModel.removeChange()
+        advanceUntilIdle()
+        assertTrue(viewModel.editor().changed.isEmpty())
+    }
+
+    @Test
+    fun `an edit made while a save is being written is kept and reads as unsaved`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openSaved(0)
+        viewModel.openTag("Grocery")
+        viewModel.chooseMode(ScenarioRuleKind.Multiplier)
+        advanceUntilIdle()
+        scenarios.saveDelay = 100L
+        viewModel.save()
+        advanceTimeBy(10L)
+        viewModel.setCut(50)
+        advanceUntilIdle()
+
+        assertEquals(0.75, scenarios.stored.value.single().rules.first { it.tag == "Grocery" }.value)
+        assertEquals(50, viewModel.tagSheet().cutPct)
+        assertTrue(viewModel.editor().dirty)
     }
 
     @Test

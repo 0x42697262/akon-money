@@ -23,6 +23,7 @@ import com.wineff.akonmoney.domain.report.ScenariosReport
 import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.ui.feature.insights.FailureSwitch
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -133,6 +134,8 @@ class FakeScenariosRepository(report: ScenariosReport = SAMPLE_SCENARIOS, saved:
     val failure = FailureSwitch(failing = false)
     var unreadable = false
     var silent = false
+    val ruleDelays = ArrayDeque<Long>()
+    var saveDelay = 0L
     var reportCalls = 0
     val applied = mutableListOf<Pair<Int, Int>>()
 
@@ -149,6 +152,7 @@ class FakeScenariosRepository(report: ScenariosReport = SAMPLE_SCENARIOS, saved:
 
     override suspend fun replaceSaved(scenarios: List<SavedScenario>) {
         if (unreadable) throw DomainError.Validation(ErrorCode.SavedScenariosUnreadable, "unreadable")
+        delay(saveDelay)
         replaced += scenarios
         stored.value = scenarios
     }
@@ -254,7 +258,12 @@ class FakeScenariosRepository(report: ScenariosReport = SAMPLE_SCENARIOS, saved:
         return GoalTimeline(ceil(goalMinor.toDouble() / setAsideMinor).toLong(), ceil(goalMinor / monthly).toLong())
     }
 
-    override suspend fun rule(tag: String, edit: ScenarioEdit, exponent: Int): ScenarioRule = when (edit) {
+    override suspend fun rule(tag: String, edit: ScenarioEdit, exponent: Int): ScenarioRule {
+        delay(ruleDelays.removeFirstOrNull() ?: 0L)
+        return ruleOf(tag, edit)
+    }
+
+    private fun ruleOf(tag: String, edit: ScenarioEdit): ScenarioRule = when (edit) {
         is ScenarioEdit.Cut -> ScenarioRule(tag, ScenarioRuleKind.Multiplier, (PERCENT - edit.percent) / PERCENT)
         is ScenarioEdit.Cap -> ScenarioRule(tag, ScenarioRuleKind.CapMonthly, edit.monthlyMinor / CENTS)
         is ScenarioEdit.Pause -> ScenarioRule(tag, ScenarioRuleKind.ZeroMonths, edit.months.toDouble())
