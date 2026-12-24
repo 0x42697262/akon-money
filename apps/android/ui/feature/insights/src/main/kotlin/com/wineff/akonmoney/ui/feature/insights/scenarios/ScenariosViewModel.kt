@@ -238,7 +238,9 @@ class ScenariosViewModel(
         return true
     }
 
-    fun openNew() = setSheet(SavedSheet(SheetKinds.NEW, NewStep.Menu.name))
+    fun openNew() {
+        if (latest.value?.saved is SavedLoad.Ready) setSheet(SavedSheet(SheetKinds.NEW, NewStep.Menu.name))
+    }
 
     fun newStep(step: NewStep) {
         val current = sheet.value?.takeIf { it.kind == SheetKinds.NEW } ?: return

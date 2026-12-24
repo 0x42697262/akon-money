@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -20,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,11 +112,11 @@ private fun HomeList(home: HomeUi, actions: ScenariosActions, contentPadding: Pa
         contentPadding = contentPadding,
     ) {
         item(key = KEY_CONTEXT) { Context(home.yearly) }
-        item(key = KEY_NEW) { NewButton(actions.onNew) }
+        item(key = KEY_NEW) { NewButton(actions.onNew, enabled = home.unreadable == null) }
         item(key = KEY_LABEL) { SectionLabel(stringResource(R.string.scenarios_yours)) }
         val unreadable = home.unreadable
         when {
-            unreadable != null -> item(key = KEY_UNREADABLE) { Unreadable(errorMessage(unreadable)) }
+            unreadable != null -> item(key = KEY_UNREADABLE) { Unreadable(errorMessage(unreadable), actions.onRetry) }
 
             home.cards.isEmpty() -> item(key = KEY_NONE) { None() }
 
@@ -144,8 +146,9 @@ private fun Context(yearly: String) {
 }
 
 @Composable
-private fun NewButton(onNew: () -> Unit) {
+private fun NewButton(onNew: () -> Unit, enabled: Boolean) {
     FilledTonalButton(
+        enabled = enabled,
         onClick = onNew,
         modifier =
         Modifier
@@ -183,7 +186,7 @@ private fun None() {
 }
 
 @Composable
-private fun Unreadable(message: String) {
+private fun Unreadable(message: String, onRetry: () -> Unit) {
     Surface(
         modifier =
         Modifier
@@ -199,7 +202,17 @@ private fun Unreadable(message: String) {
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         ) {
             Icon(AkonIcons.Error, contentDescription = null)
-            Text(message, style = MaterialTheme.typography.bodyMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                Text(message, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.scenarios_unreadable_new), style = MaterialTheme.typography.bodyMedium)
+                TextButton(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                    modifier = Modifier.testTag(TestTags.SCENARIOS_RETRY),
+                ) {
+                    Text(stringResource(R.string.scenarios_retry))
+                }
+            }
         }
     }
 }

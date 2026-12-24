@@ -498,6 +498,8 @@
     <string name="scenarios_entry_month">Needs a complete month first</string>
     <string name="scenarios_context">You spend %1$s a year. Try a change and see what it frees up.</string>
     <string name="scenarios_new">New what-if</string>
+    <string name="scenarios_unreadable_new">New what-ifs are off until the saved ones can be read.</string>
+    <string name="scenarios_retry">Try again</string>
     <string name="scenarios_yours">Your what-ifs</string>
     <string name="scenarios_none_saved">Nothing saved yet.</string>
     <string name="scenarios_card_saves">Saves %1$s a year</string>

@@ -273,6 +273,7 @@ object TestTags {
     const val SCENARIOS_NEW = "scenarios_new"
     const val SCENARIOS_EMPTY = "scenarios_empty"
     const val SCENARIOS_UNREADABLE = "scenarios_unreadable"
+    const val SCENARIOS_RETRY = "scenarios_retry"
     const val SCENARIOS_CARD_PREFIX = "scenarios_card_"
     const val SCENARIOS_CARD_MENU_PREFIX = "scenarios_card_menu_"
     const val SCENARIOS_RENAME = "scenarios_rename"

@@ -54,6 +54,19 @@ class ScenariosContentTest {
     }
 
     @Test
+    fun `unreadable saved what-ifs say why new ones are off and offer a retry`() {
+        var retried = 0
+        compose.setContent {
+            AkonTheme { ScenariosContent(homeState(unreadable = true), ScenariosActions(onRetry = { retried++ })) }
+        }
+
+        compose.onNodeWithTag(TestTags.SCENARIOS_NEW).assertIsNotEnabled()
+        compose.onNodeWithText("New what-ifs are off until the saved ones can be read.").assertIsDisplayed()
+        compose.onNodeWithTag(TestTags.SCENARIOS_RETRY).performClick()
+        assertEquals(1, retried)
+    }
+
+    @Test
     fun `the editor shows the sticky savings, the changed tags first and opens a tag or the details`() {
         val calls = mutableListOf<String>()
         val actions =

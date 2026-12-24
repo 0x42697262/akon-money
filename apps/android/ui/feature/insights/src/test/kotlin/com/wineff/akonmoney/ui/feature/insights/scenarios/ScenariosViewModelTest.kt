@@ -162,6 +162,20 @@ class ScenariosViewModelTest {
     }
 
     @Test
+    fun `unreadable saved what-ifs block a new what-if and retry reads them again`() = runTest(dispatcher) {
+        scenarios.unreadable = true
+        val viewModel = started()
+        viewModel.openNew()
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.sheet)
+        scenarios.unreadable = false
+        viewModel.retry()
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.home?.unreadable)
+        assertEquals(listOf("Less eating out"), viewModel.state.value.home?.cards?.map { it.name })
+    }
+
+    @Test
     fun `the new sheet starts from a preset, the solver or scratch`() = runTest(dispatcher) {
         val viewModel = started()
         viewModel.openNew()
