@@ -657,7 +657,8 @@ then joins.
    `SyncServerKeyMismatch`.
 3. `POST /v1/login/finish` (`login_id`, finalization, device) → `account_id`, device token,
    `key_epoch`, `W_p`. A failed proof is `401 LoginFailed`, the same for an unknown account.
-4. Unwrap DK, seal it (§14.7), load the snapshot and the tail.
+4. Unwrap DK, seal it (§14.7), and download the snapshot and the tail into `sync_rejoin_stage`;
+   the join or re-join rules below apply it.
 
 **Join: signing in replaces local data** (decided 2026-12-25, A3). Two histories are never merged.
 This applies when neither the identity file nor `sync_account` names the account being signed into
