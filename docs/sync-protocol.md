@@ -435,8 +435,14 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
 SHA-256(`"akon-money/v1/recovery-checksum"` ‖ key)) = 34 bytes, written in Crockford base32 as 55
 characters in 11 groups of 5. Input ignores case, spaces and hyphens and maps `I`, `L` → `1`,
 `O` → `0`. A checksum mismatch is caught offline (`RecoveryKeyTypo`). The app shows it once at
-sign-up, asks the user to type it back, blocks screenshots, and offers a printable sheet with the
-account name and server URL.
+sign-up (and after a key rotation or a replacement), blocks screenshots, and offers a printable
+sheet with the account name and server URL.
+
+**Confirmation types back the last group only** (decided 2026-12-25, C2): the user types the last
+5 characters, compared after the same input normalization, before the key counts as saved. This
+proves the user looked at the end of the key; it does not prove the whole key was written down
+correctly. A mis-copied group elsewhere shows up only at recovery time, where the checksum reports
+a typo but cannot say which group.
 
 ### 14.2 Sign-up
 
@@ -504,7 +510,7 @@ sync settings.
 5. `POST /v1/keys/rotate` with `expected_epoch = e`, the wraps, the hash and `snapshot_id`. The
    server, atomically: sets the epoch to `e+1`, replaces the wraps, commits the snapshot, deletes
    the ops at or below `base_seq`. Afterwards it refuses ops under epoch `e` (`409 KeyEpochStale`).
-6. Show and confirm the new recovery key. Other devices sign in again with the passphrase.
+6. Show the new recovery key and confirm its last group (§14.1). Other devices sign in again with the passphrase.
 
 ### 14.6 Devices
 

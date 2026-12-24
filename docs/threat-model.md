@@ -153,6 +153,8 @@
   compromised, whoever copied DK can read data written later, until a rotation, if they also get
   the server's ciphertext (a host breach or a malicious server; the revoked token no longer pulls).
 - **A frozen or forked view** served by a malicious server is not detected in v1 (open O-7).
+- **A mis-copied recovery key** is found only at recovery: confirmation types back the last group
+  only (the owner's choice), so an error in another group is not caught at sign-up.
 - **`.db` backups are plaintext** and are the owner's responsibility once exported.
 - **Pre-1.0 `workers-rs`** and a proprietary Durable Objects API; the exit is the AWS adapter.
 
@@ -164,4 +166,4 @@
 | P2 | additive v8 migration and its tests; per-device seqs and every tamper check; deterministic merge and convergence tests; shared validation on apply; deferral; no-panic lints on `crates/sync`; fuzzing the decoders |
 | P3 | OPAQUE with Argon2id and the pinned server key; DK wraps; recovery key with checksum; XChaCha20-Poly1305 with header AAD; the accepted, pinned crates and known-answer vectors; passphrase policy and meter; AndroidKeyStore sealing; nothing secret in `app_state` |
 | P4 | per-account Durable Object; compare-and-set appends and snapshots; deduplication; epoch fencing; rate limits, size limits, padding classes, quotas; dummy records; redacted logs; Cloudflare account hardening; encrypted export; the AWS fallback adapter |
-| P5 | revoke and rotate in the UI; device list; screenshot blocking and typed confirmation of the recovery key; the "a backup is plaintext" notice; sync status and tamper errors shown through `errorMessage(code)` |
+| P5 | revoke and rotate in the UI; device list; screenshot blocking and typed confirmation of the recovery key's last group; the "a backup is plaintext" notice; sync status and tamper errors shown through `errorMessage(code)` |
