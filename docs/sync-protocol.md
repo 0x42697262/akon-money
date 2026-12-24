@@ -297,19 +297,26 @@ today.
 - **Only the author rebases everything.** The device that changes the setting writes, in one
   transaction, the `setting` op and an `expense` upsert for every rebased expense. Receivers never
   rebase the whole ledger.
-- **A concurrent edit is rebased by its own author.** After pulling to the head (never on a partial
-  page), a device looks for live expenses whose `main_currency_code` differs from the setting's
-  value, whose register HLC is above the setting's HLC, and whose register HLC carries this
-  device's id: those are its own edits made before it saw the change (or under a losing concurrent
-  change). It rebases each one with the rate rules of today and writes an upsert. Exactly one device
-  is responsible for each expense, so no op floods; two concurrent changes (USD and EUR) end with
-  the winning setting and every expense rebased to it by its last writer.
-- **If that device lacks a rate**, the expense stays as it is and the device retries when rates
-  change (rates sync too). Until then, every device treats an expense whose `main_currency_code`
-  differs from the setting as **pending rebase**: analytics leave it out of main-currency sums and
-  list it, like a rate-pending row today, so two main currencies are never added together.
-- An expense below the setting's HLC with the wrong currency cannot remain: the author's upsert for
-  it has a higher HLC.
+- **Each device rebases its own mismatched expenses.** After pulling to the head (never on a
+  partial page), a device rebases every live expense whose `main_currency_code` differs from the
+  setting's value and whose register HLC carries its current or a former id (`sync_former_ids`),
+  with the rate rules of today, and writes an upsert. There is no condition on HLC order, so this
+  covers edits and offline **creates** made before the device saw the change, and edits under a
+  losing concurrent change. A device must pull to the head before its append succeeds (§9), so
+  every expense that reaches the server after the change was written by a device that has seen
+  it. Exactly one device is responsible for each expense, so no op floods; two concurrent changes
+  (USD and EUR) end with the winning setting and every expense rebased to it.
+- **Fallback.** A mismatched expense whose last writer is revoked (per the device list), or that is
+  still mismatched `REBASE_FALLBACK_DAYS` after the setting's HLC time by this device's clock (a
+  phone in a drawer), is rebased by any device that sees it after pulling to the head. Concurrent
+  fallback rebases converge by §7.2.
+- **If the responsible device lacks a rate**, the expense stays as it is and the device retries when
+  rates change (rates sync too).
+- **Pending rebase is new behavior.** Neither `crates/store` nor `crates/analytics` has a pending
+  concept today. Phase 2 adds one: an expense whose `main_currency_code` differs from the setting
+  is "pending rebase", every report engine leaves it out of main-currency sums, and reports show
+  how many are pending, so two main currencies are never added together. The analytics goldens
+  gain cases for it (§19).
 
 ### 7.6 Settings
 
@@ -889,6 +896,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `SERVER_BACKUP_INTERVAL` | 24 hours (phase 4) | server |
 | `MAX_DEVICES` | 6 | server |
 | `AUTO_BACKUPS_KEPT` | 3 automatic sign-in backups per device | client |
+| `REBASE_FALLBACK_DAYS` | 7: after this, any device rebases a mismatched expense | client |
 | `ACCOUNT_QUOTA_BYTES` | 256 MiB | server |
 | `MAX_OPS_PER_DAY` | 100,000 per account (a restore or CSV import that changes 50,000 rows and removes as many fits in one day) | server |
 | `LOGIN_RATE` | 10 per minute per account and per IP (`/login`) | server |
@@ -1170,7 +1178,7 @@ review.
 | O-3 | **DECIDED 2026-12-25 (A1):** tag numbers are synced data, the same on every device; identity is the UUID; expense ids stay local (§4, §7.4) | done |
 | O-4 | **DECIDED 2026-12-25 (A2):** the same tag name means the same tag; offline duplicates merge deterministically on every device (§7.4) | done |
 | O-5 | **DECIDED 2026-12-25 (follows from A1):** no codec; setting values with tag numbers sync as exact strings (§7.4) | done |
-| O-6 | **RESOLVED 2026-12-25 (design, round 3):** only the author rebases the ledger; a concurrent edit is rebased by its own last writer after pulling to the head; unrebased expenses are "pending rebase" and left out of main-currency sums (§7.5) | done |
+| O-6 | **RESOLVED 2026-12-25 (design, rounds 3 and 4):** only the author rebases the ledger; each device rebases its own mismatched expenses after pulling to the head, with a fallback for revoked or silent writers; unrebased expenses are "pending rebase" and left out of main-currency sums (§7.5) | done |
 | O-7 | Fork consistency: a hash chain per device and an out-of-band head check | after v1 |
 | O-8 | Tombstone garbage collection once every device has pulled past it | after v1 |
 | O-9 | **DECIDED 2026-12-25:** `PASSPHRASE_MIN_CODE_POINTS = 12` (owner, final; NIST rev 4 says 15, see §13) | done |
