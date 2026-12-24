@@ -30,6 +30,7 @@
 | Asset | Where it lives | If disclosed | If changed or lost |
 |---|---|---|---|
 | **Expense data** (expenses, tags, settings, saved rates) | plaintext in each device's SQLite and in `.db` backups; ciphertext on the server | the owner's whole spending history | wrong totals; lost history |
+| **Automatic sign-in backups** (`akon-money-before-sign-in-<date>.db`, the newest 3) | plaintext, in app-private storage; excluded from Android backup and device transfer (`docs/facts.md` F-32, F-33); deleted on uninstall | the owner's whole spending history, like any `.db` backup | lost on uninstall; the account and other devices still hold the data |
 | **DK** (data key, one per key epoch) | sealed by AndroidKeyStore on each device; wrapped twice on the server; in memory during sync | every op and snapshot of that epoch decrypts | lost: the server copy is unreadable; devices keep local data |
 | **Passphrase** | the owner's memory or password manager; in memory only while typed | with the server's data: DK | forgotten: use the recovery key |
 | **Recovery key** | the printed sheet; in memory only while typed | with `W_r` from the server: DK; it also authorizes a passphrase reset | lost together with the passphrase: the server copy is unrecoverable |
@@ -48,6 +49,7 @@
 | **The owner's own misconfiguration** | expose a public `*.workers.dev` URL, log request bodies, leak an API token, leave spending uncapped, lose the OPAQUE setup secret | expose content: everything that reaches the server is already encrypted |
 | **A malicious server** (compromised code or operator acting against clients) | drop, reorder, replay or withhold ops; serve old snapshots; lie about the device list; guess passphrases offline from its own records | forge or alter an op without DK; make devices accept a gap, reorder or replay without a `SyncTamperSuspected` error (except a frozen or forked view, O-7) |
 | *A malicious dependency* (supply chain) | run code in the build, the app or the Worker | sign a release (the key exists only in the sign job, ADR 0022) |
+| **The owner's deploy path** (the laptop with `wrangler` and a Cloudflare API token) | deploy any Worker code: everything a malicious server can do, plus reading the OPAQUE setup secret | read content or forge ops (no DK on the server) |
 
 ## 4. What is protected and what is not
 
@@ -104,6 +106,7 @@
 | | Threat | Mitigation | Phase |
 |---|---|---|---|
 | S | Account takeover by guessing the passphrase online | OPAQUE; `LOGIN_RATE` per account and per IP in the account's Durable Object; one answer for a wrong passphrase and an unknown account | P4 |
+| D | Lockout: an attacker who knows the account name burns `LOGIN_RATE` or `RECOVERY_RATE` | signed-in devices never log in again (tokens), and re-auth is limited per device token, not per account, so they keep working; only a new sign-in or a recovery waits; per-IP limits; the account name is not public | P4 |
 | S | Account enumeration | dummy OPAQUE records and dummy recovery hashes for unknown accounts | P4 |
 | S | A stolen device token | token revocation from any other device; rotation | P4, P5 |
 | T | Appends out of order or twice | compare-and-set on the head; `UNIQUE(op_id)`; `device_seq` contiguity; single writer per account | P4 |
@@ -122,7 +125,8 @@
 | | Threat | Mitigation | Phase |
 |---|---|---|---|
 | S | Someone logs in as the owner | security-key 2FA; scoped API tokens with expiry; no global API key | P4 |
-| T | A malicious Worker is deployed | deploys only from reviewed commits; the app does not trust the server for content anyway, and the pinned key limits impersonation to a holder of the setup secret | P4 |
+| T | A malicious Worker is deployed (a stolen token, a compromised laptop, a bad dependency) | impact: it reads the OPAQUE setup secret and every account record, so it can guess every passphrase offline; it sees `auth_r` during a recovery; it can revoke devices, roll back, fork, freeze or delete data. It cannot read content or forge ops. Mitigations: only the owner deploys, from a reviewed commit, with a scoped token on a security-key account and no deploy token in CI; devices detect drops, reorders and rollbacks; the passphrase policy limits offline guessing | P4 |
+| D | Cloudflare account takeover deletes the Durable Objects and the R2 copies (same account) | every device holds the full data, and a server reset re-seeds a new deployment from one of them; whether point-in-time restore survives a deleted namespace is unverified (protocol O-24) | P4 |
 | T | A public `*.workers.dev` route or an exposed preview | `workers_dev = false` in the checked-in `wrangler.toml`; one custom route | P4 |
 | I | Secrets leak (setup secret, tokens) | `wrangler secret` with `secrets.required`; the setup secret's offline copy in the owner's password manager; never in git or logs | P4 |
 | I | Cloudflare logs show IPs and timing | accepted: metadata is not protected (§4) | — |

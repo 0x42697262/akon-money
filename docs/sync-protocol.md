@@ -836,7 +836,8 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `AUTO_BACKUPS_KEPT` | 3 automatic sign-in backups per device | client |
 | `ACCOUNT_QUOTA_BYTES` | 256 MiB | server |
 | `MAX_OPS_PER_DAY` | 100,000 per account (a restore or CSV import that changes 50,000 rows and removes as many fits in one day) | server |
-| `LOGIN_RATE` | 10 per minute per account and per IP | server |
+| `LOGIN_RATE` | 10 per minute per account and per IP (`/login`) | server |
+| `REAUTH_RATE` | 10 per minute per device token (`/reauth`), never per account, so an outsider cannot lock out signed-in devices | server |
 | `REGISTER_RATE` | 5 per hour per IP | server |
 | `RECOVERY_RATE` | 5 per hour per account and per IP | server |
 | `REAUTH_TTL` | 5 min | server |
@@ -1005,6 +1006,7 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-21 | Real WebAssembly CPU time of the OPAQUE server on Workers; Philippines latency to the nearest Durable Object location | phase 4 |
 | O-22 | Compress snapshots before encryption or not | phase 4 |
 | O-23 | Server backups to R2: retention, and the runbook to restore one (then a server reset, §14.5) | phase 4 |
+| O-24 | Whether Durable Object point-in-time restore survives a deleted namespace, and whether a copy outside the Cloudflare account is worth it | phase 4 |
 
 Owner decisions of 2026-12-25 without an open-item number:
 
