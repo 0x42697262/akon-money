@@ -40,7 +40,11 @@ internal fun presetTitle(code: ScenarioPresetCode, trimCount: Int): String = whe
 
 @Composable
 internal fun presetBody(preset: PresetUi): String = when (preset.code) {
-    ScenarioPresetCode.TrimTop -> stringResource(R.string.scenarios_preset_trim_top_body, preset.trimCount)
+    ScenarioPresetCode.TrimTop -> stringResource(
+        R.string.scenarios_preset_trim_top_body,
+        preset.trimCount,
+        preset.trimCutPct,
+    )
 
     ScenarioPresetCode.CapSpikes -> stringResource(R.string.scenarios_preset_cap_spikes_body)
 

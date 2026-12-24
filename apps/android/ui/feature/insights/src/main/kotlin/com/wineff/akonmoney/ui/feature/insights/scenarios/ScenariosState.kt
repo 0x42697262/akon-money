@@ -122,6 +122,7 @@ data class PresetUi(
     val pausedTag: String?,
     val block: ScenarioPresetBlock?,
     val trimCount: Int,
+    val trimCutPct: Int,
     val pauseMonths: Int,
     val largeFloor: String,
 )

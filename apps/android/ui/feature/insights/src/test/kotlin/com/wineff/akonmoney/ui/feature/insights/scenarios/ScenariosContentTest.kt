@@ -211,6 +211,28 @@ class ScenariosContentTest {
     }
 
     @Test
+    fun `the trim preset names the cut the rules give it`() {
+        val presets = presetSamples().map {
+            if (it.code ==
+                ScenarioPresetCode.TrimTop
+            ) {
+                it.copy(trimCutPct = 40)
+            } else {
+                it
+            }
+        }
+        compose.setContent {
+            AkonTheme {
+                ScenarioSheetFrame {
+                    NewSheetContent(ScenarioSheet.New(NewStep.Suggest, presets, null, "₱"), ScenariosActions())
+                }
+            }
+        }
+
+        compose.onNodeWithText("Spends 40% less on your 3 biggest flexible tags").assertIsDisplayed()
+    }
+
+    @Test
     fun `the unsaved dialog keeps, discards or saves`() {
         val calls = mutableListOf<String>()
         val actions =

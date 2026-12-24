@@ -160,6 +160,7 @@ internal fun presetsUi(report: ScenariosReport, format: CurrencyFormat): List<Pr
         pausedTag = it.pausedTag,
         block = it.block,
         trimCount = report.rules.trimCount,
+        trimCutPct = report.rules.trimCutPct,
         pauseMonths = report.rules.pausePresetMonths,
         largeFloor = money(report.rules.largeFloorMinor, format),
     )

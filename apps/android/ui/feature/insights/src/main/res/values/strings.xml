@@ -530,7 +530,7 @@
     <string name="scenarios_preset_match_last_year">Last year’s pace</string>
     <string name="scenarios_preset_pause_tag">Pause one tag</string>
     <string name="scenarios_preset_bank_large">Set aside big buys</string>
-    <string name="scenarios_preset_trim_top_body">Halves your %1$d biggest flexible tags</string>
+    <string name="scenarios_preset_trim_top_body">Spends %2$d%% less on your %1$d biggest flexible tags</string>
     <string name="scenarios_preset_cap_spikes_body">Keeps each tag at its usual month</string>
     <string name="scenarios_preset_match_last_year_body">Scales every tag to last year’s level</string>
     <plurals name="scenarios_preset_pause_tag_body">
