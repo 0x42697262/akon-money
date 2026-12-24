@@ -385,13 +385,15 @@ class MomentumViewModelTest {
 
     @Test
     fun `the deep link opens adjust once, not again after a restore`() = runTest(dispatcher) {
-        val handle = SavedStateHandle()
-        val viewModel = started(handle, adjust = true)
-        assertEquals(MomentumDialog.Adjust, viewModel.state.value.dialog)
+        val first = SavedStateHandle()
+        assertEquals(MomentumDialog.Adjust, started(first, adjust = true).state.value.dialog)
+        val second = first.afterProcessDeath()
+        val stillOpen = started(second, adjust = true)
+        assertEquals(MomentumDialog.Adjust, stillOpen.state.value.dialog)
 
-        viewModel.dismissDialog()
+        stillOpen.dismissDialog()
         advanceUntilIdle()
-        val restored = started(handle, adjust = true)
+        val restored = started(second.afterProcessDeath(), adjust = true)
 
         assertNull(restored.state.value.dialog)
     }
