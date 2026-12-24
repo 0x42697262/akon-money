@@ -236,7 +236,8 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   "November so far" (only for the current month), the rate, the total, "N of M purchases", the
   average, the trend pill (▲ N pts / ▼ N pts / ≈ Flat / No earlier month), "Up from 39% in
   October. Mostly Coffee and Snacks." and "Small = ₱150 or less (Auto · 7 tags)" with **Adjust**.
-  On **This month** the trend still compares with last month.
+  On **This month** the trend still compares with last month. A Custom range from mid-March to
+  mid-April counts only those days in the April headline, the bars, the top tags and the weekdays.
 - [ ] On a fresh install (no saved Impulse settings) the tags are Coffee, Snacks, Eating Out, Fun,
   Gadgets, Clothes and Gifts if they exist; an expense tagged Lunch + Coffee counts as a small
   extra.
@@ -251,7 +252,7 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   the smallest 35% of all your purchases, rounded to ₱50, between ₱50 and ₱1,000. Right now that is
   ₱X" and the same Auto in every period; Custom amount checks the field like Momentum ("Enter an
   amount above ₱0"); removing every tag shows "Choose at least one tag" and Done is off; "That
-  makes N small extras in November (X% of purchases)" follows the draft; **Choose tags** opens the
+  makes N small extras in November (X% of purchases)" follows the draft; **Add tags** opens the
   shared tag picker and the chips match it; Reset to defaults returns to Auto and the default tags
   without saving; Done saves and reloads.
 - [ ] Settings → General → **Reports → Impulse** shows "Auto, default tags" before the first save,
@@ -262,6 +263,9 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   stays chosen under the new ID. Delete a chosen tag, then create a new tag (it may get the same
   ID): the new tag is not chosen. Delete every chosen tag: Impulse returns to the default names.
 - [ ] After changing the main currency, a custom amount reads as Auto until it is entered again.
+- [ ] At 200% text the weekday values move under their bars and every bar starts and ends at the
+  same x; the heat headers read Night / Morn. / Aft. / Eve. and the legend never starts a line with
+  "·". A selected month keeps its label even when the labels are thinned.
 - [ ] A period without spending shows "No spending in this period"; no spending at all shows "No
   spending yet"; a failing load shows the error screen with **Retry**, and the Reports row shows
   its own **Try again**. 200% text and the light theme keep every amount and label readable.
