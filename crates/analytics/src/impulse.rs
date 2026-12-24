@@ -185,9 +185,9 @@ fn active_tags(tags: &[TagRef], chosen: &[i64]) -> (Vec<i64>, Vec<i64>, bool) {
     }
 }
 
-/// Impulse over the spending expenses in `options.from..=options.to` (empty = open). The Auto
-/// amount reads the whole history and the trend reads the calendar month before the headline
-/// month, also outside the period. `tags` are every tag in the store, for the default names.
+/// Impulse over the spending expenses in `options.from..=options.to` (empty = open). The month
+/// rows and the headline read only the period; the Auto amount reads the whole history and the
+/// trend reads the whole calendar month before the headline month, also outside the period. `tags` are every tag in the store, for the default names.
 pub fn report(records: &[Expense], tags: &[TagRef], options: &ImpulseOptions, zone: &LocalZone) -> Impulse {
     let exponent = report_exponent(records);
     let rules = rules(exponent);
@@ -205,8 +205,8 @@ pub fn report(records: &[Expense], tags: &[TagRef], options: &ImpulseOptions, zo
         by_id.get(&txn.id).and_then(|expense| expense.tags.iter().find(|tag| chosen.contains(&tag.id)))
     };
     let is_small = |txn: &Txn| matched_tag(txn).is_some();
-    let month_row = |month: &str| -> ImpulseMonth {
-        let all: Vec<&Txn> = txns.iter().filter(|txn| txn.month() == month).collect();
+    let month_row = |pool: &[&Txn], month: &str| -> ImpulseMonth {
+        let all: Vec<&Txn> = pool.iter().copied().filter(|txn| txn.month() == month).collect();
         let small: Vec<i64> = all.iter().filter(|txn| is_small(txn)).map(|txn| txn.amount).collect();
         ImpulseMonth {
             month: month.to_string(),
@@ -217,16 +217,20 @@ pub fn report(records: &[Expense], tags: &[TagRef], options: &ImpulseOptions, zo
         }
     };
 
+    let history: Vec<&Txn> = txns.iter().collect();
     let scoped: Vec<&Txn> = txns.iter().filter(|txn| in_period(txn, options)).collect();
     let months: Vec<ImpulseMonth> = match (scoped.first(), scoped.last()) {
-        (Some(first), Some(last)) => {
-            month_range(month_of(&first.date), month_of(&last.date)).iter().map(|month| month_row(month)).collect()
-        }
+        (Some(first), Some(last)) => month_range(month_of(&first.date), month_of(&last.date))
+            .iter()
+            .map(|month| month_row(&scoped, month))
+            .collect(),
         _ => Vec::new(),
     };
     let current = months.last().cloned();
-    let previous =
-        current.as_ref().map(|month| month_row(&add_months(&month.month, -1))).filter(|month| month.purchase_count > 0);
+    let previous = current
+        .as_ref()
+        .map(|month| month_row(&history, &add_months(&month.month, -1)))
+        .filter(|month| month.purchase_count > 0);
     let (trend, trend_delta_pts) = match (&current, &previous) {
         (Some(now), Some(before)) => {
             let delta = now.rate_pct - before.rate_pct;
@@ -505,6 +509,31 @@ mod tests {
         down.extend(month_of_buys(100, "2026-03", 2, 10));
         let result = run(&down, &options);
         assert_eq!(result.trend, ImpulseTrend::Down);
+    }
+
+    #[test]
+    fn a_mid_month_custom_range_counts_only_its_own_days_in_the_bars_and_the_headline() {
+        let records = vec![
+            buy(1, "2026-03-01", 5_000, &[COFFEE]),
+            buy(2, "2026-03-20", 5_000, &[COFFEE]),
+            buy(3, "2026-04-05", 5_000, &[COFFEE]),
+            buy(4, "2026-04-25", 5_000, &[COFFEE]),
+            buy(5, "2026-04-26", 5_000, &[SNACKS]),
+            buy(6, "2026-04-08", 90_000, &[LUNCH]),
+        ];
+        let options = ImpulseOptions { threshold_minor: Some(10_000), ..period("2026-03-15", "2026-04-10") };
+        let result = run(&records, &options);
+        let months: Vec<(&str, usize, usize)> =
+            result.months.iter().map(|month| (month.month.as_str(), month.small_count, month.purchase_count)).collect();
+        assert_eq!(months, [("2026-03", 1, 1), ("2026-04", 1, 2)]);
+        let current = result.current.clone().unwrap();
+        assert_eq!((current.small_count, current.small_total_minor), (1, 5_000));
+        assert_eq!(result.top_tags.iter().map(|tag| (tag.tag_id, tag.count)).collect::<Vec<_>>(), [(COFFEE, 1)]);
+        assert_eq!(result.period_count, 2);
+        assert_eq!(result.weekdays.iter().map(|day| day.count).sum::<usize>(), 2);
+        assert_eq!(result.months.iter().map(|month| month.small_count).sum::<usize>(), result.period_count);
+        let previous = result.previous.unwrap();
+        assert_eq!((previous.month.as_str(), previous.small_count, previous.purchase_count), ("2026-03", 2, 2));
     }
 
     #[test]
