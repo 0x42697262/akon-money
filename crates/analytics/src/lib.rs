@@ -27,4 +27,5 @@ pub mod ordered;
 pub mod overview;
 pub mod report;
 pub mod stats;
+pub mod tag_defaults;
 pub mod tiers;
