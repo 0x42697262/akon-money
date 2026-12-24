@@ -253,12 +253,26 @@ register is materialized, as pure functions of the live register, so they conver
 
 ### 7.5 Main currency changes
 
-Changing `akon-money:main-currency:v1` rebases every expense's main amount in Rust. A device that
-changes it writes, in one transaction, the `setting` op and an `expense` upsert for every rebased
-expense. An expense edited concurrently on another device under the old main currency can win by
-HLC and then holds the old `main_currency_code`. Proposed rule: after a pull, a device that finds
-live expenses whose `main_currency_code` differs from the setting rebases them and writes upserts;
-devices that do this concurrently write equivalent states and converge by 7.2. (**open O-6**.)
+Changing `akon-money:main-currency:v1` rebases every expense's main amount in Rust, and fails as a
+whole without a rate for every foreign expense date (`RateMissing`, `MainCurrencyNeedsDates`), as
+today.
+
+- **Only the author rebases everything.** The device that changes the setting writes, in one
+  transaction, the `setting` op and an `expense` upsert for every rebased expense. Receivers never
+  rebase the whole ledger.
+- **A concurrent edit is rebased by its own author.** After pulling to the head (never on a partial
+  page), a device looks for live expenses whose `main_currency_code` differs from the setting's
+  value, whose register HLC is above the setting's HLC, and whose register HLC carries this
+  device's id: those are its own edits made before it saw the change (or under a losing concurrent
+  change). It rebases each one with the rate rules of today and writes an upsert. Exactly one device
+  is responsible for each expense, so no op floods; two concurrent changes (USD and EUR) end with
+  the winning setting and every expense rebased to it by its last writer.
+- **If that device lacks a rate**, the expense stays as it is and the device retries when rates
+  change (rates sync too). Until then, every device treats an expense whose `main_currency_code`
+  differs from the setting as **pending rebase**: analytics leave it out of main-currency sums and
+  list it, like a rate-pending row today, so two main currencies are never added together.
+- An expense below the setting's HLC with the wrong currency cannot remain: the author's upsert for
+  it has a higher HLC.
 
 ### 7.6 Settings
 
@@ -931,7 +945,7 @@ The reviewer runs `cargo mutants` on the merge, materialization and tamper-check
 | O-3 | **DECIDED 2026-12-25 (A1):** tag numbers are synced data, the same on every device; identity is the UUID; expense ids stay local (§4, §7.4) | done |
 | O-4 | **DECIDED 2026-12-25 (A2):** the same tag name means the same tag; offline duplicates merge deterministically on every device (§7.4) | done |
 | O-5 | **DECIDED 2026-12-25 (follows from A1):** no codec; setting values with tag numbers sync as exact strings (§7.4) | done |
-| O-6 | Main currency changes racing with expense edits (§7.5) | phase 2 |
+| O-6 | **RESOLVED 2026-12-25 (design, round 3):** only the author rebases the ledger; a concurrent edit is rebased by its own last writer after pulling to the head; unrebased expenses are "pending rebase" and left out of main-currency sums (§7.5) | done |
 | O-7 | Fork consistency: a hash chain per device and an out-of-band head check | after v1 |
 | O-8 | Tombstone garbage collection once every device has pulled past it | after v1 |
 | O-9 | **DECIDED 2026-12-25:** `PASSPHRASE_MIN_CODE_POINTS = 12` (owner, final; NIST rev 4 says 15, see §13) | done |
