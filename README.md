@@ -155,7 +155,8 @@ scripts/release-android.sh 0.4.1   # runs check.sh, unsigned build, scripts/sign
 
 Pushing a `vX.Y.Z` tag builds the APK unsigned in a GitHub Actions job without secrets, signs it
 in a separate job that runs no build code and attaches it to a GitHub release
-(`.github/workflows/release.yml`).
+(`.github/workflows/release.yml`). Push the tag after `main`'s CI has passed on that commit and the
+release skips running `scripts/check.sh` again (ADR 0028).
 Every push to `main` and every pull request runs `scripts/check.sh` and `main` warms the release
 caches (`.github/workflows/ci.yml`).
 

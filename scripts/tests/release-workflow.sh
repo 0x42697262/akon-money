@@ -1,12 +1,21 @@
 #!/usr/bin/env bash
 # Proves .github/workflows/release.yml keeps the key away from the build: no secrets outside the sign
 # job, no build code in it, the sign shell built before the key exists, the key always removed, the
-# build only restoring caches, no cache in the sign job, and every action pinned to a commit SHA.
-# Usage: scripts/tests/release-workflow.sh [WORKFLOW]
+# build only restoring caches, no cache in the sign job, and every action pinned to a commit SHA. Also that
+# the build skips scripts/check.sh only when scripts/ci-passed.sh found a passing push-to-main CI run for
+# the checked-out commit, that the lookup never waits (a 5-minute step timeout), that its exit 1 (a failed
+# or timed-out run) fails the release with recovery advice while exit 3 runs the checks, and that only the
+# build job can read Actions runs (ADR 0028).
+# Usage: scripts/tests/release-workflow.sh [WORKFLOW [CI_PASSED_SCRIPT]]
+# The single-quoted patterns match literal $ text in the workflow and the script.
+# shellcheck disable=SC2016
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 workflow="${1:-$repo_root/.github/workflows/release.yml}"
+ci_passed="${2:-$repo_root/scripts/ci-passed.sh}"
+
+readonly LOOKUP_MAX_MINUTES=5
 
 failures=0
 check() {
@@ -80,6 +89,79 @@ actions_pinned() {
   [ -n "$uses" ] && ! grep -vqE 'uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}( |$)' <<<"$uses"
 }
 
+permissions_of() {
+  awk -F '\t' '
+    $2 ~ /^    permissions:/ { inside = 1; rest = $2; sub(/^    permissions: */, "", rest); if (rest != "") print rest; next }
+    inside && $2 ~ /^      [^ ]/ { line = $2; sub(/^ +/, "", line); print line; next }
+    inside { exit }
+  ' <<<"$1" | sort | paste -sd ',' -
+}
+build_permissions_exact() {
+  [ "$(permissions_of "$build")" = "actions: read,contents: read" ]
+}
+sign_permissions_exact() {
+  [ "$(permissions_of "$sign")" = "contents: write" ] && ! grep -qE $'\t +actions:' <<<"$sign"
+}
+
+lookup_line="$(first_line "$build" "id: ci")"
+lookup=""
+if [ -n "$lookup_line" ]; then
+  lookup="$(step_of "$build" "$lookup_line")"
+fi
+build_line="$(first_line "$build" "release-android.sh")"
+build_step=""
+if [ -n "$build_line" ]; then
+  build_step="$(step_of "$build" "$build_line")"
+fi
+checkout_line="$(first_line "$build" "uses: actions/checkout@")"
+
+lookup_asks_about_the_checked_out_commit() {
+  [ -n "$lookup" ] && grep -qE $'\t +id: ci$' <<<"$lookup" \
+    && grep -qF $'\t''          sha="$(git rev-parse '\''HEAD^{commit}'\'')"' <<<"$lookup" \
+    && grep -qF 'run_id="$(scripts/ci-passed.sh "$sha")" || status=$?' <<<"$lookup" \
+    && grep -qE $'\t +GH_TOKEN: \\$\\{\\{ github\\.token \\}\\}$' <<<"$lookup" \
+    && [ -n "$checkout_line" ] && [ -n "$build_line" ] \
+    && [ "$checkout_line" -lt "$lookup_line" ] && [ "$lookup_line" -lt "$build_line" ]
+}
+ci_query_filters_push_main_and_sha() {
+  [ -f "$ci_passed" ] \
+    && grep -qxF 'readonly CI_WORKFLOW_FILE="ci.yml"' "$ci_passed" \
+    && grep -qxF 'readonly CI_EVENT="push"' "$ci_passed" \
+    && grep -qxF 'readonly CI_BRANCH="main"' "$ci_passed" \
+    && grep -qF 'gh api -X GET "repos/$repo/actions/workflows/$CI_WORKFLOW_FILE/runs"' "$ci_passed" \
+    && grep -qF -- '-f "event=$CI_EVENT" -f "branch=$CI_BRANCH" -f "head_sha=$sha"' "$ci_passed" \
+    && grep -qF '$2 == event && $3 == branch && $4 == sha && $7 == repo && $8 == path' "$ci_passed"
+}
+skip_checks_only_when_ci_passed() {
+  local skip_lines control
+  skip_lines="$(grep -c -- '--skip-checks' "$workflow" || true)"
+  [ "$skip_lines" = 1 ] && [ -n "$build_step" ] && grep -qF -- '--skip-checks' <<<"$build_step" \
+    && grep -qE $'\t +CHECKS: \\$\\{\\{ steps\\.ci\\.outputs\\.checks \\}\\}$' <<<"$build_step" \
+    && ! grep -qE $'\t +if:' <<<"$build_step" || return 1
+  control="$(awk -F '\t' '
+    $2 ~ /^ +(if|elif|else|fi)( |;|$)/ { last = $2 }
+    index($2, "--skip-checks") { print last; exit }
+  ' <<<"$build_step")"
+  [ "$control" = '          if [ "$CHECKS" = skip ]; then' ] \
+    && grep -qF $'\t''            skip_checks=(--skip-checks)' <<<"$build_step" \
+    && grep -qF '          elif [ "$CHECKS" != run ]; then' <<<"$build_step"
+}
+lookup_does_not_wait() {
+  local minutes
+  minutes="$(awk -F '\t' '$2 ~ /^        timeout-minutes: [0-9]+$/ { sub(/.*: /, "", $2); print $2 }' <<<"$lookup")"
+  [ -n "$minutes" ] && [ "$minutes" -le "$LOOKUP_MAX_MINUTES" ]
+}
+failed_ci_fails_the_release() {
+  [ -n "$lookup" ] \
+    && [ "$(grep -c 'checks=skip' "$workflow" || true)" = 1 ] \
+    && [ "$(grep -c 'checks=run' "$workflow" || true)" = 1 ] \
+    && grep -qE $'\t {12}0\\) echo "checks=skip" >> "\\$GITHUB_OUTPUT" ;;$' <<<"$lookup" \
+    && grep -qE $'\t {12}3\\) echo "checks=run" >> "\\$GITHUB_OUTPUT" ;;$' <<<"$lookup" \
+    && grep -qE $'\t {12}1\\) echo "::error::CI run \\$run_id on main failed for \\$sha[^"]*re-run CI[^"]*re-run[^"]*"; exit 1 ;;$' <<<"$lookup" \
+    && grep -qE $'\t {12}\\*\\) echo "::error::[^"]*"; exit 1 ;;$' <<<"$lookup" \
+    && ! grep -qE 'continue-on-error' <<<"$build"
+}
+
 check "the workflow has a build job and a sign job that needs it" has_jobs
 check "the build job has no environment and no secrets" build_has_no_secrets
 check "no secret is used outside the sign job" secrets_only_in_sign
@@ -89,5 +171,14 @@ check "the key removal step runs always" key_removal_always_runs
 check "the build job only restores caches and never saves one" build_never_saves_a_cache
 check "the sign job has no cache step" sign_has_no_cache
 check "every action is pinned to a 40-hex commit SHA" actions_pinned
+check "the build job's token is exactly contents: read and actions: read" build_permissions_exact
+check "the sign job's token is exactly contents: write, with no actions: permission" sign_permissions_exact
+check "after checkout and before the build, the CI lookup asks about the checked-out commit" \
+  lookup_asks_about_the_checked_out_commit
+check "the CI lookup asks only for ci.yml push runs on main for the exact SHA" ci_query_filters_push_main_and_sha
+check "--skip-checks is passed only when the CI lookup's output is skip" skip_checks_only_when_ci_passed
+check "the CI lookup never waits for a run: its step times out within $LOOKUP_MAX_MINUTES minutes" lookup_does_not_wait
+check "a failed or timed-out CI run fails the release with recovery advice; exit 3 runs the checks" \
+  failed_ci_fails_the_release
 
 [ "$failures" = 0 ]

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Release build of the Kotlin app (D-49): unsigned arm64 APK in dist/, signed by scripts/sign-apk.sh, and an
 # annotated tag vVERSION on HEAD. Runs scripts/check.sh first unless --skip-checks; --unsigned stops before signing.
+# With --skip-checks, AKON_SKIP_CHECKS_REASON (if set) is added to the warning, e.g. which CI run already passed.
 # Usage: scripts/release-android.sh VERSION [--no-tag] [--skip-checks] [--unsigned]
 set -euo pipefail
 
@@ -62,7 +63,7 @@ fi
 if [ "$run_checks" = 1 ]; then
   "$repo_root/scripts/check.sh"
 else
-  echo "WARNING: --skip-checks given; releasing without scripts/check.sh" >&2
+  echo "WARNING: --skip-checks given; releasing without scripts/check.sh${AKON_SKIP_CHECKS_REASON:+: $AKON_SKIP_CHECKS_REASON}" >&2
 fi
 
 no_keystore="/dev/null/no-keystore.properties"
