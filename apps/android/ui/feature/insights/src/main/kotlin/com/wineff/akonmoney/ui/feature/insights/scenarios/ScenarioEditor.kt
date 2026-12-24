@@ -60,7 +60,6 @@ import com.wineff.akonmoney.ui.core.components.color
 import com.wineff.akonmoney.ui.core.components.glyph
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.InsightIcons
-import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.insights.HintText
 import com.wineff.akonmoney.ui.feature.insights.NameAmountRow
@@ -127,7 +126,7 @@ private fun EditorTitle(editor: EditorUi, onRename: () -> Unit) {
                 modifier =
                 Modifier
                     .size(DirtyDot)
-                    .background(MaterialTheme.akonColors.warn, CircleShape)
+                    .background(scenarioWarn(), CircleShape)
                     .semantics { contentDescription = unsaved }
                     .testTag(TestTags.SCENARIOS_DIRTY),
             )
@@ -243,7 +242,7 @@ private fun StickyHeadline(editor: EditorUi, modifier: Modifier) {
 @Composable
 internal fun highlighted(text: String, part: String) = buildAnnotatedString {
     val start = text.indexOf(part)
-    val good = MaterialTheme.akonColors.good
+    val good = scenarioGood()
     if (start < 0) {
         append(text)
     } else {
@@ -404,7 +403,7 @@ private fun TagRowWords(row: TagRowUi) {
         Text(
             stringResource(R.string.scenarios_no_spending),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.akonColors.warn,
+            color = scenarioWarn(),
         )
     }
 }

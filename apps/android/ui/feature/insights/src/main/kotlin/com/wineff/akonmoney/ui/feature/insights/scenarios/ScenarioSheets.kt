@@ -55,7 +55,6 @@ import com.wineff.akonmoney.ui.core.components.glyph
 import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.InsightIcons
-import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.insights.HintText
 import com.wineff.akonmoney.ui.feature.insights.R
@@ -218,7 +217,7 @@ private fun PresetList(presets: List<PresetUi>, onPick: (ScenarioPresetCode, Str
                             Text(
                                 stringResource(R.string.scenarios_preset_saves, preset.savings),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.akonColors.good,
+                                color = scenarioGood(),
                                 textAlign = TextAlign.End,
                             )
                         }

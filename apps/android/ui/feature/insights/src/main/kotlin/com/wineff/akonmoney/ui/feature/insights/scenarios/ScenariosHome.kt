@@ -46,7 +46,6 @@ import com.wineff.akonmoney.ui.core.components.glyph
 import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.InsightIcons
-import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.insights.HintText
 import com.wineff.akonmoney.ui.feature.insights.R
@@ -241,7 +240,7 @@ private fun SavedCard(card: CardUi, index: Int, actions: ScenariosActions, modif
 private fun Saves(savings: String) {
     val template = stringResource(R.string.scenarios_card_saves, savings)
     val start = template.indexOf(savings)
-    val good = MaterialTheme.akonColors.good
+    val good = scenarioGood()
     val text =
         buildAnnotatedString {
             if (start < 0) {

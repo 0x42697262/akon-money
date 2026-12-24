@@ -55,7 +55,6 @@ import com.wineff.akonmoney.ui.core.components.color
 import com.wineff.akonmoney.ui.core.components.glyph
 import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
-import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.insights.HintText
 import com.wineff.akonmoney.ui.feature.insights.InsightCard
@@ -105,7 +104,7 @@ private fun SavesCard(details: DetailsUi) {
         Text(
             details.savingsYear,
             style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.akonColors.good,
+            color = scenarioGood(),
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
@@ -350,7 +349,7 @@ private fun GoalResult(goal: GoalUi) {
             color = if (sooner >
                 0
             ) {
-                MaterialTheme.akonColors.good
+                scenarioGood()
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },

@@ -312,10 +312,9 @@ struct TagTotals<'a> {
 }
 
 /// The baseline and the presets over every spending expense above zero (a restored row that counts
-/// as 0 counts nowhere): the window is the last
-/// `window_months` complete calendar months before `today`'s month, starting no earlier than the
-/// first spending month; a month without spending counts as 0. `tags` are every tag in the store,
-/// for the flexible names.
+/// as 0 counts nowhere): the window is the last `window_months` complete calendar months before
+/// `today`'s month, starting no earlier than the first spending month; a month without spending
+/// counts as 0. `tags` are every tag in the store, for the flexible names.
 pub fn report(records: &[Expense], tags: &[TagRef], today: NaiveDate, zone: &LocalZone) -> Scenarios {
     let exponent = report_exponent(records);
     let rules = rules(exponent);

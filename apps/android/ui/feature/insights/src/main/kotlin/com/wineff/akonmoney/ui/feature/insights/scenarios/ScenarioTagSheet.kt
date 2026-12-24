@@ -65,7 +65,6 @@ import com.wineff.akonmoney.ui.core.components.TagAvatar
 import com.wineff.akonmoney.ui.core.components.color
 import com.wineff.akonmoney.ui.core.components.glyph
 import com.wineff.akonmoney.ui.core.error.errorMessage
-import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.insights.HintText
 import com.wineff.akonmoney.ui.feature.insights.R
@@ -346,7 +345,7 @@ private fun Preview(sheet: TagSheetUi) {
                 Text(
                     stringResource(R.string.scenarios_no_spending),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.akonColors.warn,
+                    color = scenarioWarn(),
                 )
             }
         }
