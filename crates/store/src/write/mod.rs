@@ -9,4 +9,5 @@ pub mod backup;
 pub mod csv_import;
 pub mod currency;
 pub mod expenses;
+pub mod saved_scenarios;
 pub mod tags;

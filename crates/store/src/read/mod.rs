@@ -8,4 +8,5 @@ pub mod csv_export;
 pub mod currency;
 pub mod expenses;
 pub mod recurring;
+pub mod saved_scenarios;
 pub mod tags;
