@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 pub mod account;
 pub mod apply;
 pub(crate) mod capture;
+pub mod identity;
 pub(crate) mod materialize;
 pub mod outbox;
 pub(crate) mod register;

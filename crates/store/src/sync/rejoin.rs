@@ -37,7 +37,7 @@ pub struct RejoinReport {
     pub skipped: usize,
 }
 
-const CLEAR_STAGE: &str = "DELETE FROM sync_rejoin_stage; DELETE FROM sync_rejoin_stage_state;
+pub(crate) const CLEAR_STAGE: &str = "DELETE FROM sync_rejoin_stage; DELETE FROM sync_rejoin_stage_state;
     DELETE FROM sync_rejoin_stage_device_seq; DELETE FROM sync_rejoin_stage_pending;
     DELETE FROM sync_rejoin_stage_rejected;";
 
