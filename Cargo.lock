@@ -598,11 +598,16 @@ version = "0.1.0"
 dependencies = [
  "analytics",
  "chrono",
+ "rand_core 0.6.4",
  "rusqlite",
+ "serde",
  "store",
  "sync",
+ "sync-server",
  "thiserror",
  "uniffi",
+ "zeroize",
+ "zone",
 ]
 
 [[package]]

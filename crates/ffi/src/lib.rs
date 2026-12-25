@@ -19,5 +19,6 @@ pub mod records;
 pub mod reports;
 pub mod scenarios;
 pub mod store_object;
+pub mod sync;
 
 uniffi::setup_scaffolding!();

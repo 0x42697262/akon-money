@@ -84,3 +84,17 @@ pub const KSF_VERSION: u32 = 1;
 /// The production server's static OPAQUE public key (§6). None until phase 4 deploys the server
 /// and pins it with a known-answer test; until then every OPAQUE flow fails closed.
 pub const PINNED_OPAQUE_SERVER_KEY: Option<[u8; 32]> = None;
+/// The client side of a push and a pull (§9, §17): at most this many ops and bytes per batch, the
+/// page size asked for, the retries of an append the head moved under, and the backoff cap.
+pub const MAX_BATCH_OPS: usize = 500;
+pub const MAX_BATCH_BYTES: usize = 1 << 20;
+pub const PULL_PAGE_MAX: u32 = 1_000;
+pub const APPEND_RETRY_MAX: u32 = 5;
+pub const SYNC_BACKOFF_MAX_MS: u64 = 60_000;
+/// A device writes a snapshot once this many ops or bytes follow the current one (§11, §17).
+pub const SNAPSHOT_EVERY_OPS: u64 = 1_000;
+pub const SNAPSHOT_EVERY_BYTES: u64 = 1 << 20;
+/// Re-join backups kept, newest first, and the age past which one is deleted (§14.3, §17); join
+/// backups are never deleted automatically.
+pub const REJOIN_BACKUPS_KEPT: usize = 3;
+pub const REJOIN_BACKUP_MAX_AGE_DAYS: u64 = 90;

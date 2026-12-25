@@ -141,11 +141,10 @@ pub fn sign_up(conn: &mut Connection, account_id: Uuid, device_id: Uuid, now: Da
 /// Whether this database holds data a join would replace (§14.3): an expense, a saved rate or a
 /// synced setting. Tags alone (a fresh install's seeded tags) and device-only settings do not count.
 pub fn holds_data(conn: &Connection) -> Result<bool, StoreError> {
-    let rows: i64 = conn.query_row(
-        "SELECT (SELECT COUNT(*) FROM expenses) + (SELECT COUNT(*) FROM exchange_rates)",
-        [],
-        |row| row.get(0),
-    )?;
+    let rows: i64 =
+        conn.query_row("SELECT (SELECT COUNT(*) FROM expenses) + (SELECT COUNT(*) FROM exchange_rates)", [], |row| {
+            row.get(0)
+        })?;
     if rows > 0 {
         return Ok(true);
     }
