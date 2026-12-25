@@ -81,6 +81,9 @@ pub const DUMMY_RECOVERY_LABEL: &str = "akon-money/v1/server/dummy-recovery";
 /// How many objects the name role and the address role are spread over: a request that is not yet
 /// authenticated only ever touches one of this fixed set, never an object of its own.
 pub const ROLE_SHARDS: usize = 16;
+/// How stale a device's `last_seen_at` may get before a request writes it again, so a poll is not a
+/// write (gate B L8); its first use is always written (`DEVICE_ACTIVATION_TTL`).
+pub const LAST_SEEN_INTERVAL_MS: u64 = MS_PER_HOUR;
 /// Seconds a 503 asks the client to wait after a storage failure.
 pub const UNAVAILABLE_RETRY_S: u64 = 1;
 

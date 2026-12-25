@@ -18,6 +18,9 @@ pub trait BucketStore {
     fn bucket(&self, key: &str) -> Stored<Option<Bucket>>;
     fn put_bucket(&mut self, bucket: &Bucket) -> Stored<()>;
     fn delete_buckets_before(&mut self, window_start: u64) -> Stored<()>;
+    /// Whether any bucket's window started before `window_start` (a read, so a quiet call writes
+    /// nothing; gate B L8).
+    fn has_buckets_before(&self, window_start: u64) -> Stored<bool>;
 }
 
 /// One account's storage.
@@ -33,6 +36,9 @@ pub trait AccountStore: BucketStore {
     fn op_seq(&self, op_id: Uuid) -> Stored<Option<u64>>;
     /// Ops after `after` in seq order, at most `limit` of them.
     fn ops_after(&self, after: u64, limit: usize) -> Stored<Vec<StoredOp>>;
+    /// `(seq, envelope bytes)` of the ops after `after`, at most `limit`, without loading them
+    /// (gate B L7).
+    fn op_sizes_after(&self, after: u64, limit: usize) -> Stored<Vec<(u64, u64)>>;
     fn insert_op(&mut self, op: &StoredOp) -> Stored<()>;
     /// Per device, the highest `device_seq` among the ops at or below `seq`, and their bytes.
     fn ops_through(&self, seq: u64) -> Stored<(Vec<(Uuid, u64)>, u64)>;
@@ -53,11 +59,13 @@ pub trait AccountStore: BucketStore {
     fn put_login(&mut self, row: &LoginRow) -> Stored<()>;
     fn delete_login(&mut self, nonce: &[u8]) -> Stored<()>;
     fn delete_logins_before(&mut self, created_at: u64) -> Stored<()>;
+    fn has_logins_before(&self, created_at: u64) -> Stored<bool>;
 
     fn token(&self, token_hash: &[u8]) -> Stored<Option<TokenRow>>;
     fn put_token(&mut self, row: &TokenRow) -> Stored<()>;
     fn delete_token(&mut self, token_hash: &[u8]) -> Stored<()>;
     fn delete_tokens_expired(&mut self, now: u64) -> Stored<()>;
+    fn has_tokens_expired(&self, now: u64) -> Stored<bool>;
     /// Every reauth and recovery token still kept.
     fn tokens(&self) -> Stored<Vec<TokenRow>>;
 }

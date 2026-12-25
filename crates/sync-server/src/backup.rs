@@ -13,7 +13,7 @@ use sync::wire::{Bytes, WireError};
 use uuid::Uuid;
 
 use crate::account::Answer;
-use crate::constants::{MS_PER_DAY, MS_PER_HOUR, PULL_PAGE_MAX, PULL_PAGE_MAX_BYTES, SERVER_BACKUP_INTERVAL_MS};
+use crate::constants::{MS_PER_DAY, MS_PER_HOUR, PULL_PAGE_MAX, SERVER_BACKUP_INTERVAL_MS};
 use crate::model::{AccountRow, DeviceRow, StoredOp};
 use crate::storage::{AccountStore, Stored};
 
@@ -91,19 +91,10 @@ pub fn alarm(store: &mut impl AccountStore, now: u64, account_id: Uuid) -> Store
     let mut op_ranges = Vec::new();
     let mut after = account.snapshot_base_seq;
     while after < account.head_seq {
-        let page = store.ops_after(after, PULL_PAGE_MAX)?;
-        let mut bytes = 0usize;
-        let mut through = after;
-        for op in &page {
-            bytes = bytes.saturating_add(op.envelope.len());
-            if bytes > PULL_PAGE_MAX_BYTES && through > after {
-                break;
-            }
-            through = op.seq;
-        }
-        if through == after {
+        let (_, last) = crate::account::page_cut(&store.op_sizes_after(after, PULL_PAGE_MAX)?);
+        let Some(through) = last else {
             break;
-        }
+        };
         op_ranges.push((after, through));
         after = through;
     }
@@ -142,8 +133,8 @@ pub fn part(store: &impl AccountStore, manifest: &BackupManifest, index: u32) ->
         let Some((after, through)) = manifest.op_ranges.get(usize::try_from(position).unwrap_or(usize::MAX)) else {
             return Ok(Err(WireError::NotFound));
         };
-        let ops: Vec<StoredOp> =
-            store.ops_after(*after, PULL_PAGE_MAX)?.into_iter().filter(|op| op.seq <= *through).collect();
+        let count = usize::try_from(through.saturating_sub(*after)).unwrap_or(PULL_PAGE_MAX).min(PULL_PAGE_MAX);
+        let ops: Vec<StoredOp> = store.ops_after(*after, count)?.into_iter().filter(|op| op.seq <= *through).collect();
         return Ok(serde_json::to_vec(&OpsPart { ops }).map_or(Err(WireError::NotFound), octets));
     }
     let chunk = position.saturating_sub(op_parts);

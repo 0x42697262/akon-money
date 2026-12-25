@@ -99,7 +99,10 @@ pub fn handle(
     now: u64,
     call: DirectoryCall,
 ) -> Stored<Result<DirectoryAnswer, WireError>> {
-    store.delete_buckets_before(now.saturating_sub(MS_PER_DAY))?;
+    let stale = now.saturating_sub(MS_PER_DAY);
+    if store.has_buckets_before(stale)? {
+        store.delete_buckets_before(stale)?;
+    }
     match call {
         DirectoryCall::Lookup { account_name } => {
             Ok(Ok(DirectoryAnswer::Holder { account_id: store.claim(&account_name)?.map(|claim| claim.account_id) }))

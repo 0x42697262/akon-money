@@ -33,6 +33,10 @@ impl BucketStore for MemoryBuckets {
         self.0.retain(|_, bucket| bucket.window_start >= window_start);
         Ok(())
     }
+
+    fn has_buckets_before(&self, window_start: u64) -> Stored<bool> {
+        Ok(self.0.values().any(|bucket| bucket.window_start < window_start))
+    }
 }
 
 /// One account in memory.
@@ -59,6 +63,10 @@ impl BucketStore for MemoryAccount {
 
     fn delete_buckets_before(&mut self, window_start: u64) -> Stored<()> {
         self.buckets.delete_buckets_before(window_start)
+    }
+
+    fn has_buckets_before(&self, window_start: u64) -> Stored<bool> {
+        self.buckets.has_buckets_before(window_start)
     }
 }
 
@@ -92,6 +100,15 @@ impl AccountStore for MemoryAccount {
 
     fn ops_after(&self, after: u64, limit: usize) -> Stored<Vec<StoredOp>> {
         Ok(self.ops.range(after.saturating_add(1)..).take(limit).map(|(_, op)| op.clone()).collect())
+    }
+
+    fn op_sizes_after(&self, after: u64, limit: usize) -> Stored<Vec<(u64, u64)>> {
+        Ok(self
+            .ops
+            .range(after.saturating_add(1)..)
+            .take(limit)
+            .map(|(seq, op)| (*seq, u64::try_from(op.envelope.len()).unwrap_or(u64::MAX)))
+            .collect())
     }
 
     fn insert_op(&mut self, op: &StoredOp) -> Stored<()> {
@@ -175,6 +192,10 @@ impl AccountStore for MemoryAccount {
         Ok(())
     }
 
+    fn has_logins_before(&self, created_at: u64) -> Stored<bool> {
+        Ok(self.logins.values().any(|row| row.created_at < created_at))
+    }
+
     fn token(&self, token_hash: &[u8]) -> Stored<Option<TokenRow>> {
         Ok(self.tokens.get(token_hash).cloned())
     }
@@ -192,6 +213,10 @@ impl AccountStore for MemoryAccount {
     fn delete_tokens_expired(&mut self, now: u64) -> Stored<()> {
         self.tokens.retain(|_, row| row.expires_at > now);
         Ok(())
+    }
+
+    fn has_tokens_expired(&self, now: u64) -> Stored<bool> {
+        Ok(self.tokens.values().any(|row| row.expires_at <= now))
     }
 
     fn tokens(&self) -> Stored<Vec<TokenRow>> {
@@ -217,6 +242,10 @@ impl BucketStore for MemoryDirectory {
 
     fn delete_buckets_before(&mut self, window_start: u64) -> Stored<()> {
         self.buckets.delete_buckets_before(window_start)
+    }
+
+    fn has_buckets_before(&self, window_start: u64) -> Stored<bool> {
+        self.buckets.has_buckets_before(window_start)
     }
 }
 
@@ -250,6 +279,10 @@ impl BucketStore for MemoryLimiter {
 
     fn delete_buckets_before(&mut self, window_start: u64) -> Stored<()> {
         self.0.delete_buckets_before(window_start)
+    }
+
+    fn has_buckets_before(&self, window_start: u64) -> Stored<bool> {
+        self.0.has_buckets_before(window_start)
     }
 }
 

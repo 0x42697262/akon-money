@@ -46,4 +46,7 @@ pub mod storage;
 #[cfg(feature = "rusqlite")]
 pub mod sqlite;
 
+#[cfg(test)]
+mod watched;
+
 pub use uuid::Uuid;

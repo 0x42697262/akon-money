@@ -113,6 +113,13 @@ fn from_json<T: DeserializeOwned>(value: Option<&SqlValue>) -> Stored<T> {
 impl<B: SqlBackend> SqlStore<B> {
     /// Opens a role's database, creating its tables on first use.
     pub fn open(mut backend: B, role: Role) -> Stored<Self> {
+        let existing = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'";
+        if !backend.query(existing, &[])?.is_empty()
+            && backend.query("SELECT version FROM schema_version", &[])?.first().and_then(|row| row.first())
+                == Some(&SqlValue::Integer(SCHEMA_VERSION))
+        {
+            return Ok(Self { backend });
+        }
         let specific: &[&str] = match role {
             Role::Account => &ACCOUNT_SCHEMA,
             Role::Directory => &DIRECTORY_SCHEMA,
@@ -155,6 +162,10 @@ impl<B: SqlBackend> BucketStore for SqlStore<B> {
 
     fn delete_buckets_before(&mut self, window_start: u64) -> Stored<()> {
         self.backend.execute("DELETE FROM buckets WHERE window_start < ?", &[int(window_start)?])
+    }
+
+    fn has_buckets_before(&self, window_start: u64) -> Stored<bool> {
+        Ok(!self.rows("SELECT 1 FROM buckets WHERE window_start < ? LIMIT 1", &[int(window_start)?])?.is_empty())
     }
 }
 
@@ -207,6 +218,13 @@ impl<B: SqlBackend> AccountStore for SqlStore<B> {
                 })
             })
             .collect()
+    }
+
+    fn op_sizes_after(&self, after: u64, limit: usize) -> Stored<Vec<(u64, u64)>> {
+        let limit = int(u64::try_from(limit).unwrap_or(u64::MAX).min(u64::try_from(i64::MAX).unwrap_or(0)))?;
+        let rows = self
+            .rows("SELECT seq, LENGTH(envelope) FROM ops WHERE seq > ? ORDER BY seq LIMIT ?", &[int(after)?, limit])?;
+        rows.iter().map(|row| Ok((as_u64(row.first())?, as_u64(row.get(1))?))).collect()
     }
 
     fn insert_op(&mut self, op: &StoredOp) -> Stored<()> {
@@ -305,6 +323,10 @@ impl<B: SqlBackend> AccountStore for SqlStore<B> {
         self.backend.execute("DELETE FROM logins WHERE created_at < ?", &[int(created_at)?])
     }
 
+    fn has_logins_before(&self, created_at: u64) -> Stored<bool> {
+        Ok(!self.rows("SELECT 1 FROM logins WHERE created_at < ? LIMIT 1", &[int(created_at)?])?.is_empty())
+    }
+
     fn token(&self, token_hash: &[u8]) -> Stored<Option<TokenRow>> {
         Ok(self
             .json_rows("SELECT row FROM tokens WHERE token_hash = ?", &[SqlValue::Blob(token_hash.to_vec())])?
@@ -325,6 +347,10 @@ impl<B: SqlBackend> AccountStore for SqlStore<B> {
 
     fn delete_tokens_expired(&mut self, now: u64) -> Stored<()> {
         self.backend.execute("DELETE FROM tokens WHERE expires_at <= ?", &[int(now)?])
+    }
+
+    fn has_tokens_expired(&self, now: u64) -> Stored<bool> {
+        Ok(!self.rows("SELECT 1 FROM tokens WHERE expires_at <= ? LIMIT 1", &[int(now)?])?.is_empty())
     }
 
     fn tokens(&self) -> Stored<Vec<TokenRow>> {
@@ -350,3 +376,48 @@ impl<B: SqlBackend> DirectoryStore for SqlStore<B> {
 }
 
 impl<B: SqlBackend> LimiterStore for SqlStore<B> {}
+
+#[cfg(all(test, feature = "rusqlite"))]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use super::*;
+    use crate::sqlite::Rusqlite;
+
+    /// A SQLite connection that counts the statements that may write.
+    struct Counting {
+        inner: Rusqlite,
+        executed: Rc<Cell<u32>>,
+    }
+
+    impl SqlBackend for Counting {
+        fn execute(&mut self, sql: &str, params: &[SqlValue]) -> Stored<()> {
+            self.executed.set(self.executed.get().saturating_add(1));
+            self.inner.execute(sql, params)
+        }
+
+        fn query(&self, sql: &str, params: &[SqlValue]) -> Stored<Vec<Vec<SqlValue>>> {
+            self.inner.query(sql, params)
+        }
+    }
+
+    #[test]
+    fn opening_a_database_that_has_its_tables_runs_no_statement_that_writes() {
+        let executed = Rc::new(Cell::new(0));
+        let first = SqlStore::open(
+            Counting { inner: Rusqlite::memory().unwrap(), executed: Rc::clone(&executed) },
+            Role::Account,
+        )
+        .unwrap();
+        assert!(executed.get() > 0, "the first open creates the tables");
+        executed.set(0);
+        let reopened =
+            SqlStore::open(Counting { inner: first.backend.inner, executed: Rc::clone(&executed) }, Role::Account)
+                .unwrap();
+        assert_eq!(executed.get(), 0, "every call of a Durable Object opens its database again (gate B L8)");
+        assert!(reopened.account().unwrap().is_none());
+    }
+}

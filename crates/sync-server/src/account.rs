@@ -30,12 +30,12 @@ use uuid::Uuid;
 
 use crate::backup::{self, BackupManifest};
 use crate::constants::{
-    Limits, DELETED_ACCOUNT_NOTICE_DAYS, DEVICE_ACTIVATION_TTL_MS, LOGIN_ID_NONCE_BYTES, LOGIN_RATE,
-    LOGIN_RATE_WINDOW_MS, MAX_BATCH_BYTES, MAX_BATCH_OPS, MAX_CHUNK_BYTES, MAX_DEVICE_NAME_BYTES, MAX_ENVELOPE_BYTES,
-    MAX_RESET_EPOCH_JUMP, MAX_WRAP_BYTES, MS_PER_DAY, MS_PER_SECOND, PULL_PAGE_MAX, PULL_PAGE_MAX_BYTES,
-    REAUTH_DELAY_MAX_S, REAUTH_FAILS_BEFORE_DELAY, REAUTH_FAILS_WINDOW_MS, REAUTH_RATE, REAUTH_RATE_WINDOW_MS,
-    REAUTH_TTL_MS, RECOVERY_AUTH_HASH_BYTES, SERVER_BACKUP_INTERVAL_MS, SERVER_MAX_FORMAT, SERVER_MIN_FORMAT,
-    SNAPSHOT_STAGING_TTL_MS, TOKEN_BYTES,
+    Limits, DELETED_ACCOUNT_NOTICE_DAYS, DEVICE_ACTIVATION_TTL_MS, LAST_SEEN_INTERVAL_MS, LOGIN_ID_NONCE_BYTES,
+    LOGIN_RATE, LOGIN_RATE_WINDOW_MS, MAX_BATCH_BYTES, MAX_BATCH_OPS, MAX_CHUNK_BYTES, MAX_DEVICE_NAME_BYTES,
+    MAX_ENVELOPE_BYTES, MAX_RESET_EPOCH_JUMP, MAX_WRAP_BYTES, MS_PER_DAY, MS_PER_SECOND, PULL_PAGE_MAX,
+    PULL_PAGE_MAX_BYTES, REAUTH_DELAY_MAX_S, REAUTH_FAILS_BEFORE_DELAY, REAUTH_FAILS_WINDOW_MS, REAUTH_RATE,
+    REAUTH_RATE_WINDOW_MS, REAUTH_TTL_MS, RECOVERY_AUTH_HASH_BYTES, SERVER_BACKUP_INTERVAL_MS, SERVER_MAX_FORMAT,
+    SERVER_MIN_FORMAT, SNAPSHOT_STAGING_TTL_MS, TOKEN_BYTES,
 };
 use crate::model::{AccountRow, DeviceRow, LoginPurpose, LoginRow, SnapshotRow, StoredOp, TokenGrant, TokenRow};
 use crate::opaque::{self, OpaqueSetup};
@@ -350,9 +350,17 @@ fn expire(store: &mut impl AccountStore, now: u64) -> Stored<()> {
         }
         return Ok(());
     }
-    store.delete_logins_before(now.saturating_sub(REAUTH_TTL_MS))?;
-    store.delete_tokens_expired(now)?;
-    store.delete_buckets_before(now.saturating_sub(MS_PER_DAY))?;
+    let stale_logins = now.saturating_sub(REAUTH_TTL_MS);
+    if store.has_logins_before(stale_logins)? {
+        store.delete_logins_before(stale_logins)?;
+    }
+    if store.has_tokens_expired(now)? {
+        store.delete_tokens_expired(now)?;
+    }
+    let stale_buckets = now.saturating_sub(MS_PER_DAY);
+    if store.has_buckets_before(stale_buckets)? {
+        store.delete_buckets_before(stale_buckets)?;
+    }
     for snapshot in store.snapshots()? {
         if !snapshot.committed && now >= snapshot.created_at.saturating_add(SNAPSHOT_STAGING_TTL_MS) {
             store.delete_snapshot(snapshot.snapshot_id)?;
@@ -714,8 +722,10 @@ fn authenticate(
     if device.revoked_at.is_some() {
         return Ok(Err(WireError::DeviceRevoked));
     }
-    device.last_seen_at = Some(env.now);
-    store.put_device(&device)?;
+    if device.last_seen_at.is_none_or(|seen| env.now >= seen.saturating_add(LAST_SEEN_INTERVAL_MS)) {
+        device.last_seen_at = Some(env.now);
+        store.put_device(&device)?;
+    }
     Ok(Ok((account, device)))
 }
 
@@ -1038,17 +1048,33 @@ fn pull(store: &impl AccountStore, account: &AccountRow, after: u64, limit: u64)
         }));
     }
     let limit = usize::try_from(limit).unwrap_or(usize::MAX).min(PULL_PAGE_MAX);
-    let mut ops = Vec::new();
-    let mut bytes = 0usize;
-    for op in store.ops_after(after, limit)? {
-        bytes = bytes.saturating_add(op.envelope.len());
-        if bytes > PULL_PAGE_MAX_BYTES && !ops.is_empty() {
-            break;
-        }
-        ops.push(PulledOp { seq: op.seq, envelope: Bytes(op.envelope) });
-    }
+    let (count, _) = page_cut(&store.op_sizes_after(after, limit)?);
+    let ops: Vec<PulledOp> = store
+        .ops_after(after, count)?
+        .into_iter()
+        .map(|op| PulledOp { seq: op.seq, envelope: Bytes(op.envelope) })
+        .collect();
     let last = ops.last().map_or(after, |op| op.seq);
     Ok(json(&PullResponse { more: last < account.head_seq, ops, head_seq: account.head_seq }))
+}
+
+/// How many of the ops with these `(seq, bytes)` fit one page, and the last seq among them: up to
+/// `PULL_PAGE_MAX_BYTES`, and at least one op. Decided from the sizes before any envelope is
+/// loaded (gate B L7).
+pub fn page_cut(sizes: &[(u64, u64)]) -> (usize, Option<u64>) {
+    let cap = u64::try_from(PULL_PAGE_MAX_BYTES).unwrap_or(u64::MAX);
+    let mut bytes = 0u64;
+    let mut count = 0usize;
+    let mut last = None;
+    for (seq, size) in sizes {
+        bytes = bytes.saturating_add(*size);
+        if bytes > cap && count > 0 {
+            break;
+        }
+        count = count.saturating_add(1);
+        last = Some(*seq);
+    }
+    (count, last)
 }
 
 fn stage(
@@ -1345,4 +1371,132 @@ fn delete_account(store: &mut impl AccountStore, env: &mut Env<'_>, account: Acc
         })?;
     }
     Ok(Ok(Answer::NoContent))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
+    use rand_core::OsRng;
+
+    use super::*;
+    use crate::constants::{MAX_ENVELOPE_BYTES, MS_PER_MINUTE};
+    use crate::model::Bucket;
+    use crate::storage::BucketStore;
+    use crate::watched::Watched;
+
+    const NOW: u64 = 1_800_000_000_000;
+    const ACCOUNT: Uuid = Uuid::from_u128(0xacc0);
+    const DEVICE: Uuid = Uuid::from_u128(0xde71);
+    const TOKEN: [u8; TOKEN_BYTES] = [7; TOKEN_BYTES];
+
+    fn account_row(head_seq: u64) -> AccountRow {
+        AccountRow {
+            account_id: ACCOUNT,
+            account_name: "juan".into(),
+            ksf_version: KSF_VERSION,
+            password_file: Vec::new(),
+            key_epoch: FIRST_EPOCH,
+            head_seq,
+            wrap_p: Vec::new(),
+            wrap_r: Vec::new(),
+            wrap_r_created_by: DEVICE,
+            recovery_key_confirmed_version: 0,
+            recovery_auth_hash: vec![0; RECOVERY_AUTH_HASH_BYTES],
+            snapshot_id: None,
+            snapshot_base_seq: 0,
+            created_at: NOW,
+            deleted_at: None,
+            ops_day: NOW / MS_PER_DAY,
+            ops_today: 0,
+            auth_failures: 0,
+            auth_failures_since: NOW,
+            auth_blocked_until: 0,
+            next_backup_at: NOW,
+            copies_deleted: false,
+        }
+    }
+
+    fn device_row() -> DeviceRow {
+        DeviceRow {
+            device_id: DEVICE,
+            token_hash: token_hash(&TOKEN),
+            name: Vec::new(),
+            created_at: NOW,
+            last_seen_at: None,
+            revoked_at: None,
+            reset_expires_at: None,
+            last_device_seq: 0,
+            compacted_device_seq: 0,
+        }
+    }
+
+    fn with_large_ops(count: u64) -> Watched {
+        let mut store = Watched::default();
+        store.put_account(&account_row(count)).unwrap();
+        store.put_device(&device_row()).unwrap();
+        for seq in 1..=count {
+            let op = StoredOp {
+                seq,
+                op_id: Uuid::from_u128(u128::from(seq)),
+                device_id: DEVICE,
+                device_seq: seq,
+                envelope: vec![0; MAX_ENVELOPE_BYTES],
+            };
+            store.insert_op(&op).unwrap();
+        }
+        store.take_writes();
+        store.take_loaded();
+        store
+    }
+
+    #[test]
+    fn a_pull_loads_no_more_envelope_bytes_than_its_page_holds() {
+        let store = with_large_ops(100);
+        let account = store.account().unwrap().unwrap();
+        pull(&store, &account, 0, 1_000).unwrap().unwrap();
+        let loaded = store.take_loaded();
+        assert!(loaded <= PULL_PAGE_MAX_BYTES + MAX_ENVELOPE_BYTES, "{loaded} envelope bytes loaded for one page");
+    }
+
+    #[test]
+    fn the_daily_copy_plans_its_parts_without_loading_envelopes_and_loads_one_part_at_a_time() {
+        let mut store = with_large_ops(100);
+        let Answer::Backup { manifest: Some(manifest) } = backup::alarm(&mut store, NOW, ACCOUNT).unwrap().unwrap()
+        else {
+            panic!("a copy is due");
+        };
+        assert_eq!(store.take_loaded(), 0, "the manifest needs the sizes only");
+        backup::part(&store, &manifest, 1).unwrap().unwrap();
+        let loaded = store.take_loaded();
+        assert!(loaded <= PULL_PAGE_MAX_BYTES + MAX_ENVELOPE_BYTES, "{loaded} envelope bytes loaded for one part");
+    }
+
+    #[test]
+    fn a_head_poll_writes_nothing_once_its_device_was_seen() {
+        let mut store = with_large_ops(0);
+        store
+            .put_login(&LoginRow {
+                nonce: vec![1; LOGIN_ID_NONCE_BYTES],
+                state: Vec::new(),
+                purpose: LoginPurpose::SignIn,
+                prior_token: false,
+                created_at: NOW,
+            })
+            .unwrap();
+        store.put_bucket(&Bucket { key: "reauth:x".into(), window_start: NOW, count: 1 }).unwrap();
+        store.take_writes();
+        let setup = OpaqueSetup::generate(&mut OsRng);
+        let mut rng = OsRng;
+        let mut poll = |store: &mut Watched, now: u64| {
+            let mut env = Env { now, setup: &setup, limits: Limits::default(), rng: &mut rng };
+            let credentials = Credentials { device_token: Some(Bytes(TOKEN.to_vec())), reauth_token: None };
+            let call = AccountCall::Authed { credentials, call: AuthedCall::Head };
+            handle(store, &mut env, ACCOUNT, call).unwrap().unwrap();
+            store.take_writes()
+        };
+        assert_eq!(poll(&mut store, NOW), 1, "the first use records last_seen_at (DEVICE_ACTIVATION_TTL)");
+        assert_eq!(poll(&mut store, NOW), 0, "a poll right after");
+        assert_eq!(poll(&mut store, NOW + MS_PER_MINUTE), 0, "a poll a minute later");
+    }
 }

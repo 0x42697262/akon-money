@@ -16,6 +16,9 @@ pub fn address_object(address: &str) -> String {
 
 /// One hit on `address`'s bucket for `limit`.
 pub fn handle(store: &mut impl LimiterStore, now: u64, address: &str, limit: Limit) -> Stored<Result<(), WireError>> {
-    store.delete_buckets_before(now.saturating_sub(MS_PER_DAY))?;
+    let stale = now.saturating_sub(MS_PER_DAY);
+    if store.has_buckets_before(stale)? {
+        store.delete_buckets_before(stale)?;
+    }
     rate::hit(store, &format!("{}:{address}", limit.key()), limit.rate(), now)
 }
