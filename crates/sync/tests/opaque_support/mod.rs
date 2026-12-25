@@ -69,6 +69,11 @@ impl TestServer<Argon2idKsf> {
 }
 
 impl<K: Ksf> TestServer<K> {
+    /// A server with a random setup for any key stretching.
+    pub fn with_random_setup() -> Self {
+        Self { setup: ServerSetup::new(&mut OsRng), records: HashMap::new() }
+    }
+
     pub fn from_vector(vector: &Rfc9807Vector) -> Self {
         let mut bytes = vector.oprf_seed.clone();
         bytes.extend_from_slice(&vector.server_private_key);

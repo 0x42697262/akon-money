@@ -166,6 +166,46 @@ fn a_re_registration_replaces_the_passphrase_and_the_export_key() {
     assert_eq!(log_in(&server, ACCOUNT, "lighthouse keepers count waves", &server.key()), Err(SyncError::LoginFailed));
 }
 
+/// Key stretching that counts its calls and stretches nothing.
+#[derive(Default)]
+struct CountingKsf;
+
+static STRETCHES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+impl opaque_ke::ksf::Ksf for CountingKsf {
+    fn hash<L: opaque_ke::generic_array::ArrayLength<u8>>(
+        &self,
+        input: opaque_ke::generic_array::GenericArray<u8, L>,
+    ) -> Result<opaque_ke::generic_array::GenericArray<u8, L>, opaque_ke::errors::InternalError> {
+        STRETCHES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(input)
+    }
+}
+
+#[test]
+fn a_foreign_server_key_in_a_registration_response_stops_before_any_key_stretching() {
+    let server = TestServer::<CountingKsf>::with_random_setup();
+    let impostor = TestServer::<CountingKsf>::with_random_setup();
+    let mut rng = rand_core::OsRng;
+    let (state, request) = registration_start_with::<CountingKsf, _>(&mut rng, b"lighthouse keepers").unwrap();
+    let response = impostor.register_start(ACCOUNT, &request);
+    let refused = registration_finish_with::<CountingKsf, _>(
+        &mut rng,
+        state,
+        b"lighthouse keepers",
+        &response,
+        &server.key(),
+        None,
+    );
+    assert_eq!(refused.map(|_| ()), Err(SyncError::ServerKeyMismatch));
+    assert_eq!(STRETCHES.load(std::sync::atomic::Ordering::SeqCst), 0, "no key stretching ran");
+    let (state, request) = registration_start_with::<CountingKsf, _>(&mut rng, b"lighthouse keepers").unwrap();
+    let response = server.register_start(ACCOUNT, &request);
+    registration_finish_with::<CountingKsf, _>(&mut rng, state, b"lighthouse keepers", &response, &server.key(), None)
+        .unwrap();
+    assert_eq!(STRETCHES.load(std::sync::atomic::Ordering::SeqCst), 1, "the counter counts");
+}
+
 #[test]
 fn no_production_key_is_pinned_yet_so_every_flow_fails_closed() {
     assert_eq!(pinned_server_key(), Err(SyncError::ServerKeyMismatch));
