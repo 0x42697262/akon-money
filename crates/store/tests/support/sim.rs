@@ -49,6 +49,8 @@ pub struct Server {
     pub compacted_device_seq: HashMap<Uuid, u64>,
     pub key_epoch: u32,
     pub revoked: Vec<Uuid>,
+    pub history: Vec<Stored>,
+    pub snapshots: Vec<Snapshot>,
     next_snapshot: u64,
 }
 
@@ -82,6 +84,7 @@ impl Server {
         }
         self.log.retain(|op| op.seq > snapshot.base_seq);
         self.base_seq = snapshot.base_seq;
+        self.snapshots.push(snapshot.clone());
         self.snapshot = Some((id.clone(), snapshot));
         Ok(id)
     }
@@ -124,13 +127,10 @@ impl Server {
         }
         for (header, envelope) in fresh {
             let seq = self.head() + 1;
-            self.log.push(Stored {
-                seq,
-                op_id: header.op_id,
-                device: header.device_id,
-                device_seq: header.device_seq,
-                envelope,
-            });
+            let stored =
+                Stored { seq, op_id: header.op_id, device: header.device_id, device_seq: header.device_seq, envelope };
+            self.history.push(stored.clone());
+            self.log.push(stored);
             self.last_device_seq.insert(header.device_id, header.device_seq);
             acks.push(Ack { op_id: header.op_id, seq: Some(seq) });
         }
@@ -164,6 +164,7 @@ impl Server {
         }
         self.log.retain(|op| op.seq > snapshot.base_seq);
         self.base_seq = snapshot.base_seq;
+        self.snapshots.push(snapshot.clone());
         self.snapshot = Some((id.clone(), snapshot));
         Ok(id)
     }
