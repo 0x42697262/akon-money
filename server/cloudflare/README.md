@@ -133,9 +133,9 @@ wrangler secret put OPAQUE_SERVER_SETUP < /path/to/encrypted-drive/akon-opaque-s
 - `akon-opaque-server-setup.txt` is the secret (one base64url line). Keep two offline copies: the
   encrypted drive and an entry in your password manager. Never put it in git, a cloud drive, a chat
   or a `.db` backup.
-- `akon-opaque-server-key.txt` holds `public key: <hex>`. It is not secret. Phase 5 pins it in the
-  app as `PINNED_OPAQUE_SERVER_KEY` (`crates/sync/src/constants.rs`); until then every OPAQUE flow
-  in the app fails closed.
+- `akon-opaque-server-key.txt` holds `public key: <hex>`. It is not secret. The app pins it through
+  the Gradle property `akon.syncServerKey` (step 9); a build without it has sync "not configured"
+  and never contacts a server.
 - To check a copy against the pin later:
   `cargo run -q -p sync-server --example opaque_setup -- public-key < akon-opaque-server-setup.txt`.
 - `wrangler secret list` shows the secret's name, never its value. A deploy keeps existing secrets.
@@ -195,6 +195,30 @@ location; it is not a replacement for the server's limits.
 ### 8. Log out
 
 `wrangler logout`.
+
+### 9. Point the app at the server
+
+The app reads the server's address and its pinned OPAQUE public key from two Gradle properties,
+baked into the `:data` module's `BuildConfig` at build time. Neither is secret, but both decide
+which server the app trusts, so change them only in a reviewed commit or your own
+`~/.gradle/gradle.properties`:
+
+```properties
+akon.syncServerUrl=https://sync.example.com
+akon.syncServerKey=<the 64 hex digits from akon-opaque-server-key.txt>
+```
+
+- Put them in `~/.gradle/gradle.properties` (your machine only) or pass them on the command line
+  (`./gradlew -Pakon.syncServerUrl=… -Pakon.syncServerKey=… …`). For a CI release, add them to
+  `apps/android/gradle.properties` in a reviewed commit.
+- The URL must be `https://` with a host name; the key must be exactly 32 bytes in hex. Anything
+  else, or either one missing, gives a build with sync "not configured": no crash, no network
+  request, and the sync screen shows a notice.
+- The pinned key protects every login even if TLS were broken: the app checks the server's OPAQUE
+  key before it uses anything a login returns (`docs/sync-protocol.md` §6). The connection itself
+  uses HTTPS with the system's certificate authorities only (no user-installed CAs, no cleartext,
+  no redirects followed).
+- A new OPAQUE setup (step 3's last resort) needs a new key here and an app release.
 
 ## Rollback
 
