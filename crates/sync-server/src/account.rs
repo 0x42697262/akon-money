@@ -284,6 +284,17 @@ fn replace_password_file(
     store.delete_logins_before(now.saturating_add(1))
 }
 
+/// A new recovery key (`PUT /recovery-key`, a rotation): every recovery token the old one opened
+/// ends here, so a recovery begun with the old key before the replacement never finishes after it.
+fn end_recovery_tokens(store: &mut impl AccountStore) -> Stored<()> {
+    for row in store.tokens()? {
+        if matches!(row.grant, TokenGrant::Recover | TokenGrant::Reset) {
+            store.delete_token(&row.token_hash)?;
+        }
+    }
+    Ok(())
+}
+
 fn record_failure(account: &mut AccountRow, now: u64) {
     if now >= account.auth_failures_since.saturating_add(REAUTH_FAILS_WINDOW_MS) {
         account.auth_failures = 0;
@@ -771,6 +782,7 @@ fn authed(
             account.recovery_auth_hash = request.recovery_auth_hash.0;
             account.wrap_r_created_by = device.device_id;
             store.put_account(&account)?;
+            end_recovery_tokens(store)?;
             Ok(Ok(Answer::NoContent))
         }
         AuthedCall::ConfirmRecoveryKey { request } => {
@@ -1258,6 +1270,7 @@ fn rotate(
         replace_password_file(store, &mut account, file, env.now)?;
     }
     install_snapshot(store, &mut account, &staged)?;
+    end_recovery_tokens(store)?;
     let devices = store.devices()?;
     revoke_all(store, &devices, Some(device.device_id), env.now)?;
     if let Some(caller) = store.devices()?.into_iter().find(|row| row.device_id == device.device_id) {

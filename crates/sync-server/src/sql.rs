@@ -326,6 +326,10 @@ impl<B: SqlBackend> AccountStore for SqlStore<B> {
     fn delete_tokens_expired(&mut self, now: u64) -> Stored<()> {
         self.backend.execute("DELETE FROM tokens WHERE expires_at <= ?", &[int(now)?])
     }
+
+    fn tokens(&self) -> Stored<Vec<TokenRow>> {
+        self.json_rows("SELECT row FROM tokens ORDER BY token_hash", &[])
+    }
 }
 
 impl<B: SqlBackend> DirectoryStore for SqlStore<B> {

@@ -193,6 +193,10 @@ impl AccountStore for MemoryAccount {
         self.tokens.retain(|_, row| row.expires_at > now);
         Ok(())
     }
+
+    fn tokens(&self) -> Stored<Vec<TokenRow>> {
+        Ok(self.tokens.values().cloned().collect())
+    }
 }
 
 /// One object of the name role in memory.

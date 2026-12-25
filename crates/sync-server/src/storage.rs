@@ -58,6 +58,8 @@ pub trait AccountStore: BucketStore {
     fn put_token(&mut self, row: &TokenRow) -> Stored<()>;
     fn delete_token(&mut self, token_hash: &[u8]) -> Stored<()>;
     fn delete_tokens_expired(&mut self, now: u64) -> Stored<()>;
+    /// Every reauth and recovery token still kept.
+    fn tokens(&self) -> Stored<Vec<TokenRow>>;
 }
 
 /// The storage of one object of the name role: the claims of its names and their buckets.
