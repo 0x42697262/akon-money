@@ -26,6 +26,7 @@ pub mod keys;
 pub mod kind;
 pub mod merge;
 pub mod padding;
+pub mod passphrase;
 pub mod payload;
 pub mod recovery;
 pub mod rejoin;

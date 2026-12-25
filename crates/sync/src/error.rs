@@ -22,6 +22,17 @@ pub enum SyncError {
     CryptoFailed,
     /// A typed recovery key fails its checksum or format (§14.1); caught offline.
     RecoveryKeyTypo,
+    /// The passphrase has fewer code points than `min` after NFC (§13).
+    PassphraseTooShort { min: u32 },
+    /// The passphrase has more code points than `max` after NFC (§13).
+    PassphraseTooLong { max: u32 },
+    /// The passphrase is on the blocklist or is a context word (§13).
+    PassphraseBlocklisted,
+    /// The meter estimates fewer than 10^10 guesses (§13).
+    PassphraseWeak,
+    /// The account name has fewer than `min` or more than `max` code points after
+    /// normalization (§2).
+    AccountNameInvalid { min: u32, max: u32 },
 }
 
 /// The client-side tamper checks of §10.
@@ -46,6 +57,11 @@ impl std::fmt::Display for SyncError {
             Self::KeyEpochChanged => "the account's keys changed; sign in again",
             Self::CryptoFailed => "a cryptographic operation could not run",
             Self::RecoveryKeyTypo => "the recovery key has a typo",
+            Self::PassphraseTooShort { .. } => "the passphrase is too short",
+            Self::PassphraseTooLong { .. } => "the passphrase is too long",
+            Self::PassphraseBlocklisted => "the passphrase is too common",
+            Self::PassphraseWeak => "the passphrase is too easy to guess",
+            Self::AccountNameInvalid { .. } => "the account name has the wrong length",
         };
         formatter.write_str(text)
     }
@@ -65,6 +81,11 @@ impl SyncError {
             Self::KeyEpochChanged => "SyncKeyEpochChanged",
             Self::CryptoFailed => "SyncCryptoFailed",
             Self::RecoveryKeyTypo => "SyncRecoveryKeyTypo",
+            Self::PassphraseTooShort { .. } => "SyncPassphraseTooShort",
+            Self::PassphraseTooLong { .. } => "SyncPassphraseTooLong",
+            Self::PassphraseBlocklisted => "SyncPassphraseBlocklisted",
+            Self::PassphraseWeak => "SyncPassphraseWeak",
+            Self::AccountNameInvalid { .. } => "SyncAccountNameInvalid",
         }
     }
 }

@@ -54,3 +54,15 @@ pub const DEVICE_ONLY_KEYS: [&str; 3] =
 /// Bytes of the recovery key and of its checksum (§14.1, §17).
 pub const RECOVERY_KEY_BYTES: usize = 32;
 pub const RECOVERY_CHECKSUM_BYTES: usize = 2;
+/// Passphrase length in code points after NFC (§13): the minimum the owner decided (NIST rev 4
+/// says 15) and the maximum, well above NIST's "at least 64".
+pub const PASSPHRASE_MIN_CODE_POINTS: usize = 12;
+pub const PASSPHRASE_MAX_CODE_POINTS: usize = 256;
+/// The meter (§13): below the first is "Weak" and refused; from the second on is "Strong".
+pub const PASSPHRASE_MIN_GUESSES_LOG10: f64 = 10.0;
+pub const PASSPHRASE_STRONG_GUESSES_LOG10: f64 = 14.0;
+/// The offline guessing rate the meter's time estimate assumes (display only).
+pub const ASSUMED_OFFLINE_GUESSES_PER_SECOND: f64 = 1e6;
+/// Account name length in code points after normalization (§2).
+pub const ACCOUNT_NAME_MIN_CODE_POINTS: usize = 3;
+pub const ACCOUNT_NAME_MAX_CODE_POINTS: usize = 64;
