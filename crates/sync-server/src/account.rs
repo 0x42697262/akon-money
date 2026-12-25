@@ -355,7 +355,7 @@ fn expire(store: &mut impl AccountStore, now: u64) -> Stored<()> {
         }
         return Ok(());
     }
-    let stale_logins = now.saturating_sub(REAUTH_TTL_MS);
+    let stale_logins = now.saturating_sub(REAUTH_TTL_MS).saturating_add(1);
     if store.has_logins_before(stale_logins)? {
         store.delete_logins_before(stale_logins)?;
     }
@@ -569,13 +569,18 @@ fn login_start(
     }))
 }
 
+/// A login state lives `REAUTH_TTL`: one that old cannot finish (gate B round 2, L3).
+fn fresh_login(login: &LoginRow, now: u64) -> bool {
+    now < login.created_at.saturating_add(REAUTH_TTL_MS)
+}
+
 fn login_finish(
     store: &mut impl AccountStore,
     env: &mut Env<'_>,
     nonce: &[u8],
     request: &LoginFinishRequest,
 ) -> Stored<Outcome> {
-    let Some(login) = store.login(nonce)? else {
+    let Some(login) = store.login(nonce)?.filter(|login| fresh_login(login, env.now)) else {
         return Ok(Err(WireError::LoginFailed));
     };
     store.delete_login(nonce)?;
@@ -884,7 +889,7 @@ fn reauth_finish(
         return Ok(Err(WireError::LoginFailed));
     }
     let nonce = opened.nonce;
-    let Some(login) = store.login(&nonce)? else {
+    let Some(login) = store.login(&nonce)?.filter(|login| fresh_login(login, env.now)) else {
         return Ok(Err(WireError::LoginFailed));
     };
     if login.purpose != (LoginPurpose::Reauth { device_id: device.device_id }) {
