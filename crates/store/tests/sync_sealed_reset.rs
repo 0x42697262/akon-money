@@ -245,3 +245,78 @@ fn the_marks_survive_a_re_join_and_only_rise() {
     assert_eq!((after.wrap_p, after.passphrase_generation), ((1, 2), 2), "and kept the W_p pair and the generation");
     assert_eq!(files.read_marks().file().marks(ACCOUNT), after);
 }
+
+/// A tablet joined from the sign-up snapshot (head mark 0) and a server whose log holds the phone's
+/// three ops; the tablet starts a re-join download.
+fn staged_tablet_against_three_ops() -> (Server, Keyring, SealedDevice, Vec<SealedOp>) {
+    let mut server = Server::default();
+    let mut keyring = Keyring::default();
+    let mut phone = SealedDevice::sign_up(&mut server, mem(), DEVICE_A, &mut keyring, now());
+    let before_ops = server.clone();
+    for amount in [100, 200, 300] {
+        store::write::expenses::create(&mut phone.conn, &expense(amount), later(1)).unwrap();
+    }
+    phone.push(&mut server, &keyring, later(1)).unwrap();
+    let mut tablet = SealedDevice::join(&before_ops, DEVICE_B, &keyring, later(2));
+    assert_eq!(head_mark(&tablet), 0);
+    store::sync::rejoin::begin(&mut tablet.conn, ACCOUNT, TABLET_AFTER_RESET).unwrap();
+    let (place, snapshot) = place(&server);
+    let chunks = seal_snapshot(&keyring.keys(1), &place, &snapshot).unwrap();
+    store::sync::rejoin::stage_sealed_snapshot(&mut tablet.conn, &chunks, &place, &keyring.keys(1), &Marks::default())
+        .unwrap();
+    let ops: Vec<SealedOp> =
+        server.log.iter().map(|op| SealedOp { seq: op.seq, envelope: op.envelope.clone() }).collect();
+    (server, keyring, tablet, ops)
+}
+
+#[test]
+fn the_re_join_download_refuses_an_op_above_the_claimed_head() {
+    let (_, keyring, mut tablet, ops) = staged_tablet_against_three_ops();
+    let page = SealedPage { ops: &ops, head_seq: 2 };
+    let refused = store::sync::rejoin::stage_sealed_ops(
+        &mut tablet.conn,
+        &page,
+        &AeadSealer::new(keyring.keys(1)),
+        &Marks::default(),
+    );
+    assert!(matches!(refused, Err(StoreError::Sync(error)) if error == rollback()), "{refused:?}");
+    assert_eq!(store::sync::rejoin::staged_seq(&tablet.conn).unwrap(), 0, "nothing was staged");
+}
+
+#[test]
+fn the_re_join_download_refuses_a_head_below_its_staged_cursor() {
+    let (_, keyring, mut tablet, ops) = staged_tablet_against_three_ops();
+    let sealer = AeadSealer::new(keyring.keys(1));
+    let page = SealedPage { ops: &ops, head_seq: 3 };
+    store::sync::rejoin::stage_sealed_ops(&mut tablet.conn, &page, &sealer, &Marks::default()).unwrap();
+    assert_eq!(store::sync::rejoin::staged_seq(&tablet.conn).unwrap(), 3);
+    let lower = SealedPage { ops: &[], head_seq: 2 };
+    let refused = store::sync::rejoin::stage_sealed_ops(&mut tablet.conn, &lower, &sealer, &Marks::default());
+    assert!(matches!(refused, Err(StoreError::Sync(error)) if error == rollback()), "{refused:?}");
+}
+
+#[test]
+fn a_join_after_sign_out_refuses_a_snapshot_below_the_kept_snapshot_mark() {
+    let mut server = Server::default();
+    let mut keyring = Keyring::default();
+    SealedDevice::sign_up(&mut server, mem(), DEVICE_A, &mut keyring, now());
+    let (place, snapshot) = place(&server);
+    let chunks = seal_snapshot(&keyring.keys(1), &place, &snapshot).unwrap();
+    let kept = Marks { key_epoch: 1, snapshot_base_seq: place.base_seq + 5, ..Marks::default() };
+    let mut signed_out = mem();
+    let zone = zone();
+    let context = PullContext { zone: &zone, revoked: Vec::new(), at_head: false };
+    let refused = store::sync::snapshot::join_sealed(
+        &mut signed_out,
+        ACCOUNT,
+        DEVICE_B,
+        &chunks,
+        &place,
+        &keyring.keys(1),
+        &kept,
+        &context,
+        later(1),
+    );
+    assert!(matches!(refused, Err(StoreError::Sync(error)) if error == rollback()), "{refused:?}");
+    assert_eq!(count(&signed_out, "SELECT COUNT(*) FROM sync_account"), 0, "nothing was joined");
+}
