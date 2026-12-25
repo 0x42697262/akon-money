@@ -1159,6 +1159,7 @@ primitives. `opaque-ke` 4.x and RustCrypto `argon2` and `hkdf` are accepted alth
 | `hkdf` 0.13.x, `sha2` | key derivation, token and checksum hashes | none stated in the README; accepted (B5) |
 | `rand_core` / `getrandom` (OS RNG), `zeroize` | randomness, wiping secrets | |
 | `uuid` (v4, v5), `unicode-normalization`, `zxcvbn` | not crypto | |
+| `sha1` 0.11.0 (RustCrypto, exact pin, `cargo deny` clean) | UUIDv5 of setting and rate ids only (§1, O-1); never a security use. `uuid`'s own `v5` feature would pull `sha1_smol`, whose BSD-3-Clause license `deny.toml` does not allow, so the same RustCrypto family as `sha2` builds the v5 id through `uuid::Builder::from_sha1_bytes` | not needed: no security property rests on it (added in phase 2; gate B L5) |
 
 Server-only: `worker` (workers-rs, pre-1.0, pinned; build tools from Nix, not downloaded) for
 Cloudflare (phase 4). The AWS fallback (`axum` and `rusqlite`) is documented, not built (ADR 0029
