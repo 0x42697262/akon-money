@@ -20,15 +20,16 @@ ci_path=".github/workflows/ci.yml"
 mkdir -p "$sandbox/bin"
 cat >"$sandbox/bin/gh" <<'STUB'
 #!/usr/bin/env bash
-count=$(($(cat "$FAKE_GH_DIR/count" 2>/dev/null || echo 0) + 1))
-echo "$count" >"$FAKE_GH_DIR/count"
+sleep "${FAKE_GH_DELAY:-0}"
+printf '.' >>"$FAKE_GH_DIR/count"
 printf '%s\n' "$*" >>"$FAKE_GH_DIR/calls"
+count=$(($(wc -c <"$FAKE_GH_DIR/count") + 0))
 answer="$FAKE_GH_DIR/answer.$count"
 if [ ! -f "$answer" ]; then
   answer="$FAKE_GH_DIR/answer.$(cat "$FAKE_GH_DIR/answers")"
 fi
 if [ "$(cat "$answer")" = "!hang" ]; then
-  exec sleep 30
+  exec sleep 300
 fi
 if [ "$(cat "$answer")" = "!error" ]; then
   echo "HTTP 502: Bad Gateway" >&2
@@ -37,6 +38,12 @@ fi
 cat "$answer"
 STUB
 chmod +x "$sandbox/bin/gh"
+
+# A call that answers is never cut off, even under heavy load (a slow start of the fake gh is not a hang);
+# only the hang cases wait for the cut-off, so they use a shorter one that still leaves the fake time to
+# record its call.
+readonly ANSWER_TIMEOUT_SECONDS=20
+readonly HANG_TIMEOUT_SECONDS=4
 
 failures=0
 run() {
@@ -60,9 +67,12 @@ answers() {
 ci_passed() {
   got_exit=0
   FAKE_GH_DIR="$sandbox/gh" PATH="$sandbox/bin:$PATH" GITHUB_REPOSITORY="$repo" \
-    AKON_CI_API_RETRY_SECONDS=0 AKON_CI_API_TIMEOUT_SECONDS=1 \
+    AKON_CI_API_RETRY_SECONDS=0 AKON_CI_API_TIMEOUT_SECONDS="${api_timeout:-$ANSWER_TIMEOUT_SECONDS}" \
     bash "$repo_root/scripts/ci-passed.sh" "$@" >"$sandbox/stdout" 2>"$sandbox/stderr" || got_exit=$?
-  got_calls="$(cat "$sandbox/gh/count" 2>/dev/null || echo 0)"
+  got_calls=0
+  if [ -f "$sandbox/gh/count" ]; then
+    got_calls=$(($(wc -c <"$sandbox/gh/count") + 0))
+  fi
 }
 
 expect() {
@@ -165,10 +175,13 @@ answers "!error" "!error" "$(run 529 push main "$sha" completed failure)"
 expect "two API errors are retried, and the run that failed then counts" 1 3 529
 
 answers "!hang" "$(run 530 push main "$sha" completed success)"
-expect "an API call that hangs is cut off and retried" 0 2 530
+api_timeout="$HANG_TIMEOUT_SECONDS" expect "an API call that hangs is cut off and retried" 0 2 530
+
+answers "!error"
+FAKE_GH_DELAY=2 expect "under load (every gh call starts 2 s late) an API that keeps failing is still asked 3 times" 3 3 ""
 
 answers "!hang"
-expect "an API that keeps hanging is asked 3 times, then the release runs the checks" 3 3 ""
+api_timeout="$HANG_TIMEOUT_SECONDS" expect "an API that keeps hanging is asked 3 times, then the release runs the checks" 3 3 ""
 
 answers "$(run 524 push main "$sha" completed success)"
 for bad in "" "HEAD" "${sha:0:39}" "${sha^^}" "$sha "; do
