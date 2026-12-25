@@ -10,8 +10,10 @@ chrono = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 zone = { path = "../zone" }
+sync = { path = "../sync" }
 
 [dev-dependencies]
+uuid = { version = "=1.29.3", default-features = false, features = ["std"] }
 rusqlite = { version = "0.44", features = ["backup", "bundled", "functions", "trace"] }
 
 [lints]

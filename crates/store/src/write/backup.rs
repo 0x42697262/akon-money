@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::backup::Backup;
 use rusqlite::{params, Connection};
 
+use crate::db::UUID4_SQL;
 use crate::error::StoreError;
 use crate::models::RestoreOutcome;
 use crate::spent_at::repaired;
@@ -24,11 +25,21 @@ pub fn restore_from_file(
     })?;
     crate::read::backup::validate_current_db(&candidate)?;
     let repaired_dates = repair_dates(&mut candidate)?;
+    fill_missing_entity_ids(&candidate)?;
 
     let backup = Backup::new(&candidate, live)?;
     backup.run_to_completion(BACKUP_PAGES_PER_STEP, Duration::from_millis(BACKUP_PAUSE_MILLIS), None)?;
     Ok(RestoreOutcome { repaired_dates })
 }
+
+fn fill_missing_entity_ids(candidate: &Connection) -> Result<(), StoreError> {
+    for table in ENTITY_TABLES {
+        candidate.execute(&format!("UPDATE {table} SET uuid = {UUID4_SQL} WHERE uuid IS NULL"), [])?;
+    }
+    Ok(())
+}
+
+const ENTITY_TABLES: [&str; 2] = ["expenses", "tags"];
 
 fn repair_dates(candidate: &mut Connection) -> Result<u64, StoreError> {
     let tx = candidate.transaction()?;

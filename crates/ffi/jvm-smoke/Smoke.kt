@@ -10,7 +10,7 @@ fun main(args: Array<String>) {
     val dbPath = File.createTempFile("akon-smoke", ".db").absolutePath
     File(dbPath).delete()
     val store = Store.open(dbPath)
-    check(store.schemaVersion() == 7L) { "schema version" }
+    check(store.schemaVersion() == 8L) { "schema version" }
 
     val created = store.createExpense(
         NewExpenseInput(amountMinor = 18_900, notes = "Jollibee", spentAt = "2026-11-14T12:20:00+08:00", tagIds = listOf(0), currencyCode = null, rate = null),

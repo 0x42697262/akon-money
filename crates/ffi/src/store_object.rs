@@ -1608,7 +1608,7 @@ mod tests {
         store.create_expense(expense(500, "2026-11-01", &[0]), MANILA.into()).unwrap();
         store.snapshot_db(snapshot.to_string_lossy().into_owned()).unwrap();
         let summary = crate::store_object::inspect_backup(snapshot.to_string_lossy().into_owned()).unwrap();
-        assert_eq!((summary.expense_count, summary.schema_version), (1, 7));
+        assert_eq!((summary.expense_count, summary.schema_version), (1, 8));
         assert!(summary.tag_count > 0);
         drop(store);
         remove_if_present(&path);

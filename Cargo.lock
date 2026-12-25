@@ -343,6 +343,7 @@ dependencies = [
  "serde_json",
  "store",
  "thiserror",
+ "uuid",
  "zone",
 ]
 
@@ -913,7 +914,9 @@ dependencies = [
  "chrono",
  "rusqlite",
  "serde",
+ "sync",
  "thiserror",
+ "uuid",
  "zone",
 ]
 
