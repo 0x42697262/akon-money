@@ -7,7 +7,7 @@ mod support;
 use support::{
     append, backends, call, call_empty, cheap_finalization, cheap_login, cheap_login_start, cheap_reauth,
     cheap_registration, cheap_sign_up, device_info, envelope, random_uuid, test_wraps, upload, Server, Session,
-    OUTSIDER_IP, PASSPHRASE, PHONE_IP, TABLET_IP,
+    LAPTOP_IP, OUTSIDER_IP, PASSPHRASE, PHONE_IP, TABLET_IP,
 };
 use sync::keys::WrapVersion;
 use sync::transport::{self, Auth, HttpRequest, Method};
@@ -16,7 +16,12 @@ use sync::wire::{
     ReauthStartRequest, RecoveryFinishRequest, RecoveryIntent, RecoveryStartRequest, RegisterFinishRequest,
     RegisterFinishResponse, RegisterStartRequest, StageSnapshotRequest, StageSnapshotResponse, WireError,
 };
-use sync_server::constants::{LOGIN_RATE, MAX_REQUEST_BODY_BYTES, REGISTER_RATE, SNAPSHOT_STAGING_TTL_MS};
+use sync_server::constants::{
+    LOGIN_RATE, MAX_REQUEST_BODY_BYTES, REAUTH_TTL_MS, RECOVERY_RATE, REGISTER_RATE, SNAPSHOT_STAGING_TTL_MS,
+};
+use sync_server::directory::{name_object, DirectoryAnswer, DirectoryCall};
+use sync_server::gateway::Host;
+use sync_server::local::block_on;
 
 const WRONG: &str = "not the passphrase at all, sorry";
 const BUCKET: usize = 1_024;
@@ -347,5 +352,255 @@ fn a_pull_page_ends_at_the_byte_cap_and_says_there_is_more() {
         assert!(page.more, "{} of {total} ops on the first page", page.ops.len());
         assert!(page.ops.len() < total);
         assert!(bytes <= sync_server::constants::PULL_PAGE_MAX_BYTES, "{bytes} bytes");
+    });
+}
+
+// Round 3 (gate A M1, L1, L2, L3; gate B L3).
+
+fn recovery_attempt(server: &Server, name: &str, ip: &str, prior: Option<&[u8]>) -> Result<(), WireError> {
+    let body = RecoveryStartRequest {
+        account_name: name.into(),
+        recovery_auth: Bytes(vec![0x33; 32]),
+        intent: RecoveryIntent::Recover,
+        prior_device_token: prior.map(|token| Bytes(token.to_vec())),
+    };
+    call::<sync::wire::RecoveryStartResponse>(server, &transport::recovery_start(&body).unwrap(), ip).map(|_| ())
+}
+
+/// A name other than `name` that the name role keeps in the same object.
+fn same_shard_as(name: &str) -> String {
+    (0..)
+        .map(|index| format!("outsider{index}"))
+        .find(|other| other != name && name_object(other) == name_object(name))
+        .unwrap()
+}
+
+#[test]
+fn a_name_s_exhausted_buckets_never_hold_up_another_name_of_the_same_shard() {
+    each(|server| {
+        cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let outsider = same_shard_as("juan");
+        for attempt in 0..RECOVERY_RATE {
+            let ip = format!("198.51.100.{attempt}");
+            assert_eq!(recovery_attempt(server, &outsider, &ip, None), Err(WireError::RecoveryFailed));
+        }
+        for attempt in RECOVERY_RATE..LOGIN_RATE {
+            let ip = format!("198.51.100.{attempt}");
+            support::cheap_login_start(server, &outsider, WRONG, LoginIntent::SignIn, None, &ip).unwrap();
+        }
+        let limited = recovery_attempt(server, &outsider, "198.51.100.200", None);
+        assert!(matches!(limited, Err(WireError::RateLimited { .. })), "the outsider's name is limited: {limited:?}");
+        assert!(
+            cheap_login(server, "juan", PASSPHRASE, LoginIntent::SignIn, None, TABLET_IP).is_ok(),
+            "a name of the same shard still signs in"
+        );
+        assert_eq!(
+            recovery_attempt(server, "juan", "203.0.113.99", None),
+            Err(WireError::RecoveryFailed),
+            "and still reaches its recovery check"
+        );
+    });
+}
+
+#[test]
+fn a_bound_token_that_is_no_device_token_still_counts_in_the_name_and_address_buckets() {
+    everywhere(|server| {
+        let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let reauth = cheap_reauth(server, &phone, PASSPHRASE).unwrap().reauth_token.0;
+        for attempt in 0..LOGIN_RATE {
+            cheap_login_start(server, "juan", WRONG, LoginIntent::SignIn, None, &format!("198.51.100.{attempt}"))
+                .unwrap();
+        }
+        let login = cheap_login_start(server, "juan", WRONG, LoginIntent::Reset, Some(&reauth), OUTSIDER_IP);
+        assert!(
+            matches!(login, Err(WireError::RateLimited { .. })),
+            "a reauth token as the prior token: {:?}",
+            login.err()
+        );
+        let recovery = recovery_attempt(server, "juan", OUTSIDER_IP, Some(&reauth));
+        assert!(matches!(recovery, Err(WireError::RateLimited { .. })), "{recovery:?}");
+    });
+}
+
+#[test]
+fn a_real_token_of_one_account_never_reaches_another_account() {
+    each(|server| {
+        let juan = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let maria = cheap_sign_up(server, "maria", TABLET_IP).unwrap();
+        let reauth = cheap_reauth(server, &juan, PASSPHRASE).unwrap().reauth_token.0;
+        let calls = server.host.account_calls();
+        let borrowed = Auth::Device { account_id: maria.account_id, device_token: &juan.token };
+        assert_eq!(
+            call::<serde_json::Value>(server, &transport::head(borrowed), PHONE_IP).err(),
+            Some(WireError::Unauthenticated)
+        );
+        let foreign_reauth =
+            Auth::Reauth { account_id: maria.account_id, device_token: &maria.token, reauth_token: &reauth };
+        let revoke = call_empty(server, &transport::revoke_device(foreign_reauth, juan.device_id), TABLET_IP);
+        assert_eq!(revoke, Err(WireError::ReauthRequired));
+        let made_up = random_uuid().as_bytes().repeat(2);
+        let forged = Auth::Reauth { account_id: maria.account_id, device_token: &maria.token, reauth_token: &made_up };
+        let revoke = call_empty(server, &transport::revoke_device(forged, juan.device_id), TABLET_IP);
+        assert_eq!(revoke, Err(WireError::ReauthRequired));
+        assert_eq!(server.host.account_calls(), calls, "the Worker refuses each before any account is called");
+    });
+}
+
+#[test]
+fn a_host_gives_an_absent_account_no_storage_for_any_call_but_a_registration() {
+    each(|server| {
+        let absent = random_uuid();
+        let calls = [
+            sync_server::account::AccountCall::Exists,
+            sync_server::account::AccountCall::PriorToken { token: Bytes(vec![1; 32]) },
+            sync_server::account::AccountCall::Alarm,
+        ];
+        for call in calls {
+            let _answer = block_on(server.host.account(absent, call)).unwrap();
+        }
+        assert_eq!(server.host.account_objects(), 0);
+    });
+}
+
+#[test]
+fn a_name_pointed_at_another_account_logs_in_and_recovers_nothing() {
+    each(|server| {
+        let juan = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let claim = DirectoryCall::Claim {
+            account_name: "alias-name".into(),
+            account_id: juan.account_id,
+            replacing: None,
+            holder_deleted: false,
+        };
+        block_on(server.host.directory(&name_object("alias-name"), claim)).unwrap().unwrap();
+        let (state, started) =
+            cheap_login_start(server, "alias-name", PASSPHRASE, LoginIntent::SignIn, None, TABLET_IP).unwrap();
+        let finalization = cheap_finalization(server, state, &started).unwrap_or_else(|| vec![0; 64]);
+        let calls = server.host.account_calls();
+        let body = sync::wire::LoginFinishRequest {
+            login_id: started.login_id,
+            credential_finalization: Bytes(finalization),
+            device: device_info(random_uuid()),
+        };
+        let finished =
+            call::<sync::wire::LoginFinishResponse>(server, &transport::login_finish(&body).unwrap(), TABLET_IP);
+        assert_eq!(finished.err(), Some(WireError::LoginFailed));
+        assert_eq!(
+            server.host.account_calls(),
+            calls,
+            "the alias got the stand-in login, which never reaches an account"
+        );
+        let body = RecoveryStartRequest {
+            account_name: "alias-name".into(),
+            recovery_auth: Bytes(vec![0x11; 32]),
+            intent: RecoveryIntent::Recover,
+            prior_device_token: None,
+        };
+        let recovered =
+            call::<sync::wire::RecoveryStartResponse>(server, &transport::recovery_start(&body).unwrap(), TABLET_IP);
+        assert_eq!(recovered.err(), Some(WireError::RecoveryFailed), "juan's recovery hash under another name");
+    });
+}
+
+#[test]
+fn a_registration_naming_an_existing_account_never_keeps_the_new_name() {
+    each(|server| {
+        let juan = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let upload = cheap_registration(server, "alias-name", PASSPHRASE, |request| {
+            let body = RegisterStartRequest { account_name: "alias-name".into(), registration_request: Bytes(request) };
+            call(server, &transport::register_start(&body).unwrap(), OUTSIDER_IP)
+        })
+        .unwrap();
+        let (wrap_p, wrap_r) = test_wraps(juan.account_id, 1, WrapVersion { version: 1, generation: 1 }, 1);
+        let body = RegisterFinishRequest {
+            account_id: juan.account_id,
+            account_name: "alias-name".into(),
+            registration_upload: Bytes(upload),
+            wrap_p: Bytes(wrap_p),
+            wrap_r: Bytes(wrap_r),
+            recovery_auth_hash: Bytes(vec![0x11; 32]),
+            ksf_version: 1,
+            device: device_info(random_uuid()),
+        };
+        let aliased = call::<RegisterFinishResponse>(server, &transport::register_finish(&body).unwrap(), OUTSIDER_IP);
+        assert!(aliased.is_err());
+        let lookup = DirectoryCall::Lookup { account_name: "alias-name".into() };
+        let holder = block_on(server.host.directory(&name_object("alias-name"), lookup)).unwrap().unwrap();
+        assert_eq!(holder, DirectoryAnswer::Holder { account_id: None }, "the name is not left pointing at juan");
+        assert!(cheap_sign_up(server, "alias-name", LAPTOP_IP).is_ok(), "an honest registration gets the name");
+        let retried = call::<RegisterFinishResponse>(
+            server,
+            &transport::register_finish(&RegisterFinishRequest { account_name: "juan".into(), ..body }).unwrap(),
+            PHONE_IP,
+        );
+        assert!(retried.is_err(), "a retried registration of an existing account");
+        let lookup = DirectoryCall::Lookup { account_name: "juan".into() };
+        let holder = block_on(server.host.directory(&name_object("juan"), lookup)).unwrap().unwrap();
+        assert_eq!(holder, DirectoryAnswer::Holder { account_id: Some(juan.account_id) }, "keeps its own name");
+    });
+}
+
+#[test]
+fn a_claim_renewed_by_its_own_account_is_young_again() {
+    each(|server| {
+        let first = random_uuid();
+        let claim = |account_id, replacing| DirectoryCall::Claim {
+            account_name: "juan".into(),
+            account_id,
+            replacing,
+            holder_deleted: false,
+        };
+        block_on(server.host.directory(&name_object("juan"), claim(first, None))).unwrap().unwrap();
+        server.host.advance(REAUTH_TTL_MS - 1);
+        block_on(server.host.directory(&name_object("juan"), claim(first, None))).unwrap().unwrap();
+        server.host.advance(2);
+        let other = block_on(server.host.directory(&name_object("juan"), claim(random_uuid(), Some(first))));
+        assert_eq!(
+            other.unwrap().unwrap(),
+            DirectoryAnswer::Taken { account_id: first },
+            "a renewed claim is 2 ms old"
+        );
+    });
+}
+
+#[test]
+fn a_login_older_than_reauth_ttl_cannot_finish() {
+    each(|server| {
+        cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let (state, started) =
+            cheap_login_start(server, "juan", PASSPHRASE, LoginIntent::SignIn, None, TABLET_IP).unwrap();
+        let finalization = cheap_finalization(server, state, &started).unwrap();
+        server.host.advance(REAUTH_TTL_MS);
+        let body = sync::wire::LoginFinishRequest {
+            login_id: started.login_id,
+            credential_finalization: Bytes(finalization),
+            device: device_info(random_uuid()),
+        };
+        let finished =
+            call::<sync::wire::LoginFinishResponse>(server, &transport::login_finish(&body).unwrap(), TABLET_IP);
+        assert_eq!(finished.err(), Some(WireError::LoginFailed));
+    });
+}
+
+#[test]
+fn a_reauth_older_than_reauth_ttl_cannot_finish() {
+    each(|server| {
+        let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let (state, request) =
+            sync::opaque::login_start_with::<opaque_ke::ksf::Identity, _>(&mut rand_core::OsRng, PASSPHRASE.as_bytes())
+                .unwrap();
+        let body = ReauthStartRequest { credential_request: Bytes(request) };
+        let started: sync::wire::LoginStartResponse =
+            call(server, &transport::reauth_start(phone.auth(), &body).unwrap(), PHONE_IP).unwrap();
+        let finalization =
+            cheap_finalization(server, support::opaque_login::State(state, PASSPHRASE.into()), &started).unwrap();
+        server.host.advance(REAUTH_TTL_MS);
+        let body = ReauthFinishRequest { login_id: started.login_id, credential_finalization: Bytes(finalization) };
+        let finished = call::<sync::wire::ReauthFinishResponse>(
+            server,
+            &transport::reauth_finish(phone.auth(), &body).unwrap(),
+            PHONE_IP,
+        );
+        assert_eq!(finished.err(), Some(WireError::LoginFailed));
     });
 }

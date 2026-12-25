@@ -202,3 +202,49 @@ pub fn login_finish(state: &[u8], finalization: &[u8]) -> bool {
     let parameters = ServerLoginParameters { context: Some(OPAQUE_CONTEXT), identifiers: Identifiers::default() };
     state.finish(finalization, parameters).is_ok()
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+    use rand_core::OsRng;
+
+    use super::*;
+
+    const ACCOUNT: Uuid = Uuid::from_u128(0xa);
+    const OTHER: Uuid = Uuid::from_u128(0xb);
+
+    #[test]
+    fn a_bound_token_with_any_one_byte_changed_is_refused() {
+        let setup = OpaqueSetup::generate(&mut OsRng);
+        let token = setup.bound_token(&mut OsRng, ACCOUNT).unwrap();
+        assert!(setup.is_bound_token(ACCOUNT, &token));
+        for index in 0..TOKEN_BYTES {
+            let mut changed = token;
+            changed[index] ^= 0x01;
+            assert!(!setup.is_bound_token(ACCOUNT, &changed), "byte {index} changed");
+        }
+        assert!(!setup.is_bound_token(ACCOUNT, &token[..TOKEN_BYTES - 1]), "a short token");
+    }
+
+    #[test]
+    fn a_bound_token_belongs_to_its_account_and_its_server_only() {
+        let setup = OpaqueSetup::generate(&mut OsRng);
+        let token = setup.bound_token(&mut OsRng, ACCOUNT).unwrap();
+        assert!(!setup.is_bound_token(OTHER, &token), "another account's id");
+        let other_server = OpaqueSetup::generate(&mut OsRng);
+        assert!(!other_server.is_bound_token(ACCOUNT, &token), "another server secret");
+    }
+
+    #[test]
+    fn a_login_id_with_any_one_byte_changed_is_refused() {
+        let setup = OpaqueSetup::generate(&mut OsRng);
+        let login_id = setup.login_id(ACCOUNT, &[3; BOUND_NONCE_BYTES], false).unwrap();
+        assert!(setup.open_login_id(&login_id).is_some_and(|opened| !opened.stand_in));
+        for index in 0..login_id.len() {
+            let mut changed = login_id.clone();
+            changed[index] ^= 0x01;
+            assert_eq!(setup.open_login_id(&changed), None, "byte {index} changed");
+        }
+    }
+}
