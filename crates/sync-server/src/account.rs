@@ -851,7 +851,7 @@ fn usage(store: &impl AccountStore, account: &AccountRow) -> Stored<u64> {
 }
 
 /// The §15 checks of one envelope that need no stored state: the account and device of the token,
-/// the format range, the current epoch, the length and the padding class.
+/// a `device_seq` from 1 (a 0 would otherwise be answered compacted and dropped), the format range, the current epoch, the length and the padding class.
 fn check_envelope(
     envelope: &[u8],
     account: &AccountRow,
@@ -860,7 +860,7 @@ fn check_envelope(
     let Some((header, body_len, _)) = decode_header(envelope) else {
         return Err(WireError::malformed("envelopes"));
     };
-    if header.account_id != account.account_id || header.device_id != device.device_id {
+    if header.account_id != account.account_id || header.device_id != device.device_id || header.device_seq == 0 {
         return Err(WireError::malformed("envelopes"));
     }
     if !(SERVER_MIN_FORMAT..=SERVER_MAX_FORMAT).contains(&header.format_version) {

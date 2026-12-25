@@ -119,6 +119,23 @@ fn device_seqs_must_follow_the_last_one_without_a_gap() {
 }
 
 #[test]
+fn device_seq_zero_is_malformed_never_answered_compacted() {
+    each(|server| {
+        let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let mut batch = ops(&phone, 1, 1);
+        batch.extend(ops(&phone, 0, 1));
+        assert_eq!(append(server, &phone, 0, bodies(&batch)), Err(WireError::malformed("envelopes")));
+        assert_eq!(head(server, &phone).unwrap().head_seq, 0, "nothing in the batch was stored");
+        let zero = ops(&phone, 0, 1);
+        assert_eq!(
+            append(server, &phone, 0, bodies(&zero)),
+            Err(WireError::malformed("envelopes")),
+            "a client would drop an op answered compacted"
+        );
+    });
+}
+
+#[test]
 fn an_unknown_op_id_at_a_used_device_seq_is_a_conflict_and_nothing_in_the_batch_is_stored() {
     each(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
