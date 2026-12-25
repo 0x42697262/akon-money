@@ -39,6 +39,9 @@ pub const SNAPSHOT_CHUNK_BYTES: usize = 1 << 20;
 /// The envelope bytes a pulled page stops at (phase 4: 1,000 ops of 64 KiB would not fit a
 /// Worker's memory; the page ends early with `more: true`).
 pub const PULL_PAGE_MAX_BYTES: usize = 4 << 20;
+/// How often a snapshot download starts over because a newer snapshot replaced the one it was
+/// reading (its chunks answer `404`, §11 Loading) before it reports `NotFound`.
+pub const SNAPSHOT_DOWNLOAD_RESTARTS_MAX: u32 = 5;
 /// Smallest padding bucket; every bucket doubles it up to [`MAX_OP_PLAINTEXT_BYTES`] (§4).
 pub const PAD_BUCKET_MIN: usize = 1_024;
 /// Largest padded op body (§17).

@@ -281,6 +281,32 @@ fn a_reset_with_the_recovery_key_after_a_restore_to_before_a_passphrase_change_n
 }
 
 #[test]
+fn a_commit_during_a_snapshot_download_restarts_it_from_the_current_snapshot() {
+    each(|server| {
+        let mut phone = signed_up(server);
+        phone.spend(server, 2);
+        phone.sync(server).unwrap();
+        phone.compact(server).unwrap();
+        let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
+        let mut download = sync::transport::SnapshotDownload::new();
+        let first = server.send(&download.request(tablet.auth()), TABLET_IP);
+        assert_eq!(download.answer(&first), Ok(None));
+        phone.spend(server, 3);
+        phone.sync(server).unwrap();
+        let newer = phone.compact(server).unwrap().snapshot_id;
+        let done = loop {
+            let answer = server.send(&download.request(tablet.auth()), TABLET_IP);
+            if let Some(done) = download.answer(&answer).unwrap() {
+                break done;
+            }
+        };
+        assert_eq!((done.current.snapshot_id, download.restarts()), (newer, 1));
+        tablet.sync(server).unwrap();
+        assert_converged(&[&phone, &tablet]);
+    });
+}
+
+#[test]
 fn after_account_deletion_another_device_keeps_its_data_and_signs_out() {
     each(|server| {
         let mut phone = signed_up(server);

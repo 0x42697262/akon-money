@@ -8,14 +8,14 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::constants::{PULL_PAGE_MAX_BYTES, SNAPSHOT_CHUNK_BYTES};
+use crate::constants::{PULL_PAGE_MAX_BYTES, SNAPSHOT_CHUNK_BYTES, SNAPSHOT_DOWNLOAD_RESTARTS_MAX};
 use crate::envelope::{NONCE_BYTES, TAG_BYTES};
 
 use crate::wire::{
-    header, path, AppendRequest, Bytes, CommitSnapshotRequest, LoginFinishRequest, LoginStartRequest,
-    PassphraseRequest, PassphraseStartRequest, ReauthFinishRequest, ReauthStartRequest, RecoveryFinishRequest,
-    RecoveryKeyConfirmRequest, RecoveryKeyRequest, RecoveryStartRequest, RegisterFinishRequest, RegisterStartRequest,
-    RotateRequest, StageSnapshotRequest, WireError,
+    header, path, AppendRequest, Bytes, CommitSnapshotRequest, CurrentSnapshotResponse, LoginFinishRequest,
+    LoginStartRequest, PassphraseRequest, PassphraseStartRequest, ReauthFinishRequest, ReauthStartRequest,
+    RecoveryFinishRequest, RecoveryKeyConfirmRequest, RecoveryKeyRequest, RecoveryStartRequest, RegisterFinishRequest,
+    RegisterStartRequest, RotateRequest, StageSnapshotRequest, WireError,
 };
 
 /// The HTTP methods the endpoints use.
@@ -239,6 +239,73 @@ pub fn get_chunk(auth: Auth<'_>, snapshot_id: Uuid, index: u32) -> HttpRequest {
     request(Method::Get, chunk_path(snapshot_id, index), auth)
 }
 
+/// A snapshot download without I/O (§11 Loading): [`Self::request`] is the next request to send,
+/// [`Self::answer`] reads its response, until the whole snapshot is there.
+#[derive(Debug, Default)]
+pub struct SnapshotDownload {
+    current: Option<CurrentSnapshotResponse>,
+    chunks: Vec<Vec<u8>>,
+    restarts: u32,
+}
+
+/// A downloaded snapshot: where it sits and its sealed chunks, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadedSnapshot {
+    pub current: CurrentSnapshotResponse,
+    pub chunks: Vec<Vec<u8>>,
+}
+
+impl SnapshotDownload {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How often the download started over.
+    pub fn restarts(&self) -> u32 {
+        self.restarts
+    }
+
+    /// The next request: the current snapshot, then each of its chunks in order.
+    pub fn request(&self, auth: Auth<'_>) -> HttpRequest {
+        match &self.current {
+            None => current_snapshot(auth),
+            Some(current) => get_chunk(auth, current.snapshot_id, u32::try_from(self.chunks.len()).unwrap_or(u32::MAX)),
+        }
+    }
+
+    /// Reads the response to [`Self::request`]: the snapshot once its last chunk is in. A chunk
+    /// answered `404` means a commit replaced the snapshot midway (the server deletes the previous
+    /// one at once, §11): the download starts over from `/snapshots/current`, up to
+    /// `SNAPSHOT_DOWNLOAD_RESTARTS_MAX` times (gate B L6).
+    pub fn answer(&mut self, response: &HttpResponse) -> Result<Option<DownloadedSnapshot>, TransportError> {
+        if self.current.is_none() {
+            let current: CurrentSnapshotResponse = parse_json(response)?;
+            self.current = Some(current);
+            self.chunks.clear();
+            return Ok(self.finished());
+        }
+        match parse_bytes(response) {
+            Ok(chunk) => self.chunks.push(chunk),
+            Err(TransportError::Server(WireError::NotFound)) if self.restarts < SNAPSHOT_DOWNLOAD_RESTARTS_MAX => {
+                self.restarts = self.restarts.saturating_add(1);
+                self.current = None;
+                self.chunks.clear();
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        }
+        Ok(self.finished())
+    }
+
+    fn finished(&mut self) -> Option<DownloadedSnapshot> {
+        let current = self.current?;
+        if u32::try_from(self.chunks.len()).ok()? < current.chunk_count {
+            return None;
+        }
+        Some(DownloadedSnapshot { current, chunks: std::mem::take(&mut self.chunks) })
+    }
+}
+
 fn chunk_path(snapshot_id: Uuid, index: u32) -> String {
     format!("{}/{snapshot_id}/{}/{index}", path::SNAPSHOTS, path::CHUNKS_SEGMENT)
 }
@@ -444,6 +511,61 @@ mod tests {
         let page = HttpResponse { status: 200, headers: Vec::new(), body: vec![b' '; MAX_JSON_RESPONSE_BYTES + 1] };
         assert_eq!(parse_json::<serde_json::Value>(&page), Err(TransportError::BadMessage));
         const { assert!(MAX_JSON_RESPONSE_BYTES > crate::constants::PULL_PAGE_MAX_BYTES / 3 * 4) };
+    }
+
+    fn current_json(snapshot: u128, chunk_count: u32) -> HttpResponse {
+        let body = serde_json::to_string(&CurrentSnapshotResponse {
+            snapshot_id: Uuid::from_u128(snapshot),
+            key_epoch: 1,
+            base_seq: 9,
+            chunk_count,
+            total_bytes: 3,
+        })
+        .unwrap();
+        response(200, &body)
+    }
+
+    const DEVICE: Auth<'static> = Auth::Device { account_id: ACCOUNT, device_token: &[1, 2] };
+
+    #[test]
+    fn a_download_asks_for_the_current_snapshot_then_each_chunk_in_order() {
+        let mut download = SnapshotDownload::new();
+        assert_eq!(download.request(DEVICE).path, "/v1/snapshots/current");
+        assert_eq!(download.answer(&current_json(5, 2)), Ok(None));
+        assert_eq!(download.request(DEVICE).path, format!("/v1/snapshots/{}/chunks/0", Uuid::from_u128(5)));
+        assert_eq!(download.answer(&response(200, "a")), Ok(None));
+        assert_eq!(download.request(DEVICE).path, format!("/v1/snapshots/{}/chunks/1", Uuid::from_u128(5)));
+        let done = download.answer(&response(200, "bc")).unwrap().unwrap();
+        assert_eq!((done.current.snapshot_id, done.chunks), (Uuid::from_u128(5), vec![b"a".to_vec(), b"bc".to_vec()]));
+        assert_eq!(download.restarts(), 0);
+    }
+
+    #[test]
+    fn a_chunk_that_is_gone_restarts_the_download_from_the_current_snapshot() {
+        let gone = response(404, r#"{"code":"NotFound"}"#);
+        let mut download = SnapshotDownload::new();
+        download.answer(&current_json(5, 2)).unwrap();
+        download.answer(&response(200, "a")).unwrap();
+        assert_eq!(download.answer(&gone), Ok(None), "a commit replaced the snapshot while it downloaded");
+        assert_eq!(download.request(DEVICE).path, "/v1/snapshots/current");
+        download.answer(&current_json(6, 1)).unwrap();
+        let done = download.answer(&response(200, "z")).unwrap().unwrap();
+        assert_eq!((done.current.snapshot_id, done.chunks), (Uuid::from_u128(6), vec![b"z".to_vec()]));
+        assert_eq!(download.restarts(), 1);
+    }
+
+    #[test]
+    fn a_download_that_keeps_losing_its_snapshot_gives_up_after_the_restart_limit() {
+        let gone = response(404, r#"{"code":"NotFound"}"#);
+        let mut download = SnapshotDownload::new();
+        for _ in 0..crate::constants::SNAPSHOT_DOWNLOAD_RESTARTS_MAX {
+            download.answer(&current_json(5, 1)).unwrap();
+            assert_eq!(download.answer(&gone), Ok(None));
+        }
+        download.answer(&current_json(5, 1)).unwrap();
+        assert_eq!(download.answer(&gone), Err(TransportError::Server(WireError::NotFound)));
+        let mut empty = SnapshotDownload::new();
+        assert_eq!(empty.answer(&gone), Err(TransportError::Server(WireError::NotFound)), "no snapshot at all");
     }
 
     #[test]

@@ -26,12 +26,12 @@ use sync::snapshot::Snapshot;
 use sync::snapshot_crypto::{seal_snapshot, SnapshotPlace};
 use sync::transport::{self, Auth, HttpRequest, HttpResponse, TransportError};
 use sync::wire::{
-    AppendRequest, AppendResponse, Bytes, CommitSnapshotRequest, CommitSnapshotResponse, CurrentSnapshotResponse,
-    DeviceInfo, DevicesResponse, HeadResponse, LoginFinishRequest, LoginFinishResponse, LoginIntent, LoginStartRequest,
-    LoginStartResponse, PassphraseStartRequest, PullResponse, ReauthFinishRequest, ReauthFinishResponse,
-    ReauthStartRequest, RecoveryFinishRequest, RecoveryFinishResponse, RecoveryIntent, RecoveryStartRequest,
-    RecoveryStartResponse, RegisterFinishRequest, RegisterFinishResponse, RegisterStartRequest,
-    RegistrationStartResponse, RotateRequest, RotateResponse, StageSnapshotRequest, StageSnapshotResponse, WireError,
+    AppendRequest, AppendResponse, Bytes, CommitSnapshotRequest, CommitSnapshotResponse, DeviceInfo, DevicesResponse,
+    HeadResponse, LoginFinishRequest, LoginFinishResponse, LoginIntent, LoginStartRequest, LoginStartResponse,
+    PassphraseStartRequest, PullResponse, ReauthFinishRequest, ReauthFinishResponse, ReauthStartRequest,
+    RecoveryFinishRequest, RecoveryFinishResponse, RecoveryIntent, RecoveryStartRequest, RecoveryStartResponse,
+    RegisterFinishRequest, RegisterFinishResponse, RegisterStartRequest, RegistrationStartResponse, RotateRequest,
+    RotateResponse, StageSnapshotRequest, StageSnapshotResponse, WireError,
 };
 use sync_server::constants::{MAX_BATCH_OPS, PULL_PAGE_MAX};
 use sync_server::local::{Backend, LocalHost};
@@ -634,12 +634,16 @@ impl Device {
         Ok(committed)
     }
 
+    /// The current snapshot through the app's download (§11 Loading), which starts over when a
+    /// newer snapshot replaces it midway.
     fn current_snapshot(&self, server: &Server) -> Result<(SnapshotPlace, Vec<Vec<u8>>), Failure> {
-        let current: CurrentSnapshotResponse = call(server, &transport::current_snapshot(self.auth()), &self.ip)?;
-        let mut chunks = Vec::new();
-        for index in 0..current.chunk_count {
-            chunks.push(call_bytes(server, &transport::get_chunk(self.auth(), current.snapshot_id, index), &self.ip)?);
-        }
+        let mut download = transport::SnapshotDownload::new();
+        let transport::DownloadedSnapshot { current, chunks } = loop {
+            let answer = server.send(&download.request(self.auth()), &self.ip);
+            if let Some(done) = download.answer(&answer).map_err(wire)? {
+                break done;
+            }
+        };
         let place = SnapshotPlace {
             account_id: self.account_id,
             snapshot_id: current.snapshot_id,
