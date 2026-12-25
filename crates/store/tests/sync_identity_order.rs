@@ -130,3 +130,20 @@ fn a_transiently_unreadable_marks_file_is_kept_and_merged_back_once_it_opens() {
         "the kept copy is folded in, then removed: {names:?}"
     );
 }
+
+#[test]
+fn two_raises_in_a_row_during_a_keystore_outage_keep_the_wrap_marks() {
+    let dir = scratch_dir("order_marks_two_raises");
+    let keystore = FlakyKeystore::new();
+    let files = IdentityStore::new(&dir, &keystore);
+    let full = Marks { key_epoch: 3, wrap_p: (3, 4), passphrase_generation: 3, head_seq: 70, snapshot_base_seq: 40 };
+    files.raise_marks(ACCOUNT, &full).unwrap();
+    keystore.fail_unseal.set(true);
+    for head_seq in [71, 72, 73] {
+        files.raise_marks(ACCOUNT, &Marks { key_epoch: 3, head_seq, ..Marks::default() }).unwrap();
+    }
+    keystore.fail_unseal.set(false);
+    let marks = files.read_marks().file().marks(ACCOUNT);
+    assert_eq!((marks.wrap_p, marks.passphrase_generation), ((3, 4), 3), "the outage erased nothing");
+    assert_eq!(marks.head_seq, 73);
+}

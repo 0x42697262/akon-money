@@ -27,6 +27,8 @@ const KEPT_SUFFIX: &str = ".unreadable";
 
 /// What reading the marks file found. An unreadable file counts as no marks for now (the database
 /// copies still apply); the next raise keeps its bytes aside and folds them back in once they open.
+/// A kept copy is never overwritten: during a longer outage only the (partial) live file is
+/// replaced, so the first unreadable file, which holds the full marks, survives every raise.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MarksRead {
     Read(MarksFile),
@@ -116,11 +118,12 @@ impl<'sealer> IdentityStore<'sealer> {
         let main = self.read_marks_at(&self.marks_path());
         let kept = self.read_marks_at(&self.kept_marks_path());
         let kept_opens = matches!(kept, MarksRead::Read(_));
+        let kept_exists = kept != MarksRead::Missing;
         let main_unreadable = main == MarksRead::Unreadable;
         let mut file = combine(main, kept).file();
         file.raise(account_id, marks);
         let sealed = self.sealer.seal(&file.encode()).map_err(|_| StoreError::Corrupt)?;
-        if main_unreadable && !kept_opens {
+        if main_unreadable && !kept_exists {
             fs::rename(self.marks_path(), self.kept_marks_path())?;
         }
         write_atomic(&self.marks_path(), &sealed)?;
