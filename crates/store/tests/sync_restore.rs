@@ -427,3 +427,73 @@ fn a_candidate_with_a_negative_tag_number_is_refused_while_signed_in_and_nothing
     drop(live);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+fn entity_ids_are_canonical_and_unique(conn: &Connection) -> bool {
+    ["expenses", "tags"].iter().all(|table| {
+        let mut statement = conn.prepare(&format!("SELECT uuid FROM {table}")).unwrap();
+        let ids: Vec<Option<String>> =
+            statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+        let canonical = ids.iter().all(|id| id.as_deref().and_then(sync::ids::parse_canonical).is_some());
+        let distinct: std::collections::BTreeSet<_> = ids.iter().collect();
+        canonical && distinct.len() == ids.len()
+    })
+}
+
+#[test]
+fn a_signed_in_restore_normalizes_entity_ids_in_other_text_forms_and_still_matches_by_them() {
+    let dir = scratch_dir("restore-uuid-forms");
+    let mut live = signed_in_on_fixture(&dir);
+    let candidate = backup_of(&live, &dir, "backup.db");
+    let (tags, links) = (tag_rows(&live), links_of(&live));
+    Connection::open(&candidate)
+        .unwrap()
+        .execute_batch(
+            "UPDATE tags SET uuid = upper(uuid) WHERE id = 0;
+             UPDATE tags SET uuid = '{' || uuid || '}' WHERE id = 1;
+             UPDATE expenses SET uuid = replace(uuid, '-', '') WHERE id IN (SELECT id FROM expenses LIMIT 3);",
+        )
+        .unwrap();
+    let ops_before = outbox_len(&live);
+
+    restore(&mut live, &candidate).unwrap();
+
+    assert_eq!(tag_rows(&live), tags);
+    assert_eq!(links_of(&live), links);
+    assert_eq!(outbox_len(&live), ops_before, "matched by entity id, so nothing changed");
+    assert!(entity_ids_are_canonical_and_unique(&live));
+    drop(live);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_restore_gives_unreadable_or_colliding_entity_ids_fresh_ones() {
+    for signed_in in [false, true] {
+        let dir = scratch_dir(if signed_in { "restore-bad-uuids-signed-in" } else { "restore-bad-uuids" });
+        let candidate = copy(&dir, "synthetic-v8.db", "candidate.db");
+        Connection::open(&candidate)
+            .unwrap()
+            .execute_batch(
+                "UPDATE tags SET uuid = 'not-a-uuid' WHERE id = 0;
+                 UPDATE tags SET uuid = X'00ff' WHERE id = 1;
+                 UPDATE tags SET uuid = upper((SELECT uuid FROM tags WHERE id = 3)) WHERE id = 2;
+                 UPDATE expenses SET uuid = upper((SELECT uuid FROM expenses ORDER BY id DESC LIMIT 1))
+                     WHERE id = (SELECT MIN(id) FROM expenses);",
+            )
+            .unwrap();
+        let live_path = dir.join("live.db");
+        let mut live = store::db::open(live_path.to_str().unwrap(), now()).unwrap();
+        if signed_in {
+            sign_up(&mut live, DEVICE_A);
+        }
+
+        restore(&mut live, &candidate).unwrap();
+
+        assert!(entity_ids_are_canonical_and_unique(&live), "signed in: {signed_in}");
+        assert_eq!(count(&live, "SELECT COUNT(*) FROM expenses"), 2169);
+        if signed_in {
+            assert_register_matches_tables(&live);
+        }
+        drop(live);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

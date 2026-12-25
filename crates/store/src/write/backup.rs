@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -25,7 +26,7 @@ pub fn restore_from_file(
     })?;
     crate::read::backup::validate_current_db(&candidate)?;
     let repaired_dates = repair_dates(&mut candidate)?;
-    fill_missing_entity_ids(&candidate)?;
+    normalize_entity_ids(&candidate)?;
     if crate::sync::account::load(live)?.is_some() {
         crate::sync::restore::restore_as_diff(live, &candidate, now)?;
         return Ok(RestoreOutcome { repaired_dates });
@@ -37,8 +38,38 @@ pub fn restore_from_file(
     Ok(RestoreOutcome { repaired_dates })
 }
 
-fn fill_missing_entity_ids(candidate: &Connection) -> Result<(), StoreError> {
+/// Every entity id in the candidate ends as lowercase hyphenated text, unique per table (§2): any
+/// other text form of a UUID is rewritten; a missing, non-text or unreadable id, or one that repeats
+/// another row's id once normalized, gets a fresh UUIDv4, so it counts as a new entity.
+fn normalize_entity_ids(candidate: &Connection) -> Result<(), StoreError> {
     for table in ENTITY_TABLES {
+        candidate.execute(&format!("UPDATE {table} SET uuid = NULL WHERE typeof(uuid) NOT IN ('text', 'null')"), [])?;
+        let rows: Vec<(i64, String)> = {
+            let mut statement =
+                candidate.prepare(&format!("SELECT id, uuid FROM {table} WHERE uuid IS NOT NULL ORDER BY id"))?;
+            let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let mut taken: BTreeSet<String> = rows
+            .iter()
+            .filter(|(_, text)| sync::ids::parse_canonical(text).is_some())
+            .map(|(_, text)| text.clone())
+            .collect();
+        for (id, text) in &rows {
+            if sync::ids::parse_canonical(text).is_some() {
+                continue;
+            }
+            let normalized = sync::Uuid::try_parse(text).ok().map(|parsed| parsed.hyphenated().to_string());
+            match normalized {
+                Some(normalized) if taken.insert(normalized.clone()) => {
+                    candidate
+                        .execute(&format!("UPDATE {table} SET uuid = ?2 WHERE id = ?1"), params![id, normalized])?;
+                }
+                _ => {
+                    candidate.execute(&format!("UPDATE {table} SET uuid = NULL WHERE id = ?1"), [id])?;
+                }
+            }
+        }
         candidate.execute(&format!("UPDATE {table} SET uuid = {UUID4_SQL} WHERE uuid IS NULL"), [])?;
     }
     Ok(())
