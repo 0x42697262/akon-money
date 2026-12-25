@@ -5,11 +5,19 @@ Durable Object classes over `crates/sync-server`, which holds every server rule.
 no rules of its own; it turns HTTP into `sync::transport::HttpRequest`, calls
 `sync_server::gateway::route`, and stores each role's rows in its Durable Object's SQLite.
 
-| Durable Object | One per | Holds |
+| Durable Object | Objects | Holds |
 |---|---|---|
-| `AccountObject` (`ACCOUNT`) | account id | the account: OPAQUE record, wraps, devices and token hashes, the op log, snapshots, quotas, its alarm (housekeeping and the daily copy) |
-| `NameObject` (`NAME`) | account name | which account holds the name, and the per-account `LOGIN_RATE` and `RECOVERY_RATE` buckets (an unknown name is limited like a known one) |
-| `AddressObject` (`ADDRESS`) | client address (`cf-connecting-ip`) | the per-IP `LOGIN_RATE`, `RECOVERY_RATE` and `REGISTER_RATE` buckets |
+| `AccountObject` (`ACCOUNT`) | one per account, created only by a successful `register/finish` and emptied (`deleteAll`) once its row is gone | the account: OPAQUE record, wraps, devices and token hashes, the op log, snapshots, quotas, its alarm (housekeeping and the daily copy) |
+| `NameObject` (`NAME`) | a fixed set of 16 (`ROLE_SHARDS`), names spread over them by hash | which account holds each name, and the per-account `LOGIN_RATE` and `RECOVERY_RATE` buckets (an unknown name is limited like a known one) |
+| `AddressObject` (`ADDRESS`) | a fixed set of 16, addresses spread over them by hash | the per-IP `LOGIN_RATE`, `RECOVERY_RATE` and `REGISTER_RATE` buckets (`cf-connecting-ip`; IPv6 by its /64) |
+
+A request that is not authenticated yet never gets an object of its own:
+
+- device, reauth and recovery tokens and `login_id`s carry a tag that binds them to their account
+  under the server secret, so the Worker refuses a made-up one before it calls any object;
+- a login or recovery for an unknown name is answered by the Worker itself, with the dummy
+  OPAQUE record;
+- names and addresses only ever touch one of the fixed sets above.
 
 The daily copy (`docs/sync-protocol.md` §11) goes to the private R2 bucket `akon-sync-backups`
 (binding `BACKUPS`) under `accounts/<account id>/day-<n>/`. It holds only what is encrypted or not
@@ -66,8 +74,10 @@ Run every command from `server/cloudflare` in the devshell. Agents never run the
 
 - A Cloudflare account with a hardware security key as its second factor.
 - A domain whose DNS zone is on Cloudflare, for the custom domain (step 6).
-- In the dashboard, set a spending notification for Workers, Durable Objects and R2. The Free plan
-  covers one user; none of the limits is an exact cap and stored data is not capped.
+- In the dashboard, set billing notifications for Workers, Durable Objects and R2. Cloudflare has
+  no hard spending cap: the Free plan stops serving when its daily limits run out, and a paid plan
+  bills what is used. The WAF rule of step 7 and the server's own limits keep an outsider's
+  requests cheap; they do not cap the bill.
 
 ### 1. Log in
 
@@ -124,8 +134,9 @@ wrangler secret put OPAQUE_SERVER_SETUP < /path/to/encrypted-drive/akon-opaque-s
   `cargo run -q -p sync-server --example opaque_setup -- public-key < akon-opaque-server-setup.txt`.
 - `wrangler secret list` shows the secret's name, never its value. A deploy keeps existing secrets.
 
-Never replace the secret on a live server: every account's password file would stop matching, and
-every account would need the recovery path above.
+Never replace the secret on a live server: every account's password file would stop matching,
+every device, reauth and recovery token would stop being accepted (their tags are derived from
+it), and every account would need the recovery path above.
 
 ### 4. Account limits (optional)
 
@@ -161,7 +172,23 @@ URLs, so the custom domain is its only address.
    live Worker: its events include request headers, so they may show device and reauth tokens.
 
 4. Note the deployed version id from `wrangler deployments list` for a rollback.
-5. `wrangler logout`.
+
+### 7. Add a WAF rate-limiting rule
+
+The server's own limits are exact but every request still runs the Worker. A coarse per-IP rule at
+Cloudflare's edge drops floods before they reach it (the Free plan includes one rule):
+
+1. Dashboard → your zone → Security → WAF → Rate limiting rules → Create rule.
+2. Name `akon-sync per-IP`; expression `(http.host eq "sync.example.com")`.
+3. Count by IP; rate 100 requests per 10 seconds; action Block for 10 seconds.
+4. Deploy the rule, then check that `curl -si https://sync.example.com/v1/head` still answers 401.
+
+Honest devices stay far below it (a sync is a few requests). The rule is approximate and per
+location; it is not a replacement for the server's limits.
+
+### 8. Log out
+
+`wrangler logout`.
 
 ## Rollback
 
@@ -171,9 +198,25 @@ is not touched. The role tables are created with `CREATE TABLE IF NOT EXISTS` an
 reading them. A version that changes the role schema in any other way must say in its commit that
 it cannot be rolled back.
 
-**Take the server offline without losing data.** Comment out `routes` in `wrangler.toml` and run
-`wrangler deploy`: the Worker has no address left, and every Durable Object keeps its data. Never
-run `wrangler delete` and never add a `deleted_classes` migration: both delete every account.
+**Take the server offline without losing data.** Detach the custom domain; the Worker and every
+Durable Object keep their data.
+
+1. Dashboard → Workers & Pages → `akon-sync` → Settings → Domains & Routes → the custom domain →
+   Remove. Cloudflare also removes the DNS record it created.
+2. Check: `curl -si https://sync.example.com/v1/head` no longer reaches the Worker (no 401 with an
+   `x-request-id`).
+3. Comment out `routes` in `wrangler.toml` and commit it, so the next deploy does not attach the
+   domain again.
+
+Commenting out `routes` and running `wrangler deploy` is **not** enough: wrangler publishes custom
+domains only when the list is not empty and otherwise prints `No deploy targets` and leaves the
+attached domain in place (checked in the Nix wrangler 4.93.0, `wrangler-dist/cli.js`). The same
+detach is in the Cloudflare API (Workers → Domains: list the domains of `akon-sync`, then detach
+the one by its id); check the current API reference before relying on it in an emergency.
+
+To come back, uncomment `routes` and run `wrangler deploy`.
+
+Never run `wrangler delete` and never add a `deleted_classes` migration: both delete every account.
 
 **Data.** Two copies exist, and neither has a restore tool yet (deferred to a later phase, protocol
 §20 O-23 and O-24):
@@ -206,14 +249,22 @@ Not part of the repository yet. If the owner adds it, it follows ADR 0022's rule
     `server/cloudflare/build/` as a 1-day artifact. The bundle is not secret.
   - `deploy` (`needs: build`): GitHub environment `cloudflare-production` with required reviewer
     the owner and deployments limited to `main` and `server-v*`. It runs no build code: no cargo,
-    no `worker-build`. It downloads the artifact into `server/cloudflare/build/` and runs
-    `wrangler deploy` with a config that has no `[build]` section, so the uploaded bundle is
-    deployed as built. Check before adding the job that wrangler then runs nothing from the
-    repository.
-- The environment's secrets are `CLOUDFLARE_API_TOKEN` (a scoped API token: Workers Scripts Edit
-  on this account only, no R2 or DNS rights, with an expiry) and `CLOUDFLARE_ACCOUNT_ID`.
-  `OPAQUE_SERVER_SETUP` is never a GitHub secret; it is set once by the owner (step 3) and kept by
-  every deploy.
+    no `worker-build`.
+    - Its first step builds the deploy devshell (`nix develop --command true`) before any step has
+      the token in its environment, as the release `sign` job builds its devshell before the key
+      exists.
+    - It downloads the artifact into `server/cloudflare/build/` and runs `wrangler deploy` with a
+      CI config that has **no `[build]` section and no `routes`**. Without `[build]` the uploaded
+      bundle is deployed as built; check before adding the job that wrangler then runs nothing
+      from the repository.
+    - Without `routes`, wrangler leaves the custom domain the owner attached by hand (step 6)
+      alone. With routes, a non-interactive wrangler sets `override_existing_dns_record = true` and
+      would silently take over an existing DNS record on that host; publishing a custom domain
+      would also need zone-level Workers Routes and DNS rights.
+- The environment's secrets are `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token is a
+  scoped API token with Account → Workers Scripts: Edit on this account only, no zone, DNS or R2
+  rights, and an expiry. `OPAQUE_SERVER_SETUP` is never a GitHub secret; it is set once by the
+  owner (step 3) and kept by every deploy.
 - `permissions` at the workflow level are `{}`; each job asks only for what it needs.
 - The owner's approval of the `deploy` job is the control against a malicious commit or tag: the
   job split keeps the token away from build code, not from what gets deployed.
