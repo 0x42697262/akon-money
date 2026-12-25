@@ -133,3 +133,5 @@ pub fn assert_register_matches_tables(conn: &Connection) {
 pub fn sign_up(conn: &mut Connection, device: Uuid) {
     store::sync::account::sign_up(conn, ACCOUNT, device, now()).unwrap();
 }
+
+pub mod sim;

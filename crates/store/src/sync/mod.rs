@@ -5,9 +5,13 @@
 use chrono::{DateTime, Utc};
 
 pub mod account;
+pub mod apply;
 pub(crate) mod capture;
+pub(crate) mod materialize;
+pub mod outbox;
 pub(crate) mod register;
 pub mod rules;
+pub mod snapshot;
 pub(crate) mod state;
 
 /// Unix milliseconds of `now`, the clock every HLC rule takes; a time before 1970 counts as 0.

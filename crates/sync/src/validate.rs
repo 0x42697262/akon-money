@@ -102,21 +102,44 @@ impl ValueProblem {
 /// Classifies a padded plaintext body written under `format_version` by `author` (the header's
 /// device; `None` for a snapshot entity, which has no header).
 pub fn classify_body(format_version: u16, author: Option<Uuid>, body: &[u8], rules: &dyn ValueRules) -> Outcome {
-    if format_version > FORMAT_VERSION {
+    classify_body_up_to(FORMAT_VERSION, format_version, author, body, rules)
+}
+
+/// [`classify_body`] for an app that reads formats up to `max_format`; tests use it to simulate the
+/// app update that makes deferred ops readable.
+pub fn classify_body_up_to(
+    max_format: u16,
+    format_version: u16,
+    author: Option<Uuid>,
+    body: &[u8],
+    rules: &dyn ValueRules,
+) -> Outcome {
+    if format_version > max_format {
         return Outcome::Deferred(DeferReason::NewerFormat);
     }
     let Some(json) = unpad(body) else {
         return Outcome::Malformed(Malformed::Padding);
     };
     match std::str::from_utf8(json) {
-        Ok(json) => classify_json(format_version, author, json, rules),
+        Ok(json) => classify_json_up_to(max_format, format_version, author, json, rules),
         Err(_) => Outcome::Malformed(Malformed::NotJson),
     }
 }
 
 /// Classifies the JSON of a payload (§7.3), after padding was checked.
 pub fn classify_json(format_version: u16, author: Option<Uuid>, json: &str, rules: &dyn ValueRules) -> Outcome {
-    if format_version > FORMAT_VERSION {
+    classify_json_up_to(FORMAT_VERSION, format_version, author, json, rules)
+}
+
+/// [`classify_json`] for an app that reads formats up to `max_format`.
+pub fn classify_json_up_to(
+    max_format: u16,
+    format_version: u16,
+    author: Option<Uuid>,
+    json: &str,
+    rules: &dyn ValueRules,
+) -> Outcome {
+    if format_version > max_format {
         return Outcome::Deferred(DeferReason::NewerFormat);
     }
     if format_version == 0 {

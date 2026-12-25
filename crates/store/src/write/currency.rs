@@ -17,7 +17,7 @@ pub struct Conversion {
 
 const SAME_RATE: &str = "1";
 
-fn known(code: &str) -> Result<&'static Currency, StoreError> {
+pub(crate) fn known(code: &str) -> Result<&'static Currency, StoreError> {
     lookup(code).ok_or_else(|| StoreError::Validation(ErrorCode::UnknownCurrency { code: code.trim().to_string() }))
 }
 
@@ -29,7 +29,7 @@ pub fn main_currency(conn: &Connection) -> Result<&'static Currency, StoreError>
     }
 }
 
-fn same(currency: &'static Currency, amount_minor: u64) -> Conversion {
+pub(crate) fn same(currency: &'static Currency, amount_minor: u64) -> Conversion {
     Conversion {
         currency,
         main: currency,
@@ -40,7 +40,7 @@ fn same(currency: &'static Currency, amount_minor: u64) -> Conversion {
     }
 }
 
-fn converted(
+pub(crate) fn converted(
     currency: &'static Currency,
     main: &'static Currency,
     amount_minor: u64,
@@ -119,11 +119,11 @@ pub(crate) fn remember_rate_in(
     Ok(())
 }
 
-fn positive_minor(stored: i64) -> u64 {
+pub(crate) fn positive_minor(stored: i64) -> u64 {
     u64::try_from(stored).unwrap_or_default()
 }
 
-fn update_row(conn: &Connection, id: i64, conversion: &Conversion) -> Result<(), StoreError> {
+pub(crate) fn update_row(conn: &Connection, id: i64, conversion: &Conversion) -> Result<(), StoreError> {
     conn.execute(
         "UPDATE expenses SET main_amount_minor = ?2, main_currency_code = ?3, exchange_rate = ?4,
             rate_source = ?5, rate_date = ?6 WHERE id = ?1",
