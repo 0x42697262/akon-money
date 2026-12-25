@@ -113,6 +113,14 @@ mod tests {
     }
 
     #[test]
+    fn created_at_orders_before_the_uuid_even_when_the_uuids_disagree() {
+        let resolution = resolve(&[tag(1, 50, "Coffee", LATE), tag(9, 40, "Coffee", EARLY)]);
+        assert_eq!(resolution.canonical.get(&Uuid::from_u128(1)), Some(&Uuid::from_u128(9)));
+        let collision = resolve(&[tag(1, 5, "Food", LATE), tag(9, 5, "Fuel", EARLY)]);
+        assert_eq!(collision.renumbers, vec![(Uuid::from_u128(1), 6)]);
+    }
+
+    #[test]
     fn equal_created_at_falls_back_to_the_uuid_text() {
         let resolution = resolve(&[tag(9, 1, "Coffee", EARLY), tag(3, 2, "Coffee", EARLY)]);
         assert_eq!(resolution.canonical.get(&Uuid::from_u128(9)), Some(&Uuid::from_u128(3)));

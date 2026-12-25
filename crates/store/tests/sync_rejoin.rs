@@ -306,3 +306,73 @@ fn a_re_push_the_local_limit_refuses_fails_the_re_join_whole_and_keeps_everythin
     assert_eq!(count(&tablet.conn, "SELECT COUNT(*) FROM sync_pending_identity"), 1, "the re-join can run again");
     assert_eq!(store::sync::account::load(&tablet.conn).unwrap().unwrap().device_id, DEVICE_B);
 }
+
+struct NewerRules;
+
+impl sync::validate::ValueRules for NewerRules {
+    fn currency_known(&self, code: &str) -> bool {
+        code == "XAU" || store::sync::rules::StoreRules.currency_known(code)
+    }
+    fn rate_source_known(&self, source: &str) -> bool {
+        store::sync::rules::StoreRules.rate_source_known(source)
+    }
+    fn exponent_known(&self, exponent: i64) -> bool {
+        store::sync::rules::StoreRules.exponent_known(exponent)
+    }
+    fn iso_date(&self, text: &str) -> bool {
+        store::sync::rules::StoreRules.iso_date(text)
+    }
+    fn setting_value_valid(&self, key: &str, value: &str) -> bool {
+        store::sync::rules::StoreRules.setting_value_valid(key, value)
+    }
+}
+
+#[test]
+fn a_held_entry_a_rotation_dropped_comes_back_when_a_newer_device_re_joins() {
+    let (mut server, mut phone, mut tablet, _) = three();
+    let writer = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_00ee);
+    let id = sync::ids::rate_id("XAU", "PHP", "2026-07-07").to_string();
+    let rate = serde_json::json!({"kind": "rate", "id": id, "hlc": hlc_text(ms(later(2)), 0, writer), "deleted": false,
+        "state": {"from_code": "XAU", "to_code": "PHP", "rate_date": "2026-07-07", "rate": "3000", "source": "manual",
+                  "fetched_at": "2026-11-14T03:04:07+00:00"}});
+    craft(&mut server, writer, 1, &rate.to_string());
+    phone.sync(&mut server, later(3)).unwrap();
+    tablet.sync(&mut server, later(3)).unwrap();
+    let zone = support::sim::zone();
+    let context = store::sync::apply::PullContext { zone: &zone, revoked: Vec::new(), at_head: true };
+    store::sync::apply::replay_held_with(&mut tablet.conn, 1, 2, &NewerRules, &context, later(4)).unwrap();
+    assert_eq!(count(&tablet.conn, "SELECT COUNT(*) FROM exchange_rates WHERE from_code = 'XAU'"), 1);
+    phone.rotate(&mut server, &[DEVICE_A, DEVICE_B, DEVICE_C], later(5)).unwrap();
+    assert!(server.snapshot.as_ref().unwrap().1.held.is_empty(), "the rotation dropped the invalid entry");
+
+    tablet.rejoin(&server, TABLET_AGAIN, later(6)).unwrap();
+    tablet.sync(&mut server, later(7)).unwrap();
+    assert!(server.log.iter().any(|op| op.device == TABLET_AGAIN), "the newer device re-pushed it");
+    phone.sync(&mut server, later(8)).unwrap();
+    let again =
+        format!("SELECT COUNT(*) FROM sync_rejected WHERE code = 'InvalidCurrency' AND device_id = '{TABLET_AGAIN}'");
+    assert_eq!(count(&phone.conn, &again), 1, "the old device holds it again");
+    assert_eq!(count(&tablet.conn, "SELECT COUNT(*) FROM exchange_rates WHERE from_code = 'XAU'"), 1);
+}
+
+#[test]
+fn a_restore_on_a_revoked_device_is_captured_and_pushed_after_its_re_join() {
+    let (mut server, mut phone, mut tablet, _) = three();
+    tablet.sync(&mut server, later(2)).unwrap();
+    let dir = support::scratch_dir("revoked-restore");
+    let backup = dir.join("backup.db");
+    store::read::backup::snapshot_to_file(&tablet.conn, backup.to_str().unwrap()).unwrap();
+    let on_tablet = first_id(&tablet.conn);
+    store::write::expenses::update(&mut tablet.conn, on_tablet, &expense(100, "before restore"), later(3)).unwrap();
+    tablet.sync(&mut server, later(3)).unwrap();
+    phone.rotate(&mut server, &[DEVICE_A, DEVICE_B, DEVICE_C], later(4)).unwrap();
+    store::write::backup::restore_from_file(&mut tablet.conn, backup.to_str().unwrap(), later(5)).unwrap();
+    assert!(count(&tablet.conn, "SELECT COUNT(*) FROM sync_outbox") > 0, "the restore was captured");
+    assert!(matches!(tablet.push(&mut server, later(6)), Err(SyncFailure::Server(Refusal::DeviceRevoked))));
+    tablet.rejoin(&server, TABLET_AGAIN, later(7)).unwrap();
+    tablet.sync(&mut server, later(8)).unwrap();
+    phone.sync(&mut server, later(9)).unwrap();
+    assert_eq!(notes(&phone.conn), vec!["shared".to_string()]);
+    assert_eq!(logical_state(&phone.conn), logical_state(&tablet.conn));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

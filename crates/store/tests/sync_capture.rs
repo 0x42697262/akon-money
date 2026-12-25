@@ -338,3 +338,37 @@ fn a_late_duplicate_acknowledgment_changes_nothing() {
     store::sync::outbox::acknowledge(&mut conn, &acks).unwrap();
     assert_eq!((outbox_len(&conn), count(&conn, "SELECT COUNT(*) FROM sync_own_ops"), own_seq(&conn)), before);
 }
+
+#[test]
+fn a_crash_at_any_step_of_a_tagged_write_leaves_nothing_behind() {
+    let points = [
+        ("expense_tags", "INSERT"),
+        ("sync_dirty", "INSERT"),
+        ("sync_dirty", "DELETE"),
+        ("sync_entity", "INSERT"),
+        ("sync_outbox", "INSERT"),
+        ("sync_account", "UPDATE"),
+    ];
+    for (table, event) in points {
+        let mut conn = signed_in();
+        let before = (
+            count(&conn, "SELECT COUNT(*) FROM expenses"),
+            count(&conn, "SELECT COUNT(*) FROM expense_tags"),
+            count(&conn, "SELECT COUNT(*) FROM sync_entity"),
+            store::sync::account::load(&conn).unwrap(),
+        );
+        conn.execute_batch(&format!(
+            "CREATE TEMP TRIGGER crash BEFORE {event} ON main.{table} BEGIN SELECT RAISE(ABORT, 'simulated crash'); END;"
+        ))
+        .unwrap();
+        assert!(store::write::expenses::create(&mut conn, &expense(100, &[0, 1]), now()).is_err(), "{table} {event}");
+        let after = (
+            count(&conn, "SELECT COUNT(*) FROM expenses"),
+            count(&conn, "SELECT COUNT(*) FROM expense_tags"),
+            count(&conn, "SELECT COUNT(*) FROM sync_entity"),
+            store::sync::account::load(&conn).unwrap(),
+        );
+        assert_eq!(after, before, "{table} {event}");
+        assert_eq!((outbox_len(&conn), count(&conn, "SELECT COUNT(*) FROM sync_dirty")), (0, 0), "{table} {event}");
+    }
+}

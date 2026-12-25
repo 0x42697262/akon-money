@@ -560,3 +560,91 @@ fn an_automatic_write_over_a_poisoned_entity_is_skipped_and_the_pull_commits() {
     converged(&[&phone, &tablet]);
     let _ = uuid_of_tag;
 }
+
+fn rates_to(target_from: &str, rate: &str) -> Vec<(String, RateInput)> {
+    ["2026-07-07", "2026-07-08"]
+        .iter()
+        .map(|date| {
+            (target_from.to_string(), RateInput { rate: rate.into(), source: RateSource::Manual, date: (*date).into() })
+        })
+        .collect()
+}
+
+#[test]
+fn two_concurrent_main_currency_changes_end_with_every_expense_in_the_winning_currency() {
+    let (mut server, mut phone, mut tablet) = pair();
+    store::write::expenses::create(&mut phone.conn, &expense(10_000, &[]), later(1)).unwrap();
+    store::write::expenses::create(&mut tablet.conn, &expense(20_000, &[]), later(1)).unwrap();
+    store::write::currency::rebase_main_currency(
+        &mut phone.conn,
+        "USD",
+        &rates_to("PHP", "0.0177"),
+        &zone(),
+        later(10),
+    )
+    .unwrap();
+    store::write::currency::rebase_main_currency(
+        &mut tablet.conn,
+        "EUR",
+        &rates_to("PHP", "0.0163"),
+        &zone(),
+        later(20),
+    )
+    .unwrap();
+    settle(&mut server, &mut [&mut phone, &mut tablet], later(30));
+    converged(&[&phone, &tablet]);
+    assert_eq!(count(&phone.conn, "SELECT COUNT(*) FROM expenses WHERE main_currency_code <> 'EUR'"), 0);
+    assert_eq!(store::read::app_state::get(&phone.conn, "akon-money:main-currency:v1").unwrap().value, "EUR");
+}
+
+#[test]
+fn the_fallback_rebase_starts_exactly_after_rebase_fallback_days() {
+    let (mut server, mut phone, mut tablet) = pair();
+    store::write::expenses::create(&mut phone.conn, &expense(10_000, &[]), later(1)).unwrap();
+    store::write::expenses::create(&mut tablet.conn, &expense(20_000, &[]), later(90)).unwrap();
+    tablet.sync(&mut server, later(95)).unwrap();
+    store::write::currency::rebase_main_currency(&mut phone.conn, "USD", &usd_rates(), &zone(), later(100)).unwrap();
+    let due = later(100) + chrono::Duration::days(sync::constants::REBASE_FALLBACK_DAYS as i64);
+    phone.sync(&mut server, due - chrono::Duration::milliseconds(1)).unwrap();
+    assert_eq!(count(&phone.conn, "SELECT COUNT(*) FROM expenses WHERE main_currency_code <> 'USD'"), 1);
+    phone.sync(&mut server, due).unwrap();
+    assert_eq!(count(&phone.conn, "SELECT COUNT(*) FROM expenses WHERE main_currency_code <> 'USD'"), 0);
+}
+
+#[test]
+fn an_automatic_setting_rewrite_too_large_to_sync_is_skipped_and_the_pull_commits() {
+    let (mut server, mut phone, mut tablet) = pair();
+    let big = 1_000_000_000_000_i64;
+    store::write::tags::create(&mut phone.conn, &tag("Coffee", Some(big)), later(1)).unwrap();
+    phone.sync(&mut server, later(1)).unwrap();
+    store::write::tags::create(&mut tablet.conn, &tag("Coffee", Some(160)), later(2)).unwrap();
+    let key = "akon-money:tag-order:v1";
+    let value = |ones: usize| format!("[160{}]", ",1".repeat(ones));
+    store::write::app_state::put(&mut tablet.conn, key, &value(10), later(2)).unwrap();
+    let (_, _, _, payload) = support::outbox(&tablet.conn).pop().unwrap();
+    let room = sync::constants::MAX_OP_PLAINTEXT_BYTES - sync::constants::PAD_LENGTH_PREFIX_BYTES - payload.len();
+    let ones = 10 + (room - 4) / 2;
+    store::write::app_state::put(&mut tablet.conn, key, &value(ones), later(3)).unwrap();
+    tablet.sync(&mut server, later(4)).unwrap();
+    assert_eq!(tablet.pulled_seq(), server.head(), "the pull committed");
+    assert_eq!(store::read::app_state::get(&tablet.conn, key).unwrap().value, value(ones), "the rewrite was skipped");
+    assert_eq!(count(&tablet.conn, "SELECT COUNT(*) FROM tags WHERE name = 'Coffee'"), 1);
+}
+
+#[test]
+fn a_loaded_snapshot_raises_the_device_seqs_so_the_tail_applies() {
+    let (mut server, mut phone, mut tablet) = pair();
+    for amount in [1, 2, 3] {
+        store::write::expenses::create(&mut phone.conn, &expense(amount, &[]), later(1)).unwrap();
+    }
+    phone.sync(&mut server, later(1)).unwrap();
+    phone.compact(&mut server).unwrap();
+    store::write::expenses::create(&mut phone.conn, &expense(4, &[]), later(2)).unwrap();
+    phone.sync(&mut server, later(2)).unwrap();
+    tablet.pull(&server, PAGE, later(3)).unwrap();
+    assert_eq!(
+        count(&tablet.conn, &format!("SELECT last_device_seq FROM sync_device_seq WHERE device_id = '{DEVICE_A}'")),
+        4
+    );
+    converged(&[&phone, &tablet]);
+}

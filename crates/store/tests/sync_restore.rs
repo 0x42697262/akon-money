@@ -367,3 +367,20 @@ fn a_candidate_without_entity_ids_gets_them_on_restore() {
     drop(live);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_restore_while_the_identity_is_unknown_takes_the_diff_path() {
+    let dir = scratch_dir("restore-unknown-identity");
+    let mut live = signed_in_on_fixture(&dir);
+    let status = store::sync::identity::check_on_open(&mut live, &store::sync::identity::Identity::Unreadable).unwrap();
+    assert_eq!(status, store::sync::identity::IdentityStatus::Unknown);
+    let candidate = copy(&dir, "synthetic-v7.db", "candidate.db");
+    Connection::open(&candidate).unwrap().execute("UPDATE expenses SET notes = 'restored' WHERE id = 10", []).unwrap();
+    let register = count(&live, "SELECT COUNT(*) FROM sync_entity");
+    restore(&mut live, &candidate).unwrap();
+    assert_eq!(outbox_len(&live), 1, "the difference was captured");
+    assert_eq!(count(&live, "SELECT COUNT(*) FROM sync_entity"), register);
+    assert_eq!(store::sync::account::load(&live).unwrap().unwrap().device_id, DEVICE_A);
+    drop(live);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
