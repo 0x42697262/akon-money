@@ -34,7 +34,38 @@
             "armv7-linux-androideabi"  # 32-bit ARM
             "i686-linux-android"       # 32-bit x86 emulator
             "x86_64-linux-android"     # 64-bit x86 emulator
+            "wasm32-unknown-unknown"   # the Cloudflare Worker (workers-rs)
           ];
+        };
+
+        # ── Cloudflare Worker tools (workers-rs 0.9.0) ─────────────────────────
+        # Built here because the nixpkgs pin lacks the exact versions workers-rs
+        # 0.9.0 needs: worker-build 0.9.0, and a wasm-bindgen CLI that must equal
+        # the wasm-bindgen crate version (0.2.130) exactly. The shellHook points
+        # worker-build at these, wasm-opt and esbuild so it downloads nothing.
+        wasmBindgenCli = pkgs.buildWasmBindgenCli rec {
+          src = pkgs.fetchCrate {
+            pname = "wasm-bindgen-cli";
+            version = "0.2.130";
+            hash = "sha256-9Og1O/6/VC3sc5hBjoIWBErmLW2UHGMsTQO+6+m/dng=";
+          };
+          cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+            inherit src;
+            inherit (src) pname version;
+            hash = "sha256-j81sUf1m5yXU4FJfGj7GV+hdqVCV8mRmNb0QIsMCjqw=";
+          };
+        };
+        workerBuild = pkgs.rustPlatform.buildRustPackage rec {
+          pname = "worker-build";
+          version = "0.9.0";
+          src = pkgs.fetchCrate {
+            inherit pname version;
+            hash = "sha256-oMSH6BJTn+bEgNOTESlegpKMu2c3f+KgfIChktpI8Wo=";
+          };
+          cargoHash = "sha256-6Gr21Qoa6rYZew8QvSqCftbTiKgLxAXNo1CAPkwAemg=";
+          buildInputs = [ pkgs.openssl ];
+          nativeBuildInputs = [ pkgs.pkg-config ];
+          meta.mainProgram = "worker-build";
         };
 
         # ── Android SDK / NDK ──────────────────────────────────────────────────
@@ -202,6 +233,11 @@
             pkgs.util-linux
             pkgs.cargo-deny
 
+            pkgs.wrangler
+            pkgs.binaryen
+            pkgs.esbuild
+            wasmBindgenCli
+            workerBuild
 
             avd-create
             emu-start
@@ -213,12 +249,16 @@
 
           shellHook = ''
             ${androidEnv androidSdkRoot}
+            export WASM_BINDGEN_BIN="${wasmBindgenCli}/bin/wasm-bindgen"
+            export WASM_OPT_BIN="${pkgs.binaryen}/bin/wasm-opt"
+            export ESBUILD_BIN="${pkgs.esbuild}/bin/esbuild"
 
             echo "akon-money devshell ready"
             echo "  rust    $(rustc --version 2>/dev/null | cut -d' ' -f2)   java $(java -version 2>&1 | head -1 | cut -d'"' -f2)"
             echo "  android : ANDROID_HOME + NDK_HOME set"
             echo "  emulator: avd-create · emu-start (headless) · emu-view (scrcpy window)"
             echo "  app     : cd apps/android && ./gradlew verify"
+            echo "  worker  : worker-build · wasm-bindgen · wasm-opt · esbuild · wrangler (wasm32-unknown-unknown)"
             echo "  release : scripts/release-android.sh (android-keygen only for a brand-new key)"
             if [ ! -w /dev/kvm ]; then
               echo "  ⚠ /dev/kvm not writable — emulator will be slow or fail."
