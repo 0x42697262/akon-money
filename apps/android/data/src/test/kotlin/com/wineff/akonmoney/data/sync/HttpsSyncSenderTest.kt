@@ -118,3 +118,17 @@ class HttpsSyncSenderTest {
         assertFailsWith<HttpFailure.Unreachable> { sender.send(request()) }
     }
 }
+
+class HttpsSyncSenderHardeningTest {
+    @Test
+    fun `the connection follows no redirect and uses no cache`() {
+        var opened: FakeConnection? = null
+        val sender = HttpsSyncSender("https://sync.example.org", TIMEOUT, TIMEOUT) { url ->
+            FakeConnection(url, OK, ByteArray(0)).also { opened = it }
+        }
+        sender.send(request())
+        val connection = checkNotNull(opened)
+        assertEquals(false, connection.instanceFollowRedirects)
+        assertEquals(false, connection.useCaches)
+    }
+}
