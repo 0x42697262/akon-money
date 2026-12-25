@@ -519,3 +519,78 @@ impl PassphraseChange for Device {
         self.marks.raise_wrap_p(unwrapped.key_epoch, upload.wrap_p_version.version, upload.wrap_p_version.generation);
     }
 }
+
+type Objects = std::rc::Rc<std::cell::RefCell<std::collections::BTreeMap<String, Vec<u8>>>>;
+
+/// A bucket over shared objects.
+struct SharedBucket(Objects);
+
+impl CopySink for SharedBucket {
+    async fn put(&self, name: &str, bytes: Vec<u8>) -> Result<(), WireError> {
+        self.0.borrow_mut().insert(name.to_string(), bytes);
+        Ok(())
+    }
+
+    async fn delete_prefix(&self, prefix: &str) -> Result<(), WireError> {
+        self.0.borrow_mut().retain(|name, _| !name.starts_with(prefix));
+        Ok(())
+    }
+}
+
+/// The same objects, with one action run inside the put of the object whose name ends with
+/// `during`, before that object lands: a `DELETE /account` running while a Durable Object awaits an
+/// R2 put.
+struct BucketWithAPause<'a> {
+    objects: Objects,
+    during: &'static str,
+    action: std::cell::RefCell<Option<Box<dyn FnOnce() + 'a>>>,
+}
+
+impl CopySink for BucketWithAPause<'_> {
+    async fn put(&self, name: &str, bytes: Vec<u8>) -> Result<(), WireError> {
+        if name.ends_with(self.during) {
+            if let Some(action) = self.action.borrow_mut().take() {
+                action();
+            }
+        }
+        self.objects.borrow_mut().insert(name.to_string(), bytes);
+        Ok(())
+    }
+
+    async fn delete_prefix(&self, prefix: &str) -> Result<(), WireError> {
+        self.objects.borrow_mut().retain(|name, _| !name.starts_with(prefix));
+        Ok(())
+    }
+}
+
+#[test]
+fn an_account_deleted_while_its_daily_copy_runs_leaves_no_part_behind() {
+    for during in ["part-000001", "manifest.json"] {
+        each(|server| {
+            let phone = std::cell::RefCell::new(signed_up(server));
+            phone.borrow_mut().spend(server, 1);
+            phone.borrow_mut().sync(server).unwrap();
+            let account_id = phone.borrow().account_id;
+            let objects: Objects = Default::default();
+            let copies = Interleaved { server, account_id, before_part: &|_| {} };
+            let bucket = BucketWithAPause {
+                objects: objects.clone(),
+                during,
+                action: std::cell::RefCell::new(Some(Box::new(|| {
+                    phone.borrow_mut().delete_account(server, PASSPHRASE).unwrap();
+                    let right_after = Interleaved { server, account_id, before_part: &|_| {} };
+                    block_on(run_alarm(&right_after, &SharedBucket(objects.clone()))).unwrap();
+                }))),
+            };
+            server.host.advance(SERVER_BACKUP_INTERVAL_MS);
+            assert_eq!(block_on(run_alarm(&copies, &bucket)), Ok(false), "a copy the deletion ran into is no copy");
+            for _ in 0..3 {
+                server.host.advance(SERVER_BACKUP_INTERVAL_MS);
+                assert_eq!(block_on(run_alarm(&copies, &SharedBucket(objects.clone()))), Ok(false));
+            }
+            let prefix = sync_server::backup::account_prefix(account_id);
+            let left: Vec<String> = objects.borrow().keys().filter(|name| name.starts_with(&prefix)).cloned().collect();
+            assert!(left.is_empty(), "deleted during {during}: {left:?}");
+        });
+    }
+}

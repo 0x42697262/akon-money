@@ -122,6 +122,9 @@ pub fn part(store: &impl AccountStore, manifest: &BackupManifest, index: u32) ->
     let Some(account) = store.account()? else {
         return Ok(Err(WireError::NotFound));
     };
+    if account.deleted_at.is_some() {
+        return Ok(Ok(Answer::DeleteCopies { account_id: account.account_id }));
+    }
     let octets = |body: Vec<u8>| Ok(Answer::Octets { body: Bytes(body) });
     if index == 0 {
         let part = AccountPart { format: BACKUP_FORMAT, account, devices: store.devices()? };
@@ -154,6 +157,9 @@ pub fn verify(store: &mut impl AccountStore, now: u64, manifest: &BackupManifest
     let Some(mut account) = store.account()? else {
         return Ok(Ok(Answer::Verified { matches: false }));
     };
+    if account.deleted_at.is_some() {
+        return Ok(Ok(Answer::DeleteCopies { account_id: account.account_id }));
+    }
     let matches = account.snapshot_id == manifest.snapshot_id
         && account.snapshot_base_seq == manifest.snapshot_base_seq
         && account.head_seq == manifest.head_seq;
@@ -166,11 +172,17 @@ pub fn verify(store: &mut impl AccountStore, now: u64, manifest: &BackupManifest
 
 /// The copy's manifest is written: the next copy is due after `SERVER_BACKUP_INTERVAL`.
 pub fn done(store: &mut impl AccountStore, now: u64) -> Stored<Result<Answer, WireError>> {
-    if let Some(mut account) = store.account()?.filter(|account| account.deleted_at.is_none()) {
-        account.next_backup_at = now.saturating_add(SERVER_BACKUP_INTERVAL_MS);
-        store.put_account(&account)?;
+    match store.account()? {
+        Some(account) if account.deleted_at.is_some() => {
+            Ok(Ok(Answer::DeleteCopies { account_id: account.account_id }))
+        }
+        Some(mut account) => {
+            account.next_backup_at = now.saturating_add(SERVER_BACKUP_INTERVAL_MS);
+            store.put_account(&account)?;
+            Ok(Ok(Answer::NoContent))
+        }
+        None => Ok(Ok(Answer::NoContent)),
     }
-    Ok(Ok(Answer::NoContent))
 }
 
 /// A deleted account's copies are gone from the bucket.
@@ -198,29 +210,45 @@ pub trait CopySink {
 
 /// Runs the alarm: when a copy is due, writes its parts, then its manifest once it verifies.
 /// Returns whether a complete copy was written.
+/// Deletes a deleted account's copies, then records that they are gone.
+async fn delete_copies(
+    account: &impl AccountCaller,
+    sink: &impl CopySink,
+    account_id: Uuid,
+) -> Result<bool, WireError> {
+    sink.delete_prefix(&format!("{}/", account_prefix(account_id))).await?;
+    account.call(crate::account::AccountCall::CopiesDeleted).await??;
+    Ok(false)
+}
+
+/// Runs the alarm. Every account call after an await of the bucket answers `DeleteCopies` once the
+/// account was deleted meanwhile (a Durable Object runs other requests while it awaits R2): the run
+/// then deletes the copies again, so a part it put after the deletion's own sweep never stays
+/// (gate B round 2, L2).
 pub async fn run_alarm(account: &impl AccountCaller, sink: &impl CopySink) -> Result<bool, WireError> {
     let manifest = match account.call(crate::account::AccountCall::Alarm).await?? {
         Answer::Backup { manifest: Some(manifest) } => manifest,
-        Answer::DeleteCopies { account_id } => {
-            sink.delete_prefix(&format!("{}/", account_prefix(account_id))).await?;
-            account.call(crate::account::AccountCall::CopiesDeleted).await??;
-            return Ok(false);
-        }
+        Answer::DeleteCopies { account_id } => return delete_copies(account, sink, account_id).await,
         _ => return Ok(false),
     };
     for index in 0..manifest.part_count() {
         let call = crate::account::AccountCall::BackupPart { manifest: manifest.clone(), index };
-        let Answer::Octets { body } = account.call(call).await?? else {
-            return Err(WireError::NotFound);
+        let body = match account.call(call).await?? {
+            Answer::Octets { body } => body,
+            Answer::DeleteCopies { account_id } => return delete_copies(account, sink, account_id).await,
+            _ => return Err(WireError::NotFound),
         };
         sink.put(&manifest.part_name(index), body.0).await?;
     }
-    let verified = account.call(crate::account::AccountCall::BackupVerify { manifest: manifest.clone() }).await??;
-    if verified != (Answer::Verified { matches: true }) {
-        return Ok(false);
+    match account.call(crate::account::AccountCall::BackupVerify { manifest: manifest.clone() }).await?? {
+        Answer::Verified { matches: true } => {}
+        Answer::DeleteCopies { account_id } => return delete_copies(account, sink, account_id).await,
+        _ => return Ok(false),
     }
     let text = serde_json::to_vec(&manifest).map_err(|_| WireError::Unavailable { retry_after_s: 1 })?;
     sink.put(&manifest.manifest_name(), text).await?;
-    account.call(crate::account::AccountCall::BackupDone).await??;
-    Ok(true)
+    match account.call(crate::account::AccountCall::BackupDone).await?? {
+        Answer::DeleteCopies { account_id } => delete_copies(account, sink, account_id).await,
+        _ => Ok(true),
+    }
 }
