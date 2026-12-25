@@ -1,0 +1,197 @@
+//! §19.3 and phase 4 gate A: what requests that are not yet authenticated may touch (M1), the
+//! per-IP buckets of IPv6 clients (L1), a name claim in flight (L2) and the deleted-account oracle
+//! of `/passphrase/start` during a recovery (L3), against both storages.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
+mod support;
+
+use support::{
+    backends, call, call_empty, cheap_login, cheap_login_start, cheap_reauth, cheap_registration, cheap_sign_up,
+    device_info, random_uuid, test_wraps, Server, LAPTOP_IP, PASSPHRASE, PHONE_IP, TABLET_IP,
+};
+use sync::keys::WrapVersion;
+use sync::transport::{self, Auth};
+use sync::wire::{
+    AppendRequest, Bytes, LoginFinishRequest, LoginIntent, PassphraseStartRequest, ReauthStartRequest,
+    RecoveryFinishRequest, RecoveryIntent, RecoveryStartRequest, RegisterFinishRequest, RegisterFinishResponse,
+    RegisterStartRequest, RegistrationStartResponse, WireError,
+};
+use sync_server::constants::{DELETED_ACCOUNT_NOTICE_DAYS, MS_PER_DAY, REAUTH_TTL_MS, REGISTER_RATE, ROLE_SHARDS};
+
+const WRONG: &str = "not the passphrase at all, sorry";
+const FLOOD: usize = 40;
+
+fn each(test: impl Fn(&Server)) {
+    for backend in backends() {
+        test(&Server::new(backend));
+    }
+}
+
+fn flood_ip(index: usize) -> String {
+    format!("10.20.{}.{}", index / 200, index % 200)
+}
+
+fn made_up_token() -> Vec<u8> {
+    random_uuid().as_bytes().repeat(2)
+}
+
+fn register_start(server: &Server, name: &str, ip: &str) -> Result<RegistrationStartResponse, WireError> {
+    let (_, request) =
+        sync::opaque::registration_start_with::<opaque_ke::ksf::Identity, _>(&mut rand_core::OsRng, b"x").unwrap();
+    let body = RegisterStartRequest { account_name: name.into(), registration_request: Bytes(request) };
+    call(server, &transport::register_start(&body).unwrap(), ip)
+}
+
+/// A `register/finish` whose `wrap_p` is malformed: the name is claimed, then the account refused.
+fn broken_register_finish(server: &Server, name: &str, ip: &str) -> Result<RegisterFinishResponse, WireError> {
+    let upload = cheap_registration(server, name, PASSPHRASE, |request| {
+        let body = RegisterStartRequest { account_name: name.into(), registration_request: Bytes(request) };
+        call(server, &transport::register_start(&body).unwrap(), ip)
+    })?;
+    let account_id = random_uuid();
+    let (_, wrap_r) = test_wraps(account_id, 1, WrapVersion { version: 1, generation: 1 }, 1);
+    let body = RegisterFinishRequest {
+        account_id,
+        account_name: name.into(),
+        registration_upload: Bytes(upload),
+        wrap_p: Bytes(vec![0; 8]),
+        wrap_r: Bytes(wrap_r),
+        recovery_auth_hash: Bytes(vec![0x11; 32]),
+        ksf_version: 1,
+        device: device_info(random_uuid()),
+    };
+    call(server, &transport::register_finish(&body).unwrap(), ip)
+}
+
+#[test]
+fn requests_with_made_up_tokens_reach_no_account_at_all() {
+    each(|server| {
+        cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let (objects, calls) = (server.host.account_objects(), server.host.account_calls());
+        for index in 0..FLOOD {
+            let (account_id, token) = (random_uuid(), made_up_token());
+            let ip = flood_ip(index);
+            let device = Auth::Device { account_id, device_token: &token };
+            assert_eq!(
+                support::call::<serde_json::Value>(server, &transport::head(device), &ip).err(),
+                Some(WireError::Unauthenticated)
+            );
+            let append = AppendRequest { base_seq: 0, envelopes: Vec::new() };
+            let pushed = call::<serde_json::Value>(server, &transport::append(device, &append).unwrap(), &ip);
+            assert_eq!(pushed.err(), Some(WireError::Unauthenticated));
+            let reauth = ReauthStartRequest { credential_request: Bytes(vec![0; 32]) };
+            let started = call::<serde_json::Value>(server, &transport::reauth_start(device, &reauth).unwrap(), &ip);
+            assert_eq!(started.err(), Some(WireError::Unauthenticated));
+            let recovery = Auth::Recovery { account_id, recovery_token: &token };
+            let body =
+                RecoveryFinishRequest { registration_upload: None, wrap_p: None, device: device_info(random_uuid()) };
+            let finished =
+                call::<serde_json::Value>(server, &transport::recovery_finish(recovery, &body).unwrap(), &ip);
+            assert_eq!(finished.err(), Some(WireError::Unauthenticated));
+            let start = PassphraseStartRequest { registration_request: Bytes(vec![0; 32]) };
+            let request = transport::passphrase_start_for_recovery(account_id, &token, &start).unwrap();
+            assert_eq!(call::<serde_json::Value>(server, &request, &ip).err(), Some(WireError::Unauthenticated));
+        }
+        assert_eq!(server.host.account_objects(), objects, "no account storage for a made-up account");
+        assert_eq!(server.host.account_calls(), calls, "a made-up token is refused before any account is called");
+    });
+}
+
+#[test]
+fn unknown_names_create_no_account_and_touch_only_a_fixed_set_of_other_objects() {
+    each(|server| {
+        cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let calls = server.host.account_calls();
+        for index in 0..FLOOD {
+            let ip = flood_ip(index);
+            let name = format!("nobody{index}");
+            let (_, started) = cheap_login_start(server, &name, WRONG, LoginIntent::SignIn, None, &ip).unwrap();
+            let body = LoginFinishRequest {
+                login_id: started.login_id,
+                credential_finalization: Bytes(vec![0; 64]),
+                device: device_info(random_uuid()),
+            };
+            let finished = call::<serde_json::Value>(server, &transport::login_finish(&body).unwrap(), &ip);
+            assert_eq!(finished.err(), Some(WireError::LoginFailed));
+            let forged = LoginFinishRequest {
+                login_id: Bytes([random_uuid().as_bytes().as_slice(), &made_up_token()].concat()),
+                credential_finalization: Bytes(vec![0; 64]),
+                device: device_info(random_uuid()),
+            };
+            let finished = call::<serde_json::Value>(server, &transport::login_finish(&forged).unwrap(), &ip);
+            assert_eq!(finished.err(), Some(WireError::LoginFailed));
+            let recovery = RecoveryStartRequest {
+                account_name: name.clone(),
+                recovery_auth: Bytes(vec![0x33; 32]),
+                intent: RecoveryIntent::Recover,
+                prior_device_token: Some(Bytes(made_up_token())),
+            };
+            let recovered = call::<serde_json::Value>(server, &transport::recovery_start(&recovery).unwrap(), &ip);
+            assert_eq!(recovered.err(), Some(WireError::RecoveryFailed));
+            register_start(server, &format!("newcomer{index}"), &ip).unwrap();
+        }
+        assert_eq!(server.host.account_objects(), 1, "only juan has storage");
+        assert_eq!(server.host.account_calls(), calls, "unknown names are answered without an account");
+        assert!(server.host.name_objects() <= ROLE_SHARDS, "{} name objects", server.host.name_objects());
+        assert!(server.host.address_objects() <= ROLE_SHARDS, "{} address objects", server.host.address_objects());
+    });
+}
+
+#[test]
+fn an_account_has_storage_only_after_a_successful_registration_and_until_its_notice_ends() {
+    each(|server| {
+        assert_eq!(broken_register_finish(server, "juan", PHONE_IP).err(), Some(WireError::malformed("wrap_p")));
+        assert_eq!(server.host.account_objects(), 0, "a refused registration leaves no account");
+        let phone = cheap_sign_up(server, "maria", PHONE_IP).unwrap();
+        assert_eq!(server.host.account_objects(), 1);
+        let tablet = cheap_login(server, "maria", PASSPHRASE, LoginIntent::SignIn, None, TABLET_IP).unwrap().0;
+        let reauth = cheap_reauth(server, &phone, PASSPHRASE).unwrap().reauth_token.0;
+        call_empty(server, &transport::delete_account(phone.reauthed(&reauth)), PHONE_IP).unwrap();
+        server.host.advance(DELETED_ACCOUNT_NOTICE_DAYS * MS_PER_DAY);
+        assert_eq!(support::head(server, &tablet), Err(WireError::Unauthenticated), "the notice ends");
+        assert_eq!(server.host.account_objects(), 0, "nothing is left of a deleted account");
+    });
+}
+
+#[test]
+fn ipv6_clients_share_the_buckets_of_their_64_prefix() {
+    each(|server| {
+        for host in 1..=REGISTER_RATE {
+            register_start(server, &format!("person{host}"), &format!("2001:db8:1:2::{host}")).unwrap();
+        }
+        let limited = register_start(server, "one-more", "2001:db8:1:2:ffff:ffff:ffff:ffff");
+        assert!(matches!(limited, Err(WireError::RateLimited { .. })), "the same /64: {:?}", limited.err());
+        assert!(register_start(server, "one-more", "2001:db8:1:3::1").is_ok(), "another /64");
+        assert!(register_start(server, "and-more", "203.0.113.77").is_ok());
+    });
+}
+
+#[test]
+fn a_name_claim_whose_account_is_not_there_yet_is_not_taken_over_before_reauth_ttl() {
+    each(|server| {
+        assert!(broken_register_finish(server, "juan", PHONE_IP).is_err());
+        let early = cheap_sign_up(server, "juan", LAPTOP_IP);
+        assert_eq!(early.err(), Some(WireError::AccountNameTaken), "a claim in flight is not replaced at once");
+        server.host.advance(REAUTH_TTL_MS);
+        assert!(cheap_sign_up(server, "juan", LAPTOP_IP).is_ok(), "a claim whose account never came is stale");
+    });
+}
+
+#[test]
+fn passphrase_start_with_a_made_up_recovery_token_answers_alike_for_deleted_and_live_accounts() {
+    each(|server| {
+        let juan = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let maria = cheap_sign_up(server, "maria", TABLET_IP).unwrap();
+        let reauth = cheap_reauth(server, &juan, PASSPHRASE).unwrap().reauth_token.0;
+        call_empty(server, &transport::delete_account(juan.reauthed(&reauth)), PHONE_IP).unwrap();
+        let start = PassphraseStartRequest { registration_request: Bytes(vec![0; 32]) };
+        for account_id in [juan.account_id, maria.account_id, random_uuid()] {
+            let request = transport::passphrase_start_for_recovery(account_id, &made_up_token(), &start).unwrap();
+            let answer = call::<serde_json::Value>(server, &request, LAPTOP_IP);
+            assert_eq!(answer.err(), Some(WireError::Unauthenticated), "{account_id}");
+        }
+        let issued = transport::passphrase_start_for_recovery(juan.account_id, &juan.token, &start).unwrap();
+        let answer = call::<serde_json::Value>(server, &issued, LAPTOP_IP);
+        assert_eq!(answer.err(), Some(WireError::Unauthenticated), "a token this server issued, of no recovery");
+    });
+}

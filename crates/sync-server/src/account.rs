@@ -371,11 +371,11 @@ pub fn handle(
             recovery_finish(store, env, &recovery_token.0, &request)
         }
         AccountCall::PassphraseStartForRecovery { recovery_token, request } => {
-            let account = refuse!(live_account(store)?);
             let grant = store.token(&token_hash(&recovery_token.0))?;
             if !grant.is_some_and(|row| matches!(row.grant, TokenGrant::Recover | TokenGrant::Reset)) {
                 return Ok(Err(WireError::Unauthenticated));
             }
+            let account = refuse!(live_account(store)?);
             registration_start(env, &account, &request)
         }
         AccountCall::Authed { credentials, call } => authed(store, env, &credentials, call),
