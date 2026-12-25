@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::constants::{PULL_PAGE_MAX_BYTES, SNAPSHOT_CHUNK_BYTES, SNAPSHOT_DOWNLOAD_RESTARTS_MAX};
+use crate::constants::{MAX_SNAPSHOT_BYTES, PULL_PAGE_MAX_BYTES, SNAPSHOT_CHUNK_BYTES, SNAPSHOT_DOWNLOAD_RESTARTS_MAX};
 use crate::envelope::{NONCE_BYTES, TAG_BYTES};
 
 use crate::wire::{
@@ -280,12 +280,21 @@ impl SnapshotDownload {
     pub fn answer(&mut self, response: &HttpResponse) -> Result<Option<DownloadedSnapshot>, TransportError> {
         if self.current.is_none() {
             let current: CurrentSnapshotResponse = parse_json(response)?;
+            if !possible(&current) {
+                return Err(TransportError::BadMessage);
+            }
             self.current = Some(current);
             self.chunks.clear();
-            return Ok(self.finished());
+            return self.finished();
         }
         match parse_bytes(response) {
-            Ok(chunk) => self.chunks.push(chunk),
+            Ok(chunk) => {
+                let total = self.current.map_or(0, |current| current.total_bytes);
+                if self.received().saturating_add(len_u64(&chunk)) > total {
+                    return Err(TransportError::BadMessage);
+                }
+                self.chunks.push(chunk);
+            }
             Err(TransportError::Server(WireError::NotFound)) if self.restarts < SNAPSHOT_DOWNLOAD_RESTARTS_MAX => {
                 self.restarts = self.restarts.saturating_add(1);
                 self.current = None;
@@ -294,16 +303,41 @@ impl SnapshotDownload {
             }
             Err(error) => return Err(error),
         }
-        Ok(self.finished())
+        self.finished()
     }
 
-    fn finished(&mut self) -> Option<DownloadedSnapshot> {
-        let current = self.current?;
-        if u32::try_from(self.chunks.len()).ok()? < current.chunk_count {
-            return None;
-        }
-        Some(DownloadedSnapshot { current, chunks: std::mem::take(&mut self.chunks) })
+    fn received(&self) -> u64 {
+        self.chunks.iter().map(|chunk| len_u64(chunk)).fold(0, u64::saturating_add)
     }
+
+    fn finished(&mut self) -> Result<Option<DownloadedSnapshot>, TransportError> {
+        let Some(current) = self.current else {
+            return Ok(None);
+        };
+        if u32::try_from(self.chunks.len()).unwrap_or(u32::MAX) < current.chunk_count {
+            return Ok(None);
+        }
+        if self.received() != current.total_bytes {
+            return Err(TransportError::BadMessage);
+        }
+        Ok(Some(DownloadedSnapshot { current, chunks: std::mem::take(&mut self.chunks) }))
+    }
+}
+
+fn len_u64(bytes: &[u8]) -> u64 {
+    u64::try_from(bytes.len()).unwrap_or(u64::MAX)
+}
+
+/// Whether a snapshot of this shape can exist (gate B L4): at least one chunk, no more chunks than
+/// bytes, chunks big enough to hold the bytes, and at most `MAX_SNAPSHOT_BYTES`. The chunks must
+/// then add up to `total_bytes` exactly, so the download holds at most that much.
+fn possible(current: &CurrentSnapshotResponse) -> bool {
+    let count = u64::from(current.chunk_count);
+    let max_chunk = u64::try_from(MAX_CHUNK_RESPONSE_BYTES).unwrap_or(u64::MAX);
+    count > 0
+        && count <= current.total_bytes
+        && count.saturating_mul(max_chunk) >= current.total_bytes
+        && current.total_bytes <= MAX_SNAPSHOT_BYTES
 }
 
 fn chunk_path(snapshot_id: Uuid, index: u32) -> String {
@@ -549,8 +583,8 @@ mod tests {
         assert_eq!(download.answer(&gone), Ok(None), "a commit replaced the snapshot while it downloaded");
         assert_eq!(download.request(DEVICE).path, "/v1/snapshots/current");
         download.answer(&current_json(6, 1)).unwrap();
-        let done = download.answer(&response(200, "z")).unwrap().unwrap();
-        assert_eq!((done.current.snapshot_id, done.chunks), (Uuid::from_u128(6), vec![b"z".to_vec()]));
+        let done = download.answer(&response(200, "xyz")).unwrap().unwrap();
+        assert_eq!((done.current.snapshot_id, done.chunks), (Uuid::from_u128(6), vec![b"xyz".to_vec()]));
         assert_eq!(download.restarts(), 1);
     }
 
@@ -566,6 +600,47 @@ mod tests {
         assert_eq!(download.answer(&gone), Err(TransportError::Server(WireError::NotFound)));
         let mut empty = SnapshotDownload::new();
         assert_eq!(empty.answer(&gone), Err(TransportError::Server(WireError::NotFound)), "no snapshot at all");
+    }
+
+    fn current_sized(chunk_count: u32, total_bytes: u64) -> HttpResponse {
+        let body = serde_json::to_string(&CurrentSnapshotResponse {
+            snapshot_id: Uuid::from_u128(5),
+            key_epoch: 1,
+            base_seq: 9,
+            chunk_count,
+            total_bytes,
+        })
+        .unwrap();
+        response(200, &body)
+    }
+
+    #[test]
+    fn a_download_refuses_a_chunk_count_or_size_no_snapshot_can_have() {
+        let max = crate::constants::MAX_SNAPSHOT_BYTES;
+        for (count, total) in
+            [(0, 0), (0, 100), (u32::MAX, 100), (1, max + 1), (1, MAX_CHUNK_RESPONSE_BYTES as u64 + 1)]
+        {
+            let mut download = SnapshotDownload::new();
+            assert_eq!(
+                download.answer(&current_sized(count, total)),
+                Err(TransportError::BadMessage),
+                "{count} {total}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_download_refuses_chunks_that_add_up_to_more_or_less_than_the_snapshot() {
+        let mut over = SnapshotDownload::new();
+        over.answer(&current_sized(2, 100)).unwrap();
+        over.answer(&HttpResponse { status: 200, headers: Vec::new(), body: vec![1; 90] }).unwrap();
+        let too_much = HttpResponse { status: 200, headers: Vec::new(), body: vec![2; 50] };
+        assert_eq!(over.answer(&too_much), Err(TransportError::BadMessage), "the bytes pass total_bytes");
+        let mut under = SnapshotDownload::new();
+        under.answer(&current_sized(2, 100)).unwrap();
+        under.answer(&HttpResponse { status: 200, headers: Vec::new(), body: vec![1; 50] }).unwrap();
+        let short = HttpResponse { status: 200, headers: Vec::new(), body: vec![2; 49] };
+        assert_eq!(under.answer(&short), Err(TransportError::BadMessage), "the last chunk leaves total_bytes short");
     }
 
     #[test]

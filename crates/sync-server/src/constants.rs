@@ -20,7 +20,7 @@ pub const MAX_ENVELOPE_BYTES: usize = HEADER_BYTES + MAX_OP_PLAINTEXT_BYTES + TA
 /// The largest snapshot chunk on the wire: a nonce, a full chunk and its tag (§11).
 pub const MAX_CHUNK_BYTES: usize = NONCE_BYTES + SNAPSHOT_CHUNK_BYTES + TAG_BYTES;
 /// Staged snapshot bytes (§17).
-pub const MAX_SNAPSHOT_BYTES: u64 = 64 << 20;
+pub use sync::constants::MAX_SNAPSHOT_BYTES;
 pub const SNAPSHOT_STAGING_TTL_MS: u64 = MS_PER_HOUR;
 /// How often the daily copy runs (§11).
 pub const SERVER_BACKUP_INTERVAL_MS: u64 = 24 * MS_PER_HOUR;
