@@ -63,6 +63,17 @@ impl Marks {
         Ok(())
     }
 
+    /// The check on every `GET /head` answer (§10 order): a newer epoch than the device holds is
+    /// `KeyEpochChanged` (re-join, nothing else read); an older one, or a head below the mark within
+    /// the marked epoch, is `Rollback`.
+    pub fn check_head_answer(&self, device_epoch: u32, answer_epoch: u32, head_seq: u64) -> Result<(), SyncError> {
+        if answer_epoch > device_epoch {
+            return Err(SyncError::KeyEpochChanged);
+        }
+        self.check_epoch(device_epoch)?;
+        self.check_head(answer_epoch, head_seq)
+    }
+
     /// Raises the epoch mark; a newer epoch starts its head and snapshot marks at zero.
     pub fn raise_epoch(&mut self, key_epoch: u32) {
         if key_epoch > self.key_epoch {
@@ -172,6 +183,16 @@ mod tests {
         assert_eq!((raised.wrap_p, raised.passphrase_generation), ((4, 2), 3));
         raised.raise_head(5, 7);
         assert_eq!((raised.key_epoch, raised.head_seq), (5, 7), "a head at a newer epoch raises the epoch too");
+    }
+
+    #[test]
+    fn a_head_answer_checks_the_epoch_first_then_the_head_mark() {
+        assert_eq!(marks().check_head_answer(3, 4, 0), Err(SyncError::KeyEpochChanged));
+        assert_eq!(marks().check_head_answer(3, 2, 900), Err(rollback()));
+        assert_eq!(marks().check_head_answer(3, 3, 99), Err(rollback()));
+        assert_eq!(marks().check_head_answer(3, 3, 100), Ok(()));
+        assert_eq!(Marks::default().check_head_answer(1, 1, 0), Ok(()));
+        assert_eq!(marks().check_head_answer(2, 2, 900), Err(rollback()), "a device behind its own epoch mark");
     }
 
     #[test]
