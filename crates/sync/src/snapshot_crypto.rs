@@ -147,6 +147,19 @@ mod tests {
     }
 
     #[test]
+    fn every_chunk_gets_its_own_fresh_nonce() {
+        let document: Vec<u8> = (0..=255u8).cycle().take(1_000).collect();
+        let first = seal_document(&keys(2), &place(), &document, 300).unwrap();
+        let second = seal_document(&keys(2), &place(), &document, 300).unwrap();
+        for (one, two) in first.iter().zip(&second) {
+            assert_ne!(one[..XNONCE_BYTES], two[..XNONCE_BYTES], "sealing the same document twice reuses no nonce");
+            assert_ne!(one, two);
+        }
+        let nonces: std::collections::BTreeSet<&[u8]> = first.iter().map(|chunk| &chunk[..XNONCE_BYTES]).collect();
+        assert_eq!(nonces.len(), first.len(), "the chunks of one document have pairwise distinct nonces");
+    }
+
+    #[test]
     fn reordered_dropped_added_or_swapped_chunks_fail_the_chunk_aead() {
         let document: Vec<u8> = (0..=255u8).cycle().take(1_000).collect();
         let chunks = seal_document(&keys(2), &place(), &document, 300).unwrap();
