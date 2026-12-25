@@ -168,33 +168,41 @@ fn folded(text: &str) -> Zeroizing<String> {
     Zeroizing::new(kept.trim_end_matches(|character: char| !character.is_alphanumeric()).to_string())
 }
 
-/// Default-ignorable code points: the format characters (general category Cf) and the variation
-/// selectors, which render as nothing.
+/// The characters the fold drops: Unicode's `Default_Ignorable_Code_Point` property (which includes
+/// the Hangul fillers, the combining grapheme joiner, the variation selectors and its reserved
+/// ranges) joined with general category Cf (which adds the prepended concatenation marks and the
+/// Egyptian hieroglyph format controls). Generated from regex-syntax 0.8.12's Unicode tables; a test
+/// checks every code point against them.
 fn is_ignorable(character: char) -> bool {
     IGNORABLE_RANGES.iter().any(|(first, last)| (*first..=*last).contains(&character))
 }
 
-const IGNORABLE_RANGES: [(char, char); 20] = [
+const IGNORABLE_RANGES: [(char, char); 25] = [
     ('\u{ad}', '\u{ad}'),
+    ('\u{34f}', '\u{34f}'),
     ('\u{600}', '\u{605}'),
     ('\u{61c}', '\u{61c}'),
     ('\u{6dd}', '\u{6dd}'),
     ('\u{70f}', '\u{70f}'),
+    ('\u{890}', '\u{891}'),
     ('\u{8e2}', '\u{8e2}'),
-    ('\u{180e}', '\u{180e}'),
+    ('\u{115f}', '\u{1160}'),
+    ('\u{17b4}', '\u{17b5}'),
+    ('\u{180b}', '\u{180f}'),
     ('\u{200b}', '\u{200f}'),
     ('\u{202a}', '\u{202e}'),
-    ('\u{2060}', '\u{2064}'),
-    ('\u{2066}', '\u{206f}'),
+    ('\u{2060}', '\u{206f}'),
+    ('\u{3164}', '\u{3164}'),
     ('\u{fe00}', '\u{fe0f}'),
     ('\u{feff}', '\u{feff}'),
-    ('\u{fff9}', '\u{fffb}'),
+    ('\u{ffa0}', '\u{ffa0}'),
+    ('\u{fff0}', '\u{fffb}'),
     ('\u{110bd}', '\u{110bd}'),
+    ('\u{110cd}', '\u{110cd}'),
+    ('\u{13430}', '\u{1343f}'),
     ('\u{1bca0}', '\u{1bca3}'),
     ('\u{1d173}', '\u{1d17a}'),
-    ('\u{e0001}', '\u{e0001}'),
-    ('\u{e0020}', '\u{e007f}'),
-    ('\u{e0100}', '\u{e01ef}'),
+    ('\u{e0000}', '\u{e0fff}'),
 ];
 
 /// [`lowercase`] for a passphrase: every intermediate copy is wiped.
@@ -341,6 +349,38 @@ mod tests {
         let full_width =
             "\u{ff50}\u{ff41}\u{ff53}\u{ff53}\u{ff57}\u{ff4f}\u{ff52}\u{ff44}\u{ff11}\u{ff12}\u{ff13}\u{ff14}";
         assert!(check(full_width, "someone").is_err(), "the full-width password1234 the review found");
+    }
+
+    #[test]
+    fn the_ignorable_table_is_every_default_ignorable_and_format_code_point() {
+        let standard = regex::Regex::new(r"^[\p{Default_Ignorable_Code_Point}\p{Cf}]$").unwrap();
+        let mut differ = Vec::new();
+        for character in (0..=0x10_ffff_u32).filter_map(char::from_u32) {
+            if is_ignorable(character) != standard.is_match(&character.to_string()) {
+                differ.push(format!("U+{:04X}", u32::from(character)));
+            }
+        }
+        assert!(differ.is_empty(), "{} code points differ, first {:?}", differ.len(), &differ[..differ.len().min(12)]);
+    }
+
+    #[test]
+    fn an_invisible_character_inside_a_blocklisted_passphrase_is_folded_away() {
+        for invisible in [
+            "\u{34f}",
+            "\u{3164}",
+            "\u{ffa0}",
+            "\u{115f}",
+            "\u{1160}",
+            "\u{17b4}",
+            "\u{180b}",
+            "\u{180f}",
+            "\u{890}",
+            "\u{110cd}",
+            "\u{13430}",
+        ] {
+            let typed = format!("iloveyou{invisible}1234");
+            assert!(is_blocklisted(&Passphrase::normalize(&typed), "someone"), "{typed:?}");
+        }
     }
 
     #[test]

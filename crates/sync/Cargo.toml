@@ -29,6 +29,9 @@ plaintext-test-envelope = []
 test-keystore = []
 
 [dev-dependencies]
+# TEST ONLY: its Unicode tables are the standard source the passphrase fold's ignorable table is
+# checked against, code point by code point (already in the tree through zxcvbn).
+regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode"] }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 
 [lints]
