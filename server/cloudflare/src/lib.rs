@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use sync::transport::{HttpRequest, HttpResponse, Method as WireMethod};
 use sync::wire::{header, Bytes, WireError};
 use sync_server::account::{self, AccountCall, Answer, AuthedCall, Env as RoleEnv};
-use sync_server::backup::{self, account_prefix, AccountCaller, CopySink, BACKUP_RETRY_MS};
+use sync_server::backup::{self, AccountCaller, CopySink, BACKUP_RETRY_MS};
 use sync_server::constants::{Limits, MAX_REQUEST_BODY_BYTES, UNAVAILABLE_RETRY_S};
 use sync_server::directory::{self, DirectoryAnswer, DirectoryCall, Limit};
 use sync_server::gateway::{self, Context, Host};
@@ -341,22 +341,6 @@ impl AccountObject {
             let _scheduled = storage.set_alarm(at).await;
         }
     }
-
-    async fn delete_copies(&self, account_id: Uuid) {
-        let Ok(bucket) = self.env.bucket(BACKUP_BUCKET) else {
-            return;
-        };
-        let prefix = format!("{}/", account_prefix(account_id));
-        loop {
-            let Ok(listed) = bucket.list().prefix(prefix.clone()).execute().await else {
-                return;
-            };
-            let keys: Vec<String> = listed.objects().iter().map(|object| object.key()).collect();
-            if keys.is_empty() || bucket.delete_multiple(keys).await.is_err() || !listed.truncated() {
-                return;
-            }
-        }
-    }
 }
 
 impl DurableObject for AccountObject {
@@ -372,7 +356,10 @@ impl DurableObject for AccountObject {
         let account_id = envelope.account_id;
         let reply = self.run(account_id, envelope.call);
         if deleting && matches!(reply, Ok(Ok(Answer::NoContent))) {
-            self.delete_copies(account_id).await;
+            let caller = DurableAccount { object: self, account_id };
+            if let Err(error) = backup::run_alarm(&caller, &R2Sink { env: &self.env }).await {
+                console_log!("route=account/delete-copies code={}", error.code_name());
+            }
         }
         if self.has_storage() {
             if self.account_id().is_none() {
@@ -438,6 +425,18 @@ impl CopySink for R2Sink<'_> {
     async fn put(&self, name: &str, bytes: Vec<u8>) -> std::result::Result<(), WireError> {
         let bucket = self.env.bucket(BACKUP_BUCKET).map_err(|_| unavailable())?;
         bucket.put(name, bytes).execute().await.map(|_| ()).map_err(|_| unavailable())
+    }
+
+    async fn delete_prefix(&self, prefix: &str) -> std::result::Result<(), WireError> {
+        let bucket = self.env.bucket(BACKUP_BUCKET).map_err(|_| unavailable())?;
+        loop {
+            let listed = bucket.list().prefix(prefix.to_string()).execute().await.map_err(|_| unavailable())?;
+            let keys: Vec<String> = listed.objects().iter().map(|object| object.key()).collect();
+            if keys.is_empty() {
+                return Ok(());
+            }
+            bucket.delete_multiple(keys).await.map_err(|_| unavailable())?;
+        }
     }
 }
 

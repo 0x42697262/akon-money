@@ -356,6 +356,42 @@ impl CopySink for FlakyBucket {
         self.objects.borrow_mut().insert(name.to_string(), bytes);
         Ok(())
     }
+
+    async fn delete_prefix(&self, prefix: &str) -> Result<(), WireError> {
+        if self.failing.get() {
+            return Err(WireError::Unavailable { retry_after_s: 1 });
+        }
+        self.objects.borrow_mut().retain(|name, _| !name.starts_with(prefix));
+        Ok(())
+    }
+}
+
+#[test]
+fn deleting_the_account_deletes_its_daily_copies_and_retries_until_the_bucket_takes_it() {
+    each(|server| {
+        let mut phone = signed_up(server);
+        phone.spend(server, 1);
+        phone.sync(server).unwrap();
+        let bucket = FlakyBucket { failing: std::cell::Cell::new(false), objects: Default::default() };
+        let account = Interleaved { server, account_id: phone.account_id, before_part: &|_| {} };
+        server.host.advance(SERVER_BACKUP_INTERVAL_MS);
+        assert_eq!(block_on(run_alarm(&account, &bucket)), Ok(true));
+        let prefix = sync_server::backup::account_prefix(phone.account_id);
+        let copies = || bucket.objects.borrow().keys().filter(|name| name.starts_with(&prefix)).count();
+        assert!(copies() > 0);
+        phone.delete_account(server, PASSPHRASE).unwrap();
+        bucket.failing.set(true);
+        assert!(block_on(run_alarm(&account, &bucket)).is_err(), "the bucket refused the deletion");
+        assert!(copies() > 0);
+        bucket.failing.set(false);
+        server.host.advance(BACKUP_RETRY_MS);
+        assert_eq!(block_on(run_alarm(&account, &bucket)), Ok(false));
+        assert_eq!(copies(), 0, "DELETE /account deletes the account's copies (§11)");
+        bucket.objects.borrow_mut().insert(format!("{prefix}/stray"), vec![1]);
+        server.host.advance(BACKUP_RETRY_MS);
+        assert_eq!(block_on(run_alarm(&account, &bucket)), Ok(false));
+        assert_eq!(copies(), 1, "the deletion ran once; nothing else is written for a deleted account");
+    });
 }
 
 #[test]

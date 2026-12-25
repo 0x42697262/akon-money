@@ -289,6 +289,11 @@ impl CopySink for LocalHost {
         self.bucket.borrow_mut().insert(name.to_string(), bytes);
         Ok(())
     }
+
+    async fn delete_prefix(&self, prefix: &str) -> Result<(), WireError> {
+        self.bucket.borrow_mut().retain(|name, _| !name.starts_with(prefix));
+        Ok(())
+    }
 }
 
 impl Host for LocalHost {

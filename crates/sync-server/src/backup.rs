@@ -76,11 +76,15 @@ pub struct OpsPart {
 
 /// The manifest of a copy that is due, and the next try moved `BACKUP_RETRY_MS` on (only
 /// [`done`] moves it a whole interval, so a copy the bucket refused is tried again within the
-/// hour); none when not due.
+/// hour); none when not due. A deleted account whose copies are still there answers
+/// [`Answer::DeleteCopies`] at every alarm until [`copies_deleted`] (gate B L5).
 pub fn alarm(store: &mut impl AccountStore, now: u64, account_id: Uuid) -> Stored<Result<Answer, WireError>> {
     let Some(mut account) = store.account()? else {
         return Ok(Ok(Answer::Backup { manifest: None }));
     };
+    if account.account_id == account_id && account.deleted_at.is_some() && !account.copies_deleted {
+        return Ok(Ok(Answer::DeleteCopies { account_id }));
+    }
     if account.deleted_at.is_some() || now < account.next_backup_at || account.account_id != account_id {
         return Ok(Ok(Answer::Backup { manifest: None }));
     }
@@ -178,6 +182,14 @@ pub fn done(store: &mut impl AccountStore, now: u64) -> Stored<Result<Answer, Wi
     Ok(Ok(Answer::NoContent))
 }
 
+/// A deleted account's copies are gone from the bucket.
+pub fn copies_deleted(store: &mut impl AccountStore) -> Stored<Result<Answer, WireError>> {
+    if let Some(account) = store.account()?.filter(|account| account.deleted_at.is_some()) {
+        store.put_account(&AccountRow { copies_deleted: true, ..account })?;
+    }
+    Ok(Ok(Answer::NoContent))
+}
+
 /// Calls the account a copy is made of (the account's own storage inside a Durable Object, the
 /// host in the tests).
 #[allow(async_fn_in_trait)]
@@ -189,13 +201,21 @@ pub trait AccountCaller {
 #[allow(async_fn_in_trait)]
 pub trait CopySink {
     async fn put(&self, name: &str, bytes: Vec<u8>) -> Result<(), WireError>;
+    /// Deletes every object whose name starts with `prefix`; an error leaves some for a retry.
+    async fn delete_prefix(&self, prefix: &str) -> Result<(), WireError>;
 }
 
 /// Runs the alarm: when a copy is due, writes its parts, then its manifest once it verifies.
 /// Returns whether a complete copy was written.
 pub async fn run_alarm(account: &impl AccountCaller, sink: &impl CopySink) -> Result<bool, WireError> {
-    let Answer::Backup { manifest: Some(manifest) } = account.call(crate::account::AccountCall::Alarm).await?? else {
-        return Ok(false);
+    let manifest = match account.call(crate::account::AccountCall::Alarm).await?? {
+        Answer::Backup { manifest: Some(manifest) } => manifest,
+        Answer::DeleteCopies { account_id } => {
+            sink.delete_prefix(&format!("{}/", account_prefix(account_id))).await?;
+            account.call(crate::account::AccountCall::CopiesDeleted).await??;
+            return Ok(false);
+        }
+        _ => return Ok(false),
     };
     for index in 0..manifest.part_count() {
         let call = crate::account::AccountCall::BackupPart { manifest: manifest.clone(), index };

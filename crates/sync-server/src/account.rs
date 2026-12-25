@@ -90,6 +90,8 @@ pub enum AccountCall {
     BackupVerify { manifest: BackupManifest },
     /// The copy's manifest is written: the next copy is due after `SERVER_BACKUP_INTERVAL`.
     BackupDone,
+    /// A deleted account's copies are gone from the bucket.
+    CopiesDeleted,
 }
 
 /// The calls a device token authenticates.
@@ -130,12 +132,28 @@ pub enum Existence {
 #[serde(tag = "answer", rename_all = "snake_case")]
 pub enum Answer {
     NoContent,
-    Json { body: Bytes },
-    Octets { body: Bytes },
-    Existence { existence: Existence },
-    PriorToken { recognized: bool },
-    Backup { manifest: Option<BackupManifest> },
-    Verified { matches: bool },
+    Json {
+        body: Bytes,
+    },
+    Octets {
+        body: Bytes,
+    },
+    Existence {
+        existence: Existence,
+    },
+    PriorToken {
+        recognized: bool,
+    },
+    Backup {
+        manifest: Option<BackupManifest>,
+    },
+    /// The account was deleted and its copies are still in the bucket: delete them, then say so.
+    DeleteCopies {
+        account_id: Uuid,
+    },
+    Verified {
+        matches: bool,
+    },
 }
 
 type Outcome = Result<Answer, WireError>;
@@ -400,6 +418,7 @@ pub fn handle(
         AccountCall::BackupPart { manifest, index } => backup::part(store, &manifest, index),
         AccountCall::BackupVerify { manifest } => backup::verify(store, env.now, &manifest),
         AccountCall::BackupDone => backup::done(store, env.now),
+        AccountCall::CopiesDeleted => backup::copies_deleted(store),
     }
 }
 
@@ -476,6 +495,7 @@ fn create(
         auth_failures_since: now,
         auth_blocked_until: 0,
         next_backup_at: now.saturating_add(SERVER_BACKUP_INTERVAL_MS),
+        copies_deleted: false,
     })?;
     let token = new_token(env, account_id)?;
     store.put_device(&new_device_row(&request.device, &token, now, false))?;
@@ -1313,6 +1333,7 @@ fn delete_account(store: &mut impl AccountStore, env: &mut Env<'_>, account: Acc
         auth_failures_since: 0,
         auth_blocked_until: 0,
         next_backup_at: u64::MAX,
+        copies_deleted: false,
     })?;
     for device in devices {
         store.put_device(&DeviceRow {

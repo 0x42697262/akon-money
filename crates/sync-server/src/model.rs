@@ -35,6 +35,9 @@ pub struct AccountRow {
     pub auth_blocked_until: u64,
     /// When the daily copy runs next (§11).
     pub next_backup_at: u64,
+    /// A deleted account's copies are gone from the bucket (§11: `DELETE /account` deletes them).
+    #[serde(default)]
+    pub copies_deleted: bool,
 }
 
 /// One device row; a revoked row stays so its past ops stay valid and its token hash is still
