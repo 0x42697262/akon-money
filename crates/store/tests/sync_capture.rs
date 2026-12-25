@@ -294,3 +294,47 @@ fn a_write_that_upserts_one_row_twice_captures_it_once() {
     assert_eq!(kinds.iter().filter(|kind| *kind == "expense").count(), 2);
     assert_register_matches_tables(&conn);
 }
+
+#[test]
+fn writing_a_setting_again_unchanged_writes_no_op() {
+    let mut conn = signed_in();
+    store::write::app_state::put(&mut conn, "akon-money:theme-mode:v1", "dark", now()).unwrap();
+    store::write::app_state::put(&mut conn, "akon-money:theme-mode:v1", "dark", now()).unwrap();
+    assert_eq!(outbox_len(&conn), 1);
+}
+
+fn acks_for(conn: &Connection, seqs: &[u64]) -> Vec<store::sync::outbox::Ack> {
+    store::sync::outbox::pending(conn, 10)
+        .unwrap()
+        .into_iter()
+        .zip(seqs)
+        .map(|(op, seq)| store::sync::outbox::Ack { op_id: op.header.op_id, seq: Some(*seq) })
+        .collect()
+}
+
+fn own_seq(conn: &Connection) -> i64 {
+    count(conn, &format!("SELECT last_device_seq FROM sync_device_seq WHERE device_id = '{DEVICE_A}'"))
+}
+
+#[test]
+fn acknowledgments_out_of_order_never_lower_this_devices_seq() {
+    let mut conn = signed_in();
+    store::write::expenses::create(&mut conn, &expense(100, &[]), now()).unwrap();
+    store::write::expenses::create(&mut conn, &expense(200, &[]), now()).unwrap();
+    let mut acks = acks_for(&conn, &[1, 2]);
+    acks.reverse();
+    store::sync::outbox::acknowledge(&mut conn, &acks).unwrap();
+    assert_eq!(own_seq(&conn), 2);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_own_ops"), 2);
+}
+
+#[test]
+fn a_late_duplicate_acknowledgment_changes_nothing() {
+    let mut conn = signed_in();
+    store::write::expenses::create(&mut conn, &expense(100, &[]), now()).unwrap();
+    let acks = acks_for(&conn, &[1]);
+    store::sync::outbox::acknowledge(&mut conn, &acks).unwrap();
+    let before = (outbox_len(&conn), count(&conn, "SELECT COUNT(*) FROM sync_own_ops"), own_seq(&conn));
+    store::sync::outbox::acknowledge(&mut conn, &acks).unwrap();
+    assert_eq!((outbox_len(&conn), count(&conn, "SELECT COUNT(*) FROM sync_own_ops"), own_seq(&conn)), before);
+}

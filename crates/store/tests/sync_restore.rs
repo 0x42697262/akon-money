@@ -349,3 +349,21 @@ fn a_signed_in_restore_brings_back_every_expense_link() {
     drop(live);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_candidate_without_entity_ids_gets_them_on_restore() {
+    let dir = scratch_dir("restore-null-uuids");
+    let candidate = copy(&dir, "synthetic-v8.db", "candidate.db");
+    Connection::open(&candidate)
+        .unwrap()
+        .execute_batch("UPDATE expenses SET uuid = NULL; UPDATE tags SET uuid = NULL;")
+        .unwrap();
+    let live_path = dir.join("live.db");
+    let mut live = store::db::open(live_path.to_str().unwrap(), now()).unwrap();
+    restore(&mut live, &candidate).unwrap();
+    assert_eq!(count(&live, "SELECT COUNT(*) FROM expenses WHERE uuid IS NULL"), 0);
+    assert_eq!(count(&live, "SELECT COUNT(*) FROM tags WHERE uuid IS NULL"), 0);
+    assert_eq!(count(&live, "SELECT COUNT(DISTINCT uuid) FROM expenses"), 2169);
+    drop(live);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
