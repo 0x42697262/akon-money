@@ -81,9 +81,16 @@ pub enum DirectoryCall {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "answer", rename_all = "snake_case")]
 pub enum DirectoryAnswer {
-    Holder { account_id: Option<Uuid> },
-    Claimed,
-    Taken { account_id: Uuid },
+    Holder {
+        account_id: Option<Uuid>,
+    },
+    /// The claim is the caller's, made (or renewed) at `claimed_at`.
+    Claimed {
+        claimed_at: u64,
+    },
+    Taken {
+        account_id: Uuid,
+    },
     Counted,
 }
 
@@ -99,7 +106,10 @@ pub fn handle(
         }
         DirectoryCall::Claim { account_name, account_id, replacing, holder_deleted } => {
             match store.claim(&account_name)? {
-                Some(claim) if claim.account_id == account_id => return Ok(Ok(DirectoryAnswer::Claimed)),
+                Some(claim) if claim.account_id == account_id => {
+                    store.put_claim(&NameClaim { claimed_at: now, ..claim })?;
+                    return Ok(Ok(DirectoryAnswer::Claimed { claimed_at: now }));
+                }
                 Some(claim)
                     if Some(claim.account_id) != replacing
                         || (!holder_deleted && now < claim.claimed_at.saturating_add(REAUTH_TTL_MS)) =>
@@ -109,7 +119,7 @@ pub fn handle(
                 _ => {}
             }
             store.put_claim(&NameClaim { account_name, account_id, claimed_at: now })?;
-            Ok(Ok(DirectoryAnswer::Claimed))
+            Ok(Ok(DirectoryAnswer::Claimed { claimed_at: now }))
         }
         DirectoryCall::Hit { account_name, limit } => {
             let key = format!("{}:{account_name}", limit.key());

@@ -16,7 +16,11 @@ use sync::wire::{
     RecoveryFinishRequest, RecoveryIntent, RecoveryStartRequest, RegisterFinishRequest, RegisterFinishResponse,
     RegisterStartRequest, RegistrationStartResponse, WireError,
 };
+use sync_server::account::{AccountCall, Answer};
 use sync_server::constants::{DELETED_ACCOUNT_NOTICE_DAYS, MS_PER_DAY, REAUTH_TTL_MS, REGISTER_RATE, ROLE_SHARDS};
+use sync_server::directory::{name_object, DirectoryCall};
+use sync_server::gateway::Host;
+use sync_server::local::block_on;
 
 const WRONG: &str = "not the passphrase at all, sorry";
 const FLOOD: usize = 40;
@@ -193,5 +197,48 @@ fn passphrase_start_with_a_made_up_recovery_token_answers_alike_for_deleted_and_
         let issued = transport::passphrase_start_for_recovery(juan.account_id, &juan.token, &start).unwrap();
         let answer = call::<serde_json::Value>(server, &issued, LAPTOP_IP);
         assert_eq!(answer.err(), Some(WireError::Unauthenticated), "a token this server issued, of no recovery");
+    });
+}
+
+#[test]
+fn two_registrations_of_one_name_never_both_succeed() {
+    each(|server| {
+        let first = random_uuid();
+        let claim = DirectoryCall::Claim {
+            account_name: "juan".into(),
+            account_id: first,
+            replacing: None,
+            holder_deleted: false,
+        };
+        let claimed = block_on(server.host.directory(&name_object("juan"), claim)).unwrap().unwrap();
+        let sync_server::directory::DirectoryAnswer::Claimed { claimed_at } = claimed else {
+            panic!("the first claim: {claimed:?}");
+        };
+        let upload = cheap_registration(server, "juan", PASSPHRASE, |request| {
+            let body = RegisterStartRequest { account_name: "juan".into(), registration_request: Bytes(request) };
+            call(server, &transport::register_start(&body).unwrap(), PHONE_IP)
+        })
+        .unwrap();
+        server.host.advance(REAUTH_TTL_MS);
+        cheap_sign_up(server, "juan", LAPTOP_IP).unwrap();
+        let (wrap_p, wrap_r) = test_wraps(first, 1, WrapVersion { version: 1, generation: 1 }, 1);
+        let request = RegisterFinishRequest {
+            account_id: first,
+            account_name: "juan".into(),
+            registration_upload: Bytes(upload),
+            wrap_p: Bytes(wrap_p),
+            wrap_r: Bytes(wrap_r),
+            recovery_auth_hash: Bytes(vec![0x11; 32]),
+            ksf_version: 1,
+            device: device_info(random_uuid()),
+        };
+        let late: Result<Answer, WireError> =
+            block_on(server.host.account(first, AccountCall::Create { request, claimed_at })).unwrap();
+        assert_eq!(
+            late.err(),
+            Some(WireError::AccountNameTaken),
+            "the first registration's create came after its claim went"
+        );
+        assert_eq!(server.host.account_objects(), 1);
     });
 }

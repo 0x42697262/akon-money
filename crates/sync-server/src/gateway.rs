@@ -393,7 +393,7 @@ async fn register_finish(host: &impl Host, request: &HttpRequest, context: &Cont
     hit_address(host, context, Limit::RegisterFinish).await?;
     let mut replacing = None;
     let mut holder_deleted = false;
-    loop {
+    let claimed_at = loop {
         let claim = DirectoryCall::Claim {
             account_name: parsed.account_name.clone(),
             account_id: parsed.account_id,
@@ -401,7 +401,7 @@ async fn register_finish(host: &impl Host, request: &HttpRequest, context: &Cont
             holder_deleted,
         };
         match host.directory(&name_object(&parsed.account_name), claim).await?? {
-            DirectoryAnswer::Claimed => break,
+            DirectoryAnswer::Claimed { claimed_at } => break claimed_at,
             DirectoryAnswer::Taken { account_id } if replacing.is_none() => {
                 match existence(host, account_id).await? {
                     Existence::Live => return Err(WireError::AccountNameTaken),
@@ -412,9 +412,9 @@ async fn register_finish(host: &impl Host, request: &HttpRequest, context: &Cont
             }
             _ => return Err(WireError::AccountNameTaken),
         }
-    }
+    };
     let account_id = parsed.account_id;
-    lift(host.account(account_id, AccountCall::Create { request: parsed }).await)
+    lift(host.account(account_id, AccountCall::Create { request: parsed, claimed_at }).await)
 }
 
 /// Counts a login or recovery: in its prior token's own bucket when the account recognizes the

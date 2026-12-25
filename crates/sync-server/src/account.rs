@@ -64,8 +64,9 @@ pub struct Credentials {
 pub enum AccountCall {
     /// Whether this account exists (for the name directory).
     Exists,
-    /// `register/finish`.
-    Create { request: RegisterFinishRequest },
+    /// `register/finish`, after the name was claimed at `claimed_at`: refused once the claim is
+    /// `REAUTH_TTL` old, since another registration may then have replaced it (gate B L1).
+    Create { request: RegisterFinishRequest, claimed_at: u64 },
     /// Whether a `prior_device_token` belongs to this account; if so, one hit on its bucket.
     PriorToken { token: Bytes },
     /// `login/start` (the gateway has already counted the rate).
@@ -369,7 +370,12 @@ pub fn handle(
             };
             Ok(Ok(Answer::Existence { existence }))
         }
-        AccountCall::Create { request } => create(store, env, account_id, &request),
+        AccountCall::Create { request, claimed_at } => {
+            if env.now >= claimed_at.saturating_add(REAUTH_TTL_MS) {
+                return Ok(Err(WireError::AccountNameTaken));
+            }
+            create(store, env, account_id, &request)
+        }
         AccountCall::PriorToken { token } => prior_token(store, env, &token.0),
         AccountCall::LoginStart { account_name, credential_request, intent, prior_token } => {
             login_start(store, env, account_id, &account_name, &credential_request.0, intent, prior_token)
