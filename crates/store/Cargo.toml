@@ -13,7 +13,13 @@ thiserror = { workspace = true }
 zone = { path = "../zone" }
 sync = { path = "../sync" }
 
+[features]
+# TEST ONLY: the plaintext pull, stage, load and join entry points the phase-2 tests drive; the app
+# uses the sealed ones (apply_sealed_page, stage_sealed_*, load_sealed, join_sealed).
+plaintext-sync = []
+
 [dev-dependencies]
+store = { path = ".", features = ["plaintext-sync"] }
 sync = { path = "../sync", features = ["plaintext-test-envelope", "test-keystore"] }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }

@@ -73,8 +73,15 @@ fn pending_identity(conn: &Connection) -> Result<(Uuid, Uuid), StoreError> {
     Ok((parse(&account)?, parse(&device)?))
 }
 
+/// TEST ONLY (feature `plaintext-sync`): the app stages through [`stage_sealed_snapshot`].
+///
 /// Downloads the account's snapshot into the stage (§14.3 step 5).
+#[cfg(any(test, feature = "plaintext-sync"))]
 pub fn stage_snapshot(conn: &mut Connection, snapshot: &Snapshot, snapshot_id: &str) -> Result<(), StoreError> {
+    stage_snapshot_opened(conn, snapshot, snapshot_id)
+}
+
+fn stage_snapshot_opened(conn: &mut Connection, snapshot: &Snapshot, snapshot_id: &str) -> Result<(), StoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let (account_id, _) = pending_identity(&tx)?;
     if sync::ids::parse_canonical(&snapshot.account_id) != Some(account_id) {
@@ -188,7 +195,7 @@ pub fn stage_sealed_snapshot(
     let merged = same_account_marks(conn, account_id, marks)?;
     merged.check_snapshot(place.key_epoch, place.base_seq)?;
     let snapshot = open_snapshot(keys, place, chunks)?;
-    stage_snapshot(conn, &snapshot, &place.snapshot_id.hyphenated().to_string())?;
+    stage_snapshot_opened(conn, &snapshot, &place.snapshot_id.hyphenated().to_string())?;
     let mut raised = merged;
     raised.raise_snapshot(place.key_epoch, place.base_seq);
     Ok(raised)
@@ -237,14 +244,21 @@ pub fn stage_sealed_ops(
         incoming.push(open_sealed(op, key_epoch, account_id, sealer)?);
         pulled = op.seq;
     }
-    stage_ops(conn, &incoming)?;
+    stage_ops_opened(conn, &incoming)?;
     let mut raised = merged;
     raised.raise_head(key_epoch, page.head_seq);
     Ok(raised)
 }
 
+/// TEST ONLY (feature `plaintext-sync`): the app stages through [`stage_sealed_ops`].
+///
 /// Downloads one page of the tail after the staged cursor into the stage.
+#[cfg(any(test, feature = "plaintext-sync"))]
 pub fn stage_ops(conn: &mut Connection, ops: &[IncomingOp]) -> Result<(), StoreError> {
+    stage_ops_opened(conn, ops)
+}
+
+fn stage_ops_opened(conn: &mut Connection, ops: &[IncomingOp]) -> Result<(), StoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let (mut pulled, key_epoch, account_id): (u64, u32, String) =
         tx.query_row("SELECT pulled_seq, key_epoch, account_id FROM sync_rejoin_stage_state", [], |row| {

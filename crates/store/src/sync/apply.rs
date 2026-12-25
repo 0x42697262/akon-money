@@ -56,8 +56,12 @@ pub struct PageReport {
     pub skipped: Vec<SyncError>,
 }
 
+/// TEST ONLY (feature `plaintext-sync`): the app pulls through [`apply_sealed_page`], which runs
+/// the `Aead` and `Rollback` checks this skips.
+///
 /// Applies one page of pulled ops in one transaction (§9 pull step 1): checks, validation, last
 /// writer wins, materialization, then the automatic writes when the page reaches the head.
+#[cfg(any(test, feature = "plaintext-sync"))]
 pub fn apply_page(
     conn: &mut Connection,
     ops: &[IncomingOp],

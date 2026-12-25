@@ -1438,6 +1438,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "store",
  "sync",
  "thiserror",
  "uuid",

@@ -93,10 +93,23 @@ pub fn committed(conn: &mut Connection, snapshot_id: &str, snapshot: &Snapshot) 
     Ok(())
 }
 
+/// TEST ONLY (feature `plaintext-sync`): the app loads through [`load_sealed`].
+///
 /// Loads a snapshot into the live register (a `410` or a fresh start, §11): every entity and held
 /// op goes through §7.3, device seqs and the cursor move to the snapshot's, and the outbox and own
 /// ops it covers are deleted.
+#[cfg(any(test, feature = "plaintext-sync"))]
 pub fn load(
+    conn: &mut Connection,
+    snapshot: &Snapshot,
+    snapshot_id: &str,
+    context: &PullContext,
+    now: DateTime<Utc>,
+) -> Result<PageReport, StoreError> {
+    load_opened(conn, snapshot, snapshot_id, context, now)
+}
+
+fn load_opened(
     conn: &mut Connection,
     snapshot: &Snapshot,
     snapshot_id: &str,
@@ -145,7 +158,7 @@ pub fn load_sealed(
     };
     merged.check_snapshot(place.key_epoch, place.base_seq)?;
     let snapshot = open_snapshot(keys, place, chunks)?;
-    let report = load(conn, &snapshot, &place.snapshot_id.hyphenated().to_string(), context, now)?;
+    let report = load_opened(conn, &snapshot, &place.snapshot_id.hyphenated().to_string(), context, now)?;
     let mut raised = merged;
     raised.raise_snapshot(place.key_epoch, place.base_seq);
     Ok((report, raised))
@@ -172,7 +185,7 @@ pub fn join_sealed(
     marks.check_snapshot(place.key_epoch, place.base_seq)?;
     let snapshot = open_snapshot(keys, place, chunks)?;
     let report =
-        join(conn, account_id, device_id, &snapshot, &place.snapshot_id.hyphenated().to_string(), context, now)?;
+        join_opened(conn, account_id, device_id, &snapshot, &place.snapshot_id.hyphenated().to_string(), context, now)?;
     let mut raised = *marks;
     raised.raise_snapshot(place.key_epoch, place.base_seq);
     raised.raise_head(place.key_epoch, place.base_seq);
@@ -195,10 +208,25 @@ fn check_snapshot(account: &Account, snapshot: &Snapshot) -> Result<(), StoreErr
     Ok(())
 }
 
+/// TEST ONLY (feature `plaintext-sync`): the app joins through [`join_sealed`].
+///
 /// The join of §14.3 (signing in to another account, or a device with no sync data): every synced
 /// table is replaced by the snapshot's state; device-only settings stay. The caller has written the
 /// automatic backup first.
+#[cfg(any(test, feature = "plaintext-sync"))]
 pub fn join(
+    conn: &mut Connection,
+    account_id: Uuid,
+    device_id: Uuid,
+    snapshot: &Snapshot,
+    snapshot_id: &str,
+    context: &PullContext,
+    now: DateTime<Utc>,
+) -> Result<PageReport, StoreError> {
+    join_opened(conn, account_id, device_id, snapshot, snapshot_id, context, now)
+}
+
+fn join_opened(
     conn: &mut Connection,
     account_id: Uuid,
     device_id: Uuid,
