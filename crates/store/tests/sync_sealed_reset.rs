@@ -229,3 +229,19 @@ fn a_reset_through_the_write_order_reaches_match_and_keeps_later_edits() {
     assert_eq!(check_on_open(&mut conn, &named).unwrap(), IdentityStatus::Match);
     assert_eq!(support::outbox_len(&conn), 1, "an edit after the reset stays in the outbox");
 }
+
+#[test]
+fn the_marks_survive_a_re_join_and_only_rise() {
+    let (mut server, _, mut keyring, mut phone, mut tablet) = two_devices_and_a_restore_point();
+    let dir = scratch_dir("marks_rejoin");
+    let keystore = TestKeystoreSealer { device_key: SecretKey::from_bytes([0x44; 32]) };
+    let files = IdentityStore::new(&dir, &keystore);
+    let before = Marks { wrap_p: (1, 2), passphrase_generation: 2, ..tablet.marks };
+    files.raise_marks(ACCOUNT, &before).unwrap();
+    phone.rotate(&mut server, &[DEVICE_A, DEVICE_B], &mut keyring, later(5)).unwrap();
+    tablet.rejoin(&server, TABLET_AFTER_RESET, &keyring, later(6)).unwrap();
+    let after = files.raise_marks(ACCOUNT, &tablet.marks).unwrap();
+    assert_eq!(after.key_epoch, 2, "the re-join raised the epoch mark");
+    assert_eq!((after.wrap_p, after.passphrase_generation), ((1, 2), 2), "and kept the W_p pair and the generation");
+    assert_eq!(files.read_marks().file().marks(ACCOUNT), after);
+}
