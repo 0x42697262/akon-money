@@ -126,6 +126,40 @@ fn a_recovery_revokes_every_device_keeps_the_recovery_key_and_the_others_re_join
 }
 
 #[test]
+fn a_login_started_with_the_old_passphrase_cannot_finish_after_a_recovery() {
+    each(|server| {
+        let (mut phone, recovery_key) = Device::sign_up(server, "juan", mem(), PHONE_IP).unwrap();
+        let (login, request) = sync::flows::login_start(PASSPHRASE).unwrap();
+        let body = sync::wire::LoginStartRequest {
+            account_name: "juan".into(),
+            credential_request: sync::wire::Bytes(request),
+            intent: LoginIntent::SignIn,
+            prior_device_token: None,
+        };
+        let started: sync::wire::LoginStartResponse =
+            support::call(server, &sync::transport::login_start(&body).unwrap(), LAPTOP_IP).unwrap();
+        let answer = sync::flows::LoginAnswer {
+            credential_response: started.credential_response.0.clone(),
+            ksf_version: started.ksf_version,
+        };
+        let (finalization, _) = login.finish(&answer, &server.key).unwrap();
+        phone.recover(server, &recovery_key.to_written(), NEW_PASSPHRASE).unwrap();
+        let body = sync::wire::LoginFinishRequest {
+            login_id: started.login_id,
+            credential_finalization: sync::wire::Bytes(finalization),
+            device: support::device_info(support::random_uuid()),
+        };
+        let finished = support::call::<sync::wire::LoginFinishResponse>(
+            server,
+            &sync::transport::login_finish(&body).unwrap(),
+            LAPTOP_IP,
+        );
+        assert_eq!(finished.err(), Some(WireError::LoginFailed), "a recovery ends every pending login");
+        assert_eq!(phone.devices(server).unwrap().devices.len(), 1);
+    });
+}
+
+#[test]
 fn after_a_point_in_time_restore_to_before_the_latest_rotation_devices_see_a_rollback_and_a_reset_recovers() {
     each(|server| {
         let mut phone = signed_up(server);

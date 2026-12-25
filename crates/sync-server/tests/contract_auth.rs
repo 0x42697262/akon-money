@@ -406,6 +406,45 @@ fn a_passphrase_change_replaces_the_record_and_signs_out_others_only_when_asked(
 }
 
 #[test]
+fn a_login_started_with_the_old_passphrase_cannot_finish_after_a_passphrase_change() {
+    each(|server| {
+        let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let (state, started) =
+            cheap_login_start(server, "juan", PASSPHRASE, LoginIntent::SignIn, None, OUTSIDER_IP).unwrap();
+        let finalization = cheap_finalization(server, state, &started).unwrap();
+        let reauthed = cheap_reauth(server, &phone, PASSPHRASE).unwrap();
+        let reauth = reauthed.reauth_token.0;
+        let upload = support::cheap_registration(server, "juan", "a brand new passphrase", |request| {
+            call(
+                server,
+                &transport::passphrase_start(
+                    phone.reauthed(&reauth),
+                    &PassphraseStartRequest { registration_request: Bytes(request) },
+                )
+                .unwrap(),
+                PHONE_IP,
+            )
+        })
+        .unwrap();
+        let current = read_wrap_version(WrapKind::Passphrase, &reauthed.wrap_p.0).unwrap();
+        let (wrap_p, _) =
+            support::test_wraps(phone.account_id, 1, WrapVersion { version: current.version + 1, generation: 2 }, 1);
+        let body =
+            PassphraseRequest { registration_upload: Bytes(upload), wrap_p: Bytes(wrap_p), sign_out_others: true };
+        call_empty(server, &transport::set_passphrase(phone.reauthed(&reauth), &body).unwrap(), PHONE_IP).unwrap();
+        let body = LoginFinishRequest {
+            login_id: started.login_id,
+            credential_finalization: Bytes(finalization),
+            device: device_info(random_uuid()),
+        };
+        let finished =
+            call::<sync::wire::LoginFinishResponse>(server, &transport::login_finish(&body).unwrap(), OUTSIDER_IP);
+        assert_eq!(finished.err(), Some(WireError::LoginFailed), "a pending login ends with the record it started on");
+        assert_eq!(devices(server, &phone).unwrap().devices.len(), 1);
+    });
+}
+
+#[test]
 fn after_account_deletion_other_devices_get_account_deleted_for_the_notice_period() {
     each(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();

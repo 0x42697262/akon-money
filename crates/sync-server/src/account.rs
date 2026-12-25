@@ -266,6 +266,18 @@ fn revoke_all(store: &mut impl AccountStore, devices: &[DeviceRow], keep: Option
 
 /// A failed re-auth (or prior-token login): after `REAUTH_FAILS_BEFORE_DELAY` failures in the
 /// hour, each further one waits twice as long as the last, up to `REAUTH_DELAY_MAX_S` (§17).
+/// A new OPAQUE record: every login or re-auth started on the old one ends here, so a login begun
+/// with the old passphrase before a change, a recovery or a reset can never finish after it.
+fn replace_password_file(
+    store: &mut impl AccountStore,
+    account: &mut AccountRow,
+    password_file: Vec<u8>,
+    now: u64,
+) -> Stored<()> {
+    account.password_file = password_file;
+    store.delete_logins_before(now.saturating_add(1))
+}
+
 fn record_failure(account: &mut AccountRow, now: u64) {
     if now >= account.auth_failures_since.saturating_add(REAUTH_FAILS_WINDOW_MS) {
         account.auth_failures = 0;
@@ -598,7 +610,7 @@ fn recovery_finish(
         let Some(password_file) = opaque::password_file(&upload.0) else {
             return Ok(Err(WireError::malformed("registration_upload")));
         };
-        account.password_file = password_file;
+        replace_password_file(store, &mut account, password_file, env.now)?;
         account.wrap_p = wrap_p.0.clone();
         store.put_account(&account)?;
         revoke_all(store, &devices, None, env.now)?;
@@ -1160,7 +1172,7 @@ fn set_passphrase(
     let Some(password_file) = opaque::password_file(&request.registration_upload.0) else {
         return Ok(Err(WireError::malformed("registration_upload")));
     };
-    account.password_file = password_file;
+    replace_password_file(store, &mut account, password_file, env.now)?;
     account.wrap_p = request.wrap_p.0.clone();
     store.put_account(&account)?;
     if request.sign_out_others {
@@ -1221,7 +1233,7 @@ fn rotate(
     account.recovery_auth_hash = request.recovery_auth_hash.0.clone();
     account.wrap_r_created_by = device.device_id;
     if let Some(file) = password_file {
-        account.password_file = file;
+        replace_password_file(store, &mut account, file, env.now)?;
     }
     install_snapshot(store, &mut account, &staged)?;
     let devices = store.devices()?;
