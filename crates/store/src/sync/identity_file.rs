@@ -22,9 +22,11 @@ pub const IDENTITY_FILE_NAME: &str = "sync-identity";
 pub const MARKS_FILE_NAME: &str = "sync-marks";
 /// Suffix of the temporary file an atomic write renames into place.
 const TEMP_SUFFIX: &str = ".tmp";
+/// Suffix under which an unreadable marks file is kept for a later retry.
+const KEPT_SUFFIX: &str = ".unreadable";
 
-/// What reading the marks file found. An unreadable file counts as no marks; the database copies
-/// still apply, and the next raise rewrites it.
+/// What reading the marks file found. An unreadable file counts as no marks for now (the database
+/// copies still apply); the next raise keeps its bytes aside and folds them back in once they open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MarksRead {
     Read(MarksFile),
@@ -60,6 +62,22 @@ impl<'sealer> IdentityStore<'sealer> {
         self.dir.join(MARKS_FILE_NAME)
     }
 
+    fn kept_marks_path(&self) -> PathBuf {
+        self.dir.join(format!("{MARKS_FILE_NAME}{KEPT_SUFFIX}"))
+    }
+
+    fn read_marks_at(&self, path: &Path) -> MarksRead {
+        let sealed = match fs::read(path) {
+            Ok(sealed) => sealed,
+            Err(error) if error.kind() == ErrorKind::NotFound => return MarksRead::Missing,
+            Err(_) => return MarksRead::Unreadable,
+        };
+        match self.sealer.unseal(&sealed).ok().and_then(|plaintext| MarksFile::decode(&plaintext)) {
+            Some(file) => MarksRead::Read(file),
+            None => MarksRead::Unreadable,
+        }
+    }
+
     /// What the identity check on open needs (ids only) and the file itself. A missing file is
     /// [`Identity::Missing`]; one that does not unseal or decode is [`Identity::Unreadable`].
     pub fn read(&self) -> (Identity, Option<IdentityFile>) {
@@ -87,26 +105,45 @@ impl<'sealer> IdentityStore<'sealer> {
         sync_dir(&self.dir)
     }
 
+    /// The marks file, with the marks of a kept unreadable copy folded in once it opens again.
     pub fn read_marks(&self) -> MarksRead {
-        let sealed = match fs::read(self.marks_path()) {
-            Ok(sealed) => sealed,
-            Err(error) if error.kind() == ErrorKind::NotFound => return MarksRead::Missing,
-            Err(_) => return MarksRead::Unreadable,
-        };
-        match self.sealer.unseal(&sealed).ok().and_then(|plaintext| MarksFile::decode(&plaintext)) {
-            Some(file) => MarksRead::Read(file),
-            None => MarksRead::Unreadable,
-        }
+        combine(self.read_marks_at(&self.marks_path()), self.read_marks_at(&self.kept_marks_path()))
     }
 
     /// Raises the stored marks of `account_id` to at least `marks` and returns them. Called after
     /// each committed page, so the file may lag the database but never lead it.
     pub fn raise_marks(&self, account_id: Uuid, marks: &Marks) -> Result<Marks, StoreError> {
-        let mut file = self.read_marks().file();
+        let main = self.read_marks_at(&self.marks_path());
+        let kept = self.read_marks_at(&self.kept_marks_path());
+        let kept_opens = matches!(kept, MarksRead::Read(_));
+        let main_unreadable = main == MarksRead::Unreadable;
+        let mut file = combine(main, kept).file();
         file.raise(account_id, marks);
         let sealed = self.sealer.seal(&file.encode()).map_err(|_| StoreError::Corrupt)?;
+        if main_unreadable && !kept_opens {
+            fs::rename(self.marks_path(), self.kept_marks_path())?;
+        }
         write_atomic(&self.marks_path(), &sealed)?;
+        if kept_opens {
+            crate::files::remove_if_present(&self.kept_marks_path())?;
+            sync_dir(&self.dir)?;
+        }
         Ok(file.marks(account_id))
+    }
+}
+
+/// The marks of the live file and of a kept copy: each one that opens counts.
+fn combine(main: MarksRead, kept: MarksRead) -> MarksRead {
+    match (main, kept) {
+        (MarksRead::Read(mut file), MarksRead::Read(kept)) => {
+            for (account_id, marks) in &kept.accounts {
+                file.raise(*account_id, marks);
+            }
+            MarksRead::Read(file)
+        }
+        (MarksRead::Read(file), _) | (_, MarksRead::Read(file)) => MarksRead::Read(file),
+        (MarksRead::Unreadable, _) => MarksRead::Unreadable,
+        (MarksRead::Missing, other) => other,
     }
 }
 
