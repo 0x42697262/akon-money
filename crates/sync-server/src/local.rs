@@ -70,6 +70,7 @@ pub struct LocalHost {
     pub log: RefCell<Vec<String>>,
     requests: Cell<u64>,
     account_calls: Cell<u64>,
+    storage_opened: Cell<u64>,
 }
 
 /// Polls a future that never waits (every local role call is immediate) to its end.
@@ -126,6 +127,7 @@ impl LocalHost {
             log: RefCell::default(),
             requests: Cell::new(0),
             account_calls: Cell::new(0),
+            storage_opened: Cell::new(0),
         }
     }
 
@@ -146,6 +148,12 @@ impl LocalHost {
     /// Objects of the address role.
     pub fn address_objects(&self) -> usize {
         self.addresses.borrow().len()
+    }
+
+    /// How often an account's storage was opened anew (on Cloudflare: an account object's tables
+    /// created).
+    pub fn storage_opened(&self) -> u64 {
+        self.storage_opened.get()
     }
 
     /// Calls that reached an account's single writer, with or without storage.
@@ -172,6 +180,7 @@ impl LocalHost {
     }
 
     fn new_account_slot(&self) -> Stored<AccountSlot> {
+        self.storage_opened.set(self.storage_opened.get().saturating_add(1));
         Ok(match self.backend {
             Backend::Memory => AccountSlot::Memory(Box::default()),
             #[cfg(feature = "rusqlite")]

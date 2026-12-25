@@ -463,6 +463,62 @@ fn a_host_gives_an_absent_account_no_storage_for_any_call_but_a_registration() {
 }
 
 #[test]
+fn a_host_opens_no_storage_at_all_for_an_absent_account() {
+    each(|server| {
+        let absent = random_uuid();
+        let opened = server.host.storage_opened();
+        for call in [sync_server::account::AccountCall::Exists, sync_server::account::AccountCall::Alarm] {
+            let _answer = block_on(server.host.account(absent, call)).unwrap();
+        }
+        assert_eq!(server.host.storage_opened(), opened, "not even for the length of one call");
+    });
+}
+
+#[test]
+fn a_recovery_by_a_name_pointed_at_another_account_fails_even_with_that_account_s_recovery_key() {
+    use sha2::{Digest, Sha256};
+    each(|server| {
+        let auth = [0x5a; 32];
+        let upload = cheap_registration(server, "juan", PASSPHRASE, |request| {
+            let body = RegisterStartRequest { account_name: "juan".into(), registration_request: Bytes(request) };
+            call(server, &transport::register_start(&body).unwrap(), PHONE_IP)
+        })
+        .unwrap();
+        let account_id = random_uuid();
+        let (wrap_p, wrap_r) = test_wraps(account_id, 1, WrapVersion { version: 1, generation: 1 }, 1);
+        let body = RegisterFinishRequest {
+            account_id,
+            account_name: "juan".into(),
+            registration_upload: Bytes(upload),
+            wrap_p: Bytes(wrap_p),
+            wrap_r: Bytes(wrap_r),
+            recovery_auth_hash: Bytes(Sha256::digest(auth).to_vec()),
+            ksf_version: 1,
+            device: device_info(random_uuid()),
+        };
+        call::<RegisterFinishResponse>(server, &transport::register_finish(&body).unwrap(), PHONE_IP).unwrap();
+        let claim = DirectoryCall::Claim {
+            account_name: "alias-name".into(),
+            account_id,
+            replacing: None,
+            holder_deleted: false,
+        };
+        block_on(server.host.directory(&name_object("alias-name"), claim)).unwrap().unwrap();
+        let recover = |name: &str| {
+            let body = RecoveryStartRequest {
+                account_name: name.into(),
+                recovery_auth: Bytes(auth.to_vec()),
+                intent: RecoveryIntent::Recover,
+                prior_device_token: None,
+            };
+            call::<sync::wire::RecoveryStartResponse>(server, &transport::recovery_start(&body).unwrap(), TABLET_IP)
+        };
+        assert!(recover("juan").is_ok(), "the key works under the account's own name");
+        assert_eq!(recover("alias-name").err(), Some(WireError::RecoveryFailed), "and under no other");
+    });
+}
+
+#[test]
 fn a_name_pointed_at_another_account_logs_in_and_recovers_nothing() {
     each(|server| {
         let juan = cheap_sign_up(server, "juan", PHONE_IP).unwrap();

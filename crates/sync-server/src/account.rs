@@ -1489,6 +1489,96 @@ mod tests {
         assert!(loaded <= PULL_PAGE_MAX_BYTES + MAX_ENVELOPE_BYTES, "{loaded} envelope bytes loaded for one part");
     }
 
+    fn login_row(created_at: u64) -> LoginRow {
+        LoginRow {
+            nonce: vec![9; LOGIN_ID_NONCE_BYTES],
+            state: Vec::new(),
+            purpose: LoginPurpose::SignIn,
+            prior_token: false,
+            created_at,
+        }
+    }
+
+    #[test]
+    fn expired_login_states_are_deleted_at_reauth_ttl() {
+        let mut store = with_large_ops(0);
+        store.put_login(&login_row(NOW)).unwrap();
+        expire(&mut store, NOW + REAUTH_TTL_MS - 1).unwrap();
+        assert!(store.login(&[9; LOGIN_ID_NONCE_BYTES]).unwrap().is_some(), "still fresh");
+        expire(&mut store, NOW + REAUTH_TTL_MS).unwrap();
+        assert!(store.login(&[9; LOGIN_ID_NONCE_BYTES]).unwrap().is_none(), "REAUTH_TTL old");
+    }
+
+    const PASSWORD: &[u8] = b"lighthouse keepers count waves at dusk";
+
+    /// An account with a real OPAQUE record for [`PASSWORD`] (identity key stretching).
+    fn with_record(setup: &OpaqueSetup) -> Watched {
+        use opaque_ke::ksf::Identity;
+        let mut store = with_large_ops(0);
+        let (state, request) = sync::opaque::registration_start_with::<Identity, _>(&mut OsRng, PASSWORD).unwrap();
+        let response = setup.registration_response("juan", &request).unwrap();
+        let key = sync::opaque::ServerKey(setup.public_key());
+        let registered =
+            sync::opaque::registration_finish_with::<Identity, _>(&mut OsRng, state, PASSWORD, &response, &key, None)
+                .unwrap();
+        let account =
+            AccountRow { password_file: opaque::password_file(&registered.upload).unwrap(), ..account_row(0) };
+        store.put_account(&account).unwrap();
+        store
+    }
+
+    #[test]
+    fn a_login_state_reauth_ttl_old_cannot_finish_even_before_it_is_deleted() {
+        use opaque_ke::ksf::Identity;
+        let setup = OpaqueSetup::generate(&mut OsRng);
+        let key = sync::opaque::ServerKey(setup.public_key());
+        let mut rng = OsRng;
+        for (age, finishes) in [(REAUTH_TTL_MS - 1, true), (REAUTH_TTL_MS, false)] {
+            for reauth in [false, true] {
+                let mut store = with_record(&setup);
+                let (state, request) = sync::opaque::login_start_with::<Identity, _>(&mut OsRng, PASSWORD).unwrap();
+                let mut env = Env { now: NOW, setup: &setup, limits: Limits::default(), rng: &mut rng };
+                let account = store.account().unwrap().unwrap();
+                let device = device_row();
+                let started = if reauth {
+                    let request = ReauthStartRequest { credential_request: Bytes(request) };
+                    reauth_start(&mut store, &mut env, &account, &device, &request).unwrap()
+                } else {
+                    login_start(&mut store, &mut env, ACCOUNT, "juan", &request, LoginIntent::SignIn, false).unwrap()
+                };
+                let Ok(Answer::Json { body }) = started else { panic!("{started:?}") };
+                let started: LoginStartResponse = serde_json::from_slice(&body.0).unwrap();
+                let done = sync::opaque::login_finish_with::<Identity, _>(
+                    &mut OsRng,
+                    state,
+                    PASSWORD,
+                    &started.credential_response.0,
+                    &key,
+                    sync::opaque::OPAQUE_CONTEXT,
+                    None,
+                )
+                .unwrap();
+                let opened = setup.open_login_id(&started.login_id.0).unwrap();
+                env.now = NOW + age;
+                let finished = if reauth {
+                    let request = ReauthFinishRequest {
+                        login_id: started.login_id,
+                        credential_finalization: Bytes(done.finalization),
+                    };
+                    reauth_finish(&mut store, &mut env, account, &device, &request).unwrap().map(|_| ())
+                } else {
+                    let request = LoginFinishRequest {
+                        login_id: started.login_id,
+                        credential_finalization: Bytes(done.finalization),
+                        device: DeviceInfo { device_id: Uuid::from_u128(0xd2), name: Bytes(Vec::new()) },
+                    };
+                    login_finish(&mut store, &mut env, &opened.nonce, &request).unwrap().map(|_| ())
+                };
+                assert_eq!(finished.is_ok(), finishes, "reauth {reauth}, {age} ms old: {finished:?}");
+            }
+        }
+    }
+
     #[test]
     fn a_head_poll_writes_nothing_once_its_device_was_seen() {
         let mut store = with_large_ops(0);
