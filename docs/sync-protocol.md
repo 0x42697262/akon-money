@@ -497,7 +497,7 @@ page's transaction and reports `SyncTamperSuspected { check }`:
 |---|---|---|
 | `SeqGap` | a page's seqs are exactly `N+1 … N+k` | dropped ops |
 | `Rollback` | `key_epoch` is never below the epoch high-water mark, and a returned `(key_epoch, W_p version)` pair never below its mark pair (so a newer epoch, as after a reset, starts a new comparison; marks only go up and are raised as soon as a higher pair's wrap opens), (checked at sign-in, re-auth and recovery before any wrap is used, and on every response); within an epoch, `head_seq` and the snapshot `base_seq` are never below their marks (§14.7); this decides whether the server is trusted for normal sync and never blocks a server reset (§14.5) | a server restored to an older state (point-in-time restore, a re-seed, a malicious host), an old snapshot served again, or an old key epoch whose DK a thief holds |
-| `DeviceSeq` | per device, `device_seq == last_device_seq + 1`; an already seen `op_id` is a harmless duplicate; a lower `device_seq` with a new `op_id`, or a higher one, fails | dropped, reordered or replayed ops of one device |
+| `DeviceSeq` | per device, `device_seq == last_device_seq + 1`; anything else fails, a lower `device_seq` included (phase 2 keeps no op-id history of other devices, so a replay cannot be told from a duplicate; an honest server deduplicates by `op_id`, so this never fires on honest traffic, and it fails closed). The re-join download runs the same check against the staged seqs | dropped, reordered or replayed ops of one device |
 | `OwnOps` | an op with this device's `device_id` must match a row in `sync_own_ops` or the outbox with the same `device_seq` and `op_id` | ops forged under this device's id (needs DK) or swapped |
 | `Header` | `account_id` is this account; `key_epoch` equals the device's epoch; `format_version` is known or deferred (§12) | ops moved between accounts or epochs |
 | `Aead` | the body decrypts under `K_op[key_epoch]` with the header as AAD | any change to a header field or body; a plaintext "downgrade" |
@@ -1650,7 +1650,7 @@ change to one of these, updates this table in the same commit.
 | L3 | Identity **unknown** or **resume** | Data kept and capture running; a sign-in re-joins or completes the flow; an expired token on resume asks for a sign-in | §8 |
 | L4 | `SyncClockPoisoned`, `SyncDeviceClockWrong` | Rotate keys (the clamp), or fix the clock; automatic writes are skipped, so pulls never block | §3 |
 | L5 | `DeviceRevoked`, `KeyEpochStale`, `401` | Re-join with the passphrase, keeping unpushed edits | §14.3, §16 |
-| L6 | `DeviceSeqConflict`, `DeviceSeqGap` (stop) | No honest path reuses a seq: a new `device_id` on every flow, covered outbox rows deleted at snapshot load | §9, §15 |
+| L6 | `DeviceSeqConflict`, `DeviceSeqGap` (stop), and the client's `SyncTamperSuspected { DeviceSeq }` for any `device_seq` other than the next one | No honest path reuses a seq: a new `device_id` on every flow, covered outbox rows deleted at snapshot load; the client check fails closed and only a malicious or broken server trips it | §9, §10, §15 |
 | L7 | `MAX_DEVICES` | Reset logins exempt; unused and abandoned rows expire; removing a device needs the passphrase | §14.5, §14.6 |
 | L8 | Login, recovery and re-auth rates | Re-joins and resets use their prior token's bucket; signed-in devices need no login; failed re-auths slow down but never lock out | §17 |
 | L9 | `413`, `507` in the outbox | Oversized ops never reach the outbox; a device over quota may compact with unpushed rows | §8, §11 |
