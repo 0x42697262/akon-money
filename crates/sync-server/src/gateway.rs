@@ -392,17 +392,21 @@ async fn register_finish(host: &impl Host, request: &HttpRequest, context: &Cont
     check_name(&parsed.account_name)?;
     hit_address(host, context, Limit::RegisterFinish).await?;
     let mut replacing = None;
+    let mut holder_deleted = false;
     loop {
         let claim = DirectoryCall::Claim {
             account_name: parsed.account_name.clone(),
             account_id: parsed.account_id,
             replacing,
+            holder_deleted,
         };
         match host.directory(&name_object(&parsed.account_name), claim).await?? {
             DirectoryAnswer::Claimed => break,
             DirectoryAnswer::Taken { account_id } if replacing.is_none() => {
-                if existence(host, account_id).await? == Existence::Live {
-                    return Err(WireError::AccountNameTaken);
+                match existence(host, account_id).await? {
+                    Existence::Live => return Err(WireError::AccountNameTaken),
+                    Existence::Deleted => holder_deleted = true,
+                    Existence::Absent => {}
                 }
                 replacing = Some(account_id);
             }

@@ -10,7 +10,9 @@ use uuid::Uuid;
 
 use sha2::{Digest, Sha256};
 
-use crate::constants::{HOURLY_WINDOW_MS, LOGIN_RATE, LOGIN_RATE_WINDOW_MS, MS_PER_DAY, RECOVERY_RATE, ROLE_SHARDS};
+use crate::constants::{
+    HOURLY_WINDOW_MS, LOGIN_RATE, LOGIN_RATE_WINDOW_MS, MS_PER_DAY, REAUTH_TTL_MS, RECOVERY_RATE, ROLE_SHARDS,
+};
 use crate::model::NameClaim;
 use crate::rate::{self, Rate};
 use crate::storage::{DirectoryStore, Stored};
@@ -65,9 +67,12 @@ pub fn name_object(account_name: &str) -> String {
 pub enum DirectoryCall {
     /// The account that holds the name.
     Lookup { account_name: String },
-    /// Claims the name for `account_id`; `replacing` names the claim the caller found stale (its
-    /// account no longer exists), which is replaced only if it is still the claim.
-    Claim { account_name: String, account_id: Uuid, replacing: Option<Uuid> },
+    /// Claims the name for `account_id`; `replacing` names the claim the caller found stale, which
+    /// is replaced only if it is still the claim, and, when its account does not exist at all
+    /// (`holder_deleted` false), only once it is `REAUTH_TTL` old: a younger one may be a
+    /// registration whose account is not created yet (gate A L2). A deleted account's claim goes
+    /// at once.
+    Claim { account_name: String, account_id: Uuid, replacing: Option<Uuid>, holder_deleted: bool },
     /// One hit on a bucket of the name.
     Hit { account_name: String, limit: Limit },
 }
@@ -92,10 +97,13 @@ pub fn handle(
         DirectoryCall::Lookup { account_name } => {
             Ok(Ok(DirectoryAnswer::Holder { account_id: store.claim(&account_name)?.map(|claim| claim.account_id) }))
         }
-        DirectoryCall::Claim { account_name, account_id, replacing } => {
+        DirectoryCall::Claim { account_name, account_id, replacing, holder_deleted } => {
             match store.claim(&account_name)? {
                 Some(claim) if claim.account_id == account_id => return Ok(Ok(DirectoryAnswer::Claimed)),
-                Some(claim) if Some(claim.account_id) != replacing => {
+                Some(claim)
+                    if Some(claim.account_id) != replacing
+                        || (!holder_deleted && now < claim.claimed_at.saturating_add(REAUTH_TTL_MS)) =>
+                {
                     return Ok(Ok(DirectoryAnswer::Taken { account_id: claim.account_id }))
                 }
                 _ => {}
