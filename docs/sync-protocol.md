@@ -985,7 +985,13 @@ their unpushed edits remain in their automatic backups.
      ("Settings and saved exchange rates will be reset on all devices.");
   2. the candidate is validated, migrated and repaired in its temp copy as today, then read row by
      row; the live database is never overwritten, so the live register, `sync_account` and outbox
-     stay intact;
+     stay intact. The repair also brings every entity id to the §2 text form (on both restore
+     paths): another text form of a UUID (uppercase, braced, without hyphens) is rewritten; a
+     missing, non-text or unreadable id, or one that repeats another row's id once rewritten, gets
+     a fresh UUIDv4 and counts as a new entity (gate A round 2, L-6). A candidate tag with a
+     negative number is refused with `TagIdNegative`, because a tag number syncs as `i64 ≥ 0` (§4)
+     and every other device would hold it as an invalid value; live tags with negative numbers (an
+     old database) are renumbered by the restore like any other (gate A round 2, L-5);
   3. candidate rows are matched to live entities: by entity UUID when the candidate is a v8 file
      whose own `sync_account.account_id` (read, then ignored) is this account; otherwise by natural
      key: a tag by name (A2), a setting by key, a rate by `(from_code, to_code, rate_date)`, an
