@@ -8,6 +8,7 @@
 //! name gets a stand-in account id derived from the server secret, so its `login_id` and answers
 //! look like a real account's. A `login_id` starts with the account id it routes back to.
 
+use rand_core::OsRng;
 use serde::de::DeserializeOwned;
 use sync::constants::KSF_VERSION;
 use sync::passphrase::normalize_account_name;
@@ -20,7 +21,8 @@ use sync::wire::{
 };
 use uuid::Uuid;
 
-use crate::account::{AccountCall, Answer, AuthedCall, Credentials, Existence};
+use crate::account::{self, AccountCall, Answer, AuthedCall, Credentials, Env, Existence};
+use crate::constants::Limits;
 use crate::constants::{MAX_ACCOUNT_NAME_BYTES, MAX_REQUEST_BODY_BYTES, RECOVERY_AUTH_HASH_BYTES, TOKEN_BYTES};
 use crate::directory::{DirectoryAnswer, DirectoryCall, Limit};
 use crate::opaque::OpaqueSetup;
@@ -30,6 +32,9 @@ use crate::opaque::OpaqueSetup;
 #[allow(async_fn_in_trait)]
 pub trait Host {
     fn setup(&self) -> &OpaqueSetup;
+    /// The host's clock and limits, for the answers the gateway gives without calling an account.
+    fn now_ms(&self) -> u64;
+    fn limits(&self) -> Limits;
     async fn account(&self, account_id: Uuid, call: AccountCall) -> Result<Result<Answer, WireError>, WireError>;
     async fn directory(
         &self,
@@ -414,13 +419,19 @@ async fn count_login(
     Ok(false)
 }
 
+/// Answers a call for an unknown name's stand-in account without calling any account: no object
+/// and no storage exist for a name nobody holds (gate A M1).
+fn stand_in(host: &impl Host, account_id: Uuid, call: AccountCall) -> Result<Answer, WireError> {
+    let mut rng = OsRng;
+    let mut env = Env { now: host.now_ms(), setup: host.setup(), limits: host.limits(), rng: &mut rng };
+    account::handle_absent(&mut env, account_id, call).map_err(|_| WireError::Unavailable { retry_after_s: 1 })?
+}
+
 async fn login_start(host: &impl Host, request: &HttpRequest, context: &Context) -> Result<Answer, WireError> {
     let parsed: LoginStartRequest = body(request)?;
     check_name(&parsed.account_name)?;
-    let account_id = match holder(host, &parsed.account_name).await? {
-        Some(account_id) => account_id,
-        None => host.setup().dummy_account_id(&parsed.account_name),
-    };
+    let held = holder(host, &parsed.account_name).await?;
+    let account_id = held.unwrap_or_else(|| host.setup().dummy_account_id(&parsed.account_name));
     let prior = parsed.prior_device_token.as_ref();
     let recognized = count_login(host, context, &parsed.account_name, account_id, prior, &[Limit::Login]).await?;
     let call = AccountCall::LoginStart {
@@ -429,6 +440,9 @@ async fn login_start(host: &impl Host, request: &HttpRequest, context: &Context)
         intent: parsed.intent,
         prior_token: recognized,
     };
+    if held.is_none() {
+        return stand_in(host, account_id, call);
+    }
     lift(host.account(account_id, call).await)
 }
 
@@ -448,10 +462,8 @@ async fn recovery_start(host: &impl Host, request: &HttpRequest, context: &Conte
     if parsed.recovery_auth.0.len() != RECOVERY_AUTH_HASH_BYTES {
         return Err(WireError::malformed("recovery_auth"));
     }
-    let account_id = match holder(host, &parsed.account_name).await? {
-        Some(account_id) => account_id,
-        None => host.setup().dummy_account_id(&parsed.account_name),
-    };
+    let held = holder(host, &parsed.account_name).await?;
+    let account_id = held.unwrap_or_else(|| host.setup().dummy_account_id(&parsed.account_name));
     let prior = parsed.prior_device_token.as_ref();
     let limits = [Limit::Login, Limit::Recovery];
     count_login(host, context, &parsed.account_name, account_id, prior, &limits).await?;
@@ -460,6 +472,9 @@ async fn recovery_start(host: &impl Host, request: &HttpRequest, context: &Conte
         recovery_auth: parsed.recovery_auth,
         intent: parsed.intent,
     };
+    if held.is_none() {
+        return stand_in(host, account_id, call);
+    }
     lift(host.account(account_id, call).await)
 }
 

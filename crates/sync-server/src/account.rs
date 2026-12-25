@@ -386,6 +386,20 @@ pub fn handle(
     }
 }
 
+/// Whether a call may give an account its storage: only `register/finish`. Every other call to an
+/// account with no storage is answered by [`handle_absent`], so a host never creates storage (a
+/// Durable Object's database) for an account that does not exist (gate A M1).
+pub fn creates_account(call: &AccountCall) -> bool {
+    matches!(call, AccountCall::Create { .. })
+}
+
+/// Answers a call to an account that has no storage, writing nothing anywhere: the same answers an
+/// empty account gives (`Unauthenticated`, the dummy OPAQUE record, `RecoveryFailed`, ...).
+pub fn handle_absent(env: &mut Env<'_>, account_id: Uuid, call: AccountCall) -> Stored<Outcome> {
+    let mut nowhere = crate::memory::MemoryAccount::default();
+    handle(&mut nowhere, env, account_id, call)
+}
+
 fn live_account(store: &impl AccountStore) -> Stored<Result<AccountRow, WireError>> {
     Ok(match store.account()? {
         Some(account) if account.deleted_at.is_none() => Ok(account),

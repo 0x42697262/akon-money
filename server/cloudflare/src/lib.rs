@@ -195,6 +195,14 @@ impl Host for WorkerHost<'_> {
         &self.setup
     }
 
+    fn now_ms(&self) -> u64 {
+        now_ms()
+    }
+
+    fn limits(&self) -> Limits {
+        limits(self.env)
+    }
+
     async fn account(&self, account_id: Uuid, call: AccountCall) -> RoleReply<Answer> {
         let name = format!("account:{account_id}");
         role_call(self.env, ACCOUNT_BINDING, &name, &AccountEnvelope { account_id, call }).await
@@ -297,10 +305,29 @@ pub struct AccountObject {
 }
 
 impl AccountObject {
+    /// Whether this object has the account's tables: only from a successful `register/finish`
+    /// until the account's row is gone (gate A M1).
+    fn has_storage(&self) -> bool {
+        let query = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'account'";
+        self.state.storage().sql().exec(query, Vec::new()).is_ok_and(|cursor| cursor.raw().next().is_some())
+    }
+
+    /// Drops this object's database and alarm once its account is gone, so nothing of it is kept.
+    async fn forget(&self) {
+        let storage = self.state.storage();
+        let _alarm = storage.delete_alarm().await;
+        let _rows = storage.delete_all().await;
+    }
+
     fn run(&self, account_id: Uuid, call: AccountCall) -> RoleReply<Answer> {
         let setup = setup(&self.env)?;
         let limits = limits(&self.env);
         let now = now_ms();
+        if !self.has_storage() && !account::creates_account(&call) {
+            let mut rng = OsRng;
+            let mut env = RoleEnv { now, setup: &setup, limits, rng: &mut rng };
+            return account::handle_absent(&mut env, account_id, call).map_err(|_| unavailable());
+        }
         atomic(&self.state, Role::Account, move |store| {
             let mut rng = OsRng;
             let mut env = RoleEnv { now, setup: &setup, limits, rng: &mut rng };
@@ -349,20 +376,32 @@ impl DurableObject for AccountObject {
         if deleting && matches!(reply, Ok(Ok(Answer::NoContent))) {
             self.delete_copies(account_id).await;
         }
-        if matches!(reply, Ok(Ok(_))) {
-            self.schedule_alarm().await;
+        if self.has_storage() {
+            if self.account_id().is_none() {
+                self.forget().await;
+            } else if matches!(reply, Ok(Ok(_))) {
+                self.schedule_alarm().await;
+            }
         }
         Response::from_json(&reply)
     }
 
     async fn alarm(&self) -> Result<Response> {
+        if !self.has_storage() {
+            return Response::empty();
+        }
         let Some(account_id) = self.account_id() else {
+            self.forget().await;
             return Response::empty();
         };
         let caller = DurableAccount { object: self, account_id };
         let sink = R2Sink { env: &self.env };
         if let Err(error) = backup::run_alarm(&caller, &sink).await {
             console_log!("route=alarm code={}", error.code_name());
+        }
+        if self.account_id().is_none() {
+            self.forget().await;
+            return Response::empty();
         }
         let storage = self.state.storage();
         let at = i64::try_from(now_ms().saturating_add(BACKUP_RETRY_MS)).unwrap_or(i64::MAX);

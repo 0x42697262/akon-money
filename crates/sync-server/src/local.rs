@@ -223,13 +223,14 @@ impl LocalHost {
         checkpoint
     }
 
-    /// Puts every account and name back to `checkpoint` (accounts created since are emptied).
+    /// Puts every account and name back to `checkpoint` (accounts created since are gone).
     pub fn restore(&self, checkpoint: &Checkpoint) {
-        let ids: Vec<Uuid> = self.accounts.borrow().keys().copied().collect();
-        let empty = MemoryAccount::default();
-        for id in ids {
-            let source = checkpoint.accounts.get(&id).unwrap_or(&empty);
-            let _restored = self.with_account(id, |store| store.copy_from(source));
+        let current: Vec<Uuid> = self.accounts.borrow().keys().copied().collect();
+        for id in current.into_iter().filter(|id| !checkpoint.accounts.contains_key(id)) {
+            self.accounts.borrow_mut().remove(&id);
+        }
+        for (id, source) in &checkpoint.accounts {
+            let _restored = self.with_account(*id, |store| store.copy_from(source));
         }
         let mut names = self.names.borrow_mut();
         names.clear();
@@ -252,6 +253,7 @@ pub trait AccountRunner {
     fn run(&mut self, env: &mut Env<'_>, account_id: Uuid, call: AccountCall) -> Stored<Result<Answer, WireError>>;
     fn copy_into(&self, to: &mut MemoryAccount) -> Stored<()>;
     fn copy_from(&mut self, from: &MemoryAccount) -> Stored<()>;
+    fn has_account(&self) -> Stored<bool>;
 }
 
 impl<S: AccountStore> AccountRunner for S {
@@ -265,6 +267,10 @@ impl<S: AccountStore> AccountRunner for S {
 
     fn copy_from(&mut self, from: &MemoryAccount) -> Stored<()> {
         copy_account(from, self)
+    }
+
+    fn has_account(&self) -> Stored<bool> {
+        Ok(self.account()?.is_some())
     }
 }
 
@@ -291,11 +297,30 @@ impl Host for LocalHost {
         &self.setup
     }
 
+    fn now_ms(&self) -> u64 {
+        self.now()
+    }
+
+    fn limits(&self) -> Limits {
+        self.limits
+    }
+
+    /// As a Durable Object host does: an account gets storage only from a successful
+    /// `register/finish`, and loses it when its row is gone (a refused registration, the end of a
+    /// deleted account's notice).
     async fn account(&self, account_id: Uuid, call: AccountCall) -> Result<Result<Answer, WireError>, WireError> {
         self.account_calls.set(self.account_calls.get().saturating_add(1));
         let mut rng = OsRng;
         let mut env = Env { now: self.now(), setup: &self.setup, limits: self.limits, rng: &mut rng };
-        self.with_account(account_id, |store| store.run(&mut env, account_id, call)).map_err(unavailable)
+        if !self.accounts.borrow().contains_key(&account_id) && !account::creates_account(&call) {
+            return account::handle_absent(&mut env, account_id, call).map_err(unavailable);
+        }
+        let answer =
+            self.with_account(account_id, |store| store.run(&mut env, account_id, call)).map_err(unavailable)?;
+        if !self.with_account(account_id, |store| store.has_account()).map_err(unavailable)? {
+            self.accounts.borrow_mut().remove(&account_id);
+        }
+        Ok(answer)
     }
 
     async fn directory(
