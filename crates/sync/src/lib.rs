@@ -21,6 +21,7 @@ pub mod crypto;
 pub mod envelope;
 pub mod error;
 pub mod hlc;
+pub mod identity;
 pub mod ids;
 pub mod keys;
 pub mod kind;
