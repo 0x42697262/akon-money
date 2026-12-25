@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 
-use crate::error::StoreError;
+use crate::error::{ErrorCode, StoreError};
 use crate::sync::state::text_at;
 use crate::sync::{account, capture};
 
@@ -131,7 +131,10 @@ fn strings(conn: &Connection, sql: &str) -> Result<Vec<String>, StoreError> {
 /// one local edit (§14.7 steps 3–6). Rows are matched by entity UUID when the candidate is a v8
 /// file of this account, otherwise by natural key (tag name, setting key, rate key, local expense
 /// id). Capture writes an op only for rows that differ, upserts before tombstones; a bump that
-/// reaches the local limit fails the whole restore (`SyncClockPoisoned`).
+/// reaches the local limit fails the whole restore (`SyncClockPoisoned`). A candidate tag with a
+/// negative number is refused (`TagIdNegative`): a tag number syncs as `i64 >= 0` (§4). Live tags
+/// with negative numbers (an old database) are parked below every number in play, so they never
+/// collide.
 pub(crate) fn restore_as_diff(
     live: &mut Connection,
     candidate: &Connection,
@@ -140,6 +143,9 @@ pub(crate) fn restore_as_diff(
     let candidate_account: Option<String> =
         candidate.query_row("SELECT account_id FROM sync_account", [], |row| row.get(0)).optional()?;
     let tags = candidate_tags(candidate)?;
+    if tags.iter().any(|tag| tag.number < 0) {
+        return Err(StoreError::Validation(ErrorCode::TagIdNegative));
+    }
     let expenses = candidate_expenses(candidate)?;
     let settings = candidate_settings(candidate)?;
     let rates = candidate_rates(candidate)?;
@@ -181,7 +187,8 @@ fn restore_tags(conn: &Connection, tags: &[CandidateTag], by_uuid: bool) -> Resu
     for uuid in live_numbers.keys().filter(|uuid| !matched.contains(uuid)) {
         conn.execute("DELETE FROM tags WHERE uuid = ?1", [uuid])?;
     }
-    let mut temporary: i64 = -1;
+    let lowest = live_numbers.values().chain(tags.iter().map(|tag| &tag.number)).copied().min().unwrap_or_default();
+    let mut temporary: i64 = lowest.min(0).checked_sub(1).ok_or(StoreError::Corrupt)?;
     let mut moved: BTreeMap<String, i64> = BTreeMap::new();
     for uuid in &matched {
         let old = live_numbers.get(*uuid).copied().unwrap_or_default();

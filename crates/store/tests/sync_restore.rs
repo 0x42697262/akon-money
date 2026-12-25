@@ -384,3 +384,46 @@ fn a_restore_while_the_identity_is_unknown_takes_the_diff_path() {
     drop(live);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_signed_in_restore_works_over_live_tags_with_negative_numbers() {
+    let dir = scratch_dir("restore-live-negative");
+    let mut live = signed_in_on_fixture(&dir);
+    let backup = backup_of(&live, &dir, "backup.db");
+    let (tags, links) = (tag_rows(&live), links_of(&live));
+    live.execute_batch(
+        "PRAGMA defer_foreign_keys = ON;
+         BEGIN;
+         UPDATE tags SET id = -id WHERE id BETWEEN 1 AND 6;
+         UPDATE expense_tags SET tag_id = -tag_id WHERE tag_id BETWEEN 1 AND 6;
+         COMMIT;",
+    )
+    .unwrap();
+    assert_eq!(count(&live, "SELECT COUNT(*) FROM tags WHERE id < 0"), 4);
+
+    restore(&mut live, &backup).unwrap();
+
+    assert_eq!(tag_rows(&live), tags);
+    assert_eq!(links_of(&live), links);
+    drop(live);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_candidate_with_a_negative_tag_number_is_refused_while_signed_in_and_nothing_changes() {
+    let dir = scratch_dir("restore-candidate-negative");
+    let mut live = signed_in_on_fixture(&dir);
+    let candidate = backup_of(&live, &dir, "backup.db");
+    Connection::open(&candidate)
+        .unwrap()
+        .execute_batch("INSERT INTO tags (id, name, created_at, updated_at) VALUES (-2, 'Minus', 't', 't');")
+        .unwrap();
+    let before = (logical_state(&live), outbox_len(&live));
+
+    let refused = restore(&mut live, &candidate);
+
+    assert!(matches!(refused, Err(StoreError::Validation(store::error::ErrorCode::TagIdNegative))), "{refused:?}");
+    assert_eq!((logical_state(&live), outbox_len(&live)), before);
+    drop(live);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
