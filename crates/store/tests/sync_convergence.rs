@@ -31,6 +31,10 @@ const STATS_ENV: &str = "AKON_SYNC_PROPTEST_STATS";
 /// (as a re-join would) and never reuses a seq a rolled-back server forgot.
 const PHANTOM: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0f00);
 const MAX_BACKUPS: usize = 6;
+
+/// The writer of far-future states (a stolen device), with a fresh id per epoch.
+const THIEF: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0e00);
+const THIEF_AHEAD_MS: u64 = 50 * 60 * 1_000;
 /// A reset runs only from a device that holds at least what the restored server holds (the
 /// device with the highest head mark, §14.5).
 /// Clock offsets that land two devices on the same wall second (device-id tiebreaks) and offsets
@@ -76,6 +80,7 @@ enum Action {
     IdentityLost { device: usize },
     TiedEdits { device: usize, other: usize, key: usize },
     LostAckThenCompaction { device: usize, other: usize },
+    ClampedForeignThenFastRejoin { device: usize, other: usize, ran_ahead: bool, edit_after: bool },
 }
 
 fn action(devices: usize) -> impl Strategy<Value = Action> {
@@ -108,7 +113,10 @@ fn action(devices: usize) -> impl Strategy<Value = Action> {
         1 => (device.clone(), 0..MAX_BACKUPS).prop_map(|(device, back)| Action::Reset { device, back }),
         1 => device.clone().prop_map(|device| Action::IdentityLost { device }),
         3 => (device.clone(), device.clone(), 0..SETTINGS.len()).prop_map(|(device, other, key)| Action::TiedEdits { device, other, key }),
-        2 => (device.clone(), device).prop_map(|(device, other)| Action::LostAckThenCompaction { device, other }),
+        2 => (device.clone(), device.clone()).prop_map(|(device, other)| Action::LostAckThenCompaction { device, other }),
+        3 => (device.clone(), device, any::<bool>(), any::<bool>()).prop_map(|(device, other, ran_ahead, edit_after)| {
+            Action::ClampedForeignThenFastRejoin { device, other, ran_ahead, edit_after }
+        }),
     ]
 }
 
@@ -146,6 +154,8 @@ struct Sim {
     ledger_seen: Vec<i64>,
     next_id: u128,
     backups: Vec<Server>,
+    clamped_foreign: Vec<(Key, u64, u16)>,
+    forgotten: Vec<Event>,
     events: BTreeMap<&'static str, usize>,
     scratch: std::path::PathBuf,
 }
@@ -181,6 +191,8 @@ impl Sim {
             ledger_seen: vec![0; count],
             next_id,
             backups: Vec::new(),
+            clamped_foreign: Vec::new(),
+            forgotten: Vec::new(),
             events: BTreeMap::new(),
             scratch: support::scratch_dir(&format!("convergence-{next_id}-{count}")),
         }
@@ -277,7 +289,8 @@ impl Sim {
             | Action::Reset { device, .. }
             | Action::IdentityLost { device }
             | Action::TiedEdits { device, .. }
-            | Action::LostAckThenCompaction { device, .. } => *device,
+            | Action::LostAckThenCompaction { device, .. }
+            | Action::ClampedForeignThenFastRejoin { device, .. } => *device,
             Action::Held { .. } => 0,
         };
         let at = self.at(step, device);
@@ -507,6 +520,7 @@ impl Sim {
                     .collect();
                 let current = epoch == self.server.epoch() && !self.server.revoked.contains(&self.devices[device].id);
                 if !usable.is_empty() && !self.rejoin[device] && current && self.clock_trusted(device) {
+                    self.forgotten.extend(self.server.events.iter().cloned());
                     self.server = usable[*back % usable.len()].clone();
                     let ids: Vec<Uuid> = self.devices.iter().map(|device| device.id).collect();
                     let id = fresh_id(&mut self.next_id);
@@ -520,6 +534,9 @@ impl Sim {
                 self.note("identity file lost");
             }
             Action::TiedEdits { other, key, .. } => self.tied_edits(device, *other, *key),
+            Action::ClampedForeignThenFastRejoin { other, ran_ahead, edit_after, .. } => {
+                self.clamped_foreign_then_fast_rejoin(step, device, *other, *ran_ahead, *edit_after)
+            }
             Action::LostAckThenCompaction { other, .. } => {
                 self.run(step, &Action::LoseResponse { device });
                 self.run(step, &Action::Compact { device: *other });
@@ -553,6 +570,92 @@ impl Sim {
         local(store::write::app_state::put(&mut self.devices[other].conn, name, values[1], at));
         self.check_clock(other);
         self.note("tied edits ordered by the device id");
+    }
+
+    fn current(&self, device: usize) -> bool {
+        let epoch = store::sync::account::load(&self.devices[device].conn).unwrap().unwrap().key_epoch;
+        !self.rejoin[device] && epoch == self.server.epoch() && !self.server.revoked.contains(&self.devices[device].id)
+    }
+
+    /// §14.3: a foreign far-future state a rotation clamped must stay clamped. A device whose own
+    /// clock once ran a day ahead receives a thief's state stamped 50 minutes ahead; another
+    /// device rotates (the clamp), then the first one re-joins.
+    fn clamped_foreign_then_fast_rejoin(
+        &mut self,
+        step: usize,
+        device: usize,
+        other: usize,
+        ran_ahead: bool,
+        edit_after: bool,
+    ) {
+        if device == other || !self.current(device) || !self.current(other) || !self.clock_trusted(other) {
+            return;
+        }
+        if ran_ahead {
+            let a_day_ahead = self.at(step, device) + Duration::days(1);
+            local(store::write::app_state::put(
+                &mut self.devices[device].conn,
+                "akon-money:week-start:v1",
+                "monday",
+                a_day_ahead,
+            ));
+            self.check_clock(device);
+        }
+        let thief = Uuid::from_u128(THIEF.as_u128() + u128::from(self.server.epoch()));
+        let stamp_ms = Self::real_ms(step) + THIEF_AHEAD_MS;
+        let key = "akon-money:theme-mode:v1";
+        let id = sync::ids::setting_id(key).to_string();
+        let hlc = sync::hlc::Hlc::new(stamp_ms, 0, thief).unwrap().text();
+        let payload = serde_json::json!({"kind": "setting", "id": id, "hlc": hlc, "deleted": false,
+            "state": {"key": key, "version": 1, "value": "thief", "updated_at": "2026-11-14T03:04:05+00:00"}});
+        let device_seq = self.server.last_device_seq.get(&thief).copied().unwrap_or_default() + 1;
+        let header = sync::envelope::OpHeader {
+            format_version: 1,
+            account_id: support::ACCOUNT,
+            op_id: Uuid::from_u128(0x7e1f_0000_0000_4000_8000_0000_0000_0000 + step as u128),
+            device_id: thief,
+            device_seq,
+            key_epoch: self.server.epoch(),
+        };
+        let body = sync::padding::pad(payload.to_string().as_bytes()).unwrap();
+        let envelope = PlaintextTestSealer.seal(&header, &body).unwrap();
+        self.server.append(self.server.head(), &[envelope]).unwrap();
+        let at = self.at(step, device);
+        let result = self.devices[device].pull(&self.server, support::sim::PAGE, at);
+        self.handle(device, result);
+        if edit_after {
+            local(store::write::app_state::put(&mut self.devices[device].conn, key, "light", at));
+            self.note("a local edit bumped above a thief's far-future state");
+        }
+        let rotation_at = self.at(step, other);
+        let ids: Vec<Uuid> = self.devices.iter().map(|device| device.id).collect();
+        let result = self.devices[other].rotate(&mut self.server, &ids, rotation_at);
+        let rotated = result.is_ok();
+        self.handle(other, result);
+        let rotation_ms = u64::try_from(rotation_at.timestamp_millis()).unwrap();
+        if rotated && !edit_after && stamp_ms > rotation_ms + sync::constants::MAX_CLOCK_DRIFT_MS {
+            self.clamped_foreign.push((("setting".to_string(), id), stamp_ms, 0));
+            self.note("a clamped foreign state, then a re-join by a device whose clock ran ahead");
+        }
+        self.rejoin[device] = true;
+        self.rejoin_now(device, at);
+        self.collect_ledger(other, step);
+    }
+
+    /// No foreign state a rotation clamped came back with its original stamp.
+    fn unclamped(&self, register: &[(String, String, String, i64, String)]) -> Vec<String> {
+        let finals: BTreeMap<Key, String> =
+            register.iter().map(|(kind, id, hlc, _, _)| ((kind.clone(), id.clone()), hlc.clone())).collect();
+        self.clamped_foreign
+            .iter()
+            .filter(|(key, ms, counter)| {
+                finals.get(key).is_some_and(|hlc| {
+                    let hlc = Hlc::parse(hlc).unwrap();
+                    hlc.ms() == *ms && hlc.counter() == *counter
+                })
+            })
+            .map(|(key, _, _)| format!("{key:?}"))
+            .collect()
     }
 
     fn rejoin_now(&mut self, device: usize, at: DateTime<Utc>) {
@@ -679,32 +782,58 @@ impl Sim {
         reference
     }
 
+    /// Every state the server ever accepted with its HLC, ops a rollback forgot included (devices saw
+    /// them win before the rollback).
+    fn accepted_states(&self) -> Vec<(Key, Value, String)> {
+        let mut states = Vec::new();
+        for event in self.forgotten.iter().chain(&self.server.events) {
+            if let Event::Op(op) = event {
+                let (_, body) = PlaintextTestSealer.open(&op.envelope).unwrap();
+                let Some(json) = sync::padding::unpad(&body) else { continue };
+                let Ok(payload) = serde_json::from_slice::<Value>(json) else { continue };
+                let (Some(kind), Some(id), Some(hlc)) =
+                    (payload["kind"].as_str(), payload["id"].as_str(), payload["hlc"].as_str())
+                else {
+                    continue;
+                };
+                states.push(((kind.to_string(), id.to_string()), payload["state"].clone(), hlc.to_string()));
+            }
+        }
+        states
+    }
+
     /// Every edit a device committed is the final winner of its entity, or lost to a later HLC
-    /// (§19.1 H properties 3 and 4). A far-future edit may lose to a rotation's clamp. The final
-    /// state counts with the latest HLC any device wrote it under, since a clamp or a re-push
-    /// restamps a state without changing it.
+    /// (§19.1 H properties 3 and 4). The final state counts with the latest HLC it was ever written
+    /// or accepted under, since a clamp or a re-push restamps a state without changing it; so an edit
+    /// beaten by a thief's far-future state stays beaten after the clamp (§21 D13: a restore undoes
+    /// vandalism). A far-future edit may lose to a rotation's clamp.
     fn lost_edits(&self, register: &[(String, String, String, i64, String)]) -> Vec<String> {
         let finals: BTreeMap<Key, (String, Value)> = register
             .iter()
             .map(|(kind, id, hlc, _, payload)| ((kind.clone(), id.clone()), (hlc.clone(), state_of(payload))))
             .collect();
+        let accepted = self.accepted_states();
         let mut effective: BTreeMap<Key, String> = BTreeMap::new();
         for (key, (hlc, state)) in &finals {
-            let original = self
+            let written = self
                 .ledger
                 .iter()
                 .filter(|edit| edit.kind == key.0 && edit.entity == key.1 && edit.state == *state)
-                .map(|edit| edit.hlc.clone())
-                .max();
+                .map(|edit| edit.hlc.clone());
+            let pushed = accepted
+                .iter()
+                .filter(|(accepted_key, accepted_state, _)| accepted_key == key && accepted_state == state)
+                .map(|(_, _, hlc)| hlc.clone());
+            let original = written.chain(pushed).max();
             effective.insert(key.clone(), original.map_or(hlc.clone(), |original| original.max(hlc.clone())));
         }
         let mut lost = Vec::new();
         for edit in &self.ledger {
             let edit_ms = Hlc::parse(&edit.hlc).unwrap().ms();
+            let key = (edit.kind.clone(), edit.entity.clone());
             if edit_ms > edit.written_ms + sync::constants::MAX_CLOCK_DRIFT_MS {
                 continue;
             }
-            let key = (edit.kind.clone(), edit.entity.clone());
             match (finals.get(&key), effective.get(&key)) {
                 (Some((_, state)), Some(hlc)) if *hlc > edit.hlc || *state == edit.state => {}
                 (other, _) => lost.push(format!("{edit:?} -> final {other:?}")),
@@ -940,6 +1069,8 @@ proptest! {
             prop_assert_eq!(expected_hlc, hlc);
             prop_assert_eq!(expected, &serde_json::from_str::<Value>(payload).unwrap());
         }
+        let unclamped = sim.unclamped(&register);
+        prop_assert!(unclamped.is_empty(), "a clamped foreign state came back unclamped: {:?}", unclamped);
         let lost = sim.lost_edits(&register);
         prop_assert!(lost.is_empty(), "committed local edits lost: {:?}", lost);
         prop_assert!(device_seqs_are_dense(&sim.server), "a device_seq sequence has a gap");
