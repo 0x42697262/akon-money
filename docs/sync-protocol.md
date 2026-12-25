@@ -72,9 +72,11 @@ stored last value; `tick(m, c)` means `(m, c)`, or `(m + 1, 0)` if `c` would pas
      `l = tick(m, counter)`;
    - else the remote clock is clamped out: `l` advances as for a local device step, ignoring `r`.
      The op is still applied with its own `r` (merging never depends on the receiver's clock).
-   - receiving never fails: if the new `l` would reach `HLC_MS_REJECT_AT`, or the device step fails
-     because this device's own clock is at or beyond `HLC_MS_LOCAL_LIMIT`, `l` stays as it is (the
-     next local write then reports `SyncDeviceClockWrong`). Decided in phase 2.
+   - receiving never fails: if the new `l` would reach `HLC_MS_LOCAL_LIMIT`, or the device step fails
+     because this device's own clock is at or beyond it, `l` stays as it is. A receive under a wrong
+     clock therefore never parks `l` at the limit, and fixing the clock is enough (§21 L4). Decided in
+     phase 2 (gate B L1: the first wording stopped at `HLC_MS_REJECT_AT`, which locked writes out for
+     good).
 3. The new `l` is saved in the same transaction as the op it stamped or applied.
 
 **Ceiling and headroom.**
@@ -90,8 +92,8 @@ stored last value; `tick(m, c)` means `(m, c)`, or `(m + 1, 0)` if `c` would pas
   - after a device step (this device's own clock is far in the future): `SyncDeviceClockWrong`,
     and the app asks to fix the clock.
   - **Automatic writes are skipped, never failed:** a write the app makes on its own inside a pull
-    or a re-join (a renumber op, a fallback rebase, an own rebase, an alias or tag-number settings
-    rewrite, a re-join re-push) that the HLC limit refuses, or that the size limit refuses
+    (a renumber op, a fallback rebase, an own rebase, an alias or tag-number settings rewrite) that
+    the HLC limit refuses, or that the size limit refuses
     (`SyncValueTooLarge`, §8), is left out, its code name logged, and the rest of the transaction
     commits. A value a thief planted can therefore never block a pull, nor
     the pull to the head that a rotation needs; the skipped write runs again after the clamp, or,
@@ -721,7 +723,9 @@ then joins.
 4. Unwrap DK; write `sync_pending_identity` and the sealed identity file (§8 write order, steps
    1–2).
 5. Download the account's snapshot and tail into `sync_rejoin_stage`, with the stage's own cursor,
-   device seqs, deferred ops and rejected ops, and the usual §10 checks. The live register, outbox
+   device seqs, deferred ops and rejected ops, and the usual §10 checks (SeqGap, the epoch first —
+   newer is `KeyEpochChanged`, older is `Rollback` —, Header against the account being joined,
+   DeviceSeq against the staged seqs, OwnOps for ops under this device's current id). The live register, outbox
    and tables are untouched, and local edits go on as usual (with the old `device_id`).
 6. Apply the stage in the §8 step-3 transaction, by the join or re-join rules below. Before that
    transaction begins, while already holding the store's connection lock, the flow writes the
@@ -787,6 +791,18 @@ the original last-writer-wins order between devices is kept:
      `tick(R.ms, R.counter + 1)`, never "now"; this device's own far-future write with no `R` keeps
      its original `(P.ms, P.counter)` (nothing to stay above; the per-entity bump protects later
      edits; decided in phase 2);
+   - "far future" here means above `max(now, l.ms) + MAX_CLOCK_DRIFT_MS`, with `l` this device's
+     clock before the re-join: a device whose clock fell behind after an edit must not treat that
+     edit as far-future and push it below its original stamp (found in phase 2 by the convergence
+     property);
+   - a `P` equal to its `R` is normally on the server already and is not re-pushed; but when `P` is
+     still in this device's outbox (a snapshot this device wrote carried the unpushed state, §11),
+     it is re-pushed at `tick(R.ms, R.counter + 1)`, because devices already past that snapshot's
+     `base_seq` never load it (found in phase 2 by the convergence property);
+   - a re-push the local limit refuses fails the whole re-join with `SyncClockPoisoned` (as a
+     restore does, §14.7): nothing is dropped, the pending identity and the stage stay, and the
+     re-join runs again once a rotation's clamp has lowered the poisoned winner (gate B L2; skipping
+     it would have lost the edit with the old outbox);
    - raise `l` to at least every value written, and give each op the next `device_seq` and a new
      `op_id`.
 
@@ -836,7 +852,12 @@ sync settings.
    `e+1`.
 4. **Clamp future HLCs:** in one local transaction, every register row whose `hlc.ms` is above
    `now + MAX_CLOCK_DRIFT_MS` gets the HLC `tick(now)` with this device's id (state unchanged).
-   This undoes far-future stamps left by a stolen device or a wrong clock. Then upload a snapshot
+   This undoes far-future stamps left by a stolen device or a wrong clock. The clamp does not read
+   the device clock `l`, so a clock that ran ahead once cannot keep a row ahead (gate B M4). It
+   trusts the wall clock of the rotating device: a clock that is behind would clamp current rows
+   to the past and let older states win at the re-joins, so phase 4/5 must check the device clock
+   against the server's time before a rotation or a reset and refuse with `SyncDeviceClockWrong`
+   (open question for phase 4; the phase-2 tests rotate only on a clock that is not behind). Then upload a snapshot
    at epoch `e+1` with `base_seq` = head (staged with the `reauth_token`), built from the clamped
    register. Every other device is revoked by step 2 and re-joins from this snapshot (§14.3), so
    every device ends with the same clamped values.
@@ -1655,7 +1676,7 @@ change to one of these, updates this table in the same commit.
 | L1 | `Rollback` (epoch, `(epoch, W_p version)`, head and snapshot marks) | Blocks only normal sync; a reset is always reachable by passphrase or recovery key through a reset login; afterwards every device accepts the higher epoch pair and raises its marks | §10, §14.5 |
 | L2 | A reset after the passphrase changed past the restore point | The old passphrase or the recovery key valid then logs in, then a re-registration; the generation rule and the always-on warning; last resort: a new account from the device with the most data | §14.5 |
 | L3 | Identity **unknown** or **resume** | Data kept and capture running; a sign-in re-joins or completes the flow; an expired token on resume asks for a sign-in | §8 |
-| L4 | `SyncClockPoisoned`, `SyncDeviceClockWrong` | Rotate keys (the clamp), or fix the clock; automatic writes are skipped, so pulls never block | §3 |
+| L4 | `SyncClockPoisoned`, `SyncDeviceClockWrong` | Rotate keys (the clamp), or fix the clock; automatic writes are skipped, so pulls never block; a receive never parks `l` at the local limit, so fixing the clock is enough; a re-join whose re-push the limit refuses fails whole and runs again after another device's rotation clamps the winner | §3, §14.3 |
 | L5 | `DeviceRevoked`, `KeyEpochStale`, `401` | Re-join with the passphrase, keeping unpushed edits | §14.3, §16 |
 | L6 | `DeviceSeqConflict`, `DeviceSeqGap` (stop), and the client's `SyncTamperSuspected { DeviceSeq }` for any `device_seq` other than the next one | No honest path reuses a seq: a new `device_id` on every flow, covered outbox rows deleted at snapshot load; the client check fails closed and only a malicious or broken server trips it | §9, §10, §15 |
 | L7 | `MAX_DEVICES` | Reset logins exempt; unused and abandoned rows expire; removing a device needs the passphrase | §14.5, §14.6 |
