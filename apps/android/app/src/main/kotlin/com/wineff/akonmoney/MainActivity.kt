@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as AkonApplication).container.rateRefresher.onForeground()
+        (application as AkonApplication).container.onForeground()
     }
 }
 

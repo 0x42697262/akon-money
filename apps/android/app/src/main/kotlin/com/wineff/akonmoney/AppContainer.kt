@@ -3,6 +3,7 @@ package com.wineff.akonmoney
 import android.content.Context
 import androidx.work.WorkerFactory
 import com.wineff.akonmoney.data.DataLayer
+import com.wineff.akonmoney.data.sync.SyncConfiguration
 import com.wineff.akonmoney.domain.currency.ProvisionalRateRefresher
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.logName
@@ -26,6 +27,7 @@ import com.wineff.akonmoney.domain.repository.UnusualRepository
 import com.wineff.akonmoney.domain.sync.SyncRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -49,12 +51,16 @@ interface AppContainer {
     val debugLog: DebugLogRepository
     val rateRefresher: ProvisionalRateRefresher
     val clock: Clock
+
+    fun onForeground() {
+        rateRefresher.onForeground()
+    }
 }
 
-class DataAppContainer(context: Context) : AppContainer {
+class DataAppContainer(context: Context, syncConfiguration: SyncConfiguration?) : AppContainer {
     override val clock: Clock = SystemZoneClock()
     private val scope: CoroutineScope = applicationScope(Dispatchers.Default, ::recordBackgroundFailure)
-    private val data: DataLayer = DataLayer(context, scope, clock = clock)
+    private val data: DataLayer = DataLayer(context, scope, clock = clock, syncConfiguration = syncConfiguration)
 
     override val expenses: ExpenseRepository get() = data.expenses
     override val dateRepair: DateRepairRepository get() = data.dateRepair
@@ -73,6 +79,11 @@ class DataAppContainer(context: Context) : AppContainer {
     override val backup: BackupRepository get() = data.backup
     val sync: SyncRepository get() = data.sync
     val workerFactory: WorkerFactory get() = data.workerFactory
+
+    override fun onForeground() {
+        super.onForeground()
+        scope.launch { data.sync.requestSync() }
+    }
     override val debugLog: DebugLogRepository get() = data.debugLog
     override val rateRefresher: ProvisionalRateRefresher =
         ProvisionalRateRefresher(
