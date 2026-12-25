@@ -26,7 +26,9 @@ limits exactly, never read content, and run the same rules in tests and in produ
     quotas, deletion, the daily copy);
   - the account name (which account holds it, and the per-account `LOGIN_RATE` and
     `RECOVERY_RATE` buckets, so an unknown name is limited exactly like a known one);
-  - the client address (the per-IP buckets).
+  - the client address (the per-IP buckets, IPv6 by its /64).
+  The name and address roles are each a fixed set of 16 objects (`ROLE_SHARDS`) that names and
+  addresses are spread over by hash.
   A stateless gateway parses requests, checks sizes and shapes and calls the roles through a
   `Host` trait. Each role call is one transaction.
 - **Two storages, one contract suite:** an in-memory storage and a SQLite storage written to the
@@ -39,9 +41,14 @@ limits exactly, never read content, and run the same rules in tests and in produ
   `x-akon-account`; a login by name is routed through the name's role; a `login_id` starts with the
   account id it routes back to; an unknown name gets a stable stand-in account id derived from the
   server secret.
+- **No object for an unauthenticated request** (phase 4 gate A, M1): tokens and `login_id`s carry
+  a tag (HKDF over the server secret) that binds them to their account, so the Worker refuses a
+  made-up one before it calls any object; logins and recoveries for unknown names are answered by
+  the Worker itself; an account object gets a database only from a successful `register/finish`
+  and is emptied (`deleteAll`) once its account row is gone.
 - **The Cloudflare adapter (`server/cloudflare`) has no rules:** a routing Worker and three
-  SQLite-backed Durable Object classes (`AccountObject`, `NameObject`, `AddressObject`), created
-  with the `apac` location hint, each role call in one `transactionSync`. The account's alarm runs
+  SQLite-backed Durable Object classes (`AccountObject` per registered account, `NameObject` and
+  `AddressObject` as the fixed sets above), created with the `apac` location hint, each role call in one `transactionSync`. The account's alarm runs
   housekeeping and the daily copy to the private R2 bucket `akon-sync-backups`.
 - **Its own Cargo workspace,** excluded from the root one, with its own lock file and `deny.toml`,
   so `workers-rs` and `wasm-bindgen` stay out of the app's dependency tree. `scripts/check.sh` runs
@@ -73,5 +80,9 @@ limits exactly, never read content, and run the same rules in tests and in produ
   is a server rollback that ends in a server reset (§14.5). Retention of the R2 copies is an owner
   decision (O-23).
 - The OPAQUE setup is the one secret whose loss forces every account through recovery and an app
-  release with a new pinned key; the owner keeps two offline copies.
+  release with a new pinned key (and, since token tags derive from it, every device re-joins); the
+  owner keeps two offline copies.
+- Cloudflare has no hard spending cap; the README adds a WAF rate-limiting rule at the edge, and
+  the emergency kill switch is detaching the custom domain (a deploy without `routes` leaves it
+  attached).
 - A `workers-rs` 0.9 upgrade waits for a Nix `wrangler` whose workerd has the tracing API.

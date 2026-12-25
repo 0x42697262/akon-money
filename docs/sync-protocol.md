@@ -1018,8 +1018,11 @@ their unpushed edits remain in their automatic backups.
 
 ### 14.6 Devices
 
-- The device token is 32 random bytes, sent as `Authorization: Bearer`; the server stores
-  SHA-256 of it and compares in constant time. At most `MAX_DEVICES` live devices. A device row
+- The device token is 32 bytes, sent as `Authorization: Bearer`; the server stores
+  SHA-256 of it and compares in constant time. Phase 4: 16 random bytes, then a 16-byte tag (HKDF
+  over the server secret, a label, the account id and the random bytes) that lets the Worker refuse
+  a made-up token before it calls any object; reauth and recovery tokens have the same form. To the
+  app every token is opaque bytes. At most `MAX_DEVICES` live devices. A device row
   whose token is never used within `DEVICE_ACTIVATION_TTL` after it was created (a sign-in whose
   identity file was never written, §8) expires and frees its place.
 - `GET /v1/devices` lists `device_id`, the encrypted name (`K_name`), `created_at`,
@@ -1202,14 +1205,27 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 
 - **Headers.** A device token travels as `authorization: Bearer <base64url>`, and every request
   with a device, reauth or recovery token also names its account in `x-akon-account` (the host
-  routes on it to the account's single writer; the token is still checked there). A privileged
+  routes on it to the account's single writer once the token's tag matches that account; the token
+  itself is still checked there). A privileged
   request adds `x-akon-reauth`. `/recovery/finish` sends the recovery token as the bearer; during a
   recovery, `/passphrase/start` (which needs a reauth token otherwise) takes the recovery token in
   `x-akon-recovery`, since the new registration starts before `/recovery/finish`. `429` and `503`
   also set `retry-after`.
-- **`login_id`** is the 16-byte account id the login routes back to, then 16 random bytes. An
-  unknown name gets a stand-in account id derived from the server secret (HKDF over the setup, a
-  label and the name), stable per name, so its `login_id` and answers have a real account's shape.
+- **`login_id`** (48 bytes) is the 16-byte account id the login routes back to, 16 random bytes,
+  and a 16-byte tag binding them under the server secret; the tag's label also says whether the
+  login ran against a real account or an unknown name's stand-in. An unknown name gets a stand-in
+  account id derived from the server secret (HKDF over the setup, a label and the name), stable per
+  name, so its `login_id` and answers have a real account's shape. The Worker answers logins and
+  recoveries for unknown names itself (the dummy OPAQUE record) and refuses a `login_id` it never
+  issued, so neither reaches an account object.
+- **Objects for unauthenticated requests:** an account has storage only from a successful
+  `register/finish` until its row is gone (a refused registration, the end of a deleted account's
+  notice); every other call to an account without storage is answered as an empty account would be,
+  writing nothing. The name and address roles are each spread over `ROLE_SHARDS` (16) objects by
+  hash, and IPv6 clients are counted by their /64 prefix (gate A M1, L1).
+- **A name claim** whose account does not exist is replaced only once it is `REAUTH_TTL` old (it
+  may be a registration whose account is not created yet); a deleted account's claim is replaced at
+  once (gate A L2).
 - **A new OPAQUE record ends every pending login and re-auth** (a passphrase change, a recovery,
   a reset rotation), so a login started with the old passphrase never finishes after the change.
 - **`/recovery/finish` with `intent: reset`** leaves out `registration_upload` and `wrap_p`: the
@@ -1330,8 +1346,9 @@ out of range; never a failed authentication), `SyncAccountNameInvalid { min, max
 Quotas and rate limits are enforced exactly in single-writer Durable Objects, not by the
 platform's approximate per-location rate limiter: quotas, `MAX_OPS_PER_DAY`, `REAUTH_RATE` and the
 slow-down in the account's own object; the per-account `LOGIN_RATE` and `RECOVERY_RATE` buckets in
-the account name's object, so an unknown name is limited exactly like a known one; the per-IP
-buckets in the client address's object (phase 4, ADR 0030). `REGISTER_RATE` counts
+the name role's objects, so an unknown name is limited exactly like a known one; the per-IP buckets
+(IPv6 per /64) in the address role's objects; each role a fixed set of `ROLE_SHARDS` objects
+(phase 4, ADR 0030). `REGISTER_RATE` counts
 `/register/start` and `/register/finish` separately.
 
 Phase 4 server limits the table leaves open (`crates/sync-server/src/constants.rs`):
