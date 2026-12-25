@@ -273,3 +273,36 @@ fn the_rotation_clamp_works_when_the_device_clock_is_at_the_local_limit() {
     assert_eq!(store::sync::rotation::clamp(&mut phone.conn, later(1)).unwrap(), 1);
     assert_eq!(beyond_drift(&phone.conn, later(1)), 0);
 }
+
+#[test]
+fn a_re_push_the_local_limit_refuses_fails_the_re_join_whole_and_keeps_everything() {
+    let (mut server, mut phone, mut tablet, _) = three();
+    tablet.sync(&mut server, later(2)).unwrap();
+    let entity: String = tablet.conn.query_row("SELECT uuid FROM expenses", [], |row| row.get(0)).unwrap();
+    let edge =
+        |device: Uuid| sync::hlc::Hlc::new(sync::constants::HLC_MS_LOCAL_LIMIT - 1, u16::MAX, device).unwrap().text();
+    tablet
+        .conn
+        .execute(
+            "UPDATE sync_entity SET hlc = ?1, payload = json_set(payload, '$.hlc', ?1) WHERE id = ?2",
+            rusqlite::params![edge(DEVICE_B), entity],
+        )
+        .unwrap();
+    phone
+        .conn
+        .execute(
+            "UPDATE sync_entity SET hlc = ?1, payload = json_set(payload, '$.hlc', ?1) WHERE id = ?2",
+            rusqlite::params![edge(DEVICE_A), entity],
+        )
+        .unwrap();
+    phone.compact(&mut server).unwrap();
+    let before = (logical_state(&tablet.conn), support::sim::register_rows(&tablet.conn));
+    let refused = tablet.rejoin(&server, TABLET_AGAIN, later(3)).unwrap_err();
+    assert!(
+        matches!(refused, SyncFailure::Store(store::error::StoreError::Sync(sync::error::SyncError::ClockPoisoned))),
+        "{refused:?}"
+    );
+    assert_eq!((logical_state(&tablet.conn), support::sim::register_rows(&tablet.conn)), before);
+    assert_eq!(count(&tablet.conn, "SELECT COUNT(*) FROM sync_pending_identity"), 1, "the re-join can run again");
+    assert_eq!(store::sync::account::load(&tablet.conn).unwrap().unwrap().device_id, DEVICE_B);
+}

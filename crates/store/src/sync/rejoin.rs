@@ -33,8 +33,6 @@ pub struct RejoinReport {
     pub replaced: usize,
     /// Far-future states another device wrote, kept clamped.
     pub clamped: usize,
-    /// Re-pushes a limit refused (skipped, never failed).
-    pub skipped: usize,
 }
 
 pub(crate) const CLEAR_STAGE: &str = "DELETE FROM sync_rejoin_stage; DELETE FROM sync_rejoin_stage_state;
@@ -259,7 +257,9 @@ pub fn staged_seq(conn: &Connection) -> Result<u64, StoreError> {
 }
 
 /// §8 step 3 for a re-join (§14.3 step 3): re-pushes what the server lacks, installs the stage
-/// as the register, takes the new identity and materializes.
+/// as the register, takes the new identity and materializes. A re-push the local limit refuses
+/// fails the whole re-join (`SyncClockPoisoned`), so no offline edit is dropped; the pending
+/// identity and the stage stay, and the re-join runs again after a rotation's clamp.
 pub fn complete(conn: &mut Connection, context: &PullContext, now: DateTime<Utc>) -> Result<RejoinReport, StoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let (account_id, new_device) = pending_identity(&tx)?;
@@ -297,7 +297,7 @@ pub fn complete(conn: &mut Connection, context: &PullContext, now: DateTime<Utc>
                 }
             }
             Ok(Repush::ForeignFuture) => report.clamped = report.clamped.saturating_add(1),
-            Err(_) => report.skipped = report.skipped.saturating_add(1),
+            Err(refused) => return Err(refused.into()),
         }
     }
     for staged in register::rows_in(&tx, STAGE)? {
