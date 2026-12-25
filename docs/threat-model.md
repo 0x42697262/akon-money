@@ -128,7 +128,7 @@
 | E | One account reads another's data | one Durable Object per account; the client names it in `x-akon-account`, the Worker checks that the token is bound to that account, and the object checks the token's hash against its own devices; contract tests for cross-account access | P4 |
 | I | `login_id` reveals the account id behind a name to anyone who knows the name | accepted: the id is not a secret (every envelope carries it) and gives no access; a made-up token for it is refused by the Worker; unknown names get stable stand-in ids, so it tells nothing about existence | P4 |
 | I | Timing tells a known name from an unknown one (the Worker answers unknown names itself, a real login reaches the account's object) | accepted for v1: `/register/start` already answers `AccountNameTaken` by design, and the per-name and per-IP buckets limit probing; the account name is not public | P4 |
-| S | A recovery token issued before a recovery-key replacement is used within its `REAUTH_TTL` (5 min) | open (phase 4 report): the attacker needed the old recovery key and must act within 5 minutes; ending pending recovery tokens at a replacement is a planned fix | P4 |
+| S | A recovery token issued before a recovery-key replacement is used within its `REAUTH_TTL` (5 min) | a recovery-key replacement and every rotation end the recovery tokens of the old key (phase 4, gate B) | P4 |
 
 ### 5.4 Cloudflare account
 

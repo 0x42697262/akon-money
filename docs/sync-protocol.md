@@ -592,7 +592,10 @@ snapshot is also written at sign-up (the first one) and at a key rotation.
 
 Uncommitted uploads expire after `SNAPSHOT_STAGING_TTL`.
 
-**Loading** (a new device, or `410`): download and verify every chunk. A `snapshot_format` the app
+**Loading** (a new device, or `410`): download and verify every chunk. A commit deletes the
+previous snapshot at once (A6), so a chunk can answer `404 NotFound` midway: the download then
+starts over from `GET /snapshots/current`, up to `SNAPSHOT_DOWNLOAD_RESTARTS_MAX` times, and only
+then reports `NotFound` (phase 4, gate B L6; `sync::transport::SnapshotDownload`). A `snapshot_format` the app
 does not know stops with `SyncAppTooOld` (the app must update first). Every entity and every
 `held` entry then goes through §7.3 like a pulled op: applied by §7.2, deferred into
 `sync_pending`, or rejected. Then set `last_device_seq` to the larger of local and snapshot values,
@@ -611,7 +614,8 @@ and one part per snapshot chunk, then `manifest.json` last, and only once the ac
 copy's snapshot and head (a copy whose head moved while it ran, or that the bucket refused, is tried
 again after `BACKUP_RETRY_MS`; a complete copy moves the next one a whole interval on). Login
 states, reauth and recovery tokens and rate buckets are never copied. `DELETE /account` deletes the
-account's copies.
+account's copies: right after the deletion and again at every alarm until the bucket has taken it,
+then never again (gate B L5).
 
 **Tombstones** stay in snapshots for v1. **Open O-8:** dropping a tombstone is safe only once every
 device has pulled past it; the server knows each device's cursor, so this is possible later.
@@ -1225,7 +1229,11 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
   hash, and IPv6 clients are counted by their /64 prefix (gate A M1, L1).
 - **A name claim** whose account does not exist is replaced only once it is `REAUTH_TTL` old (it
   may be a registration whose account is not created yet); a deleted account's claim is replaced at
-  once (gate A L2).
+  once (gate A L2). A claim by the same account is renewed, and the account is created only while
+  its claim is younger than `REAUTH_TTL`, so two registrations of one name never both succeed
+  (gate B L1).
+- **A new recovery key** (`PUT /recovery-key`, any rotation) ends every recovery token the old one
+  opened.
 - **A new OPAQUE record ends every pending login and re-auth** (a passphrase change, a recovery,
   a reset rotation), so a login started with the old passphrase never finishes after the change.
 - **`/recovery/finish` with `intent: reset`** leaves out `registration_upload` and `wrap_p`: the
@@ -1242,10 +1250,21 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
   "server too old" code; the client defers such ops anyway, §12). `MAX_OPS_PER_DAY` is checked with
   the rate limit in step 1, per UTC day, and answered `429` with `retry_after_s` until midnight UTC.
 - **`GET /ops`:** `limit` above `PULL_PAGE_MAX` is lowered to it, `0` is `400 Malformed`, and a page
-  also ends (with `more: true`) once it holds `PULL_PAGE_MAX_BYTES`.
+  also ends (with `more: true`) once it holds `PULL_PAGE_MAX_BYTES`, cut from the envelope sizes
+  before any envelope is loaded (gate B L7).
 - **Snapshot staging:** `base_seq` above the head is `409 SnapshotConflict` already at
   `POST /snapshots`; only the staging device may upload chunks or commit; staging again drops the
   caller's earlier uncommitted upload. `MAX_SNAPSHOT_BYTES` counts the encrypted chunk bytes.
+- **Cheap calls stay cheap** (gate B L8): a device's `last_seen_at` is written at its first use and
+  then at most once per `LAST_SEEN_INTERVAL` (1 hour); expired logins, tokens and buckets are
+  deleted only when one exists; a Durable Object opens its tables without re-creating them. A quiet
+  `GET /head` writes nothing. The writes that remain are the rate buckets, the slow-down counters,
+  login states and tokens, each by design.
+- **The app's transport** (gate B L4): a non-2xx answer whose body is not a wire error is the
+  platform's (an edge page, a WAF block): a `429` reads as `RateLimited` and a `5xx` as
+  `Unavailable`, with `retry-after` when present (else 1 s); any other status is kept as it is. It
+  refuses answers above `MAX_JSON_RESPONSE_BYTES` (a full pull page in base64url plus 1 MiB) and
+  chunks above `MAX_CHUNK_RESPONSE_BYTES`; the app's HTTP client stops reading there.
 
 ## 16. Error codes
 
@@ -1258,7 +1277,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | 401 | `LoginFailed` | | wrong passphrase or account (one message for both) |
 | 401 | `RecoveryFailed` | | wrong recovery key or account |
 | 403 | `DeviceRevoked` | | re-join (§14.3), keeping unpushed edits |
-| 404 | `NotFound` | | |
+| 404 | `NotFound` | | a snapshot chunk while loading: start the download over (§11); otherwise bug: report, stop |
 | 403 | `ReauthRequired` | | ask for the passphrase, re-auth, retry (§14.6) |
 | 409 | `HeadMoved` | `head_seq` | pull, retry (§9) |
 | 409 | `DeviceSeqConflict` | `device_seq` | bug: report, stop |
@@ -1297,7 +1316,7 @@ out of range; never a failed authentication), `SyncAccountNameInvalid { min, max
 |---|---|---|
 | `HLC_COUNTER_MAX` | `0xFFFF` | client |
 | `MAX_CLOCK_DRIFT_MS` | 300,000 (5 min): remote clocks further ahead do not move the local clock | client |
-| `HLC_MS_REJECT_AT` | 2^47 ms (the year 6429): an op at or above it is malformed | both |
+| `HLC_MS_REJECT_AT` | 2^47 ms (the year 6429): an op at or above it is malformed | client (the server never sees an HLC; it is inside the encrypted body) |
 | `HLC_MS_LOCAL_LIMIT` | 2^46 ms (the year 4199): a local stamp at or above it is refused | client |
 | `PAD_BUCKETS` | 1,024 · 2^k bytes up to 65,536 (a fixed set; the floor hides tombstones) | both |
 | `MAX_OP_PLAINTEXT_BYTES` | 65,536 | both |
@@ -1310,6 +1329,7 @@ out of range; never a failed authentication), `SyncAccountNameInvalid { min, max
 | `MAX_SNAPSHOT_BYTES` | 64 MiB | server |
 | `SNAPSHOT_EVERY_OPS` / `SNAPSHOT_EVERY_BYTES` | 1,000 / 1 MiB | client |
 | `SNAPSHOT_STAGING_TTL` | 1 hour | server |
+| `SNAPSHOT_DOWNLOAD_RESTARTS_MAX` | 5: a download whose snapshot a commit replaced starts over at most this often (§11) | client |
 | `SERVER_BACKUP_INTERVAL` | 24 hours (phase 4) | server |
 | `MAX_DEVICES` | 6 | server |
 | `DEVICE_ACTIVATION_TTL` | 1 hour: a device row whose token was never used expires | server |
@@ -1712,7 +1732,9 @@ longer locally, and every crash becomes a regression test.
 
 One suite, run against the in-memory log and the Durable Object adapter under `wrangler dev` (the
 AWS fallback is documented, not built; if it is ever built, it must pass the same suite before it
-replaces Cloudflare):
+replaces Cloudflare). Phase 4: every case runs against the in-memory and the SQLite storage; with
+`AKON_SYNC_WORKER` and `AKON_SYNC_WORKER_KEY` set, the clock-free cases also run against the Worker
+(`server/cloudflare/README.md`, "Local run"); the cases that move the clock run natively only:
 
 - compare-and-set appends; deduplication by `op_id`, and by `device_seq` after compaction
   (`compacted: true`); `device_seq` contiguity; padding classes; `410` after compaction; snapshot
@@ -1862,7 +1884,7 @@ change to one of these, updates this table in the same commit.
 | A9 | `sync_pending` rows after they are replayed | Their states are in the register by then | §12 |
 | A10 | `held` invalid-value entries beyond the cap or at a rotation | A device that holds one as valid re-pushes it at its re-join | §11 |
 | A11 | Re-join backups (count and age) | Their dropped states lost by last writer wins on every device (D15) | §14.3 |
-| A12 | Unused or abandoned device rows, and expired reset rows | They hold no data | §14.5, §14.6 |
+| A12 | Unused or abandoned device rows, and expired reset rows: **revoked and kept, not deleted** (phase 4), so their token hash still works as a `prior_device_token` for a re-join | They hold no data; a revoked row only answers `DeviceRevoked` | §14.5, §14.6 |
 | A13 | Server copies in R2 under their retention (O-23) | Encrypted copies of the server, whose data every device also holds | §11 |
 | A14 | The pre-migration copy `<db>.pre-v<old>.bak` (newest only) | Existing behavior outside sync (Hard constraint 1); the migrated database holds every row | §8 |
 | A15 | Tombstones | Not deleted in v1 (open O-8) | §11 |
