@@ -1838,12 +1838,16 @@ gap, listed in the phase report as a spec question):
   (`SyncSignInReplacesData`, below) are remembered in a plain file next to the identity
   (`sync-stopped`, not secret). Until a sign-in, a reset or a sign-out removes it, a sync run returns
   that code without any request, so a revoked token is never sent again, and the status reports it.
-- **The first-snapshot race** (§14.2): a device whose first snapshot loses the compare-and-set
-  (`SnapshotConflict`) learns that another device completed the account first. It must join, which
-  replaces its data, so it does nothing until the user confirms a sign-in with
-  `replace_local_data`; that sign-in is a join (a join backup first), not a re-join, because the
-  device's register never reached the server (a device with no committed snapshot is not "this
-  account's data plus unpushed edits").
+  A sign-in lifts it as soon as it writes its pending identity (§8 step 1–2), so a sign-in that a
+  process death interrupts still resumes on its own (round 3, gate B N-L2).
+- **The first-snapshot race** (§14.2): a device remembers the id of every first snapshot it
+  stages (a plain file, not secret) before committing it. A `SnapshotConflict` that names one of
+  them is this device's own commit whose answer was lost: it is adopted as committed and sync goes
+  on (round 3, gate B N-M1: treating it as a lost race would have forced a join and moved every
+  later edit into the backup). A conflict naming any other snapshot means another device completed
+  the account first: the device must join, which replaces its data, so it does nothing until the
+  user confirms a sign-in with `replace_local_data`; that sign-in is a join (a join backup first),
+  not a re-join, because none of the device's snapshots reached the server.
 - **When a run talks to the server:** the head first; a pull only when the head differs from the
   cursor (a lower head still pulls, so the rollback check runs); a push only when the outbox has
   rows; the second pull only after something was pushed. An idle run is one `GET /head`. A local
@@ -1851,7 +1855,7 @@ gap, listed in the phase report as a spec question):
   signed out never do); app start and foreground ask only while signed in and not stopped.
 - **§16 client actions in the app:** `QuotaExceeded` writes a snapshot and retries the push once
   (then shows the code); `RateLimited` and `Unavailable` schedule the next run after
-  `retry_after_s`; `WrapVersionStale` re-reads (a fresh re-auth) and retries a passphrase change or a
+  `retry_after_s`, bounded to 1 s up to a day (`MAX_RETRY_AFTER_S`, round 3); `WrapVersionStale` re-reads (a fresh re-auth) and retries a passphrase change or a
   recovery-key replacement once.
 - **Sign-out revokes this device on the server, best effort,** after its push; if the server is
   unreachable the device row expires or is removed from another device later. Unpushed edits make
