@@ -28,6 +28,13 @@ fn each(test: impl Fn(&Server)) {
     }
 }
 
+/// Also on the Worker under `wrangler dev` when `AKON_SYNC_WORKER` is set (clock-free cases only).
+fn everywhere(test: impl Fn(&Server)) {
+    for server in support::servers_everywhere() {
+        test(&server);
+    }
+}
+
 fn devices(server: &Server, session: &Session) -> Result<DevicesResponse, WireError> {
     call(server, &transport::devices(session.auth()), &session.ip)
 }
@@ -135,7 +142,7 @@ fn login_rate_limits_count_per_account_and_per_address_and_signed_in_devices_kee
 
 #[test]
 fn unknown_names_are_limited_like_known_ones() {
-    each(|server| {
+    everywhere(|server| {
         cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         for name in ["juan", "nobody"] {
             for attempt in 0..LOGIN_RATE {
@@ -159,7 +166,7 @@ fn recovery(server: &Server, name: &str, ip: &str, prior: Option<&[u8]>) -> Resu
 
 #[test]
 fn recovery_rate_limits_count_per_account_and_per_address() {
-    each(|server| {
+    everywhere(|server| {
         cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         for attempt in 0..RECOVERY_RATE {
             assert_eq!(recovery(server, "juan", &format!("192.0.2.{attempt}"), None), Err(WireError::RecoveryFailed));
@@ -176,7 +183,7 @@ fn recovery_rate_limits_count_per_account_and_per_address() {
 
 #[test]
 fn reauth_is_limited_per_device_token() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let tablet = sign_in(server, TABLET_IP);
         for _ in 0..REAUTH_RATE {
@@ -249,7 +256,7 @@ fn a_prior_device_token_has_its_own_login_bucket_with_the_failed_login_slow_down
 
 #[test]
 fn an_unknown_account_gets_a_dummy_record_of_the_same_shape_and_the_same_failure() {
-    each(|server| {
+    everywhere(|server| {
         cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let (_, known) = cheap_login_start(server, "juan", WRONG, LoginIntent::SignIn, None, PHONE_IP).unwrap();
         let (state, unknown) = cheap_login_start(server, "nobody", WRONG, LoginIntent::SignIn, None, PHONE_IP).unwrap();
@@ -276,7 +283,7 @@ fn an_unknown_account_gets_a_dummy_record_of_the_same_shape_and_the_same_failure
 
 #[test]
 fn account_names_are_unique_and_registration_is_limited_per_address() {
-    each(|server| {
+    everywhere(|server| {
         cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let taken = cheap_sign_up(server, "juan", TABLET_IP);
         assert_eq!(taken.err(), Some(WireError::AccountNameTaken));
@@ -324,7 +331,7 @@ fn the_device_limit_holds_unused_rows_expire_and_reset_rows_are_exempt_and_expir
 
 #[test]
 fn recovery_key_confirmation_sets_only_the_current_version_and_every_new_wrap_names_its_device() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let tablet = sign_in(server, TABLET_IP);
         let state = head(server, &tablet).unwrap().recovery_key;
@@ -371,7 +378,7 @@ fn recovery_key_confirmation_sets_only_the_current_version_and_every_new_wrap_na
 
 #[test]
 fn a_passphrase_change_replaces_the_record_and_signs_out_others_only_when_asked() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let tablet = sign_in(server, TABLET_IP);
         let reauthed = cheap_reauth(server, &phone, PASSPHRASE).unwrap();
@@ -407,7 +414,7 @@ fn a_passphrase_change_replaces_the_record_and_signs_out_others_only_when_asked(
 
 #[test]
 fn a_login_started_with_the_old_passphrase_cannot_finish_after_a_passphrase_change() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let (state, started) =
             cheap_login_start(server, "juan", PASSPHRASE, LoginIntent::SignIn, None, OUTSIDER_IP).unwrap();
@@ -481,7 +488,7 @@ fn log_lines_carry_route_status_code_ids_and_sizes_only() {
 
 #[test]
 fn malformed_requests_and_unknown_routes_are_refused_with_their_codes() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let mut request = transport::head(phone.auth());
         request.path = "/v1/nowhere".into();

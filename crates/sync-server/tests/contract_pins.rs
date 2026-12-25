@@ -27,6 +27,13 @@ fn each(test: impl Fn(&Server)) {
     }
 }
 
+/// Also on the Worker under `wrangler dev` when `AKON_SYNC_WORKER` is set (clock-free cases only).
+fn everywhere(test: impl Fn(&Server)) {
+    for server in support::servers_everywhere() {
+        test(&server);
+    }
+}
+
 fn sign_in(server: &Server, ip: &str) -> Session {
     cheap_login(server, "juan", PASSPHRASE, LoginIntent::SignIn, None, ip).unwrap().0
 }
@@ -43,7 +50,7 @@ fn stage(
 
 #[test]
 fn a_random_prior_device_token_still_counts_in_the_name_and_address_buckets() {
-    each(|server| {
+    everywhere(|server| {
         cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         for attempt in 0..LOGIN_RATE {
             cheap_login_start(server, "juan", WRONG, LoginIntent::SignIn, None, &format!("198.51.100.{attempt}"))
@@ -66,7 +73,7 @@ fn a_random_prior_device_token_still_counts_in_the_name_and_address_buckets() {
 
 #[test]
 fn unknown_names_get_distinct_stand_in_ids_that_are_stable_and_never_nil() {
-    each(|server| {
+    everywhere(|server| {
         let prefix = |name: &str| {
             let (_, answer) = cheap_login_start(server, name, WRONG, LoginIntent::SignIn, None, OUTSIDER_IP).unwrap();
             answer.login_id.0[..16].to_vec()
@@ -80,7 +87,7 @@ fn unknown_names_get_distinct_stand_in_ids_that_are_stable_and_never_nil() {
 
 #[test]
 fn staged_chunks_never_add_up_to_more_than_the_staged_total() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let staged = stage(server, &phone, 2, 100).unwrap();
         call_empty(server, &transport::put_chunk(phone.auth(), staged.snapshot_id, 0, &[1; 80]), PHONE_IP).unwrap();
@@ -102,7 +109,7 @@ fn an_uncommitted_stage_expires_after_the_staging_ttl() {
 
 #[test]
 fn an_envelope_of_another_device_of_the_same_account_is_refused() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let tablet = sign_in(server, TABLET_IP);
         let borrowed = envelope(&tablet, random_uuid(), 1, 1, BUCKET);
@@ -112,7 +119,7 @@ fn an_envelope_of_another_device_of_the_same_account_is_refused() {
 
 #[test]
 fn a_staged_snapshot_belongs_to_its_device_and_is_not_readable_before_it_commits() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let tablet = sign_in(server, TABLET_IP);
         let staged = upload(server, phone.auth(), PHONE_IP, 1, 0, &[vec![5; 64]]).unwrap();
@@ -132,7 +139,7 @@ fn a_staged_snapshot_belongs_to_its_device_and_is_not_readable_before_it_commits
 
 #[test]
 fn register_finish_counts_in_its_own_address_bucket() {
-    each(|server| {
+    everywhere(|server| {
         let finish = |name: &str, start_ip: &str| {
             let upload = cheap_registration(server, name, PASSPHRASE, |request| {
                 let body = RegisterStartRequest { account_name: name.into(), registration_request: Bytes(request) };
@@ -162,7 +169,7 @@ fn register_finish_counts_in_its_own_address_bucket() {
 
 #[test]
 fn a_body_over_the_request_limit_is_refused_before_it_is_parsed() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let mut request: HttpRequest = transport::head(phone.auth());
         request.method = Method::Post;
@@ -175,7 +182,7 @@ fn a_body_over_the_request_limit_is_refused_before_it_is_parsed() {
 
 #[test]
 fn a_reauth_token_is_never_a_recovery_token() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let reauth = cheap_reauth(server, &phone, PASSPHRASE).unwrap().reauth_token.0;
         let start = PassphraseStartRequest { registration_request: Bytes(vec![0; 32]) };
@@ -191,7 +198,7 @@ fn a_reauth_token_is_never_a_recovery_token() {
 
 #[test]
 fn a_login_id_finishes_once_and_only_for_its_own_purpose() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let (state, started) =
             cheap_login_start(server, "juan", PASSPHRASE, LoginIntent::SignIn, None, TABLET_IP).unwrap();
@@ -251,7 +258,7 @@ fn op_of(session: &Session, device_seq: u64, bucket: usize) -> (sync_server::Uui
 
 #[test]
 fn a_retry_of_the_highest_compacted_op_is_answered_compacted() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let ops: Vec<_> = (1..=3).map(|seq| op_of(&phone, seq, BUCKET)).collect();
         append(server, &phone, 0, ops.iter().map(|(_, bytes)| bytes.clone()).collect()).unwrap();
@@ -266,7 +273,7 @@ fn a_retry_of_the_highest_compacted_op_is_answered_compacted() {
 
 #[test]
 fn the_same_op_id_twice_in_one_batch_is_a_conflict_and_stores_nothing() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let op_id = random_uuid();
         let batch = vec![envelope(&phone, op_id, 1, 1, BUCKET), envelope(&phone, op_id, 2, 1, BUCKET)];
@@ -277,7 +284,7 @@ fn the_same_op_id_twice_in_one_batch_is_a_conflict_and_stores_nothing() {
 
 #[test]
 fn a_snapshot_staged_for_the_next_epoch_commits_only_through_a_rotation() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let reauth = cheap_reauth(server, &phone, PASSPHRASE).unwrap().reauth_token.0;
         let staged = upload(server, phone.reauthed(&reauth), PHONE_IP, 2, 0, &[vec![2; 64]]).unwrap();
@@ -291,7 +298,7 @@ fn a_snapshot_staged_for_the_next_epoch_commits_only_through_a_rotation() {
 
 #[test]
 fn a_rotation_snapshot_must_sit_at_the_head() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let ops: Vec<_> = (1..=2).map(|seq| op_of(&phone, seq, BUCKET).1).collect();
         append(server, &phone, 0, ops).unwrap();
@@ -322,7 +329,7 @@ fn a_rotation_snapshot_must_sit_at_the_head() {
 
 #[test]
 fn a_pull_page_ends_at_the_byte_cap_and_says_there_is_more() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let largest = sync::constants::MAX_OP_PLAINTEXT_BYTES;
         let per_batch = sync_server::constants::MAX_BATCH_BYTES / (largest + 64);

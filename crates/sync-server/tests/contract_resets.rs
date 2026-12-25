@@ -7,7 +7,7 @@ mod support;
 
 use sha2::{Digest, Sha256};
 use support::{
-    backends, call, call_empty, cheap_finalization, cheap_login, cheap_login_start, cheap_reauth, cheap_registration,
+    call, call_empty, cheap_finalization, cheap_login, cheap_login_start, cheap_reauth, cheap_registration,
     device_info, head, random_uuid, test_wraps, upload, Server, Session, LAPTOP_IP, OUTSIDER_IP, PASSPHRASE, PHONE_IP,
     TABLET_IP,
 };
@@ -22,9 +22,10 @@ use sync::wire::{
 const NEW: &str = "a brand new passphrase after the reset";
 const RECOVERY_AUTH: [u8; 32] = [0x5a; 32];
 
-fn each(test: impl Fn(&Server)) {
-    for backend in backends() {
-        test(&Server::new(backend));
+/// Also on the Worker under `wrangler dev` when `AKON_SYNC_WORKER` is set (clock-free cases only).
+fn everywhere(test: impl Fn(&Server)) {
+    for server in support::servers_everywhere() {
+        test(&server);
     }
 }
 
@@ -74,7 +75,7 @@ fn passphrase_start(
 
 #[test]
 fn a_reset_entered_with_the_recovery_key_revokes_nothing_until_its_rotation_then_re_registers() {
-    each(|server| {
+    everywhere(|server| {
         let phone = sign_up(server, "juan", PHONE_IP);
         let tablet = cheap_login(server, "juan", PASSPHRASE, LoginIntent::SignIn, None, TABLET_IP).unwrap().0;
         let (state, pending) =
@@ -151,7 +152,7 @@ fn a_reset_entered_with_the_recovery_key_revokes_nothing_until_its_rotation_then
 
 #[test]
 fn a_recovery_token_ends_when_the_recovery_key_is_replaced() {
-    each(|server| {
+    everywhere(|server| {
         let phone = sign_up(server, "juan", PHONE_IP);
         let started = recovery_start(server, RecoveryIntent::Recover, None, OUTSIDER_IP);
         assert!(

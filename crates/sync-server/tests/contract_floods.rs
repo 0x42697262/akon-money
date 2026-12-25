@@ -31,6 +31,13 @@ fn each(test: impl Fn(&Server)) {
     }
 }
 
+/// Also on the Worker under `wrangler dev` when `AKON_SYNC_WORKER` is set (clock-free cases only).
+fn everywhere(test: impl Fn(&Server)) {
+    for server in support::servers_everywhere() {
+        test(&server);
+    }
+}
+
 fn flood_ip(index: usize) -> String {
     format!("10.20.{}.{}", index / 200, index % 200)
 }
@@ -183,7 +190,7 @@ fn a_name_claim_whose_account_is_not_there_yet_is_not_taken_over_before_reauth_t
 
 #[test]
 fn passphrase_start_with_a_made_up_recovery_token_answers_alike_for_deleted_and_live_accounts() {
-    each(|server| {
+    everywhere(|server| {
         let juan = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let maria = cheap_sign_up(server, "maria", TABLET_IP).unwrap();
         let reauth = cheap_reauth(server, &juan, PASSPHRASE).unwrap().reauth_token.0;

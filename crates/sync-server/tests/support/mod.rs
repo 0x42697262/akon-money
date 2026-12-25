@@ -58,12 +58,59 @@ pub fn backends() -> [Backend; 2] {
     [Backend::Memory, Backend::Sqlite]
 }
 
+/// The storages of [`backends`], plus the Worker under `wrangler dev` when `AKON_SYNC_WORKER`
+/// (`host:port`) and `AKON_SYNC_WORKER_KEY` (its public key in hex) are set: the clock-free
+/// contract cases run on all of them (§19.3, gate B L3).
+pub fn servers_everywhere() -> Vec<Server> {
+    let mut servers: Vec<Server> = backends().into_iter().map(Server::new).collect();
+    if let (Ok(address), Ok(hex)) = (std::env::var("AKON_SYNC_WORKER"), std::env::var("AKON_SYNC_WORKER_KEY")) {
+        let key: Vec<u8> =
+            (0..hex.len()).step_by(2).map(|start| u8::from_str_radix(&hex[start..start + 2], 16).unwrap()).collect();
+        servers.push(Server::remote(&address, ServerKey(key.try_into().unwrap())));
+    }
+    servers
+}
+
+/// A Worker under `wrangler dev`, shared by every test of a run: each [`Server`] gives its account
+/// names its own suffix and its client addresses fresh values, so the cases never meet each
+/// other's accounts or rate buckets.
+pub struct Remote {
+    pub address: String,
+    suffix: String,
+    addresses: std::cell::RefCell<BTreeMap<String, String>>,
+}
+
+impl Remote {
+    fn name(&self, request: &HttpRequest) -> HttpRequest {
+        let mut renamed = request.clone();
+        if let Ok(serde_json::Value::Object(mut body)) = serde_json::from_slice::<serde_json::Value>(&request.body) {
+            if let Some(serde_json::Value::String(name)) = body.get("account_name").cloned() {
+                body.insert("account_name".into(), serde_json::Value::String(format!("{name}{}", self.suffix)));
+                renamed.body = serde_json::to_vec(&body).unwrap();
+            }
+        }
+        renamed
+    }
+
+    fn address(&self, ip: &str) -> String {
+        let mut addresses = self.addresses.borrow_mut();
+        let next = addresses.len();
+        addresses
+            .entry(ip.to_string())
+            .or_insert_with(|| {
+                let bytes = random_uuid().into_bytes();
+                format!("10.{}.{}.{}", bytes[0], bytes[1], next % 250)
+            })
+            .clone()
+    }
+}
+
 /// The server under test and the key the client pins: in process, or a Worker under
-/// `wrangler dev` at `remote` (then `host` is unused and the server keeps its own clock).
+/// `wrangler dev` (then `host` is unused and the server keeps its own clock).
 pub struct Server {
     pub host: LocalHost,
     pub key: ServerKey,
-    pub remote: Option<String>,
+    pub remote: Option<Remote>,
 }
 
 impl Server {
@@ -76,12 +123,16 @@ impl Server {
     /// The Worker at `address` (`host:port`, plain HTTP on the loopback) with the pinned `key`.
     pub fn remote(address: &str, key: ServerKey) -> Self {
         let unused = OpaqueSetup::generate(&mut OsRng);
-        Self { host: LocalHost::new(Backend::Memory, unused, t0_ms()), key, remote: Some(address.to_string()) }
+        let suffix: String =
+            random_uuid().simple().to_string().chars().filter(char::is_ascii_lowercase).take(6).collect();
+        let remote =
+            Remote { address: address.to_string(), suffix: format!("x{suffix}"), addresses: Default::default() };
+        Self { host: LocalHost::new(Backend::Memory, unused, t0_ms()), key, remote: Some(remote) }
     }
 
     pub fn send(&self, request: &HttpRequest, ip: &str) -> HttpResponse {
         match &self.remote {
-            Some(address) => remote::send(address, request, ip),
+            Some(worker) => remote::send(&worker.address, &worker.name(request), &worker.address(ip)),
             None => self.host.send(request, ip),
         }
     }

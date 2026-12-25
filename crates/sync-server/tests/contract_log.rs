@@ -16,9 +16,10 @@ use sync_server::Uuid;
 
 const BUCKET: usize = 1_024;
 
-fn each(test: impl Fn(&Server)) {
-    for backend in backends() {
-        test(&Server::new(backend));
+/// Also on the Worker under `wrangler dev` when `AKON_SYNC_WORKER` is set (clock-free cases only).
+fn everywhere(test: impl Fn(&Server)) {
+    for server in support::servers_everywhere() {
+        test(&server);
     }
 }
 
@@ -41,7 +42,7 @@ fn fresh(op_id: Uuid, seq: u64) -> Accepted {
 
 #[test]
 fn an_append_is_a_compare_and_set_on_the_head() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let tablet = support::cheap_login(server, "juan", PASSPHRASE, sync::wire::LoginIntent::SignIn, None, TABLET_IP)
             .unwrap()
@@ -63,7 +64,7 @@ fn an_append_is_a_compare_and_set_on_the_head() {
 
 #[test]
 fn a_duplicate_op_id_keeps_its_original_seq_and_never_moves_the_head() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let first = ops(&phone, 1, 2);
         append(server, &phone, 0, bodies(&first)).unwrap();
@@ -81,7 +82,7 @@ fn a_duplicate_op_id_keeps_its_original_seq_and_never_moves_the_head() {
 
 #[test]
 fn after_compaction_a_retried_op_is_answered_compacted_without_a_seq() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let first = ops(&phone, 1, 3);
         append(server, &phone, 0, bodies(&first)).unwrap();
@@ -107,7 +108,7 @@ fn after_compaction_a_retried_op_is_answered_compacted_without_a_seq() {
 
 #[test]
 fn device_seqs_must_follow_the_last_one_without_a_gap() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let skipping = ops(&phone, 2, 1);
         assert_eq!(append(server, &phone, 0, bodies(&skipping)), Err(WireError::DeviceSeqGap { expected: 1 }));
@@ -120,7 +121,7 @@ fn device_seqs_must_follow_the_last_one_without_a_gap() {
 
 #[test]
 fn device_seq_zero_is_malformed_never_answered_compacted() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let mut batch = ops(&phone, 1, 1);
         batch.extend(ops(&phone, 0, 1));
@@ -137,7 +138,7 @@ fn device_seq_zero_is_malformed_never_answered_compacted() {
 
 #[test]
 fn an_unknown_op_id_at_a_used_device_seq_is_a_conflict_and_nothing_in_the_batch_is_stored() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         append(server, &phone, 0, bodies(&ops(&phone, 1, 3))).unwrap();
         let snapshot = upload(server, phone.auth(), PHONE_IP, 1, 1, &[vec![1; 64]]).unwrap();
@@ -152,7 +153,7 @@ fn an_unknown_op_id_at_a_used_device_seq_is_a_conflict_and_nothing_in_the_batch_
 
 #[test]
 fn bodies_must_be_a_padding_class_and_match_their_length() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let odd = envelope(&phone, random_uuid(), 1, 1, 1_500);
         assert_eq!(append(server, &phone, 0, vec![odd]), Err(WireError::BadPadding));
@@ -168,7 +169,7 @@ fn bodies_must_be_a_padding_class_and_match_their_length() {
 
 #[test]
 fn batches_beyond_the_limits_formats_out_of_range_and_other_accounts_ops_are_refused() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let many = bodies(&ops(&phone, 1, MAX_BATCH_OPS as u64 + 1));
         assert_eq!(append(server, &phone, 0, many), Err(WireError::TooLarge { limit: MAX_BATCH_OPS as u64 }));
@@ -188,7 +189,7 @@ fn batches_beyond_the_limits_formats_out_of_range_and_other_accounts_ops_are_ref
 
 #[test]
 fn a_snapshot_commits_only_over_the_current_one_above_its_base_and_at_most_at_the_head() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let tablet = support::cheap_login(server, "juan", PASSPHRASE, sync::wire::LoginIntent::SignIn, None, TABLET_IP)
             .unwrap()
@@ -256,7 +257,7 @@ fn rotate(server: &Server, session: &Session) -> Result<RotateResponse, WireErro
 
 #[test]
 fn after_a_rotation_ops_and_snapshots_of_the_old_epoch_are_refused() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         let tablet = support::cheap_login(server, "juan", PASSPHRASE, sync::wire::LoginIntent::SignIn, None, TABLET_IP)
             .unwrap()
@@ -324,7 +325,7 @@ fn the_daily_op_limit_answers_rate_limited_until_the_next_day() {
 
 #[test]
 fn a_pull_page_follows_the_cursor_and_says_when_there_is_more() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         append(server, &phone, 0, bodies(&ops(&phone, 1, 5))).unwrap();
         let page: sync::wire::PullResponse =
@@ -340,7 +341,7 @@ fn a_pull_page_follows_the_cursor_and_says_when_there_is_more() {
 
 #[test]
 fn a_reset_rotation_needs_a_registration_upload_and_the_exact_new_epoch_within_the_jump() {
-    each(|server| {
+    everywhere(|server| {
         let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
         append(server, &phone, 0, bodies(&ops(&phone, 1, 2))).unwrap();
         let (resetting, finished) = support::cheap_login(

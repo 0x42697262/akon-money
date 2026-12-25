@@ -25,6 +25,13 @@ fn each(test: impl Fn(&Server)) {
     }
 }
 
+/// Also on the Worker under `wrangler dev` when `AKON_SYNC_WORKER` is set (clock-free cases only).
+fn everywhere(test: impl Fn(&Server)) {
+    for server in support::servers_everywhere() {
+        test(&server);
+    }
+}
+
 fn signed_up(server: &Server) -> Device {
     let mut conn = mem();
     let expense = store::models::NewExpense {
@@ -66,7 +73,7 @@ fn three_devices_edit_offline_and_converge() {
 
 #[test]
 fn a_rotation_fences_the_old_epoch_and_the_others_re_join_keeping_their_offline_edits() {
-    each(|server| {
+    everywhere(|server| {
         let mut phone = signed_up(server);
         let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
         tablet.spend(server, 777);
@@ -85,7 +92,7 @@ fn a_rotation_fences_the_old_epoch_and_the_others_re_join_keeping_their_offline_
 
 #[test]
 fn a_revoked_device_is_refused_and_re_joins() {
-    each(|server| {
+    everywhere(|server| {
         let mut phone = signed_up(server);
         let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
         phone.revoke(server, PASSPHRASE, tablet.device_id).unwrap();
@@ -100,7 +107,7 @@ fn a_revoked_device_is_refused_and_re_joins() {
 
 #[test]
 fn a_recovery_revokes_every_device_keeps_the_recovery_key_and_the_others_re_join_with_the_new_passphrase() {
-    each(|server| {
+    everywhere(|server| {
         let mut conn = mem();
         store::write::expenses::create(
             &mut conn,
@@ -130,7 +137,7 @@ fn a_recovery_revokes_every_device_keeps_the_recovery_key_and_the_others_re_join
 
 #[test]
 fn a_login_started_with_the_old_passphrase_cannot_finish_after_a_recovery() {
-    each(|server| {
+    everywhere(|server| {
         let (mut phone, recovery_key) = Device::sign_up(server, "juan", mem(), PHONE_IP).unwrap();
         let (login, request) = sync::flows::login_start(PASSPHRASE).unwrap();
         let body = sync::wire::LoginStartRequest {
@@ -282,7 +289,7 @@ fn a_reset_with_the_recovery_key_after_a_restore_to_before_a_passphrase_change_n
 
 #[test]
 fn a_commit_during_a_snapshot_download_restarts_it_from_the_current_snapshot() {
-    each(|server| {
+    everywhere(|server| {
         let mut phone = signed_up(server);
         phone.spend(server, 2);
         phone.sync(server).unwrap();
@@ -308,7 +315,7 @@ fn a_commit_during_a_snapshot_download_restarts_it_from_the_current_snapshot() {
 
 #[test]
 fn after_account_deletion_another_device_keeps_its_data_and_signs_out() {
-    each(|server| {
+    everywhere(|server| {
         let mut phone = signed_up(server);
         let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
         phone.delete_account(server, PASSPHRASE).unwrap();
