@@ -87,6 +87,8 @@ pub enum AccountCall {
     /// Whether the copy described by the manifest still matches the account (nothing compacted
     /// while the parts were written).
     BackupVerify { manifest: BackupManifest },
+    /// The copy's manifest is written: the next copy is due after `SERVER_BACKUP_INTERVAL`.
+    BackupDone,
 }
 
 /// The calls a device token authenticates.
@@ -376,6 +378,7 @@ pub fn handle(
         AccountCall::Alarm => backup::alarm(store, env.now, account_id),
         AccountCall::BackupPart { manifest, index } => backup::part(store, &manifest, index),
         AccountCall::BackupVerify { manifest } => backup::verify(store, env.now, &manifest),
+        AccountCall::BackupDone => backup::done(store, env.now),
     }
 }
 

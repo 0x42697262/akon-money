@@ -11,8 +11,11 @@ use support::{
 };
 use sync::error::{SyncError, TamperCheck};
 use sync::wire::{LoginIntent, WireError};
-use sync_server::backup::{AccountPart, BackupManifest, OpsPart};
+use sync_server::account::{AccountCall, Answer};
+use sync_server::backup::{run_alarm, AccountCaller, AccountPart, BackupManifest, CopySink, OpsPart, BACKUP_RETRY_MS};
 use sync_server::constants::{MAX_DEVICES, SERVER_BACKUP_INTERVAL_MS};
+use sync_server::gateway::Host;
+use sync_server::local::block_on;
 
 const ROLLBACK: SyncError = SyncError::TamperSuspected { check: TamperCheck::Rollback };
 
@@ -282,6 +285,86 @@ fn the_daily_copy_alarm_writes_every_row_once_a_day_and_nothing_secret() {
         for bytes in bucket.values() {
             assert!(!bytes.windows(token.len()).any(|window| window == token), "a device token in the copy");
         }
+    });
+}
+
+/// The account's daily-copy calls, with a hook that runs before each part is read.
+struct Interleaved<'a> {
+    server: &'a Server,
+    account_id: sync_server::Uuid,
+    before_part: &'a dyn Fn(u32),
+}
+
+impl AccountCaller for Interleaved<'_> {
+    async fn call(&self, call: AccountCall) -> Result<Result<Answer, WireError>, WireError> {
+        if let AccountCall::BackupPart { index, .. } = &call {
+            (self.before_part)(*index);
+        }
+        self.server.host.account(self.account_id, call).await
+    }
+}
+
+/// A bucket whose writes fail while `failing` is set.
+struct FlakyBucket {
+    failing: std::cell::Cell<bool>,
+    objects: std::cell::RefCell<std::collections::BTreeMap<String, Vec<u8>>>,
+}
+
+impl CopySink for FlakyBucket {
+    async fn put(&self, name: &str, bytes: Vec<u8>) -> Result<(), WireError> {
+        if self.failing.get() {
+            return Err(WireError::Unavailable { retry_after_s: 1 });
+        }
+        self.objects.borrow_mut().insert(name.to_string(), bytes);
+        Ok(())
+    }
+}
+
+#[test]
+fn a_daily_copy_the_bucket_refused_is_tried_again_after_backup_retry_ms() {
+    each(|server| {
+        let mut phone = signed_up(server);
+        phone.spend(server, 1);
+        phone.sync(server).unwrap();
+        let bucket = FlakyBucket { failing: std::cell::Cell::new(true), objects: Default::default() };
+        let account = Interleaved { server, account_id: phone.account_id, before_part: &|_| {} };
+        server.host.advance(SERVER_BACKUP_INTERVAL_MS);
+        assert!(block_on(run_alarm(&account, &bucket)).is_err());
+        bucket.failing.set(false);
+        server.host.advance(BACKUP_RETRY_MS);
+        assert_eq!(block_on(run_alarm(&account, &bucket)), Ok(true), "not a whole day later");
+        assert!(bucket.objects.borrow().keys().any(|name| name.ends_with("manifest.json")));
+        assert_eq!(block_on(run_alarm(&account, &bucket)), Ok(false), "once per interval after a copy");
+    });
+}
+
+#[test]
+fn an_append_while_the_daily_copy_runs_makes_it_wait_for_the_next_try() {
+    each(|server| {
+        let phone = std::cell::RefCell::new(signed_up(server));
+        phone.borrow_mut().spend(server, 1);
+        phone.borrow_mut().sync(server).unwrap();
+        let bucket = FlakyBucket { failing: std::cell::Cell::new(false), objects: Default::default() };
+        let append_once = std::cell::Cell::new(true);
+        let before_part = |index: u32| {
+            if index == 0 && append_once.replace(false) {
+                let mut device = phone.borrow_mut();
+                device.spend(server, 2);
+                device.push(server).unwrap();
+            }
+        };
+        let account_id = phone.borrow().account_id;
+        let account = Interleaved { server, account_id, before_part: &before_part };
+        server.host.advance(SERVER_BACKUP_INTERVAL_MS);
+        assert_eq!(block_on(run_alarm(&account, &bucket)), Ok(false), "the account part ran past the op parts");
+        assert!(!bucket.objects.borrow().keys().any(|name| name.ends_with("manifest.json")));
+        server.host.advance(BACKUP_RETRY_MS);
+        assert_eq!(block_on(run_alarm(&account, &bucket)), Ok(true));
+        let objects = bucket.objects.borrow();
+        let manifest_name = objects.keys().find(|name| name.ends_with("manifest.json")).unwrap();
+        let manifest: BackupManifest = serde_json::from_slice(&objects[manifest_name]).unwrap();
+        let part: AccountPart = serde_json::from_slice(&objects[&manifest.part_name(0)]).unwrap();
+        assert_eq!(part.account.head_seq, manifest.head_seq, "the account part matches the copy's ops");
     });
 }
 

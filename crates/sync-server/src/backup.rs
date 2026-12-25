@@ -74,7 +74,9 @@ pub struct OpsPart {
     pub ops: Vec<StoredOp>,
 }
 
-/// The manifest of a copy that is due, and the next alarm moved on; none when not due.
+/// The manifest of a copy that is due, and the next try moved `BACKUP_RETRY_MS` on (only
+/// [`done`] moves it a whole interval, so a copy the bucket refused is tried again within the
+/// hour); none when not due.
 pub fn alarm(store: &mut impl AccountStore, now: u64, account_id: Uuid) -> Stored<Result<Answer, WireError>> {
     let Some(mut account) = store.account()? else {
         return Ok(Ok(Answer::Backup { manifest: None }));
@@ -115,7 +117,7 @@ pub fn alarm(store: &mut impl AccountStore, now: u64, account_id: Uuid) -> Store
         chunk_count,
         op_ranges,
     };
-    account.next_backup_at = now.saturating_add(SERVER_BACKUP_INTERVAL_MS);
+    account.next_backup_at = now.saturating_add(BACKUP_RETRY_MS);
     store.put_account(&account)?;
     Ok(Ok(Answer::Backup { manifest: Some(manifest) }))
 }
@@ -150,20 +152,30 @@ pub fn part(store: &impl AccountStore, manifest: &BackupManifest, index: u32) ->
     })
 }
 
-/// Whether the copy `manifest` describes still matches: same snapshot, so every op and chunk it
-/// lists was still there. A copy that does not match is tried again after `BACKUP_RETRY_MS`.
+/// Whether the copy `manifest` describes still matches: the same snapshot and the same head, so
+/// every op and chunk it lists was still there and the account part, read after the manifest, holds
+/// no seq beyond its op parts. A copy that does not match is tried again after `BACKUP_RETRY_MS`.
 pub fn verify(store: &mut impl AccountStore, now: u64, manifest: &BackupManifest) -> Stored<Result<Answer, WireError>> {
     let Some(mut account) = store.account()? else {
         return Ok(Ok(Answer::Verified { matches: false }));
     };
     let matches = account.snapshot_id == manifest.snapshot_id
         && account.snapshot_base_seq == manifest.snapshot_base_seq
-        && account.head_seq >= manifest.head_seq;
+        && account.head_seq == manifest.head_seq;
     if !matches && account.deleted_at.is_none() {
         account.next_backup_at = now.saturating_add(BACKUP_RETRY_MS);
         store.put_account(&account)?;
     }
     Ok(Ok(Answer::Verified { matches }))
+}
+
+/// The copy's manifest is written: the next copy is due after `SERVER_BACKUP_INTERVAL`.
+pub fn done(store: &mut impl AccountStore, now: u64) -> Stored<Result<Answer, WireError>> {
+    if let Some(mut account) = store.account()?.filter(|account| account.deleted_at.is_none()) {
+        account.next_backup_at = now.saturating_add(SERVER_BACKUP_INTERVAL_MS);
+        store.put_account(&account)?;
+    }
+    Ok(Ok(Answer::NoContent))
 }
 
 /// Calls the account a copy is made of (the account's own storage inside a Durable Object, the
@@ -198,5 +210,6 @@ pub async fn run_alarm(account: &impl AccountCaller, sink: &impl CopySink) -> Re
     }
     let text = serde_json::to_vec(&manifest).map_err(|_| WireError::Unavailable { retry_after_s: 1 })?;
     sink.put(&manifest.manifest_name(), text).await?;
+    account.call(crate::account::AccountCall::BackupDone).await??;
     Ok(true)
 }
