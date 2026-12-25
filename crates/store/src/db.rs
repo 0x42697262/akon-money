@@ -393,76 +393,104 @@ CREATE TABLE IF NOT EXISTS sync_dirty (
 ) WITHOUT ROWID;
 
 CREATE TRIGGER IF NOT EXISTS sync_capture_expense_insert AFTER INSERT ON expenses
-WHEN NEW.uuid IS NOT NULL AND EXISTS (SELECT 1 FROM sync_account)
-BEGIN INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('expense', NEW.uuid); END;
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', NEW.uuid
+        WHERE NEW.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'expense' AND key = NEW.uuid);
+END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_expense_update AFTER UPDATE ON expenses
 WHEN EXISTS (SELECT 1 FROM sync_account)
 BEGIN
-    INSERT OR IGNORE INTO sync_dirty (kind, key) SELECT 'expense', NEW.uuid WHERE NEW.uuid IS NOT NULL;
-    INSERT OR IGNORE INTO sync_dirty (kind, key) SELECT 'expense', OLD.uuid
-        WHERE OLD.uuid IS NOT NULL AND OLD.uuid IS NOT NEW.uuid;
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', NEW.uuid
+        WHERE NEW.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'expense' AND key = NEW.uuid);
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', OLD.uuid
+        WHERE OLD.uuid IS NOT NULL AND OLD.uuid IS NOT NEW.uuid AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'expense' AND key = OLD.uuid);
 END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_expense_delete AFTER DELETE ON expenses
-WHEN OLD.uuid IS NOT NULL AND EXISTS (SELECT 1 FROM sync_account)
-BEGIN INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('expense', OLD.uuid); END;
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', OLD.uuid
+        WHERE OLD.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'expense' AND key = OLD.uuid);
+END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_tag_insert AFTER INSERT ON tags
-WHEN NEW.uuid IS NOT NULL AND EXISTS (SELECT 1 FROM sync_account)
-BEGIN INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('tag', NEW.uuid); END;
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'tag', NEW.uuid
+        WHERE NEW.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'tag' AND key = NEW.uuid);
+END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_tag_update AFTER UPDATE ON tags
 WHEN EXISTS (SELECT 1 FROM sync_account)
 BEGIN
-    INSERT OR IGNORE INTO sync_dirty (kind, key) SELECT 'tag', NEW.uuid WHERE NEW.uuid IS NOT NULL;
-    INSERT OR IGNORE INTO sync_dirty (kind, key) SELECT 'tag', OLD.uuid
-        WHERE OLD.uuid IS NOT NULL AND OLD.uuid IS NOT NEW.uuid;
+    INSERT INTO sync_dirty (kind, key) SELECT 'tag', NEW.uuid
+        WHERE NEW.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'tag' AND key = NEW.uuid);
+    INSERT INTO sync_dirty (kind, key) SELECT 'tag', OLD.uuid
+        WHERE OLD.uuid IS NOT NULL AND OLD.uuid IS NOT NEW.uuid AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'tag' AND key = OLD.uuid);
 END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_tag_delete AFTER DELETE ON tags
-WHEN OLD.uuid IS NOT NULL AND EXISTS (SELECT 1 FROM sync_account)
-BEGIN INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('tag', OLD.uuid); END;
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'tag', OLD.uuid
+        WHERE OLD.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'tag' AND key = OLD.uuid);
+END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_link_insert AFTER INSERT ON expense_tags
 WHEN EXISTS (SELECT 1 FROM sync_account)
 BEGIN
-    INSERT OR IGNORE INTO sync_dirty (kind, key)
-        SELECT 'expense', uuid FROM expenses WHERE id = NEW.expense_id AND uuid IS NOT NULL;
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', e.uuid FROM expenses e WHERE e.id = NEW.expense_id AND e.uuid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sync_dirty d WHERE d.kind = 'expense' AND d.key = e.uuid);
 END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_link_update AFTER UPDATE ON expense_tags
 WHEN EXISTS (SELECT 1 FROM sync_account)
 BEGIN
-    INSERT OR IGNORE INTO sync_dirty (kind, key)
-        SELECT 'expense', uuid FROM expenses WHERE id IN (NEW.expense_id, OLD.expense_id) AND uuid IS NOT NULL;
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', e.uuid FROM expenses e WHERE e.id = NEW.expense_id AND e.uuid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sync_dirty d WHERE d.kind = 'expense' AND d.key = e.uuid);
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', e.uuid FROM expenses e WHERE e.id = OLD.expense_id AND e.uuid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sync_dirty d WHERE d.kind = 'expense' AND d.key = e.uuid);
 END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_link_delete AFTER DELETE ON expense_tags
 WHEN EXISTS (SELECT 1 FROM sync_account)
 BEGIN
-    INSERT OR IGNORE INTO sync_dirty (kind, key)
-        SELECT 'expense', uuid FROM expenses WHERE id = OLD.expense_id AND uuid IS NOT NULL;
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', e.uuid FROM expenses e WHERE e.id = OLD.expense_id AND e.uuid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sync_dirty d WHERE d.kind = 'expense' AND d.key = e.uuid);
 END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_setting_insert AFTER INSERT ON app_state
 WHEN EXISTS (SELECT 1 FROM sync_account)
-BEGIN INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('setting', NEW.key); END;
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'setting', NEW.key
+        WHERE NEW.key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'setting' AND key = NEW.key);
+END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_setting_update AFTER UPDATE ON app_state
 WHEN EXISTS (SELECT 1 FROM sync_account)
 BEGIN
-    INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('setting', NEW.key);
-    INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('setting', OLD.key);
+    INSERT INTO sync_dirty (kind, key) SELECT 'setting', NEW.key
+        WHERE NEW.key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'setting' AND key = NEW.key);
+    INSERT INTO sync_dirty (kind, key) SELECT 'setting', OLD.key
+        WHERE OLD.key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'setting' AND key = OLD.key);
 END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_setting_delete AFTER DELETE ON app_state
 WHEN EXISTS (SELECT 1 FROM sync_account)
-BEGIN INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('setting', OLD.key); END;
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'setting', OLD.key
+        WHERE OLD.key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'setting' AND key = OLD.key);
+END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_rate_insert AFTER INSERT ON exchange_rates
 WHEN EXISTS (SELECT 1 FROM sync_account)
 BEGIN
-    INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('rate', json_array(NEW.from_code, NEW.to_code, NEW.rate_date));
+    INSERT INTO sync_dirty (kind, key) SELECT 'rate', json_array(NEW.from_code, NEW.to_code, NEW.rate_date)
+        WHERE NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'rate' AND key = json_array(NEW.from_code, NEW.to_code, NEW.rate_date));
 END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_rate_update AFTER UPDATE ON exchange_rates
 WHEN EXISTS (SELECT 1 FROM sync_account)
 BEGIN
-    INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('rate', json_array(NEW.from_code, NEW.to_code, NEW.rate_date));
-    INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('rate', json_array(OLD.from_code, OLD.to_code, OLD.rate_date));
+    INSERT INTO sync_dirty (kind, key) SELECT 'rate', json_array(NEW.from_code, NEW.to_code, NEW.rate_date)
+        WHERE NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'rate' AND key = json_array(NEW.from_code, NEW.to_code, NEW.rate_date));
+    INSERT INTO sync_dirty (kind, key) SELECT 'rate', json_array(OLD.from_code, OLD.to_code, OLD.rate_date)
+        WHERE NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'rate' AND key = json_array(OLD.from_code, OLD.to_code, OLD.rate_date));
 END;
 CREATE TRIGGER IF NOT EXISTS sync_capture_rate_delete AFTER DELETE ON exchange_rates
 WHEN EXISTS (SELECT 1 FROM sync_account)
 BEGIN
-    INSERT OR IGNORE INTO sync_dirty (kind, key) VALUES ('rate', json_array(OLD.from_code, OLD.to_code, OLD.rate_date));
+    INSERT INTO sync_dirty (kind, key) SELECT 'rate', json_array(OLD.from_code, OLD.to_code, OLD.rate_date)
+        WHERE NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'rate' AND key = json_array(OLD.from_code, OLD.to_code, OLD.rate_date));
 END;
 "#
 );

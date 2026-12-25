@@ -279,3 +279,18 @@ fn a_write_over_a_poisoned_entity_fails_whole_and_a_wrong_device_clock_too() {
     assert!(matches!(wrong, Err(StoreError::Sync(SyncError::DeviceClockWrong))), "{wrong:?}");
     assert_eq!(count(&conn, "SELECT COUNT(*) FROM expenses"), 0);
 }
+
+#[test]
+fn a_write_that_upserts_one_row_twice_captures_it_once() {
+    let mut conn = signed_in();
+    let zone = zone::DeviceZone::parse(MANILA).unwrap();
+    store::write::expenses::create(&mut conn, &expense(100, &[]), now()).unwrap();
+    store::write::expenses::create(&mut conn, &expense(200, &[]), now()).unwrap();
+    let before = outbox_len(&conn);
+    let rates = vec![("PHP".to_string(), rate("0.0177", "2026-07-07"))];
+    store::write::currency::rebase_main_currency(&mut conn, "USD", &rates, &zone, later(1)).unwrap();
+    let kinds: Vec<String> = ops_of(&conn, before).into_iter().map(|(kind, _)| kind).collect();
+    assert_eq!(kinds.iter().filter(|kind| *kind == "rate").count(), 1);
+    assert_eq!(kinds.iter().filter(|kind| *kind == "expense").count(), 2);
+    assert_register_matches_tables(&conn);
+}
