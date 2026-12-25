@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2d09a3fd739fe0b3521bfec41e598ccaadde33f44f1dda7afe5c0ac7a4bc33c0 # shrinks to left = Hlc { ms: 0, counter: 0, device: [107, 31, 12, 158, 45, 74, 79, 126, 138, 27, 44, 61, 78, 95, 96, 113] }, right = Hlc { ms: 0, counter: 0, device: [107, 31, 12, 158, 45, 74, 79, 126, 138, 27, 44, 61, 78, 95, 96, 113] }
