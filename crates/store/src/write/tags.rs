@@ -12,7 +12,11 @@ use crate::read;
 use crate::write::saved_scenarios;
 
 pub fn create(conn: &mut Connection, new: &NewTag, now: DateTime<Utc>) -> Result<Tag, StoreError> {
-    create_in(conn, new, now)
+    let tx = conn.transaction()?;
+    let tag = create_in(&tx, new, now)?;
+    crate::sync::capture::flush(&tx, now)?;
+    tx.commit()?;
+    Ok(tag)
 }
 
 /// [`create`] on a borrowed connection, so it can run inside a caller's
@@ -71,15 +75,19 @@ pub fn update(conn: &mut Connection, id: i64, new: &NewTag, now: DateTime<Utc>) 
         tx.execute("UPDATE expense_tags SET tag_id = ?2 WHERE tag_id = ?1", params![id, new_id])?;
     }
     saved_scenarios::rename_tag_in(&tx, &old_name, &name, now)?;
+    crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     read::tags::get(conn, new_id)
 }
 
-pub fn delete(conn: &mut Connection, id: i64) -> Result<(), StoreError> {
-    let changed = conn.execute("DELETE FROM tags WHERE id = ?1", params![id])?;
+pub fn delete(conn: &mut Connection, id: i64, now: DateTime<Utc>) -> Result<(), StoreError> {
+    let tx = conn.transaction()?;
+    let changed = tx.execute("DELETE FROM tags WHERE id = ?1", params![id])?;
     if changed == 0 {
         return Err(StoreError::NotFound);
     }
+    crate::sync::capture::flush(&tx, now)?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -88,10 +96,12 @@ pub fn rename_category(conn: &mut Connection, from: &str, to: &str, now: DateTim
     if target.is_empty() {
         return Err(StoreError::Validation(ErrorCode::CategoryNameRequired));
     }
-    let now = now.to_rfc3339();
     let tx = conn.transaction()?;
-    let changed =
-        tx.execute("UPDATE tags SET category = ?2, updated_at = ?3 WHERE category = ?1", params![from, target, now])?;
+    let changed = tx.execute(
+        "UPDATE tags SET category = ?2, updated_at = ?3 WHERE category = ?1",
+        params![from, target, now.to_rfc3339()],
+    )?;
+    crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     Ok(changed)
 }
@@ -185,8 +195,8 @@ mod tests {
         assert_eq!(edited.category, "Food");
         assert_eq!(edited.color, "#000000");
 
-        delete(&mut conn, tag.id).unwrap();
-        assert!(matches!(delete(&mut conn, tag.id), Err(StoreError::NotFound)));
+        delete(&mut conn, tag.id, fixed_now()).unwrap();
+        assert!(matches!(delete(&mut conn, tag.id, fixed_now()), Err(StoreError::NotFound)));
     }
 
     #[test]

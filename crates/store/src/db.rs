@@ -11,7 +11,7 @@ use crate::constants::USER_VERSION_PRAGMA;
 use crate::error::{ErrorCode, StoreError};
 use crate::files::remove_if_present;
 
-pub(crate) const SCHEMA_VERSION: i64 = 7;
+pub(crate) const SCHEMA_VERSION: i64 = 8;
 
 pub const PRE_MIGRATION_BACKUP_MARKER: &str = ".pre-v";
 pub const PRE_MIGRATION_BACKUP_SUFFIX: &str = ".bak";
@@ -118,16 +118,18 @@ struct Migration {
     version: i64,
     sql: &'static str,
     seeds_tags: bool,
+    adds_entity_ids: bool,
 }
 
-const MIGRATIONS: [Migration; 7] = [
-    Migration { version: 1, sql: MIGRATION_V1, seeds_tags: true },
-    Migration { version: 2, sql: MIGRATION_V2, seeds_tags: false },
-    Migration { version: 3, sql: MIGRATION_V3, seeds_tags: false },
-    Migration { version: 4, sql: MIGRATION_V4, seeds_tags: false },
-    Migration { version: 5, sql: MIGRATION_V5, seeds_tags: false },
-    Migration { version: 6, sql: MIGRATION_V6, seeds_tags: false },
-    Migration { version: 7, sql: MIGRATION_V7, seeds_tags: false },
+const MIGRATIONS: [Migration; 8] = [
+    Migration { version: 1, sql: MIGRATION_V1, seeds_tags: true, adds_entity_ids: false },
+    Migration { version: 2, sql: MIGRATION_V2, seeds_tags: false, adds_entity_ids: false },
+    Migration { version: 3, sql: MIGRATION_V3, seeds_tags: false, adds_entity_ids: false },
+    Migration { version: 4, sql: MIGRATION_V4, seeds_tags: false, adds_entity_ids: false },
+    Migration { version: 5, sql: MIGRATION_V5, seeds_tags: false, adds_entity_ids: false },
+    Migration { version: 6, sql: MIGRATION_V6, seeds_tags: false, adds_entity_ids: false },
+    Migration { version: 7, sql: MIGRATION_V7, seeds_tags: false, adds_entity_ids: false },
+    Migration { version: 8, sql: MIGRATION_V8, seeds_tags: false, adds_entity_ids: true },
 ];
 
 fn apply(conn: &Connection, migration: &Migration, now: DateTime<Utc>) -> Result<(), StoreError> {
@@ -135,12 +137,32 @@ fn apply(conn: &Connection, migration: &Migration, now: DateTime<Utc>) -> Result
     if user_version(&tx)? >= migration.version {
         return Ok(());
     }
+    if migration.adds_entity_ids {
+        add_entity_id_columns(&tx)?;
+    }
     tx.execute_batch(migration.sql)?;
     if migration.seeds_tags {
         seed_tags(&tx, now)?;
     }
     tx.pragma_update(None, USER_VERSION_PRAGMA, migration.version)?;
     tx.commit()?;
+    Ok(())
+}
+
+const ENTITY_ID_TABLES: [&str; 2] = ["expenses", "tags"];
+const ENTITY_ID_COLUMN: &str = "uuid";
+
+fn add_entity_id_columns(conn: &Connection) -> Result<(), StoreError> {
+    for table in ENTITY_ID_TABLES {
+        let present: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+            [table, ENTITY_ID_COLUMN],
+            |row| row.get(0),
+        )?;
+        if !present {
+            conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {ENTITY_ID_COLUMN} TEXT;"))?;
+        }
+    }
     Ok(())
 }
 
@@ -231,6 +253,247 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
     PRIMARY KEY (from_code, to_code, rate_date)
 );
 "#;
+
+/// A random lowercase hyphenated UUIDv4 from SQLite's own generator (seeded from the OS).
+macro_rules! uuid4_sql {
+    () => {
+        "lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || \
+         substr('89ab', 1 + (random() & 3), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))"
+    };
+}
+
+/// The SQL expression of [`uuid4_sql`], for code that fills a missing entity id.
+pub(crate) const UUID4_SQL: &str = uuid4_sql!();
+
+const MIGRATION_V8: &str = concat!(
+    "UPDATE expenses SET uuid = ",
+    uuid4_sql!(),
+    " WHERE uuid IS NULL;
+UPDATE tags SET uuid = ",
+    uuid4_sql!(),
+    " WHERE uuid IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_uuid ON expenses(uuid);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tags_uuid ON tags(uuid);
+CREATE TRIGGER IF NOT EXISTS expenses_uuid_default AFTER INSERT ON expenses WHEN NEW.uuid IS NULL
+BEGIN UPDATE expenses SET uuid = ",
+    uuid4_sql!(),
+    " WHERE id = NEW.id; END;
+CREATE TRIGGER IF NOT EXISTS tags_uuid_default AFTER INSERT ON tags WHEN NEW.uuid IS NULL
+BEGIN UPDATE tags SET uuid = ",
+    uuid4_sql!(),
+    r#" WHERE id = NEW.id; END;
+
+CREATE TABLE IF NOT EXISTS sync_account (
+    singleton         INTEGER PRIMARY KEY CHECK (singleton = 1),
+    account_id        TEXT    NOT NULL,
+    device_id         TEXT    NOT NULL,
+    server_url        TEXT    NOT NULL DEFAULT '',
+    key_epoch         INTEGER NOT NULL DEFAULT 1,
+    hlc_last          TEXT    NOT NULL,
+    next_device_seq   INTEGER NOT NULL DEFAULT 1,
+    pulled_seq        INTEGER NOT NULL DEFAULT 0,
+    head_high_water   INTEGER NOT NULL DEFAULT 0,
+    snapshot_id       TEXT,
+    snapshot_base_seq INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS sync_entity (
+    kind    TEXT    NOT NULL,
+    id      TEXT    NOT NULL,
+    hlc     TEXT    NOT NULL,
+    deleted INTEGER NOT NULL,
+    payload TEXT    NOT NULL,
+    PRIMARY KEY (kind, id)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS sync_outbox (
+    device_seq INTEGER PRIMARY KEY,
+    op_id      TEXT    NOT NULL UNIQUE,
+    kind       TEXT    NOT NULL,
+    entity_id  TEXT    NOT NULL,
+    hlc        TEXT    NOT NULL,
+    payload    TEXT    NOT NULL,
+    created_at TEXT    NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_device_seq (
+    device_id       TEXT    PRIMARY KEY NOT NULL,
+    last_device_seq INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_former_ids (
+    device_id TEXT PRIMARY KEY NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_pending_identity (
+    singleton  INTEGER PRIMARY KEY CHECK (singleton = 1),
+    account_id TEXT    NOT NULL,
+    device_id  TEXT    NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_own_ops (
+    device_seq INTEGER PRIMARY KEY,
+    op_id      TEXT    NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS sync_pending (
+    op_id          TEXT    PRIMARY KEY NOT NULL,
+    seq            INTEGER,
+    device_id      TEXT    NOT NULL,
+    device_seq     INTEGER,
+    format_version INTEGER NOT NULL,
+    body           BLOB    NOT NULL,
+    reason         TEXT    NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_rejected (
+    op_id              TEXT    PRIMARY KEY NOT NULL,
+    seq                INTEGER,
+    device_id          TEXT,
+    format_version     INTEGER,
+    code               TEXT    NOT NULL,
+    body               BLOB,
+    validation_version INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_rejoin_stage (
+    kind    TEXT    NOT NULL,
+    id      TEXT    NOT NULL,
+    hlc     TEXT    NOT NULL,
+    deleted INTEGER NOT NULL,
+    payload TEXT    NOT NULL,
+    PRIMARY KEY (kind, id)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS sync_rejoin_stage_state (
+    singleton         INTEGER PRIMARY KEY CHECK (singleton = 1),
+    account_id        TEXT    NOT NULL,
+    key_epoch         INTEGER NOT NULL,
+    pulled_seq        INTEGER NOT NULL,
+    snapshot_id       TEXT,
+    snapshot_base_seq INTEGER NOT NULL DEFAULT 0,
+    complete          INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS sync_rejoin_stage_device_seq (
+    device_id       TEXT    PRIMARY KEY NOT NULL,
+    last_device_seq INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_rejoin_stage_pending (
+    op_id          TEXT    PRIMARY KEY NOT NULL,
+    seq            INTEGER,
+    device_id      TEXT    NOT NULL,
+    device_seq     INTEGER,
+    format_version INTEGER NOT NULL,
+    body           BLOB    NOT NULL,
+    reason         TEXT    NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_rejoin_stage_rejected (
+    op_id              TEXT    PRIMARY KEY NOT NULL,
+    seq                INTEGER,
+    device_id          TEXT,
+    format_version     INTEGER,
+    code               TEXT    NOT NULL,
+    body               BLOB,
+    validation_version INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_dirty (
+    kind TEXT NOT NULL,
+    key  TEXT NOT NULL,
+    PRIMARY KEY (kind, key)
+) WITHOUT ROWID;
+
+CREATE TRIGGER IF NOT EXISTS sync_capture_expense_insert AFTER INSERT ON expenses
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', NEW.uuid
+        WHERE NEW.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'expense' AND key = NEW.uuid);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_expense_update AFTER UPDATE ON expenses
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', NEW.uuid
+        WHERE NEW.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'expense' AND key = NEW.uuid);
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', OLD.uuid
+        WHERE OLD.uuid IS NOT NULL AND OLD.uuid IS NOT NEW.uuid AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'expense' AND key = OLD.uuid);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_expense_delete AFTER DELETE ON expenses
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', OLD.uuid
+        WHERE OLD.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'expense' AND key = OLD.uuid);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_tag_insert AFTER INSERT ON tags
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'tag', NEW.uuid
+        WHERE NEW.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'tag' AND key = NEW.uuid);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_tag_update AFTER UPDATE ON tags
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'tag', NEW.uuid
+        WHERE NEW.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'tag' AND key = NEW.uuid);
+    INSERT INTO sync_dirty (kind, key) SELECT 'tag', OLD.uuid
+        WHERE OLD.uuid IS NOT NULL AND OLD.uuid IS NOT NEW.uuid AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'tag' AND key = OLD.uuid);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_tag_delete AFTER DELETE ON tags
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'tag', OLD.uuid
+        WHERE OLD.uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'tag' AND key = OLD.uuid);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_link_insert AFTER INSERT ON expense_tags
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', e.uuid FROM expenses e WHERE e.id = NEW.expense_id AND e.uuid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sync_dirty d WHERE d.kind = 'expense' AND d.key = e.uuid);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_link_update AFTER UPDATE ON expense_tags
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', e.uuid FROM expenses e WHERE e.id = NEW.expense_id AND e.uuid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sync_dirty d WHERE d.kind = 'expense' AND d.key = e.uuid);
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', e.uuid FROM expenses e WHERE e.id = OLD.expense_id AND e.uuid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sync_dirty d WHERE d.kind = 'expense' AND d.key = e.uuid);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_link_delete AFTER DELETE ON expense_tags
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'expense', e.uuid FROM expenses e WHERE e.id = OLD.expense_id AND e.uuid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sync_dirty d WHERE d.kind = 'expense' AND d.key = e.uuid);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_setting_insert AFTER INSERT ON app_state
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'setting', NEW.key
+        WHERE NEW.key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'setting' AND key = NEW.key);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_setting_update AFTER UPDATE ON app_state
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'setting', NEW.key
+        WHERE NEW.key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'setting' AND key = NEW.key);
+    INSERT INTO sync_dirty (kind, key) SELECT 'setting', OLD.key
+        WHERE OLD.key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'setting' AND key = OLD.key);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_setting_delete AFTER DELETE ON app_state
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'setting', OLD.key
+        WHERE OLD.key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'setting' AND key = OLD.key);
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_rate_insert AFTER INSERT ON exchange_rates
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'rate', json_array(NEW.from_code, NEW.to_code, NEW.rate_date)
+        WHERE NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'rate' AND key = json_array(NEW.from_code, NEW.to_code, NEW.rate_date));
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_rate_update AFTER UPDATE ON exchange_rates
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'rate', json_array(NEW.from_code, NEW.to_code, NEW.rate_date)
+        WHERE NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'rate' AND key = json_array(NEW.from_code, NEW.to_code, NEW.rate_date));
+    INSERT INTO sync_dirty (kind, key) SELECT 'rate', json_array(OLD.from_code, OLD.to_code, OLD.rate_date)
+        WHERE NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'rate' AND key = json_array(OLD.from_code, OLD.to_code, OLD.rate_date));
+END;
+CREATE TRIGGER IF NOT EXISTS sync_capture_rate_delete AFTER DELETE ON exchange_rates
+WHEN EXISTS (SELECT 1 FROM sync_account)
+BEGIN
+    INSERT INTO sync_dirty (kind, key) SELECT 'rate', json_array(OLD.from_code, OLD.to_code, OLD.rate_date)
+        WHERE NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = 'rate' AND key = json_array(OLD.from_code, OLD.to_code, OLD.rate_date));
+END;
+"#
+);
 
 const SEED_TAGS: &[(i64, &str, &str)] = &[
     (0, "Daily Food", "#FF9500"),
@@ -403,7 +666,7 @@ mod tests {
         migrate(&conn, fixed_now()).unwrap();
 
         let version: i64 = conn.pragma_query_value(None, USER_VERSION_PRAGMA, |row| row.get(0)).unwrap();
-        assert_eq!(version, 7);
+        assert_eq!(version, SCHEMA_VERSION);
         let (main, code, rate, source): (i64, String, String, String) = conn
             .query_row(
                 "SELECT main_amount_minor, main_currency_code, exchange_rate, rate_source FROM expenses",
@@ -599,7 +862,7 @@ mod tests {
         let fresh = dir.join("fresh.db");
         drop(open(fresh.to_str().unwrap(), fixed_now()).unwrap());
         drop(open(fresh.to_str().unwrap(), fixed_now()).unwrap());
-        let current = fixture_copy(&dir, "synthetic-v7.db");
+        let current = fixture_copy(&dir, "synthetic-v8.db");
         drop(open(&current, fixed_now()).unwrap());
 
         assert!(backups_in(&dir).is_empty());

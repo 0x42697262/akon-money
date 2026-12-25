@@ -134,13 +134,13 @@ impl Store {
 
     pub fn delete_expense(&self, id: i64) -> Result<(), FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::expenses::delete(&mut conn, id)?)
+        Ok(store::write::expenses::delete(&mut conn, id, now())?)
     }
 
     pub fn delete_expenses(&self, ids: Vec<i64>, zone_id: String) -> Result<Vec<ExpenseRecordOut>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
-        Ok(store::write::expenses::delete_many(&mut conn, &ids)?
+        Ok(store::write::expenses::delete_many(&mut conn, &ids, now())?
             .into_iter()
             .map(|record| ExpenseRecordOut::in_zone(record, &zone))
             .collect())
@@ -285,7 +285,7 @@ impl Store {
 
     pub fn delete_tag(&self, id: i64) -> Result<(), FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::tags::delete(&mut conn, id)?)
+        Ok(store::write::tags::delete(&mut conn, id, now())?)
     }
 
     pub fn put_app_state(&self, key: String, value: String) -> Result<AppStateEntryOut, FfiError> {
@@ -1608,7 +1608,7 @@ mod tests {
         store.create_expense(expense(500, "2026-11-01", &[0]), MANILA.into()).unwrap();
         store.snapshot_db(snapshot.to_string_lossy().into_owned()).unwrap();
         let summary = crate::store_object::inspect_backup(snapshot.to_string_lossy().into_owned()).unwrap();
-        assert_eq!((summary.expense_count, summary.schema_version), (1, 7));
+        assert_eq!((summary.expense_count, summary.schema_version), (1, 8));
         assert!(summary.tag_count > 0);
         drop(store);
         remove_if_present(&path);

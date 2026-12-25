@@ -10,7 +10,7 @@ import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-private const val CURRENT_SCHEMA_VERSION = 7L
+private const val CURRENT_SCHEMA_VERSION = 8L
 private const val LUNCH_MINOR = 18_900L
 private const val DAILY_FOOD_TAG_ID = 0L
 private const val MANILA_ZONE_ID = "Asia/Manila"

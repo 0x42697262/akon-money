@@ -20,6 +20,7 @@ pub fn replace(conn: &mut Connection, scenarios: &[SavedScenario], now: DateTime
         return Err(StoreError::Validation(ErrorCode::SavedScenariosUnreadable));
     }
     put_in(&tx, KEY, &scenario_json::encode(scenarios), now)?;
+    crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     Ok(())
 }

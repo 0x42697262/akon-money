@@ -17,7 +17,7 @@ pub struct Conversion {
 
 const SAME_RATE: &str = "1";
 
-fn known(code: &str) -> Result<&'static Currency, StoreError> {
+pub(crate) fn known(code: &str) -> Result<&'static Currency, StoreError> {
     lookup(code).ok_or_else(|| StoreError::Validation(ErrorCode::UnknownCurrency { code: code.trim().to_string() }))
 }
 
@@ -29,7 +29,7 @@ pub fn main_currency(conn: &Connection) -> Result<&'static Currency, StoreError>
     }
 }
 
-fn same(currency: &'static Currency, amount_minor: u64) -> Conversion {
+pub(crate) fn same(currency: &'static Currency, amount_minor: u64) -> Conversion {
     Conversion {
         currency,
         main: currency,
@@ -40,7 +40,7 @@ fn same(currency: &'static Currency, amount_minor: u64) -> Conversion {
     }
 }
 
-fn converted(
+pub(crate) fn converted(
     currency: &'static Currency,
     main: &'static Currency,
     amount_minor: u64,
@@ -91,6 +91,16 @@ pub fn remember_rate(
     rate: &RateInput,
     now: DateTime<Utc>,
 ) -> Result<(), StoreError> {
+    crate::sync::capture::in_savepoint(conn, now, |conn| remember_rate_in(conn, from_code, to_code, rate, now))
+}
+
+pub(crate) fn remember_rate_in(
+    conn: &Connection,
+    from_code: &str,
+    to_code: &str,
+    rate: &RateInput,
+    now: DateTime<Utc>,
+) -> Result<(), StoreError> {
     crate::expression::parse_rate(&rate.rate)?;
     conn.execute(
         "INSERT INTO exchange_rates (from_code, to_code, rate_date, rate, source, fetched_at)
@@ -109,11 +119,11 @@ pub fn remember_rate(
     Ok(())
 }
 
-fn positive_minor(stored: i64) -> u64 {
+pub(crate) fn positive_minor(stored: i64) -> u64 {
     u64::try_from(stored).unwrap_or_default()
 }
 
-fn update_row(conn: &Connection, id: i64, conversion: &Conversion) -> Result<(), StoreError> {
+pub(crate) fn update_row(conn: &Connection, id: i64, conversion: &Conversion) -> Result<(), StoreError> {
     conn.execute(
         "UPDATE expenses SET main_amount_minor = ?2, main_currency_code = ?3, exchange_rate = ?4,
             rate_source = ?5, rate_date = ?6 WHERE id = ?1",
@@ -138,7 +148,7 @@ pub fn apply_rate(
     let currency = known(from_code)?;
     let tx = conn.transaction()?;
     let main = main_currency(&tx)?;
-    remember_rate(&tx, currency.code, main.code, rate, now)?;
+    remember_rate_in(&tx, currency.code, main.code, rate, now)?;
     let rows: Vec<(i64, u64)> = {
         let mut statement = tx.prepare(
             "SELECT id, amount_minor FROM expenses
@@ -154,6 +164,7 @@ pub fn apply_rate(
     for (id, amount_minor) in &rows {
         update_row(&tx, *id, &converted(currency, main, *amount_minor, rate)?)?;
     }
+    crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     Ok(rows.len())
 }
@@ -194,12 +205,13 @@ pub fn rebase_main_currency(
                         date: date.clone(),
                     })
                 })?;
-            remember_rate(&tx, currency.code, main.code, rate, now)?;
+            remember_rate_in(&tx, currency.code, main.code, rate, now)?;
             converted(currency, main, *amount_minor, rate)?
         };
         update_row(&tx, *id, &conversion)?;
     }
     crate::write::app_state::put_in(&tx, MAIN_CURRENCY_KEY, main.code, now)?;
+    crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     Ok(rows.len())
 }

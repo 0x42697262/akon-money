@@ -20,11 +20,12 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 
 ## Backup and restore (.db)
 
-- [ ] **More → Backup and restore → Restore…**, pick `synthetic-v7.db`. "Restore this backup?"
-  says "The backup holds 2,169 expenses and 41 tags (schema v7)." **Restore** → "Backup restored".
-- [ ] Repeat with `synthetic-v6.db` (schema v6) and `synthetic-v5.db` (schema v5): same counts, the
-  restore succeeds, and the Database line on the Backup screen then reads `… · schema v7`.
-- [ ] After a v6/v7 restore, rows show IDs like `#2169` (the fixture turns **Show transaction IDs**
+- [ ] **More → Backup and restore → Restore…**, pick `synthetic-v8.db`. "Restore this backup?"
+  says "The backup holds 2,169 expenses and 41 tags (schema v8)." **Restore** → "Backup restored".
+- [ ] Repeat with `synthetic-v7.db` (schema v7), `synthetic-v6.db` (schema v6) and `synthetic-v5.db`
+  (schema v5): same counts, the restore succeeds, and the Database line on the Backup screen then
+  reads `… · schema v8`.
+- [ ] After a v6/v7/v8 restore, rows show IDs like `#2169` (the fixture turns **Show transaction IDs**
   on). After a v5 restore (no `app_state`), IDs are hidden again.
 - [ ] Restore `future.db`: no confirmation dialog appears; the error reads "invalid backup:
   unsupported schema version 8"; data is unchanged.

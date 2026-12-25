@@ -12,6 +12,7 @@ members = [
     "crates/ffi",
     "crates/uniffi-bindgen",
     "crates/fixtures",
+    "crates/sync",
 ]
 
 # Shared dependency versions. A member opts in with `foo = { workspace = true }`,

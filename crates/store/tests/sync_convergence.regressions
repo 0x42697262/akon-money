@@ -1,0 +1,16 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 49e7c03cf1c026d29550dba36ccd4d3b2d5aa06cbf8776d2939e02508804312a # shrinks to (count, actions, seed) = (2, [CreateTag { device: 0, name: 0, number: None }, Push { device: 0 }, Reset { device: 0, back: 0 }], 0)
+cc 3a15152f3e87fa57dae44683705fe367649d09dbb49e0565099f874b3a544fc8 # shrinks to (count, actions, seed) = (2, [CreateExpense { device: 1, amount: 1, tag: 0, day: 0 }, Push { device: 1 }, RenameTag { device: 0, pick: 0, name: 0 }, Compact { device: 0 }, IdentityLost { device: 0 }], 0)
+cc cb10b70e5452f9b2195b4cc3a7810aaa3508fdb305ecd7b454c92798419d5544 # shrinks to (count, actions, seed) = (2, [Held { kind: 0 }, Push { device: 0 }, Reset { device: 0, back: 0 }, Held { kind: 0 }], 0)
+cc 473d5d0ba96c82ddd5bb44bb6678f2cdc86d02918964e4b51a7cf4e75ba56257 # shrinks to (count, actions, seed) = (2, [CreateExpense { device: 1, amount: 1, tag: 0, day: 0 }, ClockJump { device: 1, offset: 10 }, DeleteExpense { device: 1, pick: 0 }, Rotate { device: 1 }], 0)
+cc b2351cffa7ee68cb43b8eaaa22ebd304fb04a68e7c99a9ccb8ddaafb1f2e0904 # shrinks to (count, actions, seed) = (2, [RenameTag { device: 1, pick: 0, name: 0 }, ClockJump { device: 1, offset: 10 }, Push { device: 0 }, Reset { device: 1, back: 0 }], 0)
+cc 6473b8fa99eb41e5fd9461b9e49da4fb1980a962482d521d5e991b1a6a69e95f # shrinks to (count, actions, seed) = (3, [SaveRate { device: 0, day: 0, rate: 1 }, Push { device: 0 }, Held { kind: 0 }, RepeatPage { device: 0 }, Reset { device: 0, back: 0 }, Held { kind: 0 }], 0)
+cc d6a0eac77820754557d32367f5920dc8fe9597236e6e93697c1c9697b3b59c00 # shrinks to (count, actions, seed) = (4, [ClockJump { device: 0, offset: 6 }, Revoke { device: 3 }, RenumberTag { device: 3, pick: 7, number: 1 }, Pull { device: 3, page: 2 }, DeleteTag { device: 3, pick: 0 }, ClockJump { device: 3, offset: 10 }, RenameTag { device: 0, pick: 0, name: 0 }], 12547520019545036233)
+cc 355b5a77abf39477b14e236700d0599b834cfac88bbfd1645c85d13fe9a6a195 # shrinks to (count, actions, seed) = (2, [ClampedForeignThenFastRejoin { device: 1, other: 0 }], 0)
+cc 20170d9993465362d0e5af295a67c51de5c52fdca850d43d549fff8c99626d61 # shrinks to (count, actions, seed) = (4, [ClockJump { device: 0, offset: 0 }, PutSetting { device: 2, key: 0, value: 0 }, ClampedForeignThenFastRejoin { device: 2, other: 0 }], 0)
+cc d59a1439a5ac6e094fb62ad3413ecb9d22a53e1729e4c91aaf7b70854d9a22e3 # shrinks to (count, actions, seed) = (2, [LostAckThenCompaction { device: 0, other: 0 }, ClampedForeignThenFastRejoin { device: 0, other: 1, ran_ahead: false, edit_after: true }, ClampedForeignThenFastRejoin { device: 1, other: 0, ran_ahead: false, edit_after: false }, LoseResponse { device: 0 }, Reset { device: 0, back: 0 }], 0)

@@ -1,0 +1,34 @@
+//! Host-neutral sync protocol rules (`docs/sync-protocol.md`): the hybrid logical clock, entity
+//! ids, op payloads and their padding, validation outcomes, last-writer-wins, the tag merge rules,
+//! tag-number setting rewrites, snapshots and the phase-2 plaintext envelope seam. No I/O; the
+//! clock and every stored value are passed in.
+
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented,
+        clippy::arithmetic_side_effects,
+    )
+)]
+
+pub mod constants;
+pub mod envelope;
+pub mod error;
+pub mod hlc;
+pub mod ids;
+pub mod kind;
+pub mod merge;
+pub mod padding;
+pub mod payload;
+pub mod rejoin;
+pub mod snapshot;
+pub mod tag_settings;
+pub mod tags;
+pub mod validate;
+
+pub use uuid::Uuid;

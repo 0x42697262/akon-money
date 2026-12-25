@@ -22,17 +22,21 @@ pub const SECONDS_PER_MINUTE: u64 = 60;
 pub const MILLIS_PER_SECOND: u64 = 1_000;
 
 pub const LIST_PAGE_SIZE: u32 = 200;
-pub const CURRENT_SCHEMA_VERSION: i64 = 7;
+pub const CURRENT_SCHEMA_VERSION: i64 = 8;
+pub const V7_SCHEMA_VERSION: i64 = 7;
 pub const V6_SCHEMA_VERSION: i64 = 6;
 pub const V5_SCHEMA_VERSION: i64 = 5;
 
 pub const FIXTURES_DIR_FROM_CRATE: &str = "../../tests/fixtures";
 pub const BUILD_DB_FILE: &str = ".synthetic-build.db";
-pub const CURRENT_DB_FILE: &str = "synthetic-v7.db";
+pub const CURRENT_DB_FILE: &str = "synthetic-v8.db";
+pub const V7_DB_FILE: &str = "synthetic-v7.db";
 pub const V6_DB_FILE: &str = "synthetic-v6.db";
 pub const V5_DB_FILE: &str = "synthetic-v5.db";
 pub const EXPENSES_FILE: &str = "synthetic-expenses.json";
 pub const TAGS_FILE: &str = "synthetic-tags.json";
+pub const FRESH_DB_SUFFIX: &str = ".fresh";
+pub const UUID_SEED: u64 = 0x0A4B_0A4B_0008_1225;
 pub const SQLITE_SIDE_FILE_SUFFIXES: &[&str] = &["-wal", "-shm", "-journal"];
 
 pub const CUSTOM_TAG_ID: i64 = 102;

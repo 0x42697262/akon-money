@@ -1,13 +1,16 @@
 # Test fixtures
 
 Synthetic data only (no real user data; D-24, see `docs/adr/0007-synthetic-fixtures-only.md`).
-Everything here is generated and byte-reproducible; never edit these files by hand.
+Everything here is generated and byte-reproducible; never edit these files by hand. The generator
+replaces a database only when its logical content (schema, `user_version` and rows) changes, so the
+older-schema files keep the bytes they had when their schema was current.
 
 ## Files
 
 | File | What | Made by |
 |---|---|---|
-| `synthetic-v7.db` | Current-schema database: 2,169 expenses (2024-11-01 → 2026-11-14 local), 41 tags (seed + custom `Coffee` id 102), 6 `app_state` rows | `cargo run -p fixtures` |
+| `synthetic-v8.db` | Current-schema database: 2,169 expenses (2024-11-01 → 2026-11-14 local), 41 tags (seed + custom `Coffee` id 102), 6 `app_state` rows; entity UUIDs from a seeded generator (fixtures only), empty `sync_*` tables | `cargo run -p fixtures` |
+| `synthetic-v7.db` | Same data at schema v7 (no entity UUIDs, no `sync_*` tables), for restore/upgrade tests | same |
 | `synthetic-v6.db` | Same data at schema v6 (no multi-currency columns, no `exchange_rates`), for restore/upgrade tests | same |
 | `synthetic-v5.db` | Same data at schema v5 (no `app_state`), for restore/upgrade tests | same |
 | `synthetic-expenses.json` | `ExpenseRecord[]` exactly as the app loads them (`list_expenses`, sort oldest, all pages), one record per line | same |

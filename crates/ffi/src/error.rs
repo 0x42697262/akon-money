@@ -33,9 +33,11 @@ impl From<StoreError> for FfiError {
         match error {
             StoreError::Validation(_) => FfiError::Validation { code, detail },
             StoreError::NotFound => FfiError::NotFound { code, detail },
-            StoreError::Db(_) | StoreError::Io(_) | StoreError::UnreadableDate { .. } => {
-                FfiError::Storage { code, detail }
-            }
+            StoreError::Db(_)
+            | StoreError::Io(_)
+            | StoreError::UnreadableDate { .. }
+            | StoreError::Sync(_)
+            | StoreError::Corrupt => FfiError::Storage { code, detail },
         }
     }
 }

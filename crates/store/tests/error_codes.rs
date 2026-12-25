@@ -111,7 +111,7 @@ fn expense_writes_name_their_failure() {
     assert_eq!(invalid(create(&mut mem(), &long_note, now())), ErrorCode::NoteTooLong { max_chars: 64 });
     let undated = NewExpense { spent_at: "yesterday".into(), ..expense(100) };
     assert_eq!(invalid(create(&mut mem(), &undated, now())), ErrorCode::DateInvalid);
-    assert_eq!(store::write::expenses::delete(&mut mem(), 999).unwrap_err().code(), ErrorCode::NotFound);
+    assert_eq!(store::write::expenses::delete(&mut mem(), 999, now()).unwrap_err().code(), ErrorCode::NotFound);
 }
 
 #[test]
@@ -181,7 +181,7 @@ fn settings_and_schema_name_their_failure() {
     assert_eq!(invalid(store::write::app_state::put(&mut mem(), " ", "x", now())), ErrorCode::AppStateKeyBlank);
     let newer = Connection::open_in_memory().unwrap();
     newer.execute_batch("PRAGMA user_version = 99;").unwrap();
-    assert_eq!(invalid(store::db::migrate(&newer, now())), ErrorCode::SchemaTooNew { version: 99, supported: 7 });
+    assert_eq!(invalid(store::db::migrate(&newer, now())), ErrorCode::SchemaTooNew { version: 99, supported: 8 });
 }
 
 #[test]
@@ -317,8 +317,8 @@ fn backup_file_checks_name_their_failure() {
 
     let unversioned = candidate_file("unversioned.db", "CREATE TABLE expenses (id INTEGER);");
     assert_eq!(invalid(validate_db_file(&unversioned)), ErrorCode::BackupSchemaUnsupported { version: 0 });
-    let newer = candidate_file("newer.db", "CREATE TABLE expenses (id INTEGER); PRAGMA user_version = 8;");
-    assert_eq!(invalid(validate_db_file(&newer)), ErrorCode::BackupSchemaUnsupported { version: 8 });
+    let newer = candidate_file("newer.db", "CREATE TABLE expenses (id INTEGER); PRAGMA user_version = 9;");
+    assert_eq!(invalid(validate_db_file(&newer)), ErrorCode::BackupSchemaUnsupported { version: 9 });
     let tableless = candidate_file("tableless.db", "CREATE TABLE other (id INTEGER); PRAGMA user_version = 7;");
     assert_eq!(invalid(validate_db_file(&tableless)), ErrorCode::BackupTableMissing { table: "expenses".into() });
 
@@ -371,7 +371,7 @@ fn backup_value_checks_name_the_row_column_and_problem() {
     conn.execute_batch("PRAGMA user_version = 6;").unwrap();
     assert_eq!(
         invalid(store::read::backup::validate_current_db(&conn)),
-        ErrorCode::BackupSchemaMismatch { expected: 7, found: 6 }
+        ErrorCode::BackupSchemaMismatch { expected: 8, found: 6 }
     );
 }
 

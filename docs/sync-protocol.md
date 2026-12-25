@@ -26,8 +26,9 @@ Synced entity kinds in v1:
 | `rate` | one `exchange_rates` row | UUIDv5(`SYNC_UUID_NAMESPACE`, `"rate:" + from + "/" + to + "/" + rate_date`) |
 
 Settings and rates use name-based ids, so two devices that write the same key or fetch the same
-rate address the same entity. `SYNC_UUID_NAMESPACE` is generated once in phase 2 and then frozen
-(**open O-1**: its value).
+rate address the same entity. `SYNC_UUID_NAMESPACE` was generated once in phase 2 and is frozen:
+`4da72970-a35f-402b-8771-1c4b919596e5` (O-1, decided in phase 2). Changing it would give every
+setting and rate a new id, so it never changes.
 
 ## 2. Identifiers
 
@@ -71,6 +72,11 @@ stored last value; `tick(m, c)` means `(m, c)`, or `(m + 1, 0)` if `c` would pas
      `l = tick(m, counter)`;
    - else the remote clock is clamped out: `l` advances as for a local device step, ignoring `r`.
      The op is still applied with its own `r` (merging never depends on the receiver's clock).
+   - receiving never fails: if the new `l` would reach `HLC_MS_LOCAL_LIMIT`, or the device step fails
+     because this device's own clock is at or beyond it, `l` stays as it is. A receive under a wrong
+     clock therefore never parks `l` at the limit, and fixing the clock is enough (§21 L4). Decided in
+     phase 2 (gate B L1: the first wording stopped at `HLC_MS_REJECT_AT`, which locked writes out for
+     good).
 3. The new `l` is saved in the same transaction as the op it stamped or applied.
 
 **Ceiling and headroom.**
@@ -86,8 +92,8 @@ stored last value; `tick(m, c)` means `(m, c)`, or `(m + 1, 0)` if `c` would pas
   - after a device step (this device's own clock is far in the future): `SyncDeviceClockWrong`,
     and the app asks to fix the clock.
   - **Automatic writes are skipped, never failed:** a write the app makes on its own inside a pull
-    or a re-join (a renumber op, a fallback rebase, an own rebase, an alias or tag-number settings
-    rewrite, a re-join re-push) that the HLC limit refuses, or that the size limit refuses
+    (a renumber op, a fallback rebase, an own rebase, an alias or tag-number settings rewrite) that
+    the HLC limit refuses, or that the size limit refuses
     (`SyncValueTooLarge`, §8), is left out, its code name logged, and the rest of the transaction
     commits. A value a thief planted can therefore never block a pull, nor
     the pull to the head that a rotation needs; the skipped write runs again after the clamp, or,
@@ -285,7 +291,8 @@ register is materialized, as pure functions of the live register, so they conver
   - who: any device that sees the collision after pulling to the head, at once, so a silent last
     writer (a phone in a drawer) never leaves the tag on a provisional number;
   - what: one op per losing tag, in order-key order, setting `number` to one more than the largest
-    `number` of any live tag row in the register (aliases included);
+    `number` of any live tag row in the register (aliases included); a loser whose number would
+    pass the `i64` range is not materialized and gets no op (phase 2; unreachable from the app);
   - concurrent renumbers converge by §7.2, and a renumber that collides again is resolved the
     same way; this ends once devices sync without renumbering at the same moment. Until the op
     arrives, every device materializes the losing tag with that same provisional number;
@@ -332,10 +339,13 @@ today.
 - **If the responsible device lacks a rate**, the expense stays as it is and the device retries when
   rates change (rates sync too).
 - **Pending rebase is new behavior.** Neither `crates/store` nor `crates/analytics` has a pending
-  concept today. Phase 2 adds one: an expense whose `main_currency_code` differs from the setting
-  is "pending rebase", every report engine leaves it out of main-currency sums, and reports show
-  how many are pending, so two main currencies are never added together. The analytics goldens
-  gain cases for it (§19).
+  concept today. It must land before sync is switched on (phase 5; deferred from phase 2, where
+  nothing can be pending because nothing syncs): an expense whose `main_currency_code` differs from
+  the setting is "pending rebase", every report engine leaves it out of main-currency sums, and
+  reports show how many are pending, so two main currencies are never added together. The analytics
+  goldens gain cases for it (§19.1 C10). An expense with `amount_minor <= 0` is never rebased (the
+  local rebase skips it as it always has) and therefore never counts as pending: it adds nothing to a
+  sum.
 
 ### 7.6 Settings
 
@@ -363,20 +373,28 @@ pre-migration copy `<db>.pre-v7.bak` is made as for every step. Proposed shape (
 
 | Change | Purpose |
 |---|---|
-| `expenses.uuid TEXT`, `tags.uuid TEXT`, each backfilled with a UUIDv4 per row, then a unique index | entity ids |
+| `expenses.uuid TEXT`, `tags.uuid TEXT`, each backfilled with a random UUIDv4 per row from SQLite's generator (`randomblob`, seeded by the OS), then a unique index; an insert without one gets one from a trigger | entity ids (fixtures overwrite them from a seeded generator) |
 | `sync_account` (one row): `account_id`, `device_id` (copies, checked against the identity file on open), `server_url`, `key_epoch`, `hlc_last`, `next_device_seq`, `pulled_seq`, `head_high_water`, `snapshot_id`, `snapshot_base_seq` | device sync state; no secrets |
 | `sync_entity(kind, id, hlc, deleted, payload)`, primary key `(kind, id)` | the register (§7.1), tombstones included |
 | `sync_outbox(device_seq PRIMARY KEY, op_id UNIQUE, kind, entity_id, hlc, payload, created_at)` | ops not yet acknowledged |
 | `sync_device_seq(device_id PRIMARY KEY, last_device_seq)` | tamper checks (§10); this device's own row moves on every acknowledgment |
 | `sync_former_ids(device_id PRIMARY KEY)` | this device's earlier `device_id`s after re-joins, for the "own writes" rules (§7.4, §7.5) |
 | `sync_pending_identity` (at most one row): `account_id`, `device_id` | an identity flow between its two transactions (§8 write order); the live `sync_account` stays untouched until the second one |
-| `sync_rejoin_stage(kind, id, hlc, deleted, payload)` plus its staged cursor and device seqs | the account's state downloaded during a join or re-join, kept apart from the live register until the second transaction (§14.3) |
+| `sync_rejoin_stage(kind, id, hlc, deleted, payload)`, `sync_rejoin_stage_state` (account, epoch, staged cursor, snapshot), `sync_rejoin_stage_device_seq`, `sync_rejoin_stage_pending`, `sync_rejoin_stage_rejected` | the account's state downloaded during a join or re-join, kept apart from the live register until the second transaction (§14.3) |
 | `sync_own_ops(device_seq PRIMARY KEY, op_id UNIQUE)` | this device's acknowledged ops, kept until a snapshot covers them, for the `OwnOps` check |
-| `sync_pending(seq PRIMARY KEY, op_id, header, payload, format_version, reason)` | deferred ops (§12); `payload` is the decrypted plaintext, so a key rotation never makes it unreadable |
-| `sync_rejected(op_id PRIMARY KEY, seq, code, payload, validation_version)` | rejected ops (§7.3); `payload` (plaintext) only for invalid-value rows, which are validated again after an update |
+| `sync_pending(op_id PRIMARY KEY, seq, device_id, device_seq, format_version, body, reason)` | deferred ops (§12); `body` is the decrypted, still padded plaintext, so a key rotation never makes it unreadable; keyed by `op_id` because an op held in a snapshot has no seq any more (a re-join merges by `op_id` too) |
+| `sync_rejected(op_id PRIMARY KEY, seq, device_id, format_version, code, body, validation_version)` | rejected ops (§7.3); `body` (plaintext) only for invalid-value rows, which are validated again after an update, with the header's device and format version that validation needs |
+| `sync_dirty(kind, key)` | the entities the current write touched, recorded by triggers on the domain tables while `sync_account` has a row; emptied by capture before the write commits |
 
 Capture rules:
 
+- **How capture finds what changed** (phase 2): triggers on `expenses`, `expense_tags`, `tags`,
+  `app_state` and `exchange_rates` record the touched entity in `sync_dirty`, only while
+  `sync_account` has a row; every store write runs the capture step before it commits. An entity
+  whose table row equals what its register row materializes to writes no op, so restoring unchanged
+  data or deleting a tag writes no expense op. A local edit keeps the stored `tags` list when it
+  materializes to the same tags (so links to a deleted tag come back with the tag) and otherwise
+  writes the materialized tags. Within one write, upserts are written before tombstones.
 - Capture runs while `sync_account` has a row and the identity check below did not find a
   mismatch. Before sign-up nothing is captured; the first snapshot (§11) carries the whole state.
 - **Write order: the database is the commit point, and the live register is never moved.** Every
@@ -484,7 +502,7 @@ page's transaction and reports `SyncTamperSuspected { check }`:
 |---|---|---|
 | `SeqGap` | a page's seqs are exactly `N+1 … N+k` | dropped ops |
 | `Rollback` | `key_epoch` is never below the epoch high-water mark, and a returned `(key_epoch, W_p version)` pair never below its mark pair (so a newer epoch, as after a reset, starts a new comparison; marks only go up and are raised as soon as a higher pair's wrap opens), (checked at sign-in, re-auth and recovery before any wrap is used, and on every response); within an epoch, `head_seq` and the snapshot `base_seq` are never below their marks (§14.7); this decides whether the server is trusted for normal sync and never blocks a server reset (§14.5) | a server restored to an older state (point-in-time restore, a re-seed, a malicious host), an old snapshot served again, or an old key epoch whose DK a thief holds |
-| `DeviceSeq` | per device, `device_seq == last_device_seq + 1`; an already seen `op_id` is a harmless duplicate; a lower `device_seq` with a new `op_id`, or a higher one, fails | dropped, reordered or replayed ops of one device |
+| `DeviceSeq` | per device, `device_seq == last_device_seq + 1`; anything else fails, a lower `device_seq` included (phase 2 keeps no op-id history of other devices, so a replay cannot be told from a duplicate; an honest server deduplicates by `op_id`, so this never fires on honest traffic, and it fails closed). The re-join download runs the same check against the staged seqs | dropped, reordered or replayed ops of one device |
 | `OwnOps` | an op with this device's `device_id` must match a row in `sync_own_ops` or the outbox with the same `device_seq` and `op_id` | ops forged under this device's id (needs DK) or swapped |
 | `Header` | `account_id` is this account; `key_epoch` equals the device's epoch; `format_version` is known or deferred (§12) | ops moved between accounts or epochs |
 | `Aead` | the body decrypts under `K_op[key_epoch]` with the header as AAD | any change to a header field or body; a plaintext "downgrade" |
@@ -503,7 +521,12 @@ an out-of-band head comparison (fork consistency).
 `device_seqs` (every device's last `device_seq` covered), `entities` (every `sync_entity` row as a
 §4 payload with its `format_version`, tombstones included, unknown fields kept) and `held` (every op
 this device keeps in `sync_pending` or as an invalid value in `sync_rejected`, as plaintext with its
-`format_version`). `held` means compaction never drops an op that some device could not apply.
+`format_version`). In phase 2 every applied entity is format 1, so the snapshot labels each entity
+with the current `FORMAT_VERSION`; `sync_entity` keeps no per-row format, and must gain one
+(additively) before format 2 exists, or an entity applied under format 1 would be relabeled (gate B
+L7). Each `held` entry carries `op_id`, `device_id`, `format_version`, the padded
+plaintext body in lowercase hex and, for an invalid value, the `validation_version` it failed under
+(phase 2). `held` means compaction never drops an op that some device could not apply.
 `held` is bounded: deferred entries are kept (the server accepts only formats it knows), while
 invalid-value entries are dropped from the snapshot written at a key rotation and beyond
 `MAX_HELD_INVALID` (oldest HLC first). A dropped entry that a newer device holds as valid comes
@@ -700,7 +723,9 @@ then joins.
 4. Unwrap DK; write `sync_pending_identity` and the sealed identity file (§8 write order, steps
    1–2).
 5. Download the account's snapshot and tail into `sync_rejoin_stage`, with the stage's own cursor,
-   device seqs, deferred ops and rejected ops, and the usual §10 checks. The live register, outbox
+   device seqs, deferred ops and rejected ops, and the usual §10 checks (SeqGap, the epoch first —
+   newer is `KeyEpochChanged`, older is `Rollback` —, Header against the account being joined,
+   DeviceSeq against the staged seqs, OwnOps for ops under this device's current id). The live register, outbox
    and tables are untouched, and local edits go on as usual (with the old `device_id`).
 6. Apply the stage in the §8 step-3 transaction, by the join or re-join rules below. Before that
    transaction begins, while already holding the store's connection lock, the flow writes the
@@ -763,7 +788,23 @@ the original last-writer-wins order between devices is kept:
    - otherwise write `P`'s state as a local op with the **original** `(P.ms, P.counter)` and the
      new `device_id`. Only if that value is not above `R` (`P` won only on the device-id tiebreak),
      or `P` is this device's own far-future write, use the smallest value above `R`,
-     `tick(R.ms, R.counter + 1)`, never "now";
+     `tick(R.ms, R.counter + 1)`, never "now"; this device's own far-future write with no `R` keeps
+     its original `(P.ms, P.counter)` (nothing to stay above; the per-entity bump protects later
+     edits; decided in phase 2);
+   - "far future" means above `now + MAX_CLOCK_DRIFT_MS` for a state another device wrote, so a
+     foreign far-future state a rotation clamped stays clamped even on a device whose own clock once
+     ran ahead (gate B round 2, L1); and above `max(now, l.ms) + MAX_CLOCK_DRIFT_MS` for this device's
+     own state, with `l` this device's clock before the re-join, so a device whose clock fell behind
+     after an edit never pushes that edit below its original stamp (found in phase 2 by the
+     convergence property);
+   - a `P` equal to its `R` is normally on the server already and is not re-pushed; but when `P` is
+     still in this device's outbox (a snapshot this device wrote carried the unpushed state, §11),
+     it is re-pushed at `tick(R.ms, R.counter + 1)`, because devices already past that snapshot's
+     `base_seq` never load it (found in phase 2 by the convergence property);
+   - a re-push the local limit refuses fails the whole re-join with `SyncClockPoisoned` (as a
+     restore does, §14.7): nothing is dropped, the pending identity and the stage stay, and the
+     re-join runs again once a rotation's clamp has lowered the poisoned winner (gate B L2; skipping
+     it would have lost the edit with the old outbox);
    - raise `l` to at least every value written, and give each op the next `device_seq` and a new
      `op_id`.
 
@@ -813,7 +854,12 @@ sync settings.
    `e+1`.
 4. **Clamp future HLCs:** in one local transaction, every register row whose `hlc.ms` is above
    `now + MAX_CLOCK_DRIFT_MS` gets the HLC `tick(now)` with this device's id (state unchanged).
-   This undoes far-future stamps left by a stolen device or a wrong clock. Then upload a snapshot
+   This undoes far-future stamps left by a stolen device or a wrong clock. The clamp does not read
+   the device clock `l`, so a clock that ran ahead once cannot keep a row ahead (gate B M4). It
+   trusts the wall clock of the rotating device: a clock that is behind would clamp current rows
+   to the past and let older states win at the re-joins, so phase 4/5 must check the device clock
+   against the server's time before a rotation or a reset and refuse with `SyncDeviceClockWrong`
+   (open question for phase 4; the phase-2 tests rotate only on a clock that is not behind). Then upload a snapshot
    at epoch `e+1` with `base_seq` = head (staged with the `reauth_token`), built from the clamped
    register. Every other device is revoked by step 2 and re-joins from this snapshot (§14.3), so
    every device ends with the same clamped values.
@@ -939,7 +985,13 @@ their unpushed edits remain in their automatic backups.
      ("Settings and saved exchange rates will be reset on all devices.");
   2. the candidate is validated, migrated and repaired in its temp copy as today, then read row by
      row; the live database is never overwritten, so the live register, `sync_account` and outbox
-     stay intact;
+     stay intact. The repair also brings every entity id to the §2 text form (on both restore
+     paths): another text form of a UUID (uppercase, braced, without hyphens) is rewritten; a
+     missing, non-text or unreadable id, or one that repeats another row's id once rewritten, gets
+     a fresh UUIDv4 and counts as a new entity (gate A round 2, L-6). A candidate tag with a
+     negative number is refused with `TagIdNegative`, because a tag number syncs as `i64 ≥ 0` (§4)
+     and every other device would hold it as an invalid value; live tags with negative numbers (an
+     old database) are renumbered by the restore like any other (gate A round 2, L-5);
   3. candidate rows are matched to live entities: by entity UUID when the candidate is a v8 file
      whose own `sync_account.account_id` (read, then ignored) is this account; otherwise by natural
      key: a tag by name (A2), a setting by key, a rate by `(from_code, to_code, rate_date)`, an
@@ -955,7 +1007,8 @@ their unpushed edits remain in their automatic backups.
   5. outbox order is all upserts before all tombstones, so while other devices pull the restore
      page by page, or if `MAX_OPS_PER_DAY` stops it halfway, they show old plus restored rows,
      never an empty ledger;
-  6. device-only settings are written locally without capture.
+  6. device-only settings are written locally without capture: written when the candidate has
+     them, deleted when it has none, as the page-copy restore does (phase 2).
 
   Restoring unchanged data writes no ops; the op count is the rows that differ plus the rows
   removed.
@@ -1057,7 +1110,9 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | 503 | `Unavailable` | `retry_after_s` | back off |
 
 **Client error codes** join the closed Rust `ErrorCode` (strings in `:ui:core`, the debug log
-records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
+records only the name). Phase 2 keeps them in `sync::error::SyncError` (with `code_name()`, the
+name the log records) and maps them to `StorageFailed` at the FFI, since nothing reaches them before
+sign-up; phase 5 adds the variants below with their strings. Proposed variants: `SyncPassphraseTooShort { min }`,
 `SyncPassphraseTooLong { max }`, `SyncPassphraseBlocklisted`, `SyncPassphraseWeak`,
 `SyncLoginFailed`, `SyncRecoveryKeyTypo`, `SyncRecoveryFailed`, `SyncServerKeyMismatch`,
 `SyncTamperSuspected { check }`, `SyncKeyEpochChanged`, `SyncDeviceRevoked`,
@@ -1111,7 +1166,7 @@ records only the name). Proposed variants: `SyncPassphraseTooShort { min }`,
 | `VALIDATION_VERSION` | 1; raised whenever a value rule is loosened | client |
 | `SNAPSHOT_FORMAT` | 1 | client |
 | `MAX_HELD_INVALID` | 1,000 invalid-value entries per snapshot | client |
-| `SYNC_PROPTEST_CASES` / `FUZZ_CI_SECONDS` | set in phase 2 | tests |
+| `SYNC_PROPTEST_CASES` / `FUZZ_CI_SECONDS` | 48 cases per CI run (more locally with `AKON_SYNC_PROPTEST_CASES`) / not set yet: the fuzz targets (§19.1 G) are deferred | tests |
 | `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1` | client |
 
 Quotas and rate limits are enforced in the account's own Durable Object (exact), not only by the
@@ -1136,6 +1191,7 @@ primitives. `opaque-ke` 4.x and RustCrypto `argon2` and `hkdf` are accepted alth
 | `hkdf` 0.13.x, `sha2` | key derivation, token and checksum hashes | none stated in the README; accepted (B5) |
 | `rand_core` / `getrandom` (OS RNG), `zeroize` | randomness, wiping secrets | |
 | `uuid` (v4, v5), `unicode-normalization`, `zxcvbn` | not crypto | |
+| `sha1` 0.11.0 (RustCrypto, exact pin, `cargo deny` clean) | UUIDv5 of setting and rate ids only (§1, O-1); never a security use. `uuid`'s own `v5` feature would pull `sha1_smol`, whose BSD-3-Clause license `deny.toml` does not allow, so the same RustCrypto family as `sha2` builds the v5 id through `uuid::Builder::from_sha1_bytes` | not needed: no security property rests on it (added in phase 2; gate B L5) |
 
 Server-only: `worker` (workers-rs, pre-1.0, pinned; build tools from Nix, not downloaded) for
 Cloudflare (phase 4). The AWS fallback (`axum` and `rusqlite`) is documented, not built (ADR 0029
@@ -1526,7 +1582,7 @@ review.
 
 | # | Item | Decide in |
 |---|---|---|
-| O-1 | The value of `SYNC_UUID_NAMESPACE` | phase 2 |
+| O-1 | **DECIDED (phase 2):** `SYNC_UUID_NAMESPACE` = `4da72970-a35f-402b-8771-1c4b919596e5`, frozen (§1) | done |
 | O-2 | Account identifier: a user-chosen name or a generated id printed on the recovery sheet | phase 3 |
 | O-3 | **DECIDED 2026-12-25 (A1):** tag numbers are synced data, the same on every device; identity is the UUID; expense ids stay local (§4, §7.4) | done |
 | O-4 | **DECIDED 2026-12-25 (A2):** the same tag name means the same tag; offline duplicates merge deterministically on every device (§7.4) | done |
@@ -1628,9 +1684,9 @@ change to one of these, updates this table in the same commit.
 | L1 | `Rollback` (epoch, `(epoch, W_p version)`, head and snapshot marks) | Blocks only normal sync; a reset is always reachable by passphrase or recovery key through a reset login; afterwards every device accepts the higher epoch pair and raises its marks | §10, §14.5 |
 | L2 | A reset after the passphrase changed past the restore point | The old passphrase or the recovery key valid then logs in, then a re-registration; the generation rule and the always-on warning; last resort: a new account from the device with the most data | §14.5 |
 | L3 | Identity **unknown** or **resume** | Data kept and capture running; a sign-in re-joins or completes the flow; an expired token on resume asks for a sign-in | §8 |
-| L4 | `SyncClockPoisoned`, `SyncDeviceClockWrong` | Rotate keys (the clamp), or fix the clock; automatic writes are skipped, so pulls never block | §3 |
+| L4 | `SyncClockPoisoned`, `SyncDeviceClockWrong` | Rotate keys (the clamp), or fix the clock; automatic writes are skipped, so pulls never block; a receive never parks `l` at the local limit, so fixing the clock is enough; a re-join whose re-push the limit refuses fails whole and runs again after another device's rotation clamps the winner | §3, §14.3 |
 | L5 | `DeviceRevoked`, `KeyEpochStale`, `401` | Re-join with the passphrase, keeping unpushed edits | §14.3, §16 |
-| L6 | `DeviceSeqConflict`, `DeviceSeqGap` (stop) | No honest path reuses a seq: a new `device_id` on every flow, covered outbox rows deleted at snapshot load | §9, §15 |
+| L6 | `DeviceSeqConflict`, `DeviceSeqGap` (stop), and the client's `SyncTamperSuspected { DeviceSeq }` for any `device_seq` other than the next one | No honest path reuses a seq: a new `device_id` on every flow, covered outbox rows deleted at snapshot load; the client check fails closed and only a malicious or broken server trips it | §9, §10, §15 |
 | L7 | `MAX_DEVICES` | Reset logins exempt; unused and abandoned rows expire; removing a device needs the passphrase | §14.5, §14.6 |
 | L8 | Login, recovery and re-auth rates | Re-joins and resets use their prior token's bucket; signed-in devices need no login; failed re-auths slow down but never lock out | §17 |
 | L9 | `413`, `507` in the outbox | Oversized ops never reach the outbox; a device over quota may compact with unpushed rows | §8, §11 |

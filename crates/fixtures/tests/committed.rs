@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use fixtures::constants::{
     APP_STATE_ROWS, CURRENT_DB_FILE, CURRENT_SCHEMA_VERSION, EXPENSES_FILE, TAGS_FILE, V5_DB_FILE, V5_SCHEMA_VERSION,
-    V6_DB_FILE, V6_SCHEMA_VERSION,
+    V6_DB_FILE, V6_SCHEMA_VERSION, V7_DB_FILE, V7_SCHEMA_VERSION,
 };
-use fixtures::output::{default_dir, expenses_json, write_all};
+use fixtures::output::{canonical_dump, default_dir, expenses_json, write_all};
 use rusqlite::{Connection, OpenFlags};
 
 fn remove_dir_if_present(dir: &Path) {
@@ -176,4 +176,61 @@ fn readme_names_the_current_schema_database() {
         current_row.contains(&readme_mention(CURRENT_DB_FILE, false)),
         "the {CURRENT_SCHEMA_LABEL} row in tests/fixtures/README.md is not {CURRENT_DB_FILE}: {current_row}"
     );
+}
+
+#[test]
+fn regenerated_databases_are_logically_the_committed_ones() {
+    let dir = scratch_dir("logical");
+    write_all(&dir).unwrap();
+    for name in [CURRENT_DB_FILE, V7_DB_FILE, V6_DB_FILE, V5_DB_FILE] {
+        let fresh = canonical_dump(&read_only(&dir.join(name))).unwrap();
+        let saved = canonical_dump(&read_only(&committed(name))).unwrap();
+        assert!(fresh == saved, "{name} differs logically from the committed copy; run `cargo run -p fixtures`");
+    }
+    remove_dir_if_present(&dir);
+}
+
+#[test]
+fn regenerating_keeps_a_logically_equal_committed_file_byte_for_byte() {
+    let dir = scratch_dir("keep-bytes");
+    for name in [CURRENT_DB_FILE, V7_DB_FILE, V6_DB_FILE, V5_DB_FILE] {
+        fs::copy(committed(name), dir.join(name)).unwrap();
+    }
+    write_all(&dir).unwrap();
+    for name in [CURRENT_DB_FILE, V7_DB_FILE, V6_DB_FILE, V5_DB_FILE] {
+        assert!(fs::read(dir.join(name)).unwrap() == fs::read(committed(name)).unwrap(), "{name} was rewritten");
+    }
+    let leftovers: Vec<String> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.starts_with('.') || name.ends_with(".fresh"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+    remove_dir_if_present(&dir);
+}
+
+#[test]
+fn committed_v7_has_no_v8_columns_and_upgrades_to_the_same_expenses() {
+    let v7 = read_only(&committed(V7_DB_FILE));
+    assert_eq!(user_version(&v7), V7_SCHEMA_VERSION);
+    assert_eq!(count(&v7, "SELECT COUNT(*) FROM pragma_table_info('expenses') WHERE name = 'uuid'"), 0);
+    assert_eq!(count(&v7, "SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'sync%'"), 0);
+    let (conn, dir) = upgraded("up7", V7_DB_FILE);
+    assert_eq!(user_version(&conn), CURRENT_SCHEMA_VERSION);
+    assert_eq!(expenses_json(&conn).unwrap(), fs::read_to_string(committed(EXPENSES_FILE)).unwrap());
+    assert_eq!(store::read::app_state::list(&conn).unwrap().len(), APP_STATE_ROWS.len());
+    drop(conn);
+    remove_dir_if_present(&dir);
+}
+
+#[test]
+fn committed_current_db_has_seeded_entity_ids() {
+    let conn = read_only(&committed(CURRENT_DB_FILE));
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM expenses WHERE uuid IS NULL"), 0);
+    assert_eq!(
+        count(&conn, "SELECT COUNT(DISTINCT uuid) FROM expenses"),
+        count(&conn, "SELECT COUNT(*) FROM expenses")
+    );
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM tags WHERE uuid IS NULL"), 0);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_account"), 0);
 }

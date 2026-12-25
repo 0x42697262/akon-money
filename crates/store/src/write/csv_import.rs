@@ -110,6 +110,7 @@ pub fn import_rows_summary(
         }
         summary.imported = summary.imported.saturating_add(1);
     }
+    crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     Ok(summary)
 }

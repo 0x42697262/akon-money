@@ -123,7 +123,7 @@ fn text<'row>(row: &'row Row, index: usize) -> Result<Option<&'row str>, StoreEr
     }
 }
 
-fn known_currency(code: &str) -> bool {
+pub(crate) fn known_currency(code: &str) -> bool {
     lookup(code).is_some()
 }
 
@@ -134,11 +134,11 @@ fn known_exponent(value: ValueRef) -> bool {
     }
 }
 
-fn known_source(source: &str) -> bool {
+pub(crate) fn known_source(source: &str) -> bool {
     RateSource::parse(&source.trim().to_ascii_lowercase()).is_some()
 }
 
-fn is_iso_date(text: &str) -> bool {
+pub(crate) fn is_iso_date(text: &str) -> bool {
     let date = text.trim();
     let shaped = date.len() == ISO_DATE_LENGTH
         && date.bytes().enumerate().all(|(index, byte)| {

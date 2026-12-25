@@ -34,6 +34,7 @@ pub mod money;
 pub mod read;
 pub mod scenario_json;
 pub mod spent_at;
+pub mod sync;
 pub mod write;
 
 #[cfg(test)]
