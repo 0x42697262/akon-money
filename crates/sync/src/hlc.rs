@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::constants::{
     HEX_RADIX, HLC_COUNTER_HEX_DIGITS, HLC_COUNTER_MAX, HLC_DEVICE_HEX_DIGITS, HLC_MS_FIELD_END, HLC_MS_HEX_DIGITS,
-    HLC_MS_LOCAL_LIMIT, HLC_MS_REJECT_AT, HLC_SEPARATOR, HLC_TEXT_LENGTH, MAX_CLOCK_DRIFT_MS,
+    HLC_MS_LOCAL_LIMIT, HLC_SEPARATOR, HLC_TEXT_LENGTH, MAX_CLOCK_DRIFT_MS,
 };
 use crate::error::SyncError;
 
@@ -162,6 +162,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::constants::HLC_MS_REJECT_AT;
 
     const DEVICE_A: Uuid = Uuid::from_u128(0x6b1f0c9e_2d4a_4f7e_8a1b_2c3d4e5f6071);
     const DEVICE_B: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0001);
