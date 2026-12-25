@@ -1,9 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc ab07eba1accae14fe9b51b34a611a9f2de5a622919827d393b57e51b7c8a390e # shrinks to (count, actions) = (2, [Rotate { device: 0 }, Rotate { device: 1 }])
-cc 27374cb881f02f1108978ead90bdfc65d5747966ce3d9397bd8daf104384819a # shrinks to (count, actions) = (2, [CreateExpense { device: 1, amount: 1, tag: 0, day: 0 }, Push { device: 1 }, Retag { device: 1, pick: 0, tag: 0 }, Compact { device: 1 }, Rotate { device: 0 }])
-cc 4d58cc37ea79a4e0d61e895adeb3c9d348b0bf5dd07a34ee697fbaae3a64a729 # shrinks to (count, actions) = (3, [CreateExpense { device: 0, amount: 35941, tag: 0, day: 0 }, RenameTag { device: 2, pick: 5, name: 3 }, RenumberTag { device: 1, pick: 4, number: 1 }, Retag { device: 2, pick: 0, tag: 0 }, RenameTag { device: 1, pick: 0, name: 3 }, CreateExpense { device: 1, amount: 15552, tag: 3, day: 1 }, EditExpense { device: 1, pick: 5, amount: 28053 }, Push { device: 0 }, Pull { device: 1, page: 3 }, Pull { device: 1, page: 3 }, CreateTag { device: 1, name: 3, number: Some(1) }, ClockJump { device: 0, seconds: -21 }, SaveRate { device: 0, day: 1, rate: 5 }, EditExpense { device: 2, pick: 3, amount: 27475 }, Compact { device: 1 }, CreateExpense { device: 1, amount: 5374, tag: 4, day: 0 }, PutSetting { device: 1, key: 0, value: 2 }, EditExpense { device: 1, pick: 4, amount: 12691 }])

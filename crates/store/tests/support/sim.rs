@@ -83,6 +83,17 @@ impl Server {
         self.force_snapshot(snapshot, true)
     }
 
+    /// A server reset (§14.5): the resetting device's snapshot at a new epoch replaces whatever
+    /// the (rolled back) server held, and every other device is revoked.
+    pub fn reset(&mut self, resetting: Uuid, snapshot: Snapshot, devices: &[Uuid]) -> Result<String, Refusal> {
+        if snapshot.key_epoch <= self.epoch() || snapshot.base_seq != self.head() {
+            return Err(Refusal::SnapshotConflict);
+        }
+        self.revoked.extend(devices.iter().filter(|device| **device != resetting));
+        self.key_epoch = snapshot.key_epoch;
+        self.force_snapshot(snapshot, true)
+    }
+
     fn force_snapshot(&mut self, snapshot: Snapshot, replaces: bool) -> Result<String, Refusal> {
         self.next_snapshot += 1;
         let id =
@@ -178,6 +189,8 @@ pub struct Device {
     pub conn: Connection,
     pub id: Uuid,
     pub revoked: Vec<Uuid>,
+    pub snapshot_loads: usize,
+    pub compacted_acks: usize,
 }
 
 #[derive(Debug)]
@@ -210,7 +223,7 @@ impl Device {
         let snapshot = store::sync::snapshot::build(&conn, false).unwrap();
         let snapshot_id = server.commit_snapshot(None, snapshot.clone()).unwrap();
         store::sync::snapshot::committed(&mut conn, &snapshot_id, &snapshot).unwrap();
-        Self { conn, id, revoked: Vec::new() }
+        Self { conn, id, revoked: Vec::new(), snapshot_loads: 0, compacted_acks: 0 }
     }
 
     /// A fresh device that joins the account from its current snapshot, then pulls the tail.
@@ -220,7 +233,7 @@ impl Device {
         let zone = zone();
         let context = PullContext { zone: &zone, revoked: Vec::new(), at_head: false };
         store::sync::snapshot::join(&mut conn, ACCOUNT, id, &snapshot, &snapshot_id, &context, at).unwrap();
-        let mut device = Self { conn, id, revoked: Vec::new() };
+        let mut device = Self { conn, id, revoked: Vec::new(), snapshot_loads: 0, compacted_acks: 0 };
         device.pull(server, PAGE, at).unwrap();
         device
     }
@@ -236,6 +249,13 @@ impl Device {
     /// Pulls every page to the head; a compacted cursor loads the snapshot first (§9).
     pub fn pull(&mut self, server: &Server, page: usize, at: DateTime<Utc>) -> Result<(), SyncFailure> {
         let zone = zone();
+        if server.revoked.contains(&self.id) {
+            return Err(Refusal::DeviceRevoked.into());
+        }
+        let epoch = store::sync::account::load(&self.conn)?.map(|account| account.key_epoch).unwrap_or_default();
+        if server.epoch() > epoch {
+            return Err(SyncFailure::Store(StoreError::Sync(sync::error::SyncError::KeyEpochChanged)));
+        }
         loop {
             let after = self.pulled_seq();
             let (ops, more) = match server.pull(after, page) {
@@ -244,6 +264,7 @@ impl Device {
                     let (snapshot_id, snapshot) = server.snapshot.clone().unwrap();
                     let context = PullContext { zone: &zone, revoked: self.revoked.clone(), at_head: false };
                     store::sync::snapshot::load(&mut self.conn, &snapshot, &snapshot_id, &context, at)?;
+                    self.snapshot_loads += 1;
                     continue;
                 }
                 Err(other) => return Err(other.into()),
@@ -279,7 +300,10 @@ impl Device {
             let envelopes: Vec<Vec<u8>> =
                 pending.iter().map(|op| PlaintextTestSealer.seal(&op.header, &op.padded_body).unwrap()).collect();
             match server.append(self.pulled_seq(), &envelopes) {
-                Ok(acks) => store::sync::outbox::acknowledge(&mut self.conn, &acks)?,
+                Ok(acks) => {
+                    self.compacted_acks += acks.iter().filter(|ack| ack.seq.is_none()).count();
+                    store::sync::outbox::acknowledge(&mut self.conn, &acks)?
+                }
                 Err(Refusal::HeadMoved) => self.pull(server, PAGE, at)?,
                 Err(other) => return Err(other.into()),
             }
@@ -301,6 +325,27 @@ impl Device {
         snapshot.key_epoch += 1;
         snapshot.base_seq = server.head();
         let id = server.rotate(self.id, snapshot.clone(), devices)?;
+        store::sync::rotation::rotated(&mut self.conn, snapshot.key_epoch, &id, snapshot.base_seq)?;
+        Ok(())
+    }
+
+    /// A server reset from this device after a rollback (§14.5): a new device id, the clamp, and its
+    /// register as the snapshot of a new epoch above the server's and its own.
+    pub fn reset(
+        &mut self,
+        server: &mut Server,
+        new_id: Uuid,
+        devices: &[Uuid],
+        at: DateTime<Utc>,
+    ) -> Result<(), SyncFailure> {
+        store::sync::rotation::reset(&mut self.conn, new_id)?;
+        self.id = new_id;
+        store::sync::rotation::clamp(&mut self.conn, at)?;
+        let own_epoch = store::sync::account::load(&self.conn)?.unwrap().key_epoch;
+        let mut snapshot = store::sync::snapshot::build(&self.conn, true)?;
+        snapshot.key_epoch = own_epoch.max(server.epoch()) + 1;
+        snapshot.base_seq = server.head();
+        let id = server.reset(new_id, snapshot.clone(), devices)?;
         store::sync::rotation::rotated(&mut self.conn, snapshot.key_epoch, &id, snapshot.base_seq)?;
         Ok(())
     }
