@@ -134,19 +134,44 @@ pub fn day_summaries(
     query: &ExpenseQuery,
     zone: &DeviceZone,
 ) -> Result<Vec<DaySummary>, StoreError> {
+    day_summaries_counting(conn, query, zone, &|_, _| true)
+}
+
+/// [`day_summaries`] whose sums take only the rows `counts(amount_minor, main_currency_code)`
+/// accepts; the rest still count as expenses of their day. The FFI passes the pending-rebase rule
+/// (§7.5), so two main currencies are never added together.
+pub fn day_summaries_counting(
+    conn: &Connection,
+    query: &ExpenseQuery,
+    zone: &DeviceZone,
+    counts: &dyn Fn(i64, &str) -> bool,
+) -> Result<Vec<DaySummary>, StoreError> {
     let (where_sql, args) = filter_sql(conn, query, zone)?;
-    let mut stmt =
-        conn.prepare(&format!("SELECT id, spent_at, main_amount_minor, {IS_TRANSFER_SQL} FROM expenses {where_sql}"))?;
-    let rows = stmt
+    let mut stmt = conn.prepare(&format!(
+        "SELECT id, spent_at, main_amount_minor, {IS_TRANSFER_SQL}, amount_minor, main_currency_code FROM expenses {where_sql}"
+    ))?;
+    let selected = stmt
         .query_map(params_from_iter(args.iter()), |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?, row.get::<_, bool>(3)?))
+            let counted = counts(row.get::<_, i64>(4)?, &row.get::<_, String>(5)?);
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, bool>(3)?,
+                counted,
+            ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let counted: HashSet<i64> = selected.iter().filter(|row| row.4).map(|row| row.0).collect();
+    let rows: Vec<(i64, String, i64, bool)> = selected
+        .into_iter()
+        .map(|(id, spent_at, amount, is_transfer, _)| (id, spent_at, amount, is_transfer))
+        .collect();
     let recurring = recurring_among(conn, &rows, zone)?;
     let mut days: BTreeMap<String, DaySummary> = BTreeMap::new();
     for (id, spent_at, amount, is_transfer) in rows {
         let date = zone.local_date_key(&spent_at).ok_or(StoreError::UnreadableDate { expense_id: id })?;
-        let amount = amount.max(0) as u64;
+        let amount = if counted.contains(&id) { amount.max(0) as u64 } else { 0 };
         let day = days.entry(date.clone()).or_insert_with(|| DaySummary {
             date,
             spent_minor: 0,

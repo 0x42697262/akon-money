@@ -69,12 +69,17 @@ pub struct InMainCurrency {
     pub main_currency_code: Option<String>,
 }
 
+/// The pending-rebase rule (§7.5), the one place it lives: a positive amount whose main currency is
+/// known and is not the setting's. Zero amounts and pre-multi-currency records always count.
+pub fn is_pending_rebase(amount_minor: u64, main_currency_code: Option<&str>, setting: &str) -> bool {
+    amount_minor > 0 && main_currency_code.is_some_and(|code| code != setting)
+}
+
 /// Splits `records` by the main currency setting `main_currency_code`.
 pub fn settle(records: &[InMainCurrency], main_currency_code: &str) -> Settled {
     let mut settled = Settled { counted: Vec::with_capacity(records.len()), pending_rebase: 0 };
     for record in records {
-        let other = record.main_currency_code.as_deref().is_some_and(|code| code != main_currency_code);
-        if other && record.expense.amount_minor > 0 {
+        if is_pending_rebase(record.expense.amount_minor, record.main_currency_code.as_deref(), main_currency_code) {
             settled.pending_rebase = settled.pending_rebase.saturating_add(1);
         } else {
             settled.counted.push(record.expense.clone());

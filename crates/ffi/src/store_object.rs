@@ -67,6 +67,11 @@ fn in_main_currency(records: Vec<store::models::ExpenseRecord>) -> Vec<InMainCur
         .collect()
 }
 
+/// The main currency setting's code.
+fn main_code(conn: &Connection) -> Result<&'static str, FfiError> {
+    Ok(store::write::currency::main_currency(conn)?.code)
+}
+
 /// The settled records every report counts: an expense in another main currency than the
 /// setting's ("pending rebase", §7.5) is left out, so two main currencies are never added.
 fn settled(conn: &Connection, records: Vec<store::models::ExpenseRecord>) -> Result<Settled, FfiError> {
@@ -129,7 +134,11 @@ impl Store {
     pub fn create_expense(&self, input: NewExpenseInput, zone_id: String) -> Result<ExpenseRecordOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
-        Ok(ExpenseRecordOut::in_zone(store::write::expenses::create(&mut conn, &input.into(), now())?, &zone))
+        Ok(ExpenseRecordOut::in_zone(
+            store::write::expenses::create(&mut conn, &input.into(), now())?,
+            &zone,
+            main_code(&conn)?,
+        ))
     }
 
     pub fn update_expense(
@@ -140,14 +149,22 @@ impl Store {
     ) -> Result<ExpenseRecordOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
-        Ok(ExpenseRecordOut::in_zone(store::write::expenses::update(&mut conn, id, &input.into(), now())?, &zone))
+        Ok(ExpenseRecordOut::in_zone(
+            store::write::expenses::update(&mut conn, id, &input.into(), now())?,
+            &zone,
+            main_code(&conn)?,
+        ))
     }
 
     /// Sets only the `spent_at` of expense `id`, as a create would normalize it.
     pub fn set_spent_at(&self, id: i64, spent_at: String, zone_id: String) -> Result<ExpenseRecordOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
-        Ok(ExpenseRecordOut::in_zone(store::write::expenses::set_spent_at(&mut conn, id, &spent_at, now())?, &zone))
+        Ok(ExpenseRecordOut::in_zone(
+            store::write::expenses::set_spent_at(&mut conn, id, &spent_at, now())?,
+            &zone,
+            main_code(&conn)?,
+        ))
     }
 
     /// The expenses every dated read leaves out because their `spent_at` has no usable date.
@@ -165,9 +182,10 @@ impl Store {
     pub fn delete_expenses(&self, ids: Vec<i64>, zone_id: String) -> Result<Vec<ExpenseRecordOut>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
+        let main = main_code(&conn)?;
         Ok(store::write::expenses::delete_many(&mut conn, &ids, now())?
             .into_iter()
-            .map(|record| ExpenseRecordOut::in_zone(record, &zone))
+            .map(|record| ExpenseRecordOut::in_zone(record, &zone, main))
             .collect())
     }
 
@@ -178,29 +196,34 @@ impl Store {
     ) -> Result<Vec<ExpenseRecordOut>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
+        let main = main_code(&conn)?;
         let rows: Vec<store::models::NewExpense> = inputs.into_iter().map(Into::into).collect();
         Ok(store::write::expenses::restore_many(&mut conn, &rows, now())?
             .into_iter()
-            .map(|record| ExpenseRecordOut::in_zone(record, &zone))
+            .map(|record| ExpenseRecordOut::in_zone(record, &zone, main))
             .collect())
     }
 
     pub fn get_expense(&self, id: i64, zone_id: String) -> Result<ExpenseRecordOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        Ok(ExpenseRecordOut::in_zone(store::read::expenses::get(&conn, id)?, &zone))
+        Ok(ExpenseRecordOut::in_zone(store::read::expenses::get(&conn, id)?, &zone, main_code(&conn)?))
     }
 
     pub fn list_expenses(&self, query: ExpenseQueryInput, zone_id: String) -> Result<ExpensePageOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        Ok(ExpensePageOut::in_zone(store::read::expenses::list(&conn, &query.into(), &zone)?, &zone))
+        Ok(ExpensePageOut::in_zone(store::read::expenses::list(&conn, &query.into(), &zone)?, &zone, main_code(&conn)?))
     }
 
     pub fn day_summaries(&self, query: ExpenseQueryInput, zone_id: String) -> Result<Vec<DaySummaryOut>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        Ok(store::read::expenses::day_summaries(&conn, &query.into(), &zone)?
+        let main = main_code(&conn)?;
+        let counts = |amount_minor: i64, code: &str| {
+            !analytics::normalize::is_pending_rebase(u64::try_from(amount_minor).unwrap_or_default(), Some(code), main)
+        };
+        Ok(store::read::expenses::day_summaries_counting(&conn, &query.into(), &zone, &counts)?
             .into_iter()
             .map(DaySummaryOut::from)
             .collect())
@@ -392,6 +415,7 @@ impl Store {
     ) -> Result<DrillDownOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
+        let main = main_code(&conn)?;
         let rows = store::read::expenses::dated(&conn, &zone)?;
         let records = analytics_records(&conn, rows.clone())?;
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
@@ -401,7 +425,7 @@ impl Store {
             .expense_ids
             .iter()
             .filter_map(|id| by_id.remove(id))
-            .map(|record| ExpenseRecordOut::in_zone(record, &zone))
+            .map(|record| ExpenseRecordOut::in_zone(record, &zone, main))
             .collect();
         Ok(DrillDownOut::new(drill, expenses))
     }
@@ -455,6 +479,7 @@ impl Store {
     ) -> Result<DrillDownOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
+        let main = main_code(&conn)?;
         let rows = store::read::expenses::dated(&conn, &zone)?;
         let records = analytics_records(&conn, rows.clone())?;
         let today = date_of(&today)?;
@@ -472,7 +497,7 @@ impl Store {
             .expense_ids
             .iter()
             .filter_map(|id| by_id.remove(id))
-            .map(|record| ExpenseRecordOut::in_zone(record, &zone))
+            .map(|record| ExpenseRecordOut::in_zone(record, &zone, main))
             .collect();
         expenses.sort_by(|left, right| right.spent_at.cmp(&left.spent_at));
         Ok(DrillDownOut::new(merged, expenses))
