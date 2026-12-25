@@ -195,11 +195,11 @@ impl AccountStore for MemoryAccount {
     }
 }
 
-/// One account name in memory.
+/// One object of the name role in memory.
 #[derive(Debug, Clone, Default)]
 pub struct MemoryDirectory {
     pub buckets: MemoryBuckets,
-    pub claim: Option<NameClaim>,
+    pub claims: BTreeMap<String, NameClaim>,
 }
 
 impl BucketStore for MemoryDirectory {
@@ -217,13 +217,17 @@ impl BucketStore for MemoryDirectory {
 }
 
 impl DirectoryStore for MemoryDirectory {
-    fn claim(&self) -> Stored<Option<NameClaim>> {
-        Ok(self.claim.clone())
+    fn claim(&self, account_name: &str) -> Stored<Option<NameClaim>> {
+        Ok(self.claims.get(account_name).cloned())
     }
 
     fn put_claim(&mut self, claim: &NameClaim) -> Stored<()> {
-        self.claim = Some(claim.clone());
+        self.claims.insert(claim.account_name.clone(), claim.clone());
         Ok(())
+    }
+
+    fn claims(&self) -> Stored<Vec<NameClaim>> {
+        Ok(self.claims.values().cloned().collect())
     }
 }
 

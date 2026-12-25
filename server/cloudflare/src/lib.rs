@@ -4,8 +4,8 @@
 //! - The Worker turns a request into `sync::transport::HttpRequest`, runs `sync_server::gateway`
 //!   and logs one redacted line per request.
 //! - Three SQLite-backed Durable Object classes run the roles, each call in one `transactionSync`:
-//!   [`AccountObject`] (one per account id), [`NameObject`] (one per account name) and
-//!   [`AddressObject`] (one per client address).
+//!   [`AccountObject`] (one per account that registered), [`NameObject`] and [`AddressObject`]
+//!   (each a fixed set of `ROLE_SHARDS` objects that names and client addresses are spread over).
 //! - An account's alarm runs every `BACKUP_RETRY_MS`: housekeeping, and once a day the copy of the
 //!   account's rows to the private R2 bucket `BACKUPS`.
 //!
@@ -167,12 +167,12 @@ struct AccountEnvelope {
 
 #[derive(Serialize, Deserialize)]
 struct DirectoryEnvelope {
-    account_name: String,
     call: DirectoryCall,
 }
 
 #[derive(Serialize, Deserialize)]
 struct LimiterEnvelope {
+    address: String,
     limit: Limit,
 }
 
@@ -208,15 +208,13 @@ impl Host for WorkerHost<'_> {
         role_call(self.env, ACCOUNT_BINDING, &name, &AccountEnvelope { account_id, call }).await
     }
 
-    async fn directory(&self, account_name: &str, call: DirectoryCall) -> RoleReply<DirectoryAnswer> {
-        let name = format!("name:{account_name}");
-        let body = DirectoryEnvelope { account_name: account_name.to_string(), call };
-        role_call(self.env, NAME_BINDING, &name, &body).await
+    async fn directory(&self, object: &str, call: DirectoryCall) -> RoleReply<DirectoryAnswer> {
+        role_call(self.env, NAME_BINDING, object, &DirectoryEnvelope { call }).await
     }
 
-    async fn limiter(&self, address: &str, limit: Limit) -> RoleReply<()> {
-        let name = format!("address:{address}");
-        role_call(self.env, ADDRESS_BINDING, &name, &LimiterEnvelope { limit }).await
+    async fn limiter(&self, object: &str, address: &str, limit: Limit) -> RoleReply<()> {
+        let body = LimiterEnvelope { address: address.to_string(), limit };
+        role_call(self.env, ADDRESS_BINDING, object, &body).await
     }
 }
 
@@ -485,9 +483,10 @@ impl DurableObject for AddressObject {
             return Response::from_json(&RoleReply::<()>::Err(unavailable()));
         };
         let now = now_ms();
-        let limit = envelope.limit;
-        let reply: RoleReply<()> = atomic(&self.state, Role::Limiter, move |store| limiter::handle(store, now, limit))
-            .map_err(|_| unavailable());
+        let LimiterEnvelope { address, limit } = envelope;
+        let reply: RoleReply<()> =
+            atomic(&self.state, Role::Limiter, move |store| limiter::handle(store, now, &address, limit))
+                .map_err(|_| unavailable());
         Response::from_json(&reply)
     }
 }

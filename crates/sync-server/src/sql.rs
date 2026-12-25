@@ -58,7 +58,7 @@ const ACCOUNT_SCHEMA: [&str; 8] = [
 ];
 
 const DIRECTORY_SCHEMA: [&str; 1] =
-    ["CREATE TABLE IF NOT EXISTS claim (id INTEGER PRIMARY KEY CHECK (id = 1), row TEXT NOT NULL)"];
+    ["CREATE TABLE IF NOT EXISTS claims (account_name TEXT PRIMARY KEY, row TEXT NOT NULL)"];
 
 /// A role's storage over a [`SqlBackend`].
 pub struct SqlStore<B> {
@@ -329,12 +329,19 @@ impl<B: SqlBackend> AccountStore for SqlStore<B> {
 }
 
 impl<B: SqlBackend> DirectoryStore for SqlStore<B> {
-    fn claim(&self) -> Stored<Option<NameClaim>> {
-        Ok(self.json_rows("SELECT row FROM claim WHERE id = 1", &[])?.into_iter().next())
+    fn claim(&self, account_name: &str) -> Stored<Option<NameClaim>> {
+        Ok(self.json_rows("SELECT row FROM claims WHERE account_name = ?", &[text(account_name)])?.into_iter().next())
     }
 
     fn put_claim(&mut self, claim: &NameClaim) -> Stored<()> {
-        self.backend.execute("INSERT OR REPLACE INTO claim (id, row) VALUES (1, ?)", &[json(claim)?])
+        self.backend.execute(
+            "INSERT OR REPLACE INTO claims (account_name, row) VALUES (?, ?)",
+            &[text(&claim.account_name), json(claim)?],
+        )
+    }
+
+    fn claims(&self) -> Stored<Vec<NameClaim>> {
+        self.json_rows("SELECT row FROM claims ORDER BY account_name", &[])
     }
 }
 

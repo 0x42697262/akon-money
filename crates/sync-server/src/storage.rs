@@ -60,11 +60,13 @@ pub trait AccountStore: BucketStore {
     fn delete_tokens_expired(&mut self, now: u64) -> Stored<()>;
 }
 
-/// One account name's storage.
+/// The storage of one object of the name role: the claims of its names and their buckets.
 pub trait DirectoryStore: BucketStore {
-    fn claim(&self) -> Stored<Option<NameClaim>>;
+    fn claim(&self, account_name: &str) -> Stored<Option<NameClaim>>;
     fn put_claim(&mut self, claim: &NameClaim) -> Stored<()>;
+    /// Every claim (a point-in-time copy in the tests).
+    fn claims(&self) -> Stored<Vec<NameClaim>>;
 }
 
-/// One client address's storage: buckets only.
+/// The storage of one object of the address role: buckets only.
 pub trait LimiterStore: BucketStore {}

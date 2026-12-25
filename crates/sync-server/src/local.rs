@@ -49,7 +49,7 @@ enum LimiterSlot {
     Sqlite(crate::sql::SqlStore<crate::sqlite::Rusqlite>),
 }
 
-/// A copy of every account and name, for a simulated point-in-time restore.
+/// A copy of every account and name claim, for a simulated point-in-time restore.
 #[derive(Clone, Default)]
 pub struct Checkpoint {
     accounts: BTreeMap<Uuid, MemoryAccount>,
@@ -210,15 +210,14 @@ impl LocalHost {
                 checkpoint.accounts.insert(id, copy);
             }
         }
-        for (name, slot) in self.names.borrow().iter() {
-            let claim = match slot {
-                DirectorySlot::Memory(store) => store.claim(),
+        for (object, slot) in self.names.borrow().iter() {
+            let claims = match slot {
+                DirectorySlot::Memory(store) => store.claims(),
                 #[cfg(feature = "rusqlite")]
-                DirectorySlot::Sqlite(store) => store.claim(),
+                DirectorySlot::Sqlite(store) => store.claims(),
             };
-            checkpoint
-                .names
-                .insert(name.clone(), MemoryDirectory { claim: claim.ok().flatten(), ..Default::default() });
+            let claims = claims.unwrap_or_default().into_iter().map(|claim| (claim.account_name.clone(), claim));
+            checkpoint.names.insert(object.clone(), MemoryDirectory { claims: claims.collect(), ..Default::default() });
         }
         checkpoint
     }
@@ -234,8 +233,8 @@ impl LocalHost {
         }
         let mut names = self.names.borrow_mut();
         names.clear();
-        for (name, directory) in &checkpoint.names {
-            names.insert(name.clone(), DirectorySlot::Memory(directory.clone()));
+        for (object, directory) in &checkpoint.names {
+            names.insert(object.clone(), DirectorySlot::Memory(directory.clone()));
         }
     }
 
@@ -325,11 +324,11 @@ impl Host for LocalHost {
 
     async fn directory(
         &self,
-        account_name: &str,
+        object: &str,
         call: DirectoryCall,
     ) -> Result<Result<DirectoryAnswer, WireError>, WireError> {
         let mut names = self.names.borrow_mut();
-        if !names.contains_key(account_name) {
+        if !names.contains_key(object) {
             let slot = match self.backend {
                 Backend::Memory => DirectorySlot::Memory(MemoryDirectory::default()),
                 #[cfg(feature = "rusqlite")]
@@ -341,10 +340,10 @@ impl Host for LocalHost {
                     .map_err(unavailable)?,
                 ),
             };
-            names.insert(account_name.to_string(), slot);
+            names.insert(object.to_string(), slot);
         }
         let now = self.now();
-        let slot = names.get_mut(account_name).ok_or(WireError::Unavailable { retry_after_s: UNAVAILABLE_RETRY_S })?;
+        let slot = names.get_mut(object).ok_or(WireError::Unavailable { retry_after_s: UNAVAILABLE_RETRY_S })?;
         match slot {
             DirectorySlot::Memory(store) => memory::atomic(store, |store| directory::handle(store, now, call)),
             #[cfg(feature = "rusqlite")]
@@ -353,9 +352,9 @@ impl Host for LocalHost {
         .map_err(unavailable)
     }
 
-    async fn limiter(&self, address: &str, limit: Limit) -> Result<Result<(), WireError>, WireError> {
+    async fn limiter(&self, object: &str, address: &str, limit: Limit) -> Result<Result<(), WireError>, WireError> {
         let mut addresses = self.addresses.borrow_mut();
-        if !addresses.contains_key(address) {
+        if !addresses.contains_key(object) {
             let slot = match self.backend {
                 Backend::Memory => LimiterSlot::Memory(MemoryLimiter::default()),
                 #[cfg(feature = "rusqlite")]
@@ -367,14 +366,16 @@ impl Host for LocalHost {
                     .map_err(unavailable)?,
                 ),
             };
-            addresses.insert(address.to_string(), slot);
+            addresses.insert(object.to_string(), slot);
         }
         let now = self.now();
-        let slot = addresses.get_mut(address).ok_or(WireError::Unavailable { retry_after_s: UNAVAILABLE_RETRY_S })?;
+        let slot = addresses.get_mut(object).ok_or(WireError::Unavailable { retry_after_s: UNAVAILABLE_RETRY_S })?;
         match slot {
-            LimiterSlot::Memory(store) => memory::atomic(store, |store| limiter::handle(store, now, limit)),
+            LimiterSlot::Memory(store) => memory::atomic(store, |store| limiter::handle(store, now, address, limit)),
             #[cfg(feature = "rusqlite")]
-            LimiterSlot::Sqlite(store) => crate::sqlite::atomic(store, |store| limiter::handle(store, now, limit)),
+            LimiterSlot::Sqlite(store) => {
+                crate::sqlite::atomic(store, |store| limiter::handle(store, now, address, limit))
+            }
         }
         .map_err(unavailable)
     }

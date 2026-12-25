@@ -24,7 +24,8 @@ use uuid::Uuid;
 use crate::account::{self, AccountCall, Answer, AuthedCall, Credentials, Env, Existence};
 use crate::constants::Limits;
 use crate::constants::{MAX_ACCOUNT_NAME_BYTES, MAX_REQUEST_BODY_BYTES, RECOVERY_AUTH_HASH_BYTES, TOKEN_BYTES};
-use crate::directory::{DirectoryAnswer, DirectoryCall, Limit};
+use crate::directory::{name_object, DirectoryAnswer, DirectoryCall, Limit};
+use crate::limiter::address_object;
 use crate::opaque::OpaqueSetup;
 
 /// The roles a host provides: each call runs atomically in the role's own storage. A host failure
@@ -36,12 +37,14 @@ pub trait Host {
     fn now_ms(&self) -> u64;
     fn limits(&self) -> Limits;
     async fn account(&self, account_id: Uuid, call: AccountCall) -> Result<Result<Answer, WireError>, WireError>;
+    /// A call into `object`, one of the name role's fixed set ([`crate::directory::name_object`]).
     async fn directory(
         &self,
-        account_name: &str,
+        object: &str,
         call: DirectoryCall,
     ) -> Result<Result<DirectoryAnswer, WireError>, WireError>;
-    async fn limiter(&self, address: &str, limit: Limit) -> Result<Result<(), WireError>, WireError>;
+    /// A hit into `object`, one of the address role's fixed set ([`crate::limiter::address_object`]).
+    async fn limiter(&self, object: &str, address: &str, limit: Limit) -> Result<Result<(), WireError>, WireError>;
 }
 
 /// What the gateway knows about a request besides its bytes.
@@ -328,16 +331,19 @@ fn snapshot_and_index(id: &str, index: &str) -> Result<(Uuid, u32), WireError> {
 }
 
 async fn hit_address(host: &impl Host, context: &Context, limit: Limit) -> Result<(), WireError> {
-    host.limiter(address(context), limit).await?
+    let address = address(context);
+    host.limiter(&address_object(address), address, limit).await?
 }
 
 async fn hit_name(host: &impl Host, account_name: &str, limit: Limit) -> Result<(), WireError> {
-    host.directory(account_name, DirectoryCall::Hit { limit }).await?.map(|_| ())
+    let call = DirectoryCall::Hit { account_name: account_name.to_string(), limit };
+    host.directory(&name_object(account_name), call).await?.map(|_| ())
 }
 
 /// The account holding `account_name`, if any.
 async fn holder(host: &impl Host, account_name: &str) -> Result<Option<Uuid>, WireError> {
-    match host.directory(account_name, DirectoryCall::Lookup).await?? {
+    let call = DirectoryCall::Lookup { account_name: account_name.to_string() };
+    match host.directory(&name_object(account_name), call).await?? {
         DirectoryAnswer::Holder { account_id } => Ok(account_id),
         _ => Err(WireError::Unavailable { retry_after_s: 1 }),
     }
@@ -379,7 +385,7 @@ async fn register_finish(host: &impl Host, request: &HttpRequest, context: &Cont
             account_id: parsed.account_id,
             replacing,
         };
-        match host.directory(&parsed.account_name, claim).await?? {
+        match host.directory(&name_object(&parsed.account_name), claim).await?? {
             DirectoryAnswer::Claimed => break,
             DirectoryAnswer::Taken { account_id } if replacing.is_none() => {
                 if existence(host, account_id).await? == Existence::Live {
