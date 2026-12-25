@@ -1,0 +1,297 @@
+//! §19.3 end to end: the app's real client code (Argon2id OPAQUE, real wraps and DK, the store's
+//! sealed entry points over SQLite) on several simulated devices against one server, in memory and
+//! over SQLite: convergence, rotation, revocation, recovery, deletion, the server reset after a
+//! point-in-time restore, and the daily copy.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
+mod support;
+
+use support::{
+    assert_converged, backends, mem, Device, Server, LAPTOP_IP, NEW_PASSPHRASE, PASSPHRASE, PHONE_IP, TABLET_IP,
+};
+use sync::error::{SyncError, TamperCheck};
+use sync::wire::{LoginIntent, WireError};
+use sync_server::backup::{AccountPart, BackupManifest, OpsPart};
+use sync_server::constants::{MAX_DEVICES, SERVER_BACKUP_INTERVAL_MS};
+
+const ROLLBACK: SyncError = SyncError::TamperSuspected { check: TamperCheck::Rollback };
+
+fn each(test: impl Fn(&Server)) {
+    for backend in backends() {
+        test(&Server::new(backend));
+    }
+}
+
+fn signed_up(server: &Server) -> Device {
+    let mut conn = mem();
+    let expense = store::models::NewExpense {
+        amount_minor: 4_200,
+        spent_at: "2026-07-01T09:00:00+08:00".into(),
+        ..Default::default()
+    };
+    store::write::expenses::create(&mut conn, &expense, server.at()).unwrap();
+    Device::sign_up(server, "juan", conn, PHONE_IP).unwrap().0
+}
+
+#[test]
+fn three_devices_edit_offline_and_converge() {
+    each(|server| {
+        let mut phone = signed_up(server);
+        let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
+        let mut laptop = Device::join(server, "juan", PASSPHRASE, LAPTOP_IP).unwrap();
+        for round in 0..3u64 {
+            phone.spend(server, 100 + round);
+            tablet.spend(server, 200 + round);
+            laptop.spend(server, 300 + round);
+            server.host.advance(1_000);
+            tablet.sync(server).unwrap();
+            laptop.sync(server).unwrap();
+            phone.sync(server).unwrap();
+            if round == 1 {
+                laptop.compact(server).unwrap();
+            }
+        }
+        for device in [&mut phone, &mut tablet, &mut laptop] {
+            device.sync(server).unwrap();
+        }
+        assert_converged(&[&phone, &tablet, &laptop]);
+        assert_eq!(phone.expenses(), 10);
+        let late = Device::join(server, "juan", PASSPHRASE, "192.0.2.9").unwrap();
+        assert_converged(&[&phone, &late]);
+    });
+}
+
+#[test]
+fn a_rotation_fences_the_old_epoch_and_the_others_re_join_keeping_their_offline_edits() {
+    each(|server| {
+        let mut phone = signed_up(server);
+        let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
+        tablet.spend(server, 777);
+        phone.rotate(server, PASSPHRASE).unwrap();
+        assert_eq!(phone.epoch(), 2);
+        let pushed = tablet.push(server).unwrap_err();
+        assert_eq!(pushed.wire(), Some(&WireError::DeviceRevoked), "the rotation revoked it");
+        tablet.rejoin(server, PASSPHRASE).unwrap();
+        assert_eq!(tablet.epoch(), 2);
+        tablet.sync(server).unwrap();
+        phone.sync(server).unwrap();
+        assert_converged(&[&phone, &tablet]);
+        assert_eq!(phone.expenses(), 2, "the tablet's offline edit survived the re-join");
+    });
+}
+
+#[test]
+fn a_revoked_device_is_refused_and_re_joins() {
+    each(|server| {
+        let mut phone = signed_up(server);
+        let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
+        phone.revoke(server, PASSPHRASE, tablet.device_id).unwrap();
+        tablet.spend(server, 5);
+        assert_eq!(tablet.sync(server).unwrap_err().wire(), Some(&WireError::DeviceRevoked));
+        tablet.rejoin(server, PASSPHRASE).unwrap();
+        tablet.sync(server).unwrap();
+        phone.sync(server).unwrap();
+        assert_converged(&[&phone, &tablet]);
+    });
+}
+
+#[test]
+fn a_recovery_revokes_every_device_keeps_the_recovery_key_and_the_others_re_join_with_the_new_passphrase() {
+    each(|server| {
+        let mut conn = mem();
+        store::write::expenses::create(
+            &mut conn,
+            &store::models::NewExpense {
+                amount_minor: 1,
+                spent_at: "2026-07-01T09:00:00+08:00".into(),
+                ..Default::default()
+            },
+            server.at(),
+        )
+        .unwrap();
+        let (mut phone, recovery_key) = Device::sign_up(server, "juan", conn, PHONE_IP).unwrap();
+        let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
+        let before = tablet.head(server).unwrap().recovery_key;
+        phone.spend(server, 9);
+        phone.recover(server, &recovery_key.to_written(), NEW_PASSPHRASE).unwrap();
+        assert_eq!(tablet.head(server).unwrap_err(), WireError::DeviceRevoked);
+        tablet.rejoin(server, NEW_PASSPHRASE).unwrap();
+        assert_eq!(tablet.head(server).unwrap().recovery_key, before, "a recovery never replaces the recovery key");
+        phone.sync(server).unwrap();
+        tablet.sync(server).unwrap();
+        assert_converged(&[&phone, &tablet]);
+        let old = support::real_login(server, "juan", PASSPHRASE, LoginIntent::SignIn, None, LAPTOP_IP);
+        assert_eq!(old.err().and_then(|failure| failure.sync()), Some(SyncError::LoginFailed));
+    });
+}
+
+#[test]
+fn after_a_point_in_time_restore_to_before_the_latest_rotation_devices_see_a_rollback_and_a_reset_recovers() {
+    each(|server| {
+        let mut phone = signed_up(server);
+        let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
+        let restore_point = server.host.checkpoint();
+        phone.spend(server, 11);
+        phone.sync(server).unwrap();
+        phone.rotate(server, PASSPHRASE).unwrap();
+        tablet.rejoin(server, PASSPHRASE).unwrap();
+        tablet.spend(server, 22);
+        tablet.sync(server).unwrap();
+        server.host.restore(&restore_point);
+        let refused = tablet.sync(server).unwrap_err();
+        assert!(
+            refused.wire() == Some(&WireError::Unauthenticated),
+            "the restored server forgot this token: {refused:?}"
+        );
+        let rejoined = tablet.rejoin(server, PASSPHRASE).unwrap_err();
+        assert_eq!(rejoined.sync(), Some(ROLLBACK), "an older epoch than the marks");
+        tablet.reset(server, PASSPHRASE, PASSPHRASE, true).unwrap();
+        assert_eq!(tablet.epoch(), 3, "max(server epoch 1, epoch mark 2) + 1");
+        phone.rejoin(server, PASSPHRASE).unwrap();
+        phone.sync(server).unwrap();
+        tablet.sync(server).unwrap();
+        assert_converged(&[&phone, &tablet]);
+        assert_eq!(phone.expenses(), 3, "nothing written after the restore point was lost");
+        assert!(tablet.reauth(server, PASSPHRASE).is_ok(), "the resetting device re-authenticates without Rollback");
+    });
+}
+
+#[test]
+fn a_reset_login_works_on_a_restore_from_before_the_resetting_device_existed_and_is_exempt_from_the_device_limit() {
+    each(|server| {
+        let mut phone = signed_up(server);
+        for index in 1..MAX_DEVICES {
+            let mut other = Device::join(server, "juan", PASSPHRASE, &format!("192.0.2.{index}")).unwrap();
+            other.sync(server).unwrap();
+        }
+        let restore_point = server.host.checkpoint();
+        let other = phone.devices(server).unwrap().devices.iter().find(|row| !row.current).unwrap().device_id;
+        phone.revoke(server, PASSPHRASE, other).unwrap();
+        let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
+        tablet.spend(server, 33);
+        tablet.sync(server).unwrap();
+        phone.rotate(server, PASSPHRASE).unwrap();
+        tablet.rejoin(server, PASSPHRASE).unwrap();
+        server.host.restore(&restore_point);
+        tablet.reset(server, PASSPHRASE, PASSPHRASE, true).unwrap();
+        phone.rejoin(server, PASSPHRASE).unwrap();
+        phone.sync(server).unwrap();
+        tablet.sync(server).unwrap();
+        assert_converged(&[&phone, &tablet]);
+        assert_eq!(phone.expenses(), 2);
+    });
+}
+
+#[test]
+fn a_reset_after_a_restore_to_before_a_passphrase_change_re_registers_and_the_old_passphrase_stops_working() {
+    each(|server| {
+        let mut phone = signed_up(server);
+        let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
+        let restore_point = server.host.checkpoint();
+        phone.recover_passphrase_change(server, PASSPHRASE, NEW_PASSPHRASE);
+        tablet.reauth(server, NEW_PASSPHRASE).unwrap();
+        server.host.restore(&restore_point);
+        let reused = tablet.reset(server, PASSPHRASE, PASSPHRASE, true).unwrap_err();
+        assert_eq!(reused.sync(), Some(SyncError::ResetPassphraseReused), "a retired passphrase never comes back");
+        tablet.reset(server, PASSPHRASE, NEW_PASSPHRASE, false).unwrap();
+        let old = support::real_login(server, "juan", PASSPHRASE, LoginIntent::SignIn, None, LAPTOP_IP);
+        assert_eq!(old.err().and_then(|failure| failure.sync()), Some(SyncError::LoginFailed));
+        phone.rejoin(server, NEW_PASSPHRASE).unwrap();
+        phone.sync(server).unwrap();
+        tablet.sync(server).unwrap();
+        assert_converged(&[&phone, &tablet]);
+        assert!(tablet.reauth(server, NEW_PASSPHRASE).is_ok(), "no Rollback after the reset");
+        assert!(phone.reauth(server, NEW_PASSPHRASE).is_ok());
+    });
+}
+
+#[test]
+fn after_account_deletion_another_device_keeps_its_data_and_signs_out() {
+    each(|server| {
+        let mut phone = signed_up(server);
+        let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
+        phone.delete_account(server, PASSPHRASE).unwrap();
+        assert_eq!(tablet.sync(server).unwrap_err().wire(), Some(&WireError::AccountDeleted));
+        let before = tablet.expenses();
+        let dir = std::env::temp_dir().join(format!("akon_sync_server_{}_{}", std::process::id(), tablet.device_id));
+        std::fs::create_dir_all(&dir).unwrap();
+        let sealer = sync::identity::TestKeystoreSealer { device_key: sync::crypto::SecretKey::from_bytes([7; 32]) };
+        let files = store::sync::identity_file::IdentityStore::new(&dir, &sealer);
+        store::sync::identity_file::sign_out(&mut tablet.conn, &files).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(tablet.expenses(), before, "\"Keep the data on this device\" keeps every row");
+        assert!(store::sync::account::load(&tablet.conn).unwrap().is_none());
+    });
+}
+
+#[test]
+fn the_daily_copy_alarm_writes_every_row_once_a_day_and_nothing_secret() {
+    each(|server| {
+        let mut phone = signed_up(server);
+        phone.spend(server, 1);
+        phone.sync(server).unwrap();
+        assert_eq!(server.host.run_alarms(), 0, "not due before SERVER_BACKUP_INTERVAL");
+        server.host.advance(SERVER_BACKUP_INTERVAL_MS);
+        assert_eq!(server.host.run_alarms(), 1);
+        assert_eq!(server.host.run_alarms(), 0, "once per interval");
+        let bucket = server.host.bucket.borrow().clone();
+        let manifest_name = bucket.keys().find(|name| name.ends_with("manifest.json")).unwrap().clone();
+        let manifest: BackupManifest = serde_json::from_slice(&bucket[&manifest_name]).unwrap();
+        assert_eq!(manifest.account_id, phone.account_id);
+        assert_eq!(bucket.len(), manifest.part_count() as usize + 1);
+        let account: AccountPart = serde_json::from_slice(&bucket[&manifest.part_name(0)]).unwrap();
+        assert_eq!(account.account.account_name, "juan");
+        assert_eq!(account.devices.len(), 1);
+        let ops: OpsPart = serde_json::from_slice(&bucket[&manifest.part_name(1)]).unwrap();
+        assert_eq!(ops.ops.last().map(|op| op.seq), Some(manifest.head_seq));
+        let token = phone.token.clone();
+        for bytes in bucket.values() {
+            assert!(!bytes.windows(token.len()).any(|window| window == token), "a device token in the copy");
+        }
+    });
+}
+
+trait PassphraseChange {
+    fn recover_passphrase_change(&mut self, server: &Server, old: &str, new: &str);
+}
+
+impl PassphraseChange for Device {
+    /// A passphrase change on this device (§14.4): re-auth, a new registration and `W_p`.
+    fn recover_passphrase_change(&mut self, server: &Server, old: &str, new: &str) {
+        let (finished, authenticated) = self.reauth(server, old).unwrap();
+        let wrap = sync::flows::WrapState {
+            account_id: self.account_id,
+            key_epoch: finished.key_epoch,
+            wrap_p: finished.wrap_p.0.clone(),
+        };
+        let unwrapped = authenticated.unwrap_data_key(&wrap, &self.marks).unwrap();
+        let (change, request) = sync::flows::new_passphrase_start(new, &self.name).unwrap();
+        let reauth = finished.reauth_token.0.clone();
+        let auth = sync::transport::Auth::Reauth {
+            account_id: self.account_id,
+            device_token: &self.token,
+            reauth_token: &reauth,
+        };
+        let body = sync::wire::PassphraseStartRequest { registration_request: sync::wire::Bytes(request) };
+        let answer: sync::wire::RegistrationStartResponse =
+            support::call(server, &sync::transport::passphrase_start(auth, &body).unwrap(), &self.ip).unwrap();
+        let base = sync::flows::WrapBase {
+            account_id: self.account_id,
+            key_epoch: unwrapped.key_epoch,
+            data_key: &unwrapped.data_key,
+            replaces: unwrapped.wrap_p,
+        };
+        let registration = sync::flows::RegistrationAnswer {
+            registration_response: answer.registration_response.0,
+            ksf_version: answer.ksf_version,
+        };
+        let upload = change.finish(&registration, &server.key, &base).unwrap();
+        let body = sync::wire::PassphraseRequest {
+            registration_upload: sync::wire::Bytes(upload.registration_upload),
+            wrap_p: sync::wire::Bytes(upload.wrap_p),
+            sign_out_others: false,
+        };
+        support::call_empty(server, &sync::transport::set_passphrase(auth, &body).unwrap(), &self.ip).unwrap();
+        self.marks.raise_wrap_p(unwrapped.key_epoch, upload.wrap_p_version.version, upload.wrap_p_version.generation);
+    }
+}

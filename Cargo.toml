@@ -3,6 +3,7 @@
 #
 # Members:
 #   crates/store  — persistence + domain logic (SQLite, CQRS read/write split)
+#   crates/sync-server — the host-neutral sync server (server/cloudflare is its own workspace)
 [workspace]
 resolver = "2"
 members = [
@@ -13,7 +14,9 @@ members = [
     "crates/uniffi-bindgen",
     "crates/fixtures",
     "crates/sync",
+    "crates/sync-server",
 ]
+exclude = ["server/cloudflare"]
 
 # Shared dependency versions. A member opts in with `foo = { workspace = true }`,
 # which keeps versions/features consistent across the whole tree.

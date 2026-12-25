@@ -1504,6 +1504,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "sync-server"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "opaque-ke",
+ "rand_core 0.6.4",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "store",
+ "subtle",
+ "sync",
+ "sync-server",
+ "uuid",
+ "zone",
+]
+
+[[package]]
 name = "tempfile"
 version = "3.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
