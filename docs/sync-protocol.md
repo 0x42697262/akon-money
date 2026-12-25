@@ -1078,6 +1078,11 @@ their unpushed edits remain in their automatic backups.
   folds a kept copy back in as soon as it unseals again (a transient keystore error), then removes
   it, so the `W_p` pair, the generation and other accounts' marks survive. A kept copy is never
   overwritten: later raises in the same outage replace only the live file (round 3, gate B2 LOW-1).
+  There are two slots (`sync-marks.unreadable` and `sync-marks.unreadable.2`), and a slot copy that
+  still does not open at a raise where the live file opens (a key the OS invalidated, a corrupt
+  file) is set aside as `sync-marks.retired.<n>` (n up to 16): its bytes stay and reads still fold
+  it in, but it no longer takes a slot, so a copy that never opens again cannot make a later
+  outage lose the marks (phase 4, gate B3 LOW).
 - **Every `.db` restore drops the candidate's `sync_*` tables;** they belong to whichever device
   made the backup. **A non-empty `sync_account` always means the diff path below**, whatever the
   identity check says (match, resume or unknown), so a restore never drops a kept outbox or
