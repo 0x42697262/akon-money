@@ -64,6 +64,8 @@ pub struct Credentials {
 pub enum AccountCall {
     /// Whether this account exists (for the name directory).
     Exists,
+    /// The name a live account holds (for a registration that could not create it).
+    NameOf,
     /// `register/finish`, after the name was claimed at `claimed_at`: refused once the claim is
     /// `REAUTH_TTL` old, since another registration may then have replaced it (gate B L1).
     Create { request: RegisterFinishRequest, claimed_at: u64 },
@@ -140,6 +142,9 @@ pub enum Answer {
     },
     Existence {
         existence: Existence,
+    },
+    NameOf {
+        account_name: Option<String>,
     },
     PriorToken {
         recognized: bool,
@@ -395,6 +400,10 @@ pub fn handle(
                 Some(_) => Existence::Live,
             };
             Ok(Ok(Answer::Existence { existence }))
+        }
+        AccountCall::NameOf => {
+            let account_name = store.account()?.filter(|row| row.deleted_at.is_none()).map(|row| row.account_name);
+            Ok(Ok(Answer::NameOf { account_name }))
         }
         AccountCall::Create { request, claimed_at } => {
             if env.now >= claimed_at.saturating_add(REAUTH_TTL_MS) {

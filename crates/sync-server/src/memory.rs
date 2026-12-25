@@ -259,6 +259,11 @@ impl DirectoryStore for MemoryDirectory {
         Ok(())
     }
 
+    fn delete_claim(&mut self, account_name: &str) -> Stored<()> {
+        self.claims.remove(account_name);
+        Ok(())
+    }
+
     fn claims(&self) -> Stored<Vec<NameClaim>> {
         Ok(self.claims.values().cloned().collect())
     }

@@ -414,7 +414,29 @@ async fn register_finish(host: &impl Host, request: &HttpRequest, context: &Cont
         }
     };
     let account_id = parsed.account_id;
-    lift(host.account(account_id, AccountCall::Create { request: parsed, claimed_at }).await)
+    let account_name = parsed.account_name.clone();
+    let created = lift(host.account(account_id, AccountCall::Create { request: parsed, claimed_at }).await);
+    if created.is_err() {
+        release_unless_held(host, &account_name, account_id).await?;
+    }
+    created
+}
+
+/// After a refused `Create`: frees the name's claim when `account_id` is a live account that holds
+/// another name. That claim would otherwise point this name at that account for good, since a live
+/// holder is never replaced (gate A round 2, L3). A retried registration (the account holds this
+/// very name) keeps its claim; the claim of an account that does not exist ages out after
+/// `REAUTH_TTL` as before.
+async fn release_unless_held(host: &impl Host, account_name: &str, account_id: Uuid) -> Result<(), WireError> {
+    let held = match host.account(account_id, AccountCall::NameOf).await?? {
+        Answer::NameOf { account_name: held } => held,
+        _ => return Err(WireError::Unavailable { retry_after_s: 1 }),
+    };
+    if held.is_some_and(|held| held != account_name) {
+        let hand = DirectoryCall::Hand { account_name: account_name.to_string(), from: account_id, to: None };
+        host.directory(&name_object(account_name), hand).await??;
+    }
+    Ok(())
 }
 
 /// Counts a login or recovery: in its prior token's own bucket when the account recognizes the

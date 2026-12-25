@@ -370,6 +370,10 @@ impl<B: SqlBackend> DirectoryStore for SqlStore<B> {
         )
     }
 
+    fn delete_claim(&mut self, account_name: &str) -> Stored<()> {
+        self.backend.execute("DELETE FROM claims WHERE account_name = ?", &[text(account_name)])
+    }
+
     fn claims(&self) -> Stored<Vec<NameClaim>> {
         self.json_rows("SELECT row FROM claims ORDER BY account_name", &[])
     }

@@ -75,6 +75,10 @@ pub enum DirectoryCall {
     Claim { account_name: String, account_id: Uuid, replacing: Option<Uuid>, holder_deleted: bool },
     /// One hit on a bucket of the name.
     Hit { account_name: String, limit: Limit },
+    /// Hands the name from `from` to `to` (or frees it), only if `from` still holds it: a
+    /// registration gives back a name its account could not take (gate A round 2, L3; gate B
+    /// round 2, L1).
+    Hand { account_name: String, from: Uuid, to: Option<Uuid> },
 }
 
 /// What a name answers.
@@ -92,6 +96,10 @@ pub enum DirectoryAnswer {
         account_id: Uuid,
     },
     Counted,
+    /// Whether `Hand` moved the claim.
+    Handed {
+        moved: bool,
+    },
 }
 
 pub fn handle(
@@ -123,6 +131,16 @@ pub fn handle(
             }
             store.put_claim(&NameClaim { account_name, account_id, claimed_at: now })?;
             Ok(Ok(DirectoryAnswer::Claimed { claimed_at: now }))
+        }
+        DirectoryCall::Hand { account_name, from, to } => {
+            let Some(claim) = store.claim(&account_name)?.filter(|claim| claim.account_id == from) else {
+                return Ok(Ok(DirectoryAnswer::Handed { moved: false }));
+            };
+            match to {
+                Some(account_id) => store.put_claim(&NameClaim { account_id, claimed_at: now, ..claim })?,
+                None => store.delete_claim(&account_name)?,
+            }
+            Ok(Ok(DirectoryAnswer::Handed { moved: true }))
         }
         DirectoryCall::Hit { account_name, limit } => {
             let key = format!("{}:{account_name}", limit.key());

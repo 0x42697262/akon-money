@@ -74,6 +74,7 @@ pub trait AccountStore: BucketStore {
 pub trait DirectoryStore: BucketStore {
     fn claim(&self, account_name: &str) -> Stored<Option<NameClaim>>;
     fn put_claim(&mut self, claim: &NameClaim) -> Stored<()>;
+    fn delete_claim(&mut self, account_name: &str) -> Stored<()>;
     /// Every claim (a point-in-time copy in the tests).
     fn claims(&self) -> Stored<Vec<NameClaim>>;
 }
