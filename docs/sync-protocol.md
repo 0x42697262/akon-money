@@ -1801,6 +1801,39 @@ rollback explanation and "Reset the server copy", the removal reason with its re
 recovery key screen (screenshots blocked, last group typed back), and every sync error shown
 through `errorMessage(code)`.
 
+**Phase 5a notes** (the Android plumbing; each is the safest reading where the text above left a
+gap, listed in the phase report as a spec question):
+
+- **The pinned server key comes from the build, not from `PINNED_OPAQUE_SERVER_KEY`.** The app
+  passes the key from the Gradle property `akon.syncServerKey` (via `BuildConfig`) to the FFI
+  facade, which hands it to every OPAQUE flow; the constant in `crates/sync` stays unset, so a
+  library caller without a configured key still fails closed. A build without the property (or
+  with a malformed one) has sync "not configured" (`SyncNotConfigured`) and never contacts a
+  server (`server/cloudflare/README.md` step 9).
+- **Device names are empty in v1.** `login/finish`, `register/finish` and `recovery/finish` carry
+  `device.name` sealed under `K_name`, but a signing-in device has no DK until the login answers,
+  so it cannot seal its own name in the same request. The app sends an empty name and the device
+  list shows dates and which device is the caller; naming a device after sign-in needs a new
+  endpoint (deferred).
+- **Secrets that reach Kotlin.** §6 says secrets go to Kotlin only as the sealed blob. In practice
+  three cross the FFI as byte arrays that the data layer wipes after use: the passphrase (typed in
+  Kotlin), the recovery key (shown once), and the identity and marks plaintexts during one seal or
+  unseal call, because the AndroidKeyStore key that seals them is only reachable from Kotlin.
+  None is logged, stored in `app_state` or kept in a Kotlin field.
+- **The device-clock check runs both ways.** Before a rotation or a reset the app refuses with
+  `SyncDeviceClockWrong` when its clock is more than `MAX_CLOCK_DRIFT_MS` away from the head's
+  `server_time_ms`, behind or ahead (behind clamps current rows to the past; ahead stamps the clamp
+  in the future, which the next rotation would undo).
+- **Completing an empty account on a device that still holds sync data is refused**
+  (`SyncIdentityUnknown`): §14.2's completion fills a fresh register, so a device with a kept
+  register signs out first; nothing is replaced silently.
+- **Sign-out revokes this device on the server, best effort,** after its push; if the server is
+  unreachable the device row expires or is removed from another device later. Unpushed edits make
+  sign-out refuse until the user accepts the warning.
+- **The rebase fallback's revoked writers are not fed yet.** `GET /devices` lists live devices
+  only, so a pull's context has no revoked ids and only the `REBASE_FALLBACK_DAYS` fallback of §7.5
+  applies (deferred).
+
 ### 19.5 Mutation tests (review)
 
 The reviewer runs `cargo mutants` on the HLC, merge, materialization, re-join and tamper-check
