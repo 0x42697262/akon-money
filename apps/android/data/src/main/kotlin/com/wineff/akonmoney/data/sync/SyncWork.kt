@@ -22,7 +22,7 @@ class WorkManagerSyncScheduling(private val workManager: () -> WorkManager) : Sy
     override fun requestSync(delaySeconds: Long) {
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
             .setConstraints(constraints)
-            .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
+            .setInitialDelay(delaySeconds.coerceIn(0L, SyncWorkPlan.MAX_DELAY_SECONDS), TimeUnit.SECONDS)
             .setBackoffCriteria(SyncWorkPlan.BACKOFF_POLICY, SyncWorkPlan.BACKOFF_SECONDS, TimeUnit.SECONDS)
             .build()
         workManager().enqueueUniqueWork(SyncConstants.WORK_NOW, ExistingWorkPolicy.REPLACE, request)

@@ -186,7 +186,7 @@ internal class SyncRepositoryImpl(
             result = SyncActivity.Done(run.pulled.toLong(), run.pushed.toLong())
         } catch (failure: DomainError) {
             result = SyncActivity.Failed(failure.code)
-            SyncOutcome.retryAfterSeconds(failure.code)?.let { seconds -> scheduler.requestSync(seconds) }
+            SyncOutcome.retryAfterSeconds(failure.code)?.let { seconds -> scheduler.requestSync(boundedDelay(seconds)) }
         } finally {
             running.value = result
         }
@@ -249,12 +249,17 @@ internal class SyncRepositoryImpl(
     }
 }
 
+internal fun boundedDelay(seconds: Long): Long = seconds.coerceIn(1L, SyncWorkPlan.MAX_DELAY_SECONDS)
+
 internal inline fun <T> withSecret(secret: CharArray, block: (ByteArray) -> T): T {
     val buffer = ByteArray(secret.size * SyncConstants.SECRET_BYTES_PER_CHAR)
     val encoded = ByteBuffer.wrap(buffer)
-    Charsets.UTF_8.newEncoder().apply {
-        encode(CharBuffer.wrap(secret), encoded, true)
-        flush(encoded)
+    val encoder = Charsets.UTF_8.newEncoder()
+    val read = encoder.encode(CharBuffer.wrap(secret), encoded, true)
+    val flushed = encoder.flush(encoded)
+    if (read.isError || flushed.isError) {
+        buffer.fill(0)
+        throw DomainError.Validation(ErrorCode.SyncCryptoFailed, DataMessages.SECRET_NOT_TEXT)
     }
     val bytes = buffer.copyOf(encoded.position())
     buffer.fill(0)

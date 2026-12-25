@@ -53,6 +53,7 @@ internal object DataMessages {
     const val RATE_ORIGIN_UNKNOWN = "store returned an unknown rate origin"
     const val STORE_FAILED = "store failed unexpectedly"
     const val SYNC_NOT_CONFIGURED = "sync is not configured in this build"
+    const val SECRET_NOT_TEXT = "a secret holds a character that is not text"
 }
 
 internal object DataLogEvents {

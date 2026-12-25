@@ -384,4 +384,23 @@ class SyncRepositoryTest {
         val seen = withSecret(typed) { bytes -> bytes.copyOf() }
         assertContentEquals(String(typed).toByteArray(Charsets.UTF_8), seen)
     }
+
+    @Test
+    fun `a secret with a lone surrogate is refused, never cut short`() {
+        val broken = "correct horse\uD800 battery staple".toCharArray()
+        val refused = assertFailsWith<DomainError> { withSecret(broken) { bytes -> bytes.copyOf() } }
+        assertEquals(ErrorCode.SyncCryptoFailed, refused.code)
+    }
+
+    @Test
+    fun `a huge server-chosen wait is bounded and the run still ends Failed`() {
+        val client = FakeClient()
+        val scheduler = CountingScheduler()
+        val (dispatcher, sync) = repository(client, scheduler)
+        runTest(dispatcher) {
+            client.runFailure = FfiException.Storage(FfiErrorCode.SyncRateLimited(Long.MAX_VALUE), "detail")
+            assertIs<SyncActivity.Failed>(sync.syncNow())
+            assertEquals(listOf(SyncWorkPlan.MAX_DELAY_SECONDS), scheduler.delays)
+        }
+    }
 }

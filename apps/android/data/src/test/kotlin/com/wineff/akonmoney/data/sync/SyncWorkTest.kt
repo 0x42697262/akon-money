@@ -29,6 +29,9 @@ import kotlin.test.assertTrue
 import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
 
 private const val RETRY_WAIT = 30L
+private const val MILLIS_PER_SECOND = 1_000L
+private const val BACKED_OFF_RUNS = 3
+private const val START_MILLIS = 1_800_000_000_000L
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -81,6 +84,46 @@ class SyncWorkTest {
         scheduling.cancelAll()
         assertEquals(WorkInfo.State.CANCELLED, infos(SyncConstants.WORK_PERIODIC).single().state)
         assertEquals(WorkInfo.State.CANCELLED, infos(SyncConstants.WORK_NOW).single().state)
+    }
+
+    @Test
+    fun `a wait beyond the maximum is scheduled at the maximum instead of overflowing`() {
+        val scheduling = WorkManagerSyncScheduling { WorkManager.getInstance(context) }
+        scheduling.requestSync(Long.MAX_VALUE / MILLIS_PER_SECOND)
+        val run = infos(SyncConstants.WORK_NOW).single()
+        assertEquals(TimeUnit.SECONDS.toMillis(SyncWorkPlan.MAX_DELAY_SECONDS), run.initialDelayMillis)
+    }
+
+    @Test
+    fun `a failing run backs off exponentially from 30 s`() {
+        val client = WorkerClient(FfiErrorCode.SyncNetworkFailed)
+        val sync =
+            SyncRepositoryImpl(fakeRunner(FakeStore(), Dispatchers.IO), true, { client }, NoScheduling, ::emptyList)
+        val clock = SteppedClock()
+        val config = Configuration.Builder()
+            .setExecutor(SynchronousExecutor())
+            .setClock(clock)
+            .setWorkerFactory(SyncWorkerFactory { sync })
+            .build()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
+        val work = WorkManager.getInstance(context)
+        val driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+        WorkManagerSyncScheduling { work }.requestSync(0)
+        val id = infos(SyncConstants.WORK_NOW).single().id
+        repeat(BACKED_OFF_RUNS) {
+            clock.now += TimeUnit.HOURS.toMillis(1)
+            driver.setAllConstraintsMet(id)
+        }
+        val info = checkNotNull(work.getWorkInfoById(id).get())
+        assertEquals(BACKED_OFF_RUNS, info.runAttemptCount)
+        val wait = info.nextScheduleTimeMillis - clock.now
+        assertEquals(TimeUnit.SECONDS.toMillis(RETRY_WAIT) * (1L shl (BACKED_OFF_RUNS - 1)), wait)
+    }
+
+    private class SteppedClock : androidx.work.Clock {
+        var now = START_MILLIS
+
+        override fun currentTimeMillis(): Long = now
     }
 
     private fun result(failure: FfiErrorCode?): ListenableWorker.Result {
