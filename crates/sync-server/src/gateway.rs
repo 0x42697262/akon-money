@@ -181,8 +181,21 @@ fn check_name(account_name: &str) -> Result<(), WireError> {
     Ok(())
 }
 
-fn address(context: &Context) -> &str {
-    context.client_ip.as_deref().unwrap_or(UNKNOWN_ADDRESS)
+/// The bucket key of the client's address: an IPv4 address as it is, an IPv6 address by its /64
+/// prefix (one subscriber gets a whole /64, so a per-address bucket would not limit anything).
+fn address(context: &Context) -> String {
+    let Some(text) = context.client_ip.as_deref() else {
+        return UNKNOWN_ADDRESS.to_string();
+    };
+    match text.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V6(v6)) if v6.to_ipv4_mapped().is_none() => {
+            let [first, second, third, fourth, ..] = v6.segments();
+            format!("{first:x}:{second:x}:{third:x}:{fourth:x}::/64")
+        }
+        Ok(std::net::IpAddr::V6(v6)) => v6.to_ipv4_mapped().map_or_else(|| text.to_string(), |v4| v4.to_string()),
+        Ok(std::net::IpAddr::V4(v4)) => v4.to_string(),
+        Err(_) => text.to_string(),
+    }
 }
 
 /// The request's path segments after `/v1`, and its query.
@@ -332,7 +345,7 @@ fn snapshot_and_index(id: &str, index: &str) -> Result<(Uuid, u32), WireError> {
 
 async fn hit_address(host: &impl Host, context: &Context, limit: Limit) -> Result<(), WireError> {
     let address = address(context);
-    host.limiter(&address_object(address), address, limit).await?
+    host.limiter(&address_object(&address), &address, limit).await?
 }
 
 async fn hit_name(host: &impl Host, account_name: &str, limit: Limit) -> Result<(), WireError> {
