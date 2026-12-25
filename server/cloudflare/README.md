@@ -112,10 +112,13 @@ Every account's password file depends on it.
 
 - If it leaks, an attacker who also gets the server's data can run an offline guessing attack
   against each passphrase (still slowed by Argon2id on every guess).
-- If it is lost, no passphrase login works again. Generate a new setup, set it, and ship an app
-  release that pins its public key; each account then recovers with its recovery key, which
-  re-registers the passphrase under the new setup (protocol §6: recovery does not depend on the
-  OPAQUE setup). Devices keep their data throughout.
+- If it is lost, no passphrase login works again, and since device, reauth and recovery tokens
+  carry a tag derived from the setup, a new setup also refuses every device's token: every device
+  gets `401`, tries to re-join, and gets `LoginFailed`, which looks like a wrong passphrase. Generate
+  a new setup, set it, and ship an app release that pins its public key; each account then recovers
+  with its recovery key, which re-registers the passphrase under the new setup (protocol §6:
+  recovery does not depend on the OPAQUE setup), and its other devices re-join with the new
+  passphrase. Local data stays on every device throughout.
 
 Generate it on a trusted machine, onto an encrypted removable drive, never into the repository:
 
