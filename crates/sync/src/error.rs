@@ -17,6 +17,9 @@ pub enum SyncError {
     TamperSuspected { check: TamperCheck },
     /// An op or head with a newer key epoch: re-join (§10, §14.3).
     KeyEpochChanged,
+    /// A cryptographic operation could not run: the OS random generator failed, or a key, nonce or
+    /// length was out of range. Never a failed authentication (that is a tamper or login code).
+    CryptoFailed,
 }
 
 /// The client-side tamper checks of §10.
@@ -39,6 +42,7 @@ impl std::fmt::Display for SyncError {
             Self::AppTooOld => "this app is too old for the account's data",
             Self::TamperSuspected { .. } => "the server returned data that fails a tamper check",
             Self::KeyEpochChanged => "the account's keys changed; sign in again",
+            Self::CryptoFailed => "a cryptographic operation could not run",
         };
         formatter.write_str(text)
     }
@@ -56,6 +60,7 @@ impl SyncError {
             Self::AppTooOld => "SyncAppTooOld",
             Self::TamperSuspected { .. } => "SyncTamperSuspected",
             Self::KeyEpochChanged => "SyncKeyEpochChanged",
+            Self::CryptoFailed => "SyncCryptoFailed",
         }
     }
 }
