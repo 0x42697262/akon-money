@@ -1,6 +1,7 @@
 package com.wineff.akonmoney
 
 import android.content.Context
+import androidx.work.WorkerFactory
 import com.wineff.akonmoney.data.DataLayer
 import com.wineff.akonmoney.domain.currency.ProvisionalRateRefresher
 import com.wineff.akonmoney.domain.error.DomainError
@@ -22,6 +23,7 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
+import com.wineff.akonmoney.domain.sync.SyncRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import java.time.Clock
@@ -69,6 +71,8 @@ class DataAppContainer(context: Context) : AppContainer {
     override val scenarios: ScenariosRepository get() = data.scenarios
     override val previews: ReportPreviewRepository get() = data.previews
     override val backup: BackupRepository get() = data.backup
+    val sync: SyncRepository get() = data.sync
+    val workerFactory: WorkerFactory get() = data.workerFactory
     override val debugLog: DebugLogRepository get() = data.debugLog
     override val rateRefresher: ProvisionalRateRefresher =
         ProvisionalRateRefresher(
