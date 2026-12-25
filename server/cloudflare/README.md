@@ -52,19 +52,22 @@ Local run under `wrangler dev` (workerd and Miniflare, local SQLite and R2; no C
    `chmod 600 .dev.vars`.
 3. Start the Worker: `WRANGLER_SEND_METRICS=false wrangler dev --port 8787 --ip 127.0.0.1`
    (it runs `worker-build --release` first).
-4. In another shell, run the clock-free contract cases against it with the app's real client code:
+4. In another shell, run the contract suite with the app's real client code. With the two
+   variables set, every clock-free case of `cargo test -p sync-server` runs against the Worker as
+   well as natively (each test gives its account names its own suffix and its client addresses
+   fresh values, so a long-lived Worker is fine), and the `--ignored` cases of `tests/worker.rs`
+   run only there:
 
    ```sh
-   AKON_SYNC_WORKER=127.0.0.1:8787 AKON_SYNC_WORKER_KEY=<public key hex> \
-     cargo test -p sync-server --test worker -- --ignored
+   export AKON_SYNC_WORKER=127.0.0.1:8787 AKON_SYNC_WORKER_KEY=<public key hex>
+   cargo test -p sync-server
+   cargo test -p sync-server --test worker -- --ignored
    ```
 
 5. Delete `.dev.vars`, `local-key.txt` and `.wrangler/` when done.
 
-The full §19.3 suite (including the cases that move the server clock: TTLs, rate windows, the daily
-copy alarm) runs natively against the in-memory and the SQLite storage with `cargo test -p
-sync-server`; `wrangler dev` has no clock to move, so it runs the cases listed in
-`crates/sync-server/tests/worker.rs`.
+The cases that move the server clock (TTLs, rate windows, the daily copy alarm, point-in-time
+restores) run natively only: `wrangler dev` has no clock to move and no restore point.
 
 ## First deploy (owner steps)
 
