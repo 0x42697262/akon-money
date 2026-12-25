@@ -27,13 +27,16 @@ mockups, task list.
 
 ```
 crates/
-├── store/           persistence + domain rules (SQLite schema v7, migrations, CRUD, CSV, backup, currency)
+├── store/           persistence + domain rules (SQLite schema v8, migrations, CRUD, CSV, backup, currency),
+│                    and the store side of sync (register, outbox, capture, apply, snapshots, restore diff)
 ├── analytics/       pure report engines (analyze, overview, month pace, drill-downs, inflation, momentum, impulse, scenarios)
 ├── zone/            device-zone local date of a stored spent_at (IANA zones, bundled tz database)
 ├── ffi/             UniFFI facade: Store object + records, FfiError { code, detail }; no rules of its own
 │   └── jvm-smoke/   local-only JVM check of the generated Kotlin bindings (run.sh)
 ├── uniffi-bindgen/  the bindgen binary (kept out of the Android .so)
-└── fixtures/        deterministic synthetic dataset → tests/fixtures/ (DBs v5/v6/v7 + JSON)
+├── sync/            host-neutral sync rules: HLC, ids, op payloads and padding, validation, last writer wins,
+│                    tag aliases and renumbers, snapshots, the re-join rule, the plaintext envelope seam; no I/O
+└── fixtures/        deterministic synthetic dataset → tests/fixtures/ (DBs v5/v6/v7/v8 + JSON)
 
 apps/android/        Gradle root (Kotlin 2.4, AGP 9.5, Compose, Voyager, minSdk 26)
 ├── core/ffi         generated bindings + libakon_ffi.so built by cargo-ndk from Gradle
@@ -48,11 +51,11 @@ tests/fixtures/      synthetic data + analytics goldens (judges for crates/analy
 scripts/             check.sh (all gates), release-android.sh (release APK), sign-apk.sh (the only signer), ci-passed.sh (release reuses CI), material-symbols-font.sh
 ```
 
-Planned for sync (ADR 0029; not in the tree yet):
+Planned for sync (ADR 0029; `crates/sync` holds the phase-2 local rules, the rest is not in the tree yet):
 
 ```
-crates/sync/         host-neutral protocol: HLC, op payloads and envelopes, merge, tamper checks, snapshots,
-                     server rules over a storage trait, crypto (OPAQUE, wraps, AEAD); no I/O, tested natively
+crates/sync/         phase 3–4 additions: server rules over a storage trait, crypto (OPAQUE, wraps, AEAD);
+                     no I/O, tested natively
 server/
 └── cloudflare/      the host: Workers + one SQLite Durable Object per account (workers-rs), a thin adapter
 ```
@@ -124,9 +127,11 @@ Sync rules (ADR 0029; apply as soon as sync code lands):
 
 ## Hard constraints (user data on a real device)
 
-1. **SQLite schema** is `SCHEMA_VERSION = 7` (v6 = `app_state`; v7 = multi-currency columns +
-   `exchange_rates`). Only ever ADD forward, idempotent migrations in `crates/store/src/db.rs`;
-   never edit or reorder applied ones. Backups from v5/v6 must keep restoring. Each step runs in
+1. **SQLite schema** is `SCHEMA_VERSION = 8` (v6 = `app_state`; v7 = multi-currency columns +
+   `exchange_rates`; v8 = entity UUIDs on `expenses` and `tags`, the `sync_*` tables and the capture
+   triggers, which record nothing until a `sync_account` row exists). Only ever ADD forward,
+   idempotent migrations in `crates/store/src/db.rs`; never edit or reorder applied ones. Backups
+   from v5/v6/v7 must keep restoring. Each step runs in
    one transaction with its own `user_version` bump, and `db::open` first copies an older database
    to `<db>.pre-v<old version>.bak` (newest copy only; no copy, no migration).
 2. **app_state keys and value formats** must stay byte-compatible (the old app wrote some of them;
