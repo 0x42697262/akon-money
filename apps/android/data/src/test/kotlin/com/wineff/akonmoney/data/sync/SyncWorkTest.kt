@@ -32,6 +32,8 @@ private const val RETRY_WAIT = 30L
 private const val MILLIS_PER_SECOND = 1_000L
 private const val BACKED_OFF_RUNS = 3
 private const val START_MILLIS = 1_800_000_000_000L
+private const val RUN_WAIT_SECONDS = 30L
+private const val POLL_MILLIS = 10L
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -110,14 +112,25 @@ class SyncWorkTest {
         val driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
         WorkManagerSyncScheduling { work }.requestSync(0)
         val id = infos(SyncConstants.WORK_NOW).single().id
-        repeat(BACKED_OFF_RUNS) {
+        repeat(BACKED_OFF_RUNS) { run ->
             clock.now += TimeUnit.HOURS.toMillis(1)
             driver.setAllConstraintsMet(id)
+            awaitRetried(work, id, run + 1)
         }
         val info = checkNotNull(work.getWorkInfoById(id).get())
         assertEquals(BACKED_OFF_RUNS, info.runAttemptCount)
         val wait = info.nextScheduleTimeMillis - clock.now
         assertEquals(TimeUnit.SECONDS.toMillis(RETRY_WAIT) * (1L shl (BACKED_OFF_RUNS - 1)), wait)
+    }
+
+    private fun awaitRetried(work: WorkManager, id: java.util.UUID, attempts: Int) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(RUN_WAIT_SECONDS)
+        while (true) {
+            val info = checkNotNull(work.getWorkInfoById(id).get())
+            if (info.state == WorkInfo.State.ENQUEUED && info.runAttemptCount == attempts) return
+            check(System.nanoTime() < deadline) { "run $attempts did not finish: ${info.state}, ${info.runAttemptCount}" }
+            Thread.sleep(POLL_MILLIS)
+        }
     }
 
     private class SteppedClock : androidx.work.Clock {
