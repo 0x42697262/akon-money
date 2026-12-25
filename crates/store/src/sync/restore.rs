@@ -165,16 +165,18 @@ fn restore_tags(conn: &Connection, tags: &[CandidateTag], by_uuid: bool) -> Resu
         rows.collect::<rusqlite::Result<_>>()?
     };
     let live_numbers: BTreeMap<String, i64> = live.values().cloned().collect();
-    let targets: Vec<Option<String>> = tags
-        .iter()
-        .map(|tag| {
-            if by_uuid && live_numbers.contains_key(&tag.uuid) {
-                Some(tag.uuid.clone())
-            } else {
-                live.get(&tag.name).map(|(uuid, _)| uuid.clone())
-            }
-        })
-        .collect();
+    let mut targets: Vec<Option<String>> =
+        tags.iter().map(|tag| (by_uuid && live_numbers.contains_key(&tag.uuid)).then(|| tag.uuid.clone())).collect();
+    let mut claimed: BTreeSet<String> = targets.iter().flatten().cloned().collect();
+    for (tag, target) in tags.iter().zip(targets.iter_mut()) {
+        if target.is_some() {
+            continue;
+        }
+        if let Some((uuid, _)) = live.get(&tag.name).filter(|(uuid, _)| !claimed.contains(uuid)) {
+            claimed.insert(uuid.clone());
+            *target = Some(uuid.clone());
+        }
+    }
     let matched: BTreeSet<&String> = targets.iter().flatten().collect();
     for uuid in live_numbers.keys().filter(|uuid| !matched.contains(uuid)) {
         conn.execute("DELETE FROM tags WHERE uuid = ?1", [uuid])?;

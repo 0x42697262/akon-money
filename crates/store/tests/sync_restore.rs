@@ -245,3 +245,107 @@ fn a_signed_in_restore_reaches_every_device() {
     assert_eq!(count(&tablet.conn, "SELECT COUNT(*) FROM expenses"), 1);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+fn tag_input(name: &str, id: Option<i64>) -> store::models::NewTag {
+    store::models::NewTag {
+        id,
+        name: name.into(),
+        color: "#000000".into(),
+        category: "Custom".into(),
+        is_transfer: false,
+    }
+}
+
+fn links_of(conn: &Connection) -> Vec<(String, String)> {
+    let mut statement = conn
+        .prepare(
+            "SELECT e.uuid, t.uuid FROM expense_tags l JOIN expenses e ON e.id = l.expense_id
+             JOIN tags t ON t.id = l.tag_id ORDER BY 1, 2",
+        )
+        .unwrap();
+    statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().collect::<Result<_, _>>().unwrap()
+}
+
+fn tag_rows(conn: &Connection) -> Vec<(String, i64, String)> {
+    let mut statement = conn.prepare("SELECT uuid, id, name FROM tags ORDER BY uuid").unwrap();
+    statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+fn backup_of(conn: &Connection, dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    store::read::backup::snapshot_to_file(conn, path.to_str().unwrap()).unwrap();
+    path
+}
+
+#[test]
+fn a_restore_brings_back_a_tag_whose_name_another_tag_took() {
+    let dir = scratch_dir("restore-taken-name");
+    let mut live = signed_in_on_fixture(&dir);
+    let food = store::write::tags::create(&mut live, &tag_input("ZFood", Some(500)), now()).unwrap();
+    let coffee = store::write::tags::create(&mut live, &tag_input("ZCoffee", Some(501)), now()).unwrap();
+    let spent = |tag: i64| NewExpense {
+        amount_minor: 7,
+        spent_at: "2026-07-07".into(),
+        tag_ids: vec![tag],
+        ..Default::default()
+    };
+    store::write::expenses::create(&mut live, &spent(food.id), now()).unwrap();
+    store::write::expenses::create(&mut live, &spent(coffee.id), now()).unwrap();
+    let backup = backup_of(&live, &dir, "backup.db");
+    let (tags, links) = (tag_rows(&live), links_of(&live));
+    store::write::tags::delete(&mut live, coffee.id, later(1)).unwrap();
+    store::write::tags::update(&mut live, food.id, &tag_input("ZCoffee", None), later(2)).unwrap();
+
+    restore(&mut live, &backup).unwrap();
+
+    assert_eq!(tag_rows(&live), tags);
+    assert_eq!(links_of(&live), links);
+    assert_register_matches_tables(&live);
+    drop(live);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_restore_where_a_uuid_and_a_name_point_at_one_live_tag_succeeds() {
+    let dir = scratch_dir("restore-uuid-and-name");
+    let mut live = signed_in_on_fixture(&dir);
+    let food = store::read::tags::get(&live, 0).unwrap();
+    store::write::tags::update(&mut live, 0, &tag_input("Old Food", None), now()).unwrap();
+    let fresh = store::write::tags::create(&mut live, &tag_input(&food.name, None), now()).unwrap();
+    let backup = backup_of(&live, &dir, "backup.db");
+    let tags = tag_rows(&live);
+    store::write::tags::delete(&mut live, fresh.id, later(1)).unwrap();
+    store::write::tags::update(&mut live, 0, &tag_input(&food.name, None), later(2)).unwrap();
+
+    restore(&mut live, &backup).unwrap();
+
+    assert_eq!(tag_rows(&live), tags);
+    assert_register_matches_tables(&live);
+    drop(live);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_signed_in_restore_brings_back_every_expense_link() {
+    let dir = scratch_dir("restore-links");
+    let mut live = signed_in_on_fixture(&dir);
+    let backup = backup_of(&live, &dir, "backup.db");
+    let links = links_of(&live);
+    let ids: Vec<i64> = {
+        let mut statement = live.prepare("SELECT id FROM expenses ORDER BY id LIMIT 20").unwrap();
+        statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap()
+    };
+    store::write::expenses::retag_many(&mut live, &ids, &[4, 10], &[0, 1, 3], later(1)).unwrap();
+    assert_ne!(links_of(&live), links);
+
+    restore(&mut live, &backup).unwrap();
+
+    assert_eq!(links_of(&live), links);
+    assert_register_matches_tables(&live);
+    drop(live);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
