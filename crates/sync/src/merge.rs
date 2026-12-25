@@ -104,7 +104,7 @@ mod tests {
     fn any_op() -> impl Strategy<Value = Payload> {
         (0..3usize, 0..4u64, 0..3u16, 0..3usize).prop_map(|(id, ms, counter, device)| {
             let stamp = hlc(ms, counter, DEVICES[device]);
-            if (ms + u64::from(counter) + device as u64) % 3 == 0 {
+            if (ms + u64::from(counter) + device as u64).is_multiple_of(3) {
                 Payload::tombstone(EntityKind::Expense, IDS[id], stamp)
             } else {
                 upsert(IDS[id], stamp, &format!("{ms}-{counter}-{device}"))
