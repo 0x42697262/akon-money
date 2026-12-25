@@ -105,7 +105,9 @@ fn take_dirty(conn: &Connection) -> Result<Dirty, StoreError> {
     Ok(dirty)
 }
 
-/// Captures every entity the current transaction changed (see the module docs).
+/// Captures every entity the current transaction changed (see the module docs). Upserts are
+/// written before tombstones, so a device that pulls a large change page by page (a restore) shows
+/// old plus new rows, never an empty ledger (§14.7 step 5).
 pub(crate) fn flush(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {
     for _ in 0..MAX_FLUSH_ROUNDS {
         let dirty = take_dirty(conn)?;
@@ -116,22 +118,63 @@ pub(crate) fn flush(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreEr
             return Ok(());
         };
         let own = account::own_ids(conn, &account)?;
-        let renumbered = capture_tags(conn, &mut account, &dirty.tags, now)?;
-        for key in &dirty.settings {
-            if !is_device_only(key) {
-                let current = state::setting(conn, key)?;
-                capture_simple(conn, &mut account, EntityKind::Setting, setting_id(key), current, now)?;
+        let before = resolve(&register::live_tags(conn)?);
+        let mut tags = (Vec::new(), Vec::new());
+        for id in &dirty.tags {
+            let table = state::tag(conn, *id)?;
+            match table {
+                Some(table) => tags.0.push((*id, table)),
+                None => tags.1.push(*id),
             }
         }
+        let mut settings = (Vec::new(), Vec::new());
+        for key in dirty.settings.iter().filter(|key| !is_device_only(key)) {
+            match state::setting(conn, key)? {
+                Some(table) => settings.0.push(table),
+                None => settings.1.push(setting_id(key)),
+            }
+        }
+        let mut rates = (Vec::new(), Vec::new());
         for (from, to, date) in &dirty.rates {
-            let current = state::rate(conn, from, to, date)?;
-            let id = sync::ids::rate_id(from, to, date);
-            capture_simple(conn, &mut account, EntityKind::Rate, id, current, now)?;
+            match state::rate(conn, from, to, date)? {
+                Some(table) => rates.0.push(table),
+                None => rates.1.push(sync::ids::rate_id(from, to, date)),
+            }
         }
-        let resolution = resolve(&register::live_tags(conn)?);
+        let mut expenses = (Vec::new(), Vec::new());
         for id in &dirty.expenses {
-            capture_expense(conn, &mut account, *id, &resolution, now)?;
+            match state::expense(conn, *id)? {
+                Some((_, table)) => expenses.0.push(table),
+                None => expenses.1.push(*id),
+            }
         }
+
+        let renumbered = capture_tag_upserts(conn, &mut account, tags.0, &before, now)?;
+        for table in settings.0.into_iter().chain(rates.0) {
+            capture_simple(conn, &mut account, table.kind, table.id, Some(table), now)?;
+        }
+        let mut going: BTreeSet<Uuid> = tags.1.iter().copied().collect();
+        for id in &tags.1 {
+            if before.is_canonical(*id) {
+                going.extend(before.aliases_of(*id));
+            }
+        }
+        let staying: Vec<_> = register::live_tags(conn)?.into_iter().filter(|tag| !going.contains(&tag.id)).collect();
+        let resolution = resolve(&staying);
+        for table in expenses.0 {
+            capture_expense(conn, &mut account, table.id, Some(table), &resolution, now)?;
+        }
+
+        for id in expenses.1 {
+            capture_expense(conn, &mut account, id, None, &resolution, now)?;
+        }
+        for id in rates.1 {
+            capture_simple(conn, &mut account, EntityKind::Rate, id, None, now)?;
+        }
+        for id in settings.1 {
+            capture_simple(conn, &mut account, EntityKind::Setting, id, None, now)?;
+        }
+        capture_tag_tombstones(conn, &mut account, &tags.1, &before, now)?;
         account::save(conn, &account)?;
         for (from, to) in renumbered {
             follow_renumber(conn, &own, from, to, now)?;
@@ -257,11 +300,12 @@ fn capture_expense(
     conn: &Connection,
     account: &mut Account,
     id: Uuid,
+    table: Option<EntityState>,
     resolution: &TagResolution,
     now: DateTime<Utc>,
 ) -> Result<(), StoreError> {
     let current = live(register::get(conn, EntityKind::Expense, id)?);
-    let Some((_, table)) = state::expense(conn, id)? else {
+    let Some(table) = table else {
         if current.is_some() {
             write_op(conn, account, EntityKind::Expense, id, None, now)?;
         }
@@ -286,30 +330,20 @@ fn capture_expense(
     Ok(())
 }
 
-/// Captures dirty tags. A delete or rename of a canonical tag is applied to its live aliases too
-/// (R-3). Returns the materialized number changes, for the tag-number settings.
-fn capture_tags(
+/// Captures tags that still have a table row. A rename of a canonical tag is applied to its live
+/// aliases too (R-3). Returns the materialized number changes, for the tag-number settings.
+fn capture_tag_upserts(
     conn: &Connection,
     account: &mut Account,
-    dirty: &BTreeSet<Uuid>,
+    tags: Vec<(Uuid, EntityState)>,
+    resolution: &TagResolution,
     now: DateTime<Utc>,
 ) -> Result<Vec<(i64, i64)>, StoreError> {
-    let resolution = resolve(&register::live_tags(conn)?);
     let mut renumbered = Vec::new();
-    for id in dirty {
-        let current = live(register::get(conn, EntityKind::Tag, *id)?);
-        let aliases = if resolution.is_canonical(*id) { resolution.aliases_of(*id) } else { Vec::new() };
-        let Some(table) = state::tag(conn, *id)? else {
-            if current.is_some() {
-                write_op(conn, account, EntityKind::Tag, *id, None, now)?;
-                for alias in aliases {
-                    write_op(conn, account, EntityKind::Tag, alias, None, now)?;
-                }
-            }
-            continue;
-        };
+    for (id, table) in tags {
+        let current = live(register::get(conn, EntityKind::Tag, id)?);
         let new_number = table.state.get(field::NUMBER).and_then(Value::as_i64);
-        let shown_number = resolution.numbers.get(id).copied();
+        let shown_number = resolution.numbers.get(&id).copied();
         let unchanged = current
             .as_ref()
             .and_then(|row| row.state.as_ref())
@@ -320,9 +354,9 @@ fn capture_tags(
         let merged = overlay(current.as_ref(), &table.state);
         let old_name = current.as_ref().and_then(|row| row.text(field::NAME)).map(str::to_string);
         let new_name = table.state.get(field::NAME).and_then(Value::as_str).map(str::to_string);
-        write_op(conn, account, EntityKind::Tag, *id, Some(merged), now)?;
-        if old_name.is_some() && old_name != new_name {
-            for alias in aliases {
+        write_op(conn, account, EntityKind::Tag, id, Some(merged), now)?;
+        if old_name.is_some() && old_name != new_name && resolution.is_canonical(id) {
+            for alias in resolution.aliases_of(id) {
                 rename_alias(conn, account, alias, &table.state, now)?;
             }
         }
@@ -333,6 +367,30 @@ fn capture_tags(
         }
     }
     Ok(renumbered)
+}
+
+/// Captures tags whose table row is gone, and the live aliases of a deleted canonical tag (R-3).
+fn capture_tag_tombstones(
+    conn: &Connection,
+    account: &mut Account,
+    tags: &[Uuid],
+    resolution: &TagResolution,
+    now: DateTime<Utc>,
+) -> Result<(), StoreError> {
+    for id in tags {
+        if live(register::get(conn, EntityKind::Tag, *id)?).is_none() {
+            continue;
+        }
+        write_op(conn, account, EntityKind::Tag, *id, None, now)?;
+        if resolution.is_canonical(*id) {
+            for alias in resolution.aliases_of(*id) {
+                if live(register::get(conn, EntityKind::Tag, alias)?).is_some() {
+                    write_op(conn, account, EntityKind::Tag, alias, None, now)?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn rename_alias(

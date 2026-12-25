@@ -10,6 +10,7 @@ pub(crate) mod capture;
 pub(crate) mod materialize;
 pub mod outbox;
 pub(crate) mod register;
+pub(crate) mod restore;
 pub mod rules;
 pub mod snapshot;
 pub(crate) mod state;

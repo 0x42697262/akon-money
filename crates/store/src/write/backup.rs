@@ -26,6 +26,11 @@ pub fn restore_from_file(
     crate::read::backup::validate_current_db(&candidate)?;
     let repaired_dates = repair_dates(&mut candidate)?;
     fill_missing_entity_ids(&candidate)?;
+    if crate::sync::account::load(live)?.is_some() {
+        crate::sync::restore::restore_as_diff(live, &candidate, now)?;
+        return Ok(RestoreOutcome { repaired_dates });
+    }
+    crate::sync::snapshot::clear_sync_tables(&candidate)?;
 
     let backup = Backup::new(&candidate, live)?;
     backup.run_to_completion(BACKUP_PAGES_PER_STEP, Duration::from_millis(BACKUP_PAUSE_MILLIS), None)?;
