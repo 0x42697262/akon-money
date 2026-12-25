@@ -236,3 +236,12 @@ fn former_ids_still_count_as_own_for_the_rebase() {
         "the phone's own stays pending"
     );
 }
+
+#[test]
+fn a_new_device_joins_an_account_after_a_rotation() {
+    let (mut server, mut phone, _, _) = three();
+    phone.rotate(&mut server, &[DEVICE_A, DEVICE_B, DEVICE_C], later(2)).unwrap();
+    let fresh = Device::join(&server, PHONE_AGAIN, later(3));
+    assert_eq!(store::sync::account::load(&fresh.conn).unwrap().unwrap().key_epoch, 2);
+    assert_eq!(logical_state(&fresh.conn), logical_state(&phone.conn));
+}

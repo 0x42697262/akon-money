@@ -153,6 +153,7 @@ pub fn join(
         params![account_id.hyphenated().to_string(), device_id.hyphenated().to_string(), Hlc::zero(device_id).text()],
     )?;
     let mut account = account::load(&tx)?.ok_or(StoreError::Corrupt)?;
+    account.key_epoch = snapshot.key_epoch;
     check_snapshot(&account, snapshot)?;
     tx.execute_batch("DELETE FROM expenses; DELETE FROM tags; DELETE FROM exchange_rates;")?;
     let mut statement = tx.prepare("SELECT key FROM app_state")?;
