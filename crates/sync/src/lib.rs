@@ -24,6 +24,7 @@ pub mod hlc;
 pub mod ids;
 pub mod keys;
 pub mod kind;
+pub mod marks;
 pub mod merge;
 pub mod opaque;
 pub mod padding;
