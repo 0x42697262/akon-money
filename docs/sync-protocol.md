@@ -519,7 +519,10 @@ an out-of-band head comparison (fork consistency).
 `device_seqs` (every device's last `device_seq` covered), `entities` (every `sync_entity` row as a
 §4 payload with its `format_version`, tombstones included, unknown fields kept) and `held` (every op
 this device keeps in `sync_pending` or as an invalid value in `sync_rejected`, as plaintext with its
-`format_version`). Each `held` entry carries `op_id`, `device_id`, `format_version`, the padded
+`format_version`). In phase 2 every applied entity is format 1, so the snapshot labels each entity
+with the current `FORMAT_VERSION`; `sync_entity` keeps no per-row format, and must gain one
+(additively) before format 2 exists, or an entity applied under format 1 would be relabeled (gate B
+L7). Each `held` entry carries `op_id`, `device_id`, `format_version`, the padded
 plaintext body in lowercase hex and, for an invalid value, the `validation_version` it failed under
 (phase 2). `held` means compaction never drops an op that some device could not apply.
 `held` is bounded: deferred entries are kept (the server accepts only formats it knows), while
