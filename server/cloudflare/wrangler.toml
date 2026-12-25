@@ -45,10 +45,15 @@ new_sqlite_classes = ["AccountObject", "NameObject", "AddressObject"]
 binding = "BACKUPS"
 bucket_name = "akon-sync-backups"
 
-# Logs: one redacted line per request (route, status, code, account and request ids, sizes).
+# Logs: only the Worker's own redacted line per request (route, status, code, account and request
+# ids, sizes). Invocation logs stay off: they record request metadata, which may include the
+# authorization, x-akon-reauth and x-akon-recovery headers (threat model §5.3).
 [observability]
 enabled = true
 head_sampling_rate = 1
+
+[observability.logs]
+invocation_logs = false
 
 # Optional overrides of the protocol limits (plain values, not secrets); the defaults are the
 # constants of docs/sync-protocol.md §17.
