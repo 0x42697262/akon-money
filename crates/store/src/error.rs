@@ -330,6 +330,10 @@ pub enum StoreError {
     /// A sync table holds a value this app cannot read back.
     #[error("unreadable sync data")]
     Corrupt,
+    /// The device keystore could not seal the identity or the marks file (AndroidKeyStore in the
+    /// app): nothing was written.
+    #[error("the keystore could not seal a file")]
+    Keystore,
 }
 
 impl StoreError {
@@ -343,6 +347,7 @@ impl StoreError {
             Self::Io(_) => ErrorCode::FileFailed,
             Self::Sync(error) => sync_code(*error),
             Self::Corrupt => ErrorCode::StorageFailed,
+            Self::Keystore => ErrorCode::SyncKeystoreFailed,
         }
     }
 }

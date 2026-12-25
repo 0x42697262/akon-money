@@ -39,7 +39,8 @@ impl From<StoreError> for FfiError {
             | StoreError::Io(_)
             | StoreError::UnreadableDate { .. }
             | StoreError::Sync(_)
-            | StoreError::Corrupt => FfiError::Storage { code, detail },
+            | StoreError::Corrupt
+            | StoreError::Keystore => FfiError::Storage { code, detail },
         }
     }
 }
