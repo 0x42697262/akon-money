@@ -57,7 +57,7 @@ fn a_pending_identity_or_a_former_id_means_resume_never_mismatch() {
         0,
         "an unwritten file deletes the pending row"
     );
-    assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_entity") > 0, true);
+    assert!(count(&conn, "SELECT COUNT(*) FROM sync_entity") > 0);
     conn.execute("INSERT INTO sync_former_ids (device_id) VALUES (?1)", [DEVICE_B.to_string()]).unwrap();
     assert_eq!(
         check_on_open(&mut conn, &known(ACCOUNT, DEVICE_B)).unwrap(),
@@ -87,5 +87,5 @@ fn a_stage_without_a_pending_identity_is_deleted_on_open() {
     .unwrap();
     check_on_open(&mut conn, &known(ACCOUNT, DEVICE_A)).unwrap();
     assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_rejoin_stage"), 0);
-    assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_entity") > 0, true);
+    assert!(count(&conn, "SELECT COUNT(*) FROM sync_entity") > 0);
 }
