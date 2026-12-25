@@ -41,3 +41,25 @@ fn the_outbox_count_is_every_captured_edit_not_yet_acknowledged() {
     store::write::expenses::create(&mut conn, &expense(), now()).unwrap();
     assert_eq!(pending_count(&conn).unwrap(), 2);
 }
+
+#[test]
+fn a_custom_tag_or_a_renamed_or_deleted_seed_tag_is_data_a_join_would_replace() {
+    let mut conn = mem();
+    let tag = store::models::NewTag {
+        id: None,
+        name: "Board Games".into(),
+        color: "#123456".into(),
+        category: "Fun".into(),
+        is_transfer: false,
+    };
+    store::write::tags::create(&mut conn, &tag, now()).unwrap();
+    assert!(holds_data(&conn).unwrap(), "a custom tag");
+
+    let conn = mem();
+    conn.execute("UPDATE tags SET name = 'Kittens' WHERE id = 4", []).unwrap();
+    assert!(holds_data(&conn).unwrap(), "a renamed seed tag");
+
+    let conn = mem();
+    conn.execute("DELETE FROM tags WHERE id = 4", []).unwrap();
+    assert!(holds_data(&conn).unwrap(), "a deleted seed tag");
+}
