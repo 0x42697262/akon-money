@@ -50,6 +50,39 @@ impl Alloc {
     }
 }
 
+/// The records every main-currency sum may count, and how many were left out as "pending rebase"
+/// (§7.5): a positive expense whose main currency is not the setting's yet, so two main currencies
+/// are never added together.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settled {
+    pub counted: Vec<Expense>,
+    pub pending_rebase: usize,
+}
+
+/// An expense with the main currency its `main_amount_minor` is in (`None` for a record from
+/// before multi-currency, which always counts).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct InMainCurrency {
+    #[serde(flatten)]
+    pub expense: Expense,
+    #[serde(default)]
+    pub main_currency_code: Option<String>,
+}
+
+/// Splits `records` by the main currency setting `main_currency_code`.
+pub fn settle(records: &[InMainCurrency], main_currency_code: &str) -> Settled {
+    let mut settled = Settled { counted: Vec::with_capacity(records.len()), pending_rebase: 0 };
+    for record in records {
+        let other = record.main_currency_code.as_deref().is_some_and(|code| code != main_currency_code);
+        if other && record.expense.amount_minor > 0 {
+            settled.pending_rebase = settled.pending_rebase.saturating_add(1);
+        } else {
+            settled.counted.push(record.expense.clone());
+        }
+    }
+    settled
+}
+
 pub fn is_spending_expense(expense: &Expense) -> bool {
     expense.tags.iter().all(|tag| !tag.is_transfer)
 }
