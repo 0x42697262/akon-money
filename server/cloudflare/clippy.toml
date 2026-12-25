@@ -1,0 +1,7 @@
+# The Worker reads the clock only through worker::Date in src/lib.rs and passes it to the server
+# rules; the rest of the repo's clippy.toml names chrono, which this workspace does not use.
+allowed-idents-below-min-chars = ["_", "T", "K", "V", "E"]
+disallowed-methods = [
+    { path = "std::time::SystemTime::now", reason = "the Worker reads the clock through worker::Date only" },
+    { path = "std::time::Instant::now", reason = "the Worker reads the clock through worker::Date only" },
+]
