@@ -33,6 +33,8 @@ pub enum Refusal {
     DeviceSeqGap,
     CursorCompacted,
     SnapshotConflict,
+    KeyEpochStale,
+    DeviceRevoked,
 }
 
 /// The fake ordered server log of the phase-2 tests: append with a compare-and-set on the head,
@@ -45,6 +47,8 @@ pub struct Server {
     pub snapshot: Option<(String, Snapshot)>,
     pub last_device_seq: HashMap<Uuid, u64>,
     pub compacted_device_seq: HashMap<Uuid, u64>,
+    pub key_epoch: u32,
+    pub revoked: Vec<Uuid>,
     next_snapshot: u64,
 }
 
@@ -53,12 +57,47 @@ impl Server {
         self.log.last().map_or(self.base_seq, |op| op.seq)
     }
 
+    pub fn epoch(&self) -> u32 {
+        self.key_epoch.max(1)
+    }
+
+    /// A key rotation (§14.5 step 5): the new epoch's snapshot at the head replaces the log, and
+    /// every device but the rotating one is revoked.
+    pub fn rotate(&mut self, rotating: Uuid, snapshot: Snapshot, devices: &[Uuid]) -> Result<String, Refusal> {
+        if snapshot.key_epoch != self.epoch() + 1 || snapshot.base_seq != self.head() {
+            return Err(Refusal::SnapshotConflict);
+        }
+        self.revoked.extend(devices.iter().filter(|device| **device != rotating));
+        self.key_epoch = snapshot.key_epoch;
+        self.force_snapshot(snapshot)
+    }
+
+    fn force_snapshot(&mut self, snapshot: Snapshot) -> Result<String, Refusal> {
+        self.next_snapshot += 1;
+        let id =
+            Uuid::from_u128(0x5000_0000_0000_4000_8000_0000_0000_0000 + u128::from(self.next_snapshot)).to_string();
+        for op in self.log.iter().filter(|op| op.seq <= snapshot.base_seq) {
+            let compacted = self.compacted_device_seq.entry(op.device).or_default();
+            *compacted = (*compacted).max(op.device_seq);
+        }
+        self.log.retain(|op| op.seq > snapshot.base_seq);
+        self.base_seq = snapshot.base_seq;
+        self.snapshot = Some((id.clone(), snapshot));
+        Ok(id)
+    }
+
     pub fn append(&mut self, base_seq: u64, envelopes: &[Vec<u8>]) -> Result<Vec<Ack>, Refusal> {
         let mut acks = Vec::new();
         let mut fresh = Vec::new();
         let mut expected: HashMap<Uuid, u64> = self.last_device_seq.clone();
         for envelope in envelopes {
             let (header, _, _) = decode_header(envelope).unwrap();
+            if self.revoked.contains(&header.device_id) {
+                return Err(Refusal::DeviceRevoked);
+            }
+            if header.key_epoch != self.epoch() {
+                return Err(Refusal::KeyEpochStale);
+            }
             if let Some(stored) = self.log.iter().find(|op| op.op_id == header.op_id) {
                 acks.push(Ack { op_id: header.op_id, seq: Some(stored.seq) });
                 continue;
@@ -247,6 +286,51 @@ impl Device {
         self.pull(server, PAGE, at)?;
         self.push(server, at)?;
         self.pull(server, PAGE, at)
+    }
+
+    /// A key rotation from this device (§14.5): push and pull to the head, clamp far-future HLCs,
+    /// then the new epoch's snapshot; every other device is revoked.
+    pub fn rotate(&mut self, server: &mut Server, devices: &[Uuid], at: DateTime<Utc>) -> Result<(), SyncFailure> {
+        self.sync(server, at)?;
+        store::sync::rotation::clamp(&mut self.conn, at)?;
+        let mut snapshot = store::sync::snapshot::build(&self.conn, true)?;
+        snapshot.key_epoch += 1;
+        snapshot.base_seq = server.head();
+        let id = server.rotate(self.id, snapshot.clone(), devices)?;
+        store::sync::rotation::rotated(&mut self.conn, snapshot.key_epoch, &id, snapshot.base_seq)?;
+        Ok(())
+    }
+
+    /// Signs in again to the same account under `new_id` (§14.3 re-join), keeping offline edits.
+    pub fn rejoin(
+        &mut self,
+        server: &Server,
+        new_id: Uuid,
+        at: DateTime<Utc>,
+    ) -> Result<store::sync::rejoin::RejoinReport, SyncFailure> {
+        store::sync::rejoin::begin(&mut self.conn, ACCOUNT, new_id)?;
+        let (snapshot_id, snapshot) = server.snapshot.clone().unwrap();
+        store::sync::rejoin::stage_snapshot(&mut self.conn, &snapshot, &snapshot_id)?;
+        loop {
+            let after = store::sync::rejoin::staged_seq(&self.conn)?;
+            let (ops, more) = server.pull(after, PAGE)?;
+            let incoming: Vec<IncomingOp> = ops
+                .iter()
+                .map(|op| {
+                    let (header, padded_body) = PlaintextTestSealer.open(&op.envelope).unwrap();
+                    IncomingOp { seq: op.seq, header, padded_body }
+                })
+                .collect();
+            store::sync::rejoin::stage_ops(&mut self.conn, &incoming)?;
+            if !more {
+                break;
+            }
+        }
+        let zone = zone();
+        let context = PullContext { zone: &zone, revoked: self.revoked.clone(), at_head: true };
+        let report = store::sync::rejoin::complete(&mut self.conn, &context, at)?;
+        self.id = new_id;
+        Ok(report)
     }
 
     /// Writes a snapshot of this device's register and commits it (§11).
