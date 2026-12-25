@@ -14,27 +14,131 @@ use crate::opaque::{self, LoginState, RegistrationState, ServerKey};
 use crate::passphrase::{self, Assessment, Passphrase};
 use crate::recovery::RecoveryKey;
 
+/// What a `Debug` print shows in place of a wrap, an OPAQUE message or a hash: only its length.
+struct Redacted(usize);
+
+impl std::fmt::Debug for Redacted {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "<redacted, {} bytes>", self.0)
+    }
+}
+
+impl std::fmt::Debug for RegistrationAnswer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RegistrationAnswer")
+            .field("registration_response", &Redacted(self.registration_response.len()))
+            .field("ksf_version", &self.ksf_version)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for LoginAnswer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("LoginAnswer")
+            .field("credential_response", &Redacted(self.credential_response.len()))
+            .field("ksf_version", &self.ksf_version)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for WrapState {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("WrapState")
+            .field("account_id", &self.account_id)
+            .field("key_epoch", &self.key_epoch)
+            .field("wrap_p", &Redacted(self.wrap_p.len()))
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for SignUpRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SignUpRequest")
+            .field("account_id", &self.account_id)
+            .field("account_name", &self.account_name)
+            .field("registration_upload", &Redacted(self.registration_upload.len()))
+            .field("wrap_p", &Redacted(self.wrap_p.len()))
+            .field("wrap_r", &Redacted(self.wrap_r.len()))
+            .field("recovery_auth_hash", &Redacted(self.recovery_auth_hash.len()))
+            .field("ksf_version", &self.ksf_version)
+            .field("device_id", &self.device_id)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for PassphraseUpload {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PassphraseUpload")
+            .field("registration_upload", &Redacted(self.registration_upload.len()))
+            .field("wrap_p", &Redacted(self.wrap_p.len()))
+            .field("wrap_p_version", &self.wrap_p_version)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for RecoveryState {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RecoveryState")
+            .field("account_id", &self.account_id)
+            .field("key_epoch", &self.key_epoch)
+            .field("wrap_r", &Redacted(self.wrap_r.len()))
+            .field("wrap_p_version", &self.wrap_p_version)
+            .field("wrap_p_generation", &self.wrap_p_generation)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for RotationRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RotationRequest")
+            .field("expected_epoch", &self.expected_epoch)
+            .field("new_epoch", &self.new_epoch)
+            .field("wrap_p", &Redacted(self.wrap_p.len()))
+            .field("wrap_r", &Redacted(self.wrap_r.len()))
+            .field("recovery_auth_hash", &Redacted(self.recovery_auth_hash.len()))
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for RecoveryKeyRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RecoveryKeyRequest")
+            .field("wrap_r", &Redacted(self.wrap_r.len()))
+            .field("wrap_r_version", &self.wrap_r_version)
+            .field("recovery_auth_hash", &Redacted(self.recovery_auth_hash.len()))
+            .finish()
+    }
+}
+
 /// The first key epoch, wrap version and passphrase generation of a new account (§5, §6).
 pub const FIRST_EPOCH: u32 = 1;
 pub const FIRST_WRAP_VERSION: u32 = 1;
 pub const FIRST_GENERATION: u32 = 1;
 
 /// The server's `*/start` answer to a registration request.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct RegistrationAnswer {
     pub registration_response: Vec<u8>,
     pub ksf_version: u32,
 }
 
 /// The server's `login/start` or `reauth/start` answer.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LoginAnswer {
     pub credential_response: Vec<u8>,
     pub ksf_version: u32,
 }
 
 /// The wrap state a `login/finish` or `reauth/finish` returns.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WrapState {
     pub account_id: Uuid,
     pub key_epoch: u32,
@@ -50,7 +154,7 @@ pub struct SignUp {
 }
 
 /// What `register/finish` sends (§14.2 step 4, §15).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SignUpRequest {
     pub account_id: Uuid,
     pub account_name: String,
@@ -241,7 +345,7 @@ pub struct WrapBase<'key> {
 }
 
 /// What `PUT /passphrase`, `recovery/finish` or a reset's rotation sends for the passphrase.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct PassphraseUpload {
     pub registration_upload: Vec<u8>,
     pub wrap_p: Vec<u8>,
@@ -291,7 +395,7 @@ pub struct Recovery {
 }
 
 /// What `recovery/start` returns (§15).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct RecoveryState {
     pub account_id: Uuid,
     pub key_epoch: u32,
@@ -372,7 +476,7 @@ pub fn check_reset_passphrase(
 }
 
 /// What `POST /keys/rotate` sends for the keys (§14.5 step 3, 5).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct RotationRequest {
     pub expected_epoch: u32,
     pub new_epoch: u32,
@@ -435,7 +539,7 @@ pub fn rotate(
 }
 
 /// What `PUT /recovery-key` sends (§14.4).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct RecoveryKeyRequest {
     pub wrap_r: Vec<u8>,
     pub wrap_r_version: u32,

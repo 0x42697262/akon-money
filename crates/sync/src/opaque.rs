@@ -94,17 +94,37 @@ impl<K: Ksf> std::fmt::Debug for LoginState<K> {
 }
 
 /// What a finished registration sends (`registration_upload`) and keeps (`export_key`).
-#[derive(Debug)]
 pub struct Registered {
     pub upload: Vec<u8>,
     pub export_key: ExportKey,
 }
 
 /// What a finished login sends (`credential_finalization`) and keeps (`export_key`).
-#[derive(Debug)]
 pub struct LoggedIn {
     pub finalization: Vec<u8>,
     pub export_key: ExportKey,
+}
+
+impl std::fmt::Debug for Registered {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "Registered {{ upload: <redacted, {} bytes>, export_key: {:?} }}",
+            self.upload.len(),
+            self.export_key
+        )
+    }
+}
+
+impl std::fmt::Debug for LoggedIn {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "LoggedIn {{ finalization: <redacted, {} bytes>, export_key: {:?} }}",
+            self.finalization.len(),
+            self.export_key
+        )
+    }
 }
 
 /// Starts a registration: the state to keep and the `registration_request` to send.
