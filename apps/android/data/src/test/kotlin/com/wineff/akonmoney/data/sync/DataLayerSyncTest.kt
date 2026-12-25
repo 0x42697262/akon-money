@@ -17,8 +17,11 @@ import com.wineff.akonmoney.data.syncIdentityDir
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.ffi.HttpSender
 import com.wineff.akonmoney.ffi.KeystoreSealer
+import com.wineff.akonmoney.ffi.RecoveryKeyNoticeOut
 import com.wineff.akonmoney.ffi.SyncClientInterface
 import com.wineff.akonmoney.ffi.SyncConfig
+import com.wineff.akonmoney.ffi.SyncStateOut
+import com.wineff.akonmoney.ffi.SyncStatusOut
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -51,6 +54,9 @@ class DataLayerSyncTest {
 
     private class Unpushed : SyncClientInterface by UnusedClient {
         override fun hasUnpushed(): Boolean = true
+
+        override fun status(): SyncStatusOut =
+            SyncStatusOut(SyncStateOut.SIGNED_IN, 0uL, 1u, 0uL, RecoveryKeyNoticeOut.NONE, "juan", null)
     }
 
     @Test
@@ -79,6 +85,28 @@ class DataLayerSyncTest {
             Thread.sleep(POLL_MILLIS)
         }
         assertEquals(1, work.getWorkInfosForUniqueWork(SyncConstants.WORK_NOW).get().size)
+        scope.cancel()
+    }
+
+    @Test
+    fun `a foreground request on a signed-in phone asks for a sync`() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val data = DataLayer(
+            context = context,
+            scope = scope,
+            rateSource = RateSource { _, _, _ -> error("unused") },
+            dispatcher = Dispatchers.IO,
+            clock = clockAt("2026-11-15T04:00:00Z"),
+            databaseName = "sync-foreground.db",
+            syncConfiguration = SyncConfiguration.of("https://sync.example.invalid", KEY_HEX),
+            openCore = { SyncingCore(FakeStore(), Unpushed()) },
+        )
+        runBlocking { data.sync.requestSync() }
+        assertEquals(1, WorkManager.getInstance(context).getWorkInfosForUniqueWork(SyncConstants.WORK_NOW).get().size)
         scope.cancel()
     }
 
