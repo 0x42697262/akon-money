@@ -26,8 +26,9 @@ Synced entity kinds in v1:
 | `rate` | one `exchange_rates` row | UUIDv5(`SYNC_UUID_NAMESPACE`, `"rate:" + from + "/" + to + "/" + rate_date`) |
 
 Settings and rates use name-based ids, so two devices that write the same key or fetch the same
-rate address the same entity. `SYNC_UUID_NAMESPACE` is generated once in phase 2 and then frozen
-(**open O-1**: its value).
+rate address the same entity. `SYNC_UUID_NAMESPACE` was generated once in phase 2 and is frozen:
+`4da72970-a35f-402b-8771-1c4b919596e5` (O-1, decided in phase 2). Changing it would give every
+setting and rate a new id, so it never changes.
 
 ## 2. Identifiers
 
@@ -1526,7 +1527,7 @@ review.
 
 | # | Item | Decide in |
 |---|---|---|
-| O-1 | The value of `SYNC_UUID_NAMESPACE` | phase 2 |
+| O-1 | **DECIDED (phase 2):** `SYNC_UUID_NAMESPACE` = `4da72970-a35f-402b-8771-1c4b919596e5`, frozen (§1) | done |
 | O-2 | Account identifier: a user-chosen name or a generated id printed on the recovery sheet | phase 3 |
 | O-3 | **DECIDED 2026-12-25 (A1):** tag numbers are synced data, the same on every device; identity is the UUID; expense ids stay local (§4, §7.4) | done |
 | O-4 | **DECIDED 2026-12-25 (A2):** the same tag name means the same tag; offline duplicates merge deterministically on every device (§7.4) | done |
