@@ -23,7 +23,10 @@ class SecurityPostureTest {
         val found = mutableListOf<Pair<String, Map<String, String>>>()
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             if (parser.eventType == XmlPullParser.START_TAG) {
-                val attributes = (0 until parser.attributeCount).associate { parser.getAttributeName(it) to parser.getAttributeValue(it) }
+                val attributes = (0 until parser.attributeCount).associate {
+                    parser.getAttributeName(it) to
+                        parser.getAttributeValue(it)
+                }
                 found += parser.name to attributes
             }
         }

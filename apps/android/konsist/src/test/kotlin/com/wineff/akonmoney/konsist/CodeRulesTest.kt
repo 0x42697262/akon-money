@@ -27,7 +27,9 @@ private val SYSTEM_TIME =
 private const val SCOPE_HOME = "app/src/main/kotlin/com/wineff/akonmoney/ApplicationScope.kt"
 private val AD_HOC_SCOPE = Regex("""\b(CoroutineScope|SupervisorJob)\(|\bGlobalScope\b""")
 private val CONSOLE_OUTPUT =
-    Regex("""\bandroid\.util\.Log\b|\bLog\.(v|d|i|w|e|wtf)\(|\b(println|print)\(|\.printStackTrace\(|\bSystem\.(out|err)\b""")
+    Regex(
+        """\bandroid\.util\.Log\b|\bLog\.(v|d|i|w|e|wtf)\(|\b(println|print)\(|\.printStackTrace\(|\bSystem\.(out|err)\b""",
+    )
 private val EXEMPT_CATCH_NAME = Regex("""catch\s*\(\s*(ignore|expected)\w*\s*:""")
 private val OF_PATTERN = Regex("""\bofPattern\(""")
 private val ERROR_TEXT =
