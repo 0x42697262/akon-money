@@ -119,6 +119,7 @@ pub fn sign_up(conn: &mut Connection, account_id: Uuid, device_id: Uuid, now: Da
         register::put(&tx, &payload)?;
     }
     save(&tx, &account)?;
+    tx.execute("DELETE FROM sync_pending_identity", [])?;
     tx.commit()?;
     Ok(())
 }
