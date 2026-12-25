@@ -138,7 +138,8 @@ pub fn stamp_local(last: &Hlc, now_ms: u64, winner: Option<&Hlc>) -> Result<Stam
 }
 
 /// The device's new stored value after receiving `remote` (§3 rule 2). Never fails: a remote
-/// value beyond the drift is ignored, and a local clock that cannot advance keeps `last`.
+/// value beyond the drift is ignored, and a value that would reach `HLC_MS_LOCAL_LIMIT` keeps
+/// `last`, so a wrong clock never locks out local writes once it is fixed.
 pub fn receive(last: &Hlc, remote: &Hlc, now_ms: u64) -> Hlc {
     if remote.ms > now_ms.saturating_add(MAX_CLOCK_DRIFT_MS) {
         return device_step(last, now_ms).unwrap_or(*last);
@@ -153,7 +154,7 @@ pub fn receive(last: &Hlc, remote: &Hlc, now_ms: u64) -> Hlc {
     } else {
         0
     };
-    ticked(ms, counter, last.device()).filter(|next| next.ms < HLC_MS_REJECT_AT).unwrap_or(*last)
+    ticked(ms, counter, last.device()).filter(|next| next.ms < HLC_MS_LOCAL_LIMIT).unwrap_or(*last)
 }
 
 #[cfg(test)]
@@ -308,6 +309,15 @@ mod tests {
         assert_eq!(device_step(&last, HLC_MS_LOCAL_LIMIT - 1), Ok(hlc(HLC_MS_LOCAL_LIMIT - 1, 0, DEVICE_A)));
         let stuck = hlc(HLC_MS_LOCAL_LIMIT - 1, u16::MAX, DEVICE_A);
         assert_eq!(device_step(&stuck, NOW), Err(SyncError::DeviceClockWrong));
+    }
+
+    #[test]
+    fn receive_under_a_wrong_clock_never_moves_the_clock_to_the_local_limit() {
+        let last = hlc(NOW, 0, DEVICE_A);
+        let wrong_now = HLC_MS_LOCAL_LIMIT + 1_000;
+        let remote = hlc(HLC_MS_LOCAL_LIMIT + 500, 0, DEVICE_B);
+        assert_eq!(receive(&last, &remote, wrong_now), last);
+        assert_eq!(device_step(&receive(&last, &remote, wrong_now), NOW + 1), Ok(hlc(NOW + 1, 0, DEVICE_A)));
     }
 
     #[test]
