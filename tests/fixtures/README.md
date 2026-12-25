@@ -15,6 +15,7 @@ older-schema files keep the bytes they had when their schema was current.
 | `synthetic-v5.db` | Same data at schema v5 (no `app_state`), for restore/upgrade tests | same |
 | `synthetic-expenses.json` | `ExpenseRecord[]` exactly as the app loads them (`list_expenses`, sort oldest, all pages), one record per line | same |
 | `synthetic-tags.json` | `Tag[]` as `list_tags` returns them | same |
+| `sync/vectors.json` | Frozen sync crypto vectors (`docs/sync-protocol.md` §19.2): every key label, `W_p` and `W_r`, the recovery key form and checksum, an envelope, the payload JSON of each kind, the snapshot chunk AAD and Argon2id at the protocol's parameters; checked against Python's `hmac`/`hashlib` when made | generated once with `AKON_WRITE_SYNC_VECTORS=1 cargo test -p sync --test vectors` (frozen; the test never overwrites it) |
 | `goldens/*.json` | Outputs of the original TypeScript analytics engines over `synthetic-expenses.json` (frozen; the TS app was removed) | generated before e03f012 |
 
 ## What the dataset contains on purpose

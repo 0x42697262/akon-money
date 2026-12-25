@@ -8,6 +8,7 @@ pub mod account;
 pub mod apply;
 pub(crate) mod capture;
 pub mod identity;
+pub mod identity_file;
 pub(crate) mod materialize;
 pub mod outbox;
 pub(crate) mod register;

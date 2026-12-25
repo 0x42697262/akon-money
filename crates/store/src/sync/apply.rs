@@ -5,11 +5,12 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use sync::constants::{FORMAT_VERSION, MS_PER_DAY, REBASE_FALLBACK_DAYS, VALIDATION_VERSION};
-use sync::envelope::OpHeader;
+use sync::envelope::{decode_header, AeadSealer, OpHeader, Sealer};
 use sync::error::{SyncError, TamperCheck};
 use sync::hlc::receive;
 use sync::ids::setting_id;
 use sync::kind::EntityKind;
+use sync::marks::Marks;
 use sync::merge::{decide, Decision};
 use sync::payload::{state as field, Payload};
 use sync::tags::resolve;
@@ -55,8 +56,12 @@ pub struct PageReport {
     pub skipped: Vec<SyncError>,
 }
 
+/// TEST ONLY (feature `plaintext-sync`): the app pulls through [`apply_sealed_page`], which runs
+/// the `Aead` and `Rollback` checks this skips.
+///
 /// Applies one page of pulled ops in one transaction (§9 pull step 1): checks, validation, last
 /// writer wins, materialization, then the automatic writes when the page reaches the head.
+#[cfg(any(test, feature = "plaintext-sync"))]
 pub fn apply_page(
     conn: &mut Connection,
     ops: &[IncomingOp],
@@ -64,7 +69,107 @@ pub fn apply_page(
     now: DateTime<Utc>,
 ) -> Result<PageReport, StoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let mut account = account::load(&tx)?.ok_or(StoreError::Corrupt)?;
+    let report = apply_in(&tx, ops, context, now)?;
+    tx.commit()?;
+    Ok(report)
+}
+
+/// One pulled op as the server returned it: its seq and the sealed envelope.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SealedOp {
+    pub seq: u64,
+    pub envelope: Vec<u8>,
+}
+
+/// A page of `GET /v1/ops`: the ops and the server's `head_seq`.
+#[derive(Debug, Clone, Copy)]
+pub struct SealedPage<'ops> {
+    pub ops: &'ops [SealedOp],
+    pub head_seq: u64,
+}
+
+/// [`apply_page`] for sealed envelopes, with every §10 check in its order: the head against the
+/// rollback marks (the larger of `marks` and the database), then per op the seq, the epoch (newer:
+/// `KeyEpochChanged`, older: `Rollback`), the account (`Header`), the AEAD under `K_op` with the
+/// header as AAD (`Aead`), then `DeviceSeq` and `OwnOps`. Nothing is decrypted before the epoch
+/// check. Returns the raised marks for the caller to write to the marks file after the commit.
+pub fn apply_sealed_page(
+    conn: &mut Connection,
+    page: &SealedPage,
+    sealer: &AeadSealer,
+    marks: &Marks,
+    context: &PullContext,
+    now: DateTime<Utc>,
+) -> Result<(PageReport, Marks), StoreError> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let account = account::load(&tx)?.ok_or(StoreError::Corrupt)?;
+    let merged = marks.merged(&database_marks(&tx, &account)?);
+    merged.check_head(account.key_epoch, page.head_seq)?;
+    let mut incoming = Vec::with_capacity(page.ops.len());
+    let mut expected = account.pulled_seq;
+    for op in page.ops {
+        if op.seq > page.head_seq {
+            return Err(SyncError::TamperSuspected { check: TamperCheck::Rollback }.into());
+        }
+        if op.seq <= expected {
+            continue;
+        }
+        if Some(op.seq) != expected.checked_add(1) {
+            return Err(SyncError::TamperSuspected { check: TamperCheck::SeqGap }.into());
+        }
+        incoming.push(open_sealed(op, account.key_epoch, account.account_id, sealer)?);
+        expected = op.seq;
+    }
+    let report = apply_in(&tx, &incoming, context, now)?;
+    account::raise_head_mark(&tx, page.head_seq)?;
+    tx.commit()?;
+    let mut raised = merged;
+    raised.raise_head(account.key_epoch, page.head_seq);
+    Ok((report, raised))
+}
+
+/// The marks the database holds (`sync_account`): its epoch, its head mark (never below the cursor:
+/// seqs this device pulled or had acknowledged exist on the server), and its snapshot base.
+pub(crate) fn database_marks(conn: &Connection, account: &Account) -> Result<Marks, StoreError> {
+    let head: i64 = conn.query_row("SELECT head_high_water FROM sync_account", [], |row| row.get(0))?;
+    Ok(Marks {
+        key_epoch: account.key_epoch,
+        head_seq: u64::try_from(head).unwrap_or_default().max(account.pulled_seq),
+        snapshot_base_seq: account.snapshot_base_seq,
+        ..Marks::default()
+    })
+}
+
+/// Opens one sealed op in the §10 order: the epoch first (newer: `KeyEpochChanged`, older:
+/// `Rollback`, nothing decrypted), then the account (`Header`), then the AEAD (`Aead`).
+pub(crate) fn open_sealed(
+    op: &SealedOp,
+    key_epoch: u32,
+    account_id: Uuid,
+    sealer: &AeadSealer,
+) -> Result<IncomingOp, StoreError> {
+    let aead = SyncError::TamperSuspected { check: TamperCheck::Aead };
+    let (claimed, _, _) = decode_header(&op.envelope).ok_or(aead)?;
+    if claimed.key_epoch > key_epoch {
+        return Err(SyncError::KeyEpochChanged.into());
+    }
+    if claimed.key_epoch < key_epoch {
+        return Err(SyncError::TamperSuspected { check: TamperCheck::Rollback }.into());
+    }
+    if claimed.account_id != account_id {
+        return Err(SyncError::TamperSuspected { check: TamperCheck::Header }.into());
+    }
+    let (header, padded_body) = sealer.open(&op.envelope).ok_or(aead)?;
+    Ok(IncomingOp { seq: op.seq, header, padded_body })
+}
+
+fn apply_in(
+    tx: &Connection,
+    ops: &[IncomingOp],
+    context: &PullContext,
+    now: DateTime<Utc>,
+) -> Result<PageReport, StoreError> {
+    let mut account = account::load(tx)?.ok_or(StoreError::Corrupt)?;
     let mut previous = Previous::new();
     let mut report = PageReport::default();
     for op in ops {
@@ -75,7 +180,7 @@ pub fn apply_page(
             return Err(SyncError::TamperSuspected { check: TamperCheck::SeqGap }.into());
         }
         check_header(&account, &op.header)?;
-        check_device_seq(&tx, &account, &op.header)?;
+        check_device_seq(tx, &account, &op.header)?;
         let outcome = classify_body_up_to(
             FORMAT_VERSION,
             op.header.format_version,
@@ -83,12 +188,11 @@ pub fn apply_page(
             &op.padded_body,
             &StoreRules,
         );
-        record(&tx, &mut account, &mut previous, op, outcome, now, &mut report)?;
+        record(tx, &mut account, &mut previous, op, outcome, now, &mut report)?;
         account.pulled_seq = op.seq;
     }
-    account::save(&tx, &account)?;
-    finish(&tx, &previous, context, now, &mut report)?;
-    tx.commit()?;
+    account::save(tx, &account)?;
+    finish(tx, &previous, context, now, &mut report)?;
     Ok(report)
 }
 

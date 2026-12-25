@@ -10,8 +10,11 @@ use sync::envelope::OpHeader;
 use sync::error::{SyncError, TamperCheck};
 use sync::hlc::Hlc;
 use sync::ids::parse_canonical;
+use sync::keys::EpochKeys;
+use sync::marks::Marks;
 use sync::padding::pad;
 use sync::snapshot::{bound_held, hex_decode, hex_encode, HeldEntry, Snapshot, SnapshotEntity};
+use sync::snapshot_crypto::{open_snapshot, SnapshotPlace};
 use sync::validate::{classify_body, classify_json};
 use sync::Uuid;
 
@@ -90,10 +93,23 @@ pub fn committed(conn: &mut Connection, snapshot_id: &str, snapshot: &Snapshot) 
     Ok(())
 }
 
+/// TEST ONLY (feature `plaintext-sync`): the app loads through [`load_sealed`].
+///
 /// Loads a snapshot into the live register (a `410` or a fresh start, §11): every entity and held
 /// op goes through §7.3, device seqs and the cursor move to the snapshot's, and the outbox and own
 /// ops it covers are deleted.
+#[cfg(any(test, feature = "plaintext-sync"))]
 pub fn load(
+    conn: &mut Connection,
+    snapshot: &Snapshot,
+    snapshot_id: &str,
+    context: &PullContext,
+    now: DateTime<Utc>,
+) -> Result<PageReport, StoreError> {
+    load_opened(conn, snapshot, snapshot_id, context, now)
+}
+
+fn load_opened(
     conn: &mut Connection,
     snapshot: &Snapshot,
     snapshot_id: &str,
@@ -118,6 +134,64 @@ pub fn load(
     Ok(report)
 }
 
+/// Loads an encrypted snapshot (§11): the snapshot mark first (an older snapshot served again is
+/// `Rollback`), then every chunk's AEAD (`Aead`) and the document's place (`Header`), then
+/// [`load`]. Returns the raised marks for the marks file.
+pub fn load_sealed(
+    conn: &mut Connection,
+    chunks: &[Vec<u8>],
+    place: &SnapshotPlace,
+    keys: &EpochKeys,
+    marks: &Marks,
+    context: &PullContext,
+    now: DateTime<Utc>,
+) -> Result<(PageReport, Marks), StoreError> {
+    let merged = {
+        let account = account::load(conn)?.ok_or(StoreError::Corrupt)?;
+        if place.key_epoch > account.key_epoch {
+            return Err(SyncError::KeyEpochChanged.into());
+        }
+        if place.account_id != account.account_id {
+            return Err(SyncError::TamperSuspected { check: TamperCheck::Header }.into());
+        }
+        marks.merged(&crate::sync::apply::database_marks(conn, &account)?)
+    };
+    merged.check_snapshot(place.key_epoch, place.base_seq)?;
+    let snapshot = open_snapshot(keys, place, chunks)?;
+    let report = load_opened(conn, &snapshot, &place.snapshot_id.hyphenated().to_string(), context, now)?;
+    let mut raised = merged;
+    raised.raise_snapshot(place.key_epoch, place.base_seq);
+    Ok((report, raised))
+}
+
+/// The join of §14.3 from an encrypted snapshot: the snapshot mark of this account (a fresh
+/// install has none), then every chunk's AEAD and the document's place, then [`join`]. Returns
+/// the marks to write to the marks file.
+#[allow(clippy::too_many_arguments)]
+pub fn join_sealed(
+    conn: &mut Connection,
+    account_id: Uuid,
+    device_id: Uuid,
+    chunks: &[Vec<u8>],
+    place: &SnapshotPlace,
+    keys: &EpochKeys,
+    marks: &Marks,
+    context: &PullContext,
+    now: DateTime<Utc>,
+) -> Result<(PageReport, Marks), StoreError> {
+    if place.account_id != account_id {
+        return Err(SyncError::TamperSuspected { check: TamperCheck::Header }.into());
+    }
+    marks.check_snapshot(place.key_epoch, place.base_seq)?;
+    let snapshot = open_snapshot(keys, place, chunks)?;
+    let report =
+        join_opened(conn, account_id, device_id, &snapshot, &place.snapshot_id.hyphenated().to_string(), context, now)?;
+    let mut raised = *marks;
+    raised.raise_snapshot(place.key_epoch, place.base_seq);
+    raised.raise_head(place.key_epoch, place.base_seq);
+    Ok((report, raised))
+}
+
 fn check_snapshot(account: &Account, snapshot: &Snapshot) -> Result<(), StoreError> {
     if snapshot.snapshot_format != SNAPSHOT_FORMAT {
         return Err(SyncError::AppTooOld.into());
@@ -134,10 +208,25 @@ fn check_snapshot(account: &Account, snapshot: &Snapshot) -> Result<(), StoreErr
     Ok(())
 }
 
+/// TEST ONLY (feature `plaintext-sync`): the app joins through [`join_sealed`].
+///
 /// The join of §14.3 (signing in to another account, or a device with no sync data): every synced
 /// table is replaced by the snapshot's state; device-only settings stay. The caller has written the
 /// automatic backup first.
+#[cfg(any(test, feature = "plaintext-sync"))]
 pub fn join(
+    conn: &mut Connection,
+    account_id: Uuid,
+    device_id: Uuid,
+    snapshot: &Snapshot,
+    snapshot_id: &str,
+    context: &PullContext,
+    now: DateTime<Utc>,
+) -> Result<PageReport, StoreError> {
+    join_opened(conn, account_id, device_id, snapshot, snapshot_id, context, now)
+}
+
+fn join_opened(
     conn: &mut Connection,
     account_id: Uuid,
     device_id: Uuid,

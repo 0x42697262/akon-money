@@ -34,6 +34,8 @@ pub const FORMAT_VERSION: u16 = 1;
 pub const VALIDATION_VERSION: i64 = 1;
 /// Snapshot document format (§11).
 pub const SNAPSHOT_FORMAT: u32 = 1;
+/// Plaintext bytes per encrypted snapshot chunk (§11, §17; open O-17).
+pub const SNAPSHOT_CHUNK_BYTES: usize = 1 << 20;
 /// Smallest padding bucket; every bucket doubles it up to [`MAX_OP_PLAINTEXT_BYTES`] (§4).
 pub const PAD_BUCKET_MIN: usize = 1_024;
 /// Largest padded op body (§17).
@@ -49,3 +51,28 @@ pub const MS_PER_DAY: u64 = 86_400_000;
 /// Settings that never sync (§7.6, `docs/sync-app-state.md`).
 pub const DEVICE_ONLY_KEYS: [&str; 3] =
     ["akon-money:home-last-page:v1", "akon-money:history-last-page:v1", "akon-money:dynamic-color:v1"];
+/// Bytes of the recovery key and of its checksum (§14.1, §17).
+pub const RECOVERY_KEY_BYTES: usize = 32;
+pub const RECOVERY_CHECKSUM_BYTES: usize = 2;
+/// Passphrase length in code points after NFC (§13): the minimum the owner decided (NIST rev 4
+/// says 15) and the maximum, well above NIST's "at least 64".
+pub const PASSPHRASE_MIN_CODE_POINTS: usize = 12;
+pub const PASSPHRASE_MAX_CODE_POINTS: usize = 256;
+/// The meter (§13): below the first is "Weak" and refused; from the second on is "Strong".
+pub const PASSPHRASE_MIN_GUESSES_LOG10: f64 = 10.0;
+pub const PASSPHRASE_STRONG_GUESSES_LOG10: f64 = 14.0;
+/// The offline guessing rate the meter's time estimate assumes (display only).
+pub const ASSUMED_OFFLINE_GUESSES_PER_SECOND: f64 = 1e6;
+/// Account name length in code points after normalization (§2).
+pub const ACCOUNT_NAME_MIN_CODE_POINTS: usize = 3;
+pub const ACCOUNT_NAME_MAX_CODE_POINTS: usize = 64;
+/// Argon2id cost inside OPAQUE (§6, §17): RFC 9106's second recommended setting.
+pub const ARGON2_M_KIB: u32 = 65_536;
+pub const ARGON2_T: u32 = 3;
+pub const ARGON2_P: u32 = 4;
+/// The key-stretching version these parameters are; a server answering another one means the
+/// app must update (`SyncAppTooOld`).
+pub const KSF_VERSION: u32 = 1;
+/// The production server's static OPAQUE public key (§6). None until phase 4 deploys the server
+/// and pins it with a known-answer test; until then every OPAQUE flow fails closed.
+pub const PINNED_OPAQUE_SERVER_KEY: Option<[u8; 32]> = None;

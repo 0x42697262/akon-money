@@ -49,3 +49,17 @@ disallowed_methods = "warn"
 let_underscore_must_use = "warn"
 unwrap_used = "warn"
 expect_used = "warn"
+
+# Argon2id at the protocol's parameters (64 MiB, t = 3, p = 4) and the curve arithmetic of OPAQUE
+# take seconds per call unoptimized; tests run them optimized. Release builds are unaffected.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+
+[profile.dev.package.zxcvbn]
+opt-level = 3

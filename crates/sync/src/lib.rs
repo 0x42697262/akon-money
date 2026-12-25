@@ -17,16 +17,25 @@
 )]
 
 pub mod constants;
+pub mod crypto;
 pub mod envelope;
 pub mod error;
+pub mod flows;
 pub mod hlc;
+pub mod identity;
 pub mod ids;
+pub mod keys;
 pub mod kind;
+pub mod marks;
 pub mod merge;
+pub mod opaque;
 pub mod padding;
+pub mod passphrase;
 pub mod payload;
+pub mod recovery;
 pub mod rejoin;
 pub mod snapshot;
+pub mod snapshot_crypto;
 pub mod tag_settings;
 pub mod tags;
 pub mod validate;

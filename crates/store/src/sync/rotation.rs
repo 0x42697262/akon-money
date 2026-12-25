@@ -43,6 +43,7 @@ pub fn rotated(conn: &mut Connection, key_epoch: u32, snapshot_id: &str, base_se
     account.pulled_seq = base_seq;
     tx.execute("DELETE FROM sync_own_ops", [])?;
     account::save(&tx, &account)?;
+    account::restart_head_mark(&tx, base_seq)?;
     tx.commit()?;
     Ok(())
 }
@@ -62,6 +63,7 @@ pub fn reset(conn: &mut Connection, new_device: sync::Uuid) -> Result<(), StoreE
     account.next_device_seq = 1;
     account.hlc_last = account.hlc_last.with_device(new_device);
     account::save(&tx, &account)?;
+    tx.execute("DELETE FROM sync_pending_identity", [])?;
     tx.commit()?;
     Ok(())
 }

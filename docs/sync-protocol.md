@@ -192,6 +192,10 @@ Binary, big-endian. The 90-byte header is the AEAD associated data, byte for byt
   `passphrase_generation`). Whoever reads a wrap therefore always has the version it was
   sealed with. A client replacing a wrap seals it with the current version + 1; the server stores
   it only if that is its stored version + 1 (compare-and-set), else `409 WrapVersionStale`.
+- **Wrap labels** (decided in phase 3): the label in a wrap's AAD is the text of its HKDF `info`,
+  `akon-money/v1/wrap/passphrase` for `W_p` and `akon-money/v1/wrap/recovery` for `W_r`, so the two
+  AADs can never collide. All integers are big-endian. A wrap that does not open after the server
+  answered for an authenticated account is `SyncTamperSuspected { Aead }`.
 - **`W_p` also carries a passphrase generation:**
   `u32 version ‖ u32 passphrase_generation ‖ nonce ‖ ciphertext`, both bound in the AAD. The
   generation is 1 at sign-up and grows by one each time a passphrase is set (a passphrase change, a
@@ -203,9 +207,21 @@ Binary, big-endian. The 90-byte header is the AEAD associated data, byte for byt
   stores `ksf_version` with the account and returns it from every `*/start` call, before the client
   runs the key stretching; a client that does not know the version stops with `SyncAppTooOld`.
   Raising the parameters means a new registration (the passphrase-change flow).
+  - Phase 3 details: `ksf_version` 1 (`KSF_VERSION`) names these parameters. The key stretching is
+    the app's own `opaque-ke` `Ksf` over the accepted `argon2` 0.6.0 (the `argon2` feature of
+    `opaque-ke` 4.0.1, which would pull `argon2` 0.5, stays off), with the same 16 zero bytes of
+    salt that `opaque-ke`'s own Argon2 support uses (the stretched OPRF output is already unique
+    per user and server) and an output of Nh = 64 bytes.
+  - Every login binds the context string `akon-money/v1/opaque` (RFC 9807 §6.1), so a transcript
+    of this app is never valid for another application; the identities are the defaults (the
+    public keys).
 - **The pinned server key** (`PINNED_OPAQUE_SERVER_KEY`) is checked on every OPAQUE flow: the
   login and re-auth responses (§14.3), and the registration responses of sign-up, passphrase
-  change and recovery, before the registration upload is sent.
+  change and recovery, before the registration upload is sent. In a registration response the
+  key sits after the evaluated element, so the client checks it before any key stretching; in a
+  login response it is masked, so it is checked right after the proof and before `export_key` is
+  used. Until phase 4 deploys the server and pins its key with a known-answer test, the constant is
+  unset and every flow fails closed with `SyncServerKeyMismatch` (phase 3).
 - `auth_r` may go to the server in plain (over TLS): it is a 256-bit value derived with a label of
   its own, so it reveals nothing about `K_wrap_r`, and a fast hash is enough for it (the Signal
   recovery-password pattern). Recovery therefore keeps working even if the OPAQUE server setup is
@@ -511,6 +527,18 @@ Order: the epoch is checked before anything else. An op or a head with a **newer
 device holds is not tampering: it is `KeyEpochChanged`, and the device re-joins (§14.3) without
 trying to decrypt. An **older** epoch fails `Rollback`. Only then do `Header` and `Aead` run.
 
+**The head floor** (phase 3 round 2, gate B M2): the head a device checks against is the larger of
+its head mark and its own cursor (`pulled_seq`), and an acknowledgment raises the head mark to the
+highest acknowledged seq, because both prove those seqs exist on the server. So a server that loses
+ops right after acknowledging them (a rollback) answers `Rollback`, and an op whose seq is above the
+page's claimed `head_seq` is `Rollback` too. The re-join download checks the same against the
+staged cursor.
+
+The store's plaintext entry points (`apply_page`, `stage_snapshot`, `stage_ops`, `load`, `join`),
+which take bodies already opened and skip `Aead` and `Rollback`, exist only under a test feature
+(phase 3 round 2, gate A L8); the app has only the sealed ones, and a script test proves no
+test-only feature reaches `crates/ffi`.
+
 Not detectable in v1: a server that shows one device a frozen or forked view (it withholds new ops
 from it but keeps its log consistent). **Open O-7:** a hash chain over each device's envelopes and
 an out-of-band head comparison (fork consistency).
@@ -535,7 +563,11 @@ back when that device re-joins (§14.3).
 **Encryption.** Split the UTF-8 document into chunks of `SNAPSHOT_CHUNK_BYTES`; each chunk is
 XChaCha20-Poly1305 under `K_snap[e]` with AAD = `snapshot_format` ‖ `account_id` ‖ `snapshot_id` ‖
 `key_epoch` ‖ `base_seq` ‖ u32 chunk index ‖ u32 chunk count. The server cannot reorder, drop or
-swap chunks undetected.
+swap chunks undetected. Widths (decided in phase 3): `snapshot_format` u32, the two ids their 16
+raw bytes, `key_epoch` u32, `base_seq` u64, all big-endian; a chunk is `nonce ‖ ciphertext`
+(24-byte random nonce, tag last); an empty document is one chunk. A decrypted document whose own
+`account_id`, `key_epoch` or `base_seq` differs from the place its chunks are bound to is
+`SyncTamperSuspected { Header }`.
 
 **Who and when.** A device MAY write a snapshot when it has pulled to the head; ops it could not
 apply go into `held`. Its outbox may be non-empty: the register already holds those states, so the
@@ -648,6 +680,38 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
   (about 139 ms on a laptop CPU; GPU rigs are faster) with no limit. Length alone is not
   strength: `Password12345678` has 16 characters and is in every cracking list. So the blocklist
   should be large and the meter carries the rest.
+- **The bundled blocklist** (O-20, decided in phase 3, owner check): the SecLists file
+  `Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt` (the most common million
+  of Mark Burnett's ten million passwords), MIT-licensed, which allows bundling in a private
+  repository and an APK (the APK carries the MIT notice). Kept: every entry of 12 to 256 code points
+  after NFC, lowercasing and NFC again, distinct, sorted by bytes: 46,146 entries, 674,833 bytes.
+  The exact source commit and file hash are in `crates/sync/data/README.md`.
+- **Folded comparison** (phase 3 round 2, gate A L1): the blocklist and the context words also
+  compare a folded form of the passphrase: NFKC, the lowercase mapping, NFKC again, without
+  whitespace and without every code point of Unicode's `Default_Ignorable_Code_Point` property or
+  general category Cf (round 3, gate A2 L1: the Hangul fillers, U+034F, the variation selectors and
+  the prepended concatenation marks included; the table is generated from regex-syntax's Unicode
+  tables and checked code point by code point), and without trailing characters that are neither
+  letters nor digits. The folded list is a generated, compiled-in data file checked by a test, so
+  the first check folds nothing (round 3, gate A2 I1). So a
+  listed password with a trailing or inner space, a no-break or zero-width space, a trailing `!` or
+  full-width letters is refused. Only the comparison folds; OPAQUE gets the NFC passphrase as typed.
+  - **No edit distance.** NIST SP 800-63B rev 4 asks for a comparison with the blocklist, not for
+    fuzzy matching, and an edit-distance-1 match against 46,146 breach entries would refuse many
+    random-looking passphrases that merely sit near a leaked one. The fold removes the variations
+    that change nothing a person types on purpose; the meter judges the rest.
+  - **Look-alike letters** (Cyrillic `а е о р с` for Latin) are not folded: NFKC keeps them apart and
+    no accepted crate maps confusables. zxcvbn rates most such strings by their structure.
+- **Context-word derivatives** (decided in phase 3): the passphrase is refused when its folded letters
+  and digits alone (every other character removed), with or without trailing digits, equal a context
+  word's letters and digits, the account name's, or the account name joined before or after a
+  context word ("Akon Money 2026!!", "Juan.DelaCruz.1990" for `juan.delacruz`). zxcvbn also gets the
+  context words, whole and split (`akon`, `money`, `akonmoney`, `akon money`, `akon-money`), as user
+  inputs next to the account name, so leetspeak and repeats of them score low (gate A L2).
+- **zxcvbn limits** (phase 3): the crate estimates the first 100 code points only (a guard against
+  slow inputs), so a longer passphrase is judged by its start, which can only under-rate it; and it
+  reads the current year for its date patterns, so an estimate near a label boundary can move by
+  a year. The label boundaries themselves are pure and tested at exactly 10 and 14.
 - The recovery key needs no policy: it is 256 random bits.
 
 ## 14. Accounts, devices and key operations
@@ -658,9 +722,14 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
 SHA-256(`"akon-money/v1/recovery-checksum"` ‖ key)) = 34 bytes, written in Crockford base32 as 55
 characters in 11 groups of 5. 55 characters hold 275 bits, so the last 3 bits are zero, and a
 decoder treats non-zero spare bits as a typo. Input ignores case, spaces and hyphens and maps `I`,
-`L` → `1`, `O` → `0`. A checksum mismatch is caught offline (`RecoveryKeyTypo`). The app shows it
+`L` → `1`, `O` → `0`. A checksum mismatch is caught offline (`RecoveryKeyTypo`); a
+16-bit truncated hash misses a given typo with probability 2^-16 (about 1 key in 40 has some
+single-character substitution that passes), and a miss costs one `401` from the server, never a
+lockout or a leak, so the format stays (phase 3 round 2, gate A I1; a 32-bit checksum would need
+58 characters, which no longer fill groups of 5). The app shows it
 once, after the sign-up's local transaction (and after a key rotation or a replacement), blocks
-screenshots, and offers a printable sheet with the account name and server URL.
+screenshots, and offers a printable sheet with the account name and server URL. The groups are
+written with `-` between them (phase 3).
 
 **Recovery-key confirmation is account state, kept on the server.** Next to `W_r` the server
 stores, in the clear (none of it is secret): `wrap_r_version`, `wrap_r_created_by` (the
@@ -839,6 +908,12 @@ The old `device_id` stays revoked; its ops already in the log keep their HLCs.
   re-join's steps 3–4). The app then
   suggests a new recovery key
   and a key rotation.
+- **Recovery reads `wrap_p_version` and `wrap_p_generation` unauthenticated** (phase 3 round 2,
+  gate A I2): only `export_key` opens `W_p`, and a recovery has none, so nothing on the device can
+  authenticate them. They are safe to trust that far: the rollback check refuses a pair below the
+  marks before `W_r` is used, a raised version only makes the server's compare-and-set refuse the
+  upload, and a lowered generation is bound into the new `W_p`'s AAD and folded into every device's
+  marks with `max`.
 - **Replace the recovery key** (no leak suspected): re-authenticate, `PUT /v1/recovery-key` with
   the new `W_r` and hash.
 
@@ -894,6 +969,14 @@ server's state is trusted for normal sync; it never blocks a reset. The app expl
    so its `(key_epoch, W_p version)` pair is above every device's mark (the epoch is), and the
    other devices accept it and raise their marks when they re-join; the resetting device does the
    same, so no device reports `Rollback` afterwards.
+   - "Above every device's mark" holds when the reset runs on the device with the highest marks,
+     as §14.5 offers it. A reset from a device that never saw the newest epoch reuses an epoch
+     number the newest device saw; that device then reports `Rollback` (it cannot tell this honest
+     reset from a rollback within its epoch) until it resets itself, at `max(server epoch, its own
+     epoch mark) + 1`, after which every device re-joins and converges (§21 L1; phase 3 round 2
+     found it with the sealed convergence property). Making any reset safe would need marks keyed by
+     a per-epoch key id (a new DK can only come with the passphrase or the recovery key), an owner
+     decision (open O-25).
    - When the restored passphrase generation is below this device's generation mark (the
      passphrase was changed after the restore point), the new passphrase **must differ** from the
      one used to log in, so a retired passphrase never comes back: a host that restores an old
@@ -903,6 +986,12 @@ server's state is trusted for normal sync; it never blocks a reset. The app expl
      above cannot fire there. Every reset therefore also shows: "If you changed your passphrase
      after <restore date>, the passphrase you just used is an old one. Set your current
      passphrase or a new one." Keeping the login passphrase needs an explicit confirmation.
+   - Phase 3 codes: a new passphrase equal to the login one below the generation mark is
+     `SyncResetPassphraseReused` (even when confirmed); keeping it above the mark without the
+     confirmation is `SyncResetKeepNeedsConfirmation`. The plan is
+     `new_epoch = max(server epoch, epoch mark) + 1`, the new `W_p` at the restored version + 1 and
+     `max(restored generation, generation mark) + 1`; the restored wrap's version and generation
+     are read without opening it, so a lying server can only raise them.
 3. In the §8 step-3 transaction, the device takes the new `device_id` (the old one goes to
    `sync_former_ids`) and treats its own
    register as the source: it does not pull (its marks are newer than the restored state, so its
@@ -970,6 +1059,25 @@ their unpushed edits remain in their automatic backups.
   highest `head_seq` and snapshot `base_seq`. They are written after each committed page, so they
   can lag the database but never lead it; checks use the larger of the file and `sync_account`. A
   device that never saw the account (a fresh install) has no marks and trusts its first sign-in.
+- **The database copy has the epoch of `sync_account`** (phase 3 round 2, gate B H1):
+  `sync_account.head_high_water` is the head mark of `sync_account.key_epoch`, so every transaction
+  that changes the epoch restarts it at that epoch's head (a rotation and a reset at their
+  `base_seq`, a re-join into a new epoch at its staged cursor). Before, an honest reset left the old
+  epoch's head there, and every device reported `Rollback` until the server's head passed it.
+- **The two files** (decided in phase 3): the marks are a second sealed file, `sync-marks`, next to
+  `sync-identity`, so sign-out deletes the identity and keeps the marks. Both are written
+  atomically (§8 step 2) and sealed through the Rust `Sealer` trait, which phase 5 implements with
+  AndroidKeyStore. The identity plaintext is `AKID` ‖ u16 format 1 ‖ `account_id` ‖ `device_id` ‖
+  u32 `key_epoch` ‖ 32-byte token ‖ 32-byte DK; the marks plaintext is `AKHW` ‖ u16 format 1 ‖ u32
+  count ‖ per account its id, u32 epoch, u32 and u32 of the `W_p` pair, u32 generation, u64 head,
+  u64 snapshot base. A file that does not unseal or decode is "unreadable": for the identity that is
+  the unknown case of §8; an unreadable marks file counts as no marks (the `sync_account` copies of
+  the epoch, head and snapshot marks still apply), because refusing to sync on it would lock a
+  device out over a non-secret file. Its bytes are never discarded (phase 3 round 2, gate B L2): the
+  next raise moves them aside to `sync-marks.unreadable` and writes a fresh file, and every read
+  folds a kept copy back in as soon as it unseals again (a transient keystore error), then removes
+  it, so the `W_p` pair, the generation and other accounts' marks survive. A kept copy is never
+  overwritten: later raises in the same outage replace only the live file (round 3, gate B2 LOW-1).
 - **Every `.db` restore drops the candidate's `sync_*` tables;** they belong to whichever device
   made the backup. **A non-empty `sync_account` always means the diff path below**, whatever the
   identity check says (match, resume or unknown), so a restore never drops a kept outbox or
@@ -1119,6 +1227,9 @@ sign-up; phase 5 adds the variants below with their strings. Proposed variants: 
 `SyncDeviceLimitReached { max }`, `SyncReauthRequired`, `SyncClockPoisoned`, `SyncDeviceClockWrong`,
 `SyncValueTooLarge { kind }`, `SyncAccountDeleted`, `SyncAppTooOld`, `SyncQuotaExceeded`,
 `SyncRateLimited`, `SyncUnavailable`, plus the existing network error for transport failures.
+Phase 3 adds to `SyncError`: `SyncCryptoFailed` (the OS random generator failed, or a length was
+out of range; never a failed authentication), `SyncAccountNameInvalid { min, max }` (§2),
+`SyncResetPassphraseReused` and `SyncResetKeepNeedsConfirmation` (§14.5).
 
 ## 17. Limits and named constants
 
@@ -1156,6 +1267,9 @@ sign-up; phase 5 adds the variants below with their strings. Proposed variants: 
 | `MAX_RESET_EPOCH_JUMP` | 16: a reset may raise the epoch by at most this much | server |
 | `LINK_TOKEN_TTL` | 10 min (QR linking, deferred, §14.8) | server |
 | `ARGON2_M_KIB` / `ARGON2_T` / `ARGON2_P` | 65,536 / 3 / 4 | client |
+| `KSF_VERSION` | 1: the Argon2id parameters above | both |
+| `PINNED_OPAQUE_SERVER_KEY` | unset until phase 4 (every OPAQUE flow fails closed) | client |
+| `ACCOUNT_NAME_MIN_CODE_POINTS` / `ACCOUNT_NAME_MAX_CODE_POINTS` | 3 / 64 (§2) | client |
 | `PASSPHRASE_MIN_CODE_POINTS` | 12 (decided by the owner; NIST rev 4 says 15) | client |
 | `PASSPHRASE_MAX_CODE_POINTS` | 256 | client |
 | `PASSPHRASE_MIN_GUESSES_LOG10` | 10: below is "Weak" and refused | client |
@@ -1185,12 +1299,14 @@ primitives. `opaque-ke` 4.x and RustCrypto `argon2` and `hkdf` are accepted alth
 
 | Crate | Use | Audit (as stated by the crate, read 2026-12-25) |
 |---|---|---|
-| `opaque-ke` 4.0.x (`argon2`, ristretto255 features) | OPAQUE client and server | NCC Group, June 2021, on v0.5.0, fixes in v1.2.0; 4.x not re-audited; accepted (B5). **Open O-18**: whether RUSTSEC-2026-0387 affects 4.0.1 (5.0.0-pre.0 says it fixes it); run `cargo deny` before adopting. |
+| `opaque-ke` 4.0.1 (`ristretto255` feature only) | OPAQUE client and server | NCC Group, June 2021, on v0.5.0, fixes in v1.2.0; 4.x not re-audited; accepted (B5). O-18, phase 3: `cargo deny` flags two advisories by version, neither reachable from this suite; both are ignored in `deny.toml` with the reason, pending the owner (§20 O-18). |
 | `chacha20poly1305` 0.11.x (`XChaCha20Poly1305`) | op, snapshot, wrap and name encryption | one NCC Group audit, no significant findings (crate README) |
-| `argon2` 0.6.x | key stretching inside OPAQUE | none stated in the README; accepted (B5) |
+| `argon2` 0.6.x | key stretching inside OPAQUE, through the app's own `Ksf` (phase 3: 0.6.0) | none stated in the README; accepted (B5) |
 | `hkdf` 0.13.x, `sha2` | key derivation, token and checksum hashes | none stated in the README; accepted (B5) |
 | `rand_core` / `getrandom` (OS RNG), `zeroize` | randomness, wiping secrets | |
 | `uuid` (v4, v5), `unicode-normalization`, `zxcvbn` | not crypto | |
+| `sha2` 0.10.9, `rand_core` 0.6.4 (`getrandom`) | phase 3: the SHA-512 inside `opaque-ke` 4's TripleDH (its `digest` 0.10 bound) and the OS random generator it takes; this crate's own HKDF uses `hkdf` 0.13 with `sha2` 0.11.3 | RustCrypto, as `sha2` above |
+| `curve25519-dalek` 4.1.3, `subtle` 2.6.1 (through `opaque-ke`) | ristretto255 arithmetic; constant-time comparisons | BSD-3-Clause, allowed in `deny.toml` for these two crates only (phase 3); an APK that ships them carries their notices |
 | `sha1` 0.11.0 (RustCrypto, exact pin, `cargo deny` clean) | UUIDv5 of setting and rate ids only (§1, O-1); never a security use. `uuid`'s own `v5` feature would pull `sha1_smol`, whose BSD-3-Clause license `deny.toml` does not allow, so the same RustCrypto family as `sha2` builds the v5 id through `uuid::Builder::from_sha1_bytes` | not needed: no security property rests on it (added in phase 2; gate B L5) |
 
 Server-only: `worker` (workers-rs, pre-1.0, pinned; build tools from Nix, not downloaded) for
@@ -1517,7 +1633,8 @@ longer locally, and every crash becomes a regression test.
   whole passphrase only, case-insensitive, including context words; the label boundaries at exactly
   10 and 14, and a refusal below 10 with `SyncPassphraseWeak`.
 - The identity file and the high-water marks round-trip through AndroidKeyStore sealing, and a
-  sealed blob from another device does not open.
+  sealed blob from another device does not open. Phase 3 runs this through the `Sealer` trait with
+  an in-memory test sealer; the AndroidKeyStore implementation and its instrumented test are phase 5.
 
 ### 19.3 Phase 4: server contract tests
 
@@ -1599,9 +1716,10 @@ review.
 | O-15 | AndroidKeyStore key with or without user authentication (background sync needs it without) | phase 3 |
 | O-16 | **DECIDED 2026-12-25 (A4):** a `.db` restore while signed in is one big local edit that syncs to every device, after a warning (§14.7) | done |
 | O-17 | The Worker-to-Durable-Object request body limit, which sets `SNAPSHOT_CHUNK_BYTES` | phase 4 |
-| O-18 | Whether RUSTSEC-2026-0387 affects `opaque-ke` 4.0.1: `cargo deny` decides at adoption (B5); if it does, take the fixed release | phase 3 |
+| O-25 | Marks keyed by a per-epoch key id, so a reset from a device behind the newest epoch is accepted by the newest device too (§14.5 step 2); today that device reports `Rollback` and resets itself | owner |
+| O-18 | Whether RUSTSEC-2026-0387 affects `opaque-ke` 4.0.1. Round 2: the 4.1.0-pre.0 to pre.2 releases keep `elliptic-curve` 0.13 and `curve25519-dalek` 4, so 5.0.0-pre.0 is still the only fixed release; `crates/sync/tests/deny_guard.rs` fails as soon as the reviewed tree changes while the ignores remain. **Phase 3 finding, owner decision pending:** `cargo deny` flags it by version: `crypto-bigint` 0.5.5 comes in through `elliptic-curve` 0.13, a required dependency of `opaque-ke` 4.0.1 that only its NIST-curve group and ECDSA code use, never the ristretto255 suite. It also flags RUSTSEC-2026-0620 (`curve25519-dalek` 4.1.3), which needs a nightly build on an AVX-512 CPU; the app builds on stable. The only fixed release is `opaque-ke` 5.0.0-pre.0, a pre-release (against "newest stable" and ADR 0029's "4.x"), so phase 3 keeps 4.0.1 and ignores both advisories in `deny.toml` with the reasons. Owner: keep that, or take 5.0.x when it is stable | owner |
 | O-19 | **DECIDED 2026-12-25 (B5):** `argon2`, `hkdf` and `opaque-ke` 4.x accepted: pinned, checked by `cargo deny`, pinned by RFC known-answer vectors (§18) | done |
-| O-20 | The blocklist's source, license and size | phase 3 |
+| O-20 | **DECIDED (phase 3, owner check):** SecLists' xato-net top million, MIT, 46,146 entries of 12+ code points, 674,833 bytes (§13) | done |
 | O-21 | Real WebAssembly CPU time of the OPAQUE server on Workers; Philippines latency to the nearest Durable Object location | phase 4 |
 | O-22 | Compress snapshots before encryption or not | phase 4 |
 | O-23 | Server backups to R2: retention, and the runbook to restore one (then a server reset, §14.5) | phase 4 |

@@ -9,12 +9,29 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha1 = { version = "=0.11.0", default-features = false }
 uuid = { version = "=1.29.3", default-features = false, features = ["std"] }
+# Crypto (ADR 0029 §8, protocol §18): each pinned to an exact version; a bump is its own commit.
+argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "zeroize"] }
+chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc", "zeroize"] }
+hkdf = { version = "=0.13.0", default-features = false }
+opaque-ke = { version = "=4.0.1", default-features = false, features = ["ristretto255"] }
+rand_core = { version = "=0.6.4", default-features = false, features = ["getrandom"] }
+sha2 = { version = "=0.11.3", default-features = false }
+sha2-opaque = { package = "sha2", version = "=0.10.9", default-features = false }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc", "zeroize_derive"] }
+# Not crypto: the passphrase policy (§13).
+unicode-normalization = { version = "=0.1.26", default-features = false, features = ["std"] }
+zxcvbn = { version = "=3.1.2", default-features = false }
 
 [features]
 # TEST ONLY: the plaintext envelope of phase-2 simulations; never enabled in a release build.
 plaintext-test-envelope = []
+# TEST ONLY: an in-memory stand-in for AndroidKeyStore sealing; never enabled in a release build.
+test-keystore = []
 
 [dev-dependencies]
+# TEST ONLY: its Unicode tables are the standard source the passphrase fold's ignorable table is
+# checked against, code point by code point (already in the tree through zxcvbn).
+regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode"] }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 
 [lints]

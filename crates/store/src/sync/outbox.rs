@@ -4,7 +4,8 @@
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use sync::constants::FORMAT_VERSION;
-use sync::envelope::OpHeader;
+use sync::envelope::{AeadSealer, OpHeader, Sealer};
+use sync::error::SyncError;
 use sync::ids::parse_canonical;
 use sync::padding::pad;
 use sync::Uuid;
@@ -53,6 +54,14 @@ pub fn pending(conn: &Connection, max_ops: usize) -> Result<Vec<OutgoingOp>, Sto
     Ok(ops)
 }
 
+/// [`pending`], sealed for `POST /v1/ops` under the current epoch's `K_op` (§9 push step 1).
+pub fn sealed_pending(conn: &Connection, max_ops: usize, sealer: &AeadSealer) -> Result<Vec<Vec<u8>>, StoreError> {
+    pending(conn, max_ops)?
+        .iter()
+        .map(|op| sealer.seal(&op.header, &op.padded_body).ok_or(StoreError::Sync(SyncError::CryptoFailed)))
+        .collect()
+}
+
 /// Moves acknowledged rows to `sync_own_ops`, raises this device's `last_device_seq`, and moves
 /// `pulled_seq` over newly stored ops that follow it without a gap (§9 push step 3).
 pub fn acknowledge(conn: &mut Connection, acks: &[Ack]) -> Result<(), StoreError> {
@@ -71,6 +80,9 @@ pub fn acknowledge(conn: &mut Connection, acks: &[Ack]) -> Result<(), StoreError
     }
     let mut seqs: Vec<u64> = acks.iter().filter_map(|ack| ack.seq).collect();
     seqs.sort_unstable();
+    if let Some(highest) = seqs.last() {
+        account::raise_head_mark(&tx, *highest)?;
+    }
     for seq in seqs {
         if Some(seq) == account.pulled_seq.checked_add(1) {
             account.pulled_seq = seq;
