@@ -17,6 +17,7 @@
 )]
 
 pub mod constants;
+pub mod envelope;
 pub mod error;
 pub mod hlc;
 pub mod ids;
