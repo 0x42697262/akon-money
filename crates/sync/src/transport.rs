@@ -1,0 +1,394 @@
+//! The app's transport seam (`docs/sync-protocol.md` §15), with no I/O: each endpoint is a function
+//! that builds the [`HttpRequest`] to send, and [`parse_json`], [`parse_empty`] and
+//! [`parse_bytes`] read the [`HttpResponse`] that came back into the answer or the server's
+//! [`WireError`]. The HTTP send itself is the host's job (Kotlin in the app, a direct call in the
+//! contract tests), so the same requests drive the server in tests and on the device.
+
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::wire::{
+    header, path, AppendRequest, Bytes, CommitSnapshotRequest, LoginFinishRequest, LoginStartRequest,
+    PassphraseRequest, PassphraseStartRequest, ReauthFinishRequest, ReauthStartRequest, RecoveryFinishRequest,
+    RecoveryKeyConfirmRequest, RecoveryKeyRequest, RecoveryStartRequest, RegisterFinishRequest, RegisterStartRequest,
+    RotateRequest, StageSnapshotRequest, WireError,
+};
+
+/// The HTTP methods the endpoints use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Method {
+    Get,
+    Post,
+    Put,
+    Delete,
+}
+
+impl Method {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Get => "GET",
+            Self::Post => "POST",
+            Self::Put => "PUT",
+            Self::Delete => "DELETE",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "GET" => Some(Self::Get),
+            "POST" => Some(Self::Post),
+            "PUT" => Some(Self::Put),
+            "DELETE" => Some(Self::Delete),
+            _ => None,
+        }
+    }
+}
+
+/// One request, relative to the server URL: the path holds the query string, if any.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HttpRequest {
+    pub method: Method,
+    pub path: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+/// One response.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HttpResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+impl HttpRequest {
+    /// The value of a header (names compare case-insensitively).
+    pub fn header(&self, name: &str) -> Option<&str> {
+        find_header(&self.headers, name)
+    }
+}
+
+impl HttpResponse {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        find_header(&self.headers, name)
+    }
+}
+
+fn find_header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    headers.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str())
+}
+
+/// Headers never print their values (tokens); bodies print only their length.
+impl std::fmt::Debug for HttpRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<&str> = self.headers.iter().map(|(name, _)| name.as_str()).collect();
+        write!(formatter, "{} {} headers {names:?} body <{} bytes>", self.method.as_str(), self.path, self.body.len())
+    }
+}
+
+impl std::fmt::Debug for HttpResponse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{} body <{} bytes>", self.status, self.body.len())
+    }
+}
+
+/// How a request authenticates (§14.6, §15).
+#[derive(Clone, Copy)]
+pub enum Auth<'a> {
+    None,
+    /// A device token of `account_id`.
+    Device {
+        account_id: Uuid,
+        device_token: &'a [u8],
+    },
+    /// A device token plus a fresh `reauth_token` (privileged actions).
+    Reauth {
+        account_id: Uuid,
+        device_token: &'a [u8],
+        reauth_token: &'a [u8],
+    },
+    /// A `recovery_token` of `account_id` (`/recovery/finish`).
+    Recovery {
+        account_id: Uuid,
+        recovery_token: &'a [u8],
+    },
+}
+
+/// Why a response could not be read as the answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TransportError {
+    /// The server answered with a wire error (§16).
+    Server(WireError),
+    /// A request body could not be encoded, or a response is neither the answer nor a wire error.
+    BadMessage,
+}
+
+fn auth_headers(auth: Auth<'_>) -> Vec<(String, String)> {
+    let bearer = |token: &[u8]| {
+        (header::AUTHORIZATION.to_string(), format!("{}{}", header::BEARER_PREFIX, Bytes::encode(token)))
+    };
+    let account = |id: Uuid| (header::ACCOUNT.to_string(), id.to_string());
+    match auth {
+        Auth::None => Vec::new(),
+        Auth::Device { account_id, device_token } => vec![account(account_id), bearer(device_token)],
+        Auth::Reauth { account_id, device_token, reauth_token } => {
+            vec![account(account_id), bearer(device_token), (header::REAUTH.to_string(), Bytes::encode(reauth_token))]
+        }
+        Auth::Recovery { account_id, recovery_token } => vec![account(account_id), bearer(recovery_token)],
+    }
+}
+
+fn request(method: Method, path: String, auth: Auth<'_>) -> HttpRequest {
+    HttpRequest { method, path, headers: auth_headers(auth), body: Vec::new() }
+}
+
+fn json(method: Method, path: &str, auth: Auth<'_>, body: &impl Serialize) -> Result<HttpRequest, TransportError> {
+    let mut built = request(method, path.to_string(), auth);
+    built.body = serde_json::to_vec(body).map_err(|_| TransportError::BadMessage)?;
+    built.headers.push((header::CONTENT_TYPE.to_string(), header::JSON.to_string()));
+    Ok(built)
+}
+
+pub fn register_start(body: &RegisterStartRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::REGISTER_START, Auth::None, body)
+}
+
+pub fn register_finish(body: &RegisterFinishRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::REGISTER_FINISH, Auth::None, body)
+}
+
+pub fn login_start(body: &LoginStartRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::LOGIN_START, Auth::None, body)
+}
+
+pub fn login_finish(body: &LoginFinishRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::LOGIN_FINISH, Auth::None, body)
+}
+
+pub fn recovery_start(body: &RecoveryStartRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::RECOVERY_START, Auth::None, body)
+}
+
+/// `/recovery/finish`, authenticated by the `recovery_token` (`auth` is [`Auth::Recovery`]).
+pub fn recovery_finish(auth: Auth<'_>, body: &RecoveryFinishRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::RECOVERY_FINISH, auth, body)
+}
+
+pub fn reauth_start(auth: Auth<'_>, body: &ReauthStartRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::REAUTH_START, auth, body)
+}
+
+pub fn reauth_finish(auth: Auth<'_>, body: &ReauthFinishRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::REAUTH_FINISH, auth, body)
+}
+
+pub fn head(auth: Auth<'_>) -> HttpRequest {
+    request(Method::Get, path::HEAD.to_string(), auth)
+}
+
+pub fn append(auth: Auth<'_>, body: &AppendRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::OPS, auth, body)
+}
+
+pub fn pull(auth: Auth<'_>, after: u64, limit: u32) -> HttpRequest {
+    let query = format!("{}?{}={after}&{}={limit}", path::OPS, path::QUERY_AFTER, path::QUERY_LIMIT);
+    request(Method::Get, query, auth)
+}
+
+pub fn stage_snapshot(auth: Auth<'_>, body: &StageSnapshotRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::SNAPSHOTS, auth, body)
+}
+
+pub fn put_chunk(auth: Auth<'_>, snapshot_id: Uuid, index: u32, chunk: &[u8]) -> HttpRequest {
+    let mut built = request(Method::Put, chunk_path(snapshot_id, index), auth);
+    built.headers.push((header::CONTENT_TYPE.to_string(), header::OCTET_STREAM.to_string()));
+    built.body = chunk.to_vec();
+    built
+}
+
+pub fn commit_snapshot(
+    auth: Auth<'_>,
+    snapshot_id: Uuid,
+    body: &CommitSnapshotRequest,
+) -> Result<HttpRequest, TransportError> {
+    let target = format!("{}/{snapshot_id}/{}", path::SNAPSHOTS, path::COMMIT_SEGMENT);
+    json(Method::Post, &target, auth, body)
+}
+
+pub fn current_snapshot(auth: Auth<'_>) -> HttpRequest {
+    request(Method::Get, path::SNAPSHOT_CURRENT.to_string(), auth)
+}
+
+pub fn get_chunk(auth: Auth<'_>, snapshot_id: Uuid, index: u32) -> HttpRequest {
+    request(Method::Get, chunk_path(snapshot_id, index), auth)
+}
+
+fn chunk_path(snapshot_id: Uuid, index: u32) -> String {
+    format!("{}/{snapshot_id}/{}/{index}", path::SNAPSHOTS, path::CHUNKS_SEGMENT)
+}
+
+pub fn devices(auth: Auth<'_>) -> HttpRequest {
+    request(Method::Get, path::DEVICES.to_string(), auth)
+}
+
+pub fn revoke_device(auth: Auth<'_>, device_id: Uuid) -> HttpRequest {
+    request(Method::Delete, format!("{}/{device_id}", path::DEVICES), auth)
+}
+
+/// `/passphrase/start` with a device and reauth token ([`Auth::Reauth`]), or during a recovery with
+/// the `recovery_token` ([`passphrase_start_for_recovery`]).
+pub fn passphrase_start(auth: Auth<'_>, body: &PassphraseStartRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::PASSPHRASE_START, auth, body)
+}
+
+/// `/passphrase/start` during a recovery: the `recovery_token` goes in its own header (phase 4).
+pub fn passphrase_start_for_recovery(
+    account_id: Uuid,
+    recovery_token: &[u8],
+    body: &PassphraseStartRequest,
+) -> Result<HttpRequest, TransportError> {
+    let mut built = json(Method::Post, path::PASSPHRASE_START, Auth::None, body)?;
+    built.headers.push((header::ACCOUNT.to_string(), account_id.to_string()));
+    built.headers.push((header::RECOVERY.to_string(), Bytes::encode(recovery_token)));
+    Ok(built)
+}
+
+pub fn set_passphrase(auth: Auth<'_>, body: &PassphraseRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Put, path::PASSPHRASE, auth, body)
+}
+
+pub fn replace_recovery_key(auth: Auth<'_>, body: &RecoveryKeyRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Put, path::RECOVERY_KEY, auth, body)
+}
+
+pub fn confirm_recovery_key(auth: Auth<'_>, body: &RecoveryKeyConfirmRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::RECOVERY_KEY_CONFIRM, auth, body)
+}
+
+pub fn rotate(auth: Auth<'_>, body: &RotateRequest) -> Result<HttpRequest, TransportError> {
+    json(Method::Post, path::KEYS_ROTATE, auth, body)
+}
+
+pub fn delete_account(auth: Auth<'_>) -> HttpRequest {
+    request(Method::Delete, path::ACCOUNT.to_string(), auth)
+}
+
+fn success(response: &HttpResponse) -> Result<(), TransportError> {
+    if (200..300).contains(&response.status) {
+        return Ok(());
+    }
+    match serde_json::from_slice::<WireError>(&response.body) {
+        Ok(error) if error.status() == response.status => Err(TransportError::Server(error)),
+        _ => Err(TransportError::BadMessage),
+    }
+}
+
+/// A JSON answer, or the server's wire error.
+pub fn parse_json<T: DeserializeOwned>(response: &HttpResponse) -> Result<T, TransportError> {
+    success(response)?;
+    serde_json::from_slice(&response.body).map_err(|_| TransportError::BadMessage)
+}
+
+/// An empty answer (`204`), or the server's wire error.
+pub fn parse_empty(response: &HttpResponse) -> Result<(), TransportError> {
+    success(response)
+}
+
+/// A binary answer (a snapshot chunk), or the server's wire error.
+pub fn parse_bytes(response: &HttpResponse) -> Result<Vec<u8>, TransportError> {
+    success(response)?;
+    Ok(response.body.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wire::{Accepted, AppendResponse, DeviceInfo, LoginIntent};
+
+    const ACCOUNT: Uuid = Uuid::from_u128(0x0a);
+
+    fn response(status: u16, body: &str) -> HttpResponse {
+        HttpResponse { status, headers: Vec::new(), body: body.as_bytes().to_vec() }
+    }
+
+    #[test]
+    fn a_device_request_carries_the_account_and_the_bearer_token_in_base64url() {
+        let built = head(Auth::Device { account_id: ACCOUNT, device_token: &[0xfb, 0xff] });
+        assert_eq!((built.method, built.path.as_str()), (Method::Get, "/v1/head"));
+        assert_eq!(built.header("X-Akon-Account"), Some("00000000-0000-0000-0000-00000000000a"));
+        assert_eq!(built.header("authorization"), Some("Bearer -_8"));
+        assert_eq!(built.header("x-akon-reauth"), None);
+    }
+
+    #[test]
+    fn a_privileged_request_adds_the_reauth_token() {
+        let auth = Auth::Reauth { account_id: ACCOUNT, device_token: &[1], reauth_token: &[2, 3] };
+        let built = revoke_device(auth, Uuid::from_u128(7));
+        assert_eq!(
+            (built.method, built.path.as_str()),
+            (Method::Delete, "/v1/devices/00000000-0000-0000-0000-000000000007")
+        );
+        assert_eq!(built.header("x-akon-reauth"), Some("AgM"));
+    }
+
+    #[test]
+    fn bodies_are_json_with_base64url_binary_fields_and_snake_case_intents() {
+        let body = LoginStartRequest {
+            account_name: "juan".into(),
+            credential_request: Bytes(vec![0, 1, 2]),
+            intent: LoginIntent::Reset,
+            prior_device_token: None,
+        };
+        let built = login_start(&body).unwrap();
+        assert_eq!(built.header("content-type"), Some("application/json"));
+        let text = String::from_utf8(built.body).unwrap();
+        assert_eq!(text, r#"{"account_name":"juan","credential_request":"AAEC","intent":"reset"}"#);
+    }
+
+    #[test]
+    fn the_pull_query_and_the_chunk_paths_follow_the_endpoint_table() {
+        let auth = Auth::Device { account_id: ACCOUNT, device_token: &[1] };
+        assert_eq!(pull(auth, 12, 1_000).path, "/v1/ops?after=12&limit=1000");
+        let snapshot = Uuid::from_u128(0x5);
+        assert_eq!(
+            put_chunk(auth, snapshot, 3, b"x").path,
+            "/v1/snapshots/00000000-0000-0000-0000-000000000005/chunks/3"
+        );
+        let commit = commit_snapshot(auth, snapshot, &CommitSnapshotRequest { prev_snapshot_id: Uuid::nil() }).unwrap();
+        assert_eq!(commit.path, "/v1/snapshots/00000000-0000-0000-0000-000000000005/commit");
+    }
+
+    #[test]
+    fn a_success_is_parsed_into_the_answer() {
+        let text = r#"{"accepted":[{"op_id":"00000000-0000-0000-0000-000000000001","seq":4,"duplicate":false,"compacted":false}],"head_seq":4}"#;
+        let parsed: AppendResponse = parse_json(&response(200, text)).unwrap();
+        let op_id = Uuid::from_u128(1);
+        assert_eq!(parsed.accepted, vec![Accepted { op_id, seq: Some(4), duplicate: false, compacted: false }]);
+    }
+
+    #[test]
+    fn a_wire_error_is_parsed_with_its_values_and_must_match_its_status() {
+        let parsed = parse_empty(&response(409, r#"{"code":"HeadMoved","head_seq":9}"#));
+        assert_eq!(parsed, Err(TransportError::Server(WireError::HeadMoved { head_seq: 9 })));
+        let parsed = parse_empty(&response(410, r#"{"code":"AccountDeleted"}"#));
+        assert_eq!(parsed, Err(TransportError::Server(WireError::AccountDeleted)));
+        assert_eq!(
+            parse_empty(&response(500, r#"{"code":"HeadMoved","head_seq":9}"#)),
+            Err(TransportError::BadMessage)
+        );
+        assert_eq!(parse_empty(&response(502, "<html>")), Err(TransportError::BadMessage));
+    }
+
+    #[test]
+    fn debug_output_never_shows_a_token_or_a_body() {
+        let auth = Auth::Device { account_id: ACCOUNT, device_token: &[0x41; 32] };
+        let device = DeviceInfo { device_id: ACCOUNT, name: Bytes(vec![0x42; 40]) };
+        let built =
+            recovery_finish(auth, &RecoveryFinishRequest { registration_upload: None, wrap_p: None, device }).unwrap();
+        let printed = format!("{built:?}");
+        assert!(!printed.contains(&Bytes::encode(&[0x41; 32])), "{printed}");
+        assert!(!printed.contains("QkJC"), "{printed}");
+        assert_eq!(format!("{:?}", Bytes(vec![1, 2, 3])), "<3 bytes>");
+    }
+}
