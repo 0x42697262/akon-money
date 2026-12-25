@@ -337,10 +337,13 @@ today.
 - **If the responsible device lacks a rate**, the expense stays as it is and the device retries when
   rates change (rates sync too).
 - **Pending rebase is new behavior.** Neither `crates/store` nor `crates/analytics` has a pending
-  concept today. Phase 2 adds one: an expense whose `main_currency_code` differs from the setting
-  is "pending rebase", every report engine leaves it out of main-currency sums, and reports show
-  how many are pending, so two main currencies are never added together. The analytics goldens
-  gain cases for it (§19).
+  concept today. It must land before sync is switched on (phase 5; deferred from phase 2, where
+  nothing can be pending because nothing syncs): an expense whose `main_currency_code` differs from
+  the setting is "pending rebase", every report engine leaves it out of main-currency sums, and
+  reports show how many are pending, so two main currencies are never added together. The analytics
+  goldens gain cases for it (§19.1 C10). An expense with `amount_minor <= 0` is never rebased (the
+  local rebase skips it as it always has) and therefore never counts as pending: it adds nothing to a
+  sum.
 
 ### 7.6 Settings
 
