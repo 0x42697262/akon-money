@@ -46,3 +46,22 @@ pub fn rotated(conn: &mut Connection, key_epoch: u32, snapshot_id: &str, base_se
     tx.commit()?;
     Ok(())
 }
+
+/// The local part of a server reset (§14.5 step 3): this device takes `new_device` (the old id goes
+/// to `sync_former_ids`), treats its own register as the source, clears its outbox and own ops (their
+/// states are in the register that the reset snapshot uploads) and restarts `device_seq` at 1.
+pub fn reset(conn: &mut Connection, new_device: sync::Uuid) -> Result<(), StoreError> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let mut account = account::load(&tx)?.ok_or(StoreError::Corrupt)?;
+    tx.execute(
+        "INSERT OR IGNORE INTO sync_former_ids (device_id) VALUES (?1)",
+        [account.device_id.hyphenated().to_string()],
+    )?;
+    tx.execute_batch("DELETE FROM sync_outbox; DELETE FROM sync_own_ops;")?;
+    account.device_id = new_device;
+    account.next_device_seq = 1;
+    account.hlc_last = account.hlc_last.with_device(new_device);
+    account::save(&tx, &account)?;
+    tx.commit()?;
+    Ok(())
+}

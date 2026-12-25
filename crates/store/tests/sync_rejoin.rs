@@ -376,3 +376,25 @@ fn a_restore_on_a_revoked_device_is_captured_and_pushed_after_its_re_join() {
     assert_eq!(logical_state(&phone.conn), logical_state(&tablet.conn));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_server_reset_gives_this_device_a_new_id_and_restarts_its_seqs() {
+    let (mut server, mut phone, _, _) = three();
+    store::write::expenses::create(&mut phone.conn, &expense(5, "unpushed"), later(2)).unwrap();
+    store::sync::rotation::reset(&mut phone.conn, PHONE_AGAIN).unwrap();
+    let account = store::sync::account::load(&phone.conn).unwrap().unwrap();
+    assert_eq!((account.device_id, account.next_device_seq), (PHONE_AGAIN, 1));
+    assert_eq!(account.hlc_last.device(), PHONE_AGAIN);
+    assert_eq!(
+        count(&phone.conn, "SELECT COUNT(*) FROM sync_outbox")
+            + count(&phone.conn, "SELECT COUNT(*) FROM sync_own_ops"),
+        0
+    );
+    assert_eq!(count(&phone.conn, &format!("SELECT COUNT(*) FROM sync_former_ids WHERE device_id = '{DEVICE_A}'")), 1);
+    assert_eq!(
+        notes(&phone.conn),
+        vec!["shared".to_string(), "unpushed".to_string()],
+        "the register keeps every state"
+    );
+    let _ = &mut server;
+}
