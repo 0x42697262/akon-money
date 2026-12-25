@@ -644,6 +644,14 @@ mod tests {
     }
 
     #[test]
+    fn a_chunk_that_passes_the_total_is_refused_before_the_last_chunk_arrives() {
+        let mut download = SnapshotDownload::new();
+        download.answer(&current_sized(3, 100)).unwrap();
+        let oversized = HttpResponse { status: 200, headers: Vec::new(), body: vec![1; 150] };
+        assert_eq!(download.answer(&oversized), Err(TransportError::BadMessage), "held before the count is reached");
+    }
+
+    #[test]
     fn debug_output_never_shows_a_token_or_a_body() {
         let auth = Auth::Device { account_id: ACCOUNT, device_token: &[0x41; 32] };
         let device = DeviceInfo { device_id: ACCOUNT, name: Bytes(vec![0x42; 40]) };
