@@ -26,6 +26,8 @@ private val SYSTEM_TIME =
     )
 private const val SCOPE_HOME = "app/src/main/kotlin/com/wineff/akonmoney/ApplicationScope.kt"
 private val AD_HOC_SCOPE = Regex("""\b(CoroutineScope|SupervisorJob)\(|\bGlobalScope\b""")
+private val CONSOLE_OUTPUT =
+    Regex("""\bandroid\.util\.Log\b|\bLog\.(v|d|i|w|e|wtf)\(|\b(println|print)\(|\.printStackTrace\(|\bSystem\.(out|err)\b""")
 private val EXEMPT_CATCH_NAME = Regex("""catch\s*\(\s*(ignore|expected)\w*\s*:""")
 private val OF_PATTERN = Regex("""\bofPattern\(""")
 private val ERROR_TEXT =
@@ -217,6 +219,33 @@ class CodeRulesTest {
                     .map { (number, _) -> "${relative(file)}:$number" }
             }
         assertTrue(offenders.isEmpty(), "swallowed exceptions named to pass detekt: $offenders")
+    }
+
+    @Test
+    fun `no main source writes to Logcat or the console, so no token or body can be logged there`() {
+        val offenders = sourceFiles()
+            .filter { file -> MAIN_SOURCES in "/${relative(file)}" }
+            .flatMap { file ->
+                codeLines(file)
+                    .filter { (_, line) -> CONSOLE_OUTPUT.containsMatchIn(line) }
+                    .map { (number, _) -> "${relative(file)}:$number" }
+            }
+        assertTrue(offenders.isEmpty(), "console or Logcat output in main sources: $offenders")
+    }
+
+    @Test
+    fun `the console pattern catches the known ways to leak`() {
+        val leaks =
+            listOf(
+                "println(\"akon-sync \" + request.headers.joinToString { it.name + \"=\" + it.value })",
+                "print(String(request.body))",
+                "Log.d(TAG, token)",
+                "import android.util.Log",
+                "error.printStackTrace()",
+                "System.err.write(bytes)",
+            )
+        assertTrue(leaks.all { CONSOLE_OUTPUT.containsMatchIn(it) }, "console pattern misses: $leaks")
+        assertTrue(!CONSOLE_OUTPUT.containsMatchIn("val blueprint(x) = log.record(level)"))
     }
 
     @Test
