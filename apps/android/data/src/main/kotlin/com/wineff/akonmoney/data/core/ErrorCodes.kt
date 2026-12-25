@@ -3,6 +3,10 @@ package com.wineff.akonmoney.data.core
 import com.wineff.akonmoney.domain.error.BackupValueProblem
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.error.SavedRateProblem
+import com.wineff.akonmoney.domain.error.SyncEntityKind
+import com.wineff.akonmoney.domain.error.SyncTamperCheck
+import com.wineff.akonmoney.ffi.EntityKind as FfiEntityKind
+import com.wineff.akonmoney.ffi.TamperCheck as FfiTamperCheck
 import com.wineff.akonmoney.ffi.BackupValueProblem as FfiBackupValueProblem
 import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
 import com.wineff.akonmoney.ffi.SavedRateProblem as FfiSavedRateProblem
@@ -20,7 +24,8 @@ private fun FfiSavedRateProblem.toDomain(): SavedRateProblem = when (this) {
     FfiSavedRateProblem.MALFORMED -> SavedRateProblem.Malformed
 }
 
-internal fun FfiErrorCode.toDomain(): ErrorCode = validationCode() ?: backupCode() ?: csvCode() ?: facadeCode()
+internal fun FfiErrorCode.toDomain(): ErrorCode =
+    validationCode() ?: backupCode() ?: csvCode() ?: syncCode() ?: facadeCode()
 
 private fun FfiErrorCode.validationCode(): ErrorCode? = when (this) {
     FfiErrorCode.AmountInvalid -> ErrorCode.AmountInvalid
@@ -128,4 +133,77 @@ private fun FfiErrorCode.facadeCode(): ErrorCode = when (this) {
     FfiErrorCode.FileFailed -> ErrorCode.FileFailed
     FfiErrorCode.ConnectionUnavailable -> ErrorCode.ConnectionUnavailable
     else -> ErrorCode.StorageFailed
+}
+
+private fun FfiTamperCheck.toDomain(): SyncTamperCheck = when (this) {
+    FfiTamperCheck.SEQ_GAP -> SyncTamperCheck.SeqGap
+    FfiTamperCheck.ROLLBACK -> SyncTamperCheck.Rollback
+    FfiTamperCheck.DEVICE_SEQ -> SyncTamperCheck.DeviceSeq
+    FfiTamperCheck.OWN_OPS -> SyncTamperCheck.OwnOps
+    FfiTamperCheck.HEADER -> SyncTamperCheck.Header
+    FfiTamperCheck.AEAD -> SyncTamperCheck.Aead
+}
+
+private fun FfiEntityKind.toDomain(): SyncEntityKind = when (this) {
+    FfiEntityKind.EXPENSE -> SyncEntityKind.Expense
+    FfiEntityKind.TAG -> SyncEntityKind.Tag
+    FfiEntityKind.SETTING -> SyncEntityKind.Setting
+    FfiEntityKind.RATE -> SyncEntityKind.Rate
+}
+
+private fun FfiErrorCode.syncCode(): ErrorCode? =
+    syncPassphraseCode() ?: syncKeyCode() ?: syncServerCode() ?: syncStateCode()
+
+private fun FfiErrorCode.syncPassphraseCode(): ErrorCode? = when (this) {
+    is FfiErrorCode.SyncPassphraseTooShort -> ErrorCode.SyncPassphraseTooShort(min)
+    is FfiErrorCode.SyncPassphraseTooLong -> ErrorCode.SyncPassphraseTooLong(max)
+    FfiErrorCode.SyncPassphraseBlocklisted -> ErrorCode.SyncPassphraseBlocklisted
+    FfiErrorCode.SyncPassphraseWeak -> ErrorCode.SyncPassphraseWeak
+    FfiErrorCode.SyncPassphraseUnchanged -> ErrorCode.SyncPassphraseUnchanged
+    is FfiErrorCode.SyncAccountNameInvalid -> ErrorCode.SyncAccountNameInvalid(min, max)
+    FfiErrorCode.SyncAccountNameTaken -> ErrorCode.SyncAccountNameTaken
+    FfiErrorCode.SyncAlreadyRegistered -> ErrorCode.SyncAlreadyRegistered
+    FfiErrorCode.SyncLoginFailed -> ErrorCode.SyncLoginFailed
+    else -> null
+}
+
+private fun FfiErrorCode.syncKeyCode(): ErrorCode? = when (this) {
+    FfiErrorCode.SyncRecoveryKeyTypo -> ErrorCode.SyncRecoveryKeyTypo
+    FfiErrorCode.SyncRecoveryKeyLastGroupWrong -> ErrorCode.SyncRecoveryKeyLastGroupWrong
+    FfiErrorCode.SyncRecoveryKeyUnavailable -> ErrorCode.SyncRecoveryKeyUnavailable
+    FfiErrorCode.SyncRecoveryFailed -> ErrorCode.SyncRecoveryFailed
+    FfiErrorCode.SyncServerKeyMismatch -> ErrorCode.SyncServerKeyMismatch
+    is FfiErrorCode.SyncTamperSuspected -> ErrorCode.SyncTamperSuspected(check.toDomain())
+    FfiErrorCode.SyncKeyEpochChanged -> ErrorCode.SyncKeyEpochChanged
+    FfiErrorCode.SyncDeviceRevoked -> ErrorCode.SyncDeviceRevoked
+    is FfiErrorCode.SyncDeviceLimitReached -> ErrorCode.SyncDeviceLimitReached(max)
+    FfiErrorCode.SyncReauthRequired -> ErrorCode.SyncReauthRequired
+    else -> null
+}
+
+private fun FfiErrorCode.syncServerCode(): ErrorCode? = when (this) {
+    FfiErrorCode.SyncClockPoisoned -> ErrorCode.SyncClockPoisoned
+    FfiErrorCode.SyncDeviceClockWrong -> ErrorCode.SyncDeviceClockWrong
+    is FfiErrorCode.SyncValueTooLarge -> ErrorCode.SyncValueTooLarge(kind.toDomain())
+    FfiErrorCode.SyncAccountDeleted -> ErrorCode.SyncAccountDeleted
+    FfiErrorCode.SyncAppTooOld -> ErrorCode.SyncAppTooOld
+    FfiErrorCode.SyncQuotaExceeded -> ErrorCode.SyncQuotaExceeded
+    is FfiErrorCode.SyncRateLimited -> ErrorCode.SyncRateLimited(retryAfterS)
+    is FfiErrorCode.SyncUnavailable -> ErrorCode.SyncUnavailable(retryAfterS)
+    FfiErrorCode.SyncNetworkFailed -> ErrorCode.SyncNetworkFailed
+    FfiErrorCode.SyncServerFailed -> ErrorCode.SyncServerFailed
+    else -> null
+}
+
+private fun FfiErrorCode.syncStateCode(): ErrorCode? = when (this) {
+    FfiErrorCode.SyncCryptoFailed -> ErrorCode.SyncCryptoFailed
+    FfiErrorCode.SyncKeystoreFailed -> ErrorCode.SyncKeystoreFailed
+    FfiErrorCode.SyncResetPassphraseReused -> ErrorCode.SyncResetPassphraseReused
+    FfiErrorCode.SyncResetKeepNeedsConfirmation -> ErrorCode.SyncResetKeepNeedsConfirmation
+    FfiErrorCode.SyncNotConfigured -> ErrorCode.SyncNotConfigured
+    FfiErrorCode.SyncNotSignedIn -> ErrorCode.SyncNotSignedIn
+    FfiErrorCode.SyncIdentityUnknown -> ErrorCode.SyncIdentityUnknown
+    FfiErrorCode.SyncSignInReplacesData -> ErrorCode.SyncSignInReplacesData
+    FfiErrorCode.SyncAccountEmpty -> ErrorCode.SyncAccountEmpty
+    else -> null
 }

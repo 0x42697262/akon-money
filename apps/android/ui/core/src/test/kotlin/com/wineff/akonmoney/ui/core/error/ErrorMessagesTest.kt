@@ -6,6 +6,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.domain.error.BackupValueProblem
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.error.SavedRateProblem
+import com.wineff.akonmoney.domain.error.SyncEntityKind
+import com.wineff.akonmoney.domain.error.SyncTamperCheck
 import com.wineff.akonmoney.ui.core.R
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +20,8 @@ private const val SCHEMA = 9L
 private const val SUPPORTED = 7L
 private const val NOTE_LIMIT = 64L
 private const val HTTP_NOT_FOUND = 404
+private const val SYNC_VALUE = 12L
+private const val SYNC_MAX = 64L
 
 private enum class Reads { Specific, Generic }
 
@@ -96,6 +100,44 @@ private fun expectedReading(code: ErrorCode): Reads = when (code) {
     ErrorCode.RateServiceUnreachable -> Reads.Specific
     is ErrorCode.RateServiceRefused -> Reads.Specific
     ErrorCode.RateAnswerInvalid -> Reads.Specific
+    is ErrorCode.SyncPassphraseTooShort -> Reads.Specific
+    is ErrorCode.SyncPassphraseTooLong -> Reads.Specific
+    ErrorCode.SyncPassphraseBlocklisted -> Reads.Specific
+    ErrorCode.SyncPassphraseWeak -> Reads.Specific
+    ErrorCode.SyncPassphraseUnchanged -> Reads.Specific
+    is ErrorCode.SyncAccountNameInvalid -> Reads.Specific
+    ErrorCode.SyncAccountNameTaken -> Reads.Specific
+    ErrorCode.SyncAlreadyRegistered -> Reads.Specific
+    ErrorCode.SyncLoginFailed -> Reads.Specific
+    ErrorCode.SyncRecoveryKeyTypo -> Reads.Specific
+    ErrorCode.SyncRecoveryKeyLastGroupWrong -> Reads.Specific
+    ErrorCode.SyncRecoveryKeyUnavailable -> Reads.Specific
+    ErrorCode.SyncRecoveryFailed -> Reads.Specific
+    ErrorCode.SyncServerKeyMismatch -> Reads.Specific
+    is ErrorCode.SyncTamperSuspected -> Reads.Specific
+    ErrorCode.SyncKeyEpochChanged -> Reads.Specific
+    ErrorCode.SyncDeviceRevoked -> Reads.Specific
+    is ErrorCode.SyncDeviceLimitReached -> Reads.Specific
+    ErrorCode.SyncReauthRequired -> Reads.Specific
+    ErrorCode.SyncClockPoisoned -> Reads.Specific
+    ErrorCode.SyncDeviceClockWrong -> Reads.Specific
+    is ErrorCode.SyncValueTooLarge -> Reads.Specific
+    ErrorCode.SyncAccountDeleted -> Reads.Specific
+    ErrorCode.SyncAppTooOld -> Reads.Specific
+    ErrorCode.SyncQuotaExceeded -> Reads.Specific
+    is ErrorCode.SyncRateLimited -> Reads.Specific
+    is ErrorCode.SyncUnavailable -> Reads.Specific
+    ErrorCode.SyncNetworkFailed -> Reads.Specific
+    ErrorCode.SyncServerFailed -> Reads.Specific
+    ErrorCode.SyncCryptoFailed -> Reads.Specific
+    ErrorCode.SyncKeystoreFailed -> Reads.Specific
+    ErrorCode.SyncResetPassphraseReused -> Reads.Specific
+    ErrorCode.SyncResetKeepNeedsConfirmation -> Reads.Specific
+    ErrorCode.SyncNotConfigured -> Reads.Specific
+    ErrorCode.SyncNotSignedIn -> Reads.Specific
+    ErrorCode.SyncIdentityUnknown -> Reads.Specific
+    ErrorCode.SyncSignInReplacesData -> Reads.Specific
+    ErrorCode.SyncAccountEmpty -> Reads.Specific
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -247,6 +289,88 @@ class ErrorMessagesTest {
             ErrorCode.CsvSameSourceForeign(LINE, "PHP") to "Line 3: rate_source same is only for PHP rows",
             ErrorCode.CsvMainColumnsRequired(LINE, "USD") to
                 "Line 3: USD rows with an exchange_rate need main_amount_minor and main_currency_code",
+        )
+    }
+
+    @Test
+    fun `sync codes read as their cause and what to do`() {
+        assertMessages(
+            ErrorCode.SyncPassphraseTooShort(SYNC_VALUE) to
+                "Use at least 12 characters",
+            ErrorCode.SyncPassphraseTooLong(SYNC_MAX) to
+                "Use at most 64 characters",
+            ErrorCode.SyncPassphraseBlocklisted to
+                "This is on a list of common passwords. Pick something else.",
+            ErrorCode.SyncPassphraseWeak to
+                "This passphrase is too easy to guess. Add another word.",
+            ErrorCode.SyncPassphraseUnchanged to
+                "The new passphrase is the same as the current one",
+            ErrorCode.SyncAccountNameInvalid(SYNC_VALUE, SYNC_MAX) to
+                "Account names have 12 to 64 characters",
+            ErrorCode.SyncAccountNameTaken to
+                "That account name is taken. Choose another.",
+            ErrorCode.SyncAlreadyRegistered to
+                "Your account was created. Sign in to continue.",
+            ErrorCode.SyncLoginFailed to
+                "Wrong account name or passphrase",
+            ErrorCode.SyncRecoveryKeyTypo to
+                "This key has a typo. Check each group against your copy.",
+            ErrorCode.SyncRecoveryKeyLastGroupWrong to
+                "That isn’t the last group. Check your copy.",
+            ErrorCode.SyncRecoveryKeyUnavailable to
+                "This recovery key can’t be shown again. Create a new one.",
+            ErrorCode.SyncRecoveryFailed to
+                "Wrong account name or recovery key",
+            ErrorCode.SyncServerKeyMismatch to
+                "The sync server isn’t the one this app trusts. Sync stopped.",
+            ErrorCode.SyncTamperSuspected(SyncTamperCheck.Rollback) to
+                "The sync server sent data that doesn’t add up. Sync stopped to protect your data.",
+            ErrorCode.SyncKeyEpochChanged to
+                "Your account’s keys changed. Sign in again to keep syncing.",
+            ErrorCode.SyncDeviceRevoked to
+                "This device was signed out. Sign in again to keep syncing.",
+            ErrorCode.SyncDeviceLimitReached(SYNC_VALUE) to
+                "Your account already has 12 devices. Remove one first.",
+            ErrorCode.SyncReauthRequired to
+                "Enter your passphrase again to continue",
+            ErrorCode.SyncClockPoisoned to
+                "Some data has a date far in the future. Rotate keys to fix it.",
+            ErrorCode.SyncDeviceClockWrong to
+                "This phone’s clock is wrong. Set the correct time and try again.",
+            ErrorCode.SyncValueTooLarge(SyncEntityKind.Setting) to
+                "A value is too large to sync",
+            ErrorCode.SyncAccountDeleted to
+                "This account was deleted on another device",
+            ErrorCode.SyncAppTooOld to
+                "Update the app to keep syncing",
+            ErrorCode.SyncQuotaExceeded to
+                "Your account is out of space on the sync server",
+            ErrorCode.SyncRateLimited(SYNC_VALUE) to
+                "Too many tries. Try again in 12 s.",
+            ErrorCode.SyncUnavailable(SYNC_VALUE) to
+                "The sync server is busy. Try again in 12 s.",
+            ErrorCode.SyncNetworkFailed to
+                "Couldn’t reach the sync server. Check your connection.",
+            ErrorCode.SyncServerFailed to
+                "The sync server refused the request",
+            ErrorCode.SyncCryptoFailed to
+                "Encryption failed on this phone. Try again.",
+            ErrorCode.SyncKeystoreFailed to
+                "This phone’s secure key storage failed. Try again.",
+            ErrorCode.SyncResetPassphraseReused to
+                "Choose a passphrase other than the one you just used",
+            ErrorCode.SyncResetKeepNeedsConfirmation to
+                "Confirm that you want to keep this passphrase",
+            ErrorCode.SyncNotConfigured to
+                "Sync isn’t available in this build",
+            ErrorCode.SyncNotSignedIn to
+                "Sign in to sync",
+            ErrorCode.SyncIdentityUnknown to
+                "This phone’s sync sign-in can’t be read. Sign in again; your data stays.",
+            ErrorCode.SyncSignInReplacesData to
+                "Signing in replaces this phone’s data. A backup is saved first.",
+            ErrorCode.SyncAccountEmpty to
+                "This account has no data yet. This phone’s data becomes the account’s.",
         )
     }
 

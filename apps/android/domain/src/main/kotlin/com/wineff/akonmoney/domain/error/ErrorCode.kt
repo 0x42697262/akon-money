@@ -152,4 +152,80 @@ sealed interface ErrorCode {
     data class RateServiceRefused(val status: Int) : ErrorCode
 
     data object RateAnswerInvalid : ErrorCode
+
+    data class SyncPassphraseTooShort(val min: Long) : ErrorCode
+
+    data class SyncPassphraseTooLong(val max: Long) : ErrorCode
+
+    data object SyncPassphraseBlocklisted : ErrorCode
+
+    data object SyncPassphraseWeak : ErrorCode
+
+    data object SyncPassphraseUnchanged : ErrorCode
+
+    data class SyncAccountNameInvalid(val min: Long, val max: Long) : ErrorCode
+
+    data object SyncAccountNameTaken : ErrorCode
+
+    data object SyncAlreadyRegistered : ErrorCode
+
+    data object SyncLoginFailed : ErrorCode
+
+    data object SyncRecoveryKeyTypo : ErrorCode
+
+    data object SyncRecoveryKeyLastGroupWrong : ErrorCode
+
+    data object SyncRecoveryKeyUnavailable : ErrorCode
+
+    data object SyncRecoveryFailed : ErrorCode
+
+    data object SyncServerKeyMismatch : ErrorCode
+
+    data class SyncTamperSuspected(val check: SyncTamperCheck) : ErrorCode
+
+    data object SyncKeyEpochChanged : ErrorCode
+
+    data object SyncDeviceRevoked : ErrorCode
+
+    data class SyncDeviceLimitReached(val max: Long) : ErrorCode
+
+    data object SyncReauthRequired : ErrorCode
+
+    data object SyncClockPoisoned : ErrorCode
+
+    data object SyncDeviceClockWrong : ErrorCode
+
+    data class SyncValueTooLarge(val kind: SyncEntityKind) : ErrorCode
+
+    data object SyncAccountDeleted : ErrorCode
+
+    data object SyncAppTooOld : ErrorCode
+
+    data object SyncQuotaExceeded : ErrorCode
+
+    data class SyncRateLimited(val retryAfterS: Long) : ErrorCode
+
+    data class SyncUnavailable(val retryAfterS: Long) : ErrorCode
+
+    data object SyncNetworkFailed : ErrorCode
+
+    data object SyncServerFailed : ErrorCode
+
+    data object SyncCryptoFailed : ErrorCode
+
+    data object SyncKeystoreFailed : ErrorCode
+
+    data object SyncResetPassphraseReused : ErrorCode
+
+    data object SyncResetKeepNeedsConfirmation : ErrorCode
+
+    data object SyncNotConfigured : ErrorCode
+
+    data object SyncNotSignedIn : ErrorCode
+
+    data object SyncIdentityUnknown : ErrorCode
+
+    data object SyncSignInReplacesData : ErrorCode
+
+    data object SyncAccountEmpty : ErrorCode
 }

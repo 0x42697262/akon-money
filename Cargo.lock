@@ -600,6 +600,7 @@ dependencies = [
  "chrono",
  "rusqlite",
  "store",
+ "sync",
  "thiserror",
  "uniffi",
 ]
