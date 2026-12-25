@@ -38,9 +38,9 @@
           ];
         };
 
-        # ── Cloudflare Worker tools (workers-rs 0.9.0) ─────────────────────────
+        # ── Cloudflare Worker tools (workers-rs 0.8.7) ─────────────────────────
         # Built here because the nixpkgs pin lacks the exact versions workers-rs
-        # 0.9.0 needs: worker-build 0.9.0, and a wasm-bindgen CLI that must equal
+        # 0.8.7 needs: worker-build 0.8.7, and a wasm-bindgen CLI that must equal
         # the wasm-bindgen crate version (0.2.130) exactly. The shellHook points
         # worker-build at these, wasm-opt and esbuild so it downloads nothing.
         wasmBindgenCli = pkgs.buildWasmBindgenCli rec {
@@ -57,12 +57,12 @@
         };
         workerBuild = pkgs.rustPlatform.buildRustPackage rec {
           pname = "worker-build";
-          version = "0.9.0";
+          version = "0.8.7";
           src = pkgs.fetchCrate {
             inherit pname version;
-            hash = "sha256-oMSH6BJTn+bEgNOTESlegpKMu2c3f+KgfIChktpI8Wo=";
+            hash = "sha256-xeIjka/SfDC8KVkzQRTqt/HT6B4heAYH94jCZ4aEdeQ=";
           };
-          cargoHash = "sha256-6Gr21Qoa6rYZew8QvSqCftbTiKgLxAXNo1CAPkwAemg=";
+          cargoHash = "sha256-o0WqkB2ey36wH26RSnCLWCX4uToKYGme+Y69JdOttrM=";
           buildInputs = [ pkgs.openssl ];
           nativeBuildInputs = [ pkgs.pkg-config ];
           meta.mainProgram = "worker-build";
