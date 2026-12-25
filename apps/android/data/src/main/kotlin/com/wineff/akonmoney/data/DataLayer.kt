@@ -1,6 +1,8 @@
 package com.wineff.akonmoney.data
 
 import android.content.Context
+import androidx.work.WorkManager
+import androidx.work.WorkerFactory
 import com.wineff.akonmoney.data.backup.BackupRepositoryImpl
 import com.wineff.akonmoney.data.backup.ContentResolverStreams
 import com.wineff.akonmoney.data.compare.CompareRepositoryImpl
@@ -22,6 +24,14 @@ import com.wineff.akonmoney.data.rates.FrankfurterRateSource
 import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.data.report.ReportRepositoryImpl
 import com.wineff.akonmoney.data.scenarios.ScenariosRepositoryImpl
+import com.wineff.akonmoney.data.sync.AndroidKeyStoreSealer
+import com.wineff.akonmoney.data.sync.HttpsSyncSender
+import com.wineff.akonmoney.data.sync.KeystoreBridge
+import com.wineff.akonmoney.data.sync.SyncConfiguration
+import com.wineff.akonmoney.data.sync.SyncRepositoryImpl
+import com.wineff.akonmoney.data.sync.SyncWorkerFactory
+import com.wineff.akonmoney.data.sync.ThirdPartyNotices
+import com.wineff.akonmoney.data.sync.WorkManagerSyncScheduling
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
 import com.wineff.akonmoney.data.unusual.UnusualRepositoryImpl
 import com.wineff.akonmoney.domain.repository.BackupRepository
@@ -40,9 +50,13 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
+import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.ffi.SyncConfig
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import java.io.File
 import java.time.Clock
 
@@ -53,6 +67,8 @@ class DataLayer(
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
     clock: Clock,
     databaseName: String = DataConstants.DATABASE_FILE_NAME,
+    syncConfiguration: SyncConfiguration? =
+        SyncConfiguration.of(BuildConfig.SYNC_SERVER_URL, BuildConfig.SYNC_SERVER_KEY),
 ) : AutoCloseable {
     private val appContext: Context = context.applicationContext
     private val streams = ContentResolverStreams(appContext.contentResolver)
@@ -95,9 +111,37 @@ class DataLayer(
     val backup: BackupRepository =
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)
     val debugLog: DebugLogRepository = log
+    val sync: SyncRepository =
+        SyncRepositoryImpl(
+            runner = runner,
+            configured = syncConfiguration != null,
+            client = { syncConfiguration?.let { configuration -> syncClient(configuration) } },
+            scheduler = WorkManagerSyncScheduling { WorkManager.getInstance(appContext) },
+            noticeTexts = ThirdPartyNotices::load,
+        )
+    val workerFactory: WorkerFactory = SyncWorkerFactory { sync }
+
+    init {
+        runner.localWrites.onEach { sync.requestSync() }.launchIn(scope)
+        sync.requestSync()
+    }
+
+    private fun syncClient(configuration: SyncConfiguration) = runner.onSession {
+        val config =
+            SyncConfig(
+                serverKey = configuration.serverKey(),
+                identityDir = File(appContext.noBackupFilesDir, SYNC_IDENTITY_DIR).apply { mkdirs() }.path,
+                backupDir = File(appContext.filesDir, SYNC_BACKUP_DIR).path,
+                zoneId = zoneId(),
+            )
+        core.syncClient(config, KeystoreBridge(AndroidKeyStoreSealer()), HttpsSyncSender(configuration.serverUrl))
+    }
 
     override fun close() = runner.close()
 }
 
 private fun databaseFile(context: Context, name: String): File =
     context.getDatabasePath(name).also { it.parentFile?.mkdirs() }
+
+private const val SYNC_IDENTITY_DIR = "sync"
+private const val SYNC_BACKUP_DIR = "automatic-backups"

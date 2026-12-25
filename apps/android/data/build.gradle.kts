@@ -13,6 +13,11 @@ val syncFixtureAssets =
         into(fixtureAssetsDir.map { it.dir("fixtures") })
     }
 
+val syncServerUrl: String = providers.gradleProperty("akon.syncServerUrl").orElse("").get()
+val syncServerKey: String = providers.gradleProperty("akon.syncServerKey").orElse("").get()
+
+fun quoted(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "com.wineff.akonmoney.data"
     compileSdk =
@@ -20,7 +25,13 @@ android {
             .get()
             .toInt()
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
+        buildConfigField("String", "SYNC_SERVER_URL", quoted(syncServerUrl))
+        buildConfigField("String", "SYNC_SERVER_KEY", quoted(syncServerKey))
         minSdk =
             libs.versions.min.sdk
                 .get()
@@ -65,6 +76,7 @@ dependencies {
     api(project(":domain"))
     implementation(libs.coroutines.android)
     implementation(libs.serialization.json)
+    implementation(libs.work.runtime)
 
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.junit)

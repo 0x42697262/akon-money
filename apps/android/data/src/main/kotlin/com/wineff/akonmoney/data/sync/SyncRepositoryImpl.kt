@@ -1,0 +1,259 @@
+package com.wineff.akonmoney.data.sync
+
+import com.wineff.akonmoney.data.DataMessages
+import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.data.core.toDomain
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.domain.sync.AutomaticBackup
+import com.wineff.akonmoney.domain.sync.AutomaticBackupKind
+import com.wineff.akonmoney.domain.sync.PassphraseAssessment
+import com.wineff.akonmoney.domain.sync.PassphraseStrength
+import com.wineff.akonmoney.domain.sync.RecoveryKeyNotice
+import com.wineff.akonmoney.domain.sync.SignInConfirmations
+import com.wineff.akonmoney.domain.sync.SignInResult
+import com.wineff.akonmoney.domain.sync.SignedUp
+import com.wineff.akonmoney.domain.sync.SyncActivity
+import com.wineff.akonmoney.domain.sync.SyncDevice
+import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.domain.sync.SyncState
+import com.wineff.akonmoney.domain.sync.SyncStatus
+import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
+import com.wineff.akonmoney.ffi.PassphraseStrengthOut
+import com.wineff.akonmoney.ffi.RecoveryKeyNoticeOut
+import com.wineff.akonmoney.ffi.SignInOut
+import com.wineff.akonmoney.ffi.SyncClientInterface
+import com.wineff.akonmoney.ffi.SyncStateOut
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import com.wineff.akonmoney.ffi.AutomaticBackupKind as FfiBackupKind
+import com.wineff.akonmoney.ffi.SignInConfirmations as FfiConfirmations
+import com.wineff.akonmoney.ffi.assessPassphrase as ffiAssessPassphrase
+import com.wineff.akonmoney.ffi.checkRecoveryKey as ffiCheckRecoveryKey
+import com.wineff.akonmoney.ffi.normalizeAccountName as ffiNormalizeAccountName
+
+internal class SyncRepositoryImpl(
+    private val runner: CoreRunner,
+    override val configured: Boolean,
+    client: () -> SyncClientInterface?,
+    private val scheduler: SyncScheduling,
+    private val noticeTexts: () -> List<ThirdPartyNotice>,
+) : SyncRepository {
+    private val engine: SyncClientInterface? by lazy(client)
+    private val running = MutableStateFlow<SyncActivity>(SyncActivity.Idle)
+
+    override fun status(): Flow<SyncStatus> {
+        if (!configured) return flowOf(NOT_CONFIGURED)
+        return combine(runner.changes.onStart { emit(Unit) }, running) { _, _ -> Unit }.map {
+            val out = runner.io { checkNotNull(engine).status() }
+            val pending = runner.call { store.pendingRebaseCount() }
+            SyncStatus(
+                state = out.state.toDomain(),
+                unpushed = out.unpushed.toLong(),
+                keyEpoch = out.keyEpoch.toLong(),
+                pulledSeq = out.pulledSeq.toLong(),
+                recoveryKey = out.recoveryKey.toDomain(),
+                accountName = out.accountName,
+                pendingRebase = pending.toLong(),
+            )
+        }
+    }
+
+    override fun activity(): Flow<SyncActivity> = running.asStateFlow()
+
+    override suspend fun assessPassphrase(passphrase: CharArray, accountName: String): PassphraseAssessment =
+        withSecret(passphrase) { bytes ->
+            runner.io {
+                val out = ffiAssessPassphrase(bytes, accountName)
+                PassphraseAssessment(
+                    refusal = out.refusal?.toDomain(),
+                    strength = out.strength.toDomain(),
+                    guessesLog10 = out.guessesLog10,
+                    offlineSeconds = out.offlineSeconds,
+                )
+            }
+        }
+
+    override suspend fun checkRecoveryKey(recoveryKey: CharArray) =
+        withSecret(recoveryKey) { bytes -> runner.io { ffiCheckRecoveryKey(bytes) } }
+
+    override suspend fun normalizeAccountName(accountName: String): String =
+        runner.io { ffiNormalizeAccountName(accountName) }
+
+    override suspend fun signUp(accountName: String, passphrase: CharArray): SignedUp = flow { client ->
+        withSecret(passphrase) { bytes ->
+            val out = client.signUp(accountName, bytes)
+            SignedUp(charsOf(out.recoveryKey), out.strength.toDomain())
+        }
+    }.also { scheduler.schedulePeriodic() }
+
+    override suspend fun signIn(
+        accountName: String,
+        passphrase: CharArray,
+        confirm: SignInConfirmations,
+    ): SignInResult = flow { client ->
+        withSecret(passphrase) { bytes -> client.signIn(accountName, bytes, confirm.toFfi()).toDomain() }
+    }.also { scheduler.schedulePeriodic() }
+
+    override suspend fun recover(
+        accountName: String,
+        recoveryKey: CharArray,
+        newPassphrase: CharArray,
+        confirm: SignInConfirmations,
+    ): SignInResult = flow { client ->
+        withSecret(recoveryKey) { key ->
+            withSecret(newPassphrase) { passphrase ->
+                client.recover(accountName, key, passphrase, confirm.toFfi()).toDomain()
+            }
+        }
+    }.also { scheduler.schedulePeriodic() }
+
+    override suspend fun confirmRecoveryKey(lastGroup: String) = flow { client -> client.confirmRecoveryKey(lastGroup) }
+
+    override suspend fun forgetShownRecoveryKey() = flow { client -> client.forgetShownRecoveryKey() }
+
+    override suspend fun replaceRecoveryKey(passphrase: CharArray): CharArray = flow { client ->
+        withSecret(passphrase) { bytes -> charsOf(client.replaceRecoveryKey(bytes)) }
+    }
+
+    override suspend fun changePassphrase(current: CharArray, new: CharArray, signOutOthers: Boolean) = flow { client ->
+        withSecret(current) { old -> withSecret(new) { fresh -> client.changePassphrase(old, fresh, signOutOthers) } }
+    }
+
+    override suspend fun rotateKeys(passphrase: CharArray): CharArray = flow { client ->
+        withSecret(passphrase) { bytes -> charsOf(client.rotateKeys(bytes)) }
+    }
+
+    override suspend fun devices(): List<SyncDevice> = flow { client ->
+        client.devices().map { device ->
+            SyncDevice(device.deviceId, device.createdAtMs.toLong(), device.lastSeenAtMs?.toLong(), device.current)
+        }
+    }
+
+    override suspend fun revokeDevice(passphrase: CharArray, deviceId: String) = flow { client ->
+        withSecret(passphrase) { bytes -> client.revokeDevice(bytes, deviceId) }
+    }
+
+    override suspend fun deleteAccount(passphrase: CharArray) = flow { client ->
+        withSecret(passphrase) { bytes -> client.deleteAccount(bytes) }
+    }.also { scheduler.cancelAll() }
+
+    override suspend fun signOut(discardUnpushed: Boolean) =
+        flow { client -> client.signOut(discardUnpushed) }.also { scheduler.cancelAll() }
+
+    override suspend fun resetServer(
+        loginPassphrase: CharArray,
+        newPassphrase: CharArray,
+        keepConfirmed: Boolean,
+    ): CharArray = flow { client ->
+        withSecret(loginPassphrase) { login ->
+            withSecret(newPassphrase) { fresh -> charsOf(client.resetServer(login, fresh, keepConfirmed)) }
+        }
+    }
+
+    override suspend fun resetServerWithRecoveryKey(recoveryKey: CharArray, newPassphrase: CharArray): CharArray =
+        flow { client ->
+            withSecret(recoveryKey) { key ->
+                withSecret(newPassphrase) { fresh -> charsOf(client.resetServerWithRecoveryKey(key, fresh)) }
+            }
+        }
+
+    override suspend fun syncNow(): SyncActivity {
+        running.value = SyncActivity.Running
+        val result = try {
+            val run = flow { client -> client.syncNow() }
+            SyncActivity.Done(run.pulled.toLong(), run.pushed.toLong())
+        } catch (failure: DomainError) {
+            SyncActivity.Failed(failure.code)
+        }
+        running.value = result
+        return result
+    }
+
+    override fun requestSync() {
+        if (configured) scheduler.requestSync()
+    }
+
+    override suspend fun automaticBackups(): List<AutomaticBackup> = flow { client ->
+        client.automaticBackups().map { backup ->
+            AutomaticBackup(backup.fileName, backup.kind.toDomain(), backup.bytes.toLong())
+        }
+    }
+
+    override suspend fun deleteAutomaticBackup(fileName: String) =
+        flow { client -> client.deleteAutomaticBackup(fileName) }
+
+    override fun notices(): List<ThirdPartyNotice> = noticeTexts()
+
+    private suspend fun <T> flow(block: (SyncClientInterface) -> T): T {
+        if (!configured) throw notConfigured()
+        return runner.syncing { block(engine ?: throw notConfigured()) }
+    }
+
+    private fun notConfigured() = DomainError.Validation(ErrorCode.SyncNotConfigured, DataMessages.SYNC_NOT_CONFIGURED)
+
+    private companion object {
+        val NOT_CONFIGURED = SyncStatus(SyncState.NotConfigured, 0, 0, 0, RecoveryKeyNotice.None, null, 0)
+    }
+}
+
+internal inline fun <T> withSecret(secret: CharArray, block: (ByteArray) -> T): T {
+    val encoded: ByteBuffer = Charsets.UTF_8.newEncoder().encode(CharBuffer.wrap(secret))
+    val bytes = ByteArray(encoded.remaining())
+    encoded.get(bytes)
+    if (encoded.hasArray()) encoded.array().fill(0)
+    return try {
+        block(bytes)
+    } finally {
+        bytes.fill(0)
+    }
+}
+
+internal fun charsOf(bytes: ByteArray): CharArray {
+    val decoded: CharBuffer = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes))
+    val chars = CharArray(decoded.remaining())
+    decoded.get(chars)
+    if (decoded.hasArray()) decoded.array().fill(0.toChar())
+    bytes.fill(0)
+    return chars
+}
+
+private fun SignInConfirmations.toFfi() = FfiConfirmations(replaceLocalData, becomeAccountData)
+
+private fun SignInOut.toDomain(): SignInResult = when (this) {
+    is SignInOut.Joined -> SignInResult.Joined(backupPath?.substringAfterLast(SyncConstants.BACKUP_PATH_SEPARATOR))
+    is SignInOut.Rejoined -> SignInResult.Rejoined(kept.toLong(), replaced.toLong(), clamped.toLong())
+    is SignInOut.CompletedEmptyAccount -> SignInResult.CompletedEmptyAccount(charsOf(recoveryKey))
+}
+
+private fun SyncStateOut.toDomain(): SyncState = when (this) {
+    SyncStateOut.SIGNED_OUT -> SyncState.SignedOut
+    SyncStateOut.SIGNED_IN -> SyncState.SignedIn
+    SyncStateOut.RESUMING -> SyncState.Resuming
+    SyncStateOut.IDENTITY_UNKNOWN -> SyncState.IdentityUnknown
+    SyncStateOut.SIGN_OUT_UNFINISHED -> SyncState.SignOutUnfinished
+}
+
+private fun RecoveryKeyNoticeOut.toDomain(): RecoveryKeyNotice = when (this) {
+    RecoveryKeyNoticeOut.NONE -> RecoveryKeyNotice.None
+    RecoveryKeyNoticeOut.REPLACE_UNCONFIRMED -> RecoveryKeyNotice.ReplaceUnconfirmed
+    RecoveryKeyNoticeOut.NEVER_CONFIRMED -> RecoveryKeyNotice.NeverConfirmed
+}
+
+private fun PassphraseStrengthOut.toDomain(): PassphraseStrength = when (this) {
+    PassphraseStrengthOut.WEAK -> PassphraseStrength.Weak
+    PassphraseStrengthOut.FAIR -> PassphraseStrength.Fair
+    PassphraseStrengthOut.STRONG -> PassphraseStrength.Strong
+}
+
+private fun FfiBackupKind.toDomain(): AutomaticBackupKind = when (this) {
+    FfiBackupKind.BEFORE_SIGN_IN -> AutomaticBackupKind.BeforeSignIn
+    FfiBackupKind.BEFORE_REJOIN -> AutomaticBackupKind.BeforeRejoin
+}
