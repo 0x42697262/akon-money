@@ -6,6 +6,7 @@ import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.error.logName
+import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.domain.sync.AutomaticBackup
 import com.wineff.akonmoney.domain.sync.AutomaticBackupKind
@@ -52,6 +53,8 @@ internal class SyncRepositoryImpl(
     client: () -> SyncClientInterface?,
     private val scheduler: SyncScheduling,
     private val noticeTexts: () -> List<ThirdPartyNotice>,
+    private val backupFiles: AutomaticBackupFiles? = null,
+    override val serverAddress: String? = null,
 ) : SyncRepository {
     private val engine: SyncClientInterface? by lazy(client)
     private val running = MutableStateFlow<SyncActivity>(SyncActivity.Idle)
@@ -234,6 +237,12 @@ internal class SyncRepositoryImpl(
 
     override suspend fun deleteAutomaticBackup(fileName: String) =
         flow { client -> client.deleteAutomaticBackup(fileName) }
+
+    override suspend fun exportAutomaticBackup(fileName: String, target: FileLocation): Long {
+        val files = backupFiles ?: throw notConfigured()
+        if (automaticBackups().none { it.fileName == fileName }) throw DomainError.NotFound(DataMessages.BACKUP_NOT_LISTED)
+        return runner.io { files.copy(fileName, target) }
+    }
 
     override fun notices(): List<ThirdPartyNotice> = noticeTexts()
 

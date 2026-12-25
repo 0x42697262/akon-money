@@ -1,9 +1,12 @@
 package com.wineff.akonmoney.domain.sync
 
+import com.wineff.akonmoney.domain.model.FileLocation
 import kotlinx.coroutines.flow.Flow
 
 interface SyncRepository {
     val configured: Boolean
+
+    val serverAddress: String? get() = null
 
     fun status(): Flow<SyncStatus>
 
@@ -59,6 +62,8 @@ interface SyncRepository {
     suspend fun automaticBackups(): List<AutomaticBackup>
 
     suspend fun deleteAutomaticBackup(fileName: String)
+
+    suspend fun exportAutomaticBackup(fileName: String, target: FileLocation): Long
 
     fun notices(): List<ThirdPartyNotice>
 }

@@ -26,6 +26,7 @@ import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.data.report.ReportRepositoryImpl
 import com.wineff.akonmoney.data.scenarios.ScenariosRepositoryImpl
 import com.wineff.akonmoney.data.sync.AndroidKeyStoreSealer
+import com.wineff.akonmoney.data.sync.AutomaticBackupFiles
 import com.wineff.akonmoney.data.sync.HttpsSyncSender
 import com.wineff.akonmoney.data.sync.KeystoreBridge
 import com.wineff.akonmoney.data.sync.SyncConfiguration
@@ -128,6 +129,8 @@ class DataLayer internal constructor(
             client = { syncConfiguration?.let { configuration -> syncClient(configuration) } },
             scheduler = WorkManagerSyncScheduling { WorkManager.getInstance(appContext) },
             noticeTexts = ThirdPartyNotices::load,
+            backupFiles = AutomaticBackupFiles(syncBackupDir(appContext), streams),
+            serverAddress = syncConfiguration?.serverUrl,
         )
     val sync: SyncRepository = syncImpl
     val workerFactory: WorkerFactory = SyncWorkerFactory { sync }
