@@ -391,6 +391,9 @@ async fn register_finish(host: &impl Host, request: &HttpRequest, context: &Cont
     let parsed: RegisterFinishRequest = body(request)?;
     check_name(&parsed.account_name)?;
     hit_address(host, context, Limit::RegisterFinish).await?;
+    // The holder's existence is checked before the replacing claim and again after it: a first
+    // registration may create its account in between (just inside its claim's `REAUTH_TTL`), and
+    // then the name goes back to it (gate B round 2, L1).
     let mut replacing = None;
     let mut holder_deleted = false;
     let claimed_at = loop {
@@ -413,6 +416,17 @@ async fn register_finish(host: &impl Host, request: &HttpRequest, context: &Cont
             _ => return Err(WireError::AccountNameTaken),
         }
     };
+    if let Some(replaced) = replacing {
+        if existence(host, replaced).await? == Existence::Live {
+            let hand = DirectoryCall::Hand {
+                account_name: parsed.account_name.clone(),
+                from: parsed.account_id,
+                to: Some(replaced),
+            };
+            host.directory(&name_object(&parsed.account_name), hand).await??;
+            return Err(WireError::AccountNameTaken);
+        }
+    }
     let account_id = parsed.account_id;
     let account_name = parsed.account_name.clone();
     let created = lift(host.account(account_id, AccountCall::Create { request: parsed, claimed_at }).await);

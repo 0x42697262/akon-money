@@ -249,3 +249,115 @@ fn two_registrations_of_one_name_never_both_succeed() {
         assert_eq!(server.host.account_objects(), 1);
     });
 }
+
+/// The local host, with one action run just before the first claim that replaces another one: what
+/// a slow first registration can do between a second registration's existence check and its claim.
+struct Racing<'a> {
+    server: &'a Server,
+    before_replacing: std::cell::RefCell<Option<Box<dyn FnOnce() + 'a>>>,
+}
+
+impl Host for Racing<'_> {
+    fn setup(&self) -> &sync_server::opaque::OpaqueSetup {
+        self.server.host.setup()
+    }
+
+    fn now_ms(&self) -> u64 {
+        self.server.host.now_ms()
+    }
+
+    fn limits(&self) -> sync_server::constants::Limits {
+        self.server.host.limits
+    }
+
+    async fn account(
+        &self,
+        account_id: sync_server::Uuid,
+        call: AccountCall,
+    ) -> Result<Result<Answer, WireError>, WireError> {
+        self.server.host.account(account_id, call).await
+    }
+
+    async fn directory(
+        &self,
+        object: &str,
+        call: DirectoryCall,
+    ) -> Result<Result<sync_server::directory::DirectoryAnswer, WireError>, WireError> {
+        if matches!(call, DirectoryCall::Claim { replacing: Some(_), .. }) {
+            if let Some(action) = self.before_replacing.borrow_mut().take() {
+                action();
+            }
+        }
+        self.server.host.directory(object, call).await
+    }
+
+    async fn limiter(
+        &self,
+        object: &str,
+        address: &str,
+        limit: sync_server::directory::Limit,
+    ) -> Result<Result<(), WireError>, WireError> {
+        self.server.host.limiter(object, address, limit).await
+    }
+}
+
+fn finish_request(server: &Server, name: &str, account_id: sync_server::Uuid) -> RegisterFinishRequest {
+    let upload = cheap_registration(server, name, PASSPHRASE, |request| {
+        let body = RegisterStartRequest { account_name: name.into(), registration_request: Bytes(request) };
+        call(server, &transport::register_start(&body).unwrap(), LAPTOP_IP)
+    })
+    .unwrap();
+    let (wrap_p, wrap_r) = test_wraps(account_id, 1, WrapVersion { version: 1, generation: 1 }, 1);
+    RegisterFinishRequest {
+        account_id,
+        account_name: name.into(),
+        registration_upload: Bytes(upload),
+        wrap_p: Bytes(wrap_p),
+        wrap_r: Bytes(wrap_r),
+        recovery_auth_hash: Bytes(vec![0x11; 32]),
+        ksf_version: 1,
+        device: device_info(random_uuid()),
+    }
+}
+
+#[test]
+fn a_registration_never_takes_a_name_whose_first_account_was_created_while_it_checked() {
+    each(|server| {
+        let first = random_uuid();
+        let first_request = finish_request(server, "juan", first);
+        let second_request = finish_request(server, "juan", random_uuid());
+        let claim = DirectoryCall::Claim {
+            account_name: "juan".into(),
+            account_id: first,
+            replacing: None,
+            holder_deleted: false,
+        };
+        let claimed = block_on(server.host.directory(&name_object("juan"), claim)).unwrap().unwrap();
+        let sync_server::directory::DirectoryAnswer::Claimed { claimed_at } = claimed else {
+            panic!("{claimed:?}");
+        };
+        server.host.set_now(claimed_at + REAUTH_TTL_MS - 2);
+        let created = std::cell::Cell::new(false);
+        let racing = Racing {
+            server,
+            before_replacing: std::cell::RefCell::new(Some(Box::new(|| {
+                server.host.set_now(claimed_at + REAUTH_TTL_MS - 1);
+                let create = AccountCall::Create { request: first_request.clone(), claimed_at };
+                created.set(block_on(server.host.account(first, create)).unwrap().is_ok());
+                server.host.set_now(claimed_at + REAUTH_TTL_MS + 1);
+            }))),
+        };
+        let context = sync_server::gateway::Context { request_id: "race".into(), client_ip: Some(PHONE_IP.into()) };
+        let request = transport::register_finish(&second_request).unwrap();
+        let (response, _) = block_on(sync_server::gateway::route(&racing, &request, &context));
+        assert!(created.get(), "the first registration's create landed just inside its claim's age");
+        assert_eq!(
+            transport::parse_json::<RegisterFinishResponse>(&response).err(),
+            Some(transport::TransportError::Server(WireError::AccountNameTaken)),
+            "the second registration must not take the name of a live account"
+        );
+        let lookup = DirectoryCall::Lookup { account_name: "juan".into() };
+        let holder = block_on(server.host.directory(&name_object("juan"), lookup)).unwrap().unwrap();
+        assert_eq!(holder, sync_server::directory::DirectoryAnswer::Holder { account_id: Some(first) });
+    });
+}
