@@ -462,3 +462,30 @@ fn a_device_whose_clock_ran_ahead_keeps_a_clamped_foreign_state_clamped_at_its_r
     let stamp = sync::hlc::Hlc::parse(&register_hlc(&tablet.conn, &entity)).unwrap();
     assert!(stamp.ms() <= ms(later(6)) + sync::constants::MAX_CLOCK_DRIFT_MS, "{stamp:?}");
 }
+
+#[test]
+fn a_far_future_edit_the_rotating_device_clamped_loses_to_a_later_normal_edit() {
+    let (mut server, mut phone, mut tablet, _) = three();
+    tablet.sync(&mut server, later(2)).unwrap();
+    let on_tablet = first_id(&tablet.conn);
+    let an_hour_ahead = later(3) + chrono::Duration::hours(1);
+    store::write::expenses::update(&mut tablet.conn, on_tablet, &expense(100, "far-future edit"), an_hour_ahead)
+        .unwrap();
+    let entity: String =
+        tablet.conn.query_row("SELECT uuid FROM expenses WHERE id = ?1", [on_tablet], |row| row.get(0)).unwrap();
+    let far_future = register_hlc(&tablet.conn, &entity);
+    tablet.sync(&mut server, later(4)).unwrap();
+    tablet.rotate(&mut server, &[DEVICE_A, DEVICE_B, DEVICE_C], later(5)).unwrap();
+    phone.rejoin(&server, PHONE_AGAIN, later(6)).unwrap();
+    let on_phone = first_id(&phone.conn);
+    store::write::expenses::update(&mut phone.conn, on_phone, &expense(100, "normal edit after the clamp"), later(7))
+        .unwrap();
+    phone.sync(&mut server, later(8)).unwrap();
+    tablet.sync(&mut server, later(9)).unwrap();
+    assert_eq!(notes(&tablet.conn), vec!["normal edit after the clamp".to_string()]);
+    assert!(
+        register_hlc(&tablet.conn, &entity) < far_future,
+        "the later edit wins under a lower HLC: the clamp lowered the far-future edit on purpose"
+    );
+    assert_eq!(logical_state(&phone.conn), logical_state(&tablet.conn));
+}

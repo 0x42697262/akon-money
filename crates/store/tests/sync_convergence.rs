@@ -3,6 +3,7 @@
 mod support;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use chrono::{DateTime, Duration, Utc};
@@ -32,6 +33,16 @@ const STATS_ENV: &str = "AKON_SYNC_PROPTEST_STATS";
 const PHANTOM: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0f00);
 const MAX_BACKUPS: usize = 6;
 
+/// How many far-future ledger edits the lost-edit oracle saw, and how many it exempted.
+#[derive(Debug, Default)]
+struct Exempted {
+    far_future: usize,
+    clamped: usize,
+}
+
+static LEDGER_EDITS: AtomicUsize = AtomicUsize::new(0);
+static EXEMPTED_FAR_FUTURE: AtomicUsize = AtomicUsize::new(0);
+static EXEMPTED_CLAMPED: AtomicUsize = AtomicUsize::new(0);
 /// The writer of far-future states (a stolen device), with a fresh id per epoch.
 const THIEF: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_0e00);
 const THIEF_AHEAD_MS: u64 = 50 * 60 * 1_000;
@@ -155,6 +166,7 @@ struct Sim {
     next_id: u128,
     backups: Vec<Server>,
     clamped_foreign: Vec<(Key, u64, u16)>,
+    rotations_ms: Vec<u64>,
     forgotten: Vec<Event>,
     events: BTreeMap<&'static str, usize>,
     scratch: std::path::PathBuf,
@@ -192,6 +204,7 @@ impl Sim {
             next_id,
             backups: Vec::new(),
             clamped_foreign: Vec::new(),
+            rotations_ms: Vec::new(),
             forgotten: Vec::new(),
             events: BTreeMap::new(),
             scratch: support::scratch_dir(&format!("convergence-{next_id}-{count}")),
@@ -435,6 +448,9 @@ impl Sim {
                 } else if !self.rejoin[device] && self.clock_trusted(device) {
                     let ids: Vec<Uuid> = self.devices.iter().map(|device| device.id).collect();
                     let result = self.devices[device].rotate(&mut self.server, &ids, at);
+                    if result.is_ok() {
+                        self.rotations_ms.push(Self::real_ms(step));
+                    }
                     self.handle(device, result);
                 }
             }
@@ -525,6 +541,9 @@ impl Sim {
                     let ids: Vec<Uuid> = self.devices.iter().map(|device| device.id).collect();
                     let id = fresh_id(&mut self.next_id);
                     let result = self.devices[device].reset(&mut self.server, id, &ids, at);
+                    if result.is_ok() {
+                        self.rotations_ms.push(Self::real_ms(step));
+                    }
                     self.handle(device, result);
                     self.note("server rollback and reset");
                 }
@@ -631,6 +650,9 @@ impl Sim {
         let ids: Vec<Uuid> = self.devices.iter().map(|device| device.id).collect();
         let result = self.devices[other].rotate(&mut self.server, &ids, rotation_at);
         let rotated = result.is_ok();
+        if rotated {
+            self.rotations_ms.push(Self::real_ms(step));
+        }
         self.handle(other, result);
         let rotation_ms = u64::try_from(rotation_at.timestamp_millis()).unwrap();
         if rotated && !edit_after && stamp_ms > rotation_ms + sync::constants::MAX_CLOCK_DRIFT_MS {
@@ -806,8 +828,11 @@ impl Sim {
     /// (§19.1 H properties 3 and 4). The final state counts with the latest HLC it was ever written
     /// or accepted under, since a clamp or a re-push restamps a state without changing it; so an edit
     /// beaten by a thief's far-future state stays beaten after the clamp (§21 D13: a restore undoes
-    /// vandalism). A far-future edit may lose to a rotation's clamp.
-    fn lost_edits(&self, register: &[(String, String, String, i64, String)]) -> Vec<String> {
+    /// vandalism). The one exemption, pinned by `sync_rejoin::a_far_future_edit_the_rotating_device_
+    /// clamped_loses_to_a_later_normal_edit`: a far-future edit may lose to a state some device wrote
+    /// after a rotation or reset that came after the edit, because that clamp lowered it on purpose
+    /// (§14.5 step 4).
+    fn lost_edits(&self, register: &[(String, String, String, i64, String)]) -> (Vec<String>, Exempted) {
         let finals: BTreeMap<Key, (String, Value)> = register
             .iter()
             .map(|(kind, id, hlc, _, payload)| ((kind.clone(), id.clone()), (hlc.clone(), state_of(payload))))
@@ -828,18 +853,31 @@ impl Sim {
             effective.insert(key.clone(), original.map_or(hlc.clone(), |original| original.max(hlc.clone())));
         }
         let mut lost = Vec::new();
+        let mut exempted = Exempted::default();
         for edit in &self.ledger {
             let edit_ms = Hlc::parse(&edit.hlc).unwrap().ms();
             let key = (edit.kind.clone(), edit.entity.clone());
-            if edit_ms > edit.written_ms + sync::constants::MAX_CLOCK_DRIFT_MS {
-                continue;
+            let far_future = edit_ms > edit.written_ms + sync::constants::MAX_CLOCK_DRIFT_MS;
+            let final_written = finals.get(&key).and_then(|(_, state)| {
+                self.ledger
+                    .iter()
+                    .filter(|other| other.kind == key.0 && other.entity == key.1 && other.state == *state)
+                    .map(|other| other.written_ms)
+                    .max()
+            });
+            let clamped_then_overwritten = final_written.is_some_and(|final_ms| {
+                self.rotations_ms.iter().any(|rotation| *rotation >= edit.written_ms && *rotation <= final_ms)
+            });
+            if far_future {
+                exempted.far_future += 1;
             }
             match (finals.get(&key), effective.get(&key)) {
                 (Some((_, state)), Some(hlc)) if *hlc > edit.hlc || *state == edit.state => {}
+                _ if far_future && clamped_then_overwritten => exempted.clamped += 1,
                 (other, _) => lost.push(format!("{edit:?} -> final {other:?}")),
             }
         }
-        lost
+        (lost, exempted)
     }
 }
 
@@ -934,6 +972,12 @@ fn record_stats(events: &BTreeMap<&'static str, usize>) {
             })
             .collect();
         eprintln!("STATS after {} cases\n{}", stats.cases, lines.join("\n"));
+        eprintln!(
+            "ledger edits: {}, far-future: {}, lost only to a clamp, then a later write (exempted): {}",
+            LEDGER_EDITS.load(Ordering::Relaxed),
+            EXEMPTED_FAR_FUTURE.load(Ordering::Relaxed),
+            EXEMPTED_CLAMPED.load(Ordering::Relaxed)
+        );
     }
 }
 
@@ -1071,8 +1115,17 @@ proptest! {
         }
         let unclamped = sim.unclamped(&register);
         prop_assert!(unclamped.is_empty(), "a clamped foreign state came back unclamped: {:?}", unclamped);
-        let lost = sim.lost_edits(&register);
+        let (lost, exempted) = sim.lost_edits(&register);
         prop_assert!(lost.is_empty(), "committed local edits lost: {:?}", lost);
+        if exempted.far_future > 0 {
+            sim.note("far-future edits (the round-2 oracle skipped all of them)");
+        }
+        if exempted.clamped > 0 {
+            sim.note("a far-future edit lost only to a clamp, then a later write (exempted)");
+        }
+        EXEMPTED_FAR_FUTURE.fetch_add(exempted.far_future, Ordering::Relaxed);
+        EXEMPTED_CLAMPED.fetch_add(exempted.clamped, Ordering::Relaxed);
+        LEDGER_EDITS.fetch_add(sim.ledger.len(), Ordering::Relaxed);
         prop_assert!(device_seqs_are_dense(&sim.server), "a device_seq sequence has a gap");
         for device in &sim.devices {
             let checked = tables_match_register(&device.conn);
