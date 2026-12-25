@@ -129,7 +129,7 @@ internal fun calendarMonth(
 ): CalendarMonth {
     val days = monthDays(month, today, summaries, currency, preferences)
     val selected = expenses.filter { it.spentOn == selectedDay }
-    val selectedTotal = selected.filter { it.isSpending }.sumOf { it.mainAmountMinor }
+    val selectedTotal = selected.filter { it.isSpending && !it.pendingRebase }.sumOf { it.mainAmountMinor }
     return CalendarMonth(
         month = month,
         weekStart = preferences.weekStart,
@@ -190,6 +190,7 @@ internal fun todayLine(expenses: List<Expense>, today: LocalDate, zone: ZoneId):
     expenses.filter { it.spentOn == today }.map { it.toItem(zone) }
 
 internal fun todayTotal(expenses: List<Expense>, today: LocalDate, currency: Currency): String {
-    val minor = expenses.filter { it.spentOn == today && it.isSpending }.sumOf { it.mainAmountMinor }
+    val minor =
+        expenses.filter { it.spentOn == today && it.isSpending && !it.pendingRebase }.sumOf { it.mainAmountMinor }
     return formatMoney(minor, currency.format(), FractionMode.Auto)
 }

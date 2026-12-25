@@ -21,6 +21,7 @@ data class Expense(
     val tags: List<Tag>,
     val amountDisplay: String,
     val mainAmountDisplay: String,
+    val pendingRebase: Boolean = false,
 ) {
     val isForeign: Boolean get() = currency.code != mainCurrency.code
 
