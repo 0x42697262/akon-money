@@ -11,7 +11,21 @@ use sync::crypto::hkdf_sha256;
 use sync::opaque::{Suite, OPAQUE_CONTEXT, SERVER_KEY_BYTES};
 use uuid::Uuid;
 
-use crate::constants::{DUMMY_ACCOUNT_LABEL, DUMMY_RECOVERY_LABEL, RECOVERY_AUTH_HASH_BYTES};
+use subtle::ConstantTimeEq;
+
+use crate::constants::{
+    BOUND_NONCE_BYTES, BOUND_TAG_BYTES, DUMMY_ACCOUNT_LABEL, DUMMY_RECOVERY_LABEL, LOGIN_ID_ACCOUNT_BYTES,
+    LOGIN_ID_TAG_LABEL, RECOVERY_AUTH_HASH_BYTES, STAND_IN_LOGIN_ID_TAG_LABEL, TOKEN_BYTES, TOKEN_TAG_LABEL,
+};
+
+/// What a `login_id` names: the account it routes to, its nonce, and whether it is the login of an
+/// unknown name's stand-in (which finishes `LoginFailed` without calling any account).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenedLoginId {
+    pub account_id: Uuid,
+    pub nonce: Vec<u8>,
+    pub stand_in: bool,
+}
 
 /// Any OS or test random source behind one concrete type, for the generic `opaque-ke` calls.
 pub struct Rng<'source>(pub &'source mut dyn CryptoRngCore);
@@ -75,6 +89,64 @@ impl OpaqueSetup {
             return Uuid::nil();
         }
         uuid::Builder::from_random_bytes(bytes).into_uuid()
+    }
+
+    /// The tag that binds `nonce` to `account_id` under the server secret; `None` only if the key
+    /// derivation fails, which every caller treats as a refusal.
+    fn bound_tag(&self, label: &str, account_id: Uuid, nonce: &[u8]) -> Option<[u8; BOUND_TAG_BYTES]> {
+        let mut tag = [0u8; BOUND_TAG_BYTES];
+        let info = [label.as_bytes(), account_id.as_bytes().as_slice(), nonce].concat();
+        hkdf_sha256(&self.to_bytes(), None, &info, &mut tag).ok().map(|()| tag)
+    }
+
+    fn tag_matches(&self, label: &str, account_id: Uuid, nonce: &[u8], tag: &[u8]) -> bool {
+        self.bound_tag(label, account_id, nonce).is_some_and(|expected| bool::from(expected.ct_eq(tag)))
+    }
+
+    /// A new device, reauth or recovery token of `account_id`.
+    pub fn bound_token(&self, rng: &mut dyn CryptoRngCore, account_id: Uuid) -> Option<[u8; TOKEN_BYTES]> {
+        let mut nonce = [0u8; BOUND_NONCE_BYTES];
+        rng.fill_bytes(&mut nonce);
+        let tag = self.bound_tag(TOKEN_TAG_LABEL, account_id, &nonce)?;
+        let mut token = [0u8; TOKEN_BYTES];
+        let (head, tail) = token.split_at_mut(BOUND_NONCE_BYTES);
+        head.copy_from_slice(&nonce);
+        tail.copy_from_slice(&tag);
+        Some(token)
+    }
+
+    /// Whether `token` was issued by this server for `account_id` (not whether it is still valid:
+    /// only the account knows that).
+    pub fn is_bound_token(&self, account_id: Uuid, token: &[u8]) -> bool {
+        token.len() == TOKEN_BYTES
+            && token
+                .split_at_checked(BOUND_NONCE_BYTES)
+                .is_some_and(|(nonce, tag)| self.tag_matches(TOKEN_TAG_LABEL, account_id, nonce, tag))
+    }
+
+    /// The `login_id` of a login of `account_id` with `nonce`; `stand_in` for an unknown name.
+    pub fn login_id(&self, account_id: Uuid, nonce: &[u8], stand_in: bool) -> Option<Vec<u8>> {
+        let label = if stand_in { STAND_IN_LOGIN_ID_TAG_LABEL } else { LOGIN_ID_TAG_LABEL };
+        let tag = self.bound_tag(label, account_id, nonce)?;
+        Some([account_id.as_bytes().as_slice(), nonce, tag.as_slice()].concat())
+    }
+
+    /// What a `login_id` this server issued names; `None` for one it never issued.
+    pub fn open_login_id(&self, login_id: &[u8]) -> Option<OpenedLoginId> {
+        let (account, rest) = login_id.split_first_chunk::<LOGIN_ID_ACCOUNT_BYTES>()?;
+        let (nonce, tag) = rest.split_at_checked(BOUND_NONCE_BYTES)?;
+        if tag.len() != BOUND_TAG_BYTES {
+            return None;
+        }
+        let account_id = Uuid::from_bytes(*account);
+        let opened = |stand_in| Some(OpenedLoginId { account_id, nonce: nonce.to_vec(), stand_in });
+        if self.tag_matches(LOGIN_ID_TAG_LABEL, account_id, nonce, tag) {
+            return opened(false);
+        }
+        if self.tag_matches(STAND_IN_LOGIN_ID_TAG_LABEL, account_id, nonce, tag) {
+            return opened(true);
+        }
+        None
     }
 
     /// The hash an unknown account's recovery is compared against, so both take the same work.

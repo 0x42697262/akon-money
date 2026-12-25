@@ -20,7 +20,7 @@ use sync::wire::{
 };
 use uuid::Uuid;
 
-use crate::account::{split_login_id, AccountCall, Answer, AuthedCall, Credentials, Existence};
+use crate::account::{AccountCall, Answer, AuthedCall, Credentials, Existence};
 use crate::constants::{MAX_ACCOUNT_NAME_BYTES, MAX_REQUEST_BODY_BYTES, RECOVERY_AUTH_HASH_BYTES, TOKEN_BYTES};
 use crate::directory::{DirectoryAnswer, DirectoryCall, Limit};
 use crate::opaque::OpaqueSetup;
@@ -136,13 +136,33 @@ fn bearer(request: &HttpRequest) -> Result<Bytes, WireError> {
     decode_token(token)
 }
 
-fn credentials(request: &HttpRequest) -> Result<Credentials, WireError> {
-    let device_token = Some(bearer(request)?);
+/// The tokens of a device request, each bound to `account_id` (a made-up token is refused here,
+/// before any account is called).
+fn credentials(setup: &OpaqueSetup, request: &HttpRequest, account_id: Uuid) -> Result<Credentials, WireError> {
+    let device_token = bearer(request)?;
+    if !setup.is_bound_token(account_id, &device_token.0) {
+        return Err(WireError::Unauthenticated);
+    }
     let reauth_token = match request.header(header::REAUTH) {
-        Some(text) => Some(decode_token(text).map_err(|_| WireError::ReauthRequired)?),
+        Some(text) => {
+            let token = decode_token(text).map_err(|_| WireError::ReauthRequired)?;
+            if !setup.is_bound_token(account_id, &token.0) {
+                return Err(WireError::ReauthRequired);
+            }
+            Some(token)
+        }
         None => None,
     };
-    Ok(Credentials { device_token, reauth_token })
+    Ok(Credentials { device_token: Some(device_token), reauth_token })
+}
+
+/// A recovery token, bound to `account_id`.
+fn recovery_token(setup: &OpaqueSetup, account_id: Uuid, text: &str) -> Result<Bytes, WireError> {
+    let token = decode_token(text)?;
+    if !setup.is_bound_token(account_id, &token.0) {
+        return Err(WireError::Unauthenticated);
+    }
+    Ok(token)
 }
 
 fn check_name(account_name: &str) -> Result<(), WireError> {
@@ -217,7 +237,7 @@ async fn authed(
     call: Result<AuthedCall, WireError>,
 ) -> Result<Answer, WireError> {
     let account_id = account_header(request)?;
-    let credentials = credentials(request)?;
+    let credentials = credentials(host.setup(), request, account_id)?;
     let call = call?;
     lift(host.account(account_id, AccountCall::Authed { credentials, call }).await)
 }
@@ -380,7 +400,7 @@ async fn count_login(
     limits: &[Limit],
 ) -> Result<bool, WireError> {
     if let Some(token) = prior {
-        if token.0.len() == TOKEN_BYTES {
+        if host.setup().is_bound_token(account_id, &token.0) {
             let recognized = host.account(account_id, AccountCall::PriorToken { token: token.clone() }).await??;
             if recognized == (Answer::PriorToken { recognized: true }) {
                 return Ok(true);
@@ -414,8 +434,12 @@ async fn login_start(host: &impl Host, request: &HttpRequest, context: &Context)
 
 async fn login_finish(host: &impl Host, request: &HttpRequest) -> Result<Answer, WireError> {
     let parsed: LoginFinishRequest = body(request)?;
-    let (account_id, nonce) = split_login_id(&parsed.login_id.0).ok_or(WireError::LoginFailed)?;
-    lift(host.account(account_id, AccountCall::LoginFinish { nonce: Bytes(nonce), request: parsed }).await)
+    let opened = host.setup().open_login_id(&parsed.login_id.0).ok_or(WireError::LoginFailed)?;
+    if opened.stand_in {
+        return Err(WireError::LoginFailed);
+    }
+    let call = AccountCall::LoginFinish { nonce: Bytes(opened.nonce), request: parsed };
+    lift(host.account(opened.account_id, call).await)
 }
 
 async fn recovery_start(host: &impl Host, request: &HttpRequest, context: &Context) -> Result<Answer, WireError> {
@@ -441,14 +465,16 @@ async fn recovery_start(host: &impl Host, request: &HttpRequest, context: &Conte
 
 async fn recovery_finish(host: &impl Host, request: &HttpRequest) -> Result<Answer, WireError> {
     let account_id = account_header(request)?;
-    let recovery_token = bearer(request)?;
+    let text = request.header(header::AUTHORIZATION).ok_or(WireError::Unauthenticated)?;
+    let recovery_token =
+        recovery_token(host.setup(), account_id, text.strip_prefix(header::BEARER_PREFIX).unwrap_or(""))?;
     let parsed: RecoveryFinishRequest = body(request)?;
     lift(host.account(account_id, AccountCall::RecoveryFinish { recovery_token, request: parsed }).await)
 }
 
 async fn passphrase_start_for_recovery(host: &impl Host, request: &HttpRequest) -> Result<Answer, WireError> {
     let account_id = account_header(request)?;
-    let recovery_token = decode_token(request.header(header::RECOVERY).unwrap_or(""))?;
+    let recovery_token = recovery_token(host.setup(), account_id, request.header(header::RECOVERY).unwrap_or(""))?;
     let parsed: PassphraseStartRequest = body(request)?;
     lift(host.account(account_id, AccountCall::PassphraseStartForRecovery { recovery_token, request: parsed }).await)
 }

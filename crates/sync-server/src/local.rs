@@ -69,6 +69,7 @@ pub struct LocalHost {
     /// Every log line the gateway produced.
     pub log: RefCell<Vec<String>>,
     requests: Cell<u64>,
+    account_calls: Cell<u64>,
 }
 
 /// Polls a future that never waits (every local role call is immediate) to its end.
@@ -124,11 +125,32 @@ impl LocalHost {
             bucket: RefCell::default(),
             log: RefCell::default(),
             requests: Cell::new(0),
+            account_calls: Cell::new(0),
         }
     }
 
     pub fn now(&self) -> u64 {
         self.now.get()
+    }
+
+    /// Accounts with storage (on Cloudflare: account Durable Objects with a database).
+    pub fn account_objects(&self) -> usize {
+        self.accounts.borrow().len()
+    }
+
+    /// Objects of the name role.
+    pub fn name_objects(&self) -> usize {
+        self.names.borrow().len()
+    }
+
+    /// Objects of the address role.
+    pub fn address_objects(&self) -> usize {
+        self.addresses.borrow().len()
+    }
+
+    /// Calls that reached an account's single writer, with or without storage.
+    pub fn account_calls(&self) -> u64 {
+        self.account_calls.get()
     }
 
     pub fn set_now(&self, now: u64) {
@@ -270,6 +292,7 @@ impl Host for LocalHost {
     }
 
     async fn account(&self, account_id: Uuid, call: AccountCall) -> Result<Result<Answer, WireError>, WireError> {
+        self.account_calls.set(self.account_calls.get().saturating_add(1));
         let mut rng = OsRng;
         let mut env = Env { now: self.now(), setup: &self.setup, limits: self.limits, rng: &mut rng };
         self.with_account(account_id, |store| store.run(&mut env, account_id, call)).map_err(unavailable)

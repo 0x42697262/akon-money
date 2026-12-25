@@ -30,17 +30,17 @@ use uuid::Uuid;
 
 use crate::backup::{self, BackupManifest};
 use crate::constants::{
-    Limits, DELETED_ACCOUNT_NOTICE_DAYS, DEVICE_ACTIVATION_TTL_MS, LOGIN_ID_ACCOUNT_BYTES, LOGIN_ID_NONCE_BYTES,
-    LOGIN_RATE, LOGIN_RATE_WINDOW_MS, MAX_BATCH_BYTES, MAX_BATCH_OPS, MAX_CHUNK_BYTES, MAX_DEVICE_NAME_BYTES,
-    MAX_ENVELOPE_BYTES, MAX_RESET_EPOCH_JUMP, MAX_WRAP_BYTES, MS_PER_DAY, MS_PER_SECOND, PULL_PAGE_MAX,
-    PULL_PAGE_MAX_BYTES, REAUTH_DELAY_MAX_S, REAUTH_FAILS_BEFORE_DELAY, REAUTH_FAILS_WINDOW_MS, REAUTH_RATE,
-    REAUTH_RATE_WINDOW_MS, REAUTH_TTL_MS, RECOVERY_AUTH_HASH_BYTES, SERVER_BACKUP_INTERVAL_MS, SERVER_MAX_FORMAT,
-    SERVER_MIN_FORMAT, SNAPSHOT_STAGING_TTL_MS, TOKEN_BYTES,
+    Limits, DELETED_ACCOUNT_NOTICE_DAYS, DEVICE_ACTIVATION_TTL_MS, LOGIN_ID_NONCE_BYTES, LOGIN_RATE,
+    LOGIN_RATE_WINDOW_MS, MAX_BATCH_BYTES, MAX_BATCH_OPS, MAX_CHUNK_BYTES, MAX_DEVICE_NAME_BYTES, MAX_ENVELOPE_BYTES,
+    MAX_RESET_EPOCH_JUMP, MAX_WRAP_BYTES, MS_PER_DAY, MS_PER_SECOND, PULL_PAGE_MAX, PULL_PAGE_MAX_BYTES,
+    REAUTH_DELAY_MAX_S, REAUTH_FAILS_BEFORE_DELAY, REAUTH_FAILS_WINDOW_MS, REAUTH_RATE, REAUTH_RATE_WINDOW_MS,
+    REAUTH_TTL_MS, RECOVERY_AUTH_HASH_BYTES, SERVER_BACKUP_INTERVAL_MS, SERVER_MAX_FORMAT, SERVER_MIN_FORMAT,
+    SNAPSHOT_STAGING_TTL_MS, TOKEN_BYTES,
 };
 use crate::model::{AccountRow, DeviceRow, LoginPurpose, LoginRow, SnapshotRow, StoredOp, TokenGrant, TokenRow};
 use crate::opaque::{self, OpaqueSetup};
 use crate::rate::{self, seconds_until, Rate};
-use crate::storage::{AccountStore, Stored};
+use crate::storage::{AccountStore, StorageError, Stored};
 
 /// What a role call needs besides its storage: the time, the OPAQUE secret, the limits and a
 /// random source. Domain code never reads a clock.
@@ -160,10 +160,9 @@ pub fn token_hash(token: &[u8]) -> Vec<u8> {
     Sha256::digest(token).to_vec()
 }
 
-fn new_token(env: &mut Env<'_>) -> [u8; TOKEN_BYTES] {
-    let mut token = [0u8; TOKEN_BYTES];
-    env.rng.fill_bytes(&mut token);
-    token
+/// A new token of `account_id`, bound to it so the gateway can refuse made-up ones.
+fn new_token(env: &mut Env<'_>, account_id: Uuid) -> Stored<[u8; TOKEN_BYTES]> {
+    env.setup.bound_token(env.rng, account_id).ok_or(StorageError)
 }
 
 fn new_uuid(env: &mut Env<'_>) -> Uuid {
@@ -249,8 +248,13 @@ fn new_device_row(device: &DeviceInfo, token: &[u8], now: u64, reset: bool) -> D
     }
 }
 
-fn issue_token(store: &mut impl AccountStore, env: &mut Env<'_>, grant: TokenGrant) -> Stored<[u8; TOKEN_BYTES]> {
-    let token = new_token(env);
+fn issue_token(
+    store: &mut impl AccountStore,
+    env: &mut Env<'_>,
+    account_id: Uuid,
+    grant: TokenGrant,
+) -> Stored<[u8; TOKEN_BYTES]> {
+    let token = new_token(env, account_id)?;
     store.put_token(&TokenRow {
         token_hash: token_hash(&token),
         grant,
@@ -442,7 +446,7 @@ fn create(
         auth_blocked_until: 0,
         next_backup_at: now.saturating_add(SERVER_BACKUP_INTERVAL_MS),
     })?;
-    let token = new_token(env);
+    let token = new_token(env, account_id)?;
     store.put_device(&new_device_row(&request.device, &token, now, false))?;
     Ok(json(&RegisterFinishResponse { device_token: Bytes(token.to_vec()), key_epoch: FIRST_EPOCH }))
 }
@@ -458,14 +462,8 @@ fn prior_token(store: &mut impl AccountStore, env: &mut Env<'_>, token: &[u8]) -
     Ok(Ok(Answer::PriorToken { recognized: true }))
 }
 
-fn login_id(account_id: Uuid, nonce: &[u8]) -> Bytes {
-    Bytes([account_id.as_bytes().as_slice(), nonce].concat())
-}
-
-/// Splits a `login_id` into the account it routes to and its nonce.
-pub fn split_login_id(login_id: &[u8]) -> Option<(Uuid, Vec<u8>)> {
-    let (account, nonce) = login_id.split_first_chunk::<LOGIN_ID_ACCOUNT_BYTES>()?;
-    (nonce.len() == LOGIN_ID_NONCE_BYTES).then(|| (Uuid::from_bytes(*account), nonce.to_vec()))
+fn login_id(env: &Env<'_>, account_id: Uuid, nonce: &[u8], stand_in: bool) -> Stored<Bytes> {
+    env.setup.login_id(account_id, nonce, stand_in).map(Bytes).ok_or(StorageError)
 }
 
 fn login_start(
@@ -494,9 +492,10 @@ fn login_start(
         };
         store.put_login(&LoginRow { nonce: nonce.to_vec(), state, purpose, prior_token, created_at: env.now })?;
     }
+    let stand_in = account.is_none();
     let ksf_version = account.map_or(KSF_VERSION, |row| row.ksf_version);
     Ok(json(&LoginStartResponse {
-        login_id: login_id(account_id, &nonce),
+        login_id: login_id(env, account_id, &nonce, stand_in)?,
         credential_response: Bytes(response),
         ksf_version,
     }))
@@ -536,10 +535,11 @@ fn login_finish(
     if !reset && live_devices(&devices, env.now) >= env.limits.max_devices {
         return Ok(Err(WireError::DeviceLimitReached { max: env.limits.max_devices }));
     }
-    let token = new_token(env);
+    let token = new_token(env, account.account_id)?;
     store.put_device(&new_device_row(&request.device, &token, env.now, reset))?;
     let reauth_token = if reset {
-        Some(Bytes(issue_token(store, env, TokenGrant::Reauth { device_id: request.device.device_id })?.to_vec()))
+        let grant = TokenGrant::Reauth { device_id: request.device.device_id };
+        Some(Bytes(issue_token(store, env, account.account_id, grant)?.to_vec()))
     } else {
         None
     };
@@ -572,7 +572,7 @@ fn recovery_start(
         RecoveryIntent::Recover => TokenGrant::Recover,
         RecoveryIntent::Reset => TokenGrant::Reset,
     };
-    let token = issue_token(store, env, grant)?;
+    let token = issue_token(store, env, account.account_id, grant)?;
     let wrap_p = read_wrap_version(WrapKind::Passphrase, &account.wrap_p);
     let (wrap_p_version, wrap_p_generation) = wrap_p.map_or((0, 0), |version| (version.version, version.generation));
     Ok(json(&RecoveryStartResponse {
@@ -619,10 +619,11 @@ fn recovery_finish(
         revoke_all(store, &devices, None, env.now)?;
     }
     store.delete_token(&hash)?;
-    let device_token = new_token(env);
+    let device_token = new_token(env, account.account_id)?;
     store.put_device(&new_device_row(&request.device, &device_token, env.now, reset))?;
     let reauth_token = if reset {
-        Some(Bytes(issue_token(store, env, TokenGrant::Reauth { device_id: request.device.device_id })?.to_vec()))
+        let grant = TokenGrant::Reauth { device_id: request.device.device_id };
+        Some(Bytes(issue_token(store, env, account.account_id, grant)?.to_vec()))
     } else {
         None
     };
@@ -792,7 +793,7 @@ fn reauth_start(
     let purpose = LoginPurpose::Reauth { device_id: device.device_id };
     store.put_login(&LoginRow { nonce: nonce.to_vec(), state, purpose, prior_token: false, created_at: env.now })?;
     Ok(json(&LoginStartResponse {
-        login_id: login_id(account.account_id, &nonce),
+        login_id: login_id(env, account.account_id, &nonce, false)?,
         credential_response: Bytes(response),
         ksf_version: account.ksf_version,
     }))
@@ -805,9 +806,13 @@ fn reauth_finish(
     device: &DeviceRow,
     request: &ReauthFinishRequest,
 ) -> Stored<Outcome> {
-    let Some((_, nonce)) = split_login_id(&request.login_id.0) else {
+    let Some(opened) = env.setup.open_login_id(&request.login_id.0) else {
         return Ok(Err(WireError::LoginFailed));
     };
+    if opened.stand_in || opened.account_id != account.account_id {
+        return Ok(Err(WireError::LoginFailed));
+    }
+    let nonce = opened.nonce;
     let Some(login) = store.login(&nonce)? else {
         return Ok(Err(WireError::LoginFailed));
     };
@@ -822,7 +827,7 @@ fn reauth_finish(
     }
     clear_failures(&mut account);
     store.put_account(&account)?;
-    let token = issue_token(store, env, TokenGrant::Reauth { device_id: device.device_id })?;
+    let token = issue_token(store, env, account.account_id, TokenGrant::Reauth { device_id: device.device_id })?;
     Ok(json(&ReauthFinishResponse {
         reauth_token: Bytes(token.to_vec()),
         wrap_p: Bytes(account.wrap_p.clone()),

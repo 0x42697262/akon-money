@@ -58,17 +58,30 @@ pub const MAX_DEVICE_NAME_BYTES: usize = 512;
 pub const MAX_WRAP_BYTES: usize = 256;
 pub const MAX_ACCOUNT_NAME_BYTES: usize = 256;
 pub const MAX_REQUEST_BODY_BYTES: usize = 2 << 20;
-/// Bytes of a device, reauth or recovery token, of a `recovery_auth_hash`, and of a token hash.
-pub const TOKEN_BYTES: usize = 32;
+/// A device, reauth or recovery token: 16 random bytes, then a 16-byte tag that binds them to the
+/// token's account under the server secret, so the gateway refuses a made-up token before it calls
+/// any account (gate A M1). Only the token's hash is stored.
+pub const BOUND_NONCE_BYTES: usize = 16;
+pub const BOUND_TAG_BYTES: usize = 16;
+pub const TOKEN_BYTES: usize = BOUND_NONCE_BYTES + BOUND_TAG_BYTES;
 pub const RECOVERY_AUTH_HASH_BYTES: usize = 32;
-/// A `login_id`: the 16-byte account id it routes to, then 16 random bytes.
+/// A `login_id`: the 16-byte account id it routes to, 16 random bytes, then a tag that binds them
+/// and says whether the login ran against a real account or the stand-in of an unknown name.
 pub const LOGIN_ID_ACCOUNT_BYTES: usize = 16;
-pub const LOGIN_ID_NONCE_BYTES: usize = 16;
+pub const LOGIN_ID_NONCE_BYTES: usize = BOUND_NONCE_BYTES;
+pub const LOGIN_ID_BYTES: usize = LOGIN_ID_ACCOUNT_BYTES + LOGIN_ID_NONCE_BYTES + BOUND_TAG_BYTES;
+/// The labels of the tags above.
+pub const TOKEN_TAG_LABEL: &str = "akon-money/v1/server/token";
+pub const LOGIN_ID_TAG_LABEL: &str = "akon-money/v1/server/login-id";
+pub const STAND_IN_LOGIN_ID_TAG_LABEL: &str = "akon-money/v1/server/stand-in-login-id";
 /// The label of the HKDF that derives the stable stand-in account id of an unknown name, so a
 /// login for it routes like a real one and its `login_id` does not change between attempts.
 pub const DUMMY_ACCOUNT_LABEL: &str = "akon-money/v1/server/dummy-account";
 /// The label of the dummy `recovery_auth_hash` an unknown account is compared against.
 pub const DUMMY_RECOVERY_LABEL: &str = "akon-money/v1/server/dummy-recovery";
+/// How many objects the name role and the address role are spread over: a request that is not yet
+/// authenticated only ever touches one of this fixed set, never an object of its own.
+pub const ROLE_SHARDS: usize = 16;
 /// Seconds a 503 asks the client to wait after a storage failure.
 pub const UNAVAILABLE_RETRY_S: u64 = 1;
 
