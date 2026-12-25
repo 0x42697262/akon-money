@@ -108,7 +108,7 @@
 
 | | Threat | Mitigation | Phase |
 |---|---|---|---|
-| S | Account takeover by guessing the passphrase online | OPAQUE; `LOGIN_RATE` per account and per IP in the account's Durable Object; one answer for a wrong passphrase and an unknown account | P4 |
+| S | Account takeover by guessing the passphrase online | OPAQUE; `LOGIN_RATE` per account (in the account name's Durable Object, so unknown names are limited alike) and per IP (in the client address's Durable Object); one answer for a wrong passphrase and an unknown account | P4 |
 | S | A thief with an unlocked phone guesses the passphrase online through re-auth, or through a revoked phone's `prior_device_token` login bucket (both outside the per-account `LOGIN_RATE`) | `REAUTH_RATE` per token plus a per-account slow-down after `REAUTH_FAILS_BEFORE_DELAY` failures, applied to both, never a lockout; the meter's floor of 10^10 guesses | P4 |
 | D | Lockout: an attacker who knows the account name burns `LOGIN_RATE` or `RECOVERY_RATE` | signed-in devices need no login (tokens), and re-auth is limited per device token; devices that must log in again (a re-join after a rotation or recovery, or a reset) present their revoked or expired token and get its own bucket; only a fresh install's sign-in, or a device whose token a point-in-time restore forgot, waits on the account bucket; per-IP limits; the account name is not public | P4 |
 | S | Account enumeration | dummy OPAQUE records and dummy recovery hashes for unknown accounts | P4 |
@@ -116,11 +116,12 @@
 | T | Appends out of order or twice | compare-and-set on the head; `UNIQUE(op_id)`; `device_seq` contiguity; single writer per account | P4 |
 | T | A rollback (point-in-time restore, a restored server backup, a malicious host) serves an old head, an old snapshot, or an old key epoch whose DK a thief holds | high-water marks for epoch, head and snapshot per account, kept outside the database and across sign-in; an older epoch is refused before any wrap is used; a server reset is a passphrase-authorized rotation from a device, entered through a reset login so it works even when the restored server knows no current token; a fresh install trusts its first sign-in | P2, P3, P4 |
 | S | A host serves a state from before a passphrase change and gets the owner to "reset" with the retired passphrase, which the host may have guessed offline | a reset always re-registers OPAQUE and builds `W_p` from the new `export_key`; `W_p` carries a passphrase generation, and below the device's generation mark the new passphrase must differ from the login one; every reset warns that the login passphrase may be an old one and needs a confirmation to keep it; a normal sign-in that sees an older `(epoch, W_p version)` pair reports `Rollback`, while a reset's newer epoch is accepted and adopted | P3, P4 |
+| S | A login started with the old passphrase finishes after a passphrase change or a recovery | a new OPAQUE record ends every pending login and re-auth | P4 |
 | T | Two devices compact at once and lose ops | snapshot compare-and-set on the previous snapshot id and `base_seq` | P4 |
 | T | Ops written under an old key after a rotation | epoch fencing (`KeyEpochStale`) | P4 |
 | R | No record of device changes | the server keeps revoked device rows with `revoked_at`; device adds and removals are visible in the device list | P4 |
 | I | The server database leaks | it holds only ciphertext, wraps, OPAQUE records and token hashes; the passphrase policy and meter limit offline guessing | P3, P4 |
-| I | Logs leak secrets or bodies | log event names, account and request ids and sizes only; never bodies, tokens, OPAQUE messages or wraps | P4 |
+| I | Logs leak secrets or bodies | log event names, account and request ids and sizes only; never bodies, tokens, OPAQUE messages or wraps; Workers invocation logs off, since request metadata may carry the token headers, and no `wrangler tail` on the live Worker | P4 |
 | D | Floods, oversized bodies, storage exhaustion | rate limits, batch and op size limits, padding classes, per-account quota, `MAX_DEVICES` | P4 |
 | D | Total loss of server data | every device holds the full data; the server reset (protocol §14.5) re-seeds from a device and the other devices re-push what it lacks; 30-day point-in-time restore on Durable Objects; daily encrypted copies to R2 (protocol §11) | P4 |
 | E | One account reads another's data | one Durable Object per account, addressed only by the token's account; contract tests for cross-account access | P4 |
