@@ -93,8 +93,13 @@ pub(crate) fn delivery_failure(failure: &HttpFailure) -> Fail {
     }
 }
 
+/// The longest wait a server may ask for (`retry_after_s`, or a `retry-after` header): a day. A
+/// broken or hostile server cannot park sync for longer, nor ask for an immediate loop (at least
+/// one second).
+pub const MAX_RETRY_AFTER_S: u64 = 86_400;
+
 fn retry_after(seconds: u64) -> i64 {
-    i64::try_from(seconds).unwrap_or(i64::MAX)
+    i64::try_from(seconds.clamp(1, MAX_RETRY_AFTER_S)).unwrap_or(i64::MAX)
 }
 
 /// The code the user sees for a server answer (§16 "client action").
@@ -149,6 +154,18 @@ mod tests {
         assert_eq!(chunk.max_response_bytes, MAX_CHUNK_RESPONSE_BYTES as u64);
         let other = outgoing(&head(Auth::None));
         assert_eq!(other.max_response_bytes, MAX_JSON_RESPONSE_BYTES as u64);
+    }
+
+    #[test]
+    fn a_server_chosen_wait_is_bounded_to_one_second_up_to_a_day() {
+        assert_eq!(
+            wire_code(&WireError::RateLimited { retry_after_s: u64::MAX }),
+            ErrorCode::SyncRateLimited { retry_after_s: 86_400 }
+        );
+        assert_eq!(
+            wire_code(&WireError::Unavailable { retry_after_s: 0 }),
+            ErrorCode::SyncUnavailable { retry_after_s: 1 }
+        );
     }
 
     #[test]
