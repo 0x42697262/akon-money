@@ -37,6 +37,11 @@ pub enum SyncError {
     LoginFailed,
     /// The server's OPAQUE key is not the pinned one (§6, §14.3).
     ServerKeyMismatch,
+    /// A server reset below this device's passphrase-generation mark tried to keep the login
+    /// passphrase, which may be a retired one (§14.5 step 2).
+    ResetPassphraseReused,
+    /// A server reset keeps the login passphrase only after the user confirms the warning (§14.5).
+    ResetKeepNeedsConfirmation,
 }
 
 /// The client-side tamper checks of §10.
@@ -68,6 +73,8 @@ impl std::fmt::Display for SyncError {
             Self::AccountNameInvalid { .. } => "the account name has the wrong length",
             Self::LoginFailed => "the account name or passphrase is wrong",
             Self::ServerKeyMismatch => "the server's key is not the expected one",
+            Self::ResetPassphraseReused => "the reset needs a passphrase other than the one used to sign in",
+            Self::ResetKeepNeedsConfirmation => "keeping the passphrase used to sign in needs a confirmation",
         };
         formatter.write_str(text)
     }
@@ -94,6 +101,8 @@ impl SyncError {
             Self::AccountNameInvalid { .. } => "SyncAccountNameInvalid",
             Self::LoginFailed => "SyncLoginFailed",
             Self::ServerKeyMismatch => "SyncServerKeyMismatch",
+            Self::ResetPassphraseReused => "SyncResetPassphraseReused",
+            Self::ResetKeepNeedsConfirmation => "SyncResetKeepNeedsConfirmation",
         }
     }
 }

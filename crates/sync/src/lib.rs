@@ -20,6 +20,7 @@ pub mod constants;
 pub mod crypto;
 pub mod envelope;
 pub mod error;
+pub mod flows;
 pub mod hlc;
 pub mod identity;
 pub mod ids;
