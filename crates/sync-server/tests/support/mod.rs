@@ -175,6 +175,7 @@ mod remote {
 fn wire(error: TransportError) -> WireError {
     match error {
         TransportError::Server(error) => error,
+        TransportError::Platform { status, .. } => panic!("the platform answered {status} with no wire error"),
         TransportError::BadMessage => panic!("the server answered something that is neither an answer nor an error"),
     }
 }

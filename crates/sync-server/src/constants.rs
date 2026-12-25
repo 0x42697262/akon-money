@@ -12,10 +12,9 @@ pub const MS_PER_DAY: u64 = 86_400_000;
 /// Ops and bytes per `POST /ops` (§17).
 pub const MAX_BATCH_OPS: usize = 500;
 pub const MAX_BATCH_BYTES: usize = 1 << 20;
-/// Ops per pulled page (§17), and the bytes a page stops at (phase 4: 1,000 ops of 64 KiB would
-/// not fit a Worker's memory; the page ends early with `more: true`).
+/// Ops per pulled page (§17), and the bytes a page stops at (shared with the app's transport).
 pub const PULL_PAGE_MAX: usize = 1_000;
-pub const PULL_PAGE_MAX_BYTES: usize = 4 << 20;
+pub use sync::constants::PULL_PAGE_MAX_BYTES;
 /// The largest envelope: a header plus the largest padded body and its tag.
 pub const MAX_ENVELOPE_BYTES: usize = HEADER_BYTES + MAX_OP_PLAINTEXT_BYTES + TAG_BYTES;
 /// The largest snapshot chunk on the wire: a nonce, a full chunk and its tag (§11).

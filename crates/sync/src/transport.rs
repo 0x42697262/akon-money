@@ -8,6 +8,9 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::constants::{PULL_PAGE_MAX_BYTES, SNAPSHOT_CHUNK_BYTES};
+use crate::envelope::{NONCE_BYTES, TAG_BYTES};
+
 use crate::wire::{
     header, path, AppendRequest, Bytes, CommitSnapshotRequest, LoginFinishRequest, LoginStartRequest,
     PassphraseRequest, PassphraseStartRequest, ReauthFinishRequest, ReauthStartRequest, RecoveryFinishRequest,
@@ -120,9 +123,21 @@ pub enum Auth<'a> {
 pub enum TransportError {
     /// The server answered with a wire error (§16).
     Server(WireError),
+    /// A non-2xx answer with no wire error and no server meaning (a WAF block, an edge page): its
+    /// status and `retry-after`. Non-JSON `429` and `5xx` answers become `RateLimited` and
+    /// `Unavailable` instead, so the client backs off (gate B L4).
+    Platform { status: u16, retry_after_s: Option<u64> },
     /// A request body could not be encoded, or a response is neither the answer nor a wire error.
     BadMessage,
 }
+
+/// The largest JSON answer the server sends (a pull page: `PULL_PAGE_MAX_BYTES` of envelopes in
+/// base64url, plus the JSON around them); the app's HTTP client stops reading beyond it.
+pub const MAX_JSON_RESPONSE_BYTES: usize = PULL_PAGE_MAX_BYTES / 3 * 4 + JSON_RESPONSE_MARGIN_BYTES;
+/// The JSON around a page's envelopes, and the one envelope a page may hold above the cap.
+pub const JSON_RESPONSE_MARGIN_BYTES: usize = 1 << 20;
+/// The largest snapshot chunk on the wire: a nonce, a full chunk and its tag.
+pub const MAX_CHUNK_RESPONSE_BYTES: usize = NONCE_BYTES + SNAPSHOT_CHUNK_BYTES + TAG_BYTES;
 
 fn auth_headers(auth: Auth<'_>) -> Vec<(String, String)> {
     let bearer = |token: &[u8]| {
@@ -274,30 +289,53 @@ pub fn delete_account(auth: Auth<'_>) -> HttpRequest {
     request(Method::Delete, path::ACCOUNT.to_string(), auth)
 }
 
-fn success(response: &HttpResponse) -> Result<(), TransportError> {
+/// The status codes the platform answers with when the server is overloaded or away.
+const PLATFORM_BUSY: u16 = 429;
+const PLATFORM_ERRORS: std::ops::RangeInclusive<u16> = 500..=599;
+/// The wait a `429` or `5xx` without `retry-after` asks for.
+const DEFAULT_RETRY_AFTER_S: u64 = 1;
+
+fn retry_after(response: &HttpResponse) -> Option<u64> {
+    response.header(header::RETRY_AFTER).and_then(|value| value.trim().parse().ok())
+}
+
+fn success(response: &HttpResponse, limit: usize) -> Result<(), TransportError> {
+    if response.body.len() > limit {
+        return Err(TransportError::BadMessage);
+    }
     if (200..300).contains(&response.status) {
         return Ok(());
     }
-    match serde_json::from_slice::<WireError>(&response.body) {
-        Ok(error) if error.status() == response.status => Err(TransportError::Server(error)),
-        _ => Err(TransportError::BadMessage),
+    if let Ok(error) = serde_json::from_slice::<WireError>(&response.body) {
+        return Err(if error.status() == response.status {
+            TransportError::Server(error)
+        } else {
+            TransportError::BadMessage
+        });
     }
+    let wait = retry_after(response);
+    let retry_after_s = wait.unwrap_or(DEFAULT_RETRY_AFTER_S).max(DEFAULT_RETRY_AFTER_S);
+    Err(match response.status {
+        PLATFORM_BUSY => TransportError::Server(WireError::RateLimited { retry_after_s }),
+        status if PLATFORM_ERRORS.contains(&status) => TransportError::Server(WireError::Unavailable { retry_after_s }),
+        status => TransportError::Platform { status, retry_after_s: wait },
+    })
 }
 
 /// A JSON answer, or the server's wire error.
 pub fn parse_json<T: DeserializeOwned>(response: &HttpResponse) -> Result<T, TransportError> {
-    success(response)?;
+    success(response, MAX_JSON_RESPONSE_BYTES)?;
     serde_json::from_slice(&response.body).map_err(|_| TransportError::BadMessage)
 }
 
 /// An empty answer (`204`), or the server's wire error.
 pub fn parse_empty(response: &HttpResponse) -> Result<(), TransportError> {
-    success(response)
+    success(response, MAX_JSON_RESPONSE_BYTES)
 }
 
 /// A binary answer (a snapshot chunk), or the server's wire error.
 pub fn parse_bytes(response: &HttpResponse) -> Result<Vec<u8>, TransportError> {
-    success(response)?;
+    success(response, MAX_CHUNK_RESPONSE_BYTES)?;
     Ok(response.body.clone())
 }
 
@@ -377,7 +415,35 @@ mod tests {
             parse_empty(&response(500, r#"{"code":"HeadMoved","head_seq":9}"#)),
             Err(TransportError::BadMessage)
         );
-        assert_eq!(parse_empty(&response(502, "<html>")), Err(TransportError::BadMessage));
+        assert_eq!(
+            parse_empty(&response(502, "<html>")),
+            Err(TransportError::Server(WireError::Unavailable { retry_after_s: 1 }))
+        );
+    }
+
+    fn with_retry_after(mut answer: HttpResponse, seconds: &str) -> HttpResponse {
+        answer.headers.push(("Retry-After".to_string(), seconds.to_string()));
+        answer
+    }
+
+    #[test]
+    fn an_error_the_platform_made_keeps_its_status_and_retry_after() {
+        let edge = with_retry_after(response(503, "error code: 1102"), "7");
+        assert_eq!(parse_empty(&edge), Err(TransportError::Server(WireError::Unavailable { retry_after_s: 7 })));
+        let busy = parse_json::<AppendResponse>(&response(429, "<html>rate limited</html>"));
+        assert_eq!(busy, Err(TransportError::Server(WireError::RateLimited { retry_after_s: 1 })));
+        let waf = with_retry_after(response(403, "<html>blocked</html>"), "30");
+        assert_eq!(parse_bytes(&waf), Err(TransportError::Platform { status: 403, retry_after_s: Some(30) }));
+        assert_eq!(parse_empty(&response(404, "")), Err(TransportError::Platform { status: 404, retry_after_s: None }));
+    }
+
+    #[test]
+    fn answers_larger_than_any_the_server_sends_are_refused() {
+        let chunk = HttpResponse { status: 200, headers: Vec::new(), body: vec![0; MAX_CHUNK_RESPONSE_BYTES + 1] };
+        assert_eq!(parse_bytes(&chunk), Err(TransportError::BadMessage));
+        let page = HttpResponse { status: 200, headers: Vec::new(), body: vec![b' '; MAX_JSON_RESPONSE_BYTES + 1] };
+        assert_eq!(parse_json::<serde_json::Value>(&page), Err(TransportError::BadMessage));
+        const { assert!(MAX_JSON_RESPONSE_BYTES > crate::constants::PULL_PAGE_MAX_BYTES / 3 * 4) };
     }
 
     #[test]

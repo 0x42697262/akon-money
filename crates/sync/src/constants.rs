@@ -36,6 +36,9 @@ pub const VALIDATION_VERSION: i64 = 1;
 pub const SNAPSHOT_FORMAT: u32 = 1;
 /// Plaintext bytes per encrypted snapshot chunk (§11, §17; open O-17).
 pub const SNAPSHOT_CHUNK_BYTES: usize = 1 << 20;
+/// The envelope bytes a pulled page stops at (phase 4: 1,000 ops of 64 KiB would not fit a
+/// Worker's memory; the page ends early with `more: true`).
+pub const PULL_PAGE_MAX_BYTES: usize = 4 << 20;
 /// Smallest padding bucket; every bucket doubles it up to [`MAX_OP_PLAINTEXT_BYTES`] (§4).
 pub const PAD_BUCKET_MIN: usize = 1_024;
 /// Largest padded op body (§17).
