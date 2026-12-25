@@ -51,3 +51,6 @@ pub const MS_PER_DAY: u64 = 86_400_000;
 /// Settings that never sync (§7.6, `docs/sync-app-state.md`).
 pub const DEVICE_ONLY_KEYS: [&str; 3] =
     ["akon-money:home-last-page:v1", "akon-money:history-last-page:v1", "akon-money:dynamic-color:v1"];
+/// Bytes of the recovery key and of its checksum (§14.1, §17).
+pub const RECOVERY_KEY_BYTES: usize = 32;
+pub const RECOVERY_CHECKSUM_BYTES: usize = 2;

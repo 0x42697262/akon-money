@@ -20,6 +20,8 @@ pub enum SyncError {
     /// A cryptographic operation could not run: the OS random generator failed, or a key, nonce or
     /// length was out of range. Never a failed authentication (that is a tamper or login code).
     CryptoFailed,
+    /// A typed recovery key fails its checksum or format (§14.1); caught offline.
+    RecoveryKeyTypo,
 }
 
 /// The client-side tamper checks of §10.
@@ -43,6 +45,7 @@ impl std::fmt::Display for SyncError {
             Self::TamperSuspected { .. } => "the server returned data that fails a tamper check",
             Self::KeyEpochChanged => "the account's keys changed; sign in again",
             Self::CryptoFailed => "a cryptographic operation could not run",
+            Self::RecoveryKeyTypo => "the recovery key has a typo",
         };
         formatter.write_str(text)
     }
@@ -61,6 +64,7 @@ impl SyncError {
             Self::TamperSuspected { .. } => "SyncTamperSuspected",
             Self::KeyEpochChanged => "SyncKeyEpochChanged",
             Self::CryptoFailed => "SyncCryptoFailed",
+            Self::RecoveryKeyTypo => "SyncRecoveryKeyTypo",
         }
     }
 }

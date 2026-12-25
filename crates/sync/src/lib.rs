@@ -27,6 +27,7 @@ pub mod kind;
 pub mod merge;
 pub mod padding;
 pub mod payload;
+pub mod recovery;
 pub mod rejoin;
 pub mod snapshot;
 pub mod snapshot_crypto;
