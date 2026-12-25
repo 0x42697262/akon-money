@@ -34,6 +34,8 @@ pub const FORMAT_VERSION: u16 = 1;
 pub const VALIDATION_VERSION: i64 = 1;
 /// Snapshot document format (§11).
 pub const SNAPSHOT_FORMAT: u32 = 1;
+/// Plaintext bytes per encrypted snapshot chunk (§11, §17; open O-17).
+pub const SNAPSHOT_CHUNK_BYTES: usize = 1 << 20;
 /// Smallest padding bucket; every bucket doubles it up to [`MAX_OP_PLAINTEXT_BYTES`] (§4).
 pub const PAD_BUCKET_MIN: usize = 1_024;
 /// Largest padded op body (§17).

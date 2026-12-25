@@ -29,6 +29,7 @@ pub mod padding;
 pub mod payload;
 pub mod rejoin;
 pub mod snapshot;
+pub mod snapshot_crypto;
 pub mod tag_settings;
 pub mod tags;
 pub mod validate;
