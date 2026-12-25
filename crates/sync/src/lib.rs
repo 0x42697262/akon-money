@@ -30,3 +30,5 @@ pub mod snapshot;
 pub mod tag_settings;
 pub mod tags;
 pub mod validate;
+
+pub use uuid::Uuid;

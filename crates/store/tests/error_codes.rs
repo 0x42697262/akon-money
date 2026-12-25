@@ -111,7 +111,7 @@ fn expense_writes_name_their_failure() {
     assert_eq!(invalid(create(&mut mem(), &long_note, now())), ErrorCode::NoteTooLong { max_chars: 64 });
     let undated = NewExpense { spent_at: "yesterday".into(), ..expense(100) };
     assert_eq!(invalid(create(&mut mem(), &undated, now())), ErrorCode::DateInvalid);
-    assert_eq!(store::write::expenses::delete(&mut mem(), 999).unwrap_err().code(), ErrorCode::NotFound);
+    assert_eq!(store::write::expenses::delete(&mut mem(), 999, now()).unwrap_err().code(), ErrorCode::NotFound);
 }
 
 #[test]

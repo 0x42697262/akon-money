@@ -134,13 +134,13 @@ impl Store {
 
     pub fn delete_expense(&self, id: i64) -> Result<(), FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::expenses::delete(&mut conn, id)?)
+        Ok(store::write::expenses::delete(&mut conn, id, now())?)
     }
 
     pub fn delete_expenses(&self, ids: Vec<i64>, zone_id: String) -> Result<Vec<ExpenseRecordOut>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
-        Ok(store::write::expenses::delete_many(&mut conn, &ids)?
+        Ok(store::write::expenses::delete_many(&mut conn, &ids, now())?
             .into_iter()
             .map(|record| ExpenseRecordOut::in_zone(record, &zone))
             .collect())
@@ -285,7 +285,7 @@ impl Store {
 
     pub fn delete_tag(&self, id: i64) -> Result<(), FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::tags::delete(&mut conn, id)?)
+        Ok(store::write::tags::delete(&mut conn, id, now())?)
     }
 
     pub fn put_app_state(&self, key: String, value: String) -> Result<AppStateEntryOut, FfiError> {

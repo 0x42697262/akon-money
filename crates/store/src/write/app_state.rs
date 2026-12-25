@@ -6,7 +6,11 @@ use crate::models::{AppStateEntry, APP_STATE_ROW_VERSION};
 use crate::read;
 
 pub fn put(conn: &mut Connection, key: &str, value: &str, now: DateTime<Utc>) -> Result<AppStateEntry, StoreError> {
-    put_in(conn, key, value, now)
+    let tx = conn.transaction()?;
+    let entry = put_in(&tx, key, value, now)?;
+    crate::sync::capture::flush(&tx, now)?;
+    tx.commit()?;
+    Ok(entry)
 }
 
 pub(crate) fn put_in(

@@ -90,6 +90,24 @@ impl Payload {
         self.to_value().to_string()
     }
 
+    /// Reads a payload this device stored itself (in its register, outbox or a snapshot it wrote):
+    /// the §4 shape only, without the value rules.
+    pub fn parse_stored(json: &str) -> Option<Self> {
+        let Value::Object(mut object) = serde_json::from_str::<Value>(json).ok()? else {
+            return None;
+        };
+        let kind = EntityKind::parse(object.get(fields::KIND)?.as_str()?)?;
+        let id = crate::ids::parse_canonical(object.get(fields::ID)?.as_str()?)?;
+        let hlc = Hlc::parse(object.get(fields::HLC)?.as_str()?)?;
+        let deleted = object.get(fields::DELETED)?.as_bool()?;
+        let state = match (deleted, object.remove(fields::STATE)?) {
+            (true, Value::Null) => None,
+            (false, Value::Object(state)) => Some(state),
+            _ => return None,
+        };
+        Some(Self { kind, id, hlc, state })
+    }
+
     /// A text field of `state`.
     pub fn text(&self, field: &str) -> Option<&str> {
         self.state.as_ref()?.get(field)?.as_str()
@@ -116,6 +134,18 @@ mod tests {
             payload.to_json(),
             r#"{"deleted":true,"hlc":"0193f1e2a3b4-0000-6b1f0c9e2d4a4f7e8a1b2c3d4e5f6071","id":"4f0c2c4e-6a59-4c1e-9d55-0f6c1d2b9a10","kind":"expense","state":null}"#
         );
+    }
+
+    #[test]
+    fn a_stored_payload_parses_back_to_the_same_value() {
+        let hlc = Hlc::new(1, 2, DEVICE).unwrap();
+        let mut state = Map::new();
+        state.insert(state::NAME.into(), Value::from("Coffee"));
+        let upsert = Payload::upsert(EntityKind::Tag, ID, hlc, state);
+        assert_eq!(Payload::parse_stored(&upsert.to_json()), Some(upsert));
+        let tombstone = Payload::tombstone(EntityKind::Rate, ID, hlc);
+        assert_eq!(Payload::parse_stored(&tombstone.to_json()), Some(tombstone));
+        assert_eq!(Payload::parse_stored("{}"), None);
     }
 
     #[test]

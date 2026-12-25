@@ -13,6 +13,7 @@ const MAX_NOTE_CHARS: usize = 64;
 pub fn create(conn: &mut Connection, new: &NewExpense, now: DateTime<Utc>) -> Result<ExpenseRecord, StoreError> {
     let tx = conn.transaction()?;
     let rec = create_in(&tx, new, now)?;
+    crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     Ok(rec)
 }
@@ -59,10 +60,10 @@ pub fn retag_many(
     for tag_id in add_tag_ids.iter().chain(remove_tag_ids) {
         read::tags::get(conn, *tag_id)?;
     }
-    let now = now.to_rfc3339();
+    let stamp = now.to_rfc3339();
     let tx = conn.transaction()?;
     for expense_id in expense_ids {
-        let changed = tx.execute("UPDATE expenses SET updated_at = ?2 WHERE id = ?1", params![expense_id, now])?;
+        let changed = tx.execute("UPDATE expenses SET updated_at = ?2 WHERE id = ?1", params![expense_id, stamp])?;
         if changed == 0 {
             return Err(StoreError::NotFound);
         }
@@ -76,6 +77,7 @@ pub fn retag_many(
             tx.execute("DELETE FROM expense_tags WHERE expense_id = ?1 AND tag_id = ?2", params![expense_id, tag_id])?;
         }
     }
+    crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     Ok(expense_ids.len())
 }
@@ -87,6 +89,7 @@ pub fn update(
     now: DateTime<Utc>,
 ) -> Result<ExpenseRecord, StoreError> {
     let spent_at = validate(new)?;
+    let clock = now;
     let now = now.to_rfc3339();
     let tx = conn.transaction()?;
     let conversion =
@@ -117,6 +120,7 @@ pub fn update(
     }
     set_tags(&tx, id, &new.tag_ids)?;
     let rec = read::expenses::get(&tx, id)?;
+    crate::sync::capture::flush(&tx, clock)?;
     tx.commit()?;
     Ok(rec)
 }
@@ -138,19 +142,23 @@ pub fn set_spent_at(
         return Err(StoreError::NotFound);
     }
     let record = read::expenses::get(&tx, id)?;
+    crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     Ok(record)
 }
 
-pub fn delete(conn: &mut Connection, id: i64) -> Result<(), StoreError> {
-    let changed = conn.execute("DELETE FROM expenses WHERE id = ?1", params![id])?;
+pub fn delete(conn: &mut Connection, id: i64, now: DateTime<Utc>) -> Result<(), StoreError> {
+    let tx = conn.transaction()?;
+    let changed = tx.execute("DELETE FROM expenses WHERE id = ?1", params![id])?;
     if changed == 0 {
         return Err(StoreError::NotFound);
     }
+    crate::sync::capture::flush(&tx, now)?;
+    tx.commit()?;
     Ok(())
 }
 
-pub fn delete_many(conn: &mut Connection, ids: &[i64]) -> Result<Vec<ExpenseRecord>, StoreError> {
+pub fn delete_many(conn: &mut Connection, ids: &[i64], now: DateTime<Utc>) -> Result<Vec<ExpenseRecord>, StoreError> {
     let mut seen = std::collections::HashSet::new();
     let tx = conn.transaction()?;
     let mut deleted = Vec::new();
@@ -159,6 +167,7 @@ pub fn delete_many(conn: &mut Connection, ids: &[i64]) -> Result<Vec<ExpenseReco
         tx.execute("DELETE FROM expenses WHERE id = ?1", params![id])?;
         deleted.push(record);
     }
+    crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     Ok(deleted)
 }
@@ -170,6 +179,7 @@ pub fn restore_many(
 ) -> Result<Vec<ExpenseRecord>, StoreError> {
     let tx = conn.transaction()?;
     let restored = rows.iter().map(|row| create_in(&tx, row, now)).collect::<Result<Vec<_>, _>>()?;
+    crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     Ok(restored)
 }
@@ -400,7 +410,7 @@ mod tests {
     fn delete_removes_expense() {
         let mut conn = mem();
         let rec = create(&mut conn, &sample(100, vec![]), fixed_now()).unwrap();
-        delete(&mut conn, rec.id).unwrap();
+        delete(&mut conn, rec.id, fixed_now()).unwrap();
         assert!(matches!(read::expenses::get(&conn, rec.id), Err(StoreError::NotFound)));
     }
 
@@ -415,7 +425,7 @@ mod tests {
         let second = create(&mut conn, &sample(200, vec![]), fixed_now()).unwrap();
         let kept = create(&mut conn, &sample(300, vec![0]), fixed_now()).unwrap();
 
-        let deleted = delete_many(&mut conn, &[second.id, first.id, second.id]).unwrap();
+        let deleted = delete_many(&mut conn, &[second.id, first.id, second.id], fixed_now()).unwrap();
 
         assert_eq!(deleted.iter().map(|expense| expense.id).collect::<Vec<_>>(), [second.id, first.id]);
         assert_eq!(deleted[1].tags.iter().map(|tag| tag.id).collect::<Vec<_>>(), [0, 3]);
@@ -429,9 +439,9 @@ mod tests {
     fn delete_many_is_all_or_nothing() {
         let mut conn = mem();
         let first = create(&mut conn, &sample(100, vec![0]), fixed_now()).unwrap();
-        assert!(matches!(delete_many(&mut conn, &[first.id, 999_999]), Err(StoreError::NotFound)));
+        assert!(matches!(delete_many(&mut conn, &[first.id, 999_999], fixed_now()), Err(StoreError::NotFound)));
         assert_eq!(count(&conn), 1);
-        assert!(delete_many(&mut conn, &[]).unwrap().is_empty());
+        assert!(delete_many(&mut conn, &[], fixed_now()).unwrap().is_empty());
     }
 
     #[test]

@@ -221,6 +221,14 @@ pub enum StoreError {
     /// Filesystem failure while reading or writing a backup file.
     #[error("file error: {0}")]
     Io(#[from] std::io::Error),
+    /// A sync rule refused the write (`docs/sync-protocol.md` §16 client codes). Phase 5 gives these
+    /// their own `ErrorCode` variants; until then nothing reaches them, since nothing is captured
+    /// before sign-up.
+    #[error("sync: {0}")]
+    Sync(#[from] sync::error::SyncError),
+    /// A sync table holds a value this app cannot read back.
+    #[error("unreadable sync data")]
+    Corrupt,
 }
 
 impl StoreError {
@@ -232,6 +240,7 @@ impl StoreError {
             Self::Db(_) => ErrorCode::StorageFailed,
             Self::UnreadableDate { expense_id } => ErrorCode::ExpenseDateUnreadable { expense_id: *expense_id },
             Self::Io(_) => ErrorCode::FileFailed,
+            Self::Sync(_) | Self::Corrupt => ErrorCode::StorageFailed,
         }
     }
 }
