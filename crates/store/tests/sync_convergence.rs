@@ -7,14 +7,14 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Duration, Utc};
 use proptest::prelude::*;
 use proptest::test_runner::Config;
+use serde_json::Value;
 use store::error::StoreError;
 use store::models::{NewExpense, NewTag, RateInput, RateSource};
-use support::sim::{logical_state, register_rows, zone, Device, Refusal, Server, SyncFailure};
+use support::sim::{logical_state, register_rows, zone, Device, Event, Refusal, Server, SyncFailure};
 use support::{mem, now};
 use sync::envelope::{PlaintextTestSealer, Sealer};
 use sync::error::SyncError;
 use sync::hlc::Hlc;
-use sync::merge::Register;
 use sync::payload::Payload;
 use sync::Uuid;
 
@@ -87,14 +87,37 @@ fn scenario() -> impl Strategy<Value = (usize, Vec<Action>)> {
         .prop_flat_map(|devices| (Just(devices), proptest::collection::vec(action(devices), 1..MAX_ACTIONS)))
 }
 
+/// Every op a device ever committed locally (a temp trigger on its outbox), so the oracle sees
+/// edits that never reached the server.
+const LEDGER_SQL: &str = "CREATE TEMP TABLE IF NOT EXISTS ledger (row INTEGER PRIMARY KEY, kind TEXT, entity_id TEXT,
+        hlc TEXT, payload TEXT);
+    CREATE TEMP TRIGGER IF NOT EXISTS ledger_outbox AFTER INSERT ON main.sync_outbox
+    BEGIN INSERT INTO ledger (kind, entity_id, hlc, payload) VALUES (NEW.kind, NEW.entity_id, NEW.hlc, NEW.payload); END;";
+
+#[derive(Debug, Clone)]
+struct Edit {
+    kind: String,
+    entity: String,
+    hlc: String,
+    state: Value,
+    written_ms: u64,
+}
+
+type Key = (String, String);
+
 struct Sim {
     server: Server,
     devices: Vec<Device>,
     offsets: Vec<i64>,
     rejoin: Vec<bool>,
     last_clock: BTreeMap<Uuid, Hlc>,
-    initial: Vec<Payload>,
+    ledger: Vec<Edit>,
+    ledger_seen: Vec<i64>,
     next_id: u128,
+}
+
+fn state_of(payload: &str) -> Value {
+    serde_json::from_str::<Value>(payload).unwrap()["state"].clone()
 }
 
 fn fresh_id(counter: &mut u128) -> Uuid {
@@ -107,18 +130,12 @@ impl Sim {
         let mut next_id = 0;
         let mut server = Server::default();
         let first = Device::sign_up(&mut server, mem(), fresh_id(&mut next_id), now());
-        let initial = server
-            .snapshot
-            .as_ref()
-            .unwrap()
-            .1
-            .entities
-            .iter()
-            .map(|entity| Payload::parse_stored(&entity.payload.to_string()).unwrap())
-            .collect();
         let mut devices = vec![first];
         for _ in 1..count {
             devices.push(Device::join(&server, fresh_id(&mut next_id), now()));
+        }
+        for device in &devices {
+            device.conn.execute_batch(LEDGER_SQL).unwrap();
         }
         Self {
             server,
@@ -126,8 +143,31 @@ impl Sim {
             offsets: vec![0; count],
             rejoin: vec![false; count],
             last_clock: BTreeMap::new(),
-            initial,
+            ledger: Vec::new(),
+            ledger_seen: vec![0; count],
             next_id,
+        }
+    }
+
+    fn real_ms(step: usize) -> u64 {
+        let at = now() + Duration::seconds(step as i64 * SECONDS_PER_STEP);
+        u64::try_from(at.timestamp_millis()).unwrap()
+    }
+
+    fn collect_ledger(&mut self, device: usize, step: usize) {
+        let conn = &self.devices[device].conn;
+        let mut statement =
+            conn.prepare("SELECT row, kind, entity_id, hlc, payload FROM ledger WHERE row > ?1 ORDER BY row").unwrap();
+        let rows: Vec<(i64, String, String, String, String)> = statement
+            .query_map([self.ledger_seen[device]], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        for (row, kind, entity, hlc, payload) in rows {
+            self.ledger_seen[device] = row;
+            self.ledger.push(Edit { kind, entity, hlc, state: state_of(&payload), written_ms: Self::real_ms(step) });
         }
     }
 
@@ -335,6 +375,7 @@ impl Sim {
             Action::ClockJump { seconds, .. } => self.offsets[device] = *seconds,
         }
         self.check_clock(device);
+        self.collect_ledger(device, step);
     }
 
     fn quiesce(&mut self, step: usize) {
@@ -349,6 +390,7 @@ impl Sim {
                 let result = self.devices[device].sync(&mut self.server, at);
                 self.handle(device, result);
                 self.check_clock(device);
+                self.collect_ledger(device, step + round + 1);
             }
             let settled = self.devices.iter().enumerate().all(|(index, device)| {
                 !self.rejoin[index] && device.outbox_len() == 0 && device.pulled_seq() == self.server.head()
@@ -360,27 +402,159 @@ impl Sim {
         panic!("no quiescence");
     }
 
-    fn reference(&self) -> Register {
-        let mut register = Register::default();
-        for payload in &self.initial {
-            register.apply(payload.clone());
-        }
-        for snapshot in &self.server.snapshots {
-            for entity in &snapshot.entities {
-                register.apply(Payload::parse_stored(&entity.payload.to_string()).unwrap());
+    /// The last writer of every entity, computed independently of `sync::merge`: the largest HLC
+    /// text among every accepted op and snapshot entity, a rotation's snapshot replacing the state.
+    fn reference(&self) -> BTreeMap<Key, (String, Value)> {
+        let mut reference: BTreeMap<Key, (String, Value)> = BTreeMap::new();
+        let offer = |reference: &mut BTreeMap<Key, (String, Value)>, payload: Value| {
+            let key = (payload["kind"].as_str().unwrap().to_string(), payload["id"].as_str().unwrap().to_string());
+            let hlc = payload["hlc"].as_str().unwrap().to_string();
+            if reference.get(&key).is_none_or(|(current, _)| hlc > *current) {
+                reference.insert(key, (hlc, payload));
+            }
+        };
+        for event in &self.server.events {
+            match event {
+                Event::Op(op) => {
+                    let (header, body) = PlaintextTestSealer.open(&op.envelope).unwrap();
+                    let json = std::str::from_utf8(sync::padding::unpad(&body).unwrap()).unwrap();
+                    assert!(
+                        !sync::constants::DEVICE_ONLY_KEYS.iter().any(|key| json.contains(key)),
+                        "a device-only key in an envelope"
+                    );
+                    let outcome = sync::validate::classify_json(
+                        header.format_version,
+                        Some(header.device_id),
+                        json,
+                        &store::sync::rules::StoreRules,
+                    );
+                    if matches!(outcome, sync::validate::Outcome::Applied(_)) {
+                        offer(&mut reference, serde_json::from_str(json).unwrap());
+                    }
+                }
+                Event::Snapshot { snapshot, replaces } => {
+                    if *replaces {
+                        reference.clear();
+                    }
+                    for entity in &snapshot.entities {
+                        offer(&mut reference, entity.payload.clone());
+                    }
+                }
             }
         }
-        for op in &self.server.history {
-            let (_, body) = PlaintextTestSealer.open(&op.envelope).unwrap();
-            let json = std::str::from_utf8(sync::padding::unpad(&body).unwrap()).unwrap();
-            assert!(
-                !sync::constants::DEVICE_ONLY_KEYS.iter().any(|key| json.contains(key)),
-                "a device-only key in an envelope"
-            );
-            register.apply(Payload::parse_stored(json).unwrap());
-        }
-        register
+        reference
     }
+
+    /// Every edit a device committed is the final winner of its entity, or lost to a later HLC
+    /// (§19.1 H properties 3 and 4). A far-future edit may lose to a rotation's clamp.
+    fn lost_edits(&self, register: &[(String, String, String, i64, String)]) -> Vec<String> {
+        let finals: BTreeMap<Key, (String, Value)> = register
+            .iter()
+            .map(|(kind, id, hlc, _, payload)| ((kind.clone(), id.clone()), (hlc.clone(), state_of(payload))))
+            .collect();
+        let mut lost = Vec::new();
+        for edit in &self.ledger {
+            let edit_ms = Hlc::parse(&edit.hlc).unwrap().ms();
+            if edit_ms > edit.written_ms + sync::constants::MAX_CLOCK_DRIFT_MS {
+                continue;
+            }
+            match finals.get(&(edit.kind.clone(), edit.entity.clone())) {
+                Some((hlc, state)) if *hlc > edit.hlc || *state == edit.state => {}
+                other => lost.push(format!("{edit:?} -> final {other:?}")),
+            }
+        }
+        lost
+    }
+}
+
+/// §19.1 H property 7: every device's `device_seq` sequence on the server is dense from 1.
+fn device_seqs_are_dense(server: &Server) -> bool {
+    let mut seqs: BTreeMap<Uuid, Vec<u64>> = BTreeMap::new();
+    for op in &server.history {
+        seqs.entry(op.device).or_default().push(op.device_seq);
+    }
+    seqs.values().all(|seqs| seqs.iter().copied().eq(1..=seqs.len() as u64))
+}
+
+/// The tables equal what the register materializes to (§7.4): canonical tags with their numbers,
+/// expenses with their canonical links, synced settings and rates.
+fn tables_match_register(conn: &rusqlite::Connection) -> Result<(), String> {
+    let rows = register_rows(conn);
+    let payloads: Vec<Payload> = rows.iter().map(|row| Payload::parse_stored(&row.4).unwrap()).collect();
+    let live =
+        |kind: sync::kind::EntityKind| payloads.iter().filter(move |row| row.kind == kind && !row.is_tombstone());
+    let entries: Vec<sync::tags::TagEntry> = live(sync::kind::EntityKind::Tag)
+        .map(|row| sync::tags::TagEntry {
+            id: row.id,
+            number: row.integer("number").unwrap(),
+            name: row.text("name").unwrap().to_string(),
+            created_at: row.text("created_at").unwrap().to_string(),
+        })
+        .collect();
+    let resolution = sync::tags::resolve(&entries);
+    let mut expected_tags: Vec<String> = resolution
+        .numbers
+        .iter()
+        .map(|(id, number)| {
+            let row = payloads.iter().find(|row| row.id == *id).unwrap();
+            format!("{id} {number} {}", row.text("name").unwrap())
+        })
+        .collect();
+    expected_tags.sort();
+    let mut statement = conn.prepare("SELECT uuid || ' ' || id || ' ' || name FROM tags ORDER BY 1").unwrap();
+    let tags: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+    if tags != expected_tags {
+        return Err(format!("tags {tags:?} != {expected_tags:?}"));
+    }
+    let mut expected_expenses: Vec<String> = live(sync::kind::EntityKind::Expense)
+        .map(|row| {
+            let mut links: Vec<String> = row.state.as_ref().unwrap()["tags"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|tag| sync::ids::parse_canonical(tag.as_str().unwrap()))
+                .filter_map(|tag| resolution.canonical.get(&tag).copied())
+                .filter(|tag| resolution.numbers.contains_key(tag))
+                .map(|tag| tag.to_string())
+                .collect();
+            links.sort();
+            links.dedup();
+            format!(
+                "{} {} {} {}",
+                row.id,
+                row.integer("amount_minor").unwrap(),
+                row.text("notes").unwrap(),
+                links.join(",")
+            )
+        })
+        .collect();
+    expected_expenses.sort();
+    let mut statement = conn
+        .prepare(
+            "SELECT e.uuid || ' ' || e.amount_minor || ' ' || e.notes || ' ' || COALESCE((SELECT group_concat(uuid, ',')
+             FROM (SELECT t.uuid FROM expense_tags l JOIN tags t ON t.id = l.tag_id WHERE l.expense_id = e.id
+                   ORDER BY t.uuid)), '') FROM expenses e ORDER BY 1",
+        )
+        .unwrap();
+    let expenses: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+    if expenses != expected_expenses {
+        return Err(format!("expenses {expenses:?} != {expected_expenses:?}"));
+    }
+    let mut expected_settings: Vec<String> = live(sync::kind::EntityKind::Setting)
+        .map(|row| format!("{} {}", row.text("key").unwrap(), row.text("value").unwrap()))
+        .collect();
+    expected_settings.sort();
+    let mut statement = conn
+        .prepare(
+            "SELECT key || ' ' || value FROM app_state WHERE key NOT IN ('akon-money:home-last-page:v1',
+             'akon-money:history-last-page:v1', 'akon-money:dynamic-color:v1') ORDER BY 1",
+        )
+        .unwrap();
+    let settings: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+    if settings != expected_settings {
+        return Err(format!("settings {settings:?} != {expected_settings:?}"));
+    }
+    Ok(())
 }
 
 /// A local write the generator made invalid (a taken name or number, a missing rate) is refused
@@ -414,13 +588,22 @@ proptest! {
             prop_assert_eq!(&register_rows(&device.conn), &register);
         }
         let reference = sim.reference();
-        prop_assert_eq!(reference.len(), register.len());
+        let keys: Vec<Key> = register.iter().map(|row| (row.0.clone(), row.1.clone())).collect();
+        prop_assert_eq!(reference.keys().cloned().collect::<Vec<_>>(), keys);
         for (kind, id, hlc, _, payload) in &register {
-            let kind = sync::kind::EntityKind::parse(kind).unwrap();
-            let expected = reference.get(kind, sync::ids::parse_canonical(id).unwrap()).unwrap();
-            prop_assert_eq!(&expected.hlc.text(), hlc);
-            prop_assert_eq!(&expected.to_json(), payload);
+            let (expected_hlc, expected) = &reference[&(kind.clone(), id.clone())];
+            prop_assert_eq!(expected_hlc, hlc);
+            prop_assert_eq!(expected, &serde_json::from_str::<Value>(payload).unwrap());
         }
+        let lost = sim.lost_edits(&register);
+        prop_assert!(lost.is_empty(), "committed local edits lost: {:?}", lost);
+        prop_assert!(device_seqs_are_dense(&sim.server), "a device_seq sequence has a gap");
+        for device in &sim.devices {
+            let checked = tables_match_register(&device.conn);
+            prop_assert!(checked.is_ok(), "{:?}", checked);
+        }
+        let fresh = Device::join(&sim.server, fresh_id(&mut sim.next_id), sim.at(actions.len() + QUIESCENCE_ROUNDS + 2, 0));
+        prop_assert_eq!(&logical_state(&fresh.conn), &first, "snapshot plus tail equals full replay");
         if let Some((_, snapshot)) = &sim.server.snapshot {
             let text = sync::snapshot::encode(snapshot);
             prop_assert!(!sync::constants::DEVICE_ONLY_KEYS.iter().any(|key| text.contains(key)));

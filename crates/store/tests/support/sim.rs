@@ -26,6 +26,14 @@ pub struct Stored {
     pub envelope: Vec<u8>,
 }
 
+/// What the server accepted, in order: ops, and snapshots (a rotation's snapshot replaces the state,
+/// since its clamp may lower HLCs).
+#[derive(Clone)]
+pub enum Event {
+    Op(Stored),
+    Snapshot { snapshot: Snapshot, replaces: bool },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
     HeadMoved,
@@ -51,6 +59,7 @@ pub struct Server {
     pub revoked: Vec<Uuid>,
     pub history: Vec<Stored>,
     pub snapshots: Vec<Snapshot>,
+    pub events: Vec<Event>,
     next_snapshot: u64,
 }
 
@@ -71,10 +80,10 @@ impl Server {
         }
         self.revoked.extend(devices.iter().filter(|device| **device != rotating));
         self.key_epoch = snapshot.key_epoch;
-        self.force_snapshot(snapshot)
+        self.force_snapshot(snapshot, true)
     }
 
-    fn force_snapshot(&mut self, snapshot: Snapshot) -> Result<String, Refusal> {
+    fn force_snapshot(&mut self, snapshot: Snapshot, replaces: bool) -> Result<String, Refusal> {
         self.next_snapshot += 1;
         let id =
             Uuid::from_u128(0x5000_0000_0000_4000_8000_0000_0000_0000 + u128::from(self.next_snapshot)).to_string();
@@ -85,6 +94,7 @@ impl Server {
         self.log.retain(|op| op.seq > snapshot.base_seq);
         self.base_seq = snapshot.base_seq;
         self.snapshots.push(snapshot.clone());
+        self.events.push(Event::Snapshot { snapshot: snapshot.clone(), replaces });
         self.snapshot = Some((id.clone(), snapshot));
         Ok(id)
     }
@@ -130,6 +140,7 @@ impl Server {
             let stored =
                 Stored { seq, op_id: header.op_id, device: header.device_id, device_seq: header.device_seq, envelope };
             self.history.push(stored.clone());
+            self.events.push(Event::Op(stored.clone()));
             self.log.push(stored);
             self.last_device_seq.insert(header.device_id, header.device_seq);
             acks.push(Ack { op_id: header.op_id, seq: Some(seq) });
@@ -155,18 +166,10 @@ impl Server {
         if floor.is_some_and(|floor| snapshot.base_seq <= floor) || snapshot.base_seq > self.head() {
             return Err(Refusal::SnapshotConflict);
         }
-        self.next_snapshot += 1;
-        let id =
-            Uuid::from_u128(0x5000_0000_0000_4000_8000_0000_0000_0000 + u128::from(self.next_snapshot)).to_string();
-        for op in self.log.iter().filter(|op| op.seq <= snapshot.base_seq) {
-            let compacted = self.compacted_device_seq.entry(op.device).or_default();
-            *compacted = (*compacted).max(op.device_seq);
+        if snapshot.key_epoch != self.epoch() {
+            return Err(Refusal::KeyEpochStale);
         }
-        self.log.retain(|op| op.seq > snapshot.base_seq);
-        self.base_seq = snapshot.base_seq;
-        self.snapshots.push(snapshot.clone());
-        self.snapshot = Some((id.clone(), snapshot));
-        Ok(id)
+        self.force_snapshot(snapshot, false)
     }
 }
 
