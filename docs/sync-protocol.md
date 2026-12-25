@@ -688,8 +688,12 @@ the differences stated here. All checks run on the phone, in Rust, before OPAQUE
   The exact source commit and file hash are in `crates/sync/data/README.md`.
 - **Folded comparison** (phase 3 round 2, gate A L1): the blocklist and the context words also
   compare a folded form of the passphrase: NFKC, the lowercase mapping, NFKC again, without
-  whitespace and default-ignorable characters (format characters such as U+200B and U+FEFF,
-  variation selectors), and without trailing characters that are neither letters nor digits. So a
+  whitespace and without every code point of Unicode's `Default_Ignorable_Code_Point` property or
+  general category Cf (round 3, gate A2 L1: the Hangul fillers, U+034F, the variation selectors and
+  the prepended concatenation marks included; the table is generated from regex-syntax's Unicode
+  tables and checked code point by code point), and without trailing characters that are neither
+  letters nor digits. The folded list is a generated, compiled-in data file checked by a test, so
+  the first check folds nothing (round 3, gate A2 I1). So a
   listed password with a trailing or inner space, a no-break or zero-width space, a trailing `!` or
   full-width letters is refused. Only the comparison folds; OPAQUE gets the NFC passphrase as typed.
   - **No edit distance.** NIST SP 800-63B rev 4 asks for a comparison with the blocklist, not for
@@ -1072,7 +1076,8 @@ their unpushed edits remain in their automatic backups.
   device out over a non-secret file. Its bytes are never discarded (phase 3 round 2, gate B L2): the
   next raise moves them aside to `sync-marks.unreadable` and writes a fresh file, and every read
   folds a kept copy back in as soon as it unseals again (a transient keystore error), then removes
-  it, so the `W_p` pair, the generation and other accounts' marks survive.
+  it, so the `W_p` pair, the generation and other accounts' marks survive. A kept copy is never
+  overwritten: later raises in the same outage replace only the live file (round 3, gate B2 LOW-1).
 - **Every `.db` restore drops the candidate's `sync_*` tables;** they belong to whichever device
   made the backup. **A non-empty `sync_account` always means the diff path below**, whatever the
   identity check says (match, resume or unknown), so a restore never drops a kept outbox or
