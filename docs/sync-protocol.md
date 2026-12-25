@@ -791,10 +791,12 @@ the original last-writer-wins order between devices is kept:
      `tick(R.ms, R.counter + 1)`, never "now"; this device's own far-future write with no `R` keeps
      its original `(P.ms, P.counter)` (nothing to stay above; the per-entity bump protects later
      edits; decided in phase 2);
-   - "far future" here means above `max(now, l.ms) + MAX_CLOCK_DRIFT_MS`, with `l` this device's
-     clock before the re-join: a device whose clock fell behind after an edit must not treat that
-     edit as far-future and push it below its original stamp (found in phase 2 by the convergence
-     property);
+   - "far future" means above `now + MAX_CLOCK_DRIFT_MS` for a state another device wrote, so a
+     foreign far-future state a rotation clamped stays clamped even on a device whose own clock once
+     ran ahead (gate B round 2, L1); and above `max(now, l.ms) + MAX_CLOCK_DRIFT_MS` for this device's
+     own state, with `l` this device's clock before the re-join, so a device whose clock fell behind
+     after an edit never pushes that edit below its original stamp (found in phase 2 by the
+     convergence property);
    - a `P` equal to its `R` is normally on the server already and is not re-pushed; but when `P` is
      still in this device's outbox (a snapshot this device wrote carried the unpushed state, §11),
      it is re-pushed at `tick(R.ms, R.counter + 1)`, because devices already past that snapshot's
