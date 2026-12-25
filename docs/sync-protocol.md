@@ -1230,8 +1230,17 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 - **A name claim** whose account does not exist is replaced only once it is `REAUTH_TTL` old (it
   may be a registration whose account is not created yet); a deleted account's claim is replaced at
   once (gate A L2). A claim by the same account is renewed, and the account is created only while
-  its claim is younger than `REAUTH_TTL`, so two registrations of one name never both succeed
-  (gate B L1).
+  its claim is younger than `REAUTH_TTL`. A registration that replaced a claim checks the replaced
+  account again after its claim and hands the name back if that account became live meanwhile, so
+  two registrations of one name never both succeed (gate B rounds 1 and 2, L1).
+- **A registration naming another live account** (an outsider's `register/finish` with an existing
+  account id, which a `login_id` reveals) is refused at `Create`, and the gateway then frees the
+  name it claimed, so a name never points at someone else's account for good. A retried
+  registration of the account's own name keeps its claim (gate A round 2, L3). The name filters in
+  `login_start` and `recovery_start` (an account answers only to its own name) stay as a second
+  layer and are pinned by a test.
+- **A login state lives `REAUTH_TTL`:** one that old cannot finish (`login/finish`,
+  `reauth/finish`); expired states are also deleted.
 - **A new recovery key** (`PUT /recovery-key`, any rotation) ends every recovery token the old one
   opened.
 - **A new OPAQUE record ends every pending login and re-auth** (a passphrase change, a recovery,
@@ -1264,7 +1273,16 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
   platform's (an edge page, a WAF block): a `429` reads as `RateLimited` and a `5xx` as
   `Unavailable`, with `retry-after` when present (else 1 s); any other status is kept as it is. It
   refuses answers above `MAX_JSON_RESPONSE_BYTES` (a full pull page in base64url plus 1 MiB) and
-  chunks above `MAX_CHUNK_RESPONSE_BYTES`; the app's HTTP client stops reading there.
+  chunks above `MAX_CHUNK_RESPONSE_BYTES`; the app's HTTP client stops reading there. A snapshot
+  download refuses a `chunk_count` and `total_bytes` no snapshot can have (no chunk, more chunks
+  than bytes, chunks too small for the bytes, above `MAX_SNAPSHOT_BYTES`) and chunks that add up to
+  more or less than `total_bytes`, so it holds at most `MAX_SNAPSHOT_BYTES` (gate B round 2, L4).
+- **Phase 5 notes:** a `register/finish` retried after a lost answer is answered
+  `400 Malformed { field: "account_id" }` because the account already exists; the app treats it as
+  "registered: sign in" rather than "bug: stop". After a lost OPAQUE server setup (a new setup on
+  the server), every device token is refused (`401`) and every re-join's login fails
+  (`LoginFailed`) until the account goes through recovery: the app says so instead of only "wrong
+  passphrase".
 
 ## 16. Error codes
 
@@ -1277,7 +1295,7 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | 401 | `LoginFailed` | | wrong passphrase or account (one message for both) |
 | 401 | `RecoveryFailed` | | wrong recovery key or account |
 | 403 | `DeviceRevoked` | | re-join (§14.3), keeping unpushed edits |
-| 404 | `NotFound` | | a snapshot chunk while loading: start the download over (§11); otherwise bug: report, stop |
+| 404 | `NotFound` | | a snapshot chunk while loading: start the download over (§11); `GET /snapshots/current` before the first snapshot: there is none yet, pull from 0; otherwise bug: report, stop |
 | 403 | `ReauthRequired` | | ask for the passphrase, re-auth, retry (§14.6) |
 | 409 | `HeadMoved` | `head_seq` | pull, retry (§9) |
 | 409 | `DeviceSeqConflict` | `device_seq` | bug: report, stop |
