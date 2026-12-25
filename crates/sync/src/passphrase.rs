@@ -24,7 +24,7 @@ pub const CONTEXT_INPUTS: [&str; 5] = ["akon", "money", "akonmoney", "akon money
 const DECIMAL_BASE: f64 = 10.0;
 
 /// A passphrase after NFC, exactly as OPAQUE receives it. Wiped on drop; never printed.
-#[derive(Clone)]
+#[derive(Clone, zeroize::Zeroize, zeroize::ZeroizeOnDrop)]
 pub struct Passphrase(Zeroizing<String>);
 
 impl Passphrase {

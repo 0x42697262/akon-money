@@ -13,6 +13,7 @@ use opaque_ke::{
     CredentialResponse, Identifiers, RegistrationResponse, Ristretto255, TripleDh,
 };
 use rand_core::{CryptoRng, OsRng, RngCore};
+use zeroize::Zeroize;
 
 use crate::constants::{ARGON2_M_KIB, ARGON2_P, ARGON2_T, KSF_VERSION, PINNED_OPAQUE_SERVER_KEY};
 use crate::crypto::{argon2id, Argon2Cost};
@@ -194,14 +195,13 @@ pub fn registration_finish_with<K: Ksf, R: RngCore + CryptoRng>(
         return Err(SyncError::ServerKeyMismatch);
     }
     let parameters = ClientRegistrationFinishParameters::<SuiteWith<K>>::new(Identifiers::default(), ksf);
-    let finished = state.0.finish(rng, password, response, parameters).map_err(|_| SyncError::CryptoFailed)?;
+    let mut finished = state.0.finish(rng, password, response, parameters).map_err(|_| SyncError::CryptoFailed)?;
+    let export_key = ExportKey::from_bytes(&finished.export_key);
+    finished.export_key.as_mut_slice().zeroize();
     if finished.server_s_pk.serialize().as_slice() != pinned.0.as_slice() {
         return Err(SyncError::ServerKeyMismatch);
     }
-    Ok(Registered {
-        upload: finished.message.serialize().to_vec(),
-        export_key: ExportKey::from_bytes(&finished.export_key),
-    })
+    Ok(Registered { upload: finished.message.serialize().to_vec(), export_key })
 }
 
 /// [`login_start`] for any suite and random source.
@@ -225,17 +225,17 @@ pub fn login_finish_with<K: Ksf, R: RngCore + CryptoRng>(
 ) -> Result<LoggedIn, SyncError> {
     let response = CredentialResponse::<SuiteWith<K>>::deserialize(response).map_err(|_| SyncError::LoginFailed)?;
     let parameters = ClientLoginFinishParameters::<SuiteWith<K>>::new(Some(context), Identifiers::default(), ksf);
-    let finished = state.0.finish(rng, password, response, parameters).map_err(|error| match error {
+    let mut finished = state.0.finish(rng, password, response, parameters).map_err(|error| match error {
         ProtocolError::LibraryError(InternalError::KsfError) => SyncError::CryptoFailed,
         _ => SyncError::LoginFailed,
     })?;
+    let export_key = ExportKey::from_bytes(&finished.export_key);
+    finished.export_key.as_mut_slice().zeroize();
+    finished.session_key.as_mut_slice().zeroize();
     if finished.server_s_pk.serialize().as_slice() != pinned.0.as_slice() {
         return Err(SyncError::ServerKeyMismatch);
     }
-    Ok(LoggedIn {
-        finalization: finished.message.serialize().to_vec(),
-        export_key: ExportKey::from_bytes(&finished.export_key),
-    })
+    Ok(LoggedIn { finalization: finished.message.serialize().to_vec(), export_key })
 }
 
 /// Where the server's public key sits in a serialized `registration_response`: after the

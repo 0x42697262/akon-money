@@ -31,7 +31,7 @@ pub trait Sealer {
 pub struct SealFailed;
 
 /// The device token. Wiped on drop; never printed.
-#[derive(Clone)]
+#[derive(Clone, zeroize::Zeroize, zeroize::ZeroizeOnDrop)]
 pub struct DeviceToken(Zeroizing<[u8; DEVICE_TOKEN_BYTES]>);
 
 impl DeviceToken {

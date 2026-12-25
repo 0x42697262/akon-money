@@ -29,7 +29,7 @@ const BYTE_MASK: u32 = 0xff;
 const ENCODED_BYTES: usize = RECOVERY_KEY_BYTES + RECOVERY_CHECKSUM_BYTES;
 
 /// The recovery key `RK`. Wiped on drop; never printed.
-#[derive(Clone)]
+#[derive(Clone, zeroize::Zeroize, zeroize::ZeroizeOnDrop)]
 pub struct RecoveryKey(SecretKey);
 
 impl std::fmt::Debug for RecoveryKey {

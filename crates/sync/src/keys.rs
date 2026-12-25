@@ -43,7 +43,7 @@ impl EpochKeys {
 }
 
 /// The OPAQUE `export_key` (64 bytes for the SHA-512 suite). Wiped on drop; never printed.
-#[derive(Clone)]
+#[derive(Clone, zeroize::Zeroize, zeroize::ZeroizeOnDrop)]
 pub struct ExportKey(Zeroizing<Vec<u8>>);
 
 impl ExportKey {
