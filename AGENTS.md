@@ -38,7 +38,11 @@ crates/
 │                    tag aliases and renumbers, snapshots, the re-join rule; crypto (XChaCha20-Poly1305
 │                    envelopes and snapshot chunks, DK and its wraps, the recovery key, the OPAQUE client),
 │                    the passphrase policy and blocklist (data/), rollback marks, the identity file format
-│                    and the account client flows; no I/O
+│                    and the account client flows; the endpoints' wire format and the sans-IO transport
+│                    seam (wire, transport); no I/O
+├── sync-server/     host-neutral server rules (ADR 0030): account, name and address roles over storage
+│                    traits (in memory, SQLite), the gateway, OPAQUE server, the daily copy; no I/O, no clock;
+│                    the §19.3 contract suite (tests/); never in the .so
 └── fixtures/        deterministic synthetic dataset → tests/fixtures/ (DBs v5/v6/v7/v8 + JSON)
 
 apps/android/        Gradle root (Kotlin 2.4, AGP 9.5, Compose, Voyager, minSdk 26)
@@ -50,18 +54,18 @@ apps/android/        Gradle root (Kotlin 2.4, AGP 9.5, Compose, Voyager, minSdk 
 ├── konsist          architecture/code-rule tests
 └── app              shell (Voyager tabs), AppContainer wiring, MainActivity
 
+server/
+└── cloudflare/      the host (ADR 0030): routing Worker + SQLite Durable Objects over sync-server, private R2
+                     daily copy; its own Cargo workspace, wasm32 only; README.md has the owner's deploy steps
+
 tests/fixtures/      synthetic data + analytics goldens (judges for crates/analytics)
 scripts/             check.sh (all gates), release-android.sh (release APK), sign-apk.sh (the only signer), ci-passed.sh (release reuses CI), material-symbols-font.sh
 ```
 
-Planned for sync (ADR 0029; `crates/sync` holds the phase-2 local rules and the phase-3 crypto, the
-rest is not in the tree yet):
-
-```
-crates/sync/         phase 4 additions: server rules over a storage trait; no I/O, tested natively
-server/
-└── cloudflare/      the host: Workers + one SQLite Durable Object per account (workers-rs), a thin adapter
-```
+Sync so far (ADR 0029): `crates/sync` holds the phase-2 local rules, the phase-3 crypto and the
+phase-4 wire format and transport seam; `crates/sync-server` and `server/cloudflare` (ADR 0030) are
+the phase-4 server, built and tested but never deployed by an agent. The Android side (phase 5) is
+not in the tree yet.
 
 One host at a time. The AWS fallback (ECS or EC2, an axum binary over SQLite) is documented in
 ADR 0029, not built: there is no `server/aws/` unless the project has to leave Cloudflare, and then
@@ -175,6 +179,8 @@ cargo test --workspace                       # Rust: store, analytics, ffi, fixt
 cargo clippy --workspace --all-targets       # must be warning-free; rules in Cargo.toml + clippy.toml
 cargo deny check advisories licenses         # Rust advisories and licenses (deny.toml)
 crates/ffi/jvm-smoke/run.sh                  # UniFFI bindings on the host JVM (local only)
+cargo test -p sync-server                    # the §19.3 server contract suite (in memory and SQLite)
+(cd server/cloudflare && worker-build --release)   # the Worker bundle; local run and deploy: server/cloudflare/README.md
 
 cd apps/android
 ./gradlew verify                             # ktlint, detekt, Konsist, unit + Roborazzi tests, lint
@@ -188,7 +194,8 @@ cargo run -p fixtures                        # regenerate tests/fixtures/synthet
 ```
 
 `scripts/check.sh` runs `cargo fmt --all --check` (fails on any unformatted code), clippy,
-the Rust tests, cargo-deny, `scripts/tests/*.sh` and `./gradlew verify` under
+the Rust tests, cargo-deny, the same fmt, clippy (`wasm32-unknown-unknown`) and cargo-deny checks on
+the Worker's own workspace (`server/cloudflare`), `scripts/tests/*.sh` and `./gradlew verify` under
 `flock /tmp/akon-gradle.lock` (override with `AKON_GRADLE_LOCK`). `cargo deny` fetches the advisory
 database over the network, so `scripts/check.sh` fails offline; an offline release needs
 `scripts/release-android.sh X.Y.Z --skip-checks` (it prints a warning and still tags). Gradle checks
