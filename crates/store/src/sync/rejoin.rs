@@ -174,10 +174,11 @@ fn stage_outcome(
 /// Downloads one page of the tail after the staged cursor into the stage.
 pub fn stage_ops(conn: &mut Connection, ops: &[IncomingOp]) -> Result<(), StoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let (mut pulled, key_epoch): (u64, u32) =
-        tx.query_row("SELECT pulled_seq, key_epoch FROM sync_rejoin_stage_state", [], |row| {
-            Ok((u64::try_from(row.get::<_, i64>(0)?).unwrap_or_default(), row.get(1)?))
+    let (mut pulled, key_epoch, account_id): (u64, u32, String) =
+        tx.query_row("SELECT pulled_seq, key_epoch, account_id FROM sync_rejoin_stage_state", [], |row| {
+            Ok((u64::try_from(row.get::<_, i64>(0)?).unwrap_or_default(), row.get(1)?, row.get(2)?))
         })?;
+    let live_device = account::load(&tx)?.map(|account| account.device_id);
     for op in ops {
         if op.seq <= pulled {
             continue;
@@ -186,9 +187,8 @@ pub fn stage_ops(conn: &mut Connection, ops: &[IncomingOp]) -> Result<(), StoreE
             return Err(SyncError::TamperSuspected { check: TamperCheck::SeqGap }.into());
         }
         let header: &OpHeader = &op.header;
-        if header.key_epoch != key_epoch {
-            return Err(SyncError::KeyEpochChanged.into());
-        }
+        check_staged_header(header, key_epoch, &account_id)?;
+        check_staged_device_seq(&tx, header, live_device)?;
         let outcome = classify_body(header.format_version, Some(header.device_id), &op.padded_body, &StoreRules);
         stage_outcome(
             &tx,
@@ -204,6 +204,51 @@ pub fn stage_ops(conn: &mut Connection, ops: &[IncomingOp]) -> Result<(), StoreE
     }
     tx.execute("UPDATE sync_rejoin_stage_state SET pulled_seq = ?1", [stored(pulled)])?;
     tx.commit()?;
+    Ok(())
+}
+
+/// §10 order for a staged op: the epoch first (newer: `KeyEpochChanged`, older: `Rollback`), then
+/// the account of the header.
+fn check_staged_header(header: &OpHeader, key_epoch: u32, account_id: &str) -> Result<(), StoreError> {
+    if header.key_epoch > key_epoch {
+        return Err(SyncError::KeyEpochChanged.into());
+    }
+    if header.key_epoch < key_epoch {
+        return Err(SyncError::TamperSuspected { check: TamperCheck::Rollback }.into());
+    }
+    if id_text(header.account_id) != account_id {
+        return Err(SyncError::TamperSuspected { check: TamperCheck::Header }.into());
+    }
+    Ok(())
+}
+
+/// `DeviceSeq` against the staged seqs; an op under this device's current id must be one of its
+/// own ops (`OwnOps`, against the live outbox and `sync_own_ops`).
+fn check_staged_device_seq(conn: &Connection, header: &OpHeader, live_device: Option<Uuid>) -> Result<(), StoreError> {
+    let device_seq = stored(header.device_seq);
+    if live_device == Some(header.device_id) {
+        let op_id = id_text(header.op_id);
+        let known: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM sync_outbox WHERE op_id = ?1 AND device_seq = ?2)
+                 OR EXISTS (SELECT 1 FROM sync_own_ops WHERE op_id = ?1 AND device_seq = ?2)",
+            params![op_id, device_seq],
+            |row| row.get(0),
+        )?;
+        if !known {
+            return Err(SyncError::TamperSuspected { check: TamperCheck::OwnOps }.into());
+        }
+    }
+    let last: i64 = conn
+        .query_row(
+            "SELECT last_device_seq FROM sync_rejoin_stage_device_seq WHERE device_id = ?1",
+            [id_text(header.device_id)],
+            |row| row.get(0),
+        )
+        .optional()?
+        .unwrap_or_default();
+    if Some(device_seq) != last.checked_add(1) {
+        return Err(SyncError::TamperSuspected { check: TamperCheck::DeviceSeq }.into());
+    }
     Ok(())
 }
 
