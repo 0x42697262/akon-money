@@ -3,6 +3,7 @@ package com.wineff.akonmoney.konsist
 import com.lemonappdev.konsist.api.Konsist
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private const val ROOT_PROPERTY = "akon.androidRoot"
@@ -30,6 +31,9 @@ private val CONSOLE_OUTPUT =
     Regex(
         """\bandroid\.util\.Log\b|\bLog\.(v|d|i|w|e|wtf)\(|\b(println|print)\(|\.printStackTrace\(|\bSystem\.(out|err)\b""",
     )
+private const val SYNC_SOURCES = "data/src/main/kotlin/com/wineff/akonmoney/data/sync/"
+private val LOG_RECORD = Regex("""\brecord\(""")
+private val SAFE_LOG_VALUE = Regex("""^([\w.]+\.logName\(\)|([A-Z]\w*\.)*[A-Z][A-Z0-9_]*)$""")
 private val EXEMPT_CATCH_NAME = Regex("""catch\s*\(\s*(ignore|expected)\w*\s*:""")
 private val OF_PATTERN = Regex("""\bofPattern\(""")
 private val ERROR_TEXT =
@@ -85,6 +89,43 @@ private val MONEY_SUM_ALLOWED =
         featureFile("insights", "InsightsMappers.kt") to 1,
         featureFile("insights", "drill/DrillViewModel.kt") to 1,
     )
+
+private fun balanced(text: String, open: Int): String {
+    var depth = 0
+    for (index in open until text.length) {
+        when (text[index]) {
+            '(' -> depth++
+            ')' -> if (--depth == 0) return text.substring(open + 1, index)
+        }
+    }
+    return text.substring(open + 1)
+}
+
+private fun topLevel(text: String): List<String> {
+    val parts = mutableListOf<String>()
+    var depth = 0
+    var start = 0
+    text.forEachIndexed { index, character ->
+        when (character) {
+            '(' -> depth++
+
+            ')' -> depth--
+
+            ',' -> if (depth == 0) {
+                parts += text.substring(start, index)
+                start = index + 1
+            }
+        }
+    }
+    parts += text.substring(start)
+    return parts.map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+internal fun unsafeLogValues(source: String): List<String> = LOG_RECORD.findAll(source).flatMap { call ->
+    val arguments = balanced(source, call.range.last)
+    val fields = Regex("""\bmapOf\(""").find(arguments)?.let { balanced(arguments, it.range.last) }.orEmpty()
+    topLevel(fields).map { entry -> entry.substringAfter(" to ").trim() }.filterNot { SAFE_LOG_VALUE.matches(it) }
+}.toList()
 
 class CodeRulesTest {
     private val root = File(System.getProperty(ROOT_PROPERTY) ?: error("$ROOT_PROPERTY not set"))
@@ -233,6 +274,27 @@ class CodeRulesTest {
                     .map { (number, _) -> "${relative(file)}:$number" }
             }
         assertTrue(offenders.isEmpty(), "console or Logcat output in main sources: $offenders")
+    }
+
+    @Test
+    fun `sync code writes only code names and constants to the debug log`() {
+        val offenders = sourceFiles()
+            .filter { file -> relative(file).startsWith(SYNC_SOURCES) }
+            .flatMap { file -> unsafeLogValues(file.readText()).map { "${relative(file)}: $it" } }
+        assertTrue(offenders.isEmpty(), "debug-log values that are neither a code name nor a constant: $offenders")
+    }
+
+    @Test
+    fun `the debug-log check catches a secret and passes code names`() {
+        val leak =
+            "runner.log.record(LogLevel.Warn, SyncConstants.LOG_SERVICE, EVENT, " +
+                "mapOf(\"group\" to String(lastGroup)))"
+        assertEquals(listOf("String(lastGroup)"), unsafeLogValues(leak))
+        val safe =
+            "runner.log.record(\n  LogLevel.Warn,\n  SyncConstants.LOG_SERVICE,\n" +
+                "  SyncConstants.CHECK_FAILED_EVENT,\n" +
+                "  mapOf(SyncConstants.CODE_FIELD to failure.code.logName()),\n)"
+        assertEquals(emptyList(), unsafeLogValues(safe))
     }
 
     @Test
