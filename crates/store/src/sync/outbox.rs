@@ -4,7 +4,8 @@
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use sync::constants::FORMAT_VERSION;
-use sync::envelope::OpHeader;
+use sync::envelope::{AeadSealer, OpHeader, Sealer};
+use sync::error::SyncError;
 use sync::ids::parse_canonical;
 use sync::padding::pad;
 use sync::Uuid;
@@ -51,6 +52,14 @@ pub fn pending(conn: &Connection, max_ops: usize) -> Result<Vec<OutgoingOp>, Sto
         ops.push(OutgoingOp { header, padded_body });
     }
     Ok(ops)
+}
+
+/// [`pending`], sealed for `POST /v1/ops` under the current epoch's `K_op` (§9 push step 1).
+pub fn sealed_pending(conn: &Connection, max_ops: usize, sealer: &AeadSealer) -> Result<Vec<Vec<u8>>, StoreError> {
+    pending(conn, max_ops)?
+        .iter()
+        .map(|op| sealer.seal(&op.header, &op.padded_body).ok_or(StoreError::Sync(SyncError::CryptoFailed)))
+        .collect()
 }
 
 /// Moves acknowledged rows to `sync_own_ops`, raises this device's `last_device_seq`, and moves

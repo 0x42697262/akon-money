@@ -5,18 +5,21 @@
 
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use sync::envelope::OpHeader;
+use sync::envelope::{AeadSealer, OpHeader};
 use sync::error::{SyncError, TamperCheck};
+use sync::keys::EpochKeys;
+use sync::marks::Marks;
 use sync::merge::{decide, Decision};
 use sync::payload::{state as field, Payload};
 use sync::rejoin::{repush_unpushed, Repush};
 use sync::snapshot::{hex_decode, Snapshot};
+use sync::snapshot_crypto::{open_snapshot, SnapshotPlace};
 use sync::validate::{classify_body, classify_json, Outcome};
 use sync::Uuid;
 
 use crate::error::StoreError;
 use crate::sync::account::{self, own_ids};
-use crate::sync::apply::{finish, IncomingOp, PageReport, PullContext};
+use crate::sync::apply::{finish, open_sealed, IncomingOp, PageReport, PullContext, SealedPage};
 use crate::sync::capture::append_outbox;
 use crate::sync::materialize::Previous;
 use crate::sync::millis;
@@ -167,6 +170,71 @@ fn stage_outcome(
         }
     }
     Ok(())
+}
+
+/// [`stage_snapshot`] from encrypted chunks: the epoch and snapshot marks first (`Rollback`), then
+/// the chunk AEAD and the document's place.
+pub fn stage_sealed_snapshot(
+    conn: &mut Connection,
+    chunks: &[Vec<u8>],
+    place: &SnapshotPlace,
+    keys: &EpochKeys,
+    marks: &Marks,
+) -> Result<Marks, StoreError> {
+    let (account_id, _) = pending_identity(conn)?;
+    if place.account_id != account_id {
+        return Err(SyncError::TamperSuspected { check: TamperCheck::Header }.into());
+    }
+    let merged = same_account_marks(conn, account_id, marks)?;
+    merged.check_snapshot(place.key_epoch, place.base_seq)?;
+    let snapshot = open_snapshot(keys, place, chunks)?;
+    stage_snapshot(conn, &snapshot, &place.snapshot_id.hyphenated().to_string())?;
+    let mut raised = merged;
+    raised.raise_snapshot(place.key_epoch, place.base_seq);
+    Ok(raised)
+}
+
+/// The marks to check a staged download against: the file's, merged with the database copy when
+/// the live `sync_account` is the same account (a re-join), never another account's.
+fn same_account_marks(conn: &Connection, account_id: Uuid, marks: &Marks) -> Result<Marks, StoreError> {
+    match account::load(conn)? {
+        Some(live) if live.account_id == account_id => {
+            Ok(marks.merged(&crate::sync::apply::database_marks(conn, &live)?))
+        }
+        _ => Ok(*marks),
+    }
+}
+
+/// [`stage_ops`] for sealed envelopes: the head against the marks, then per op the seq, the epoch
+/// against the staged one, the account, the AEAD, then the staged `DeviceSeq` and `OwnOps`.
+pub fn stage_sealed_ops(
+    conn: &mut Connection,
+    page: &SealedPage,
+    sealer: &AeadSealer,
+    marks: &Marks,
+) -> Result<Marks, StoreError> {
+    let (mut pulled, key_epoch, account_text): (u64, u32, String) =
+        conn.query_row("SELECT pulled_seq, key_epoch, account_id FROM sync_rejoin_stage_state", [], |row| {
+            Ok((u64::try_from(row.get::<_, i64>(0)?).unwrap_or_default(), row.get(1)?, row.get(2)?))
+        })?;
+    let account_id = sync::ids::parse_canonical(&account_text).ok_or(StoreError::Corrupt)?;
+    let merged = same_account_marks(conn, account_id, marks)?;
+    merged.check_head(key_epoch, page.head_seq)?;
+    let mut incoming = Vec::with_capacity(page.ops.len());
+    for op in page.ops {
+        if op.seq <= pulled {
+            continue;
+        }
+        if Some(op.seq) != pulled.checked_add(1) {
+            return Err(SyncError::TamperSuspected { check: TamperCheck::SeqGap }.into());
+        }
+        incoming.push(open_sealed(op, key_epoch, account_id, sealer)?);
+        pulled = op.seq;
+    }
+    stage_ops(conn, &incoming)?;
+    let mut raised = merged;
+    raised.raise_head(key_epoch, page.head_seq);
+    Ok(raised)
 }
 
 /// Downloads one page of the tail after the staged cursor into the stage.
