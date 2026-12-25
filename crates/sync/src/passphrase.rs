@@ -15,6 +15,9 @@ use crate::error::SyncError;
 
 /// The bundled blocklist (`crates/sync/data/README.md`): NFC, lowercased, sorted by bytes.
 const BLOCKLIST: &str = include_str!("../data/passphrase-blocklist.txt");
+/// The same entries folded ([`folded`]), sorted by bytes, distinct and non-empty: generated from
+/// [`BLOCKLIST`] and checked by a test, so the first check pays no folding cost.
+const FOLDED_BLOCKLIST: &str = include_str!("../data/passphrase-blocklist-folded.txt");
 /// Context words (§13); the account name joins them at each check.
 pub const CONTEXT_WORDS: [&str; 4] = ["akon", "akon money", "akonmoney", "akon-money"];
 /// What zxcvbn gets as user inputs besides the account name: the context words, whole and split,
@@ -98,13 +101,11 @@ pub fn estimate(passphrase: &Passphrase, account_name: &str) -> Assessment {
 /// or punctuation, with or without trailing digits, or the account name joined to a context word.
 pub fn is_blocklisted(passphrase: &Passphrase, account_name: &str) -> bool {
     let lowered = lowercase_secret(passphrase.as_str());
-    if on_bundled_list(&lowered) {
+    if on_sorted_list(BLOCKLIST, &lowered) {
         return true;
     }
     let folded_passphrase = folded(passphrase.as_str());
-    if !folded_passphrase.is_empty()
-        && folded_list().binary_search_by(|entry| entry.as_str().cmp(&folded_passphrase)).is_ok()
-    {
+    if !folded_passphrase.is_empty() && on_sorted_list(FOLDED_BLOCKLIST, &folded_passphrase) {
         return true;
     }
     let name = squashed(&folded(account_name));
@@ -121,36 +122,24 @@ pub fn is_blocklisted(passphrase: &Passphrase, account_name: &str) -> bool {
     forbidden.iter().any(|word| word.as_str() == squashed_passphrase.as_str() || word.as_str() == without_digits)
 }
 
-fn on_bundled_list(lowered: &str) -> bool {
+/// Binary search for a whole line in a newline-separated list sorted by bytes.
+fn on_sorted_list(list: &str, wanted: &str) -> bool {
     let mut low = 0usize;
-    let mut high = BLOCKLIST.len();
+    let mut high = list.len();
     while low < high {
         let middle = low.saturating_add(high.saturating_sub(low) / 2);
-        let start = BLOCKLIST.get(..middle).and_then(|head| head.rfind('\n')).map_or(0, |at| at.saturating_add(1));
-        let Some(rest) = BLOCKLIST.get(start..) else {
+        let start = list.get(..middle).and_then(|head| head.rfind('\n')).map_or(0, |at| at.saturating_add(1));
+        let Some(rest) = list.get(start..) else {
             return false;
         };
         let entry = rest.split('\n').next().unwrap_or_default();
-        match entry.as_bytes().cmp(lowered.as_bytes()) {
+        match entry.as_bytes().cmp(wanted.as_bytes()) {
             std::cmp::Ordering::Equal => return true,
             std::cmp::Ordering::Less => low = start.saturating_add(entry.len()).saturating_add(1),
             std::cmp::Ordering::Greater => high = start,
         }
     }
     false
-}
-
-/// The bundled entries folded like a passphrase ([`folded`]), sorted, distinct and non-empty;
-/// built once.
-fn folded_list() -> &'static [String] {
-    static FOLDED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    FOLDED.get_or_init(|| {
-        let mut entries: Vec<String> =
-            BLOCKLIST.lines().map(|entry| folded(entry).to_string()).filter(|entry| !entry.is_empty()).collect();
-        entries.sort_unstable();
-        entries.dedup();
-        entries
-    })
 }
 
 /// The comparison form of the blocklist and the context words (never the OPAQUE input): NFKC, the
@@ -349,6 +338,25 @@ mod tests {
         let full_width =
             "\u{ff50}\u{ff41}\u{ff53}\u{ff53}\u{ff57}\u{ff4f}\u{ff52}\u{ff44}\u{ff11}\u{ff12}\u{ff13}\u{ff14}";
         assert!(check(full_width, "someone").is_err(), "the full-width password1234 the review found");
+    }
+
+    #[test]
+    fn the_committed_folded_list_is_the_fold_of_the_bundled_list() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/passphrase-blocklist-folded.txt");
+        let mut computed: Vec<String> =
+            BLOCKLIST.lines().map(|entry| folded(entry).to_string()).filter(|entry| !entry.is_empty()).collect();
+        computed.sort_unstable();
+        computed.dedup();
+        let text = format!("{}\n", computed.join("\n"));
+        if std::env::var_os("AKON_WRITE_FOLDED_BLOCKLIST").is_some() {
+            std::fs::write(&path, &text).unwrap();
+        }
+        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            committed == text,
+            "data/passphrase-blocklist-folded.txt is stale; regenerate with AKON_WRITE_FOLDED_BLOCKLIST=1"
+        );
+        assert_eq!(FOLDED_BLOCKLIST, committed, "the compiled-in list is the committed file");
     }
 
     #[test]

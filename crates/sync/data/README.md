@@ -18,3 +18,13 @@ sorted by UTF-8 bytes. `crates/sync/src/passphrase.rs` checks that shape in a te
   again; only entries of 12 to 256 code points are kept (anything shorter is already refused by
   `PASSPHRASE_MIN_CODE_POINTS`); duplicates removed; sorted by bytes.
 - **Size:** 46,146 entries, 674,833 bytes.
+
+## `passphrase-blocklist-folded.txt`
+
+The same entries in the folded form the blocklist comparison uses (`folded` in
+`crates/sync/src/passphrase.rs`: NFKC, lowercase, NFKC, without whitespace and default-ignorable or
+format characters, without trailing non-alphanumerics), sorted by bytes, distinct and non-empty:
+46,140 entries, 674,369 bytes. Generated from `passphrase-blocklist.txt`, never edited by hand: the
+test `the_committed_folded_list_is_the_fold_of_the_bundled_list` fails when it is stale and
+`AKON_WRITE_FOLDED_BLOCKLIST=1` regenerates it. It is compiled in so the first check pays no folding
+cost (about 450 ms on the host when it was folded at run time; 62 µs now, dev build).
