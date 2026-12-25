@@ -5,11 +5,11 @@ import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.error.SavedRateProblem
 import com.wineff.akonmoney.domain.error.SyncEntityKind
 import com.wineff.akonmoney.domain.error.SyncTamperCheck
-import com.wineff.akonmoney.ffi.EntityKind as FfiEntityKind
-import com.wineff.akonmoney.ffi.TamperCheck as FfiTamperCheck
 import com.wineff.akonmoney.ffi.BackupValueProblem as FfiBackupValueProblem
+import com.wineff.akonmoney.ffi.EntityKind as FfiEntityKind
 import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
 import com.wineff.akonmoney.ffi.SavedRateProblem as FfiSavedRateProblem
+import com.wineff.akonmoney.ffi.TamperCheck as FfiTamperCheck
 
 private fun FfiBackupValueProblem.toDomain(): BackupValueProblem = when (this) {
     FfiBackupValueProblem.NON_INTEGER -> BackupValueProblem.NonInteger

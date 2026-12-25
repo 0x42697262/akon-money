@@ -8,8 +8,6 @@ import com.wineff.akonmoney.ffi.BackupValueProblem
 import com.wineff.akonmoney.ffi.FfiException
 import com.wineff.akonmoney.ffi.InternalException
 import com.wineff.akonmoney.ffi.SavedRateProblem
-import com.wineff.akonmoney.ffi.EntityKind as FfiEntityKind
-import com.wineff.akonmoney.ffi.TamperCheck as FfiTamperCheck
 import java.io.FileNotFoundException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,7 +16,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import com.wineff.akonmoney.domain.error.BackupValueProblem as DomainProblem
 import com.wineff.akonmoney.domain.error.SavedRateProblem as DomainSavedRateProblem
+import com.wineff.akonmoney.ffi.EntityKind as FfiEntityKind
 import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
+import com.wineff.akonmoney.ffi.TamperCheck as FfiTamperCheck
 
 private const val LINE = 3L
 private const val SECOND = 4L
@@ -365,7 +365,8 @@ class ErrorCodeMappingTest {
         FfiErrorCode.SyncPassphraseBlocklisted to ErrorCode.SyncPassphraseBlocklisted,
         FfiErrorCode.SyncPassphraseWeak to ErrorCode.SyncPassphraseWeak,
         FfiErrorCode.SyncPassphraseUnchanged to ErrorCode.SyncPassphraseUnchanged,
-        FfiErrorCode.SyncAccountNameInvalid(SYNC_VALUE, SYNC_VALUE) to ErrorCode.SyncAccountNameInvalid(SYNC_VALUE, SYNC_VALUE),
+        FfiErrorCode.SyncAccountNameInvalid(SYNC_VALUE, SYNC_VALUE) to
+            ErrorCode.SyncAccountNameInvalid(SYNC_VALUE, SYNC_VALUE),
         FfiErrorCode.SyncAccountNameTaken to ErrorCode.SyncAccountNameTaken,
         FfiErrorCode.SyncAlreadyRegistered to ErrorCode.SyncAlreadyRegistered,
         FfiErrorCode.SyncLoginFailed to ErrorCode.SyncLoginFailed,
@@ -374,7 +375,8 @@ class ErrorCodeMappingTest {
         FfiErrorCode.SyncRecoveryKeyUnavailable to ErrorCode.SyncRecoveryKeyUnavailable,
         FfiErrorCode.SyncRecoveryFailed to ErrorCode.SyncRecoveryFailed,
         FfiErrorCode.SyncServerKeyMismatch to ErrorCode.SyncServerKeyMismatch,
-        FfiErrorCode.SyncTamperSuspected(FfiTamperCheck.ROLLBACK) to ErrorCode.SyncTamperSuspected(SyncTamperCheck.Rollback),
+        FfiErrorCode.SyncTamperSuspected(FfiTamperCheck.ROLLBACK) to
+            ErrorCode.SyncTamperSuspected(SyncTamperCheck.Rollback),
         FfiErrorCode.SyncKeyEpochChanged to ErrorCode.SyncKeyEpochChanged,
         FfiErrorCode.SyncDeviceRevoked to ErrorCode.SyncDeviceRevoked,
         FfiErrorCode.SyncDeviceLimitReached(SYNC_VALUE) to ErrorCode.SyncDeviceLimitReached(SYNC_VALUE),
