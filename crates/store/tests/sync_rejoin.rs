@@ -441,3 +441,24 @@ fn a_device_whose_clock_fell_behind_re_pushes_its_recent_edit_with_its_original_
     assert_eq!(notes(&phone.conn), vec!["newer tablet edit".to_string()]);
     assert_eq!(logical_state(&phone.conn), logical_state(&tablet.conn));
 }
+
+#[test]
+fn a_device_whose_clock_ran_ahead_keeps_a_clamped_foreign_state_clamped_at_its_re_join() {
+    let (mut server, mut phone, mut tablet, _) = three();
+    tablet.sync(&mut server, later(2)).unwrap();
+    let a_day_ahead = now() + chrono::Duration::days(1);
+    store::write::app_state::put(&mut tablet.conn, "akon-money:theme-mode:v1", "dark", a_day_ahead).unwrap();
+    let entity: String = tablet.conn.query_row("SELECT uuid FROM expenses", [], |row| row.get(0)).unwrap();
+    let thief = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_00ff);
+    let fifty_minutes = ms(later(3)) + 50 * 60 * 1_000;
+    let tombstone = serde_json::json!({"kind": "expense", "id": entity, "hlc": hlc_text(fifty_minutes, 0, thief), "deleted": true, "state": null});
+    craft(&mut server, thief, 1, &tombstone.to_string());
+    tablet.pull(&server, support::sim::PAGE, later(4)).unwrap();
+    phone.rotate(&mut server, &[DEVICE_A, DEVICE_B, DEVICE_C], later(5)).unwrap();
+
+    let report = tablet.rejoin(&server, TABLET_AGAIN, later(6)).unwrap();
+
+    assert_eq!(report.clamped, 1, "{report:?}");
+    let stamp = sync::hlc::Hlc::parse(&register_hlc(&tablet.conn, &entity)).unwrap();
+    assert!(stamp.ms() <= ms(later(6)) + sync::constants::MAX_CLOCK_DRIFT_MS, "{stamp:?}");
+}

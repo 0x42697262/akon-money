@@ -258,8 +258,9 @@ pub fn staged_seq(conn: &Connection) -> Result<u64, StoreError> {
 
 /// §8 step 3 for a re-join (§14.3 step 3): re-pushes what the server lacks, installs the stage
 /// as the register, takes the new identity and materializes. "Far future" is judged against the
-/// larger of the wall clock and this device's own clock `l`, so a clock that fell behind after an
-/// edit never pushes that edit below its original stamp. A re-push the local limit refuses
+/// wall clock for foreign states (a clamped foreign state stays clamped) and against the larger of
+/// the wall clock and this device's own clock `l` for its own states, so a clock that fell behind
+/// after an edit never pushes that edit below its original stamp. A re-push the local limit refuses
 /// fails the whole re-join (`SyncClockPoisoned`), so no offline edit is dropped; the pending
 /// identity and the stage stay, and the re-join runs again after a rotation's clamp.
 pub fn complete(conn: &mut Connection, context: &PullContext, now: DateTime<Utc>) -> Result<RejoinReport, StoreError> {
@@ -272,7 +273,8 @@ pub fn complete(conn: &mut Connection, context: &PullContext, now: DateTime<Utc>
         [],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     )?;
-    let now_ms = millis(now).max(account.hlc_last.ms());
+    let wall_ms = millis(now);
+    let own_ms = wall_ms.max(account.hlc_last.ms());
     let live = register::rows_in(&tx, REGISTER)?;
     let mut report = RejoinReport::default();
     let mut pushes: Vec<Payload> = Vec::new();
@@ -288,7 +290,9 @@ pub fn complete(conn: &mut Connection, context: &PullContext, now: DateTime<Utc>
             |found| found.get(0),
         )?;
         let staged_hlc = staged.as_ref().map(|staged| &staged.hlc);
-        match repush_unpushed(&row.hlc, staged_hlc, new_device, own.contains(&row.hlc.device()), unpushed, now_ms) {
+        let is_own = own.contains(&row.hlc.device());
+        let judged_ms = if is_own { own_ms } else { wall_ms };
+        match repush_unpushed(&row.hlc, staged_hlc, new_device, is_own, unpushed, judged_ms) {
             Ok(Repush::Push(hlc)) => {
                 pushes.push(row.restamped(hlc));
                 report.kept = report.kept.saturating_add(1);
