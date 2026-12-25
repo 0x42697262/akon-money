@@ -144,7 +144,7 @@ private fun FfiTamperCheck.toDomain(): SyncTamperCheck = when (this) {
     FfiTamperCheck.AEAD -> SyncTamperCheck.Aead
 }
 
-private fun FfiEntityKind.toDomain(): SyncEntityKind = when (this) {
+internal fun FfiEntityKind.toDomain(): SyncEntityKind = when (this) {
     FfiEntityKind.EXPENSE -> SyncEntityKind.Expense
     FfiEntityKind.TAG -> SyncEntityKind.Tag
     FfiEntityKind.SETTING -> SyncEntityKind.Setting

@@ -19,9 +19,10 @@ internal object SyncConstants {
     const val SEAL_FORMAT: Byte = 1
     const val WORK_NOW = "akon-money-sync-now"
     const val WORK_PERIODIC = "akon-money-sync-periodic"
-    const val PERIODIC_HOURS = 6L
-    const val AFTER_WRITE_DELAY_SECONDS = 10L
-    const val BACKOFF_SECONDS = 30L
+    const val SECRET_BYTES_PER_CHAR = 4
+    const val LOG_SERVICE = "sync"
+    const val CHECK_FAILED_EVENT = "sync_check_failed"
+    const val CODE_FIELD = "code"
     const val NOTICES_DIR = "notices/"
     const val BACKUP_PATH_SEPARATOR = '/'
 }

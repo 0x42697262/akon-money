@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use akon_ffi::error::FfiError;
@@ -49,13 +49,76 @@ struct Sender {
     ip: String,
     offline: AtomicBool,
     block_snapshots: AtomicBool,
+    calls: AtomicUsize,
+    in_flight: AtomicUsize,
+    max_in_flight: AtomicUsize,
+    /// One-shot answers: (method, path prefix, status, body) replace the server's next answer.
+    inject: Mutex<Vec<(String, String, u16, String)>>,
+    /// A request whose path starts with this reaches the server, but its answer is lost.
+    lose_answer: Mutex<Option<String>>,
+    /// `register/finish` is sent twice (a retry after a lost answer) and the second answer returned.
+    repeat_register_finish: AtomicBool,
+}
+
+impl Sender {
+    fn new(host: Arc<Mutex<LocalHost>>, ip: &str) -> Self {
+        Self {
+            host,
+            ip: ip.into(),
+            offline: AtomicBool::new(false),
+            block_snapshots: AtomicBool::new(false),
+            calls: AtomicUsize::new(0),
+            in_flight: AtomicUsize::new(0),
+            max_in_flight: AtomicUsize::new(0),
+            inject: Mutex::new(Vec::new()),
+            lose_answer: Mutex::new(None),
+            repeat_register_finish: AtomicBool::new(false),
+        }
+    }
+
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+
+    fn answer_next(&self, method: &str, path: &str, status: u16, body: &str) {
+        self.inject.lock().unwrap().push((method.into(), path.into(), status, body.into()));
+    }
 }
 
 impl HttpSender for Sender {
     fn send(&self, request: HttpRequestRecord) -> Result<HttpResponseRecord, HttpFailure> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        self.max_in_flight.fetch_max(now, Ordering::SeqCst);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let answer = self.deliver(request);
+        self.in_flight.fetch_sub(1, Ordering::SeqCst);
+        answer
+    }
+}
+
+impl Sender {
+    fn deliver(&self, request: HttpRequestRecord) -> Result<HttpResponseRecord, HttpFailure> {
         if self.offline.load(Ordering::SeqCst) {
             return Err(HttpFailure::Unreachable);
         }
+        let injected = {
+            let mut inject = self.inject.lock().unwrap();
+            let found = inject
+                .iter()
+                .position(|(method, path, _, _)| *method == request.method && request.path.starts_with(path.as_str()));
+            found.map(|index| inject.remove(index))
+        };
+        if let Some((_, _, status, body)) = injected {
+            return Ok(HttpResponseRecord {
+                status,
+                headers: vec![HttpHeaderRecord { name: "content-type".into(), value: "application/json".into() }],
+                body: body.into_bytes(),
+            });
+        }
+        let lose =
+            self.lose_answer.lock().unwrap().as_ref().is_some_and(|path| request.path.starts_with(path.as_str()));
+        let repeat = self.repeat_register_finish.load(Ordering::SeqCst) && request.path == "/v1/register/finish";
         if self.block_snapshots.load(Ordering::SeqCst) && request.path.starts_with("/v1/snapshots") {
             return Err(HttpFailure::Unreachable);
         }
@@ -65,7 +128,14 @@ impl HttpSender for Sender {
             headers: request.headers.into_iter().map(|header| (header.name, header.value)).collect(),
             body: request.body,
         };
+        if repeat {
+            self.host.lock().unwrap().send(&built, &self.ip);
+        }
         let response = self.host.lock().unwrap().send(&built, &self.ip);
+        if lose {
+            *self.lose_answer.lock().unwrap() = None;
+            return Err(HttpFailure::Unreachable);
+        }
         if response.body.len() as u64 > request.max_response_bytes {
             return Err(HttpFailure::TooLarge);
         }
@@ -113,12 +183,7 @@ fn phone(server: &Server, name: &str, ip: &str) -> Phone {
     }
     std::fs::create_dir_all(dir.join("no-backup")).unwrap();
     let store = Arc::new(Store::open(dir.join("akon.db").to_string_lossy().to_string()).unwrap());
-    let sender = Arc::new(Sender {
-        host: server.host.clone(),
-        ip: ip.into(),
-        offline: AtomicBool::new(false),
-        block_snapshots: AtomicBool::new(false),
-    });
+    let sender = Arc::new(Sender::new(server.host.clone(), ip));
     let keystore = Arc::new(Keystore { lost: AtomicBool::new(false) });
     let config = SyncConfig {
         server_key: server.key.clone(),
@@ -156,6 +221,22 @@ impl Phone {
     }
 }
 
+/// The same phone after its process died: a new store and client on the same files.
+fn reopened(server: &Server, old: Phone) -> Phone {
+    let Phone { dir, .. } = old;
+    let store = Arc::new(Store::open(dir.join("akon.db").to_string_lossy().to_string()).unwrap());
+    let sender = Arc::new(Sender::new(server.host.clone(), "203.0.113.99"));
+    let keystore = Arc::new(Keystore { lost: AtomicBool::new(false) });
+    let config = SyncConfig {
+        server_key: server.key.clone(),
+        identity_dir: dir.join("no-backup").to_string_lossy().to_string(),
+        backup_dir: dir.join("backups").to_string_lossy().to_string(),
+        zone_id: MANILA.into(),
+    };
+    let client = SyncClient::new(store.clone(), config, keystore.clone(), sender.clone()).unwrap();
+    Phone { store, client, sender, keystore, dir }
+}
+
 fn code(error: FfiError) -> ErrorCode {
     match error {
         FfiError::Validation { code, .. } | FfiError::NotFound { code, .. } | FfiError::Storage { code, .. } => code,
@@ -186,12 +267,7 @@ fn a_build_without_a_pinned_server_key_has_sync_not_configured() {
     let dir = std::env::temp_dir().join(format!("akon_ffi_sync_{}_unconfigured", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let store = Arc::new(Store::open(dir.join("akon.db").to_string_lossy().to_string()).unwrap());
-    let sender = Arc::new(Sender {
-        host: server.host.clone(),
-        ip: "203.0.113.1".into(),
-        offline: AtomicBool::new(false),
-        block_snapshots: AtomicBool::new(false),
-    });
+    let sender = Arc::new(Sender::new(server.host.clone(), "203.0.113.1"));
     let config = SyncConfig {
         server_key: Vec::new(),
         identity_dir: dir.to_string_lossy().to_string(),
@@ -209,10 +285,10 @@ fn sign_up_then_a_fresh_phone_joins_and_both_converge_and_the_recovery_key_is_co
     assert_eq!(first.state(), SyncStateOut::SignedIn);
     assert_eq!(first.client.status().unwrap().account_name.as_deref(), Some("juan.delacruz"));
 
-    let wrong = first.client.confirm_recovery_key("ZZZZZ".into()).unwrap_err();
+    let wrong = first.client.confirm_recovery_key(b"ZZZZZ".to_vec()).unwrap_err();
     assert_eq!(code(wrong), ErrorCode::SyncRecoveryKeyLastGroupWrong);
-    first.client.confirm_recovery_key(last_group(&recovery_key)).unwrap();
-    let again = first.client.confirm_recovery_key(last_group(&recovery_key)).unwrap_err();
+    first.client.confirm_recovery_key(last_group(&recovery_key).into_bytes()).unwrap();
+    let again = first.client.confirm_recovery_key(last_group(&recovery_key).into_bytes()).unwrap_err();
     assert_eq!(code(again), ErrorCode::SyncRecoveryKeyUnavailable);
 
     let second = phone(&server, "second-join", "203.0.113.20");
@@ -283,7 +359,7 @@ fn a_rotation_signs_the_others_out_and_they_re_join_at_the_new_epoch() {
     let second = phone(&server, "second-rotation", "203.0.113.23");
     second.sign_in(PASSPHRASE, SignInConfirmations::default()).unwrap();
     let new_key = first.client.rotate_keys(PASSPHRASE.as_bytes().to_vec()).unwrap();
-    first.client.confirm_recovery_key(last_group(&new_key)).unwrap();
+    first.client.confirm_recovery_key(last_group(&new_key).into_bytes()).unwrap();
     assert_eq!(first.client.status().unwrap().key_epoch, 2);
     first.spend(5000, "after rotation");
     first.client.sync_now().unwrap();
@@ -434,9 +510,224 @@ fn signing_in_to_an_account_with_no_data_yet_completes_it_from_this_phone_after_
     let confirmed = SignInConfirmations { become_account_data: true, ..Default::default() };
     let completed = completing.sign_in(PASSPHRASE, confirmed).unwrap();
     let SignInOut::CompletedEmptyAccount { recovery_key } = completed else { panic!("the account is completed") };
-    completing.client.confirm_recovery_key(last_group(&recovery_key)).unwrap();
+    completing.client.confirm_recovery_key(last_group(&recovery_key).into_bytes()).unwrap();
 
     let third = phone(&server, "third-after-completion", "203.0.113.31");
     third.sign_in(PASSPHRASE, SignInConfirmations::default()).unwrap();
     assert_eq!(third.expenses(), 1);
+}
+
+#[test]
+fn a_revoked_phone_stops_background_sync_without_contacting_the_server_until_it_signs_in_again() {
+    let server = server();
+    let (first, _) = signed_up(&server, "r2-revoked-stop");
+    let second = phone(&server, "r2-second-revoked-stop", "203.0.113.40");
+    second.sign_in(PASSPHRASE, SignInConfirmations::default()).unwrap();
+    let other = first.client.devices().unwrap().into_iter().find(|device| !device.current).unwrap();
+    first.client.revoke_device(PASSPHRASE.as_bytes().to_vec(), other.device_id).unwrap();
+
+    assert_eq!(refused(second.client.sync_now()), ErrorCode::SyncDeviceRevoked);
+    assert_eq!(second.client.status().unwrap().stopped, Some(ErrorCode::SyncDeviceRevoked));
+    let before = second.sender.calls();
+    assert_eq!(refused(second.client.sync_now()), ErrorCode::SyncDeviceRevoked);
+    assert_eq!(second.sender.calls(), before, "a stopped phone sends nothing");
+
+    second.sign_in(PASSPHRASE, SignInConfirmations::default()).unwrap();
+    assert_eq!(second.client.status().unwrap().stopped, None);
+    second.client.sync_now().unwrap();
+}
+
+#[test]
+fn the_phone_that_loses_the_first_snapshot_race_joins_the_account_after_its_confirmation() {
+    let server = server();
+    let loser = phone(&server, "r2-race-loser", "203.0.113.41");
+    loser.spend(7_000, "the loser's own data");
+    loser.sender.block_snapshots.store(true, Ordering::SeqCst);
+    loser.client.sign_up("juan.delacruz".into(), PASSPHRASE.as_bytes().to_vec()).unwrap();
+    loser.sender.block_snapshots.store(false, Ordering::SeqCst);
+
+    let winner = phone(&server, "r2-race-winner", "203.0.113.42");
+    winner.spend(3_000, "the winner's data");
+    let confirmed = SignInConfirmations { become_account_data: true, ..Default::default() };
+    assert!(matches!(winner.sign_in(PASSPHRASE, confirmed).unwrap(), SignInOut::CompletedEmptyAccount { .. }));
+
+    assert_eq!(refused(loser.client.sync_now()), ErrorCode::SyncSignInReplacesData);
+    assert_eq!(refused(loser.client.sync_now()), ErrorCode::SyncSignInReplacesData);
+    assert_eq!(loser.expenses(), 1, "nothing is replaced without the confirmation");
+    let replace = SignInConfirmations { replace_local_data: true, ..Default::default() };
+    let SignInOut::Joined { backup_path: Some(path) } = loser.sign_in(PASSPHRASE, replace).unwrap() else {
+        panic!("the loser joins with a backup")
+    };
+    assert_eq!(Store::open(path).unwrap().db_stats().unwrap().expense_count, 1);
+    loser.client.sync_now().unwrap();
+    assert_eq!(loser.expenses(), 1);
+    assert_eq!(loser.store.list_expenses(all(), MANILA.into()).unwrap().items[0].notes, "the winner's data");
+}
+
+fn all() -> akon_ffi::records::ExpenseQueryInput {
+    akon_ffi::records::ExpenseQueryInput {
+        search: None,
+        tag_ids: Vec::new(),
+        exclude_tag_ids: Vec::new(),
+        from: None,
+        to: None,
+        min_amount_minor: None,
+        max_amount_minor: None,
+        weekdays: Vec::new(),
+        sort: akon_ffi::records::SortInput::Oldest,
+        page: 0,
+        page_size: 50,
+    }
+}
+
+#[test]
+fn an_idle_sync_asks_only_for_the_head() {
+    let server = server();
+    let (first, _) = signed_up(&server, "r2-idle");
+    first.client.sync_now().unwrap();
+    let before = first.sender.calls();
+    first.client.sync_now().unwrap();
+    assert_eq!(first.sender.calls() - before, 1, "head only: nothing moved and nothing to push");
+    first.spend(10, "one edit");
+    assert!(first.client.has_unpushed().unwrap());
+    first.client.sync_now().unwrap();
+    assert!(!first.client.has_unpushed().unwrap());
+}
+
+#[test]
+fn quota_exceeded_writes_a_snapshot_and_retries_the_push_once() {
+    let server = server();
+    let (first, _) = signed_up(&server, "r2-quota");
+    first.spend(5, "pushed before the quota");
+    first.client.sync_now().unwrap();
+    first.spend(10, "over quota");
+    first.sender.answer_next("POST", "/v1/ops", 507, r#"{"code":"QuotaExceeded","limit_bytes":1}"#);
+    let run = first.client.sync_now().unwrap();
+    assert!(run.snapshot_written);
+    assert_eq!(run.pushed, 1);
+    first.sender.answer_next("POST", "/v1/ops", 507, r#"{"code":"QuotaExceeded","limit_bytes":1}"#);
+    first.sender.answer_next("POST", "/v1/ops", 507, r#"{"code":"QuotaExceeded","limit_bytes":1}"#);
+    first.spend(20, "still over quota");
+    assert_eq!(refused(first.client.sync_now()), ErrorCode::SyncQuotaExceeded);
+}
+
+#[test]
+fn a_stale_wrap_version_is_read_again_and_the_change_retried_once() {
+    let server = server();
+    let (first, _) = signed_up(&server, "r2-wrap-stale");
+    first.sender.answer_next("PUT", "/v1/recovery-key", 409, r#"{"code":"WrapVersionStale","wrap_version":2}"#);
+    let key = first.client.replace_recovery_key(PASSPHRASE.as_bytes().to_vec()).unwrap();
+    first.client.confirm_recovery_key(last_group(&key).into_bytes()).unwrap();
+    first.sender.answer_next("PUT", "/v1/passphrase", 409, r#"{"code":"WrapVersionStale","wrap_version":2}"#);
+    first.client.change_passphrase(PASSPHRASE.as_bytes().to_vec(), NEW_PASSPHRASE.as_bytes().to_vec(), false).unwrap();
+    let second = phone(&server, "r2-wrap-stale-second", "203.0.113.43");
+    second.sign_in(NEW_PASSPHRASE, SignInConfirmations::default()).unwrap();
+}
+
+#[test]
+fn a_server_reset_entered_with_the_recovery_key_works_and_the_other_phone_re_joins() {
+    let server = server();
+    let (first, recovery_key) = signed_up(&server, "r2-reset-rk");
+    let second = phone(&server, "r2-reset-rk-second", "203.0.113.44");
+    second.sign_in(PASSPHRASE, SignInConfirmations::default()).unwrap();
+    let restore_point = server.host.lock().unwrap().checkpoint();
+    first.spend(111, "lost by the rollback");
+    first.client.sync_now().unwrap();
+    server.host.lock().unwrap().restore(&restore_point);
+    assert!(matches!(code(first.client.sync_now().unwrap_err()), ErrorCode::SyncTamperSuspected { .. }));
+
+    let new_key =
+        first.client.reset_server_with_recovery_key(recovery_key, NEW_PASSPHRASE.as_bytes().to_vec()).unwrap();
+    first.client.confirm_recovery_key(last_group(&new_key).into_bytes()).unwrap();
+    first.client.sync_now().unwrap();
+    second.client.sync_now().unwrap_err();
+    second.sign_in(NEW_PASSPHRASE, SignInConfirmations::default()).unwrap();
+    assert_eq!(second.expenses(), 2);
+}
+
+#[test]
+fn a_rotation_is_refused_when_the_phone_clock_is_far_behind_or_ahead_of_the_server() {
+    let server = server();
+    let (first, _) = signed_up(&server, "r2-clock");
+    let ten_minutes = 600_000;
+    server.host.lock().unwrap().set_now(now_ms() + ten_minutes);
+    assert_eq!(refused(first.client.rotate_keys(PASSPHRASE.as_bytes().to_vec())), ErrorCode::SyncDeviceClockWrong);
+    server.host.lock().unwrap().set_now(now_ms() - ten_minutes);
+    assert_eq!(refused(first.client.rotate_keys(PASSPHRASE.as_bytes().to_vec())), ErrorCode::SyncDeviceClockWrong);
+    server.host.lock().unwrap().set_now(now_ms());
+    first.client.rotate_keys(PASSPHRASE.as_bytes().to_vec()).unwrap();
+}
+
+#[test]
+fn a_retried_register_finish_reads_as_registered_and_a_lost_answer_completes_from_sign_in() {
+    let server = server();
+    let retried = phone(&server, "r2-register-retry", "203.0.113.45");
+    retried.sender.repeat_register_finish.store(true, Ordering::SeqCst);
+    let again = retried.client.sign_up("maria.santos".into(), PASSPHRASE.as_bytes().to_vec());
+    assert_eq!(refused(again), ErrorCode::SyncAlreadyRegistered);
+    assert_eq!(retried.state(), SyncStateOut::SignedOut);
+
+    let lost = phone(&server, "r2-register-lost", "203.0.113.46");
+    lost.spend(500, "data of the crashed sign-up");
+    *lost.sender.lose_answer.lock().unwrap() = Some("/v1/register/finish".into());
+    let failed = lost.client.sign_up("pedro.reyes".into(), PASSPHRASE.as_bytes().to_vec());
+    assert_eq!(refused(failed), ErrorCode::SyncNetworkFailed);
+    let confirmed = SignInConfirmations { become_account_data: true, ..Default::default() };
+    let completed = lost.client.sign_in("pedro.reyes".into(), PASSPHRASE.as_bytes().to_vec(), confirmed).unwrap();
+    assert!(matches!(completed, SignInOut::CompletedEmptyAccount { .. }));
+    assert_eq!(lost.expenses(), 1);
+}
+
+#[test]
+fn concurrent_sync_runs_on_one_phone_never_overlap() {
+    let server = server();
+    let (first, _) = signed_up(&server, "r2-single-flight");
+    first.spend(10, "edit");
+    let client = Arc::new(first.client);
+    let runs: Vec<_> = (0..4)
+        .map(|_| {
+            let client = client.clone();
+            std::thread::spawn(move || client.sync_now().map(|_| ()).map_err(code))
+        })
+        .collect();
+    for run in runs {
+        run.join().unwrap().unwrap();
+    }
+    assert_eq!(first.sender.max_in_flight.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_join_interrupted_by_process_death_resumes_in_the_next_process() {
+    let server = server();
+    let (_first, _) = signed_up(&server, "r2-resume");
+    let second = phone(&server, "r2-resume-second", "203.0.113.47");
+    second.sender.block_snapshots.store(true, Ordering::SeqCst);
+    assert_eq!(refused(second.sign_in(PASSPHRASE, SignInConfirmations::default())), ErrorCode::SyncNetworkFailed);
+    assert_eq!(second.state(), SyncStateOut::Resuming);
+
+    let second = reopened(&server, second);
+    assert_eq!(second.state(), SyncStateOut::Resuming);
+    second.client.sync_now().unwrap();
+    assert_eq!(second.state(), SyncStateOut::SignedIn);
+    assert_eq!(second.expenses(), 1);
+}
+
+#[test]
+fn values_too_large_to_sync_are_named_and_an_unread_one_is_removed_after_a_kept_backup() {
+    let server = server();
+    let crowded = phone(&server, "r2-oversized", "203.0.113.48");
+    let huge = "x".repeat(70_000);
+    crowded.store.put_app_state("akon-money:metrics:impulse-cats:v1".into(), huge).unwrap();
+    let oversized = crowded.client.oversized_values().unwrap();
+    assert_eq!(oversized.len(), 1);
+    assert_eq!(oversized[0].setting_key.as_deref(), Some("akon-money:metrics:impulse-cats:v1"));
+    let refused_sign_up = crowded.client.sign_up("ana.cruz".into(), PASSPHRASE.as_bytes().to_vec());
+    assert!(matches!(code(refused_sign_up.err().unwrap()), ErrorCode::SyncValueTooLarge { .. }));
+
+    let backup = crowded.client.remove_setting_with_backup("akon-money:metrics:impulse-cats:v1".into()).unwrap();
+    assert!(crowded.client.oversized_values().unwrap().is_empty());
+    let kinds: Vec<_> = crowded.client.automatic_backups().into_iter().map(|backup| backup.kind).collect();
+    assert_eq!(kinds, vec![AutomaticBackupKind::BeforeSignUp]);
+    assert!(std::path::Path::new(&backup).exists());
+    crowded.client.sign_up("ana.cruz".into(), PASSPHRASE.as_bytes().to_vec()).unwrap();
 }

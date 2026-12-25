@@ -40,6 +40,11 @@ pub struct SyncStatusOut {
     pub recovery_key: RecoveryKeyNoticeOut,
     /// The account name this device last signed in with (not secret), for the sign-in screen.
     pub account_name: Option<String>,
+    /// Why background sync stopped until the user signs in again (a revoked device, a deleted
+    /// account, a key epoch this device has no key for, a lost first-snapshot race); `None` when
+    /// it runs.
+    #[uniffi(default = None)]
+    pub stopped: Option<ErrorCode>,
 }
 
 /// The meter's label (§13).
@@ -112,6 +117,16 @@ pub enum AutomaticBackupKind {
     BeforeSignIn,
     /// Before a re-join; the newest three under 90 days are kept.
     BeforeRejoin,
+    /// Before a setting was removed for a sign-up (§8); never deleted automatically.
+    BeforeSignUp,
+}
+
+/// A value too large to sync, which blocks a sign-up until it is trimmed or removed (§21 L13).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OversizedValueOut {
+    pub kind: sync::kind::EntityKind,
+    /// The `app_state` key when the value is a setting.
+    pub setting_key: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

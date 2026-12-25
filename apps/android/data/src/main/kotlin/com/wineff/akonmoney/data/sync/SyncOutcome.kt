@@ -9,6 +9,12 @@ enum class SyncOutcome {
     ;
 
     companion object {
+        fun retryAfterSeconds(code: ErrorCode): Long? = when (code) {
+            is ErrorCode.SyncUnavailable -> code.retryAfterS
+            is ErrorCode.SyncRateLimited -> code.retryAfterS
+            else -> null
+        }
+
         fun of(code: ErrorCode): SyncOutcome = when (code) {
             ErrorCode.SyncNotSignedIn, ErrorCode.SyncNotConfigured -> Done
 
@@ -16,7 +22,6 @@ enum class SyncOutcome {
             is ErrorCode.SyncUnavailable,
             is ErrorCode.SyncRateLimited,
             ErrorCode.SyncKeystoreFailed,
-            ErrorCode.SyncServerFailed,
             ErrorCode.ConnectionUnavailable,
             -> Retry
 

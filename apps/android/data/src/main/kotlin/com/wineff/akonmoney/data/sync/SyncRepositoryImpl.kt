@@ -5,8 +5,11 @@ import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.domain.error.logName
+import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.domain.sync.AutomaticBackup
 import com.wineff.akonmoney.domain.sync.AutomaticBackupKind
+import com.wineff.akonmoney.domain.sync.OversizedValue
 import com.wineff.akonmoney.domain.sync.PassphraseAssessment
 import com.wineff.akonmoney.domain.sync.PassphraseStrength
 import com.wineff.akonmoney.domain.sync.RecoveryKeyNotice
@@ -24,12 +27,16 @@ import com.wineff.akonmoney.ffi.RecoveryKeyNoticeOut
 import com.wineff.akonmoney.ffi.SignInOut
 import com.wineff.akonmoney.ffi.SyncClientInterface
 import com.wineff.akonmoney.ffi.SyncStateOut
+import com.wineff.akonmoney.ffi.SyncStatusOut
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
@@ -62,6 +69,7 @@ internal class SyncRepositoryImpl(
                 recoveryKey = out.recoveryKey.toDomain(),
                 accountName = out.accountName,
                 pendingRebase = pending.toLong(),
+                stoppedBy = out.stopped?.toDomain(),
             )
         }
     }
@@ -115,7 +123,9 @@ internal class SyncRepositoryImpl(
         }
     }.also { scheduler.schedulePeriodic() }
 
-    override suspend fun confirmRecoveryKey(lastGroup: String) = flow { client -> client.confirmRecoveryKey(lastGroup) }
+    override suspend fun confirmRecoveryKey(lastGroup: CharArray) = flow { client ->
+        withSecret(lastGroup) { bytes -> client.confirmRecoveryKey(bytes) }
+    }
 
     override suspend fun forgetShownRecoveryKey() = flow { client -> client.forgetShownRecoveryKey() }
 
@@ -167,18 +177,53 @@ internal class SyncRepositoryImpl(
 
     override suspend fun syncNow(): SyncActivity {
         running.value = SyncActivity.Running
-        val result = try {
-            val run = flow { client -> client.syncNow() }
-            SyncActivity.Done(run.pulled.toLong(), run.pushed.toLong())
+        var result: SyncActivity = SyncActivity.Idle
+        try {
+            val run = flow { client ->
+                client.setZone(runner.onSession { zoneId() })
+                client.syncNow()
+            }
+            result = SyncActivity.Done(run.pulled.toLong(), run.pushed.toLong())
         } catch (failure: DomainError) {
-            SyncActivity.Failed(failure.code)
+            result = SyncActivity.Failed(failure.code)
+            SyncOutcome.retryAfterSeconds(failure.code)?.let { seconds -> scheduler.requestSync(seconds) }
+        } finally {
+            running.value = result
         }
-        running.value = result
         return result
     }
 
-    override fun requestSync() {
-        if (configured) scheduler.requestSync()
+    override suspend fun requestSync() {
+        if (configured && wantsSync { status -> status.stateIsActive() && status.stopped == null }) {
+            scheduler.requestSync()
+        }
+    }
+
+    internal suspend fun onLocalWrite() {
+        if (configured && asking { client -> client.hasUnpushed() }) scheduler.requestSync()
+    }
+
+    private suspend fun wantsSync(check: (SyncStatusOut) -> Boolean): Boolean =
+        asking { client -> check(client.status()) }
+
+    private suspend fun asking(question: (SyncClientInterface) -> Boolean): Boolean = try {
+        runner.io { engine?.let(question) ?: false }
+    } catch (failure: DomainError) {
+        runner.log.record(
+            LogLevel.Warn,
+            SyncConstants.LOG_SERVICE,
+            SyncConstants.CHECK_FAILED_EVENT,
+            mapOf(SyncConstants.CODE_FIELD to failure.code.logName()),
+        )
+        false
+    }
+
+    override suspend fun oversizedValues(): List<OversizedValue> = flow { client ->
+        client.oversizedValues().map { value -> OversizedValue(value.kind.toDomain(), value.settingKey) }
+    }
+
+    override suspend fun removeSettingWithBackup(key: String): String = flow { client ->
+        client.removeSettingWithBackup(key).substringAfterLast(SyncConstants.BACKUP_PATH_SEPARATOR)
     }
 
     override suspend fun automaticBackups(): List<AutomaticBackup> = flow { client ->
@@ -205,10 +250,14 @@ internal class SyncRepositoryImpl(
 }
 
 internal inline fun <T> withSecret(secret: CharArray, block: (ByteArray) -> T): T {
-    val encoded: ByteBuffer = Charsets.UTF_8.newEncoder().encode(CharBuffer.wrap(secret))
-    val bytes = ByteArray(encoded.remaining())
-    encoded.get(bytes)
-    if (encoded.hasArray()) encoded.array().fill(0)
+    val buffer = ByteArray(secret.size * SyncConstants.SECRET_BYTES_PER_CHAR)
+    val encoded = ByteBuffer.wrap(buffer)
+    Charsets.UTF_8.newEncoder().apply {
+        encode(CharBuffer.wrap(secret), encoded, true)
+        flush(encoded)
+    }
+    val bytes = buffer.copyOf(encoded.position())
+    buffer.fill(0)
     return try {
         block(bytes)
     } finally {
@@ -256,4 +305,13 @@ private fun PassphraseStrengthOut.toDomain(): PassphraseStrength = when (this) {
 private fun FfiBackupKind.toDomain(): AutomaticBackupKind = when (this) {
     FfiBackupKind.BEFORE_SIGN_IN -> AutomaticBackupKind.BeforeSignIn
     FfiBackupKind.BEFORE_REJOIN -> AutomaticBackupKind.BeforeRejoin
+    FfiBackupKind.BEFORE_SIGN_UP -> AutomaticBackupKind.BeforeSignUp
+}
+
+private fun SyncState.isActive(): Boolean = this == SyncState.SignedIn || this == SyncState.Resuming
+
+private fun SyncStatusOut.stateIsActive(): Boolean = state.toDomain().isActive()
+
+internal fun syncAfterLocalWrites(writes: Flow<Unit>, onWrite: suspend () -> Unit, scope: CoroutineScope) {
+    writes.onEach { onWrite() }.launchIn(scope)
 }

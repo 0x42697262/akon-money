@@ -55,8 +55,8 @@ use crate::sync::http::{delivery_failure, incoming, outgoing, HttpSender};
 use crate::sync::keystore::{ForeignSealer, KeystoreSealer};
 use crate::sync::policy::{secret_text, strength_out};
 use crate::sync::records::{
-    AutomaticBackupKind, AutomaticBackupOut, DeviceOut, RecoveryKeyNoticeOut, SignInConfirmations, SignInOut,
-    SignedUpOut, SyncConfig, SyncRunOut, SyncStateOut, SyncStatusOut,
+    AutomaticBackupKind, AutomaticBackupOut, DeviceOut, OversizedValueOut, RecoveryKeyNoticeOut, SignInConfirmations,
+    SignInOut, SignedUpOut, SyncConfig, SyncRunOut, SyncStateOut, SyncStatusOut,
 };
 
 /// The plain file (not secret) that remembers the account name for the flows that need it.
@@ -72,6 +72,21 @@ const APPEND_BACKOFF_BASE_MS: u64 = 250;
 const SNAPSHOT_LOADS_PER_RUN: u32 = 2;
 /// How many identity checks a flow makes while finishing an interrupted sign-in first.
 const RESUME_ATTEMPTS: u32 = 2;
+/// The plain file (not secret) that remembers why background sync stopped until the next sign-in.
+const STOPPED_FILE: &str = "sync-stopped";
+/// The kept sign-up backup written before a setting is removed for a sign-up (§8, never pruned).
+const SIGN_UP_BACKUP_PREFIX: &str = "akon-money-before-sign-up-";
+/// One stop a new sign-in lifts: the tag the stop file holds and its code.
+type Stopping = (&'static str, fn() -> ErrorCode);
+/// The stops a new sign-in lifts.
+const STOPPING_CODES: [Stopping; 4] = [
+    ("device-revoked", || ErrorCode::SyncDeviceRevoked),
+    ("account-deleted", || ErrorCode::SyncAccountDeleted),
+    ("key-epoch-changed", || ErrorCode::SyncKeyEpochChanged),
+    ("sign-in-replaces-data", || ErrorCode::SyncSignInReplacesData),
+];
+/// How often a privileged change is tried when another device replaced the wrap meanwhile.
+const WRAP_ATTEMPTS: u32 = 2;
 
 #[allow(clippy::disallowed_methods)]
 fn now() -> DateTime<Utc> {
@@ -422,6 +437,7 @@ impl SyncClient {
     /// most `APPEND_RETRY_MAX` times with backoff and jitter.
     fn push_all(&self, live: &mut Live, run: &mut SyncRunOut) -> Result<(), Fail> {
         let mut retries = 0u32;
+        let mut compacted_for_quota = false;
         loop {
             let sealer = AeadSealer::new(live.keys.clone());
             let (envelopes, base_seq) = {
@@ -449,6 +465,14 @@ impl SyncClient {
                     retries = retries.saturating_add(1);
                     backoff(retries);
                     self.pull_all(live, run)?;
+                }
+                Err(Fail::Wire(quota @ WireError::QuotaExceeded { .. })) if !compacted_for_quota => {
+                    compacted_for_quota = true;
+                    match self.compact(live) {
+                        Ok(()) => run.snapshot_written = true,
+                        Err(Fail::Wire(WireError::SnapshotConflict { .. })) => return Err(Fail::Wire(quota)),
+                        Err(error) => return Err(error),
+                    }
                 }
                 Err(error) => return Err(error),
             }
@@ -498,6 +522,43 @@ impl SyncClient {
         Ok(())
     }
 
+    /// The first snapshot of a sign-up (§14.2). Losing its compare-and-set means another device
+    /// completed the account first: this device must join it, which replaces its data, so nothing
+    /// happens until the user confirms a sign-in (`SyncSignInReplacesData`).
+    fn first_snapshot(&self, live: &Live) -> Result<(), Fail> {
+        match self.compact(live) {
+            Err(Fail::Wire(WireError::SnapshotConflict { .. })) => Err(Fail::Code(ErrorCode::SyncSignInReplacesData)),
+            other => other,
+        }
+    }
+
+    fn stopped_path(&self) -> PathBuf {
+        self.identity_dir.join(STOPPED_FILE)
+    }
+
+    /// The code that stopped background sync until the user signs in again, if any.
+    fn stopped(&self) -> Option<ErrorCode> {
+        let text = std::fs::read_to_string(self.stopped_path()).ok()?;
+        STOPPING_CODES.iter().find(|(tag, _)| *tag == text.trim()).map(|(_, code)| code())
+    }
+
+    /// Remembers a stop that only a new sign-in can lift (§16: a revoked device, a deleted account,
+    /// a key epoch this device has no key for, a lost first-snapshot race), so no further request
+    /// goes out with the old token.
+    fn mark_stopped_on(&self, code: &ErrorCode) -> Result<(), Fail> {
+        if let Some((tag, _)) = STOPPING_CODES.iter().find(|(_, stopping)| stopping() == *code) {
+            write_atomic(&self.stopped_path(), tag.as_bytes())?;
+        }
+        Ok(())
+    }
+
+    fn clear_stopped(&self) -> Result<(), Fail> {
+        match std::fs::remove_file(self.stopped_path()) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(StoreError::Io(error).into()),
+            _ => Ok(()),
+        }
+    }
+
     fn update_notice(&self, session: &mut Session, state: &RecoveryKeyState) -> Result<(), Fail> {
         let conn = self.conn()?;
         let own = match account::load(&conn)? {
@@ -514,6 +575,17 @@ impl SyncClient {
     }
 
     fn run(&self, session: &mut Session, pull: bool, push: bool) -> Result<SyncRunOut, Fail> {
+        if let Some(stopped) = self.stopped() {
+            return Err(Fail::Code(stopped));
+        }
+        let result = self.run_once(session, pull, push);
+        if let Err(fail) = &result {
+            self.mark_stopped_on(&fail.code())?;
+        }
+        result
+    }
+
+    fn run_once(&self, session: &mut Session, pull: bool, push: bool) -> Result<SyncRunOut, Fail> {
         let mut live = self.live()?;
         let head: HeadResponse = self.call(Ok(transport::head(live.auth())))?;
         if head.key_epoch > live.account.key_epoch {
@@ -525,15 +597,15 @@ impl SyncClient {
         self.update_notice(session, &head.recovery_key)?;
         let mut run = SyncRunOut::default();
         if live.account.snapshot_id.is_none() {
-            self.compact(&live)?;
+            self.first_snapshot(&live)?;
             run.snapshot_written = true;
         }
-        if pull {
+        if pull && head.head_seq != live.account.pulled_seq {
             self.pull_all(&mut live, &mut run)?;
         }
-        if push {
+        if push && outbox::pending_count(&*self.conn()?)? > 0 {
             self.push_all(&mut live, &mut run)?;
-            if pull {
+            if pull && run.pushed > 0 {
                 self.pull_all(&mut live, &mut run)?;
             }
         }
@@ -623,6 +695,8 @@ impl SyncClient {
             let name = entry.file_name().to_string_lossy().to_string();
             let kind = if name.starts_with(JOIN_BACKUP_PREFIX) {
                 AutomaticBackupKind::BeforeSignIn
+            } else if name.starts_with(SIGN_UP_BACKUP_PREFIX) {
+                AutomaticBackupKind::BeforeSignUp
             } else if name.starts_with(REJOIN_BACKUP_PREFIX) {
                 AutomaticBackupKind::BeforeRejoin
             } else {
@@ -760,7 +834,9 @@ impl SyncClient {
         let auth = Auth::Device { account_id: file.account_id, device_token: file.device_token.expose() };
         let head: HeadResponse = self.call(Ok(transport::head(auth)))?;
         let local = account::load(&*self.conn()?)?;
-        let rejoining = local.as_ref().is_some_and(|account| account.account_id == file.account_id);
+        let rejoining = local
+            .as_ref()
+            .is_some_and(|account| account.account_id == file.account_id && account.snapshot_id.is_some());
         if head.snapshot_id.is_none() && head.head_seq == 0 {
             return self.complete_empty(session, file, marks, typed_passphrase, confirm, local.is_some());
         }
@@ -824,7 +900,7 @@ impl SyncClient {
         self.local_sign_up(&file)?;
         self.raise_marks(file.account_id, &marks)?;
         let mut live = self.live()?;
-        self.compact(&live)?;
+        self.first_snapshot(&live)?;
         let (finished, _, unwrapped) = self.reauth(&mut live, typed_passphrase)?;
         let key = self.put_new_recovery_key(&live, &finished, &unwrapped)?;
         let written = key.key.to_written().as_bytes().to_vec();
@@ -979,6 +1055,7 @@ impl SyncClient {
             pulled_seq: account.as_ref().map_or(0, |account| account.pulled_seq),
             recovery_key: session.notice.unwrap_or(RecoveryKeyNoticeOut::None),
             account_name: self.account_name(),
+            stopped: self.stopped(),
         })
     }
 }
@@ -1045,6 +1122,9 @@ impl SyncClient {
         if status != IdentityStatus::SignedOut {
             return Err(Self::not_signed_in(IdentityStatus::Unknown).into());
         }
+        if let Some((kind, _)) = account::oversized(&*self.conn()?)?.into_iter().next() {
+            return Err(FfiError::invalid(ErrorCode::SyncValueTooLarge { kind }));
+        }
         let (sign_up, request) = flows::sign_up_start(&account_name, &typed).map_err(Fail::from)?;
         let strength = strength_out(sign_up.assessment.strength);
         let name = sign_up.account_name().to_string();
@@ -1080,6 +1160,7 @@ impl SyncClient {
         };
         self.save_account_name(&name)?;
         self.local_sign_up(&file)?;
+        self.clear_stopped()?;
         self.raise_marks(file.account_id, &signed.marks)?;
         if let Ok(live) = self.live() {
             let _first_snapshot_is_retried_by_the_next_sync = self.compact(&live);
@@ -1120,7 +1201,9 @@ impl SyncClient {
         };
         self.save_account_name(&name)?;
         let identity = NewIdentity { file, marks: unwrapped.marks, recovery_key: Some(logged.finished.recovery_key) };
-        Ok(self.finish_sign_in(&mut session, identity, &typed, confirm)?)
+        let out = self.finish_sign_in(&mut session, identity, &typed, confirm)?;
+        self.clear_stopped()?;
+        Ok(out)
     }
 
     /// "Forgot the passphrase" (§14.4): the recovery key opens DK, a new passphrase is registered,
@@ -1149,7 +1232,8 @@ impl SyncClient {
         let started: RecoveryStartResponse = self.call(transport::recovery_start(&body))?;
         let account_id = started.account_id;
         let local = account::load(&*self.conn()?)?;
-        let rejoining = local.as_ref().is_some_and(|local| local.account_id == account_id);
+        let rejoining =
+            local.as_ref().is_some_and(|local| local.account_id == account_id && local.snapshot_id.is_some());
         if !rejoining && account::holds_data(&*self.conn()?)? && !confirm.replace_local_data {
             return Err(Fail::Code(ErrorCode::SyncSignInReplacesData).into());
         }
@@ -1194,12 +1278,15 @@ impl SyncClient {
         self.save_account_name(&name)?;
         let identity = NewIdentity { file, marks, recovery_key: None };
         let confirmed = SignInConfirmations { replace_local_data: true, ..confirm };
-        Ok(self.finish_sign_in(&mut session, identity, &typed_new, confirmed)?)
+        let out = self.finish_sign_in(&mut session, identity, &typed_new, confirmed)?;
+        self.clear_stopped()?;
+        Ok(out)
     }
 
     /// The user typed back the last group of the recovery key just shown (§14.1, C2): the server
     /// records it as confirmed and the key leaves memory.
-    pub fn confirm_recovery_key(&self, last_group: String) -> Result<(), FfiError> {
+    pub fn confirm_recovery_key(&self, last_group: Vec<u8>) -> Result<(), FfiError> {
+        let last_group = secret_text(last_group)?;
         let mut session = self.session()?;
         let shown = session.shown.as_ref().ok_or(FfiError::invalid(ErrorCode::SyncRecoveryKeyUnavailable))?;
         if !shown.key.confirms_last_group(&last_group) {
@@ -1224,9 +1311,11 @@ impl SyncClient {
     pub fn replace_recovery_key(&self, passphrase: Vec<u8>) -> Result<Vec<u8>, FfiError> {
         let mut session = self.session()?;
         let typed = secret_text(passphrase)?;
-        let mut live = self.live()?;
-        let (finished, _, unwrapped) = self.reauth(&mut live, &typed)?;
-        let shown = self.put_new_recovery_key(&live, &finished, &unwrapped)?;
+        let shown = self.with_fresh_wrap(|| {
+            let mut live = self.live()?;
+            let (finished, _, unwrapped) = self.reauth(&mut live, &typed)?;
+            self.put_new_recovery_key(&live, &finished, &unwrapped)
+        })?;
         let written = shown.key.to_written().as_bytes().to_vec();
         session.shown = Some(shown);
         Ok(written)
@@ -1243,12 +1332,56 @@ impl SyncClient {
         let _session = self.session()?;
         let current = secret_text(current_passphrase)?;
         let typed_new = secret_text(new_passphrase)?;
+        Ok(self.with_fresh_wrap(|| self.change_passphrase_once(&current, &typed_new, sign_out_others))?)
+    }
+
+    /// The device's automatic backups and settings: whatever would block a sign-up for being too
+    /// large to sync (§8, §21 L13), with the setting key when it is a setting.
+    pub fn oversized_values(&self) -> Result<Vec<OversizedValueOut>, FfiError> {
+        let conn = self.conn()?;
+        Ok(account::oversized(&conn)?
+            .into_iter()
+            .map(|(kind, setting_key)| OversizedValueOut { kind, setting_key })
+            .collect())
+    }
+
+    /// Removes a setting no screen reads any more (L13), after a kept sign-up backup; returns the
+    /// backup's path.
+    pub fn remove_setting_with_backup(&self, key: String) -> Result<String, FfiError> {
+        let mut conn = self.conn()?;
+        let path = self.write_backup(&conn, SIGN_UP_BACKUP_PREFIX)?;
+        store::write::app_state::remove(&mut conn, &key, now())?;
+        Ok(path)
+    }
+
+    /// Whether local edits wait to be pushed; the app asks for a sync after a write only then.
+    pub fn has_unpushed(&self) -> Result<bool, FfiError> {
+        Ok(outbox::pending_count(&*self.conn()?)? > 0)
+    }
+}
+
+impl SyncClient {
+    /// Runs a privileged change again, from a fresh re-auth, when another device replaced the wrap
+    /// meanwhile (§16 `WrapVersionStale`: re-read, retry).
+    fn with_fresh_wrap<T>(&self, mut change: impl FnMut() -> Result<T, Fail>) -> Result<T, Fail> {
+        let mut attempt = 1;
+        loop {
+            match change() {
+                Err(Fail::Wire(WireError::WrapVersionStale { .. })) if attempt < WRAP_ATTEMPTS => {
+                    attempt = attempt.saturating_add(1);
+                }
+                other => return other,
+            }
+        }
+    }
+
+    fn change_passphrase_once(&self, current: &str, typed_new: &str, sign_out_others: bool) -> Result<(), Fail> {
         let name = self.account_name().unwrap_or_default();
-        let (new, request) = flows::new_passphrase_start(&typed_new, &name).map_err(Fail::from)?;
+        let (new, request) = flows::new_passphrase_start(typed_new, &name)?;
         let mut live = self.live()?;
-        let (finished, authenticated, unwrapped) = self.reauth(&mut live, &current)?;
+        let (finished, authenticated, unwrapped) = self.reauth(&mut live, current)?;
         if authenticated.same_passphrase(new.passphrase()) {
-            return Err(FfiError::invalid(ErrorCode::SyncPassphraseUnchanged));
+            return Err(Fail::Code(ErrorCode::SyncPassphraseUnchanged));
         }
         let auth = Auth::Reauth {
             account_id: live.file.account_id,
@@ -1267,7 +1400,7 @@ impl SyncClient {
             registration_response: answer.registration_response.0,
             ksf_version: answer.ksf_version,
         };
-        let upload = new.finish(&registration, &self.server_key, &base).map_err(Fail::from)?;
+        let upload = new.finish(&registration, &self.server_key, &base)?;
         let body = PassphraseRequest {
             registration_upload: Bytes(upload.registration_upload),
             wrap_p: Bytes(upload.wrap_p),
@@ -1279,7 +1412,10 @@ impl SyncClient {
         self.raise_marks(live.file.account_id, &raised)?;
         Ok(())
     }
+}
 
+#[uniffi::export]
+impl SyncClient {
     /// Key rotation (§14.5): the clock check, re-auth, every other device revoked, a sync, a new DK
     /// and recovery key, the clamp, a snapshot at `e + 1` at the head, `/keys/rotate`. Returns the
     /// new recovery key to show and confirm.
@@ -1396,6 +1532,7 @@ impl SyncClient {
         self.call_empty(Ok(transport::delete_account(auth)))?;
         let files = self.files();
         store::sync::identity_file::sign_out(&mut *self.conn()?, &files)?;
+        self.clear_stopped()?;
         session.shown = None;
         session.notice = None;
         Ok(())
@@ -1430,6 +1567,7 @@ impl SyncClient {
         }
         let files = self.files();
         store::sync::identity_file::sign_out(&mut *self.conn()?, &files)?;
+        self.clear_stopped()?;
         session.shown = None;
         session.notice = None;
         Ok(())
@@ -1500,7 +1638,9 @@ impl SyncClient {
             wrap_r_version: logged.finished.recovery_key.wrap_r_version,
             marks,
         };
-        Ok(self.reset_rotation(&mut session, &account, rotation)?)
+        let key = self.reset_rotation(&mut session, &account, rotation)?;
+        self.clear_stopped()?;
+        Ok(key)
     }
 
     /// The server reset entered with the recovery key valid at the restore point (§14.5 step 1,
@@ -1557,7 +1697,9 @@ impl SyncClient {
             wrap_r_version,
             marks,
         };
-        Ok(self.reset_rotation(&mut session, &account, rotation)?)
+        let key = self.reset_rotation(&mut session, &account, rotation)?;
+        self.clear_stopped()?;
+        Ok(key)
     }
 
     /// The automatic backups in app-private storage, newest first, for the Backup screen.

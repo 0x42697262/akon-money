@@ -26,7 +26,7 @@ interface SyncRepository {
         confirm: SignInConfirmations,
     ): SignInResult
 
-    suspend fun confirmRecoveryKey(lastGroup: String)
+    suspend fun confirmRecoveryKey(lastGroup: CharArray)
 
     suspend fun forgetShownRecoveryKey()
 
@@ -50,7 +50,11 @@ interface SyncRepository {
 
     suspend fun syncNow(): SyncActivity
 
-    fun requestSync()
+    suspend fun requestSync()
+
+    suspend fun oversizedValues(): List<OversizedValue>
+
+    suspend fun removeSettingWithBackup(key: String): String
 
     suspend fun automaticBackups(): List<AutomaticBackup>
 

@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.domain.sync
 
 import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.domain.error.SyncEntityKind
 
 enum class SyncState { NotConfigured, SignedOut, SignedIn, Resuming, IdentityUnknown, SignOutUnfinished }
 
@@ -14,6 +15,7 @@ data class SyncStatus(
     val recoveryKey: RecoveryKeyNotice,
     val accountName: String?,
     val pendingRebase: Long,
+    val stoppedBy: ErrorCode? = null,
 )
 
 enum class PassphraseStrength { Weak, Fair, Strong }
@@ -39,7 +41,9 @@ class SignedUp(val recoveryKey: CharArray, val strength: PassphraseStrength)
 
 data class SyncDevice(val id: String, val createdAtMillis: Long, val lastSeenAtMillis: Long?, val current: Boolean)
 
-enum class AutomaticBackupKind { BeforeSignIn, BeforeRejoin }
+enum class AutomaticBackupKind { BeforeSignIn, BeforeRejoin, BeforeSignUp }
+
+data class OversizedValue(val kind: SyncEntityKind, val settingKey: String?)
 
 data class AutomaticBackup(val fileName: String, val kind: AutomaticBackupKind, val bytes: Long)
 

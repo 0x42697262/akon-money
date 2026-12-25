@@ -6,6 +6,7 @@ import androidx.work.WorkerFactory
 import com.wineff.akonmoney.data.backup.BackupRepositoryImpl
 import com.wineff.akonmoney.data.backup.ContentResolverStreams
 import com.wineff.akonmoney.data.compare.CompareRepositoryImpl
+import com.wineff.akonmoney.data.core.AkonCore
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.EventLog
 import com.wineff.akonmoney.data.core.FfiCore
@@ -32,6 +33,7 @@ import com.wineff.akonmoney.data.sync.SyncRepositoryImpl
 import com.wineff.akonmoney.data.sync.SyncWorkerFactory
 import com.wineff.akonmoney.data.sync.ThirdPartyNotices
 import com.wineff.akonmoney.data.sync.WorkManagerSyncScheduling
+import com.wineff.akonmoney.data.sync.syncAfterLocalWrites
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
 import com.wineff.akonmoney.data.unusual.UnusualRepositoryImpl
 import com.wineff.akonmoney.domain.repository.BackupRepository
@@ -55,21 +57,29 @@ import com.wineff.akonmoney.ffi.SyncConfig
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import java.io.File
 import java.time.Clock
 
-class DataLayer(
+class DataLayer internal constructor(
     context: Context,
     scope: CoroutineScope,
-    rateSource: RateSource = FrankfurterRateSource(),
-    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    rateSource: RateSource,
+    dispatcher: CoroutineDispatcher,
     clock: Clock,
-    databaseName: String = DataConstants.DATABASE_FILE_NAME,
-    syncConfiguration: SyncConfiguration? =
-        SyncConfiguration.of(BuildConfig.SYNC_SERVER_URL, BuildConfig.SYNC_SERVER_KEY),
+    databaseName: String,
+    syncConfiguration: SyncConfiguration?,
+    openCore: (String) -> AkonCore,
 ) : AutoCloseable {
+    constructor(
+        context: Context,
+        scope: CoroutineScope,
+        rateSource: RateSource = FrankfurterRateSource(),
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        clock: Clock,
+        databaseName: String = DataConstants.DATABASE_FILE_NAME,
+        syncConfiguration: SyncConfiguration? = SyncConfiguration.fromBuild(),
+    ) : this(context, scope, rateSource, dispatcher, clock, databaseName, syncConfiguration, ::FfiCore)
+
     private val appContext: Context = context.applicationContext
     private val streams = ContentResolverStreams(appContext.contentResolver)
     private val log =
@@ -87,7 +97,7 @@ class DataLayer(
         )
     private val runner =
         CoreRunner(
-            open = { FfiCore(databaseFile(appContext, databaseName).path) },
+            open = { openCore(databaseFile(appContext, databaseName).path) },
             dispatcher = dispatcher,
             clock = clock,
             onError = log::recordError,
@@ -111,7 +121,7 @@ class DataLayer(
     val backup: BackupRepository =
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)
     val debugLog: DebugLogRepository = log
-    val sync: SyncRepository =
+    private val syncImpl =
         SyncRepositoryImpl(
             runner = runner,
             configured = syncConfiguration != null,
@@ -119,19 +129,19 @@ class DataLayer(
             scheduler = WorkManagerSyncScheduling { WorkManager.getInstance(appContext) },
             noticeTexts = ThirdPartyNotices::load,
         )
+    val sync: SyncRepository = syncImpl
     val workerFactory: WorkerFactory = SyncWorkerFactory { sync }
 
     init {
-        runner.localWrites.onEach { sync.requestSync() }.launchIn(scope)
-        sync.requestSync()
+        syncAfterLocalWrites(runner.localWrites, syncImpl::onLocalWrite, scope)
     }
 
     private fun syncClient(configuration: SyncConfiguration) = runner.onSession {
         val config =
             SyncConfig(
                 serverKey = configuration.serverKey(),
-                identityDir = File(appContext.noBackupFilesDir, SYNC_IDENTITY_DIR).apply { mkdirs() }.path,
-                backupDir = File(appContext.filesDir, SYNC_BACKUP_DIR).path,
+                identityDir = syncIdentityDir(appContext).apply { mkdirs() }.path,
+                backupDir = syncBackupDir(appContext).path,
                 zoneId = zoneId(),
             )
         core.syncClient(config, KeystoreBridge(AndroidKeyStoreSealer()), HttpsSyncSender(configuration.serverUrl))
@@ -145,3 +155,7 @@ private fun databaseFile(context: Context, name: String): File =
 
 private const val SYNC_IDENTITY_DIR = "sync"
 private const val SYNC_BACKUP_DIR = "automatic-backups"
+
+internal fun syncIdentityDir(context: Context): File = File(context.noBackupFilesDir, SYNC_IDENTITY_DIR)
+
+internal fun syncBackupDir(context: Context): File = File(context.filesDir, SYNC_BACKUP_DIR)

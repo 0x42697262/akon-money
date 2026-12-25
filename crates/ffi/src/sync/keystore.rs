@@ -1,6 +1,8 @@
 //! The device keystore seam (§14.7): Kotlin seals and unseals with an AndroidKeyStore key, Rust
 //! decides what is sealed. The plaintext (the identity file holds DK and the device token) crosses
-//! only for the length of one seal or unseal call; Kotlin wipes its copy after the call.
+//! only for the length of one seal or unseal call. Wiping is best effort: Kotlin wipes the array it
+//! seals, Rust keeps what it unseals in `Zeroizing`, but the array an unseal returns and the
+//! `RustBuffer` copies UniFFI makes on the way are freed without being zeroed.
 
 use std::sync::Arc;
 
