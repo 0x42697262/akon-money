@@ -58,25 +58,117 @@ pub fn backends() -> [Backend; 2] {
     [Backend::Memory, Backend::Sqlite]
 }
 
-/// The server under test and the key the client pins.
+/// The server under test and the key the client pins: in process, or a Worker under
+/// `wrangler dev` at `remote` (then `host` is unused and the server keeps its own clock).
 pub struct Server {
     pub host: LocalHost,
     pub key: ServerKey,
+    pub remote: Option<String>,
 }
 
 impl Server {
     pub fn new(backend: Backend) -> Self {
         let setup = OpaqueSetup::generate(&mut OsRng);
         let key = ServerKey(setup.public_key());
-        Self { host: LocalHost::new(backend, setup, t0_ms()), key }
+        Self { host: LocalHost::new(backend, setup, t0_ms()), key, remote: None }
+    }
+
+    /// The Worker at `address` (`host:port`, plain HTTP on the loopback) with the pinned `key`.
+    pub fn remote(address: &str, key: ServerKey) -> Self {
+        let unused = OpaqueSetup::generate(&mut OsRng);
+        Self { host: LocalHost::new(Backend::Memory, unused, t0_ms()), key, remote: Some(address.to_string()) }
     }
 
     pub fn send(&self, request: &HttpRequest, ip: &str) -> HttpResponse {
-        self.host.send(request, ip)
+        match &self.remote {
+            Some(address) => remote::send(address, request, ip),
+            None => self.host.send(request, ip),
+        }
     }
 
     pub fn at(&self) -> DateTime<Utc> {
         DateTime::from_timestamp_millis(i64::try_from(self.host.now()).unwrap()).unwrap()
+    }
+}
+
+/// A minimal HTTP/1.1 client for `wrangler dev` (tests only; no new dependency).
+mod remote {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    use sync::transport::{HttpRequest, HttpResponse};
+    use sync::wire::header;
+
+    pub fn send(address: &str, request: &HttpRequest, ip: &str) -> HttpResponse {
+        let mut head = format!(
+            "{} {} HTTP/1.1\r\nhost: {address}\r\nconnection: close\r\n",
+            request.method.as_str(),
+            request.path
+        );
+        for (name, value) in &request.headers {
+            head.push_str(&format!("{name}: {value}\r\n"));
+        }
+        head.push_str(&format!("{}: {ip}\r\ncontent-length: {}\r\n\r\n", header::CLIENT_IP, request.body.len()));
+        let mut stream = TcpStream::connect(address).unwrap();
+        stream.write_all(head.as_bytes()).unwrap();
+        stream.write_all(&request.body).unwrap();
+        let mut raw = Vec::new();
+        let mut buffer = [0u8; 16_384];
+        while !complete(&raw) {
+            let read = stream.read(&mut buffer).unwrap();
+            if read == 0 {
+                break;
+            }
+            raw.extend_from_slice(&buffer[..read]);
+        }
+        parse(&raw)
+    }
+
+    /// Whether `raw` holds a whole response (the Worker may keep the connection open).
+    fn complete(raw: &[u8]) -> bool {
+        let Some(split) = raw.windows(4).position(|window| window == b"\r\n\r\n") else {
+            return false;
+        };
+        let head = String::from_utf8_lossy(&raw[..split]).to_ascii_lowercase();
+        let body = &raw[split + 4..];
+        if head.contains("transfer-encoding: chunked") {
+            return body.ends_with(b"0\r\n\r\n");
+        }
+        let length = head
+            .split("\r\n")
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .map_or(0, |value| value.trim().parse::<usize>().unwrap());
+        body.len() >= length
+    }
+
+    fn parse(raw: &[u8]) -> HttpResponse {
+        let split = raw.windows(4).position(|window| window == b"\r\n\r\n").unwrap();
+        let head = std::str::from_utf8(&raw[..split]).unwrap();
+        let mut lines = head.split("\r\n");
+        let status = lines.next().unwrap().split(' ').nth(1).unwrap().parse().unwrap();
+        let headers: Vec<(String, String)> = lines
+            .filter_map(|line| line.split_once(':'))
+            .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_string()))
+            .collect();
+        let rest = &raw[split + 4..];
+        let chunked = headers.iter().any(|(name, value)| name == "transfer-encoding" && value.contains("chunked"));
+        let body = if chunked { dechunk(rest) } else { rest.to_vec() };
+        HttpResponse { status, headers, body }
+    }
+
+    fn dechunk(mut rest: &[u8]) -> Vec<u8> {
+        let mut body = Vec::new();
+        loop {
+            let line_end = rest.windows(2).position(|window| window == b"\r\n").unwrap();
+            let size_text = std::str::from_utf8(&rest[..line_end]).unwrap();
+            let size = usize::from_str_radix(size_text.split(';').next().unwrap().trim(), 16).unwrap();
+            if size == 0 {
+                return body;
+            }
+            let start = line_end + 2;
+            body.extend_from_slice(&rest[start..start + size]);
+            rest = &rest[start + size + 2..];
+        }
     }
 }
 
