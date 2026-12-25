@@ -22,6 +22,7 @@ pub mod envelope;
 pub mod error;
 pub mod hlc;
 pub mod ids;
+pub mod keys;
 pub mod kind;
 pub mod merge;
 pub mod padding;
