@@ -466,6 +466,21 @@ fn a_sign_in_or_re_join_never_replaces_the_recovery_key_and_a_crashed_sign_up_en
 }
 
 #[test]
+fn a_device_completing_a_crashed_sign_up_owns_the_unconfirmed_key() {
+    let crashed_attempt = Uuid::from_u128(0xc0);
+    let completing = Uuid::from_u128(0xd);
+    assert_eq!(
+        sync::flows::recovery_key_action_completing_sign_up(1, crashed_attempt, 0, &[completing]),
+        RecoveryKeyAction::ReplaceUnconfirmed
+    );
+    assert_eq!(
+        sync::flows::recovery_key_action_completing_sign_up(1, crashed_attempt, 1, &[completing]),
+        RecoveryKeyAction::Nothing,
+        "a confirmed key stays"
+    );
+}
+
+#[test]
 fn the_login_secrets_print_nothing() {
     let (server, _, _) = sign_up(13);
     let authenticated = authenticate(&server, FIRST).unwrap();

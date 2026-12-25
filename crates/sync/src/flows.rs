@@ -578,6 +578,20 @@ pub enum RecoveryKeyAction {
     NoticeOnly,
 }
 
+/// [`recovery_key_action`] for a device that is completing a sign-up a crash interrupted (§14.2,
+/// G4-L2): the crashed attempt's key was never confirmed and its generating device id was never
+/// committed anywhere, so the completing device owns the unconfirmed key and replaces it.
+pub fn recovery_key_action_completing_sign_up(
+    wrap_r_version: u32,
+    wrap_r_created_by: Uuid,
+    recovery_key_confirmed_version: u32,
+    own_ids: &[Uuid],
+) -> RecoveryKeyAction {
+    let mut owners = own_ids.to_vec();
+    owners.push(wrap_r_created_by);
+    recovery_key_action(wrap_r_version, wrap_r_created_by, recovery_key_confirmed_version, &owners)
+}
+
 /// Decides [`RecoveryKeyAction`] from the account state in the login, re-auth and head answers.
 pub fn recovery_key_action(
     wrap_r_version: u32,
