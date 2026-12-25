@@ -245,3 +245,31 @@ fn a_new_device_joins_an_account_after_a_rotation() {
     assert_eq!(store::sync::account::load(&fresh.conn).unwrap().unwrap().key_epoch, 2);
     assert_eq!(logical_state(&fresh.conn), logical_state(&phone.conn));
 }
+
+fn beyond_drift(conn: &Connection, at: chrono::DateTime<chrono::Utc>) -> i64 {
+    let limit = hlc_text(ms(at) + sync::constants::MAX_CLOCK_DRIFT_MS, u16::MAX, Uuid::max());
+    count(conn, &format!("SELECT COUNT(*) FROM sync_entity WHERE hlc > '{limit}'"))
+}
+
+#[test]
+fn the_rotation_clamp_uses_tick_now_even_when_this_devices_own_clock_ran_ahead() {
+    let mut phone = Device::sign_up(&mut Server::default(), mem(), DEVICE_A, now());
+    let ten_years = now() + chrono::Duration::days(3_650);
+    store::write::expenses::create(&mut phone.conn, &expense(100, "clock was wrong"), ten_years).unwrap();
+    assert_eq!(beyond_drift(&phone.conn, now()), 1);
+    assert_eq!(store::sync::rotation::clamp(&mut phone.conn, later(1)).unwrap(), 1);
+    assert_eq!(beyond_drift(&phone.conn, later(1)), 0);
+    let clamped: String =
+        phone.conn.query_row("SELECT hlc FROM sync_entity WHERE kind = 'expense'", [], |row| row.get(0)).unwrap();
+    assert_eq!(clamped, hlc_text(ms(later(1)), 0, DEVICE_A));
+}
+
+#[test]
+fn the_rotation_clamp_works_when_the_device_clock_is_at_the_local_limit() {
+    let mut phone = Device::sign_up(&mut Server::default(), mem(), DEVICE_A, now());
+    let far = sync::hlc::Hlc::new(sync::constants::HLC_MS_LOCAL_LIMIT - 1, u16::MAX, DEVICE_A).unwrap().text();
+    phone.conn.execute("UPDATE sync_entity SET hlc = ?1, payload = json_set(payload, '$.hlc', ?1) WHERE kind = 'tag' AND id = (SELECT uuid FROM tags WHERE id = 0)", [&far]).unwrap();
+    phone.conn.execute("UPDATE sync_account SET hlc_last = ?1", [&far]).unwrap();
+    assert_eq!(store::sync::rotation::clamp(&mut phone.conn, later(1)).unwrap(), 1);
+    assert_eq!(beyond_drift(&phone.conn, later(1)), 0);
+}

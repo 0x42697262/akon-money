@@ -4,30 +4,30 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, TransactionBehavior};
 use sync::constants::MAX_CLOCK_DRIFT_MS;
-use sync::hlc::device_step;
+use sync::hlc::{tick, Hlc};
 
 use crate::error::StoreError;
 use crate::sync::register::{self, REGISTER};
 use crate::sync::{account, millis};
 
-/// Gives every register row whose HLC is more than `MAX_CLOCK_DRIFT_MS` ahead of `now` a fresh
-/// local HLC with this device's id (its state unchanged); returns how many were clamped.
+/// Gives every register row whose HLC is more than `MAX_CLOCK_DRIFT_MS` ahead of `now` the HLC
+/// `tick(now)` with this device's id (its state unchanged, §14.5 step 4); returns how many were
+/// clamped. The device clock is not read, so a clock that ran ahead cannot keep a row ahead.
 pub fn clamp(conn: &mut Connection, now: DateTime<Utc>) -> Result<usize, StoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let mut account = account::load(&tx)?.ok_or(StoreError::Corrupt)?;
+    let account = account::load(&tx)?.ok_or(StoreError::Corrupt)?;
     let now_ms = millis(now);
     let limit = now_ms.saturating_add(MAX_CLOCK_DRIFT_MS);
+    let (ms, counter) = tick(now_ms, 0).ok_or(StoreError::Sync(sync::error::SyncError::DeviceClockWrong))?;
+    let stamp = Hlc::new(ms, counter, account.device_id).ok_or(StoreError::Corrupt)?;
     let mut clamped = 0usize;
     for row in register::rows_in(&tx, REGISTER)? {
         if row.hlc.ms() <= limit {
             continue;
         }
-        let stamp = device_step(&account.hlc_last, now_ms)?;
-        account.hlc_last = stamp;
         register::put(&tx, &row.restamped(stamp))?;
         clamped = clamped.saturating_add(1);
     }
-    account::save(&tx, &account)?;
     tx.commit()?;
     Ok(clamped)
 }
