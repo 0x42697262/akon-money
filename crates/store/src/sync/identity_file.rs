@@ -126,7 +126,7 @@ impl<'sealer> IdentityStore<'sealer> {
 
     /// Writes the identity file atomically (§8 write order step 2).
     pub fn write(&self, file: &IdentityFile) -> Result<(), StoreError> {
-        let sealed = self.sealer.seal(&file.encode()).map_err(|_| StoreError::Corrupt)?;
+        let sealed = self.sealer.seal(&file.encode()).map_err(|_| StoreError::Keystore)?;
         write_atomic(&self.identity_path(), &sealed)
     }
 
@@ -151,7 +151,7 @@ impl<'sealer> IdentityStore<'sealer> {
         let kept = self.kept_copies();
         let mut file = kept.iter().fold(main, |found, (_, read)| combine(found, read.clone())).file();
         file.raise(account_id, marks);
-        let sealed = self.sealer.seal(&file.encode()).map_err(|_| StoreError::Corrupt)?;
+        let sealed = self.sealer.seal(&file.encode()).map_err(|_| StoreError::Keystore)?;
         if main_state == MarksRead::Unreadable {
             if let Some(free) =
                 self.kept_marks_paths().into_iter().find(|slot| !kept.iter().any(|(path, _)| path == slot))

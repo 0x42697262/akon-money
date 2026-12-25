@@ -108,3 +108,9 @@ pub(crate) fn raise_device_seq(conn: &Connection, device: Uuid, device_seq: i64)
     )?;
     Ok(())
 }
+
+/// How many captured edits wait in the outbox (not yet acknowledged by the server).
+pub fn pending_count(conn: &Connection) -> Result<u64, StoreError> {
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM sync_outbox", [], |row| row.get(0))?;
+    Ok(u64::try_from(count).unwrap_or_default())
+}

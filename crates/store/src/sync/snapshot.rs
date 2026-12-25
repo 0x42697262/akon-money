@@ -93,6 +93,20 @@ pub fn committed(conn: &mut Connection, snapshot_id: &str, snapshot: &Snapshot) 
     Ok(())
 }
 
+/// The server already holds this device's own snapshot `snapshot_id` at `base_seq`: its commit
+/// went through but the answer was lost (§14.2). Records it as committed, as [`committed`] would
+/// have, without touching the register or the outbox; this device's first snapshot covers none of
+/// its own ops, so there is nothing to prune.
+pub fn adopt_committed(conn: &mut Connection, snapshot_id: &str, base_seq: u64) -> Result<(), StoreError> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let mut account = account::load(&tx)?.ok_or(StoreError::Corrupt)?;
+    account.snapshot_id = Some(snapshot_id.to_string());
+    account.snapshot_base_seq = base_seq;
+    account::save(&tx, &account)?;
+    tx.commit()?;
+    Ok(())
+}
+
 /// TEST ONLY (feature `plaintext-sync`): the app loads through [`load_sealed`].
 ///
 /// Loads a snapshot into the live register (a `410` or a fresh start, §11): every entity and held

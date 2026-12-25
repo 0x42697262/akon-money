@@ -538,6 +538,19 @@ const SEED_TAGS: &[(i64, &str, &str)] = &[
     (101, "Untracked", "#8E8E93"),
 ];
 
+/// Whether the tags are exactly the seeded ones (same ids, names and colors, none added or
+/// removed): a fresh install's tags, which a join may replace without counting them as data.
+pub(crate) fn tags_are_seed(conn: &Connection) -> Result<bool, StoreError> {
+    let mut statement = conn.prepare("SELECT id, name, color FROM tags ORDER BY id")?;
+    let tags = statement
+        .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut seed: Vec<(i64, &str, &str)> = SEED_TAGS.to_vec();
+    seed.sort_by_key(|tag| tag.0);
+    Ok(tags.len() == seed.len()
+        && tags.iter().zip(&seed).all(|(tag, seeded)| tag.0 == seeded.0 && tag.1 == seeded.1 && tag.2 == seeded.2))
+}
+
 fn seed_tags(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {
     let now = now.to_rfc3339();
     for (id, name, color) in SEED_TAGS {

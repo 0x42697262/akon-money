@@ -13,7 +13,8 @@ fun errorMessage(code: ErrorCode): String = errorMessage(LocalResources.current,
 
 fun errorMessage(resources: Resources, code: ErrorCode): String = with(resources) {
     entryMessage(code) ?: tagMessage(code) ?: currencyMessage(code) ?: backupMessage(code)
-        ?: csvFileMessage(code) ?: csvRowMessage(code) ?: csvRateMessage(code) ?: systemMessage(code)
+        ?: csvFileMessage(code) ?: csvRowMessage(code) ?: csvRateMessage(code) ?: syncMessage(code)
+        ?: systemMessage(code)
 }
 
 private fun Resources.entryMessage(code: ErrorCode): String? = when (code) {
@@ -146,6 +147,63 @@ private fun Resources.csvRateRowMessage(code: ErrorCode): String? = when (code) 
     is ErrorCode.CsvMainColumnsRequired ->
         getString(R.string.error_csv_main_columns_required, code.line, code.currency)
 
+    else -> null
+}
+
+private fun Resources.syncMessage(code: ErrorCode): String? =
+    syncPassphraseMessage(code) ?: syncKeyMessage(code) ?: syncServerMessage(code) ?: syncStateMessage(code)
+
+private fun Resources.syncPassphraseMessage(code: ErrorCode): String? = when (code) {
+    is ErrorCode.SyncPassphraseTooShort -> getString(R.string.error_sync_passphrase_too_short, code.min)
+    is ErrorCode.SyncPassphraseTooLong -> getString(R.string.error_sync_passphrase_too_long, code.max)
+    ErrorCode.SyncPassphraseBlocklisted -> getString(R.string.error_sync_passphrase_blocklisted)
+    ErrorCode.SyncPassphraseWeak -> getString(R.string.error_sync_passphrase_weak)
+    ErrorCode.SyncPassphraseUnchanged -> getString(R.string.error_sync_passphrase_unchanged)
+    is ErrorCode.SyncAccountNameInvalid -> getString(R.string.error_sync_account_name_invalid, code.min, code.max)
+    ErrorCode.SyncAccountNameTaken -> getString(R.string.error_sync_account_name_taken)
+    ErrorCode.SyncAlreadyRegistered -> getString(R.string.error_sync_already_registered)
+    ErrorCode.SyncLoginFailed -> getString(R.string.error_sync_login_failed)
+    else -> null
+}
+
+private fun Resources.syncKeyMessage(code: ErrorCode): String? = when (code) {
+    ErrorCode.SyncRecoveryKeyTypo -> getString(R.string.error_sync_recovery_key_typo)
+    ErrorCode.SyncRecoveryKeyLastGroupWrong -> getString(R.string.error_sync_recovery_key_last_group_wrong)
+    ErrorCode.SyncRecoveryKeyUnavailable -> getString(R.string.error_sync_recovery_key_unavailable)
+    ErrorCode.SyncRecoveryFailed -> getString(R.string.error_sync_recovery_failed)
+    ErrorCode.SyncServerKeyMismatch -> getString(R.string.error_sync_server_key_mismatch)
+    is ErrorCode.SyncTamperSuspected -> getString(R.string.error_sync_tamper_suspected)
+    ErrorCode.SyncKeyEpochChanged -> getString(R.string.error_sync_key_epoch_changed)
+    ErrorCode.SyncDeviceRevoked -> getString(R.string.error_sync_device_revoked)
+    is ErrorCode.SyncDeviceLimitReached -> getString(R.string.error_sync_device_limit_reached, code.max)
+    ErrorCode.SyncReauthRequired -> getString(R.string.error_sync_reauth_required)
+    else -> null
+}
+
+private fun Resources.syncServerMessage(code: ErrorCode): String? = when (code) {
+    ErrorCode.SyncClockPoisoned -> getString(R.string.error_sync_clock_poisoned)
+    ErrorCode.SyncDeviceClockWrong -> getString(R.string.error_sync_device_clock_wrong)
+    is ErrorCode.SyncValueTooLarge -> getString(R.string.error_sync_value_too_large)
+    ErrorCode.SyncAccountDeleted -> getString(R.string.error_sync_account_deleted)
+    ErrorCode.SyncAppTooOld -> getString(R.string.error_sync_app_too_old)
+    ErrorCode.SyncQuotaExceeded -> getString(R.string.error_sync_quota_exceeded)
+    is ErrorCode.SyncRateLimited -> getString(R.string.error_sync_rate_limited, code.retryAfterS)
+    is ErrorCode.SyncUnavailable -> getString(R.string.error_sync_unavailable, code.retryAfterS)
+    ErrorCode.SyncNetworkFailed -> getString(R.string.error_sync_network_failed)
+    ErrorCode.SyncServerFailed -> getString(R.string.error_sync_server_failed)
+    else -> null
+}
+
+private fun Resources.syncStateMessage(code: ErrorCode): String? = when (code) {
+    ErrorCode.SyncCryptoFailed -> getString(R.string.error_sync_crypto_failed)
+    ErrorCode.SyncKeystoreFailed -> getString(R.string.error_sync_keystore_failed)
+    ErrorCode.SyncResetPassphraseReused -> getString(R.string.error_sync_reset_passphrase_reused)
+    ErrorCode.SyncResetKeepNeedsConfirmation -> getString(R.string.error_sync_reset_keep_needs_confirmation)
+    ErrorCode.SyncNotConfigured -> getString(R.string.error_sync_not_configured)
+    ErrorCode.SyncNotSignedIn -> getString(R.string.error_sync_not_signed_in)
+    ErrorCode.SyncIdentityUnknown -> getString(R.string.error_sync_identity_unknown)
+    ErrorCode.SyncSignInReplacesData -> getString(R.string.error_sync_sign_in_replaces_data)
+    ErrorCode.SyncAccountEmpty -> getString(R.string.error_sync_account_empty)
     else -> null
 }
 

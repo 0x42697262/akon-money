@@ -17,6 +17,7 @@ older-schema files keep the bytes they had when their schema was current.
 | `synthetic-tags.json` | `Tag[]` as `list_tags` returns them | same |
 | `sync/vectors.json` | Frozen sync crypto vectors (`docs/sync-protocol.md` §19.2): every key label, `W_p` and `W_r`, the recovery key form and checksum, an envelope, the payload JSON of each kind, the snapshot chunk AAD and Argon2id at the protocol's parameters; checked against Python's `hmac`/`hashlib` when made | generated once with `AKON_WRITE_SYNC_VECTORS=1 cargo test -p sync --test vectors` (frozen; the test never overwrites it) |
 | `goldens/*.json` | Outputs of the original TypeScript analytics engines over `synthetic-expenses.json` (frozen; the TS app was removed) | generated before e03f012 |
+| `goldens/pending-rebase/` | `input.json` (six expenses and a main currency setting) and `analyze.json`, the pending-rebase count and the two baseline sums computed by hand (`docs/sync-protocol.md` §7.5, §19.1 C10) | written by hand in sync phase 5a |
 
 ## What the dataset contains on purpose
 

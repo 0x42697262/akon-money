@@ -1,4 +1,6 @@
 use store::error::{BackupValueProblem, ErrorCode, SavedRateProblem, StoreError};
+use sync::error::TamperCheck;
+use sync::kind::EntityKind;
 
 /// Every failure crosses the boundary as its [`ErrorCode`] (what Kotlin shows) and a `detail`
 /// (English, for the debug log only).
@@ -37,7 +39,8 @@ impl From<StoreError> for FfiError {
             | StoreError::Io(_)
             | StoreError::UnreadableDate { .. }
             | StoreError::Sync(_)
-            | StoreError::Corrupt => FfiError::Storage { code, detail },
+            | StoreError::Corrupt
+            | StoreError::Keystore => FfiError::Storage { code, detail },
         }
     }
 }
@@ -128,6 +131,62 @@ pub enum ErrorCode {
     StorageFailed,
     FileFailed,
     ConnectionUnavailable,
+    SyncPassphraseTooShort { min: i64 },
+    SyncPassphraseTooLong { max: i64 },
+    SyncPassphraseBlocklisted,
+    SyncPassphraseWeak,
+    SyncPassphraseUnchanged,
+    SyncAccountNameInvalid { min: i64, max: i64 },
+    SyncAccountNameTaken,
+    SyncAlreadyRegistered,
+    SyncLoginFailed,
+    SyncRecoveryKeyTypo,
+    SyncRecoveryKeyLastGroupWrong,
+    SyncRecoveryKeyUnavailable,
+    SyncRecoveryFailed,
+    SyncServerKeyMismatch,
+    SyncTamperSuspected { check: TamperCheck },
+    SyncKeyEpochChanged,
+    SyncDeviceRevoked,
+    SyncDeviceLimitReached { max: i64 },
+    SyncReauthRequired,
+    SyncClockPoisoned,
+    SyncDeviceClockWrong,
+    SyncValueTooLarge { kind: EntityKind },
+    SyncAccountDeleted,
+    SyncAppTooOld,
+    SyncQuotaExceeded,
+    SyncRateLimited { retry_after_s: i64 },
+    SyncUnavailable { retry_after_s: i64 },
+    SyncNetworkFailed,
+    SyncServerFailed,
+    SyncCryptoFailed,
+    SyncKeystoreFailed,
+    SyncResetPassphraseReused,
+    SyncResetKeepNeedsConfirmation,
+    SyncNotConfigured,
+    SyncNotSignedIn,
+    SyncIdentityUnknown,
+    SyncSignInReplacesData,
+    SyncAccountEmpty,
+}
+
+#[uniffi::remote(Enum)]
+pub enum TamperCheck {
+    SeqGap,
+    Rollback,
+    DeviceSeq,
+    OwnOps,
+    Header,
+    Aead,
+}
+
+#[uniffi::remote(Enum)]
+pub enum EntityKind {
+    Expense,
+    Tag,
+    Setting,
+    Rate,
 }
 
 #[cfg(test)]

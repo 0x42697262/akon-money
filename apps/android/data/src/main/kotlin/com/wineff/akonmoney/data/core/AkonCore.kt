@@ -2,9 +2,14 @@ package com.wineff.akonmoney.data.core
 
 import com.wineff.akonmoney.ffi.BackupSummaryOut
 import com.wineff.akonmoney.ffi.CurrencyOut
+import com.wineff.akonmoney.ffi.HttpSender
+import com.wineff.akonmoney.ffi.KeystoreSealer
 import com.wineff.akonmoney.ffi.SpendingTierOut
 import com.wineff.akonmoney.ffi.Store
 import com.wineff.akonmoney.ffi.StoreInterface
+import com.wineff.akonmoney.ffi.SyncClient
+import com.wineff.akonmoney.ffi.SyncClientInterface
+import com.wineff.akonmoney.ffi.SyncConfig
 import com.wineff.akonmoney.ffi.WhatIfBaselineRecord
 import com.wineff.akonmoney.ffi.WhatIfEditInput
 import com.wineff.akonmoney.ffi.WhatIfGoalOut
@@ -62,6 +67,8 @@ internal interface AkonCore : AutoCloseable {
     fun whatIfRule(tag: String, edit: WhatIfEditInput, exponent: Int): WhatIfRuleRecord
 
     fun whatIfRules(exponent: Int): WhatIfRulesOut
+
+    fun syncClient(config: SyncConfig, sealer: KeystoreSealer, sender: HttpSender): SyncClientInterface? = null
 }
 
 internal class FfiCore(path: String) : AkonCore {
@@ -112,6 +119,9 @@ internal class FfiCore(path: String) : AkonCore {
         ffiWhatIfRule(tag, edit, exponent.toUInt())
 
     override fun whatIfRules(exponent: Int): WhatIfRulesOut = ffiWhatIfRules(exponent.toUInt())
+
+    override fun syncClient(config: SyncConfig, sealer: KeystoreSealer, sender: HttpSender): SyncClientInterface =
+        SyncClient(opened, config, sealer, sender)
 
     override fun close() = opened.close()
 }

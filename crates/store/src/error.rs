@@ -197,6 +197,108 @@ pub enum ErrorCode {
     FileFailed,
     #[error("database connection is unavailable after an earlier failure")]
     ConnectionUnavailable,
+    #[error("the passphrase needs at least {min} characters")]
+    SyncPassphraseTooShort { min: i64 },
+    #[error("the passphrase can have at most {max} characters")]
+    SyncPassphraseTooLong { max: i64 },
+    #[error("the passphrase is too common")]
+    SyncPassphraseBlocklisted,
+    #[error("the passphrase is too easy to guess")]
+    SyncPassphraseWeak,
+    #[error("the new passphrase is the current one")]
+    SyncPassphraseUnchanged,
+    #[error("the account name needs {min} to {max} characters")]
+    SyncAccountNameInvalid { min: i64, max: i64 },
+    #[error("the account name is taken")]
+    SyncAccountNameTaken,
+    #[error("the account was created already; sign in")]
+    SyncAlreadyRegistered,
+    #[error("the account name or passphrase is wrong")]
+    SyncLoginFailed,
+    #[error("the recovery key has a typo")]
+    SyncRecoveryKeyTypo,
+    #[error("that is not the last group of the recovery key")]
+    SyncRecoveryKeyLastGroupWrong,
+    #[error("the recovery key is no longer available; create a new one")]
+    SyncRecoveryKeyUnavailable,
+    #[error("the account name or recovery key is wrong")]
+    SyncRecoveryFailed,
+    #[error("the server's key is not the expected one")]
+    SyncServerKeyMismatch,
+    #[error("the server returned data that fails a tamper check")]
+    SyncTamperSuspected { check: sync::error::TamperCheck },
+    #[error("the account's keys changed; sign in again")]
+    SyncKeyEpochChanged,
+    #[error("this device was signed out; sign in again")]
+    SyncDeviceRevoked,
+    #[error("the account has the most devices it can have ({max})")]
+    SyncDeviceLimitReached { max: i64 },
+    #[error("confirm the passphrase again")]
+    SyncReauthRequired,
+    #[error("an entity's clock is too far in the future; rotate keys")]
+    SyncClockPoisoned,
+    #[error("this device's clock is wrong")]
+    SyncDeviceClockWrong,
+    #[error("a value is too large to sync")]
+    SyncValueTooLarge { kind: sync::kind::EntityKind },
+    #[error("the account was deleted")]
+    SyncAccountDeleted,
+    #[error("this app is too old for the account's data")]
+    SyncAppTooOld,
+    #[error("the account is out of space")]
+    SyncQuotaExceeded,
+    #[error("too many requests; try again in {retry_after_s} s")]
+    SyncRateLimited { retry_after_s: i64 },
+    #[error("the sync server is unavailable; try again in {retry_after_s} s")]
+    SyncUnavailable { retry_after_s: i64 },
+    #[error("the sync server could not be reached")]
+    SyncNetworkFailed,
+    #[error("the sync server refused the request")]
+    SyncServerFailed,
+    #[error("a cryptographic operation could not run")]
+    SyncCryptoFailed,
+    #[error("the device keystore failed")]
+    SyncKeystoreFailed,
+    #[error("the reset needs a passphrase other than the one used to sign in")]
+    SyncResetPassphraseReused,
+    #[error("keeping the passphrase used to sign in needs a confirmation")]
+    SyncResetKeepNeedsConfirmation,
+    #[error("sync is not configured in this build")]
+    SyncNotConfigured,
+    #[error("sign in to sync")]
+    SyncNotSignedIn,
+    #[error("this device's sync identity cannot be read; sign in again")]
+    SyncIdentityUnknown,
+    #[error("signing in replaces this phone's data; confirm first")]
+    SyncSignInReplacesData,
+    #[error("the account has no data yet; confirm that this phone's data becomes the account's")]
+    SyncAccountEmpty,
+}
+
+/// The catalog entry of a sync rule's failure (`docs/sync-protocol.md` §16 client codes).
+pub fn sync_code(error: sync::error::SyncError) -> ErrorCode {
+    use sync::error::SyncError;
+    match error {
+        SyncError::ClockPoisoned => ErrorCode::SyncClockPoisoned,
+        SyncError::DeviceClockWrong => ErrorCode::SyncDeviceClockWrong,
+        SyncError::ValueTooLarge { kind } => ErrorCode::SyncValueTooLarge { kind },
+        SyncError::AppTooOld => ErrorCode::SyncAppTooOld,
+        SyncError::TamperSuspected { check } => ErrorCode::SyncTamperSuspected { check },
+        SyncError::KeyEpochChanged => ErrorCode::SyncKeyEpochChanged,
+        SyncError::CryptoFailed => ErrorCode::SyncCryptoFailed,
+        SyncError::RecoveryKeyTypo => ErrorCode::SyncRecoveryKeyTypo,
+        SyncError::PassphraseTooShort { min } => ErrorCode::SyncPassphraseTooShort { min: as_param(min) },
+        SyncError::PassphraseTooLong { max } => ErrorCode::SyncPassphraseTooLong { max: as_param(max) },
+        SyncError::PassphraseBlocklisted => ErrorCode::SyncPassphraseBlocklisted,
+        SyncError::PassphraseWeak => ErrorCode::SyncPassphraseWeak,
+        SyncError::AccountNameInvalid { min, max } => {
+            ErrorCode::SyncAccountNameInvalid { min: as_param(min), max: as_param(max) }
+        }
+        SyncError::LoginFailed => ErrorCode::SyncLoginFailed,
+        SyncError::ServerKeyMismatch => ErrorCode::SyncServerKeyMismatch,
+        SyncError::ResetPassphraseReused => ErrorCode::SyncResetPassphraseReused,
+        SyncError::ResetKeepNeedsConfirmation => ErrorCode::SyncResetKeepNeedsConfirmation,
+    }
 }
 
 /// Converts a count or line number to the `i64` an [`ErrorCode`] carries, saturating.
@@ -221,14 +323,17 @@ pub enum StoreError {
     /// Filesystem failure while reading or writing a backup file.
     #[error("file error: {0}")]
     Io(#[from] std::io::Error),
-    /// A sync rule refused the write (`docs/sync-protocol.md` §16 client codes). Phase 5 gives these
-    /// their own `ErrorCode` variants; until then nothing reaches them, since nothing is captured
-    /// before sign-up.
+    /// A sync rule refused the write or the flow (`docs/sync-protocol.md` §16 client codes); each
+    /// reaches the user as its own `Sync*` code.
     #[error("sync: {0}")]
     Sync(#[from] sync::error::SyncError),
     /// A sync table holds a value this app cannot read back.
     #[error("unreadable sync data")]
     Corrupt,
+    /// The device keystore could not seal the identity or the marks file (AndroidKeyStore in the
+    /// app): nothing was written.
+    #[error("the keystore could not seal a file")]
+    Keystore,
 }
 
 impl StoreError {
@@ -240,7 +345,9 @@ impl StoreError {
             Self::Db(_) => ErrorCode::StorageFailed,
             Self::UnreadableDate { expense_id } => ErrorCode::ExpenseDateUnreadable { expense_id: *expense_id },
             Self::Io(_) => ErrorCode::FileFailed,
-            Self::Sync(_) | Self::Corrupt => ErrorCode::StorageFailed,
+            Self::Sync(error) => sync_code(*error),
+            Self::Corrupt => ErrorCode::StorageFailed,
+            Self::Keystore => ErrorCode::SyncKeystoreFailed,
         }
     }
 }

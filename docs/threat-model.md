@@ -150,7 +150,7 @@
 | S | Someone pushes a release tag | `v*` tag ruleset; the `release` environment needs the owner's approval (ADR 0022) | now |
 | T | A compromised action or dependency | actions pinned to commit SHAs; Gradle verification metadata; `cargo deny`; caches written only from `main` (ADR 0023) | now |
 | T | A pull request runs with secrets | no `pull_request_target`; read-only token; no secrets in CI (ADR 0023) | now |
-| T | The pinned server key or protocol constants changed in a sneaky commit | they are named constants with known-answer tests; changes are reviewed commits | P3 |
+| T | The pinned server key or protocol constants changed in a sneaky commit | protocol constants are named constants with known-answer tests; the pinned OPAQUE server key is the Gradle property `akon.syncServerKey` (exactly 64 hex digits, parsed by `SyncConfiguration` under a known-answer test), committed for releases in `apps/android/gradle.properties`, so a change is a reviewed commit; a local `-P` or `~/.gradle/gradle.properties` value changes only that machine's builds (phase 5a round 2) | P3, P5 |
 | R | Unreviewed changes to protocol rules | conventional commits, reviewed lanes, mutation testing on the merge and tamper checks | P2 |
 | I | Secrets or real data committed | `keystore.properties` and `*.keystore` gitignored; synthetic fixtures only (ADR 0007); no server secrets in the repo | now, P4 |
 | D | CI caches poisoned | caches saved only on `main`; `gh cache delete --all` after a suspected compromise | now |

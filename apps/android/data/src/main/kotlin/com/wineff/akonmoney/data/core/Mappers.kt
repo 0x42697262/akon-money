@@ -72,6 +72,7 @@ internal fun ExpenseRecordOut.toDomain(currencies: CurrencyTable): Expense = Exp
     tags = tags.map { it.toDomain() },
     amountDisplay = amountDisplay,
     mainAmountDisplay = mainAmountDisplay,
+    pendingRebase = pendingRebase,
 )
 
 internal fun ExpensePageOut.toDomain(currencies: CurrencyTable): Page<Expense> =

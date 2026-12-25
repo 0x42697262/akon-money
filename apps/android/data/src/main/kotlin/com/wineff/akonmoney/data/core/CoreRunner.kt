@@ -57,14 +57,25 @@ internal class CoreRunner(
     private val changeSignal =
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
+    private val localWriteSignal =
+        MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
     val changes: SharedFlow<Unit> = changeSignal.asSharedFlow()
+
+    val localWrites: SharedFlow<Unit> = localWriteSignal.asSharedFlow()
 
     suspend fun <T> call(block: CoreSession.() -> T): T = withContext(dispatcher) {
         reporting { mappingErrors { session.block() } }
     }
 
-    suspend fun <T> write(block: CoreSession.() -> T): T =
-        writeLock.withLock { call(block) }.also { changeSignal.emit(Unit) }
+    suspend fun <T> write(block: CoreSession.() -> T): T = writeLock.withLock { call(block) }.also {
+        changeSignal.emit(Unit)
+        localWriteSignal.emit(Unit)
+    }
+
+    suspend fun <T> syncing(block: () -> T): T = io(block).also { changeSignal.emit(Unit) }
+
+    fun <T> onSession(block: CoreSession.() -> T): T = mappingErrors { session.block() }
 
     suspend fun <T> io(block: () -> T): T = withContext(dispatcher) { reporting { mappingErrors(block) } }
 

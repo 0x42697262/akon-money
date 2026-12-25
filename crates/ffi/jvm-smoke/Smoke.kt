@@ -110,6 +110,27 @@ fun main(args: Array<String>) {
     val comparison = store.compareTags(listOf(-1L), "", "", "Asia/Manila")
     check(comparison.rows.isEmpty() && comparison.grandTotalMinor == 18_900L) { comparison }
 
+    val assessed = com.wineff.akonmoney.ffi.assessPassphrase("short one".toByteArray(), "juan")
+    check(assessed.refusal == ErrorCode.SyncPassphraseTooShort(12L)) { assessed }
+    val typo = runCatching { com.wineff.akonmoney.ffi.checkRecoveryKey("AAAAA-AAAAA".toByteArray()) }.exceptionOrNull()
+    check(typo is FfiException.Validation && typo.code == ErrorCode.SyncRecoveryKeyTypo) { typo.toString() }
+    check(store.pendingRebaseCount() == 0uL) { "pending rebase" }
+    val unconfigured = runCatching {
+        com.wineff.akonmoney.ffi.SyncClient(
+            store,
+            com.wineff.akonmoney.ffi.SyncConfig(ByteArray(0), "/tmp", "/tmp", "Asia/Manila"),
+            object : com.wineff.akonmoney.ffi.KeystoreSealer {
+                override fun seal(plaintext: ByteArray): ByteArray = plaintext
+                override fun unseal(sealed: ByteArray): ByteArray = sealed
+            },
+            object : com.wineff.akonmoney.ffi.HttpSender {
+                override fun send(request: com.wineff.akonmoney.ffi.HttpRequestRecord): com.wineff.akonmoney.ffi.HttpResponseRecord =
+                    throw com.wineff.akonmoney.ffi.HttpFailure.Unreachable()
+            },
+        )
+    }.exceptionOrNull()
+    check(unconfigured is FfiException.Validation && unconfigured.code == ErrorCode.SyncNotConfigured) { unconfigured.toString() }
+
     store.close()
     File(dbPath).delete()
     println("jvm smoke ok")

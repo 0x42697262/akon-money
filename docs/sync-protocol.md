@@ -1801,6 +1801,69 @@ rollback explanation and "Reset the server copy", the removal reason with its re
 recovery key screen (screenshots blocked, last group typed back), and every sync error shown
 through `errorMessage(code)`.
 
+**Phase 5a notes** (the Android plumbing; each is the safest reading where the text above left a
+gap, listed in the phase report as a spec question):
+
+- **The pinned server key comes from the build, not from `PINNED_OPAQUE_SERVER_KEY`.** The app
+  passes the key from the Gradle property `akon.syncServerKey` (via `BuildConfig`) to the FFI
+  facade, which hands it to every OPAQUE flow; the constant in `crates/sync` stays unset, so a
+  library caller without a configured key still fails closed. A build without the property (or
+  with a malformed one) has sync "not configured" (`SyncNotConfigured`) and never contacts a
+  server (`server/cloudflare/README.md` step 9).
+- **Device names are empty in v1.** `login/finish`, `register/finish` and `recovery/finish` carry
+  `device.name` sealed under `K_name`, but a signing-in device has no DK until the login answers,
+  so it cannot seal its own name in the same request. The app sends an empty name and the device
+  list shows dates and which device is the caller; naming a device after sign-in needs a new
+  endpoint (deferred).
+- **Secrets that reach Kotlin.** §6 says secrets go to Kotlin only as the sealed blob. In practice
+  three cross the FFI as byte arrays: the passphrase (typed in Kotlin), the recovery key (shown
+  once; the last group typed back crosses as bytes too, never as a `String`), and the identity and
+  marks plaintexts during one seal or unseal call, because the AndroidKeyStore key that seals them
+  is only reachable from Kotlin. None is logged (a Konsist rule bans Logcat and console output in
+  every main source), stored in `app_state` or kept in a Kotlin field. **Wiping is best effort**
+  (phase 5a round 2): the data layer wipes the byte arrays it builds and the arrays Rust returns,
+  Rust keeps secrets in `Zeroizing`, but the array an unseal returns to Rust and the `RustBuffer`
+  copies UniFFI makes are freed without being zeroed, and a JVM may have copied any array before it
+  was wiped. This is memory hygiene, not a boundary: reading those copies needs code execution in
+  the app's process.
+- **The device-clock check runs both ways.** Before a rotation or a reset the app refuses with
+  `SyncDeviceClockWrong` when its clock is more than `MAX_CLOCK_DRIFT_MS` away from the head's
+  `server_time_ms`, behind or ahead (behind clamps current rows to the past; ahead stamps the clamp
+  in the future, which the next rotation would undo).
+- **Completing an empty account on a device that still holds sync data is refused**
+  (`SyncIdentityUnknown`): §14.2's completion fills a fresh register, so a device with a kept
+  register signs out first; nothing is replaced silently.
+- **A stop only a new sign-in lifts** (phase 5a round 2): `401`/`403` (`SyncDeviceRevoked`), `410`
+  (`SyncAccountDeleted`), a newer key epoch (`SyncKeyEpochChanged`) and a lost first-snapshot race
+  (`SyncSignInReplacesData`, below) are remembered in a plain file next to the identity
+  (`sync-stopped`, not secret). Until a sign-in, a reset or a sign-out removes it, a sync run returns
+  that code without any request, so a revoked token is never sent again, and the status reports it.
+  A sign-in lifts it as soon as it writes its pending identity (§8 step 1–2), so a sign-in that a
+  process death interrupts still resumes on its own (round 3, gate B N-L2).
+- **The first-snapshot race** (§14.2): a device remembers the id of every first snapshot it
+  stages (a plain file, not secret) before committing it. A `SnapshotConflict` that names one of
+  them is this device's own commit whose answer was lost: it is adopted as committed and sync goes
+  on (round 3, gate B N-M1: treating it as a lost race would have forced a join and moved every
+  later edit into the backup). A conflict naming any other snapshot means another device completed
+  the account first: the device must join, which replaces its data, so it does nothing until the
+  user confirms a sign-in with `replace_local_data`; that sign-in is a join (a join backup first),
+  not a re-join, because none of the device's snapshots reached the server.
+- **When a run talks to the server:** the head first; a pull only when the head differs from the
+  cursor (a lower head still pulls, so the rollback check runs); a push only when the outbox has
+  rows; the second pull only after something was pushed. An idle run is one `GET /head`. A local
+  write asks for a sync only when it left a row in the outbox (device-only keys and writes while
+  signed out never do); app start and foreground ask only while signed in and not stopped.
+- **§16 client actions in the app:** `QuotaExceeded` writes a snapshot and retries the push once
+  (then shows the code); `RateLimited` and `Unavailable` schedule the next run after
+  `retry_after_s`, bounded to 1 s up to a day (`MAX_RETRY_AFTER_S`, round 3); `WrapVersionStale` re-reads (a fresh re-auth) and retries a passphrase change or a
+  recovery-key replacement once.
+- **Sign-out revokes this device on the server, best effort,** after its push; if the server is
+  unreachable the device row expires or is removed from another device later. Unpushed edits make
+  sign-out refuse until the user accepts the warning.
+- **The rebase fallback's revoked writers are not fed yet.** `GET /devices` lists live devices
+  only, so a pull's context has no revoked ids and only the `REBASE_FALLBACK_DAYS` fallback of §7.5
+  applies (deferred).
+
 ### 19.5 Mutation tests (review)
 
 The reviewer runs `cargo mutants` on the HLC, merge, materialization, re-join and tamper-check
@@ -1924,3 +1987,4 @@ change to one of these, updates this table in the same commit.
 | L11 | **Recovery impossible** (both secrets lost, or the key silently replaced) | Losing both is unrecoverable by design (ADR 0029); a silent replacement cannot happen (D12) | §14.1 |
 | L12 | **Account deleted on another device** | `410 AccountDeleted` (for `DELETED_ACCOUNT_NOTICE_DAYS`) instead of an endless `LoginFailed`; the device offers to keep its data locally (sign out) or to sign up again | §15, §16 |
 | L13 | **Sign-up blocked by an oversized value** | The app names it: a setting it reads is trimmed through its screen; a key it no longer reads is offered for removal after a kept backup | §8 |
+| L14 | **Process death during a key rotation** (phase 5a round 2) | After the server accepted `/keys/rotate` the database moves to `e+1`, then the identity file; a death in between leaves the file at `e` and the database at `e+1`, which the app reports as `SyncKeyEpochChanged` (never destructive). A sign-in re-joins and keeps every edit; the rotation's new recovery key was never shown, so it is unconfirmed and created by this device's former id, and the app asks for a new one (§14.1) | §14.5 |

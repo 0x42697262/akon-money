@@ -1,0 +1,11 @@
+{
+  "main_currency_code": "PHP",
+  "expenses": [
+    {"id":1,"amount_minor":10000,"currency_exponent":2,"spent_at":"2026-11-02T12:00:00+08:00","tags":[{"id":0,"name":"Daily Food","color":"#FF9500","category":"Food","is_transfer":false}],"main_amount_minor":10000,"main_currency_exponent":2,"main_currency_code":"PHP"},
+    {"id":2,"amount_minor":500,"currency_exponent":2,"spent_at":"2026-11-03T12:00:00+08:00","tags":[{"id":0,"name":"Daily Food","color":"#FF9500","category":"Food","is_transfer":false}],"main_amount_minor":28150,"main_currency_exponent":2,"main_currency_code":"PHP"},
+    {"id":3,"amount_minor":99999,"currency_exponent":2,"spent_at":"2026-11-04T12:00:00+08:00","tags":[{"id":0,"name":"Daily Food","color":"#FF9500","category":"Food","is_transfer":false}],"main_amount_minor":1785,"main_currency_exponent":2,"main_currency_code":"USD"},
+    {"id":4,"amount_minor":25050,"currency_exponent":2,"spent_at":"2026-11-05T12:00:00+08:00","tags":[{"id":9,"name":"Savings","color":"#34C759","category":"Transfers","is_transfer":true}],"main_amount_minor":25050,"main_currency_exponent":2,"main_currency_code":"PHP"},
+    {"id":5,"amount_minor":0,"currency_exponent":2,"spent_at":"2026-11-06T12:00:00+08:00","tags":[],"main_amount_minor":0,"main_currency_exponent":2,"main_currency_code":"EUR"},
+    {"id":6,"amount_minor":4200,"currency_exponent":2,"spent_at":"2026-11-07T12:00:00+08:00","tags":[],"main_amount_minor":4200,"main_currency_exponent":2}
+  ]
+}

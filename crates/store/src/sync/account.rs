@@ -137,3 +137,34 @@ pub fn sign_up(conn: &mut Connection, account_id: Uuid, device_id: Uuid, now: Da
     tx.commit()?;
     Ok(())
 }
+
+/// Whether this database holds data a join would replace (§14.3): an expense, a saved rate or a
+/// synced setting, or tags other than the seeded ones (a custom, renamed or deleted tag). A fresh
+/// install's seeded tags and device-only settings do not count.
+pub fn holds_data(conn: &Connection) -> Result<bool, StoreError> {
+    let rows: i64 =
+        conn.query_row("SELECT (SELECT COUNT(*) FROM expenses) + (SELECT COUNT(*) FROM exchange_rates)", [], |row| {
+            row.get(0)
+        })?;
+    if rows > 0 || !crate::db::tags_are_seed(conn)? {
+        return Ok(true);
+    }
+    let mut statement = conn.prepare("SELECT key FROM app_state")?;
+    let keys = statement.query_map([], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(keys.iter().any(|key| !crate::sync::state::is_device_only(key)))
+}
+
+/// Every entity whose payload would be too large to sync (§8, §21 L13), with the setting key when it
+/// is a setting, so the app can name it before a sign-up.
+pub fn oversized(conn: &Connection) -> Result<Vec<(sync::kind::EntityKind, Option<String>)>, StoreError> {
+    let stamp = Hlc::zero(Uuid::nil());
+    let mut found = Vec::new();
+    for state in capture::current_states(conn)? {
+        let key = state.state.get(sync::payload::state::KEY).and_then(|value| value.as_str()).map(str::to_string);
+        let kind = state.kind;
+        if capture::check_size(&state.into_payload(stamp)).is_err() {
+            found.push((kind, key.filter(|_| kind == sync::kind::EntityKind::Setting)));
+        }
+    }
+    Ok(found)
+}

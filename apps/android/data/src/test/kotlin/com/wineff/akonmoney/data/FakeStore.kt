@@ -234,6 +234,8 @@ open class FakeStore : StoreInterface {
 
     override fun schemaVersion(): Long = unsupported()
 
+    override fun pendingRebaseCount(): ULong = 0uL
+
     override fun snapshotDb(destPath: String): Long = unsupported()
 
     override fun updateExpense(id: Long, input: NewExpenseInput, zoneId: String): ExpenseRecordOut = unsupported()

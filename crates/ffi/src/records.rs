@@ -47,11 +47,20 @@ pub struct ExpenseRecordOut {
     pub exchange_rate: String,
     pub rate_source: String,
     pub rate_date: String,
+    /// Positive and in another main currency than the setting's (§7.5): left out of every
+    /// main-currency sum until this device rebases it.
+    #[uniffi(default = false)]
+    pub pending_rebase: bool,
 }
 
 impl ExpenseRecordOut {
     /// `record` with `spent_on` set to the date its `spent_at` falls on in `zone` (empty if unreadable).
-    pub fn in_zone(record: models::ExpenseRecord, zone: &LocalZone) -> Self {
+    pub fn in_zone(record: models::ExpenseRecord, zone: &LocalZone, main_currency_code: &str) -> Self {
+        let pending_rebase = analytics::normalize::is_pending_rebase(
+            u64::try_from(record.amount_minor).unwrap_or_default(),
+            Some(&record.main_currency_code),
+            main_currency_code,
+        );
         let spent_on = zone.local_date_key(&record.spent_at).unwrap_or_default();
         Self {
             id: record.id,
@@ -71,6 +80,7 @@ impl ExpenseRecordOut {
             exchange_rate: record.exchange_rate,
             rate_source: record.rate_source,
             rate_date: record.rate_date,
+            pending_rebase,
         }
     }
 }
@@ -273,9 +283,13 @@ pub struct ExpensePageOut {
 
 impl ExpensePageOut {
     /// `page` with each record's `spent_on` read in `zone`.
-    pub fn in_zone(page: models::Page<models::ExpenseRecord>, zone: &LocalZone) -> Self {
+    pub fn in_zone(page: models::Page<models::ExpenseRecord>, zone: &LocalZone, main_currency_code: &str) -> Self {
         Self {
-            items: page.items.into_iter().map(|record| ExpenseRecordOut::in_zone(record, zone)).collect(),
+            items: page
+                .items
+                .into_iter()
+                .map(|record| ExpenseRecordOut::in_zone(record, zone, main_currency_code))
+                .collect(),
             total: page.total as i64,
             page: page.page as i64,
             page_size: page.page_size as i64,

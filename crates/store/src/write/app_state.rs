@@ -13,6 +13,16 @@ pub fn put(conn: &mut Connection, key: &str, value: &str, now: DateTime<Utc>) ->
     Ok(entry)
 }
 
+/// Deletes the setting `key` (a key no screen reads any more, removed before sign-up so the
+/// sign-up is not blocked by a value too large to sync, §8). Missing keys are not an error.
+pub fn remove(conn: &mut Connection, key: &str, now: DateTime<Utc>) -> Result<(), StoreError> {
+    let tx = conn.transaction()?;
+    tx.execute("DELETE FROM app_state WHERE key = ?1", params![key])?;
+    crate::sync::capture::flush(&tx, now)?;
+    tx.commit()?;
+    Ok(())
+}
+
 pub(crate) fn put_in(
     conn: &Connection,
     key: &str,

@@ -3,7 +3,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::collections::HashMap;
 
 use analytics::money::report_exponent;
-use analytics::normalize::{filter_by_date_range, spending_only, LocalZone};
+use analytics::normalize::{filter_by_date_range, settle, spending_only, InMainCurrency, LocalZone, Settled};
 use analytics::overview::Period;
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::Connection;
@@ -39,29 +39,51 @@ fn counted_minor(stored: i64) -> u64 {
     u64::try_from(stored).unwrap_or_default()
 }
 
-fn analytics_records(records: Vec<store::models::ExpenseRecord>) -> Vec<analytics::input::Expense> {
+fn in_main_currency(records: Vec<store::models::ExpenseRecord>) -> Vec<InMainCurrency> {
     records
         .into_iter()
-        .map(|record| analytics::input::Expense {
-            id: record.id,
-            amount_minor: counted_minor(record.amount_minor),
-            currency_exponent: record.currency_exponent,
-            spent_at: record.spent_at,
-            main_amount_minor: Some(counted_minor(record.main_amount_minor)),
-            main_currency_exponent: Some(record.main_currency_exponent),
-            tags: record
-                .tags
-                .into_iter()
-                .map(|tag| analytics::input::TagRef {
-                    id: tag.id,
-                    name: tag.name,
-                    color: tag.color,
-                    category: tag.category,
-                    is_transfer: tag.is_transfer,
-                })
-                .collect(),
+        .map(|record| InMainCurrency {
+            main_currency_code: Some(record.main_currency_code.clone()),
+            expense: analytics::input::Expense {
+                id: record.id,
+                amount_minor: counted_minor(record.amount_minor),
+                currency_exponent: record.currency_exponent,
+                spent_at: record.spent_at,
+                main_amount_minor: Some(counted_minor(record.main_amount_minor)),
+                main_currency_exponent: Some(record.main_currency_exponent),
+                tags: record
+                    .tags
+                    .into_iter()
+                    .map(|tag| analytics::input::TagRef {
+                        id: tag.id,
+                        name: tag.name,
+                        color: tag.color,
+                        category: tag.category,
+                        is_transfer: tag.is_transfer,
+                    })
+                    .collect(),
+            },
         })
         .collect()
+}
+
+/// The main currency setting's code.
+fn main_code(conn: &Connection) -> Result<&'static str, FfiError> {
+    Ok(store::write::currency::main_currency(conn)?.code)
+}
+
+/// The settled records every report counts: an expense in another main currency than the
+/// setting's ("pending rebase", §7.5) is left out, so two main currencies are never added.
+fn settled(conn: &Connection, records: Vec<store::models::ExpenseRecord>) -> Result<Settled, FfiError> {
+    let main = store::write::currency::main_currency(conn)?;
+    Ok(settle(&in_main_currency(records), main.code))
+}
+
+fn analytics_records(
+    conn: &Connection,
+    records: Vec<store::models::ExpenseRecord>,
+) -> Result<Vec<analytics::input::Expense>, FfiError> {
+    Ok(settled(conn, records)?.counted)
 }
 
 fn analytics_tags(tags: Vec<store::models::Tag>) -> Vec<analytics::input::TagRef> {
@@ -94,6 +116,14 @@ impl Store {
         Ok(Self { conn: Mutex::new(conn), path: Mutex::new(path) })
     }
 
+    /// How many expenses are "pending rebase" (§7.5): positive, in another main currency than the
+    /// setting's, and left out of every report until this device rebases them.
+    pub fn pending_rebase_count(&self) -> Result<u64, FfiError> {
+        let conn = self.conn()?;
+        let records = store::read::expenses::all(&conn)?;
+        Ok(u64::try_from(settled(&conn, records)?.pending_rebase).unwrap_or(u64::MAX))
+    }
+
     pub fn schema_version(&self) -> Result<i64, FfiError> {
         let conn = self.conn()?;
         conn.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -104,7 +134,11 @@ impl Store {
     pub fn create_expense(&self, input: NewExpenseInput, zone_id: String) -> Result<ExpenseRecordOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
-        Ok(ExpenseRecordOut::in_zone(store::write::expenses::create(&mut conn, &input.into(), now())?, &zone))
+        Ok(ExpenseRecordOut::in_zone(
+            store::write::expenses::create(&mut conn, &input.into(), now())?,
+            &zone,
+            main_code(&conn)?,
+        ))
     }
 
     pub fn update_expense(
@@ -115,14 +149,22 @@ impl Store {
     ) -> Result<ExpenseRecordOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
-        Ok(ExpenseRecordOut::in_zone(store::write::expenses::update(&mut conn, id, &input.into(), now())?, &zone))
+        Ok(ExpenseRecordOut::in_zone(
+            store::write::expenses::update(&mut conn, id, &input.into(), now())?,
+            &zone,
+            main_code(&conn)?,
+        ))
     }
 
     /// Sets only the `spent_at` of expense `id`, as a create would normalize it.
     pub fn set_spent_at(&self, id: i64, spent_at: String, zone_id: String) -> Result<ExpenseRecordOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
-        Ok(ExpenseRecordOut::in_zone(store::write::expenses::set_spent_at(&mut conn, id, &spent_at, now())?, &zone))
+        Ok(ExpenseRecordOut::in_zone(
+            store::write::expenses::set_spent_at(&mut conn, id, &spent_at, now())?,
+            &zone,
+            main_code(&conn)?,
+        ))
     }
 
     /// The expenses every dated read leaves out because their `spent_at` has no usable date.
@@ -140,9 +182,10 @@ impl Store {
     pub fn delete_expenses(&self, ids: Vec<i64>, zone_id: String) -> Result<Vec<ExpenseRecordOut>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
+        let main = main_code(&conn)?;
         Ok(store::write::expenses::delete_many(&mut conn, &ids, now())?
             .into_iter()
-            .map(|record| ExpenseRecordOut::in_zone(record, &zone))
+            .map(|record| ExpenseRecordOut::in_zone(record, &zone, main))
             .collect())
     }
 
@@ -153,29 +196,34 @@ impl Store {
     ) -> Result<Vec<ExpenseRecordOut>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
+        let main = main_code(&conn)?;
         let rows: Vec<store::models::NewExpense> = inputs.into_iter().map(Into::into).collect();
         Ok(store::write::expenses::restore_many(&mut conn, &rows, now())?
             .into_iter()
-            .map(|record| ExpenseRecordOut::in_zone(record, &zone))
+            .map(|record| ExpenseRecordOut::in_zone(record, &zone, main))
             .collect())
     }
 
     pub fn get_expense(&self, id: i64, zone_id: String) -> Result<ExpenseRecordOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        Ok(ExpenseRecordOut::in_zone(store::read::expenses::get(&conn, id)?, &zone))
+        Ok(ExpenseRecordOut::in_zone(store::read::expenses::get(&conn, id)?, &zone, main_code(&conn)?))
     }
 
     pub fn list_expenses(&self, query: ExpenseQueryInput, zone_id: String) -> Result<ExpensePageOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        Ok(ExpensePageOut::in_zone(store::read::expenses::list(&conn, &query.into(), &zone)?, &zone))
+        Ok(ExpensePageOut::in_zone(store::read::expenses::list(&conn, &query.into(), &zone)?, &zone, main_code(&conn)?))
     }
 
     pub fn day_summaries(&self, query: ExpenseQueryInput, zone_id: String) -> Result<Vec<DaySummaryOut>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        Ok(store::read::expenses::day_summaries(&conn, &query.into(), &zone)?
+        let main = main_code(&conn)?;
+        let counts = |amount_minor: i64, code: &str| {
+            !analytics::normalize::is_pending_rebase(u64::try_from(amount_minor).unwrap_or_default(), Some(code), main)
+        };
+        Ok(store::read::expenses::day_summaries_counting(&conn, &query.into(), &zone, &counts)?
             .into_iter()
             .map(DaySummaryOut::from)
             .collect())
@@ -344,7 +392,7 @@ impl Store {
     pub fn analyze(&self, from: String, to: String, zone_id: String) -> Result<AnalyticsReportOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
+        let records = analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?;
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
         Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, &zone)))
     }
@@ -352,7 +400,7 @@ impl Store {
     pub fn analyze_spending(&self, from: String, to: String, zone_id: String) -> Result<AnalyticsReportOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let records = spending_only(&analytics_records(store::read::expenses::dated(&conn, &zone)?));
+        let records = spending_only(&analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?);
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
         Ok(AnalyticsReportOut::new(analytics::report::analyze(&clipped, &zone)))
     }
@@ -367,8 +415,9 @@ impl Store {
     ) -> Result<DrillDownOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
+        let main = main_code(&conn)?;
         let rows = store::read::expenses::dated(&conn, &zone)?;
-        let records = analytics_records(rows.clone());
+        let records = analytics_records(&conn, rows.clone())?;
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
         let drill = analytics::drill_down::drill_down(&records, &filter.into(), period, date_of(&today)?, &zone);
         let mut by_id: HashMap<i64, store::models::ExpenseRecord> = rows.into_iter().map(|row| (row.id, row)).collect();
@@ -376,7 +425,7 @@ impl Store {
             .expense_ids
             .iter()
             .filter_map(|id| by_id.remove(id))
-            .map(|record| ExpenseRecordOut::in_zone(record, &zone))
+            .map(|record| ExpenseRecordOut::in_zone(record, &zone, main))
             .collect();
         Ok(DrillDownOut::new(drill, expenses))
     }
@@ -390,7 +439,7 @@ impl Store {
     ) -> Result<OverviewOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
+        let records = analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?;
         let today = date_of(&today)?;
         let group_by: analytics::overview::GroupBy = group_by.into();
         let parts = ranges
@@ -411,7 +460,7 @@ impl Store {
     ) -> Result<AnalyticsReportOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let records = spending_only(&analytics_records(store::read::expenses::dated(&conn, &zone)?));
+        let records = spending_only(&analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?);
         let parts = ranges
             .iter()
             .map(|range| {
@@ -430,8 +479,9 @@ impl Store {
     ) -> Result<DrillDownOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
+        let main = main_code(&conn)?;
         let rows = store::read::expenses::dated(&conn, &zone)?;
-        let records = analytics_records(rows.clone());
+        let records = analytics_records(&conn, rows.clone())?;
         let today = date_of(&today)?;
         let drills = parts
             .into_iter()
@@ -447,7 +497,7 @@ impl Store {
             .expense_ids
             .iter()
             .filter_map(|id| by_id.remove(id))
-            .map(|record| ExpenseRecordOut::in_zone(record, &zone))
+            .map(|record| ExpenseRecordOut::in_zone(record, &zone, main))
             .collect();
         expenses.sort_by(|left, right| right.spent_at.cmp(&left.spent_at));
         Ok(DrillDownOut::new(merged, expenses))
@@ -463,7 +513,7 @@ impl Store {
     ) -> Result<OverviewOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
+        let records = analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?;
         let period = Period { from: date_of(&from_date)?, to: date_of(&to_date)? };
         let overview =
             analytics::overview::overview_grouped(&records, period, date_of(&today)?, group_by.into(), &zone);
@@ -473,7 +523,7 @@ impl Store {
     pub fn month_pace(&self, today: String, zone_id: String) -> Result<MonthPaceOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
+        let records = analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?;
         let pace = analytics::overview::month_pace(&records, date_of(&today)?, &zone);
         Ok(MonthPaceOut::new(pace))
     }
@@ -487,7 +537,7 @@ impl Store {
     ) -> Result<CategorySeriesOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
+        let records = analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?;
         let clipped = filter_by_date_range(&records, &from, &to, &zone);
         Ok(CategorySeriesOut::new(analytics::drill::category_series(&clipped, &name, &zone)))
     }
@@ -508,7 +558,7 @@ impl Store {
             .filter_map(|id| by_id.get(id))
             .map(|tag| analytics::drill::CompareTag { id: tag.id, name: tag.name.clone(), color: tag.color.clone() })
             .collect();
-        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
+        let records = analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?;
         let mut clipped = filter_by_date_range(&records, &from, &to, &zone);
         clipped.sort_by_key(|record| zone.local_date_key(&record.spent_at));
         Ok(TagComparisonOut::new(analytics::drill::compare_tags(&clipped, &tags, &zone)))
@@ -523,7 +573,7 @@ impl Store {
     ) -> Result<ExtendedReportOut, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
+        let records = analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?;
         let units = Units(report_exponent(&records));
         let options = options.into_options(from, to, units);
         Ok(ExtendedReportOut::new(analytics::extended::extended_metrics(&records, &options, &zone), units))
@@ -555,7 +605,7 @@ impl Store {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
         let tags = analytics_tags(store::read::tags::list(&conn)?);
-        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
+        let records = analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?;
         Ok(analytics::impulse::report(&records, &tags, &options, &zone).into())
     }
 
@@ -592,7 +642,7 @@ impl Store {
         let steps = steps.into_iter().map(IncomeStepInput::into_step).collect::<Result<Vec<_>, _>>()?;
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn, &zone)?);
+        let records = analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?;
         Ok(analytics::inflation_steps::lifestyle_inflation_steps(&records, &steps, date_of(&as_of)?, &zone).into())
     }
 
@@ -608,10 +658,11 @@ impl Store {
         let history = store::models::ExpenseQuery { from: None, to: None, ..bounded.clone() };
         let conn = self.conn()?;
         let ids = store::read::expenses::ids(&conn, &history, &zone)?;
-        let records: Vec<analytics::input::Expense> = analytics_records(store::read::expenses::dated(&conn, &zone)?)
-            .into_iter()
-            .filter(|record| ids.contains(&record.id))
-            .collect();
+        let records: Vec<analytics::input::Expense> =
+            analytics_records(&conn, store::read::expenses::dated(&conn, &zone)?)?
+                .into_iter()
+                .filter(|record| ids.contains(&record.id))
+                .collect();
         let first_spending = records
             .iter()
             .filter(|record| analytics::normalize::is_spending_expense(record))
@@ -643,14 +694,14 @@ impl Store {
     ) -> Result<MomentumOut, FfiError> {
         let options = options.into_options(from, to)?;
         let conn = self.conn()?;
-        let records = analytics_records(store::read::expenses::dated(&conn, zone)?);
+        let records = analytics_records(&conn, store::read::expenses::dated(&conn, zone)?)?;
         Ok(analytics::momentum::report(&records, &options, today, zone).into())
     }
 
     pub(crate) fn what_ifs_on(&self, zone: &LocalZone, today: NaiveDate) -> Result<WhatIfReportOut, FfiError> {
         let conn = self.conn()?;
         let tags = analytics_tags(store::read::tags::list(&conn)?);
-        let records = analytics_records(store::read::expenses::dated(&conn, zone)?);
+        let records = analytics_records(&conn, store::read::expenses::dated(&conn, zone)?)?;
         Ok(analytics::scenarios::report(&records, &tags, today, zone).into())
     }
 

@@ -11,10 +11,18 @@ crate-type = ["cdylib", "lib"]
 [dependencies]
 store = { path = "../store" }
 analytics = { path = "../analytics" }
+sync = { path = "../sync" }
+zone = { path = "../zone" }
+serde = { workspace = true }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 chrono = { workspace = true }
 thiserror = { workspace = true }
 uniffi = { workspace = true }
+
+[dev-dependencies]
+sync-server = { path = "../sync-server" }
+rand_core = { version = "=0.6.4", default-features = false, features = ["getrandom"] }
 
 [lints]
 workspace = true
