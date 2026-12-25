@@ -151,6 +151,34 @@ pub fn load_sealed(
     Ok((report, raised))
 }
 
+/// The join of §14.3 from an encrypted snapshot: the snapshot mark of this account (a fresh
+/// install has none), then every chunk's AEAD and the document's place, then [`join`]. Returns
+/// the marks to write to the marks file.
+#[allow(clippy::too_many_arguments)]
+pub fn join_sealed(
+    conn: &mut Connection,
+    account_id: Uuid,
+    device_id: Uuid,
+    chunks: &[Vec<u8>],
+    place: &SnapshotPlace,
+    keys: &EpochKeys,
+    marks: &Marks,
+    context: &PullContext,
+    now: DateTime<Utc>,
+) -> Result<(PageReport, Marks), StoreError> {
+    if place.account_id != account_id {
+        return Err(SyncError::TamperSuspected { check: TamperCheck::Header }.into());
+    }
+    marks.check_snapshot(place.key_epoch, place.base_seq)?;
+    let snapshot = open_snapshot(keys, place, chunks)?;
+    let report =
+        join(conn, account_id, device_id, &snapshot, &place.snapshot_id.hyphenated().to_string(), context, now)?;
+    let mut raised = *marks;
+    raised.raise_snapshot(place.key_epoch, place.base_seq);
+    raised.raise_head(place.key_epoch, place.base_seq);
+    Ok((report, raised))
+}
+
 fn check_snapshot(account: &Account, snapshot: &Snapshot) -> Result<(), StoreError> {
     if snapshot.snapshot_format != SNAPSHOT_FORMAT {
         return Err(SyncError::AppTooOld.into());

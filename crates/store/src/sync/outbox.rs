@@ -80,6 +80,9 @@ pub fn acknowledge(conn: &mut Connection, acks: &[Ack]) -> Result<(), StoreError
     }
     let mut seqs: Vec<u64> = acks.iter().filter_map(|ack| ack.seq).collect();
     seqs.sort_unstable();
+    if let Some(highest) = seqs.last() {
+        account::raise_head_mark(&tx, *highest)?;
+    }
     for seq in seqs {
         if Some(seq) == account.pulled_seq.checked_add(1) {
             account.pulled_seq = seq;

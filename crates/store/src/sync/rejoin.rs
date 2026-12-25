@@ -220,8 +220,14 @@ pub fn stage_sealed_ops(
     let account_id = sync::ids::parse_canonical(&account_text).ok_or(StoreError::Corrupt)?;
     let merged = same_account_marks(conn, account_id, marks)?;
     merged.check_head(key_epoch, page.head_seq)?;
+    if page.head_seq < pulled {
+        return Err(SyncError::TamperSuspected { check: TamperCheck::Rollback }.into());
+    }
     let mut incoming = Vec::with_capacity(page.ops.len());
     for op in page.ops {
+        if op.seq > page.head_seq {
+            return Err(SyncError::TamperSuspected { check: TamperCheck::Rollback }.into());
+        }
         if op.seq <= pulled {
             continue;
         }
@@ -386,6 +392,7 @@ pub fn complete(conn: &mut Connection, context: &PullContext, now: DateTime<Utc>
          INSERT OR IGNORE INTO sync_rejected SELECT * FROM sync_rejoin_stage_rejected;",
     )?;
     tx.execute("INSERT OR IGNORE INTO sync_former_ids (device_id) VALUES (?1)", [id_text(account.device_id)])?;
+    let epoch_changed = account.key_epoch != key_epoch;
     account.account_id = account_id;
     account.device_id = new_device;
     account.key_epoch = key_epoch;
@@ -400,6 +407,11 @@ pub fn complete(conn: &mut Connection, context: &PullContext, now: DateTime<Utc>
         account.hlc_last = account.hlc_last.max(payload.hlc);
     }
     account::save(&tx, &account)?;
+    if epoch_changed {
+        account::restart_head_mark(&tx, account.pulled_seq)?;
+    } else {
+        account::raise_head_mark(&tx, account.pulled_seq)?;
+    }
     tx.execute_batch(CLEAR_STAGE)?;
     tx.execute("DELETE FROM sync_pending_identity", [])?;
     let mut changed = Previous::new();

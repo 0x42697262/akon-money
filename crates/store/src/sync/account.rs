@@ -89,6 +89,20 @@ pub(crate) fn save(conn: &Connection, account: &Account) -> Result<(), StoreErro
     Ok(())
 }
 
+/// Sets the database head mark to `head_seq`: the mark belongs to `sync_account.key_epoch`, so every
+/// change of epoch (a rotation, a reset, a re-join into a new epoch) restarts it at that epoch's head
+/// in the same transaction (§14.7; gate B round 1, H1).
+pub(crate) fn restart_head_mark(conn: &Connection, head_seq: u64) -> Result<(), StoreError> {
+    conn.execute("UPDATE sync_account SET head_high_water = ?1", [stored_count(head_seq)])?;
+    Ok(())
+}
+
+/// Raises the database head mark to at least `head_seq` (a pulled page's head, an acknowledged seq).
+pub(crate) fn raise_head_mark(conn: &Connection, head_seq: u64) -> Result<(), StoreError> {
+    conn.execute("UPDATE sync_account SET head_high_water = max(head_high_water, ?1)", [stored_count(head_seq)])?;
+    Ok(())
+}
+
 /// This device's current and former ids, for the "own writes" rules (§7.4, §7.5).
 pub fn own_ids(conn: &Connection, account: &Account) -> Result<Vec<Uuid>, StoreError> {
     let mut statement = conn.prepare("SELECT device_id FROM sync_former_ids")?;

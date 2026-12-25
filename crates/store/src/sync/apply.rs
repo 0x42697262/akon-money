@@ -104,6 +104,9 @@ pub fn apply_sealed_page(
     let mut incoming = Vec::with_capacity(page.ops.len());
     let mut expected = account.pulled_seq;
     for op in page.ops {
+        if op.seq > page.head_seq {
+            return Err(SyncError::TamperSuspected { check: TamperCheck::Rollback }.into());
+        }
         if op.seq <= expected {
             continue;
         }
@@ -114,22 +117,20 @@ pub fn apply_sealed_page(
         expected = op.seq;
     }
     let report = apply_in(&tx, &incoming, context, now)?;
-    tx.execute(
-        "UPDATE sync_account SET head_high_water = max(head_high_water, ?1)",
-        [i64::try_from(page.head_seq).unwrap_or(i64::MAX)],
-    )?;
+    account::raise_head_mark(&tx, page.head_seq)?;
     tx.commit()?;
     let mut raised = merged;
     raised.raise_head(account.key_epoch, page.head_seq);
     Ok((report, raised))
 }
 
-/// The marks the database holds (`sync_account`): its epoch, head mark and snapshot base.
+/// The marks the database holds (`sync_account`): its epoch, its head mark (never below the cursor:
+/// seqs this device pulled or had acknowledged exist on the server), and its snapshot base.
 pub(crate) fn database_marks(conn: &Connection, account: &Account) -> Result<Marks, StoreError> {
     let head: i64 = conn.query_row("SELECT head_high_water FROM sync_account", [], |row| row.get(0))?;
     Ok(Marks {
         key_epoch: account.key_epoch,
-        head_seq: u64::try_from(head).unwrap_or_default(),
+        head_seq: u64::try_from(head).unwrap_or_default().max(account.pulled_seq),
         snapshot_base_seq: account.snapshot_base_seq,
         ..Marks::default()
     })
