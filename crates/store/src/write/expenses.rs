@@ -24,10 +24,13 @@ pub(crate) fn create_in(conn: &Connection, new: &NewExpense, now: DateTime<Utc>)
         crate::write::currency::convert_for(conn, new.amount_minor, new.currency_code.as_deref(), new.rate.as_ref())?;
     let now = now.to_rfc3339();
     conn.execute(
-        "INSERT INTO expenses
-            (amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at,
-             main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10, ?11)",
+        &format!(
+            "INSERT INTO expenses
+                (amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at,
+                 main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date, uuid)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9, ?10, ?11, {})",
+            crate::db::UUID4_SQL
+        ),
         params![
             new.amount_minor as i64,
             conversion.currency.code,

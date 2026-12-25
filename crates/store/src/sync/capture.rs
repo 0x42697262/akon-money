@@ -79,6 +79,10 @@ impl Dirty {
 
 fn take_dirty(conn: &Connection) -> Result<Dirty, StoreError> {
     let mut dirty = Dirty::default();
+    let any: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM sync_dirty)", [], |row| row.get(0))?;
+    if !any {
+        return Ok(dirty);
+    }
     let mut statement = conn.prepare("SELECT kind, key FROM sync_dirty ORDER BY kind, key")?;
     let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
     for row in rows {
