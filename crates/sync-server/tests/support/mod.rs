@@ -857,6 +857,69 @@ impl Device {
         let body = PassphraseStartRequest { registration_request: Bytes(request) };
         let answer: RegistrationStartResponse =
             call(server, &transport::passphrase_start(auth, &body).unwrap(), &self.ip)?;
+        let rotation = ResetRotation {
+            plan,
+            new,
+            answer,
+            device_id: logged.device_id,
+            token,
+            reauth,
+            expected_epoch: logged.finished.key_epoch,
+            wrap_r_version: logged.finished.recovery_key.wrap_r_version,
+        };
+        self.reset_rotation(server, rotation)
+    }
+
+    /// A server reset entered with the recovery key instead of a passphrase login (§14.5 step 1,
+    /// §21 L2): `/recovery/start` with `intent: reset`, the new registration through
+    /// `/passphrase/start` with the recovery token, `/recovery/finish` with no upload, then the
+    /// same reset rotation. A recovery has no login passphrase, so the reused-passphrase rule of
+    /// `check_reset_passphrase` does not apply.
+    pub fn reset_with_recovery_key(
+        &mut self,
+        server: &Server,
+        recovery_key: &str,
+        new_passphrase: &str,
+    ) -> Result<RecoveryKey, Failure> {
+        let (_, auth_r) = flows::recovery_start(recovery_key)?;
+        let body = RecoveryStartRequest {
+            account_name: self.name.clone(),
+            recovery_auth: Bytes(auth_r.expose().to_vec()),
+            intent: RecoveryIntent::Reset,
+            prior_device_token: Some(Bytes(self.token.clone())),
+        };
+        let started: RecoveryStartResponse = call(server, &transport::recovery_start(&body).unwrap(), &self.ip)?;
+        let restored = WrapVersion { version: started.wrap_p_version, generation: started.wrap_p_generation };
+        let plan = flows::plan_reset(started.key_epoch, restored, &self.marks)?;
+        let (new, request) = flows::new_passphrase_start(new_passphrase, &self.name)?;
+        let body = PassphraseStartRequest { registration_request: Bytes(request) };
+        let answer: RegistrationStartResponse = call(
+            server,
+            &transport::passphrase_start_for_recovery(self.account_id, &started.recovery_token.0, &body).unwrap(),
+            &self.ip,
+        )?;
+        let device_id = random_uuid();
+        let body = RecoveryFinishRequest { registration_upload: None, wrap_p: None, device: device_info(device_id) };
+        let auth = Auth::Recovery { account_id: self.account_id, recovery_token: &started.recovery_token.0 };
+        let finished: RecoveryFinishResponse =
+            call(server, &transport::recovery_finish(auth, &body).unwrap(), &self.ip)?;
+        let wrap_r_version = read_wrap_version(WrapKind::Recovery, &started.wrap_r.0).unwrap().version;
+        let rotation = ResetRotation {
+            plan,
+            new,
+            answer,
+            device_id,
+            token: finished.device_token.0,
+            reauth: finished.reauth_token.expect("a reset recovery answers a reauth token").0,
+            expected_epoch: started.key_epoch,
+            wrap_r_version,
+        };
+        self.reset_rotation(server, rotation)
+    }
+
+    /// The reset rotation (§14.5 steps 3–5) on the reset device row `rotation.device_id`.
+    fn reset_rotation(&mut self, server: &Server, rotation: ResetRotation) -> Result<RecoveryKey, Failure> {
+        let ResetRotation { plan, new, answer, device_id, token, reauth, expected_epoch, wrap_r_version } = rotation;
         let data_key = SecretKey::random().unwrap();
         let base = WrapBase {
             account_id: self.account_id,
@@ -870,7 +933,7 @@ impl Device {
         };
         let upload = new.finish(&registration, &server.key, &base)?;
         let recovery_key = RecoveryKey::generate().unwrap();
-        let wrap_r_version = WrapVersion { version: logged.finished.recovery_key.wrap_r_version + 1, generation: 0 };
+        let wrap_r_version = WrapVersion { version: wrap_r_version + 1, generation: 0 };
         let wrap_r = seal_wrap(
             WrapKind::Recovery,
             &recovery_key.wrap_key().unwrap(),
@@ -880,8 +943,8 @@ impl Device {
             &data_key,
         )
         .unwrap();
-        store::sync::rotation::reset(&mut self.conn, logged.device_id)?;
-        self.device_id = logged.device_id;
+        store::sync::rotation::reset(&mut self.conn, device_id)?;
+        self.device_id = device_id;
         self.token = token.clone();
         store::sync::rotation::clamp(&mut self.conn, server.at())?;
         let head_seq = self.head(server)?.head_seq;
@@ -892,7 +955,7 @@ impl Device {
         let auth = Auth::Reauth { account_id: self.account_id, device_token: &token, reauth_token: &reauth };
         let snapshot_id = self.stage(server, auth, &snapshot)?;
         let body = RotateRequest {
-            expected_epoch: logged.finished.key_epoch,
+            expected_epoch,
             new_epoch: plan.new_epoch,
             reset: true,
             epoch_mark: self.marks.key_epoch,
@@ -1014,6 +1077,18 @@ impl Device {
         };
         Ok(call_empty(server, &transport::delete_account(auth), &self.ip)?)
     }
+}
+
+/// The parts of a reset that come before its rotation.
+struct ResetRotation {
+    plan: flows::ResetPlan,
+    new: flows::NewPassphrase,
+    answer: RegistrationStartResponse,
+    device_id: Uuid,
+    token: Vec<u8>,
+    reauth: Vec<u8>,
+    expected_epoch: u32,
+    wrap_r_version: u32,
 }
 
 /// Every device's register is the same.

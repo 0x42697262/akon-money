@@ -241,3 +241,104 @@ fn a_login_id_finishes_once_and_only_for_its_own_purpose() {
         );
     });
 }
+
+// Gate B (L2): the rules its surviving mutants M09, M10, M13, M15 and M20 showed unpinned.
+
+fn op_of(session: &Session, device_seq: u64, bucket: usize) -> (sync_server::Uuid, Vec<u8>) {
+    let op_id = random_uuid();
+    (op_id, envelope(session, op_id, device_seq, 1, bucket))
+}
+
+#[test]
+fn a_retry_of_the_highest_compacted_op_is_answered_compacted() {
+    each(|server| {
+        let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let ops: Vec<_> = (1..=3).map(|seq| op_of(&phone, seq, BUCKET)).collect();
+        append(server, &phone, 0, ops.iter().map(|(_, bytes)| bytes.clone()).collect()).unwrap();
+        let staged = upload(server, phone.auth(), PHONE_IP, 1, 3, &[vec![1; 64]]).unwrap();
+        support::commit(server, &phone, staged, None).unwrap();
+        let (last_id, last) = ops[2].clone();
+        let retried = append(server, &phone, 3, vec![last]).unwrap();
+        let expected = sync::wire::Accepted { op_id: last_id, seq: None, duplicate: true, compacted: true };
+        assert_eq!(retried.accepted, vec![expected], "a lost ack of the last op, then a compaction, then the retry");
+    });
+}
+
+#[test]
+fn the_same_op_id_twice_in_one_batch_is_a_conflict_and_stores_nothing() {
+    each(|server| {
+        let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let op_id = random_uuid();
+        let batch = vec![envelope(&phone, op_id, 1, 1, BUCKET), envelope(&phone, op_id, 2, 1, BUCKET)];
+        assert_eq!(append(server, &phone, 0, batch), Err(WireError::DeviceSeqConflict { device_seq: 2 }));
+        assert_eq!(support::head(server, &phone).unwrap().head_seq, 0);
+    });
+}
+
+#[test]
+fn a_snapshot_staged_for_the_next_epoch_commits_only_through_a_rotation() {
+    each(|server| {
+        let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let reauth = cheap_reauth(server, &phone, PASSPHRASE).unwrap().reauth_token.0;
+        let staged = upload(server, phone.reauthed(&reauth), PHONE_IP, 2, 0, &[vec![2; 64]]).unwrap();
+        assert_eq!(
+            support::commit(server, &phone, staged, None),
+            Err(WireError::SnapshotConflict { snapshot_id: None, base_seq: 0 })
+        );
+        assert_eq!(support::head(server, &phone).unwrap().key_epoch, 1);
+    });
+}
+
+#[test]
+fn a_rotation_snapshot_must_sit_at_the_head() {
+    each(|server| {
+        let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let ops: Vec<_> = (1..=2).map(|seq| op_of(&phone, seq, BUCKET).1).collect();
+        append(server, &phone, 0, ops).unwrap();
+        let reauthed = cheap_reauth(server, &phone, PASSPHRASE).unwrap();
+        let reauth = reauthed.reauth_token.0;
+        let below = upload(server, phone.reauthed(&reauth), PHONE_IP, 2, 1, &[vec![3; 64]]).unwrap();
+        let (wrap_p, wrap_r) = test_wraps(phone.account_id, 2, WrapVersion { version: 2, generation: 1 }, 2);
+        let body = sync::wire::RotateRequest {
+            expected_epoch: 1,
+            new_epoch: 2,
+            reset: false,
+            epoch_mark: 1,
+            wrap_p: Bytes(wrap_p),
+            wrap_r: Bytes(wrap_r),
+            recovery_auth_hash: Bytes(vec![4; 32]),
+            snapshot_id: below,
+            registration_upload: None,
+        };
+        let rotated = call::<sync::wire::RotateResponse>(
+            server,
+            &transport::rotate(phone.reauthed(&reauth), &body).unwrap(),
+            PHONE_IP,
+        );
+        assert_eq!(rotated.err(), Some(WireError::SnapshotConflict { snapshot_id: None, base_seq: 0 }));
+        assert_eq!(support::head(server, &phone).unwrap().key_epoch, 1, "old-epoch ops above the base would stay");
+    });
+}
+
+#[test]
+fn a_pull_page_ends_at_the_byte_cap_and_says_there_is_more() {
+    each(|server| {
+        let phone = cheap_sign_up(server, "juan", PHONE_IP).unwrap();
+        let largest = sync::constants::MAX_OP_PLAINTEXT_BYTES;
+        let per_batch = sync_server::constants::MAX_BATCH_BYTES / (largest + 64);
+        let total = sync_server::constants::PULL_PAGE_MAX_BYTES / largest + per_batch;
+        let mut seq = 0u64;
+        while (seq as usize) < total {
+            let count = per_batch.min(total - seq as usize) as u64;
+            let batch: Vec<_> =
+                (seq + 1..=seq + count).map(|device_seq| op_of(&phone, device_seq, largest).1).collect();
+            append(server, &phone, seq, batch).unwrap();
+            seq += count;
+        }
+        let page = support::pull(server, &phone, 0).unwrap();
+        let bytes: usize = page.ops.iter().map(|op| op.envelope.0.len()).sum();
+        assert!(page.more, "{} of {total} ops on the first page", page.ops.len());
+        assert!(page.ops.len() < total);
+        assert!(bytes <= sync_server::constants::PULL_PAGE_MAX_BYTES, "{bytes} bytes");
+    });
+}

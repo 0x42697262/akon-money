@@ -243,6 +243,44 @@ fn a_reset_after_a_restore_to_before_a_passphrase_change_re_registers_and_the_ol
 }
 
 #[test]
+fn a_reset_with_the_recovery_key_after_a_restore_to_before_a_passphrase_change_needs_no_old_passphrase() {
+    each(|server| {
+        let mut conn = mem();
+        store::write::expenses::create(
+            &mut conn,
+            &store::models::NewExpense {
+                amount_minor: 7,
+                spent_at: "2026-07-01T09:00:00+08:00".into(),
+                ..Default::default()
+            },
+            server.at(),
+        )
+        .unwrap();
+        let (mut phone, recovery_key) = Device::sign_up(server, "juan", conn, PHONE_IP).unwrap();
+        let mut tablet = Device::join(server, "juan", PASSPHRASE, TABLET_IP).unwrap();
+        let restore_point = server.host.checkpoint();
+        phone.recover_passphrase_change(server, PASSPHRASE, NEW_PASSPHRASE);
+        tablet.reauth(server, NEW_PASSPHRASE).unwrap();
+        server.host.restore(&restore_point);
+        let third = "a third passphrase nobody has used before";
+        tablet.reset_with_recovery_key(server, &recovery_key.to_written(), third).unwrap();
+        let old = support::real_login(server, "juan", PASSPHRASE, LoginIntent::SignIn, None, LAPTOP_IP);
+        assert_eq!(old.err().and_then(|failure| failure.sync()), Some(SyncError::LoginFailed));
+        assert_eq!(phone.head(server).unwrap_err(), WireError::DeviceRevoked, "the other devices re-join");
+        let state = tablet.head(server).unwrap().recovery_key;
+        assert_eq!(state.wrap_r_created_by, tablet.device_id, "the reset stored a new W_r for the resetting device");
+        phone.rejoin(server, third).unwrap();
+        phone.sync(server).unwrap();
+        tablet.sync(server).unwrap();
+        assert_converged(&[&phone, &tablet]);
+        assert!(tablet.reauth(server, third).is_ok(), "no Rollback after the reset");
+        assert!(phone.reauth(server, third).is_ok());
+        let laptop = Device::join(server, "juan", third, LAPTOP_IP).unwrap();
+        assert_converged(&[&phone, &laptop]);
+    });
+}
+
+#[test]
 fn after_account_deletion_another_device_keeps_its_data_and_signs_out() {
     each(|server| {
         let mut phone = signed_up(server);
