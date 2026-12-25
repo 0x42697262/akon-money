@@ -35,7 +35,10 @@ crates/
 │   └── jvm-smoke/   local-only JVM check of the generated Kotlin bindings (run.sh)
 ├── uniffi-bindgen/  the bindgen binary (kept out of the Android .so)
 ├── sync/            host-neutral sync rules: HLC, ids, op payloads and padding, validation, last writer wins,
-│                    tag aliases and renumbers, snapshots, the re-join rule, the plaintext envelope seam; no I/O
+│                    tag aliases and renumbers, snapshots, the re-join rule; crypto (XChaCha20-Poly1305
+│                    envelopes and snapshot chunks, DK and its wraps, the recovery key, the OPAQUE client),
+│                    the passphrase policy and blocklist (data/), rollback marks, the identity file format
+│                    and the account client flows; no I/O
 └── fixtures/        deterministic synthetic dataset → tests/fixtures/ (DBs v5/v6/v7/v8 + JSON)
 
 apps/android/        Gradle root (Kotlin 2.4, AGP 9.5, Compose, Voyager, minSdk 26)
@@ -51,11 +54,11 @@ tests/fixtures/      synthetic data + analytics goldens (judges for crates/analy
 scripts/             check.sh (all gates), release-android.sh (release APK), sign-apk.sh (the only signer), ci-passed.sh (release reuses CI), material-symbols-font.sh
 ```
 
-Planned for sync (ADR 0029; `crates/sync` holds the phase-2 local rules, the rest is not in the tree yet):
+Planned for sync (ADR 0029; `crates/sync` holds the phase-2 local rules and the phase-3 crypto, the
+rest is not in the tree yet):
 
 ```
-crates/sync/         phase 3–4 additions: server rules over a storage trait, crypto (OPAQUE, wraps, AEAD);
-                     no I/O, tested natively
+crates/sync/         phase 4 additions: server rules over a storage trait; no I/O, tested natively
 server/
 └── cloudflare/      the host: Workers + one SQLite Durable Object per account (workers-rs), a thin adapter
 ```
