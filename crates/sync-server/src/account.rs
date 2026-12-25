@@ -1283,6 +1283,9 @@ fn rotate(
     } else {
         account.key_epoch.checked_add(1)
     };
+    // `stage` already refuses an epoch beyond the jump and a rotation needs a snapshot staged at
+    // `new_epoch`, so this check cannot fail today; it stays so the rule holds here on its own
+    // (gate B L2, mutant M11).
     let within_jump = request.new_epoch <= account.key_epoch.saturating_add(MAX_RESET_EPOCH_JUMP);
     if wanted != Some(request.new_epoch) || !within_jump {
         return Ok(Err(WireError::malformed("new_epoch")));
