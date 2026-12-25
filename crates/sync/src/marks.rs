@@ -70,6 +70,9 @@ impl Marks {
         if answer_epoch > device_epoch {
             return Err(SyncError::KeyEpochChanged);
         }
+        if answer_epoch < device_epoch {
+            return Err(rollback());
+        }
         self.check_epoch(device_epoch)?;
         self.check_head(answer_epoch, head_seq)
     }
@@ -193,6 +196,14 @@ mod tests {
         assert_eq!(marks().check_head_answer(3, 3, 100), Ok(()));
         assert_eq!(Marks::default().check_head_answer(1, 1, 0), Ok(()));
         assert_eq!(marks().check_head_answer(2, 2, 900), Err(rollback()), "a device behind its own epoch mark");
+    }
+
+    #[test]
+    fn a_head_answer_from_an_older_epoch_than_the_device_holds_is_a_rollback_even_with_lagging_marks() {
+        assert_eq!(Marks::default().check_head_answer(3, 2, 0), Err(rollback()));
+        let lagging = Marks { key_epoch: 3, head_seq: 100, ..Marks::default() };
+        assert_eq!(lagging.check_head_answer(4, 3, 200), Err(rollback()));
+        assert_eq!(lagging.check_head_answer(4, 4, 0), Ok(()));
     }
 
     #[test]
