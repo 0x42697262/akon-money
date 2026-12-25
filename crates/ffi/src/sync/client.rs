@@ -74,6 +74,8 @@ const SNAPSHOT_LOADS_PER_RUN: u32 = 2;
 const RESUME_ATTEMPTS: u32 = 2;
 /// The plain file (not secret) that remembers why background sync stopped until the next sign-in.
 const STOPPED_FILE: &str = "sync-stopped";
+/// The plain file (not secret) listing the ids of this device's staged first snapshots.
+const FIRST_SNAPSHOTS_FILE: &str = "sync-first-snapshots";
 /// The kept sign-up backup written before a setting is removed for a sign-up (§8, never pruned).
 const SIGN_UP_BACKUP_PREFIX: &str = "akon-money-before-sign-up-";
 /// One stop a new sign-in lifts: the tag the stop file holds and its code.
@@ -525,10 +527,56 @@ impl SyncClient {
     /// The first snapshot of a sign-up (§14.2). Losing its compare-and-set means another device
     /// completed the account first: this device must join it, which replaces its data, so nothing
     /// happens until the user confirms a sign-in (`SyncSignInReplacesData`).
+    ///
+    /// Every staged first-snapshot id is remembered before its commit, so a commit that went
+    /// through while its answer was lost is recognized later: a conflict naming one of them is this
+    /// device's own snapshot and is adopted as committed (gate B round 2, N-M1). Only a snapshot
+    /// from another device is a real conflict.
     fn first_snapshot(&self, live: &Live) -> Result<(), Fail> {
-        match self.compact(live) {
+        let snapshot = local_snapshot::build(&*self.conn()?, false)?;
+        let id = self.stage(live.auth(), live.file.account_id, &snapshot, &live.keys)?;
+        self.remember_first_snapshot(id)?;
+        let body = CommitSnapshotRequest { prev_snapshot_id: Uuid::nil() };
+        match self.call::<CommitSnapshotResponse>(transport::commit_snapshot(live.auth(), id, &body)) {
+            Ok(_) => {
+                local_snapshot::committed(&mut *self.conn()?, &id.to_string(), &snapshot)?;
+                self.forget_first_snapshots()
+            }
+            Err(Fail::Wire(WireError::SnapshotConflict { snapshot_id: Some(current), base_seq }))
+                if self.first_snapshots().contains(&current) =>
+            {
+                local_snapshot::adopt_committed(&mut *self.conn()?, &current.to_string(), base_seq)?;
+                self.forget_first_snapshots()
+            }
             Err(Fail::Wire(WireError::SnapshotConflict { .. })) => Err(Fail::Code(ErrorCode::SyncSignInReplacesData)),
-            other => other,
+            Err(error) => Err(error),
+        }
+    }
+
+    fn first_snapshots_path(&self) -> PathBuf {
+        self.identity_dir.join(FIRST_SNAPSHOTS_FILE)
+    }
+
+    /// The ids of this device's staged first snapshots (not secret).
+    fn first_snapshots(&self) -> Vec<Uuid> {
+        std::fs::read_to_string(self.first_snapshots_path())
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| Uuid::try_parse(line.trim()).ok())
+            .collect()
+    }
+
+    fn remember_first_snapshot(&self, id: Uuid) -> Result<(), Fail> {
+        let mut ids = self.first_snapshots();
+        ids.push(id);
+        let text: String = ids.iter().map(|id| format!("{id}\n")).collect();
+        Ok(write_atomic(&self.first_snapshots_path(), text.as_bytes())?)
+    }
+
+    fn forget_first_snapshots(&self) -> Result<(), Fail> {
+        match std::fs::remove_file(self.first_snapshots_path()) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(StoreError::Io(error).into()),
+            _ => Ok(()),
         }
     }
 
@@ -553,6 +601,7 @@ impl SyncClient {
     }
 
     fn clear_stopped(&self) -> Result<(), Fail> {
+        self.forget_first_snapshots()?;
         match std::fs::remove_file(self.stopped_path()) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(StoreError::Io(error).into()),
             _ => Ok(()),
@@ -817,6 +866,7 @@ impl SyncClient {
             conn.total_changes()
         };
         self.files().write(file)?;
+        self.clear_stopped()?;
         Ok(changes)
     }
 
@@ -1163,7 +1213,7 @@ impl SyncClient {
         self.clear_stopped()?;
         self.raise_marks(file.account_id, &signed.marks)?;
         if let Ok(live) = self.live() {
-            let _first_snapshot_is_retried_by_the_next_sync = self.compact(&live);
+            let _first_snapshot_is_retried_by_the_next_sync = self.first_snapshot(&live);
         }
         let written = signed.recovery_key.to_written().as_bytes().to_vec();
         session.shown = Some(Shown { key: signed.recovery_key, wrap_r_version: FIRST_WRAP_VERSION });

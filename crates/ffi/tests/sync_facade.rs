@@ -116,8 +116,7 @@ impl Sender {
                 body: body.into_bytes(),
             });
         }
-        let lose =
-            self.lose_answer.lock().unwrap().as_ref().is_some_and(|path| request.path.starts_with(path.as_str()));
+        let lose = self.lose_answer.lock().unwrap().as_ref().is_some_and(|path| request.path.contains(path.as_str()));
         let repeat = self.repeat_register_finish.load(Ordering::SeqCst) && request.path == "/v1/register/finish";
         if self.block_snapshots.load(Ordering::SeqCst) && request.path.starts_with("/v1/snapshots") {
             return Err(HttpFailure::Unreachable);
@@ -730,4 +729,44 @@ fn values_too_large_to_sync_are_named_and_an_unread_one_is_removed_after_a_kept_
     assert_eq!(kinds, vec![AutomaticBackupKind::BeforeSignUp]);
     assert!(std::path::Path::new(&backup).exists());
     crowded.client.sign_up("ana.cruz".into(), PASSPHRASE.as_bytes().to_vec()).unwrap();
+}
+
+#[test]
+fn a_lost_answer_to_the_first_snapshot_commit_is_adopted_and_never_forces_a_join() {
+    let server = server();
+    let only = phone(&server, "r3-lost-commit", "203.0.113.50");
+    only.spend(1_000, "before sign-up");
+    *only.sender.lose_answer.lock().unwrap() = Some("/commit".into());
+    only.client.sign_up("juan.delacruz".into(), PASSPHRASE.as_bytes().to_vec()).unwrap();
+    only.spend(2_000, "after sign-up");
+
+    let run = only.client.sync_now().unwrap();
+    assert_eq!(run.pushed, 1);
+    assert_eq!(only.client.status().unwrap().stopped, None);
+    assert_eq!(only.expenses(), 2);
+    let second = phone(&server, "r3-lost-commit-second", "203.0.113.51");
+    second.sign_in(PASSPHRASE, SignInConfirmations::default()).unwrap();
+    assert_eq!(second.expenses(), 2);
+}
+
+#[test]
+fn a_sign_in_interrupted_after_a_revocation_resumes_on_its_own_in_the_next_process() {
+    let server = server();
+    let (first, _) = signed_up(&server, "r3-stop-resume");
+    let second = phone(&server, "r3-stop-resume-second", "203.0.113.52");
+    second.sign_in(PASSPHRASE, SignInConfirmations::default()).unwrap();
+    let other = first.client.devices().unwrap().into_iter().find(|device| !device.current).unwrap();
+    first.client.revoke_device(PASSPHRASE.as_bytes().to_vec(), other.device_id).unwrap();
+    second.spend(333, "made while revoked");
+    assert_eq!(refused(second.client.sync_now()), ErrorCode::SyncDeviceRevoked);
+
+    second.sender.block_snapshots.store(true, Ordering::SeqCst);
+    assert_eq!(refused(second.sign_in(PASSPHRASE, SignInConfirmations::default())), ErrorCode::SyncNetworkFailed);
+    assert_eq!(second.state(), SyncStateOut::Resuming);
+    let second = reopened(&server, second);
+    second.client.sync_now().unwrap();
+    assert_eq!(second.client.status().unwrap().stopped, None);
+    assert_eq!(second.state(), SyncStateOut::SignedIn);
+    first.client.sync_now().unwrap();
+    assert_eq!(first.expenses(), 2);
 }
