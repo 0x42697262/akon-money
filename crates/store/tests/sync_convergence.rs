@@ -9,7 +9,7 @@ use proptest::prelude::*;
 use proptest::test_runner::Config;
 use store::error::StoreError;
 use store::models::{NewExpense, NewTag, RateInput, RateSource};
-use support::sim::{logical_state, register_rows, zone, Device, Refusal, Server, SyncFailure, PAGE};
+use support::sim::{logical_state, register_rows, zone, Device, Refusal, Server, SyncFailure};
 use support::{mem, now};
 use sync::envelope::{PlaintextTestSealer, Sealer};
 use sync::error::SyncError;
@@ -198,7 +198,7 @@ impl Sim {
                     tag_ids,
                     ..Default::default()
                 };
-                let _ = store::write::expenses::create(&mut self.devices[device].conn, &new, at);
+                local(store::write::expenses::create(&mut self.devices[device].conn, &new, at));
             }
             Action::EditExpense { pick, amount, .. } => {
                 if let Some(id) = self.pick(device, expenses, *pick) {
@@ -208,12 +208,12 @@ impl Sim {
                         spent_at: format!("{}T09:00:00+08:00", DAYS[0]),
                         ..Default::default()
                     };
-                    let _ = store::write::expenses::update(&mut self.devices[device].conn, id, &new, at);
+                    local(store::write::expenses::update(&mut self.devices[device].conn, id, &new, at));
                 }
             }
             Action::DeleteExpense { pick, .. } => {
                 if let Some(id) = self.pick(device, expenses, *pick) {
-                    let _ = store::write::expenses::delete(&mut self.devices[device].conn, id, at);
+                    local(store::write::expenses::delete(&mut self.devices[device].conn, id, at));
                 }
             }
             Action::CreateTag { name, number, .. } => {
@@ -224,7 +224,7 @@ impl Sim {
                     category: "Custom".into(),
                     is_transfer: false,
                 };
-                let _ = store::write::tags::create(&mut self.devices[device].conn, &new, at);
+                local(store::write::tags::create(&mut self.devices[device].conn, &new, at));
             }
             Action::RenameTag { pick, name, .. } | Action::RenumberTag { pick, number: name, .. } => {
                 if let Some(id) = self.pick(device, tags, *pick) {
@@ -240,29 +240,34 @@ impl Sim {
                         category: current.category,
                         is_transfer: current.is_transfer,
                     };
-                    let _ = store::write::tags::update(&mut self.devices[device].conn, id, &new, at);
+                    local(store::write::tags::update(&mut self.devices[device].conn, id, &new, at));
                 }
             }
             Action::DeleteTag { pick, .. } => {
                 if let Some(id) = self.pick(device, tags, *pick) {
-                    let _ = store::write::tags::delete(&mut self.devices[device].conn, id, at);
+                    local(store::write::tags::delete(&mut self.devices[device].conn, id, at));
                 }
             }
             Action::Retag { pick, tag, .. } => {
                 if let (Some(expense), Some(tag)) = (self.pick(device, expenses, *pick), self.pick(device, tags, *tag))
                 {
-                    let _ =
-                        store::write::expenses::retag_many(&mut self.devices[device].conn, &[expense], &[tag], &[], at);
+                    local(store::write::expenses::retag_many(
+                        &mut self.devices[device].conn,
+                        &[expense],
+                        &[tag],
+                        &[],
+                        at,
+                    ));
                 }
             }
             Action::PutSetting { key, value, .. } => {
                 let (key, values) = SETTINGS[*key];
-                let _ = store::write::app_state::put(&mut self.devices[device].conn, key, values[*value], at);
+                local(store::write::app_state::put(&mut self.devices[device].conn, key, values[*value], at));
             }
             Action::SaveRate { day, rate, .. } => {
                 let input =
                     RateInput { rate: format!("0.0{rate}"), source: RateSource::Manual, date: DAYS[*day].into() };
-                let _ = store::write::currency::remember_rate(&self.devices[device].conn, "PHP", "USD", &input, at);
+                local(store::write::currency::remember_rate(&self.devices[device].conn, "PHP", "USD", &input, at));
             }
             Action::ChangeMain { usd, with_rates, .. } => {
                 let (target, from, rate) = if *usd { ("USD", "PHP", "0.0177") } else { ("PHP", "USD", "56.5") };
@@ -278,13 +283,13 @@ impl Sim {
                 } else {
                     Vec::new()
                 };
-                let _ = store::write::currency::rebase_main_currency(
+                local(store::write::currency::rebase_main_currency(
                     &mut self.devices[device].conn,
                     target,
                     &rates,
                     &zone(),
                     at,
-                );
+                ));
             }
             Action::Push { .. } => {
                 let result = self.devices[device].push(&mut self.server, at);
@@ -297,7 +302,10 @@ impl Sim {
             Action::Compact { .. } => {
                 let up_to_date = self.devices[device].pulled_seq() == self.server.head() && !self.rejoin[device];
                 if up_to_date {
-                    let _ = self.devices[device].compact(&mut self.server);
+                    match self.devices[device].compact(&mut self.server) {
+                        Ok(()) | Err(SyncFailure::Server(Refusal::SnapshotConflict)) => {}
+                        Err(other) => panic!("compaction failed: {other:?}"),
+                    }
                 }
             }
             Action::Rotate { .. } => {
@@ -375,6 +383,15 @@ impl Sim {
     }
 }
 
+/// A local write the generator made invalid (a taken name or number, a missing rate) is refused
+/// as the app would refuse it; anything else is a failure.
+fn local<T>(result: Result<T, StoreError>) {
+    match result {
+        Ok(_) | Err(StoreError::Validation(_) | StoreError::NotFound) => {}
+        Err(other) => panic!("local write failed: {other:?}"),
+    }
+}
+
 fn cases() -> u32 {
     std::env::var(CASES_ENV).ok().and_then(|value| value.parse().ok()).unwrap_or(SYNC_PROPTEST_CASES)
 }
@@ -408,6 +425,5 @@ proptest! {
             let text = sync::snapshot::encode(snapshot);
             prop_assert!(!sync::constants::DEVICE_ONLY_KEYS.iter().any(|key| text.contains(key)));
         }
-        let _ = PAGE;
     }
 }
