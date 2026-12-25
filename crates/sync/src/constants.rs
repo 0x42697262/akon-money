@@ -66,3 +66,13 @@ pub const ASSUMED_OFFLINE_GUESSES_PER_SECOND: f64 = 1e6;
 /// Account name length in code points after normalization (§2).
 pub const ACCOUNT_NAME_MIN_CODE_POINTS: usize = 3;
 pub const ACCOUNT_NAME_MAX_CODE_POINTS: usize = 64;
+/// Argon2id cost inside OPAQUE (§6, §17): RFC 9106's second recommended setting.
+pub const ARGON2_M_KIB: u32 = 65_536;
+pub const ARGON2_T: u32 = 3;
+pub const ARGON2_P: u32 = 4;
+/// The key-stretching version these parameters are; a server answering another one means the
+/// app must update (`SyncAppTooOld`).
+pub const KSF_VERSION: u32 = 1;
+/// The production server's static OPAQUE public key (§6). None until phase 4 deploys the server
+/// and pins it with a known-answer test; until then every OPAQUE flow fails closed.
+pub const PINNED_OPAQUE_SERVER_KEY: Option<[u8; 32]> = None;

@@ -33,6 +33,10 @@ pub enum SyncError {
     /// The account name has fewer than `min` or more than `max` code points after
     /// normalization (§2).
     AccountNameInvalid { min: u32, max: u32 },
+    /// OPAQUE login failed: a wrong passphrase or an unknown account, one code for both (§14.3).
+    LoginFailed,
+    /// The server's OPAQUE key is not the pinned one (§6, §14.3).
+    ServerKeyMismatch,
 }
 
 /// The client-side tamper checks of §10.
@@ -62,6 +66,8 @@ impl std::fmt::Display for SyncError {
             Self::PassphraseBlocklisted => "the passphrase is too common",
             Self::PassphraseWeak => "the passphrase is too easy to guess",
             Self::AccountNameInvalid { .. } => "the account name has the wrong length",
+            Self::LoginFailed => "the account name or passphrase is wrong",
+            Self::ServerKeyMismatch => "the server's key is not the expected one",
         };
         formatter.write_str(text)
     }
@@ -86,6 +92,8 @@ impl SyncError {
             Self::PassphraseBlocklisted => "SyncPassphraseBlocklisted",
             Self::PassphraseWeak => "SyncPassphraseWeak",
             Self::AccountNameInvalid { .. } => "SyncAccountNameInvalid",
+            Self::LoginFailed => "SyncLoginFailed",
+            Self::ServerKeyMismatch => "SyncServerKeyMismatch",
         }
     }
 }

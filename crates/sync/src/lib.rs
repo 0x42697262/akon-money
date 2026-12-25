@@ -25,6 +25,7 @@ pub mod ids;
 pub mod keys;
 pub mod kind;
 pub mod merge;
+pub mod opaque;
 pub mod padding;
 pub mod passphrase;
 pub mod payload;
