@@ -9,7 +9,7 @@ use sync::envelope::OpHeader;
 use sync::error::{SyncError, TamperCheck};
 use sync::merge::{decide, Decision};
 use sync::payload::{state as field, Payload};
-use sync::rejoin::{repush, Repush};
+use sync::rejoin::{repush_unpushed, Repush};
 use sync::snapshot::{hex_decode, Snapshot};
 use sync::validate::{classify_body, classify_json, Outcome};
 use sync::Uuid;
@@ -257,7 +257,9 @@ pub fn staged_seq(conn: &Connection) -> Result<u64, StoreError> {
 }
 
 /// §8 step 3 for a re-join (§14.3 step 3): re-pushes what the server lacks, installs the stage
-/// as the register, takes the new identity and materializes. A re-push the local limit refuses
+/// as the register, takes the new identity and materializes. "Far future" is judged against the
+/// larger of the wall clock and this device's own clock `l`, so a clock that fell behind after an
+/// edit never pushes that edit below its original stamp. A re-push the local limit refuses
 /// fails the whole re-join (`SyncClockPoisoned`), so no offline edit is dropped; the pending
 /// identity and the stage stay, and the re-join runs again after a rotation's clamp.
 pub fn complete(conn: &mut Connection, context: &PullContext, now: DateTime<Utc>) -> Result<RejoinReport, StoreError> {
@@ -270,7 +272,7 @@ pub fn complete(conn: &mut Connection, context: &PullContext, now: DateTime<Utc>
         [],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     )?;
-    let now_ms = millis(now);
+    let now_ms = millis(now).max(account.hlc_last.ms());
     let live = register::rows_in(&tx, REGISTER)?;
     let mut report = RejoinReport::default();
     let mut pushes: Vec<Payload> = Vec::new();
@@ -280,13 +282,13 @@ pub fn complete(conn: &mut Connection, context: &PullContext, now: DateTime<Utc>
         if staged.as_ref() != Some(row) {
             previous.insert((row.kind, row.id), Some(row.clone()));
         }
-        match repush(
-            &row.hlc,
-            staged.as_ref().map(|staged| &staged.hlc),
-            new_device,
-            own.contains(&row.hlc.device()),
-            now_ms,
-        ) {
+        let unpushed: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM sync_outbox WHERE kind = ?1 AND entity_id = ?2 AND hlc = ?3)",
+            params![row.kind.as_str(), id_text(row.id), row.hlc.text()],
+            |found| found.get(0),
+        )?;
+        let staged_hlc = staged.as_ref().map(|staged| &staged.hlc);
+        match repush_unpushed(&row.hlc, staged_hlc, new_device, own.contains(&row.hlc.device()), unpushed, now_ms) {
             Ok(Repush::Push(hlc)) => {
                 pushes.push(row.restamped(hlc));
                 report.kept = report.kept.saturating_add(1);

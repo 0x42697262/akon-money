@@ -398,3 +398,46 @@ fn a_server_reset_gives_this_device_a_new_id_and_restarts_its_seqs() {
     );
     let _ = &mut server;
 }
+
+#[test]
+fn an_unpushed_edit_a_compaction_carried_is_still_pushed_after_a_re_join() {
+    let (mut server, mut phone, mut tablet, _) = three();
+    tablet.sync(&mut server, later(2)).unwrap();
+    let tag = store::models::NewTag {
+        id: None,
+        name: "Renamed".into(),
+        color: "#000000".into(),
+        category: "Food".into(),
+        is_transfer: false,
+    };
+    store::write::tags::update(&mut phone.conn, 0, &tag, later(3)).unwrap();
+    phone.pull(&server, support::sim::PAGE, later(3)).unwrap();
+    phone.compact(&mut server).unwrap();
+    phone.rejoin(&server, PHONE_AGAIN, later(4)).unwrap();
+    phone.sync(&mut server, later(5)).unwrap();
+    tablet.sync(&mut server, later(6)).unwrap();
+    assert_eq!(count(&tablet.conn, "SELECT COUNT(*) FROM tags WHERE name = 'Renamed'"), 1);
+    assert_eq!(logical_state(&phone.conn), logical_state(&tablet.conn));
+}
+
+#[test]
+fn a_device_whose_clock_fell_behind_re_pushes_its_recent_edit_with_its_original_stamp() {
+    let (mut server, mut phone, mut tablet, mut third) = three();
+    tablet.sync(&mut server, later(2)).unwrap();
+    third.sync(&mut server, later(2)).unwrap();
+    let on_third = first_id(&third.conn);
+    store::write::expenses::update(&mut third.conn, on_third, &expense(100, "older third edit"), later(60)).unwrap();
+    let on_tablet = first_id(&tablet.conn);
+    store::write::expenses::update(&mut tablet.conn, on_tablet, &expense(100, "newer tablet edit"), later(180))
+        .unwrap();
+    phone.rotate(&mut server, &[DEVICE_A, DEVICE_B, DEVICE_C], later(200)).unwrap();
+    let behind = later(230) - chrono::Duration::seconds(400);
+    tablet.rejoin(&server, TABLET_AGAIN, behind).unwrap();
+    tablet.sync(&mut server, behind).unwrap();
+    third.rejoin(&server, THIRD_AGAIN, later(235)).unwrap();
+    third.sync(&mut server, later(236)).unwrap();
+    tablet.sync(&mut server, behind).unwrap();
+    phone.sync(&mut server, later(240)).unwrap();
+    assert_eq!(notes(&phone.conn), vec!["newer tablet edit".to_string()]);
+    assert_eq!(logical_state(&phone.conn), logical_state(&tablet.conn));
+}

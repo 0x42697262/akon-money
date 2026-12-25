@@ -45,6 +45,29 @@ pub fn repush(
     Ok(Repush::Push(stamp))
 }
 
+/// [`repush`] for a live state that is still in this device's outbox (`unpushed`): if a snapshot
+/// this device wrote already carries it, the staged state equals it, but devices past that
+/// snapshot's `base_seq` never load it, so it is pushed again just above the staged value.
+pub fn repush_unpushed(
+    live: &Hlc,
+    staged: Option<&Hlc>,
+    new_device: Uuid,
+    live_is_own: bool,
+    unpushed: bool,
+    now_ms: u64,
+) -> Result<Repush, SyncError> {
+    match staged {
+        Some(staged) if unpushed && staged == live => {
+            let stamp = bump_above(staged, new_device)?;
+            if stamp.ms() >= HLC_MS_LOCAL_LIMIT {
+                return Err(SyncError::ClockPoisoned);
+            }
+            Ok(Repush::Push(stamp))
+        }
+        _ => repush(live, staged, new_device, live_is_own, now_ms),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,6 +115,16 @@ mod tests {
         assert_eq!(repush(&own_far, Some(&clamped), NEW, true, NOW), Ok(Repush::Push(hlc(NOW, 1, NEW))));
         let at_drift = hlc(NOW + MAX_CLOCK_DRIFT_MS, 0, OTHER);
         assert_eq!(repush(&at_drift, Some(&clamped), NEW, false, NOW), Ok(Repush::Push(at_drift.with_device(NEW))));
+    }
+
+    #[test]
+    fn an_unpushed_state_equal_to_the_staged_one_goes_just_above_it() {
+        let staged = hlc(NOW - 5, 3, OLD);
+        assert_eq!(
+            repush_unpushed(&staged, Some(&staged), NEW, true, true, NOW),
+            Ok(Repush::Push(hlc(NOW - 5, 4, NEW)))
+        );
+        assert_eq!(repush_unpushed(&staged, Some(&staged), NEW, true, false, NOW), Ok(Repush::Dropped));
     }
 
     #[test]
