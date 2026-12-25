@@ -1,0 +1,52 @@
+[package]
+name = "akon-sync-worker"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The Cloudflare host of the sync server (ADR 0029 §5): a thin routing Worker and one SQLite-backed
+# Durable Object per account, per account name and per client address, over crates/sync-server.
+# Its own workspace, so workers-rs and wasm-bindgen stay out of the app's lock file; built for
+# wasm32-unknown-unknown only (see README.md).
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+sync = { path = "../../crates/sync" }
+sync-server = { path = "../../crates/sync-server" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "=1.29.3", default-features = false, features = ["std", "serde"] }
+rand_core = { version = "=0.6.4", default-features = false, features = ["getrandom"] }
+# workers-rs is pre-1.0: pinned exactly (a bump is its own reviewed commit), with the wasm-bindgen
+# version the Nix-built CLI matches (flake.nix). 0.8.7, not 0.9.0: 0.9.0 calls the runtime's
+# `tracing.getActiveSpan` on every request, which the workerd that the Nix wrangler bundles
+# (2026-05-18) lacks, so `wrangler dev` could not run it.
+worker = { version = "=0.8.7" }
+wasm-bindgen = "=0.2.130"
+js-sys = "=0.3.107"
+# The OS random generator in the Worker is crypto.getRandomValues.
+getrandom = { version = "=0.2.17", features = ["js"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = false
+
+[lints.clippy]
+min_ident_chars = "warn"
+let_underscore_must_use = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+indexing_slicing = "warn"
+string_slice = "warn"
+panic = "warn"
+unreachable = "warn"
+todo = "warn"
+unimplemented = "warn"
+arithmetic_side_effects = "warn"

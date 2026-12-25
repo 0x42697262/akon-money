@@ -22,13 +22,22 @@ pub const IDENTITY_FILE_NAME: &str = "sync-identity";
 pub const MARKS_FILE_NAME: &str = "sync-marks";
 /// Suffix of the temporary file an atomic write renames into place.
 const TEMP_SUFFIX: &str = ".tmp";
-/// Suffix under which an unreadable marks file is kept for a later retry.
+/// Suffix under which an unreadable marks file is kept for a later retry; the second slot adds
+/// [`SECOND_SLOT_SUFFIX`].
 const KEPT_SUFFIX: &str = ".unreadable";
+const SECOND_SLOT_SUFFIX: &str = ".2";
+/// Suffix of a kept copy set aside because it did not open while the live file did (a key the OS
+/// invalidated, a corrupt file); numbered from 1 up to [`MAX_RETIRED_MARKS`].
+const RETIRED_SUFFIX: &str = ".retired.";
+const MAX_RETIRED_MARKS: usize = 16;
 
 /// What reading the marks file found. An unreadable file counts as no marks for now (the database
 /// copies still apply); the next raise keeps its bytes aside and folds them back in once they open.
-/// A kept copy is never overwritten: during a longer outage only the (partial) live file is
-/// replaced, so the first unreadable file, which holds the full marks, survives every raise.
+/// A kept copy is never overwritten: there are two slots, and once both hold a copy during a longer
+/// outage only the (partial) live file is replaced, so the first unreadable file, which holds the
+/// full marks, survives every raise. A kept copy that still does not open at a raise where the live
+/// file opens is set aside under a numbered name (its bytes stay, and reads still fold it in), so a
+/// copy that never opens again cannot take a slot for good.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MarksRead {
     Read(MarksFile),
@@ -64,8 +73,28 @@ impl<'sealer> IdentityStore<'sealer> {
         self.dir.join(MARKS_FILE_NAME)
     }
 
-    fn kept_marks_path(&self) -> PathBuf {
-        self.dir.join(format!("{MARKS_FILE_NAME}{KEPT_SUFFIX}"))
+    fn kept_marks_paths(&self) -> [PathBuf; 2] {
+        [
+            self.dir.join(format!("{MARKS_FILE_NAME}{KEPT_SUFFIX}")),
+            self.dir.join(format!("{MARKS_FILE_NAME}{KEPT_SUFFIX}{SECOND_SLOT_SUFFIX}")),
+        ]
+    }
+
+    fn retired_marks_paths(&self) -> impl Iterator<Item = PathBuf> + '_ {
+        (1..=MAX_RETIRED_MARKS).map(|number| self.dir.join(format!("{MARKS_FILE_NAME}{RETIRED_SUFFIX}{number}")))
+    }
+
+    /// Every kept and set-aside copy with what reading it found; missing files are left out.
+    fn kept_copies(&self) -> Vec<(PathBuf, MarksRead)> {
+        self.kept_marks_paths()
+            .into_iter()
+            .chain(self.retired_marks_paths())
+            .map(|path| {
+                let read = self.read_marks_at(&path);
+                (path, read)
+            })
+            .filter(|(_, read)| *read != MarksRead::Missing)
+            .collect()
     }
 
     fn read_marks_at(&self, path: &Path) -> MarksRead {
@@ -109,29 +138,55 @@ impl<'sealer> IdentityStore<'sealer> {
 
     /// The marks file, with the marks of a kept unreadable copy folded in once it opens again.
     pub fn read_marks(&self) -> MarksRead {
-        combine(self.read_marks_at(&self.marks_path()), self.read_marks_at(&self.kept_marks_path()))
+        self.kept_copies()
+            .into_iter()
+            .fold(self.read_marks_at(&self.marks_path()), |found, (_, kept)| combine(found, kept))
     }
 
     /// Raises the stored marks of `account_id` to at least `marks` and returns them. Called after
     /// each committed page, so the file may lag the database but never lead it.
     pub fn raise_marks(&self, account_id: Uuid, marks: &Marks) -> Result<Marks, StoreError> {
         let main = self.read_marks_at(&self.marks_path());
-        let kept = self.read_marks_at(&self.kept_marks_path());
-        let kept_opens = matches!(kept, MarksRead::Read(_));
-        let kept_exists = kept != MarksRead::Missing;
-        let main_unreadable = main == MarksRead::Unreadable;
-        let mut file = combine(main, kept).file();
+        let main_state = main.clone();
+        let kept = self.kept_copies();
+        let mut file = kept.iter().fold(main, |found, (_, read)| combine(found, read.clone())).file();
         file.raise(account_id, marks);
         let sealed = self.sealer.seal(&file.encode()).map_err(|_| StoreError::Corrupt)?;
-        if main_unreadable && !kept_exists {
-            fs::rename(self.marks_path(), self.kept_marks_path())?;
+        if main_state == MarksRead::Unreadable {
+            if let Some(free) =
+                self.kept_marks_paths().into_iter().find(|slot| !kept.iter().any(|(path, _)| path == slot))
+            {
+                fs::rename(self.marks_path(), free)?;
+            }
         }
         write_atomic(&self.marks_path(), &sealed)?;
-        if kept_opens {
-            crate::files::remove_if_present(&self.kept_marks_path())?;
-            sync_dir(&self.dir)?;
+        for (path, read) in &kept {
+            if matches!(read, MarksRead::Read(_)) {
+                crate::files::remove_if_present(path)?;
+            }
         }
+        if matches!(main_state, MarksRead::Read(_)) {
+            self.set_aside_dead_copies(&kept)?;
+        }
+        sync_dir(&self.dir)?;
         Ok(file.marks(account_id))
+    }
+}
+
+impl IdentityStore<'_> {
+    /// Moves every slot copy that did not open, while the live file did, to a free numbered name.
+    fn set_aside_dead_copies(&self, kept: &[(PathBuf, MarksRead)]) -> Result<(), StoreError> {
+        let slots = self.kept_marks_paths();
+        let mut free = self.retired_marks_paths().filter(|path| !kept.iter().any(|(taken, _)| taken == path));
+        for (path, read) in kept {
+            if *read == MarksRead::Unreadable && slots.contains(path) {
+                let Some(target) = free.next() else {
+                    break;
+                };
+                fs::rename(path, target)?;
+            }
+        }
+        Ok(())
     }
 }
 

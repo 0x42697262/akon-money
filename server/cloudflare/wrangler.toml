@@ -1,0 +1,64 @@
+# The sync server on Cloudflare (ADR 0029 §5, ADR 0030). Safe defaults: no *.workers.dev URL, no
+# preview URLs, no public bucket, no secret in this file. Deploy steps: README.md.
+name = "akon-sync"
+main = "build/index.js"
+# Not later than the workerd that wrangler 4.93.0 (Nix) bundles, so `wrangler dev` runs it locally.
+compatibility_date = "2026-05-18"
+
+# Never expose the Worker on a public *.workers.dev URL or a preview URL (threat model §5.4); the
+# only route is the custom domain the owner adds below.
+workers_dev = false
+preview_urls = false
+
+# The owner's custom domain (README.md step 6); left commented so nothing is routed until then.
+# routes = [{ pattern = "sync.example.com", custom_domain = true }]
+
+[build]
+# worker-build from Nix (flake.nix): WASM_BINDGEN_BIN, WASM_OPT_BIN and ESBUILD_BIN point it at Nix
+# store paths, so the build downloads nothing.
+command = "worker-build --release"
+
+# Set with `wrangler secret put OPAQUE_SERVER_SETUP` (README.md step 3); never in this file or git.
+[secrets]
+required = ["OPAQUE_SERVER_SETUP"]
+
+[[durable_objects.bindings]]
+name = "ACCOUNT"
+class_name = "AccountObject"
+
+[[durable_objects.bindings]]
+name = "NAME"
+class_name = "NameObject"
+
+[[durable_objects.bindings]]
+name = "ADDRESS"
+class_name = "AddressObject"
+
+# SQLite-backed Durable Objects (point-in-time restore for 30 days, built in).
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AccountObject", "NameObject", "AddressObject"]
+
+# The daily copy (§11). R2 buckets are private by default; never enable public access or an r2.dev
+# URL on it (README.md step 2 sets the retention rule).
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "akon-sync-backups"
+
+# Logs: only the Worker's own redacted line per request (route, status, code, account and request
+# ids, sizes). Invocation logs stay off: they record request metadata, which may include the
+# authorization, x-akon-reauth and x-akon-recovery headers (threat model §5.3).
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+invocation_logs = false
+
+# Optional overrides of the protocol limits (plain values, not secrets); the defaults are the
+# constants of docs/sync-protocol.md §17.
+# [vars]
+# ACCOUNT_QUOTA_BYTES = "268435456"
+# MAX_OPS_PER_DAY = "100000"
+# MAX_DEVICES = "6"
+# MAX_SNAPSHOT_BYTES = "67108864"

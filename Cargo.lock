@@ -1485,6 +1485,7 @@ name = "sync"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "base64ct",
  "chacha20poly1305",
  "hkdf 0.13.0",
  "opaque-ke",
@@ -1500,6 +1501,25 @@ dependencies = [
  "uuid",
  "zeroize",
  "zxcvbn",
+]
+
+[[package]]
+name = "sync-server"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "opaque-ke",
+ "rand_core 0.6.4",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "store",
+ "subtle",
+ "sync",
+ "sync-server",
+ "uuid",
+ "zone",
 ]
 
 [[package]]
@@ -1787,6 +1807,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
  "js-sys",
+ "serde_core",
  "wasm-bindgen",
 ]
 

@@ -1,0 +1,38 @@
+[package]
+name = "sync-server"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The host-neutral sync server (docs/sync-protocol.md §9–§17, ADR 0029 §4–§5): every server rule
+# over storage traits, with an in-memory and a SQLite storage; no I/O and no clock of its own.
+# Built natively for the contract tests and for wasm32 inside the Cloudflare adapter
+# (server/cloudflare). Never linked into the Android .so.
+
+[dependencies]
+sync = { path = "../sync" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { version = "=1.29.3", default-features = false, features = ["std", "serde"] }
+# The same pinned crypto crates as crates/sync (ADR 0029 §8, protocol §18).
+opaque-ke = { version = "=4.0.1", default-features = false, features = ["ristretto255"] }
+rand_core = { version = "=0.6.4", default-features = false, features = ["getrandom"] }
+sha2 = { version = "=0.11.3", default-features = false }
+subtle = { version = "=2.6.1", default-features = false }
+# The SQLite storage on a native host (the contract tests); the Durable Object implements the same
+# `SqlBackend` over its own SQLite.
+rusqlite = { version = "0.44", features = ["bundled"], optional = true }
+
+[features]
+rusqlite = ["dep:rusqlite"]
+
+[dev-dependencies]
+sync-server = { path = ".", features = ["rusqlite"] }
+store = { path = "../store" }
+sync = { path = "../sync", features = ["test-keystore"] }
+chrono = { workspace = true }
+rusqlite = { version = "0.44", features = ["bundled"] }
+zone = { path = "../zone" }
+
+[lints]
+workspace = true

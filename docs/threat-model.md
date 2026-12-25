@@ -35,7 +35,7 @@
 | **Passphrase** | the owner's memory or password manager; in memory only while typed | with the server's data: DK | forgotten: use the recovery key |
 | **Recovery key** | the printed sheet; in memory only while typed | with `W_r` from the server: DK; it also authorizes a passphrase reset | lost together with the passphrase: the server copy is unrecoverable |
 | **Device tokens** | sealed on each device; SHA-256 on the server | read and append ciphertext, list devices, sign itself out, compact (no plaintext without DK; revoking others needs the passphrase) | revoked: re-join, keeping unpushed edits |
-| **OPAQUE server setup secret** (`oprf_seed` and the server key pair) | a Worker secret; an offline copy with the owner | with the account records: offline passphrase guessing; impersonating the server to the app | lost: every passphrase login fails until re-registration through the recovery key and an app update with the new pinned key |
+| **OPAQUE server setup secret** (`oprf_seed` and the server key pair) | a Worker secret; an offline copy with the owner | with the account records: offline passphrase guessing; impersonating the server to the app | lost: every passphrase login fails, and every device token, reauth and recovery token stops being accepted (their tags derive from the setup), so every device gets `401` and its re-join gets `LoginFailed`; each account comes back through recovery with the recovery key after an app update with the new pinned key; local data stays on every device |
 | *Supporting:* Cloudflare credentials and API tokens, the release signing key, the pinned server key in the APK | the owner's accounts; the GitHub `release` environment (ADR 0022) | deploy a malicious server; sign a malicious app | outage; no updates |
 | *Metadata* | the server and Cloudflare logs | when, how often, from which IP, how many ops and roughly how large | |
 
@@ -108,7 +108,7 @@
 
 | | Threat | Mitigation | Phase |
 |---|---|---|---|
-| S | Account takeover by guessing the passphrase online | OPAQUE; `LOGIN_RATE` per account and per IP in the account's Durable Object; one answer for a wrong passphrase and an unknown account | P4 |
+| S | Account takeover by guessing the passphrase online | OPAQUE; `LOGIN_RATE` per account (in the account name's Durable Object, so unknown names are limited alike) and per IP (in the client address's Durable Object); one answer for a wrong passphrase and an unknown account | P4 |
 | S | A thief with an unlocked phone guesses the passphrase online through re-auth, or through a revoked phone's `prior_device_token` login bucket (both outside the per-account `LOGIN_RATE`) | `REAUTH_RATE` per token plus a per-account slow-down after `REAUTH_FAILS_BEFORE_DELAY` failures, applied to both, never a lockout; the meter's floor of 10^10 guesses | P4 |
 | D | Lockout: an attacker who knows the account name burns `LOGIN_RATE` or `RECOVERY_RATE` | signed-in devices need no login (tokens), and re-auth is limited per device token; devices that must log in again (a re-join after a rotation or recovery, or a reset) present their revoked or expired token and get its own bucket; only a fresh install's sign-in, or a device whose token a point-in-time restore forgot, waits on the account bucket; per-IP limits; the account name is not public | P4 |
 | S | Account enumeration | dummy OPAQUE records and dummy recovery hashes for unknown accounts | P4 |
@@ -116,14 +116,19 @@
 | T | Appends out of order or twice | compare-and-set on the head; `UNIQUE(op_id)`; `device_seq` contiguity; single writer per account | P4 |
 | T | A rollback (point-in-time restore, a restored server backup, a malicious host) serves an old head, an old snapshot, or an old key epoch whose DK a thief holds | high-water marks for epoch, head and snapshot per account, kept outside the database and across sign-in; an older epoch is refused before any wrap is used; a server reset is a passphrase-authorized rotation from a device, entered through a reset login so it works even when the restored server knows no current token; a fresh install trusts its first sign-in | P2, P3, P4 |
 | S | A host serves a state from before a passphrase change and gets the owner to "reset" with the retired passphrase, which the host may have guessed offline | a reset always re-registers OPAQUE and builds `W_p` from the new `export_key`; `W_p` carries a passphrase generation, and below the device's generation mark the new passphrase must differ from the login one; every reset warns that the login passphrase may be an old one and needs a confirmation to keep it; a normal sign-in that sees an older `(epoch, W_p version)` pair reports `Rollback`, while a reset's newer epoch is accepted and adopted | P3, P4 |
+| S | A login started with the old passphrase finishes after a passphrase change or a recovery | a new OPAQUE record ends every pending login and re-auth | P4 |
 | T | Two devices compact at once and lose ops | snapshot compare-and-set on the previous snapshot id and `base_seq` | P4 |
 | T | Ops written under an old key after a rotation | epoch fencing (`KeyEpochStale`) | P4 |
 | R | No record of device changes | the server keeps revoked device rows with `revoked_at`; device adds and removals are visible in the device list | P4 |
 | I | The server database leaks | it holds only ciphertext, wraps, OPAQUE records and token hashes; the passphrase policy and meter limit offline guessing | P3, P4 |
-| I | Logs leak secrets or bodies | log event names, account and request ids and sizes only; never bodies, tokens, OPAQUE messages or wraps | P4 |
-| D | Floods, oversized bodies, storage exhaustion | rate limits, batch and op size limits, padding classes, per-account quota, `MAX_DEVICES` | P4 |
+| I | Logs leak secrets or bodies | log event names, account and request ids and sizes only; never bodies, tokens, OPAQUE messages or wraps; Workers invocation logs off, since request metadata may carry the token headers, and no `wrangler tail` on the live Worker | P4 |
+| D | Floods, oversized bodies, storage exhaustion | rate limits, batch and op size limits, padding classes, per-account quota, `MAX_DEVICES`; tokens and `login_id`s bound to their account under the server secret, so the Worker refuses made-up ones before any Durable Object; unknown names answered by the Worker; an account object only from a successful registration, emptied once its row is gone; names and addresses spread over a fixed set of 16 objects each; IPv6 clients counted by /64; a WAF rate-limiting rule at the edge | P4 |
+| D | Open registration: an outsider creates accounts, each with `ACCOUNT_QUOTA_BYTES` | `REGISTER_RATE` per IP (per /64 for IPv6), the WAF rule; accepted: anyone can sign up, which is the product | P4 |
 | D | Total loss of server data | every device holds the full data; the server reset (protocol §14.5) re-seeds from a device and the other devices re-push what it lacks; 30-day point-in-time restore on Durable Objects; daily encrypted copies to R2 (protocol §11) | P4 |
-| E | One account reads another's data | one Durable Object per account, addressed only by the token's account; contract tests for cross-account access | P4 |
+| E | One account reads another's data | one Durable Object per account; the client names it in `x-akon-account`, the Worker checks that the token is bound to that account, and the object checks the token's hash against its own devices; contract tests for cross-account access | P4 |
+| I | `login_id` reveals the account id behind a name to anyone who knows the name | accepted: the id is not a secret (every envelope carries it) and gives no access; a made-up token for it is refused by the Worker; unknown names get stable stand-in ids, so it tells nothing about existence | P4 |
+| I | Timing tells a known name from an unknown one: the Worker answers unknown names itself, a real login reaches the account's object in `apac`, so from far away one `/login/start` differs by a round trip (tens to hundreds of ms), at up to `LOGIN_RATE` per name and per IP or /64 | **accepted for v1, pending the owner's confirmation** (phase 4 report, "Owner check"): `/register/start` already answers `AccountNameTaken` by design, the per-name and per-IP buckets limit probing, and the account name is not public. If not accepted: send the stand-in through one of the 16 name objects so both paths make one object round trip | P4 |
+| S | A recovery token issued before a recovery-key replacement is used within its `REAUTH_TTL` (5 min) | a recovery-key replacement and every rotation end the recovery tokens of the old key (phase 4, gate B) | P4 |
 
 ### 5.4 Cloudflare account
 
@@ -135,7 +140,7 @@
 | T | A public `*.workers.dev` route or an exposed preview | `workers_dev = false` in the checked-in `wrangler.toml`; one custom route | P4 |
 | I | Secrets leak (setup secret, tokens) | `wrangler secret` with `secrets.required`; the setup secret's offline copy in the owner's password manager; never in git or logs | P4 |
 | I | Cloudflare logs show IPs and timing | accepted: metadata is not protected (§4) | — |
-| D | A runaway bill or account suspension | Workers and Durable Objects spending limits; the documented AWS fallback as the exit | P4 |
+| D | A runaway bill or account suspension | Cloudflare has no hard spending cap: billing notifications, the server's own limits and the WAF rule keep an outsider's requests cheap and leave no storage behind them; the Free plan stops serving at its daily limits; the documented AWS fallback as the exit | P4 |
 | E | An over-scoped CI token | no Cloudflare token in CI until the deploy ADR decides otherwise | P4 |
 
 ### 5.5 GitHub repository and CI

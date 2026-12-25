@@ -147,3 +147,56 @@ fn two_raises_in_a_row_during_a_keystore_outage_keep_the_wrap_marks() {
     assert_eq!((marks.wrap_p, marks.passphrase_generation), ((3, 4), 3), "the outage erased nothing");
     assert_eq!(marks.head_seq, 73);
 }
+
+fn full_marks() -> Marks {
+    Marks { key_epoch: 3, wrap_p: (3, 4), passphrase_generation: 3, head_seq: 70, snapshot_base_seq: 40 }
+}
+
+fn file_names(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> =
+        std::fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_kept_copy_that_never_opens_does_not_block_keeping_the_next_outages_file() {
+    let dir = scratch_dir("order_marks_dead_kept");
+    let keystore = FlakyKeystore::new();
+    let files = IdentityStore::new(&dir, &keystore);
+    std::fs::write(dir.join("sync-marks"), b"sealed under a key the OS invalidated").unwrap();
+    files.raise_marks(ACCOUNT, &full_marks()).unwrap();
+    keystore.fail_unseal.set(true);
+    files.raise_marks(ACCOUNT, &Marks { key_epoch: 3, head_seq: 71, ..Marks::default() }).unwrap();
+    keystore.fail_unseal.set(false);
+    let marks = files.read_marks().file().marks(ACCOUNT);
+    assert_eq!((marks.wrap_p, marks.passphrase_generation), ((3, 4), 3), "the outage erased nothing");
+    assert_eq!(marks.head_seq, 71);
+}
+
+#[test]
+fn dead_kept_copies_are_set_aside_with_their_bytes_so_every_later_outage_keeps_its_file() {
+    let dir = scratch_dir("order_marks_two_dead_kept");
+    let keystore = FlakyKeystore::new();
+    let files = IdentityStore::new(&dir, &keystore);
+    for dead in [b"first invalidated key".as_slice(), b"second invalidated key".as_slice()] {
+        std::fs::write(dir.join("sync-marks"), dead).unwrap();
+        files.raise_marks(ACCOUNT, &full_marks()).unwrap();
+        files.raise_marks(ACCOUNT, &full_marks()).unwrap();
+    }
+    keystore.fail_unseal.set(true);
+    for head_seq in [71, 72] {
+        files.raise_marks(ACCOUNT, &Marks { key_epoch: 3, head_seq, ..Marks::default() }).unwrap();
+    }
+    keystore.fail_unseal.set(false);
+    let marks = files.read_marks().file().marks(ACCOUNT);
+    assert_eq!((marks.wrap_p, marks.passphrase_generation), ((3, 4), 3), "the outage erased nothing");
+    assert_eq!(marks.head_seq, 72);
+    let kept: Vec<Vec<u8>> = file_names(&dir)
+        .iter()
+        .filter(|name| name.as_str() != "sync-marks" && name.starts_with("sync-marks"))
+        .map(|name| std::fs::read(dir.join(name)).unwrap())
+        .collect();
+    assert!(kept.contains(&b"first invalidated key".to_vec()), "never discarded: {:?}", file_names(&dir));
+    assert!(kept.contains(&b"second invalidated key".to_vec()), "never discarded: {:?}", file_names(&dir));
+}

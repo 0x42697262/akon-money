@@ -8,7 +8,9 @@ publish = false
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha1 = { version = "=0.11.0", default-features = false }
-uuid = { version = "=1.29.3", default-features = false, features = ["std"] }
+uuid = { version = "=1.29.3", default-features = false, features = ["std", "serde"] }
+# The wire format (§15): base64url without padding for binary fields, constant-time (RustCrypto).
+base64ct = { version = "=1.8.3", default-features = false, features = ["alloc"] }
 # Crypto (ADR 0029 §8, protocol §18): each pinned to an exact version; a bump is its own commit.
 argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc", "zeroize"] }

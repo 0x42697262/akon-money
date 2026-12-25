@@ -360,6 +360,15 @@ mod tests {
     }
 
     #[test]
+    fn every_compiled_in_folded_entry_with_a_trailing_space_is_blocklisted() {
+        let missed: Vec<&str> = FOLDED_BLOCKLIST
+            .lines()
+            .filter(|entry| !is_blocklisted(&Passphrase::normalize(&format!("{entry} ")), "someone"))
+            .collect();
+        assert!(missed.is_empty(), "{} folded entries pass, first {:?}", missed.len(), &missed[..missed.len().min(5)]);
+    }
+
+    #[test]
     fn the_ignorable_table_is_every_default_ignorable_and_format_code_point() {
         let standard = regex::Regex::new(r"^[\p{Default_Ignorable_Code_Point}\p{Cf}]$").unwrap();
         let mut differ = Vec::new();
