@@ -17,6 +17,9 @@ use crate::error::SyncError;
 const BLOCKLIST: &str = include_str!("../data/passphrase-blocklist.txt");
 /// Context words (§13); the account name joins them at each check.
 pub const CONTEXT_WORDS: [&str; 4] = ["akon", "akon money", "akonmoney", "akon-money"];
+/// What zxcvbn gets as user inputs besides the account name: the context words, whole and split,
+/// so leetspeak and repeats of them score as the guesses they are.
+pub const CONTEXT_INPUTS: [&str; 5] = ["akon", "money", "akonmoney", "akon money", "akon-money"];
 /// Decimal base of the guess estimate.
 const DECIMAL_BASE: f64 = 10.0;
 
@@ -80,7 +83,9 @@ pub fn strength_for(guesses_log10: f64) -> Strength {
 
 /// The meter for a normalized passphrase, fed the account name as a user input.
 pub fn estimate(passphrase: &Passphrase, account_name: &str) -> Assessment {
-    let guesses_log10 = zxcvbn::zxcvbn(passphrase.as_str(), &[account_name]).guesses_log10();
+    let mut user_inputs: Vec<&str> = CONTEXT_INPUTS.to_vec();
+    user_inputs.push(account_name);
+    let guesses_log10 = zxcvbn::zxcvbn(passphrase.as_str(), &user_inputs).guesses_log10();
     Assessment {
         strength: strength_for(guesses_log10),
         guesses_log10,
@@ -92,12 +97,18 @@ pub fn estimate(passphrase: &Passphrase, account_name: &str) -> Assessment {
 /// the account name, or one of their derivatives: the same letters and digits without separators
 /// or punctuation, with or without trailing digits, or the account name joined to a context word.
 pub fn is_blocklisted(passphrase: &Passphrase, account_name: &str) -> bool {
-    let lowered = Zeroizing::new(lowercase(passphrase.as_str()));
+    let lowered = lowercase_secret(passphrase.as_str());
     if on_bundled_list(&lowered) {
         return true;
     }
-    let name = squashed(&lowercase(account_name));
-    let squashed_passphrase = Zeroizing::new(squashed(&lowered));
+    let folded_passphrase = folded(passphrase.as_str());
+    if !folded_passphrase.is_empty()
+        && folded_list().binary_search_by(|entry| entry.as_str().cmp(&folded_passphrase)).is_ok()
+    {
+        return true;
+    }
+    let name = squashed(&folded(account_name));
+    let squashed_passphrase = Zeroizing::new(squashed(&folded_passphrase));
     let without_digits = squashed_passphrase.trim_end_matches(|character: char| character.is_numeric());
     let mut forbidden: Vec<String> = CONTEXT_WORDS.iter().map(|word| squashed(word)).collect();
     if !name.is_empty() {
@@ -127,6 +138,70 @@ fn on_bundled_list(lowered: &str) -> bool {
         }
     }
     false
+}
+
+/// The bundled entries folded like a passphrase ([`folded`]), sorted, distinct and non-empty;
+/// built once.
+fn folded_list() -> &'static [String] {
+    static FOLDED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    FOLDED.get_or_init(|| {
+        let mut entries: Vec<String> =
+            BLOCKLIST.lines().map(|entry| folded(entry).to_string()).filter(|entry| !entry.is_empty()).collect();
+        entries.sort_unstable();
+        entries.dedup();
+        entries
+    })
+}
+
+/// The comparison form of the blocklist and the context words (never the OPAQUE input): NFKC, the
+/// lowercase mapping, NFKC again, without whitespace and default-ignorable characters (format
+/// characters such as U+200B or U+FEFF, variation selectors), and without trailing characters that
+/// are neither letters nor digits. So "iloveyou1234 ", "i love you 1234", full-width forms and a
+/// trailing "!" compare as the listed entry.
+fn folded(text: &str) -> Zeroizing<String> {
+    let mapped: Zeroizing<String> = Zeroizing::new(text.nfkc().collect());
+    let lowered: Zeroizing<String> = Zeroizing::new(mapped.to_lowercase());
+    let normalized: Zeroizing<String> = Zeroizing::new(lowered.nfkc().collect());
+    let kept: Zeroizing<String> = Zeroizing::new(
+        normalized.chars().filter(|character| !character.is_whitespace() && !is_ignorable(*character)).collect(),
+    );
+    Zeroizing::new(kept.trim_end_matches(|character: char| !character.is_alphanumeric()).to_string())
+}
+
+/// Default-ignorable code points: the format characters (general category Cf) and the variation
+/// selectors, which render as nothing.
+fn is_ignorable(character: char) -> bool {
+    IGNORABLE_RANGES.iter().any(|(first, last)| (*first..=*last).contains(&character))
+}
+
+const IGNORABLE_RANGES: [(char, char); 20] = [
+    ('\u{ad}', '\u{ad}'),
+    ('\u{600}', '\u{605}'),
+    ('\u{61c}', '\u{61c}'),
+    ('\u{6dd}', '\u{6dd}'),
+    ('\u{70f}', '\u{70f}'),
+    ('\u{8e2}', '\u{8e2}'),
+    ('\u{180e}', '\u{180e}'),
+    ('\u{200b}', '\u{200f}'),
+    ('\u{202a}', '\u{202e}'),
+    ('\u{2060}', '\u{2064}'),
+    ('\u{2066}', '\u{206f}'),
+    ('\u{fe00}', '\u{fe0f}'),
+    ('\u{feff}', '\u{feff}'),
+    ('\u{fff9}', '\u{fffb}'),
+    ('\u{110bd}', '\u{110bd}'),
+    ('\u{1bca0}', '\u{1bca3}'),
+    ('\u{1d173}', '\u{1d17a}'),
+    ('\u{e0001}', '\u{e0001}'),
+    ('\u{e0020}', '\u{e007f}'),
+    ('\u{e0100}', '\u{e01ef}'),
+];
+
+/// [`lowercase`] for a passphrase: every intermediate copy is wiped.
+fn lowercase_secret(text: &str) -> Zeroizing<String> {
+    let composed: Zeroizing<String> = Zeroizing::new(text.nfc().collect());
+    let lowered: Zeroizing<String> = Zeroizing::new(composed.to_lowercase());
+    Zeroizing::new(lowered.nfc().collect())
 }
 
 /// NFC, the locale-independent lowercase mapping, NFC again.
@@ -228,7 +303,7 @@ mod tests {
         assert!(is_blocklisted(&Passphrase::normalize("qwertyuiop12"), "someone"));
         assert!(is_blocklisted(&Passphrase::normalize("ILoveYou1234"), "someone"));
         assert!(!is_blocklisted(&Passphrase::normalize("my iloveyou1234 is longer"), "someone"));
-        assert!(!is_blocklisted(&Passphrase::normalize("iloveyou1234 "), "someone"));
+        assert!(is_blocklisted(&Passphrase::normalize("iloveyou1234 "), "someone"), "round 2: folded (gate A L1)");
         assert_eq!(check("ILoveYou1234", "someone").map(|_| ()), Err(SyncError::PassphraseBlocklisted));
     }
 
@@ -242,6 +317,41 @@ mod tests {
         assert!(!is_blocklisted(&Passphrase::normalize("Juan.DelaCruz.1990"), "maria"));
         assert!(!is_blocklisted(&Passphrase::normalize("akon money is my favorite app"), "someone"));
         assert_eq!(check("Akon Money 2026!!", "someone").map(|_| ()), Err(SyncError::PassphraseBlocklisted));
+    }
+
+    #[test]
+    fn a_blocklisted_passphrase_with_spaces_invisible_characters_width_or_trailing_punctuation_is_still_blocklisted() {
+        let variants = [
+            "iloveyou1234 ",
+            " iloveyou1234",
+            "iloveyou1234!",
+            "iloveyou1234\u{200b}",
+            "iloveyou1234\u{a0}",
+            "i love you 1234",
+            "\u{ff49}\u{ff4c}\u{ff4f}\u{ff56}\u{ff45}\u{ff59}\u{ff4f}\u{ff55}\u{ff11}\u{ff12}\u{ff13}\u{ff14}",
+            "ILOVE\u{feff}YOU1234?!",
+        ];
+        for typed in variants {
+            assert!(is_blocklisted(&Passphrase::normalize(typed), "someone"), "{typed:?}");
+            assert_eq!(check(typed, "someone").map(|_| ()), Err(SyncError::PassphraseBlocklisted), "{typed:?}");
+        }
+        assert!(is_blocklisted(&Passphrase::normalize("\u{ff41}\u{ff4b}\u{ff4f}\u{ff4e} money 2026!!"), "someone"));
+        assert!(!is_blocklisted(&Passphrase::normalize("iloveyou1234 and a few more words"), "someone"));
+        assert!(!is_blocklisted(&Passphrase::normalize("!!!!!!!!!!!!!!"), "someone"), "nothing left to compare");
+        let full_width =
+            "\u{ff50}\u{ff41}\u{ff53}\u{ff53}\u{ff57}\u{ff4f}\u{ff52}\u{ff44}\u{ff11}\u{ff12}\u{ff13}\u{ff14}";
+        assert!(check(full_width, "someone").is_err(), "the full-width password1234 the review found");
+    }
+
+    #[test]
+    fn the_meter_knows_the_context_words() {
+        assert_eq!(check("4kon-Money-2026", "someone").map(|_| ()), Err(SyncError::PassphraseWeak));
+        for typed in ["@k0n m0n3y 2026!", "Akon Money Akon Money", "akon money 2026 rocks"] {
+            let with_context = estimate(&Passphrase::normalize(typed), "someone");
+            let without = zxcvbn::zxcvbn(typed, &["someone"]).guesses_log10();
+            assert!(with_context.guesses_log10 < without, "{typed:?}: {} vs {without}", with_context.guesses_log10);
+            assert_ne!(with_context.strength, Strength::Strong, "{typed:?}");
+        }
     }
 
     #[test]
