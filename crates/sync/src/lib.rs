@@ -25,6 +25,7 @@ pub mod kind;
 pub mod merge;
 pub mod padding;
 pub mod payload;
+pub mod snapshot;
 pub mod tag_settings;
 pub mod tags;
 pub mod validate;
