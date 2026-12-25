@@ -606,7 +606,12 @@ a Durable Object alarm copies the account's rows (ops, snapshots, wraps, the OPA
 device rows, all already encrypted or non-secret) to a private R2 bucket every
 `SERVER_BACKUP_INTERVAL`. Restoring one, like a point-in-time restore, is a rollback: devices
 detect it and the owner runs a server reset (§14.5). (**open O-23**: retention, and the restore
-runbook.)
+runbook.) Phase 4: the copy goes to `accounts/<account id>/day-<n>/` as an account part, op parts
+and one part per snapshot chunk, then `manifest.json` last, and only once the account still has the
+copy's snapshot and head (a copy whose head moved while it ran, or that the bucket refused, is tried
+again after `BACKUP_RETRY_MS`; a complete copy moves the next one a whole interval on). Login
+states, reauth and recovery tokens and rate buckets are never copied. `DELETE /account` deletes the
+account's copies.
 
 **Tombstones** stay in snapshots for v1. **Open O-8:** dropping a tombstone is safe only once every
 device has pulled past it; the server knows each device's cursor, so this is possible later.
@@ -1192,6 +1197,40 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 5. if any remain: `base_seq == head_seq`, quota; then all are stored with seqs
    `head + 1 …` in one transaction, or none are.
 
+**Phase 4 wire details** (the table above leaves them open; `crates/sync/src/wire.rs` and
+`transport.rs` are the reference, ADR 0030):
+
+- **Headers.** A device token travels as `authorization: Bearer <base64url>`, and every request
+  with a device, reauth or recovery token also names its account in `x-akon-account` (the host
+  routes on it to the account's single writer; the token is still checked there). A privileged
+  request adds `x-akon-reauth`. `/recovery/finish` sends the recovery token as the bearer; during a
+  recovery, `/passphrase/start` (which needs a reauth token otherwise) takes the recovery token in
+  `x-akon-recovery`, since the new registration starts before `/recovery/finish`. `429` and `503`
+  also set `retry-after`.
+- **`login_id`** is the 16-byte account id the login routes back to, then 16 random bytes. An
+  unknown name gets a stand-in account id derived from the server secret (HKDF over the setup, a
+  label and the name), stable per name, so its `login_id` and answers have a real account's shape.
+- **A new OPAQUE record ends every pending login and re-auth** (a passphrase change, a recovery,
+  a reset rotation), so a login started with the old passphrase never finishes after the change.
+- **`/recovery/finish` with `intent: reset`** leaves out `registration_upload` and `wrap_p`: the
+  reset re-registers at `/keys/rotate`. Its response adds `key_epoch`, and for a reset a
+  `reauth_token` for that rotation. Nothing is revoked until the rotation commits.
+- **`GET /head`** also returns `wrap_r_created_by` (§14.1 lists it in the recovery-key state) and
+  `server_time_ms`, the server's clock for the device-clock check before a rotation or a reset
+  (§14.5; not authenticated, a hint only).
+- **No snapshot yet:** responses carry `snapshot_id: null`; `prev_snapshot_id` in a commit is the
+  nil UUID.
+- **Envelopes:** a `device_seq` of 0 is `400 Malformed` (seqs start at 1; step 3 would otherwise
+  answer it `compacted` and the client would drop it). An envelope of another account or device is
+  `400 Malformed`. A format above `SERVER_MAX_FORMAT` is answered `426 AppTooOld` (there is no
+  "server too old" code; the client defers such ops anyway, §12). `MAX_OPS_PER_DAY` is checked with
+  the rate limit in step 1, per UTC day, and answered `429` with `retry_after_s` until midnight UTC.
+- **`GET /ops`:** `limit` above `PULL_PAGE_MAX` is lowered to it, `0` is `400 Malformed`, and a page
+  also ends (with `more: true`) once it holds `PULL_PAGE_MAX_BYTES`.
+- **Snapshot staging:** `base_seq` above the head is `409 SnapshotConflict` already at
+  `POST /snapshots`; only the staging device may upload chunks or commit; staging again drops the
+  caller's earlier uncommitted upload. `MAX_SNAPSHOT_BYTES` counts the encrypted chunk bytes.
+
 ## 16. Error codes
 
 **Wire codes.** The body is `{"code": "...", ...values}`; values never include secrets.
@@ -1288,8 +1327,19 @@ out of range; never a failed authentication), `SyncAccountNameInvalid { min, max
 | `SYNC_PROPTEST_CASES` / `FUZZ_CI_SECONDS` | 48 cases per CI run (more locally with `AKON_SYNC_PROPTEST_CASES`) / not set yet: the fuzz targets (§19.1 G) are deferred | tests |
 | `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1` | client |
 
-Quotas and rate limits are enforced in the account's own Durable Object (exact), not only by the
-platform's approximate per-location rate limiter.
+Quotas and rate limits are enforced exactly in single-writer Durable Objects, not by the
+platform's approximate per-location rate limiter: quotas, `MAX_OPS_PER_DAY`, `REAUTH_RATE` and the
+slow-down in the account's own object; the per-account `LOGIN_RATE` and `RECOVERY_RATE` buckets in
+the account name's object, so an unknown name is limited exactly like a known one; the per-IP
+buckets in the client address's object (phase 4, ADR 0030). `REGISTER_RATE` counts
+`/register/start` and `/register/finish` separately.
+
+Phase 4 server limits the table leaves open (`crates/sync-server/src/constants.rs`):
+`PULL_PAGE_MAX_BYTES` 4 MiB (1,000 ops of 64 KiB would not fit a Worker's 128 MB);
+`MAX_REQUEST_BODY_BYTES` 2 MiB; shape limits `MAX_DEVICE_NAME_BYTES` 512, `MAX_WRAP_BYTES` 256,
+`MAX_ACCOUNT_NAME_BYTES` 256; a pending OPAQUE login lives `REAUTH_TTL`; `BACKUP_RETRY_MS` 1 hour
+(§11). A deployment may override `ACCOUNT_QUOTA_BYTES`, `MAX_OPS_PER_DAY`, `MAX_DEVICES` and
+`MAX_SNAPSHOT_BYTES` (plain Worker vars).
 
 ## 18. Crates
 
@@ -1720,7 +1770,7 @@ review.
 | O-14 | **DECIDED 2026-12-25 (C1):** passphrase sign-in first; QR device linking deferred to a later phase, design sketched in §14.8 | done |
 | O-15 | AndroidKeyStore key with or without user authentication (background sync needs it without) | phase 3 |
 | O-16 | **DECIDED 2026-12-25 (A4):** a `.db` restore while signed in is one big local edit that syncs to every device, after a warning (§14.7) | done |
-| O-17 | The Worker-to-Durable-Object request body limit, which sets `SNAPSHOT_CHUNK_BYTES` | phase 4 |
+| O-17 | The Worker-to-Durable-Object request body limit, which sets `SNAPSHOT_CHUNK_BYTES`. **Phase 4:** kept at 1 MiB; a chunk reaches its Durable Object as base64 inside the role call's JSON (about 1.4 MiB), under `MAX_REQUEST_BODY_BYTES` (2 MiB) and far under the platform's 100 MB request limit. Not measured on the deployed platform | owner, at the first deploy |
 | O-25 | Marks keyed by a per-epoch key id, so a reset from a device behind the newest epoch is accepted by the newest device too (§14.5 step 2); today that device reports `Rollback` and resets itself | owner |
 | O-18 | Whether RUSTSEC-2026-0387 affects `opaque-ke` 4.0.1. Round 2: the 4.1.0-pre.0 to pre.2 releases keep `elliptic-curve` 0.13 and `curve25519-dalek` 4, so 5.0.0-pre.0 is still the only fixed release; `crates/sync/tests/deny_guard.rs` fails as soon as the reviewed tree changes while the ignores remain. **Phase 3 finding, owner decision pending:** `cargo deny` flags it by version: `crypto-bigint` 0.5.5 comes in through `elliptic-curve` 0.13, a required dependency of `opaque-ke` 4.0.1 that only its NIST-curve group and ECDSA code use, never the ristretto255 suite. It also flags RUSTSEC-2026-0620 (`curve25519-dalek` 4.1.3), which needs a nightly build on an AVX-512 CPU; the app builds on stable. The only fixed release is `opaque-ke` 5.0.0-pre.0, a pre-release (against "newest stable" and ADR 0029's "4.x"), so phase 3 keeps 4.0.1 and ignores both advisories in `deny.toml` with the reasons. Owner: keep that, or take 5.0.x when it is stable | owner |
 | O-19 | **DECIDED 2026-12-25 (B5):** `argon2`, `hkdf` and `opaque-ke` 4.x accepted: pinned, checked by `cargo deny`, pinned by RFC known-answer vectors (§18) | done |
