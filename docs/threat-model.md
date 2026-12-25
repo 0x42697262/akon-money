@@ -122,9 +122,13 @@
 | R | No record of device changes | the server keeps revoked device rows with `revoked_at`; device adds and removals are visible in the device list | P4 |
 | I | The server database leaks | it holds only ciphertext, wraps, OPAQUE records and token hashes; the passphrase policy and meter limit offline guessing | P3, P4 |
 | I | Logs leak secrets or bodies | log event names, account and request ids and sizes only; never bodies, tokens, OPAQUE messages or wraps; Workers invocation logs off, since request metadata may carry the token headers, and no `wrangler tail` on the live Worker | P4 |
-| D | Floods, oversized bodies, storage exhaustion | rate limits, batch and op size limits, padding classes, per-account quota, `MAX_DEVICES` | P4 |
+| D | Floods, oversized bodies, storage exhaustion | rate limits, batch and op size limits, padding classes, per-account quota, `MAX_DEVICES`; tokens and `login_id`s bound to their account under the server secret, so the Worker refuses made-up ones before any Durable Object; unknown names answered by the Worker; an account object only from a successful registration, emptied once its row is gone; names and addresses spread over a fixed set of 16 objects each; IPv6 clients counted by /64; a WAF rate-limiting rule at the edge | P4 |
+| D | Open registration: an outsider creates accounts, each with `ACCOUNT_QUOTA_BYTES` | `REGISTER_RATE` per IP (per /64 for IPv6), the WAF rule; accepted: anyone can sign up, which is the product | P4 |
 | D | Total loss of server data | every device holds the full data; the server reset (protocol §14.5) re-seeds from a device and the other devices re-push what it lacks; 30-day point-in-time restore on Durable Objects; daily encrypted copies to R2 (protocol §11) | P4 |
-| E | One account reads another's data | one Durable Object per account, addressed only by the token's account; contract tests for cross-account access | P4 |
+| E | One account reads another's data | one Durable Object per account; the client names it in `x-akon-account`, the Worker checks that the token is bound to that account, and the object checks the token's hash against its own devices; contract tests for cross-account access | P4 |
+| I | `login_id` reveals the account id behind a name to anyone who knows the name | accepted: the id is not a secret (every envelope carries it) and gives no access; a made-up token for it is refused by the Worker; unknown names get stable stand-in ids, so it tells nothing about existence | P4 |
+| I | Timing tells a known name from an unknown one (the Worker answers unknown names itself, a real login reaches the account's object) | accepted for v1: `/register/start` already answers `AccountNameTaken` by design, and the per-name and per-IP buckets limit probing; the account name is not public | P4 |
+| S | A recovery token issued before a recovery-key replacement is used within its `REAUTH_TTL` (5 min) | open (phase 4 report): the attacker needed the old recovery key and must act within 5 minutes; ending pending recovery tokens at a replacement is a planned fix | P4 |
 
 ### 5.4 Cloudflare account
 
@@ -136,7 +140,7 @@
 | T | A public `*.workers.dev` route or an exposed preview | `workers_dev = false` in the checked-in `wrangler.toml`; one custom route | P4 |
 | I | Secrets leak (setup secret, tokens) | `wrangler secret` with `secrets.required`; the setup secret's offline copy in the owner's password manager; never in git or logs | P4 |
 | I | Cloudflare logs show IPs and timing | accepted: metadata is not protected (§4) | — |
-| D | A runaway bill or account suspension | Workers and Durable Objects spending limits; the documented AWS fallback as the exit | P4 |
+| D | A runaway bill or account suspension | Cloudflare has no hard spending cap: billing notifications, the server's own limits and the WAF rule keep an outsider's requests cheap and leave no storage behind them; the Free plan stops serving at its daily limits; the documented AWS fallback as the exit | P4 |
 | E | An over-scoped CI token | no Cloudflare token in CI until the deploy ADR decides otherwise | P4 |
 
 ### 5.5 GitHub repository and CI
