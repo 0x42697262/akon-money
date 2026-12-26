@@ -48,6 +48,8 @@ fun CreateAccountScreen() {
                 onRetrySync = viewModel::retrySync,
                 onFinish = viewModel::finish,
                 onRemoveSetting = viewModel::removeSetting,
+                onAskRemoveSetting = viewModel::askRemoveSetting,
+                onCancelRemoveSetting = viewModel::cancelRemoveSetting,
                 onDismissOversized = viewModel::dismissOversized,
                 key =
                 KeyActions(

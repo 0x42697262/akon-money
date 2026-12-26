@@ -52,6 +52,7 @@ data class OversizedDialog(
     val values: List<OversizedValue>,
     val removing: String? = null,
     val error: ErrorCode? = null,
+    val confirming: String? = null,
 )
 
 sealed interface CreateEvent {
@@ -117,6 +118,7 @@ class CreateAccountViewModel(
 
     fun onNameChange(value: String) {
         savedState[NAME_KEY] = value
+        if ((stage.value as? CreateStage.Form)?.error != null) stage.value = CreateStage.Form()
     }
 
     fun create() {
@@ -173,10 +175,20 @@ class CreateAccountViewModel(
         viewModelScope.launch { eventChannel.send(CreateEvent.Finished) }
     }
 
+    fun askRemoveSetting(key: String) {
+        val dialog = oversized.value ?: return
+        if (dialog.values.none { it.settingKey == key && it.removable }) return
+        oversized.value = dialog.copy(confirming = key, error = null)
+    }
+
+    fun cancelRemoveSetting() {
+        oversized.value = oversized.value?.copy(confirming = null)
+    }
+
     fun removeSetting(key: String) {
         val dialog = oversized.value ?: return
-        if (dialog.removing != null) return
-        oversized.value = dialog.copy(removing = key, error = null)
+        if (dialog.removing != null || dialog.confirming != key) return
+        oversized.value = dialog.copy(removing = key, error = null, confirming = null)
         viewModelScope.launch {
             try {
                 val backup = sync.removeSettingWithBackup(key)
@@ -235,8 +247,8 @@ class CreateAccountViewModel(
         !confirmation.sameText(passphrase)
 
     private fun canCreate(account: String, current: CreateStage): Boolean =
-        current is CreateStage.Form && !current.busy && account.isNotBlank() && meterSource.acceptsCurrent() &&
-            confirmation.sameText(passphrase)
+        current is CreateStage.Form && !current.busy && current.error != ErrorCode.SyncAlreadyRegistered &&
+            account.isNotBlank() && meterSource.acceptsCurrent() && confirmation.sameText(passphrase)
 
     private companion object {
         const val NAME_KEY = "sync_create_name"

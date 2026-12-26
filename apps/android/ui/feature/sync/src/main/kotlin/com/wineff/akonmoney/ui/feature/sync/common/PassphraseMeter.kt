@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
+import java.lang.ref.WeakReference
 
 @Immutable
 data class MeterUi(val codePoints: Int = 0, val assessment: PassphraseAssessment? = null) {
@@ -25,7 +26,11 @@ data class MeterUi(val codePoints: Int = 0, val assessment: PassphraseAssessment
         get() = assessment != null && assessment.refusal == null && assessment.strength != PassphraseStrength.Weak
 }
 
-private class Checked(val text: CharSequence, val meter: MeterUi)
+private class Checked(text: CharSequence, val meter: MeterUi) {
+    private val assessed = WeakReference(text)
+
+    fun isFor(current: CharSequence): Boolean = assessed.get() === current
+}
 
 class PassphraseMeter(
     private val passphrase: TextFieldState,
@@ -52,7 +57,7 @@ class PassphraseMeter(
 
     fun acceptsCurrent(): Boolean {
         val result = checked.value ?: return false
-        return result.text === passphrase.text && result.meter.accepted
+        return result.isFor(passphrase.text) && result.meter.accepted
     }
 
     private suspend fun assess(text: CharSequence, name: String): MeterUi {

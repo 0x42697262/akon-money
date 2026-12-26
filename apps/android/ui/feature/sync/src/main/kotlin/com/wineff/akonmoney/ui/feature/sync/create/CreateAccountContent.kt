@@ -1,5 +1,7 @@
 package com.wineff.akonmoney.ui.feature.sync.create
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,8 +22,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.error.SyncEntityKind
+import com.wineff.akonmoney.domain.sync.OversizedValue
+import com.wineff.akonmoney.domain.sync.SettingScreen
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.error.errorMessage
+import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.sync.R
 import com.wineff.akonmoney.ui.feature.sync.common.ErrorLine
@@ -31,14 +36,15 @@ import com.wineff.akonmoney.ui.feature.sync.common.KeyLostPage
 import com.wineff.akonmoney.ui.feature.sync.common.KeyPage
 import com.wineff.akonmoney.ui.feature.sync.common.NameField
 import com.wineff.akonmoney.ui.feature.sync.common.NoteCard
+import com.wineff.akonmoney.ui.feature.sync.common.NoteTone
 import com.wineff.akonmoney.ui.feature.sync.common.PassphraseMeterView
 import com.wineff.akonmoney.ui.feature.sync.common.PrimaryButton
-import com.wineff.akonmoney.ui.feature.sync.common.SecondaryButton
 import com.wineff.akonmoney.ui.feature.sync.common.SecretField
 import com.wineff.akonmoney.ui.feature.sync.common.SecureWindow
 import com.wineff.akonmoney.ui.feature.sync.common.SyncPage
 import com.wineff.akonmoney.ui.feature.sync.common.isNameError
 import com.wineff.akonmoney.ui.feature.sync.common.isPassphraseError
+import com.wineff.akonmoney.ui.feature.sync.common.stageTransition
 
 @Stable
 class CreateFields(val passphrase: TextFieldState, val confirmation: TextFieldState, val lastGroup: TextFieldState)
@@ -53,6 +59,8 @@ class CreateActions(
     val onRetrySync: () -> Unit = {},
     val onFinish: () -> Unit = {},
     val onRemoveSetting: (String) -> Unit = {},
+    val onAskRemoveSetting: (String) -> Unit = {},
+    val onCancelRemoveSetting: () -> Unit = {},
     val onDismissOversized: () -> Unit = {},
     val key: KeyActions = KeyActions(),
 )
@@ -66,18 +74,24 @@ fun CreateAccountContent(
     snackbarHostState: SnackbarHostState? = null,
 ) {
     val key = state.key
-    when (val stage = state.stage) {
-        is CreateStage.Form -> CreateForm(state, stage, fields, actions, snackbarHostState)
+    AnimatedContent(
+        targetState = state.stage,
+        contentKey = { it::class },
+        transitionSpec = stageTransition(),
+    ) { stage ->
+        when (stage) {
+            is CreateStage.Form -> CreateForm(state, stage, fields, actions, snackbarHostState)
 
-        CreateStage.Key ->
-            if (key != null) {
-                KeyPage(key, fields.lastGroup, state.accountName, serverAddress, actions.key, snackbarHostState)
-            }
+            CreateStage.Key ->
+                if (key != null) {
+                    KeyPage(key, fields.lastGroup, state.accountName, serverAddress, actions.key, snackbarHostState)
+                }
 
-        is CreateStage.KeyLost ->
-            KeyLostPage(fields.passphrase, stage.busy, stage.error, actions.onMakeNewKey, actions.onFinish)
+            is CreateStage.KeyLost ->
+                KeyLostPage(fields.passphrase, stage.busy, stage.error, actions.onMakeNewKey, actions.onFinish)
 
-        is CreateStage.Syncing -> FirstSyncPage(stage.sync, actions.onRetrySync, actions.onFinish)
+            is CreateStage.Syncing -> FirstSyncPage(stage.sync, actions.onRetrySync, actions.onFinish)
+        }
     }
     state.oversized?.let { OversizedDialog(it, actions) }
 }
@@ -91,10 +105,11 @@ private fun CreateForm(
     snackbarHostState: SnackbarHostState?,
 ) {
     SecureWindow()
+    BackHandler(enabled = stage.busy) {}
     val error = stage.error
     SyncPage(
         title = stringResource(R.string.sync_create_title),
-        onBack = actions.onBack,
+        onBack = actions.onBack.takeUnless { stage.busy },
         snackbarHost = snackbarHostState?.let { host -> { SnackbarHost(host) } },
         listTag = TestTags.SYNC_CREATE,
     ) {
@@ -127,14 +142,22 @@ private fun CreateForm(
             title = stringResource(R.string.sync_create_warning_title),
             text = stringResource(R.string.sync_create_warning),
         )
+        CreateFormActions(state, stage, actions)
+    }
+}
+
+@Composable
+private fun CreateFormActions(state: CreateState, stage: CreateStage.Form, actions: CreateActions) {
+    val error = stage.error
+    if (error == ErrorCode.SyncAlreadyRegistered) {
+        NoteCard(text = errorMessage(ErrorCode.SyncAlreadyRegistered), tone = NoteTone.Info, icon = AkonIcons.Info)
+        PrimaryButton(
+            text = stringResource(R.string.sync_sign_in),
+            onClick = actions.onSignInInstead,
+            testTag = TestTags.SYNC_SIGN_IN_INSTEAD,
+        )
+    } else {
         if (error != null && !error.isNameError() && !error.isPassphraseError()) ErrorLine(error)
-        if (error == ErrorCode.SyncAlreadyRegistered) {
-            SecondaryButton(
-                text = stringResource(R.string.sync_sign_in),
-                onClick = actions.onSignInInstead,
-                testTag = TestTags.SYNC_SIGN_IN_INSTEAD,
-            )
-        }
         PrimaryButton(
             text = stringResource(R.string.sync_create),
             onClick = actions.onCreate,
@@ -155,21 +178,7 @@ private fun OversizedDialog(dialog: OversizedDialog, actions: CreateActions) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
                 Text(text = stringResource(R.string.sync_oversized_intro))
-                dialog.values.forEach { value ->
-                    val key = value.settingKey
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(text = oversizedLabel(value.kind, key), modifier = Modifier.weight(1f))
-                        if (key != null) {
-                            TextButton(
-                                onClick = { actions.onRemoveSetting(key) },
-                                enabled = dialog.removing == null,
-                                modifier = Modifier.testTag(TestTags.SYNC_REMOVE_SETTING_PREFIX + key),
-                            ) {
-                                Text(text = stringResource(R.string.sync_oversized_remove))
-                            }
-                        }
-                    }
-                }
+                dialog.values.forEach { value -> OversizedRow(value, dialog.removing == null, actions) }
                 dialog.error?.let { Text(text = errorMessage(it), color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -177,17 +186,69 @@ private fun OversizedDialog(dialog: OversizedDialog, actions: CreateActions) {
             TextButton(onClick = actions.onDismissOversized) { Text(text = stringResource(R.string.sync_close)) }
         },
     )
+    dialog.confirming?.let { key -> RemoveSettingDialog(key, actions) }
 }
 
 @Composable
-private fun oversizedLabel(kind: SyncEntityKind, key: String?): String = when (kind) {
-    SyncEntityKind.Expense -> stringResource(R.string.sync_oversized_expense)
+private fun OversizedRow(value: OversizedValue, enabled: Boolean, actions: CreateActions) {
+    val key = value.settingKey
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(text = oversizedLabel(value), modifier = Modifier.weight(1f))
+        if (key != null && value.removable) {
+            TextButton(
+                onClick = { actions.onAskRemoveSetting(key) },
+                enabled = enabled,
+                modifier = Modifier.testTag(TestTags.SYNC_REMOVE_SETTING_PREFIX + key),
+            ) {
+                Text(text = stringResource(R.string.sync_oversized_remove))
+            }
+        }
+    }
+}
 
-    SyncEntityKind.Tag -> stringResource(R.string.sync_oversized_tag)
+@Composable
+private fun RemoveSettingDialog(key: String, actions: CreateActions) {
+    AlertDialog(
+        onDismissRequest = actions.onCancelRemoveSetting,
+        title = { Text(text = stringResource(R.string.sync_oversized_remove_title)) },
+        text = { Text(text = stringResource(R.string.sync_oversized_remove_text)) },
+        confirmButton = {
+            TextButton(
+                onClick = { actions.onRemoveSetting(key) },
+                modifier = Modifier.testTag(TestTags.SYNC_REMOVE_SETTING_CONFIRM),
+            ) {
+                Text(text = stringResource(R.string.sync_oversized_remove), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = actions.onCancelRemoveSetting) { Text(text = stringResource(R.string.sync_cancel)) }
+        },
+    )
+}
 
-    SyncEntityKind.Rate -> stringResource(R.string.sync_oversized_rate)
+@Composable
+private fun oversizedLabel(value: OversizedValue): String {
+    val screen = value.screen
+    return when {
+        value.kind == SyncEntityKind.Expense -> stringResource(R.string.sync_oversized_expense)
+        value.kind == SyncEntityKind.Tag -> stringResource(R.string.sync_oversized_tag)
+        value.kind == SyncEntityKind.Rate -> stringResource(R.string.sync_oversized_rate)
+        value.removable -> stringResource(R.string.sync_oversized_setting_retired)
+        screen != null -> stringResource(R.string.sync_oversized_setting_in, stringResource(screenName(screen)))
+        else -> stringResource(R.string.sync_oversized_setting_unknown)
+    }
+}
 
-    SyncEntityKind.Setting ->
-        key?.let { stringResource(R.string.sync_oversized_setting, it) }
-            ?: stringResource(R.string.sync_oversized_setting_unnamed)
+private fun screenName(screen: SettingScreen): Int = when (screen) {
+    SettingScreen.Tags -> R.string.sync_screen_tags
+    SettingScreen.Settings -> R.string.sync_screen_settings
+    SettingScreen.Currency -> R.string.sync_screen_currency
+    SettingScreen.Insights -> R.string.sync_screen_insights
+    SettingScreen.Projection -> R.string.sync_screen_projection
+    SettingScreen.CompareTags -> R.string.sync_screen_compare
+    SettingScreen.UnusualSpending -> R.string.sync_screen_unusual
+    SettingScreen.Scenarios -> R.string.sync_screen_scenarios
+    SettingScreen.Momentum -> R.string.sync_screen_momentum
+    SettingScreen.Impulse -> R.string.sync_screen_impulse
+    SettingScreen.LifestyleInflation -> R.string.sync_screen_inflation
 }

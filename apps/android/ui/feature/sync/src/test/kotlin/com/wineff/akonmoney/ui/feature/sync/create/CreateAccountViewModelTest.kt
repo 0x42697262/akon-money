@@ -175,6 +175,8 @@ class CreateAccountViewModelTest {
         assertEquals(GOOD_PASSPHRASE, viewModel.passphrase.text.toString())
 
         sync.failures["signUp"] = ErrorCode.SyncAccountNameTaken
+        viewModel.onNameChange("juan.delacruz")
+        advanceUntilIdle()
         viewModel.create()
         advanceUntilIdle()
         assertEquals(CreateStage.Form(error = ErrorCode.SyncAccountNameTaken), viewModel.state.value.stage)
@@ -190,6 +192,7 @@ class CreateAccountViewModelTest {
         val dialog = assertNotNull(viewModel.state.value.oversized)
         assertEquals("akon-money:big:v1", dialog.values.single().settingKey)
 
+        viewModel.askRemoveSetting("akon-money:big:v1")
         viewModel.events.test {
             viewModel.removeSetting("akon-money:big:v1")
             advanceUntilIdle()
