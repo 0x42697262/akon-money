@@ -77,12 +77,11 @@ private class DeviceSync(initial: SyncState) : SyncRepository {
 
     override fun activity(): Flow<SyncActivity> = MutableStateFlow(SyncActivity.Idle)
 
-    override suspend fun assessPassphrase(passphrase: CharArray, accountName: String) =
-        if (passphrase.size < MIN) {
-            PassphraseAssessment(ErrorCode.SyncPassphraseTooShort(MIN.toLong()), PassphraseStrength.Weak, 2.0, 0.0)
-        } else {
-            PassphraseAssessment(null, PassphraseStrength.Strong, 16.0, 1.0e10)
-        }
+    override suspend fun assessPassphrase(passphrase: CharArray, accountName: String) = if (passphrase.size < MIN) {
+        PassphraseAssessment(ErrorCode.SyncPassphraseTooShort(MIN.toLong()), PassphraseStrength.Weak, 2.0, 0.0)
+    } else {
+        PassphraseAssessment(null, PassphraseStrength.Strong, 16.0, 1.0e10)
+    }
 
     override suspend fun checkRecoveryKey(recoveryKey: CharArray) = Unit
 
@@ -94,7 +93,11 @@ private class DeviceSync(initial: SyncState) : SyncRepository {
         return SignedUp(KEY.toCharArray(), PassphraseStrength.Strong)
     }
 
-    override suspend fun signIn(accountName: String, passphrase: CharArray, confirm: SignInConfirmations): SignInResult {
+    override suspend fun signIn(
+        accountName: String,
+        passphrase: CharArray,
+        confirm: SignInConfirmations,
+    ): SignInResult {
         calls += "signIn"
         confirmations += confirm
         refuseFirstSignIn?.let { code ->
@@ -113,7 +116,11 @@ private class DeviceSync(initial: SyncState) : SyncRepository {
 
     override suspend fun confirmRecoveryKey(lastGroup: CharArray) {
         calls += "confirmKey"
-        if (String(lastGroup) != LAST_GROUP) throw DomainError.Validation(ErrorCode.SyncRecoveryKeyLastGroupWrong, NOT_USED)
+        if (String(lastGroup) !=
+            LAST_GROUP
+        ) {
+            throw DomainError.Validation(ErrorCode.SyncRecoveryKeyLastGroupWrong, NOT_USED)
+        }
     }
 
     override suspend fun forgetShownRecoveryKey() = Unit
@@ -201,9 +208,12 @@ class SyncFlowTest {
                     val viewModel: ViewModel =
                         when (modelClass) {
                             SyncViewModel::class.java -> SyncViewModel(handle, sync, ZoneId.of("Asia/Manila"))
+
                             CreateAccountViewModel::class.java -> CreateAccountViewModel(handle, sync)
+
                             SignInViewModel::class.java ->
                                 SignInViewModel(handle, sync, (route as? Route.SyncSignIn)?.accountName.orEmpty())
+
                             else -> error(modelClass.name)
                         }
                     return modelClass.cast(viewModel)!!
@@ -211,7 +221,10 @@ class SyncFlowTest {
             }
         compose.setContent {
             AkonTheme {
-                CompositionLocalProvider(LocalViewModelFactory provides factory, LocalRouteNavigator provides navigator) {
+                CompositionLocalProvider(
+                    LocalViewModelFactory provides factory,
+                    LocalRouteNavigator provides navigator,
+                ) {
                     screen()
                 }
             }
