@@ -1,9 +1,10 @@
 # Akon Money
 
-A local-only expense tracker for Android. Multi-currency with an exact main-currency value per
+An expense tracker for Android. Multi-currency with an exact main-currency value per
 expense (PHP by default), tags grouped by categories, a calculator keypad for fast entry, History
-with filters and grouping, Insights with drill-downs, and manual backup/restore and CSV import/export.
-No account, no server: everything stays in one SQLite database on the phone.
+with filters and grouping, Insights with drill-downs, manual backup/restore and CSV import/export,
+and optional end-to-end encrypted sync between your own phones. Without sync, everything stays in
+one SQLite database on the phone.
 
 Built with Kotlin + Jetpack Compose (UI adapted from [Mihon](https://github.com/mihonapp/mihon),
 Apache-2.0) on a Rust core (rusqlite + UniFFI). Exchange rates come from the ECB via
@@ -97,6 +98,35 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   History and reports leave them out; CSV export keeps them.
 - Upgrading to a release with a newer schema first copies the database to
   `akon-money.db.pre-v<old version>.bak` in the app's private storage (see `docs/rollback.md`).
+- A backup file is not encrypted: anyone with it can read your expenses. Sync keys are never in
+  it. Restoring while signed in to sync replaces the data on all your signed-in devices (it is
+  one big change that syncs), and says so first.
+
+### Sync and account (optional)
+More → **Sync and account** syncs your data between your own phones, end-to-end encrypted: the
+phone encrypts every change before upload, and the server only orders changes and checks devices.
+The server sees when you sync, how much and which devices you use; it never sees amounts, notes,
+tags or your passphrase. It is off until you create an account or sign in, and a build without a
+configured server says so ("Sync isn't available in this build").
+
+- **Create account**: an account name and a passphrase of at least 12 characters, with a strength
+  meter that refuses common and easy-to-guess passphrases. You then get a **recovery key**
+  (11 groups of 5 characters), shown once with screenshots blocked; print it or copy it, then
+  type back its last group to confirm you saved it.
+- **Sign in on this device**: a phone that holds data from no account or another account asks
+  first and saves an automatic backup before the account's data replaces it. A phone signing in
+  again to its own account keeps the changes it made offline and says how many were kept.
+- **Forgot passphrase?**: the recovery key and a new passphrase get you back in; the app then
+  suggests a new recovery key or a key rotation.
+- The status page shows whether you are up to date, changes waiting, and expenses that wait for an
+  exchange rate in a new main currency (totals leave those out). It lists your devices; removing
+  one asks for the passphrase and why: **Lost or stolen** also rotates the keys. You can change
+  the passphrase (optionally signing out the other devices), make a new recovery key, rotate keys,
+  sign out (your data stays on the phone) or delete the account (server data only).
+- **If you lose both the passphrase and the recovery key, the synced data is gone.** Nobody can
+  reset either, including us. The data on each phone stays on that phone.
+- Automatic backups written before a sign-in are listed under Backup and restore, with their
+  sizes, to export or delete.
 
 ### CSV import and export
 - **Export CSV…** lets you choose, reorder and rename columns. Options: tag IDs instead of names,
@@ -131,8 +161,10 @@ Off by default. When **Debug logging** is on, app activity is saved to a file on
 amounts, notes or names. **View debug log** lets you read, export or clear it.
 
 ### Privacy
-No account, server, sync or analytics; all data lives in one SQLite file on the phone. The only
-network request fetches exchange rates, and **Online exchange rates** turns it off.
+No analytics. Without sync, all data lives in one SQLite file on the phone and the only network
+request fetches exchange rates (**Online exchange rates** turns it off). With sync, the server
+gets only encrypted changes, as described under Sync and account; the passphrase never leaves
+the phone, and the keys stay in Android's keystore, never in the database or a backup.
 
 ## Documentation
 
