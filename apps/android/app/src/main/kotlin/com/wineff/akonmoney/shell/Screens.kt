@@ -31,6 +31,7 @@ import cafe.adriel.voyager.navigator.tab.TabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import com.wineff.akonmoney.BuildConfig
 import com.wineff.akonmoney.R
+import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import com.wineff.akonmoney.gallery.ComponentGallery
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.Scaffold
@@ -69,6 +70,8 @@ import com.wineff.akonmoney.ui.feature.tags.TagsScreen
 val LocalSelectedTab = staticCompositionLocalOf<MutableState<Route>> { mutableStateOf(Route.Home) }
 
 val LocalAppStoreOwner = staticCompositionLocalOf<ViewModelStoreOwner?> { null }
+
+val LocalSyncNotices = staticCompositionLocalOf<List<ThirdPartyNotice>> { emptyList() }
 
 private data class TabSpec(
     val route: Route,
@@ -223,7 +226,10 @@ data object UnusualSpendingRouteScreen : Screen {
 
 data object AboutRouteScreen : Screen {
     @Composable
-    override fun Content() = AboutScreen(AboutVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong()))
+    override fun Content() = AboutScreen(
+        AboutVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong()),
+        LocalSyncNotices.current,
+    )
 }
 
 data class InsightDetailRouteScreen(val route: Route.InsightDetail) : Screen {

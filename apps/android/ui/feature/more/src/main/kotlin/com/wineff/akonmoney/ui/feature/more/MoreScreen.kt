@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
@@ -22,6 +23,7 @@ fun MoreScreen(versionName: String, onOpenGallery: (() -> Unit)?) {
                 onOpen = { item ->
                     when (item) {
                         MoreItem.NeedsDate -> navigator.navigate(Route.NeedsDate)
+                        MoreItem.Sync -> navigator.navigate(Route.Sync)
                         MoreItem.Tags -> navigator.navigate(Route.Tags)
                         MoreItem.Settings -> navigator.navigate(Route.Settings)
                         MoreItem.DebugLog -> navigator.navigate(Route.DebugLog)
@@ -43,7 +45,7 @@ fun MoreScreen(versionName: String, onOpenGallery: (() -> Unit)?) {
 }
 
 @Composable
-fun AboutScreen(version: AboutVersion) {
+fun AboutScreen(version: AboutVersion, notices: List<ThirdPartyNotice> = emptyList()) {
     val navigator = LocalRouteNavigator.current
-    AboutContent(version = version, onBack = navigator::back)
+    AboutContent(version = version, onBack = navigator::back, notices = notices)
 }

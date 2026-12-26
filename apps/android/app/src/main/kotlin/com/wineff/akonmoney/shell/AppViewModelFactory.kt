@@ -51,7 +51,13 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             },
             MoreViewModel::class.java to
                 { _, _ ->
-                    MoreViewModel(container.expenses, container.tags, container.preferences, container.dateRepair)
+                    MoreViewModel(
+                        container.expenses,
+                        container.tags,
+                        container.preferences,
+                        container.dateRepair,
+                        container.sync,
+                    )
                 },
             NeedsDateViewModel::class.java to
                 { extras, _ -> NeedsDateViewModel(extras.createSavedStateHandle(), container.dateRepair) },

@@ -5,6 +5,17 @@
         <item quantity="one">akon-money · %1$s expense</item>
         <item quantity="other">akon-money · %1$s expenses</item>
     </plurals>
+    <string name="more_sync">Sync and account</string>
+    <string name="more_sync_unavailable">Not available in this build</string>
+    <string name="more_sync_off">Off · your data stays on this phone</string>
+    <string name="more_sync_up_to_date">Up to date</string>
+    <string name="more_sync_syncing">Syncing…</string>
+    <plurals name="more_sync_waiting">
+        <item quantity="one">%1$s change waiting to sync</item>
+        <item quantity="other">%1$s changes waiting to sync</item>
+    </plurals>
+    <string name="more_sync_failed">Couldn’t sync · tap for details</string>
+    <string name="more_sync_paused">Sync paused · tap to fix</string>
     <string name="more_tags">Tags</string>
     <string name="more_tags_summary">%1$s in %2$s</string>
     <plurals name="more_tag_count">
@@ -44,7 +55,11 @@
     <string name="about_title">About</string>
     <string name="about_version">Version %1$s (%2$d)</string>
     <string name="about_tagline">A local-only expense tracker. Your data stays on this device.</string>
+    <string name="about_tagline_sync">An expense tracker. Your data stays on this device unless you turn on end-to-end encrypted sync.</string>
     <string name="about_licenses">Open-source licenses</string>
+    <string name="about_sync_notices">Sync and passphrase check</string>
+    <string name="about_notice_summary">%1$s · tap to read the notice</string>
+    <string name="about_notice_close">Close</string>
     <string name="about_mihon">Mihon</string>
     <string name="about_mihon_license">Apache-2.0 · theme colors, settings and More layouts</string>
     <string name="about_material_symbols">Material Symbols</string>

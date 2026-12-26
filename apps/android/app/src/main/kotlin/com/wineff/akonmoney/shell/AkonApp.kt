@@ -32,6 +32,7 @@ import cafe.adriel.voyager.transitions.SlideTransition
 import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
+import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
 import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
 import com.wineff.akonmoney.ui.core.components.row.LocalRowAppearance
@@ -55,7 +56,9 @@ import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.core.theme.ThemePreset
 import com.wineff.akonmoney.ui.feature.editor.add.AddExpenseSheet
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.wineff.akonmoney.ui.core.R as CoreR
 
 @Composable
@@ -97,6 +100,9 @@ private fun AppShell(container: AppContainer) {
     val undo = rememberExpenseUndo(container, snackbarHostState)
     val bottomBarHidden = remember { mutableStateOf(false) }
     val historySeed = remember { mutableStateOf<HistorySeed?>(null) }
+    val notices by produceState(emptyList<ThirdPartyNotice>(), container) {
+        value = withContext(Dispatchers.IO) { container.sync.notices() }
+    }
     val appStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
     LaunchedEffect(selectedTab.value) { logScreenOpen(container.debugLog, selectedTab.value) }
 
@@ -108,6 +114,7 @@ private fun AppShell(container: AppContainer) {
         LocalBottomBarHidden provides bottomBarHidden,
         LocalAppStoreOwner provides appStoreOwner,
         LocalHistorySeed provides historySeed,
+        LocalSyncNotices provides notices,
     ) {
         Navigator(
             screen = TabsScreen,
