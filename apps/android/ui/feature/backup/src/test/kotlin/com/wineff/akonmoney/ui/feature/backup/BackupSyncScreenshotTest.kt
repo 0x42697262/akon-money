@@ -30,6 +30,7 @@ private val SIGNED_IN =
             ),
             totalBytes = 2_462_515,
         ),
+        signedIn = true,
     )
 
 @RunWith(AndroidJUnit4::class)
