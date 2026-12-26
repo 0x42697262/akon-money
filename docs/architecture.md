@@ -37,7 +37,8 @@ rate lookup.
 | `:ui:feature:tags` | `apps/android/ui/feature/tags/` | `TagsViewModel`, tag/category/icon/color editor sheets. |
 | `:ui:feature:settings` | `apps/android/ui/feature/settings/` | `SettingsViewModel`, `currency/CurrencySettingsViewModel`, `advanced/AdvancedViewModel`. |
 | `:ui:feature:backup` | `apps/android/ui/feature/backup/` | `BackupScreen` (SAF launchers), `BackupViewModel`, `CsvExportDialog`. |
-| `:ui:feature:more` | `apps/android/ui/feature/more/` | `MoreScreen` (a **Needs a date** row with the count while any expense needs a date), `about/AboutContent`, `needsdate/` (`NeedsDateScreen`, `NeedsDateContent`, `NeedsDateViewModel`, `Route.NeedsDate`). |
+| `:ui:feature:more` | `apps/android/ui/feature/more/` | `MoreScreen` (a **Sync and account** row with the sync status when the app has a sync repository, a **Needs a date** row with the count while any expense needs a date), `about/AboutContent`, `needsdate/` (`NeedsDateScreen`, `NeedsDateContent`, `NeedsDateViewModel`, `Route.NeedsDate`). |
+| `:ui:feature:sync` | `apps/android/ui/feature/sync/` | `hub/` (`SyncScreen`/`SyncViewModel`: the status page by `SyncState` and stop code, devices, the remove, new-key, rotate, sign-out and delete dialogs), `create/`, `signin/`, `recover/`, `passphrase/`, `reset/` (one screen and view model each), `common/` (`PassphraseMeter` assessed off the main thread, `RecoveryKeyFlow` and `KeyPage` with last-group confirmation, `FirstSyncPage`, `SecureWindow`, printing). Routes `Route.Sync*`. |
 | `:konsist` | `apps/android/konsist/src/test/kotlin/.../konsist/CodeRulesTest.kt` | Architecture and code-rule tests. |
 | `:app` | `apps/android/app/src/main/kotlin/com/wineff/akonmoney/` | `MainActivity`, `AppContainer`/`DataAppContainer` (builds the one `SystemZoneClock` and the one application scope from `ApplicationScope.kt`), `shell/AkonApp.kt`, `shell/AppViewModelFactory.kt`, `shell/Screens.kt`, `shell/ScreenLog.kt`. |
 
