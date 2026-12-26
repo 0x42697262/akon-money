@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -411,6 +412,11 @@ class RoundTwoUiTest {
             composeRule.onAllNodes(hasText("akon-money.categories", substring = true)).fetchSemanticsNodes().size,
         )
         composeRule.onNodeWithText("Tags", substring = true).assertExists()
+        assertEquals(
+            0,
+            composeRule.onAllNodes(hasTestTag(TestTags.SYNC_REMOVE_SETTING_PREFIX + "akon-money.categories"))
+                .fetchSemanticsNodes().size,
+        )
         assertNull(confirming)
         composeRule.onNodeWithTag(
             TestTags.SYNC_REMOVE_SETTING_PREFIX + "akon-money:metrics:impulse-cats:v1",

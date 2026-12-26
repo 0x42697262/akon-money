@@ -29,6 +29,7 @@ import kotlin.test.assertTrue
 
 private const val RETIRED = "akon-money:metrics:impulse-cats:v1"
 private const val LIVE = "akon-money.categories"
+private const val MAX_LENGTH = 1024L
 
 class CreateRoundTwoTest {
     private val dispatcher = StandardTestDispatcher()
@@ -65,6 +66,25 @@ class CreateRoundTwoTest {
 
         sync.assessment = graded(PassphraseStrength.Weak, 9.99)
         typed(viewModel, GOOD_PASSPHRASE + " x")
+        assertFalse(viewModel.state.value.canCreate)
+    }
+
+    @Test
+    fun `a refused passphrase is not accepted, however strong it is graded`() = runTest(dispatcher) {
+        val sync =
+            FakeSync().apply {
+                assessment =
+                    {
+                        PassphraseAssessment(
+                            ErrorCode.SyncPassphraseTooLong(MAX_LENGTH),
+                            PassphraseStrength.Strong,
+                            30.0,
+                            1.0,
+                        )
+                    }
+            }
+        val viewModel = started(sync)
+        typed(viewModel, GOOD_PASSPHRASE)
         assertFalse(viewModel.state.value.canCreate)
     }
 
