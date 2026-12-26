@@ -1864,6 +1864,37 @@ gap, listed in the phase report as a spec question):
   only, so a pull's context has no revoked ids and only the `REBASE_FALLBACK_DAYS` fallback of §7.5
   applies (deferred).
 
+**Phase 5b notes** (the Android screens; each is the safest reading where the text above left a
+gap, listed in the phase report as a spec question):
+
+- **Typed secrets live in Compose text-field buffers.** A passphrase or recovery key the user types
+  sits in a view-model-owned `TextFieldState` (a mutable buffer, created outside composition so it
+  survives rotation but not process death, never `rememberTextFieldState` or `SavedStateHandle`);
+  it is copied to a `CharArray` only for the call and that array is wiped after it, and every field
+  (with its undo history) is wiped after use and when the screen goes. A key Rust returns is held as
+  a `CharArray` and wiped once confirmed or abandoned. As in phase 5a, this is best effort: the
+  keyboard, accessibility and the text renderer may have copies.
+- **Screenshots are blocked on every screen that shows or takes a secret** (create, sign-in,
+  recovery, passphrase change, reset, the recovery key page) and on the dialogs that take the
+  passphrase (their own windows); the status page stays capturable, for support.
+- **The recovery key sheet** is printed through the system print dialog, which also saves a PDF
+  ("printable sheet"); it holds the account name and the server address. Copy marks the clip as
+  sensitive and clears it after a minute; there is no share action, so the key is not handed to an
+  arbitrary app by default.
+- **"Lost or stolen" keeps offering the rotation** for as long as the app's task lives (saved
+  state): the removal succeeded, so the device stays revoked, and **Rotate keys** stays in the
+  security list. A record that survives the process (a device-only file) is deferred.
+- **A lost OPAQUE setup** cannot be told apart from a wrong passphrase on the device, so every
+  `LoginFailed` at sign-in also says that a server that lost its sign-in records accepts only the
+  recovery key, with a link to it (§15 phase 5 notes).
+- **The pending-rebase count** is shown on the sync status page, not next to each report total; the
+  report records do not carry it and the totals already leave those expenses out (§7.5).
+- **After an account was deleted elsewhere,** "Keep the data on this phone" signs out; the signed-out
+  page then offers both "Create account" and "Sign in" (G7-L3's "Sign in to another account").
+- **An oversized value at sign-up** names the setting by its key and offers removal after the kept
+  backup; an expense note or tag name too long to sync is named by kind only, because
+  `OversizedValue` carries no entity id.
+
 ### 19.5 Mutation tests (review)
 
 The reviewer runs `cargo mutants` on the HLC, merge, materialization, re-join and tamper-check
