@@ -1867,23 +1867,31 @@ gap, listed in the phase report as a spec question):
 **Phase 5b notes** (the Android screens; each is the safest reading where the text above left a
 gap, listed in the phase report as a spec question):
 
-- **Typed secrets live in Compose text-field buffers.** A passphrase or recovery key the user types
-  sits in a view-model-owned `TextFieldState` (a mutable buffer, created outside composition so it
-  survives rotation but not process death, never `rememberTextFieldState` or `SavedStateHandle`);
-  it is copied to a `CharArray` only for the call and that array is wiped after it, and every field
-  (with its undo history) is wiped after use and when the screen goes. A key Rust returns is held as
-  a `CharArray` and wiped once confirmed or abandoned. As in phase 5a, this is best effort: the
-  keyboard, accessibility and the text renderer may have copies.
+- **Typed secrets live in Compose text fields, and wiping them is best effort.** A passphrase or
+  recovery key the user types sits in a view-model-owned `TextFieldState` (created outside
+  composition so it survives rotation but not process death, never `rememberTextFieldState` or
+  `SavedStateHandle`). Compose builds each committed value as an immutable `String`, so every
+  keystroke leaves a copy on the heap that no code can clear; "wiping" a field only drops the
+  field's references (its text and undo history) so the garbage collector can reclaim them. What the
+  app does control: the text is copied to a `CharArray` only for the call and that array is
+  zeroed after it; every field is cleared after use and when the screen goes; the passphrase meter
+  keeps no reference to a checked text. A key Rust returns is held as a `CharArray` and zeroed once
+  confirmed or abandoned. The keyboard, accessibility and the text renderer may have copies too.
 - **Screenshots are blocked on every screen that shows or takes a secret** (create, sign-in,
   recovery, passphrase change, reset, the recovery key page) and on the dialogs that take the
   passphrase (their own windows); the status page stays capturable, for support.
 - **The recovery key sheet** is printed through the system print dialog, which also saves a PDF
-  ("printable sheet"); it holds the account name and the server address. Copy marks the clip as
-  sensitive and clears it after a minute; there is no share action, so the key is not handed to an
-  arbitrary app by default.
-- **"Lost or stolen" keeps offering the rotation** for as long as the app's task lives (saved
-  state): the removal succeeded, so the device stays revoked, and **Rotate keys** stays in the
-  security list. A record that survives the process (a device-only file) is deferred.
+  ("printable sheet"); it holds the account name and the server address. There is no copy to the
+  clipboard and no share action. A timed clear cannot be made reliable: from Android 10 an app in
+  the background can neither read nor clear the clip it set, which is when a copied key sits in
+  the clipboard (the user is in a password manager), and keyboard clipboard histories keep their
+  own copy. Writing the key down, printing it or saving the PDF covers §14.1.
+- **"Lost or stolen" keeps offering the rotation until it succeeds** (§14.6): the obligation is a
+  device-only file next to the sync identity in `noBackupFilesDir` (never `app_state`, so it neither
+  syncs nor goes into a backup). It is written before the rotation starts, survives leaving the
+  screen and process death, and ends when keys rotate, the server copy is reset, or the account is
+  signed out or deleted. While it stands, More's sync row and the status page ask for the rotation.
+  The removal itself succeeded, so the device stays revoked either way.
 - **A lost OPAQUE setup** cannot be told apart from a wrong passphrase on the device, so every
   `LoginFailed` at sign-in also says that a server that lost its sign-in records accepts only the
   recovery key, with a link to it (§15 phase 5 notes).
@@ -1891,9 +1899,20 @@ gap, listed in the phase report as a spec question):
   report records do not carry it and the totals already leave those expenses out (§7.5).
 - **After an account was deleted elsewhere,** "Keep the data on this phone" signs out; the signed-out
   page then offers both "Create account" and "Sign in" (G7-L3's "Sign in to another account").
-- **An oversized value at sign-up** names the setting by its key and offers removal after the kept
-  backup; an expense note or tag name too long to sync is named by kind only, because
-  `OversizedValue` carries no entity id.
+- **An oversized value at sign-up** (§19.1 item 7, §21 L13): a setting the app still reads names
+  the screen where it is trimmed and cannot be removed; only a key no screen reads any more
+  (`RETIRED_SETTING_KEYS`, the old app's) is offered for removal, after a confirmation and the kept
+  backup, and Rust refuses to remove any other key before writing anything. An unknown key (from a
+  newer version) asks for an update. An expense note or tag name too long to sync is named by kind
+  only, because `OversizedValue` carries no entity id.
+- **The reset warning says "after the server's copy was saved"**, not a date: the restore point's
+  date is not on the wire (the reset reads only the epoch and the `W_p` version and generation,
+  `plan_reset`), so §14.5's "<restore date>" needs a new field first (spec question).
+- **Finishing a nested flow** (sign in, recovery, create, reset) returns to the sync status page,
+  never to the form the flow was opened from.
+- **Back is held while an account call runs** (create, sign in, reset, passphrase change, a new key,
+  the first sync), so the screen cannot go while Rust finishes a call whose result (a new recovery
+  key) only that screen can show.
 
 ### 19.5 Mutation tests (review)
 
