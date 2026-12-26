@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.sync.common
 import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,12 +37,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -54,12 +55,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.error.errorMessage
-import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.SyncIcons
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.sync.R
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 private val KeyShape = RoundedCornerShape(12.dp)
 private val GroupWidth = 84.dp
@@ -130,48 +129,24 @@ fun KeyPage(
 private fun KeyShowStep(groups: List<String>, accountName: String?, serverAddress: String?, actions: KeyActions) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
-    DisposableEffect(Unit) { onDispose { clearCopiedRecoveryKey(context) } }
     Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium)) {
         Body(text = stringResource(R.string.sync_key_intro))
         KeyGrid(groups)
-        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
-            OutlinedButton(
-                onClick = {
-                    copyRecoveryKey(context, groups)
-                    scope.launch {
-                        delay(SyncUiConstants.CLIPBOARD_CLEAR_MILLIS)
-                        clearCopiedRecoveryKey(context)
-                    }
-                },
-                modifier = Modifier.weight(1f).testTag(TestTags.SYNC_KEY_COPY),
-            ) {
-                Icon(
-                    imageVector = AkonIcons.ContentCopy,
-                    contentDescription = null,
-                    modifier = Modifier.size(SmallIconSize),
-                )
-                Text(
-                    text = stringResource(R.string.sync_key_copy),
-                    modifier = Modifier.padding(start = MaterialTheme.padding.small),
-                )
-            }
-            OutlinedButton(
-                onClick = {
-                    val sheet = printableSheet(resources, groups, accountName, serverAddress)
-                    printRecoveryKey(context, resources.getString(R.string.sync_key_print_job), sheet)
-                },
-                modifier = Modifier.weight(1f).testTag(TestTags.SYNC_KEY_PRINT),
-            ) {
-                Icon(imageVector = SyncIcons.Print, contentDescription = null, modifier = Modifier.size(SmallIconSize))
-                Text(
-                    text = stringResource(R.string.sync_key_print),
-                    modifier = Modifier.padding(start = MaterialTheme.padding.small),
-                )
-            }
+        OutlinedButton(
+            onClick = {
+                val sheet = printableSheet(resources, groups, accountName, serverAddress)
+                printRecoveryKey(context, resources.getString(R.string.sync_key_print_job), sheet)
+            },
+            modifier = Modifier.fillMaxWidth().testTag(TestTags.SYNC_KEY_PRINT),
+        ) {
+            Icon(imageVector = SyncIcons.Print, contentDescription = null, modifier = Modifier.size(SmallIconSize))
+            Text(
+                text = stringResource(R.string.sync_key_print),
+                modifier = Modifier.padding(start = MaterialTheme.padding.small),
+            )
         }
         Text(
-            text = stringResource(R.string.sync_key_copy_note),
+            text = stringResource(R.string.sync_key_print_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -188,7 +163,7 @@ private fun KeyShowStep(groups: List<String>, accountName: String?, serverAddres
 private fun KeyGrid(groups: List<String>) {
     Surface(
         shape = KeyShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier.fillMaxWidth(),
     ) {
         FlowRow(
@@ -197,8 +172,13 @@ private fun KeyGrid(groups: List<String>) {
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         ) {
             groups.forEachIndexed { index, group ->
+                val shown = remember { Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    delay((index * SyncUiConstants.KEY_REVEAL_STEP_MILLIS).toLong())
+                    shown.animateTo(1f, tween(STEP_MILLIS))
+                }
                 Column(
-                    modifier = Modifier.widthIn(min = GroupWidth),
+                    modifier = Modifier.widthIn(min = GroupWidth).graphicsLayer { alpha = shown.value },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -245,7 +225,9 @@ private fun KeyConfirmStep(ui: RecoveryKeyUi, groupCount: Int, lastGroup: TextFi
         Body(text = stringResource(R.string.sync_key_confirm_intro, groupCount))
         OutlinedTextField(
             state = lastGroup,
-            modifier = Modifier.widthIn(max = LastGroupWidth).fillMaxWidth().testTag(TestTags.SYNC_KEY_LAST_GROUP),
+            modifier = Modifier.widthIn(
+                max = LastGroupWidth,
+            ).fillMaxWidth().shakeOn(ui.error).testTag(TestTags.SYNC_KEY_LAST_GROUP),
             enabled = !ui.busy,
             textStyle =
             MaterialTheme.typography.headlineSmall.merge(
@@ -256,11 +238,7 @@ private fun KeyConfirmStep(ui: RecoveryKeyUi, groupCount: Int, lastGroup: TextFi
             supportingText = ui.error?.let { code -> { Text(text = errorMessage(code)) } },
             inputTransformation = InputTransformation.maxLength(LAST_GROUP_LENGTH).allCaps(KeyInputLocale),
             keyboardOptions =
-            KeyboardOptions(
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done,
-            ),
+            secretKeyboard(ImeAction.Done),
             onKeyboardAction = KeyboardActionHandler { actions.onConfirm() },
         )
         PrimaryButton(

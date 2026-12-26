@@ -5,7 +5,8 @@ object SyncUiConstants {
     const val METER_DEBOUNCE_MILLIS = 120L
     const val METER_FULL_GUESSES_LOG10 = 20.0
     const val METER_MIN_FILL = 0.06f
-    const val CLIPBOARD_CLEAR_MILLIS = 60_000L
+    const val KEY_REVEAL_STEP_MILLIS = 30
+    const val SHAKE_DISTANCE = 10f
     const val DELETE_WORD = "DELETE"
     const val SETTLE_MILLIS = 450L
     const val SECONDS_PER_MINUTE = 60.0

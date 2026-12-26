@@ -1,5 +1,7 @@
 package com.wineff.akonmoney.ui.feature.sync.reset
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -41,6 +43,7 @@ import com.wineff.akonmoney.ui.feature.sync.common.SecretField
 import com.wineff.akonmoney.ui.feature.sync.common.SecureWindow
 import com.wineff.akonmoney.ui.feature.sync.common.SyncPage
 import com.wineff.akonmoney.ui.feature.sync.common.isPassphraseError
+import com.wineff.akonmoney.ui.feature.sync.common.stageTransition
 
 @Stable
 class ResetFields(
@@ -70,11 +73,21 @@ fun ResetServerContent(
     snackbarHostState: SnackbarHostState? = null,
 ) {
     val key = state.key
-    when (val stage = state.stage) {
-        is ResetStage.Form -> ResetForm(state, stage, fields, actions, snackbarHostState)
+    AnimatedContent(
+        targetState = state.stage,
+        contentKey = { it::class },
+        transitionSpec = stageTransition(),
+    ) { stage ->
+        when (stage) {
+            is ResetStage.Form -> ResetForm(state, stage, fields, actions, snackbarHostState)
 
-        ResetStage.Key ->
-            if (key != null) KeyPage(key, fields.lastGroup, accountName, serverAddress, actions.key, snackbarHostState)
+            ResetStage.Key ->
+                if (key !=
+                    null
+                ) {
+                    KeyPage(key, fields.lastGroup, accountName, serverAddress, actions.key, snackbarHostState)
+                }
+        }
     }
     if (state.confirmKeep) KeepDialog(actions)
 }
@@ -88,10 +101,11 @@ private fun ResetForm(
     snackbarHostState: SnackbarHostState?,
 ) {
     SecureWindow()
+    BackHandler(enabled = stage.busy) {}
     val error = stage.error
     SyncPage(
         title = stringResource(R.string.sync_reset_title),
-        onBack = actions.onBack,
+        onBack = actions.onBack.takeUnless { stage.busy },
         snackbarHost = snackbarHostState?.let { host -> { SnackbarHost(host) } },
         listTag = TestTags.SYNC_RESET,
     ) {
@@ -143,6 +157,7 @@ private fun MethodPicker(method: ResetMethod, enabled: Boolean, onMethod: (Reset
                 onClick = { onMethod(option) },
                 enabled = enabled,
                 shape = SegmentedButtonDefaults.itemShape(index, ResetMethod.entries.size),
+                icon = {},
                 modifier = Modifier.testTag(TestTags.SYNC_RESET_METHOD_PREFIX + option.name.lowercase()),
             ) {
                 Text(

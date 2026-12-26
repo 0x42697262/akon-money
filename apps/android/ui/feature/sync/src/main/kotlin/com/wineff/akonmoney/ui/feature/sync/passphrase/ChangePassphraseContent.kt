@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.sync.passphrase
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,9 +56,10 @@ fun ChangePassphraseContent(
     snackbarHostState: SnackbarHostState? = null,
 ) {
     SecureWindow()
+    BackHandler(enabled = state.busy) {}
     SyncPage(
         title = stringResource(R.string.sync_change_title),
-        onBack = actions.onBack,
+        onBack = actions.onBack.takeUnless { state.busy },
         snackbarHost = snackbarHostState?.let { host -> { SnackbarHost(host) } },
         listTag = TestTags.SYNC_CHANGE_PASSPHRASE,
     ) {

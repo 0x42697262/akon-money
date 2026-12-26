@@ -1,17 +1,12 @@
 package com.wineff.akonmoney.ui.feature.sync.common
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
-import android.os.PersistableBundle
 import android.print.PageRange
 import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
@@ -33,7 +28,6 @@ private const val SECTION_GAP = 18f
 private const val GROUPS_PER_ROW = 4
 private const val KEY_ROW_HEIGHT = 40f
 private const val PRINT_FILE_NAME = "akon-money-recovery-key.pdf"
-private const val CLIP_LABEL = "akon-money recovery key"
 
 class RecoveryKeySheet(
     val title: String,
@@ -53,30 +47,8 @@ fun printRecoveryKey(context: Context, jobName: String, sheet: RecoveryKeySheet)
     startPrintJob(manager, jobName, RecoveryKeyPrintAdapter(context.applicationContext, sheet), attributes)
 }
 
-fun copyRecoveryKey(context: Context, groups: List<String>) {
-    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-    val clip = ClipData.newPlainText(CLIP_LABEL, groups.joinToString(GROUP_JOIN))
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-    }
-    clipboard.setPrimaryClip(clip)
-}
-
-fun clearCopiedRecoveryKey(context: Context) {
-    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-    if (clipboard.primaryClipDescription?.label != CLIP_LABEL) return
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        clipboard.clearPrimaryClip()
-    } else {
-        clipboard.setPrimaryClip(ClipData.newPlainText(EMPTY, EMPTY))
-    }
-}
-
-private const val GROUP_JOIN = "-"
-
 private val startPrintJob: (PrintManager, String, PrintDocumentAdapter, PrintAttributes?) -> Unit =
     { manager, name, adapter, attributes -> PrintManager::print.invoke(manager, name, adapter, attributes) }
-private const val EMPTY = ""
 
 private class RecoveryKeyPrintAdapter(private val context: Context, private val sheet: RecoveryKeySheet) :
     PrintDocumentAdapter() {

@@ -1,5 +1,7 @@
 package com.wineff.akonmoney.ui.feature.sync.signin
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -35,6 +37,7 @@ import com.wineff.akonmoney.ui.feature.sync.common.SecretField
 import com.wineff.akonmoney.ui.feature.sync.common.SecureWindow
 import com.wineff.akonmoney.ui.feature.sync.common.SyncPage
 import com.wineff.akonmoney.ui.feature.sync.common.isNameError
+import com.wineff.akonmoney.ui.feature.sync.common.stageTransition
 
 @Composable
 fun SignInContent(
@@ -46,24 +49,34 @@ fun SignInContent(
     snackbarHostState: SnackbarHostState? = null,
 ) {
     val key = state.key
-    when (val stage = state.stage) {
-        is SignInStage.Form -> SignInForm(state, stage, passphrase, actions, snackbarHostState)
+    AnimatedContent(
+        targetState = state.stage,
+        contentKey = { it::class },
+        transitionSpec = stageTransition(),
+    ) { stage ->
+        when (stage) {
+            is SignInStage.Form -> SignInForm(state, stage, passphrase, actions, snackbarHostState)
 
-        SignInStage.Downloading ->
-            FirstSyncPage(FirstSync.Running(FirstSyncDirection.Download, DOWNLOADING), {}, {})
+            SignInStage.Downloading ->
+                FirstSyncPage(FirstSync.Running(FirstSyncDirection.Download, DOWNLOADING), {}, {})
 
-        SignInStage.Key ->
-            if (key != null) KeyPage(key, lastGroup, state.accountName, serverAddress, actions.key, snackbarHostState)
+            SignInStage.Key ->
+                if (key !=
+                    null
+                ) {
+                    KeyPage(key, lastGroup, state.accountName, serverAddress, actions.key, snackbarHostState)
+                }
 
-        is SignInStage.KeyLost -> KeyLostPage(
-            passphrase,
-            stage.busy,
-            stage.error,
-            actions.onMakeNewKey,
-            actions.onFinish,
-        )
+            is SignInStage.KeyLost -> KeyLostPage(
+                passphrase,
+                stage.busy,
+                stage.error,
+                actions.onMakeNewKey,
+                actions.onFinish,
+            )
 
-        is SignInStage.Syncing -> FirstSyncPage(stage.sync, actions.onRetrySync, actions.onFinish)
+            is SignInStage.Syncing -> FirstSyncPage(stage.sync, actions.onRetrySync, actions.onFinish)
+        }
     }
     when (state.dialog) {
         SignInDialog.ReplaceData -> ReplaceDataDialog(actions.onConfirmReplace, actions.onDismissDialog)
@@ -83,10 +96,11 @@ private fun SignInForm(
     snackbarHostState: SnackbarHostState?,
 ) {
     SecureWindow()
+    BackHandler(enabled = stage.busy) {}
     val error = stage.error
     SyncPage(
         title = stringResource(R.string.sync_sign_in_title),
-        onBack = actions.onBack,
+        onBack = actions.onBack.takeUnless { stage.busy },
         snackbarHost = snackbarHostState?.let { host -> { SnackbarHost(host) } },
         listTag = TestTags.SYNC_SIGN_IN,
     ) {

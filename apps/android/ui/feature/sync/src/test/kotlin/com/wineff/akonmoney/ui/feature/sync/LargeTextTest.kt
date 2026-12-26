@@ -71,6 +71,6 @@ class LargeTextTest {
                 )
             }
         }
-        assertNotClipped(R.string.sync_key_stored, R.string.sync_key_copy, R.string.sync_key_print)
+        assertNotClipped(R.string.sync_key_stored, R.string.sync_key_print)
     }
 }

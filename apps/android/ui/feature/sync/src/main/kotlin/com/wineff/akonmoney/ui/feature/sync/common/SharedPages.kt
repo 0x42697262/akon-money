@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.sync.common
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.input.TextFieldState
@@ -28,7 +29,12 @@ fun KeyLostPage(
     onLater: () -> Unit,
 ) {
     SecureWindow()
-    SyncPage(title = stringResource(R.string.sync_key_lost_title), onBack = onLater, listTag = TestTags.SYNC_KEY_LOST) {
+    BackHandler(enabled = busy) {}
+    SyncPage(
+        title = stringResource(R.string.sync_key_lost_title),
+        onBack = onLater.takeUnless { busy },
+        listTag = TestTags.SYNC_KEY_LOST,
+    ) {
         Hero(icon = SyncIcons.Key, tone = NoteTone.Warning)
         Headline(text = stringResource(R.string.sync_key_lost_headline))
         Body(text = stringResource(R.string.sync_key_lost_body), center = true)

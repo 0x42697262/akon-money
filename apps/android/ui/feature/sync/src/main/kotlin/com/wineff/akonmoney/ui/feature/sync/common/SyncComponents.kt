@@ -172,11 +172,11 @@ fun NoteCard(
     val colors = MaterialTheme.colorScheme
     val (container, accent) =
         when (tone) {
-            NoteTone.Info -> colors.surfaceContainerHigh to colors.primary
-            NoteTone.Warning -> colors.surfaceContainerHigh to MaterialTheme.akonColors.warn
+            NoteTone.Info -> colors.surfaceContainerHighest to colors.primary
+            NoteTone.Warning -> colors.surfaceContainerHighest to MaterialTheme.akonColors.warn
             NoteTone.Danger -> colors.errorContainer to colors.onErrorContainer
             NoteTone.Good -> colors.secondaryContainer to colors.onSecondaryContainer
-            NoteTone.Neutral -> colors.surfaceContainerHigh to colors.onSurfaceVariant
+            NoteTone.Neutral -> colors.surfaceContainerHighest to colors.onSurfaceVariant
         }
     Surface(shape = NoteShape, color = container, modifier = modifier.fillMaxWidth()) {
         Row(
@@ -307,7 +307,7 @@ fun SecretField(
         isError = error != null,
         supportingText = error?.let { { Text(text = it) } },
         textObfuscationMode = if (visible) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
+        keyboardOptions = secretKeyboard(imeAction),
         onKeyboardAction = onDone?.let { done -> KeyboardActionHandler { done() } },
         trailingIcon = {
             IconButton(onClick = { visible = !visible }) {
@@ -318,9 +318,16 @@ fun SecretField(
                 )
             }
         },
-        modifier = modifier.fillMaxWidth().tagged(testTag),
+        modifier = modifier.fillMaxWidth().shakeOn(error).tagged(testTag),
     )
 }
+
+fun secretKeyboard(imeAction: ImeAction): KeyboardOptions = KeyboardOptions(
+    capitalization = KeyboardCapitalization.None,
+    autoCorrectEnabled = false,
+    keyboardType = KeyboardType.Password,
+    imeAction = imeAction,
+)
 
 @Composable
 fun FormColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {

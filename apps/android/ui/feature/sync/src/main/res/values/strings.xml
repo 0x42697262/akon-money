@@ -111,15 +111,14 @@
     <string name="sync_key_title">Recovery key</string>
     <string name="sync_key_confirm_title">Confirm your copy</string>
     <string name="sync_key_intro">Save this key. If you forget your passphrase, this key is the only way back into your account. Write it down or print it, and keep it away from this phone. It’s shown only once.</string>
-    <string name="sync_key_copy">Copy</string>
     <string name="sync_key_print">Print or PDF</string>
-    <string name="sync_key_copy_note">A copied key is marked private and is cleared from the clipboard after a minute.</string>
+    <string name="sync_key_print_note">Print it or save it as a PDF, or write it down, and keep the copy away from this phone. There is no copy to the clipboard, where other apps and keyboards could keep it.</string>
     <string name="sync_key_screenshots_blocked">Screenshots are blocked on this screen</string>
     <string name="sync_key_stored">I’ve stored it</string>
     <string name="sync_key_confirm_intro">Type the last group of your recovery key (group %1$d) from the copy you saved.</string>
     <string name="sync_key_last_group">Group %1$d</string>
     <string name="sync_key_confirm">Confirm</string>
-    <string name="sync_key_show_again">Show the key again</string>
+    <string name="sync_key_show_again">Back to the key</string>
     <string name="sync_key_leave_title">Leave without confirming?</string>
     <string name="sync_key_leave_text">This key can’t be shown again. If you leave now, you’ll be asked to make a new one.</string>
     <string name="sync_key_leave_stay">Stay</string>
@@ -157,6 +156,7 @@
     <string name="sync_arrival_joined_backup">This phone now has the account’s data. Its earlier data is saved as %1$s in Backup and restore.</string>
     <string name="sync_arrival_completed">This phone’s data is now the account’s data.</string>
     <string name="sync_rejoin_title">Offline changes</string>
+    <string name="sync_rejoin_nothing">No changes made offline needed sending.</string>
     <plurals name="sync_rejoin_kept">
         <item quantity="one">%1$d change made offline was kept.</item>
         <item quantity="other">%1$d changes made offline were kept.</item>
@@ -174,8 +174,8 @@
     <string name="sync_recover_intro">Enter your account name and the recovery key you saved when you created your account.</string>
     <string name="sync_recover_no_key">No recovery key? Your data is still on this phone. You can create a new account and upload it again.</string>
     <string name="sync_new_passphrase_title">Set a new passphrase</string>
-    <string name="sync_recover_accepted_title">Recovery key accepted</string>
-    <string name="sync_recover_accepted">Choose a new passphrase. Your data stays as it is.</string>
+    <string name="sync_recover_accepted_title">The recovery key looks right</string>
+    <string name="sync_recover_accepted">Its built-in check passed on this phone. Choose a new passphrase; the server checks the key itself when you save. Your data stays as it is.</string>
     <string name="sync_recover_signs_out">Your other devices are signed out and sign in again with the new passphrase. Their unsynced changes are kept.</string>
     <string name="sync_save_passphrase">Save passphrase</string>
     <string name="sync_after_recovery_title">Recovery key used</string>
@@ -214,7 +214,7 @@
     <string name="sync_group_security">Security</string>
     <string name="sync_group_this_device">This device</string>
     <string name="sync_account_unnamed">Your account</string>
-    <string name="sync_key_version">Key version %1$d</string>
+    <string name="sync_key_version">Key version %1$d · it changes when keys are rotated</string>
     <string name="sync_now">Sync now</string>
     <string name="sync_status_up_to_date">Up to date</string>
     <string name="sync_status_up_to_date_detail">Changes sync on their own.</string>
@@ -237,7 +237,10 @@
     </plurals>
     <string name="sync_status_waiting_detail">They sync on their own when you’re online.</string>
     <string name="sync_status_failed">Couldn’t sync</string>
-    <string name="sync_status_failed_detail">%1$s %2$s.</string>
+    <plurals name="sync_status_waiting_line">
+        <item quantity="one">%1$d change waiting to sync</item>
+        <item quantity="other">%1$d changes waiting to sync</item>
+    </plurals>
     <string name="sync_status_paused">Sync paused</string>
     <string name="sync_status_stopped">Sync stopped</string>
     <plurals name="sync_pending_rebase">
@@ -248,7 +251,8 @@
     <string name="sync_device_added">Added %1$s</string>
     <string name="sync_device_seen">Last seen %1$s</string>
     <string name="sync_device_never_seen">Hasn’t synced yet</string>
-    <string name="sync_devices_retry">Tap to try again</string>
+    <string name="sync_devices_failed">Devices didn’t load</string>
+    <string name="sync_devices_failed_detail">%1$s\nTap to try again.</string>
     <string name="sync_remove_device">Remove device</string>
     <string name="sync_replace_key_summary">The old key stops working</string>
     <string name="sync_rotate_keys">Rotate keys</string>
@@ -277,12 +281,16 @@
     <string name="sync_sign_out_title">Sign out of this device?</string>
     <string name="sync_sign_out_text">Your data stays on this phone and you can keep using the app. Sync stops until you sign in again.</string>
     <plurals name="sync_sign_out_unpushed">
-        <item quantity="one">%1$d change hasn’t synced yet. It stays on this phone but won’t reach your other devices.</item>
-        <item quantity="other">%1$d changes haven’t synced yet. They stay on this phone but won’t reach your other devices.</item>
+        <item quantity="one">%1$d change hasn’t synced yet. It stays on this phone but won’t reach your other devices. Signing in again replaces it with the account’s data (a backup is kept). To keep it, sync before you sign out, or create a backup first.</item>
+        <item quantity="other">%1$d changes haven’t synced yet. They stay on this phone but won’t reach your other devices. Signing in again replaces them with the account’s data (a backup is kept). To keep them, sync before you sign out, or create a backup first.</item>
     </plurals>
     <string name="sync_delete_text">Deletes your account and all synced data on the server, for every device. Data on this phone stays. This can’t be undone.</string>
     <string name="sync_delete_type">Type %1$s to confirm</string>
     <string name="sync_delete_confirm">Delete account</string>
+    <string name="sync_delete_dialog_title">Delete account?</string>
+    <string name="sync_dialog_passphrase_wrong">That passphrase isn’t right</string>
+    <string name="sync_remove_named_title">Remove the device added %1$s?</string>
+    <string name="sync_rotating">Rotating keys. Keep the app open; this can take a minute.</string>
 
     <string name="sync_identity_unknown_title">Sign in again</string>
     <string name="sync_identity_unknown_body">This phone’s sync sign-in can’t be read, for example after the phone’s secure storage was reset. Sign in again; your data stays.</string>
@@ -299,9 +307,23 @@
     <string name="sync_oversized_expense">An expense note is too long. Shorten it in History.</string>
     <string name="sync_oversized_tag">A tag name is too long. Shorten it in Tags.</string>
     <string name="sync_oversized_rate">A saved exchange rate is too large</string>
-    <string name="sync_oversized_setting">Setting %1$s</string>
-    <string name="sync_oversized_setting_unnamed">A setting is too large</string>
+    <string name="sync_oversized_setting_in">A setting in %1$s is too large. Shorten it there.</string>
+    <string name="sync_oversized_setting_retired">An old setting no screen uses any more</string>
+    <string name="sync_oversized_setting_unknown">A setting this version doesn’t use is too large. Update the app, or restore a backup without it.</string>
     <string name="sync_oversized_remove">Remove</string>
+    <string name="sync_oversized_remove_title">Remove this old setting?</string>
+    <string name="sync_oversized_remove_text">No screen uses it any more. A backup that still has it is saved first, under Backup and restore.</string>
+    <string name="sync_screen_tags">Tags</string>
+    <string name="sync_screen_settings">Settings</string>
+    <string name="sync_screen_currency">Settings › Currency</string>
+    <string name="sync_screen_insights">Insights</string>
+    <string name="sync_screen_projection">Insights › Projection</string>
+    <string name="sync_screen_compare">Insights › Compare tags</string>
+    <string name="sync_screen_unusual">Insights › Unusual spending</string>
+    <string name="sync_screen_scenarios">Insights › Scenarios</string>
+    <string name="sync_screen_momentum">Insights › Momentum</string>
+    <string name="sync_screen_impulse">Insights › Impulse</string>
+    <string name="sync_screen_inflation">Insights › Lifestyle inflation</string>
     <string name="sync_oversized_removed">Setting removed. A backup was saved as %1$s.</string>
 
     <string name="sync_up_to_date_toast">Up to date</string>
