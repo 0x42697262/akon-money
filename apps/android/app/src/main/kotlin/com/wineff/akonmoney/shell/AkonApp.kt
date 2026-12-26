@@ -115,6 +115,7 @@ private fun AppShell(container: AppContainer) {
         LocalAppStoreOwner provides appStoreOwner,
         LocalHistorySeed provides historySeed,
         LocalSyncNotices provides notices,
+        LocalSyncConfigured provides container.sync.configured,
     ) {
         Navigator(
             screen = TabsScreen,

@@ -194,13 +194,15 @@ private fun syncLine(summary: SyncSummary): String = when (summary) {
     SyncSummary.Failed -> stringResource(R.string.more_sync_failed)
 
     SyncSummary.Paused -> stringResource(R.string.more_sync_paused)
+
+    SyncSummary.RotationOwed -> stringResource(R.string.more_sync_rotation_owed)
 }
 
 private fun syncIcon(summary: SyncSummary): ImageVector = when (summary) {
     SyncSummary.UpToDate -> SyncIcons.CloudDone
     SyncSummary.Syncing -> SyncIcons.Sync
     is SyncSummary.Waiting -> SyncIcons.CloudUpload
-    SyncSummary.Failed, SyncSummary.Paused -> SyncIcons.SyncProblem
+    SyncSummary.Failed, SyncSummary.Paused, SyncSummary.RotationOwed -> SyncIcons.SyncProblem
     SyncSummary.Unavailable, SyncSummary.Off -> SyncIcons.Cloud
 }
 

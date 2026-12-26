@@ -65,7 +65,12 @@ private val licenses =
     )
 
 @Composable
-fun AboutContent(version: AboutVersion, onBack: () -> Unit, notices: List<ThirdPartyNotice> = emptyList()) {
+fun AboutContent(
+    version: AboutVersion,
+    onBack: () -> Unit,
+    notices: List<ThirdPartyNotice> = emptyList(),
+    syncAvailable: Boolean = notices.isNotEmpty(),
+) {
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = { scrollBehavior ->
@@ -73,7 +78,7 @@ fun AboutContent(version: AboutVersion, onBack: () -> Unit, notices: List<ThirdP
         },
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.ABOUT_LIST), contentPadding = padding) {
-            item { AboutHeader(version, syncIncluded = notices.isNotEmpty()) }
+            item { AboutHeader(version, syncIncluded = syncAvailable) }
             item { PreferenceGroupHeader(title = stringResource(R.string.about_licenses)) }
             items(licenses) { license ->
                 TextPreferenceWidget(

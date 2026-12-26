@@ -16,6 +16,7 @@
     </plurals>
     <string name="more_sync_failed">Couldn’t sync · tap for details</string>
     <string name="more_sync_paused">Sync paused · tap to fix</string>
+    <string name="more_sync_rotation_owed">Keys need rotating after a lost device · tap to finish</string>
     <string name="more_tags">Tags</string>
     <string name="more_tags_summary">%1$s in %2$s</string>
     <plurals name="more_tag_count">

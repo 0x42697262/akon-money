@@ -41,6 +41,8 @@ sealed interface SyncSummary {
     data object Failed : SyncSummary
 
     data object Paused : SyncSummary
+
+    data object RotationOwed : SyncSummary
 }
 
 @Immutable
@@ -94,10 +96,12 @@ private fun summaryOf(status: SyncStatus, activity: SyncActivity): SyncSummary =
 
     status.state == SyncState.SignedOut -> SyncSummary.Off
 
+    status.rotationOwed -> SyncSummary.RotationOwed
+
     status.stoppedBy != null || status.state == SyncState.IdentityUnknown ||
         status.state == SyncState.SignOutUnfinished -> SyncSummary.Paused
 
-    activity is SyncActivity.Running -> SyncSummary.Syncing
+    activity is SyncActivity.Running || status.state == SyncState.Resuming -> SyncSummary.Syncing
 
     activity is SyncActivity.Failed -> SyncSummary.Failed
 

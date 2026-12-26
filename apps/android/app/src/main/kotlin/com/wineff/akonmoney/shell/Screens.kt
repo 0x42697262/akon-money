@@ -73,6 +73,8 @@ val LocalAppStoreOwner = staticCompositionLocalOf<ViewModelStoreOwner?> { null }
 
 val LocalSyncNotices = staticCompositionLocalOf<List<ThirdPartyNotice>> { emptyList() }
 
+val LocalSyncConfigured = staticCompositionLocalOf { false }
+
 private data class TabSpec(
     val route: Route,
     val index: UShort,
@@ -229,6 +231,7 @@ data object AboutRouteScreen : Screen {
     override fun Content() = AboutScreen(
         AboutVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong()),
         LocalSyncNotices.current,
+        LocalSyncConfigured.current,
     )
 }
 
