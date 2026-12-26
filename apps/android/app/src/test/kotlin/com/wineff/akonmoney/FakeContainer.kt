@@ -177,6 +177,7 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val previews: ReportPreviewRepository = FakeReportPreviewRepository(projection, unusual)
     override val backup: BackupRepository = FakeBackupRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
+    override val sync: FakeSyncRepository = FakeSyncRepository()
     override val rateRefresher: ProvisionalRateRefresher =
         ProvisionalRateRefresher(
             refresh = { 0 },

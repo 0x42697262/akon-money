@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Sync and account</string>
+    <string name="sync_cancel">Cancel</string>
+    <string name="sync_close">Close</string>
+    <string name="sync_done">Done</string>
+    <string name="sync_continue">Continue</string>
+    <string name="sync_try_again">Try again</string>
+    <string name="sync_later">Not now</string>
+    <string name="sync_details">Details</string>
+    <string name="sync_line_break">"\n"</string>
+
+    <string name="sync_account_name">Email or username</string>
+    <string name="sync_passphrase">Passphrase</string>
+    <string name="sync_passphrase_confirm">Confirm passphrase</string>
+    <string name="sync_passphrase_mismatch">Passphrases don’t match</string>
+    <string name="sync_current_passphrase">Current passphrase</string>
+    <string name="sync_current_passphrase_wrong">That isn’t your current passphrase</string>
+    <string name="sync_new_passphrase">New passphrase</string>
+    <string name="sync_show_passphrase">Show passphrase</string>
+    <string name="sync_hide_passphrase">Hide passphrase</string>
+    <string name="sync_recovery_key">Recovery key</string>
+    <string name="sync_recovery_key_placeholder">XXXXX-XXXXX-XXXXX…</string>
+    <string name="sync_recovery_key_check">Groups, spaces and lowercase are fine. The key has a built-in check, so a typo is caught on this phone.</string>
+
+    <string name="sync_meter_hint">Use a few unrelated words. Spaces and any language are fine.</string>
+    <plurals name="sync_meter_characters">
+        <item quantity="one">%1$d character</item>
+        <item quantity="other">%1$d characters</item>
+    </plurals>
+    <plurals name="sync_meter_more_needed">
+        <item quantity="one">%1$d more character needed</item>
+        <item quantity="other">%1$d more characters needed</item>
+    </plurals>
+    <string name="sync_meter_too_short">Too short</string>
+    <string name="sync_meter_common">Too common</string>
+    <string name="sync_meter_weak">Too easy to guess</string>
+    <string name="sync_meter_fair">Fair</string>
+    <string name="sync_meter_strong">Strong</string>
+    <string name="sync_meter_time">About %1$s to guess offline</string>
+    <string name="sync_meter_fair_advice">About %1$s to guess offline. A well-funded attacker could do it faster: add another word.</string>
+    <string name="sync_time_under_minute">less than a minute</string>
+    <plurals name="sync_time_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="sync_time_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="sync_time_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="sync_time_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
+    <plurals name="sync_time_years">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
+    </plurals>
+    <string name="sync_time_over_million_years">more than a million years</string>
+
+    <string name="sync_not_configured_title">Sync isn’t available in this build</string>
+    <string name="sync_not_configured_body">This copy of the app was built without a sync server. Your data stays on this phone, and Backup and restore still works.</string>
+
+    <string name="sync_intro_headline">Back up and sync your data, encrypted so only your devices can read it</string>
+    <string name="sync_intro_encrypted">Encrypted on this phone before upload. The server can’t read your expenses.</string>
+    <string name="sync_intro_devices">Use the same data on your other phones.</string>
+    <string name="sync_intro_secrets">You choose a passphrase and get a recovery key. Keep both safe: if you lose both, your synced data is gone for good.</string>
+    <string name="sync_intro_sign_in">Sign in on this device</string>
+    <string name="sync_intro_optional">Your data stays on this phone either way. Sync is optional.</string>
+
+    <string name="sync_privacy_title">What the server can see</string>
+    <string name="sync_privacy_sees">The server sees</string>
+    <string name="sync_privacy_never">It never sees</string>
+    <string name="sync_privacy_when">When you sync</string>
+    <string name="sync_privacy_size">How much</string>
+    <string name="sync_privacy_devices">Your devices</string>
+    <string name="sync_privacy_amounts">Amounts</string>
+    <string name="sync_privacy_notes">Notes</string>
+    <string name="sync_privacy_tags">Tags</string>
+    <string name="sync_privacy_passphrase">Your passphrase</string>
+    <string name="sync_privacy_text">Everything is encrypted on your phone with a key the server never gets. The server only orders changes and checks your devices.</string>
+    <string name="sync_privacy_line">The server sees when you sync and how much. It never sees amounts, notes or tags.</string>
+
+    <string name="sync_create_title">Create account</string>
+    <string name="sync_create">Create account</string>
+    <string name="sync_creating">Creating account…</string>
+    <string name="sync_create_warning_title">Nobody can reset this passphrase</string>
+    <string name="sync_create_warning">If you forget it and lose your recovery key, nobody can recover your synced data, including us. The data on this phone stays either way.</string>
+    <string name="sync_sign_in_title">Sign in</string>
+    <string name="sync_sign_in">Sign in</string>
+    <string name="sync_sign_in_again">Sign in again</string>
+    <string name="sync_sign_in_intro">Sign in to sync this phone with your account.</string>
+    <string name="sync_sign_in_replace_note">If this phone holds data from no account or another account, signing in replaces it with the account’s data. A backup is saved first.</string>
+    <string name="sync_sign_in_lost_setup">Sure the passphrase is right? If the sync server lost its sign-in records, every passphrase is refused until you use your recovery key. Tap “Forgot passphrase?” to use it.</string>
+    <string name="sync_sign_in_device_limit">Remove a device you no longer use from another signed-in phone, in Sync and account, then try again.</string>
+    <string name="sync_forgot">Forgot passphrase?</string>
+
+    <string name="sync_replace_title">Replace this phone’s data?</string>
+    <string name="sync_replace_text">This phone’s data will be replaced by the account’s data.</string>
+    <string name="sync_replace_backup">A backup of this phone’s data is saved first. Find it in Backup and restore.</string>
+    <string name="sync_replace_confirm">Replace and sign in</string>
+    <string name="sync_empty_title">This account has no data yet</string>
+    <string name="sync_empty_text">This phone’s data becomes the account’s data.</string>
+    <string name="sync_empty_most_data">Use the device that holds the most data. Afterward you’ll get a new recovery key to save.</string>
+    <string name="sync_empty_confirm">Use this phone’s data</string>
+
+    <string name="sync_key_title">Recovery key</string>
+    <string name="sync_key_confirm_title">Confirm your copy</string>
+    <string name="sync_key_intro">Save this key. If you forget your passphrase, this key is the only way back into your account. Write it down or print it, and keep it away from this phone. It’s shown only once.</string>
+    <string name="sync_key_copy">Copy</string>
+    <string name="sync_key_print">Print or PDF</string>
+    <string name="sync_key_copy_note">A copied key is marked private and is cleared from the clipboard after a minute.</string>
+    <string name="sync_key_screenshots_blocked">Screenshots are blocked on this screen</string>
+    <string name="sync_key_stored">I’ve stored it</string>
+    <string name="sync_key_confirm_intro">Type the last group of your recovery key (group %1$d) from the copy you saved.</string>
+    <string name="sync_key_last_group">Group %1$d</string>
+    <string name="sync_key_confirm">Confirm</string>
+    <string name="sync_key_show_again">Show the key again</string>
+    <string name="sync_key_leave_title">Leave without confirming?</string>
+    <string name="sync_key_leave_text">This key can’t be shown again. If you leave now, you’ll be asked to make a new one.</string>
+    <string name="sync_key_leave_stay">Stay</string>
+    <string name="sync_key_leave_confirm">Leave</string>
+    <string name="sync_key_print_job">akon-money recovery key</string>
+    <string name="sync_key_sheet_title">akon-money recovery key</string>
+    <string name="sync_key_sheet_account">Account: %1$s</string>
+    <string name="sync_key_sheet_server">Sync server: %1$s</string>
+    <string name="sync_key_sheet_use">Use this key in the app under Sign in, then Forgot passphrase. Groups, spaces and lowercase are fine.</string>
+    <string name="sync_key_sheet_keep">Anyone with this key and your account name can read your synced data. Keep it somewhere safe, away from your phone.</string>
+    <string name="sync_key_saved_toast">New recovery key saved. The old one no longer works.</string>
+    <string name="sync_key_lost_title">Recovery key</string>
+    <string name="sync_key_lost_headline">Your recovery key wasn’t saved</string>
+    <string name="sync_key_lost_body">The app closed before you confirmed it, and it can’t be shown again. Enter your passphrase to make a new one.</string>
+    <string name="sync_make_new_key">Make a new recovery key</string>
+    <string name="sync_key_notice_title">Your recovery key was never confirmed</string>
+    <string name="sync_key_notice_text">Nobody typed back its last group, so it may not have been written down. Make a new one and save it.</string>
+
+    <string name="sync_first_upload_title">Encrypting and uploading your data</string>
+    <string name="sync_first_download_title">Downloading and decrypting your data</string>
+    <string name="sync_first_keep_open">Keep the app open. This can take a minute.</string>
+    <string name="sync_first_step_encrypt">Your data is encrypted on this phone</string>
+    <string name="sync_first_step_upload">then uploaded to your account</string>
+    <string name="sync_first_step_check">and checked against what this phone holds.</string>
+    <string name="sync_first_step_download">Your account’s data is downloaded</string>
+    <string name="sync_first_step_decrypt">then decrypted on this phone</string>
+    <string name="sync_first_step_merge">and merged with what this phone holds.</string>
+    <string name="sync_first_done_upload">Your data is backed up</string>
+    <string name="sync_first_done_download">Your data is on this phone</string>
+    <string name="sync_first_done_recovered">You’re back in your account</string>
+    <string name="sync_first_done_body">Changes now sync on their own.</string>
+    <string name="sync_first_failed_title">Signed in, but the sync didn’t finish</string>
+    <string name="sync_first_failed_body">Your account is set up. The app keeps trying in the background, or you can try again now.</string>
+    <string name="sync_arrival_joined">This phone now has the account’s data.</string>
+    <string name="sync_arrival_joined_backup">This phone now has the account’s data. Its earlier data is saved as %1$s in Backup and restore.</string>
+    <string name="sync_arrival_completed">This phone’s data is now the account’s data.</string>
+    <string name="sync_rejoin_title">Offline changes</string>
+    <plurals name="sync_rejoin_kept">
+        <item quantity="one">%1$d change made offline was kept.</item>
+        <item quantity="other">%1$d changes made offline were kept.</item>
+    </plurals>
+    <plurals name="sync_rejoin_replaced">
+        <item quantity="one">%1$d was replaced by a newer change on another device.</item>
+        <item quantity="other">%1$d were replaced by newer changes on other devices.</item>
+    </plurals>
+    <plurals name="sync_rejoin_clamped">
+        <item quantity="one">%1$d change to an item another device had dated in the future was kept.</item>
+        <item quantity="other">%1$d changes to items another device had dated in the future were kept.</item>
+    </plurals>
+
+    <string name="sync_recover_title">Forgot passphrase</string>
+    <string name="sync_recover_intro">Enter your account name and the recovery key you saved when you created your account.</string>
+    <string name="sync_recover_no_key">No recovery key? Your data is still on this phone. You can create a new account and upload it again.</string>
+    <string name="sync_new_passphrase_title">Set a new passphrase</string>
+    <string name="sync_recover_accepted_title">Recovery key accepted</string>
+    <string name="sync_recover_accepted">Choose a new passphrase. Your data stays as it is.</string>
+    <string name="sync_recover_signs_out">Your other devices are signed out and sign in again with the new passphrase. Their unsynced changes are kept.</string>
+    <string name="sync_save_passphrase">Save passphrase</string>
+    <string name="sync_after_recovery_title">Recovery key used</string>
+    <string name="sync_after_recovery_headline">Keep your account safe</string>
+    <string name="sync_after_recovery_body">You just used your recovery key. If someone else might have seen it, replace it now.</string>
+    <string name="sync_after_recovery_rotate_note">Rotating keys makes a new key for your data and a new recovery key. Recommended if a device or the key was lost.</string>
+    <string name="sync_after_recovery_key_note">A new recovery key alone stops the old one from working.</string>
+    <string name="sync_keep_key">Keep my recovery key</string>
+
+    <string name="sync_change_title">Change passphrase</string>
+    <string name="sync_change_summary">Your other devices stay signed in</string>
+    <string name="sync_change_note">Your data isn’t encrypted again, so this is quick. Your recovery key doesn’t change.</string>
+    <string name="sync_change_save">Change passphrase</string>
+    <string name="sync_sign_out_others">Also sign out other devices</string>
+    <string name="sync_sign_out_others_detail">They sign in again with the new passphrase and keep their unsynced changes.</string>
+    <string name="sync_changed_toast">Passphrase changed. Other devices stay signed in.</string>
+    <string name="sync_changed_signed_out_toast">Passphrase changed. Other devices were signed out.</string>
+
+    <string name="sync_reset_title">Reset the server copy</string>
+    <string name="sync_resetting">Resetting…</string>
+    <string name="sync_rollback_title">The sync server went back in time</string>
+    <string name="sync_rollback_explained">The server sent an older copy of your account than this phone has already seen. It may have been restored from a backup. Sync stopped so nothing newer is lost.</string>
+    <string name="sync_reset_intro">Reset the server from the device with the most data. This phone uploads its data with new keys, and your other devices sign in again and keep their unsynced changes.</string>
+    <string name="sync_reset_with_passphrase">Passphrase</string>
+    <string name="sync_reset_with_key">Recovery key</string>
+    <string name="sync_reset_current_passphrase">Passphrase you use now</string>
+    <string name="sync_reset_old_passphrase_warning">If you changed your passphrase after the server’s copy was saved, the passphrase you just used is an old one. Set your current passphrase or a new one.</string>
+    <string name="sync_reset_confirm">Reset and upload this phone’s data</string>
+    <string name="sync_reset_keep_title">Keep this passphrase?</string>
+    <string name="sync_reset_keep_text">The new passphrase is the one you signed in with. If you changed your passphrase after the server’s copy was saved, this is an old one. Keep it only if it’s your current passphrase.</string>
+    <string name="sync_reset_keep_confirm">Keep it</string>
+    <string name="sync_reset_keep_change">Choose another</string>
+
+    <string name="sync_group_account">Account</string>
+    <string name="sync_group_devices">Devices</string>
+    <string name="sync_group_security">Security</string>
+    <string name="sync_group_this_device">This device</string>
+    <string name="sync_account_unnamed">Your account</string>
+    <string name="sync_key_version">Key version %1$d</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_status_up_to_date">Up to date</string>
+    <string name="sync_status_up_to_date_detail">Changes sync on their own.</string>
+    <string name="sync_status_done_detail">Last sync: %1$s, %2$s.</string>
+    <plurals name="sync_received">
+        <item quantity="one">received %1$d change</item>
+        <item quantity="other">received %1$d changes</item>
+    </plurals>
+    <plurals name="sync_sent">
+        <item quantity="one">sent %1$d</item>
+        <item quantity="other">sent %1$d</item>
+    </plurals>
+    <string name="sync_status_syncing">Syncing…</string>
+    <string name="sync_status_syncing_detail">Sending and receiving changes</string>
+    <string name="sync_status_resuming">Finishing sign-in…</string>
+    <string name="sync_status_resuming_detail">The app picks up where it left off.</string>
+    <plurals name="sync_status_waiting">
+        <item quantity="one">%1$d change waiting</item>
+        <item quantity="other">%1$d changes waiting</item>
+    </plurals>
+    <string name="sync_status_waiting_detail">They sync on their own when you’re online.</string>
+    <string name="sync_status_failed">Couldn’t sync</string>
+    <string name="sync_status_failed_detail">%1$s %2$s.</string>
+    <string name="sync_status_paused">Sync paused</string>
+    <string name="sync_status_stopped">Sync stopped</string>
+    <plurals name="sync_pending_rebase">
+        <item quantity="one">%1$d expense waits for an exchange rate in your new main currency. Totals leave it out until then.</item>
+        <item quantity="other">%1$d expenses wait for an exchange rate in your new main currency. Totals leave them out until then.</item>
+    </plurals>
+    <string name="sync_device_this">This phone</string>
+    <string name="sync_device_added">Added %1$s</string>
+    <string name="sync_device_seen">Last seen %1$s</string>
+    <string name="sync_device_never_seen">Hasn’t synced yet</string>
+    <string name="sync_devices_retry">Tap to try again</string>
+    <string name="sync_remove_device">Remove device</string>
+    <string name="sync_replace_key_summary">The old key stops working</string>
+    <string name="sync_rotate_keys">Rotate keys</string>
+    <string name="sync_rotate_summary">Use after losing a device</string>
+    <string name="sync_sign_out">Sign out of this device</string>
+    <string name="sync_sign_out_summary">Your data stays on this phone</string>
+    <string name="sync_delete_title">Delete account</string>
+    <string name="sync_delete_summary">Deletes server data. Data on this phone stays.</string>
+    <string name="sync_rotation_owed_title">Keys weren’t rotated yet</string>
+    <string name="sync_rotation_owed_text">A lost or stolen device was removed. Rotate keys so it can’t read anything new.</string>
+
+    <string name="sync_remove_title">Remove this device?</string>
+    <string name="sync_remove_text">It stops syncing and is signed out. Data already on it stays on that device.</string>
+    <string name="sync_remove_confirm">Remove</string>
+    <string name="sync_reason_unused">No longer used</string>
+    <string name="sync_reason_unused_detail">Signs it out. Your keys stay the same.</string>
+    <string name="sync_reason_lost">Lost or stolen</string>
+    <string name="sync_reason_lost_detail">Signs it out and rotates keys. Your other devices sign in again and keep their unsynced changes.</string>
+    <string name="sync_replace_key_title">Make a new recovery key?</string>
+    <string name="sync_replace_key_text">Your current recovery key stops working. You’ll see the new key once and type back its last group.</string>
+    <string name="sync_rotate_title">Rotate keys?</string>
+    <string name="sync_rotate_owed">A lost or stolen device was removed but keys weren’t rotated.</string>
+    <string name="sync_rotate_new_keys">Makes a new key for your data and a new recovery key.</string>
+    <string name="sync_rotate_upload">Uploads an encrypted copy of your data with the new key.</string>
+    <string name="sync_rotate_others">Your other devices stop syncing until they sign in again with your passphrase.</string>
+    <string name="sync_sign_out_title">Sign out of this device?</string>
+    <string name="sync_sign_out_text">Your data stays on this phone and you can keep using the app. Sync stops until you sign in again.</string>
+    <plurals name="sync_sign_out_unpushed">
+        <item quantity="one">%1$d change hasn’t synced yet. It stays on this phone but won’t reach your other devices.</item>
+        <item quantity="other">%1$d changes haven’t synced yet. They stay on this phone but won’t reach your other devices.</item>
+    </plurals>
+    <string name="sync_delete_text">Deletes your account and all synced data on the server, for every device. Data on this phone stays. This can’t be undone.</string>
+    <string name="sync_delete_type">Type %1$s to confirm</string>
+    <string name="sync_delete_confirm">Delete account</string>
+
+    <string name="sync_identity_unknown_title">Sign in again</string>
+    <string name="sync_identity_unknown_body">This phone’s sync sign-in can’t be read, for example after the phone’s secure storage was reset. Sign in again; your data stays.</string>
+    <string name="sync_sign_out_unfinished_title">Sign-out didn’t finish</string>
+    <string name="sync_sign_out_unfinished_body">The app closed while signing out. Finish it to start fresh; your data stays on this phone.</string>
+    <string name="sync_finish_sign_out">Finish sign-out</string>
+    <string name="sync_account_deleted_title">This account was deleted</string>
+    <string name="sync_account_deleted_body">It was deleted on another device. The data on this phone stays.</string>
+    <string name="sync_keep_data">Keep the data on this phone</string>
+    <string name="sync_account_deleted_next">This signs out this phone. Afterward you can create a new account or sign in to another one.</string>
+
+    <string name="sync_oversized_title">Some data is too large to sync</string>
+    <string name="sync_oversized_intro">Shorten or remove these, then create the account again.</string>
+    <string name="sync_oversized_expense">An expense note is too long. Shorten it in History.</string>
+    <string name="sync_oversized_tag">A tag name is too long. Shorten it in Tags.</string>
+    <string name="sync_oversized_rate">A saved exchange rate is too large</string>
+    <string name="sync_oversized_setting">Setting %1$s</string>
+    <string name="sync_oversized_setting_unnamed">A setting is too large</string>
+    <string name="sync_oversized_remove">Remove</string>
+    <string name="sync_oversized_removed">Setting removed. A backup was saved as %1$s.</string>
+
+    <string name="sync_up_to_date_toast">Up to date</string>
+    <string name="sync_synced_toast">Synced: %1$s, %2$s</string>
+    <string name="sync_device_removed_toast">Device removed</string>
+    <string name="sync_signed_out_toast">Signed out. Your data is still on this phone.</string>
+    <string name="sync_account_deleted_toast">Account deleted. Your data is still on this phone.</string>
+</resources>

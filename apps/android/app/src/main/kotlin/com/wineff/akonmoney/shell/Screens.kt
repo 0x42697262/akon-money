@@ -58,6 +58,12 @@ import com.wineff.akonmoney.ui.feature.settings.AdvancedScreen
 import com.wineff.akonmoney.ui.feature.settings.CurrencySettingsScreen
 import com.wineff.akonmoney.ui.feature.settings.DebugLogScreen
 import com.wineff.akonmoney.ui.feature.settings.SettingsScreen
+import com.wineff.akonmoney.ui.feature.sync.create.CreateAccountScreen
+import com.wineff.akonmoney.ui.feature.sync.hub.SyncScreen
+import com.wineff.akonmoney.ui.feature.sync.passphrase.ChangePassphraseScreen
+import com.wineff.akonmoney.ui.feature.sync.recover.RecoverScreen
+import com.wineff.akonmoney.ui.feature.sync.reset.ResetServerScreen
+import com.wineff.akonmoney.ui.feature.sync.signin.SignInScreen
 import com.wineff.akonmoney.ui.feature.tags.TagsScreen
 
 val LocalSelectedTab = staticCompositionLocalOf<MutableState<Route>> { mutableStateOf(Route.Home) }
@@ -256,6 +262,40 @@ data object BackupRouteScreen : Screen {
 data object NeedsDateRouteScreen : Screen {
     @Composable
     override fun Content() = NeedsDateScreen()
+}
+
+data object SyncRouteScreen : Screen {
+    @Composable
+    override fun Content() = SyncScreen()
+}
+
+data object SyncCreateRouteScreen : Screen {
+    @Composable
+    override fun Content() = CreateAccountScreen()
+}
+
+data object SyncChangePassphraseRouteScreen : Screen {
+    @Composable
+    override fun Content() = ChangePassphraseScreen()
+}
+
+data object SyncResetRouteScreen : Screen {
+    @Composable
+    override fun Content() = ResetServerScreen()
+}
+
+data class SyncSignInRouteScreen(val route: Route.SyncSignIn) : Screen {
+    override val key: String = route.toString()
+
+    @Composable
+    override fun Content() = SignInScreen(route)
+}
+
+data class SyncRecoverRouteScreen(val route: Route.SyncRecover) : Screen {
+    override val key: String = route.toString()
+
+    @Composable
+    override fun Content() = RecoverScreen(route)
 }
 
 data object GalleryScreen : Screen {

@@ -150,6 +150,10 @@ private val pushedScreens: Map<Route, Screen> =
         Route.About to AboutRouteScreen,
         Route.Backup to BackupRouteScreen,
         Route.NeedsDate to NeedsDateRouteScreen,
+        Route.Sync to SyncRouteScreen,
+        Route.SyncCreateAccount to SyncCreateRouteScreen,
+        Route.SyncChangePassphrase to SyncChangePassphraseRouteScreen,
+        Route.SyncResetServer to SyncResetRouteScreen,
     )
 
 private class AppRouteNavigator(
@@ -180,6 +184,10 @@ private class AppRouteNavigator(
 
             is Route.Scenarios -> navigator.push(ScenariosRouteScreen(route))
 
+            is Route.SyncSignIn -> navigator.push(SyncSignInRouteScreen(route))
+
+            is Route.SyncRecover -> navigator.push(SyncRecoverRouteScreen(route))
+
             is Route.HistoryFiltered -> {
                 historySeed.value = route.seed
                 navigator.popUntilRoot()
@@ -202,6 +210,10 @@ private class AppRouteNavigator(
             Route.About,
             Route.Backup,
             Route.NeedsDate,
+            Route.Sync,
+            Route.SyncCreateAccount,
+            Route.SyncChangePassphrase,
+            Route.SyncResetServer,
             -> navigator.push(pushedScreens.getValue(route))
         }
     }
