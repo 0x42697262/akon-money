@@ -67,9 +67,10 @@ internal class SyncRepositoryImpl(
                 emit(Unit)
             },
             running,
-            rotationOwed.owed,
-        ) { _, _, owed -> owed }.map { owed ->
+            rotationOwed.changes,
+        ) { _, _, _ -> }.map {
             val out = runner.io { checkNotNull(engine).status() }
+            val owed = runner.io { owedAfter(out.keyEpoch.toLong()) }
             val pending = runner.call { store.pendingRebaseCount() }
             SyncStatus(
                 state = out.state.toDomain(),
@@ -152,7 +153,13 @@ internal class SyncRepositoryImpl(
         withSecret(passphrase) { bytes -> charsOf(client.rotateKeys(bytes)) }
     }.also { runner.io { rotationOwed.clear() } }
 
-    override suspend fun markRotationOwed() = runner.io { rotationOwed.mark() }
+    override suspend fun markRotationOwed() = flow { client -> rotationOwed.mark(client.status().keyEpoch.toLong()) }
+
+    private fun owedAfter(keyEpoch: Long): Boolean {
+        val owedAt = rotationOwed.owedAtEpoch() ?: return false
+        if (keyEpoch > owedAt) rotationOwed.clear()
+        return keyEpoch <= owedAt
+    }
 
     override suspend fun devices(): List<SyncDevice> = flow { client ->
         client.devices().map { device ->

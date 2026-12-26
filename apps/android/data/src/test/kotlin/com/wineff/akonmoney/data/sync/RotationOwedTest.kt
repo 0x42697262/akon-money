@@ -23,11 +23,23 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import com.wineff.akonmoney.ffi.EntityKind as FfiEntityKind
 
-private class RotatingClient : SyncClientInterface by UnusedClient {
-    override fun status(): SyncStatusOut =
-        SyncStatusOut(SyncStateOut.SIGNED_IN, 0uL, 1u, 0uL, RecoveryKeyNoticeOut.NONE, "juan", null)
+private class Account {
+    var keyEpoch: UInt = 1u
+}
 
-    override fun rotateKeys(passphrase: ByteArray): ByteArray = "ABCDE-FGHJK".toByteArray()
+private class RotatingClient(private val account: Account) : SyncClientInterface by UnusedClient {
+    override fun status(): SyncStatusOut =
+        SyncStatusOut(SyncStateOut.SIGNED_IN, 0uL, account.keyEpoch, 0uL, RecoveryKeyNoticeOut.NONE, "juan", null)
+
+    override fun rotateKeys(passphrase: ByteArray): ByteArray {
+        account.keyEpoch += 1u
+        return "ABCDE-FGHJK".toByteArray()
+    }
+
+    override fun resetServer(loginPassphrase: ByteArray, newPassphrase: ByteArray, keepConfirmed: Boolean): ByteArray {
+        account.keyEpoch += 1u
+        return "ABCDE-FGHJK".toByteArray()
+    }
 
     override fun signOut(discardUnpushed: Boolean) = Unit
 
@@ -44,6 +56,8 @@ private class RotatingClient : SyncClientInterface by UnusedClient {
 class RotationOwedTest {
     private val root: File = Files.createTempDirectory("akon-rotation-owed").toFile()
     private val dispatcher = StandardTestDispatcher()
+    private val account = Account()
+    private val record = File(root, "rotation-owed")
 
     @AfterTest
     fun cleanUp() {
@@ -53,10 +67,10 @@ class RotationOwedTest {
     private fun repository(): SyncRepository = SyncRepositoryImpl(
         fakeRunner(FakeStore(), dispatcher),
         true,
-        { RotatingClient() },
+        { RotatingClient(account) },
         UnusedScheduling,
         ::emptyList,
-        rotationOwed = RotationOwedRecord(File(root, "rotation-owed")),
+        rotationOwed = RotationOwedRecord(record),
     )
 
     @Test
@@ -71,6 +85,24 @@ class RotationOwedTest {
         afterProcessDeath.rotateKeys("passphrase".toCharArray())
         assertFalse(afterProcessDeath.status().first().rotationOwed)
         assertFalse(repository().status().first().rotationOwed)
+    }
+
+    @Test
+    fun `a reset of the server copy ends the owed rotation too`() = runTest(dispatcher) {
+        val sync = repository()
+        sync.markRotationOwed()
+        sync.resetServer("passphrase".toCharArray(), "new passphrase".toCharArray(), keepConfirmed = false)
+        assertFalse(repository().status().first().rotationOwed)
+    }
+
+    @Test
+    fun `a rotation done on another device ends the owed rotation here`() = runTest(dispatcher) {
+        val sync = repository()
+        sync.markRotationOwed()
+        assertTrue(sync.status().first().rotationOwed)
+        account.keyEpoch += 1u
+        assertFalse(sync.status().first().rotationOwed)
+        assertFalse(record.exists())
     }
 
     @Test

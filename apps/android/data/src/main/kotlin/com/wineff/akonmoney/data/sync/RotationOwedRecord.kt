@@ -2,23 +2,44 @@ package com.wineff.akonmoney.data.sync
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 
 internal class RotationOwedRecord(private val file: File?) {
-    private val state: MutableStateFlow<Boolean> by lazy { MutableStateFlow(file?.exists() == true) }
+    private val version = MutableStateFlow(0)
+    private var loaded = false
+    private var owedAt: Long? = null
 
-    val owed: StateFlow<Boolean> get() = state
+    val changes: StateFlow<Int> = version.asStateFlow()
 
-    fun mark() {
-        file?.let { record ->
-            record.parentFile?.mkdirs()
-            record.writeBytes(ByteArray(0))
+    @Synchronized
+    fun owedAtEpoch(): Long? {
+        if (!loaded) {
+            owedAt =
+                file?.takeIf {
+                    it.exists()
+                }?.let { record -> record.readText().trim().toLongOrNull() ?: Long.MAX_VALUE }
+            loaded = true
         }
-        state.value = true
+        return owedAt
     }
 
+    @Synchronized
+    fun mark(keyEpoch: Long) {
+        file?.let { record ->
+            record.parentFile?.mkdirs()
+            record.writeText(keyEpoch.toString())
+        }
+        owedAt = keyEpoch
+        loaded = true
+        version.value += 1
+    }
+
+    @Synchronized
     fun clear() {
         file?.delete()
-        state.value = false
+        owedAt = null
+        loaded = true
+        version.value += 1
     }
 }
