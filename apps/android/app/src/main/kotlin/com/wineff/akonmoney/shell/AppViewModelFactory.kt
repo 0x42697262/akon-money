@@ -170,6 +170,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         currency = container.currency,
         backup = container.backup,
         clock = clock,
+        sync = container.sync,
     )
 
     private fun drill(extras: CreationExtras, route: Route?) = DrillViewModel(

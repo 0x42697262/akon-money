@@ -19,6 +19,8 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ReportRepository
+import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
@@ -49,6 +51,7 @@ class HomeViewModel(
     currency: CurrencyRepository,
     private val backup: BackupRepository,
     private val clock: Clock,
+    private val sync: SyncRepository? = null,
 ) : ViewModel() {
     private val today: LocalDate = LocalDate.now(clock)
     private val currentMonth: YearMonth = YearMonth.from(today)
@@ -157,6 +160,9 @@ class HomeViewModel(
         groupOverride.value = groupBy
     }
 
+    private suspend fun signedInToSync(): Boolean =
+        sync?.status()?.first()?.state in setOf(SyncState.SignedIn, SyncState.Resuming, SyncState.IdentityUnknown)
+
     fun previousMonth() = showMonth(shownMonth().minusMonths(1))
 
     fun nextMonth() = showMonth(shownMonth().plusMonths(1))
@@ -170,7 +176,8 @@ class HomeViewModel(
             transient.update { it.copy(restoring = true) }
             try {
                 val summary = backup.validate(FileLocation.Document(uri))
-                transient.update { it.copy(dialog = HomeDialog.ConfirmRestore(uri, summary)) }
+                val dialog = HomeDialog.ConfirmRestore(uri, summary, signedIn = signedInToSync())
+                transient.update { it.copy(dialog = dialog) }
             } catch (error: DomainError) {
                 eventChannel.send(HomeEvent.Error(error.code))
             } finally {
