@@ -19,7 +19,12 @@ import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.text.NumberFormat
 
 @Composable
-fun RestoreConfirmDialog(summary: BackupSummary, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun RestoreConfirmDialog(
+    summary: BackupSummary,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    signedIn: Boolean = false,
+) {
     val numbers = NumberFormat.getIntegerInstance(currentLocale())
     val expenses =
         pluralStringResource(
@@ -41,6 +46,7 @@ fun RestoreConfirmDialog(summary: BackupSummary, onConfirm: () -> Unit, onDismis
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
                 Text(text = stringResource(R.string.restore_counts, expenses, tags, summary.schemaVersion.toInt()))
                 Text(text = stringResource(R.string.restore_text))
+                if (signedIn) SignedInWarning(summary.schemaVersion)
             }
         },
         confirmButton = {
@@ -55,3 +61,19 @@ fun RestoreConfirmDialog(summary: BackupSummary, onConfirm: () -> Unit, onDismis
 }
 
 private fun Long.toPluralCount(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+@Composable
+private fun SignedInWarning(schemaVersion: Long) {
+    Text(
+        text = stringResource(R.string.restore_signed_in),
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.testTag(TestTags.RESTORE_SYNC_WARNING),
+    )
+    when {
+        schemaVersion < SETTINGS_SCHEMA -> Text(text = stringResource(R.string.restore_signed_in_settings_and_rates))
+        schemaVersion < RATES_SCHEMA -> Text(text = stringResource(R.string.restore_signed_in_rates))
+    }
+}
+
+private const val SETTINGS_SCHEMA = 6L
+private const val RATES_SCHEMA = 7L

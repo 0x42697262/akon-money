@@ -232,4 +232,7 @@
     <string name="error_sync_identity_unknown">This phone’s sync sign-in can’t be read. Sign in again; your data stays.</string>
     <string name="error_sync_sign_in_replaces_data">Signing in replaces this phone’s data. A backup is saved first.</string>
     <string name="error_sync_account_empty">This account has no data yet. This phone’s data becomes the account’s.</string>
+    <string name="restore_signed_in">You’re signed in to sync, so restoring replaces the data on all your signed-in devices.</string>
+    <string name="restore_signed_in_settings_and_rates">This backup is from before settings and saved exchange rates were kept, so they will be reset on all devices.</string>
+    <string name="restore_signed_in_rates">This backup is from before saved exchange rates were kept, so they will be reset on all devices.</string>
 </resources>

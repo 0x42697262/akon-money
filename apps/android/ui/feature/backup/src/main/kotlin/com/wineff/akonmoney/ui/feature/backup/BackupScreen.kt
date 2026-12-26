@@ -6,8 +6,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.ui.core.error.errorMessage
@@ -43,6 +46,7 @@ fun BackupScreen() {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
             it?.let { uri -> viewModel.importCsv(uri.toString()) }
         }
+    val exportAutomatic = rememberAutomaticExport(viewModel::exportAutomatic)
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             scope.launch { snackbarHostState.showSnackbar(messageOf(event, resources)) }
@@ -64,9 +68,29 @@ fun BackupScreen() {
                 onFlag = viewModel::setFlag,
                 onExportCsv = { createCsv.launch(viewModel.csvFileName()) },
                 onRetry = viewModel::retry,
+                onExportAutomatic = exportAutomatic,
+                onDeleteAutomatic = viewModel::askDeleteAutomatic,
+                onConfirmDeleteAutomatic = viewModel::confirmDeleteAutomatic,
             )
         }
     BackupContent(state, actions, snackbarHostState)
+}
+
+@Composable
+private fun rememberAutomaticExport(export: (String, String) -> Unit): (String) -> Unit {
+    var exporting by rememberSaveable { mutableStateOf<String?>(null) }
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupConstants.BACKUP_MIME_TYPE)) {
+            val name = exporting
+            exporting = null
+            if (it != null && name != null) export(name, it.toString())
+        }
+    return remember(launcher) {
+        { name ->
+            exporting = name
+            launcher.launch(name)
+        }
+    }
 }
 
 internal fun messageOf(event: BackupEvent, resources: Resources): String = when (event) {
@@ -83,6 +107,13 @@ internal fun messageOf(event: BackupEvent, resources: Resources): String = when 
     )
 
     is BackupEvent.CsvImported -> importedMessage(event, resources)
+
+    is BackupEvent.AutomaticExported -> resources.getString(
+        R.string.backup_automatic_exported,
+        formatBytes(event.sizeBytes, resources),
+    )
+
+    BackupEvent.AutomaticDeleted -> resources.getString(R.string.backup_automatic_deleted)
 
     is BackupEvent.Failed -> errorMessage(resources, event.code)
 }

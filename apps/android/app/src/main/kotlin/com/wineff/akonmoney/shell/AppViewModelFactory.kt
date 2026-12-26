@@ -74,7 +74,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             },
             AdvancedViewModel::class.java to { _, _ -> AdvancedViewModel(container.backup, container.debugLog) },
             DebugLogViewModel::class.java to { _, _ -> DebugLogViewModel(container.debugLog) },
-            BackupViewModel::class.java to { _, _ -> BackupViewModel(container.backup, clock) },
+            BackupViewModel::class.java to { _, _ -> BackupViewModel(container.backup, clock, container.sync) },
             InsightsViewModel::class.java to { extras, _ ->
                 InsightsViewModel(
                     extras.createSavedStateHandle(),
