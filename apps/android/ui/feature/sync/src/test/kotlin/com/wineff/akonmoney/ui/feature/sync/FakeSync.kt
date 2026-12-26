@@ -21,6 +21,7 @@ import com.wineff.akonmoney.domain.sync.SyncRepository
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.domain.sync.SyncStatus
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +41,8 @@ fun status(
     stoppedBy: ErrorCode? = null,
     notice: RecoveryKeyNotice = RecoveryKeyNotice.None,
     pendingRebase: Long = 0,
-) = SyncStatus(state, unpushed, 2, 40, notice, "juan", pendingRebase, stoppedBy)
+    rotationOwed: Boolean = false,
+) = SyncStatus(state, unpushed, 2, 40, notice, "juan", pendingRebase, stoppedBy, rotationOwed)
 
 fun TextFieldState.type(text: String) {
     setTextAndPlaceCursorAtEnd(text)
@@ -60,13 +62,16 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
     val failures = mutableMapOf<String, ErrorCode>()
     val signInResults = ArrayDeque<SignInResult>()
     var syncResult: SyncActivity = SyncActivity.Done(5, 2)
+    var assessment: ((String) -> PassphraseAssessment)? = null
+    var syncGate: CompletableDeferred<Unit>? = null
+    var rotateGate: CompletableDeferred<Unit>? = null
     var assessContexts = mutableListOf<CoroutineContext>()
     var devices = listOf(
         SyncDevice("device-b", 1_763_000_000_000, 1_763_100_000_000, current = false),
         SyncDevice("device-a", 1_762_000_000_000, 1_763_200_000_000, current = true),
         SyncDevice("device-c", 1_761_000_000_000, null, current = false),
     )
-    var oversized = listOf(OversizedValue(SyncEntityKind.Setting, "akon-money:big:v1"))
+    var oversized = listOf(OversizedValue(SyncEntityKind.Setting, "akon-money:big:v1", removable = true))
 
     fun named(name: String): List<Call> = calls.filter { it.name == name }
 
@@ -86,6 +91,7 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
         assessContexts += currentCoroutineContext()
         record("assess", passphrase, values = listOf(accountName))
         val text = String(passphrase)
+        assessment?.let { return it(text) }
         return when {
             text.length < MIN -> PassphraseAssessment(
                 ErrorCode.SyncPassphraseTooShort(MIN.toLong()),
@@ -155,8 +161,15 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
     override suspend fun changePassphrase(current: CharArray, new: CharArray, signOutOthers: Boolean) =
         record("changePassphrase", current, new, values = listOf(signOutOthers))
 
+    override suspend fun markRotationOwed() {
+        record("markOwed")
+        statusFlow.value = statusFlow.value.copy(rotationOwed = true)
+    }
+
     override suspend fun rotateKeys(passphrase: CharArray): CharArray {
+        rotateGate?.await()
         record("rotate", passphrase)
+        statusFlow.value = statusFlow.value.copy(rotationOwed = false)
         return newKey()
     }
 
@@ -170,7 +183,10 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
 
     override suspend fun deleteAccount(passphrase: CharArray) = record("delete", passphrase)
 
-    override suspend fun signOut(discardUnpushed: Boolean) = record("signOut", values = listOf(discardUnpushed))
+    override suspend fun signOut(discardUnpushed: Boolean) {
+        record("signOut", values = listOf(discardUnpushed))
+        statusFlow.value = statusFlow.value.copy(rotationOwed = false)
+    }
 
     override suspend fun resetServer(
         loginPassphrase: CharArray,
@@ -188,6 +204,10 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
 
     override suspend fun syncNow(): SyncActivity {
         record("syncNow")
+        syncGate?.let { gate ->
+            activityFlow.value = SyncActivity.Running
+            gate.await()
+        }
         activityFlow.value = syncResult
         return syncResult
     }

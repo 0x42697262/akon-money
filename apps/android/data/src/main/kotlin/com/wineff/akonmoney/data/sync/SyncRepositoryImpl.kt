@@ -55,13 +55,14 @@ internal class SyncRepositoryImpl(
     private val noticeTexts: () -> List<ThirdPartyNotice>,
     private val backupFiles: AutomaticBackupFiles? = null,
     override val serverAddress: String? = null,
+    private val rotationOwed: RotationOwedRecord = RotationOwedRecord(null),
 ) : SyncRepository {
     private val engine: SyncClientInterface? by lazy(client)
     private val running = MutableStateFlow<SyncActivity>(SyncActivity.Idle)
 
     override fun status(): Flow<SyncStatus> {
         if (!configured) return flowOf(NOT_CONFIGURED)
-        return combine(runner.changes.onStart { emit(Unit) }, running) { _, _ -> Unit }.map {
+        return combine(runner.changes.onStart { emit(Unit) }, running, rotationOwed.owed) { _, _, owed -> owed }.map { owed ->
             val out = runner.io { checkNotNull(engine).status() }
             val pending = runner.call { store.pendingRebaseCount() }
             SyncStatus(
@@ -73,6 +74,7 @@ internal class SyncRepositoryImpl(
                 accountName = out.accountName,
                 pendingRebase = pending.toLong(),
                 stoppedBy = out.stopped?.toDomain(),
+                rotationOwed = owed,
             )
         }
     }
@@ -142,7 +144,9 @@ internal class SyncRepositoryImpl(
 
     override suspend fun rotateKeys(passphrase: CharArray): CharArray = flow { client ->
         withSecret(passphrase) { bytes -> charsOf(client.rotateKeys(bytes)) }
-    }
+    }.also { runner.io { rotationOwed.clear() } }
+
+    override suspend fun markRotationOwed() = runner.io { rotationOwed.mark() }
 
     override suspend fun devices(): List<SyncDevice> = flow { client ->
         client.devices().map { device ->
@@ -156,10 +160,15 @@ internal class SyncRepositoryImpl(
 
     override suspend fun deleteAccount(passphrase: CharArray) = flow { client ->
         withSecret(passphrase) { bytes -> client.deleteAccount(bytes) }
-    }.also { scheduler.cancelAll() }
+    }.also { endAccount() }
 
     override suspend fun signOut(discardUnpushed: Boolean) =
-        flow { client -> client.signOut(discardUnpushed) }.also { scheduler.cancelAll() }
+        flow { client -> client.signOut(discardUnpushed) }.also { endAccount() }
+
+    private suspend fun endAccount() {
+        scheduler.cancelAll()
+        runner.io { rotationOwed.clear() }
+    }
 
     override suspend fun resetServer(
         loginPassphrase: CharArray,
@@ -169,14 +178,14 @@ internal class SyncRepositoryImpl(
         withSecret(loginPassphrase) { login ->
             withSecret(newPassphrase) { fresh -> charsOf(client.resetServer(login, fresh, keepConfirmed)) }
         }
-    }
+    }.also { runner.io { rotationOwed.clear() } }
 
     override suspend fun resetServerWithRecoveryKey(recoveryKey: CharArray, newPassphrase: CharArray): CharArray =
         flow { client ->
             withSecret(recoveryKey) { key ->
                 withSecret(newPassphrase) { fresh -> charsOf(client.resetServerWithRecoveryKey(key, fresh)) }
             }
-        }
+        }.also { runner.io { rotationOwed.clear() } }
 
     override suspend fun syncNow(): SyncActivity {
         running.value = SyncActivity.Running
@@ -222,7 +231,15 @@ internal class SyncRepositoryImpl(
     }
 
     override suspend fun oversizedValues(): List<OversizedValue> = flow { client ->
-        client.oversizedValues().map { value -> OversizedValue(value.kind.toDomain(), value.settingKey) }
+        client.oversizedValues().map { value ->
+            val key = value.settingKey
+            OversizedValue(
+                kind = value.kind.toDomain(),
+                settingKey = key,
+                removable = value.removable,
+                screen = key?.let(SettingScreens::of),
+            )
+        }
     }
 
     override suspend fun removeSettingWithBackup(key: String): String = flow { client ->

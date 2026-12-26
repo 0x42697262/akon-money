@@ -16,6 +16,7 @@ data class SyncStatus(
     val accountName: String?,
     val pendingRebase: Long,
     val stoppedBy: ErrorCode? = null,
+    val rotationOwed: Boolean = false,
 )
 
 enum class PassphraseStrength { Weak, Fair, Strong }
@@ -43,7 +44,26 @@ data class SyncDevice(val id: String, val createdAtMillis: Long, val lastSeenAtM
 
 enum class AutomaticBackupKind { BeforeSignIn, BeforeRejoin, BeforeSignUp }
 
-data class OversizedValue(val kind: SyncEntityKind, val settingKey: String?)
+enum class SettingScreen {
+    Tags,
+    Settings,
+    Currency,
+    Insights,
+    Projection,
+    CompareTags,
+    UnusualSpending,
+    Scenarios,
+    Momentum,
+    Impulse,
+    LifestyleInflation,
+}
+
+data class OversizedValue(
+    val kind: SyncEntityKind,
+    val settingKey: String?,
+    val removable: Boolean = false,
+    val screen: SettingScreen? = null,
+)
 
 data class AutomaticBackup(val fileName: String, val kind: AutomaticBackupKind, val bytes: Long)
 

@@ -32,6 +32,7 @@ import com.wineff.akonmoney.data.sync.KeystoreBridge
 import com.wineff.akonmoney.data.sync.SyncConfiguration
 import com.wineff.akonmoney.data.sync.SyncRepositoryImpl
 import com.wineff.akonmoney.data.sync.SyncWorkerFactory
+import com.wineff.akonmoney.data.sync.RotationOwedRecord
 import com.wineff.akonmoney.data.sync.ThirdPartyNotices
 import com.wineff.akonmoney.data.sync.WorkManagerSyncScheduling
 import com.wineff.akonmoney.data.sync.syncAfterLocalWrites
@@ -131,6 +132,7 @@ class DataLayer internal constructor(
             noticeTexts = ThirdPartyNotices::load,
             backupFiles = AutomaticBackupFiles(syncBackupDir(appContext), streams),
             serverAddress = syncConfiguration?.serverUrl,
+            rotationOwed = RotationOwedRecord(File(syncIdentityDir(appContext), ROTATION_OWED_FILE)),
         )
     val sync: SyncRepository = syncImpl
     val workerFactory: WorkerFactory = SyncWorkerFactory { sync }
@@ -158,6 +160,7 @@ private fun databaseFile(context: Context, name: String): File =
 
 private const val SYNC_IDENTITY_DIR = "sync"
 private const val SYNC_BACKUP_DIR = "automatic-backups"
+private const val ROTATION_OWED_FILE = "rotation-owed"
 
 internal fun syncIdentityDir(context: Context): File = File(context.noBackupFilesDir, SYNC_IDENTITY_DIR)
 

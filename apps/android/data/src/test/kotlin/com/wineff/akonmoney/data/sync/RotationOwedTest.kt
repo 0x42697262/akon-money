@@ -1,0 +1,102 @@
+package com.wineff.akonmoney.data.sync
+
+import com.wineff.akonmoney.data.FakeStore
+import com.wineff.akonmoney.data.fakeRunner
+import com.wineff.akonmoney.domain.error.SyncEntityKind
+import com.wineff.akonmoney.domain.sync.OversizedValue
+import com.wineff.akonmoney.domain.sync.SettingScreen
+import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.ffi.OversizedValueOut
+import com.wineff.akonmoney.ffi.RecoveryKeyNoticeOut
+import com.wineff.akonmoney.ffi.SyncClientInterface
+import com.wineff.akonmoney.ffi.SyncStateOut
+import com.wineff.akonmoney.ffi.SyncStatusOut
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import com.wineff.akonmoney.ffi.EntityKind as FfiEntityKind
+
+private class RotatingClient : SyncClientInterface by UnusedClient {
+    override fun status(): SyncStatusOut =
+        SyncStatusOut(SyncStateOut.SIGNED_IN, 0uL, 1u, 0uL, RecoveryKeyNoticeOut.NONE, "juan", null)
+
+    override fun rotateKeys(passphrase: ByteArray): ByteArray = "ABCDE-FGHJK".toByteArray()
+
+    override fun signOut(discardUnpushed: Boolean) = Unit
+
+    override fun oversizedValues(): List<OversizedValueOut> = listOf(
+        OversizedValueOut(FfiEntityKind.SETTING, "akon-money:metrics:impulse-cats:v1", removable = true),
+        OversizedValueOut(FfiEntityKind.SETTING, "akon-money.categories", removable = false),
+        OversizedValueOut(FfiEntityKind.SETTING, "akon-money:impulse:settings:v1", removable = false),
+        OversizedValueOut(FfiEntityKind.EXPENSE, null, removable = false),
+    )
+}
+
+class RotationOwedTest {
+    private val root: File = Files.createTempDirectory("akon-rotation-owed").toFile()
+    private val dispatcher = StandardTestDispatcher()
+
+    @AfterTest
+    fun cleanUp() {
+        root.deleteRecursively()
+    }
+
+    private fun repository(): SyncRepository = SyncRepositoryImpl(
+        fakeRunner(FakeStore(), dispatcher),
+        true,
+        { RotatingClient() },
+        UnusedScheduling,
+        ::emptyList,
+        rotationOwed = RotationOwedRecord(File(root, "rotation-owed")),
+    )
+
+    @Test
+    fun `an owed rotation survives a new process and ends only when keys rotate`() = runTest(dispatcher) {
+        val first = repository()
+        assertFalse(first.status().first().rotationOwed)
+        first.markRotationOwed()
+        assertTrue(first.status().first().rotationOwed)
+
+        val afterProcessDeath = repository()
+        assertTrue(afterProcessDeath.status().first().rotationOwed)
+        afterProcessDeath.rotateKeys("passphrase".toCharArray())
+        assertFalse(afterProcessDeath.status().first().rotationOwed)
+        assertFalse(repository().status().first().rotationOwed)
+    }
+
+    @Test
+    fun `signing out drops the owed rotation with the account`() = runTest(dispatcher) {
+        val sync = repository()
+        sync.markRotationOwed()
+        sync.signOut(discardUnpushed = false)
+        assertFalse(repository().status().first().rotationOwed)
+    }
+
+    @Test
+    fun `only a retired setting is removable and a live one names its screen`() = runTest(dispatcher) {
+        assertEquals(
+            listOf(
+                OversizedValue(SyncEntityKind.Setting, "akon-money:metrics:impulse-cats:v1", removable = true),
+                OversizedValue(SyncEntityKind.Setting, "akon-money.categories", screen = SettingScreen.Tags),
+                OversizedValue(SyncEntityKind.Setting, "akon-money:impulse:settings:v1", screen = SettingScreen.Impulse),
+                OversizedValue(SyncEntityKind.Expense, null),
+            ),
+            repository().oversizedValues(),
+        )
+    }
+}
+
+private object UnusedScheduling : SyncScheduling {
+    override fun requestSync(delaySeconds: Long) = Unit
+
+    override fun schedulePeriodic() = Unit
+
+    override fun cancelAll() = Unit
+}

@@ -129,6 +129,10 @@ private class DeviceSync(initial: SyncState) : SyncRepository {
 
     override suspend fun changePassphrase(current: CharArray, new: CharArray, signOutOthers: Boolean) = unused()
 
+    override suspend fun markRotationOwed() {
+        calls += "markOwed"
+    }
+
     override suspend fun rotateKeys(passphrase: CharArray): CharArray {
         calls += "rotate"
         return KEY.toCharArray()
