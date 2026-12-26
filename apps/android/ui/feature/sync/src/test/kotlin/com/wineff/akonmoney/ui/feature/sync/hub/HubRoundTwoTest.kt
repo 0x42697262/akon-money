@@ -41,6 +41,31 @@ class HubRoundTwoTest {
     }
 
     @Test
+    fun `a lost device's rotation is owed before the revoke, so a lost answer cannot drop it`() = runTest(dispatcher) {
+        val sync = FakeSync(status()).apply { failures["revoke"] = ErrorCode.SyncNetworkFailed }
+        val viewModel = started(sync)
+        viewModel.openRemove("device-b")
+        viewModel.setRemoveReason(RemoveReason.LostOrStolen)
+        viewModel.dialogPassphrase.type(GOOD_PASSPHRASE)
+        viewModel.confirmDialog()
+        advanceUntilIdle()
+        assertEquals(listOf("markOwed", "revoke"), sync.calls.map { it.name }.filter { it in OWED_CALLS })
+        assertTrue(viewModel.state.value.rotationOwed)
+    }
+
+    @Test
+    fun `removing a device no longer used owes nothing, even when the revoke fails`() = runTest(dispatcher) {
+        val sync = FakeSync(status()).apply { failures["revoke"] = ErrorCode.SyncNetworkFailed }
+        val viewModel = started(sync)
+        viewModel.openRemove("device-b")
+        viewModel.dialogPassphrase.type(GOOD_PASSPHRASE)
+        viewModel.confirmDialog()
+        advanceUntilIdle()
+        assertEquals(listOf("revoke"), sync.calls.map { it.name }.filter { it in OWED_CALLS })
+        assertFalse(viewModel.state.value.rotationOwed)
+    }
+
+    @Test
     fun `a lost device's owed rotation is recorded by the repository and outlives the screen`() = runTest(dispatcher) {
         val sync = FakeSync(status()).apply { failures["rotate"] = ErrorCode.SyncDeviceClockWrong }
         val first = started(sync)
@@ -49,7 +74,7 @@ class HubRoundTwoTest {
         first.dialogPassphrase.type(GOOD_PASSPHRASE)
         first.confirmDialog()
         advanceUntilIdle()
-        assertEquals(listOf("revoke", "markOwed", "rotate"), sync.calls.map { it.name }.filter { it in OWED_CALLS })
+        assertEquals(listOf("markOwed", "revoke", "rotate"), sync.calls.map { it.name }.filter { it in OWED_CALLS })
 
         val later = started(sync)
         assertTrue(later.state.value.rotationOwed)
@@ -90,6 +115,22 @@ class HubRoundTwoTest {
         gate.complete(Unit)
         advanceUntilIdle()
         assertEquals(1, sync.named("syncNow").size)
+    }
+
+    @Test
+    fun `two taps on sync now in the same frame start one run`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val sync = FakeSync(status()).apply { syncGate = gate }
+        val viewModel = started(sync)
+        viewModel.syncNow()
+        viewModel.syncNow()
+        advanceUntilIdle()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, sync.named("syncNow").size)
+        viewModel.syncNow()
+        advanceUntilIdle()
+        assertEquals(2, sync.named("syncNow").size)
     }
 
     @Test

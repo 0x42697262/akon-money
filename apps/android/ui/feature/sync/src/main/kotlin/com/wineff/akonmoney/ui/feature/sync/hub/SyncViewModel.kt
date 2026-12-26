@@ -58,6 +58,7 @@ class SyncViewModel(
     private val dialog: StateFlow<SyncDialog?> = savedState.getStateFlow(DIALOG_KEY, null)
     private val dialogError = MutableStateFlow<ErrorCode?>(null)
     private val task = MutableStateFlow<HubTask?>(null)
+    private var syncStarting = false
     private val deviceReloads = MutableStateFlow(0)
     private val keyFlow = RecoveryKeyFlow(sync, viewModelScope, ::onKeyConfirmed)
     private val eventChannel = Channel<HubEvent>(Channel.BUFFERED)
@@ -118,7 +119,8 @@ class SyncViewModel(
     }
 
     fun syncNow() {
-        if (state.value.activity is SyncActivity.Running) return
+        if (syncStarting || state.value.activity is SyncActivity.Running) return
+        syncStarting = true
         viewModelScope.launch {
             try {
                 val result = sync.syncNow()
@@ -127,6 +129,8 @@ class SyncViewModel(
                 }
             } catch (failure: DomainError) {
                 eventChannel.send(HubEvent.Failed(failure.code))
+            } finally {
+                syncStarting = false
             }
         }
     }
@@ -212,11 +216,11 @@ class SyncViewModel(
     private fun remove(shown: SyncDialog.RemoveDevice) {
         val lost = shown.reason == RemoveReason.LostOrStolen
         withPassphrase(HubTask.RemovingDevice) { chars ->
+            if (lost) sync.markRotationOwed()
             sync.revokeDevice(chars, shown.deviceId)
             reloadDevices()
             eventChannel.send(HubEvent.Notice(HubNotice.DeviceRemoved))
             if (lost) {
-                sync.markRotationOwed()
                 savedState[DIALOG_KEY] = SyncDialog.RotateKeys
                 task.value = HubTask.RotatingKeys
                 rotate(chars)
