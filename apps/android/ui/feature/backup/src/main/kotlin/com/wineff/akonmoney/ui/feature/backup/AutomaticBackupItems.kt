@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import com.wineff.akonmoney.domain.sync.AutomaticBackup
 import com.wineff.akonmoney.domain.sync.AutomaticBackupKind
 import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.format.breakableFileName
 import com.wineff.akonmoney.ui.core.format.formatBytes
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.DataIcons
@@ -48,7 +49,7 @@ internal fun LazyListScope.automaticItems(sync: BackupSync, busy: Boolean, actio
 private fun AutomaticRow(backup: AutomaticBackup, busy: Boolean, actions: BackupActions, modifier: Modifier) {
     TextPreferenceWidget(
         modifier = modifier.testTag(TestTags.BACKUP_AUTOMATIC_PREFIX + backup.fileName),
-        title = backup.fileName,
+        title = breakableFileName(backup.fileName),
         subtitle = stringResource(kindLabel(backup.kind), formatBytes(backup.bytes)),
         icon = SyncIcons.Backup,
         widget = {
@@ -89,7 +90,7 @@ internal fun DeleteAutomaticDialog(fileName: String, actions: BackupActions) {
     AlertDialog(
         onDismissRequest = actions.onDismiss,
         title = { Text(text = stringResource(R.string.backup_automatic_delete_title)) },
-        text = { Text(text = stringResource(R.string.backup_automatic_delete_text, fileName)) },
+        text = { Text(text = stringResource(R.string.backup_automatic_delete_text, breakableFileName(fileName))) },
         confirmButton = {
             TextButton(onClick = actions.onConfirmDeleteAutomatic) {
                 Text(text = stringResource(R.string.backup_automatic_delete), color = MaterialTheme.colorScheme.error)
