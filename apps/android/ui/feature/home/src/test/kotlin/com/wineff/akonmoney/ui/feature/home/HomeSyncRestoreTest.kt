@@ -28,7 +28,11 @@ private const val BACKUP_URI = "content://backup.db"
 
 private fun syncIn(state: SyncState): SyncRepository {
     val status = MutableStateFlow(SyncStatus(state, 0, 1, 0, RecoveryKeyNotice.None, "juan", 0))
-    return Proxy.newProxyInstance(SyncRepository::class.java.classLoader, arrayOf(SyncRepository::class.java)) { _, method, _ ->
+    return Proxy.newProxyInstance(SyncRepository::class.java.classLoader, arrayOf(SyncRepository::class.java)) {
+            _,
+            method,
+            _,
+        ->
         when (method.name) {
             "status" -> status
             "hashCode" -> 0
@@ -68,8 +72,14 @@ class HomeSyncRestoreTest {
 
     @Test
     fun `a restore from the empty Home warns when the phone is signed in to sync`() = runTest(dispatcher) {
-        assertEquals(HomeDialog.ConfirmRestore(BACKUP_URI, backup.summary, signedIn = true), picked(syncIn(SyncState.SignedIn)))
-        assertEquals(HomeDialog.ConfirmRestore(BACKUP_URI, backup.summary, signedIn = false), picked(syncIn(SyncState.SignedOut)))
+        assertEquals(
+            HomeDialog.ConfirmRestore(BACKUP_URI, backup.summary, signedIn = true),
+            picked(syncIn(SyncState.SignedIn)),
+        )
+        assertEquals(
+            HomeDialog.ConfirmRestore(BACKUP_URI, backup.summary, signedIn = false),
+            picked(syncIn(SyncState.SignedOut)),
+        )
         assertEquals(HomeDialog.ConfirmRestore(BACKUP_URI, backup.summary, signedIn = false), picked(null))
     }
 }
