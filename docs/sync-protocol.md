@@ -1888,10 +1888,13 @@ gap, listed in the phase report as a spec question):
   own copy. Writing the key down, printing it or saving the PDF covers §14.1.
 - **"Lost or stolen" keeps offering the rotation until it succeeds** (§14.6): the obligation is a
   device-only file next to the sync identity in `noBackupFilesDir` (never `app_state`, so it neither
-  syncs nor goes into a backup). It is written before the rotation starts, survives leaving the
-  screen and process death, and ends when keys rotate, the server copy is reset, or the account is
-  signed out or deleted. While it stands, More's sync row and the status page ask for the rotation.
-  The removal itself succeeded, so the device stays revoked either way.
+  syncs nor goes into a backup) holding the key epoch it was owed at. It is written **before the
+  revoke request**, so a revoke the server applied but whose answer was lost (or a crash during the
+  call) still leaves it; a revoke that truly failed costs at most one extra prompt, and the rotation
+  revokes every other device anyway (§14.5 step 2). It survives leaving the screen and process
+  death, and ends when any device rotates (the key epoch passes the recorded one), the server copy
+  is reset, or the account is signed out or deleted. While it stands, More's sync row and the
+  status page ask for the rotation.
 - **A lost OPAQUE setup** cannot be told apart from a wrong passphrase on the device, so every
   `LoginFailed` at sign-in also says that a server that lost its sign-in records accepts only the
   recovery key, with a link to it (§15 phase 5 notes).
