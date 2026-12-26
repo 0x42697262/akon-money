@@ -19,7 +19,7 @@ fun SignInScreen(route: Route.SyncSignIn) {
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                SignInEvent.Finished -> navigator.back()
+                SignInEvent.Finished -> navigator.backTo(Route.Sync)
             }
         }
     }

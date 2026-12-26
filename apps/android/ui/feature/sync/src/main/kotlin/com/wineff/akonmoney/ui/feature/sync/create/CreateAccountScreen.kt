@@ -26,7 +26,7 @@ fun CreateAccountScreen() {
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                CreateEvent.Finished -> navigator.back()
+                CreateEvent.Finished -> navigator.backTo(Route.Sync)
 
                 is CreateEvent.SettingRemoved ->
                     scope.launch {

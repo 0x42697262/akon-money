@@ -228,6 +228,15 @@ private class AppRouteNavigator(
     override fun back() {
         if (navigator.canPop) navigator.pop()
     }
+
+    override fun backTo(route: Route) {
+        val target = pushedScreens[route]
+        if (target != null && navigator.items.contains(target)) {
+            navigator.popUntil { it == target }
+        } else {
+            back()
+        }
+    }
 }
 
 @Composable

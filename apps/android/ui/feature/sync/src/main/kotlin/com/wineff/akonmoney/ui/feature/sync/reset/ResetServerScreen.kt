@@ -20,7 +20,7 @@ fun ResetServerScreen() {
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                ResetEvent.Finished -> navigator.back()
+                ResetEvent.Finished -> navigator.backTo(Route.Sync)
             }
         }
     }

@@ -18,6 +18,8 @@ interface RouteNavigator {
     fun navigate(route: Route)
 
     fun back()
+
+    fun backTo(route: Route) = back()
 }
 
 fun interface ExpenseUndo {

@@ -19,7 +19,7 @@ fun RecoverScreen(route: Route.SyncRecover) {
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                RecoverEvent.Finished -> navigator.back()
+                RecoverEvent.Finished -> navigator.backTo(Route.Sync)
             }
         }
     }
