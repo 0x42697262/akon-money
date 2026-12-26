@@ -35,6 +35,8 @@ private class RotatingClient : SyncClientInterface by UnusedClient {
         OversizedValueOut(FfiEntityKind.SETTING, "akon-money:metrics:impulse-cats:v1", removable = true),
         OversizedValueOut(FfiEntityKind.SETTING, "akon-money.categories", removable = false),
         OversizedValueOut(FfiEntityKind.SETTING, "akon-money:impulse:settings:v1", removable = false),
+        OversizedValueOut(FfiEntityKind.SETTING, "akon-money:week-start:v1", removable = false),
+        OversizedValueOut(FfiEntityKind.SETTING, "akon-money:from-a-newer-app:v9", removable = false),
         OversizedValueOut(FfiEntityKind.EXPENSE, null, removable = false),
     )
 }
@@ -80,17 +82,24 @@ class RotationOwedTest {
     }
 
     @Test
-    fun `only a retired setting is removable and a live one names its screen`() = runTest(dispatcher) {
-        assertEquals(
-            listOf(
-                OversizedValue(SyncEntityKind.Setting, "akon-money:metrics:impulse-cats:v1", removable = true),
-                OversizedValue(SyncEntityKind.Setting, "akon-money.categories", screen = SettingScreen.Tags),
-                OversizedValue(SyncEntityKind.Setting, "akon-money:impulse:settings:v1", screen = SettingScreen.Impulse),
-                OversizedValue(SyncEntityKind.Expense, null),
-            ),
-            repository().oversizedValues(),
-        )
-    }
+    fun `only a retired setting is removable, a live one names its screen and an unknown one names none`() =
+        runTest(dispatcher) {
+            assertEquals(
+                listOf(
+                    OversizedValue(SyncEntityKind.Setting, "akon-money:metrics:impulse-cats:v1", removable = true),
+                    OversizedValue(SyncEntityKind.Setting, "akon-money.categories", screen = SettingScreen.Tags),
+                    OversizedValue(
+                        SyncEntityKind.Setting,
+                        "akon-money:impulse:settings:v1",
+                        screen = SettingScreen.Impulse,
+                    ),
+                    OversizedValue(SyncEntityKind.Setting, "akon-money:week-start:v1", screen = SettingScreen.Settings),
+                    OversizedValue(SyncEntityKind.Setting, "akon-money:from-a-newer-app:v9"),
+                    OversizedValue(SyncEntityKind.Expense, null),
+                ),
+                repository().oversizedValues(),
+            )
+        }
 }
 
 private object UnusedScheduling : SyncScheduling {
