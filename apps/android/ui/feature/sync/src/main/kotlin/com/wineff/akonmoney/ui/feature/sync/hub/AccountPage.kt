@@ -68,7 +68,7 @@ private val SpinnerStroke = 2.5.dp
 
 private enum class Tone { Good, Busy, Warn, Bad }
 
-private class StatusLook(
+private data class StatusLook(
     val tone: Tone,
     val icon: ImageVector,
     val title: String,
@@ -179,18 +179,19 @@ private fun StatusCard(state: SyncHubState, status: SyncStatus, actions: SyncAct
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         ) {
             AnimatedContent(
-                targetState = look.tone to look.title,
+                targetState = look,
+                contentKey = { it.tone to it.title },
                 transitionSpec = { fadeIn().togetherWith(fadeOut()) },
-            ) {
+            ) { shown ->
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    StatusIcon(look)
+                    StatusIcon(shown)
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = look.title, style = MaterialTheme.typography.titleLarge)
+                        Text(text = shown.title, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = look.detail,
+                            text = shown.detail,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

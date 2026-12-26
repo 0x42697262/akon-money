@@ -157,9 +157,8 @@ private fun drawSheet(canvas: Canvas, width: Float, sheet: RecoveryKeySheet) {
 
 private fun Canvas.drawWrapped(value: String, paint: TextPaint, top: Float, width: Float): Float {
     val layout = StaticLayout.Builder.obtain(value, 0, value.length, paint, width.toInt()).build()
-    save()
     translate(MARGIN, top)
     layout.draw(this)
-    restore()
+    translate(-MARGIN, -top)
     return layout.height.toFloat()
 }
