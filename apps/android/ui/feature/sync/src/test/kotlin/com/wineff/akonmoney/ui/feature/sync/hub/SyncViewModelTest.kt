@@ -181,7 +181,7 @@ class SyncViewModelTest {
         assertEquals(SyncDialog.RotateKeys, viewModel.state.value.dialog)
         assertEquals(ErrorCode.SyncDeviceClockWrong, viewModel.state.value.dialogError)
 
-        val restored = started(FakeSync(status()), saved.afterProcessDeath())
+        val restored = started(sync, saved.afterProcessDeath())
         assertTrue(restored.state.value.rotationOwed)
         assertEquals(0, restored.dialogPassphrase.text.length)
 

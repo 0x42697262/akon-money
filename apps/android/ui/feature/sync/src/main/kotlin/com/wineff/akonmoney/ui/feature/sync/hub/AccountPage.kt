@@ -62,6 +62,16 @@ import java.time.LocalDate
 import java.util.Locale
 
 private val CardShape = RoundedCornerShape(16.dp)
+private const val KEY_STATUS = "status"
+private const val KEY_ACCOUNT = "account"
+private const val KEY_SECURITY = "security"
+private const val KEY_DEVICE = "device"
+private const val KEY_PRIVACY = "privacy"
+private const val KEY_ROTATION_OWED = "rotation-owed"
+private const val KEY_NOTICE = "key-notice"
+private const val KEY_DEVICES_HEADER = "devices-header"
+private const val KEY_DEVICES_LOADING = "devices-loading"
+private const val KEY_DEVICES_FAILED = "devices-failed"
 private val StatusIconSize = 44.dp
 private val SpinnerSize = 22.dp
 private val SpinnerStroke = 2.5.dp
@@ -93,10 +103,10 @@ fun AccountPage(state: SyncHubState, actions: SyncActions, snackbarHostState: Sn
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.SYNC_ACCOUNT), contentPadding = padding) {
             banners(state, actions)
-            item(key = "status") {
+            item(key = KEY_STATUS) {
                 StatusCard(state, status, actions)
             }
-            item(key = "account") {
+            item(key = KEY_ACCOUNT) {
                 PreferenceGroupHeader(title = stringResource(R.string.sync_group_account))
                 TextPreferenceWidget(
                     title = status.accountName ?: stringResource(R.string.sync_account_unnamed),
@@ -105,9 +115,9 @@ fun AccountPage(state: SyncHubState, actions: SyncActions, snackbarHostState: Sn
                 )
             }
             devices(state, actions)
-            item(key = "security") { SecurityGroup(actions) }
-            item(key = "device") { ThisDeviceGroup(actions) }
-            item(key = "privacy") {
+            item(key = KEY_SECURITY) { SecurityGroup(actions) }
+            item(key = KEY_DEVICE) { ThisDeviceGroup(actions) }
+            item(key = KEY_PRIVACY) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
                     verticalAlignment = Alignment.CenterVertically,
@@ -129,7 +139,7 @@ fun AccountPage(state: SyncHubState, actions: SyncActions, snackbarHostState: Sn
 
 private fun LazyListScope.banners(state: SyncHubState, actions: SyncActions) {
     if (state.rotationOwed) {
-        item(key = "rotation-owed") {
+        item(key = KEY_ROTATION_OWED) {
             NoteCard(
                 title = stringResource(R.string.sync_rotation_owed_title),
                 text = stringResource(R.string.sync_rotation_owed_text),
@@ -145,7 +155,7 @@ private fun LazyListScope.banners(state: SyncHubState, actions: SyncActions) {
         }
     }
     if (state.keyNotice) {
-        item(key = "key-notice") {
+        item(key = KEY_NOTICE) {
             NoteCard(
                 title = stringResource(R.string.sync_key_notice_title),
                 text = stringResource(R.string.sync_key_notice_text),
@@ -167,7 +177,7 @@ private fun StatusCard(state: SyncHubState, status: SyncStatus, actions: SyncAct
     val look = statusLook(state, status)
     Surface(
         shape = CardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -198,22 +208,39 @@ private fun StatusCard(state: SyncHubState, status: SyncStatus, actions: SyncAct
                     }
                 }
             }
-            if (status.pendingRebase > 0) {
-                HorizontalDivider()
-                Text(
-                    text =
-                    pluralStringResource(
-                        R.plurals.sync_pending_rebase,
-                        status.pendingRebase.toCount(),
-                        status.pendingRebase,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag(TestTags.SYNC_PENDING_REBASE),
-                )
-            }
+            StatusCounts(state, status)
             StatusButton(look.action, state.activity is SyncActivity.Running, actions)
         }
+    }
+}
+
+@Composable
+private fun StatusCounts(state: SyncHubState, status: SyncStatus) {
+    if (state.failure != null && status.unpushed > 0) {
+        Text(
+            text =
+            pluralStringResource(
+                R.plurals.sync_status_waiting_line,
+                status.unpushed.toCount(),
+                status.unpushed,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (status.pendingRebase > 0) {
+        HorizontalDivider()
+        Text(
+            text =
+            pluralStringResource(
+                R.plurals.sync_pending_rebase,
+                status.pendingRebase.toCount(),
+                status.pendingRebase,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(TestTags.SYNC_PENDING_REBASE),
+        )
     }
 }
 
@@ -310,7 +337,7 @@ private fun statusLook(state: SyncHubState, status: SyncStatus): StatusLook {
                 Tone.Warn,
                 SyncIcons.SyncProblem,
                 stringResource(R.string.sync_status_failed),
-                failedDetail(failure, status.unpushed),
+                errorMessage(failure),
                 if (failure == ErrorCode.SyncClockPoisoned) StatusAction.Rotate else StatusAction.SyncNow,
             )
 
@@ -331,17 +358,6 @@ private fun statusLook(state: SyncHubState, status: SyncStatus): StatusLook {
             StatusAction.SyncNow,
         )
     }
-}
-
-@Composable
-private fun failedDetail(code: ErrorCode, unpushed: Long): String {
-    val reason = errorMessage(code)
-    if (unpushed <= 0) return reason
-    return stringResource(
-        R.string.sync_status_failed_detail,
-        reason,
-        pluralStringResource(R.plurals.sync_status_waiting, unpushed.toCount(), unpushed),
-    )
 }
 
 @Composable
@@ -389,12 +405,12 @@ private fun stoppedLook(code: ErrorCode): StatusLook = when (stopKindOf(code)) {
 private fun LazyListScope.devices(state: SyncHubState, actions: SyncActions) {
     val devices = state.devices
     if (devices == DevicesUi.Hidden) return
-    item(key = "devices-header") { PreferenceGroupHeader(title = stringResource(R.string.sync_group_devices)) }
+    item(key = KEY_DEVICES_HEADER) { PreferenceGroupHeader(title = stringResource(R.string.sync_group_devices)) }
     when (devices) {
         DevicesUi.Hidden -> Unit
 
         DevicesUi.Loading ->
-            item(key = "devices-loading") {
+            item(key = KEY_DEVICES_LOADING) {
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
                     contentAlignment = Alignment.Center,
@@ -404,10 +420,10 @@ private fun LazyListScope.devices(state: SyncHubState, actions: SyncActions) {
             }
 
         is DevicesUi.Failed ->
-            item(key = "devices-failed") {
+            item(key = KEY_DEVICES_FAILED) {
                 TextPreferenceWidget(
-                    title = errorMessage(devices.code),
-                    subtitle = stringResource(R.string.sync_devices_retry),
+                    title = stringResource(R.string.sync_devices_failed),
+                    subtitle = stringResource(R.string.sync_devices_failed_detail, errorMessage(devices.code)),
                     icon = AkonIcons.Replay,
                     onPreferenceClick = actions.onReloadDevices,
                 )

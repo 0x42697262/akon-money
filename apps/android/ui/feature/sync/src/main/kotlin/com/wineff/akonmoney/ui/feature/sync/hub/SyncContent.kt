@@ -30,6 +30,7 @@ import com.wineff.akonmoney.ui.feature.sync.common.NoteTone
 import com.wineff.akonmoney.ui.feature.sync.common.PrimaryButton
 import com.wineff.akonmoney.ui.feature.sync.common.SecondaryButton
 import com.wineff.akonmoney.ui.feature.sync.common.SyncPage
+import com.wineff.akonmoney.ui.feature.sync.common.stageTransition
 
 @Composable
 fun SyncContent(
@@ -41,11 +42,18 @@ fun SyncContent(
     actions: SyncActions,
     snackbarHostState: SnackbarHostState? = null,
 ) {
-    val key = state.key
-    if (key != null) {
-        KeyPage(key, lastGroup, state.status?.accountName, serverAddress, actions.key, snackbarHostState)
-        return
+    AnimatedContent(targetState = state.key, contentKey = { it != null }, transitionSpec = stageTransition()) { key ->
+        if (key != null) {
+            KeyPage(key, lastGroup, state.status?.accountName, serverAddress, actions.key, snackbarHostState)
+        } else {
+            HubPages(state, actions, snackbarHostState)
+        }
     }
+    HubDialog(state, passphrase, deleteWord, actions)
+}
+
+@Composable
+private fun HubPages(state: SyncHubState, actions: SyncActions, snackbarHostState: SnackbarHostState?) {
     AnimatedContent(
         targetState = state.page,
         transitionSpec = { fadeIn().togetherWith(fadeOut()) },
@@ -61,7 +69,6 @@ fun SyncContent(
             HubPage.Account -> AccountPage(state, actions, snackbarHostState)
         }
     }
-    HubDialog(state, passphrase, deleteWord, actions)
 }
 
 @Composable

@@ -56,7 +56,6 @@ class SyncViewModel(
     val deleteWord: TextFieldState = TextFieldState()
     private val loadRetry = LoadRetry()
     private val dialog: StateFlow<SyncDialog?> = savedState.getStateFlow(DIALOG_KEY, null)
-    private val rotationOwed: StateFlow<Boolean> = savedState.getStateFlow(ROTATION_OWED_KEY, false)
     private val dialogError = MutableStateFlow<ErrorCode?>(null)
     private val task = MutableStateFlow<HubTask?>(null)
     private val deviceReloads = MutableStateFlow(0)
@@ -84,12 +83,12 @@ class SyncViewModel(
         combine(dialog, dialogError, task) { shown, error, working -> Overlay(shown, error, working) }
 
     val state: StateFlow<SyncHubState> =
-        combine(loaded, sync.activity(), devices, overlay, combine(keyFlow.state, rotationOwed, ::Pair)) {
+        combine(loaded, sync.activity(), devices, overlay, keyFlow.state) {
                 source,
                 activity,
                 deviceList,
                 layer,
-                (key, owed),
+                key,
             ->
             SyncHubState(
                 load = source.load,
@@ -100,7 +99,7 @@ class SyncViewModel(
                 dialogError = layer.error,
                 task = layer.task,
                 key = key,
-                rotationOwed = owed,
+                rotationOwed = source.status?.rotationOwed == true,
             )
         }.stateIn(
             viewModelScope,
@@ -193,6 +192,7 @@ class SyncViewModel(
 
     override fun onCleared() {
         dialogPassphrase.wipe()
+        deleteWord.wipe()
         keyFlow.wipe()
     }
 
@@ -216,7 +216,7 @@ class SyncViewModel(
             reloadDevices()
             eventChannel.send(HubEvent.Notice(HubNotice.DeviceRemoved))
             if (lost) {
-                savedState[ROTATION_OWED_KEY] = true
+                sync.markRotationOwed()
                 savedState[DIALOG_KEY] = SyncDialog.RotateKeys
                 task.value = HubTask.RotatingKeys
                 rotate(chars)
@@ -226,7 +226,6 @@ class SyncViewModel(
 
     private suspend fun rotate(chars: CharArray) {
         val key = sync.rotateKeys(chars)
-        savedState[ROTATION_OWED_KEY] = false
         reloadDevices()
         showKey(key)
     }
@@ -259,7 +258,6 @@ class SyncViewModel(
             try {
                 sync.signOut(discard)
                 closeDialog()
-                savedState[ROTATION_OWED_KEY] = false
                 eventChannel.send(HubEvent.Notice(HubNotice.SignedOut))
             } catch (failure: DomainError) {
                 dialogError.value = failure.code
@@ -275,7 +273,6 @@ class SyncViewModel(
         withPassphrase(HubTask.DeletingAccount) { chars ->
             sync.deleteAccount(chars)
             deleteWord.clearText()
-            savedState[ROTATION_OWED_KEY] = false
             eventChannel.send(HubEvent.Notice(HubNotice.AccountDeleted))
         }
     }
@@ -308,7 +305,6 @@ class SyncViewModel(
 
     private companion object {
         const val DIALOG_KEY = "sync_hub_dialog"
-        const val ROTATION_OWED_KEY = "sync_hub_rotation_owed"
         val DEVICE_ORDER: Comparator<DeviceRow> =
             compareByDescending<DeviceRow> { it.current }.thenByDescending { it.lastSeen }.thenByDescending { it.added }
     }

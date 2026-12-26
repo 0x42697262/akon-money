@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -32,10 +33,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.error.errorMessage
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.icons.SyncIcons
 import com.wineff.akonmoney.ui.core.theme.padding
+import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.sync.R
 import com.wineff.akonmoney.ui.feature.sync.common.Bullet
 import com.wineff.akonmoney.ui.feature.sync.common.PrivacyCards
@@ -52,7 +57,7 @@ fun HubDialog(state: SyncHubState, passphrase: TextFieldState, deleteWord: TextF
     when (val dialog = state.dialog) {
         is SyncDialog.RemoveDevice ->
             PassphraseDialog(
-                title = stringResource(R.string.sync_remove_title),
+                title = removeTitle(state, dialog.deviceId),
                 confirmLabel = stringResource(R.string.sync_remove_confirm),
                 passphrase = passphrase,
                 state = state,
@@ -85,7 +90,7 @@ fun HubDialog(state: SyncHubState, passphrase: TextFieldState, deleteWord: TextF
 
         SyncDialog.DeleteAccount ->
             PassphraseDialog(
-                title = stringResource(R.string.sync_delete_title),
+                title = stringResource(R.string.sync_delete_dialog_title),
                 confirmLabel = stringResource(R.string.sync_delete_confirm),
                 passphrase = passphrase,
                 state = state,
@@ -94,9 +99,10 @@ fun HubDialog(state: SyncHubState, passphrase: TextFieldState, deleteWord: TextF
                 ready = deleteConfirmed(deleteWord.text),
             ) {
                 Text(text = stringResource(R.string.sync_delete_text))
+                Text(text = stringResource(R.string.sync_delete_type, SyncUiConstants.DELETE_WORD))
                 OutlinedTextField(
                     state = deleteWord,
-                    label = { Text(text = stringResource(R.string.sync_delete_type, SyncUiConstants.DELETE_WORD)) },
+                    placeholder = { Text(text = SyncUiConstants.DELETE_WORD) },
                     lineLimits = TextFieldLineLimits.SingleLine,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth().testTag(TestTags.SYNC_DELETE_TYPED),
@@ -132,10 +138,14 @@ private fun PassphraseDialog(
                 verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             ) {
                 body()
+                if (state.task == HubTask.RotatingKeys) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(text = stringResource(R.string.sync_rotating), style = MaterialTheme.typography.bodySmall)
+                }
                 SecretField(
                     state = passphrase,
                     label = stringResource(R.string.sync_passphrase),
-                    error = state.dialogError?.let { errorMessage(it) },
+                    error = state.dialogError?.let { dialogError(it) },
                     enabled = !busy,
                     imeAction = ImeAction.Done,
                     testTag = TestTags.SYNC_DIALOG_PASSPHRASE,
@@ -272,3 +282,19 @@ private fun PrivacyDialog(onDismiss: () -> Unit) {
 }
 
 internal fun Long.toCount(): Int = coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+
+@Composable
+private fun dialogError(code: ErrorCode): String = when (code) {
+    ErrorCode.SyncLoginFailed -> stringResource(R.string.sync_dialog_passphrase_wrong)
+    else -> errorMessage(code)
+}
+
+@Composable
+private fun removeTitle(state: SyncHubState, deviceId: String): String {
+    val row = (state.devices as? DevicesUi.Loaded)?.rows?.firstOrNull { it.id == deviceId }
+        ?: return stringResource(R.string.sync_remove_title)
+    return stringResource(
+        R.string.sync_remove_named_title,
+        DateFormats.format(row.added, DateSkeleton.DayYear, currentLocale()),
+    )
+}
