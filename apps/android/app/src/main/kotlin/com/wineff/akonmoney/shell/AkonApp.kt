@@ -164,7 +164,7 @@ private val pushedScreens: Map<Route, Screen> =
         Route.SyncResetServer to SyncResetRouteScreen,
     )
 
-private class AppRouteNavigator(
+internal class AppRouteNavigator(
     private val navigator: Navigator,
     private val selectedTab: MutableState<Route>,
     private val historySeed: MutableState<HistorySeed?>,
