@@ -770,3 +770,23 @@ fn a_sign_in_interrupted_after_a_revocation_resumes_on_its_own_in_the_next_proce
     first.client.sync_now().unwrap();
     assert_eq!(first.expenses(), 2);
 }
+
+#[test]
+fn only_a_setting_no_screen_reads_can_be_removed_and_a_live_one_is_refused_without_a_backup() {
+    let server = server();
+    let crowded = phone(&server, "r5b-oversized-live", "203.0.113.60");
+    let huge = "x".repeat(70_000);
+    crowded.store.put_app_state("akon-money.categories".into(), huge.clone()).unwrap();
+    crowded.store.put_app_state("akon-money:metrics:impulse-threshold:v1".into(), huge.clone()).unwrap();
+
+    let oversized = crowded.client.oversized_values().unwrap();
+    let removable: Vec<_> =
+        oversized.iter().map(|value| (value.setting_key.clone().unwrap_or_default(), value.removable)).collect();
+    assert!(removable.contains(&("akon-money.categories".to_string(), false)));
+    assert!(removable.contains(&("akon-money:metrics:impulse-threshold:v1".to_string(), true)));
+
+    assert_eq!(refused(crowded.client.remove_setting_with_backup("akon-money.categories".into())), ErrorCode::NotFound);
+    assert!(crowded.client.automatic_backups().is_empty());
+    let kept = crowded.store.list_app_state().unwrap();
+    assert!(kept.iter().any(|entry| entry.key == "akon-money.categories" && entry.value == huge));
+}
