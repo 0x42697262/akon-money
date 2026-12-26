@@ -83,6 +83,8 @@ private val DEVICES =
             DeviceRow("c", false, LocalDate.parse("2026-06-20"), null),
         ),
     )
+private const val KEY_WITH_TYPO = "ABCDE-FGHJK-MNPQR-STVWX-YZ012-34567-89ABC-DEFGH-JKMNP-QRSTV-WXY0Q"
+
 private val OVERSIZED =
     listOf(
         OversizedValue(SyncEntityKind.Setting, "akon-money:metrics:impulse-cats:v1", removable = true),
@@ -479,9 +481,9 @@ abstract class SyncScreens(private val suffix: String, private val theme: ThemeM
     }
 
     @Composable
-    private fun Reset(state: ResetState) = ResetServerContent(
+    private fun Reset(state: ResetState, credential: String = GOOD_PASSPHRASE) = ResetServerContent(
         state,
-        ResetFields(field(GOOD_PASSPHRASE), field(GOOD_PASSPHRASE), field(GOOD_PASSPHRASE), field()),
+        ResetFields(field(credential), field(GOOD_PASSPHRASE), field(GOOD_PASSPHRASE), field()),
         "juan",
         SERVER,
         ResetActions(),
@@ -492,7 +494,10 @@ abstract class SyncScreens(private val suffix: String, private val theme: ThemeM
 
     @Test
     fun resetWithKey() = capture("reset-recovery-key") {
-        Reset(ResetState(ResetMethod.RecoveryKey, ResetStage.Form(error = ErrorCode.SyncRecoveryKeyTypo), STRONG))
+        Reset(
+            ResetState(ResetMethod.RecoveryKey, ResetStage.Form(error = ErrorCode.SyncRecoveryKeyTypo), STRONG),
+            credential = KEY_WITH_TYPO,
+        )
     }
 
     @Test

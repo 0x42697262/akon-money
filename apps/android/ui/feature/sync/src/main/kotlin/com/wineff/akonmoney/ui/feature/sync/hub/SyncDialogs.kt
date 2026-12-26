@@ -30,6 +30,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -178,7 +179,11 @@ private fun ConfirmButton(label: String, enabled: Boolean, busy: Boolean, danger
                 strokeWidth = BusyStroke,
             )
         }
-        Text(text = label, color = if (danger && enabled) MaterialTheme.colorScheme.error else Color.Unspecified)
+        Text(
+            text = label,
+            color = if (danger && enabled) MaterialTheme.colorScheme.error else Color.Unspecified,
+            textAlign = TextAlign.End,
+        )
     }
 }
 

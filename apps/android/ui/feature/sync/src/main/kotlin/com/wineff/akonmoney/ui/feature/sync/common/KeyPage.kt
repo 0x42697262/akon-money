@@ -163,7 +163,7 @@ private fun KeyShowStep(groups: List<String>, accountName: String?, serverAddres
 private fun KeyGrid(groups: List<String>) {
     Surface(
         shape = KeyShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = cardColor(),
         modifier = Modifier.fillMaxWidth(),
     ) {
         FlowRow(

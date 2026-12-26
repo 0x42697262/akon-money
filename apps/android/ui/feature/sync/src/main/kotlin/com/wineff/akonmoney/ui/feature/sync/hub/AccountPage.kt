@@ -57,6 +57,7 @@ import com.wineff.akonmoney.ui.feature.sync.common.NoteCard
 import com.wineff.akonmoney.ui.feature.sync.common.NoteTone
 import com.wineff.akonmoney.ui.feature.sync.common.PrimaryButton
 import com.wineff.akonmoney.ui.feature.sync.common.SecondaryButton
+import com.wineff.akonmoney.ui.feature.sync.common.cardColor
 import com.wineff.akonmoney.ui.feature.sync.common.toneColors
 import java.time.LocalDate
 import java.util.Locale
@@ -177,7 +178,7 @@ private fun StatusCard(state: SyncHubState, status: SyncStatus, actions: SyncAct
     val look = statusLook(state, status)
     Surface(
         shape = CardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = cardColor(),
         modifier =
         Modifier
             .fillMaxWidth()

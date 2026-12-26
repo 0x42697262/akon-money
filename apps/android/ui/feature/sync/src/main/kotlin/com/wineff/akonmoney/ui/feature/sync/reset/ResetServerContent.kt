@@ -2,7 +2,10 @@ package com.wineff.akonmoney.ui.feature.sync.reset
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
@@ -33,6 +36,7 @@ import com.wineff.akonmoney.ui.feature.sync.R
 import com.wineff.akonmoney.ui.feature.sync.common.Body
 import com.wineff.akonmoney.ui.feature.sync.common.ErrorLine
 import com.wineff.akonmoney.ui.feature.sync.common.KeyActions
+import com.wineff.akonmoney.ui.feature.sync.common.KeyGroupBreaks
 import com.wineff.akonmoney.ui.feature.sync.common.KeyInputLocale
 import com.wineff.akonmoney.ui.feature.sync.common.KeyPage
 import com.wineff.akonmoney.ui.feature.sync.common.NoteCard
@@ -150,7 +154,7 @@ private fun ResetForm(
 
 @Composable
 private fun MethodPicker(method: ResetMethod, enabled: Boolean, onMethod: (ResetMethod) -> Unit) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         ResetMethod.entries.forEachIndexed { index, option ->
             SegmentedButton(
                 selected = method == option,
@@ -158,7 +162,9 @@ private fun MethodPicker(method: ResetMethod, enabled: Boolean, onMethod: (Reset
                 enabled = enabled,
                 shape = SegmentedButtonDefaults.itemShape(index, ResetMethod.entries.size),
                 icon = {},
-                modifier = Modifier.testTag(TestTags.SYNC_RESET_METHOD_PREFIX + option.name.lowercase()),
+                modifier = Modifier.fillMaxHeight().testTag(
+                    TestTags.SYNC_RESET_METHOD_PREFIX + option.name.lowercase(),
+                ),
             ) {
                 Text(
                     text =
@@ -196,6 +202,7 @@ private fun CredentialField(method: ResetMethod, credential: TextFieldState, ena
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                 isError = message != null,
                 supportingText = message?.let { { Text(text = it) } },
+                outputTransformation = KeyGroupBreaks,
                 inputTransformation = InputTransformation.allCaps(KeyInputLocale),
                 keyboardOptions =
                 KeyboardOptions(

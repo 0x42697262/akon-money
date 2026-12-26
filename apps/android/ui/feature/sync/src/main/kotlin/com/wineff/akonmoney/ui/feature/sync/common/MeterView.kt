@@ -61,7 +61,7 @@ fun PassphraseMeterView(meter: MeterUi, modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .height(TrackHeight)
                 .clip(TrackShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                .background(MaterialTheme.colorScheme.outlineVariant),
         ) {
             Box(
                 modifier =

@@ -121,7 +121,11 @@ private fun SignInForm(
             onDone = actions.onSignIn,
             testTag = TestTags.SYNC_PASSPHRASE,
         )
-        if (error != null && !error.isNameError()) ErrorLine(error)
+        when {
+            error == null || error.isNameError() -> Unit
+            error.isOutcomeNote() -> NoteCard(text = errorMessage(error), tone = NoteTone.Info, icon = SyncIcons.Help)
+            else -> ErrorLine(error)
+        }
         if (state.recoveryHint) {
             NoteCard(
                 text = stringResource(R.string.sync_sign_in_lost_setup),
@@ -148,3 +152,6 @@ private fun SignInForm(
         Body(text = stringResource(R.string.sync_sign_in_replace_note))
     }
 }
+
+private fun ErrorCode.isOutcomeNote(): Boolean =
+    this == ErrorCode.SyncSignInReplacesData || this == ErrorCode.SyncAccountEmpty

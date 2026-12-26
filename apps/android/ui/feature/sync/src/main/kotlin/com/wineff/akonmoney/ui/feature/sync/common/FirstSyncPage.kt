@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.error.errorMessage
+import com.wineff.akonmoney.ui.core.format.breakableFileName
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.SyncIcons
 import com.wineff.akonmoney.ui.core.theme.padding
@@ -189,7 +190,9 @@ fun ArrivalNote(arrival: Arrival) {
         is Arrival.Joined ->
             NoteCard(
                 text =
-                arrival.backupFileName?.let { stringResource(R.string.sync_arrival_joined_backup, it) }
+                arrival.backupFileName?.let {
+                    stringResource(R.string.sync_arrival_joined_backup, breakableFileName(it))
+                }
                     ?: stringResource(R.string.sync_arrival_joined),
                 tone = NoteTone.Info,
                 icon = SyncIcons.Backup,
@@ -265,7 +268,7 @@ fun PrivacyCards() {
 private fun PrivacyCard(title: String, chips: List<Int>, locked: Boolean) {
     Surface(
         shape = CardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = cardColor(),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -301,7 +304,7 @@ private fun PrivacyChip(label: String, locked: Boolean) {
         if (locked) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
+            cardColor()
         },
     ) {
         Row(

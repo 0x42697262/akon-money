@@ -37,6 +37,7 @@ import com.wineff.akonmoney.ui.feature.sync.common.FirstSyncPage
 import com.wineff.akonmoney.ui.feature.sync.common.Headline
 import com.wineff.akonmoney.ui.feature.sync.common.Hero
 import com.wineff.akonmoney.ui.feature.sync.common.KeyActions
+import com.wineff.akonmoney.ui.feature.sync.common.KeyGroupBreaks
 import com.wineff.akonmoney.ui.feature.sync.common.KeyInputLocale
 import com.wineff.akonmoney.ui.feature.sync.common.KeyPage
 import com.wineff.akonmoney.ui.feature.sync.common.NameField
@@ -154,6 +155,7 @@ private fun EnterKey(
             supportingText = {
                 Text(text = stage.error?.let { errorMessage(it) } ?: stringResource(R.string.sync_recovery_key_check))
             },
+            outputTransformation = KeyGroupBreaks,
             inputTransformation = InputTransformation.allCaps(KeyInputLocale),
             keyboardOptions =
             KeyboardOptions(

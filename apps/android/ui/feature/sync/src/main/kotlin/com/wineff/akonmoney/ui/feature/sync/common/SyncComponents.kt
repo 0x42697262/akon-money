@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,6 +59,7 @@ import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.sync.R
 
+private const val LIGHT_SURFACE_LUMINANCE = 0.5f
 private val HeroSize = 88.dp
 private val HeroIconSize = 44.dp
 private val HeroShape = RoundedCornerShape(28.dp)
@@ -149,6 +151,18 @@ fun Bullet(icon: ImageVector, text: String) {
 enum class NoteTone { Info, Warning, Danger, Good, Neutral }
 
 @Composable
+fun cardColor(): Color {
+    val colors = MaterialTheme.colorScheme
+    return if (colors.surface.luminance() >
+        LIGHT_SURFACE_LUMINANCE
+    ) {
+        colors.surfaceContainer
+    } else {
+        colors.surfaceContainerHighest
+    }
+}
+
+@Composable
 fun toneColors(tone: NoteTone): Pair<Color, Color> {
     val colors = MaterialTheme.colorScheme
     return when (tone) {
@@ -156,7 +170,7 @@ fun toneColors(tone: NoteTone): Pair<Color, Color> {
         NoteTone.Warning -> MaterialTheme.akonColors.warn.copy(alpha = TINT_ALPHA) to MaterialTheme.akonColors.warn
         NoteTone.Danger -> colors.errorContainer to colors.onErrorContainer
         NoteTone.Good -> MaterialTheme.akonColors.good.copy(alpha = TINT_ALPHA) to MaterialTheme.akonColors.good
-        NoteTone.Neutral -> colors.surfaceContainerHighest to colors.onSurfaceVariant
+        NoteTone.Neutral -> cardColor() to colors.onSurfaceVariant
     }
 }
 
@@ -172,11 +186,11 @@ fun NoteCard(
     val colors = MaterialTheme.colorScheme
     val (container, accent) =
         when (tone) {
-            NoteTone.Info -> colors.surfaceContainerHighest to colors.primary
-            NoteTone.Warning -> colors.surfaceContainerHighest to MaterialTheme.akonColors.warn
+            NoteTone.Info -> cardColor() to colors.primary
+            NoteTone.Warning -> cardColor() to MaterialTheme.akonColors.warn
             NoteTone.Danger -> colors.errorContainer to colors.onErrorContainer
             NoteTone.Good -> colors.secondaryContainer to colors.onSecondaryContainer
-            NoteTone.Neutral -> colors.surfaceContainerHighest to colors.onSurfaceVariant
+            NoteTone.Neutral -> cardColor() to colors.onSurfaceVariant
         }
     Surface(shape = NoteShape, color = container, modifier = modifier.fillMaxWidth()) {
         Row(

@@ -308,11 +308,11 @@
     <string name="sync_oversized_tag">A tag name is too long. Shorten it in Tags.</string>
     <string name="sync_oversized_rate">A saved exchange rate is too large</string>
     <string name="sync_oversized_setting_in">A setting in %1$s is too large. Shorten it there.</string>
-    <string name="sync_oversized_setting_retired">An old setting no screen uses any more</string>
+    <string name="sync_oversized_setting_retired">An old setting no screen uses anymore</string>
     <string name="sync_oversized_setting_unknown">A setting this version doesn’t use is too large. Update the app, or restore a backup without it.</string>
     <string name="sync_oversized_remove">Remove</string>
     <string name="sync_oversized_remove_title">Remove this old setting?</string>
-    <string name="sync_oversized_remove_text">No screen uses it any more. A backup that still has it is saved first, under Backup and restore.</string>
+    <string name="sync_oversized_remove_text">No screen uses it anymore. A backup that still has it is saved first, under Backup and restore.</string>
     <string name="sync_screen_tags">Tags</string>
     <string name="sync_screen_settings">Settings</string>
     <string name="sync_screen_currency">Settings › Currency</string>
