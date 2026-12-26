@@ -29,6 +29,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 private const val NEW_PASSPHRASE = "mango river jeepney window"
+private val JOINED = Arrival.Joined("akon-money-before-sign-in-2026-11-15.db")
 
 class RecoverViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -86,7 +87,7 @@ class RecoverViewModelTest {
         assertEquals(listOf(KEY.lowercase(), NEW_PASSPHRASE), call.secrets)
         assertEquals(listOf<Any?>("juan", SignInConfirmations()), call.values)
         assertEquals(0, viewModel.recoveryKey.text.length)
-        assertEquals(RecoverStage.AfterRecovery(), viewModel.state.value.stage)
+        assertEquals(RecoverStage.AfterRecovery(JOINED), viewModel.state.value.stage)
         assertTrue(sync.heldSecrets.all { it.isWiped() })
     }
 
@@ -104,7 +105,7 @@ class RecoverViewModelTest {
         viewModel.confirmKey()
         advanceUntilIdle()
         assertEquals(
-            RecoverStage.Syncing(FirstSync.Done(FirstSyncDirection.Download, Arrival.Recovered, 5, 2)),
+            RecoverStage.Syncing(FirstSync.Done(FirstSyncDirection.Download, Arrival.Recovered(JOINED), 5, 2)),
             viewModel.state.value.stage,
         )
     }
@@ -140,7 +141,7 @@ class RecoverViewModelTest {
         viewModel.confirmReplace()
         advanceUntilIdle()
         assertEquals(SignInConfirmations(replaceLocalData = true), sync.named("recover").last().values[1])
-        assertEquals(RecoverStage.AfterRecovery(), viewModel.state.value.stage)
+        assertEquals(RecoverStage.AfterRecovery(JOINED), viewModel.state.value.stage)
     }
 
     @Test
@@ -157,7 +158,7 @@ class RecoverViewModelTest {
             )
             val sync = FakeSync()
             val restored = started(sync, restoredState)
-            assertEquals(RecoverStage.AfterRecovery(needsPassphrase = true), restored.state.value.stage)
+            assertEquals(RecoverStage.AfterRecovery(JOINED, needsPassphrase = true), restored.state.value.stage)
             assertEquals(0, restored.newPassphrase.text.length)
 
             restored.choose(AfterRecoveryChoice.NewRecoveryKey)

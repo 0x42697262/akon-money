@@ -19,6 +19,7 @@ import com.wineff.akonmoney.ui.feature.sync.common.PassphraseMeter
 import com.wineff.akonmoney.ui.feature.sync.common.RecoveryKeyFlow
 import com.wineff.akonmoney.ui.feature.sync.common.RecoveryKeyUi
 import com.wineff.akonmoney.ui.feature.sync.common.SyncUiConstants
+import com.wineff.akonmoney.ui.feature.sync.common.arrival
 import com.wineff.akonmoney.ui.feature.sync.common.consume
 import com.wineff.akonmoney.ui.feature.sync.common.copyChars
 import com.wineff.akonmoney.ui.feature.sync.common.firstSync
@@ -46,6 +47,7 @@ sealed interface RecoverStage {
     data object Working : RecoverStage
 
     data class AfterRecovery(
+        val arrival: Arrival? = null,
         val needsPassphrase: Boolean = false,
         val busy: Boolean = false,
         val error: ErrorCode? = null,
@@ -124,7 +126,7 @@ class RecoverViewModel(
         )
 
     init {
-        (stage.value as? RecoverStage.Syncing)?.let { runFirstSync(it.sync.arrival) }
+        (stage.value as? RecoverStage.Syncing)?.let { runFirstSync(it.sync.direction, it.sync.arrival) }
     }
 
     fun onNameChange(value: String) {
@@ -189,9 +191,9 @@ class RecoverViewModel(
     }
 
     fun keepKey() {
-        if (stage.value !is RecoverStage.AfterRecovery) return
+        val current = stage.value as? RecoverStage.AfterRecovery ?: return
         newPassphrase.wipe()
-        runFirstSync(Arrival.Recovered)
+        runFirstSync(FirstSyncDirection.Download, Arrival.Recovered(current.arrival))
     }
 
     fun keyStored() = keyFlow.stored()
@@ -208,7 +210,7 @@ class RecoverViewModel(
 
     fun retrySync() {
         val failed = (stage.value as? RecoverStage.Syncing)?.sync as? FirstSync.Failed ?: return
-        runFirstSync(failed.arrival)
+        runFirstSync(failed.direction, failed.arrival)
     }
 
     fun finish() {
@@ -244,12 +246,14 @@ class RecoverViewModel(
 
     private fun onRecovered(result: SignInResult) {
         savedState[RECOVERED_KEY] = true
+        val arrival = result.arrival()
+        savedState[RESULT_KEY] = arrival
         if (result is SignInResult.CompletedEmptyAccount) {
             newPassphrase.wipe()
             keyFlow.show(result.recoveryKey)
             stage.value = RecoverStage.Key
         } else {
-            stage.value = RecoverStage.AfterRecovery()
+            stage.value = RecoverStage.AfterRecovery(arrival)
         }
     }
 
@@ -268,21 +272,30 @@ class RecoverViewModel(
     }
 
     private suspend fun onKeyConfirmed() {
-        runFirstSync(Arrival.Recovered)
+        val result = savedState.get<Arrival>(RESULT_KEY)
+        val direction =
+            if (result == Arrival.CompletedEmptyAccount) FirstSyncDirection.Upload else FirstSyncDirection.Download
+        runFirstSync(direction, Arrival.Recovered(result))
     }
 
-    private fun runFirstSync(arrival: Arrival) {
+    private fun runFirstSync(direction: FirstSyncDirection, arrival: Arrival) {
         savedState[ARRIVAL_KEY] = arrival
-        val running = FirstSync.Running(FirstSyncDirection.Download, arrival)
+        savedState[DIRECTION_KEY] = direction.name
+        val running = FirstSync.Running(direction, arrival)
         stage.value = RecoverStage.Syncing(running)
         viewModelScope.launch { stage.value = RecoverStage.Syncing(sync.firstSync(running)) }
     }
 
     private fun restoredStage(): RecoverStage {
         val arrival = savedState.get<Arrival>(ARRIVAL_KEY)
+        val direction = FirstSyncDirection.entries.firstOrNull { it.name == savedState.get<String>(DIRECTION_KEY) }
         return when {
-            arrival != null -> RecoverStage.Syncing(FirstSync.Running(FirstSyncDirection.Download, arrival))
-            savedState.get<Boolean>(RECOVERED_KEY) == true -> RecoverStage.AfterRecovery(needsPassphrase = true)
+            arrival != null ->
+                RecoverStage.Syncing(FirstSync.Running(direction ?: FirstSyncDirection.Download, arrival))
+
+            savedState.get<Boolean>(RECOVERED_KEY) == true ->
+                RecoverStage.AfterRecovery(savedState.get<Arrival>(RESULT_KEY), needsPassphrase = true)
+
             else -> RecoverStage.EnterKey()
         }
     }
@@ -294,5 +307,7 @@ class RecoverViewModel(
         const val NAME_KEY = "sync_recover_name"
         const val RECOVERED_KEY = "sync_recover_recovered"
         const val ARRIVAL_KEY = "sync_recover_arrival"
+        const val DIRECTION_KEY = "sync_recover_direction"
+        const val RESULT_KEY = "sync_recover_result"
     }
 }

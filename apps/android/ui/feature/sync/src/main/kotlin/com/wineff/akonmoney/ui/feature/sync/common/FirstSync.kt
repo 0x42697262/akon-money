@@ -20,7 +20,7 @@ sealed interface Arrival : Serializable {
 
     data object CompletedEmptyAccount : Arrival
 
-    data object Recovered : Arrival
+    data class Recovered(val then: Arrival?) : Arrival
 }
 
 @Immutable

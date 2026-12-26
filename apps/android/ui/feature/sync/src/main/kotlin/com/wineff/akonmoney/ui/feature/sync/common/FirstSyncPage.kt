@@ -116,7 +116,9 @@ private fun Steps(upload: Boolean) {
         modifier = Modifier.fillMaxWidth().padding(top = MaterialTheme.padding.small),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
-        steps.forEach { (icon, step) -> Bullet(icon = icon, text = stringResource(step)) }
+        steps.forEachIndexed { index, (icon, step) ->
+            Box(modifier = Modifier.revealInTurn(index)) { Bullet(icon = icon, text = stringResource(step)) }
+        }
     }
 }
 
@@ -160,7 +162,7 @@ private fun FirstSyncDone(sync: FirstSync.Done, onDone: () -> Unit) {
 }
 
 private fun doneTitle(sync: FirstSync.Done): Int = when {
-    sync.arrival == Arrival.Recovered -> R.string.sync_first_done_recovered
+    sync.arrival is Arrival.Recovered -> R.string.sync_first_done_recovered
     sync.direction == FirstSyncDirection.Upload -> R.string.sync_first_done_upload
     else -> R.string.sync_first_done_download
 }
@@ -202,7 +204,9 @@ fun ArrivalNote(arrival: Arrival) {
                 icon = AkonIcons.Info,
             )
 
-        Arrival.Created, Arrival.Recovered -> Unit
+        is Arrival.Recovered -> arrival.then?.let { ArrivalNote(it) }
+
+        Arrival.Created -> Unit
     }
 }
 
@@ -210,7 +214,9 @@ fun ArrivalNote(arrival: Arrival) {
 fun RejoinSummary(arrival: Arrival.Rejoined) {
     val lines =
         listOfNotNull(
-            pluralStringResource(R.plurals.sync_rejoin_kept, arrival.kept.toCount(), arrival.kept),
+            arrival.kept.takeIf { it > 0 }?.let {
+                pluralStringResource(R.plurals.sync_rejoin_kept, it.toCount(), it)
+            },
             arrival.replaced.takeIf { it > 0 }?.let {
                 pluralStringResource(R.plurals.sync_rejoin_replaced, it.toCount(), it)
             },
@@ -220,7 +226,8 @@ fun RejoinSummary(arrival: Arrival.Rejoined) {
         )
     NoteCard(
         title = stringResource(R.string.sync_rejoin_title),
-        text = lines.joinToString(separator = stringResource(R.string.sync_line_break)),
+        text = lines.ifEmpty { listOf(stringResource(R.string.sync_rejoin_nothing)) }
+            .joinToString(separator = stringResource(R.string.sync_line_break)),
         tone = NoteTone.Good,
         icon = SyncIcons.Sync,
         modifier = Modifier.testTag(TestTags.SYNC_REJOIN_SUMMARY),
@@ -258,7 +265,7 @@ fun PrivacyCards() {
 private fun PrivacyCard(title: String, chips: List<Int>, locked: Boolean) {
     Surface(
         shape = CardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

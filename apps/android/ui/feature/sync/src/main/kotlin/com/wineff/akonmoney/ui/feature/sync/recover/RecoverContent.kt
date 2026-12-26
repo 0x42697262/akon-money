@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.sync.recover
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -49,6 +50,8 @@ import com.wineff.akonmoney.ui.feature.sync.common.SecretField
 import com.wineff.akonmoney.ui.feature.sync.common.SecureWindow
 import com.wineff.akonmoney.ui.feature.sync.common.SyncPage
 import com.wineff.akonmoney.ui.feature.sync.common.isPassphraseError
+import com.wineff.akonmoney.ui.feature.sync.common.shakeOn
+import com.wineff.akonmoney.ui.feature.sync.common.stageTransition
 
 @Stable
 class RecoverFields(
@@ -84,24 +87,30 @@ fun RecoverContent(
     snackbarHostState: SnackbarHostState? = null,
 ) {
     val key = state.key
-    when (val stage = state.stage) {
-        is RecoverStage.EnterKey -> EnterKey(state, stage, fields, actions, snackbarHostState)
+    AnimatedContent(
+        targetState = state.stage,
+        contentKey = { it::class },
+        transitionSpec = stageTransition(),
+    ) { stage ->
+        when (stage) {
+            is RecoverStage.EnterKey -> EnterKey(state, stage, fields, actions, snackbarHostState)
 
-        is RecoverStage.NewPassphrase -> NewPassphrase(state, stage, fields, actions)
+            is RecoverStage.NewPassphrase -> NewPassphrase(state, stage, fields, actions)
 
-        RecoverStage.Working ->
-            FirstSyncPage(FirstSync.Running(FirstSyncDirection.Download, Arrival.Recovered), {}, {})
+            RecoverStage.Working ->
+                FirstSyncPage(FirstSync.Running(FirstSyncDirection.Download, Arrival.Recovered(null)), {}, {})
 
-        is RecoverStage.AfterRecovery -> AfterRecovery(stage, fields.newPassphrase, actions)
+            is RecoverStage.AfterRecovery -> AfterRecovery(stage, fields.newPassphrase, actions)
 
-        RecoverStage.Key ->
-            if (key !=
-                null
-            ) {
-                KeyPage(key, fields.lastGroup, state.accountName, serverAddress, actions.key, snackbarHostState)
-            }
+            RecoverStage.Key ->
+                if (key !=
+                    null
+                ) {
+                    KeyPage(key, fields.lastGroup, state.accountName, serverAddress, actions.key, snackbarHostState)
+                }
 
-        is RecoverStage.Syncing -> FirstSyncPage(stage.sync, actions.onRetrySync, actions.onFinish)
+            is RecoverStage.Syncing -> FirstSyncPage(stage.sync, actions.onRetrySync, actions.onFinish)
+        }
     }
     when (state.dialog) {
         RecoverDialog.ReplaceData -> ReplaceDataDialog(actions.onConfirmReplace, actions.onDismissDialog)
@@ -119,9 +128,10 @@ private fun EnterKey(
     snackbarHostState: SnackbarHostState?,
 ) {
     SecureWindow()
+    BackHandler(enabled = stage.busy) {}
     SyncPage(
         title = stringResource(R.string.sync_recover_title),
-        onBack = actions.onBack,
+        onBack = actions.onBack.takeUnless { stage.busy },
         snackbarHost = snackbarHostState?.let { host -> { SnackbarHost(host) } },
         listTag = TestTags.SYNC_RECOVER,
     ) {
@@ -135,7 +145,7 @@ private fun EnterKey(
         )
         OutlinedTextField(
             state = fields.recoveryKey,
-            modifier = Modifier.fillMaxWidth().testTag(TestTags.SYNC_RECOVERY_KEY_INPUT),
+            modifier = Modifier.fillMaxWidth().shakeOn(stage.error).testTag(TestTags.SYNC_RECOVERY_KEY_INPUT),
             enabled = !stage.busy,
             label = { Text(text = stringResource(R.string.sync_recovery_key)) },
             placeholder = { Text(text = stringResource(R.string.sync_recovery_key_placeholder)) },
