@@ -62,6 +62,46 @@ class RecoverViewModelTest {
     }
 
     @Test
+    fun `an empty account on a phone with data needs both confirmations for this attempt only`() = runTest(dispatcher) {
+        val sync = FakeSync().apply { failures["recover"] = ErrorCode.SyncSignInReplacesData }
+        val viewModel = recovered(sync)
+        sync.failures["recover"] = ErrorCode.SyncAccountEmpty
+        viewModel.confirmReplace()
+        advanceUntilIdle()
+        assertEquals(RecoverDialog.BecomeAccountData, viewModel.state.value.dialog)
+        sync.failures["recover"] = ErrorCode.SyncNetworkFailed
+        viewModel.confirmBecomeAccountData()
+        advanceUntilIdle()
+        assertEquals(
+            SignInConfirmations(replaceLocalData = true, becomeAccountData = true),
+            sync.named("recover").last().values.last(),
+        )
+        viewModel.recover()
+        advanceUntilIdle()
+        assertEquals(SignInConfirmations(), sync.named("recover").last().values.last())
+    }
+
+    @Test
+    fun `after process death during key display the invalidated key cannot be kept`() = runTest(dispatcher) {
+        AfterRecoveryChoice.entries.forEach { choice ->
+            val saved = SavedStateHandle()
+            val original = recovered(FakeSync(), saved)
+            original.choose(choice)
+            advanceUntilIdle()
+            assertEquals(RecoverStage.Key, original.state.value.stage)
+            val sync = FakeSync()
+            val restored = started(sync, saved.afterProcessDeath())
+            restored.keepKey()
+            advanceUntilIdle()
+            assertTrue(sync.named("syncNow").isEmpty())
+            restored.newPassphrase.type(NEW_PASSPHRASE)
+            restored.choose(AfterRecoveryChoice.NewRecoveryKey)
+            advanceUntilIdle()
+            assertEquals(RecoverStage.Key, restored.state.value.stage)
+        }
+    }
+
+    @Test
     fun `a typo in the recovery key is caught on the phone before anything is sent`() = runTest(dispatcher) {
         val sync = FakeSync().apply { failures["checkKey"] = ErrorCode.SyncRecoveryKeyTypo }
         val viewModel = started(sync)

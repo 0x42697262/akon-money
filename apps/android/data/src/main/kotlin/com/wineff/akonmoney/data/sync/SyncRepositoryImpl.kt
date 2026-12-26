@@ -259,7 +259,9 @@ internal class SyncRepositoryImpl(
         client.removeSettingWithBackup(key).substringAfterLast(SyncConstants.BACKUP_PATH_SEPARATOR)
     }
 
-    override suspend fun automaticBackups(): List<AutomaticBackup> = flow { client ->
+    override suspend fun automaticBackups(): List<AutomaticBackup> = runner.io {
+        if (!configured) throw notConfigured()
+        val client = engine ?: throw notConfigured()
         client.automaticBackups().map { backup ->
             AutomaticBackup(backup.fileName, backup.kind.toDomain(), backup.bytes.toLong())
         }

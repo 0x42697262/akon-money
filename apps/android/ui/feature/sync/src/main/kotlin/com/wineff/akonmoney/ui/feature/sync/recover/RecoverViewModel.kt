@@ -49,6 +49,7 @@ sealed interface RecoverStage {
     data class AfterRecovery(
         val arrival: Arrival? = null,
         val needsPassphrase: Boolean = false,
+        val keyLost: Boolean = false,
         val busy: Boolean = false,
         val error: ErrorCode? = null,
     ) : RecoverStage
@@ -90,6 +91,7 @@ class RecoverViewModel(
     private val name: StateFlow<String> = savedState.getStateFlow(NAME_KEY, initialName)
     private val stage = MutableStateFlow<RecoverStage>(restoredStage())
     private val dialog = MutableStateFlow<RecoverDialog?>(null)
+    private var pendingConfirmations = SignInConfirmations()
     private val keyFlow = RecoveryKeyFlow(sync, viewModelScope, ::onKeyConfirmed)
     private val meterSource = PassphraseMeter(newPassphrase, name, sync, background, viewModelScope)
     private val eventChannel = Channel<RecoverEvent>(Channel.BUFFERED)
@@ -155,16 +157,21 @@ class RecoverViewModel(
     fun recover() = recover(SignInConfirmations())
 
     fun confirmReplace() {
-        dialog.value = null
-        recover(SignInConfirmations(replaceLocalData = true))
+        if (dialog.value != RecoverDialog.ReplaceData) return
+        val confirmed = pendingConfirmations.copy(replaceLocalData = true)
+        dismissDialog()
+        recover(confirmed)
     }
 
     fun confirmBecomeAccountData() {
-        dialog.value = null
-        recover(SignInConfirmations(becomeAccountData = true))
+        if (dialog.value != RecoverDialog.BecomeAccountData) return
+        val confirmed = pendingConfirmations.copy(becomeAccountData = true)
+        dismissDialog()
+        recover(confirmed)
     }
 
     fun dismissDialog() {
+        pendingConfirmations = SignInConfirmations()
         dialog.value = null
     }
 
@@ -181,17 +188,23 @@ class RecoverViewModel(
                             AfterRecoveryChoice.NewRecoveryKey -> sync.replaceRecoveryKey(chars)
                         }
                     }
-                newPassphrase.wipe()
-                keyFlow.show(key)
-                stage.value = RecoverStage.Key
+                showKey(key)
             } catch (failure: DomainError) {
                 stage.value = current.copy(busy = false, error = failure.code)
             }
         }
     }
 
+    private fun showKey(key: CharArray) {
+        savedState[KEY_PENDING_KEY] = true
+        newPassphrase.wipe()
+        keyFlow.show(key)
+        stage.value = RecoverStage.Key
+    }
+
     fun keepKey() {
         val current = stage.value as? RecoverStage.AfterRecovery ?: return
+        if (current.busy || current.keyLost) return
         newPassphrase.wipe()
         runFirstSync(FirstSyncDirection.Download, Arrival.Recovered(current.arrival))
     }
@@ -239,7 +252,7 @@ class RecoverViewModel(
                 confirmation.wipe()
                 onRecovered(result)
             } catch (failure: DomainError) {
-                onRecoverFailed(failure.code)
+                onRecoverFailed(failure.code, confirm)
             }
         }
     }
@@ -249,15 +262,13 @@ class RecoverViewModel(
         val arrival = result.arrival()
         savedState[RESULT_KEY] = arrival
         if (result is SignInResult.CompletedEmptyAccount) {
-            newPassphrase.wipe()
-            keyFlow.show(result.recoveryKey)
-            stage.value = RecoverStage.Key
+            showKey(result.recoveryKey)
         } else {
             stage.value = RecoverStage.AfterRecovery(arrival)
         }
     }
 
-    private fun onRecoverFailed(code: ErrorCode) {
+    private fun onRecoverFailed(code: ErrorCode, confirm: SignInConfirmations) {
         stage.value =
             when (code) {
                 ErrorCode.SyncRecoveryFailed, ErrorCode.SyncRecoveryKeyTypo -> RecoverStage.EnterKey(error = code)
@@ -269,9 +280,11 @@ class RecoverViewModel(
                 ErrorCode.SyncAccountEmpty -> RecoverDialog.BecomeAccountData
                 else -> null
             }
+        if (dialog.value != null) pendingConfirmations = confirm
     }
 
     private suspend fun onKeyConfirmed() {
+        savedState[KEY_PENDING_KEY] = false
         val result = savedState.get<Arrival>(RESULT_KEY)
         val direction =
             if (result == Arrival.CompletedEmptyAccount) FirstSyncDirection.Upload else FirstSyncDirection.Download
@@ -294,7 +307,11 @@ class RecoverViewModel(
                 RecoverStage.Syncing(FirstSync.Running(direction ?: FirstSyncDirection.Download, arrival))
 
             savedState.get<Boolean>(RECOVERED_KEY) == true ->
-                RecoverStage.AfterRecovery(savedState.get<Arrival>(RESULT_KEY), needsPassphrase = true)
+                RecoverStage.AfterRecovery(
+                    arrival = savedState.get<Arrival>(RESULT_KEY),
+                    needsPassphrase = true,
+                    keyLost = savedState.get<Boolean>(KEY_PENDING_KEY) == true,
+                )
 
             else -> RecoverStage.EnterKey()
         }
@@ -305,6 +322,7 @@ class RecoverViewModel(
 
     private companion object {
         const val NAME_KEY = "sync_recover_name"
+        const val KEY_PENDING_KEY = "sync_recover_key_pending"
         const val RECOVERED_KEY = "sync_recover_recovered"
         const val ARRIVAL_KEY = "sync_recover_arrival"
         const val DIRECTION_KEY = "sync_recover_direction"

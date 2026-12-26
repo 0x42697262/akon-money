@@ -9,7 +9,11 @@ import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.ffi.AutomaticBackupKind
 import com.wineff.akonmoney.ffi.AutomaticBackupOut
 import com.wineff.akonmoney.ffi.SyncClientInterface
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.nio.file.Files
@@ -32,6 +36,7 @@ class AutomaticBackupExportTest {
     private val root: File = Files.createTempDirectory("akon-backup-export").toFile()
     private val backups = File(root, "automatic-backups").apply { mkdirs() }
     private val dispatcher = StandardTestDispatcher()
+    private val runner = fakeRunner(FakeStore(), dispatcher)
 
     @AfterTest
     fun cleanUp() {
@@ -39,7 +44,7 @@ class AutomaticBackupExportTest {
     }
 
     private fun repository(client: SyncClientInterface) = SyncRepositoryImpl(
-        fakeRunner(FakeStore(), dispatcher),
+        runner,
         true,
         { client },
         UnusedScheduler,
@@ -47,6 +52,14 @@ class AutomaticBackupExportTest {
         AutomaticBackupFiles(backups, PathOnlyStreams),
         SERVER,
     )
+
+    @Test
+    fun `listing automatic backups does not invalidate the status that triggered the read`() = runTest(dispatcher) {
+        val change = backgroundScope.async(start = CoroutineStart.UNDISPATCHED) { runner.changes.first() }
+        repository(ListingClient(listOf(JOIN_BACKUP))).automaticBackups()
+        runCurrent()
+        assertFalse(change.isCompleted)
+    }
 
     @Test
     fun `an automatic backup the client lists is copied byte for byte to the chosen file`() = runTest(dispatcher) {

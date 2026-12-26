@@ -30,8 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
@@ -292,7 +291,7 @@ class SyncViewModel(
     }
 
     private suspend fun warmMeterWhenSignedOut() {
-        loaded.filter { it.status?.state == SyncState.SignedOut }.first()
+        loaded.firstOrNull { it.status?.state == SyncState.SignedOut } ?: return
         try {
             withContext(background) { sync.assessPassphrase(CharArray(0), "") }
         } catch (failure: DomainError) {

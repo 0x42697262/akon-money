@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.error.SyncTamperCheck
 import com.wineff.akonmoney.domain.sync.RecoveryKeyNotice
+import com.wineff.akonmoney.domain.sync.SyncRepository
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.ui.core.testing.afterProcessDeath
 import com.wineff.akonmoney.ui.feature.sync.FakeSync
@@ -14,6 +15,7 @@ import com.wineff.akonmoney.ui.feature.sync.isWiped
 import com.wineff.akonmoney.ui.feature.sync.status
 import com.wineff.akonmoney.ui.feature.sync.type
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -45,11 +47,24 @@ class SyncViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.started(sync: FakeSync, saved: SavedStateHandle = SavedStateHandle()): SyncViewModel {
+    private fun TestScope.started(sync: SyncRepository, saved: SavedStateHandle = SavedStateHandle()): SyncViewModel {
         val viewModel = SyncViewModel(saved, sync, MANILA, background)
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
+    }
+
+    @Test
+    fun `a build without a server finishes loading without warming the meter`() = runTest(dispatcher) {
+        val fake = FakeSync()
+        val sync =
+            object : SyncRepository by fake {
+                override val configured = false
+
+                override fun status() = flowOf(status(SyncState.NotConfigured))
+            }
+        assertEquals(HubPage.NotConfigured, started(sync).state.value.page)
+        assertTrue(fake.named("assess").isEmpty())
     }
 
     @Test

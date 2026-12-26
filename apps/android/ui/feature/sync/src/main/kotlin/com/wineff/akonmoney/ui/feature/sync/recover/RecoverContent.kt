@@ -39,6 +39,7 @@ import com.wineff.akonmoney.ui.feature.sync.common.Hero
 import com.wineff.akonmoney.ui.feature.sync.common.KeyActions
 import com.wineff.akonmoney.ui.feature.sync.common.KeyGroupBreaks
 import com.wineff.akonmoney.ui.feature.sync.common.KeyInputLocale
+import com.wineff.akonmoney.ui.feature.sync.common.KeyLostPage
 import com.wineff.akonmoney.ui.feature.sync.common.KeyPage
 import com.wineff.akonmoney.ui.feature.sync.common.NameField
 import com.wineff.akonmoney.ui.feature.sync.common.NoteCard
@@ -225,6 +226,16 @@ private fun NewPassphrase(
 
 @Composable
 private fun AfterRecovery(stage: RecoverStage.AfterRecovery, passphrase: TextFieldState, actions: RecoverActions) {
+    if (stage.keyLost) {
+        KeyLostPage(
+            passphrase = passphrase,
+            busy = stage.busy,
+            error = stage.error,
+            onMakeKey = { actions.onChoose(AfterRecoveryChoice.NewRecoveryKey) },
+            onLater = actions.onFinish,
+        )
+        return
+    }
     SecureWindow()
     BackHandler(enabled = stage.busy) {}
     SyncPage(

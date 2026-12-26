@@ -54,6 +54,27 @@ class RecoverArrivalTest {
         assertIs<RecoverStage.Syncing>(state.value.stage).sync.arrival
 
     @Test
+    fun `an interrupted empty account recovery still needs a new key before upload`() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val sync = FakeSync().apply { signInResults += SignInResult.CompletedEmptyAccount(CharArray(0)) }
+        val original = recovered(sync, saved)
+        assertEquals(RecoverStage.Key, original.state.value.stage)
+        val restored = RecoverViewModel(saved.afterProcessDeath(), FakeSync(), "juan", dispatcher)
+        backgroundScope.launch { restored.state.collect {} }
+        restored.keepKey()
+        advanceUntilIdle()
+        assertIs<RecoverStage.AfterRecovery>(restored.state.value.stage)
+        restored.newPassphrase.type(NEW)
+        restored.choose(AfterRecoveryChoice.NewRecoveryKey)
+        advanceUntilIdle()
+        restored.lastGroup.type(LAST_GROUP)
+        restored.confirmKey()
+        advanceUntilIdle()
+        val syncResult = assertIs<RecoverStage.Syncing>(restored.state.value.stage).sync
+        assertEquals(FirstSyncDirection.Upload, syncResult.direction)
+    }
+
+    @Test
     fun `a recovery that re-joins keeps the summary of the offline changes`() = runTest(dispatcher) {
         val viewModel = recovered(FakeSync().apply { signInResults += SignInResult.Rejoined(12, 1, 2) })
         viewModel.keepKey()
