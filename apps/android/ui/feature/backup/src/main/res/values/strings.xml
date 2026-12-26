@@ -57,7 +57,7 @@
     <string name="csv_export">Export CSV</string>
     <string name="backup_plaintext_notice">Backup files aren’t encrypted. Anyone with the file can read your expenses. Sync keys are never in a backup.</string>
     <string name="backup_automatic_header">Automatic backups</string>
-    <string name="backup_automatic_total">Backups use %1$s. They stay until you export or delete them, except re-join backups, which rotate.</string>
+    <string name="backup_automatic_total">Backups use %1$s. A backup made before this phone’s data was replaced stays until you export or delete it. Backups made before signing in again to the same account are removed after a while.</string>
     <string name="backup_automatic_none">No automatic backups. Signing in to sync writes one first.</string>
     <string name="backup_automatic_before_sign_in">Before signing in · %1$s</string>
     <string name="backup_automatic_before_rejoin">Before signing in again · %1$s</string>

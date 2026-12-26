@@ -80,11 +80,12 @@ class BackupViewModel(
             .recoverLoad(loadRetry) { Database(LoadState.Error, stats = null, csvSize = null) }
 
     private val syncSection: Flow<BackupSync?> = syncSection()
+    private val signedIn: Flow<Boolean> = signedIn()
 
     private val dialogs = combine(restore, csvDialog, deleting) { confirm, csv, delete -> confirm ?: csv ?: delete }
 
     val state: StateFlow<BackupState> =
-        combine(database, task, dialogs, syncSection) { database, task, dialog, section ->
+        combine(database, task, dialogs, syncSection, signedIn) { database, task, dialog, section, signed ->
             BackupState(
                 load = database.load,
                 stats = database.stats,
@@ -92,6 +93,7 @@ class BackupViewModel(
                 task = task,
                 dialog = dialog,
                 sync = section,
+                signedIn = signed,
             )
         }.stateIn(
             viewModelScope,
@@ -223,6 +225,11 @@ class BackupViewModel(
                 val backups = repository.automaticBackups()
                 BackupSync(current in SIGNED_IN_STATES, backups, backups.totalBytes())
             }.catchDomainError { null }
+    }
+
+    private fun signedIn(): Flow<Boolean> {
+        val repository = sync?.takeIf { it.configured } ?: return flowOf(false)
+        return repository.status().map { it.state in SIGNED_IN_STATES }.catchDomainError { true }
     }
 
     private data class Database(val load: LoadState, val stats: DbStats?, val csvSize: Long?)

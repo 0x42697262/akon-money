@@ -143,7 +143,7 @@ private fun BackupDialogs(state: BackupState, actions: BackupActions) {
                 dialog.summary,
                 onConfirm = actions.onConfirmRestore,
                 onDismiss = actions.onDismiss,
-                signedIn = state.sync?.signedIn == true,
+                signedIn = state.signedIn,
             )
 
         is BackupDialog.CsvExport -> CsvExportDialog(dialog, actions)

@@ -90,6 +90,7 @@ data class BackupState(
     val task: BackupTask? = null,
     val dialog: BackupDialog? = null,
     val sync: BackupSync? = null,
+    val signedIn: Boolean = false,
 ) {
     val busy: Boolean get() = task != null
 }
