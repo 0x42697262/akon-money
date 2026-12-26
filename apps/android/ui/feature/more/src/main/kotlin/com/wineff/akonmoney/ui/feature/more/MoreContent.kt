@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.icons.SyncIcons
 import com.wineff.akonmoney.ui.core.settings.widget.TextPreferenceWidget
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.padding
@@ -56,6 +57,7 @@ fun MoreContent(
     Scaffold(snackbarHostState = snackbarHostState) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.MORE_LIST), contentPadding = padding) {
             item { LogoHeader(state, actions.onRetry) }
+            state.sync?.let { summary -> item { SyncRow(summary, actions) } }
             if (state.load == LoadState.Content && state.undatedCount > 0) {
                 item { NeedsDateRow(state.undatedCount, actions) }
             }
@@ -165,6 +167,43 @@ private fun NeedsDateRow(count: Int, actions: MoreActions) {
         icon = AkonIcons.Event,
         actions = actions,
     )
+}
+
+@Composable
+private fun SyncRow(summary: SyncSummary, actions: MoreActions) {
+    MoreRow(MoreItem.Sync, stringResource(R.string.more_sync), syncLine(summary), syncIcon(summary), actions)
+}
+
+@Composable
+private fun syncLine(summary: SyncSummary): String = when (summary) {
+    SyncSummary.Unavailable -> stringResource(R.string.more_sync_unavailable)
+
+    SyncSummary.Off -> stringResource(R.string.more_sync_off)
+
+    SyncSummary.UpToDate -> stringResource(R.string.more_sync_up_to_date)
+
+    SyncSummary.Syncing -> stringResource(R.string.more_sync_syncing)
+
+    is SyncSummary.Waiting ->
+        pluralStringResource(
+            R.plurals.more_sync_waiting,
+            summary.changes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            NumberFormat.getIntegerInstance(currentLocale()).format(summary.changes),
+        )
+
+    SyncSummary.Failed -> stringResource(R.string.more_sync_failed)
+
+    SyncSummary.Paused -> stringResource(R.string.more_sync_paused)
+
+    SyncSummary.RotationOwed -> stringResource(R.string.more_sync_rotation_owed)
+}
+
+private fun syncIcon(summary: SyncSummary): ImageVector = when (summary) {
+    SyncSummary.UpToDate -> SyncIcons.CloudDone
+    SyncSummary.Syncing -> SyncIcons.Sync
+    is SyncSummary.Waiting -> SyncIcons.CloudUpload
+    SyncSummary.Failed, SyncSummary.Paused, SyncSummary.RotationOwed -> SyncIcons.SyncProblem
+    SyncSummary.Unavailable, SyncSummary.Off -> SyncIcons.Cloud
 }
 
 @Composable

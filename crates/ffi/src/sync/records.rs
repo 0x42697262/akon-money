@@ -127,6 +127,9 @@ pub struct OversizedValueOut {
     pub kind: sync::kind::EntityKind,
     /// The `app_state` key when the value is a setting.
     pub setting_key: Option<String>,
+    /// Whether the setting is one no screen reads any more, so it may be removed after a backup.
+    #[uniffi(default = false)]
+    pub removable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

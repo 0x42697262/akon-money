@@ -6,9 +6,10 @@ import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.CsvColumnKey
 import com.wineff.akonmoney.domain.model.DbStats
+import com.wineff.akonmoney.domain.sync.AutomaticBackup
 import com.wineff.akonmoney.ui.core.state.LoadState
 
-enum class BackupTask { Creating, Checking, Restoring, Exporting, Importing }
+enum class BackupTask { Creating, Checking, Restoring, Exporting, Importing, Deleting }
 
 enum class CsvFlag { TagsAsIds, AmountMinorDivided, SpentAtDateOnly }
 
@@ -53,6 +54,8 @@ sealed interface CsvSize {
 sealed interface BackupDialog {
     data class ConfirmRestore(val uri: String, val summary: BackupSummary) : BackupDialog
 
+    data class DeleteAutomatic(val fileName: String) : BackupDialog
+
     data class CsvExport(val columns: List<CsvColumnDraft>, val size: CsvSize) : BackupDialog {
         val selectedCount: Int get() = columns.count { it.enabled }
 
@@ -69,8 +72,15 @@ sealed interface BackupEvent {
 
     data class CsvImported(val count: Int, val createdTags: Int = 0) : BackupEvent
 
+    data class AutomaticExported(val sizeBytes: Long) : BackupEvent
+
+    data object AutomaticDeleted : BackupEvent
+
     data class Failed(val code: ErrorCode) : BackupEvent
 }
+
+@Immutable
+data class BackupSync(val signedIn: Boolean, val backups: List<AutomaticBackup>, val totalBytes: Long)
 
 @Immutable
 data class BackupState(
@@ -79,6 +89,8 @@ data class BackupState(
     val defaultCsvSize: Long? = null,
     val task: BackupTask? = null,
     val dialog: BackupDialog? = null,
+    val sync: BackupSync? = null,
+    val signedIn: Boolean = false,
 ) {
     val busy: Boolean get() = task != null
 }

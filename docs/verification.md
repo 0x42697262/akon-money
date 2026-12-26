@@ -402,6 +402,64 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] With debug logging on, the failed import above adds `error kind="validation"
   code="csv_main_amount_mismatch"` to the debug log, with no amounts and no file name.
 
+## Sync and account (two devices)
+
+Needs a build with `akon.syncServerUrl` and `akon.syncServerKey` set (`server/cloudflare/README.md`
+step 9) and the server running. Use the phone (A) and a second device or the emulator (B). Before
+the first sign-up on the phone, export a `.db` backup from **Backup and restore**.
+
+- [ ] A build without the two properties: **More → Sync and account** reads "Not available in this
+  build"; the page says "Sync isn’t available in this build" and nothing contacts a server.
+- [ ] On A, **More → Sync and account** reads "Off · your data stays on this phone"; the page shows
+  **Create account** and **Sign in on this device**, and **What the server can see** opens the
+  privacy cards.
+- [ ] **Create account**: the meter shows "Too short" with the characters still needed, "Too common"
+  for `password1234567`, then "Fair" or "Strong" with the offline guessing time; **Create
+  account** stays disabled below Fair and while the confirmation differs ("Passphrases don’t
+  match"). Typing stays smooth while the meter updates.
+- [ ] After **Create account**, the **Recovery key** page shows 11 groups of 5. A screenshot is
+  refused (or black), and so is the recents thumbnail. **Print or PDF** opens the system print
+  dialog with the account and server on the sheet; **Copy** works and the clipboard is empty a
+  minute later. Back asks "Leave without confirming?".
+- [ ] **I’ve stored it**, type a wrong last group: "That isn’t the last group. Check your copy."
+  Type the right one: "Encrypting and uploading your data", then "Your data is backed up" with
+  the privacy cards; **Done** shows "Up to date" and this phone in Devices.
+- [ ] With developer option **Don’t keep activities** on, create an account on a fresh install and
+  leave the app while the key shows: coming back shows "Your recovery key wasn’t saved" and asks
+  for the passphrase (no passphrase or key is filled in); **Make a new recovery key** shows a new key.
+- [ ] On B with some data, **Sign in on this device** with A’s account: "Replace this phone’s data?"
+  → **Replace and sign in** → "Your data is on this phone" naming
+  `akon-money-before-sign-in-<date>.db`, which **Backup and restore → Automatic backups** lists
+  with its size; **Export** saves a copy, **Delete** asks first.
+- [ ] A wrong passphrase reads "Wrong account name or passphrase" with the recovery hint below it.
+- [ ] Add an expense on A: within a minute B shows it (or tap **Sync now** on B). Edit it on B:
+  A shows the edit.
+- [ ] Airplane mode on A, add two expenses: More reads "2 changes waiting to sync" and the page
+  "2 changes waiting"; **Sync now** says why it failed. Turn the network on: they reach B.
+- [ ] Both offline, edit the same expense on A then on B; both online: both phones end with B’s edit.
+- [ ] On A, remove B with **No longer used** and the passphrase: B leaves the list. On B the page
+  reads "Sync paused" → **Sign in again** → the offline changes summary ("N changes made offline
+  were kept").
+- [ ] On A, remove B again with **Lost or stolen**: keys rotate and a new recovery key is shown and
+  confirmed. B shows "Your account’s keys changed" until it signs in again.
+- [ ] **Change passphrase** with **Also sign out other devices**: B is paused and signs in with the
+  new passphrase; without the box B keeps syncing.
+- [ ] **Forgot passphrase?** on B with the recovery key: a typo is caught before anything is sent;
+  a new passphrase then offers **Rotate keys**, **Make a new recovery key** or **Keep my recovery key**.
+- [ ] On A (signed in), restore the backup exported at the start: the dialog adds "You’re signed in
+  to sync, so restoring replaces the data on all your signed-in devices." After **Restore**, B
+  shows the restored data.
+- [ ] Change the main currency on A while a rate cannot be fetched: the status card counts the
+  expenses that wait for a rate, and Home totals leave them out.
+- [ ] **Sign out of this device** on B with an unsynced change: the dialog warns that it won’t reach
+  the other devices; the data stays on B and More reads "Off".
+- [ ] **Delete account** on A needs `DELETE` and the passphrase; B then shows "This account was
+  deleted" → **Keep the data on this phone** → signed out, data intact.
+- [ ] **About** lists curve25519-dalek, subtle (BSD-3-Clause) and the SecLists passwords blocklist
+  (MIT); tapping one shows its notice.
+- [ ] Large text (font size at the largest step): the sync pages, the recovery key and the meter show
+  no clipped text.
+
 ## Debug log
 
 - [ ] On a fresh install **Settings → Advanced → Debug logging** is off; **More → Debug log** shows

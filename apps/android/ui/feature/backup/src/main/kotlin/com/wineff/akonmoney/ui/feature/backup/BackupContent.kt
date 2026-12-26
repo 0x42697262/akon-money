@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.backup
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,6 +58,7 @@ private const val KEY_CSV_EXPORT = "csv_export"
 private const val KEY_CSV_IMPORT = "csv_import"
 private const val KEY_DB_HEADER = "db_header"
 private const val KEY_DB = "db"
+private const val KEY_PLAINTEXT = "plaintext"
 
 @Stable
 class BackupActions(
@@ -73,6 +75,9 @@ class BackupActions(
     val onFlag: (CsvColumnKey, CsvFlag, Boolean) -> Unit = { _, _, _ -> },
     val onExportCsv: () -> Unit = {},
     val onRetry: () -> Unit = {},
+    val onExportAutomatic: (String) -> Unit = {},
+    val onDeleteAutomatic: (String) -> Unit = {},
+    val onConfirmDeleteAutomatic: () -> Unit = {},
 )
 
 @Composable
@@ -91,6 +96,13 @@ fun BackupContent(state: BackupState, actions: BackupActions, snackbarHostState:
             state.task?.let { task -> item(key = KEY_BUSY) { BusyRow(task) } }
             item(key = KEY_BUTTONS) { BackupButtons(state.busy, actions) }
             item(key = KEY_INFO) { InfoLine(stringResource(R.string.backup_restore_info)) }
+            state.sync?.let {
+                item(key = KEY_PLAINTEXT) {
+                    Box(modifier = Modifier.testTag(TestTags.BACKUP_PLAINTEXT_NOTICE)) {
+                        InfoLine(stringResource(R.string.backup_plaintext_notice))
+                    }
+                }
+            }
             item(key = KEY_CSV_HEADER) { PreferenceGroupHeader(stringResource(R.string.backup_csv_header)) }
             item(key = KEY_CSV_EXPORT) {
                 TextPreferenceWidget(
@@ -117,13 +129,26 @@ fun BackupContent(state: BackupState, actions: BackupActions, snackbarHostState:
                 )
             }
             databaseItems(state, actions.onRetry)
+            state.sync?.let { sync -> automaticItems(sync, state.busy, actions) }
         }
     }
+    BackupDialogs(state, actions)
+}
+
+@Composable
+private fun BackupDialogs(state: BackupState, actions: BackupActions) {
     when (val dialog = state.dialog) {
         is BackupDialog.ConfirmRestore ->
-            RestoreConfirmDialog(dialog.summary, onConfirm = actions.onConfirmRestore, onDismiss = actions.onDismiss)
+            RestoreConfirmDialog(
+                dialog.summary,
+                onConfirm = actions.onConfirmRestore,
+                onDismiss = actions.onDismiss,
+                signedIn = state.signedIn,
+            )
 
         is BackupDialog.CsvExport -> CsvExportDialog(dialog, actions)
+
+        is BackupDialog.DeleteAutomatic -> DeleteAutomaticDialog(dialog.fileName, actions)
 
         null -> Unit
     }
@@ -198,6 +223,7 @@ private fun BackupTask.label(): Int = when (this) {
     BackupTask.Restoring -> R.string.backup_task_restoring
     BackupTask.Exporting -> R.string.backup_task_exporting
     BackupTask.Importing -> R.string.backup_task_importing
+    BackupTask.Deleting -> R.string.backup_task_deleting
 }
 
 @Composable
@@ -235,7 +261,7 @@ private fun ButtonLabel(icon: ImageVector, text: String) {
 }
 
 @Composable
-private fun InfoLine(text: String) {
+internal fun InfoLine(text: String) {
     Row(
         modifier =
         Modifier

@@ -69,6 +69,18 @@ sealed interface Route : Serializable {
 
     data object NeedsDate : Route
 
+    data object Sync : Route
+
+    data object SyncCreateAccount : Route
+
+    data object SyncChangePassphrase : Route
+
+    data object SyncResetServer : Route
+
+    data class SyncSignIn(val accountName: String = "") : Route
+
+    data class SyncRecover(val accountName: String = "") : Route
+
     data class HistoryFiltered(val seed: HistorySeed) : Route
 
     data class InsightDetail(val detail: InsightDrill) : Route

@@ -8,8 +8,12 @@ import com.wineff.akonmoney.domain.model.CsvColumnKey
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.repository.BackupRepository
+import com.wineff.akonmoney.domain.sync.AutomaticBackup
+import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.ui.core.state.LoadRetry
 import com.wineff.akonmoney.ui.core.state.LoadState
+import com.wineff.akonmoney.ui.core.state.catchDomainError
 import com.wineff.akonmoney.ui.core.state.recoverLoad
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
@@ -29,9 +34,15 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 
-class BackupViewModel(private val backup: BackupRepository, private val clock: Clock) : ViewModel() {
+class BackupViewModel(
+    private val backup: BackupRepository,
+    private val clock: Clock,
+    private val sync: SyncRepository? = null,
+) : ViewModel() {
     private val task = MutableStateFlow<BackupTask?>(null)
     private val restore = MutableStateFlow<BackupDialog.ConfirmRestore?>(null)
+    private val deleting = MutableStateFlow<BackupDialog.DeleteAutomatic?>(null)
+    private val automaticReloads = MutableStateFlow(0)
     private val csvColumns = MutableStateFlow<List<CsvColumnDraft>?>(null)
     private val eventChannel = Channel<BackupEvent>(Channel.BUFFERED)
     private val loadRetry = LoadRetry()
@@ -68,14 +79,21 @@ class BackupViewModel(private val backup: BackupRepository, private val clock: C
         combine(stats, defaultSize) { stats, size -> Database(LoadState.Content, stats, size) }
             .recoverLoad(loadRetry) { Database(LoadState.Error, stats = null, csvSize = null) }
 
+    private val syncSection: Flow<BackupSync?> = syncSection()
+    private val signedIn: Flow<Boolean> = signedIn()
+
+    private val dialogs = combine(restore, csvDialog, deleting) { confirm, csv, delete -> confirm ?: csv ?: delete }
+
     val state: StateFlow<BackupState> =
-        combine(database, task, restore, csvDialog) { database, task, restore, csv ->
+        combine(database, task, dialogs, syncSection, signedIn) { database, task, dialog, section, signed ->
             BackupState(
                 load = database.load,
                 stats = database.stats,
                 defaultCsvSize = database.csvSize,
                 task = task,
-                dialog = restore ?: csv,
+                dialog = dialog,
+                sync = section,
+                signedIn = signed,
             )
         }.stateIn(
             viewModelScope,
@@ -145,8 +163,32 @@ class BackupViewModel(private val backup: BackupRepository, private val clock: C
         eventChannel.send(BackupEvent.CsvImported(result.imported, result.createdTags))
     }
 
+    fun exportAutomatic(fileName: String, uri: String) {
+        val repository = sync ?: return
+        perform(BackupTask.Exporting) {
+            val size = repository.exportAutomaticBackup(fileName, FileLocation.Document(uri))
+            eventChannel.send(BackupEvent.AutomaticExported(size))
+        }
+    }
+
+    fun askDeleteAutomatic(fileName: String) {
+        deleting.value = BackupDialog.DeleteAutomatic(fileName)
+    }
+
+    fun confirmDeleteAutomatic() {
+        val repository = sync ?: return
+        val pending = deleting.value ?: return
+        deleting.value = null
+        perform(BackupTask.Deleting) {
+            repository.deleteAutomaticBackup(pending.fileName)
+            automaticReloads.update { it + 1 }
+            eventChannel.send(BackupEvent.AutomaticDeleted)
+        }
+    }
+
     fun dismiss() {
         restore.value = null
+        deleting.value = null
         csvColumns.value = null
     }
 
@@ -176,5 +218,27 @@ class BackupViewModel(private val backup: BackupRepository, private val clock: C
         }
     }
 
+    private fun syncSection(): Flow<BackupSync?> {
+        val repository = sync?.takeIf { it.configured } ?: return flowOf(null)
+        return combine(repository.status(), automaticReloads) { status, _ -> status.state }
+            .mapLatest { current ->
+                val backups = repository.automaticBackups()
+                BackupSync(current in SIGNED_IN_STATES, backups, backups.totalBytes())
+            }.catchDomainError { null }
+    }
+
+    private fun signedIn(): Flow<Boolean> {
+        val repository = sync?.takeIf { it.configured } ?: return flowOf(false)
+        return repository.status().map { it.state in SIGNED_IN_STATES }.catchDomainError { true }
+    }
+
     private data class Database(val load: LoadState, val stats: DbStats?, val csvSize: Long?)
+}
+
+private val SIGNED_IN_STATES = setOf(SyncState.SignedIn, SyncState.Resuming, SyncState.IdentityUnknown)
+
+private fun List<AutomaticBackup>.totalBytes(): Long {
+    var total = 0L
+    for (backup in this) total += backup.bytes
+    return total
 }

@@ -55,4 +55,18 @@
     <string name="csv_size_unavailable">Unavailable</string>
     <string name="csv_size_loading">Measuring…</string>
     <string name="csv_export">Export CSV</string>
+    <string name="backup_plaintext_notice">Backup files aren’t encrypted. Anyone with the file can read your expenses. Sync keys are never in a backup.</string>
+    <string name="backup_automatic_header">Automatic backups</string>
+    <string name="backup_automatic_total">Backups use %1$s. A backup made before this phone’s data was replaced stays until you export or delete it. Backups made before signing in again to the same account are removed after a while.</string>
+    <string name="backup_automatic_none">No automatic backups. Signing in to sync writes one first.</string>
+    <string name="backup_automatic_before_sign_in">Before signing in · %1$s</string>
+    <string name="backup_automatic_before_rejoin">Before signing in again · %1$s</string>
+    <string name="backup_automatic_before_sign_up">Before creating the account · %1$s</string>
+    <string name="backup_automatic_export">Export</string>
+    <string name="backup_automatic_delete">Delete</string>
+    <string name="backup_automatic_delete_title">Delete this backup?</string>
+    <string name="backup_automatic_delete_text">%1$s is deleted from this phone. If it holds the only copy of data a sign-in replaced, that data is gone. Export it first to keep it.</string>
+    <string name="backup_automatic_exported">Backup exported (%1$s)</string>
+    <string name="backup_automatic_deleted">Backup deleted</string>
+    <string name="backup_task_deleting">Deleting the backup…</string>
 </resources>

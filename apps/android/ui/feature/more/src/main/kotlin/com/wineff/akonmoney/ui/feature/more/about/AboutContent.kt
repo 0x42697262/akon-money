@@ -8,19 +8,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.Scaffold
@@ -56,14 +65,20 @@ private val licenses =
     )
 
 @Composable
-fun AboutContent(version: AboutVersion, onBack: () -> Unit) {
+fun AboutContent(
+    version: AboutVersion,
+    onBack: () -> Unit,
+    notices: List<ThirdPartyNotice> = emptyList(),
+    syncAvailable: Boolean = notices.isNotEmpty(),
+) {
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(title = stringResource(R.string.about_title), navigateUp = onBack, scrollBehavior = scrollBehavior)
         },
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().testTag(TestTags.ABOUT_LIST), contentPadding = padding) {
-            item { AboutHeader(version) }
+            item { AboutHeader(version, syncIncluded = syncAvailable) }
             item { PreferenceGroupHeader(title = stringResource(R.string.about_licenses)) }
             items(licenses) { license ->
                 TextPreferenceWidget(
@@ -72,12 +87,43 @@ fun AboutContent(version: AboutVersion, onBack: () -> Unit) {
                     icon = SettingsIcons.Gavel,
                 )
             }
+            if (notices.isNotEmpty()) {
+                item { PreferenceGroupHeader(title = stringResource(R.string.about_sync_notices)) }
+                items(notices, key = { it.component }) { notice ->
+                    TextPreferenceWidget(
+                        modifier = Modifier.testTag(TestTags.ABOUT_NOTICE_PREFIX + notice.component),
+                        title = notice.component,
+                        subtitle = stringResource(R.string.about_notice_summary, notice.license),
+                        icon = SettingsIcons.Gavel,
+                        onPreferenceClick = { opened = notice.component },
+                    )
+                }
+            }
         }
     }
+    notices.firstOrNull { it.component == opened }?.let { notice -> NoticeDialog(notice) { opened = null } }
 }
 
 @Composable
-private fun AboutHeader(version: AboutVersion) {
+private fun NoticeDialog(notice: ThirdPartyNotice, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = notice.component) },
+        text = {
+            Text(
+                text = notice.text,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(text = stringResource(R.string.about_notice_close)) }
+        },
+    )
+}
+
+@Composable
+private fun AboutHeader(version: AboutVersion, syncIncluded: Boolean) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(top = LogoTopPadding, bottom = MaterialTheme.padding.large),
@@ -104,7 +150,7 @@ private fun AboutHeader(version: AboutVersion) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = stringResource(R.string.about_tagline),
+                text = stringResource(if (syncIncluded) R.string.about_tagline_sync else R.string.about_tagline),
                 modifier = Modifier.padding(
                     horizontal = MaterialTheme.padding.large,
                     vertical = MaterialTheme.padding.small,

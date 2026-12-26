@@ -147,6 +147,7 @@ dependencies {
     implementation(project(":ui:feature:settings"))
     implementation(project(":ui:feature:backup"))
     implementation(project(":ui:feature:insights"))
+    implementation(project(":ui:feature:sync"))
     implementation(project(":domain"))
     implementation(project(":data"))
     implementation(libs.activity.compose)

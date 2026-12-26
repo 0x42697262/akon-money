@@ -32,6 +32,7 @@ import cafe.adriel.voyager.transitions.SlideTransition
 import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
+import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
 import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
 import com.wineff.akonmoney.ui.core.components.row.LocalRowAppearance
@@ -55,7 +56,9 @@ import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.core.theme.ThemePreset
 import com.wineff.akonmoney.ui.feature.editor.add.AddExpenseSheet
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.wineff.akonmoney.ui.core.R as CoreR
 
 @Composable
@@ -97,6 +100,9 @@ private fun AppShell(container: AppContainer) {
     val undo = rememberExpenseUndo(container, snackbarHostState)
     val bottomBarHidden = remember { mutableStateOf(false) }
     val historySeed = remember { mutableStateOf<HistorySeed?>(null) }
+    val notices by produceState(emptyList<ThirdPartyNotice>(), container) {
+        value = withContext(Dispatchers.IO) { container.sync.notices() }
+    }
     val appStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
     LaunchedEffect(selectedTab.value) { logScreenOpen(container.debugLog, selectedTab.value) }
 
@@ -108,6 +114,8 @@ private fun AppShell(container: AppContainer) {
         LocalBottomBarHidden provides bottomBarHidden,
         LocalAppStoreOwner provides appStoreOwner,
         LocalHistorySeed provides historySeed,
+        LocalSyncNotices provides notices,
+        LocalSyncConfigured provides container.sync.configured,
     ) {
         Navigator(
             screen = TabsScreen,
@@ -150,9 +158,13 @@ private val pushedScreens: Map<Route, Screen> =
         Route.About to AboutRouteScreen,
         Route.Backup to BackupRouteScreen,
         Route.NeedsDate to NeedsDateRouteScreen,
+        Route.Sync to SyncRouteScreen,
+        Route.SyncCreateAccount to SyncCreateRouteScreen,
+        Route.SyncChangePassphrase to SyncChangePassphraseRouteScreen,
+        Route.SyncResetServer to SyncResetRouteScreen,
     )
 
-private class AppRouteNavigator(
+internal class AppRouteNavigator(
     private val navigator: Navigator,
     private val selectedTab: MutableState<Route>,
     private val historySeed: MutableState<HistorySeed?>,
@@ -180,6 +192,10 @@ private class AppRouteNavigator(
 
             is Route.Scenarios -> navigator.push(ScenariosRouteScreen(route))
 
+            is Route.SyncSignIn -> navigator.push(SyncSignInRouteScreen(route))
+
+            is Route.SyncRecover -> navigator.push(SyncRecoverRouteScreen(route))
+
             is Route.HistoryFiltered -> {
                 historySeed.value = route.seed
                 navigator.popUntilRoot()
@@ -202,12 +218,25 @@ private class AppRouteNavigator(
             Route.About,
             Route.Backup,
             Route.NeedsDate,
+            Route.Sync,
+            Route.SyncCreateAccount,
+            Route.SyncChangePassphrase,
+            Route.SyncResetServer,
             -> navigator.push(pushedScreens.getValue(route))
         }
     }
 
     override fun back() {
         if (navigator.canPop) navigator.pop()
+    }
+
+    override fun backTo(route: Route) {
+        val target = pushedScreens[route]
+        if (target != null && navigator.items.contains(target)) {
+            navigator.popUntil { it == target }
+        } else {
+            back()
+        }
     }
 }
 

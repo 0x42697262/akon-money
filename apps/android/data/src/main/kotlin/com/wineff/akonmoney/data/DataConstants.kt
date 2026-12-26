@@ -54,6 +54,7 @@ internal object DataMessages {
     const val STORE_FAILED = "store failed unexpectedly"
     const val SYNC_NOT_CONFIGURED = "sync is not configured in this build"
     const val SECRET_NOT_TEXT = "a secret holds a character that is not text"
+    const val BACKUP_NOT_LISTED = "not one of the listed automatic backups"
 }
 
 internal object DataLogEvents {

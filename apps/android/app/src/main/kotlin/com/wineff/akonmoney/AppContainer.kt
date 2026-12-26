@@ -49,6 +49,7 @@ interface AppContainer {
     val previews: ReportPreviewRepository
     val backup: BackupRepository
     val debugLog: DebugLogRepository
+    val sync: SyncRepository
     val rateRefresher: ProvisionalRateRefresher
     val clock: Clock
 
@@ -77,7 +78,7 @@ class DataAppContainer(context: Context, syncConfiguration: SyncConfiguration?) 
     override val scenarios: ScenariosRepository get() = data.scenarios
     override val previews: ReportPreviewRepository get() = data.previews
     override val backup: BackupRepository get() = data.backup
-    val sync: SyncRepository get() = data.sync
+    override val sync: SyncRepository get() = data.sync
     val workerFactory: WorkerFactory get() = data.workerFactory
 
     override fun onForeground() {

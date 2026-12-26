@@ -59,6 +59,11 @@ pub const MS_PER_DAY: u64 = 86_400_000;
 /// Settings that never sync (§7.6, `docs/sync-app-state.md`).
 pub const DEVICE_ONLY_KEYS: [&str; 3] =
     ["akon-money:home-last-page:v1", "akon-money:history-last-page:v1", "akon-money:dynamic-color:v1"];
+/// Settings the old Tauri app wrote that no screen reads any more (`docs/sync-app-state.md`): the only
+/// ones a sign-up may remove when they are too large to sync (§21 L13); every other setting is
+/// trimmed through its screen.
+pub const RETIRED_SETTING_KEYS: [&str; 2] =
+    ["akon-money:metrics:impulse-threshold:v1", "akon-money:metrics:impulse-cats:v1"];
 /// Bytes of the recovery key and of its checksum (§14.1, §17).
 pub const RECOVERY_KEY_BYTES: usize = 32;
 pub const RECOVERY_CHECKSUM_BYTES: usize = 2;

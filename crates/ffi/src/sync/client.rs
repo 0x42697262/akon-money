@@ -1110,6 +1110,10 @@ impl SyncClient {
     }
 }
 
+fn is_retired_setting(key: &str) -> bool {
+    sync::constants::RETIRED_SETTING_KEYS.contains(&key)
+}
+
 fn parse_device(text: &str) -> Result<Uuid, Fail> {
     sync::ids::parse_canonical(text).ok_or(Fail::Code(ErrorCode::NotFound))
 }
@@ -1391,13 +1395,20 @@ impl SyncClient {
         let conn = self.conn()?;
         Ok(account::oversized(&conn)?
             .into_iter()
-            .map(|(kind, setting_key)| OversizedValueOut { kind, setting_key })
+            .map(|(kind, setting_key)| {
+                let removable = setting_key.as_deref().is_some_and(is_retired_setting);
+                OversizedValueOut { kind, setting_key, removable }
+            })
             .collect())
     }
 
-    /// Removes a setting no screen reads any more (L13), after a kept sign-up backup; returns the
+    /// Removes a setting no screen reads any more (L13, `RETIRED_SETTING_KEYS`; any other key is
+    /// `NotFound` and nothing is written), after a kept sign-up backup; returns the
     /// backup's path.
     pub fn remove_setting_with_backup(&self, key: String) -> Result<String, FfiError> {
+        if !is_retired_setting(&key) {
+            return Err(Fail::Code(ErrorCode::NotFound).into());
+        }
         let mut conn = self.conn()?;
         let path = self.write_backup(&conn, SIGN_UP_BACKUP_PREFIX)?;
         store::write::app_state::remove(&mut conn, &key, now())?;

@@ -28,6 +28,12 @@ import com.wineff.akonmoney.ui.feature.settings.SettingsViewModel
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
 import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogViewModel
 import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsViewModel
+import com.wineff.akonmoney.ui.feature.sync.create.CreateAccountViewModel
+import com.wineff.akonmoney.ui.feature.sync.hub.SyncViewModel
+import com.wineff.akonmoney.ui.feature.sync.passphrase.ChangePassphraseViewModel
+import com.wineff.akonmoney.ui.feature.sync.recover.RecoverViewModel
+import com.wineff.akonmoney.ui.feature.sync.reset.ResetServerViewModel
+import com.wineff.akonmoney.ui.feature.sync.signin.SignInViewModel
 import com.wineff.akonmoney.ui.feature.tags.TagsViewModel
 import java.time.Clock
 import java.time.LocalDate
@@ -45,7 +51,13 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             },
             MoreViewModel::class.java to
                 { _, _ ->
-                    MoreViewModel(container.expenses, container.tags, container.preferences, container.dateRepair)
+                    MoreViewModel(
+                        container.expenses,
+                        container.tags,
+                        container.preferences,
+                        container.dateRepair,
+                        container.sync,
+                    )
                 },
             NeedsDateViewModel::class.java to
                 { extras, _ -> NeedsDateViewModel(extras.createSavedStateHandle(), container.dateRepair) },
@@ -62,7 +74,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             },
             AdvancedViewModel::class.java to { _, _ -> AdvancedViewModel(container.backup, container.debugLog) },
             DebugLogViewModel::class.java to { _, _ -> DebugLogViewModel(container.debugLog) },
-            BackupViewModel::class.java to { _, _ -> BackupViewModel(container.backup, clock) },
+            BackupViewModel::class.java to { _, _ -> BackupViewModel(container.backup, clock, container.sync) },
             InsightsViewModel::class.java to { extras, _ ->
                 InsightsViewModel(
                     extras.createSavedStateHandle(),
@@ -116,6 +128,32 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             MomentumViewModel::class.java to { extras, route -> momentum(extras, route) },
             ImpulseViewModel::class.java to { extras, route -> impulse(extras, route) },
             ScenariosViewModel::class.java to { extras, route -> scenarios(extras, route) },
+            SyncViewModel::class.java to { extras, _ ->
+                SyncViewModel(extras.createSavedStateHandle(), container.sync, clock.zone)
+            },
+            CreateAccountViewModel::class.java to { extras, _ ->
+                CreateAccountViewModel(extras.createSavedStateHandle(), container.sync)
+            },
+            SignInViewModel::class.java to { extras, route ->
+                SignInViewModel(
+                    extras.createSavedStateHandle(),
+                    container.sync,
+                    (route as? Route.SyncSignIn)?.accountName.orEmpty(),
+                )
+            },
+            RecoverViewModel::class.java to { extras, route ->
+                RecoverViewModel(
+                    extras.createSavedStateHandle(),
+                    container.sync,
+                    (route as? Route.SyncRecover)?.accountName.orEmpty(),
+                )
+            },
+            ChangePassphraseViewModel::class.java to { extras, _ ->
+                ChangePassphraseViewModel(extras.createSavedStateHandle(), container.sync)
+            },
+            ResetServerViewModel::class.java to { extras, _ ->
+                ResetServerViewModel(extras.createSavedStateHandle(), container.sync)
+            },
         )
 
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -132,6 +170,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         currency = container.currency,
         backup = container.backup,
         clock = clock,
+        sync = container.sync,
     )
 
     private fun drill(extras: CreationExtras, route: Route?) = DrillViewModel(

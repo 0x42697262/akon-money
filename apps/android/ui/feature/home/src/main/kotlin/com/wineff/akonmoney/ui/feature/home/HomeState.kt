@@ -103,7 +103,7 @@ data class CalendarMonth(
 }
 
 sealed interface HomeDialog {
-    data class ConfirmRestore(val uri: String, val summary: BackupSummary) : HomeDialog
+    data class ConfirmRestore(val uri: String, val summary: BackupSummary, val signedIn: Boolean = false) : HomeDialog
 }
 
 @Immutable

@@ -35,6 +35,12 @@ object ScreenNames {
     const val MOMENTUM = "momentum"
     const val IMPULSE = "impulse"
     const val SCENARIOS = "scenarios"
+    const val SYNC = "sync"
+    const val SYNC_CREATE_ACCOUNT = "sync_create_account"
+    const val SYNC_CHANGE_PASSPHRASE = "sync_change_passphrase"
+    const val SYNC_RESET_SERVER = "sync_reset_server"
+    const val SYNC_SIGN_IN = "sync_sign_in"
+    const val SYNC_RECOVER = "sync_recover"
 }
 
 private val screenNames: Map<Route, String> =
@@ -58,6 +64,10 @@ private val screenNames: Map<Route, String> =
         Route.About to ScreenNames.ABOUT,
         Route.Backup to ScreenNames.BACKUP,
         Route.NeedsDate to ScreenNames.NEEDS_DATE,
+        Route.Sync to ScreenNames.SYNC,
+        Route.SyncCreateAccount to ScreenNames.SYNC_CREATE_ACCOUNT,
+        Route.SyncChangePassphrase to ScreenNames.SYNC_CHANGE_PASSPHRASE,
+        Route.SyncResetServer to ScreenNames.SYNC_RESET_SERVER,
     )
 
 fun screenName(route: Route): String = when (route) {
@@ -69,6 +79,8 @@ fun screenName(route: Route): String = when (route) {
     is Route.Momentum -> ScreenNames.MOMENTUM
     is Route.Impulse -> ScreenNames.IMPULSE
     is Route.Scenarios -> ScreenNames.SCENARIOS
+    is Route.SyncSignIn -> ScreenNames.SYNC_SIGN_IN
+    is Route.SyncRecover -> ScreenNames.SYNC_RECOVER
     else -> screenNames.getValue(route)
 }
 

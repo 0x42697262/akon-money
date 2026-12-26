@@ -9,13 +9,13 @@ Kotlin + Jetpack Compose UI (Mihon-style) on top of a Rust core (SQLite via rusq
 through UniFFI). The app is in daily use on the owner's phone: **existing on-device data must
 always survive your changes** (see Hard constraints).
 
-**Today the shipped app is local-only:** no server, no sync, no auth; all data lives in one SQLite
-file on the device. **A server model is planned** (ADR 0029,
+**Sync is optional and off until the user signs in:** without it, all data lives in one SQLite file
+on the device, and a build without a sync server (`akon.syncServerUrl`, `akon.syncServerKey`)
+says "Sync isn't available in this build" and never contacts one. **The server model** (ADR 0029,
 [`docs/adr/0029-server-model-e2ee-op-log-sync.md`](docs/adr/0029-server-model-e2ee-op-log-sync.md)):
 one account per person, end-to-end encrypted op-log sync between that person's devices, a server
-that never reads content, no shared spaces and no PIN. It ships in phases (local ops and merge,
-crypto, server, Android); until the last phase ships, the app stays local-only and `README.md`
-keeps describing it that way. The design is in `docs/sync-protocol.md` (draft v1),
+that never reads content, no shared spaces and no PIN. It shipped in phases (local ops and merge,
+crypto, server, Android data layer, Android screens); deploying the server stays the owner's step. The design is in `docs/sync-protocol.md` (draft v1),
 `docs/threat-model.md` and `docs/sync-app-state.md`; the owner's sync planning notes are in
 `docs/planning/sync/` (gitignored, local only).
 
@@ -50,7 +50,7 @@ apps/android/        Gradle root (Kotlin 2.4, AGP 9.5, Compose, Voyager, minSdk 
 ├── domain           pure Kotlin models, repository interfaces, small pure rules
 ├── data             repositories over the Rust Store, Frankfurter rates, SAF files, debug log, preferences
 ├── ui/core          theme (Mihon presets), components, settings DSL, icons, format helpers, Route keys, TestTags
-├── ui/feature/*     home, editor, history, insights, tags, settings, backup, more — one module each
+├── ui/feature/*     home, editor, history, insights, tags, settings, backup, more, sync — one module each
 ├── konsist          architecture/code-rule tests
 └── app              shell (Voyager tabs), AppContainer wiring, MainActivity
 
@@ -64,8 +64,12 @@ scripts/             check.sh (all gates), release-android.sh (release APK), sig
 
 Sync so far (ADR 0029): `crates/sync` holds the phase-2 local rules, the phase-3 crypto and the
 phase-4 wire format and transport seam; `crates/sync-server` and `server/cloudflare` (ADR 0030) are
-the phase-4 server, built and tested but never deployed by an agent. The Android side (phase 5) is
-not in the tree yet.
+the phase-4 server, built and tested but never deployed by an agent. Phase 5a is the Android data
+layer (`SyncRepository`, background sync, the keystore sealer); phase 5b is `:ui:feature:sync` (the
+sync screens: onboarding, the recovery key page, devices, key operations, the error states), the
+More row, the About notices and the Backup screen's automatic backups. Sync screens keep typed
+secrets in view-model `TextFieldState`s and `CharArray`s, wiped after each call and when the
+screen goes, never in `SavedStateHandle`, and block screenshots while a secret is shown.
 
 One host at a time. The AWS fallback (ECS or EC2, an axum binary over SQLite) is documented in
 ADR 0029, not built: there is no `server/aws/` unless the project has to leave Cloudflare, and then

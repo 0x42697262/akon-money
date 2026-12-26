@@ -95,6 +95,7 @@ fun HomeContent(
                 summary = dialog.summary,
                 onConfirm = actions.onConfirmRestore,
                 onDismiss = actions.onDismissDialog,
+                signedIn = dialog.signedIn,
             )
 
         null -> Unit
