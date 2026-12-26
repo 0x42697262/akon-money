@@ -62,7 +62,13 @@ internal class SyncRepositoryImpl(
 
     override fun status(): Flow<SyncStatus> {
         if (!configured) return flowOf(NOT_CONFIGURED)
-        return combine(runner.changes.onStart { emit(Unit) }, running, rotationOwed.owed) { _, _, owed -> owed }.map { owed ->
+        return combine(
+            runner.changes.onStart {
+                emit(Unit)
+            },
+            running,
+            rotationOwed.owed,
+        ) { _, _, owed -> owed }.map { owed ->
             val out = runner.io { checkNotNull(engine).status() }
             val pending = runner.call { store.pendingRebaseCount() }
             SyncStatus(

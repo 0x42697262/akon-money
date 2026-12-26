@@ -29,10 +29,10 @@ import com.wineff.akonmoney.data.sync.AndroidKeyStoreSealer
 import com.wineff.akonmoney.data.sync.AutomaticBackupFiles
 import com.wineff.akonmoney.data.sync.HttpsSyncSender
 import com.wineff.akonmoney.data.sync.KeystoreBridge
+import com.wineff.akonmoney.data.sync.RotationOwedRecord
 import com.wineff.akonmoney.data.sync.SyncConfiguration
 import com.wineff.akonmoney.data.sync.SyncRepositoryImpl
 import com.wineff.akonmoney.data.sync.SyncWorkerFactory
-import com.wineff.akonmoney.data.sync.RotationOwedRecord
 import com.wineff.akonmoney.data.sync.ThirdPartyNotices
 import com.wineff.akonmoney.data.sync.WorkManagerSyncScheduling
 import com.wineff.akonmoney.data.sync.syncAfterLocalWrites
