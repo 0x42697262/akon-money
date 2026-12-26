@@ -128,7 +128,9 @@ class SyncWorkTest {
         while (true) {
             val info = checkNotNull(work.getWorkInfoById(id).get())
             if (info.state == WorkInfo.State.ENQUEUED && info.runAttemptCount == attempts) return
-            check(System.nanoTime() < deadline) { "run $attempts did not finish: ${info.state}, ${info.runAttemptCount}" }
+            check(System.nanoTime() < deadline) {
+                "run $attempts did not finish: ${info.state}, ${info.runAttemptCount}"
+            }
             Thread.sleep(POLL_MILLIS)
         }
     }
