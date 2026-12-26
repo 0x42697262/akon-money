@@ -14,6 +14,7 @@ import com.wineff.akonmoney.domain.sync.OversizedValue
 import com.wineff.akonmoney.domain.sync.PassphraseAssessment
 import com.wineff.akonmoney.domain.sync.PassphraseStrength
 import com.wineff.akonmoney.domain.sync.RecoveryKeyNotice
+import com.wineff.akonmoney.domain.sync.SettingScreen
 import com.wineff.akonmoney.domain.sync.SyncActivity
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -68,7 +69,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
-private const val LARGE_TEXT_SCALE = 2f
 private val STRONG = MeterUi(30, PassphraseAssessment(null, PassphraseStrength.Strong, 16.2, 1.6e10))
 private val FAIR = MeterUi(16, PassphraseAssessment(null, PassphraseStrength.Fair, 11.4, 2.5e5))
 private val COMMON =
@@ -83,6 +83,13 @@ private val DEVICES =
             DeviceRow("c", false, LocalDate.parse("2026-06-20"), null),
         ),
     )
+private val OVERSIZED =
+    listOf(
+        OversizedValue(SyncEntityKind.Setting, "akon-money:metrics:impulse-cats:v1", removable = true),
+        OversizedValue(SyncEntityKind.Setting, "akon-money.categories", screen = SettingScreen.Tags),
+        OversizedValue(SyncEntityKind.Setting, "akon-money:metrics:unknown:v9"),
+        OversizedValue(SyncEntityKind.Expense, null),
+    )
 private val ACCOUNT = SyncHubState(load = LoadState.Content, status = status(), devices = DEVICES)
 
 private fun key(step: KeyStep = KeyStep.Show, error: ErrorCode? = null, leaving: Boolean = false) =
@@ -92,27 +99,20 @@ private fun key(step: KeyStep = KeyStep.Show, error: ErrorCode? = null, leaving:
 private fun field(text: String = "") = remember { TextFieldState(text) }
 
 @OptIn(ExperimentalRoborazziApi::class)
-@RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w360dp-h740dp-night-xhdpi")
-class SyncScreenshotTest {
+abstract class SyncScreens(private val suffix: String, private val theme: ThemeMode) {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun capture(
-        name: String,
-        theme: ThemeMode = ThemeMode.Dark,
-        spinning: Boolean = false,
-        content: @Composable () -> Unit,
-    ) {
+    private fun capture(name: String, spinning: Boolean = false, content: @Composable () -> Unit) {
         composeRule.mainClock.autoAdvance = !spinning
         composeRule.setContent { AkonTheme(themeMode = theme) { content() } }
         composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
-        captureScreenRoboImage("src/test/screenshots/sync-$name.png")
+        captureScreenRoboImage("src/test/screenshots/sync-$name$suffix.png")
     }
 
     private fun captureStill(name: String, content: @Composable () -> Unit) =
-        capture(name, ThemeMode.Dark, spinning = true, content = content)
+        capture(name, spinning = true, content = content)
 
     @Composable
     private fun Hub(state: SyncHubState, passphrase: String = "", deleteWord: String = "") =
@@ -125,17 +125,6 @@ class SyncScreenshotTest {
 
     @Test
     fun intro() = capture("intro") { Hub(SyncHubState(LoadState.Content, status(SyncState.SignedOut))) }
-
-    @Test
-    fun introLight() = capture("intro-light", ThemeMode.Light) {
-        Hub(SyncHubState(LoadState.Content, status(SyncState.SignedOut)))
-    }
-
-    @Test
-    @Config(fontScale = LARGE_TEXT_SCALE)
-    fun introLargeText() = capture("intro-font-200") {
-        Hub(SyncHubState(LoadState.Content, status(SyncState.SignedOut)))
-    }
 
     @Test
     fun identityUnknown() =
@@ -152,13 +141,6 @@ class SyncScreenshotTest {
 
     @Test
     fun account() = capture("account") { Hub(ACCOUNT.copy(activity = SyncActivity.Done(12, 3))) }
-
-    @Test
-    fun accountLight() = capture("account-light", ThemeMode.Light) { Hub(ACCOUNT) }
-
-    @Test
-    @Config(fontScale = LARGE_TEXT_SCALE)
-    fun accountLargeText() = capture("account-font-200") { Hub(ACCOUNT) }
 
     @Test
     fun accountWaiting() =
@@ -245,13 +227,6 @@ class SyncScreenshotTest {
     fun recoveryKey() = capture("key") { Hub(ACCOUNT.copy(key = key())) }
 
     @Test
-    fun recoveryKeyLight() = capture("key-light", ThemeMode.Light) { Hub(ACCOUNT.copy(key = key())) }
-
-    @Test
-    @Config(fontScale = LARGE_TEXT_SCALE)
-    fun recoveryKeyLargeText() = capture("key-font-200") { Hub(ACCOUNT.copy(key = key())) }
-
-    @Test
     fun recoveryKeyConfirm() = capture("key-confirm-wrong") {
         SyncContent(
             ACCOUNT.copy(key = key(KeyStep.Confirm, ErrorCode.SyncRecoveryKeyLastGroupWrong)),
@@ -285,12 +260,7 @@ class SyncScreenshotTest {
     fun createStrong() = capture("create-strong") { Create(CreateState("juan", meter = STRONG, canCreate = true)) }
 
     @Test
-    fun createLight() =
-        capture("create-light", ThemeMode.Light) { Create(CreateState("juan", meter = FAIR, canCreate = true)) }
-
-    @Test
-    @Config(fontScale = LARGE_TEXT_SCALE)
-    fun createLargeText() = capture("create-font-200") { Create(CreateState("juan", meter = STRONG, canCreate = true)) }
+    fun createFair() = capture("create-fair") { Create(CreateState("juan", meter = FAIR, canCreate = true)) }
 
     @Test
     fun createCommon() = capture("create-common") { Create(CreateState("juan", meter = COMMON), WEAK_PASSPHRASE, "") }
@@ -320,11 +290,20 @@ class SyncScreenshotTest {
                 STRONG,
                 oversized =
                 OversizedDialog(
-                    listOf(
-                        OversizedValue(SyncEntityKind.Setting, "akon-money:metrics:impulse-cats:v1"),
-                        OversizedValue(SyncEntityKind.Expense, null),
-                    ),
+                    OVERSIZED,
                 ),
+            ),
+        )
+    }
+
+    @Test
+    fun createRemoveConfirm() = capture("create-remove-setting") {
+        Create(
+            CreateState(
+                "juan",
+                CreateStage.Form(error = ErrorCode.SyncValueTooLarge(SyncEntityKind.Setting)),
+                STRONG,
+                oversized = OversizedDialog(OVERSIZED, confirming = "akon-money:metrics:impulse-cats:v1"),
             ),
         )
     }
@@ -466,6 +445,18 @@ class SyncScreenshotTest {
     }
 
     @Test
+    fun recoverDoneRejoined() = capture("recover-done-rejoined") {
+        Recover(
+            RecoverState(
+                "juan",
+                RecoverStage.Syncing(
+                    FirstSync.Done(FirstSyncDirection.Download, Arrival.Recovered(Arrival.Rejoined(4, 1, 0)), 40, 4),
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun changePassphrase() = capture("change-passphrase") {
         ChangePassphraseContent(
             ChangePassphraseState(meter = STRONG, signOutOthers = true, canSave = true),
@@ -511,3 +502,15 @@ class SyncScreenshotTest {
         const val SETTLE_MILLIS = 2_000L
     }
 }
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w360dp-h740dp-night-xhdpi")
+class SyncScreenshotTest : SyncScreens("", ThemeMode.Dark)
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w360dp-h740dp-notnight-xhdpi")
+class SyncLightScreenshotTest : SyncScreens("-light", ThemeMode.Light)
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w360dp-h2800dp-night-hdpi", fontScale = 2f)
+class SyncLargeTextScreenshotTest : SyncScreens("-font-200", ThemeMode.Dark)
