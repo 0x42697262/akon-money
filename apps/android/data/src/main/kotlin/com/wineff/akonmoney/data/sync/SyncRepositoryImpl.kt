@@ -240,7 +240,8 @@ internal class SyncRepositoryImpl(
 
     override suspend fun exportAutomaticBackup(fileName: String, target: FileLocation): Long {
         val files = backupFiles ?: throw notConfigured()
-        if (automaticBackups().none { it.fileName == fileName }) throw DomainError.NotFound(DataMessages.BACKUP_NOT_LISTED)
+        val listed = automaticBackups().any { it.fileName == fileName }
+        if (!listed) throw DomainError.NotFound(DataMessages.BACKUP_NOT_LISTED)
         return runner.io { files.copy(fileName, target) }
     }
 
