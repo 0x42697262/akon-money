@@ -147,8 +147,7 @@ class SyncSettingsViewModelTest {
         val sync = FakeScheduleSync()
         val refusing =
             object : SyncRepository by sync.repository {
-                override suspend fun setSchedule(schedule: SyncSchedule): Unit =
-                    throw DomainError.Storage(SAVE_REFUSED)
+                override suspend fun setSchedule(schedule: SyncSchedule): Unit = throw DomainError.Storage(SAVE_REFUSED)
             }
         val model = viewModel(refusing)
         model.events.test {
@@ -180,7 +179,9 @@ class SyncSettingsUiTest {
     val composeRule = createComposeRule()
 
     private fun show(state: SettingsState, actions: SettingsActions, route: Route = Route.SettingsGeneral) {
-        composeRule.setContent { AkonTheme(themeMode = ThemeMode.Light) { SettingsRouteContent(route, state, actions) } }
+        composeRule.setContent {
+            AkonTheme(themeMode = ThemeMode.Light) { SettingsRouteContent(route, state, actions) }
+        }
     }
 
     @Test
@@ -237,7 +238,11 @@ class SyncSettingsUiTest {
 
     @Test
     fun `the sync settings page holds the same settings`() {
-        show(withSync(SyncSettings.Active(SyncSchedule(backgroundCheck = BackgroundCheck.Off))), SettingsActions(), Route.SettingsSync)
+        show(
+            withSync(SyncSettings.Active(SyncSchedule(backgroundCheck = BackgroundCheck.Off))),
+            SettingsActions(),
+            Route.SettingsSync,
+        )
         composeRule.onNodeWithTag(TestTags.SETTINGS_SYNC_PAGE).assertIsDisplayed()
         composeRule.onNodeWithText("Background check").assertIsDisplayed()
         composeRule.onNodeWithText("Off").assertIsDisplayed()
