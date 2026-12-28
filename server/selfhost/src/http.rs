@@ -1,7 +1,7 @@
 //! The HTTP layer: one catch-all handler turns a request into `sync::transport::HttpRequest`, runs
 //! `sync_server::gateway::route` under the database lock and turns the answer back. It adds only
 //! what a host must: the client address (`cf-connecting-ip` only from a loopback peer, the
-//! tunnel's), the request size cap before the body is read, a timeout, a concurrency cap and one
+//! tunnel's), the request size cap (a body over it is dropped, never parsed), a timeout, a concurrency cap and one
 //! log line per request with the method, the route, the status and the duration, never a body, a
 //! header value, an account id or an invite.
 
@@ -9,7 +9,9 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use axum::body::{to_bytes, Body};
+use std::pin::Pin;
+
+use axum::body::{Body, HttpBody};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::Response;
@@ -26,7 +28,7 @@ use sync_server::opaque::OpaqueSetup;
 use tokio::sync::Semaphore;
 
 use crate::clock;
-use crate::constants::REQUEST_ID_BYTES;
+use crate::constants::{REQUEST_ID_BYTES, TOO_LARGE_DRAIN_BYTES};
 use crate::host::SelfHost;
 
 /// The route name of a request the gateway never saw.
@@ -109,6 +111,34 @@ fn declared_length(headers: &HeaderMap) -> usize {
         .unwrap_or(0)
 }
 
+/// The body when it fits the request limit. One over it is read on, and dropped, up to
+/// `TOO_LARGE_DRAIN_BYTES`, so the client has sent it all and reads the `413` instead of a reset
+/// on a connection closed with its body unread; beyond that it is left unread. A body that breaks
+/// off is refused the same way.
+async fn read_body(mut body: Body, declared: usize) -> Option<Vec<u8>> {
+    if declared > TOO_LARGE_DRAIN_BYTES {
+        return None;
+    }
+    let mut kept = Vec::new();
+    let mut seen: usize = 0;
+    while let Some(frame) = std::future::poll_fn(|context| Pin::new(&mut body).poll_frame(context)).await {
+        let Ok(frame) = frame else {
+            return None;
+        };
+        let Ok(chunk) = frame.into_data() else {
+            continue;
+        };
+        seen = seen.saturating_add(chunk.len());
+        if seen > TOO_LARGE_DRAIN_BYTES {
+            return None;
+        }
+        if seen <= MAX_REQUEST_BODY_BYTES {
+            kept.extend_from_slice(&chunk);
+        }
+    }
+    (seen <= MAX_REQUEST_BODY_BYTES).then_some(kept)
+}
+
 async fn handle(
     State(server): State<Arc<Server>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -138,10 +168,7 @@ async fn answer(
     request_id: &str,
 ) -> (HttpResponse, &'static str) {
     let (parts, body) = request.into_parts();
-    if declared_length(&parts.headers) > MAX_REQUEST_BODY_BYTES {
-        return (error_answer(&too_large(), request_id), ROUTE_TOO_LARGE);
-    }
-    let Ok(body) = to_bytes(body, MAX_REQUEST_BODY_BYTES).await else {
+    let Some(body) = read_body(body, declared_length(&parts.headers)).await else {
         return (error_answer(&too_large(), request_id), ROUTE_TOO_LARGE);
     };
     let Some(method) = Method::parse(parts.method.as_str()) else {
@@ -156,7 +183,7 @@ async fn answer(
         .iter()
         .filter_map(|(name, value)| Some((name.as_str().to_string(), value.to_str().ok()?.to_string())))
         .collect();
-    let built = HttpRequest { method, path, headers, body: body.to_vec() };
+    let built = HttpRequest { method, path, headers, body };
     let fallback = error_answer(&unavailable(), request_id);
     let routed = tokio::task::spawn_blocking(move || {
         let Ok(connection) = server.database.lock() else {

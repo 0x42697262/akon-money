@@ -13,6 +13,10 @@ pub const BACKUP_KEEP_MIN: u32 = 1;
 pub const BACKUP_KEEP_MAX: u32 = 3_650;
 /// Requests answered at once; one more is refused with `503` and `retry-after`.
 pub const DEFAULT_MAX_CONCURRENT_REQUESTS: usize = 32;
+/// A body over the request limit is still read, and dropped, up to this many bytes, so the client
+/// gets its `413` instead of a reset; one declared or sent beyond it is answered at once and its
+/// connection closed. Four times the request limit; the request timeout bounds the reading too.
+pub const TOO_LARGE_DRAIN_BYTES: usize = 8 << 20;
 /// The longest a request may take, reading its body included, before it is answered `503`.
 pub const DEFAULT_REQUEST_TIMEOUT_S: u64 = 30;
 /// How often `serve` expires what has run out in every account (login states, tokens, staged
