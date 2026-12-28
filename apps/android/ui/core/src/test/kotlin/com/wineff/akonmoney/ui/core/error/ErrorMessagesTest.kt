@@ -380,8 +380,8 @@ class ErrorMessagesTest {
     fun `registration refusals say what happened and who to ask`() {
         assertMessages(
             ErrorCode.SyncInviteInvalid to
-                "This invite code isn’t valid. It may be mistyped, used already or expired. " +
-                "Ask the server’s owner for a new one.",
+                "This server needs a valid invite code. An empty, mistyped, used or expired one " +
+                "doesn’t work: ask the server’s owner for a new one.",
             ErrorCode.SyncRegistrationClosed to
                 "This server isn’t taking new accounts. Ask the server’s owner.",
         )

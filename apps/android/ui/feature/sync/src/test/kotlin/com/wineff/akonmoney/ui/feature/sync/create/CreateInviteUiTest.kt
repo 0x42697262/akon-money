@@ -25,7 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 
-private const val INVITE_INVALID = "This invite code isn’t valid."
+private const val INVITE_INVALID = "This server needs a valid invite code."
 private const val REGISTRATION_CLOSED = "This server isn’t taking new accounts."
 private const val INVITE_OPTIONAL = "Only if the server’s owner gave you one"
 
