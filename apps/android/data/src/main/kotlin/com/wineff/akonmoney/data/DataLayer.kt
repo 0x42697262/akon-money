@@ -141,6 +141,8 @@ class DataLayer internal constructor(
         syncAfterLocalWrites(runner.localWrites, syncImpl::onLocalWrite, scope)
     }
 
+    suspend fun onAppOpened() = syncImpl.onAppOpened()
+
     private fun syncClient(configuration: SyncConfiguration) = runner.onSession {
         val config =
             SyncConfig(

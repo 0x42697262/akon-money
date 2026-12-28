@@ -59,6 +59,10 @@ interface SyncRepository {
 
     suspend fun requestSync()
 
+    fun schedule(): Flow<SyncSchedule>
+
+    suspend fun setSchedule(schedule: SyncSchedule)
+
     suspend fun oversizedValues(): List<OversizedValue>
 
     suspend fun removeSettingWithBackup(key: String): String

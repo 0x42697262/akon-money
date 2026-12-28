@@ -36,6 +36,7 @@ internal object SettingScreens {
             "akon-money:history-start-page:v1",
             "akon-money:home-last-page:v1",
             "akon-money:history-last-page:v1",
+            "akon-money:sync-schedule:v1",
             "akon-money:week-start:v1",
             "akon-money:most-used-tags:v1",
             "akon-money:swipe-delete:v1",

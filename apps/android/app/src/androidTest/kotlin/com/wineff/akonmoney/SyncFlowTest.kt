@@ -29,6 +29,7 @@ import com.wineff.akonmoney.domain.sync.SignedUp
 import com.wineff.akonmoney.domain.sync.SyncActivity
 import com.wineff.akonmoney.domain.sync.SyncDevice
 import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.domain.sync.SyncStatus
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
@@ -167,6 +168,10 @@ private class DeviceSync(initial: SyncState) : SyncRepository {
     }
 
     override suspend fun requestSync() = Unit
+
+    override fun schedule(): Flow<SyncSchedule> = MutableStateFlow(SyncSchedule())
+
+    override suspend fun setSchedule(schedule: SyncSchedule) = Unit
 
     override suspend fun oversizedValues(): List<OversizedValue> = emptyList()
 

@@ -67,6 +67,7 @@ object PreferenceKeys {
     const val MOST_USED_TAGS = "akon-money:most-used-tags:v1"
     const val HOME_LAST_PAGE = "akon-money:home-last-page:v1"
     const val HISTORY_LAST_PAGE = "akon-money:history-last-page:v1"
+    const val SYNC_SCHEDULE = "akon-money:sync-schedule:v1"
     const val INSIGHTS_PERIOD = "akon-money:insights-period:v1"
     const val SWIPE_DELETE = "akon-money:swipe-delete:v1"
     const val INSIGHTS_MONTHLY_RANGE = "akon-money:insights-monthly-range:v1"

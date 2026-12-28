@@ -18,6 +18,7 @@ import com.wineff.akonmoney.domain.sync.SignedUp
 import com.wineff.akonmoney.domain.sync.SyncActivity
 import com.wineff.akonmoney.domain.sync.SyncDevice
 import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.domain.sync.SyncStatus
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
@@ -56,6 +57,7 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
     override val serverAddress: String = SERVER
     val statusFlow = MutableStateFlow(initial)
     val activityFlow = MutableStateFlow<SyncActivity>(SyncActivity.Idle)
+    val scheduleFlow = MutableStateFlow(SyncSchedule())
     val calls = mutableListOf<Call>()
     val heldSecrets = mutableListOf<CharArray>()
     val heldInvites = mutableListOf<CharArray>()
@@ -224,6 +226,13 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
     }
 
     override suspend fun requestSync() = record("requestSync")
+
+    override fun schedule(): Flow<SyncSchedule> = scheduleFlow
+
+    override suspend fun setSchedule(schedule: SyncSchedule) {
+        record("setSchedule")
+        scheduleFlow.value = schedule
+    }
 
     override suspend fun oversizedValues(): List<OversizedValue> {
         record("oversized")
