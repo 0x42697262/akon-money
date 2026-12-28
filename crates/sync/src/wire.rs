@@ -49,6 +49,9 @@ pub mod header {
     pub const REAUTH: &str = "x-akon-reauth";
     /// The `recovery_token` of `/passphrase/start` during a recovery (phase 4).
     pub const RECOVERY: &str = "x-akon-recovery";
+    /// The invite code of `/register/start` and `/register/finish` on a server whose registration
+    /// is `invite` (ADR 0031).
+    pub const INVITE: &str = "x-akon-invite";
     pub const REQUEST_ID: &str = "x-request-id";
     pub const CONTENT_TYPE: &str = "content-type";
     pub const RETRY_AFTER: &str = "retry-after";
@@ -414,6 +417,12 @@ pub enum WireError {
     WrapVersionStale { wrap_version: u32 },
     DeviceLimitReached { max: u32 },
     AccountNameTaken,
+    /// A sign-up on a server whose registration is `invite` without a valid invite code: missing,
+    /// unknown, expired or already used, one code for all of them (ADR 0031).
+    InviteInvalid,
+    /// A sign-up on a server that takes no new accounts (`closed`, or `first-account` once it has
+    /// one).
+    RegistrationClosed,
     CursorCompacted { snapshot_id: Option<Uuid>, base_seq: u64 },
     AccountDeleted,
     TooLarge { limit: u64 },
@@ -436,7 +445,7 @@ impl WireError {
         match self {
             Self::Malformed { .. } => 400,
             Self::Unauthenticated | Self::LoginFailed | Self::RecoveryFailed => 401,
-            Self::DeviceRevoked | Self::ReauthRequired => 403,
+            Self::DeviceRevoked | Self::ReauthRequired | Self::InviteInvalid | Self::RegistrationClosed => 403,
             Self::NotFound => 404,
             Self::HeadMoved { .. }
             | Self::DeviceSeqConflict { .. }
@@ -472,6 +481,8 @@ impl WireError {
             Self::WrapVersionStale { .. } => "WrapVersionStale",
             Self::DeviceLimitReached { .. } => "DeviceLimitReached",
             Self::AccountNameTaken => "AccountNameTaken",
+            Self::InviteInvalid => "InviteInvalid",
+            Self::RegistrationClosed => "RegistrationClosed",
             Self::CursorCompacted { .. } => "CursorCompacted",
             Self::AccountDeleted => "AccountDeleted",
             Self::TooLarge { .. } => "TooLarge",

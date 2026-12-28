@@ -169,6 +169,15 @@ pub fn register_start(body: &RegisterStartRequest) -> Result<HttpRequest, Transp
     json(Method::Post, path::REGISTER_START, Auth::None, body)
 }
 
+/// Adds the invite code of a sign-up on a server whose registration is `invite` (§15
+/// "Registration"); without a code the request is left as it is.
+pub fn with_invite(mut request: HttpRequest, invite: Option<&crate::invite::InviteCode>) -> HttpRequest {
+    if let Some(code) = invite {
+        request.headers.push((header::INVITE.to_string(), code.canonical().to_string()));
+    }
+    request
+}
+
 pub fn register_finish(body: &RegisterFinishRequest) -> Result<HttpRequest, TransportError> {
     json(Method::Post, path::REGISTER_FINISH, Auth::None, body)
 }
@@ -496,6 +505,27 @@ mod tests {
         );
         let commit = commit_snapshot(auth, snapshot, &CommitSnapshotRequest { prev_snapshot_id: Uuid::nil() }).unwrap();
         assert_eq!(commit.path, "/v1/snapshots/00000000-0000-0000-0000-000000000005/commit");
+    }
+
+    #[test]
+    fn a_registration_carries_the_invite_code_in_its_canonical_form_and_only_when_given() {
+        let body = RegisterStartRequest { account_name: "juan".into(), registration_request: Bytes(vec![1]) };
+        let code = crate::invite::InviteCode::parse("abcde-fghjk-mnpqr-stvwx").unwrap();
+        let invited = with_invite(register_start(&body).unwrap(), Some(&code));
+        assert_eq!(invited.header("x-akon-invite"), Some("ABCDEFGHJKMNPQRSTVWX"));
+        assert_eq!(invited.body, register_start(&body).unwrap().body);
+        assert_eq!(with_invite(register_start(&body).unwrap(), None).header("x-akon-invite"), None);
+    }
+
+    #[test]
+    fn a_refused_registration_is_parsed_from_its_403() {
+        let parsed = parse_empty(&response(403, r#"{"code":"InviteInvalid"}"#));
+        assert_eq!(parsed, Err(TransportError::Server(WireError::InviteInvalid)));
+        let parsed = parse_empty(&response(403, r#"{"code":"RegistrationClosed"}"#));
+        assert_eq!(parsed, Err(TransportError::Server(WireError::RegistrationClosed)));
+        assert_eq!((WireError::InviteInvalid.status(), WireError::RegistrationClosed.status()), (403, 403));
+        assert_eq!(WireError::InviteInvalid.code_name(), "InviteInvalid");
+        assert_eq!(WireError::RegistrationClosed.code_name(), "RegistrationClosed");
     }
 
     #[test]

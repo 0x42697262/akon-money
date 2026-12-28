@@ -130,7 +130,9 @@ pub(crate) fn wire_code(error: &WireError) -> ErrorCode {
         | WireError::CursorCompacted { .. }
         | WireError::TooLarge { .. }
         | WireError::DeviceSeqGap { .. }
-        | WireError::BadPadding => ErrorCode::SyncServerFailed,
+        | WireError::BadPadding
+        | WireError::InviteInvalid
+        | WireError::RegistrationClosed => ErrorCode::SyncServerFailed,
     }
 }
 

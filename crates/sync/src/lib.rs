@@ -24,6 +24,7 @@ pub mod error;
 pub mod flows;
 pub mod hlc;
 pub mod identity;
+pub mod invite;
 pub mod ids;
 pub mod keys;
 pub mod kind;
