@@ -13,6 +13,19 @@ pub const BACKUP_KEEP_MIN: u32 = 1;
 pub const BACKUP_KEEP_MAX: u32 = 3_650;
 /// Requests answered at once; one more is refused with `503` and `retry-after`.
 pub const DEFAULT_MAX_CONCURRENT_REQUESTS: usize = 32;
+/// Connections open at once; one more waits in the listen queue until another closes. Each holds
+/// at most `MAX_HEAD_BYTES` of an unfinished head, so the open connections hold at most 16 MiB.
+pub const DEFAULT_MAX_CONNECTIONS: usize = 256;
+/// Seconds a connection may take to send a request's head, counted from its opening or from the end
+/// of its previous answer, so it also closes an idle kept-alive connection.
+pub const DEFAULT_HEADER_TIMEOUT_S: u64 = 20;
+/// The bytes a connection may buffer while it reads a request's head (hyper's read buffer); a
+/// longer head is answered `431` and the connection closed.
+pub const MAX_HEAD_BYTES: usize = 64 * 1024;
+/// The pause after the listener fails to accept a connection (out of file descriptors, say).
+pub const ACCEPT_ERROR_PAUSE_MS: u64 = 1_000;
+/// How long a stopping server lets its open connections finish.
+pub const SHUTDOWN_WAIT_S: u64 = 10;
 /// A body over the request limit is still read, and dropped, up to this many bytes, so the client
 /// gets its `413` instead of a reset; one declared or sent beyond it is answered at once and its
 /// connection closed. Four times the request limit; the request timeout bounds the reading too.

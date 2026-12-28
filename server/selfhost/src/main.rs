@@ -12,6 +12,7 @@ use akon_sync::constants::HOUSEKEEPING_INTERVAL_S;
 use akon_sync::database::{database_path, ensure_private_dir, fail, lock, open, Failure};
 use akon_sync::host::SelfHost;
 use akon_sync::http::{router, Server};
+use akon_sync::listen::{self, Connections};
 use clap::Parser;
 use tokio::sync::Semaphore;
 
@@ -69,10 +70,10 @@ fn serve(args: &ServeArgs) -> Result<(), Failure> {
         let bound = listener.local_addr().map_err(|error| fail("cannot read the bound address", error))?;
         eprintln!("akon-sync: listening on {bound} (registration: {})", args.registration);
         tokio::spawn(housekeeping(Arc::clone(&server)));
-        axum::serve(listener, router(server).into_make_service_with_connect_info::<SocketAddr>())
-            .with_graceful_shutdown(shutdown())
-            .await
-            .map_err(|error| fail("the server stopped", error))
+        let connections =
+            Connections { max: args.max_connections, header_timeout: Duration::from_secs(args.header_timeout_s) };
+        listen::serve(listener, router(server), connections, shutdown()).await;
+        Ok(())
     })
 }
 

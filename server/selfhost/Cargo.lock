@@ -28,6 +28,8 @@ dependencies = [
  "axum",
  "chrono",
  "clap",
+ "hyper",
+ "hyper-util",
  "jiff",
  "opaque-ke",
  "rand_core",

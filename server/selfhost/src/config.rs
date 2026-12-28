@@ -13,8 +13,8 @@ use sync_server::constants::{
 use sync_server::invite::RegistrationMode;
 
 use crate::constants::{
-    BACKUP_KEEP_MAX, BACKUP_KEEP_MIN, DEFAULT_BACKUP_KEEP, DEFAULT_DATA_DIR, DEFAULT_LISTEN,
-    DEFAULT_MAX_CONCURRENT_REQUESTS, DEFAULT_PORT, DEFAULT_REQUEST_TIMEOUT_S,
+    BACKUP_KEEP_MAX, BACKUP_KEEP_MIN, DEFAULT_BACKUP_KEEP, DEFAULT_DATA_DIR, DEFAULT_HEADER_TIMEOUT_S, DEFAULT_LISTEN,
+    DEFAULT_MAX_CONCURRENT_REQUESTS, DEFAULT_MAX_CONNECTIONS, DEFAULT_PORT, DEFAULT_REQUEST_TIMEOUT_S,
 };
 
 /// The smallest value of a limit option.
@@ -84,6 +84,13 @@ pub struct ServeArgs {
     /// Seconds a request may take, its body included, before it is answered 503.
     #[arg(long, default_value_t = DEFAULT_REQUEST_TIMEOUT_S, value_parser = clap::value_parser!(u64).range(LIMIT_MIN..))]
     pub request_timeout_s: u64,
+    /// Connections open at once; more wait in the listen queue.
+    #[arg(long, default_value_t = DEFAULT_MAX_CONNECTIONS, value_parser = parse_positive_usize)]
+    pub max_connections: usize,
+    /// Seconds a connection may take to send a request's head (also the idle time of a kept-alive
+    /// connection) before it is closed.
+    #[arg(long, default_value_t = DEFAULT_HEADER_TIMEOUT_S, value_parser = clap::value_parser!(u64).range(LIMIT_MIN..))]
+    pub header_timeout_s: u64,
 }
 
 impl ServeArgs {
@@ -184,6 +191,8 @@ mod tests {
         assert_eq!(args.limits(), Limits::default());
         assert_eq!(args.max_concurrent_requests, DEFAULT_MAX_CONCURRENT_REQUESTS);
         assert_eq!(args.request_timeout_s, DEFAULT_REQUEST_TIMEOUT_S);
+        assert_eq!(args.max_connections, DEFAULT_MAX_CONNECTIONS);
+        assert_eq!(args.header_timeout_s, DEFAULT_HEADER_TIMEOUT_S);
     }
 
     #[test]
@@ -203,6 +212,8 @@ mod tests {
     fn limits_and_invite_days_refuse_values_outside_their_bounds() {
         assert!(Cli::try_parse_from(["akon-sync", "serve", "--max-devices", "0"]).is_err());
         assert!(Cli::try_parse_from(["akon-sync", "serve", "--max-concurrent-requests", "0"]).is_err());
+        assert!(Cli::try_parse_from(["akon-sync", "serve", "--max-connections", "0"]).is_err());
+        assert!(Cli::try_parse_from(["akon-sync", "serve", "--header-timeout-s", "0"]).is_err());
         assert!(Cli::try_parse_from(["akon-sync", "invite", "--days", "0"]).is_err());
         let too_long = (INVITE_TTL_MAX_DAYS + 1).to_string();
         assert!(Cli::try_parse_from(["akon-sync", "invite", "--days", too_long.as_str()]).is_err());

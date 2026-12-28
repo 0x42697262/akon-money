@@ -99,7 +99,26 @@ impl Drop for Running {
 
 /// Starts `serve` on a free loopback port with `extra` options and waits until it listens.
 pub fn start(dir: &Path, extra: &[&str]) -> Running {
-    let mut child = Command::new(BIN)
+    started(Command::new(BIN), dir, extra)
+}
+
+/// `start` with at most `files` open file descriptors (systemd's default soft limit is 1024).
+pub fn start_with_open_files(dir: &Path, extra: &[&str], files: u32) -> Running {
+    let mut command = Command::new("sh");
+    command.args(["-c", "ulimit -n \"$0\" && exec \"$@\"", &files.to_string(), BIN]);
+    started(command, dir, extra)
+}
+
+/// The resident memory of a running process, in bytes.
+pub fn resident_bytes(running: &Running) -> u64 {
+    let status = std::fs::read_to_string(format!("/proc/{}/status", running.child.id())).unwrap();
+    let line = status.lines().find(|line| line.starts_with("VmRSS:")).unwrap();
+    let kib: u64 = line.split_whitespace().nth(1).unwrap().parse().unwrap();
+    kib * 1024
+}
+
+fn started(mut command: Command, dir: &Path, extra: &[&str]) -> Running {
+    let mut child = command
         .args(["serve", "--data-dir", path(dir), "--port", "0"])
         .args(extra)
         .stdout(Stdio::null())
