@@ -76,8 +76,9 @@ which ADR 0029 accepted as the product.
   `IPAddressDeny=any`, `MemoryMax`, `TasksMax`, `UMask=0077`. `PrivateUsers` and `DynamicUser`
   are left out (no unit on the target uses user namespaces, and a static user keeps the admin
   tools simple). The container delegates no cgroup controller, so `MemoryMax` and `TasksMax` are
-  accepted but not enforced there; whether the BPF firewall applies is checked after the deploy
-  through `IPAccounting`. `disabledHardening` drops a directive a host proves it cannot apply.
+  accepted but not enforced there; neither is the BPF IP filter (`IPIngressBytes` reads
+  `[no data]` for every unit there, `cloudflared-tunnel` included, though all have
+  `IPAccounting=yes`), so the loopback bind is the network fence on that host. `disabledHardening` drops a directive a host proves it cannot apply.
 - **The contract suite runs against the real binary:** `scripts/tests/selfhost-contract.sh` starts
   `akon-sync serve` and runs every clock-free §19.3 case over HTTP with the app's real client
   code, invites minted by `akon-sync invite`; `server/selfhost/tests` add the client-address trust,
