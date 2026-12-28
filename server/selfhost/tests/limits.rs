@@ -62,8 +62,16 @@ fn answer(stream: &mut TcpStream) -> String {
     String::from_utf8_lossy(&raw).to_ascii_lowercase()
 }
 
-fn routes(running: &Running) -> Vec<String> {
-    running.log().into_iter().filter(|line| line.starts_with("method=")).collect()
+/// Whether a request line with `route` reaches the log (read by another thread) within a second.
+fn logged(running: &Running, route: &str) -> bool {
+    let wanted = format!("route={route} ");
+    (0..20).any(|_| {
+        let found = running.log().iter().any(|line| line.starts_with("method=") && line.contains(&wanted));
+        if !found {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        found
+    })
 }
 
 #[test]
@@ -74,7 +82,7 @@ fn a_request_over_the_concurrency_cap_is_answered_503_with_a_retry_after() {
     let reply = answer(&mut database_request(&running));
     assert!(reply.starts_with("http/1.1 503"), "{reply}");
     assert!(reply.contains("\r\nretry-after: "), "{reply}");
-    assert!(routes(&running).iter().any(|line| line.contains("route=busy")), "{:?}", running.log());
+    assert!(logged(&running, "busy"), "{:?}", running.log());
 }
 
 #[test]
@@ -84,7 +92,7 @@ fn a_body_that_stalls_is_answered_503_after_the_request_timeout() {
     let reply = answer(&mut stalled_upload(&running));
     assert!(reply.starts_with("http/1.1 503"), "{reply}");
     assert!(clock::elapsed(started) < Duration::from_secs(4), "{:?}", clock::elapsed(started));
-    assert!(routes(&running).iter().any(|line| line.contains("route=timeout")), "{:?}", running.log());
+    assert!(logged(&running, "timeout"), "{:?}", running.log());
 }
 
 #[test]
@@ -100,10 +108,13 @@ fn a_request_answered_on_its_timeout_keeps_its_place_until_its_database_work_end
     let asked = clock::start();
     let second = answer(&mut database_request(&running));
     assert!(second.starts_with("http/1.1 503"), "{second}");
-    assert!(clock::elapsed(asked) < Duration::from_millis(500), "the second request waited {:?}", clock::elapsed(asked));
-    let log = routes(&running);
-    assert!(log.iter().any(|line| line.contains("route=timeout")), "{log:?}");
-    assert!(log.iter().any(|line| line.contains("route=busy")), "the second request was let in: {log:?}");
+    assert!(
+        clock::elapsed(asked) < Duration::from_millis(500),
+        "the second request waited {:?}",
+        clock::elapsed(asked)
+    );
+    assert!(logged(&running, "timeout"), "{:?}", running.log());
+    assert!(logged(&running, "busy"), "the second request was let in: {:?}", running.log());
     holder.execute_batch("COMMIT").unwrap();
     std::thread::sleep(Duration::from_millis(500));
     let third = answer(&mut database_request(&running));
