@@ -16,6 +16,17 @@ with subtest("setup as the service user, then start"):
     machine.succeed("[ \"$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8790/v1/head)\" = 401 ]")
     machine.fail("curl -s --max-time 2 http://$(hostname -I | cut -d' ' -f1):8790/v1/head")
 
+with subtest("an admin command run as root never breaks the service (gate B round 2, R2-M-1)"):
+    machine.succeed("akon-sync account")
+    machine.succeed("akon-sync check")
+    for name in ["akon-sync-tools.lock", "akon-sync.lock"]:
+        machine.succeed(f"[ \"$(stat -c %U /var/lib/akon-sync/{name})\" = akon-sync ]")
+    raw = machine.succeed("grep -o '/nix/store/[^ ]*/bin/akon-sync' /etc/systemd/system/akon-sync.service | head -n 1").strip()
+    refused = machine.fail(f"{raw} account 2>&1")
+    assert "run it as" in refused, refused
+    machine.fail("sudo -u nobody akon-sync account")
+    machine.succeed("sudo -u akon-sync akon-sync check")
+
 with subtest("the invite command runs as the service user, from root or from itself only"):
     code = machine.succeed("akon-sync-invite").strip()
     assert len(code) == 23, code

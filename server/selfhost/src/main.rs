@@ -9,15 +9,32 @@ use akon_sync::admin;
 use akon_sync::clock;
 use akon_sync::config::{Cli, Command, ServeArgs};
 use akon_sync::constants::HOUSEKEEPING_INTERVAL_S;
-use akon_sync::database::{database_path, ensure_private_dir, fail, lock, open, Failure};
+use akon_sync::database::{database_path, ensure_private_dir, fail, lock, open, run_as_owner, Failure};
 use akon_sync::host::SelfHost;
 use akon_sync::http::{router, Server};
 use akon_sync::listen::{self, Connections};
 use clap::Parser;
 use tokio::sync::Semaphore;
 
+/// The data directory a command works in, when it has one (a check of another file has none).
+fn data_dir(command: &Command) -> Option<&std::path::Path> {
+    match command {
+        Command::Serve(args) => Some(&args.data.data_dir),
+        Command::Setup(dir) | Command::PublicKey(dir) => Some(&dir.data_dir),
+        Command::Invite(args) => Some(&args.data.data_dir),
+        Command::Backup(args) => Some(&args.data.data_dir),
+        Command::Restore(args) => Some(&args.data.data_dir),
+        Command::Check(args) => args.file.is_none().then_some(args.data.data_dir.as_path()),
+        Command::Account(args) => Some(&args.data.data_dir),
+    }
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let Some(Err(failure)) = data_dir(&cli.command).map(run_as_owner) {
+        eprintln!("akon-sync: {failure}");
+        return ExitCode::FAILURE;
+    }
     let outcome = match cli.command {
         Command::Serve(args) => serve(&args).map(|()| String::new()),
         Command::Setup(dir) => admin::setup(&dir.data_dir).inspect(|_| {

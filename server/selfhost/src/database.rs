@@ -4,7 +4,7 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -16,6 +16,11 @@ use crate::constants::{
     BUSY_TIMEOUT_MS, DATABASE_FILE, INTEGRITY_OK, LOCK_FILE, NOT_OWNER_BITS, PRIVATE_DIR_MODE, SECRET_FILE_MODE,
     TOOLS_LOCK_FILE,
 };
+
+/// Where Linux tells a process its user ids, and which of them is the effective one.
+const PROC_STATUS: &str = "/proc/self/status";
+const PROC_UID_FIELD: &str = "Uid:";
+const EFFECTIVE_UID_INDEX: usize = 1;
 
 /// The scope prefixes of the roles' tables: every table of an akon-sync database has one.
 const SCOPE_PREFIXES: [&str; 4] = ["a_", "names_", "addresses_", "invites_"];
@@ -80,6 +85,37 @@ pub fn account_ids(connection: &Connection) -> rusqlite::Result<Vec<Uuid>> {
 
 pub fn database_path(data_dir: &Path) -> PathBuf {
     data_dir.join(DATABASE_FILE)
+}
+
+/// The process's effective user id (Linux: the second id of `Uid:` in `/proc/self/status`).
+fn effective_uid() -> Result<u32, Failure> {
+    let status = fs::read_to_string(PROC_STATUS).map_err(|error| fail("cannot read this process's user id", error))?;
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix(PROC_UID_FIELD))
+        .and_then(|ids| ids.split_whitespace().nth(EFFECTIVE_UID_INDEX))
+        .and_then(|id| id.parse().ok())
+        .ok_or_else(|| Failure("cannot read this process's user id".to_string()))
+}
+
+/// Refuses to go on unless this process runs as the data directory's owner (the service user), so
+/// every file a command creates there (the database, its log, the lock files) stays the service's:
+/// one admin command run as root would otherwise leave files the service cannot open. A missing
+/// directory is created by this run, as its owner.
+pub fn run_as_owner(data_dir: &Path) -> Result<(), Failure> {
+    let Ok(metadata) = fs::metadata(data_dir) else {
+        return Ok(());
+    };
+    let me = effective_uid()?;
+    if metadata.uid() == me {
+        return Ok(());
+    }
+    Err(Failure(format!(
+        "{dir} belongs to uid {owner}, but this runs as uid {me}: run it as the owner of {dir} \
+         (sudo -u akon-sync akon-sync …), so every file it makes there stays the service's",
+        dir = data_dir.display(),
+        owner = metadata.uid(),
+    )))
 }
 
 /// Creates the data directory (0700) if it is missing.

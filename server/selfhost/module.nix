@@ -51,6 +51,19 @@ let
     esac
   '';
 
+  # `akon-sync` on the PATH: every admin command (account, backup, check, restore, …) runs as the
+  # service user, so a file it creates in the data directory stays the service's. Run as root it
+  # switches to that user; run as anyone else it refuses. The binary itself also refuses to run as
+  # anyone but the data directory's owner.
+  adminCommand = pkgs.writeShellScriptBin "akon-sync" ''
+    set -eu
+    case "$(${pkgs.coreutils}/bin/id -un)" in
+      root) exec ${pkgs.util-linux}/bin/runuser -u akon-sync -- ${lib.getExe cfg.package} "$@" ;;
+      akon-sync) exec ${lib.getExe cfg.package} "$@" ;;
+      *) echo "akon-sync: run it as root (sudo) or as akon-sync" >&2; exit 1 ;;
+    esac
+  '';
+
   # The systemd hardening of both units. A directive the host cannot apply (a container may lack
   # a kernel feature) is dropped by naming it in `disabledHardening`; the README lists what was
   # checked on the target host.
@@ -268,12 +281,17 @@ in
     };
     users.groups.akon-sync = { };
 
-    environment.systemPackages = [ cfg.package inviteCommand ];
+    environment.systemPackages = [ adminCommand inviteCommand ];
 
     # The data directory exists from the first boot: the runbook's `setup` runs before the service
     # has ever started, so StateDirectory has not created it yet.
+    # The lock files too, so whoever runs the first admin command, they are the service's.
     systemd.tmpfiles.rules =
       [ "d ${cfg.dataDir} 0700 akon-sync akon-sync -" ]
+      ++ [
+        "f ${cfg.dataDir}/akon-sync.lock 0600 akon-sync akon-sync -"
+        "f ${cfg.dataDir}/akon-sync-tools.lock 0600 akon-sync akon-sync -"
+      ]
       ++ optional (cfg.backupDir != null) "d ${cfg.backupDir} 0700 akon-sync akon-sync -";
 
     systemd.services.akon-sync = {

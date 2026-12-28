@@ -95,3 +95,26 @@ fn the_invite_command_runs_as_the_service_user() {
 fn the_server_may_open_more_files_than_connections() {
     assert!(MODULE.contains("LimitNOFILE = cfg.maxConnections + extraOpenFiles;"));
 }
+
+#[test]
+fn every_admin_command_on_the_path_runs_as_the_service_user() {
+    assert!(
+        MODULE.contains("environment.systemPackages = [ adminCommand inviteCommand ];"),
+        "the raw binary is on the PATH"
+    );
+    let start = MODULE.find("adminCommand = pkgs.writeShellScriptBin \"akon-sync\"").expect("no akon-sync wrapper");
+    let script = &MODULE[start..start + MODULE[start..].find("'';\n").unwrap()];
+    assert!(
+        script.contains("root) exec ${pkgs.util-linux}/bin/runuser -u akon-sync -- ${lib.getExe cfg.package} \"$@\""),
+        "{script}"
+    );
+    assert!(script.contains("exit 1"), "{script}");
+}
+
+#[test]
+fn the_lock_files_are_the_services_from_the_first_boot() {
+    for lock in ["akon-sync.lock", "akon-sync-tools.lock"] {
+        let rule = format!("\"f ${{cfg.dataDir}}/{lock} 0600 akon-sync akon-sync -\"");
+        assert!(MODULE.contains(&rule), "no tmpfiles rule {rule}");
+    }
+}

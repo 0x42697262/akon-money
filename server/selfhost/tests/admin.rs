@@ -81,3 +81,40 @@ fn check_passes_a_sound_database_and_fails_a_damaged_one() {
     let failed = akon(&["check", "--data-dir", path(&dir), "--file", path(&damaged)]);
     assert!(!failed.status.success());
 }
+
+/// The effective user id of this test, from `/proc/self/status`.
+fn effective_uid() -> u32 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let line = status.lines().find(|line| line.starts_with("Uid:")).unwrap();
+    line.split_whitespace().nth(2).unwrap().parse().unwrap()
+}
+
+#[test]
+fn every_command_refuses_to_run_as_anyone_but_the_data_directorys_owner() {
+    assert_ne!(effective_uid(), 0, "this test needs a data directory another user owns: run it as a normal user");
+    let foreign = "/";
+    let copies = data_dir("owner-copies");
+    let backup = copies.join("sync-20260101T000000Z.db");
+    let account = "0123456789ab4def8123456789abcdef";
+    let commands: [&[&str]; 9] = [
+        &["setup"],
+        &["public-key"],
+        &["invite"],
+        &["invite", "--list"],
+        &["backup", path(&copies)],
+        &["restore", path(&backup)],
+        &["check"],
+        &["account", "--delete", account],
+        &["serve", "--port", "0"],
+    ];
+    for command in commands {
+        let mut args = command.to_vec();
+        args.extend(["--data-dir", foreign]);
+        let refused = akon(&args);
+        assert!(!refused.status.success(), "{command:?} ran");
+        let message = errors(&refused);
+        assert!(message.contains("run it as the owner of /"), "{command:?}: {message}");
+        assert!(message.contains("sudo -u"), "{command:?}: {message}");
+    }
+    assert!(!copies.exists(), "a refused backup created its directory");
+}

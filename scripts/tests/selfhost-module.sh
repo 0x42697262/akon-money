@@ -62,8 +62,8 @@ check "the data directory is created at boot, before the first setup" \
   "'d /var/lib/akon-sync 0700 akon-sync akon-sync -' in d['tmpfiles']"
 check "backups go to /var/backup/akon-sync by default, with the timer on" \
   "'d /var/backup/akon-sync 0700 akon-sync akon-sync -' in d['tmpfiles'] and d['backupTimer']"
-check "a custom data directory is created too" \
-  "d['customDataDir'] == ['d /srv/akon 0700 akon-sync akon-sync -']"
+check "a custom data directory is created too, with its lock files the service's" \
+  "d['customDataDir'] == ['d /srv/akon 0700 akon-sync akon-sync -', 'f /srv/akon/akon-sync.lock 0600 akon-sync akon-sync -', 'f /srv/akon/akon-sync-tools.lock 0600 akon-sync akon-sync -']"
 check "the server may open more files than its connections" \
   "d['limitNofile'] > 256 and '--max-connections 256' in d['execStart']"
 check "the server listens on the loopback" "'--listen 127.0.0.1 ' in d['execStart']"
