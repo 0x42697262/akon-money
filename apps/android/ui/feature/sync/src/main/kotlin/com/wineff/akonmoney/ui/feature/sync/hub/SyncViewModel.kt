@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.sync.SyncActivity
 import com.wineff.akonmoney.domain.sync.SyncDevice
 import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.domain.sync.SyncStatus
 import com.wineff.akonmoney.ui.core.state.LoadRetry
@@ -41,7 +42,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 
-private class Loaded(val load: LoadState, val status: SyncStatus?)
+private class Loaded(val load: LoadState, val status: SyncStatus?, val schedule: SyncSchedule? = null)
 
 private class Overlay(val dialog: SyncDialog?, val error: ErrorCode?, val task: HubTask?)
 
@@ -67,8 +68,7 @@ class SyncViewModel(
     val serverAddress: String? get() = sync.serverAddress
 
     private val loaded: Flow<Loaded> =
-        sync.status()
-            .map { Loaded(LoadState.Content, it) }
+        combine(sync.status(), sync.schedule()) { status, schedule -> Loaded(LoadState.Content, status, schedule) }
             .recoverLoad(loadRetry) { Loaded(LoadState.Error, null) }
 
     private val live: Flow<Boolean> =
@@ -100,6 +100,7 @@ class SyncViewModel(
                 task = layer.task,
                 key = key,
                 rotationOwed = source.status?.rotationOwed == true,
+                schedule = source.schedule,
             )
         }.stateIn(
             viewModelScope,

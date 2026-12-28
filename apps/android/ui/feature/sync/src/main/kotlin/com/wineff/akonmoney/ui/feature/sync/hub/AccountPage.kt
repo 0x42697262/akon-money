@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.sync.SyncActivity
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.domain.sync.SyncStatus
 import com.wineff.akonmoney.ui.core.TestTags
@@ -48,6 +49,7 @@ import com.wineff.akonmoney.ui.core.format.DateFormats
 import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.SyncIcons
+import com.wineff.akonmoney.ui.core.settings.widget.ChevronWidget
 import com.wineff.akonmoney.ui.core.settings.widget.PreferenceGroupHeader
 import com.wineff.akonmoney.ui.core.settings.widget.TextPreferenceWidget
 import com.wineff.akonmoney.ui.core.theme.padding
@@ -117,7 +119,7 @@ fun AccountPage(state: SyncHubState, actions: SyncActions, snackbarHostState: Sn
             }
             devices(state, actions)
             item(key = KEY_SECURITY) { SecurityGroup(actions) }
-            item(key = KEY_DEVICE) { ThisDeviceGroup(actions) }
+            item(key = KEY_DEVICE) { ThisDeviceGroup(state.schedule, actions) }
             item(key = KEY_PRIVACY) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
@@ -504,9 +506,19 @@ private fun SecurityGroup(actions: SyncActions) {
 }
 
 @Composable
-private fun ThisDeviceGroup(actions: SyncActions) {
+private fun ThisDeviceGroup(schedule: SyncSchedule?, actions: SyncActions) {
     Column {
         PreferenceGroupHeader(title = stringResource(R.string.sync_group_this_device))
+        if (schedule != null) {
+            TextPreferenceWidget(
+                modifier = Modifier.testTag(TestTags.SYNC_SCHEDULE),
+                title = stringResource(R.string.sync_schedule_title),
+                subtitle = scheduleSummary(schedule),
+                icon = SyncIcons.Sync,
+                widget = { ChevronWidget() },
+                onPreferenceClick = actions.onSchedule,
+            )
+        }
         TextPreferenceWidget(
             modifier = Modifier.testTag(TestTags.SYNC_SIGN_OUT),
             title = stringResource(R.string.sync_sign_out),

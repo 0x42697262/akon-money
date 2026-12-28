@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.sync.PassphraseStrength
 import com.wineff.akonmoney.domain.sync.SignInConfirmations
 import com.wineff.akonmoney.domain.sync.SignInResult
 import com.wineff.akonmoney.domain.sync.SyncActivity
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.ffi.AutomaticBackupOut
 import com.wineff.akonmoney.ffi.DeviceOut
@@ -167,12 +168,12 @@ private class CountingScheduler : SyncScheduling {
     var periodic = 0
     val delays = mutableListOf<Long>()
 
-    override fun requestSync(delaySeconds: Long) {
+    override fun requestSync(delaySeconds: Long, schedule: SyncSchedule) {
         requests++
         delays += delaySeconds
     }
 
-    override fun schedulePeriodic() {
+    override fun schedulePeriodic(schedule: SyncSchedule) {
         periodic++
     }
 

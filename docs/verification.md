@@ -459,6 +459,28 @@ the first sign-up on the phone, export a `.db` backup from **Backup and restore*
   deleted" → **Keep the data on this phone** → signed out, data intact.
 - [ ] **About** lists curve25519-dalek, subtle (BSD-3-Clause) and the SecLists passwords blocklist
   (MIT); tapping one shows its notice.
+- [ ] Signed out, **Settings → General** shows a **Sync** group with one row, **Sync and account**,
+  which opens the sync page; a build without a server shows no Sync group.
+- [ ] Signed in on A, the status page's **This device → Sync schedule** reads "Checks every hour" and
+  opens **Sync** settings with: Sync when the app opens on, Background check Every hour, Upload
+  after an edit After 10 seconds, Use mobile data on, Only while charging off.
+- [ ] Set **Use mobile data** off and **Only while charging** on: the status page reads "Checks every
+  hour · Wi-Fi only · While charging". On mobile data, unplugged, add an expense on A: it waits
+  (the status page counts it); plug in on Wi-Fi: it reaches B. **Sync now** still runs at once.
+- [ ] **Upload after an edit → Right away**: an edit on A reaches B within seconds; **Only on Sync
+  now**: it waits until **Sync now**. **After 1 minute**: about a minute.
+- [ ] Edit on B, then open A from the launcher (not from recents within a minute of its last sync):
+  A shows B's edit without **Sync now**. Turn **Sync when the app opens** off: reopening A no
+  longer syncs on its own. Switching apps back to A within a minute of a sync does not sync again.
+- [ ] **Background check → Off**: A no longer syncs in the background (leave it closed for over an
+  hour, then check B's edit is not on A until it is opened); set it back to **Every 15 minutes**:
+  background syncs resume (`adb shell dumpsys jobscheduler` lists the periodic job with a 15-minute
+  interval).
+- [ ] Change the schedule on A: B's schedule stays as it was (the setting never syncs). Restoring a
+  `.db` backup on A brings back the schedule saved in it (only on A); it takes effect the next time
+  the app opens.
+- [ ] Upgrade from 0.8.1 while signed in: without opening Settings, the background check runs
+  every hour (it was every 6 hours before) after the first app open.
 - [ ] Large text (font size at the largest step): the sync pages, the recovery key and the meter show
   no clipped text.
 

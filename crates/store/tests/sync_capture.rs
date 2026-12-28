@@ -204,7 +204,18 @@ fn device_only_keys_are_never_captured() {
     }
     assert_eq!(outbox_len(&conn), 0);
     assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_entity WHERE kind = 'setting'"), 0);
-    assert_eq!(count(&conn, "SELECT COUNT(*) FROM app_state"), 3);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM app_state"), 4);
+    assert_register_matches_tables(&conn);
+}
+
+#[test]
+fn the_sync_schedule_is_device_only_and_never_captured() {
+    let mut conn = signed_in();
+    let schedule = r#"{"sync_on_open":false,"background_check":"off"}"#;
+    store::write::app_state::put(&mut conn, "akon-money:sync-schedule:v1", schedule, now()).unwrap();
+    assert_eq!(outbox_len(&conn), 0);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_entity WHERE payload LIKE '%sync-schedule%'"), 0);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM app_state WHERE key = 'akon-money:sync-schedule:v1'"), 1);
     assert_register_matches_tables(&conn);
 }
 

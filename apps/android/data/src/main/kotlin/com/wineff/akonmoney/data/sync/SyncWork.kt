@@ -14,26 +14,30 @@ import androidx.work.WorkerParameters
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.sync.SyncActivity
 import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import java.util.concurrent.TimeUnit
 
 class WorkManagerSyncScheduling(private val workManager: () -> WorkManager) : SyncScheduling {
-    private val constraints = Constraints.Builder().setRequiredNetworkType(SyncWorkPlan.NETWORK).build()
-
-    override fun requestSync(delaySeconds: Long) {
+    override fun requestSync(delaySeconds: Long, schedule: SyncSchedule) {
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
-            .setConstraints(constraints)
+            .setConstraints(constraintsOf(schedule))
             .setInitialDelay(delaySeconds.coerceIn(0L, SyncWorkPlan.MAX_DELAY_SECONDS), TimeUnit.SECONDS)
             .setBackoffCriteria(SyncWorkPlan.BACKOFF_POLICY, SyncWorkPlan.BACKOFF_SECONDS, TimeUnit.SECONDS)
             .build()
         workManager().enqueueUniqueWork(SyncConstants.WORK_NOW, ExistingWorkPolicy.REPLACE, request)
     }
 
-    override fun schedulePeriodic() {
-        val request = PeriodicWorkRequestBuilder<SyncWorker>(SyncWorkPlan.PERIODIC_HOURS, TimeUnit.HOURS)
-            .setConstraints(constraints)
+    override fun schedulePeriodic(schedule: SyncSchedule) {
+        val interval = SyncWorkPlan.intervalMillis(schedule.backgroundCheck)
+        if (interval == null) {
+            workManager().cancelUniqueWork(SyncConstants.WORK_PERIODIC)
+            return
+        }
+        val request = PeriodicWorkRequestBuilder<SyncWorker>(interval, TimeUnit.MILLISECONDS)
+            .setConstraints(constraintsOf(schedule))
             .setBackoffCriteria(SyncWorkPlan.BACKOFF_POLICY, SyncWorkPlan.BACKOFF_SECONDS, TimeUnit.SECONDS)
             .build()
-        workManager().enqueueUniquePeriodicWork(SyncConstants.WORK_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+        workManager().enqueueUniquePeriodicWork(SyncConstants.WORK_PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     override fun cancelAll() {
@@ -41,6 +45,11 @@ class WorkManagerSyncScheduling(private val workManager: () -> WorkManager) : Sy
         workManager().cancelUniqueWork(SyncConstants.WORK_PERIODIC)
     }
 }
+
+private fun constraintsOf(schedule: SyncSchedule): Constraints = Constraints.Builder()
+    .setRequiredNetworkType(SyncWorkPlan.network(schedule))
+    .setRequiresCharging(schedule.onlyWhileCharging)
+    .build()
 
 class SyncWorker(context: Context, parameters: WorkerParameters, private val sync: SyncRepository) :
     CoroutineWorker(context, parameters) {

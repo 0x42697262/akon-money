@@ -20,6 +20,7 @@ object ScreenNames {
     const val SETTINGS_TAGS = "settings_tags"
     const val SETTINGS_ADVANCED = "settings_advanced"
     const val SETTINGS_CURRENCY = "settings_currency"
+    const val SETTINGS_SYNC = "settings_sync"
     const val DEBUG_LOG = "debug_log"
     const val LIFESTYLE_INFLATION = "lifestyle_inflation"
     const val PROJECTION = "projection"
@@ -56,6 +57,7 @@ private val screenNames: Map<Route, String> =
         Route.SettingsTags to ScreenNames.SETTINGS_TAGS,
         Route.SettingsAdvanced to ScreenNames.SETTINGS_ADVANCED,
         Route.SettingsCurrency to ScreenNames.SETTINGS_CURRENCY,
+        Route.SettingsSync to ScreenNames.SETTINGS_SYNC,
         Route.DebugLog to ScreenNames.DEBUG_LOG,
         Route.LifestyleInflation to ScreenNames.LIFESTYLE_INFLATION,
         Route.Projection to ScreenNames.PROJECTION,

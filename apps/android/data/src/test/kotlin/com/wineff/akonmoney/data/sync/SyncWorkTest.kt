@@ -7,6 +7,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
@@ -14,6 +15,8 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.wineff.akonmoney.data.FakeStore
 import com.wineff.akonmoney.data.fakeRunner
+import com.wineff.akonmoney.domain.sync.BackgroundCheck
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.ffi.FfiException
 import com.wineff.akonmoney.ffi.SyncClientInterface
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
@@ -50,12 +54,84 @@ class SyncWorkTest {
         WorkManager.getInstance(context).getWorkInfosForUniqueWork(name).get()
 
     @Test
-    fun `the plan is a connected network and exponential backoff from 30 s, a run 10 s after a request, every 6 h`() {
-        assertEquals(NetworkType.CONNECTED, SyncWorkPlan.NETWORK)
+    fun `the plan is exponential backoff from 30 s, a run 10 s after a request, any network unless told otherwise`() {
         assertEquals(BackoffPolicy.EXPONENTIAL, SyncWorkPlan.BACKOFF_POLICY)
         assertEquals(RETRY_WAIT, SyncWorkPlan.BACKOFF_SECONDS)
         assertEquals(10L, SyncWorkPlan.AFTER_REQUEST_DELAY_SECONDS)
-        assertEquals(6L, SyncWorkPlan.PERIODIC_HOURS)
+        assertEquals(NetworkType.CONNECTED, SyncWorkPlan.network(SyncSchedule()))
+        assertEquals(NetworkType.UNMETERED, SyncWorkPlan.network(SyncSchedule(mobileData = false)))
+    }
+
+    @Test
+    fun `each background check has its interval, the shortest being WorkManager's minimum, and off has none`() {
+        val intervals =
+            mapOf(
+                BackgroundCheck.FifteenMinutes to PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS,
+                BackgroundCheck.Hourly to TimeUnit.HOURS.toMillis(1),
+                BackgroundCheck.SixHours to TimeUnit.HOURS.toMillis(6),
+                BackgroundCheck.TwelveHours to TimeUnit.HOURS.toMillis(12),
+                BackgroundCheck.Daily to TimeUnit.DAYS.toMillis(1),
+                BackgroundCheck.Off to null,
+            )
+        assertEquals(TimeUnit.MINUTES.toMillis(15), PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS)
+        assertEquals(BackgroundCheck.entries.toSet(), intervals.keys)
+        intervals.forEach { (check, millis) -> assertEquals(millis, SyncWorkPlan.intervalMillis(check), check.name) }
+    }
+
+    @Test
+    fun `each background check schedules the periodic run at its interval`() {
+        val scheduling = WorkManagerSyncScheduling { WorkManager.getInstance(context) }
+        BackgroundCheck.entries.filter { it != BackgroundCheck.Off }.forEach { check ->
+            scheduling.schedulePeriodic(SyncSchedule(backgroundCheck = check))
+            val info = infos(SyncConstants.WORK_PERIODIC).single { it.state == WorkInfo.State.ENQUEUED }
+            assertEquals(SyncWorkPlan.intervalMillis(check), info.periodicityInfo?.repeatIntervalMillis, check.name)
+        }
+    }
+
+    @Test
+    fun `a changed schedule updates the periodic run in place with its new interval and conditions`() {
+        val scheduling = WorkManagerSyncScheduling { WorkManager.getInstance(context) }
+        scheduling.schedulePeriodic(SyncSchedule())
+        val first = infos(SyncConstants.WORK_PERIODIC).single()
+        assertEquals(TimeUnit.HOURS.toMillis(1), first.periodicityInfo?.repeatIntervalMillis)
+        assertEquals(NetworkType.CONNECTED, first.constraints.requiredNetworkType)
+        assertFalse(first.constraints.requiresCharging())
+        scheduling.schedulePeriodic(
+            SyncSchedule(backgroundCheck = BackgroundCheck.SixHours, mobileData = false, onlyWhileCharging = true),
+        )
+        val updated = infos(SyncConstants.WORK_PERIODIC).single()
+        assertEquals(first.id, updated.id)
+        assertEquals(WorkInfo.State.ENQUEUED, updated.state)
+        assertEquals(TimeUnit.HOURS.toMillis(6), updated.periodicityInfo?.repeatIntervalMillis)
+        assertEquals(NetworkType.UNMETERED, updated.constraints.requiredNetworkType)
+        assertTrue(updated.constraints.requiresCharging())
+    }
+
+    @Test
+    fun `turning the background check off cancels only the periodic run, and turning it on again schedules it`() {
+        val scheduling = WorkManagerSyncScheduling { WorkManager.getInstance(context) }
+        scheduling.schedulePeriodic(SyncSchedule())
+        scheduling.requestSync()
+        scheduling.schedulePeriodic(SyncSchedule(backgroundCheck = BackgroundCheck.Off))
+        assertEquals(WorkInfo.State.CANCELLED, infos(SyncConstants.WORK_PERIODIC).single().state)
+        assertEquals(WorkInfo.State.ENQUEUED, infos(SyncConstants.WORK_NOW).single().state)
+        scheduling.schedulePeriodic(SyncSchedule(backgroundCheck = BackgroundCheck.Daily))
+        val again = infos(SyncConstants.WORK_PERIODIC).single { it.state == WorkInfo.State.ENQUEUED }
+        assertEquals(TimeUnit.DAYS.toMillis(1), again.periodicityInfo?.repeatIntervalMillis)
+    }
+
+    @Test
+    fun `a requested run follows the schedule's network and charging conditions`() {
+        val scheduling = WorkManagerSyncScheduling { WorkManager.getInstance(context) }
+        scheduling.requestSync(0, SyncSchedule(mobileData = false, onlyWhileCharging = true))
+        val strict = infos(SyncConstants.WORK_NOW).single()
+        assertEquals(NetworkType.UNMETERED, strict.constraints.requiredNetworkType)
+        assertTrue(strict.constraints.requiresCharging())
+        assertEquals(0L, strict.initialDelayMillis)
+        scheduling.requestSync(RETRY_WAIT, SyncSchedule())
+        val relaxed = infos(SyncConstants.WORK_NOW).single { it.state == WorkInfo.State.ENQUEUED }
+        assertEquals(NetworkType.CONNECTED, relaxed.constraints.requiredNetworkType)
+        assertFalse(relaxed.constraints.requiresCharging())
     }
 
     @Test
@@ -74,13 +150,13 @@ class SyncWorkTest {
     }
 
     @Test
-    fun `the periodic run is kept when asked again, every 6 hours on a connected network, and both stop on cancel`() {
+    fun `the periodic run is kept when asked again, every hour on a connected network, and both stop on cancel`() {
         val scheduling = WorkManagerSyncScheduling { WorkManager.getInstance(context) }
-        scheduling.schedulePeriodic()
+        scheduling.schedulePeriodic(SyncSchedule())
         val first = infos(SyncConstants.WORK_PERIODIC).single()
-        scheduling.schedulePeriodic()
+        scheduling.schedulePeriodic(SyncSchedule())
         assertEquals(first.id, infos(SyncConstants.WORK_PERIODIC).single().id)
-        assertEquals(TimeUnit.HOURS.toMillis(SyncWorkPlan.PERIODIC_HOURS), first.periodicityInfo?.repeatIntervalMillis)
+        assertEquals(TimeUnit.HOURS.toMillis(1), first.periodicityInfo?.repeatIntervalMillis)
         assertEquals(NetworkType.CONNECTED, first.constraints.requiredNetworkType)
         scheduling.requestSync()
         scheduling.cancelAll()
@@ -173,9 +249,9 @@ class SyncWorkTest {
     }
 
     private object NoScheduling : SyncScheduling {
-        override fun requestSync(delaySeconds: Long) = Unit
+        override fun requestSync(delaySeconds: Long, schedule: SyncSchedule) = Unit
 
-        override fun schedulePeriodic() = Unit
+        override fun schedulePeriodic(schedule: SyncSchedule) = Unit
 
         override fun cancelAll() = Unit
     }

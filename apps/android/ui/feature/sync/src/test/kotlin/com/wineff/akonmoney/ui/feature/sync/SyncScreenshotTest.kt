@@ -3,20 +3,26 @@ package com.wineff.akonmoney.ui.feature.sync
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.error.SyncEntityKind
 import com.wineff.akonmoney.domain.error.SyncTamperCheck
+import com.wineff.akonmoney.domain.sync.BackgroundCheck
 import com.wineff.akonmoney.domain.sync.OversizedValue
 import com.wineff.akonmoney.domain.sync.PassphraseAssessment
 import com.wineff.akonmoney.domain.sync.PassphraseStrength
 import com.wineff.akonmoney.domain.sync.RecoveryKeyNotice
 import com.wineff.akonmoney.domain.sync.SettingScreen
 import com.wineff.akonmoney.domain.sync.SyncActivity
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.domain.sync.SyncState
+import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
@@ -93,7 +99,8 @@ private val OVERSIZED =
         OversizedValue(SyncEntityKind.Setting, "akon-money:metrics:unknown:v9"),
         OversizedValue(SyncEntityKind.Expense, null),
     )
-private val ACCOUNT = SyncHubState(load = LoadState.Content, status = status(), devices = DEVICES)
+private val ACCOUNT =
+    SyncHubState(load = LoadState.Content, status = status(), devices = DEVICES, schedule = SyncSchedule())
 
 private fun key(step: KeyStep = KeyStep.Show, error: ErrorCode? = null, leaving: Boolean = false) =
     RecoveryKeyUi(RecoveryKey(KEY.toCharArray()), step, error, leaving = leaving)
@@ -107,10 +114,19 @@ abstract class SyncScreens(private val suffix: String, private val theme: ThemeM
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun capture(name: String, spinning: Boolean = false, content: @Composable () -> Unit) {
+    private fun capture(
+        name: String,
+        spinning: Boolean = false,
+        scrollTo: String? = null,
+        content: @Composable () -> Unit,
+    ) {
         composeRule.mainClock.autoAdvance = !spinning
         composeRule.setContent { AkonTheme(themeMode = theme) { content() } }
         composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        scrollTo?.let { tag ->
+            composeRule.onNodeWithTag(TestTags.SYNC_ACCOUNT).performScrollToNode(hasTestTag(tag))
+            composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        }
         captureScreenRoboImage("src/test/screenshots/sync-$name$suffix.png")
     }
 
@@ -144,6 +160,20 @@ abstract class SyncScreens(private val suffix: String, private val theme: ThemeM
 
     @Test
     fun account() = capture("account") { Hub(ACCOUNT.copy(activity = SyncActivity.Done(12, 3))) }
+
+    @Test
+    fun accountSchedule() = capture("account-schedule", scrollTo = TestTags.SYNC_SCHEDULE) {
+        Hub(
+            ACCOUNT.copy(
+                schedule =
+                SyncSchedule(
+                    backgroundCheck = BackgroundCheck.SixHours,
+                    mobileData = false,
+                    onlyWhileCharging = true,
+                ),
+            ),
+        )
+    }
 
     @Test
     fun accountWaiting() =

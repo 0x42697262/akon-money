@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.error.SyncEntityKind
 import com.wineff.akonmoney.domain.sync.OversizedValue
 import com.wineff.akonmoney.domain.sync.SettingScreen
 import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.ffi.OversizedValueOut
 import com.wineff.akonmoney.ffi.RecoveryKeyNoticeOut
 import com.wineff.akonmoney.ffi.SyncClientInterface
@@ -155,9 +156,9 @@ class RotationOwedTest {
 }
 
 private object UnusedScheduling : SyncScheduling {
-    override fun requestSync(delaySeconds: Long) = Unit
+    override fun requestSync(delaySeconds: Long, schedule: SyncSchedule) = Unit
 
-    override fun schedulePeriodic() = Unit
+    override fun schedulePeriodic(schedule: SyncSchedule) = Unit
 
     override fun cancelAll() = Unit
 }

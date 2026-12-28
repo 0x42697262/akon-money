@@ -6,6 +6,7 @@ import com.wineff.akonmoney.data.fakeRunner
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.ffi.AutomaticBackupKind
 import com.wineff.akonmoney.ffi.AutomaticBackupOut
 import com.wineff.akonmoney.ffi.SyncClientInterface
@@ -100,9 +101,9 @@ class AutomaticBackupExportTest {
 }
 
 private object UnusedScheduler : SyncScheduling {
-    override fun requestSync(delaySeconds: Long) = Unit
+    override fun requestSync(delaySeconds: Long, schedule: SyncSchedule) = Unit
 
-    override fun schedulePeriodic() = Unit
+    override fun schedulePeriodic(schedule: SyncSchedule) = Unit
 
     override fun cancelAll() = Unit
 }

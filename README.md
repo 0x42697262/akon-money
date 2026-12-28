@@ -127,6 +127,13 @@ configured server says so ("Sync isn't available in this build").
   reset either, including us. The data on each phone stays on that phone.
 - Automatic backups written before a sign-in are listed under Backup and restore, with their
   sizes, to export or delete.
+- **Settings → General → Sync** sets when this phone syncs on its own (the status page shows it in
+  plain words, such as "Checks every hour · Wi-Fi only", and links there): sync when the app opens
+  (on; skipped within a minute of the last sync), a background check every 15 minutes, hour
+  (default), 6 or 12 hours, once a day or never, uploading an edit right away, after 10 seconds
+  (default), after a minute or only on **Sync now**, whether to use mobile data (on) and whether
+  to wait for charging (off). These settings stay on the phone and never sync; **Sync now** always
+  runs right away. Signed out, the group only links to Sync and account.
 
 ### CSV import and export
 - **Export CSV…** lets you choose, reorder and rename columns. Options: tag IDs instead of names,

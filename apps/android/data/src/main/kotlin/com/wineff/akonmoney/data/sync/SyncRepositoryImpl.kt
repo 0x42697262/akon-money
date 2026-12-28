@@ -3,6 +3,8 @@ package com.wineff.akonmoney.data.sync
 import com.wineff.akonmoney.data.DataMessages
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.toDomain
+import com.wineff.akonmoney.data.preferences.PreferenceKeys
+import com.wineff.akonmoney.data.preferences.appStateValues
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.error.logName
@@ -20,6 +22,7 @@ import com.wineff.akonmoney.domain.sync.SignedUp
 import com.wineff.akonmoney.domain.sync.SyncActivity
 import com.wineff.akonmoney.domain.sync.SyncDevice
 import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.domain.sync.SyncStatus
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -56,9 +60,13 @@ internal class SyncRepositoryImpl(
     private val backupFiles: AutomaticBackupFiles? = null,
     override val serverAddress: String? = null,
     private val rotationOwed: RotationOwedRecord = RotationOwedRecord(null),
+    private val now: () -> Long = runner.clock::millis,
 ) : SyncRepository {
     private val engine: SyncClientInterface? by lazy(client)
     private val running = MutableStateFlow<SyncActivity>(SyncActivity.Idle)
+
+    @Volatile
+    private var lastEndedAtMillis: Long? = null
 
     override fun status(): Flow<SyncStatus> {
         if (!configured) return flowOf(NOT_CONFIGURED)
@@ -115,7 +123,7 @@ internal class SyncRepositoryImpl(
                     SignedUp(charsOf(out.recoveryKey), out.strength.toDomain())
                 }
             }
-        }.also { scheduler.schedulePeriodic() }
+        }.also { scheduler.schedulePeriodic(savedSchedule()) }
 
     override suspend fun signIn(
         accountName: String,
@@ -123,7 +131,7 @@ internal class SyncRepositoryImpl(
         confirm: SignInConfirmations,
     ): SignInResult = flow { client ->
         withSecret(passphrase) { bytes -> client.signIn(accountName, bytes, confirm.toFfi()).toDomain() }
-    }.also { scheduler.schedulePeriodic() }
+    }.also { scheduler.schedulePeriodic(savedSchedule()) }
 
     override suspend fun recover(
         accountName: String,
@@ -136,7 +144,7 @@ internal class SyncRepositoryImpl(
                 client.recover(accountName, key, passphrase, confirm.toFfi()).toDomain()
             }
         }
-    }.also { scheduler.schedulePeriodic() }
+    }.also { scheduler.schedulePeriodic(savedSchedule()) }
 
     override suspend fun confirmRecoveryKey(lastGroup: CharArray) = flow { client ->
         withSecret(lastGroup) { bytes -> client.confirmRecoveryKey(bytes) }
@@ -217,21 +225,54 @@ internal class SyncRepositoryImpl(
             result = SyncActivity.Done(run.pulled.toLong(), run.pushed.toLong())
         } catch (failure: DomainError) {
             result = SyncActivity.Failed(failure.code)
-            SyncOutcome.retryAfterSeconds(failure.code)?.let { seconds -> scheduler.requestSync(boundedDelay(seconds)) }
+            SyncOutcome.retryAfterSeconds(failure.code)?.let { seconds ->
+                scheduler.requestSync(boundedDelay(seconds), savedSchedule())
+            }
         } finally {
+            lastEndedAtMillis = now()
             running.value = result
         }
         return result
     }
 
     override suspend fun requestSync() {
-        if (configured && wantsSync { status -> status.stateIsActive() && status.stopped == null }) {
-            scheduler.requestSync()
+        if (configured && signedInAndNotStopped()) scheduler.requestSync(schedule = savedSchedule())
+    }
+
+    override fun schedule(): Flow<SyncSchedule> = runner.observe { scheduleIn(appStateValues()) }.distinctUntilChanged()
+
+    override suspend fun setSchedule(schedule: SyncSchedule) {
+        runner.write { store.putAppState(PreferenceKeys.SYNC_SCHEDULE, SyncScheduleCodec.encode(schedule)) }
+        if (configured && signedInAndNotStopped()) scheduler.schedulePeriodic(schedule)
+    }
+
+    internal suspend fun onAppOpened() {
+        if (!configured || !signedInAndNotStopped()) return
+        val schedule = savedSchedule()
+        scheduler.schedulePeriodic(schedule)
+        if (schedule.syncOnOpen && running.value != SyncActivity.Running && !endedRecently()) {
+            scheduler.requestSync(SyncWorkPlan.ON_OPEN_DELAY_SECONDS, schedule)
         }
     }
 
     internal suspend fun onLocalWrite() {
-        if (configured && asking { client -> client.hasUnpushed() }) scheduler.requestSync()
+        if (!configured || !asking { client -> client.hasUnpushed() }) return
+        val schedule = savedSchedule()
+        SyncWorkPlan.uploadDelaySeconds(schedule.uploadAfterEdit)?.let { seconds ->
+            scheduler.requestSync(seconds, schedule)
+        }
+    }
+
+    private fun endedRecently(): Boolean =
+        lastEndedAtMillis?.let { ended -> now() - ended < SyncWorkPlan.ON_OPEN_MIN_INTERVAL_MILLIS } ?: false
+
+    private suspend fun signedInAndNotStopped(): Boolean =
+        wantsSync { status -> status.stateIsActive() && status.stopped == null }
+
+    private suspend fun savedSchedule(): SyncSchedule = try {
+        runner.call { scheduleIn(appStateValues()) }
+    } catch (_: DomainError) {
+        SyncSchedule()
     }
 
     private suspend fun wantsSync(check: (SyncStatusOut) -> Boolean): Boolean =
@@ -296,6 +337,9 @@ internal class SyncRepositoryImpl(
         val NOT_CONFIGURED = SyncStatus(SyncState.NotConfigured, 0, 0, 0, RecoveryKeyNotice.None, null, 0)
     }
 }
+
+private fun scheduleIn(values: Map<String, String>): SyncSchedule =
+    SyncScheduleCodec.decode(values[PreferenceKeys.SYNC_SCHEDULE])
 
 internal fun boundedDelay(seconds: Long): Long = seconds.coerceIn(1L, SyncWorkPlan.MAX_DELAY_SECONDS)
 

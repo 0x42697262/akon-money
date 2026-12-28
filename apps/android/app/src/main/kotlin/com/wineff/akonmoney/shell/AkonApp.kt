@@ -182,6 +182,7 @@ internal class AppRouteNavigator(
             Route.SettingsAppearance,
             Route.SettingsGeneral,
             Route.SettingsTags,
+            Route.SettingsSync,
             -> navigator.push(SettingsRouteScreen(route))
 
             is Route.InsightDetail -> navigator.push(InsightDetailRouteScreen(route))

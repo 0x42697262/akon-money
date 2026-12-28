@@ -5,6 +5,7 @@ import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.error.SyncTamperCheck
 import com.wineff.akonmoney.domain.sync.RecoveryKeyNotice
 import com.wineff.akonmoney.domain.sync.SyncActivity
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.domain.sync.SyncStatus
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -87,6 +88,7 @@ data class SyncHubState(
     val task: HubTask? = null,
     val key: RecoveryKeyUi? = null,
     val rotationOwed: Boolean = false,
+    val schedule: SyncSchedule? = null,
 ) {
     val page: HubPage
         get() = when {

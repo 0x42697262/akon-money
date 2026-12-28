@@ -13,6 +13,7 @@ import com.wineff.akonmoney.domain.sync.SignedUp
 import com.wineff.akonmoney.domain.sync.SyncActivity
 import com.wineff.akonmoney.domain.sync.SyncDevice
 import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.domain.sync.SyncStatus
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
@@ -25,6 +26,7 @@ private const val NOT_CONFIGURED = "sync is not configured in this test build"
 class FakeSyncRepository : SyncRepository {
     override val configured: Boolean = false
     val statusFlow = MutableStateFlow(SyncStatus(SyncState.NotConfigured, 0, 0, 0, RecoveryKeyNotice.None, null, 0))
+    val scheduleFlow = MutableStateFlow(SyncSchedule())
 
     private fun refused(): Nothing = throw DomainError.Validation(ErrorCode.SyncNotConfigured, NOT_CONFIGURED)
 
@@ -87,6 +89,12 @@ class FakeSyncRepository : SyncRepository {
     override suspend fun syncNow(): SyncActivity = SyncActivity.Failed(ErrorCode.SyncNotConfigured)
 
     override suspend fun requestSync() = Unit
+
+    override fun schedule(): Flow<SyncSchedule> = scheduleFlow
+
+    override suspend fun setSchedule(schedule: SyncSchedule) {
+        scheduleFlow.value = schedule
+    }
 
     override suspend fun oversizedValues(): List<OversizedValue> = emptyList()
 

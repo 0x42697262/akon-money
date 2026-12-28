@@ -191,4 +191,27 @@
     <string name="settings_scenarios_summary">%1$s, %2$s</string>
     <string name="settings_scenarios_with_goal">%1$s, goal %2$s</string>
     <string name="settings_reports_info">Report settings are saved in the database, so backups carry them.</string>
+    <string name="settings_sync">Sync</string>
+    <string name="settings_sync_on_open">Sync when the app opens</string>
+    <string name="settings_sync_on_open_summary">Skipped if the last sync ended less than a minute ago</string>
+    <string name="settings_sync_background">Background check</string>
+    <string name="settings_sync_background_15m">Every 15 minutes</string>
+    <string name="settings_sync_background_1h">Every hour</string>
+    <string name="settings_sync_background_6h">Every 6 hours</string>
+    <string name="settings_sync_background_12h">Every 12 hours</string>
+    <string name="settings_sync_background_daily">Once a day</string>
+    <string name="settings_sync_background_off">Off</string>
+    <string name="settings_sync_upload">Upload after an edit</string>
+    <string name="settings_sync_upload_now">Right away</string>
+    <string name="settings_sync_upload_10s">After 10 seconds</string>
+    <string name="settings_sync_upload_1m">After 1 minute</string>
+    <string name="settings_sync_upload_manual">Only on Sync now</string>
+    <string name="settings_sync_mobile_data">Use mobile data</string>
+    <string name="settings_sync_mobile_data_summary">When off, automatic syncs wait for Wi-Fi</string>
+    <string name="settings_sync_charging">Only while charging</string>
+    <string name="settings_sync_charging_summary">Automatic syncs wait until the phone is charging</string>
+    <string name="settings_sync_info">These settings stay on this phone and never sync. Sync now on the Sync screen always runs right away.</string>
+    <string name="settings_sync_account">Sync and account</string>
+    <string name="settings_sync_account_summary">Sign in to sync your data between your devices</string>
+    <string name="settings_sync_unavailable">Sync isn’t available in this build</string>
 </resources>

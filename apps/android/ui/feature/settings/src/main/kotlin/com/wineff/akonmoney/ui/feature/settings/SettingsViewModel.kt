@@ -26,6 +26,9 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.sync.SyncRepository
+import com.wineff.akonmoney.domain.sync.SyncSchedule
+import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
@@ -41,6 +44,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -60,6 +64,15 @@ sealed interface ThemeSelection {
     data class Preset(val preset: ThemePreset) : ThemeSelection
 }
 
+@Immutable
+sealed interface SyncSettings {
+    data object Hidden : SyncSettings
+
+    data object SignedOut : SyncSettings
+
+    data class Active(val schedule: SyncSchedule) : SyncSettings
+}
+
 data class MomentumRow(val amount: String?, val leftOut: Int)
 
 data class ImpulseRow(val amount: String?, val tags: Int?)
@@ -73,6 +86,7 @@ data class SettingsState(
     val mainCurrency: Currency? = null,
     val tagIds: Set<Long> = emptySet(),
     val scenarioRules: ScenarioRules? = null,
+    val sync: SyncSettings = SyncSettings.Hidden,
 ) {
     val momentum: MomentumRow
         get() {
@@ -143,11 +157,19 @@ class SettingsViewModel(
     currency: CurrencyRepository,
     tags: TagRepository,
     scenarios: ScenariosRepository? = null,
+    private val sync: SyncRepository? = null,
 ) : ViewModel() {
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
 
     val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
     private val loadRetry = LoadRetry()
+
+    private val syncSettings: Flow<SyncSettings> =
+        sync?.takeIf { it.configured }?.let { repository ->
+            val states = repository.status().map { it.state }.distinctUntilChanged()
+            combine(states, repository.schedule(), ::syncSettingsOf)
+                .catchDomainError { SyncSettings.Hidden }
+        } ?: flowOf(SyncSettings.Hidden)
 
     val state: StateFlow<SettingsState> =
         combine(
@@ -155,13 +177,15 @@ class SettingsViewModel(
             currency.mainCurrency(),
             tags.tags().map { all -> all.mapTo(HashSet()) { it.id } }.distinctUntilChanged(),
             flow { emit(scenarios?.rules()) }.catchDomainError { null },
-        ) { prefs, main, tagIds, scenarioRules ->
+            syncSettings,
+        ) { prefs, main, tagIds, scenarioRules, syncShown ->
             SettingsState(
                 load = LoadState.Content,
                 preferences = prefs,
                 mainCurrency = main,
                 tagIds = tagIds,
                 scenarioRules = scenarioRules,
+                sync = syncShown,
             )
         }.recoverLoad(loadRetry) { SettingsState(load = LoadState.Error) }
             .stateIn(
@@ -235,6 +259,8 @@ class SettingsViewModel(
 
     fun setHeaderTapFilter(enabled: Boolean) = launch { preferences.setHeaderTapFilter(enabled) }
 
+    fun setSyncSchedule(schedule: SyncSchedule) = launch { sync?.setSchedule(schedule) }
+
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
@@ -244,6 +270,12 @@ class SettingsViewModel(
             }
         }
     }
+}
+
+internal fun syncSettingsOf(state: SyncState, schedule: SyncSchedule): SyncSettings = when (state) {
+    SyncState.NotConfigured -> SyncSettings.Hidden
+    SyncState.SignedIn, SyncState.Resuming -> SyncSettings.Active(schedule)
+    SyncState.SignedOut, SyncState.IdentityUnknown, SyncState.SignOutUnfinished -> SyncSettings.SignedOut
 }
 
 object SettingsConstants {

@@ -57,8 +57,12 @@ pub const REBASE_FALLBACK_DAYS: u64 = 7;
 /// Milliseconds per day, for [`REBASE_FALLBACK_DAYS`].
 pub const MS_PER_DAY: u64 = 86_400_000;
 /// Settings that never sync (§7.6, `docs/sync-app-state.md`).
-pub const DEVICE_ONLY_KEYS: [&str; 3] =
-    ["akon-money:home-last-page:v1", "akon-money:history-last-page:v1", "akon-money:dynamic-color:v1"];
+pub const DEVICE_ONLY_KEYS: [&str; 4] = [
+    "akon-money:home-last-page:v1",
+    "akon-money:history-last-page:v1",
+    "akon-money:dynamic-color:v1",
+    "akon-money:sync-schedule:v1",
+];
 /// Settings the old Tauri app wrote that no screen reads any more (`docs/sync-app-state.md`): the only
 /// ones a sign-up may remove when they are too large to sync (§21 L13); every other setting is
 /// trimmed through its screen.

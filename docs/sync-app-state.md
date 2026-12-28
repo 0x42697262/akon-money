@@ -3,7 +3,8 @@
 - Status: inventory for [ADR 0029](adr/0029-server-model-e2ee-op-log-sync.md), read from the code on
   2026-12-25. Nothing syncs yet.
 - The owner's rule (proposal §8.3): **every synced entity and every `app_state` setting syncs**,
-  except the three device-only keys the owner chose on 2026-12-25 (proposal §9, A5). This file
+  except the device-only keys: the three the owner chose on 2026-12-25 (proposal §9, A5) and the
+  sync schedule (v0.8.2). This file
   lists every key the code reads or writes.
 - Found with `rg -o '"akon-money[.:][^"]*"' crates apps` (the Kotlin keys are the constants in
   `PreferenceKeys`, `apps/android/data/src/main/kotlin/com/wineff/akonmoney/data/preferences/PreferenceCodec.kt`),
@@ -13,9 +14,9 @@
 - Keys, wraps, tokens and the recovery key are never in `app_state` (`docs/sync-protocol.md`
   §14.7).
 
-## Device-only keys (decided 2026-12-25)
+## Device-only keys (decided 2026-12-25; the sync schedule added in v0.8.2)
 
-These three never sync; each device keeps its own value (`DEVICE_ONLY_KEYS`,
+These four never sync; each device keeps its own value (`DEVICE_ONLY_KEYS`,
 `docs/sync-protocol.md` §7.6):
 
 | Key | Holds | Why device-only |
@@ -23,6 +24,11 @@ These three never sync; each device keeps its own value (`DEVICE_ONLY_KEYS`,
 | `akon-money:home-last-page:v1` | the last Home page viewed | navigation state; syncing it would move the other device's start page |
 | `akon-money:history-last-page:v1` | the last History page viewed | same |
 | `akon-money:dynamic-color:v1` | wallpaper colors (Android 12+) | depends on each device's wallpaper and Android version |
+| `akon-money:sync-schedule:v1` | this device's sync schedule (Settings → General → Sync) | each phone decides when it may use its network and battery; syncing it would change the other phone's background checks |
+
+The sync schedule is new in v0.8.2, so no device ever captured it before it became device-only. An
+older app does not know the key: it never writes it, and if a newer backup restored on it sends the
+key anyway, newer devices record that op as seen and do not apply it (`docs/sync-protocol.md` §7.6).
 
 Everything else syncs, including the ones flagged as doubtful in the first draft: `theme-mode`,
 `theme-preset`, `pure-black`, `online-rates`, and the remembered view selections
@@ -80,6 +86,7 @@ every device (decided 2026-12-25), so these values sync as their exact strings l
 | `akon-money:momentum:settings:v1` | Momentum settings (`excluded_tag_ids`) | Kotlin | yes | yes |
 | `akon-money:impulse:settings:v1` | Impulse settings (`tag_ids`) | Kotlin | yes | yes |
 | `akon-money:scenarios:settings:v1` | Scenarios settings | Kotlin | | yes |
+| `akon-money:sync-schedule:v1` | sync schedule (`{"sync_on_open":…,"background_check":…,"upload_after_edit":…,"mobile_data":…,"only_while_charging":…}`) | Kotlin | | **no: device-only** |
 
 **Left by the old Tauri app, no longer read** (they can still sit in an upgraded phone's
 `app_state` and in its backups): `akon-money:metrics:impulse-threshold:v1` and

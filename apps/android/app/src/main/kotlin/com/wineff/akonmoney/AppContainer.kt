@@ -56,6 +56,8 @@ interface AppContainer {
     fun onForeground() {
         rateRefresher.onForeground()
     }
+
+    fun onAppOpened() = Unit
 }
 
 class DataAppContainer(context: Context, syncConfiguration: SyncConfiguration?) : AppContainer {
@@ -81,10 +83,10 @@ class DataAppContainer(context: Context, syncConfiguration: SyncConfiguration?) 
     override val sync: SyncRepository get() = data.sync
     val workerFactory: WorkerFactory get() = data.workerFactory
 
-    override fun onForeground() {
-        super.onForeground()
-        scope.launch { data.sync.requestSync() }
+    override fun onAppOpened() {
+        scope.launch { data.onAppOpened() }
     }
+
     override val debugLog: DebugLogRepository get() = data.debugLog
     override val rateRefresher: ProvisionalRateRefresher =
         ProvisionalRateRefresher(
