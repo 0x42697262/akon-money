@@ -111,32 +111,69 @@ fn declared_length(headers: &HeaderMap) -> usize {
         .unwrap_or(0)
 }
 
-/// The body when it fits the request limit. One over it is read on, and dropped, up to
-/// `TOO_LARGE_DRAIN_BYTES`, so the client has sent it all and reads the `413` instead of a reset
-/// on a connection closed with its body unread; beyond that it is left unread. A body that breaks
-/// off is refused the same way.
+/// What a request body has given so far: at most the request limit is kept; past it the bytes are
+/// only counted, and dropped, up to `TOO_LARGE_DRAIN_BYTES`, so the client has sent it all and reads
+/// the `413` instead of a reset on a connection closed with its body unread.
+#[derive(Debug, Default)]
+pub struct BodyReader {
+    kept: Vec<u8>,
+    seen: usize,
+}
+
+impl BodyReader {
+    /// Takes the next chunk; `false` once the body is past what is drained (it is then left unread).
+    pub fn push(&mut self, chunk: &[u8]) -> bool {
+        self.seen = self.seen.saturating_add(chunk.len());
+        if self.seen <= MAX_REQUEST_BODY_BYTES {
+            self.kept.extend_from_slice(chunk);
+        }
+        self.seen <= TOO_LARGE_DRAIN_BYTES
+    }
+
+    /// The bytes held in memory.
+    pub fn kept_bytes(&self) -> usize {
+        self.kept.len()
+    }
+
+    /// The body, when it fits the request limit.
+    pub fn finish(self) -> Option<Vec<u8>> {
+        (self.seen <= MAX_REQUEST_BODY_BYTES).then_some(self.kept)
+    }
+}
+
+/// The body when it fits the request limit; one declared beyond what is drained is left unread, and
+/// one that breaks off is refused the same way.
 async fn read_body(mut body: Body, declared: usize) -> Option<Vec<u8>> {
     if declared > TOO_LARGE_DRAIN_BYTES {
         return None;
     }
-    let mut kept = Vec::new();
-    let mut seen: usize = 0;
+    let mut reader = BodyReader::default();
     while let Some(frame) = std::future::poll_fn(|context| Pin::new(&mut body).poll_frame(context)).await {
-        let Ok(frame) = frame else {
-            return None;
-        };
-        let Ok(chunk) = frame.into_data() else {
+        let Ok(chunk) = frame.ok()?.into_data() else {
             continue;
         };
-        seen = seen.saturating_add(chunk.len());
-        if seen > TOO_LARGE_DRAIN_BYTES {
+        if !reader.push(&chunk) {
             return None;
         }
-        if seen <= MAX_REQUEST_BODY_BYTES {
-            kept.extend_from_slice(&chunk);
-        }
     }
-    (seen <= MAX_REQUEST_BODY_BYTES).then_some(kept)
+    reader.finish()
+}
+
+/// A place under the concurrency cap, held from the request's arrival until its database work has
+/// ended, even when the request was answered on its timeout before that.
+struct Place(Arc<Server>);
+
+impl Place {
+    fn take(server: &Arc<Server>) -> Option<Self> {
+        server.permits.try_acquire().ok()?.forget();
+        Some(Self(Arc::clone(server)))
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.permits.add_permits(1);
+    }
 }
 
 async fn handle(
@@ -147,26 +184,20 @@ async fn handle(
     let started = clock::start();
     let method = request.method().as_str().to_string();
     let request_id = random_id();
-    let (answer, route) = match server.permits.try_acquire() {
-        Err(_) => (error_answer(&unavailable(), &request_id), ROUTE_BUSY),
-        Ok(_permit) => {
-            match tokio::time::timeout(server.timeout, answer(Arc::clone(&server), peer, request, &request_id)).await {
-                Ok(answered) => answered,
-                Err(_) => (error_answer(&unavailable(), &request_id), ROUTE_TIMEOUT),
-            }
-        }
+    let (answer, route) = match Place::take(&server) {
+        None => (error_answer(&unavailable(), &request_id), ROUTE_BUSY),
+        Some(place) => match tokio::time::timeout(server.timeout, answer(place, peer, request, &request_id)).await {
+            Ok(answered) => answered,
+            Err(_) => (error_answer(&unavailable(), &request_id), ROUTE_TIMEOUT),
+        },
     };
     let millis = clock::elapsed(started).as_millis();
     eprintln!("method={method} route={route} status={} ms={millis}", answer.status);
     to_response(answer)
 }
 
-async fn answer(
-    server: Arc<Server>,
-    peer: SocketAddr,
-    request: Request,
-    request_id: &str,
-) -> (HttpResponse, &'static str) {
+async fn answer(place: Place, peer: SocketAddr, request: Request, request_id: &str) -> (HttpResponse, &'static str) {
+    let server = Arc::clone(&place.0);
     let (parts, body) = request.into_parts();
     let Some(body) = read_body(body, declared_length(&parts.headers)).await else {
         return (error_answer(&too_large(), request_id), ROUTE_TOO_LARGE);
@@ -186,6 +217,7 @@ async fn answer(
     let built = HttpRequest { method, path, headers, body };
     let fallback = error_answer(&unavailable(), request_id);
     let routed = tokio::task::spawn_blocking(move || {
+        let _place = place;
         let Ok(connection) = server.database.lock() else {
             return None;
         };
@@ -227,5 +259,44 @@ mod tests {
         assert_eq!(client_address(peer("127.0.0.1"), None), "127.0.0.1");
         assert_eq!(client_address(peer("127.0.0.1"), Some("not an address")), "127.0.0.1");
         assert_eq!(client_address(peer("127.0.0.1"), Some("203.0.113.7, 10.0.0.1")), "127.0.0.1");
+    }
+
+    const CHUNK: usize = 64 * 1024;
+
+    fn read(total: usize) -> (BodyReader, bool) {
+        let mut reader = BodyReader::default();
+        let chunk = vec![b' '; CHUNK];
+        let mut left = total;
+        let mut going = true;
+        while left > 0 && going {
+            let size = left.min(CHUNK);
+            going = reader.push(&chunk[..size]);
+            left -= size;
+        }
+        (reader, going)
+    }
+
+    #[test]
+    fn a_body_of_exactly_the_limit_is_taken_whole() {
+        let (reader, going) = read(MAX_REQUEST_BODY_BYTES);
+        assert!(going);
+        assert_eq!(reader.finish().map(|body| body.len()), Some(MAX_REQUEST_BODY_BYTES));
+    }
+
+    #[test]
+    fn a_body_over_the_limit_is_drained_but_never_kept_past_the_limit() {
+        let (reader, going) = read(TOO_LARGE_DRAIN_BYTES);
+        assert!(going, "a body up to the drain bound is read to its end");
+        assert!(reader.kept_bytes() <= MAX_REQUEST_BODY_BYTES, "{} bytes kept", reader.kept_bytes());
+        assert_eq!(reader.finish(), None);
+        let (_, going) = read(MAX_REQUEST_BODY_BYTES + 1);
+        assert!(going);
+    }
+
+    #[test]
+    fn a_body_past_the_drain_bound_stops_the_reading() {
+        let (reader, going) = read(TOO_LARGE_DRAIN_BYTES + 1);
+        assert!(!going);
+        assert!(reader.kept_bytes() <= MAX_REQUEST_BODY_BYTES);
     }
 }
