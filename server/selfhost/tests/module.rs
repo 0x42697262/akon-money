@@ -118,3 +118,13 @@ fn the_lock_files_are_the_services_from_the_first_boot() {
         assert!(MODULE.contains(&rule), "no tmpfiles rule {rule}");
     }
 }
+
+#[test]
+fn the_backup_runs_only_once_the_server_has_a_database() {
+    let start = MODULE.find("systemd.services.akon-sync-backup").unwrap();
+    let unit = &MODULE[start..start + MODULE[start..].find("systemd.timers").unwrap()];
+    assert!(
+        unit.contains("unitConfig.ConditionPathExists = \"${cfg.dataDir}/sync.db\";"),
+        "a timer run before setup must skip, not fail: {unit}"
+    );
+}

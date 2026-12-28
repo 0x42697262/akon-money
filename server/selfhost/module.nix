@@ -325,6 +325,8 @@ in
     systemd.services.akon-sync-backup = mkIf (cfg.backupDir != null) {
       description = "Akon Money sync server backup";
       after = [ "akon-sync.service" ];
+      # A timer run before the first `setup` and start skips instead of failing.
+      unitConfig.ConditionPathExists = "${cfg.dataDir}/sync.db";
       serviceConfig = harden {
         Type = "oneshot";
         ExecStart = lib.escapeShellArgs [
