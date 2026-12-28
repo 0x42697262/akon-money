@@ -1,6 +1,7 @@
 # 0029. Server model with end-to-end encrypted op-log sync
 
-- Status: accepted
+- Status: accepted; §5 amended by [0031](0031-self-host-first.md) (self-host first, the Worker
+  as the documented alternative)
 - Supersedes in part: [0005](0005-frankfurter-rate-source.md) (once sync is on, the rate fetch is
   no longer the only network traffic, and encrypted expense data leaves the device)
 - Amends: [0003](0003-app-state-byte-compatible-keys.md) (`app_state` settings also sync; keys and

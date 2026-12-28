@@ -1,6 +1,7 @@
 # 0030. The sync server: host-neutral rules in `crates/sync-server`, a thin Cloudflare adapter
 
-- Status: accepted (built in phase 4, not deployed)
+- Status: accepted (built in phase 4, not deployed); amended by [0031](0031-self-host-first.md)
+  (self-host first; the Worker gains the registration role and the `REGISTRATION` var)
 - Implements: [0029](0029-server-model-e2ee-op-log-sync.md) §4–§5 (the server and its host)
 - Recorded from: the phase 4 brief, `docs/sync-protocol.md` §9–§19, the hosting research
   (`docs/planning/sync/research-hosting.md`, gitignored) and what the phase 4 build found
