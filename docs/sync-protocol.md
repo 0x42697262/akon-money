@@ -369,9 +369,9 @@ today.
 2). Keys the app does not read (left by the old app) sync too, unchanged. Keys and wraps are never
 in `app_state` (§14.7).
 
-**Device-only keys** (decided 2026-12-25, A5) are the constant `DEVICE_ONLY_KEYS`:
-`akon-money:home-last-page:v1`, `akon-money:history-last-page:v1` and
-`akon-money:dynamic-color:v1`. Every other key syncs, the theme included. A device-only key:
+**Device-only keys** (decided 2026-12-25, A5; the sync schedule added in v0.8.2) are the constant
+`DEVICE_ONLY_KEYS`: `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`,
+`akon-money:dynamic-color:v1` and `akon-money:sync-schedule:v1`. Every other key syncs, the theme included. A device-only key:
 
 - is never captured in the outbox and never written into a snapshot;
 - keeps its local value through sign-in (§14.3) and key rotation;
@@ -1431,7 +1431,7 @@ code is refused as `SyncInviteInvalid` before any request.
 | `SYNC_PROPTEST_CASES` / `FUZZ_CI_SECONDS` | 48 cases per CI run (more locally with `AKON_SYNC_PROPTEST_CASES`) / not set yet: the fuzz targets (§19.1 G) are deferred | tests |
 | `INVITE_CODE_CHARS` | 20 Crockford base32 characters (100 random bits), 4 groups of 5 | both |
 | `INVITE_TTL_DAYS` | 7 by default; the admin tool takes 1 to 30 (`INVITE_TTL_MIN_DAYS`, `INVITE_TTL_MAX_DAYS`) | server |
-| `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1` | client |
+| `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1`, `akon-money:sync-schedule:v1` | client |
 
 Quotas and rate limits are enforced exactly in single-writer Durable Objects, not by the
 platform's approximate per-location rate limiter: quotas, `MAX_OPS_PER_DAY`, `REAUTH_RATE` and the
@@ -1922,7 +1922,10 @@ gap, listed in the phase report as a spec question):
   cursor (a lower head still pulls, so the rollback check runs); a push only when the outbox has
   rows; the second pull only after something was pushed. An idle run is one `GET /head`. A local
   write asks for a sync only when it left a row in the outbox (device-only keys and writes while
-  signed out never do); app start and foreground ask only while signed in and not stopped.
+  signed out never do), after the wait the device's sync schedule names (none for "Only on Sync
+  now"). Opening the app (the process coming to the foreground) asks only while signed in and not
+  stopped, when the schedule allows it, no run is going, and the last run ended at least a minute
+  ago (`ON_OPEN_MIN_INTERVAL_MILLIS`); it also reapplies the schedule's background check.
 - **§16 client actions in the app:** `QuotaExceeded` writes a snapshot and retries the push once
   (then shows the code); `RateLimited` and `Unavailable` schedule the next run after
   `retry_after_s`, bounded to 1 s up to a day (`MAX_RETRY_AFTER_S`, round 3); `WrapVersionStale` re-reads (a fresh re-auth) and retries a passphrase change or a
@@ -1986,6 +1989,15 @@ gap, listed in the phase report as a spec question):
 - **Back is held while an account call runs** (create, sign in, reset, passphrase change, a new key,
   the first sync), so the screen cannot go while Rust finishes a call whose result (a new recovery
   key) only that screen can show.
+
+**The sync schedule (v0.8.2)** is the device-only `akon-money:sync-schedule:v1` (`docs/sync-app-state.md`),
+read back as the defaults when it is missing or unreadable and never rewritten by a read. Tests:
+each choice changes the WorkManager request (interval, `UNMETERED` without mobile data,
+`setRequiresCharging`, "Off" cancels only the periodic run, a change updates it in place);
+the codec's byte format, defaults and corrupt values; the Rust capture test that never captures
+the key; sync on open (the one-minute interval, no second run while one runs, nothing signed out,
+stopped or without a server); the Settings and status view models; Roborazzi pages in light and
+at 200 % text.
 
 ### 19.5 Mutation tests (review)
 
