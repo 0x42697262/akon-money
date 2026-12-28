@@ -400,6 +400,9 @@ pub struct RotateResponse {
 }
 
 /// A wire error (§16): `{"code": "...", ...values}`. Values never include secrets.
+/// `InviteInvalid` refuses a sign-up under `invite` registration without a valid invite code
+/// (missing, unknown, expired or used, one code for all of them); `RegistrationClosed` one on a
+/// server that takes no new accounts (ADR 0031).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "code")]
 pub enum WireError {
@@ -417,11 +420,7 @@ pub enum WireError {
     WrapVersionStale { wrap_version: u32 },
     DeviceLimitReached { max: u32 },
     AccountNameTaken,
-    /// A sign-up on a server whose registration is `invite` without a valid invite code: missing,
-    /// unknown, expired or already used, one code for all of them (ADR 0031).
     InviteInvalid,
-    /// A sign-up on a server that takes no new accounts (`closed`, or `first-account` once it has
-    /// one).
     RegistrationClosed,
     CursorCompacted { snapshot_id: Option<Uuid>, base_seq: u64 },
     AccountDeleted,
