@@ -473,10 +473,13 @@ variables `AKON_SYNC_SERVER_URL` and `AKON_SYNC_SERVER_KEY`.
 - [ ] From another network: `curl -si https://sync.example.com/v1/head` answers `401` with
   `{"code":"Unauthenticated"}` and an `x-request-id`; the port is not reachable on the LAN
   (`curl http://<server LAN address>:8790/v1/head` fails).
-- [ ] **Create account** with an empty invite field: "This invite code isn’t valid…"; with a typo
+- [ ] **Create account** with an empty invite field: "This server needs a valid invite code…"; with a typo
   (one character changed): the same message; with a code from `akon-sync-invite`: the recovery
   key page opens. `akon-sync invite --list` shows the code used by the new account id.
-- [ ] The same code on B (another account name): "This invite code isn’t valid…".
+- [ ] The same code on B (another account name): "This server needs a valid invite code…".
+- [ ] `sudo -u akon-sync akon-sync account` lists the accounts; a test account made with a fresh
+  invite and removed with `akon-sync account --delete <id>` is signed out on its phone at the next
+  sync, and its name can be used again.
 - [ ] With `registration = "closed"` (rebuild): **Create account** reads "This server isn’t taking
   new accounts…"; signing in on B with the existing account still works.
 - [ ] Turn the server's Wi-Fi off, add an expense on A: More reads "1 change waiting to sync";
@@ -484,7 +487,9 @@ variables `AKON_SYNC_SERVER_URL` and `AKON_SYNC_SERVER_KEY`.
 - [ ] `systemctl start akon-sync-backup`: a `sync-<time>.db` appears in `backupDir` (0600), and
   `akon-sync check --file` on it prints `ok`.
 - [ ] `systemctl show akon-sync -p IPIngressBytes` shows a number (the BPF firewall is in force)
-  or `[no data]` (record it: the loopback bind is then the only network fence).
+  or `[no data]` (expected on the target container: the loopback bind keeps the LAN out, and the
+  connection bounds bound what apps on the phone can do). `systemctl show akon-sync -p
+  LimitNOFILE` reads 320.
 - [ ] The journal's request lines read `method=… route=… status=… ms=…` with no token, account id
   or invite.
 

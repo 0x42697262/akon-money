@@ -1207,7 +1207,9 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 **Registration** (self-host lane, ADR 0031). Who may create an account is the server's
 configuration, a typed mode parsed once where the host reads it (`RegistrationMode` in
 `crates/sync-server/src/invite.rs`); an unknown value is a configuration error (the self-hosted
-server refuses to start; the Worker refuses every sign-up and logs the expected values):
+server refuses to start; the Worker refuses every sign-up and logs the expected values). An unset
+value is the host's choice (`Registration::from_setting`): `invite` on the self-hosted server,
+`closed` on the Worker, which cannot mint invites yet (`UNSET_WITHOUT_MINTING`):
 
 - `invite` (the default): a sign-up needs a one-time **invite code** the server's owner minted with
   the host's admin tool (`akon-sync invite`); codes are never minted over HTTP. A code is 20
@@ -1852,11 +1854,15 @@ replaces Cloudflare). Phase 4: every case runs against the in-memory and the SQL
   deleted; `closed` refuses every sign-up and keeps serving its accounts; logs carry the code name,
   never the invite.
 
-**Self-hosted server** (ADR 0031, `server/selfhost`): the clock-free cases run against the real
-`akon-sync serve` over HTTP on a random loopback port, with the app's real client code and invites
-minted by the real `akon-sync invite`; plus the client-address trust (`cf-connecting-ip` is used
-only from a loopback peer), a backup and restore round trip, a kill during an append, and the
-registration modes through the binary's configuration.
+**Self-hosted server** (ADR 0031, `server/selfhost`): the `everywhere` cases (those that need
+neither a clock nor a particular registration mode: 45 of the 94 tests in `crates/sync-server`'s
+contract and end-to-end files, plus the six `tests/worker.rs` cases) run against the real `akon-sync serve` over HTTP on a random
+loopback port, with the app's real client code and invites minted by the real `akon-sync invite`;
+the registration cases (`tests/contract_registration.rs`, one host per mode) and the cases that
+move the clock run in process only. `server/selfhost/tests` add, over HTTP: the registration modes
+through the binary's configuration, the client-address trust (`cf-connecting-ip` is used only from
+a loopback peer), the connection and request bounds, a backup and restore round trip, a kill
+during an append and account deletion.
 
 ### 19.4 Phase 5: Android
 

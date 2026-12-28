@@ -36,13 +36,19 @@ which ADR 0029 accepted as the product.
   server never needs its public hostname.
 - **The host adds only what a host must:** the client address (`cf-connecting-ip` only from a
   loopback peer, the tunnel's; otherwise the peer itself; IPv6 by /64 in the shared rules), the
-  request size cap before the body is read, a request timeout, a concurrency cap, and one log line
-  per request with the method, the route, the status and the duration.
+  connection bounds axum does not set (a head timeout that also closes idle kept-alive
+  connections, a 64 KiB head buffer, a cap on open connections, through hyper's own HTTP/1
+  server), a body cap (a body over the limit is read and dropped up to 8 MiB, never kept or parsed,
+  so the client reads its `413`), a request timeout, a concurrency cap that holds a request's place
+  until its database work ends, and one log line per request with the method, the route, the
+  status and the duration.
 - **Admin tools in the same binary:** `setup` (the OPAQUE setup, 0600, written once and never
   replaced; prints the key the app pins), `public-key`, `invite` (mint, `--list`, `--revoke`),
   `backup <dir>` (SQLite's online backup, checked, flushed, renamed, rotated to `--keep`),
-  `restore` (refused while `serve` holds the data directory's lock; keeps the replaced database)
-  and `check` (`PRAGMA integrity_check`). The Worker's daily copy to R2 becomes the local backup
+  `restore` (refused while `serve` or another tool runs, or while another process has the
+  database open; takes only an akon-sync database; keeps checked undo copies of the replaced one),
+  `check` (`PRAGMA integrity_check`) and `account` (lists the accounts; `--delete` removes one, for
+  an account made with a leaked invite). The Worker's daily copy to R2 becomes the local backup
   timer; housekeeping runs hourly in `serve`.
 - **Registration is server configuration,** a typed `RegistrationMode` parsed once at each host's
   configuration boundary: `invite` (the default), `first-account` or `closed`. There is no open
@@ -80,9 +86,14 @@ which ADR 0029 accepted as the product.
   `[no data]` for every unit there, `cloudflared-tunnel` included, though all have
   `IPAccounting=yes`), so the loopback bind is the network fence on that host. `disabledHardening` drops a directive a host proves it cannot apply.
 - **The contract suite runs against the real binary:** `scripts/tests/selfhost-contract.sh` starts
-  `akon-sync serve` and runs every clock-free §19.3 case over HTTP with the app's real client
-  code, invites minted by `akon-sync invite`; `server/selfhost/tests` add the client-address trust,
-  a backup and restore round trip, a kill during appends, the registration modes and the log.
+  `akon-sync serve` and runs the suite's `everywhere` cases (those that need neither a clock nor a
+  particular registration mode) over HTTP with the app's real client code, invites minted by
+  `akon-sync invite`; the registration cases and the cases that move the clock run in process.
+  `server/selfhost/tests` add, over HTTP: the registration modes, the client-address trust, the
+  connection and request bounds, a backup and restore round trip, a kill during appends, account
+  deletion and the log. The module is evaluated as the target container uses it
+  (`scripts/tests/selfhost-module.sh`), and `checks.x86_64-linux.akon-sync-vm` runs the runbook's
+  first deploy in a VM.
 
 ## Consequences
 

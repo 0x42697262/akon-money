@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # The §19.3 contract suite against the real self-hosted server over HTTP (ADR 0031): starts
 # `akon-sync serve` (registration: invite) on a free loopback port with a fresh data directory, then
-# runs crates/sync-server's tests with the remote-host variables, so every clock-free case (the
-# `everywhere` cases and the wrangler-dev cases of tests/worker.rs) also runs against it, with the
-# app's real client code and invites minted by the real `akon-sync invite`. The cases that move the
-# clock run natively only. Needs cargo (scripts/check.sh runs it in the devshell).
+# runs crates/sync-server's tests with the remote-host variables, so the `everywhere` cases (those
+# that need neither a clock nor a particular registration mode) and the wrangler-dev cases of
+# tests/worker.rs also run against it, with the app's real client code and invites minted by the
+# real `akon-sync invite`. The registration cases (one host per mode) and the cases that move the
+# clock run in process only. Needs cargo (scripts/check.sh runs it in the devshell).
 # Usage: scripts/tests/selfhost-contract.sh
 set -euo pipefail
 
