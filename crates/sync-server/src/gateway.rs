@@ -24,8 +24,8 @@ use uuid::Uuid;
 
 use crate::account::{self, AccountCall, Answer, AuthedCall, Credentials, Env, Existence};
 use crate::constants::Limits;
-use crate::constants::REAUTH_TTL_MS;
 use crate::constants::{MAX_ACCOUNT_NAME_BYTES, MAX_REQUEST_BODY_BYTES, RECOVERY_AUTH_HASH_BYTES, TOKEN_BYTES};
+use crate::constants::{REAUTH_TTL_MS, UNAVAILABLE_RETRY_S};
 use crate::directory::{name_object, DirectoryAnswer, DirectoryCall, Limit};
 use crate::invite::{InviteAnswer, InviteCall, Registration, RegistrationMode, Slot, SlotState};
 use crate::limiter::address_object;
@@ -405,7 +405,7 @@ fn registration_slot(host: &impl Host, request: &HttpRequest) -> Result<Option<S
 async fn check_slot(host: &impl Host, slot: &Slot, account_id: Option<Uuid>) -> Result<(), WireError> {
     let state = match host.invites(InviteCall::Look { slot: slot.clone() }).await?? {
         InviteAnswer::State { state } => state,
-        _ => return Err(WireError::Unavailable { retry_after_s: 1 }),
+        _ => return Err(WireError::Unavailable { retry_after_s: UNAVAILABLE_RETRY_S }),
     };
     let (holder, redeemed_at) = match state {
         SlotState::Free => return Ok(()),
@@ -463,7 +463,7 @@ async fn release_slot(host: &impl Host, slot: &Slot, account_id: Uuid) -> Result
 async fn give_back_name(host: &impl Host, account_name: &str, account_id: Uuid) -> Result<(), WireError> {
     let held = match host.account(account_id, AccountCall::NameOf).await?? {
         Answer::NameOf { account_name: held } => held,
-        _ => return Err(WireError::Unavailable { retry_after_s: 1 }),
+        _ => return Err(WireError::Unavailable { retry_after_s: UNAVAILABLE_RETRY_S }),
     };
     if held.as_deref() != Some(account_name) {
         let hand = DirectoryCall::Hand { account_name: account_name.to_string(), from: account_id, to: None };
