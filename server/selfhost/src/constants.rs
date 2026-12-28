@@ -42,8 +42,16 @@ pub const DATABASE_FILE: &str = "sync.db";
 pub const SETUP_FILE: &str = "server-setup";
 /// The lock `serve` and `restore` hold, so neither runs next to the other.
 pub const LOCK_FILE: &str = "akon-sync.lock";
-/// A restore keeps the database it replaced under this name (the newest only).
+/// The lock the admin tools share and `restore` takes alone, so a restore never runs next to a
+/// backup, an invite or a check.
+pub const TOOLS_LOCK_FILE: &str = "akon-sync-tools.lock";
+/// A restore keeps a checked copy of the database it replaced under this name; older ones move to
+/// `.1`, `.2`, …, and only the newest `BEFORE_RESTORE_KEEP` stay.
 pub const BEFORE_RESTORE_FILE: &str = "sync.db.before-restore";
+pub const BEFORE_RESTORE_KEEP: usize = 3;
+/// A backup's partial file older than this was left by a run that was killed; the next run deletes
+/// it (a running backup writes to its own partial file all the time).
+pub const STALE_PARTIAL_S: u64 = 3_600;
 /// A restore's copy before it replaces the database.
 pub const RESTORING_FILE: &str = "sync.db.restoring";
 /// Backups are named `sync-<UTC time>.db`, written as `.sync-<UTC time>.db.partial` first.

@@ -14,7 +14,11 @@ use uuid::Uuid;
 
 use crate::constants::{
     BUSY_TIMEOUT_MS, DATABASE_FILE, INTEGRITY_OK, LOCK_FILE, NOT_OWNER_BITS, PRIVATE_DIR_MODE, SECRET_FILE_MODE,
+    TOOLS_LOCK_FILE,
 };
+
+/// The scope prefixes of the roles' tables: every table of an akon-sync database has one.
+const SCOPE_PREFIXES: [&str; 4] = ["a_", "names_", "addresses_", "invites_"];
 
 /// The account table of a scope: `a_<id without hyphens>_account`.
 const ACCOUNT_SCOPE_PREFIX: &str = "a_";
@@ -159,6 +163,52 @@ pub fn lock(data_dir: &Path) -> Result<DataLock, Failure> {
         }
         Err(fs::TryLockError::Error(error)) => Err(fail(&format!("cannot lock {}", path.display()), error)),
     }
+}
+
+fn lock_file(data_dir: &Path, name: &str) -> Result<File, Failure> {
+    let path = data_dir.join(name);
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(SECRET_FILE_MODE)
+        .open(&path)
+        .map_err(|error| fail(&format!("cannot open {}", path.display()), error))
+}
+
+/// The admin tools' lock: shared by `backup`, `invite` and `check`, taken alone by `restore`.
+pub struct ToolsLock(#[allow(dead_code)] File);
+
+/// Takes the tools' lock shared (a tool), refused while a restore runs.
+pub fn tool_lock(data_dir: &Path) -> Result<ToolsLock, Failure> {
+    let file = lock_file(data_dir, TOOLS_LOCK_FILE)?;
+    match file.try_lock_shared() {
+        Ok(()) => Ok(ToolsLock(file)),
+        Err(fs::TryLockError::WouldBlock) => Err(Failure("a restore is running; try again when it has ended".into())),
+        Err(fs::TryLockError::Error(error)) => Err(fail("cannot lock the admin tools", error)),
+    }
+}
+
+/// Takes the tools' lock alone (a restore), refused while any tool runs.
+pub fn restore_lock(data_dir: &Path) -> Result<ToolsLock, Failure> {
+    let file = lock_file(data_dir, TOOLS_LOCK_FILE)?;
+    match file.try_lock() {
+        Ok(()) => Ok(ToolsLock(file)),
+        Err(fs::TryLockError::WouldBlock) => Err(Failure(
+            "an akon-sync tool is running (a backup, an invite or a check); try again when it has ended".into(),
+        )),
+        Err(fs::TryLockError::Error(error)) => Err(fail("cannot lock the admin tools", error)),
+    }
+}
+
+/// Whether `connection` holds an akon-sync database: at least one table, and every table in one
+/// of the roles' scopes (an app export or any other SQLite file is not one).
+pub fn is_server_database(connection: &Connection) -> rusqlite::Result<bool> {
+    let mut statement = connection
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")?;
+    let names = statement.query_map([], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(!names.is_empty() && names.iter().all(|name| SCOPE_PREFIXES.iter().any(|prefix| name.starts_with(prefix))))
 }
 
 /// Refuses a secret file that its group or others may read.

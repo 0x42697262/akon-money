@@ -20,12 +20,12 @@ use crate::clock;
 use crate::config::{BackupArgs, CheckArgs, InviteArgs, RestoreArgs};
 use crate::constants::{
     BACKUP_PAGES_PER_STEP, BACKUP_PARTIAL_PREFIX, BACKUP_PARTIAL_SUFFIX, BACKUP_PREFIX, BACKUP_STEP_PAUSE_MS,
-    BACKUP_SUFFIX, BACKUP_TIME_FORMAT, BEFORE_RESTORE_FILE, INVITE_ID_HEX_DIGITS, RESTORING_FILE, SECRET_FILE_MODE,
-    SETUP_FILE,
+    BACKUP_SUFFIX, BACKUP_TIME_FORMAT, BEFORE_RESTORE_FILE, BEFORE_RESTORE_KEEP, INVITE_ID_HEX_DIGITS, RESTORING_FILE,
+    SECRET_FILE_MODE, SETUP_FILE, STALE_PARTIAL_S,
 };
 use crate::database::{
-    self, account_ids, check_owner_only, database_path, ensure_private_dir, fail, integrity, lock, open,
-    open_read_only, sync_dir, Failure,
+    self, account_ids, check_owner_only, database_path, ensure_private_dir, fail, integrity, is_server_database, lock,
+    open, open_read_only, restore_lock, sync_dir, tool_lock, Failure,
 };
 use crate::host::invite_call;
 
@@ -106,6 +106,7 @@ fn describe(row: &InviteRow) -> String {
 /// one.
 pub fn invite(args: &InviteArgs) -> Result<String, Failure> {
     ensure_private_dir(&args.data.data_dir)?;
+    let _tools = tool_lock(&args.data.data_dir)?;
     let connection = open(&database_path(&args.data.data_dir))?;
     let now = clock::now_ms();
     let call = |call: InviteCall| -> Result<InviteAnswer, Failure> {
@@ -160,6 +161,8 @@ pub fn backup(args: &BackupArgs) -> Result<String, Failure> {
     if !source_path.exists() {
         return Err(Failure(format!("{} is missing", source_path.display())));
     }
+    let _tools = tool_lock(&args.data.data_dir)?;
+    remove_stale_partials(&args.dir)?;
     let source = open(&source_path)?;
     let stamp = clock::now().strftime(BACKUP_TIME_FORMAT).to_string();
     let name = format!("{BACKUP_PREFIX}{stamp}{BACKUP_SUFFIX}");
@@ -189,6 +192,28 @@ pub fn backup(args: &BackupArgs) -> Result<String, Failure> {
     Ok(target.display().to_string())
 }
 
+fn is_partial_name(name: &str) -> bool {
+    name.strip_prefix(BACKUP_PARTIAL_PREFIX).is_some_and(|rest| rest.starts_with(BACKUP_PREFIX))
+        && name.contains(BACKUP_PARTIAL_SUFFIX)
+}
+
+/// Deletes the partial files (and their journals) of backups that were killed: those not written to
+/// for `STALE_PARTIAL_S`. A running backup's partial file is recent, so it stays.
+fn remove_stale_partials(dir: &Path) -> Result<(), Failure> {
+    let entries = fs::read_dir(dir).map_err(|error| fail(&format!("cannot list {}", dir.display()), error))?;
+    let epoch = std::time::SystemTime::UNIX_EPOCH;
+    let now = epoch.checked_add(Duration::from_millis(clock::now_ms())).unwrap_or(epoch);
+    for entry in entries.filter_map(Result::ok) {
+        let is_partial = entry.file_name().to_str().is_some_and(is_partial_name);
+        let age = entry.metadata().and_then(|meta| meta.modified()).ok().and_then(|at| now.duration_since(at).ok());
+        if is_partial && age.is_some_and(|age| age.as_secs() >= STALE_PARTIAL_S) {
+            let path = entry.path();
+            fs::remove_file(&path).map_err(|error| fail(&format!("cannot delete {}", path.display()), error))?;
+        }
+    }
+    Ok(())
+}
+
 fn copy_into(source: &rusqlite::Connection, partial: &Path) -> Result<(), Failure> {
     let mut target = rusqlite::Connection::open(partial)
         .map_err(|error| fail(&format!("cannot open {}", partial.display()), error))?;
@@ -214,53 +239,128 @@ pub fn check(args: &CheckArgs) -> Result<String, Failure> {
     if !path.exists() {
         return Err(Failure(format!("{} is missing", path.display())));
     }
+    let _tools = if args.file.is_none() { Some(tool_lock(&args.data.data_dir)?) } else { None };
     let connection = open_read_only(&path)?;
     integrity(&connection).map_err(|problems| Failure(format!("{}: {}", path.display(), problems.join("; "))))?;
     let accounts = account_ids(&connection).map_err(|error| fail("cannot list the accounts", error))?.len();
     Ok(format!("ok: {} ({accounts} accounts)", path.display()))
 }
 
-/// `restore`: replaces the database with a checked backup while no server runs; the replaced
-/// database is kept as `sync.db.before-restore` (the newest only). Restoring is a server rollback:
-/// devices notice it and the owner runs a server reset from one of them (the runbook).
+/// `restore`: replaces the database with a checked akon-sync backup while no server and no other
+/// tool runs. The replaced database is first copied with the online backup, checked, and kept as
+/// `sync.db.before-restore` (older copies move to `.1`, `.2`, the newest `BEFORE_RESTORE_KEEP`
+/// stay). Any failure before the swap changes nothing. Restoring is a server rollback: devices
+/// notice it and the owner runs a server reset from one of them (the runbook).
 pub fn restore(args: &RestoreArgs) -> Result<String, Failure> {
     let data_dir = &args.data.data_dir;
     ensure_private_dir(data_dir)?;
     let _lock = lock(data_dir)?;
-    {
-        let candidate = open_read_only(&args.file)?;
-        integrity(&candidate).map_err(|problems| {
-            Failure(format!("{} failed its check: {}", args.file.display(), problems.join("; ")))
-        })?;
-    }
+    let _tools = restore_lock(data_dir)?;
+    check_candidate(&args.file)?;
     let restoring = data_dir.join(RESTORING_FILE);
     let _stale = fs::remove_file(&restoring);
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(SECRET_FILE_MODE)
-        .open(&restoring)
-        .map_err(|error| fail(&format!("cannot create {}", restoring.display()), error))?;
-    fs::copy(&args.file, &restoring).map_err(|error| fail("cannot copy the backup", error))?;
-    OpenOptions::new()
-        .read(true)
-        .open(&restoring)
-        .and_then(|file| file.sync_all())
-        .map_err(|error| fail("cannot flush the copy", error))?;
-    let live = database_path(data_dir);
-    if live.exists() {
-        let current = database::open(&live)?;
-        current
-            .pragma_update(None, "wal_checkpoint", "TRUNCATE")
-            .map_err(|error| fail("cannot checkpoint the current database", error))?;
-        drop(current);
-        fs::rename(&live, data_dir.join(BEFORE_RESTORE_FILE))
-            .map_err(|error| fail("cannot keep the current database", error))?;
-    }
+    let prepared = copy_private(&args.file, &restoring).and_then(|()| {
+        let live = database_path(data_dir);
+        if live.exists() {
+            keep_undo_copy(data_dir, &live)?;
+        }
+        Ok(live)
+    });
+    let live = match prepared {
+        Ok(live) => live,
+        Err(error) => {
+            let _removed = fs::remove_file(&restoring);
+            return Err(error);
+        }
+    };
     for suffix in WAL_SUFFIXES {
         let _absent = fs::remove_file(PathBuf::from(format!("{}{suffix}", live.display())));
     }
     fs::rename(&restoring, &live).map_err(|error| fail("cannot put the backup in place", error))?;
     sync_dir(data_dir).map_err(|error| fail("cannot flush the data directory", error))?;
     Ok(format!("restored {} (the previous database is {BEFORE_RESTORE_FILE})", args.file.display()))
+}
+
+fn check_candidate(file: &Path) -> Result<(), Failure> {
+    let candidate = open_read_only(file)?;
+    integrity(&candidate)
+        .map_err(|problems| Failure(format!("{} failed its check: {}", file.display(), problems.join("; "))))?;
+    match is_server_database(&candidate) {
+        Ok(true) => Ok(()),
+        Ok(false) => {
+            Err(Failure(format!("{} is not an akon-sync database (no backup of this server)", file.display())))
+        }
+        Err(error) => Err(fail(&format!("cannot read {}", file.display()), error)),
+    }
+}
+
+/// Copies `from` into a new owner-only file `to` (never with `from`'s permissions) and flushes it.
+fn copy_private(from: &Path, to: &Path) -> Result<(), Failure> {
+    let mut source = fs::File::open(from).map_err(|error| fail(&format!("cannot read {}", from.display()), error))?;
+    let mut target = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(SECRET_FILE_MODE)
+        .open(to)
+        .map_err(|error| fail(&format!("cannot create {}", to.display()), error))?;
+    std::io::copy(&mut source, &mut target)
+        .and_then(|_| target.sync_all())
+        .map_err(|error| fail("cannot copy the backup", error))
+}
+
+/// Copies the live database (the write-ahead log included) into a checked undo copy and rotates the
+/// older ones, after making sure no other process has it open: then its log is empty and the swap
+/// loses nothing. Fails, changing nothing, otherwise.
+fn keep_undo_copy(data_dir: &Path, live: &Path) -> Result<(), Failure> {
+    let unchanged = "nothing was changed";
+    let damaged = |problem: &str| {
+        Failure(format!(
+            "the current database is damaged or unreadable ({problem}), so no undo copy of it can be kept; \
+             {unchanged}. To restore anyway, move it aside first: mv {} {}.damaged",
+            live.display(),
+            live.display()
+        ))
+    };
+    let current = database::open(live).map_err(|failure| damaged(&failure.0))?;
+    let (busy, log, checkpointed): (i64, i64, i64) = current
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .map_err(|error| damaged(&error.to_string()))?;
+    if busy != 0 || log != checkpointed {
+        return Err(Failure(format!(
+            "another process has the database open (busy {busy}, {checkpointed} of {log} log frames written back); \
+             stop it and try again; {unchanged}"
+        )));
+    }
+    let partial = data_dir.join(format!("{BEFORE_RESTORE_FILE}{BACKUP_PARTIAL_SUFFIX}"));
+    let _stale = fs::remove_file(&partial);
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(SECRET_FILE_MODE)
+        .open(&partial)
+        .map_err(|error| fail(&format!("cannot create {}", partial.display()), error))?;
+    let checked = copy_into(&current, &partial).map_err(|failure| failure.0);
+    if let Err(problem) = checked {
+        let _removed = fs::remove_file(&partial);
+        return Err(damaged(&problem));
+    }
+    drop(current);
+    for index in (1..BEFORE_RESTORE_KEEP).rev() {
+        let older = undo_name(data_dir, index.saturating_sub(1));
+        if older.exists() {
+            fs::rename(&older, undo_name(data_dir, index))
+                .map_err(|error| fail("cannot rotate the undo copies", error))?;
+        }
+    }
+    fs::rename(&partial, undo_name(data_dir, 0)).map_err(|error| fail("cannot keep the undo copy", error))?;
+    sync_dir(data_dir).map_err(|error| fail("cannot flush the data directory", error))
+}
+
+/// The undo copy `index` (0: the newest, `sync.db.before-restore`; then `.1`, `.2`, …).
+fn undo_name(data_dir: &Path, index: usize) -> PathBuf {
+    if index == 0 {
+        data_dir.join(BEFORE_RESTORE_FILE)
+    } else {
+        data_dir.join(format!("{BEFORE_RESTORE_FILE}.{index}"))
+    }
 }
