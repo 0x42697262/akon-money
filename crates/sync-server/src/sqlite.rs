@@ -96,13 +96,65 @@ pub fn transaction<T>(connection: &Connection, call: impl FnOnce() -> Stored<T>)
 
 fn finish<T>(connection: &Connection, result: Stored<T>) -> Stored<T> {
     match result {
-        Ok(value) => {
-            connection.execute_batch("COMMIT").map_err(|_| StorageError)?;
-            Ok(value)
-        }
+        Ok(value) => match connection.execute_batch("COMMIT") {
+            Ok(()) => Ok(value),
+            Err(_) => {
+                if !connection.is_autocommit() {
+                    let _rolled_back = connection.execute_batch("ROLLBACK");
+                }
+                Err(StorageError)
+            }
+        },
         Err(error) => {
             let _rolled_back = connection.execute_batch("ROLLBACK");
             Err(error)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn count(connection: &Connection) -> i64 {
+        connection.query_row("SELECT COUNT(*) FROM item", [], |row| row.get(0)).unwrap()
+    }
+
+    fn connection() -> Connection {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "PRAGMA foreign_keys = ON;
+                 CREATE TABLE parent (id INTEGER PRIMARY KEY);
+                 CREATE TABLE item (id INTEGER PRIMARY KEY,
+                   parent INTEGER REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED);",
+            )
+            .unwrap();
+        connection
+    }
+
+    #[test]
+    fn a_call_that_fails_partway_leaves_none_of_its_writes_on_the_shared_connection() {
+        let connection = connection();
+        let failed: Stored<()> = transaction(&connection, || {
+            execute(&connection, "INSERT INTO item (id) VALUES (1)", &[])?;
+            Err(StorageError)
+        });
+        assert_eq!(failed, Err(StorageError));
+        assert_eq!(count(&connection), 0);
+        assert!(connection.is_autocommit());
+        transaction(&connection, || execute(&connection, "INSERT INTO item (id) VALUES (2)", &[])).unwrap();
+        assert_eq!(count(&connection), 1);
+    }
+
+    #[test]
+    fn a_commit_that_fails_is_rolled_back_so_the_next_call_can_begin() {
+        let connection = connection();
+        let failed = transaction(&connection, || execute(&connection, "INSERT INTO item VALUES (1, 99)", &[]));
+        assert_eq!(failed, Err(StorageError));
+        assert!(connection.is_autocommit(), "the failed commit left its transaction open");
+        assert_eq!(count(&connection), 0);
+        transaction(&connection, || execute(&connection, "INSERT INTO item (id) VALUES (2)", &[])).unwrap();
+        assert_eq!(count(&connection), 1);
     }
 }
