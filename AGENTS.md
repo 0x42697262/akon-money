@@ -55,26 +55,35 @@ apps/android/        Gradle root (Kotlin 2.4, AGP 9.5, Compose, Voyager, minSdk 
 └── app              shell (Voyager tabs), AppContainer wiring, MainActivity
 
 server/
-└── cloudflare/      the host (ADR 0030): routing Worker + SQLite Durable Objects over sync-server, private R2
-                     daily copy; its own Cargo workspace, wasm32 only; README.md has the owner's deploy steps
+├── selfhost/        the deployed host (ADR 0031): `akon-sync` (axum + tokio) over sync-server, every role in
+│                    one SQLite file; admin tools (setup, invite, backup, restore, check); module.nix is
+│                    `nixosModules.akon-sync`; its own Cargo workspace; README.md is the owner's runbook
+└── cloudflare/      the documented alternative (ADR 0030): routing Worker + SQLite Durable Objects over
+                     sync-server, private R2 daily copy; its own Cargo workspace, wasm32 only; not deployed
 
 tests/fixtures/      synthetic data + analytics goldens (judges for crates/analytics)
-scripts/             check.sh (all gates), release-android.sh (release APK), sign-apk.sh (the only signer), ci-passed.sh (release reuses CI), material-symbols-font.sh
+scripts/             check.sh (all gates), release-android.sh (release APK; the sync server URL and key from
+                     AKON_SYNC_SERVER_URL/KEY), sign-apk.sh (the only signer), ci-passed.sh (release reuses CI),
+                     material-symbols-font.sh
 ```
 
 Sync so far (ADR 0029): `crates/sync` holds the phase-2 local rules, the phase-3 crypto and the
 phase-4 wire format and transport seam; `crates/sync-server` and `server/cloudflare` (ADR 0030) are
-the phase-4 server, built and tested but never deployed by an agent. Phase 5a is the Android data
+the phase-4 server, and `server/selfhost` (ADR 0031) the self-hosted host the owner deploys first;
+both are built and tested but never deployed by an agent. Phase 5a is the Android data
 layer (`SyncRepository`, background sync, the keystore sealer); phase 5b is `:ui:feature:sync` (the
 sync screens: onboarding, the recovery key page, devices, key operations, the error states), the
 More row, the About notices and the Backup screen's automatic backups. Sync screens keep typed
 secrets in view-model `TextFieldState`s and `CharArray`s, wiped after each call and when the
 screen goes, never in `SavedStateHandle`, and block screenshots while a secret is shown.
 
-One host at a time. The AWS fallback (ECS or EC2, an axum binary over SQLite) is documented in
-ADR 0029, not built: there is no `server/aws/` unless the project has to leave Cloudflare, and then
-it replaces Cloudflare instead of running next to it. The sync rules never depend on the host:
-switching hosts is an adapter swap. Schema v8 (UUIDs, HLC, outbox, sync tables) lands in
+One host at a time. Since ADR 0031 the owner self-hosts first (`server/selfhost` on a home server
+behind Cloudflare Tunnel); the Worker is the documented alternative, and the AWS fallback of
+ADR 0029 is not built. The sync rules never depend on the host: switching hosts is an adapter swap.
+Registration is server configuration (`invite`, the default; `first-account`; `closed`), a typed
+`RegistrationMode` parsed once at each host's configuration boundary; there is no open mode. The
+owner's real hostname never appears in the repository (docs use `sync.example.com`; a script test
+checks): the app gets its server only from `akon.syncServerUrl` and `akon.syncServerKey`. Schema v8 (UUIDs, HLC, outbox, sync tables) lands in
 `crates/store` as a forward migration.
 
 ## Architecture rules
@@ -185,6 +194,9 @@ cargo deny check advisories licenses         # Rust advisories and licenses (den
 crates/ffi/jvm-smoke/run.sh                  # UniFFI bindings on the host JVM (local only)
 cargo test -p sync-server                    # the §19.3 server contract suite (in memory and SQLite)
 (cd server/cloudflare && worker-build --release)   # the Worker bundle; local run and deploy: server/cloudflare/README.md
+cargo test --manifest-path server/selfhost/Cargo.toml   # the self-hosted server: options, admin tools, backups, crash, IP trust
+scripts/tests/selfhost-contract.sh           # the clock-free §19.3 suite against a real `akon-sync serve` over HTTP
+nix build .#akon-sync                        # the self-hosted server package (nixosModules.akon-sync uses it)
 
 cd apps/android
 ./gradlew verify                             # ktlint, detekt, Konsist, unit + Roborazzi tests, lint
@@ -199,7 +211,9 @@ cargo run -p fixtures                        # regenerate tests/fixtures/synthet
 
 `scripts/check.sh` runs `cargo fmt --all --check` (fails on any unformatted code), clippy,
 the Rust tests, cargo-deny, the same fmt, clippy (`wasm32-unknown-unknown`) and cargo-deny checks on
-the Worker's own workspace (`server/cloudflare`), `scripts/tests/*.sh` and `./gradlew verify` under
+the Worker's own workspace (`server/cloudflare`), fmt, clippy, tests and cargo-deny on the
+self-hosted server's workspace (`server/selfhost`), `scripts/tests/*.sh` (among them the contract
+suite against the real `akon-sync` over HTTP and the hostname guard) and `./gradlew verify` under
 `flock /tmp/akon-gradle.lock` (override with `AKON_GRADLE_LOCK`). `cargo deny` fetches the advisory
 database over the network, so `scripts/check.sh` fails offline; an offline release needs
 `scripts/release-android.sh X.Y.Z --skip-checks` (it prints a warning and still tags). Gradle checks
@@ -247,6 +261,8 @@ first Kotlin release (0.4.0 was never shipped). Each new report or feature ships
    `contents: read`, `actions: read`): `scripts/ci-passed.sh` (ADR 0028) looks for a `ci.yml` push run
    on `main` for the tagged commit (never waiting; failed or timed out fails the release),
    then it runs `scripts/release-android.sh X.Y.Z --no-tag --unsigned` in `nix develop .#release`
+   (with the repository variables `AKON_SYNC_SERVER_URL` and `AKON_SYNC_SERVER_KEY`, public values,
+   passed to Gradle as `akon.syncServerUrl` and `akon.syncServerKey`; unset, sync is not available)
    (`scripts/check.sh`, skipped with `--skip-checks` only when that run already passed; then the
    unsigned build) and uploads only the unsigned APK as the artifact `unsigned-apk` for 1 day (it is
    not secret). `sign` (environment
