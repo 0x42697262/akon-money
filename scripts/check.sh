@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The one gate before a commit or a release: Rust format, clippy, tests, cargo-deny,
-# the same checks on the Cloudflare Worker's own workspace, the script tests, then the Android verify task under the shared Gradle lock.
+# the same checks on the Cloudflare Worker's and the self-hosted server's own workspaces, the script tests
+# (among them the contract suite against the real akon-sync over HTTP), then the Android verify task
+# under the shared Gradle lock.
 # Exits non-zero on the first failing step. Usage: scripts/check.sh
 set -euo pipefail
 
@@ -56,6 +58,13 @@ step "Cloudflare Worker ($worker_manifest): fmt, clippy (wasm32), cargo deny"
 cargo fmt --manifest-path "$worker_manifest" --check
 cargo clippy --manifest-path "$worker_manifest" --target wasm32-unknown-unknown --all-targets -- -D warnings
 cargo deny --manifest-path "$worker_manifest" check --config server/cloudflare/deny.toml advisories licenses
+
+selfhost_manifest=server/selfhost/Cargo.toml
+step "Self-hosted server ($selfhost_manifest): fmt, clippy, tests, cargo deny"
+cargo fmt --manifest-path "$selfhost_manifest" --check
+cargo clippy --manifest-path "$selfhost_manifest" --all-targets -- -D warnings
+cargo test --manifest-path "$selfhost_manifest"
+cargo deny --manifest-path "$selfhost_manifest" check --config server/selfhost/deny.toml advisories licenses
 
 step "scripts/tests"
 for script_test in scripts/tests/*.sh; do

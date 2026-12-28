@@ -1,0 +1,56 @@
+//! The self-hosted server's defaults and fixed names. Every default is also a command-line option
+//! (`config.rs`) and a NixOS module option (`module.nix`); a test keeps the module in step.
+
+/// Where the database, the OPAQUE setup and the lock file live.
+pub const DEFAULT_DATA_DIR: &str = "/var/lib/akon-sync";
+/// The address `serve` listens on: loopback only, behind a tunnel or a reverse proxy.
+pub const DEFAULT_LISTEN: &str = "127.0.0.1";
+/// The port `serve` listens on.
+pub const DEFAULT_PORT: u16 = 8790;
+/// How many backups `backup` keeps in its directory, and the bounds of the option.
+pub const DEFAULT_BACKUP_KEEP: u32 = 14;
+pub const BACKUP_KEEP_MIN: u32 = 1;
+pub const BACKUP_KEEP_MAX: u32 = 3_650;
+/// Requests answered at once; one more is refused with `503` and `retry-after`.
+pub const DEFAULT_MAX_CONCURRENT_REQUESTS: usize = 32;
+/// The longest a request may take, reading its body included, before it is answered `503`.
+pub const DEFAULT_REQUEST_TIMEOUT_S: u64 = 30;
+/// How often `serve` expires what has run out in every account (login states, tokens, staged
+/// snapshots, deleted accounts at the end of their notice).
+pub const HOUSEKEEPING_INTERVAL_S: u64 = 3_600;
+
+/// The database file in the data directory.
+pub const DATABASE_FILE: &str = "sync.db";
+/// The OPAQUE `ServerSetup` (base64url) in the data directory, mode 0600.
+pub const SETUP_FILE: &str = "server-setup";
+/// The lock `serve` and `restore` hold, so neither runs next to the other.
+pub const LOCK_FILE: &str = "akon-sync.lock";
+/// A restore keeps the database it replaced under this name (the newest only).
+pub const BEFORE_RESTORE_FILE: &str = "sync.db.before-restore";
+/// A restore's copy before it replaces the database.
+pub const RESTORING_FILE: &str = "sync.db.restoring";
+/// Backups are named `sync-<UTC time>.db`, written as `.sync-<UTC time>.db.partial` first.
+pub const BACKUP_PREFIX: &str = "sync-";
+pub const BACKUP_SUFFIX: &str = ".db";
+pub const BACKUP_PARTIAL_PREFIX: &str = ".";
+pub const BACKUP_PARTIAL_SUFFIX: &str = ".partial";
+/// The UTC time in a backup's name.
+pub const BACKUP_TIME_FORMAT: &str = "%Y%m%dT%H%M%SZ";
+/// Pages copied per step of the online backup, and the pause between steps.
+pub const BACKUP_PAGES_PER_STEP: std::ffi::c_int = 1_024;
+pub const BACKUP_STEP_PAUSE_MS: u64 = 5;
+
+/// Owner-only modes of the secret file, the database, the backups and their directories.
+pub const SECRET_FILE_MODE: u32 = 0o600;
+pub const PRIVATE_DIR_MODE: u32 = 0o700;
+/// The mode bits a secret file must not have (group and other).
+pub const NOT_OWNER_BITS: u32 = 0o077;
+
+/// How long a database call waits for another process's lock (an admin tool next to `serve`).
+pub const BUSY_TIMEOUT_MS: u64 = 5_000;
+/// Random bytes of a request id.
+pub const REQUEST_ID_BYTES: usize = 8;
+/// The answer of SQLite's integrity check when nothing is wrong.
+pub const INTEGRITY_OK: &str = "ok";
+/// Hex digits of an invite's hash that `invite --list` shows as its id.
+pub const INVITE_ID_HEX_DIGITS: usize = 8;

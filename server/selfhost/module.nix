@@ -1,0 +1,275 @@
+# The NixOS module of the self-hosted sync server (ADR 0031, server/selfhost/README.md).
+# `flake.nix` exports it as `nixosModules.akon-sync`; `self` is the akon-money flake.
+#
+# Every setting is an option. The numeric limits default to null, which leaves the binary's own
+# default (the named constants of crates/sync-server and server/selfhost/src/constants.rs);
+# tests/module.rs keeps the registration modes and the shared defaults in step with the binary.
+self:
+{ config, lib, pkgs, ... }:
+
+let
+  cfg = config.services.akon-sync;
+  inherit (lib) mkEnableOption mkIf optional optionals types;
+
+  stateDirectory = "akon-sync";
+
+  # Options passed only when set, so the binary's defaults stay the single source.
+  optionalFlag = flag: value: optionals (value != null) [ flag (toString value) ];
+
+  serveArgs = [
+    "serve"
+    "--data-dir" cfg.dataDir
+    "--listen" cfg.listenAddress
+    "--port" (toString cfg.port)
+    "--registration" cfg.registration
+  ]
+  ++ optionalFlag "--account-quota-bytes" cfg.limits.accountQuotaBytes
+  ++ optionalFlag "--max-ops-per-day" cfg.limits.maxOpsPerDay
+  ++ optionalFlag "--max-devices" cfg.limits.maxDevices
+  ++ optionalFlag "--max-snapshot-bytes" cfg.limits.maxSnapshotBytes
+  ++ optionalFlag "--max-concurrent-requests" cfg.maxConcurrentRequests
+  ++ optionalFlag "--request-timeout-s" cfg.requestTimeoutSeconds;
+
+  # `akon-sync-invite`: mints an invite as the service user with the configured expiry.
+  inviteCommand = pkgs.writeShellScriptBin "akon-sync-invite" ''
+    exec ${lib.getExe cfg.package} invite --data-dir ${lib.escapeShellArg cfg.dataDir} --days ${toString cfg.inviteDays} "$@"
+  '';
+
+  # The systemd hardening of both units. A directive the host cannot apply (a container may lack
+  # a kernel feature) is dropped by naming it in `disabledHardening`; the README lists what was
+  # checked on the target host.
+  hardening = {
+    NoNewPrivileges = true;
+    CapabilityBoundingSet = "";
+    AmbientCapabilities = "";
+    ProtectSystem = "strict";
+    ProtectHome = true;
+    PrivateTmp = true;
+    PrivateDevices = true;
+    ProtectKernelTunables = true;
+    ProtectKernelModules = true;
+    ProtectKernelLogs = true;
+    ProtectControlGroups = true;
+    ProtectClock = true;
+    ProtectHostname = true;
+    ProtectProc = "invisible";
+    ProcSubset = "pid";
+    RestrictNamespaces = true;
+    RestrictRealtime = true;
+    RestrictSUIDSGID = true;
+    RemoveIPC = true;
+    LockPersonality = true;
+    MemoryDenyWriteExecute = true;
+    SystemCallArchitectures = "native";
+    SystemCallFilter = [ "@system-service" "~@privileged" "~@resources" ];
+    SystemCallErrorNumber = "EPERM";
+    UMask = "0077";
+  };
+  harden = settings: lib.filterAttrs (name: _: !(lib.elem name cfg.disabledHardening)) (hardening // settings);
+
+  ownData = cfg.dataDir == "/var/lib/${stateDirectory}";
+in
+{
+  options.services.akon-sync = {
+    enable = mkEnableOption "the self-hosted Akon Money sync server (akon-sync serve)";
+
+    package = lib.mkOption {
+      type = types.package;
+      default = self.packages.${pkgs.stdenv.hostPlatform.system}.akon-sync;
+      defaultText = lib.literalExpression "akon-money.packages.\${system}.akon-sync";
+      description = "The akon-sync package.";
+    };
+
+    listenAddress = lib.mkOption {
+      type = types.str;
+      default = "127.0.0.1";
+      description = ''
+        The address to listen on. Keep it on the loopback behind a tunnel or reverse proxy:
+        `cf-connecting-ip` is trusted only from a loopback peer, and IPAddressAllow follows
+        `allowedAddresses`.
+      '';
+    };
+
+    port = lib.mkOption {
+      type = types.port;
+      default = 8790;
+      description = "The port to listen on.";
+    };
+
+    dataDir = lib.mkOption {
+      type = types.path;
+      default = "/var/lib/akon-sync";
+      description = ''
+        The database, the OPAQUE server setup and the lock file (0700, owned by the service user).
+        The default is systemd's StateDirectory; another path must already exist with that owner.
+      '';
+    };
+
+    registration = lib.mkOption {
+      type = types.enum [ "invite" "first-account" "closed" ];
+      default = "invite";
+      description = ''
+        Who may create an account: `invite` (a one-time code from `akon-sync-invite`),
+        `first-account` (the first sign-up only) or `closed` (nobody). There is no open mode.
+      '';
+    };
+
+    inviteDays = lib.mkOption {
+      type = types.ints.between 1 30;
+      default = 7;
+      description = "Days an invite minted with `akon-sync-invite` stays valid.";
+    };
+
+    backupDir = lib.mkOption {
+      type = types.nullOr types.path;
+      default = null;
+      example = "/srv/storage/backups/akon-sync";
+      description = ''
+        Where the backup timer writes a consistent copy of the database (created 0700 for the
+        service user); null turns the timer off. Keep it on another disk than `dataDir`.
+      '';
+    };
+
+    backupKeep = lib.mkOption {
+      type = types.ints.between 1 3650;
+      default = 14;
+      description = "How many backups to keep in `backupDir`, newest first.";
+    };
+
+    backupCalendar = lib.mkOption {
+      type = types.str;
+      default = "daily";
+      description = "When the backup timer runs (systemd OnCalendar).";
+    };
+
+    limits = {
+      accountQuotaBytes = lib.mkOption {
+        type = types.nullOr types.ints.positive;
+        default = null;
+        description = "Bytes one account may store; null keeps the protocol default (256 MiB).";
+      };
+      maxOpsPerDay = lib.mkOption {
+        type = types.nullOr types.ints.positive;
+        default = null;
+        description = "Ops one account may push per UTC day; null keeps the protocol default.";
+      };
+      maxDevices = lib.mkOption {
+        type = types.nullOr types.ints.positive;
+        default = null;
+        description = "Devices per account; null keeps the protocol default.";
+      };
+      maxSnapshotBytes = lib.mkOption {
+        type = types.nullOr types.ints.positive;
+        default = null;
+        description = "Encrypted bytes of one snapshot; null keeps the protocol default.";
+      };
+    };
+
+    maxConcurrentRequests = lib.mkOption {
+      type = types.nullOr types.ints.positive;
+      default = null;
+      description = "Requests answered at once (more get 503); null keeps the binary's default.";
+    };
+
+    requestTimeoutSeconds = lib.mkOption {
+      type = types.nullOr types.ints.positive;
+      default = null;
+      description = "Seconds a request may take, its body included; null keeps the binary's default.";
+    };
+
+    allowedAddresses = lib.mkOption {
+      type = types.listOf types.str;
+      default = [ "localhost" ];
+      description = "systemd IPAddressAllow of the server; everything else is denied.";
+    };
+
+    memoryMax = lib.mkOption {
+      type = types.str;
+      default = "512M";
+      description = "systemd MemoryMax of the server.";
+    };
+
+    tasksMax = lib.mkOption {
+      type = types.ints.positive;
+      default = 64;
+      description = "systemd TasksMax of the server.";
+    };
+
+    disabledHardening = lib.mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "MemoryDenyWriteExecute" ];
+      description = ''
+        Hardening directives to leave out, for a host that cannot apply them (some containers).
+        Name only directives the host was shown to refuse, and record why.
+      '';
+    };
+  };
+
+  config = mkIf cfg.enable {
+    users.users.akon-sync = {
+      isSystemUser = true;
+      group = "akon-sync";
+      home = cfg.dataDir;
+    };
+    users.groups.akon-sync = { };
+
+    environment.systemPackages = [ cfg.package inviteCommand ];
+
+    systemd.tmpfiles.rules =
+      optional (!ownData) "d ${cfg.dataDir} 0700 akon-sync akon-sync -"
+      ++ optional (cfg.backupDir != null) "d ${cfg.backupDir} 0700 akon-sync akon-sync -";
+
+    systemd.services.akon-sync = {
+      description = "Akon Money sync server";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "network.target" ];
+      # Waits for `akon-sync setup` (the README's first step) instead of failing in a loop.
+      unitConfig.ConditionPathExists = "${cfg.dataDir}/server-setup";
+      serviceConfig = harden ({
+        ExecStart = lib.escapeShellArgs ([ (lib.getExe cfg.package) ] ++ serveArgs);
+        User = "akon-sync";
+        Group = "akon-sync";
+        Restart = "on-failure";
+        RestartSec = 5;
+        RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_UNIX" ];
+        IPAddressAllow = cfg.allowedAddresses;
+        IPAddressDeny = "any";
+        # Counts the unit's traffic in BPF: `systemctl show akon-sync -p IPIngressBytes` shows a
+        # number only where the BPF firewall above is in force (the README's deploy check).
+        IPAccounting = true;
+        MemoryMax = cfg.memoryMax;
+        TasksMax = cfg.tasksMax;
+        ReadWritePaths = [ cfg.dataDir ];
+      } // lib.optionalAttrs ownData {
+        StateDirectory = stateDirectory;
+        StateDirectoryMode = "0700";
+      });
+    };
+
+    systemd.services.akon-sync-backup = mkIf (cfg.backupDir != null) {
+      description = "Akon Money sync server backup";
+      after = [ "akon-sync.service" ];
+      serviceConfig = harden {
+        Type = "oneshot";
+        ExecStart = lib.escapeShellArgs [
+          (lib.getExe cfg.package) "backup" "--data-dir" cfg.dataDir cfg.backupDir "--keep" (toString cfg.backupKeep)
+        ];
+        User = "akon-sync";
+        Group = "akon-sync";
+        RestrictAddressFamilies = "none";
+        IPAddressDeny = "any";
+        ReadWritePaths = [ cfg.dataDir cfg.backupDir ];
+      };
+    };
+
+    systemd.timers.akon-sync-backup = mkIf (cfg.backupDir != null) {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = cfg.backupCalendar;
+        Persistent = true;
+        RandomizedDelaySec = "15m";
+      };
+    };
+  };
+}
