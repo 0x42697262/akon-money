@@ -404,8 +404,10 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 
 ## Sync and account (two devices)
 
-Needs a build with `akon.syncServerUrl` and `akon.syncServerKey` set (`server/cloudflare/README.md`
-step 9) and the server running. Use the phone (A) and a second device or the emulator (B). Before
+Needs a build with `akon.syncServerUrl` and `akon.syncServerKey` set (the release workflow takes
+them from the repository variables `AKON_SYNC_SERVER_URL` and `AKON_SYNC_SERVER_KEY`; the server's
+runbook is `server/selfhost/README.md`, the Worker's `server/cloudflare/README.md`) and the server
+running. Use the phone (A) and a second device or the emulator (B). Before
 the first sign-up on the phone, export a `.db` backup from **Backup and restore**.
 
 - [ ] A build without the two properties: **More → Sync and account** reads "Not available in this
@@ -459,6 +461,32 @@ the first sign-up on the phone, export a `.db` backup from **Backup and restore*
   (MIT); tapping one shows its notice.
 - [ ] Large text (font size at the largest step): the sync pages, the recovery key and the meter show
   no clipped text.
+
+## Self-hosted server
+
+Needs `akon-sync` deployed on the home server (`server/selfhost/README.md`, "Deploy on NixOS"),
+its tunnel hostname (written here as `sync.example.com`), and a release built with the repository
+variables `AKON_SYNC_SERVER_URL` and `AKON_SYNC_SERVER_KEY`.
+
+- [ ] On the server: `systemctl status akon-sync` is active and the journal shows `listening on
+  127.0.0.1:8790 (registration: invite)`; `sudo -u akon-sync akon-sync check` prints `ok`.
+- [ ] From another network: `curl -si https://sync.example.com/v1/head` answers `401` with
+  `{"code":"Unauthenticated"}` and an `x-request-id`; the port is not reachable on the LAN
+  (`curl http://<server LAN address>:8790/v1/head` fails).
+- [ ] **Create account** with an empty invite field: "This invite code isn’t valid…"; with a typo
+  (one character changed): the same message; with a code from `akon-sync-invite`: the recovery
+  key page opens. `akon-sync invite --list` shows the code used by the new account id.
+- [ ] The same code on B (another account name): "This invite code isn’t valid…".
+- [ ] With `registration = "closed"` (rebuild): **Create account** reads "This server isn’t taking
+  new accounts…"; signing in on B with the existing account still works.
+- [ ] Turn the server's Wi-Fi off, add an expense on A: More reads "1 change waiting to sync";
+  turn it on: the change reaches B within a minute or with **Sync now**.
+- [ ] `systemctl start akon-sync-backup`: a `sync-<time>.db` appears in `backupDir` (0600), and
+  `akon-sync check --file` on it prints `ok`.
+- [ ] `systemctl show akon-sync -p IPIngressBytes` shows a number (the BPF firewall is in force)
+  or `[no data]` (record it: the loopback bind is then the only network fence).
+- [ ] The journal's request lines read `method=… route=… status=… ms=…` with no token, account id
+  or invite.
 
 ## Debug log
 
