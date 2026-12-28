@@ -53,6 +53,7 @@ fun SyncScreen() {
                 onKeepData = viewModel::keepDataAfterDeletion,
                 onConfirmDialog = viewModel::confirmDialog,
                 onDismissDialog = viewModel::dismissDialog,
+                onSchedule = { navigator.navigate(Route.SettingsSync) },
                 key =
                 KeyActions(
                     onStored = viewModel::keyStored,

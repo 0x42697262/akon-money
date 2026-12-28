@@ -24,5 +24,6 @@ class SyncActions(
     val onKeepData: () -> Unit = {},
     val onConfirmDialog: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},
+    val onSchedule: () -> Unit = {},
     val key: KeyActions = KeyActions(),
 )

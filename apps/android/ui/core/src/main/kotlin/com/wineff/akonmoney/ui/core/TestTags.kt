@@ -420,6 +420,7 @@ object TestTags {
     const val SYNC_RETRY = "sync_retry"
     const val SYNC_ROTATE = "sync_rotate"
     const val SYNC_ROTATE_ROW = "sync_rotate_row"
+    const val SYNC_SCHEDULE = "sync_schedule"
     const val SYNC_SIGN_IN = "sync_sign_in"
     const val SYNC_SIGN_IN_AGAIN = "sync_sign_in_again"
     const val SYNC_SIGN_IN_INSTEAD = "sync_sign_in_instead"
