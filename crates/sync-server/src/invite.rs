@@ -47,7 +47,7 @@ impl RegistrationMode {
     pub const DEFAULT: Self = Self::Invite;
 
     /// The configuration value of the mode.
-    pub fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Invite => "invite",
             Self::FirstAccount => "first-account",
