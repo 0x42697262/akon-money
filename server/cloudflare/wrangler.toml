@@ -34,10 +34,19 @@ class_name = "NameObject"
 name = "ADDRESS"
 class_name = "AddressObject"
 
+[[durable_objects.bindings]]
+name = "INVITES"
+class_name = "InviteObject"
+
 # SQLite-backed Durable Objects (point-in-time restore for 30 days, built in).
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["AccountObject", "NameObject", "AddressObject"]
+
+# The registration role (ADR 0031).
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["InviteObject"]
 
 # The daily copy (§11). R2 buckets are private by default; never enable public access or an r2.dev
 # URL on it (README.md step 2 sets the retention rule).
@@ -62,3 +71,7 @@ invocation_logs = false
 # MAX_OPS_PER_DAY = "100000"
 # MAX_DEVICES = "6"
 # MAX_SNAPSHOT_BYTES = "67108864"
+# Who may create an account (ADR 0031): "invite" (the default when unset), "first-account" or
+# "closed"; an unknown value refuses every sign-up. The Worker has no way to mint an invite yet, so
+# set "first-account" for the owner's own account, then "closed".
+# REGISTRATION = "first-account"

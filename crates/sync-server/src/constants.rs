@@ -87,6 +87,12 @@ pub const LAST_SEEN_INTERVAL_MS: u64 = MS_PER_HOUR;
 /// Seconds a 503 asks the client to wait after a storage failure.
 pub const UNAVAILABLE_RETRY_S: u64 = 1;
 
+/// How long a minted invite stays valid unless the owner picks another expiry (ADR 0031).
+pub const INVITE_TTL_DAYS: u64 = 7;
+/// The longest expiry an invite may get, and the shortest.
+pub const INVITE_TTL_MAX_DAYS: u64 = 30;
+pub const INVITE_TTL_MIN_DAYS: u64 = 1;
+
 /// The limits a deployment may tune; the defaults are the protocol constants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {

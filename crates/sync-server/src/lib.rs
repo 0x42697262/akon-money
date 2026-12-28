@@ -34,6 +34,7 @@ pub mod backup;
 pub mod constants;
 pub mod directory;
 pub mod gateway;
+pub mod invite;
 pub mod limiter;
 pub mod local;
 pub mod memory;

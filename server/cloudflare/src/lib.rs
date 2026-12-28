@@ -26,6 +26,7 @@ use sync_server::backup::{self, AccountCaller, CopySink, BACKUP_RETRY_MS};
 use sync_server::constants::{Limits, MAX_REQUEST_BODY_BYTES, UNAVAILABLE_RETRY_S};
 use sync_server::directory::{self, DirectoryAnswer, DirectoryCall, Limit};
 use sync_server::gateway::{self, Context, Host};
+use sync_server::invite::{self, InviteAnswer, InviteCall, Registration, RegistrationMode, INVITE_OBJECT};
 use sync_server::limiter;
 use sync_server::opaque::OpaqueSetup;
 use sync_server::sql::{Role, SqlBackend, SqlStore, SqlValue};
@@ -42,6 +43,7 @@ use worker::{
 const ACCOUNT_BINDING: &str = "ACCOUNT";
 const NAME_BINDING: &str = "NAME";
 const ADDRESS_BINDING: &str = "ADDRESS";
+const INVITE_BINDING: &str = "INVITES";
 const BACKUP_BUCKET: &str = "BACKUPS";
 const SETUP_SECRET: &str = "OPAQUE_SERVER_SETUP";
 /// Optional plain vars that override `Limits`.
@@ -49,6 +51,8 @@ const QUOTA_VAR: &str = "ACCOUNT_QUOTA_BYTES";
 const OPS_PER_DAY_VAR: &str = "MAX_OPS_PER_DAY";
 const DEVICES_VAR: &str = "MAX_DEVICES";
 const SNAPSHOT_VAR: &str = "MAX_SNAPSHOT_BYTES";
+/// Who may create an account (ADR 0031): `invite` (the default), `first-account` or `closed`.
+const REGISTRATION_VAR: &str = "REGISTRATION";
 /// Where new Durable Objects are placed (the owner is in the Philippines).
 const LOCATION_HINT: &str = "apac";
 /// The made-up URL of a call into a Durable Object.
@@ -78,6 +82,21 @@ fn limits(env: &Env) -> Limits {
         max_ops_per_day: read(OPS_PER_DAY_VAR).unwrap_or(defaults.max_ops_per_day),
         max_devices: read(DEVICES_VAR).and_then(|value| u32::try_from(value).ok()).unwrap_or(defaults.max_devices),
         max_snapshot_bytes: read(SNAPSHOT_VAR).unwrap_or(defaults.max_snapshot_bytes),
+    }
+}
+
+/// The configured registration mode, read once per request. An unknown value refuses every sign-up
+/// (fail closed) and logs the expected values; an unset one is the default mode.
+fn registration(env: &Env) -> Registration {
+    let Ok(value) = env.var(REGISTRATION_VAR) else {
+        return Registration::Mode(RegistrationMode::DEFAULT);
+    };
+    match RegistrationMode::parse(&value.to_string()) {
+        Ok(mode) => Registration::Mode(mode),
+        Err(error) => {
+            console_log!("config {REGISTRATION_VAR}: {error}");
+            Registration::Mode(RegistrationMode::Closed)
+        }
     }
 }
 
@@ -171,6 +190,11 @@ struct DirectoryEnvelope {
 }
 
 #[derive(Serialize, Deserialize)]
+struct InviteEnvelope {
+    call: InviteCall,
+}
+
+#[derive(Serialize, Deserialize)]
 struct LimiterEnvelope {
     address: String,
     limit: Limit,
@@ -210,6 +234,14 @@ impl Host for WorkerHost<'_> {
 
     async fn directory(&self, object: &str, call: DirectoryCall) -> RoleReply<DirectoryAnswer> {
         role_call(self.env, NAME_BINDING, object, &DirectoryEnvelope { call }).await
+    }
+
+    fn registration(&self) -> Registration {
+        registration(self.env)
+    }
+
+    async fn invites(&self, call: InviteCall) -> RoleReply<InviteAnswer> {
+        role_call(self.env, INVITE_BINDING, INVITE_OBJECT, &InviteEnvelope { call }).await
     }
 
     async fn limiter(&self, object: &str, address: &str, limit: Limit) -> RoleReply<()> {
@@ -485,6 +517,36 @@ impl DurableObject for AddressObject {
         let LimiterEnvelope { address, limit } = envelope;
         let reply: RoleReply<()> =
             atomic(&self.state, Role::Limiter, move |store| limiter::handle(store, now, &address, limit))
+                .map_err(|_| unavailable());
+        Response::from_json(&reply)
+    }
+}
+
+/// The registration role's one object (ADR 0031): invites and the first-account slot. Minting an
+/// invite has no route on the Worker yet; until it does, only `first-account` and `closed` work here.
+#[durable_object]
+pub struct InviteObject {
+    state: State,
+    #[allow(dead_code)]
+    env: Env,
+}
+
+impl DurableObject for InviteObject {
+    fn new(state: State, env: Env) -> Self {
+        Self { state, env }
+    }
+
+    async fn fetch(&self, mut request: Request) -> Result<Response> {
+        let Ok(envelope) = request.json::<InviteEnvelope>().await else {
+            return Response::from_json(&RoleReply::<InviteAnswer>::Err(unavailable()));
+        };
+        let now = now_ms();
+        let call = envelope.call;
+        if matches!(call, InviteCall::Mint { .. } | InviteCall::List | InviteCall::Revoke { .. }) {
+            return Response::from_json(&RoleReply::<InviteAnswer>::Err(unavailable()));
+        }
+        let reply: RoleReply<InviteAnswer> =
+            atomic(&self.state, Role::Invites, move |store| invite::handle(store, now, call))
                 .map_err(|_| unavailable());
         Response::from_json(&reply)
     }

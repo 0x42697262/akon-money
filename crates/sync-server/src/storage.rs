@@ -5,7 +5,7 @@
 
 use uuid::Uuid;
 
-use crate::model::{AccountRow, Bucket, DeviceRow, LoginRow, NameClaim, SnapshotRow, StoredOp, TokenRow};
+use crate::model::{AccountRow, Bucket, DeviceRow, InviteRow, LoginRow, NameClaim, SnapshotRow, StoredOp, TokenRow};
 
 /// A storage failure: the call is rolled back and answered `503 Unavailable`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,3 +81,16 @@ pub trait DirectoryStore: BucketStore {
 
 /// The storage of one object of the address role: buckets only.
 pub trait LimiterStore: BucketStore {}
+
+/// The storage of the registration role's one object: invites and the first-account slot.
+pub trait InviteStore {
+    fn invite(&self, key: &[u8]) -> Stored<Option<InviteRow>>;
+    fn put_invite(&mut self, row: &InviteRow) -> Stored<()>;
+    fn delete_invite(&mut self, key: &[u8]) -> Stored<()>;
+    /// Deletes every row whose `expires_at` is at or before `now`.
+    fn delete_invites_expired(&mut self, now: u64) -> Stored<()>;
+    /// Whether any row has run out (a read, so a quiet call writes nothing).
+    fn has_invites_expired(&self, now: u64) -> Stored<bool>;
+    /// Every row, in key order.
+    fn invites(&self) -> Stored<Vec<InviteRow>>;
+}
