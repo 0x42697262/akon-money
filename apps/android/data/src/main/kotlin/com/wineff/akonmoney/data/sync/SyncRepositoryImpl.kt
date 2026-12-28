@@ -156,7 +156,10 @@ internal class SyncRepositoryImpl(
         withSecret(passphrase) { bytes -> charsOf(client.rotateKeys(bytes)) }
     }.also { runner.io { rotationOwed.clear() } }
 
-    override suspend fun markRotationOwed() = flow { client -> rotationOwed.mark(client.status().keyEpoch.toLong()) }
+    override suspend fun markRotationOwed(): Boolean =
+        flow { client -> rotationOwed.mark(client.status().keyEpoch.toLong()) }
+
+    override suspend fun clearRotationOwed() = runner.io { rotationOwed.clear() }
 
     private fun owedAfter(keyEpoch: Long): Boolean {
         val owedAt = rotationOwed.owedAtEpoch() ?: return false

@@ -165,9 +165,16 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
     override suspend fun changePassphrase(current: CharArray, new: CharArray, signOutOthers: Boolean) =
         record("changePassphrase", current, new, values = listOf(signOutOthers))
 
-    override suspend fun markRotationOwed() {
+    override suspend fun markRotationOwed(): Boolean {
+        val fresh = !statusFlow.value.rotationOwed
         record("markOwed")
         statusFlow.value = statusFlow.value.copy(rotationOwed = true)
+        return fresh
+    }
+
+    override suspend fun clearRotationOwed() {
+        record("clearOwed")
+        statusFlow.value = statusFlow.value.copy(rotationOwed = false)
     }
 
     override suspend fun rotateKeys(passphrase: CharArray): CharArray {

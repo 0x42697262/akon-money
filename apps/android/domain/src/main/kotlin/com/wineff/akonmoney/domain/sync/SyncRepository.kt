@@ -39,7 +39,9 @@ interface SyncRepository {
 
     suspend fun rotateKeys(passphrase: CharArray): CharArray
 
-    suspend fun markRotationOwed()
+    suspend fun markRotationOwed(): Boolean
+
+    suspend fun clearRotationOwed()
 
     suspend fun devices(): List<SyncDevice>
 

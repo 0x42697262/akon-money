@@ -61,7 +61,9 @@ class FakeSyncRepository : SyncRepository {
 
     override suspend fun changePassphrase(current: CharArray, new: CharArray, signOutOthers: Boolean) = refused()
 
-    override suspend fun markRotationOwed() = refused()
+    override suspend fun markRotationOwed(): Boolean = refused()
+
+    override suspend fun clearRotationOwed() = refused()
 
     override suspend fun rotateKeys(passphrase: CharArray): CharArray = refused()
 
