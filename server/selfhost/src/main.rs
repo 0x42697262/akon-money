@@ -29,6 +29,7 @@ fn main() -> ExitCode {
         Command::Backup(args) => admin::backup(&args),
         Command::Restore(args) => admin::restore(&args),
         Command::Check(args) => admin::check(&args),
+        Command::Account(args) => admin::account(&args),
     };
     match outcome {
         Ok(text) => {

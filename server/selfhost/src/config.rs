@@ -44,6 +44,8 @@ pub enum Command {
     Restore(RestoreArgs),
     /// Runs SQLite's integrity check on the database or on a backup.
     Check(CheckArgs),
+    /// Lists the accounts, or deletes one (say, one made with a leaked invite).
+    Account(AccountArgs),
 }
 
 #[derive(Debug, Clone, Args)]
@@ -154,6 +156,16 @@ pub struct CheckArgs {
     /// A backup file to check instead of the database.
     #[arg(long)]
     pub file: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct AccountArgs {
+    #[command(flatten)]
+    pub data: DataDir,
+    /// Deletes this account at once: its devices are signed out, its data is gone, its name is
+    /// free. Without it, the accounts are listed.
+    #[arg(long, value_name = "ACCOUNT_ID")]
+    pub delete: Option<uuid::Uuid>,
 }
 
 /// Reads `--registration`; the error names every value it takes.

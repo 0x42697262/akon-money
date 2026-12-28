@@ -216,3 +216,29 @@ fn a_server_killed_during_appends_keeps_every_acknowledged_op_and_a_sound_databa
     assert_eq!(seqs, (1..=after).collect::<Vec<_>>());
     assert_eq!(push(&server, &juan, after, after + 1).unwrap(), after + 1);
 }
+
+#[test]
+fn the_owner_lists_the_accounts_and_deletes_one_made_with_a_leaked_invite() {
+    let (dir, key, running) = started("serve-account", &[]);
+    let server = client(&running, &key);
+    let stranger = sign_up(&server, "juan", Some(&mint(&dir))).unwrap();
+    let maria = sign_up(&server, "maria", Some(&mint(&dir))).unwrap();
+    let listed = akon(&["account", "--data-dir", path(&dir)]);
+    assert!(listed.status.success(), "{}", errors(&listed));
+    let id = stranger.account_id.to_string();
+    assert!(
+        text(&listed).lines().any(|line| line.starts_with(&format!("{id}  juan")) && line.contains("  created ")),
+        "{}",
+        text(&listed)
+    );
+    let deleted = akon(&["account", "--data-dir", path(&dir), "--delete", &id]);
+    assert!(deleted.status.success(), "{}", errors(&deleted));
+    assert_eq!(head(&server, &stranger).unwrap_err(), WireError::Unauthenticated);
+    assert_eq!(head(&server, &maria).unwrap().head_seq, 0);
+    sign_up(&server, "juan", Some(&mint(&dir))).expect("the name is free again");
+    let listed = text(&akon(&["account", "--data-dir", path(&dir)]));
+    assert!(!listed.contains(&id), "{listed}");
+    let again = akon(&["account", "--data-dir", path(&dir), "--delete", &id]);
+    assert!(!again.status.success());
+    assert!(errors(&again).contains(&format!("no account {id}")), "{}", errors(&again));
+}

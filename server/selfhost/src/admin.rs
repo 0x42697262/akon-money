@@ -12,12 +12,16 @@ use rand_core::OsRng;
 use sync::invite::InviteCode;
 use sync::wire::Bytes;
 use sync_server::constants::MS_PER_DAY;
+use sync_server::directory::{self, name_object, DirectoryCall};
 use sync_server::invite::{InviteAnswer, InviteCall, FIRST_ACCOUNT_KEY};
 use sync_server::model::InviteRow;
 use sync_server::opaque::OpaqueSetup;
+use sync_server::sql::{Role, SqlStore};
+use sync_server::sqlite::transaction;
+use sync_server::storage::{AccountStore, StorageError};
 
 use crate::clock;
-use crate::config::{BackupArgs, CheckArgs, InviteArgs, RestoreArgs};
+use crate::config::{AccountArgs, BackupArgs, CheckArgs, InviteArgs, RestoreArgs};
 use crate::constants::{
     BACKUP_PAGES_PER_STEP, BACKUP_PARTIAL_PREFIX, BACKUP_PARTIAL_SUFFIX, BACKUP_PREFIX, BACKUP_STEP_PAUSE_MS,
     BACKUP_SUFFIX, BACKUP_TIME_FORMAT, BEFORE_RESTORE_FILE, BEFORE_RESTORE_KEEP, INVITE_ID_HEX_DIGITS, RESTORING_FILE,
@@ -27,6 +31,7 @@ use crate::database::{
     self, account_ids, check_owner_only, database_path, ensure_private_dir, fail, integrity, is_server_database, lock,
     open, open_read_only, restore_lock, sync_dir, tool_lock, Failure,
 };
+use crate::database::{account_scope, object_scope, scope_exists};
 use crate::host::invite_call;
 
 /// The suffixes of SQLite's write-ahead log files next to a database.
@@ -362,5 +367,57 @@ fn undo_name(data_dir: &Path, index: usize) -> PathBuf {
         data_dir.join(BEFORE_RESTORE_FILE)
     } else {
         data_dir.join(format!("{BEFORE_RESTORE_FILE}.{index}"))
+    }
+}
+
+/// `account`: lists the accounts (id, name, creation), or deletes one at once, in one transaction:
+/// its tables go, so every device of it is signed out, and its name is handed back. For an account
+/// made with a leaked invite; an owner deletes their own account from the app instead.
+pub fn account(args: &AccountArgs) -> Result<String, Failure> {
+    let data_dir = &args.data.data_dir;
+    let path = database_path(data_dir);
+    if !path.exists() {
+        return Err(Failure(format!("{} is missing", path.display())));
+    }
+    let _tools = tool_lock(data_dir)?;
+    let connection = open(&path)?;
+    let refused = |_: StorageError| Failure("the database refused the call".to_string());
+    let Some(account_id) = args.delete else {
+        let ids = account_ids(&connection).map_err(|error| fail("cannot list the accounts", error))?;
+        let mut lines = Vec::new();
+        for id in ids {
+            let row = transaction(&connection, || {
+                SqlStore::open_scoped(&connection, Role::Account, &account_scope(id))?.account()
+            })
+            .map_err(refused)?;
+            if let Some(row) = row {
+                let state = if row.deleted_at.is_some() { "  (deleted, gone at the end of its notice)" } else { "" };
+                lines.push(format!("{id}  {}  created {}{state}", row.account_name, utc(row.created_at)));
+            }
+        }
+        return Ok(lines.join("\n"));
+    };
+    let now = clock::now_ms();
+    let scope = account_scope(account_id);
+    let deleted = transaction(&connection, || {
+        if !scope_exists(&connection, &scope).map_err(|_| StorageError)? {
+            return Ok(None);
+        }
+        let mut store = SqlStore::open_scoped(&connection, Role::Account, &scope)?;
+        let name = store.account()?.map(|row| row.account_name).unwrap_or_default();
+        store.drop_tables(Role::Account)?;
+        if !name.is_empty() {
+            let mut names = SqlStore::open_scoped(&connection, Role::Directory, &object_scope(&name_object(&name)))?;
+            let hand = DirectoryCall::Hand { account_name: name.clone(), from: account_id, to: None };
+            directory::handle(&mut names, now, hand)?.map_err(|_| StorageError)?;
+        }
+        Ok(Some(name))
+    })
+    .map_err(refused)?;
+    match deleted {
+        Some(name) => {
+            Ok(format!("deleted account {account_id} ({name}): its devices are signed out, its name is free"))
+        }
+        None => Err(Failure(format!("no account {account_id}"))),
     }
 }
