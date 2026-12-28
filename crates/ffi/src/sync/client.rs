@@ -29,6 +29,7 @@ use sync::flows::{
     WrapState, FIRST_EPOCH, FIRST_WRAP_VERSION,
 };
 use sync::identity::{DeviceToken, IdentityFile, DEVICE_TOKEN_BYTES};
+use sync::invite::InviteCode;
 use sync::keys::{read_wrap_version, seal_wrap, EpochKeys, WrapKind, WrapVersion};
 use sync::marks::Marks;
 use sync::opaque::{ServerKey, SERVER_KEY_BYTES};
@@ -1122,6 +1123,75 @@ fn path_text(path: &Path) -> String {
     path.to_string_lossy().to_string()
 }
 
+impl SyncClient {
+    /// Sign-up without an invite code (the Rust callers; the app calls `sign_up_with_invite`).
+    pub fn sign_up(&self, account_name: String, passphrase: Vec<u8>) -> Result<SignedUpOut, FfiError> {
+        self.sign_up_invited(account_name, None, passphrase)
+    }
+
+    fn sign_up_invited(
+        &self,
+        account_name: String,
+        invite: Option<InviteCode>,
+        passphrase: Vec<u8>,
+    ) -> Result<SignedUpOut, FfiError> {
+        let mut session = self.session()?;
+        let typed = secret_text(passphrase)?;
+        let (status, _) = self.check()?;
+        if status != IdentityStatus::SignedOut {
+            return Err(Self::not_signed_in(IdentityStatus::Unknown).into());
+        }
+        if let Some((kind, _)) = account::oversized(&*self.conn()?)?.into_iter().next() {
+            return Err(FfiError::invalid(ErrorCode::SyncValueTooLarge { kind }));
+        }
+        let (sign_up, request) = flows::sign_up_start(&account_name, &typed).map_err(Fail::from)?;
+        let strength = strength_out(sign_up.assessment.strength);
+        let name = sign_up.account_name().to_string();
+        let body = RegisterStartRequest { account_name: name.clone(), registration_request: Bytes(request) };
+        let answer: RegistrationStartResponse =
+            self.call(transport::register_start(&body).map(|built| transport::with_invite(built, invite.as_ref())))?;
+        let registration = RegistrationAnswer {
+            registration_response: answer.registration_response.0,
+            ksf_version: answer.ksf_version,
+        };
+        let (request, signed) = sign_up.finish(&registration, &self.server_key).map_err(Fail::from)?;
+        let body = RegisterFinishRequest {
+            account_id: request.account_id,
+            account_name: request.account_name.clone(),
+            registration_upload: Bytes(request.registration_upload),
+            wrap_p: Bytes(request.wrap_p),
+            wrap_r: Bytes(request.wrap_r),
+            recovery_auth_hash: Bytes(request.recovery_auth_hash.to_vec()),
+            ksf_version: request.ksf_version,
+            device: unnamed_device(request.device_id),
+        };
+        let finish = transport::register_finish(&body).map(|built| transport::with_invite(built, invite.as_ref()));
+        let finished: RegisterFinishResponse = match self.call(finish) {
+            Err(Fail::Wire(WireError::Malformed { field })) if field == "account_id" => {
+                Err(Fail::Code(ErrorCode::SyncAlreadyRegistered))
+            }
+            other => other,
+        }?;
+        let file = IdentityFile {
+            account_id: signed.account_id,
+            device_id: signed.device_id,
+            key_epoch: FIRST_EPOCH,
+            device_token: token_of(&finished.device_token.0)?,
+            data_key: signed.data_key.clone(),
+        };
+        self.save_account_name(&name)?;
+        self.local_sign_up(&file)?;
+        self.clear_stopped()?;
+        self.raise_marks(file.account_id, &signed.marks)?;
+        if let Ok(live) = self.live() {
+            let _first_snapshot_is_retried_by_the_next_sync = self.first_snapshot(&live);
+        }
+        let written = signed.recovery_key.to_written().as_bytes().to_vec();
+        session.shown = Some(Shown { key: signed.recovery_key, wrap_r_version: FIRST_WRAP_VERSION });
+        Ok(SignedUpOut { recovery_key: written, strength })
+    }
+}
+
 #[uniffi::export]
 impl SyncClient {
     /// A client for this build's server. A build without a pinned server key has sync "not
@@ -1168,60 +1238,22 @@ impl SyncClient {
     }
 
     /// Sign-up (§14.2): the account, this device's data as its first snapshot, and the recovery key
-    /// to show once (kept in memory until its last group is typed back).
-    pub fn sign_up(&self, account_name: String, passphrase: Vec<u8>) -> Result<SignedUpOut, FfiError> {
-        let mut session = self.session()?;
-        let typed = secret_text(passphrase)?;
-        let (status, _) = self.check()?;
-        if status != IdentityStatus::SignedOut {
-            return Err(Self::not_signed_in(IdentityStatus::Unknown).into());
-        }
-        if let Some((kind, _)) = account::oversized(&*self.conn()?)?.into_iter().next() {
-            return Err(FfiError::invalid(ErrorCode::SyncValueTooLarge { kind }));
-        }
-        let (sign_up, request) = flows::sign_up_start(&account_name, &typed).map_err(Fail::from)?;
-        let strength = strength_out(sign_up.assessment.strength);
-        let name = sign_up.account_name().to_string();
-        let body = RegisterStartRequest { account_name: name.clone(), registration_request: Bytes(request) };
-        let answer: RegistrationStartResponse = self.call(transport::register_start(&body))?;
-        let registration = RegistrationAnswer {
-            registration_response: answer.registration_response.0,
-            ksf_version: answer.ksf_version,
+    /// to show once (kept in memory until its last group is typed back). `invite_code` is what the
+    /// user typed in the optional invite field (ADR 0031): empty sends none; anything that is not a
+    /// code is refused here with `SyncInviteInvalid`, before any request.
+    pub fn sign_up_with_invite(
+        &self,
+        account_name: String,
+        invite_code: Vec<u8>,
+        passphrase: Vec<u8>,
+    ) -> Result<SignedUpOut, FfiError> {
+        let typed = secret_text(invite_code)?;
+        let invite = if typed.trim().is_empty() {
+            None
+        } else {
+            Some(InviteCode::parse(&typed).ok_or_else(|| FfiError::invalid(ErrorCode::SyncInviteInvalid))?)
         };
-        let (request, signed) = sign_up.finish(&registration, &self.server_key).map_err(Fail::from)?;
-        let body = RegisterFinishRequest {
-            account_id: request.account_id,
-            account_name: request.account_name.clone(),
-            registration_upload: Bytes(request.registration_upload),
-            wrap_p: Bytes(request.wrap_p),
-            wrap_r: Bytes(request.wrap_r),
-            recovery_auth_hash: Bytes(request.recovery_auth_hash.to_vec()),
-            ksf_version: request.ksf_version,
-            device: unnamed_device(request.device_id),
-        };
-        let finished: RegisterFinishResponse = match self.call(transport::register_finish(&body)) {
-            Err(Fail::Wire(WireError::Malformed { field })) if field == "account_id" => {
-                Err(Fail::Code(ErrorCode::SyncAlreadyRegistered))
-            }
-            other => other,
-        }?;
-        let file = IdentityFile {
-            account_id: signed.account_id,
-            device_id: signed.device_id,
-            key_epoch: FIRST_EPOCH,
-            device_token: token_of(&finished.device_token.0)?,
-            data_key: signed.data_key.clone(),
-        };
-        self.save_account_name(&name)?;
-        self.local_sign_up(&file)?;
-        self.clear_stopped()?;
-        self.raise_marks(file.account_id, &signed.marks)?;
-        if let Ok(live) = self.live() {
-            let _first_snapshot_is_retried_by_the_next_sync = self.first_snapshot(&live);
-        }
-        let written = signed.recovery_key.to_written().as_bytes().to_vec();
-        session.shown = Some(Shown { key: signed.recovery_key, wrap_r_version: FIRST_WRAP_VERSION });
-        Ok(SignedUpOut { recovery_key: written, strength })
+        self.sign_up_invited(account_name, invite, passphrase)
     }
 
     /// Sign-in with the passphrase (§14.3): a join, a re-join or an empty account's completion.

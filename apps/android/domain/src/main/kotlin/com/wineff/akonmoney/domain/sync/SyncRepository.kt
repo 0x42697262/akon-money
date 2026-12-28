@@ -18,7 +18,7 @@ interface SyncRepository {
 
     suspend fun normalizeAccountName(accountName: String): String
 
-    suspend fun signUp(accountName: String, passphrase: CharArray): SignedUp
+    suspend fun signUp(accountName: String, inviteCode: CharArray, passphrase: CharArray): SignedUp
 
     suspend fun signIn(accountName: String, passphrase: CharArray, confirm: SignInConfirmations): SignInResult
 

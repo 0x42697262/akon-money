@@ -87,7 +87,7 @@ private class DeviceSync(initial: SyncState) : SyncRepository {
 
     override suspend fun normalizeAccountName(accountName: String): String = accountName.trim()
 
-    override suspend fun signUp(accountName: String, passphrase: CharArray): SignedUp {
+    override suspend fun signUp(accountName: String, inviteCode: CharArray, passphrase: CharArray): SignedUp {
         calls += "signUp"
         status.value = status(SyncState.SignedIn)
         return SignedUp(KEY.toCharArray(), PassphraseStrength.Strong)

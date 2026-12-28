@@ -163,6 +163,8 @@ private fun FfiErrorCode.syncPassphraseCode(): ErrorCode? = when (this) {
     is FfiErrorCode.SyncAccountNameInvalid -> ErrorCode.SyncAccountNameInvalid(min, max)
     FfiErrorCode.SyncAccountNameTaken -> ErrorCode.SyncAccountNameTaken
     FfiErrorCode.SyncAlreadyRegistered -> ErrorCode.SyncAlreadyRegistered
+    FfiErrorCode.SyncInviteInvalid -> ErrorCode.SyncInviteInvalid
+    FfiErrorCode.SyncRegistrationClosed -> ErrorCode.SyncRegistrationClosed
     FfiErrorCode.SyncLoginFailed -> ErrorCode.SyncLoginFailed
     else -> null
 }

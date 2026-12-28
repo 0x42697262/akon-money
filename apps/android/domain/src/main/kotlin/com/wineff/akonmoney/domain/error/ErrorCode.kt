@@ -169,6 +169,10 @@ sealed interface ErrorCode {
 
     data object SyncAlreadyRegistered : ErrorCode
 
+    data object SyncInviteInvalid : ErrorCode
+
+    data object SyncRegistrationClosed : ErrorCode
+
     data object SyncLoginFailed : ErrorCode
 
     data object SyncRecoveryKeyTypo : ErrorCode

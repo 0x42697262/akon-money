@@ -108,6 +108,8 @@ private fun expectedReading(code: ErrorCode): Reads = when (code) {
     is ErrorCode.SyncAccountNameInvalid -> Reads.Specific
     ErrorCode.SyncAccountNameTaken -> Reads.Specific
     ErrorCode.SyncAlreadyRegistered -> Reads.Specific
+    ErrorCode.SyncInviteInvalid -> Reads.Specific
+    ErrorCode.SyncRegistrationClosed -> Reads.Specific
     ErrorCode.SyncLoginFailed -> Reads.Specific
     ErrorCode.SyncRecoveryKeyTypo -> Reads.Specific
     ErrorCode.SyncRecoveryKeyLastGroupWrong -> Reads.Specific
@@ -371,6 +373,17 @@ class ErrorMessagesTest {
                 "Signing in replaces this phone’s data. A backup is saved first.",
             ErrorCode.SyncAccountEmpty to
                 "This account has no data yet. This phone’s data becomes the account’s.",
+        )
+    }
+
+    @Test
+    fun `registration refusals say what happened and who to ask`() {
+        assertMessages(
+            ErrorCode.SyncInviteInvalid to
+                "This invite code isn’t valid. It may be mistyped, used already or expired. " +
+                "Ask the server’s owner for a new one.",
+            ErrorCode.SyncRegistrationClosed to
+                "This server isn’t taking new accounts. Ask the server’s owner.",
         )
     }
 

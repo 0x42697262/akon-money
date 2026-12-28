@@ -162,6 +162,8 @@ private fun Resources.syncPassphraseMessage(code: ErrorCode): String? = when (co
     is ErrorCode.SyncAccountNameInvalid -> getString(R.string.error_sync_account_name_invalid, code.min, code.max)
     ErrorCode.SyncAccountNameTaken -> getString(R.string.error_sync_account_name_taken)
     ErrorCode.SyncAlreadyRegistered -> getString(R.string.error_sync_already_registered)
+    ErrorCode.SyncInviteInvalid -> getString(R.string.error_sync_invite_invalid)
+    ErrorCode.SyncRegistrationClosed -> getString(R.string.error_sync_registration_closed)
     ErrorCode.SyncLoginFailed -> getString(R.string.error_sync_login_failed)
     else -> null
 }

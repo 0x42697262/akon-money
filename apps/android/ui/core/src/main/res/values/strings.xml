@@ -202,6 +202,8 @@
     <string name="error_sync_account_name_invalid">Account names have %1$d to %2$d characters</string>
     <string name="error_sync_account_name_taken">That account name is taken. Choose another.</string>
     <string name="error_sync_already_registered">Your account was created. Sign in to continue.</string>
+    <string name="error_sync_invite_invalid">This invite code isn’t valid. It may be mistyped, used already or expired. Ask the server’s owner for a new one.</string>
+    <string name="error_sync_registration_closed">This server isn’t taking new accounts. Ask the server’s owner.</string>
     <string name="error_sync_login_failed">Wrong account name or passphrase</string>
     <string name="error_sync_recovery_key_typo">This key has a typo. Check each group against your copy.</string>
     <string name="error_sync_recovery_key_last_group_wrong">That isn’t the last group. Check your copy.</string>

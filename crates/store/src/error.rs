@@ -213,6 +213,10 @@ pub enum ErrorCode {
     SyncAccountNameTaken,
     #[error("the account was created already; sign in")]
     SyncAlreadyRegistered,
+    #[error("the server needs a valid invite code")]
+    SyncInviteInvalid,
+    #[error("the server takes no new accounts")]
+    SyncRegistrationClosed,
     #[error("the account name or passphrase is wrong")]
     SyncLoginFailed,
     #[error("the recovery key has a typo")]

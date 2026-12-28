@@ -38,7 +38,7 @@ class FakeSyncRepository : SyncRepository {
 
     override suspend fun normalizeAccountName(accountName: String): String = refused()
 
-    override suspend fun signUp(accountName: String, passphrase: CharArray): SignedUp = refused()
+    override suspend fun signUp(accountName: String, inviteCode: CharArray, passphrase: CharArray): SignedUp = refused()
 
     override suspend fun signIn(
         accountName: String,

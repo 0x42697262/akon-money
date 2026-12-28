@@ -139,6 +139,8 @@ pub enum ErrorCode {
     SyncAccountNameInvalid { min: i64, max: i64 },
     SyncAccountNameTaken,
     SyncAlreadyRegistered,
+    SyncInviteInvalid,
+    SyncRegistrationClosed,
     SyncLoginFailed,
     SyncRecoveryKeyTypo,
     SyncRecoveryKeyLastGroupWrong,

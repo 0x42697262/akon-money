@@ -58,6 +58,8 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
     val activityFlow = MutableStateFlow<SyncActivity>(SyncActivity.Idle)
     val calls = mutableListOf<Call>()
     val heldSecrets = mutableListOf<CharArray>()
+    val heldInvites = mutableListOf<CharArray>()
+    val invites = mutableListOf<String>()
     val shownKeys = mutableListOf<CharArray>()
     val failures = mutableMapOf<String, ErrorCode>()
     val signInResults = ArrayDeque<SignInResult>()
@@ -115,7 +117,9 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
 
     override suspend fun normalizeAccountName(accountName: String): String = accountName.trim()
 
-    override suspend fun signUp(accountName: String, passphrase: CharArray): SignedUp {
+    override suspend fun signUp(accountName: String, inviteCode: CharArray, passphrase: CharArray): SignedUp {
+        heldInvites += inviteCode
+        invites += String(inviteCode)
         record("signUp", passphrase, values = listOf(accountName))
         return SignedUp(newKey(), PassphraseStrength.Strong)
     }

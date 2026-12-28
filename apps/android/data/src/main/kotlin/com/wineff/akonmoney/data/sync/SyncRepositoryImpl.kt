@@ -107,12 +107,15 @@ internal class SyncRepositoryImpl(
     override suspend fun normalizeAccountName(accountName: String): String =
         runner.io { ffiNormalizeAccountName(accountName) }
 
-    override suspend fun signUp(accountName: String, passphrase: CharArray): SignedUp = flow { client ->
-        withSecret(passphrase) { bytes ->
-            val out = client.signUp(accountName, bytes)
-            SignedUp(charsOf(out.recoveryKey), out.strength.toDomain())
-        }
-    }.also { scheduler.schedulePeriodic() }
+    override suspend fun signUp(accountName: String, inviteCode: CharArray, passphrase: CharArray): SignedUp =
+        flow { client ->
+            withSecret(inviteCode) { invite ->
+                withSecret(passphrase) { bytes ->
+                    val out = client.signUpWithInvite(accountName, invite, bytes)
+                    SignedUp(charsOf(out.recoveryKey), out.strength.toDomain())
+                }
+            }
+        }.also { scheduler.schedulePeriodic() }
 
     override suspend fun signIn(
         accountName: String,

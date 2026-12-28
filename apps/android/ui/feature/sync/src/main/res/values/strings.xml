@@ -13,6 +13,8 @@
     <string name="sync_account_name">Email or username</string>
     <string name="sync_passphrase">Passphrase</string>
     <string name="sync_passphrase_confirm">Confirm passphrase</string>
+    <string name="sync_invite_code">Invite code</string>
+    <string name="sync_invite_code_optional">Only if the server’s owner gave you one</string>
     <string name="sync_passphrase_mismatch">Passphrases don’t match</string>
     <string name="sync_current_passphrase">Current passphrase</string>
     <string name="sync_current_passphrase_wrong">That isn’t your current passphrase</string>
