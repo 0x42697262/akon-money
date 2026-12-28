@@ -84,6 +84,10 @@ jobs:
           CHECKS: ${{ steps.ci.outputs.checks }}
           CI_RUN: ${{ steps.ci.outputs.run }}
           CI_SHA: ${{ steps.ci.outputs.sha }}
+          # The sync server's URL and pinned OPAQUE key (ADR 0031): public values, so repository
+          # variables, never secrets; unset leaves a build where sync is not available.
+          AKON_SYNC_SERVER_URL: ${{ vars.AKON_SYNC_SERVER_URL }}
+          AKON_SYNC_SERVER_KEY: ${{ vars.AKON_SYNC_SERVER_KEY }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           skip_checks=()

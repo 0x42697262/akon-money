@@ -69,8 +69,18 @@ fi
 no_keystore="/dev/null/no-keystore.properties"
 apk_dir="$android_dir/app/build/outputs/apk/release"
 rm -f "$apk_dir/app-release.apk" "$apk_dir/app-release-unsigned.apk"
+# The sync server's URL and pinned key (public values): from the environment when set (in CI, the
+# repository variables AKON_SYNC_SERVER_URL and AKON_SYNC_SERVER_KEY, ADR 0031), else Gradle's own.
+sync_server=()
+if [ -n "${AKON_SYNC_SERVER_URL:-}" ]; then
+  sync_server+=(-Pakon.syncServerUrl="$AKON_SYNC_SERVER_URL")
+fi
+if [ -n "${AKON_SYNC_SERVER_KEY:-}" ]; then
+  sync_server+=(-Pakon.syncServerKey="$AKON_SYNC_SERVER_KEY")
+fi
 (cd "$android_dir" && ./gradlew --no-daemon -q \
-  -Pakon.version="$version" -Pakon.abis=arm64-v8a -Pakon.keystoreProperties="$no_keystore" :app:assembleRelease)
+  -Pakon.version="$version" -Pakon.abis=arm64-v8a -Pakon.keystoreProperties="$no_keystore" \
+  "${sync_server[@]}" :app:assembleRelease)
 
 if [ -e "$apk_dir/app-release.apk" ]; then
   echo "ERROR: Gradle signed $apk_dir/app-release.apk; the release build must not see a key" >&2
