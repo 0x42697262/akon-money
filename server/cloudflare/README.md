@@ -16,10 +16,11 @@ no rules of its own; it turns HTTP into `sync::transport::HttpRequest`, calls
 | `InviteObject` (`INVITES`) | one (`invites`) | the registration role (ADR 0031): invites by the hash of their code, and the first-account slot |
 
 **Registration** (`docs/sync-protocol.md` §15 "Registration") is the plain var `REGISTRATION`:
-`invite` (the default when unset), `first-account` or `closed`; an unknown value refuses every
+`invite`, `first-account` or `closed`; unset, it is `closed`; an unknown value refuses every
 sign-up and logs the expected values. The Worker has **no way to mint an invite yet** (an
-owner-only path is deferred), so under `invite` nobody can sign up: set `first-account` for the
-owner's own account, then `closed`. For the same reason the `wrangler dev` runs below need a Worker
+owner-only path is deferred), so it never defaults to `invite`, which would ask for codes nobody
+can make: set `first-account` for the owner's own account before the hostname is public, then
+`closed`. For the same reason the `wrangler dev` runs below need a Worker
 started with `REGISTRATION = "first-account"` in `.dev.vars`, and then only the first case that
 signs up passes until a mint path exists.
 

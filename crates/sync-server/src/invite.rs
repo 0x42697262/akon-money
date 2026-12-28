@@ -111,6 +111,22 @@ impl Registration {
     }
 }
 
+impl Registration {
+    /// What a host reads from a setting that may be unset: `unset` when there is none; an unknown
+    /// value refuses every sign-up (fail closed) and comes back so the host can log it.
+    pub fn from_setting(value: Option<&str>, unset: RegistrationMode) -> (Self, Option<UnknownRegistrationMode>) {
+        match value.map(RegistrationMode::parse) {
+            None => (Self::Mode(unset), None),
+            Some(Ok(mode)) => (Self::Mode(mode), None),
+            Some(Err(unknown)) => (Self::Mode(RegistrationMode::Closed), Some(unknown)),
+        }
+    }
+}
+
+/// The unset mode of a host that cannot mint invites (the Worker: Cloudflare has no admin tool for
+/// its objects yet), so a default deploy never asks for a code nobody can make.
+pub const UNSET_WITHOUT_MINTING: RegistrationMode = RegistrationMode::Closed;
+
 /// The slot a sign-up redeems.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "slot", rename_all = "snake_case")]
@@ -264,6 +280,29 @@ mod tests {
     const DAY: u64 = crate::constants::MS_PER_DAY;
     const ALICE: Uuid = Uuid::from_u128(0xa);
     const BOB: Uuid = Uuid::from_u128(0xb);
+
+    #[test]
+    fn a_setting_is_read_as_its_mode_an_unset_one_as_the_hosts_and_an_unknown_one_refuses_all() {
+        for mode in RegistrationMode::ALL {
+            assert_eq!(
+                Registration::from_setting(Some(mode.as_str()), RegistrationMode::Invite),
+                (Registration::Mode(mode), None)
+            );
+        }
+        assert_eq!(
+            Registration::from_setting(None, UNSET_WITHOUT_MINTING),
+            (Registration::Mode(RegistrationMode::Closed), None)
+        );
+        assert_eq!(
+            Registration::from_setting(None, RegistrationMode::Invite).0,
+            Registration::Mode(RegistrationMode::Invite)
+        );
+        assert_eq!(
+            Registration::from_setting(Some("open"), RegistrationMode::FirstAccount),
+            (Registration::Mode(RegistrationMode::Closed), Some(UnknownRegistrationMode))
+        );
+        assert_eq!(UNSET_WITHOUT_MINTING, RegistrationMode::Closed);
+    }
 
     fn code(byte: u8) -> Slot {
         Slot::Invite { code_hash: Bytes(vec![byte; INVITE_HASH_BYTES]) }

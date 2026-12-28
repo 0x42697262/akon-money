@@ -26,7 +26,7 @@ use sync_server::backup::{self, AccountCaller, CopySink, BACKUP_RETRY_MS};
 use sync_server::constants::{Limits, MAX_REQUEST_BODY_BYTES, UNAVAILABLE_RETRY_S};
 use sync_server::directory::{self, DirectoryAnswer, DirectoryCall, Limit};
 use sync_server::gateway::{self, Context, Host};
-use sync_server::invite::{self, InviteAnswer, InviteCall, Registration, RegistrationMode, INVITE_OBJECT};
+use sync_server::invite::{self, InviteAnswer, InviteCall, Registration, INVITE_OBJECT, UNSET_WITHOUT_MINTING};
 use sync_server::limiter;
 use sync_server::opaque::OpaqueSetup;
 use sync_server::sql::{Role, SqlBackend, SqlStore, SqlValue};
@@ -85,19 +85,16 @@ fn limits(env: &Env) -> Limits {
     }
 }
 
-/// The configured registration mode, read once per request. An unknown value refuses every sign-up
-/// (fail closed) and logs the expected values; an unset one is the default mode.
+/// The configured registration mode, read once per request. An unset one is closed: the Worker
+/// cannot mint invites yet, so `invite` would ask for codes nobody can make (the owner sets
+/// `first-account` for their own sign-up). An unknown value refuses every sign-up and is logged.
 fn registration(env: &Env) -> Registration {
-    let Ok(value) = env.var(REGISTRATION_VAR) else {
-        return Registration::Mode(RegistrationMode::DEFAULT);
-    };
-    match RegistrationMode::parse(&value.to_string()) {
-        Ok(mode) => Registration::Mode(mode),
-        Err(error) => {
-            console_log!("config {REGISTRATION_VAR}: {error}");
-            Registration::Mode(RegistrationMode::Closed)
-        }
+    let value = env.var(REGISTRATION_VAR).ok().map(|value| value.to_string());
+    let (registration, unknown) = Registration::from_setting(value.as_deref(), UNSET_WITHOUT_MINTING);
+    if let Some(error) = unknown {
+        console_log!("config {REGISTRATION_VAR}: {error}");
     }
+    registration
 }
 
 // ---------------------------------------------------------------------------------------------
