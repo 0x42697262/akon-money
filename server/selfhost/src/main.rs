@@ -71,8 +71,12 @@ fn serve(args: &ServeArgs) -> Result<(), Failure> {
         let bound = listener.local_addr().map_err(|error| fail("cannot read the bound address", error))?;
         eprintln!("akon-sync: listening on {bound} (registration: {})", args.registration);
         tokio::spawn(housekeeping(Arc::clone(&server)));
-        let connections =
-            Connections { max: args.max_connections, header_timeout: Duration::from_secs(args.header_timeout_s) };
+        let connections = Connections {
+            max: args.max_connections,
+            header_timeout: Duration::from_secs(args.header_timeout_s),
+            write_timeout: Duration::from_secs(args.write_timeout_s),
+            lifetime: Duration::from_secs(args.connection_lifetime_s),
+        };
         listen::serve(listener, router(server), connections, shutdown()).await;
         Ok(())
     })

@@ -19,6 +19,13 @@ pub const DEFAULT_MAX_CONNECTIONS: usize = 256;
 /// Seconds a connection may take to send a request's head, counted from its opening or from the end
 /// of its previous answer, so it also closes an idle kept-alive connection.
 pub const DEFAULT_HEADER_TIMEOUT_S: u64 = 20;
+/// Seconds a connection may stay unable to write (its client reads no answers) before it is
+/// closed: a client that pipelines requests and never reads would otherwise hold its place forever.
+pub const DEFAULT_WRITE_TIMEOUT_S: u64 = 20;
+/// Seconds a connection may stay open, however busy: then it finishes the request it is on and
+/// closes (the tunnel opens a new one), and one that has not finished `SHUTDOWN_WAIT_S` later is
+/// dropped. This bounds a client that reads its answers just fast enough to beat the write timeout.
+pub const DEFAULT_CONNECTION_LIFETIME_S: u64 = 600;
 /// The bytes a connection may buffer while it reads a request's head (hyper's read buffer); a
 /// longer head is answered `431` and the connection closed.
 pub const MAX_HEAD_BYTES: usize = 64 * 1024;

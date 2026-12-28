@@ -34,7 +34,7 @@ tokio = { version = "=1.55.0", default-features = false, features = ["rt", "net"
 # bound, and a cap on open connections (axum::serve sets none of them). Already in the tree
 # through axum, at the same exact versions.
 hyper = { version = "=1.13.1", default-features = false, features = ["server", "http1"] }
-hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio", "server", "server-graceful", "service", "http1"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio", "server", "http1"] }
 tower = { version = "=0.5.3", default-features = false, features = ["util"] }
 clap = { version = "=4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 # UTC timestamps in backup names and the admin tools' output (already in the app's tree).
