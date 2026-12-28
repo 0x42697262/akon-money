@@ -236,7 +236,10 @@
           version = "0.1.0";
           src = pkgs.lib.fileset.toSource {
             root = ./.;
+            # The root Cargo.toml: crates/sync and crates/sync-server inherit its workspace
+            # dependencies and lints.
             fileset = pkgs.lib.fileset.unions [
+              ./Cargo.toml
               ./crates/sync
               ./crates/sync-server
               ./crates/store
