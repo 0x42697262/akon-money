@@ -143,6 +143,8 @@ object TestTags {
     const val SETTINGS_ROW_PREFIX = "settings_row_"
     const val SETTINGS_EMPTY_NOTE_INPUT = "settings_empty_note_input"
     const val SETTINGS_EMPTY_NOTE_SAVE = "settings_empty_note_save"
+    const val SETTINGS_SYNC_ACCOUNT = "settings_sync_account"
+    const val SETTINGS_SYNC_PAGE = "settings_sync_page"
     const val CURRENCY_LIST = "currency_list"
     const val CURRENCY_MAIN = "currency_main"
     const val CURRENCY_ONLINE = "currency_online"

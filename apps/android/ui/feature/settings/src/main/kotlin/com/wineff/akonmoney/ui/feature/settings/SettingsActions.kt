@@ -13,6 +13,7 @@ import com.wineff.akonmoney.domain.preferences.TagIconsMode
 import com.wineff.akonmoney.domain.preferences.ThemeMode
 import com.wineff.akonmoney.domain.preferences.WeekStart
 import com.wineff.akonmoney.domain.report.GroupBy
+import com.wineff.akonmoney.domain.sync.SyncSchedule
 
 @Stable
 class SettingsActions(
@@ -43,4 +44,6 @@ class SettingsActions(
     val onMomentum: () -> Unit = {},
     val onImpulse: () -> Unit = {},
     val onScenarios: () -> Unit = {},
+    val onSyncSchedule: (SyncSchedule) -> Unit = {},
+    val onSyncAccount: () -> Unit = {},
 )

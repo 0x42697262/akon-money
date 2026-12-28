@@ -31,7 +31,8 @@ import com.wineff.akonmoney.ui.feature.settings.currency.CurrencySettingsViewMod
 import kotlinx.coroutines.launch
 import com.wineff.akonmoney.ui.core.R as CoreR
 
-private val PreferencePages = setOf(Route.SettingsAppearance, Route.SettingsGeneral, Route.SettingsTags)
+private val PreferencePages =
+    setOf(Route.SettingsAppearance, Route.SettingsGeneral, Route.SettingsTags, Route.SettingsSync)
 
 @Composable
 fun SettingsScreen(route: Route) {
@@ -62,6 +63,7 @@ internal fun SettingsRouteContent(
         state.load == LoadState.Error -> SettingsErrorContent(actions)
         route == Route.SettingsAppearance -> AppearanceContent(state, actions)
         route == Route.SettingsGeneral -> GeneralContent(state, actions)
+        route == Route.SettingsSync -> SyncSettingsContent(state, actions)
         else -> TagsSettingsContent(state, actions)
     }
 }
@@ -103,6 +105,8 @@ internal fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavig
     onMomentum = { navigator.navigate(Route.Momentum(adjust = true)) },
     onImpulse = { navigator.navigate(Route.Impulse(adjust = true)) },
     onScenarios = { navigator.navigate(Route.Scenarios(adjust = true)) },
+    onSyncSchedule = viewModel::setSyncSchedule,
+    onSyncAccount = { navigator.navigate(Route.Sync) },
 )
 
 @Composable

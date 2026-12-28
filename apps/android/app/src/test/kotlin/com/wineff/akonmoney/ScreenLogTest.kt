@@ -38,6 +38,11 @@ class ScreenLogTest {
     }
 
     @Test
+    fun `the sync settings page logs its own screen name`() {
+        assertEquals("settings_sync", screenName(Route.SettingsSync))
+    }
+
+    @Test
     fun `the momentum report logs one screen name with or without the adjust deep link`() {
         assertEquals("momentum", screenName(Route.Momentum()))
         assertEquals("momentum", screenName(Route.Momentum(adjust = true)))

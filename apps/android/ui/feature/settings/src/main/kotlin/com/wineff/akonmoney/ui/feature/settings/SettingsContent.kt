@@ -194,7 +194,7 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions, editingEmptyN
             ),
             unusualDaysGroup(state, actions),
             reportsGroup(state, actions),
-        )
+        ) + listOfNotNull(syncGroup(state.sync, actions))
     SettingsPage(stringResource(R.string.settings_general), actions.onBack, items)
     if (editing) {
         EmptyNoteTextDialog(
@@ -422,9 +422,10 @@ internal fun SettingsPage(
     onBack: () -> Unit,
     items: List<Preference>,
     snackbarHostState: SnackbarHostState? = LocalSnackbarHostState.current,
+    modifier: Modifier = Modifier,
 ) {
     SettingsScaffold(title, onBack, snackbarHostState) { padding ->
-        PreferenceScreen(items = items, modifier = Modifier.fillMaxSize(), contentPadding = padding)
+        PreferenceScreen(items = items, modifier = Modifier.fillMaxSize().then(modifier), contentPadding = padding)
     }
 }
 

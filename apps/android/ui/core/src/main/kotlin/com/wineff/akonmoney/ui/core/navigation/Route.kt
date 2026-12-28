@@ -53,6 +53,8 @@ sealed interface Route : Serializable {
 
     data object SettingsCurrency : Route
 
+    data object SettingsSync : Route
+
     data object DebugLog : Route
 
     data object LifestyleInflation : Route
