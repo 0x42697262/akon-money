@@ -381,6 +381,7 @@ object TestTags {
     const val SYNC_INTRO = "sync_intro"
     const val SYNC_INTRO_CREATE = "sync_intro_create"
     const val SYNC_INTRO_SIGN_IN = "sync_intro_sign_in"
+    const val SYNC_INVITE_CODE = "sync_invite_code"
     const val SYNC_KEEP_DATA = "sync_keep_data"
     const val SYNC_KEEP_DIALOG = "sync_keep_dialog"
     const val SYNC_KEEP_KEY = "sync_keep_key"

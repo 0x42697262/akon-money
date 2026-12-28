@@ -18,8 +18,9 @@ use crate::backup::{self, AccountCaller, CopySink};
 use crate::constants::{Limits, UNAVAILABLE_RETRY_S};
 use crate::directory::{self, DirectoryAnswer, DirectoryCall, Limit};
 use crate::gateway::{self, Context, Host, LogEvent};
+use crate::invite::{self, InviteAnswer, InviteCall, Registration};
 use crate::limiter;
-use crate::memory::{self, MemoryAccount, MemoryDirectory, MemoryLimiter};
+use crate::memory::{self, MemoryAccount, MemoryDirectory, MemoryInvites, MemoryLimiter};
 use crate::opaque::OpaqueSetup;
 use crate::storage::{AccountStore, DirectoryStore, StorageError, Stored};
 
@@ -49,6 +50,12 @@ enum LimiterSlot {
     Sqlite(crate::sql::SqlStore<crate::sqlite::Rusqlite>),
 }
 
+enum InviteSlot {
+    Memory(MemoryInvites),
+    #[cfg(feature = "rusqlite")]
+    Sqlite(crate::sql::SqlStore<crate::sqlite::Rusqlite>),
+}
+
 /// A copy of every account and name claim, for a simulated point-in-time restore.
 #[derive(Clone, Default)]
 pub struct Checkpoint {
@@ -60,7 +67,10 @@ pub struct LocalHost {
     backend: Backend,
     setup: OpaqueSetup,
     pub limits: Limits,
+    /// Who may create an account; a test sets a mode to check it.
+    pub registration: Registration,
     now: Cell<u64>,
+    invites: RefCell<Option<InviteSlot>>,
     accounts: RefCell<BTreeMap<Uuid, AccountSlot>>,
     names: RefCell<BTreeMap<String, DirectorySlot>>,
     addresses: RefCell<BTreeMap<String, LimiterSlot>>,
@@ -119,7 +129,9 @@ impl LocalHost {
             backend,
             setup,
             limits: Limits::default(),
+            registration: Registration::unconfigured(),
             now: Cell::new(now),
+            invites: RefCell::new(None),
             accounts: RefCell::default(),
             names: RefCell::default(),
             addresses: RefCell::default(),
@@ -247,6 +259,17 @@ impl LocalHost {
         }
     }
 
+    /// Mints an invite that runs out `ttl_ms` from now, as the host's admin tool does.
+    pub fn mint_invite(&self, ttl_ms: u64) -> Result<sync::invite::InviteCode, WireError> {
+        let code = sync::invite::InviteCode::generate().map_err(|_| unavailable(StorageError))?;
+        let call = InviteCall::Mint {
+            code_hash: sync::wire::Bytes(code.hash().to_vec()),
+            expires_at: self.now().saturating_add(ttl_ms),
+        };
+        block_on(self.invites(call))??;
+        Ok(code)
+    }
+
     /// Runs every account's daily-copy alarm into [`Self::bucket`]; the number of copies written.
     pub fn run_alarms(&self) -> usize {
         let ids: Vec<Uuid> = self.accounts.borrow().keys().copied().collect();
@@ -362,6 +385,34 @@ impl Host for LocalHost {
             DirectorySlot::Memory(store) => memory::atomic(store, |store| directory::handle(store, now, call)),
             #[cfg(feature = "rusqlite")]
             DirectorySlot::Sqlite(store) => crate::sqlite::atomic(store, |store| directory::handle(store, now, call)),
+        }
+        .map_err(unavailable)
+    }
+
+    fn registration(&self) -> Registration {
+        self.registration
+    }
+
+    async fn invites(&self, call: InviteCall) -> Result<Result<InviteAnswer, WireError>, WireError> {
+        let mut slot = self.invites.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(match self.backend {
+                Backend::Memory => InviteSlot::Memory(MemoryInvites::default()),
+                #[cfg(feature = "rusqlite")]
+                Backend::Sqlite => InviteSlot::Sqlite(
+                    crate::sql::SqlStore::open(
+                        crate::sqlite::Rusqlite::memory().map_err(unavailable)?,
+                        crate::sql::Role::Invites,
+                    )
+                    .map_err(unavailable)?,
+                ),
+            });
+        }
+        let now = self.now();
+        match slot.as_mut().ok_or(WireError::Unavailable { retry_after_s: UNAVAILABLE_RETRY_S })? {
+            InviteSlot::Memory(store) => memory::atomic(store, |store| invite::handle(store, now, call)),
+            #[cfg(feature = "rusqlite")]
+            InviteSlot::Sqlite(store) => crate::sqlite::atomic(store, |store| invite::handle(store, now, call)),
         }
         .map_err(unavailable)
     }

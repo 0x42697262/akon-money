@@ -1,12 +1,12 @@
-//! In-memory storage for the three roles. [`atomic`] runs a call on a copy and keeps it only when
+//! In-memory storage for the roles. [`atomic`] runs a call on a copy and keeps it only when
 //! no storage call failed, like a transaction.
 
 use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::model::{AccountRow, Bucket, DeviceRow, LoginRow, NameClaim, SnapshotRow, StoredOp, TokenRow};
-use crate::storage::{AccountStore, BucketStore, DirectoryStore, LimiterStore, Stored};
+use crate::model::{AccountRow, Bucket, DeviceRow, InviteRow, LoginRow, NameClaim, SnapshotRow, StoredOp, TokenRow};
+use crate::storage::{AccountStore, BucketStore, DirectoryStore, InviteStore, LimiterStore, Stored};
 
 /// Runs `call` on a copy of `store` and keeps the copy only if it returned `Ok`.
 pub fn atomic<S: Clone, T, E>(store: &mut S, call: impl FnOnce(&mut S) -> Result<T, E>) -> Result<T, E> {
@@ -292,3 +292,36 @@ impl BucketStore for MemoryLimiter {
 }
 
 impl LimiterStore for MemoryLimiter {}
+
+/// The registration role in memory.
+#[derive(Debug, Clone, Default)]
+pub struct MemoryInvites(pub BTreeMap<Vec<u8>, InviteRow>);
+
+impl InviteStore for MemoryInvites {
+    fn invite(&self, key: &[u8]) -> Stored<Option<InviteRow>> {
+        Ok(self.0.get(key).cloned())
+    }
+
+    fn put_invite(&mut self, row: &InviteRow) -> Stored<()> {
+        self.0.insert(row.key.clone(), row.clone());
+        Ok(())
+    }
+
+    fn delete_invite(&mut self, key: &[u8]) -> Stored<()> {
+        self.0.remove(key);
+        Ok(())
+    }
+
+    fn delete_invites_expired(&mut self, now: u64) -> Stored<()> {
+        self.0.retain(|_, row| row.expires_at > now);
+        Ok(())
+    }
+
+    fn has_invites_expired(&self, now: u64) -> Stored<bool> {
+        Ok(self.0.values().any(|row| row.expires_at <= now))
+    }
+
+    fn invites(&self) -> Stored<Vec<InviteRow>> {
+        Ok(self.0.values().cloned().collect())
+    }
+}

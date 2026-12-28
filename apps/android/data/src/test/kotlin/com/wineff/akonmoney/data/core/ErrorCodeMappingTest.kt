@@ -198,6 +198,10 @@ private fun expectedDomain(code: FfiErrorCode): ErrorCode = when (code) {
 
     FfiErrorCode.SyncAlreadyRegistered -> ErrorCode.SyncAlreadyRegistered
 
+    FfiErrorCode.SyncInviteInvalid -> ErrorCode.SyncInviteInvalid
+
+    FfiErrorCode.SyncRegistrationClosed -> ErrorCode.SyncRegistrationClosed
+
     FfiErrorCode.SyncLoginFailed -> ErrorCode.SyncLoginFailed
 
     FfiErrorCode.SyncRecoveryKeyTypo -> ErrorCode.SyncRecoveryKeyTypo
@@ -369,6 +373,8 @@ class ErrorCodeMappingTest {
             ErrorCode.SyncAccountNameInvalid(SYNC_VALUE, SYNC_VALUE),
         FfiErrorCode.SyncAccountNameTaken to ErrorCode.SyncAccountNameTaken,
         FfiErrorCode.SyncAlreadyRegistered to ErrorCode.SyncAlreadyRegistered,
+        FfiErrorCode.SyncInviteInvalid to ErrorCode.SyncInviteInvalid,
+        FfiErrorCode.SyncRegistrationClosed to ErrorCode.SyncRegistrationClosed,
         FfiErrorCode.SyncLoginFailed to ErrorCode.SyncLoginFailed,
         FfiErrorCode.SyncRecoveryKeyTypo to ErrorCode.SyncRecoveryKeyTypo,
         FfiErrorCode.SyncRecoveryKeyLastGroupWrong to ErrorCode.SyncRecoveryKeyLastGroupWrong,

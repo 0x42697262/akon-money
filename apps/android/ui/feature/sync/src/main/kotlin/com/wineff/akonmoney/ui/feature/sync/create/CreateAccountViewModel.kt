@@ -79,6 +79,7 @@ class CreateAccountViewModel(
 ) : ViewModel() {
     val passphrase: TextFieldState = TextFieldState()
     val confirmation: TextFieldState = TextFieldState()
+    val invite: TextFieldState = TextFieldState()
     private val name: StateFlow<String> = savedState.getStateFlow(NAME_KEY, "")
     private val stage = MutableStateFlow<CreateStage>(restoredStage())
     private val oversized = MutableStateFlow<OversizedDialog?>(null)
@@ -127,10 +128,14 @@ class CreateAccountViewModel(
         stage.value = CreateStage.Form(busy = true)
         viewModelScope.launch {
             try {
-                val signed = passphrase.copyChars().consume { chars -> sync.signUp(account, chars) }
+                val signed =
+                    invite.copyChars().consume { code ->
+                        passphrase.copyChars().consume { chars -> sync.signUp(account, code, chars) }
+                    }
                 savedState[CREATED_KEY] = true
                 passphrase.wipe()
                 confirmation.wipe()
+                invite.wipe()
                 keyFlow.show(signed.recoveryKey)
                 stage.value = CreateStage.Key
             } catch (failure: DomainError) {
@@ -208,6 +213,7 @@ class CreateAccountViewModel(
     override fun onCleared() {
         passphrase.wipe()
         confirmation.wipe()
+        invite.wipe()
         keyFlow.wipe()
     }
 

@@ -112,6 +112,8 @@ pub(crate) fn wire_code(error: &WireError) -> ErrorCode {
         WireError::KeyEpochStale { .. } => ErrorCode::SyncKeyEpochChanged,
         WireError::DeviceLimitReached { max } => ErrorCode::SyncDeviceLimitReached { max: i64::from(*max) },
         WireError::AccountNameTaken => ErrorCode::SyncAccountNameTaken,
+        WireError::InviteInvalid => ErrorCode::SyncInviteInvalid,
+        WireError::RegistrationClosed => ErrorCode::SyncRegistrationClosed,
         WireError::AccountDeleted => ErrorCode::SyncAccountDeleted,
         WireError::AppTooOld { .. } => ErrorCode::SyncAppTooOld,
         WireError::RateLimited { retry_after_s } => {

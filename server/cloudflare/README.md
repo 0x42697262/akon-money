@@ -1,6 +1,9 @@
 # akon-sync on Cloudflare
 
-The sync server host (ADR 0029 §5, ADR 0030): a thin routing Worker and three SQLite-backed
+**Not the deployed host:** since ADR 0031 the owner self-hosts first (`server/selfhost`); this
+Worker is the documented alternative, built and tested but not deployed.
+
+The sync server host (ADR 0029 §5, ADR 0030): a thin routing Worker and four SQLite-backed
 Durable Object classes over `crates/sync-server`, which holds every server rule. This directory has
 no rules of its own; it turns HTTP into `sync::transport::HttpRequest`, calls
 `sync_server::gateway::route`, and stores each role's rows in its Durable Object's SQLite.
@@ -10,6 +13,16 @@ no rules of its own; it turns HTTP into `sync::transport::HttpRequest`, calls
 | `AccountObject` (`ACCOUNT`) | one per account, created only by a successful `register/finish` and emptied (`deleteAll`) once its row is gone | the account: OPAQUE record, wraps, devices and token hashes, the op log, snapshots, quotas, its alarm (housekeeping and the daily copy) |
 | `NameObject` (`NAME`) | a fixed set of 16 (`ROLE_SHARDS`), names spread over them by hash | which account holds each name, and the per-account `LOGIN_RATE` and `RECOVERY_RATE` buckets (an unknown name is limited like a known one) |
 | `AddressObject` (`ADDRESS`) | a fixed set of 16, addresses spread over them by hash | the per-IP `LOGIN_RATE`, `RECOVERY_RATE` and `REGISTER_RATE` buckets (`cf-connecting-ip`; IPv6 by its /64) |
+| `InviteObject` (`INVITES`) | one (`invites`) | the registration role (ADR 0031): invites by the hash of their code, and the first-account slot |
+
+**Registration** (`docs/sync-protocol.md` §15 "Registration") is the plain var `REGISTRATION`:
+`invite`, `first-account` or `closed`; unset, it is `closed`; an unknown value refuses every
+sign-up and logs the expected values. The Worker has **no way to mint an invite yet** (an
+owner-only path is deferred), so it never defaults to `invite`, which would ask for codes nobody
+can make: set `first-account` for the owner's own account before the hostname is public, then
+`closed`. For the same reason the `wrangler dev` runs below need a Worker
+started with `REGISTRATION = "first-account"` in `.dev.vars`, and then only the first case that
+signs up passes until a mint path exists.
 
 A request that is not authenticated yet never gets an object of its own:
 

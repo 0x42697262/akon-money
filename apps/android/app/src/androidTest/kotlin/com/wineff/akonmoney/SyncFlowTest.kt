@@ -87,7 +87,7 @@ private class DeviceSync(initial: SyncState) : SyncRepository {
 
     override suspend fun normalizeAccountName(accountName: String): String = accountName.trim()
 
-    override suspend fun signUp(accountName: String, passphrase: CharArray): SignedUp {
+    override suspend fun signUp(accountName: String, inviteCode: CharArray, passphrase: CharArray): SignedUp {
         calls += "signUp"
         status.value = status(SyncState.SignedIn)
         return SignedUp(KEY.toCharArray(), PassphraseStrength.Strong)
@@ -129,8 +129,13 @@ private class DeviceSync(initial: SyncState) : SyncRepository {
 
     override suspend fun changePassphrase(current: CharArray, new: CharArray, signOutOthers: Boolean) = unused()
 
-    override suspend fun markRotationOwed() {
+    override suspend fun markRotationOwed(): Boolean {
         calls += "markOwed"
+        return true
+    }
+
+    override suspend fun clearRotationOwed() {
+        calls += "clearOwed"
     }
 
     override suspend fun rotateKeys(passphrase: CharArray): CharArray {

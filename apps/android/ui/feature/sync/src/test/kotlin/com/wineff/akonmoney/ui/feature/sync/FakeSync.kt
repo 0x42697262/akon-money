@@ -58,6 +58,8 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
     val activityFlow = MutableStateFlow<SyncActivity>(SyncActivity.Idle)
     val calls = mutableListOf<Call>()
     val heldSecrets = mutableListOf<CharArray>()
+    val heldInvites = mutableListOf<CharArray>()
+    val invites = mutableListOf<String>()
     val shownKeys = mutableListOf<CharArray>()
     val failures = mutableMapOf<String, ErrorCode>()
     val signInResults = ArrayDeque<SignInResult>()
@@ -115,7 +117,9 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
 
     override suspend fun normalizeAccountName(accountName: String): String = accountName.trim()
 
-    override suspend fun signUp(accountName: String, passphrase: CharArray): SignedUp {
+    override suspend fun signUp(accountName: String, inviteCode: CharArray, passphrase: CharArray): SignedUp {
+        heldInvites += inviteCode
+        invites += String(inviteCode)
         record("signUp", passphrase, values = listOf(accountName))
         return SignedUp(newKey(), PassphraseStrength.Strong)
     }
@@ -161,9 +165,16 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
     override suspend fun changePassphrase(current: CharArray, new: CharArray, signOutOthers: Boolean) =
         record("changePassphrase", current, new, values = listOf(signOutOthers))
 
-    override suspend fun markRotationOwed() {
+    override suspend fun markRotationOwed(): Boolean {
+        val fresh = !statusFlow.value.rotationOwed
         record("markOwed")
         statusFlow.value = statusFlow.value.copy(rotationOwed = true)
+        return fresh
+    }
+
+    override suspend fun clearRotationOwed() {
+        record("clearOwed")
+        statusFlow.value = statusFlow.value.copy(rotationOwed = false)
     }
 
     override suspend fun rotateKeys(passphrase: CharArray): CharArray {

@@ -133,6 +133,18 @@ pub struct Bucket {
     pub count: u32,
 }
 
+/// One registration slot (ADR 0031): an invite, kept as the hash of its code, or the single
+/// first-account slot. A redeemed row names the account that took it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InviteRow {
+    pub key: Vec<u8>,
+    pub created_at: u64,
+    /// The row is deleted at this time, redeemed or not (`u64::MAX` for the first-account slot).
+    pub expires_at: u64,
+    pub redeemed_by: Option<Uuid>,
+    pub redeemed_at: Option<u64>,
+}
+
 /// An account name's claim.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NameClaim {

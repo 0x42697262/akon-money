@@ -106,6 +106,26 @@ class RotationOwedTest {
     }
 
     @Test
+    fun `marking says whether it started owing, and clearing drops the record for good`() = runTest(dispatcher) {
+        val sync = repository()
+        assertTrue(sync.markRotationOwed())
+        assertFalse(sync.markRotationOwed())
+        sync.clearRotationOwed()
+        assertFalse(record.exists())
+        assertFalse(sync.status().first().rotationOwed)
+        assertFalse(repository().status().first().rotationOwed)
+    }
+
+    @Test
+    fun `a rotation owed before keys rotated elsewhere is not already owed`() = runTest(dispatcher) {
+        val sync = repository()
+        assertTrue(sync.markRotationOwed())
+        assertFalse(sync.markRotationOwed())
+        account.keyEpoch += 1u
+        assertTrue(sync.markRotationOwed())
+    }
+
+    @Test
     fun `signing out drops the owed rotation with the account`() = runTest(dispatcher) {
         val sync = repository()
         sync.markRotationOwed()

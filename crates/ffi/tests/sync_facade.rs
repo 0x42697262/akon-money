@@ -790,3 +790,54 @@ fn only_a_setting_no_screen_reads_can_be_removed_and_a_live_one_is_refused_witho
     let kept = crowded.store.list_app_state().unwrap();
     assert!(kept.iter().any(|entry| entry.key == "akon-money.categories" && entry.value == huge));
 }
+
+fn invite_server(mode: sync_server::invite::RegistrationMode) -> Server {
+    let server = server();
+    server.host.lock().unwrap().registration = sync_server::invite::Registration::Mode(mode);
+    server
+}
+
+#[test]
+fn a_sign_up_on_an_invite_server_needs_a_minted_code_and_a_used_one_is_refused() {
+    let server = invite_server(sync_server::invite::RegistrationMode::Invite);
+    let first = phone(&server, "invite-first", "203.0.113.70");
+    let none = first.client.sign_up_with_invite("juan".into(), Vec::new(), PASSPHRASE.as_bytes().to_vec());
+    assert_eq!(refused(none), ErrorCode::SyncInviteInvalid);
+    let unknown = first.client.sign_up_with_invite(
+        "juan".into(),
+        b"00000-00000-00000-00000".to_vec(),
+        PASSPHRASE.as_bytes().to_vec(),
+    );
+    assert_eq!(refused(unknown), ErrorCode::SyncInviteInvalid);
+    let code = server.host.lock().unwrap().mint_invite(86_400_000).unwrap();
+    let typed = code.to_written().to_lowercase().into_bytes();
+    first.client.sign_up_with_invite("juan".into(), typed.clone(), PASSPHRASE.as_bytes().to_vec()).unwrap();
+    assert_eq!(first.state(), SyncStateOut::SignedIn);
+    let second = phone(&server, "invite-second", "203.0.113.71");
+    let used = second.client.sign_up_with_invite("maria".into(), typed, PASSPHRASE.as_bytes().to_vec());
+    assert_eq!(refused(used), ErrorCode::SyncInviteInvalid);
+    assert_eq!(second.state(), SyncStateOut::SignedOut);
+}
+
+#[test]
+fn a_typed_invite_that_is_not_a_code_is_refused_before_anything_is_sent() {
+    let server = invite_server(sync_server::invite::RegistrationMode::Invite);
+    let first = phone(&server, "invite-typo", "203.0.113.72");
+    let typo = first.client.sign_up_with_invite("juan".into(), b"not a code".to_vec(), PASSPHRASE.as_bytes().to_vec());
+    assert_eq!(refused(typo), ErrorCode::SyncInviteInvalid);
+    assert_eq!(first.sender.calls(), 0);
+}
+
+#[test]
+fn a_closed_server_and_a_taken_first_account_slot_refuse_with_registration_closed() {
+    let closed = invite_server(sync_server::invite::RegistrationMode::Closed);
+    let phone_one = phone(&closed, "closed", "203.0.113.73");
+    let refused_here = phone_one.client.sign_up_with_invite("juan".into(), Vec::new(), PASSPHRASE.as_bytes().to_vec());
+    assert_eq!(refused(refused_here), ErrorCode::SyncRegistrationClosed);
+    let single = invite_server(sync_server::invite::RegistrationMode::FirstAccount);
+    let owner = phone(&single, "first-owner", "203.0.113.74");
+    owner.client.sign_up_with_invite("juan".into(), Vec::new(), PASSPHRASE.as_bytes().to_vec()).unwrap();
+    let guest = phone(&single, "first-guest", "203.0.113.75");
+    let late = guest.client.sign_up_with_invite("maria".into(), Vec::new(), PASSPHRASE.as_bytes().to_vec());
+    assert_eq!(refused(late), ErrorCode::SyncRegistrationClosed);
+}

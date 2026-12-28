@@ -83,6 +83,7 @@ private val DEVICES =
             DeviceRow("c", false, LocalDate.parse("2026-06-20"), null),
         ),
     )
+private const val INVITE = "ABCDE-FGHJK-MNPQR-STVWX"
 private const val KEY_WITH_TYPO = "ABCDE-FGHJK-MNPQR-STVWX-YZ012-34567-89ABC-DEFGH-JKMNP-QRSTV-WXY0Q"
 
 private val OVERSIZED =
@@ -248,9 +249,10 @@ abstract class SyncScreens(private val suffix: String, private val theme: ThemeM
         state: CreateState,
         passphrase: String = GOOD_PASSPHRASE,
         confirmation: String = GOOD_PASSPHRASE,
+        invite: String = "",
     ) = CreateAccountContent(
         state,
-        CreateFields(field(passphrase), field(confirmation), field()),
+        CreateFields(field(passphrase), field(confirmation), field(), field(invite)),
         SERVER,
         CreateActions(),
     )
@@ -276,6 +278,26 @@ abstract class SyncScreens(private val suffix: String, private val theme: ThemeM
     fun createAlreadyRegistered() = capture("create-already-registered") {
         Create(
             CreateState("juan", CreateStage.Form(error = ErrorCode.SyncAlreadyRegistered), STRONG, canCreate = true),
+        )
+    }
+
+    @Test
+    fun createInvite() = capture("create-invite") {
+        Create(CreateState("juan", meter = STRONG, canCreate = true), invite = INVITE)
+    }
+
+    @Test
+    fun createInviteInvalid() = capture("create-invite-invalid") {
+        Create(
+            CreateState("juan", CreateStage.Form(error = ErrorCode.SyncInviteInvalid), STRONG, canCreate = true),
+            invite = INVITE,
+        )
+    }
+
+    @Test
+    fun createRegistrationClosed() = capture("create-registration-closed") {
+        Create(
+            CreateState("juan", CreateStage.Form(error = ErrorCode.SyncRegistrationClosed), STRONG, canCreate = true),
         )
     }
 

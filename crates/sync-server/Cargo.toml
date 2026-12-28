@@ -25,9 +25,13 @@ rusqlite = { version = "0.44", features = ["bundled"], optional = true }
 
 [features]
 rusqlite = ["dep:rusqlite"]
+# TEST ONLY: lets the in-process test host skip the registration check (`Registration::Unchecked`),
+# so the §19.3 suite signs up its accounts without invites. No host enables it, and no
+# configuration value selects it (ADR 0031).
+open-registration-for-tests = []
 
 [dev-dependencies]
-sync-server = { path = ".", features = ["rusqlite"] }
+sync-server = { path = ".", features = ["rusqlite", "open-registration-for-tests"] }
 store = { path = "../store" }
 sync = { path = "../sync", features = ["test-keystore"] }
 chrono = { workspace = true }

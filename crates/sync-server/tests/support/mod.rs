@@ -78,6 +78,11 @@ pub struct Remote {
     pub address: String,
     suffix: String,
     addresses: std::cell::RefCell<BTreeMap<String, String>>,
+    /// `AKON_SYNC_INVITE_COMMAND`: a shell command that prints one fresh invite code, for a server
+    /// whose registration is `invite` (the self-hosted server, ADR 0031). Every `register/start`
+    /// gets a new code; a `register/finish` reuses its name's last one.
+    invite_command: Option<String>,
+    invites: std::cell::RefCell<BTreeMap<String, String>>,
 }
 
 impl Remote {
@@ -90,6 +95,30 @@ impl Remote {
             }
         }
         renamed
+    }
+
+    /// `request` with an invite code, when the server needs one and the request is a registration.
+    fn invited(&self, request: HttpRequest) -> HttpRequest {
+        let Some(command) = &self.invite_command else {
+            return request;
+        };
+        let starting = request.path == sync::wire::path::REGISTER_START;
+        if !starting && request.path != sync::wire::path::REGISTER_FINISH {
+            return request;
+        }
+        let name = serde_json::from_slice::<serde_json::Value>(&request.body)
+            .ok()
+            .and_then(|body| body.get("account_name").and_then(|name| name.as_str().map(str::to_string)))
+            .unwrap_or_default();
+        let mut invites = self.invites.borrow_mut();
+        if starting || !invites.contains_key(&name) {
+            let output = std::process::Command::new("sh").arg("-c").arg(command).output().unwrap();
+            assert!(output.status.success(), "the invite command failed: {}", String::from_utf8_lossy(&output.stderr));
+            invites.insert(name.clone(), String::from_utf8(output.stdout).unwrap().trim().to_string());
+        }
+        let mut invited = request;
+        invited.headers.push((sync::wire::header::INVITE.to_string(), invites[&name].clone()));
+        invited
     }
 
     fn address(&self, ip: &str) -> String {
@@ -125,14 +154,19 @@ impl Server {
         let unused = OpaqueSetup::generate(&mut OsRng);
         let suffix: String =
             random_uuid().simple().to_string().chars().filter(char::is_ascii_lowercase).take(6).collect();
-        let remote =
-            Remote { address: address.to_string(), suffix: format!("x{suffix}"), addresses: Default::default() };
+        let remote = Remote {
+            address: address.to_string(),
+            suffix: format!("x{suffix}"),
+            addresses: Default::default(),
+            invite_command: std::env::var("AKON_SYNC_INVITE_COMMAND").ok(),
+            invites: Default::default(),
+        };
         Self { host: LocalHost::new(Backend::Memory, unused, t0_ms()), key, remote: Some(remote) }
     }
 
     pub fn send(&self, request: &HttpRequest, ip: &str) -> HttpResponse {
         match &self.remote {
-            Some(worker) => remote::send(&worker.address, &worker.name(request), &worker.address(ip)),
+            Some(worker) => remote::send(&worker.address, &worker.invited(worker.name(request)), &worker.address(ip)),
             None => self.host.send(request, ip),
         }
     }

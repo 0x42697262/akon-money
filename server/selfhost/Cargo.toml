@@ -1,0 +1,77 @@
+[package]
+name = "akon-sync"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The self-hosted sync server (ADR 0031): `akon-sync serve` is a thin HTTP adapter over
+# crates/sync-server, the rules the Worker runs too, with every role in one SQLite file; the other
+# subcommands are the owner's admin tools (setup, invite, backup, restore, check). Its own
+# workspace, so axum, tokio and clap stay out of the app's lock file; never linked into the APK.
+
+[workspace]
+
+[lib]
+name = "akon_sync"
+path = "src/lib.rs"
+
+[[bin]]
+name = "akon-sync"
+path = "src/main.rs"
+
+[dependencies]
+sync = { path = "../../crates/sync" }
+sync-server = { path = "../../crates/sync-server", features = ["rusqlite"] }
+serde_json = "1"
+uuid = { version = "=1.29.3", default-features = false, features = ["std", "serde"] }
+rand_core = { version = "=0.6.4", default-features = false, features = ["getrandom"] }
+# The one SQLite file (WAL), and the online backup API for `akon-sync backup`.
+rusqlite = { version = "0.44", features = ["bundled", "backup"] }
+# The HTTP layer: pinned exactly; a bump is its own reviewed commit.
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "=1.55.0", default-features = false, features = ["rt", "net", "time", "sync", "signal", "macros"] }
+# The connection layer under axum: hyper's own HTTP/1 server with a head timeout and a read buffer
+# bound, and a cap on open connections (axum::serve sets none of them). Already in the tree
+# through axum, at the same exact versions.
+hyper = { version = "=1.13.1", default-features = false, features = ["server", "http1"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio", "server", "http1"] }
+tower = { version = "=0.5.3", default-features = false, features = ["util"] }
+clap = { version = "=4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+# UTC timestamps in backup names and the admin tools' output (already in the app's tree).
+jiff = { version = "=1.1.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# The contract-test harness of crates/sync-server (tests/support), shared through #[path].
+sync = { path = "../../crates/sync", features = ["test-keystore"] }
+store = { path = "../../crates/store" }
+zone = { path = "../../crates/zone" }
+chrono = { version = "0.4", features = ["serde"] }
+opaque-ke = { version = "=4.0.1", default-features = false, features = ["ristretto255"] }
+serde = { version = "1", features = ["derive"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Argon2id and OPAQUE in the shared test harness (the app's client code) are slow unoptimized.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+
+[profile.dev.package.zxcvbn]
+opt-level = 3
+
+[lints.clippy]
+min_ident_chars = "warn"
+let_underscore_must_use = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+disallowed_methods = "warn"

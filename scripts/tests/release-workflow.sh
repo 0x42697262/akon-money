@@ -5,8 +5,11 @@
 # the build skips scripts/check.sh only when scripts/ci-passed.sh found a passing push-to-main CI run for
 # the checked-out commit, that the lookup never waits (a 5-minute step timeout), that its exit 1 (a failed
 # or timed-out run) fails the release with recovery advice while exit 3 runs the checks, and that only the
-# build job can read Actions runs (ADR 0028).
-# Usage: scripts/tests/release-workflow.sh [WORKFLOW [CI_PASSED_SCRIPT]]
+# build job can read Actions runs (ADR 0028). Also that the build step passes the sync server's URL and
+# pinned key from the repository variables (public values, never secrets) and that
+# scripts/release-android.sh forwards them to Gradle as akon.syncServerUrl and akon.syncServerKey
+# (ADR 0031).
+# Usage: scripts/tests/release-workflow.sh [WORKFLOW [CI_PASSED_SCRIPT [RELEASE_SCRIPT]]]
 # The single-quoted patterns match literal $ text in the workflow and the script.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -162,6 +165,19 @@ failed_ci_fails_the_release() {
     && ! grep -qE 'continue-on-error' <<<"$build"
 }
 
+release_script="${3:-$repo_root/scripts/release-android.sh}"
+sync_server_from_variables() {
+  [ -n "$build_step" ] \
+    && grep -qE $'\t +AKON_SYNC_SERVER_URL: \\$\\{\\{ vars\\.AKON_SYNC_SERVER_URL \\}\\}$' <<<"$build_step" \
+    && grep -qE $'\t +AKON_SYNC_SERVER_KEY: \\$\\{\\{ vars\\.AKON_SYNC_SERVER_KEY \\}\\}$' <<<"$build_step" \
+    && ! grep -qE 'secrets\.AKON_SYNC' "$workflow"
+}
+release_script_passes_sync_server() {
+  [ -f "$release_script" ] \
+    && grep -qF -- '-Pakon.syncServerUrl="$AKON_SYNC_SERVER_URL"' "$release_script" \
+    && grep -qF -- '-Pakon.syncServerKey="$AKON_SYNC_SERVER_KEY"' "$release_script"
+}
+
 check "the workflow has a build job and a sign job that needs it" has_jobs
 check "the build job has no environment and no secrets" build_has_no_secrets
 check "no secret is used outside the sign job" secrets_only_in_sign
@@ -180,5 +196,9 @@ check "--skip-checks is passed only when the CI lookup's output is skip" skip_ch
 check "the CI lookup never waits for a run: its step times out within $LOOKUP_MAX_MINUTES minutes" lookup_does_not_wait
 check "a failed or timed-out CI run fails the release with recovery advice; exit 3 runs the checks" \
   failed_ci_fails_the_release
+check "the build step takes the sync server's URL and key from repository variables, never secrets" \
+  sync_server_from_variables
+check "release-android.sh passes them to Gradle as akon.syncServerUrl and akon.syncServerKey" \
+  release_script_passes_sync_server
 
 [ "$failures" = 0 ]

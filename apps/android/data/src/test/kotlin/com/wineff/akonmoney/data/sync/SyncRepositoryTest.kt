@@ -48,6 +48,7 @@ import com.wineff.akonmoney.ffi.ErrorCode as FfiErrorCode
 import com.wineff.akonmoney.ffi.SignInConfirmations as FfiConfirmations
 
 private const val KEY = "ABCDE-FGHIJ"
+private const val INVITE = "ABCDE-FGHJK-MNPQR-STVWX"
 private const val WAIT_SECONDS = 10L
 private const val RATE_WAIT = 30
 private const val BUSY_WAIT = 90
@@ -55,6 +56,7 @@ private const val MANY = 200
 
 private class FakeClient : SyncClientInterface {
     val seen = mutableListOf<ByteArray>()
+    val invites = mutableListOf<ByteArray>()
     var confirmations: FfiConfirmations? = null
     var returned: ByteArray = KEY.toByteArray()
     var runFailure: FfiException? = null
@@ -141,7 +143,9 @@ private class FakeClient : SyncClientInterface {
 
     override fun signOut(discardUnpushed: Boolean) = Unit
 
-    override fun signUp(accountName: String, passphrase: ByteArray): SignedUpOut {
+    override fun signUpWithInvite(accountName: String, inviteCode: ByteArray, passphrase: ByteArray): SignedUpOut {
+        invites += inviteCode.copyOf()
+        invites += inviteCode
         seen += passphrase
         return SignedUpOut(returned, PassphraseStrengthOut.STRONG)
     }
@@ -216,10 +220,22 @@ class SyncRepositoryTest {
         val client = FakeClient()
         val (dispatcher, sync) = repository(client)
         runTest(dispatcher) {
-            val signedUp = sync.signUp("juan", "secret".toCharArray())
+            val signedUp = sync.signUp("juan", CharArray(0), "secret".toCharArray())
             assertContentEquals(KEY.toCharArray(), signedUp.recoveryKey)
             assertEquals(PassphraseStrength.Strong, signedUp.strength)
             assertTrue(client.returned.all { it == 0.toByte() })
+        }
+    }
+
+    @Test
+    fun `an invite code crosses as utf-8 bytes beside the passphrase and both are wiped after the call`() {
+        val client = FakeClient()
+        val (dispatcher, sync) = repository(client)
+        runTest(dispatcher) {
+            sync.signUp("juan", INVITE.toCharArray(), "secret".toCharArray())
+            assertContentEquals(INVITE.toByteArray(Charsets.UTF_8), client.invites[0])
+            assertTrue(client.invites[1].all { it == 0.toByte() })
+            assertTrue(client.seen.single().all { it == 0.toByte() })
         }
     }
 

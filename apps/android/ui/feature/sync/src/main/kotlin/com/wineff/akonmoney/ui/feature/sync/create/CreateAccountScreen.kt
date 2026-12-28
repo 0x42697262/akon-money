@@ -65,7 +65,7 @@ fun CreateAccountScreen() {
     CreateAccountContent(
         state = state,
         fields = remember(viewModel) {
-            CreateFields(viewModel.passphrase, viewModel.confirmation, viewModel.lastGroup)
+            CreateFields(viewModel.passphrase, viewModel.confirmation, viewModel.lastGroup, viewModel.invite)
         },
         serverAddress = viewModel.serverAddress,
         actions = actions,

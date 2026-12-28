@@ -21,7 +21,7 @@ thiserror = { workspace = true }
 uniffi = { workspace = true }
 
 [dev-dependencies]
-sync-server = { path = "../sync-server" }
+sync-server = { path = "../sync-server", features = ["open-registration-for-tests"] }
 rand_core = { version = "=0.6.4", default-features = false, features = ["getrandom"] }
 
 [lints]

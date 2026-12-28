@@ -1164,8 +1164,8 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 
 | Method and path | Auth | Request → response |
 |---|---|---|
-| `POST /register/start` | none | `account_name`, `registration_request` → `registration_response`, `ksf_version` |
-| `POST /register/finish` | none | `account_id`, `account_name`, `registration_upload`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `ksf_version`, `device` → `device_token`, `key_epoch` |
+| `POST /register/start` | none; an invite code in `x-akon-invite` under `invite` registration | `account_name`, `registration_request` → `registration_response`, `ksf_version` |
+| `POST /register/finish` | none; an invite code in `x-akon-invite` under `invite` registration | `account_id`, `account_name`, `registration_upload`, `wrap_p`, `wrap_r`, `recovery_auth_hash`, `ksf_version`, `device` → `device_token`, `key_epoch` |
 | `POST /login/start` | none | `account_name`, `credential_request`, `intent` (`sign_in` or `reset`), optional `prior_device_token` → `login_id`, `credential_response`, `ksf_version` |
 | `POST /login/finish` | none | `login_id`, `credential_finalization`, `device` → `account_id`, `device_token`, `key_epoch`, `wrap_p` (with its version), the recovery-key state (`wrap_r_version`, `wrap_r_created_by`, `recovery_key_confirmed_version`); with `intent: reset`, also `reauth_token` |
 | `POST /recovery/start` | none | `account_name`, `recovery_auth`, `intent` (`recover` or `reset`), optional `prior_device_token` → `recovery_token`, `account_id`, `wrap_r` (with its version), `wrap_p_version`, `wrap_p_generation`, `key_epoch`, `ksf_version` |
@@ -1203,6 +1203,52 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 4. the remaining envelopes have `device_seq` exactly `last_device_seq + 1, + 2, …`;
 5. if any remain: `base_seq == head_seq`, quota; then all are stored with seqs
    `head + 1 …` in one transaction, or none are.
+
+**Registration** (self-host lane, ADR 0031). Who may create an account is the server's
+configuration, a typed mode parsed once where the host reads it (`RegistrationMode` in
+`crates/sync-server/src/invite.rs`); an unknown value is a configuration error (the self-hosted
+server refuses to start; the Worker refuses every sign-up and logs the expected values). An unset
+value is the host's choice (`Registration::from_setting`): `invite` on the self-hosted server,
+`closed` on the Worker, which cannot mint invites yet (`UNSET_WITHOUT_MINTING`):
+
+- `invite` (the default): a sign-up needs a one-time **invite code** the server's owner minted with
+  the host's admin tool (`akon-sync invite`); codes are never minted over HTTP. A code is 20
+  Crockford base32 characters (100 random bits), written in 4 groups of 5 and read like a recovery
+  key (case, spaces and hyphens ignored, `I`, `L` → `1`, `O` → `0`). The app sends the canonical
+  form in `x-akon-invite` on both registration requests; the server stores only
+  SHA-256(`"akon-money/v1/invite"` ‖ code) with its creation and expiry time (`INVITE_TTL_DAYS`).
+- `first-account`: the first sign-up takes the server's single slot; every later one is refused
+  while that account lives. The slot counts only sign-ups made in this mode, and a deleted holder
+  frees it.
+- `closed`: no sign-up at all; existing accounts are unaffected.
+
+There is deliberately no mode that lets anyone register. Only the in-process test host may skip the
+check (the `open-registration-for-tests` cargo feature, which no host enables).
+
+The rules, in request order:
+
+1. `closed` is refused with `403 RegistrationClosed`; under `invite`, a missing header or a value
+   that is not a code is refused with `403 InviteInvalid`, before anything is read or counted.
+2. Then the per-IP `REGISTER_RATE` bucket counts the request, so code guesses are rate limited.
+3. The slot is looked up in the registration role's one object (`invites`). It may be redeemed when
+   it is free, held by this very `account_id` (a retried `register/finish`), held by an account that
+   does not exist `REAUTH_TTL` after its redemption (a crash between redeem and create), or, for
+   the first-account slot only, held by a deleted account. Otherwise: `InviteInvalid` (missing,
+   unknown, expired and used all read the same, so the answer says nothing about which) or, for the
+   first-account slot, `RegistrationClosed`. `register/start` checks this before the name lookup,
+   so a request without a valid code learns nothing about which names exist.
+4. `register/finish` then claims the name as before, and **redeems** the slot for its `account_id`:
+   the role's single writer checks and marks it in one transaction. A refused redemption frees the
+   name it just claimed unless that account is live and holds exactly that name.
+5. If `Create` then refuses the account, the slot is handed back unless the `account_id` is a live
+   account (a retried registration keeps the invite it used).
+
+Known edge: a sign-up retried with a **new** `account_id` after the first attempt's answer was lost
+gets `InviteInvalid` (the code went to the first, live account), where an open server answered
+`AccountNameTaken`; the account exists and the user signs in. The app's invite field is always
+shown and optional (an empty field sends no header): a server mode endpoint would add an
+unauthenticated round trip and disclose configuration for one line of help text, and the two
+refusals tell the user what to do.
 
 **Phase 4 wire details** (the table above leaves them open; `crates/sync/src/wire.rs` and
 `transport.rs` are the reference, ADR 0030):
@@ -1304,6 +1350,8 @@ padding; snapshot chunks are `application/octet-stream`. Every response carries 
 | 409 | `WrapVersionStale` | `wrap_version` | re-read, retry |
 | 409 | `DeviceLimitReached` | `max` | remove a device |
 | 409 | `AccountNameTaken` | | choose another name |
+| 403 | `InviteInvalid` | | the server needs a valid invite code (missing, unknown, expired or used): ask its owner for one (ADR 0031) |
+| 403 | `RegistrationClosed` | | the server takes no new accounts (`closed`, or `first-account` with its account taken): ask its owner (ADR 0031) |
 | 410 | `CursorCompacted` | `snapshot_id`, `base_seq` | load the snapshot (§11) |
 | 410 | `AccountDeleted` | | the account was deleted on another device: offer "Keep the data on this device" (sign out, local data stays) or "Sign up again" |
 | 413 | `TooLarge` | `limit` | split the batch |
@@ -1326,7 +1374,9 @@ sign-up; phase 5 adds the variants below with their strings. Proposed variants: 
 `SyncRateLimited`, `SyncUnavailable`, plus the existing network error for transport failures.
 Phase 3 adds to `SyncError`: `SyncCryptoFailed` (the OS random generator failed, or a length was
 out of range; never a failed authentication), `SyncAccountNameInvalid { min, max }` (§2),
-`SyncResetPassphraseReused` and `SyncResetKeepNeedsConfirmation` (§14.5).
+`SyncResetPassphraseReused` and `SyncResetKeepNeedsConfirmation` (§14.5). The self-host lane adds
+`SyncInviteInvalid` and `SyncRegistrationClosed` (§15 "Registration"); a typed invite that is not a
+code is refused as `SyncInviteInvalid` before any request.
 
 ## 17. Limits and named constants
 
@@ -1379,6 +1429,8 @@ out of range; never a failed authentication), `SyncAccountNameInvalid { min, max
 | `SNAPSHOT_FORMAT` | 1 | client |
 | `MAX_HELD_INVALID` | 1,000 invalid-value entries per snapshot | client |
 | `SYNC_PROPTEST_CASES` / `FUZZ_CI_SECONDS` | 48 cases per CI run (more locally with `AKON_SYNC_PROPTEST_CASES`) / not set yet: the fuzz targets (§19.1 G) are deferred | tests |
+| `INVITE_CODE_CHARS` | 20 Crockford base32 characters (100 random bits), 4 groups of 5 | both |
+| `INVITE_TTL_DAYS` | 7 by default; the admin tool takes 1 to 30 (`INVITE_TTL_MIN_DAYS`, `INVITE_TTL_MAX_DAYS`) | server |
 | `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1` | client |
 
 Quotas and rate limits are enforced exactly in single-writer Durable Objects, not by the
@@ -1792,7 +1844,25 @@ replaces Cloudflare). Phase 4: every case runs against the in-memory and the SQL
   of the old one (G6-L3);
 - after `DELETE /account` on one device, another device's next request gets `410 AccountDeleted`
   (not `401` and an endless `LoginFailed`), and "Keep the data on this device" signs out with the
-  local data intact (G6-L4).
+  local data intact (G6-L4);
+- **registration** (ADR 0031, `tests/contract_registration.rs`): under `invite`, no code, a typo, a
+  used, an expired or a revoked code is refused and a minted one works once; a taken name is not
+  revealed without a valid code; code guesses count against `REGISTER_RATE`; a code whose account
+  was not created is handed back, and one redeemed for an account that never appeared is free again
+  after `REAUTH_TTL`; a retried `register/finish` still reads as registered; an outsider with a code
+  cannot take a live account's name or id; `first-account` takes one account and another once it is
+  deleted; `closed` refuses every sign-up and keeps serving its accounts; logs carry the code name,
+  never the invite.
+
+**Self-hosted server** (ADR 0031, `server/selfhost`): the `everywhere` cases (those that need
+neither a clock nor a particular registration mode: 45 of the 94 tests in `crates/sync-server`'s
+contract and end-to-end files, plus the six `tests/worker.rs` cases) run against the real `akon-sync serve` over HTTP on a random
+loopback port, with the app's real client code and invites minted by the real `akon-sync invite`;
+the registration cases (`tests/contract_registration.rs`, one host per mode) and the cases that
+move the clock run in process only. `server/selfhost/tests` add, over HTTP: the registration modes
+through the binary's configuration, the client-address trust (`cf-connecting-ip` is used only from
+a loopback peer), the connection and request bounds, a backup and restore round trip, a kill
+during an append and account deletion.
 
 ### 19.4 Phase 5: Android
 
@@ -2041,3 +2111,4 @@ change to one of these, updates this table in the same commit.
 | L12 | **Account deleted on another device** | `410 AccountDeleted` (for `DELETED_ACCOUNT_NOTICE_DAYS`) instead of an endless `LoginFailed`; the device offers to keep its data locally (sign out) or to sign up again | §15, §16 |
 | L13 | **Sign-up blocked by an oversized value** | The app names it: a setting it reads is trimmed through its screen; a key it no longer reads is offered for removal after a kept backup | §8 |
 | L14 | **Process death during a key rotation** (phase 5a round 2) | After the server accepted `/keys/rotate` the database moves to `e+1`, then the identity file; a death in between leaves the file at `e` and the database at `e+1`, which the app reports as `SyncKeyEpochChanged` (never destructive). A sign-in re-joins and keeps every edit; the rotation's new recovery key was never shown, so it is unconfirmed and created by this device's former id, and the app asks for a new one (§14.1) | §14.5 |
+| L15 | **Sign-up refused by the registration mode** (ADR 0031) | Only a new account is refused; existing accounts, sign-ins, re-joins and recovery never read the mode. The owner mints an invite (`akon-sync invite`) or changes the mode; a used invite stays used, so a lost answer is resolved by signing in | §15 |

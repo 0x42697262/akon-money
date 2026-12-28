@@ -11,6 +11,7 @@
 use rand_core::OsRng;
 use serde::de::DeserializeOwned;
 use sync::constants::KSF_VERSION;
+use sync::invite::InviteCode;
 use sync::passphrase::normalize_account_name;
 use sync::transport::{HttpRequest, HttpResponse, Method};
 use sync::wire::{
@@ -24,7 +25,9 @@ use uuid::Uuid;
 use crate::account::{self, AccountCall, Answer, AuthedCall, Credentials, Env, Existence};
 use crate::constants::Limits;
 use crate::constants::{MAX_ACCOUNT_NAME_BYTES, MAX_REQUEST_BODY_BYTES, RECOVERY_AUTH_HASH_BYTES, TOKEN_BYTES};
+use crate::constants::{REAUTH_TTL_MS, UNAVAILABLE_RETRY_S};
 use crate::directory::{name_object, DirectoryAnswer, DirectoryCall, Limit};
+use crate::invite::{InviteAnswer, InviteCall, Registration, RegistrationMode, Slot, SlotState};
 use crate::limiter::address_object;
 use crate::opaque::OpaqueSetup;
 
@@ -45,6 +48,16 @@ pub trait Host {
     ) -> Result<Result<DirectoryAnswer, WireError>, WireError>;
     /// A hit into `object`, one of the address role's fixed set ([`crate::limiter::address_object`]).
     async fn limiter(&self, object: &str, address: &str, limit: Limit) -> Result<Result<(), WireError>, WireError>;
+    /// Who may create an account (ADR 0031): the host's configured mode. A host that does not say
+    /// gets [`Registration::unconfigured`] (the default mode; unchecked only in the test build).
+    fn registration(&self) -> Registration {
+        Registration::unconfigured()
+    }
+    /// A call into the registration role's one object ([`crate::invite::INVITE_OBJECT`]). A host
+    /// without the role answers `503`, so a checked sign-up fails closed.
+    async fn invites(&self, _call: InviteCall) -> Result<Result<InviteAnswer, WireError>, WireError> {
+        Err(WireError::Unavailable { retry_after_s: crate::constants::UNAVAILABLE_RETRY_S })
+    }
 }
 
 /// What the gateway knows about a request besides its bytes.
@@ -369,10 +382,104 @@ async fn existence(host: &impl Host, account_id: Uuid) -> Result<Existence, Wire
     }
 }
 
+/// The slot a sign-up must redeem under the host's registration mode, or `None` when the test host
+/// skips the check. A closed server and a missing or misshapen invite are refused here, before any
+/// state is read or counted (ADR 0031).
+fn registration_slot(host: &impl Host, request: &HttpRequest) -> Result<Option<Slot>, WireError> {
+    match host.registration() {
+        Registration::Mode(RegistrationMode::Closed) => Err(WireError::RegistrationClosed),
+        Registration::Mode(RegistrationMode::FirstAccount) => Ok(Some(Slot::FirstAccount)),
+        Registration::Mode(RegistrationMode::Invite) => {
+            let code = request.header(header::INVITE).and_then(InviteCode::parse).ok_or(WireError::InviteInvalid)?;
+            Ok(Some(Slot::Invite { code_hash: Bytes(code.hash().to_vec()) }))
+        }
+        #[cfg(feature = "open-registration-for-tests")]
+        Registration::Unchecked => Ok(None),
+    }
+}
+
+/// Whether the slot may be redeemed by `account_id` (or by a new account, when `None`): free, held
+/// by this very account (a retry), held by an account that never appeared for `REAUTH_TTL`, or,
+/// for the first-account slot only, held by a deleted account. An invite stays used once its
+/// account lived.
+async fn check_slot(host: &impl Host, slot: &Slot, account_id: Option<Uuid>) -> Result<(), WireError> {
+    let state = match host.invites(InviteCall::Look { slot: slot.clone() }).await?? {
+        InviteAnswer::State { state } => state,
+        _ => return Err(WireError::Unavailable { retry_after_s: UNAVAILABLE_RETRY_S }),
+    };
+    let (holder, redeemed_at) = match state {
+        SlotState::Free => return Ok(()),
+        SlotState::Missing => return Err(slot.refusal()),
+        SlotState::Held { account_id: holder, redeemed_at } => (holder, redeemed_at),
+    };
+    if Some(holder) == account_id {
+        return Ok(());
+    }
+    let free = match existence(host, holder).await? {
+        Existence::Live => false,
+        Existence::Deleted => *slot == Slot::FirstAccount,
+        Existence::Absent => host.now_ms() >= redeemed_at.saturating_add(REAUTH_TTL_MS),
+    };
+    if free {
+        Ok(())
+    } else {
+        Err(slot.refusal())
+    }
+}
+
+/// Redeems the slot for `account_id`, replacing a holder that is gone by [`check_slot`]'s rule.
+async fn redeem(host: &impl Host, slot: &Slot, account_id: Uuid) -> Result<(), WireError> {
+    let mut replacing = None;
+    let mut holder_deleted = false;
+    loop {
+        let call = InviteCall::Redeem { slot: slot.clone(), account_id, replacing, holder_deleted };
+        match host.invites(call).await?? {
+            InviteAnswer::Redeemed => return Ok(()),
+            InviteAnswer::Taken { account_id: holder } if replacing.is_none() => {
+                match existence(host, holder).await? {
+                    Existence::Live => return Err(slot.refusal()),
+                    Existence::Deleted if *slot == Slot::FirstAccount => holder_deleted = true,
+                    Existence::Deleted => return Err(slot.refusal()),
+                    Existence::Absent => {}
+                }
+                replacing = Some(holder);
+            }
+            _ => return Err(slot.refusal()),
+        }
+    }
+}
+
+/// After a refused `Create`: hands the slot back unless `account_id` is a live account (a retried
+/// registration keeps the invite it used).
+async fn release_slot(host: &impl Host, slot: &Slot, account_id: Uuid) -> Result<(), WireError> {
+    if existence(host, account_id).await? != Existence::Live {
+        host.invites(InviteCall::Release { slot: slot.clone(), account_id }).await??;
+    }
+    Ok(())
+}
+
+/// After a refused redemption: frees the name this registration claimed unless `account_id` is a
+/// live account holding exactly this name.
+async fn give_back_name(host: &impl Host, account_name: &str, account_id: Uuid) -> Result<(), WireError> {
+    let held = match host.account(account_id, AccountCall::NameOf).await?? {
+        Answer::NameOf { account_name: held } => held,
+        _ => return Err(WireError::Unavailable { retry_after_s: UNAVAILABLE_RETRY_S }),
+    };
+    if held.as_deref() != Some(account_name) {
+        let hand = DirectoryCall::Hand { account_name: account_name.to_string(), from: account_id, to: None };
+        host.directory(&name_object(account_name), hand).await??;
+    }
+    Ok(())
+}
+
 async fn register_start(host: &impl Host, request: &HttpRequest, context: &Context) -> Result<Answer, WireError> {
     let parsed: RegisterStartRequest = body(request)?;
     check_name(&parsed.account_name)?;
+    let slot = registration_slot(host, request)?;
     hit_address(host, context, Limit::RegisterStart).await?;
+    if let Some(slot) = &slot {
+        check_slot(host, slot, None).await?;
+    }
     if let Some(account_id) = holder(host, &parsed.account_name).await? {
         if existence(host, account_id).await? == Existence::Live {
             return Err(WireError::AccountNameTaken);
@@ -390,7 +497,11 @@ async fn register_start(host: &impl Host, request: &HttpRequest, context: &Conte
 async fn register_finish(host: &impl Host, request: &HttpRequest, context: &Context) -> Result<Answer, WireError> {
     let parsed: RegisterFinishRequest = body(request)?;
     check_name(&parsed.account_name)?;
+    let slot = registration_slot(host, request)?;
     hit_address(host, context, Limit::RegisterFinish).await?;
+    if let Some(slot) = &slot {
+        check_slot(host, slot, Some(parsed.account_id)).await?;
+    }
     // The holder's existence is checked before the replacing claim and again after it: a first
     // registration may create its account in between (just inside its claim's `REAUTH_TTL`), and
     // then the name goes back to it (gate B round 2, L1).
@@ -429,9 +540,18 @@ async fn register_finish(host: &impl Host, request: &HttpRequest, context: &Cont
     }
     let account_id = parsed.account_id;
     let account_name = parsed.account_name.clone();
+    if let Some(slot) = &slot {
+        if let Err(refused) = redeem(host, slot, account_id).await {
+            give_back_name(host, &account_name, account_id).await?;
+            return Err(refused);
+        }
+    }
     let created = lift(host.account(account_id, AccountCall::Create { request: parsed, claimed_at }).await);
     if created.is_err() {
         release_unless_held(host, &account_name, account_id).await?;
+        if let Some(slot) = &slot {
+            release_slot(host, slot, account_id).await?;
+        }
     }
     created
 }

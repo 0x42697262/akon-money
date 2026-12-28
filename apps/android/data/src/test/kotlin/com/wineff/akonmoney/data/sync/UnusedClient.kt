@@ -62,7 +62,8 @@ object UnusedClient : SyncClientInterface {
 
     override fun signOut(discardUnpushed: Boolean) = unused()
 
-    override fun signUp(accountName: String, passphrase: ByteArray): SignedUpOut = unused()
+    override fun signUpWithInvite(accountName: String, inviteCode: ByteArray, passphrase: ByteArray): SignedUpOut =
+        unused()
 
     override fun status(): SyncStatusOut = unused()
 

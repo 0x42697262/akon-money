@@ -215,8 +215,13 @@ class SyncViewModel(
     private fun remove(shown: SyncDialog.RemoveDevice) {
         val lost = shown.reason == RemoveReason.LostOrStolen
         withPassphrase(HubTask.RemovingDevice) { chars ->
-            if (lost) sync.markRotationOwed()
-            sync.revokeDevice(chars, shown.deviceId)
+            val owedNow = lost && sync.markRotationOwed()
+            try {
+                sync.revokeDevice(chars, shown.deviceId)
+            } catch (failure: DomainError) {
+                if (owedNow && failure.code.failsBeforeRevoke()) sync.clearRotationOwed()
+                throw failure
+            }
             reloadDevices()
             eventChannel.send(HubEvent.Notice(HubNotice.DeviceRemoved))
             if (lost) {
@@ -226,6 +231,9 @@ class SyncViewModel(
             }
         }
     }
+
+    private fun ErrorCode.failsBeforeRevoke(): Boolean =
+        this == ErrorCode.SyncLoginFailed || this == ErrorCode.SyncReauthRequired
 
     private suspend fun rotate(chars: CharArray) {
         val key = sync.rotateKeys(chars)

@@ -25,6 +25,7 @@ pub mod flows;
 pub mod hlc;
 pub mod identity;
 pub mod ids;
+pub mod invite;
 pub mod keys;
 pub mod kind;
 pub mod marks;

@@ -25,7 +25,8 @@ internal class RotationOwedRecord(private val file: File?) {
     }
 
     @Synchronized
-    fun mark(keyEpoch: Long) {
+    fun mark(keyEpoch: Long): Boolean {
+        val earlier = owedAtEpoch()
         file?.let { record ->
             record.parentFile?.mkdirs()
             record.writeText(keyEpoch.toString())
@@ -33,6 +34,7 @@ internal class RotationOwedRecord(private val file: File?) {
         owedAt = keyEpoch
         loaded = true
         version.value += 1
+        return earlier == null || earlier < keyEpoch
     }
 
     @Synchronized

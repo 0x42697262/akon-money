@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.allCaps
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -19,7 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.error.SyncEntityKind
 import com.wineff.akonmoney.domain.sync.OversizedValue
@@ -32,6 +39,8 @@ import com.wineff.akonmoney.ui.feature.sync.R
 import com.wineff.akonmoney.ui.feature.sync.common.ErrorLine
 import com.wineff.akonmoney.ui.feature.sync.common.FirstSyncPage
 import com.wineff.akonmoney.ui.feature.sync.common.KeyActions
+import com.wineff.akonmoney.ui.feature.sync.common.KeyGroupBreaks
+import com.wineff.akonmoney.ui.feature.sync.common.KeyInputLocale
 import com.wineff.akonmoney.ui.feature.sync.common.KeyLostPage
 import com.wineff.akonmoney.ui.feature.sync.common.KeyPage
 import com.wineff.akonmoney.ui.feature.sync.common.NameField
@@ -42,12 +51,19 @@ import com.wineff.akonmoney.ui.feature.sync.common.PrimaryButton
 import com.wineff.akonmoney.ui.feature.sync.common.SecretField
 import com.wineff.akonmoney.ui.feature.sync.common.SecureWindow
 import com.wineff.akonmoney.ui.feature.sync.common.SyncPage
+import com.wineff.akonmoney.ui.feature.sync.common.isInviteError
 import com.wineff.akonmoney.ui.feature.sync.common.isNameError
 import com.wineff.akonmoney.ui.feature.sync.common.isPassphraseError
+import com.wineff.akonmoney.ui.feature.sync.common.shakeOn
 import com.wineff.akonmoney.ui.feature.sync.common.stageTransition
 
 @Stable
-class CreateFields(val passphrase: TextFieldState, val confirmation: TextFieldState, val lastGroup: TextFieldState)
+class CreateFields(
+    val passphrase: TextFieldState,
+    val confirmation: TextFieldState,
+    val lastGroup: TextFieldState,
+    val invite: TextFieldState = TextFieldState(),
+)
 
 @Stable
 class CreateActions(
@@ -121,6 +137,7 @@ private fun CreateForm(
             enabled = !stage.busy,
             testTag = TestTags.SYNC_ACCOUNT_NAME,
         )
+        InviteField(fields.invite, error?.takeIf { it.isInviteError() }, enabled = !stage.busy)
         SecretField(
             state = fields.passphrase,
             label = stringResource(R.string.sync_passphrase),
@@ -157,7 +174,7 @@ private fun CreateFormActions(state: CreateState, stage: CreateStage.Form, actio
             testTag = TestTags.SYNC_SIGN_IN_INSTEAD,
         )
     } else {
-        if (error != null && !error.isNameError() && !error.isPassphraseError()) ErrorLine(error)
+        if (error != null && !error.isFieldError()) ErrorLine(error)
         PrimaryButton(
             text = stringResource(R.string.sync_create),
             onClick = actions.onCreate,
@@ -167,6 +184,32 @@ private fun CreateFormActions(state: CreateState, stage: CreateStage.Form, actio
             testTag = TestTags.SYNC_SUBMIT,
         )
     }
+}
+
+private fun ErrorCode.isFieldError(): Boolean = isNameError() || isPassphraseError() || isInviteError()
+
+@Composable
+private fun InviteField(state: TextFieldState, error: ErrorCode?, enabled: Boolean) {
+    OutlinedTextField(
+        state = state,
+        modifier = Modifier.fillMaxWidth().shakeOn(error).testTag(TestTags.SYNC_INVITE_CODE),
+        enabled = enabled,
+        label = { Text(text = stringResource(R.string.sync_invite_code)) },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+        isError = error != null,
+        supportingText = {
+            Text(text = error?.let { errorMessage(it) } ?: stringResource(R.string.sync_invite_code_optional))
+        },
+        outputTransformation = KeyGroupBreaks,
+        inputTransformation = InputTransformation.allCaps(KeyInputLocale),
+        keyboardOptions =
+        KeyboardOptions(
+            capitalization = KeyboardCapitalization.Characters,
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Ascii,
+            imeAction = ImeAction.Next,
+        ),
+    )
 }
 
 @Composable
