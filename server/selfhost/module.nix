@@ -30,7 +30,9 @@ let
   ++ optionalFlag "--max-concurrent-requests" cfg.maxConcurrentRequests
   ++ optionalFlag "--request-timeout-s" cfg.requestTimeoutSeconds
   ++ [ "--max-connections" (toString cfg.maxConnections) ]
-  ++ optionalFlag "--header-timeout-s" cfg.headerTimeoutSeconds;
+  ++ optionalFlag "--header-timeout-s" cfg.headerTimeoutSeconds
+  ++ optionalFlag "--write-timeout-s" cfg.writeTimeoutSeconds
+  ++ optionalFlag "--connection-lifetime-s" cfg.connectionLifetimeSeconds;
 
   # File descriptors beyond the open connections: the database, its write-ahead log, the lock,
   # the listener, the journal and the runtime.
@@ -208,6 +210,24 @@ in
       description = ''
         Seconds a connection may take to send a request's head, also the idle time of a kept-alive
         connection; null keeps the binary's default.
+      '';
+    };
+
+    writeTimeoutSeconds = lib.mkOption {
+      type = types.nullOr types.ints.positive;
+      default = null;
+      description = ''
+        Seconds a connection may stay unable to write (its client reads no answers) before it is
+        closed; null keeps the binary's default.
+      '';
+    };
+
+    connectionLifetimeSeconds = lib.mkOption {
+      type = types.nullOr types.ints.positive;
+      default = null;
+      description = ''
+        Seconds a connection may stay open before it finishes its request and closes; null keeps
+        the binary's default.
       '';
     };
 
