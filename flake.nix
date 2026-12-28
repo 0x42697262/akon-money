@@ -11,7 +11,13 @@
   };
 
   outputs = { self, nixpkgs, rust-overlay, flake-utils }:
-    flake-utils.lib.eachDefaultSystem (system:
+    {
+      # The self-hosted sync server's NixOS module (ADR 0031, server/selfhost/README.md):
+      # `services.akon-sync`, with the package below as its default.
+      nixosModules.akon-sync = import ./server/selfhost/module.nix self;
+      nixosModules.default = self.nixosModules.akon-sync;
+    }
+    // flake-utils.lib.eachDefaultSystem (system:
       let
         overlays = [ (import rust-overlay) ];
         pkgs = import nixpkgs {
@@ -219,8 +225,40 @@
           echo "wrote $ks and $props (both gitignored)"
         '';
 
+        # ── The self-hosted sync server (server/selfhost, its own Cargo workspace) ──
+        # Built with a minimal toolchain from the same rust-overlay pin as the devshell, so a host
+        # such as an aarch64 home server builds it without the Android targets. Tests run in
+        # scripts/check.sh, not here, which keeps the build on a small server short.
+        rustMinimal = pkgs.rust-bin.stable.latest.minimal;
+        rustPlatformMinimal = pkgs.makeRustPlatform { cargo = rustMinimal; rustc = rustMinimal; };
+        akonSync = rustPlatformMinimal.buildRustPackage {
+          pname = "akon-sync";
+          version = "0.1.0";
+          src = pkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = pkgs.lib.fileset.unions [
+              ./crates/sync
+              ./crates/sync-server
+              ./crates/store
+              ./crates/zone
+              ./server/selfhost
+            ];
+          };
+          cargoRoot = "server/selfhost";
+          buildAndTestSubdir = "server/selfhost";
+          cargoLock.lockFile = ./server/selfhost/Cargo.lock;
+          doCheck = false;
+          meta = {
+            description = "Self-hosted Akon Money sync server (akon-sync serve) and its admin tools";
+            mainProgram = "akon-sync";
+            platforms = pkgs.lib.platforms.linux;
+          };
+        };
+
       in
       {
+        packages.akon-sync = akonSync;
+
         devShells.default = pkgs.mkShell {
           packages = [
             rustToolchain
