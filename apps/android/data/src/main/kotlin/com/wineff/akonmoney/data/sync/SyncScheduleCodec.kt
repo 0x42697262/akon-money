@@ -61,13 +61,11 @@ internal object SyncScheduleCodec {
         )
     }
 
-    fun isValid(raw: String?): Boolean {
-        if (raw == null) return true
-        val fields = objectOrNull(raw) ?: return false
-        return booleanFields.all { fields.flag(it) != null } &&
-            checks.choice(fields.word(SyncScheduleFields.BACKGROUND_CHECK)) != null &&
-            uploads.choice(fields.word(SyncScheduleFields.UPLOAD_AFTER_EDIT)) != null
-    }
+    fun isValid(raw: String?): Boolean = raw == null || objectOrNull(raw)?.let(::hasEveryField) == true
+
+    private fun hasEveryField(fields: JsonObject): Boolean = booleanFields.all { fields.flag(it) != null } &&
+        checks.choice(fields.word(SyncScheduleFields.BACKGROUND_CHECK)) != null &&
+        uploads.choice(fields.word(SyncScheduleFields.UPLOAD_AFTER_EDIT)) != null
 
     private fun objectOrNull(raw: String): JsonObject? = try {
         Json.parseToJsonElement(raw) as? JsonObject
