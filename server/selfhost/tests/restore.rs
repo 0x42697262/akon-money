@@ -175,3 +175,53 @@ fn a_backup_directory_the_tool_creates_is_owner_only() {
     backup(&dir, &copies);
     assert_eq!(mode(&copies), 0o700);
 }
+
+#[test]
+fn a_restore_installs_exactly_the_state_it_checked_a_hand_copied_live_database_included() {
+    let (dir, copy) = served("restore-wal", 1);
+    let live = data_dir("restore-wal-live");
+    fs::create_dir_all(&live).unwrap();
+    fs::copy(&copy, live.join("sync.db")).unwrap();
+    let writer = rusqlite::Connection::open(live.join("sync.db")).unwrap();
+    writer
+        .execute_batch("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; DELETE FROM invites_invites;")
+        .unwrap();
+    let hand = data_dir("restore-wal-hand");
+    fs::create_dir_all(&hand).unwrap();
+    for name in ["sync.db", "sync.db-wal"] {
+        fs::copy(live.join(name), hand.join(name)).unwrap();
+    }
+    drop(writer);
+    let restored = restore(&dir, &hand.join("sync.db"));
+    assert!(restored.status.success(), "{}", errors(&restored));
+    assert_eq!(invites(&dir), 0, "the restore installed the main file without the write-ahead log it checked");
+    let checked = akon(&["check", "--data-dir", path(&dir)]);
+    assert!(checked.status.success(), "{}", errors(&checked));
+}
+
+#[test]
+fn a_restore_refuses_a_file_whose_tables_only_look_like_akon_syncs() {
+    let (dir, _copy) = served("restore-lookalike", 1);
+    let other = data_dir("restore-lookalike-files");
+    fs::create_dir_all(&other).unwrap();
+    let lookalike = other.join("lookalike.db");
+    rusqlite::Connection::open(&lookalike).unwrap().execute_batch("CREATE TABLE a_x (id INTEGER);").unwrap();
+    let refused = restore(&dir, &lookalike);
+    assert!(!refused.status.success(), "restored a file with a table named a_x");
+    assert!(errors(&refused).contains("is not an akon-sync database"), "{}", errors(&refused));
+    assert_eq!(invites(&dir), 1);
+}
+
+#[test]
+fn a_backup_refuses_while_a_restore_runs() {
+    let dir = data_dir("backup-during-restore");
+    mint(&dir);
+    let restoring = fs::File::open(dir.join("akon-sync-tools.lock")).unwrap();
+    restoring.lock().unwrap();
+    let copies = data_dir("backup-during-restore-copies");
+    let refused = akon(&["backup", "--data-dir", path(&dir), path(&copies)]);
+    assert!(!refused.status.success(), "a backup ran next to a restore");
+    assert!(errors(&refused).contains("a restore is running"), "{}", errors(&refused));
+    drop(restoring);
+    backup(&dir, &copies);
+}

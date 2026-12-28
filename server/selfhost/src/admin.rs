@@ -263,16 +263,16 @@ pub fn restore(args: &RestoreArgs) -> Result<String, Failure> {
     ensure_private_dir(data_dir)?;
     let _lock = lock(data_dir)?;
     let _tools = restore_lock(data_dir)?;
-    check_candidate(&args.file)?;
     let restoring = data_dir.join(RESTORING_FILE);
     let _stale = fs::remove_file(&restoring);
-    let prepared = copy_private(&args.file, &restoring).and_then(|()| {
-        let live = database_path(data_dir);
-        if live.exists() {
-            keep_undo_copy(data_dir, &live)?;
-        }
-        Ok(live)
-    });
+    let prepared =
+        copy_candidate(&args.file, &restoring).and_then(|()| check_copy(&restoring, &args.file)).and_then(|()| {
+            let live = database_path(data_dir);
+            if live.exists() {
+                keep_undo_copy(data_dir, &live)?;
+            }
+            Ok(live)
+        });
     let live = match prepared {
         Ok(live) => live,
         Err(error) => {
@@ -288,31 +288,31 @@ pub fn restore(args: &RestoreArgs) -> Result<String, Failure> {
     Ok(format!("restored {} (the previous database is {BEFORE_RESTORE_FILE})", args.file.display()))
 }
 
-fn check_candidate(file: &Path) -> Result<(), Failure> {
+/// Copies the candidate into a new owner-only file with SQLite's online backup, so the copy holds
+/// exactly what SQLite reads from the candidate, its write-ahead log included (a hand-copied live
+/// database), checked with `integrity_check` and in rollback-journal mode.
+fn copy_candidate(file: &Path, to: &Path) -> Result<(), Failure> {
     let candidate = open_read_only(file)?;
-    integrity(&candidate)
-        .map_err(|problems| Failure(format!("{} failed its check: {}", file.display(), problems.join("; "))))?;
-    match is_server_database(&candidate) {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(SECRET_FILE_MODE)
+        .open(to)
+        .map_err(|error| fail(&format!("cannot create {}", to.display()), error))?;
+    copy_into(&candidate, to).map_err(|failure| Failure(format!("{} failed its check: {}", file.display(), failure.0)))
+}
+
+/// Refuses a copy that is not an akon-sync database: the check runs on the very file that goes in
+/// place.
+fn check_copy(copy: &Path, file: &Path) -> Result<(), Failure> {
+    let installed = open_read_only(copy)?;
+    match is_server_database(&installed) {
         Ok(true) => Ok(()),
         Ok(false) => {
             Err(Failure(format!("{} is not an akon-sync database (no backup of this server)", file.display())))
         }
         Err(error) => Err(fail(&format!("cannot read {}", file.display()), error)),
     }
-}
-
-/// Copies `from` into a new owner-only file `to` (never with `from`'s permissions) and flushes it.
-fn copy_private(from: &Path, to: &Path) -> Result<(), Failure> {
-    let mut source = fs::File::open(from).map_err(|error| fail(&format!("cannot read {}", from.display()), error))?;
-    let mut target = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(SECRET_FILE_MODE)
-        .open(to)
-        .map_err(|error| fail(&format!("cannot create {}", to.display()), error))?;
-    std::io::copy(&mut source, &mut target)
-        .and_then(|_| target.sync_all())
-        .map_err(|error| fail("cannot copy the backup", error))
 }
 
 /// Copies the live database (the write-ahead log included) into a checked undo copy and rotates the

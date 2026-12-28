@@ -22,8 +22,11 @@ const PROC_STATUS: &str = "/proc/self/status";
 const PROC_UID_FIELD: &str = "Uid:";
 const EFFECTIVE_UID_INDEX: usize = 1;
 
-/// The scope prefixes of the roles' tables: every table of an akon-sync database has one.
-const SCOPE_PREFIXES: [&str; 4] = ["a_", "names_", "addresses_", "invites_"];
+/// The scopes of the roles' tables: an account's `a_<32 hex digits>_`, a name or address shard's
+/// `names_<n>_` or `addresses_<n>_`, and the registration role's `invites_`.
+const SHARD_PREFIXES: [&str; 2] = ["names_", "addresses_"];
+const INVITES_SCOPE: &str = "invites_";
+const ACCOUNT_ID_HEX_DIGITS: usize = 32;
 
 /// The account table of a scope: `a_<id without hyphens>_account`.
 const ACCOUNT_SCOPE_PREFIX: &str = "a_";
@@ -238,13 +241,41 @@ pub fn restore_lock(data_dir: &Path) -> Result<ToolsLock, Failure> {
     }
 }
 
-/// Whether `connection` holds an akon-sync database: at least one table, and every table in one
-/// of the roles' scopes (an app export or any other SQLite file is not one).
+/// The scope of a table name (`a_<id>_`, `names_<n>_`, `addresses_<n>_`, `invites_`), if it has
+/// one, with the table's own name after it.
+fn split_scope(name: &str) -> Option<(&str, &str)> {
+    if let Some(table) = name.strip_prefix(INVITES_SCOPE) {
+        return Some((INVITES_SCOPE, table));
+    }
+    let (prefix, rest) = if let Some(rest) = name.strip_prefix(ACCOUNT_SCOPE_PREFIX) {
+        (ACCOUNT_SCOPE_PREFIX, rest)
+    } else {
+        let prefix = SHARD_PREFIXES.iter().find(|prefix| name.starts_with(**prefix))?;
+        (*prefix, name.get(prefix.len()..)?)
+    };
+    let (key, table) = rest.split_once(SCOPE_END)?;
+    let valid = if prefix == ACCOUNT_SCOPE_PREFIX {
+        key.len() == ACCOUNT_ID_HEX_DIGITS && key.chars().all(|digit| digit.is_ascii_hexdigit())
+    } else {
+        !key.is_empty() && key.chars().all(|digit| digit.is_ascii_digit())
+    };
+    let scope_len = prefix.len().checked_add(key.len())?.checked_add(SCOPE_END.len())?;
+    valid.then_some((name.get(..scope_len)?, table)).filter(|(_, table)| !table.is_empty())
+}
+
+/// Whether `connection` holds an akon-sync database: every table in one of the roles' scopes, and
+/// every scope with its `schema_version` table (an app export, any other SQLite file, or one whose
+/// table names only look like akon-sync's, is not one).
 pub fn is_server_database(connection: &Connection) -> rusqlite::Result<bool> {
     let mut statement = connection
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")?;
     let names = statement.query_map([], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(!names.is_empty() && names.iter().all(|name| SCOPE_PREFIXES.iter().any(|prefix| name.starts_with(prefix))))
+    let Some(scopes) = names.iter().map(|name| split_scope(name).map(|(scope, _)| scope)).collect::<Option<Vec<_>>>()
+    else {
+        return Ok(false);
+    };
+    Ok(!scopes.is_empty()
+        && scopes.iter().all(|scope| names.iter().any(|name| *name == format!("{scope}{SCHEMA_TABLE}"))))
 }
 
 /// Refuses a secret file that its group or others may read.
