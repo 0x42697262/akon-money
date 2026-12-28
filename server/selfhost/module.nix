@@ -28,11 +28,25 @@ let
   ++ optionalFlag "--max-devices" cfg.limits.maxDevices
   ++ optionalFlag "--max-snapshot-bytes" cfg.limits.maxSnapshotBytes
   ++ optionalFlag "--max-concurrent-requests" cfg.maxConcurrentRequests
-  ++ optionalFlag "--request-timeout-s" cfg.requestTimeoutSeconds;
+  ++ optionalFlag "--request-timeout-s" cfg.requestTimeoutSeconds
+  ++ [ "--max-connections" (toString cfg.maxConnections) ]
+  ++ optionalFlag "--header-timeout-s" cfg.headerTimeoutSeconds;
 
-  # `akon-sync-invite`: mints an invite as the service user with the configured expiry.
+  # File descriptors beyond the open connections: the database, its write-ahead log, the lock,
+  # the listener, the journal and the runtime.
+  extraOpenFiles = 64;
+
+  # `akon-sync-invite`: mints an invite as the service user with the configured expiry. Run as
+  # root it switches to that user first, so the database it may create is the service's; run as
+  # anyone else it refuses.
   inviteCommand = pkgs.writeShellScriptBin "akon-sync-invite" ''
-    exec ${lib.getExe cfg.package} invite --data-dir ${lib.escapeShellArg cfg.dataDir} --days ${toString cfg.inviteDays} "$@"
+    set -eu
+    invite=(${lib.getExe cfg.package} invite --data-dir ${lib.escapeShellArg cfg.dataDir} --days ${toString cfg.inviteDays} "$@")
+    case "$(${pkgs.coreutils}/bin/id -un)" in
+      root) exec ${pkgs.util-linux}/bin/runuser -u akon-sync -- "''${invite[@]}" ;;
+      akon-sync) exec "''${invite[@]}" ;;
+      *) echo "akon-sync-invite: run it as root (sudo) or as akon-sync" >&2; exit 1 ;;
+    esac
   '';
 
   # The systemd hardening of both units. A directive the host cannot apply (a container may lack
@@ -81,7 +95,8 @@ in
     };
 
     listenAddress = lib.mkOption {
-      type = types.str;
+      # An IP literal, as the binary's --listen takes (a host name such as "localhost" is refused).
+      type = types.strMatching "[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+|[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*";
       default = "127.0.0.1";
       description = ''
         The address to listen on. Keep it on the loopback behind a tunnel or reverse proxy:
@@ -122,11 +137,12 @@ in
 
     backupDir = lib.mkOption {
       type = types.nullOr types.path;
-      default = null;
-      example = "/srv/storage/backups/akon-sync";
+      default = "/var/backup/akon-sync";
       description = ''
         Where the backup timer writes a consistent copy of the database (created 0700 for the
-        service user); null turns the timer off. Keep it on another disk than `dataDir`.
+        service user); null turns the timer off. Keep it out of any tree a file server shares or
+        another user owns (such a user could rename or delete the backups); another disk than
+        `dataDir` is better still, when it has the same protection.
       '';
     };
 
@@ -177,6 +193,24 @@ in
       description = "Seconds a request may take, its body included; null keeps the binary's default.";
     };
 
+    maxConnections = lib.mkOption {
+      type = types.ints.positive;
+      default = 256;
+      description = ''
+        Connections open at once (more wait in the listen queue); LimitNOFILE follows it. Each one
+        holds at most 64 KiB of an unfinished request head.
+      '';
+    };
+
+    headerTimeoutSeconds = lib.mkOption {
+      type = types.nullOr types.ints.positive;
+      default = null;
+      description = ''
+        Seconds a connection may take to send a request's head, also the idle time of a kept-alive
+        connection; null keeps the binary's default.
+      '';
+    };
+
     allowedAddresses = lib.mkOption {
       type = types.listOf types.str;
       default = [ "localhost" ];
@@ -216,8 +250,10 @@ in
 
     environment.systemPackages = [ cfg.package inviteCommand ];
 
+    # The data directory exists from the first boot: the runbook's `setup` runs before the service
+    # has ever started, so StateDirectory has not created it yet.
     systemd.tmpfiles.rules =
-      optional (!ownData) "d ${cfg.dataDir} 0700 akon-sync akon-sync -"
+      [ "d ${cfg.dataDir} 0700 akon-sync akon-sync -" ]
       ++ optional (cfg.backupDir != null) "d ${cfg.backupDir} 0700 akon-sync akon-sync -";
 
     systemd.services.akon-sync = {
@@ -240,6 +276,7 @@ in
         IPAccounting = true;
         MemoryMax = cfg.memoryMax;
         TasksMax = cfg.tasksMax;
+        LimitNOFILE = cfg.maxConnections + extraOpenFiles;
         ReadWritePaths = [ cfg.dataDir ];
       } // lib.optionalAttrs ownData {
         StateDirectory = stateDirectory;

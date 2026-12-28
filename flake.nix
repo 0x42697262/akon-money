@@ -258,9 +258,23 @@
           };
         };
 
+        # The runbook's first deploy in a VM (x86_64 with KVM; run by hand, not in check.sh):
+        # nix build .#checks.x86_64-linux.akon-sync-vm (server/selfhost/README.md).
+        akonSyncVm = pkgs.testers.runNixOSTest {
+          name = "akon-sync-first-deploy";
+          nodes.machine = { pkgs, ... }: {
+            imports = [ self.nixosModules.akon-sync ];
+            services.akon-sync.enable = true;
+            services.akon-sync.package = akonSync;
+            environment.systemPackages = [ pkgs.curl ];
+          };
+          testScript = builtins.readFile ./server/selfhost/vm-test.py;
+        };
+
       in
       {
         packages.akon-sync = akonSync;
+        checks = pkgs.lib.optionalAttrs (system == "x86_64-linux") { akon-sync-vm = akonSyncVm; };
 
         devShells.default = pkgs.mkShell {
           packages = [
