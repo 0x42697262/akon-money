@@ -478,8 +478,9 @@ variables `AKON_SYNC_SERVER_URL` and `AKON_SYNC_SERVER_KEY`.
   key page opens. `akon-sync invite --list` shows the code used by the new account id.
 - [ ] The same code on B (another account name): "This server needs a valid invite code…".
 - [ ] `sudo -u akon-sync akon-sync account` lists the accounts; a test account made with a fresh
-  invite and removed with `akon-sync account --delete <id>` is signed out on its phone at the next
-  sync, and its name can be used again.
+  invite and removed with `sudo akon-sync account --delete <id>` is signed out on its phone at the
+  next sync, its name can be used again, and its invite code is refused for good; afterwards
+  `systemctl start akon-sync-backup` still succeeds (the command ran as the service user).
 - [ ] With `registration = "closed"` (rebuild): **Create account** reads "This server isn’t taking
   new accounts…"; signing in on B with the existing account still works.
 - [ ] Turn the server's Wi-Fi off, add an expense on A: More reads "1 change waiting to sync";

@@ -19,12 +19,18 @@ never commit the real one (`scripts/tests/no-owner-hostname.sh` fails if it appe
 | `akon-sync public-key` | Prints the key of the existing setup again. |
 | `akon-sync invite [--days N]` | Mints a one-time invite code (printed on stdout; its expiry on stderr). `--list` shows every invite and the first-account slot without their codes; `--revoke CODE` deletes one. |
 | `akon-sync backup DIR [--keep N]` | Writes a consistent copy of the live database into `DIR` (online backup, integrity-checked, flushed, renamed into place, 0600) and keeps the newest `N`. Safe while `serve` runs. Deletes partial files a killed run left behind. |
-| `akon-sync restore FILE` | Replaces the database with a checked akon-sync backup (any other SQLite file, an app export included, is refused). Refused while `serve` or another tool runs, or while another process has the database open. The replaced database is first copied and checked, then kept as `sync.db.before-restore` (older copies move to `.1` and `.2`). On any failure nothing changes. |
+| `akon-sync restore FILE` | Replaces the database with a checked akon-sync backup (any other SQLite file, an app export included, is refused). The backup is first copied with SQLite's online backup (a hand-copied live database's write-ahead log included), and the checks run on that copy, the one that goes in place. Refused while `serve` or another tool runs, or while another process has the database open. The replaced database is first copied and checked, then kept as `sync.db.before-restore` (older copies move to `.1` and `.2`). On any failure nothing changes. |
 | `akon-sync check [--file FILE]` | SQLite's integrity check on the database (or a backup) and the number of accounts; exit 1 on a problem. |
-| `akon-sync account [--delete ID]` | Lists the accounts (id, name, creation); `--delete` removes one at once (its devices are signed out, its data dropped, its name freed). For an account someone made with a leaked invite. |
+| `akon-sync account [--delete ID]` | Lists the accounts (id, name, creation); `--delete` removes one at once (its devices are signed out, its data dropped, its name freed, the invites it redeemed revoked). For an account someone made with a leaked invite. |
 
 Every command takes `--data-dir` (default `/var/lib/akon-sync`). `akon-sync <command> --help`
 lists the options.
+
+**Run every command as the service user.** Each one that works in the data directory refuses to
+run as anyone but the directory's owner, so a file it creates there (the database, a lock file)
+stays the service's. On NixOS the module's `akon-sync` and `akon-sync-invite` on the PATH do this
+for you: run them with `sudo` and they switch to the `akon-sync` user (anyone else is refused);
+`sudo -u akon-sync akon-sync …` works too.
 
 ## Settings
 
@@ -41,6 +47,8 @@ Every setting is an option with a safe default; the NixOS module offers the same
 | `--max-concurrent-requests` | `maxConcurrentRequests` | 32 (more get `503` and `retry-after`) |
 | `--request-timeout-s` | `requestTimeoutSeconds` | 30 |
 | `--max-connections` | `maxConnections` (and `LimitNOFILE`, 64 above it) | 256 (more wait in the listen queue) |
+| `--write-timeout-s` | `writeTimeoutSeconds` | 20 (a connection that cannot write that long, its client reading no answers, is closed) |
+| `--connection-lifetime-s` | `connectionLifetimeSeconds` | 600 (then a connection finishes its request and closes) |
 | `--header-timeout-s` | `headerTimeoutSeconds` | 20 (a connection must send each request's head in time; also closes an idle kept-alive one) |
 | `invite --days` | `inviteDays` (for `akon-sync-invite`) | 7 (1 to 30) |
 | `backup --keep` | `backupKeep` | 14 |

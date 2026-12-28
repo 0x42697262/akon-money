@@ -36,20 +36,22 @@ which ADR 0029 accepted as the product.
   server never needs its public hostname.
 - **The host adds only what a host must:** the client address (`cf-connecting-ip` only from a
   loopback peer, the tunnel's; otherwise the peer itself; IPv6 by /64 in the shared rules), the
-  connection bounds axum does not set (a head timeout that also closes idle kept-alive
-  connections, a 64 KiB head buffer, a cap on open connections, through hyper's own HTTP/1
-  server), a body cap (a body over the limit is read and dropped up to 8 MiB, never kept or parsed,
-  so the client reads its `413`), a request timeout, a concurrency cap that holds a request's place
-  until its database work ends, and one log line per request with the method, the route, the
-  status and the duration.
+  connection bounds axum does not set (through hyper's own HTTP/1 server: a head timeout that
+  also closes idle kept-alive connections, a 64 KiB head buffer, a write timeout for a client that
+  reads no answers, a connection lifetime, a cap on open connections), a body cap (a body over
+  the limit is read and dropped up to 8 MiB, never kept or parsed, so the client reads its `413`),
+  a request timeout, a concurrency cap that holds a request's place until its database work ends,
+  and one log line per request with the method, the route, the status and the duration.
 - **Admin tools in the same binary:** `setup` (the OPAQUE setup, 0600, written once and never
   replaced; prints the key the app pins), `public-key`, `invite` (mint, `--list`, `--revoke`),
   `backup <dir>` (SQLite's online backup, checked, flushed, renamed, rotated to `--keep`),
   `restore` (refused while `serve` or another tool runs, or while another process has the
   database open; takes only an akon-sync database; keeps checked undo copies of the replaced one),
-  `check` (`PRAGMA integrity_check`) and `account` (lists the accounts; `--delete` removes one, for
-  an account made with a leaked invite). The Worker's daily copy to R2 becomes the local backup
-  timer; housekeeping runs hourly in `serve`.
+  `check` (`PRAGMA integrity_check`) and `account` (lists the accounts; `--delete` removes one,
+  and revokes the invites it redeemed, for an account made with a leaked invite). Every command
+  that works in the data directory runs only as its owner, the service user, so no file there
+  ever becomes root's; the module's wrappers switch to that user. The Worker's daily copy to R2
+  becomes the local backup timer; housekeeping runs hourly in `serve`.
 - **Registration is server configuration,** a typed `RegistrationMode` parsed once at each host's
   configuration boundary: `invite` (the default), `first-account` or `closed`. There is no open
   mode; only the in-process test host may skip the check, through a cargo feature no host
