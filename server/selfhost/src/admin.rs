@@ -9,16 +9,18 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rand_core::OsRng;
+use rusqlite::Connection;
 use sync::invite::InviteCode;
 use sync::wire::Bytes;
 use sync_server::constants::MS_PER_DAY;
 use sync_server::directory::{self, name_object, DirectoryCall};
-use sync_server::invite::{InviteAnswer, InviteCall, FIRST_ACCOUNT_KEY};
+use sync_server::invite::{self, InviteAnswer, InviteCall, FIRST_ACCOUNT_KEY};
 use sync_server::model::InviteRow;
 use sync_server::opaque::OpaqueSetup;
 use sync_server::sql::{Role, SqlStore};
 use sync_server::sqlite::transaction;
-use sync_server::storage::{AccountStore, StorageError};
+use sync_server::storage::{AccountStore, StorageError, Stored};
+use uuid::Uuid;
 
 use crate::clock;
 use crate::config::{AccountArgs, BackupArgs, CheckArgs, InviteArgs, RestoreArgs};
@@ -31,7 +33,7 @@ use crate::database::{
     self, account_ids, check_owner_only, database_path, ensure_private_dir, fail, integrity, is_server_database, lock,
     open, open_read_only, restore_lock, sync_dir, tool_lock, Failure,
 };
-use crate::database::{account_scope, object_scope, scope_exists};
+use crate::database::{account_scope, invite_scope, object_scope, scope_exists};
 use crate::host::invite_call;
 
 /// The suffixes of SQLite's write-ahead log files next to a database.
@@ -397,27 +399,41 @@ pub fn account(args: &AccountArgs) -> Result<String, Failure> {
         }
         return Ok(lines.join("\n"));
     };
-    let now = clock::now_ms();
-    let scope = account_scope(account_id);
-    let deleted = transaction(&connection, || {
-        if !scope_exists(&connection, &scope).map_err(|_| StorageError)? {
-            return Ok(None);
-        }
-        let mut store = SqlStore::open_scoped(&connection, Role::Account, &scope)?;
-        let name = store.account()?.map(|row| row.account_name).unwrap_or_default();
-        store.drop_tables(Role::Account)?;
-        if !name.is_empty() {
-            let mut names = SqlStore::open_scoped(&connection, Role::Directory, &object_scope(&name_object(&name)))?;
-            let hand = DirectoryCall::Hand { account_name: name.clone(), from: account_id, to: None };
-            directory::handle(&mut names, now, hand)?.map_err(|_| StorageError)?;
-        }
-        Ok(Some(name))
-    })
-    .map_err(refused)?;
-    match deleted {
+    match delete_account(&connection, account_id, clock::now_ms()).map_err(refused)? {
         Some(name) => {
             Ok(format!("deleted account {account_id} ({name}): its devices are signed out, its name is free"))
         }
         None => Err(Failure(format!("no account {account_id}"))),
     }
+}
+
+/// Deletes `account_id` in one transaction: its tables go (every device of it is signed out), its
+/// name is handed back, and the invites it redeemed are revoked for good, so a leaked code cannot
+/// make a new account once the deleted one reads as never created (the first-account slot is left
+/// to free up, as it does for any deleted holder). Its name, or `None` when there is no such
+/// account.
+pub fn delete_account(connection: &Connection, account_id: Uuid, now: u64) -> Stored<Option<String>> {
+    let scope = account_scope(account_id);
+    transaction(connection, || {
+        if !scope_exists(connection, &scope).map_err(|_| StorageError)? {
+            return Ok(None);
+        }
+        let mut store = SqlStore::open_scoped(connection, Role::Account, &scope)?;
+        let name = store.account()?.map(|row| row.account_name).unwrap_or_default();
+        store.drop_tables(Role::Account)?;
+        if !name.is_empty() {
+            let mut names = SqlStore::open_scoped(connection, Role::Directory, &object_scope(&name_object(&name)))?;
+            let hand = DirectoryCall::Hand { account_name: name.clone(), from: account_id, to: None };
+            directory::handle(&mut names, now, hand)?.map_err(|_| StorageError)?;
+        }
+        let mut invites = SqlStore::open_scoped(connection, Role::Invites, &invite_scope())?;
+        let Ok(InviteAnswer::Listed { invites: rows }) = invite::handle(&mut invites, now, InviteCall::List)? else {
+            return Err(StorageError);
+        };
+        for row in rows.into_iter().filter(|row| row.redeemed_by == Some(account_id) && row.key != FIRST_ACCOUNT_KEY) {
+            invite::handle(&mut invites, now, InviteCall::Revoke { code_hash: Bytes(row.key) })?
+                .map_err(|_| StorageError)?;
+        }
+        Ok(Some(name))
+    })
 }
