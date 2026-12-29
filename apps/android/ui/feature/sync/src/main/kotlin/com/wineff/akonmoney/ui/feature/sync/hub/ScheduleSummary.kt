@@ -33,31 +33,46 @@ private fun checkText(check: BackgroundCheck): Int = when (check) {
 @Composable
 internal fun upToDateSummary(schedule: SyncSchedule): String = when {
     schedule.runsOnItsOwn ->
-        stringResource(
-            R.string.sync_status_auto_detail,
-            stringResource(checkText(schedule.backgroundCheck)),
-            stringResource(uploadText(schedule.uploadAfterEdit)),
+        withConditions(
+            schedule,
+            stringResource(
+                R.string.sync_status_auto_detail,
+                stringResource(checkText(schedule.backgroundCheck)),
+                stringResource(uploadText(schedule.uploadAfterEdit)),
+            ),
         )
 
-    schedule.syncOnOpen -> stringResource(R.string.sync_status_open_detail)
+    schedule.syncOnOpen -> withConditions(schedule, stringResource(R.string.sync_status_open_detail))
 
     else -> stringResource(R.string.sync_status_manual_detail)
 }
 
 @Composable
-internal fun waitingSummary(schedule: SyncSchedule): String = stringResource(
-    when {
-        !schedule.runsOnItsOwn && schedule.syncOnOpen -> R.string.sync_status_waiting_open_detail
-        !schedule.runsOnItsOwn -> R.string.sync_status_waiting_manual_detail
-        schedule.uploadAfterEdit == UploadAfterEdit.OnlyOnSyncNow -> R.string.sync_status_waiting_check_detail
-        !schedule.mobileData && schedule.onlyWhileCharging -> R.string.sync_status_waiting_wifi_charging_detail
-        !schedule.mobileData -> R.string.sync_status_waiting_wifi_detail
-        schedule.onlyWhileCharging -> R.string.sync_status_waiting_charging_detail
-        else -> R.string.sync_status_waiting_detail
-    },
-)
+internal fun waitingSummary(schedule: SyncSchedule): String = when {
+    !schedule.runsOnItsOwn && schedule.syncOnOpen ->
+        withConditions(schedule, stringResource(R.string.sync_status_waiting_open_detail))
 
-private val SyncSchedule.runsOnItsOwn: Boolean
+    !schedule.runsOnItsOwn -> stringResource(R.string.sync_status_waiting_manual_detail)
+
+    schedule.uploadAfterEdit == UploadAfterEdit.OnlyOnSyncNow ->
+        withConditions(schedule, stringResource(R.string.sync_status_waiting_check_detail))
+
+    else -> withConditions(schedule, stringResource(R.string.sync_status_waiting_detail))
+}
+
+@Composable
+internal fun withConditions(schedule: SyncSchedule, text: String): String {
+    val condition =
+        when {
+            !schedule.mobileData && schedule.onlyWhileCharging -> R.string.sync_status_conditions_wifi_charging
+            !schedule.mobileData -> R.string.sync_status_conditions_wifi
+            schedule.onlyWhileCharging -> R.string.sync_status_conditions_charging
+            else -> return text
+        }
+    return stringResource(R.string.sync_status_with_conditions, text, stringResource(condition))
+}
+
+internal val SyncSchedule.runsOnItsOwn: Boolean
     get() = backgroundCheck != BackgroundCheck.Off || uploadAfterEdit != UploadAfterEdit.OnlyOnSyncNow
 
 private fun uploadText(upload: UploadAfterEdit): Int = when (upload) {

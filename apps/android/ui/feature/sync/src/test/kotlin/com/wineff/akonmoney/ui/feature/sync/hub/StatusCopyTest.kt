@@ -90,21 +90,48 @@ class StatusCopyTest {
     }
 
     @Test
-    fun `waiting changes name the conditions they wait for`() {
+    fun `waiting changes sync on their own when online`() {
         unpushed = 2
         show()
-        val expected =
-            mapOf(
-                SyncSchedule() to "They sync on their own when you’re online.",
-                SyncSchedule(mobileData = false) to "They sync on their own on Wi-Fi.",
-                SyncSchedule(onlyWhileCharging = true) to "They sync on their own when you’re online and charging.",
-                SyncSchedule(mobileData = false, onlyWhileCharging = true) to
-                    "They sync on their own on Wi-Fi while charging.",
-                SyncSchedule(backgroundCheck = BackgroundCheck.Off) to "They sync on their own when you’re online.",
-            )
-        expected.forEach { (value, text) ->
+        listOf(SyncSchedule(), SyncSchedule(backgroundCheck = BackgroundCheck.Off)).forEach { value ->
             schedule = value
-            composeRule.onNodeWithText(text).assertIsDisplayed()
+            composeRule.onNodeWithText("They sync on their own when you’re online.").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `every automatic copy names the Wi-Fi and charging conditions the same way`() {
+        val bases =
+            listOf(
+                Triple(0L, SyncSchedule(), "Checks every hour · uploads 10 seconds after an edit."),
+                Triple(0L, OPEN_ONLY, "Syncs when the app opens and when you tap Sync now."),
+                Triple(2L, SyncSchedule(), "They sync on their own when you’re online."),
+                Triple(2L, CHECK_ONLY, "They sync with the next check or when you tap Sync now."),
+                Triple(2L, OPEN_ONLY, "They sync when you open the app or tap Sync now."),
+            )
+        val conditions =
+            mapOf(
+                Pair(false, false) to "Automatic syncs wait for Wi-Fi.",
+                Pair(true, true) to "Automatic syncs wait until the phone is charging.",
+                Pair(false, true) to "Automatic syncs wait for Wi-Fi and charging.",
+            )
+        show()
+        bases.forEach { (waiting, base, text) ->
+            unpushed = waiting
+            conditions.forEach { (condition, sentence) ->
+                schedule = base.copy(mobileData = condition.first, onlyWhileCharging = condition.second)
+                composeRule.onNodeWithText("$text $sentence").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun `copy for Sync now alone names no conditions, since Sync now ignores them`() {
+        show()
+        listOf(0L, 2L).forEach { waiting ->
+            unpushed = waiting
+            schedule = OPEN_ONLY.copy(syncOnOpen = false, mobileData = false, onlyWhileCharging = true)
+            composeRule.onNodeWithText(WAIT, substring = true).assertDoesNotExist()
         }
     }
 
@@ -130,5 +157,9 @@ class StatusCopyTest {
 
     private companion object {
         const val CLAIM = "on their own"
+        const val WAIT = "Automatic syncs wait"
+        val OPEN_ONLY =
+            SyncSchedule(backgroundCheck = BackgroundCheck.Off, uploadAfterEdit = UploadAfterEdit.OnlyOnSyncNow)
+        val CHECK_ONLY = SyncSchedule(uploadAfterEdit = UploadAfterEdit.OnlyOnSyncNow)
     }
 }
