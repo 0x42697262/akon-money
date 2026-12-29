@@ -31,6 +31,8 @@ crates/
 │                    and the store side of sync (register, outbox, capture, apply, snapshots, restore diff)
 ├── analytics/       pure report engines (analyze, overview, month pace, drill-downs, inflation, momentum, impulse, scenarios)
 ├── zone/            device-zone local date of a stored spent_at (IANA zones, bundled tz database)
+├── receipt/         receipt import (ADR 0032): OCR lines → rows in minor units (the M0 parser rules), row notes,
+│                    the note tokens the store's tag history and duplicate check use; local eval: examples/eval.rs
 ├── ffi/             UniFFI facade: Store object + records, FfiError { code, detail }; no rules of its own
 │   └── jvm-smoke/   local-only JVM check of the generated Kotlin bindings (run.sh)
 ├── uniffi-bindgen/  the bindgen binary (kept out of the Android .so)
@@ -109,10 +111,10 @@ checks): the app gets its server only from `akon.syncServerUrl` and `akon.syncSe
   `.message` (Konsist); the debug log records the code, not the text. Rust builds no user-facing
   sentences: analytics insights and scenario presets are codes with values too.
 - Rust store functions drop the noun (`read::tags::most_used`); every write runs in a transaction.
-- The `.so` aborts on any panic. Non-test code in `store`, `zone`, `analytics` and `ffi` must not
+- The `.so` aborts on any panic. Non-test code in `store`, `zone`, `analytics`, `receipt` and `ffi` must not
   index, slice, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, `unwrap` or `expect`
-  (clippy, through a `cfg_attr(not(test), ...)` block in each `lib.rs`); `store`, `zone` and `ffi`
-  also use checked or saturating arithmetic (`arithmetic_side_effects`).
+  (clippy, through a `cfg_attr(not(test), ...)` block in each `lib.rs`); `store`, `zone`, `receipt` and
+  `ffi` also use checked or saturating arithmetic (`arithmetic_side_effects`).
 - Settings and other UI state persist as exact strings in the DB `app_state` table (keys like
   `akon-money.categories`, `akon-money:<name>:v1`), so backups carry them. With sync, every key
   syncs as its exact string, except the device-only `akon-money:home-last-page:v1`,
