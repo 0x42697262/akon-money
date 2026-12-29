@@ -314,6 +314,7 @@ private fun statusLook(state: SyncHubState, status: SyncStatus): StatusLook {
     val stopped = status.stoppedBy
     val activity = state.activity
     val failure = state.failure
+    val schedule = state.schedule ?: SyncSchedule()
     return when {
         stopped != null -> stoppedLook(stopped)
 
@@ -349,7 +350,7 @@ private fun statusLook(state: SyncHubState, status: SyncStatus): StatusLook {
                 Tone.Warn,
                 SyncIcons.CloudUpload,
                 pluralStringResource(R.plurals.sync_status_waiting, status.unpushed.toCount(), status.unpushed),
-                stringResource(R.string.sync_status_waiting_detail),
+                waitingSummary(schedule),
                 StatusAction.SyncNow,
             )
 
@@ -357,14 +358,14 @@ private fun statusLook(state: SyncHubState, status: SyncStatus): StatusLook {
             Tone.Good,
             SyncIcons.CloudDone,
             stringResource(R.string.sync_status_up_to_date),
-            upToDateDetail(activity),
+            upToDateDetail(activity, schedule),
             StatusAction.SyncNow,
         )
     }
 }
 
 @Composable
-private fun upToDateDetail(activity: SyncActivity): String = when (activity) {
+private fun upToDateDetail(activity: SyncActivity, schedule: SyncSchedule): String = when (activity) {
     is SyncActivity.Done ->
         stringResource(
             R.string.sync_status_done_detail,
@@ -372,7 +373,7 @@ private fun upToDateDetail(activity: SyncActivity): String = when (activity) {
             pluralStringResource(R.plurals.sync_sent, activity.pushed.toCount(), activity.pushed),
         )
 
-    else -> stringResource(R.string.sync_status_up_to_date_detail)
+    else -> upToDateSummary(schedule)
 }
 
 @Composable

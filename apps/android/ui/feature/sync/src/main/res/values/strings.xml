@@ -231,7 +231,13 @@
     <string name="sync_key_version">Key version %1$d · it changes when keys are rotated</string>
     <string name="sync_now">Sync now</string>
     <string name="sync_status_up_to_date">Up to date</string>
-    <string name="sync_status_up_to_date_detail">Changes sync on their own.</string>
+    <string name="sync_status_auto_detail">%1$s · %2$s.</string>
+    <string name="sync_status_upload_now">uploads right after an edit</string>
+    <string name="sync_status_upload_10s">uploads 10 seconds after an edit</string>
+    <string name="sync_status_upload_1m">uploads 1 minute after an edit</string>
+    <string name="sync_status_upload_with_check">edits upload with the next check</string>
+    <string name="sync_status_open_detail">Syncs when the app opens and when you tap Sync now.</string>
+    <string name="sync_status_manual_detail">Sync runs when you tap Sync now.</string>
     <string name="sync_status_done_detail">Last sync: %1$s, %2$s.</string>
     <plurals name="sync_received">
         <item quantity="one">received %1$d change</item>
@@ -250,6 +256,11 @@
         <item quantity="other">%1$d changes waiting</item>
     </plurals>
     <string name="sync_status_waiting_detail">They sync on their own when you’re online.</string>
+    <string name="sync_status_waiting_wifi_detail">They sync on their own on Wi-Fi.</string>
+    <string name="sync_status_waiting_charging_detail">They sync on their own when you’re online and charging.</string>
+    <string name="sync_status_waiting_wifi_charging_detail">They sync on their own on Wi-Fi while charging.</string>
+    <string name="sync_status_waiting_open_detail">They sync when you open the app or tap Sync now.</string>
+    <string name="sync_status_waiting_manual_detail">They sync when you tap Sync now.</string>
     <string name="sync_status_failed">Couldn’t sync</string>
     <plurals name="sync_status_waiting_line">
         <item quantity="one">%1$d change waiting to sync</item>
