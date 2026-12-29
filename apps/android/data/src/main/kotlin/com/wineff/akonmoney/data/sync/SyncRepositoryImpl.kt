@@ -26,6 +26,7 @@ import com.wineff.akonmoney.domain.sync.SyncSchedule
 import com.wineff.akonmoney.domain.sync.SyncState
 import com.wineff.akonmoney.domain.sync.SyncStatus
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
+import com.wineff.akonmoney.domain.sync.UploadAfterEdit
 import com.wineff.akonmoney.ffi.PassphraseStrengthOut
 import com.wineff.akonmoney.ffi.RecoveryKeyNoticeOut
 import com.wineff.akonmoney.ffi.SignInOut
@@ -235,15 +236,19 @@ internal class SyncRepositoryImpl(
         return result
     }
 
-    override suspend fun requestSync() {
-        if (configured && signedInAndNotStopped()) scheduler.requestSync(schedule = savedSchedule())
-    }
-
     override fun schedule(): Flow<SyncSchedule> = runner.observe { scheduleIn(appStateValues()) }.distinctUntilChanged()
 
     override suspend fun setSchedule(schedule: SyncSchedule) {
+        val before = savedSchedule()
         runner.write { store.putAppState(PreferenceKeys.SYNC_SCHEDULE, SyncScheduleCodec.encode(schedule)) }
-        if (configured && signedInAndNotStopped()) scheduler.schedulePeriodic(schedule)
+        if (!configured || !signedInAndNotStopped()) return
+        scheduler.schedulePeriodic(schedule)
+        if (before.uploadAfterEdit == UploadAfterEdit.OnlyOnSyncNow) queueWaitingUpload(schedule)
+    }
+
+    private suspend fun queueWaitingUpload(schedule: SyncSchedule) {
+        val seconds = SyncWorkPlan.uploadDelaySeconds(schedule.uploadAfterEdit) ?: return
+        if (asking { client -> client.hasUnpushed() }) scheduler.requestSync(seconds, schedule)
     }
 
     internal suspend fun onAppOpened() {

@@ -89,7 +89,7 @@ class DataLayerSyncTest {
     }
 
     @Test
-    fun `a foreground request on a signed-in phone asks for a sync`() {
+    fun `opening the app on a signed-in phone asks for a sync`() {
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
             Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
@@ -105,7 +105,7 @@ class DataLayerSyncTest {
             syncConfiguration = SyncConfiguration.of("https://sync.example.invalid", KEY_HEX),
             openCore = { SyncingCore(FakeStore(), Unpushed()) },
         )
-        runBlocking { data.sync.requestSync() }
+        runBlocking { data.onAppOpened() }
         assertEquals(1, WorkManager.getInstance(context).getWorkInfosForUniqueWork(SyncConstants.WORK_NOW).get().size)
         scope.cancel()
     }

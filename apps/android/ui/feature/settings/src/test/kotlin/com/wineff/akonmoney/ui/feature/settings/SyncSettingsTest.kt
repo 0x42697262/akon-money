@@ -2,11 +2,15 @@ package com.wineff.akonmoney.ui.feature.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.turbine.test
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -287,3 +291,38 @@ class SyncSettingsLightScreenshotTest : SyncSettingsScreens("-light", ThemeMode.
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h1600dp-night-hdpi", fontScale = 2f)
 class SyncSettingsLargeTextScreenshotTest : SyncSettingsScreens("-font-200", ThemeMode.Dark)
+
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+abstract class SyncSettingsGeneralScreens(private val suffix: String, private val theme: ThemeMode) {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun general() {
+        composeRule.setContent {
+            AkonTheme(themeMode = theme) {
+                SettingsRouteContent(
+                    Route.SettingsGeneral,
+                    withSync(SyncSettings.Active(SyncSchedule())),
+                    SettingsActions(),
+                )
+            }
+        }
+        composeRule
+            .onNode(hasScrollAction())
+            .performScrollToNode(hasText(GENERAL_LAST_LINE, substring = true))
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/sync-settings-general$suffix.png")
+    }
+
+    private companion object {
+        const val GENERAL_LAST_LINE = "These settings stay on this phone"
+    }
+}
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w360dp-h740dp-notnight-xhdpi")
+class SyncSettingsGeneralLightScreenshotTest : SyncSettingsGeneralScreens("-light", ThemeMode.Light)
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w360dp-h1600dp-night-hdpi", fontScale = 2f)
+class SyncSettingsGeneralLargeTextScreenshotTest : SyncSettingsGeneralScreens("-font-200", ThemeMode.Dark)

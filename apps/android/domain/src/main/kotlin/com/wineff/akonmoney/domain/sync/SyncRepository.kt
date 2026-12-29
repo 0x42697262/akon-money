@@ -57,8 +57,6 @@ interface SyncRepository {
 
     suspend fun syncNow(): SyncActivity
 
-    suspend fun requestSync()
-
     fun schedule(): Flow<SyncSchedule>
 
     suspend fun setSchedule(schedule: SyncSchedule)

@@ -33,6 +33,7 @@ private const val START_MILLIS = 1_800_000_000_000L
 private const val JUST_UNDER_A_MINUTE_MILLIS = 59_000L
 private const val JUST_OVER_A_MINUTE_MILLIS = 61_000L
 private const val RUN_WAIT_SECONDS = 10L
+private const val SIXTY_SECONDS = 60L
 private const val CORRUPT = "{not json"
 
 private class ScheduleClient : SyncClientInterface by UnusedClient {
@@ -154,6 +155,45 @@ class SyncScheduleRepositoryTest {
             client.state = SyncStateOut.SIGNED_IN
             sync.signIn("juan", "secret".toCharArray(), SignInConfirmations())
             assertEquals(listOf(chosen), scheduler.periodic)
+        }
+    }
+
+    @Test
+    fun `turning uploads back on with changes waiting queues an upload with the new wait and conditions`() {
+        val sync = repository()
+        val chosen =
+            SyncSchedule(
+                backgroundCheck = BackgroundCheck.Off,
+                uploadAfterEdit = UploadAfterEdit.AfterOneMinute,
+                mobileData = false,
+                onlyWhileCharging = true,
+            )
+        runTest(dispatcher) {
+            sync.setSchedule(chosen.copy(uploadAfterEdit = UploadAfterEdit.OnlyOnSyncNow))
+            client.unpushed = true
+            sync.setSchedule(chosen)
+            assertEquals(listOf(SIXTY_SECONDS to chosen), scheduler.requests)
+        }
+    }
+
+    @Test
+    fun `a schedule change queues no upload unless uploads come back on with changes waiting`() {
+        val sync = repository()
+        val manual = SyncSchedule(uploadAfterEdit = UploadAfterEdit.OnlyOnSyncNow)
+        runTest(dispatcher) {
+            sync.setSchedule(manual)
+            sync.setSchedule(SyncSchedule())
+            client.unpushed = true
+            sync.setSchedule(SyncSchedule(uploadAfterEdit = UploadAfterEdit.RightAway))
+            sync.setSchedule(manual)
+            sync.setSchedule(manual.copy(backgroundCheck = BackgroundCheck.Daily))
+            client.state = SyncStateOut.SIGNED_OUT
+            sync.setSchedule(SyncSchedule())
+            sync.setSchedule(manual)
+            client.state = SyncStateOut.SIGNED_IN
+            client.stopped = FfiErrorCode.SyncDeviceRevoked
+            sync.setSchedule(SyncSchedule())
+            assertEquals(emptyList(), scheduler.requests)
         }
     }
 

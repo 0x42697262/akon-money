@@ -472,6 +472,18 @@ the first sign-up on the phone, export a `.db` backup from **Backup and restore*
 - [ ] Edit on B, then open A from the launcher (not from recents within a minute of its last sync):
   A shows B's edit without **Sync now**. Turn **Sync when the app opens** off: reopening A no
   longer syncs on its own. Switching apps back to A within a minute of a sync does not sync again.
+- [ ] Up to date with the defaults, the status card reads "Checks every hour · uploads 10 seconds
+  after an edit." With **Background check → Off** and **Upload after an edit → Only on Sync now**
+  it reads "Syncs when the app opens and when you tap Sync now." (with **Sync when the app opens**
+  off: "Sync runs when you tap Sync now."), and an edit waiting reads "They sync when you open the
+  app or tap Sync now." Nowhere does it say changes sync on their own. With **Only on Sync now** and
+  a background check on, a waiting edit reads "They sync with the next check or when you tap Sync
+  now." With **Use mobile data** off or **Only while charging** on, every card text except the Sync
+  now-only one ends with "Automatic syncs wait for Wi-Fi." (or "… until the phone is charging.",
+  "… for Wi-Fi and charging."), and so does the first sync's done page.
+- [ ] With **Background check → Off**, **Sync when the app opens** off and **Only on Sync now**, add
+  an expense on A, then set **Upload after an edit → Right away**: it reaches B without another
+  edit or **Sync now**.
 - [ ] **Background check → Off**: A no longer syncs in the background (leave it closed for over an
   hour, then check B's edit is not on A until it is opened); set it back to **Every 15 minutes**:
   background syncs resume (`adb shell dumpsys jobscheduler` lists the periodic job with a 15-minute
