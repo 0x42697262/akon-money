@@ -3,6 +3,7 @@
 #
 # Members:
 #   crates/store  — persistence + domain logic (SQLite, CQRS read/write split)
+#   crates/receipt — the receipt parser (OCR lines → rows), pure rules
 #   crates/sync-server — the host-neutral sync server (server/cloudflare is its own workspace)
 [workspace]
 resolver = "2"
@@ -15,6 +16,7 @@ members = [
     "crates/fixtures",
     "crates/sync",
     "crates/sync-server",
+    "crates/receipt",
 ]
 exclude = ["server/cloudflare"]
 

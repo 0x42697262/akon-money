@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9dc2a97e57bdf0d99a1b189852244bebbbb104aafd1f36872372ba2b8091df82 # shrinks to rows = [("Dec 28", "0,000,000,000,000,000.00 11,000,000,000,000,000.00"), ("SERVICE CHARGE 81,234,000,000,000,000.00", "")]
