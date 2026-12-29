@@ -152,6 +152,8 @@
     <string name="sync_first_done_download">Your data is on this phone</string>
     <string name="sync_first_done_recovered">You’re back in your account</string>
     <string name="sync_first_done_body">Changes now sync on their own.</string>
+    <string name="sync_first_done_open_body">Changes sync when the app opens and when you tap Sync now.</string>
+    <string name="sync_first_done_manual_body">Changes sync when you tap Sync now.</string>
     <string name="sync_first_failed_title">Signed in, but the sync didn’t finish</string>
     <string name="sync_first_failed_body">Your account is set up. The app keeps trying in the background, or you can try again now.</string>
     <string name="sync_arrival_joined">This phone now has the account’s data.</string>

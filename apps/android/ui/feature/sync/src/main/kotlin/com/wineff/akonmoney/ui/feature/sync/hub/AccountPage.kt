@@ -60,7 +60,10 @@ import com.wineff.akonmoney.ui.feature.sync.common.NoteTone
 import com.wineff.akonmoney.ui.feature.sync.common.PrimaryButton
 import com.wineff.akonmoney.ui.feature.sync.common.SecondaryButton
 import com.wineff.akonmoney.ui.feature.sync.common.cardColor
+import com.wineff.akonmoney.ui.feature.sync.common.scheduleSummary
 import com.wineff.akonmoney.ui.feature.sync.common.toneColors
+import com.wineff.akonmoney.ui.feature.sync.common.upToDateSummary
+import com.wineff.akonmoney.ui.feature.sync.common.waitingSummary
 import java.time.LocalDate
 import java.util.Locale
 

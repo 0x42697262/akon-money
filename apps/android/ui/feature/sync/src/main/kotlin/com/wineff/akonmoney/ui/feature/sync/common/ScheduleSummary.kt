@@ -1,4 +1,4 @@
-package com.wineff.akonmoney.ui.feature.sync.hub
+package com.wineff.akonmoney.ui.feature.sync.common
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -58,6 +58,13 @@ internal fun waitingSummary(schedule: SyncSchedule): String = when {
         withConditions(schedule, stringResource(R.string.sync_status_waiting_check_detail))
 
     else -> withConditions(schedule, stringResource(R.string.sync_status_waiting_detail))
+}
+
+@Composable
+internal fun firstDoneSummary(schedule: SyncSchedule): String = when {
+    schedule.runsOnItsOwn -> withConditions(schedule, stringResource(R.string.sync_first_done_body))
+    schedule.syncOnOpen -> withConditions(schedule, stringResource(R.string.sync_first_done_open_body))
+    else -> stringResource(R.string.sync_first_done_manual_body)
 }
 
 @Composable

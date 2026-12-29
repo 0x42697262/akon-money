@@ -155,7 +155,7 @@ private fun FirstSyncDone(sync: FirstSync.Done, onDone: () -> Unit) {
     ) {
         BigCheck()
         Headline(text = stringResource(doneTitle(sync)))
-        Body(text = stringResource(R.string.sync_first_done_body), center = true)
+        Body(text = firstDoneSummary(sync.schedule), center = true)
         ArrivalNote(sync.arrival)
         PrivacyCards()
         PrimaryButton(text = stringResource(R.string.sync_done), onClick = onDone, testTag = TestTags.SYNC_DONE)
