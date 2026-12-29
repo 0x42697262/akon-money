@@ -12,6 +12,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 zone = { path = "../zone" }
 sync = { path = "../sync" }
+receipt = { path = "../receipt" }
 
 [features]
 # TEST ONLY: the plaintext pull, stage, load and join entry points the phase-2 tests drive; the app
