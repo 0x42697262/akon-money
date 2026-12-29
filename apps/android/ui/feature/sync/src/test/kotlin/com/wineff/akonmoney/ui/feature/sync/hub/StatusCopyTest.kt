@@ -100,13 +100,21 @@ class StatusCopyTest {
                 SyncSchedule(onlyWhileCharging = true) to "They sync on their own when you’re online and charging.",
                 SyncSchedule(mobileData = false, onlyWhileCharging = true) to
                     "They sync on their own on Wi-Fi while charging.",
-                SyncSchedule(uploadAfterEdit = UploadAfterEdit.OnlyOnSyncNow) to
-                    "They sync on their own when you’re online.",
                 SyncSchedule(backgroundCheck = BackgroundCheck.Off) to "They sync on their own when you’re online.",
             )
         expected.forEach { (value, text) ->
             schedule = value
             composeRule.onNodeWithText(text).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `waiting changes with uploads only on Sync now go with the next check`() {
+        unpushed = 2
+        show()
+        listOf(BackgroundCheck.Hourly, BackgroundCheck.Daily).forEach { check ->
+            schedule = SyncSchedule(backgroundCheck = check, uploadAfterEdit = UploadAfterEdit.OnlyOnSyncNow)
+            expect("They sync with the next check or when you tap Sync now.")
         }
     }
 

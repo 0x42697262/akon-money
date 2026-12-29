@@ -49,6 +49,7 @@ internal fun waitingSummary(schedule: SyncSchedule): String = stringResource(
     when {
         !schedule.runsOnItsOwn && schedule.syncOnOpen -> R.string.sync_status_waiting_open_detail
         !schedule.runsOnItsOwn -> R.string.sync_status_waiting_manual_detail
+        schedule.uploadAfterEdit == UploadAfterEdit.OnlyOnSyncNow -> R.string.sync_status_waiting_check_detail
         !schedule.mobileData && schedule.onlyWhileCharging -> R.string.sync_status_waiting_wifi_charging_detail
         !schedule.mobileData -> R.string.sync_status_waiting_wifi_detail
         schedule.onlyWhileCharging -> R.string.sync_status_waiting_charging_detail
