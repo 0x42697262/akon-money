@@ -1994,7 +1994,10 @@ gap, listed in the phase report as a spec question):
 read back as the defaults when it is missing or unreadable and never rewritten by a read; an
 unreadable value is logged by its key only (`stored_value_malformed`). The status card's detail
 follows it and claims that changes sync on their own only when the background check or the upload
-after an edit runs. Tests:
+after an edit runs; every text for an automatic sync names the Wi-Fi and charging conditions, and
+the first sync's done page follows the same rules. Switching the upload after an edit from "Only on
+Sync now" to an automatic choice while changes wait queues an upload with the new wait and
+conditions. Tests:
 each choice changes the WorkManager request (interval, `UNMETERED` without mobile data,
 `setRequiresCharging`, "Off" cancels only the periodic run, a change updates it in place);
 the codec's byte format, defaults and corrupt values; the Rust capture test that never captures
