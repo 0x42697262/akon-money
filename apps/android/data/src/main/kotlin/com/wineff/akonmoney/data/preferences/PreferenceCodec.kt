@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.data.preferences
 
 import com.wineff.akonmoney.data.DataMessages
+import com.wineff.akonmoney.data.sync.SyncScheduleCodec
 import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.color.ColorMath
 import com.wineff.akonmoney.domain.color.RecentColors
@@ -223,6 +224,7 @@ object PreferenceCodec {
             PreferenceKeys.MOMENTUM_SETTINGS to ::isMomentumSettings,
             PreferenceKeys.IMPULSE_SETTINGS to ::isImpulseSettings,
             PreferenceKeys.SCENARIOS_SETTINGS to ::isScenariosSettings,
+            PreferenceKeys.SYNC_SCHEDULE to SyncScheduleCodec::isValid,
         )
 
     fun malformedKeys(raw: Map<String, String>): Set<String> =
