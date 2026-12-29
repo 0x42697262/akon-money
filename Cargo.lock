@@ -599,6 +599,7 @@ dependencies = [
  "analytics",
  "chrono",
  "rand_core 0.6.4",
+ "receipt",
  "rusqlite",
  "serde",
  "store",

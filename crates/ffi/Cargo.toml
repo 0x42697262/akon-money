@@ -13,6 +13,7 @@ store = { path = "../store" }
 analytics = { path = "../analytics" }
 sync = { path = "../sync" }
 zone = { path = "../zone" }
+receipt = { path = "../receipt" }
 serde = { workspace = true }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 rusqlite = { version = "0.44", features = ["bundled"] }

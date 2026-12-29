@@ -131,6 +131,35 @@ fun main(args: Array<String>) {
     }.exceptionOrNull()
     check(unconfigured is FfiException.Validation && unconfigured.code == ErrorCode.SyncNotConfigured) { unconfigured.toString() }
 
+    val note = com.wineff.akonmoney.ffi.receiptNote("Kusina Verde", "CHKN ADOBO · 2 × ₱195")
+    check(note.text == "Kusina Verde · CHKN ADOBO · 2 × ₱195" && !note.shortened) { note }
+    check(com.wineff.akonmoney.ffi.receiptSharedNoteMaxChars() == 59u)
+    fun ocrLine(text: String, row: Int, left: Double): com.wineff.akonmoney.ffi.OcrLineInput {
+        val top = 60.0 + 44.0 * row
+        val right = left + 18.0 * text.length
+        return com.wineff.akonmoney.ffi.OcrLineInput(
+            text, 0.97,
+            listOf(
+                com.wineff.akonmoney.ffi.OcrPointInput(left, top), com.wineff.akonmoney.ffi.OcrPointInput(right, top),
+                com.wineff.akonmoney.ffi.OcrPointInput(right, top + 30.0), com.wineff.akonmoney.ffi.OcrPointInput(left, top + 30.0)
+            )
+        )
+    }
+    val receipt = com.wineff.akonmoney.ffi.parseReceipt(
+        com.wineff.akonmoney.ffi.OcrPageInput(
+            800u, 300u,
+            listOf(ocrLine("HALO-HALO", 0, 40.0), ocrLine("120.00", 0, 652.0), ocrLine("TOTAL", 1, 40.0), ocrLine("120.00", 1, 652.0))
+        ),
+        "Asia/Manila", "PHP"
+    )
+    check(receipt.rows.single().amountMinor == 12_000L && receipt.rowsMatchTotal) { receipt }
+    val drafts = store.saveExpenseDrafts(
+        listOf(NewExpenseInput(12_000, "HALO-HALO", "2026-11-14", listOf(), null, null)),
+        "Asia/Manila"
+    )
+    check(store.suggestTags(listOf("HALO-HALO"), null).single() == null) { "untagged" }
+    store.deleteExpenses(drafts.map { it.id }, "Asia/Manila")
+
     store.close()
     File(dbPath).delete()
     println("jvm smoke ok")
