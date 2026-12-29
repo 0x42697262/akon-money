@@ -88,7 +88,6 @@ class FakeSyncRepository : SyncRepository {
 
     override suspend fun syncNow(): SyncActivity = SyncActivity.Failed(ErrorCode.SyncNotConfigured)
 
-    override suspend fun requestSync() = Unit
 
     override fun schedule(): Flow<SyncSchedule> = scheduleFlow
 

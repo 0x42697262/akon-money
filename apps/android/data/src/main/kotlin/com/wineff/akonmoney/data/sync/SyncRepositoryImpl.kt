@@ -235,10 +235,6 @@ internal class SyncRepositoryImpl(
         return result
     }
 
-    override suspend fun requestSync() {
-        if (configured && signedInAndNotStopped()) scheduler.requestSync(schedule = savedSchedule())
-    }
-
     override fun schedule(): Flow<SyncSchedule> = runner.observe { scheduleIn(appStateValues()) }.distinctUntilChanged()
 
     override suspend fun setSchedule(schedule: SyncSchedule) {

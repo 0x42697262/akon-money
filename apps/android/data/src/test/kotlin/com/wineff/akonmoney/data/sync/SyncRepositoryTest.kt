@@ -256,20 +256,10 @@ class SyncRepositoryTest {
     }
 
     @Test
-    fun `asking for a sync goes through the scheduler`() {
-        val scheduler = CountingScheduler()
-        val (dispatcher, sync) = repository(FakeClient(), scheduler)
-        runTest(dispatcher) {
-            sync.requestSync()
-            assertEquals(1, scheduler.requests)
-        }
-    }
-
-    @Test
-    fun `no sync is scheduled while sync is not configured, signed out or stopped by the server`() {
+    fun `opening the app schedules no sync while sync is not configured, signed out or stopped by the server`() {
         val unconfigured = CountingScheduler()
         val (first, none) = repository(null, unconfigured)
-        runTest(first) { none.requestSync() }
+        runTest(first) { none.onAppOpened() }
         assertEquals(0, unconfigured.requests)
 
         val client = FakeClient()
@@ -277,17 +267,17 @@ class SyncRepositoryTest {
         val (dispatcher, sync) = repository(client, scheduler)
         runTest(dispatcher) {
             client.state = SyncStateOut.SIGNED_OUT
-            sync.requestSync()
+            sync.onAppOpened()
             client.state = SyncStateOut.IDENTITY_UNKNOWN
-            sync.requestSync()
+            sync.onAppOpened()
             client.state = SyncStateOut.SIGNED_IN
             client.stopped = FfiErrorCode.SyncDeviceRevoked
-            sync.requestSync()
+            sync.onAppOpened()
             assertEquals(0, scheduler.requests)
             assertEquals(ErrorCode.SyncDeviceRevoked, sync.status().first().stoppedBy)
             client.stopped = null
             client.state = SyncStateOut.RESUMING
-            sync.requestSync()
+            sync.onAppOpened()
             assertEquals(1, scheduler.requests)
         }
     }
