@@ -40,6 +40,7 @@ internal fun upToDateSummary(schedule: SyncSchedule): String = when {
         )
 
     schedule.syncOnOpen -> stringResource(R.string.sync_status_open_detail)
+
     else -> stringResource(R.string.sync_status_manual_detail)
 }
 

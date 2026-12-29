@@ -225,7 +225,6 @@ class FakeSync(initial: SyncStatus = status(SyncState.SignedOut)) : SyncReposito
         return syncResult
     }
 
-
     override fun schedule(): Flow<SyncSchedule> = scheduleFlow
 
     override suspend fun setSchedule(schedule: SyncSchedule) {

@@ -167,7 +167,6 @@ private class DeviceSync(initial: SyncState) : SyncRepository {
         return SyncActivity.Done(0, 2)
     }
 
-
     override fun schedule(): Flow<SyncSchedule> = MutableStateFlow(SyncSchedule())
 
     override suspend fun setSchedule(schedule: SyncSchedule) = Unit
