@@ -49,7 +49,8 @@ class FirstSyncDoneCopyTest {
                 )
             }
         }
-        val manual = SyncSchedule(backgroundCheck = BackgroundCheck.Off, uploadAfterEdit = UploadAfterEdit.OnlyOnSyncNow)
+        val manual =
+            SyncSchedule(backgroundCheck = BackgroundCheck.Off, uploadAfterEdit = UploadAfterEdit.OnlyOnSyncNow)
         val expected =
             mapOf(
                 SyncSchedule() to "Changes now sync on their own.",
