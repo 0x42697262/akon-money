@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -248,6 +249,8 @@ class SettingsViewModel(
     fun setRepeatLabel(value: RepeatLabel) = launch { preferences.setRepeatLabel(value) }
 
     fun setChartSelectMode(value: ChartSelectMode) = launch { preferences.setChartSelectMode(value) }
+
+    fun setAddButtonStyle(value: AddButtonStyle) = launch { preferences.setAddButtonStyle(value) }
 
     fun setBreakdownGroupBy(groupBy: GroupBy) = launch { preferences.setBreakdownGroupBy(groupBy) }
 

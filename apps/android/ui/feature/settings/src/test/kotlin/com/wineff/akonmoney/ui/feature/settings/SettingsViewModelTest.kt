@@ -5,6 +5,7 @@ import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
+import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
@@ -196,6 +197,15 @@ class SettingsViewModelTest {
         viewModel.setChartSelectMode(ChartSelectMode.Tri)
         advanceUntilIdle()
         assertEquals(ChartSelectMode.Tri, viewModel.state.value.preferences.chartSelectMode)
+    }
+
+    @Test
+    fun `general writes what the Add button opens`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(AddButtonStyle.Sheet, viewModel.state.value.preferences.addButtonStyle)
+        viewModel.setAddButtonStyle(AddButtonStyle.SpeedDial)
+        advanceUntilIdle()
+        assertEquals(AddButtonStyle.SpeedDial, viewModel.state.value.preferences.addButtonStyle)
     }
 
     @Test

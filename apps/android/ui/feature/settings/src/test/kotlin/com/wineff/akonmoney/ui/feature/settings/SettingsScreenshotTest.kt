@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.DbStats
+import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RowStyle
@@ -55,6 +56,19 @@ class SettingsScreenshotTest {
 
     @Test
     fun general() = capture("general") { GeneralContent(LOADED, SettingsActions()) }
+
+    @Test
+    fun addButtonDialog() = capture("general-add-button-dialog") {
+        GeneralContent(LOADED, SettingsActions())
+        ListPreferenceDialog(
+            title = stringResource(R.string.settings_add_button),
+            value = AddButtonStyle.Sheet,
+            entries = addButtonEntries(),
+            entrySummaries = addButtonSummaries(),
+            onValueChange = {},
+            onDismissRequest = {},
+        )
+    }
 
     @Test
     fun swipeDeleteDialog() = capture("general-swipe-dialog") {

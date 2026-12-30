@@ -32,6 +32,11 @@
     <string name="settings_week_monday">Monday</string>
     <string name="settings_week_sunday">Sunday</string>
     <string name="settings_swipe_delete">Swipe to delete</string>
+    <string name="settings_add_button">Add button opens</string>
+    <string name="settings_add_button_sheet">Bottom sheet</string>
+    <string name="settings_add_button_dial">Speed dial</string>
+    <string name="settings_add_button_sheet_summary">Scan and Add expense in a sheet, with hints</string>
+    <string name="settings_add_button_dial_summary">Two labeled buttons above the Add button</string>
     <string name="settings_chart_select">Chart bar taps</string>
     <string name="settings_breakdown_group">Group spending by</string>
     <string name="settings_breakdown_group_tags">Tags</string>
