@@ -482,3 +482,13 @@ fn a_reprinted_total_with_the_same_amount_is_one_receipt() {
     let parsed = run(&support::reprinted_total());
     assert!(!parsed.problems.contains(&Problem::SeveralReceipts), "{:?}", parsed.problems);
 }
+
+#[test]
+fn a_statement_with_its_amount_due_above_the_transactions_keeps_the_transactions() {
+    let parsed = run(&support::statement_due_on_top());
+    assert!(!parsed.slip);
+    assert_eq!(items(&parsed), [("SM SUPERMARKET", 234_500, true), ("SHELL STATION", 150_000, true)]);
+    assert_eq!(dates_of(&parsed), [ymd(12, 20), ymd(12, 21)]);
+    assert!(parsed.rows.iter().all(|row| row.amount_minor != 1_196_500));
+    assert_ne!(parsed.reconciliation.total_source, Some(TotalSource::Printed));
+}

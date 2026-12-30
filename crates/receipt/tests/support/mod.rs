@@ -506,6 +506,16 @@ pub fn cut_off_quantities() -> Layout {
         .priced("4 @ UBE PANDESAL", "50.00", "200.00")
 }
 
+pub fn statement_due_on_top() -> Layout {
+    Layout::new("statement-due-on-top")
+        .text("CREDIT CARD STATEMENT")
+        .item("TOTAL AMOUNT DUE", "11,965.00")
+        .item("MINIMUM AMOUNT DUE", "850.00")
+        .item("Dec 20  SM SUPERMARKET", "2,345.00")
+        .item("Dec 21  SHELL STATION", "1,500.00")
+        .item("Dec 22  PAYMENT RECEIVED", "5,000.00")
+}
+
 pub fn statement_summary() -> Layout {
     Layout::new("statement-summary")
         .text("CREDIT CARD STATEMENT")
@@ -639,6 +649,7 @@ pub fn all() -> Vec<Layout> {
         debit_credit_balance_short(),
         same_unit_quantities(),
         cut_off_quantities(),
+        statement_due_on_top(),
         statement_summary(),
         statement_balances_only(),
         bills_payment(),

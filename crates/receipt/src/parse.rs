@@ -50,6 +50,8 @@ const DEBIT_COLUMN_WORDS: &[&str] = &["DEBIT", "DEBITS", "WITHDRAWAL", "WITHDRAW
 const CREDIT_COLUMN_WORDS: &[&str] = &["CREDIT", "CREDITS", "DEPOSIT", "DEPOSITS", "PAYMENTS"];
 const BALANCE_COLUMN_WORDS: &[&str] = &["BALANCE", "RUNNINGBALANCE", "AVAILABLEBALANCE", "ENDINGBALANCE"];
 const AMOUNT_COLUMN_WORDS: &[&str] = &["AMOUNT", "AMT"];
+/// The keyword a demoted statement summary line carries.
+const STATEMENT_SUMMARY: &str = "STATEMENTSUMMARY";
 /// A running balance needs this many matching steps before its column is dropped.
 const MIN_BALANCE_STEPS: usize = 2;
 
@@ -502,7 +504,7 @@ fn summarize(infos: &[Info], roles: &[Option<(Role, &'static str)>]) -> Summary 
     let mut summary = Summary::default();
     for (index, info) in infos.iter().enumerate() {
         let row_role = roles.get(index).copied().flatten();
-        if matches!(row_role, Some((Role::NotTotal, _))) {
+        if matches!(row_role, Some((Role::NotTotal | Role::Balance, _))) {
             continue;
         }
         for (label, minor) in &info.pairs {
@@ -781,6 +783,34 @@ fn flag_running_balance(infos: &mut [Info]) {
     }
 }
 
+/// A statement prints its summary box (TOTAL AMOUNT DUE, MINIMUM DUE) above its transactions: a
+/// total line with no item-like row above it and at least two dated item-like rows below it is
+/// the statement's balance, never the total and never the end of the items (decision 4).
+fn demote_statement_summaries(
+    rows: &[VisualRow],
+    infos: &[Info],
+    roles: &mut [Option<(Role, &'static str)>],
+    column_left: f64,
+    today: NaiveDate,
+) {
+    let item_rows: Vec<bool> =
+        infos.iter().zip(roles.iter()).map(|(info, role)| item_like(info, *role, column_left)).collect();
+    let dated_items: Vec<bool> =
+        rows.iter().zip(&item_rows).map(|(row, item)| *item && own_date(&row.text(), today).is_some()).collect();
+    for index in 0..roles.len() {
+        let total_line = matches!(roles.get(index).copied().flatten(), Some((Role::Total, _)))
+            && infos.get(index).is_some_and(|info| !info.amounts.is_empty());
+        let items_above = item_rows.get(..index).unwrap_or_default().iter().any(|item| *item);
+        let dated_below =
+            dated_items.get(index.saturating_add(1)..).unwrap_or_default().iter().filter(|dated| **dated).count();
+        if total_line && !items_above && dated_below >= MIN_DATED_ROWS {
+            if let Some(role) = roles.get_mut(index) {
+                *role = Some((Role::Balance, STATEMENT_SUMMARY));
+            }
+        }
+    }
+}
+
 /// Item-like: a row whose last amount sits in the amount column and that is no summary line,
 /// header line, date line or credit.
 fn item_like(info: &Info, role: Option<(Role, &'static str)>, column_left: f64) -> bool {
@@ -821,7 +851,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let rows = group(&lines);
     let mut infos: Vec<Info> = rows.iter().map(|row| row_info(row, exponent)).collect();
     mark_columns(&rows, &mut infos);
-    let roles: Vec<Option<(Role, &'static str)>> = infos
+    let mut roles: Vec<Option<(Role, &'static str)>> = infos
         .iter()
         .map(|info| {
             if is_item_count(&info.text) {
@@ -851,6 +881,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let (left, right) =
         edges.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), x_px| (low.min(x_px), high.max(x_px)));
     let tolerance = if left.is_finite() { COLUMN_TOLERANCE_SHARE * (right - left) } else { 0.0 };
+    demote_statement_summaries(&rows, &infos, &mut roles, column_right - tolerance, options.today);
     let first_summary = roles
         .iter()
         .zip(&infos)
