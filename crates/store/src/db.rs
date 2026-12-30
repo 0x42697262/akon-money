@@ -21,21 +21,60 @@ pub const PRE_MIGRATION_BACKUP_SUFFIX: &str = ".bak";
 /// An existing database below [`SCHEMA_VERSION`] is first copied to
 /// `<path>.pre-v<old version>.bak` (see [`pre_migration_backup_path`]); older
 /// such copies are then deleted. If the copy fails, nothing is migrated and the
-/// error is returned.
+/// error is returned. A brand-new database starts with the generic default tags
+/// (ADR 0033); an existing one keeps its own.
 pub fn open(path: &str, now: DateTime<Utc>) -> Result<Connection, StoreError> {
+    open_with(path, now, StarterTags::Defaults)
+}
+
+/// Which tags a brand-new database starts with (ADR 0033). An existing database keeps its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StarterTags {
+    /// The generic defaults of [`crate::starter`] and their category order: what the app gets.
+    Defaults,
+    /// The original seed of migration v1, with no category order: the synthetic fixtures and the
+    /// tests built on them.
+    LegacySeed,
+}
+
+/// [`open`], choosing what a brand-new database starts with.
+pub fn open_with(path: &str, now: DateTime<Utc>, starter: StarterTags) -> Result<Connection, StoreError> {
     let conn = Connection::open(path)?;
     back_up_before_migrating(&conn, path)?;
-    configure_and_migrate(conn, now)
+    configure(&conn)?;
+    if starter == StarterTags::Defaults {
+        create_with_defaults(&conn, now)?;
+    }
+    migrate(&conn, now)?;
+    Ok(conn)
 }
 
 pub(crate) fn open_without_backup(path: &str, now: DateTime<Utc>) -> Result<Connection, StoreError> {
-    configure_and_migrate(Connection::open(path)?, now)
-}
-
-fn configure_and_migrate(conn: Connection, now: DateTime<Utc>) -> Result<Connection, StoreError> {
-    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
+    let conn = Connection::open(path)?;
+    configure(&conn)?;
     migrate(&conn, now)?;
     Ok(conn)
+}
+
+fn configure(conn: &Connection) -> Result<(), StoreError> {
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
+    Ok(())
+}
+
+/// A brand-new database (`user_version` 0, no table) gets every migration and the default tags in
+/// one transaction, so a crash leaves either nothing or a complete new database; the legacy seed is
+/// never written. Any other database is left to [`migrate`], which never touches its tags.
+fn create_with_defaults(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    if user_version(&tx)? != 0 || has_tables(&tx)? {
+        return Ok(());
+    }
+    for migration in &MIGRATIONS {
+        apply_steps(&tx, migration, now, SeedLegacyTags::No)?;
+    }
+    crate::starter::install(&tx, now)?;
+    tx.commit()?;
+    Ok(())
 }
 
 /// Where [`open`] copies a database at `db_path` before migrating it from `version`.
@@ -137,15 +176,31 @@ fn apply(conn: &Connection, migration: &Migration, now: DateTime<Utc>) -> Result
     if user_version(&tx)? >= migration.version {
         return Ok(());
     }
-    if migration.adds_entity_ids {
-        add_entity_id_columns(&tx)?;
-    }
-    tx.execute_batch(migration.sql)?;
-    if migration.seeds_tags {
-        seed_tags(&tx, now)?;
-    }
-    tx.pragma_update(None, USER_VERSION_PRAGMA, migration.version)?;
+    apply_steps(&tx, migration, now, SeedLegacyTags::Yes)?;
     tx.commit()?;
+    Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SeedLegacyTags {
+    Yes,
+    No,
+}
+
+fn apply_steps(
+    conn: &Connection,
+    migration: &Migration,
+    now: DateTime<Utc>,
+    seed: SeedLegacyTags,
+) -> Result<(), StoreError> {
+    if migration.adds_entity_ids {
+        add_entity_id_columns(conn)?;
+    }
+    conn.execute_batch(migration.sql)?;
+    if migration.seeds_tags && seed == SeedLegacyTags::Yes {
+        seed_tags(conn, now)?;
+    }
+    conn.pragma_update(None, USER_VERSION_PRAGMA, migration.version)?;
     Ok(())
 }
 
@@ -538,17 +593,20 @@ const SEED_TAGS: &[(i64, &str, &str)] = &[
     (101, "Untracked", "#8E8E93"),
 ];
 
-/// Whether the tags are exactly the seeded ones (same ids, names and colors, none added or
-/// removed): a fresh install's tags, which a join may replace without counting them as data.
+/// Whether the tags are exactly one of the starter sets, untouched (same ids, names, colors,
+/// categories and transfer flags, none added or removed): the generic defaults of a new database
+/// (ADR 0033) or the legacy seed as the migrations leave it. A join may replace them without
+/// counting them as data.
 pub(crate) fn tags_are_seed(conn: &Connection) -> Result<bool, StoreError> {
-    let mut statement = conn.prepare("SELECT id, name, color FROM tags ORDER BY id")?;
-    let tags = statement
-        .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut seed: Vec<(i64, &str, &str)> = SEED_TAGS.to_vec();
-    seed.sort_by_key(|tag| tag.0);
-    Ok(tags.len() == seed.len()
-        && tags.iter().zip(&seed).all(|(tag, seeded)| tag.0 == seeded.0 && tag.1 == seeded.1 && tag.2 == seeded.2))
+    let tags = crate::starter::seed_rows(conn)?;
+    Ok(crate::starter::tags_are_defaults(&tags) || tags == legacy_seed_rows()?)
+}
+
+/// The legacy seed as the migrations leave it, built by running them on an empty in-memory database.
+fn legacy_seed_rows() -> Result<Vec<crate::starter::SeedRow>, StoreError> {
+    let scratch = Connection::open_in_memory()?;
+    migrate(&scratch, DateTime::<Utc>::UNIX_EPOCH)?;
+    crate::starter::seed_rows(&scratch)
 }
 
 fn seed_tags(conn: &Connection, now: DateTime<Utc>) -> Result<(), StoreError> {

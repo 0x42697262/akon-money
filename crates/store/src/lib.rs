@@ -6,6 +6,7 @@
 //! - [`models`]: the shapes the `ffi` crate maps to UniFFI records, split into
 //!   `models::write` inputs and `models::read` outputs.
 //! - [`db`]: schema, migrations, seed data.
+//! - [`starter`]: the default tags and category order of a new database.
 //!
 //! Store functions drop the noun (the module carries it: `read::tags::most_used`);
 //! the exported FFI methods spell it out (`most_used_tags`).
@@ -34,6 +35,7 @@ pub mod money;
 pub mod read;
 pub mod scenario_json;
 pub mod spent_at;
+pub mod starter;
 pub mod sync;
 pub mod write;
 

@@ -35,7 +35,7 @@ pub fn write_all(dir: &Path) -> Result<Summary, FixtureError> {
     let build = dir.join(BUILD_DB_FILE);
     remove_db_files(&build)?;
 
-    let mut conn = store::db::open(&path_text(&build), dataset::fixed_now()?)?;
+    let mut conn = store::db::open_with(&path_text(&build), dataset::fixed_now()?, store::db::StarterTags::LegacySeed)?;
     let summary = dataset::populate(&mut conn)?;
     assign_seeded_entity_ids(&conn)?;
     let expenses = expenses_json(&conn)?;
