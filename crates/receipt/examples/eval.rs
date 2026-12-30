@@ -252,6 +252,7 @@ struct Totals {
     stores_ok: usize,
     reconciled: usize,
     several: usize,
+    ambiguous: usize,
     vat_unsure: usize,
     parse_micros: u128,
 }
@@ -324,6 +325,7 @@ fn main() {
         totals.total_ok += usize::from(parsed.reconciliation.total_minor == key_total);
         totals.reconciled += usize::from(parsed.reconciliation.rows_match_total);
         totals.several += usize::from(parsed.problems.contains(&Problem::SeveralReceipts));
+        totals.ambiguous += usize::from(parsed.problems.contains(&Problem::AmbiguousSigns));
         totals.vat_unsure += usize::from(parsed.vat == VatStatus::Unsure);
         let service = to_minor(&label["service_charge"]).filter(|minor| *minor != 0);
         totals.service_printed += usize::from(service.is_some());
@@ -405,5 +407,6 @@ fn main() {
     println!("| rows match the printed total | {}/{count} |", totals.reconciled);
     println!("| flagged as several receipts | {}/{count} |", totals.several);
     println!("| VAT unsure (row included) | {}/{count} |", totals.vat_unsure);
+    println!("| flagged ambiguous signs | {}/{count} |", totals.ambiguous);
     println!("| parse time, mean | {} µs |", totals.parse_micros / count.max(1) as u128);
 }
