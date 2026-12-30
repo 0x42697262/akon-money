@@ -11,7 +11,12 @@ import kotlin.test.assertTrue
 
 @RunWith(AndroidJUnit4::class)
 class ScanReaderDeviceTest {
-    private val images = AndroidScanImages(InstrumentationRegistry.getInstrumentation().targetContext, Dispatchers.IO)
+    private val images =
+        AndroidScanImages(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            Dispatchers.IO,
+            System::currentTimeMillis,
+        )
 
     private suspend fun read(reader: ScanReader): String =
         images.readSample(reader) {}.lines.joinToString("\n") { it.text }
