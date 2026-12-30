@@ -22,6 +22,7 @@ import com.wineff.akonmoney.domain.model.ScanTotals
 import com.wineff.akonmoney.domain.model.ScanVat
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -59,7 +60,12 @@ private class FakeImages : ScanImages {
 
     override suspend fun preview(source: String, maxSide: Int) = ScanPreview(1, 1, IntArray(1))
 
-    override suspend fun read(source: String, crop: ScanCrop, reader: ScanReader, onProgress: (Float) -> Unit): OcrPage {
+    override suspend fun read(
+        source: String,
+        crop: ScanCrop,
+        reader: ScanReader,
+        onProgress: (Float) -> Unit,
+    ): OcrPage {
         readers += reader
         onProgress(HALF)
         gate?.await()
@@ -137,6 +143,7 @@ private const val TAG_ID = 7L
 private const val MAX_SHARED = 59
 private const val SOURCE = "/cache/scan/capture-1.jpg"
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ScanSessionTest {
     private val images = FakeImages()
     private val scans = FakeScans(parse(listOf(row("CHKN ADOBO", 39_000), row("ICED TEA", 13_000))))
