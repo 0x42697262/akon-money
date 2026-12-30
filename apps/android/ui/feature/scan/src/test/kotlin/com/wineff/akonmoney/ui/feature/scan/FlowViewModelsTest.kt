@@ -205,6 +205,16 @@ class FlowViewModelsTest {
     }
 
     @Test
+    fun `a camera photo that cannot be opened is deleted`() = runTest(dispatcher) {
+        images.failure = DomainError.Storage("io", code = ErrorCode.FileFailed)
+        val viewModel = capture(ScanSource.Camera)
+        viewModel.onCaptured(PHOTO)
+        advanceUntilIdle()
+        assertEquals(CaptureStep.Failed(ErrorCode.FileFailed), viewModel.state.value.step)
+        assertEquals(listOf(PHOTO), images.discarded)
+    }
+
+    @Test
     fun `a failed shutter shows the camera error and retake returns to the viewfinder`() = runTest(dispatcher) {
         val viewModel = capture(ScanSource.Camera)
         viewModel.onCaptureFailed()

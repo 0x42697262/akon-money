@@ -111,6 +111,17 @@ class DraftModeTest {
     }
 
     @Test
+    fun `delete row is offered on a scanned row, never on a new one`() = runTest(dispatcher) {
+        val added = edit(ExpenseSeed("120", "PHP", HEADER_DATE, LocalTime.NOON, note = "Halo-halo"), NEW_ROW)
+        val scanned = edit(ExpenseSeed("45", "PHP", HEADER_DATE, LocalTime.NOON, note = "LECHE FLN"), ROW_THREE)
+        collecting(added)
+        collecting(scanned)
+        advanceUntilIdle()
+        assertEquals(false, added.state.value.hasMenu)
+        assertEquals(true, scanned.state.value.hasMenu)
+    }
+
+    @Test
     fun `an empty new draft row closes without a prompt`() = runTest(dispatcher) {
         val viewModel = edit(ExpenseSeed(date = HEADER_DATE), NEW_ROW)
         collecting(viewModel)

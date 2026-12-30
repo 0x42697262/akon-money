@@ -48,6 +48,7 @@ private val MANILA = ZoneId.of("Asia/Manila")
 private val CLOCK = Clock.fixed(Instant.parse("2026-12-30T04:00:00Z"), MANILA)
 private val TODAY = LocalDate.of(2026, 12, 30)
 private const val FIRST_SCAN_KEY = "scan-1"
+private const val OTHER_SCAN_KEY = "scan-other"
 
 class ReviewViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -462,5 +463,64 @@ class ReviewViewModelTest {
         advanceUntilIdle()
         assertEquals(true, restored.state.value.selecting)
         assertEquals(listOf(2L, 3L), restored.state.value.rows.filter { it.selected }.map { it.id })
+    }
+
+    @Test
+    fun `a draft result for another review changes nothing here`() = runTest(dispatcher) {
+        val viewModel = loaded()
+        val before = viewModel.state.value.rows
+        viewModel.onDraftResult(DraftResult(DraftTarget(OTHER_SCAN_KEY, 1, 0, 6), ExpenseSeed(note = "Other"), 1))
+        viewModel.onDraftResult(DraftResult(DraftTarget(OTHER_SCAN_KEY), ExpenseSeed(note = "Other row"), 2))
+        advanceUntilIdle()
+        assertEquals(before, viewModel.state.value.rows)
+    }
+
+    @Test
+    fun `a row without its own time is saved at the receipt time`() = runTest(dispatcher) {
+        val viewModel = loaded()
+        viewModel.events.test {
+            viewModel.addRow()
+            val route = assertIs<Route.AddExpense>(assertIs<ReviewEvent.Navigate>(awaitItem()).route)
+            val seed = ExpenseSeed("45", "PHP", RECEIPT_DATE, null, emptyList(), "Halo-halo")
+            viewModel.onDraftResult(DraftResult(requireNotNull(route.target), seed, 4_500))
+            assertEquals(ReviewEvent.Message(ReviewMessage.RowAdded), awaitItem())
+            viewModel.save()
+            assertIs<ReviewEvent.Saved>(awaitItem())
+        }
+        val added = scans.saved.single().single { it.notes == "Kusina Verde · Halo-halo" }
+        assertEquals(LocalTime.of(19, 42), added.spentAt.toLocalTime())
+    }
+
+    @Test
+    fun `a row returned with its note untouched still follows the note for every row`() = runTest(dispatcher) {
+        val viewModel = loaded()
+        viewModel.events.test {
+            viewModel.editRow(1)
+            val route = assertIs<Route.NewExpenseForm>(assertIs<ReviewEvent.Navigate>(awaitItem()).route)
+            viewModel.onDraftResult(DraftResult(requireNotNull(route.target), route.seed, 40_000))
+            assertEquals(ReviewEvent.Message(ReviewMessage.RowUpdated), awaitItem())
+        }
+        viewModel.setSharedNote("Other place")
+        advanceUntilIdle()
+        viewModel.save()
+        advanceUntilIdle()
+        val first = scans.saved.single().first()
+        assertEquals(DraftAmount.Minor(40_000), first.amount)
+        assertEquals("Other place · CHKN ADOBO · 2 × ₱195", first.notes)
+    }
+
+    @Test
+    fun `an unchecked row edited in edit expense is checked`() = runTest(dispatcher) {
+        val viewModel = loaded()
+        assertEquals(false, viewModel.state.value.rows.last().included)
+        viewModel.events.test {
+            viewModel.editRow(6)
+            val route = assertIs<Route.NewExpenseForm>(assertIs<ReviewEvent.Navigate>(awaitItem()).route)
+            viewModel.onDraftResult(DraftResult(requireNotNull(route.target), route.seed, 12_150))
+            assertEquals(ReviewEvent.Message(ReviewMessage.RowUpdated), awaitItem())
+        }
+        advanceUntilIdle()
+        assertEquals(true, viewModel.state.value.rows.last().included)
+        assertEquals(6, viewModel.state.value.savedCount)
     }
 }
