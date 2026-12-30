@@ -6,6 +6,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Configuration
+import com.wineff.akonmoney.data.debuglog.installCrashSummary
 import com.wineff.akonmoney.data.sync.SyncConfiguration
 
 open class AkonApplication :
@@ -18,6 +19,7 @@ open class AkonApplication :
 
     override fun onCreate() {
         super.onCreate()
+        installCrashSummary(this)
         processLifecycle().addObserver(AppOpenObserver { container.onAppOpened() })
     }
 

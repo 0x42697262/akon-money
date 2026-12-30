@@ -77,16 +77,23 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 
 ## Scan (receipts and lists of expenses)
 
-On the phone (a release or preview build: the OCR speed of a debug build is not representative).
+On the phone (a release or preview build: the OCR speed of a debug build is not representative,
+and only a release or preview build is shrunk by R8, which crashed every read in v0.9.0).
 
-- [ ] **Settings → Scanning → Test speed**: a dialog shows "About N s for a sample photo with 9
+- [ ] The release build log shows `ok: 60 classes and 186 members kept by name` from
+  `scripts/check-apk-classes.sh` (ADR 0032); for a downloaded release APK, run
+  `scripts/check-apk-classes.sh APK` in the devshell: it must print `ok`, and an `ERROR` lists the
+  classes and members R8 renamed or removed.
+- [ ] **Settings → Scanning → Test speed** does not close the app (v0.9.0 crashed here: R8 had
+  renamed ONNX Runtime's classes). Then a dialog shows "About N s for a sample photo with 9
   rows", the reading and understanding times, and the phone model. 9 rows means the reader and the
   parser both work on this phone. Note the seconds for Accurate, then switch **Text reader → Fast**
   and test again; switch back to **Automatic**.
 - [ ] Home **+** opens **Add** with **Scan** and **Add expense**; **Add expense** opens the quick Add
   sheet as before (no scan icon in it). **Scan → Take a photo**. First time: the camera permission prompt; deny
   it: "Allow the camera to scan" with **Open settings** and **Choose from gallery instead**. Allow it
-  in Settings and come back: the camera opens.
+  in Settings and come back: the camera opens and the app stays open after **Use photo** while it
+  reads (v0.9.0 closed here).
 - [ ] Photograph a real paper receipt. The crop screen shows the photo with four corners; drag
   them to the paper's edges (a tilted photo too), **Rotate** once and back, **Use photo**.
   "Reading the photo" shows **Reading text…** then **Understanding rows…** and opens Review.
@@ -594,6 +601,14 @@ variables `AKON_SYNC_SERVER_URL` and `AKON_SYNC_SERVER_KEY`.
   the app, more entries appear (no amounts, notes or names) and Advanced shows "N entries · size".
 - [ ] **Export** saves `akon-money-debug.txt` → "Debug log exported". **Clear** → "Clear debug log?" →
   "Debug log cleared"; Clear is disabled when the log is empty.
+- [ ] After a crash (Android 11+), with debug logging on: open the app again, then **Export** the
+  debug log. It has one `ERROR app process_exit` line per crash, native crash or ANR since the last
+  start: `reason="crash"` with `status=` and `exception=` and `root_cause=` (class names only,
+  e.g. `java.lang.NoSuchMethodError`), `reason="crash_native"` with `signal=` (11 is SIGSEGV, 6 is
+  SIGABRT), `reason="anr"` with `status=`, each with its own `at=` time. No message text, amount or
+  note. Opening the app again adds no second line for the same crash.
+- [ ] With debug logging off when the app crashes and on at the next start, that start still
+  records the crash; while logging stays off nothing is recorded.
 
 ## Errors, time format and large text
 

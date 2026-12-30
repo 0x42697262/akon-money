@@ -28,6 +28,8 @@ internal class DebugLogRepositoryImpl(
     private val changes =
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
+    val isEnabled: Boolean get() = file.isEnabled
+
     override fun info(): Flow<DebugLogInfo> = observe { file.info() }
 
     override fun lines(): Flow<List<String>> = observe { file.read().lines().filter { it.isNotBlank() } }

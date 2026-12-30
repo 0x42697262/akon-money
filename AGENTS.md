@@ -66,7 +66,9 @@ server/
 tests/fixtures/      synthetic data + analytics goldens (judges for crates/analytics)
 scripts/             check.sh (all gates), release-android.sh (release APK; the sync server URL and key from
                      AKON_SYNC_SERVER_URL/KEY), sign-apk.sh (the only signer), ci-passed.sh (release reuses CI),
-                     material-symbols-font.sh
+                     check-apk-classes.sh (release class guard: classes and members R8 must keep by
+                     name, from apk-required-classes.txt and apk-required-onnxruntime.txt, which
+                     onnxruntime-jni-names.sh generates; ADR 0032), material-symbols-font.sh
 ```
 
 Sync so far (ADR 0029): `crates/sync` holds the phase-2 local rules, the phase-3 crypto and the

@@ -20,6 +20,12 @@ fi
 printf '%s\n' "storeFile=release.keystore" "storePassword=store-secret" "keyAlias=akon" \
   "keyPassword=key-secret" >"$sandbox/keystore.properties"
 touch "$sandbox/apps/android/release.keystore"
+cat > "$sandbox/scripts/check-apk-classes.sh" <<STUB
+#!/usr/bin/env bash
+echo apk-classes >> "$sandbox/calls"
+printf "%s\n" "\$@" > "$sandbox/apk-classes-args"
+exit "\${STUB_APK_CLASSES_EXIT:-0}"
+STUB
 cat > "$sandbox/scripts/check.sh" <<STUB
 #!/usr/bin/env bash
 echo check >> "$sandbox/calls"
@@ -63,7 +69,7 @@ cat > "$tools/aapt2" <<STUB
 echo aapt2 >> "$sandbox/calls"
 echo "package: name='com.wineff.akonmoney' versionCode='9009009' versionName='9.9.9'"
 STUB
-chmod +x "$sandbox/scripts/check.sh" "$sandbox/apps/android/gradlew" "$tools/zipalign" "$tools/apksigner" \
+chmod +x "$sandbox/scripts/check.sh" "$sandbox/scripts/check-apk-classes.sh" "$sandbox/apps/android/gradlew" "$tools/zipalign" "$tools/apksigner" \
   "$tools/aapt2"
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -90,7 +96,7 @@ fail() {
 }
 
 run_release() {
-  rm -f "$sandbox/calls" "$sandbox/gradle-args"
+  rm -f "$sandbox/calls" "$sandbox/gradle-args" "$sandbox/apk-classes-args"
   rm -rf "$sandbox/dist" "$sandbox/apps/android/app"
   git -C "$sandbox" tag -l | xargs -r git -C "$sandbox" tag -d >/dev/null
   if [ -n "$preset_tag" ]; then
@@ -151,7 +157,7 @@ export STUB_GRADLE_EXIT=0 STUB_CHECK_EXIT=0
 without_keystore
 run_release 9.9.9 --unsigned
 name="--unsigned runs check then an unsigned Gradle build, with no keystore and no signing"
-if [ "$got_exit" = 0 ] && [ "$got_calls" = "check gradle " ] && gradle_builds_unsigned \
+if [ "$got_exit" = 0 ] && [ "$got_calls" = "check gradle apk-classes " ] && gradle_builds_unsigned \
   && [ -f "$sandbox/dist/akon-money-9.9.9-android-arm64-unsigned.apk" ] \
   && [ ! -e "$sandbox/dist/akon-money-9.9.9-android-arm64.apk" ]; then
   echo "ok: $name"
@@ -166,7 +172,7 @@ else
 fi
 run_release 9.9.9 --unsigned --no-tag
 name="--unsigned --no-tag is accepted"
-if [ "$got_exit" = 0 ] && [ "$got_calls" = "check gradle " ] && [ -z "$(git -C "$sandbox" tag -l)" ]; then
+if [ "$got_exit" = 0 ] && [ "$got_calls" = "check gradle apk-classes " ] && [ -z "$(git -C "$sandbox" tag -l)" ]; then
   echo "ok: $name"
 else
   fail "$name: exit $got_exit, calls '$got_calls'"
@@ -178,7 +184,7 @@ expect_message "the missing keystore is named in the error" "keystore.properties
 with_keystore
 run_release 9.9.9
 name="a signed release checks, builds unsigned, signs, verifies, then tags"
-want_calls="check gradle zipalign apksigner-sign apksigner-verify aapt2 "
+want_calls="check gradle apk-classes zipalign apksigner-sign apksigner-verify aapt2 "
 if [ "$got_exit" = 0 ] && [ "$got_calls" = "$want_calls" ] && gradle_builds_unsigned \
   && [ -f "$sandbox/dist/akon-money-9.9.9-android-arm64-unsigned.apk" ] \
   && [ "$(cat "$sandbox/dist/akon-money-9.9.9-android-arm64.apk" 2>/dev/null)" = signed ] \
@@ -198,6 +204,32 @@ else
   fail "$name: exit $got_exit, calls '$got_calls'"
 fi
 
+run_release 9.9.9 --no-tag
+name="the class guard checks the unsigned APK Gradle built"
+if [ "$got_exit" = 0 ] \
+  && [ "$(cat "$sandbox/apk-classes-args" 2>/dev/null)" = "$sandbox/apps/android/app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
+  echo "ok: $name"
+else
+  fail "$name: exit $got_exit, guard args '$(cat "$sandbox/apk-classes-args" 2>/dev/null)'"
+fi
+
+STUB_APK_CLASSES_EXIT=1 run_release 9.9.9
+name="a failing class guard stops the release before signing, dist/ and the tag"
+if [ "$got_exit" = 1 ] && [ "$got_calls" = "check gradle apk-classes " ] \
+  && [ ! -e "$sandbox/dist/akon-money-9.9.9-android-arm64-unsigned.apk" ] \
+  && [ ! -e "$sandbox/dist/akon-money-9.9.9-android-arm64.apk" ] && [ -z "$(git -C "$sandbox" tag -l)" ]; then
+  echo "ok: $name"
+else
+  fail "$name: exit $got_exit, calls '$got_calls'"
+fi
+STUB_APK_CLASSES_EXIT=1 run_release 9.9.9 --unsigned
+name="a failing class guard stops an unsigned build before dist/"
+if [ "$got_exit" = 1 ] && [ ! -e "$sandbox/dist/akon-money-9.9.9-android-arm64-unsigned.apk" ]; then
+  echo "ok: $name"
+else
+  fail "$name: exit $got_exit, calls '$got_calls'"
+fi
+
 expect "a version without a patch number stops before anything runs" 1 "" 9.9
 expect "a version with a v prefix stops before anything runs" 1 "" v9.9.9 --no-tag
 expect "a version with a suffix stops before anything runs" 1 "" 9.9.9-rc1 --unsigned
@@ -206,7 +238,7 @@ expect_message "a malformed version is named in the error" "MAJOR.MINOR.PATCH" 9
 echo changed >>"$sandbox/apps/android/release.keystore"
 expect "a dirty tracked file stops a tagged release before anything runs" 1 "" 9.9.9
 expect_message "the dirty tree is named in the error" "uncommitted changes" 9.9.9
-expect "--no-tag builds from a dirty tree" 0 "check gradle zipalign apksigner-sign apksigner-verify aapt2 " \
+expect "--no-tag builds from a dirty tree" 0 "check gradle apk-classes zipalign apksigner-sign apksigner-verify aapt2 " \
   9.9.9 --no-tag
 git -C "$sandbox" checkout -q -- apps/android/release.keystore
 

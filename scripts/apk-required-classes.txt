@@ -1,0 +1,47 @@
+# Classes a release APK must contain under their original names (ADR 0032). Native code finds them
+# by name through JNI, or the platform loads them by name from the manifest, so R8 must keep them;
+# scripts/check-apk-classes.sh fails the release build when one is missing or renamed. A line may
+# also name a member: "class name" (any descriptor) or "class name descriptor".
+# scripts/tests/check-apk-classes.sh pins this list line for line.
+
+# ONNX Runtime: what libonnxruntime4j_jni.so resolves by name is in scripts/apk-required-onnxruntime.txt
+# (generated from the AAR). These are ORT's Java classes on the same path that the JNI library does not
+# name itself: the run result, the error codes, the tensor helpers and ValueInfo (in the descriptor of
+# NodeInfo's JNI constructor). The same keep rule covers them.
+ai/onnxruntime/OrtSession$Result
+ai/onnxruntime/OrtException$OrtErrorCode
+ai/onnxruntime/OrtUtil
+ai/onnxruntime/OnnxJavaType
+ai/onnxruntime/OnnxTensorLike
+ai/onnxruntime/ValueInfo
+
+# UniFFI over JNA: libjnidispatch.so calls FindClass on these, and JNA binds UniffiLib by reflection.
+com/sun/jna/Native
+com/sun/jna/Native$ffi_callback
+com/sun/jna/Pointer
+com/sun/jna/PointerType
+com/sun/jna/Structure
+com/sun/jna/Structure$ByValue
+com/sun/jna/Structure$FFIType$FFITypes
+com/sun/jna/Callback
+com/sun/jna/Callback$UncaughtExceptionHandler
+com/sun/jna/CallbackReference
+com/sun/jna/CallbackReference$AttachOptions
+com/sun/jna/FromNativeConverter
+com/sun/jna/NativeMapped
+com/sun/jna/IntegerType
+com/sun/jna/JNIEnv
+com/sun/jna/LastErrorException
+com/sun/jna/WString
+com/wineff/akonmoney/ffi/UniffiLib
+com/wineff/akonmoney/ffi/IntegrityCheckingUniffiLib
+com/wineff/akonmoney/ffi/RustBuffer
+com/wineff/akonmoney/ffi/RustBuffer$ByValue
+com/wineff/akonmoney/ffi/Store
+
+# CameraX: the camera starts from Camera2Config$DefaultProvider, named in the manifest's
+# MetadataHolderService meta-data and loaded by name; ImageCapture runs ImageProcessingUtil's native
+# methods (libimage_processing_util_jni.so binds them by class name).
+androidx/camera/core/impl/MetadataHolderService
+androidx/camera/camera2/Camera2Config$DefaultProvider
+androidx/camera/core/ImageProcessingUtil

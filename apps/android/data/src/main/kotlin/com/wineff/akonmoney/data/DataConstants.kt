@@ -71,4 +71,5 @@ object DebugLogConstants {
     const val FLAG_FILE_NAME = "debug-log.enabled"
     const val MAX_LOG_BYTES = 1_048_576L
     const val TRIM_TO_BYTES = 524_288L
+    const val PROCESS_EXITS_CHECKPOINT = "process-exits-checked"
 }
