@@ -25,6 +25,7 @@ data class ProcessingState(
     val fraction: Float = 0f,
     val secondsLeft: Int? = null,
     val failure: ScanFailure? = null,
+    val fromCamera: Boolean = true,
 )
 
 sealed interface ProcessingEvent {
@@ -81,7 +82,10 @@ class ProcessingViewModel(private val session: ScanSession, private val clock: C
         session.watched = false
     }
 
-    private fun stateOf(progress: ScanProgress): ProcessingState = when (progress) {
+    private fun stateOf(progress: ScanProgress): ProcessingState =
+        progressOf(progress).copy(fromCamera = session.fromCamera)
+
+    private fun progressOf(progress: ScanProgress): ProcessingState = when (progress) {
         is ScanProgress.Reading -> {
             val fraction = progress.fraction * READING_SHARE
             ProcessingState(ProcessingStep.Reading, fraction, secondsLeft(fraction))

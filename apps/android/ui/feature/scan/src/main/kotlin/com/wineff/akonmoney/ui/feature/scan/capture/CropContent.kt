@@ -81,7 +81,7 @@ fun CropContent(crop: CaptureStep.Crop, source: ScanSource, actions: CropActions
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
         )
-        CropButtons(source, actions)
+        CropButtons(source, crop.usable, actions)
     }
 }
 
@@ -152,7 +152,7 @@ private fun Outline(points: List<Offset>) {
 }
 
 @Composable
-private fun CropButtons(source: ScanSource, actions: CropActions) {
+private fun CropButtons(source: ScanSource, usable: Boolean, actions: CropActions) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
@@ -171,7 +171,11 @@ private fun CropButtons(source: ScanSource, actions: CropActions) {
                 color = Color.White,
             )
         }
-        Button(onClick = actions.onUse, modifier = Modifier.weight(1f).testTag(TestTags.SCAN_CROP_USE)) {
+        Button(
+            onClick = actions.onUse,
+            enabled = usable,
+            modifier = Modifier.weight(1f).testTag(TestTags.SCAN_CROP_USE),
+        ) {
             Text(text = stringResource(R.string.crop_use))
         }
     }

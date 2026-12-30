@@ -33,7 +33,11 @@ sealed interface CaptureStep {
     data object Loading : CaptureStep
 
     @Immutable
-    data class Crop(val preview: ScanPreview, val corners: List<ScanCorner>, val quarterTurns: Int) : CaptureStep
+    data class Crop(val preview: ScanPreview, val corners: List<ScanCorner>, val quarterTurns: Int) : CaptureStep {
+        val usable: Boolean get() = CropShape.usable(corners)
+    }
+
+    data class Failed(val code: ErrorCode?) : CaptureStep
 }
 
 @Immutable
@@ -45,8 +49,6 @@ sealed interface CaptureEvent {
     data object Close : CaptureEvent
 
     data object PickAgain : CaptureEvent
-
-    data class Error(val code: ErrorCode) : CaptureEvent
 }
 
 data class SavedCapture(
@@ -94,12 +96,14 @@ class CaptureViewModel(
     fun captureFile(): String = images.newCaptureFile()
 
     fun onCaptured(path: String) {
+        val earlier = saved?.takeIf { it.capture }?.photo
+        if (earlier != null && earlier != path) viewModelScope.launch { images.discard(earlier) }
         remember(SavedCapture(path, ArrayList(), 0, capture = true))
         load(path, defaultCorners(), 0)
     }
 
     fun onCaptureFailed() {
-        viewModelScope.launch { eventChannel.send(CaptureEvent.Error(ErrorCode.ScanReaderFailed)) }
+        step.value = CaptureStep.Failed(null)
     }
 
     fun onPicked(uri: String?) {
@@ -151,8 +155,9 @@ class CaptureViewModel(
 
     fun use() {
         val crop = step.value as? CaptureStep.Crop ?: return
+        if (!crop.usable) return
         val photo = saved?.photo ?: return
-        session.start(photo, ScanCrop(crop.corners, crop.quarterTurns))
+        session.start(photo, ScanCrop(crop.corners, crop.quarterTurns), fromCamera = saved?.capture == true)
         forget()
         viewModelScope.launch { eventChannel.send(CaptureEvent.Processing) }
     }
@@ -173,9 +178,10 @@ class CaptureViewModel(
                 repeat(quarterTurns) { preview = rotatedClockwise(preview) }
                 step.value = CaptureStep.Crop(preview, corners, quarterTurns)
             } catch (error: DomainError) {
+                val wasCapture = saved?.capture == true
                 forget()
-                step.value = if (source == ScanSource.Gallery) CaptureStep.Picking else CaptureStep.Camera
-                eventChannel.send(CaptureEvent.Error(error.code))
+                if (wasCapture) images.discard(photo)
+                step.value = CaptureStep.Failed(error.code)
             }
         }
     }

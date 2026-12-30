@@ -54,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -65,18 +64,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
-import com.wineff.akonmoney.ui.core.error.errorMessage
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.icons.ScanIcons
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
-import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.ScanSource
 import com.wineff.akonmoney.ui.core.navigation.routeViewModel
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.scan.R
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.Executor
 
@@ -131,6 +127,7 @@ fun ScanCaptureScreen(route: Route.ScanCapture) {
         is CaptureStep.Permission -> PermissionContent(step.denied, actions)
         CaptureStep.Picking, CaptureStep.Loading -> LoadingScreen(Modifier.fillMaxSize().background(Color.Black))
         is CaptureStep.Crop -> CropContent(step, state.source, actions.crop)
+        is CaptureStep.Failed -> CaptureFailedContent(state.source, step.code, viewModel::retake, viewModel::leave)
     }
 }
 
@@ -138,8 +135,6 @@ fun ScanCaptureScreen(route: Route.ScanCapture) {
 private fun CaptureEffects(viewModel: CaptureViewModel, launchers: CaptureLaunchers) {
     val navigator = LocalRouteNavigator.current
     val context = LocalContext.current
-    val resources = LocalResources.current
-    val snackbar = LocalSnackbarHostState.current
     LaunchedEffect(Unit) {
         when (val step = viewModel.state.value.step) {
             CaptureStep.Picking -> launchers.pickImage()
@@ -153,7 +148,6 @@ private fun CaptureEffects(viewModel: CaptureViewModel, launchers: CaptureLaunch
                 CaptureEvent.Processing -> navigator.replace(Route.ScanProcessing)
                 CaptureEvent.Close -> navigator.back()
                 CaptureEvent.PickAgain -> launchers.pickImage()
-                is CaptureEvent.Error -> launch { snackbar.showSnackbar(errorMessage(resources, event.code)) }
             }
         }
     }

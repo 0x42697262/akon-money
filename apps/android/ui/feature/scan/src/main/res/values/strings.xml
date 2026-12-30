@@ -42,6 +42,9 @@
     <string name="error_choose_another">Choose another photo</string>
     <string name="error_try_again">Try again</string>
     <string name="error_add_by_hand">Add by hand</string>
+    <string name="capture_failed_open_title">Couldn’t open the photo</string>
+    <string name="capture_failed_take_title">Couldn’t take the photo</string>
+    <string name="capture_failed_take_text">The camera didn’t save the photo. Retake it, or choose one from the gallery.</string>
 
     <string name="review_title">Review</string>
     <string name="review_select">Select</string>
@@ -75,6 +78,7 @@
     </plurals>
     <string name="review_skip_all">Skip all duplicates</string>
     <string name="review_history_info">Notes as printed. Tags from your past expenses.</string>
+    <string name="review_history_info_no_tags">Notes as printed.</string>
     <string name="review_problem_unreadable">Parts of the photo were hard to read. Check every amount.</string>
     <string name="review_problem_several">This photo may hold more than one receipt. Check every row.</string>
     <string name="review_problem_signs">Some amounts may be payments or credits. Check the unchecked rows.</string>
@@ -84,6 +88,7 @@
     <string name="review_empty_text">Add a row, or discard this scan.</string>
     <string name="review_add_row">+ Add row</string>
     <string name="review_gesture_hint">Tap a row to edit. Swipe to delete. Long-press to select.</string>
+    <string name="review_gesture_hint_no_swipe">Tap a row to edit. Long-press to select.</string>
     <string name="review_no_note">No note</string>
     <string name="review_kind_tax">Tax</string>
     <string name="review_kind_service">Service</string>

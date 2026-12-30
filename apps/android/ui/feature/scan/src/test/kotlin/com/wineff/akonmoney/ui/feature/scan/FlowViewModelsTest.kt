@@ -43,6 +43,7 @@ import kotlin.test.assertTrue
 
 private const val PHOTO = "/cache/scan/capture-1.jpg"
 private const val PICKED = "content://media/picker/0/1"
+private const val SECOND_PHOTO = "/cache/scan/capture-2.jpg"
 private const val TOLERANCE = 1e-5f
 
 private class GatedImages(private val inner: FakeImages = FakeImages()) : ScanImages by inner {
@@ -189,14 +190,85 @@ class FlowViewModelsTest {
         }
 
     @Test
-    fun `an unreadable picked file goes back to the picker with its error`() = runTest(dispatcher) {
+    fun `an unreadable picked file shows its error with choose another photo, never a spinner`() = runTest(dispatcher) {
         images.failure = DomainError.Storage("io", code = ErrorCode.FileFailed)
         val viewModel = capture(ScanSource.Gallery)
+        viewModel.onPicked(PICKED)
+        advanceUntilIdle()
+        assertEquals(CaptureStep.Failed(ErrorCode.FileFailed), viewModel.state.value.step)
+        images.failure = null
         viewModel.events.test {
-            viewModel.onPicked(PICKED)
-            assertEquals(CaptureEvent.Error(ErrorCode.FileFailed), awaitItem())
+            viewModel.retake()
+            assertEquals(CaptureEvent.PickAgain, awaitItem())
         }
         assertEquals(CaptureStep.Picking, viewModel.state.value.step)
+    }
+
+    @Test
+    fun `a failed shutter shows the camera error and retake returns to the viewfinder`() = runTest(dispatcher) {
+        val viewModel = capture(ScanSource.Camera)
+        viewModel.onCaptureFailed()
+        advanceUntilIdle()
+        assertEquals(CaptureStep.Failed(null), viewModel.state.value.step)
+        viewModel.retake()
+        advanceUntilIdle()
+        assertEquals(CaptureStep.Camera, viewModel.state.value.step)
+    }
+
+    @Test
+    fun `a crop squeezed onto a line cannot be used`() = runTest(dispatcher) {
+        val session = session()
+        val viewModel = capture(ScanSource.Camera, session)
+        viewModel.onCaptured(PHOTO)
+        advanceUntilIdle()
+        viewModel.moveCorner(1, -1f, 0f)
+        viewModel.moveCorner(2, -1f, 0f)
+        advanceUntilIdle()
+        assertEquals(false, assertIs<CaptureStep.Crop>(viewModel.state.value.step).usable)
+        viewModel.use()
+        advanceUntilIdle()
+        assertTrue(images.started.isEmpty())
+    }
+
+    @Test
+    fun `a second photo replaces the first, which is deleted, and leaving deletes the second`() = runTest(dispatcher) {
+        val viewModel = capture(ScanSource.Camera)
+        viewModel.onCaptured(PHOTO)
+        viewModel.onCaptured(SECOND_PHOTO)
+        advanceUntilIdle()
+        assertEquals(listOf(PHOTO), images.discarded)
+    }
+
+    @Test
+    fun `a gallery photo is read as a gallery photo, a camera photo as a camera photo`() = runTest(dispatcher) {
+        images.gate = CompletableDeferred()
+        val session = session()
+        val gallery = capture(ScanSource.Gallery, session)
+        gallery.onPicked(PICKED)
+        advanceUntilIdle()
+        gallery.use()
+        advanceUntilIdle()
+        assertEquals(false, session.fromCamera)
+        val camera = capture(ScanSource.Camera, session)
+        camera.onCaptured(PHOTO)
+        advanceUntilIdle()
+        camera.use()
+        advanceUntilIdle()
+        assertEquals(true, session.fromCamera)
+        images.gate?.complete(Unit)
+    }
+
+    @Test
+    fun `try again reads from where the photo came from`() = runTest(dispatcher) {
+        images.failure = DomainError.Storage("ort", code = ErrorCode.ScanReaderFailed)
+        val session = session()
+        session.start(PICKED, ScanCrop.Full, fromCamera = false)
+        val viewModel = processing(session)
+        advanceUntilIdle()
+        assertEquals(false, viewModel.state.value.fromCamera)
+        session.start(PHOTO, ScanCrop.Full, fromCamera = true)
+        advanceUntilIdle()
+        assertEquals(true, viewModel.state.value.fromCamera)
     }
 
     @Test
@@ -226,7 +298,7 @@ class FlowViewModelsTest {
     fun `processing shows the reading step and the time left, then opens the review`() = runTest(dispatcher) {
         images.gate = CompletableDeferred()
         val session = session()
-        session.start(PHOTO, ScanCrop.Full)
+        session.start(PHOTO, ScanCrop.Full, fromCamera = true)
         val viewModel = processing(session)
         viewModel.onVisible(true)
         now = 4_000

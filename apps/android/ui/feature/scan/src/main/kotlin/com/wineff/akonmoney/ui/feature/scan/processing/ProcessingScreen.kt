@@ -113,8 +113,15 @@ fun ScanProcessingScreen() {
                     }
                 },
                 onRetry = { failure ->
+                    val fromCamera = viewModel.state.value.fromCamera
                     viewModel.dismissFailure()
-                    val source = if (failure == ScanFailure.NoRows) ScanSource.Gallery else ScanSource.Camera
+                    val source = if (failure == ScanFailure.NoRows ||
+                        !fromCamera
+                    ) {
+                        ScanSource.Gallery
+                    } else {
+                        ScanSource.Camera
+                    }
                     navigator.replace(Route.ScanCapture(source))
                 },
                 onManual = {
@@ -163,7 +170,7 @@ fun ProcessingContent(state: ProcessingState, actions: ProcessingActions, modifi
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding).testTag(TestTags.SCAN_PROCESSING)) {
             AnimatedContent(targetState = state.failure, label = FAILURE_LABEL) { failure ->
-                if (failure == null) Reading(state, actions) else Failure(failure, actions)
+                if (failure == null) Reading(state, actions) else Failure(failure, state.fromCamera, actions)
             }
         }
     }
@@ -256,7 +263,7 @@ private fun Step(label: String, active: Boolean, done: Boolean, fraction: Float)
 }
 
 @Composable
-private fun Failure(failure: ScanFailure, actions: ProcessingActions) {
+private fun Failure(failure: ScanFailure, fromCamera: Boolean, actions: ProcessingActions) {
     val title =
         when (failure) {
             ScanFailure.Unreadable -> stringResource(R.string.error_blurry_title)
@@ -271,7 +278,7 @@ private fun Failure(failure: ScanFailure, actions: ProcessingActions) {
         }
     val retry =
         when (failure) {
-            ScanFailure.Unreadable -> R.string.error_retake
+            ScanFailure.Unreadable -> if (fromCamera) R.string.error_retake else R.string.error_choose_another
             ScanFailure.NoRows -> R.string.error_choose_another
             is ScanFailure.Error -> R.string.error_try_again
         }
