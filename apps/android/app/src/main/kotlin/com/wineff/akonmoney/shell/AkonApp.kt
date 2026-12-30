@@ -94,6 +94,7 @@ fun AkonApp(container: AppContainer, openRequests: MutableStateFlow<String?> = M
             LocalTagIcons provides current.tagIcons,
             LocalRowAppearance provides RowAppearance.of(current),
             LocalMaterialSymbols provides symbols,
+            LocalAddButtonStyle provides current.addButtonStyle,
         ) {
             AppShell(container, openRequests)
         }
@@ -164,6 +165,7 @@ private fun RouteSheet(route: Route, id: Int, sheetStores: SheetStores, onDismis
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
         when (route) {
             is Route.AddExpense -> AddExpenseSheet(route = route, onDismiss = onDismiss)
+            Route.ScanSourceChooser -> AddChooserSheet(onDismiss = onDismiss, startWithSource = true)
             else -> AddChooserSheet(onDismiss = onDismiss)
         }
     }
@@ -201,7 +203,7 @@ internal class AppRouteNavigator(
     override fun navigate(route: Route) {
         logScreenOpen(log, route)
         when (route) {
-            is Route.AddExpense, Route.AddChooser -> openSheet(route)
+            is Route.AddExpense, Route.AddChooser, Route.ScanSourceChooser -> openSheet(route)
 
             is Route.EditExpense, is Route.NewExpenseForm -> navigator.push(EditorScreen(route))
 

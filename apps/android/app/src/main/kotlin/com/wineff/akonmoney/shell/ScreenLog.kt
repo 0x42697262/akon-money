@@ -44,6 +44,7 @@ object ScreenNames {
     const val SYNC_RECOVER = "sync_recover"
     const val SETTINGS_SCANNING = "settings_scanning"
     const val ADD_CHOOSER = "add_chooser"
+    const val SCAN_SOURCE = "scan_source"
     const val SCAN_CAPTURE = "scan_capture"
     const val SCAN_PROCESSING = "scan_processing"
     const val SCAN_REVIEW = "scan_review"
@@ -77,6 +78,7 @@ private val screenNames: Map<Route, String> =
         Route.SyncResetServer to ScreenNames.SYNC_RESET_SERVER,
         Route.SettingsScanning to ScreenNames.SETTINGS_SCANNING,
         Route.AddChooser to ScreenNames.ADD_CHOOSER,
+        Route.ScanSourceChooser to ScreenNames.SCAN_SOURCE,
         Route.ScanProcessing to ScreenNames.SCAN_PROCESSING,
         Route.ScanReview to ScreenNames.SCAN_REVIEW,
     )

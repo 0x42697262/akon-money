@@ -136,7 +136,6 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
     val navigator = LocalRouteNavigator.current
     return remember(viewModel, navigator) {
         HistoryActions(
-            onAdd = { navigator.navigate(Route.AddExpense()) },
             onOpen = { navigator.navigate(Route.EditExpense(it)) },
             onDelete = viewModel::delete,
             onToggle = viewModel::toggleSelection,

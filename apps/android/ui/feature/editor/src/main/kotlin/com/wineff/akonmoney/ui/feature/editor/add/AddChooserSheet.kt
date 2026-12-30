@@ -25,9 +25,9 @@ import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.editor.R
 
 @Composable
-fun AddChooserSheet(onDismiss: () -> Unit) {
+fun AddChooserSheet(onDismiss: () -> Unit, startWithSource: Boolean = false) {
     val navigator = LocalRouteNavigator.current
-    var choosingSource by rememberSaveable { mutableStateOf(false) }
+    var choosingSource by rememberSaveable { mutableStateOf(startWithSource) }
     AdaptiveSheet(onDismissRequest = onDismiss) {
         if (choosingSource) {
             ScanSourceContent(
@@ -35,7 +35,7 @@ fun AddChooserSheet(onDismiss: () -> Unit) {
                     onDismiss()
                     navigator.navigate(Route.ScanCapture(source))
                 },
-                onBack = { choosingSource = false },
+                onBack = { if (startWithSource) onDismiss() else choosingSource = false },
             )
         } else {
             AddChooserContent(

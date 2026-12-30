@@ -5,7 +5,6 @@
     <string name="history_page_months">Months</string>
     <string name="history_search_hint">Search notes and tags…</string>
     <string name="history_filter">Filter</string>
-    <string name="history_add">Add</string>
 
     <string name="history_empty_title">No expenses yet</string>
     <string name="history_empty_message">Add one with the + button.</string>

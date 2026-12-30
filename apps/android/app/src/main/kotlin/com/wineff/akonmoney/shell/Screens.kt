@@ -1,23 +1,17 @@
 package com.wineff.akonmoney.shell
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -30,13 +24,13 @@ import cafe.adriel.voyager.navigator.tab.Tab
 import cafe.adriel.voyager.navigator.tab.TabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import com.wineff.akonmoney.BuildConfig
-import com.wineff.akonmoney.R
+import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import com.wineff.akonmoney.gallery.ComponentGallery
-import com.wineff.akonmoney.ui.core.TestTags
-import com.wineff.akonmoney.ui.core.components.Scaffold
-import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.components.addbutton.TabFrame
+import com.wineff.akonmoney.ui.core.navigation.AppTabs
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
+import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.feature.backup.BackupScreen
 import com.wineff.akonmoney.ui.feature.editor.edit.EditExpenseScreen
@@ -81,23 +75,7 @@ val LocalSyncConfigured = staticCompositionLocalOf { false }
 
 val LocalScanNotices = staticCompositionLocalOf<List<ThirdPartyNotice>> { emptyList() }
 
-private data class TabSpec(
-    val route: Route,
-    val index: UShort,
-    val label: Int,
-    val icon: ImageVector,
-    val selectedIcon: ImageVector,
-)
-
-private val tabSpecs =
-    listOf(
-        TabSpec(Route.Home, 0u, R.string.nav_home, AkonIcons.Home, AkonIcons.HomeFilled),
-        TabSpec(Route.History, 1u, R.string.nav_history, AkonIcons.History, AkonIcons.History),
-        TabSpec(Route.Insights, 2u, R.string.nav_insights, AkonIcons.Insights, AkonIcons.Insights),
-        TabSpec(Route.More, 3u, R.string.nav_more, AkonIcons.MoreHoriz, AkonIcons.MoreHoriz),
-    )
-
-private fun specOf(route: Route): TabSpec = tabSpecs.firstOrNull { it.route == route } ?: tabSpecs.first()
+val LocalAddButtonStyle = staticCompositionLocalOf { AddButtonStyle.Sheet }
 
 private fun tabOf(route: Route): Tab = when (route) {
     Route.History -> HistoryTab
@@ -110,51 +88,53 @@ data object TabsScreen : Screen {
     @Composable
     override fun Content() {
         val selected = LocalSelectedTab.current
+        val navigator = LocalRouteNavigator.current
+        val style = LocalAddButtonStyle.current
+        var dialOpen by rememberSaveable { mutableStateOf(false) }
         TabNavigator(tabOf(selected.value)) { tabNavigator ->
-            LaunchedEffect(selected.value) { tabNavigator.current = tabOf(selected.value) }
+            LaunchedEffect(selected.value) {
+                tabNavigator.current = tabOf(selected.value)
+                dialOpen = false
+            }
             BackHandler(enabled = selected.value != Route.Home) { selected.value = Route.Home }
             val bottomBarHidden = LocalBottomBarHidden.current
-            Scaffold(
-                bottomBar = { if (!bottomBarHidden.value) BottomBar(selected) },
-                contentWindowInsets = WindowInsets(0),
-            ) { padding ->
-                Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) { CurrentTab() }
-            }
+            TabFrame(
+                selected = selected.value,
+                onSelect = { selected.value = it },
+                barVisible = !bottomBarHidden.value,
+                dialOpen = dialOpen,
+                onAdd = {
+                    when (style) {
+                        AddButtonStyle.Sheet -> navigator.navigate(Route.AddChooser)
+                        AddButtonStyle.SpeedDial -> dialOpen = true
+                    }
+                },
+                onDismissDial = { dialOpen = false },
+                onOption = { option ->
+                    dialOpen = false
+                    navigator.navigate(option.route)
+                },
+                modifier = Modifier.fillMaxSize(),
+            ) { CurrentTab() }
         }
     }
 }
 
-@Composable
-private fun BottomBar(selected: MutableState<Route>) {
-    NavigationBar {
-        tabSpecs.forEach { spec ->
-            val isSelected = selected.value == spec.route
-            NavigationBarItem(
-                selected = isSelected,
-                onClick = { selected.value = spec.route },
-                modifier = Modifier.testTag(TestTags.NAV_PREFIX + screenName(spec.route)),
-                icon = { Icon(if (isSelected) spec.selectedIcon else spec.icon, contentDescription = null) },
-                label = { Text(text = stringResource(spec.label)) },
-            )
-        }
-    }
-}
-
-private abstract class AppTab(private val route: Route) : Tab {
+private abstract class AppTabScreen(private val route: Route) : Tab {
     override val options: TabOptions
         @Composable
         get() {
-            val spec = specOf(route)
-            return TabOptions(index = spec.index, title = stringResource(spec.label))
+            val tab = AppTabs.of(route)
+            return TabOptions(index = AppTabs.all.indexOf(tab).toUShort(), title = stringResource(tab.label))
         }
 }
 
-private data object HomeTab : AppTab(Route.Home) {
+private data object HomeTab : AppTabScreen(Route.Home) {
     @Composable
     override fun Content() = HomeScreen()
 }
 
-private data object HistoryTab : AppTab(Route.History) {
+private data object HistoryTab : AppTabScreen(Route.History) {
     @Composable
     override fun Content() {
         val owner = LocalAppStoreOwner.current ?: checkNotNull(LocalViewModelStoreOwner.current)
@@ -162,12 +142,12 @@ private data object HistoryTab : AppTab(Route.History) {
     }
 }
 
-private data object InsightsTab : AppTab(Route.Insights) {
+private data object InsightsTab : AppTabScreen(Route.Insights) {
     @Composable
     override fun Content() = InsightsScreen()
 }
 
-private data object MoreTab : AppTab(Route.More) {
+private data object MoreTab : AppTabScreen(Route.More) {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow.parent ?: LocalNavigator.currentOrThrow

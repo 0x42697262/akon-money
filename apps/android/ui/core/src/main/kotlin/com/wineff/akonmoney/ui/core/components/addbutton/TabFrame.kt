@@ -1,0 +1,191 @@
+package com.wineff.akonmoney.ui.core.components.addbutton
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.navigation.AppTabs
+import com.wineff.akonmoney.ui.core.navigation.Route
+
+private enum class FrameSlot { Bar, Content, Scrim, Dial, Button }
+
+private object FrameOrder {
+    const val CONTENT = 0f
+    const val DIAL = 1f
+    const val BUTTON = 2f
+    const val BAR = 3f
+}
+
+@Composable
+fun TabFrame(
+    selected: Route,
+    onSelect: (Route) -> Unit,
+    barVisible: Boolean,
+    dialOpen: Boolean,
+    onAdd: () -> Unit,
+    onDismissDial: () -> Unit,
+    onOption: (AddOption) -> Unit,
+    modifier: Modifier = Modifier,
+    options: List<AddOption> = AddOptions.all,
+    content: @Composable () -> Unit,
+) {
+    val buttonShown = barVisible && AppTabs.showsAddButton(selected)
+    val open = dialOpen && buttonShown
+    BackHandler(enabled = open, onBack = onDismissDial)
+    val background = MaterialTheme.colorScheme.background
+    SubcomposeLayout(
+        modifier = modifier.background(background).semantics { isTraversalGroup = true },
+    ) { constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val bar =
+            subcompose(FrameSlot.Bar) {
+                if (barVisible) {
+                    AppTabBar(
+                        selected = selected,
+                        onSelect = onSelect,
+                        notched = buttonShown,
+                        modifier =
+                        Modifier.semantics {
+                            isTraversalGroup = true
+                            traversalIndex = FrameOrder.BAR
+                        },
+                    )
+                }
+            }.map { it.measure(loose) }
+        val barHeight = bar.maxOfOrNull { it.height } ?: 0
+        val barTop = height - barHeight
+        val clearance = barHeight.toDp()
+        val body =
+            subcompose(FrameSlot.Content) {
+                Box(
+                    modifier =
+                    Modifier
+                        .consumeWindowInsets(PaddingValues(bottom = clearance))
+                        .semantics {
+                            isTraversalGroup = true
+                            traversalIndex = FrameOrder.CONTENT
+                        },
+                ) { content() }
+            }.map { it.measure(Constraints.fixed(width, barTop.coerceAtLeast(0))) }
+        val scrim =
+            subcompose(FrameSlot.Scrim) { Scrim(open, onDismissDial) }
+                .map { it.measure(Constraints.fixed(width, height)) }
+        val centerY = barTop - AddButtonDimens.CenterAboveBar.roundToPx()
+        val buttonTop = centerY - (AddButtonDimens.Size / 2).roundToPx()
+        val dialBottom = (buttonTop - AddButtonDimens.DialGap.roundToPx()).coerceAtLeast(0)
+        val dial =
+            subcompose(FrameSlot.Dial) {
+                SpeedDial(
+                    open = open,
+                    options = options,
+                    onOption = onOption,
+                    modifier = Modifier.semantics { traversalIndex = FrameOrder.DIAL },
+                )
+            }.map { it.measure(loose.copy(maxHeight = dialBottom)) }
+        val button =
+            subcompose(FrameSlot.Button) {
+                AnimatedVisibility(
+                    visible = buttonShown,
+                    enter =
+                    scaleIn(tween(AddButtonMotion.BUTTON_MILLIS), AddButtonMotion.HIDDEN_SCALE) +
+                        fadeIn(tween(AddButtonMotion.BUTTON_MILLIS)),
+                    exit =
+                    scaleOut(tween(AddButtonMotion.BUTTON_MILLIS), AddButtonMotion.HIDDEN_SCALE) +
+                        fadeOut(tween(AddButtonMotion.BUTTON_MILLIS)),
+                    modifier = Modifier.semantics { traversalIndex = FrameOrder.BUTTON },
+                ) {
+                    AddButton(open = open, onClick = if (open) onDismissDial else onAdd)
+                }
+            }.map { it.measure(loose) }
+        layout(width, height) {
+            body.forEach { it.place(0, 0) }
+            bar.forEach { it.place(0, barTop) }
+            scrim.forEach { it.place(0, 0) }
+            dial.forEach { it.place((width - it.width) / 2, dialBottom - it.height) }
+            button.forEach { it.place((width - it.width) / 2, centerY - it.height / 2) }
+        }
+    }
+}
+
+@Composable
+private fun Scrim(visible: Boolean, onDismiss: () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(AddButtonMotion.SCRIM_MILLIS)),
+        exit = fadeOut(tween(AddButtonMotion.SCRIM_MILLIS)),
+    ) {
+        Box(
+            modifier =
+            Modifier
+                .fillMaxSize()
+                .testTag(TestTags.ADD_SCRIM)
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = AddButtonMotion.SCRIM_ALPHA))
+                .clickable(interactionSource = null, indication = null, onClick = onDismiss)
+                .clearAndSetSemantics {},
+        )
+    }
+}
+
+@Composable
+fun AppTabBar(selected: Route, onSelect: (Route) -> Unit, notched: Boolean, modifier: Modifier = Modifier) {
+    val radius by animateDpAsState(
+        targetValue = if (notched) AddButtonDimens.NotchRadius else 0.dp,
+        animationSpec = tween(AddButtonMotion.NOTCH_MILLIS),
+        label = "barNotch",
+    )
+    val container = NavigationBarDefaults.containerColor
+    Surface(
+        shape = NotchedBarShape(radius, AddButtonDimens.CenterAboveBar),
+        color = container,
+        contentColor = MaterialTheme.colorScheme.contentColorFor(container),
+        tonalElevation = NavigationBarDefaults.Elevation,
+        modifier = modifier,
+    ) {
+        NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
+            AppTabs.all.forEach { tab ->
+                val isSelected = selected == tab.route
+                NavigationBarItem(
+                    selected = isSelected,
+                    onClick = { onSelect(tab.route) },
+                    modifier = Modifier.testTag(tab.testTag),
+                    icon = { Icon(if (isSelected) tab.selectedIcon else tab.icon, contentDescription = null) },
+                    label = { Text(text = stringResource(tab.label)) },
+                )
+            }
+        }
+    }
+}

@@ -35,10 +35,10 @@ class AddChooserFlowTest {
     }
 
     @Test
-    fun homePlusOpensTheAddChooserAndAddExpenseOpensQuickAdd() {
+    fun theAddButtonOpensTheAddChooserAndAddExpenseOpensQuickAdd() {
         launch()
-        compose.waitForTag(TestTags.HOME_ADD_FAB)
-        compose.onNodeWithTag(TestTags.HOME_ADD_FAB).performClick()
+        compose.waitForTag(TestTags.ADD_BUTTON)
+        compose.onNodeWithTag(TestTags.ADD_BUTTON).performClick()
         compose.waitForTag(TestTags.ADD_CHOOSER)
         assertTrue(
             compose.onAllNodesWithTag(TestTags.ADD_SHEET, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
@@ -55,8 +55,8 @@ class AddChooserFlowTest {
     @Test
     fun addExpenseFromTheChooserReleasesTheChooserSheetStore() {
         launch()
-        compose.waitForTag(TestTags.HOME_ADD_FAB)
-        compose.onNodeWithTag(TestTags.HOME_ADD_FAB).performClick()
+        compose.waitForTag(TestTags.ADD_BUTTON)
+        compose.onNodeWithTag(TestTags.ADD_BUTTON).performClick()
         compose.waitForTag(TestTags.ADD_CHOOSER)
         compose.onNodeWithTag(TestTags.ADD_CHOOSER_EXPENSE).performClick()
         compose.waitForTag(TestTags.ADD_SHEET)

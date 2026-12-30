@@ -58,7 +58,6 @@ fun HomeScreen() {
         remember(viewModel, navigator) {
             HomeActions(
                 onAdd = { navigator.navigate(Route.AddExpense()) },
-                onOpenAdd = { navigator.navigate(Route.AddChooser) },
                 onAddOn = { navigator.navigate(Route.AddExpense(ExpenseSeed(date = it))) },
                 onGroupBy = viewModel::setGroupBy,
                 onSelectDay = viewModel::selectDay,
