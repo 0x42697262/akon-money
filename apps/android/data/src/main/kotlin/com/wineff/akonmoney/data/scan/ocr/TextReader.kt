@@ -1,5 +1,8 @@
 package com.wineff.akonmoney.data.scan.ocr
 
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import kotlin.math.ceil
 import kotlin.math.exp
 
@@ -52,7 +55,20 @@ internal object Tensors {
     private val IMAGENET_STD = floatArrayOf(0.229f, 0.224f, 0.225f)
     private val BGR_SHIFTS = intArrayOf(RgbImage.BLUE_SHIFT, RgbImage.GREEN_SHIFT, RgbImage.RED_SHIFT)
 
-    fun detector(image: RgbImage): FloatArray = planes(image, IMAGENET_MEAN, IMAGENET_STD)
+    fun detector(image: RgbImage): FloatBuffer {
+        val plane = image.width * image.height
+        val buffer =
+            ByteBuffer.allocateDirect(
+                plane * CHANNELS * Float.SIZE_BYTES,
+            ).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        for (channel in 0 until CHANNELS) {
+            for (index in 0 until plane) {
+                val value = (image.pixels[index] ushr BGR_SHIFTS[channel] and RgbImage.BYTE_MASK) * SCALE
+                buffer.put(channel * plane + index, (value - IMAGENET_MEAN[channel]) / IMAGENET_STD[channel])
+            }
+        }
+        return buffer
+    }
 
     fun classifier(images: List<RgbImage>): FloatArray {
         val plane = CLS_WIDTH * CLS_HEIGHT * CHANNELS

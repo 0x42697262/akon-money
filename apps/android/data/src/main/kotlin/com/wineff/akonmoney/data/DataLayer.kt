@@ -130,7 +130,7 @@ class DataLayer internal constructor(
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)
     val debugLog: DebugLogRepository = log
     val scans: ScanRepository = ScanRepositoryImpl(runner)
-    val scanImages: ScanImages by lazy { AndroidScanImages(appContext, dispatcher) }
+    val scanImages: ScanImages by lazy { AndroidScanImages(appContext, dispatcher, clock::millis) }
     val scanSettings: ScanSettingsRepository =
         ScanSettingsRepositoryImpl(runner) {
             appContext.assets.open(SCAN_CATALOG).use { it.readBytes().toString(Charsets.UTF_8) }

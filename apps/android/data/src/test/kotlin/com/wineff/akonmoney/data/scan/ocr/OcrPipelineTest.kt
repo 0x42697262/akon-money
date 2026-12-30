@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.data.scan.ocr
 
+import ai.onnxruntime.OrtEnvironment
 import org.junit.Test
 import java.io.File
 import javax.imageio.ImageIO
@@ -16,7 +17,8 @@ class OcrPipelineTest {
     }
 
     private fun read(variant: OcrVariant): List<String> {
-        val engine = OcrEngine({ name -> models.resolve(name).readBytes() })
+        val engine =
+            OcrEngine({ name -> models.resolve(name).readBytes() }, environment = OrtEnvironment::getEnvironment)
         try {
             val page = engine.read(image(), variant) {}
             return page.lines.map { it.text }
@@ -53,5 +55,33 @@ class OcrPipelineTest {
         for (expected in listOf("TOTAL", "1,234.00", "390.00")) {
             assertTrue(expected in joined, "missing $expected in\n$joined")
         }
+    }
+
+    @Test
+    fun `a very tall crop reads within the bounded detector input and the test heap`() {
+        val width = 300
+        val height = 2000
+        val pixels =
+            IntArray(width * height) { index ->
+                val x = index % width
+                val y = index / width
+                if (y % STRIPE_PITCH < STRIPE_INK && x in STRIPE_LEFT until width - STRIPE_LEFT) INK else PAPER
+            }
+        val engine =
+            OcrEngine({ name -> models.resolve(name).readBytes() }, environment = OrtEnvironment::getEnvironment)
+        try {
+            val page = engine.read(RgbImage(width, height, pixels), OcrVariant.Small) {}
+            assertTrue(page.width == width && page.height == height)
+        } finally {
+            engine.close()
+        }
+    }
+
+    private companion object {
+        const val STRIPE_PITCH = 40
+        const val STRIPE_INK = 12
+        const val STRIPE_LEFT = 30
+        const val INK = -0xdddddd
+        const val PAPER = -0x050506
     }
 }

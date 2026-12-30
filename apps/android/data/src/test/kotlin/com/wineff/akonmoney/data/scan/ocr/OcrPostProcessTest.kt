@@ -40,6 +40,28 @@ class OcrPostProcessTest {
     }
 
     @Test
+    fun `a tall narrow crop is capped at 4000 px on its long side`() {
+        for ((width, height) in listOf(474 to 2000, 267 to 2000, 200 to 2000, 2000 to 120)) {
+            val (detectorWidth, detectorHeight) = TextBoxes().detectorSize(width, height)
+            assertTrue(maxOf(detectorWidth, detectorHeight) <= 4000, "$width×$height → $detectorWidth×$detectorHeight")
+            assertEquals(0, detectorWidth % TextBoxes.STRIDE)
+        }
+        assertEquals(544 to 4000, TextBoxes().detectorSize(267, 2000))
+    }
+
+    @Test
+    fun `the detector input is ImageNet-normalized on BGR planes`() {
+        val red = -0x10000
+        val buffer = Tensors.detector(RgbImage(1, 1, intArrayOf(red)))
+        val blue = buffer.get(0)
+        val green = buffer.get(1)
+        val redPlane = buffer.get(2)
+        assertEquals((0f - 0.485f) / 0.229f, blue, 1e-4f)
+        assertEquals((0f - 0.456f) / 0.224f, green, 1e-4f)
+        assertEquals((1f - 0.406f) / 0.225f, redPlane, 1e-4f)
+    }
+
+    @Test
     fun `ctc decoding drops blanks and repeats and averages the kept scores`() {
         val decoder = CtcDecoder(listOf("A", "B", "₱"))
         val text = decoder.decode(

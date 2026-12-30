@@ -18,14 +18,22 @@ internal enum class OcrVariant(val detector: String, val recognizer: String, val
     Tiny("det-tiny.onnx", "rec-tiny.onnx", "dict-tiny.txt"),
 }
 
-internal class OcrEngine(private val models: OcrModels, private val threads: Int = DEFAULT_THREADS) {
-    private val environment: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
+internal fun interface PageReader {
+    fun read(image: RgbImage, variant: OcrVariant, onProgress: (Float) -> Unit): OcrPage
+}
+
+internal class OcrEngine(
+    private val models: OcrModels,
+    private val threads: Int = DEFAULT_THREADS,
+    environment: () -> OrtEnvironment,
+) : PageReader {
+    private val environment: OrtEnvironment by lazy(environment)
     private val sessions = mutableMapOf<String, OrtSession>()
     private val decoders = mutableMapOf<OcrVariant, CtcDecoder>()
     private val boxes = TextBoxes()
 
     @Synchronized
-    fun read(image: RgbImage, variant: OcrVariant, onProgress: (Float) -> Unit): OcrPage {
+    override fun read(image: RgbImage, variant: OcrVariant, onProgress: (Float) -> Unit): OcrPage {
         onProgress(0f)
         val quads = detect(image, variant)
         onProgress(DETECTED)
@@ -56,7 +64,7 @@ internal class OcrEngine(private val models: OcrModels, private val threads: Int
         val (width, height) = boxes.detectorSize(image.width, image.height)
         val input = Tensors.detector(image.resized(width, height))
         val shape = longArrayOf(1, Tensors.CHANNELS.toLong(), height.toLong(), width.toLong())
-        val map = run(session(variant.detector), input, shape) { output -> flat(output.value) }
+        val map = run(session(variant.detector), input, shape) { output -> floats(output) }
         return boxes.boxes(map, width, height, image.width, image.height)
     }
 
@@ -73,7 +81,8 @@ internal class OcrEngine(private val models: OcrModels, private val threads: Int
                     Tensors.CLS_HEIGHT.toLong(),
                     Tensors.CLS_WIDTH.toLong(),
                 )
-            val scores = run(session, Tensors.classifier(images), shape) { output -> rows(output.value) }
+            val scores =
+                run(session, FloatBuffer.wrap(Tensors.classifier(images)), shape) { output -> rows(output.value) }
             batch.forEachIndexed { position, index ->
                 val probabilities = Tensors.softmaxed(scores[position])
                 if (probabilities.size > 1 && probabilities[1] > probabilities[0] && probabilities[1] > CLS_THRESH) {
@@ -101,7 +110,7 @@ internal class OcrEngine(private val models: OcrModels, private val threads: Int
                     width.toLong(),
                 )
             val decoded =
-                run(session, Tensors.recognizer(images, width), shape) { output ->
+                run(session, FloatBuffer.wrap(Tensors.recognizer(images, width)), shape) { output ->
                     steps(output.value).map { sequence -> best(sequence, decoder) }
                 }
             batch.forEachIndexed { position, index -> results[index] = decoded[position] }
@@ -124,8 +133,8 @@ internal class OcrEngine(private val models: OcrModels, private val threads: Int
         return decoder.decode(indices, probabilities)
     }
 
-    private fun <T> run(session: OrtSession, input: FloatArray, shape: LongArray, read: (OnnxTensor) -> T): T =
-        OnnxTensor.createTensor(environment, FloatBuffer.wrap(input), shape).use { tensor ->
+    private fun <T> run(session: OrtSession, input: FloatBuffer, shape: LongArray, read: (OnnxTensor) -> T): T =
+        OnnxTensor.createTensor(environment, input, shape).use { tensor ->
             session.run(mapOf(session.inputNames.first() to tensor)).use { result ->
                 read(result.get(0) as OnnxTensor)
             }
@@ -134,6 +143,7 @@ internal class OcrEngine(private val models: OcrModels, private val threads: Int
     private fun session(name: String): OrtSession = sessions.getOrPut(name) {
         OrtSession.SessionOptions().use { options ->
             options.setIntraOpNumThreads(threads)
+            options.setCPUArenaAllocator(false)
             options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             environment.createSession(models.bytes(name), options)
         }
@@ -147,14 +157,9 @@ internal class OcrEngine(private val models: OcrModels, private val threads: Int
         )
     }
 
-    private fun flat(value: Any?): FloatArray {
-        @Suppress("UNCHECKED_CAST")
-        val batch = value as Array<Array<Array<FloatArray>>>
-        val map = batch[0][0]
-        val width = map[0].size
-        val out = FloatArray(map.size * width)
-        map.forEachIndexed { row, values -> values.copyInto(out, row * width) }
-        return out
+    private fun floats(output: OnnxTensor): FloatArray {
+        val buffer = output.floatBuffer
+        return FloatArray(buffer.remaining()).also { buffer.get(it) }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -175,24 +180,30 @@ internal class OcrEngine(private val models: OcrModels, private val threads: Int
     }
 }
 
+internal data class WorkingPlan(val corners: List<Point>, val width: Int, val height: Int)
+
 internal object WorkingImage {
     const val MAX_SIDE = 2000
 
     fun of(image: RgbImage, corners: List<Point>, quarterTurns: Int): RgbImage {
-        val pixels = corners.map { toPixels(it, image.width, image.height, quarterTurns) }
-        val width = QuadSides.width(pixels)
-        val height = QuadSides.height(pixels)
-        val scale = minOf(1.0, MAX_SIDE / maxOf(width, height))
-        val targetWidth = roundedSide(width * scale)
-        val targetHeight = roundedSide(height * scale)
-        return image.warped(pixels, targetWidth, targetHeight)
+        val plan = plan(image.width, image.height, corners, Orientation(quarterTurns, mirrored = false))
+        return image.warped(plan.corners, plan.width, plan.height)
     }
 
-    private fun roundedSide(value: Double): Int = if (value <= MAX_SIDE) {
-        value.roundToInt().coerceAtLeast(1)
-    } else {
-        MAX_SIDE
+    fun plan(width: Int, height: Int, corners: List<Point>, orientation: Orientation): WorkingPlan {
+        val pixels =
+            corners.map { corner ->
+                val turned = toPixels(corner, width, height, orientation.quarterTurns)
+                if (orientation.mirrored) Point(width - turned.x, turned.y) else turned
+            }
+        val sideWidth = QuadSides.width(pixels)
+        val sideHeight = QuadSides.height(pixels)
+        require(sideWidth >= MIN_SIDE && sideHeight >= MIN_SIDE) { DEGENERATE }
+        val scale = minOf(1.0, MAX_SIDE / maxOf(sideWidth, sideHeight))
+        return WorkingPlan(pixels, roundedSide(sideWidth * scale), roundedSide(sideHeight * scale))
     }
+
+    private fun roundedSide(value: Double): Int = value.roundToInt().coerceIn(1, MAX_SIDE)
 
     fun toPixels(corner: Point, width: Int, height: Int, quarterTurns: Int): Point {
         val (u, v) = corner
@@ -206,4 +217,34 @@ internal object WorkingImage {
 
     private const val QUARTERS = 4
     private const val THREE = 3
+    private const val MIN_SIDE = 8.0
+    private const val DEGENERATE = "degenerate crop"
+}
+
+internal data class Orientation(val quarterTurns: Int, val mirrored: Boolean) {
+    fun turnedBy(turns: Int): Orientation = copy(quarterTurns = Math.floorMod(quarterTurns + turns, QUARTERS))
+
+    companion object {
+        private const val QUARTERS = 4
+        private const val THREE = 3
+        private const val FLIP_HORIZONTAL = 2
+        private const val ROTATE_180 = 3
+        private const val FLIP_VERTICAL = 4
+        private const val TRANSPOSE = 5
+        private const val ROTATE_90 = 6
+        private const val TRANSVERSE = 7
+        private const val ROTATE_270 = 8
+        val UPRIGHT = Orientation(0, mirrored = false)
+
+        fun ofExif(value: Int): Orientation = when (value) {
+            FLIP_HORIZONTAL -> Orientation(0, mirrored = true)
+            ROTATE_180 -> Orientation(2, mirrored = false)
+            FLIP_VERTICAL -> Orientation(2, mirrored = true)
+            TRANSPOSE -> Orientation(THREE, mirrored = true)
+            ROTATE_90 -> Orientation(1, mirrored = false)
+            TRANSVERSE -> Orientation(1, mirrored = true)
+            ROTATE_270 -> Orientation(THREE, mirrored = false)
+            else -> UPRIGHT
+        }
+    }
 }

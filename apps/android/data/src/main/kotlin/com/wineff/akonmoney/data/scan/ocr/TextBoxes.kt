@@ -6,6 +6,7 @@ import kotlin.math.roundToInt
 
 internal data class DetectorSettings(
     val limitSide: Int = 960,
+    val maxSide: Int = 4000,
     val thresh: Float = 0.3f,
     val boxThresh: Float = 0.5f,
     val unclipRatio: Double = 1.6,
@@ -16,7 +17,9 @@ internal data class DetectorSettings(
 internal class TextBoxes(private val settings: DetectorSettings = DetectorSettings()) {
     fun detectorSize(width: Int, height: Int): Pair<Int, Int> {
         val shortSide = minOf(width, height)
-        val ratio = if (shortSide < settings.limitSide) settings.limitSide.toDouble() / shortSide else 1.0
+        val grown = if (shortSide < settings.limitSide) settings.limitSide.toDouble() / shortSide else 1.0
+        val longSide = maxOf(width, height) * grown
+        val ratio = if (longSide > settings.maxSide) grown * settings.maxSide / longSide else grown
         val targetWidth = (roundToMultiple(width * ratio)).coerceAtLeast(STRIDE)
         val targetHeight = (roundToMultiple(height * ratio)).coerceAtLeast(STRIDE)
         return targetWidth to targetHeight
