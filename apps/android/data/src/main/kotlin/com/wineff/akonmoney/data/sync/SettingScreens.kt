@@ -49,6 +49,7 @@ internal object SettingScreens {
             "akon-money:repeat-label:v1",
             "akon-money:chart-select-mode:v1",
             "akon-money:breakdown-group:v1",
+            "akon-money:add-button-style:v1",
         )
 
     fun of(key: String): SettingScreen? = byPrefix.firstOrNull { (prefix, _) -> key.startsWith(prefix) }?.second

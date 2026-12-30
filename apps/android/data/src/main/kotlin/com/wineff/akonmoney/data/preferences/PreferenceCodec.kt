@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.color.ColorMath
 import com.wineff.akonmoney.domain.color.RecentColors
 import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
@@ -89,6 +90,7 @@ object PreferenceKeys {
     const val MOMENTUM_SETTINGS = "akon-money:momentum:settings:v1"
     const val IMPULSE_SETTINGS = "akon-money:impulse:settings:v1"
     const val SCENARIOS_SETTINGS = "akon-money:scenarios:settings:v1"
+    const val ADD_BUTTON_STYLE = "akon-money:add-button-style:v1"
 }
 
 internal object PreferenceFields {
@@ -157,6 +159,7 @@ object PreferenceCodec {
     private val swipeDeletes =
         mapOf(SwipeDelete.Left to "left", SwipeDelete.Right to "right", SwipeDelete.Off to "off")
     private val chartSelectModes = mapOf(ChartSelectMode.Multi to "multi", ChartSelectMode.Tri to "tri")
+    private val addButtonStyles = mapOf(AddButtonStyle.Sheet to "sheet", AddButtonStyle.SpeedDial to "speed-dial")
     private val repeatLabels = mapOf(RepeatLabel.FirstTag to "tag", RepeatLabel.Note to "note")
     private val rowStyles = mapOf(RowStyle.TagsFirst to "tags", RowStyle.NotesFirst to "notes")
     private val tagIconsModes =
@@ -225,6 +228,7 @@ object PreferenceCodec {
             PreferenceKeys.HEADER_TAP_FILTER to ::isBoolean,
             PreferenceKeys.REPEAT_LABEL to repeatLabels.accepts(),
             PreferenceKeys.CHART_SELECT_MODE to chartSelectModes.accepts(),
+            PreferenceKeys.ADD_BUTTON_STYLE to addButtonStyles.accepts(),
             PreferenceKeys.RECENT_COLORS to ::isColorArray,
             PreferenceKeys.MOMENTUM_SETTINGS to ::isMomentumSettings,
             PreferenceKeys.IMPULSE_SETTINGS to ::isImpulseSettings,
@@ -286,6 +290,7 @@ object PreferenceCodec {
             headerTapFilter = decodeBoolean(raw[PreferenceKeys.HEADER_TAP_FILTER], defaults.headerTapFilter),
             repeatLabel = repeatLabels.decode(raw[PreferenceKeys.REPEAT_LABEL], defaults.repeatLabel),
             chartSelectMode = chartSelectModes.decode(raw[PreferenceKeys.CHART_SELECT_MODE], defaults.chartSelectMode),
+            addButtonStyle = addButtonStyles.decode(raw[PreferenceKeys.ADD_BUTTON_STYLE], defaults.addButtonStyle),
             recentColors = decodeColors(raw[PreferenceKeys.RECENT_COLORS]),
             momentum = decodeMomentumSettings(raw[PreferenceKeys.MOMENTUM_SETTINGS]),
             impulse = decodeImpulseSettings(raw[PreferenceKeys.IMPULSE_SETTINGS]),
@@ -338,6 +343,8 @@ object PreferenceCodec {
     fun encodeSwipeDelete(value: SwipeDelete): String = swipeDeletes.getValue(value)
 
     fun encodeChartSelectMode(value: ChartSelectMode): String = chartSelectModes.getValue(value)
+
+    fun encodeAddButtonStyle(value: AddButtonStyle): String = addButtonStyles.getValue(value)
 
     fun encodeBreakdownGroup(groupBy: GroupBy): String = groupings.getValue(groupBy)
 

@@ -12,6 +12,7 @@ import com.wineff.akonmoney.domain.model.Page
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.model.UndatedExpense
+import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
@@ -186,6 +187,8 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setTagIconsMode(mode: TagIconsMode) = Unit
 
     override suspend fun setChartSelectMode(value: ChartSelectMode) = Unit
+
+    override suspend fun setAddButtonStyle(value: AddButtonStyle) = Unit
 
     override suspend fun setBreakdownGroupBy(groupBy: GroupBy) = Unit
 
