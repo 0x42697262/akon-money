@@ -80,9 +80,10 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 On the phone (a release or preview build: the OCR speed of a debug build is not representative,
 and only a release or preview build is shrunk by R8, which crashed every read in v0.9.0).
 
-- [ ] The release build log shows `ok: N classes kept by name` from `scripts/check-apk-classes.sh`
-  (ADR 0032); for a downloaded release APK, run `scripts/check-apk-classes.sh APK` in the devshell:
-  it must print `ok`, and an `ERROR` lists the classes R8 renamed or removed.
+- [ ] The release build log shows `ok: 60 classes and 186 members kept by name` from
+  `scripts/check-apk-classes.sh` (ADR 0032); for a downloaded release APK, run
+  `scripts/check-apk-classes.sh APK` in the devshell: it must print `ok`, and an `ERROR` lists the
+  classes and members R8 renamed or removed.
 - [ ] **Settings → Scanning → Test speed** does not close the app (v0.9.0 crashed here: R8 had
   renamed ONNX Runtime's classes). Then a dialog shows "About N s for a sample photo with 9
   rows", the reading and understanding times, and the phone model. 9 rows means the reader and the

@@ -237,15 +237,28 @@ so its numbers are an upper bound until a held-out set is labeled.
   written and read by the same build; `enumValueOf` resolves at compile time.
 
   The guard: `scripts/check-apk-classes.sh APK` dexdumps the APK (`dexdump` from the newest
-  `$ANDROID_HOME/build-tools`, which the `.#release` devshell has) and fails unless every class in
-  `scripts/apk-required-classes.txt` is there under its original name: the ORT classes above, the
-  JNA classes `libjnidispatch.so` finds plus UniFFI's `UniffiLib` and `RustBuffer`, and CameraX's
-  provider and JNI class. `scripts/release-android.sh` runs it on the unsigned APK right after
-  Gradle, before the APK reaches `dist/` or signing, so the CI release `build` job fails instead
-  of uploading a crash. `scripts/tests/check-apk-classes.sh` runs it against a stub `dexdump`
-  (in CI) and, when present, against the published v0.9.0 APK, which must fail (it lacks 17 ORT
-  classes). A new library whose native code or manifest loads classes by name adds them to the
-  list.
+  `$ANDROID_HOME/build-tools`, which the `.#release` devshell has) and fails unless every line of
+  two lists is there under its original name. A line is a class, a member by name (`class name`,
+  a native method) or a member by name and descriptor (`class name descriptor`).
+  `scripts/apk-required-onnxruntime.txt` is generated from the AAR by
+  `scripts/onnxruntime-jni-names.sh` (its header has the regeneration command): the classes
+  `libonnxruntime4j_jni.so` finds or binds native methods on, every native method the AAR's classes
+  declare, and the constructors and callbacks it looks up with `GetMethodID` (for example
+  `OnnxTensor <init> (JJLai/onnxruntime/TensorInfo;)V`). Checking members matters: v0.9.0's
+  `OnnxTensor` kept its name but lost that constructor, and a narrower rule (`-keep class
+  ai.onnxruntime.**` without `{ *; }`, or `-keepnames`) keeps the names but not the members. Run
+  through R8 on the AAR's classes, the shipped rule leaves no ORT line missing, and `-keep class
+  ai.onnxruntime.**` leaves 177 missing. `scripts/apk-required-classes.txt` is the hand list: ORT's
+  Java classes on the same path (the run result, error codes, tensor helpers, `ValueInfo`), the JNA
+  classes `libjnidispatch.so` finds plus UniFFI's `UniffiLib` and `RustBuffer`, and CameraX's
+  provider and JNI class (60 classes and 186 members in all). `scripts/release-android.sh` runs it on
+  the unsigned APK right after Gradle, before the APK reaches `dist/` or signing, so the CI release
+  `build` job fails instead of uploading a crash. `scripts/tests/check-apk-classes.sh` pins the hand
+  list line for line and the generated list by digest (and against a fresh run when the AAR is in
+  the Gradle cache, so an ONNX Runtime upgrade without a regeneration fails), runs the guard against
+  a stub `dexdump` (in CI) and, when present, against the published v0.9.0 APK, which must fail.
+  A new library whose native code or manifest loads classes or members by name adds them to the
+  hand list.
 - **APK size**: ONNX Runtime adds `libonnxruntime.so` (36.3 MB for arm64, stored uncompressed and
   page-aligned by AGP's default, 13.7 MB if compressed) and the models add 38.4 MB of assets (32.7 MB
   compressed in the APK; small alone is 31.0 MB). The release APK grows by about 70 MB, about 64 MB
