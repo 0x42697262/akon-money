@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.editor
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
@@ -85,6 +86,7 @@ internal fun ClickableField(
         OutlinedTextField(
             value = value,
             onValueChange = {},
+            modifier = Modifier.fillMaxWidth(),
             readOnly = true,
             singleLine = true,
             label = { Text(text = label) },
