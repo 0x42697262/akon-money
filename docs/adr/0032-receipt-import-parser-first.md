@@ -43,7 +43,11 @@ so its numbers are an upper bound until a held-out set is labeled.
     every token no rule placed into a flagged row, so nothing can be dropped and no two amounts
     can merge into one row. A property test checks it on generated pages and on every fixture
     (`count(tokens) == rows + lines`, value for value), and the eval runner checks it on the
-    owner's receipts:
+    owner's receipts. That check is accounting only: it cannot see a purchase moved into a line.
+    A second property test (round 6) checks the classification: purchases whose names start with
+    a keyword word ("CASH BOX", "BALANCE BIKE", "TOTAL GYM SHAKER"), with or without a printed
+    total, are rows (checked or unchecked), never recognized lines, and with a printed total the
+    rows add up to it:
     - **(a) a checked row:** a confident item, tax or service charge;
     - **(b) a recognized line** (`Parse.lines`, "Not used" in the review, where the owner can
       still add one as a row) with its reason: total, subtotal, VAT breakdown, tender, credit
@@ -55,13 +59,30 @@ so its numbers are an upper bound until a held-out set is labeled.
     - **(c) an unchecked row with a flag**, for the owner to decide: `maybe_balance` (balance
       arithmetic without a header; the transaction amount on the same row is its own checked
       row), `maybe_credit` (a credit word without a mark, on any page; an unmarked amount of the
-      other sign), `maybe_summary` (an amount due above undated rows), `maybe_duplicate_line`
+      other sign), `maybe_summary` (an amount due above undated rows; a label that starts with a
+      keyword but goes on with other words), `maybe_duplicate_line`
       (an unplaced amount that repeats a row or a total), `unparsed_line` (outside the amount
       column, after the total, beside a row's own amount, on a header line), `above_total`
       (above the printed total plus every negative line on the page), `vat_inside`
       (decision 30's "Include anyway"). **Every flagged row starts unchecked.**
+    - **(b) is strict (round 6):** a label is a recognized line only when it is the keyword alone
+      or the keyword plus qualifiers from the named table `KEYWORD_QUALIFIERS` (DUE, AMOUNT,
+      PHP, TENDERED, RECEIVED, SALES, NO, VAT, EXEMPT, CARD, …) and numbers; currency marks and
+      `%` are not words. "TOTAL AMOUNT DUE", "CASH TENDERED" and "SERVICE CHARGE 10%" are lines;
+      "CASH BOX" and "CREDIT CARD HOLDER" are unchecked `maybe_summary` rows, checked when the
+      rows add up to the printed total only with them (as for `maybe_credit`). OCR misreads of a
+      keyword still match: digits read for letters inside a word (`T0TAL`), and, word by word,
+      words of at least five letters within 85 % (`VATABIE SALES`); a shorter word must be
+      exact, so "TOTAL TOY" is not "TOTAL QTY";
+    - **no slip over unsure rows:** the slip rule ("one row = the total") fires only when no
+      amount in the item area (above the first summary line, in the amount column, not a header
+      line) is left without a row.
   - lists: rows that print a numeric date and a time before the name are rows (one each); rows
-    after a first total in a list are kept (`RowsAfterTotal`); header words (DATE, TIME,
+    after a first total in a list are kept (`RowsAfterTotal`; undated rows too, at least two, on a
+    page with no tender line, since a receipt prints a footer after its payment); two named
+    amounts on one OCR row ("COKE 50.00 SPRITE 100.00") are two rows; a quantity row with its
+    own line total under an item ("ICED TEA 45.00", "x2 90.00") makes the item's amount the line
+    total and its price the unit price; header words (DATE, TIME,
     TERMINAL, BATCH, MERCHANT…) mark a header line only with their usual marker (`:`, `#`, `NO`,
     `ID`), so "NAIA TERMINAL 3 PARKING" and "DATE NIGHT RESTO" stay rows; credit words never
     veto a signed debit ("BILLS PAYMENT MERALCO -₱2,500.00" is an expense); a list whose
@@ -78,7 +99,8 @@ so its numbers are an upper bound until a held-out set is labeled.
   median text angle and the local row slope; the right-aligned amount column; the leading
   quantity token; numeric-context repair (letters read for digits, a trailing VAT flag); the
   item-count guard; the Philippine keyword table, matched on whole leading words (`CASH
-  TENDERED` and `PAYMENTS` match, `CASHEW NUTS` does not); cash − change to pick the total; dates in the
+  TENDERED` and `PAYMENTS` match, `CASHEW NUTS` does not; M0's fuzzy match over the whole label
+  is now word by word, see above); cash − change to pick the total; dates in the
   Philippine forms, never in the future, at most two years old. Added for lists: per-row dates
   (with or without a year; a row's own date is cut from its name in a dated list, when it has a
   year, or when it leads the name on a page without a printed total, so `MAY 5 NOODLES PACK` on a
@@ -89,7 +111,8 @@ so its numbers are an upper bound until a held-out set is labeled.
   crate follows the `store` no-panic and checked-arithmetic lints (it runs in the `.so`).
 - **No English from Rust:** problems are codes (`Unreadable`, `NoRows`, `NoDate`,
   `RowsDifferFromTotal`, `SeveralReceipts`, `AmbiguousSigns`, `RowsAfterTotal`,
-  `PossibleBalances`), row flags and line reasons are enums, in the parse result, not errors; printed labels are passed through as
+  `PossibleBalances`), row flags and line reasons are enums, in the parse result (a line's
+  `amount_minor` is signed as printed: a discount is negative), not errors; printed labels are passed through as
   printed. A save fails with the normal expense `ErrorCode`s.
 - **Notes** (decisions 23, 26, 27): no store field; an optional "note for every row" goes first
   (prefilled with a detected store name), then the row's note; over 64 characters (one constant,
