@@ -44,7 +44,7 @@ every device (decided 2026-12-25), so these values sync as their exact strings l
 |---|---|---|---|---|
 | `akon-money.showTransactionIds` | show expense ids | Kotlin | | yes (expense ids stay local and may differ per device) |
 | `akon-money.modifiableTagIds` | allow editing tag ids | Kotlin | | yes (tag numbers are synced) |
-| `akon-money.categories` | the category names | Kotlin | | yes |
+| `akon-money.categories` | the category names | Kotlin; Rust writes the default order once when it creates a new database (ADR 0033) | | yes (a join does not count the untouched default order as data) |
 | `akon-money:income:v1` | income before and now | Kotlin | | yes |
 | `akon-money:income-steps:v1` | income steps | Kotlin | | yes |
 | `akon-money:metrics:projection-method:v1` | the projection method | Kotlin | | yes |
