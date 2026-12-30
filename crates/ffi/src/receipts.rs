@@ -112,6 +112,13 @@ pub struct ReceiptRowOut {
     pub repaired: bool,
     /// The printed price is above the printed total (kept as printed; worth a look).
     pub above_total: bool,
+    /// The amount may be a running balance (no BALANCE header says so): kept for the owner to
+    /// decide; `other_amount_minor` is the transaction amount printed before it.
+    pub maybe_balance: bool,
+    pub other_amount_minor: Option<i64>,
+    /// The row may be a payment or a credit: kept, not included (`included` false) until the
+    /// owner checks it.
+    pub maybe_credit: bool,
 }
 
 #[derive(uniffi::Record, Debug, Clone, PartialEq)]
@@ -206,6 +213,9 @@ fn into_out(parsed: receipt::Parse, currency_code: &str) -> ReceiptParseOut {
                 included: row.included,
                 repaired: row.repaired,
                 above_total: row.above_total,
+                maybe_balance: row.maybe_balance,
+                other_amount_minor: row.other_amount_minor,
+                maybe_credit: row.maybe_credit,
             })
             .collect(),
         currency_code: currency_code.to_string(),
