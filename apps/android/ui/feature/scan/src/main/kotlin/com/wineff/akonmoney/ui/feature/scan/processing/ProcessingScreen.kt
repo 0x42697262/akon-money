@@ -191,13 +191,14 @@ private fun Reading(state: ProcessingState, actions: ProcessingActions) {
             Step(
                 stringResource(R.string.processing_step_text),
                 active = state.step == ProcessingStep.Reading,
-                done =
-                state.step != ProcessingStep.Reading,
+                done = state.step != ProcessingStep.Reading,
+                fraction = state.fraction,
             )
             Step(
                 stringResource(R.string.processing_step_rows),
                 active = state.step == ProcessingStep.Understanding,
                 done = false,
+                fraction = state.fraction,
             )
         }
         LinearProgressIndicator(progress = { state.fraction }, modifier = Modifier.fillMaxWidth())
@@ -223,7 +224,7 @@ private fun Reading(state: ProcessingState, actions: ProcessingActions) {
 }
 
 @Composable
-private fun Step(label: String, active: Boolean, done: Boolean) {
+private fun Step(label: String, active: Boolean, done: Boolean, fraction: Float) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
@@ -231,7 +232,12 @@ private fun Step(label: String, active: Boolean, done: Boolean) {
         Box(modifier = Modifier.size(StepIconSize), contentAlignment = Alignment.Center) {
             when {
                 done -> Icon(ScanIcons.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                active -> CircularProgressIndicator(modifier = Modifier.size(StepIconSize), strokeWidth = StepStroke)
+                active ->
+                    CircularProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.size(StepIconSize),
+                        strokeWidth = StepStroke,
+                    )
             }
         }
         Text(
