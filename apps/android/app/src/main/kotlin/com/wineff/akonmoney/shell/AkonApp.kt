@@ -148,19 +148,23 @@ private fun AppShell(container: AppContainer, openRequests: MutableStateFlow<Str
                 SlideTransition(navigator)
                 sheet?.let { route ->
                     val id = sheetId
-                    val owner = rememberSheetOwner(id, sheetStores)
-                    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                        val dismiss = {
-                            sheet = null
-                            sheetStores.release(id)
-                        }
-                        when (route) {
-                            is Route.AddExpense -> AddExpenseSheet(route = route, onDismiss = dismiss)
-                            else -> AddChooserSheet(onDismiss = dismiss)
-                        }
+                    RouteSheet(route, id, sheetStores) {
+                        sheet = null
+                        sheetStores.release(id)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RouteSheet(route: Route, id: Int, sheetStores: SheetStores, onDismiss: () -> Unit) {
+    val owner = rememberSheetOwner(id, sheetStores)
+    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+        when (route) {
+            is Route.AddExpense -> AddExpenseSheet(route = route, onDismiss = onDismiss)
+            else -> AddChooserSheet(onDismiss = onDismiss)
         }
     }
 }
@@ -197,9 +201,7 @@ internal class AppRouteNavigator(
     override fun navigate(route: Route) {
         logScreenOpen(log, route)
         when (route) {
-            is Route.AddExpense -> openSheet(route)
-
-            Route.AddChooser -> openSheet(route)
+            is Route.AddExpense, Route.AddChooser -> openSheet(route)
 
             is Route.EditExpense, is Route.NewExpenseForm -> navigator.push(EditorScreen(route))
 
