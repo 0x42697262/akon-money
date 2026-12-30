@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use chrono::NaiveDate;
-use receipt::parse::{Problem, RowKind, VatStatus};
+use receipt::parse::{money_tokens, Problem, RowFlag, RowKind, VatStatus};
 use receipt::{parse, OcrPage, Options};
 use serde_json::Value;
 
@@ -252,6 +252,13 @@ struct Totals {
     stores_ok: usize,
     reconciled: usize,
     several: usize,
+    flagged_rows: usize,
+    flagged_max: usize,
+    receipts_with_flagged: usize,
+    by_flag: Vec<(RowFlag, usize)>,
+    lines: usize,
+    accounted: usize,
+    expected_only_unchecked: usize,
     ambiguous: usize,
     vat_unsure: usize,
     parse_micros: u128,
@@ -315,6 +322,18 @@ fn main() {
             .collect();
         let expected = expected_rows(label);
         let (matched, amount_only, unjudgeable, known) = match_rows(&expected, &predicted);
+        let every_row: Vec<Predicted> = parsed
+            .rows
+            .iter()
+            .map(|row| Predicted {
+                name: row.name.clone(),
+                note: row.note.clone(),
+                amount: row.amount_minor,
+                kind: row.kind,
+            })
+            .collect();
+        let (matched_any, _, _, _) = match_rows(&expected, &every_row);
+        totals.expected_only_unchecked += matched_any.saturating_sub(matched);
         totals.expected_rows += known;
         totals.predicted_rows += predicted.len() - unjudgeable;
         totals.matched += matched;
@@ -325,6 +344,20 @@ fn main() {
         totals.total_ok += usize::from(parsed.reconciliation.total_minor == key_total);
         totals.reconciled += usize::from(parsed.reconciliation.rows_match_total);
         totals.several += usize::from(parsed.problems.contains(&Problem::SeveralReceipts));
+        let flagged: Vec<&receipt::parse::Row> = parsed.rows.iter().filter(|row| !row.flags.is_empty()).collect();
+        totals.flagged_rows += flagged.len();
+        totals.flagged_max = totals.flagged_max.max(flagged.len());
+        totals.receipts_with_flagged += usize::from(!flagged.is_empty());
+        for row in &flagged {
+            for flag in &row.flags {
+                match totals.by_flag.iter_mut().find(|(known, _)| known == flag) {
+                    Some((_, count)) => *count += 1,
+                    None => totals.by_flag.push((*flag, 1)),
+                }
+            }
+        }
+        totals.lines += parsed.lines.len();
+        totals.accounted += usize::from(money_tokens(&page, 2).len() == parsed.rows.len() + parsed.lines.len());
         totals.ambiguous += usize::from(parsed.problems.contains(&Problem::AmbiguousSigns));
         totals.vat_unsure += usize::from(parsed.vat == VatStatus::Unsure);
         let service = to_minor(&label["service_charge"]).filter(|minor| *minor != 0);
@@ -408,5 +441,25 @@ fn main() {
     println!("| flagged as several receipts | {}/{count} |", totals.several);
     println!("| VAT unsure (row included) | {}/{count} |", totals.vat_unsure);
     println!("| flagged ambiguous signs | {}/{count} |", totals.ambiguous);
+    println!(
+        "| unchecked flagged rows | {} in all, {:.1} per receipt, at most {} ({}/{count} receipts have any) |",
+        totals.flagged_rows,
+        ratio_of(totals.flagged_rows, count),
+        totals.flagged_max,
+        totals.receipts_with_flagged
+    );
+    let mut by_flag = totals.by_flag.clone();
+    by_flag.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    println!(
+        "| … by flag | {} |",
+        by_flag.iter().map(|(flag, count)| format!("{flag:?} {count}")).collect::<Vec<_>>().join(", ")
+    );
+    println!("| expected rows found only among the unchecked | {} |", totals.expected_only_unchecked);
+    println!(
+        "| recognized lines (not used) | {} in all, {:.1} per receipt |",
+        totals.lines,
+        ratio_of(totals.lines, count)
+    );
+    println!("| every amount accounted for (decision 33) | {}/{count} |", totals.accounted);
     println!("| parse time, mean | {} µs |", totals.parse_micros / count.max(1) as u128);
 }
