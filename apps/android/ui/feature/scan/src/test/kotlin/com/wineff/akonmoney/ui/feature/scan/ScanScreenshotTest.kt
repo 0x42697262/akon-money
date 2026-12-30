@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -16,15 +17,18 @@ import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
 import com.wineff.akonmoney.domain.model.ScanSpeed
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.scan.ScanFailure
 import com.wineff.akonmoney.domain.scan.ScanReader
 import com.wineff.akonmoney.domain.scan.ScanSettings
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheetContent
+import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
 import com.wineff.akonmoney.ui.core.navigation.ScanSource
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.scan.capture.CameraOverlay
 import com.wineff.akonmoney.ui.feature.scan.capture.CaptureActions
+import com.wineff.akonmoney.ui.feature.scan.capture.CaptureFailedContent
 import com.wineff.akonmoney.ui.feature.scan.capture.CaptureStep
 import com.wineff.akonmoney.ui.feature.scan.capture.CaptureViewModel
 import com.wineff.akonmoney.ui.feature.scan.capture.CropActions
@@ -139,6 +143,7 @@ class ScanScreenshotTest {
     fun reviewLargeText() = capture("review-200") { ReviewContent(reviewState(), ReviewActions(), SnackbarHostState()) }
 
     @Test
+    @Config(qualifiers = TALL_QUALIFIERS)
     fun reviewNotUsedOpen() = capture("review-not-used") {
         val state = reviewState()
         ReviewContent(
@@ -238,6 +243,35 @@ class ScanScreenshotTest {
     @Test
     fun processingFailed() = capture("processing-failed") {
         ProcessingContent(ProcessingState(failure = ScanFailure.Error(ErrorCode.ScanReaderFailed)), ProcessingActions())
+    }
+
+    @Test
+    fun galleryPhotoUnreadable() = capture("capture-failed-gallery") {
+        CaptureFailedContent(ScanSource.Gallery, ErrorCode.FileFailed, onRetry = {}, onClose = {})
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun shutterFailedLargeText() = capture("capture-failed-camera-200") {
+        CaptureFailedContent(ScanSource.Camera, null, onRetry = {}, onClose = {})
+    }
+
+    @Test
+    @Config(qualifiers = TALL_QUALIFIERS)
+    fun reviewSwipeOffNoTags() = capture("review-swipe-off-no-tags") {
+        CompositionLocalProvider(LocalSwipeDelete provides SwipeDelete.Off) {
+            val state = reviewState()
+            ReviewContent(
+                state.copy(
+                    rows = state.rows.take(2).map { it.copy(suggested = false) },
+                    suggestTags = false,
+                    sharedNoteOpen = false,
+                    sharedExample = null,
+                ),
+                ReviewActions(),
+                SnackbarHostState(),
+            )
+        }
     }
 
     @Test

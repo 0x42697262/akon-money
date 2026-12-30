@@ -63,6 +63,7 @@ class ReviewViewModel(
     private val picker = MutableStateFlow<TagPickerState?>(null)
     private val highlighted = MutableStateFlow<Long?>(null)
     private val saving = MutableStateFlow(false)
+    private val closed = MutableStateFlow(false)
     private val currencies = MutableStateFlow<List<Currency>>(emptyList())
     private var undoSnapshot: SavedReview? = null
     private var lastNotes: Map<Long, ScanNote> = emptyMap()
@@ -111,7 +112,7 @@ class ReviewViewModel(
         }
 
     val state: StateFlow<ReviewState> =
-        combine(review, derived, ui, tagData, combine(currencies, settings.settings(), ::Pair)) {
+        combine(review, derived, ui, tagData, combine(currencies, settings.settings(), closed, ::Triple)) {
                 current,
                 computed,
                 flags,
@@ -119,7 +120,7 @@ class ReviewViewModel(
                 extra,
             ->
             if (current == null) {
-                ReviewState(load = ReviewLoad.Gone)
+                ReviewState(load = if (extra.third) ReviewLoad.Closed else ReviewLoad.Gone)
             } else {
                 ReviewStates.build(
                     ReviewInputs(
@@ -193,7 +194,7 @@ class ReviewViewModel(
 
     private fun change(undoable: Boolean = false, block: (SavedReview) -> SavedReview) {
         val current = review.value ?: return
-        if (undoable) undoSnapshot = current
+        undoSnapshot = if (undoable) current else null
         review.value = block(current)
     }
 
@@ -473,6 +474,7 @@ class ReviewViewModel(
 
     fun discard() {
         dialog.value = null
+        closed.value = true
         review.value = null
         send(ReviewEvent.Close)
     }
@@ -485,6 +487,7 @@ class ReviewViewModel(
             try {
                 val drafts = rows.map { row -> draftOf(current, row) }
                 val saved = scans.saveAll(drafts)
+                closed.value = true
                 review.value = null
                 eventChannel.send(ReviewEvent.Saved(saved))
             } catch (error: DomainError) {

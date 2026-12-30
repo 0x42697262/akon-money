@@ -42,8 +42,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.ScanLineReason
 import com.wineff.akonmoney.domain.model.ScanProblem
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
+import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.SwipeToDeleteBox
 import com.wineff.akonmoney.ui.core.format.DateFormats
@@ -278,7 +280,12 @@ private fun Banners(state: ReviewState, actions: ReviewActions) {
         state.problems.forEach { problem ->
             Banner(ScanIcons.Warning, stringResource(problemText(problem)), warm = true)
         }
-        Banner(AkonIcons.Info, stringResource(R.string.review_history_info))
+        Banner(
+            AkonIcons.Info,
+            stringResource(
+                if (state.suggestTags) R.string.review_history_info else R.string.review_history_info_no_tags,
+            ),
+        )
     }
 }
 
@@ -346,8 +353,10 @@ private fun AddRowFooter(actions: ReviewActions) {
             onClick = actions.onAddRow,
             modifier = Modifier.fillMaxWidth().testTag(TestTags.SCAN_REVIEW_ADD_ROW),
         ) { Text(text = stringResource(R.string.review_add_row)) }
+        val swipeOff = LocalSwipeDelete.current == SwipeDelete.Off
         Text(
-            text = stringResource(R.string.review_gesture_hint),
+            text =
+            stringResource(if (swipeOff) R.string.review_gesture_hint_no_swipe else R.string.review_gesture_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = MaterialTheme.padding.small),

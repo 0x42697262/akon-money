@@ -6,6 +6,8 @@ import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ScanCrop
+import com.wineff.akonmoney.domain.model.ScanLine
+import com.wineff.akonmoney.domain.model.ScanLineReason
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.scan.ScanProgress
 import com.wineff.akonmoney.domain.scan.ScanSession
@@ -294,7 +296,7 @@ class ReviewViewModelTest {
         assertEquals(LocalTime.of(19, 42), drafts.first().spentAt.toLocalTime())
         assertTrue(drafts.none { it.notes.contains("VAT") }, "the unchecked VAT row is not saved")
         advanceUntilIdle()
-        assertEquals(ReviewLoad.Gone, viewModel.state.value.load)
+        assertEquals(ReviewLoad.Closed, viewModel.state.value.load)
     }
 
     @Test
@@ -362,7 +364,7 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `discard asks first when there are rows`() = runTest(dispatcher) {
+    fun `discard asks first when there are rows, then leaves exactly once`() = runTest(dispatcher) {
         val viewModel = loaded()
         viewModel.requestDiscard()
         advanceUntilIdle()
@@ -370,6 +372,95 @@ class ReviewViewModelTest {
         viewModel.events.test {
             viewModel.discard()
             assertEquals(ReviewEvent.Close, awaitItem())
+            advanceUntilIdle()
+            expectNoEvents()
         }
+        assertEquals(ReviewLoad.Closed, viewModel.state.value.load, "not Gone, which would go back a second time")
+    }
+
+    @Test
+    fun `a saved review is closed, not gone`() = runTest(dispatcher) {
+        val viewModel = loaded()
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(ReviewLoad.Closed, viewModel.state.value.load)
+    }
+
+    @Test
+    fun `the note shortened mark shows when the shared note pushes a row past 64 characters`() = runTest(dispatcher) {
+        scans.parse =
+            receipt(listOf(row("SUPER LONG ITEM NAME FROM A VERY WORDY RECEIPT PRINTER", 10_000)), total = null)
+        val viewModel = loaded()
+        viewModel.setSharedNote("Kusina Verde Restaurant and Cafe")
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.rows.single().noteShortened)
+        viewModel.removeSharedNote()
+        advanceUntilIdle()
+        assertEquals(false, viewModel.state.value.rows.single().noteShortened)
+    }
+
+    @Test
+    fun `rows on different dates have no header date and each row shows its date`() = runTest(dispatcher) {
+        val other = row("TURON", 3_000).copy(date = RECEIPT_DATE.minusDays(2))
+        scans.parse = receipt(listOf(row("HALO-HALO", 12_000), other), total = null)
+        val viewModel = loaded()
+        val state = viewModel.state.value
+        assertNull(state.headerDate)
+        assertTrue(state.rows.all { it.showDate })
+        viewModel.toggleIncluded(2)
+        advanceUntilIdle()
+        assertEquals(RECEIPT_DATE, viewModel.state.value.headerDate, "only saved rows decide the header date")
+        assertEquals(false, viewModel.state.value.rows.first().showDate)
+    }
+
+    @Test
+    fun `a negative not used line becomes a row of its exact magnitude`() = runTest(dispatcher) {
+        scans.parse =
+            receipt().copy(lines = listOf(ScanLine("MEMBER DISC", -2_050, ScanLineReason.Discount)))
+        val viewModel = loaded()
+        viewModel.addLine(0)
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(DraftAmount.Minor(2_050), scans.saved.single().last().amount)
+        assertEquals("Kusina Verde · MEMBER DISC", scans.saved.single().last().notes)
+    }
+
+    @Test
+    fun `skip all duplicates can be undone`() = runTest(dispatcher) {
+        scans.duplicateNotes =
+            mapOf("PNCT CANTON" to expense(9, 24_500, "Pancit"), "LUMPIA SHNGHI" to expense(10, 67_000, "Lumpia"))
+        val viewModel = loaded()
+        viewModel.skipAllDuplicates()
+        advanceUntilIdle()
+        assertEquals(3, viewModel.state.value.savedCount)
+        viewModel.undo()
+        advanceUntilIdle()
+        assertEquals(5, viewModel.state.value.savedCount)
+        assertEquals(2, viewModel.state.value.duplicateCount)
+    }
+
+    @Test
+    fun `a later change clears the undo, so undo never reverts it`() = runTest(dispatcher) {
+        val viewModel = loaded()
+        viewModel.deleteRow(2)
+        viewModel.toggleIncluded(6)
+        viewModel.undo()
+        advanceUntilIdle()
+        val state = viewModel.state.value
+        assertEquals(5, state.rows.size, "the delete stays: a later change ended the undo window")
+        assertEquals(true, state.rows.last().included)
+    }
+
+    @Test
+    fun `the selection survives process death`() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val first = loaded(saved)
+        first.startSelection(2)
+        first.toggleSelection(3)
+        advanceUntilIdle()
+        val restored = review(session(this, scans), saved.afterProcessDeath())
+        advanceUntilIdle()
+        assertEquals(true, restored.state.value.selecting)
+        assertEquals(listOf(2L, 3L), restored.state.value.rows.filter { it.selected }.map { it.id })
     }
 }

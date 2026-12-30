@@ -13,7 +13,7 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import java.time.LocalDate
 
-enum class ReviewLoad { Loading, Content, Gone }
+enum class ReviewLoad { Loading, Content, Gone, Closed }
 
 @Immutable
 data class DuplicateUi(val expense: Expense, val choice: DuplicateChoice)
