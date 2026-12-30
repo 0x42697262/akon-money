@@ -125,6 +125,17 @@ pub(crate) fn is_item_count(text: &str) -> bool {
     NOT_TOTAL.found_in(&chars(text))
 }
 
+/// A header word's usual marker: `:`, `#`, `.`, `NO` or `ID` right after it ("TERMINAL ID",
+/// "BATCH NO", "DATE:"). Without it the word may be part of a name ("NAIA TERMINAL 3 PARKING",
+/// "DATE NIGHT RESTO", "BATCH COFFEE").
+fn marked(word: &'static str) -> Pat {
+    seq([
+        ci(word),
+        star(one(space)),
+        alt([one(|ch| ":#.".contains(ch)), seq([ci("NO"), Pat::Boundary]), seq([ci("ID"), Pat::Boundary])]),
+    ])
+}
+
 /// Header and terminal lines that carry numbers but are never items (TIN, MIN, dates, batch...).
 static HEADER_NOISE: LazyLock<Pat> = LazyLock::new(|| {
     seq([
@@ -134,27 +145,27 @@ static HEADER_NOISE: LazyLock<Pat> = LazyLock::new(|| {
             ci("VAT REG"),
             seq([ci("MIN"), star(one(space)), one(|ch| ":#".contains(ch))]),
             seq([ci("S"), opt(lit("/")), ci("N"), star(one(space)), one(|ch| ":#".contains(ch))]),
-            ci("PTU"),
-            ci("ACCRED"),
-            ci("PERMIT"),
-            ci("DATE"),
-            seq([ci("TIME"), Pat::Boundary]),
-            ci("TRANSACTION"),
-            ci("TERMINAL"),
-            ci("CASHIER"),
+            marked("PTU"),
+            marked("ACCRED"),
+            marked("PERMIT"),
+            marked("DATE"),
+            marked("TIME"),
+            marked("TRANSACTION"),
+            marked("TERMINAL"),
+            marked("CASHIER"),
             ci("INVOICE NO"),
             ci("OR NO"),
             seq([ci("SI"), opt(lit(" ")), ci("NO")]),
-            ci("ISSUED"),
-            ci("VALID"),
-            ci("BATCH"),
-            ci("TRACE"),
+            marked("ISSUED"),
+            marked("VALID"),
+            marked("BATCH"),
+            marked("TRACE"),
             seq([ci("REF"), star(one(space)), alt([ci("NO"), lit("#")])]),
-            ci("APPR"),
-            ci("APPROVAL"),
-            ci("MERCHANT"),
+            marked("APPR"),
+            marked("APPROVAL"),
+            marked("MERCHANT"),
             ci("CARD NO"),
-            ci("EXPIRY"),
+            marked("EXPIRY"),
         ]),
     ])
 });
@@ -296,6 +307,12 @@ mod tests {
         assert!(is_header_noise("VAT REG TIN: 000-111-222-000"));
         assert!(is_header_noise("Date: 12/28/2026"));
         assert!(!is_header_noise("UPDATE"));
+        assert!(is_header_noise("TERMINAL ID: 77881122"));
+        assert!(is_header_noise("BATCH NO: 000123"));
+        assert!(!is_header_noise("Dec 28 NAIA TERMINAL 3 PARKING"));
+        assert!(!is_header_noise("DATE NIGHT RESTO"));
+        assert!(!is_header_noise("BATCH COFFEE"));
+        assert!(!is_header_noise("DATES 250G"));
         assert!(!is_header_noise("OVERTIME PAY"));
         assert!(looks_like_date_and_time("12/28/2026 7:45 PM"));
         assert!(!looks_like_date_and_time("12/28/2026"));
