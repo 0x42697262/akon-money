@@ -232,6 +232,7 @@ private fun Step(label: String, active: Boolean, done: Boolean, fraction: Float)
         Box(modifier = Modifier.size(StepIconSize), contentAlignment = Alignment.Center) {
             when {
                 done -> Icon(ScanIcons.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+
                 active ->
                     CircularProgressIndicator(
                         progress = { fraction },
