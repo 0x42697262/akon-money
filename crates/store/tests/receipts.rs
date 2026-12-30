@@ -188,6 +188,61 @@ fn a_row_without_item_words_is_only_a_possible_duplicate() {
 }
 
 #[test]
+fn the_store_words_are_left_out_of_the_past_note_too() {
+    let mut conn = mem();
+    let bucket = add(&mut conn, 49_900, "Jollibee · Chickenjoy", "2026-12-12", &[]);
+    let found = receipt_matches::duplicates(
+        &conn,
+        &[from_store(49_900, "2026-12-12", "Jollibee", "Chickenjoy Bucket")],
+        &manila(),
+    )
+    .unwrap();
+    assert_eq!(flagged(&found), [(0, bucket, DuplicateMatch::Likely)]);
+}
+
+#[test]
+fn a_likely_match_beats_a_closer_possible_one_and_the_closest_date_wins_among_likely_ones() {
+    let mut conn = mem();
+    let fries_far = add(&mut conn, 9_900, "Fries", "2026-12-12", &[]);
+    add(&mut conn, 9_900, "", "2026-12-13", &[]);
+    let closer = add(&mut conn, 7_700, "Taxi", "2026-12-13", &[]);
+    add(&mut conn, 7_700, "Taxi", "2026-12-14", &[]);
+
+    let found = receipt_matches::duplicates(
+        &conn,
+        &[query(9_900, "2026-12-13", "FRIES"), query(7_700, "2026-12-13", "taxi")],
+        &manila(),
+    )
+    .unwrap();
+
+    assert_eq!(flagged(&found), [(0, fries_far, DuplicateMatch::Likely), (1, closer, DuplicateMatch::Likely)]);
+}
+
+#[test]
+fn a_worded_row_against_a_past_expense_without_words_is_possible() {
+    let mut conn = mem();
+    let quick = add(&mut conn, 32_000, "", "2026-12-12T19:00:00+08:00", &[]);
+    let found =
+        receipt_matches::duplicates(&conn, &[from_store(32_000, "2026-12-12", "Kusina Verde", "Sinigang")], &manila())
+            .unwrap();
+    assert_eq!(flagged(&found), [(0, quick, DuplicateMatch::Possible)]);
+}
+
+#[test]
+fn a_slip_is_likely_when_its_store_names_the_past_expense_and_possible_otherwise() {
+    let mut conn = mem();
+    let same_store = add(&mut conn, 125_050, "Mercury Drug · vitamins", "2026-12-12", &[]);
+    let other_store = add(&mut conn, 88_800, "SM Supermarket", "2026-12-12", &[]);
+    let found = receipt_matches::duplicates(
+        &conn,
+        &[from_store(125_050, "2026-12-12", "MERCURY DRUG", ""), from_store(88_800, "2026-12-12", "MERCURY DRUG", "")],
+        &manila(),
+    )
+    .unwrap();
+    assert_eq!(flagged(&found), [(0, same_store, DuplicateMatch::Likely), (1, other_store, DuplicateMatch::Possible)]);
+}
+
+#[test]
 fn the_window_ends_one_local_day_either_side() {
     let mut conn = mem();
     add(&mut conn, 100, "Taxi", "2026-12-11T23:59:59+08:00", &[]);

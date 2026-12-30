@@ -17,8 +17,13 @@
 //! date within one day of the row's (device zone). The words of the "note for every row" (the
 //! store) are left out on both sides, so two items from one store never agree by the store alone.
 //! - **Likely:** the item words agree (Jaccard ≥ ½).
-//! - **Possible:** the row or the expense has no item words (a row without a note, `12.5`): the
-//!   amount and the date are all there is to compare (decision 22: every row can be flagged).
+//!   A row without item words but with a store (a card slip) is likely too when at least half of
+//!   the store's words are in the expense's note ("Mercury Drug · vitamins").
+//! - **Possible:** the row or the expense has no item words (a row without a note, `12.5`), or a
+//!   slip's store is not in the expense's note: the amount and the date are all there is to
+//!   compare (decision 22: every row can be flagged). A slip against another store's expense stays
+//!   possible on purpose: a quick manual entry often names no store ("groceries"), and a missed
+//!   duplicate counts the money twice while a possible flag costs one tap ("Keep both").
 //! - Different item words: not a duplicate.
 //!
 //! A likely match wins over a possible one, then the closest date, then the latest id.
@@ -26,7 +31,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate};
-use receipt::text::{as_set, key, parts, similar, token_set};
+use receipt::text::{as_set, key, parts, shared as shared_count, similar, token_set};
 use rusqlite::Connection;
 use zone::DeviceZone;
 
@@ -184,7 +189,11 @@ pub fn duplicates(conn: &Connection, rows: &[DuplicateQuery], zone: &DeviceZone)
                     return None;
                 }
                 let theirs = item_words(&candidate.tokens, &shared);
-                let matched = if tokens.is_empty() || theirs.is_empty() {
+                let same_store =
+                    !shared.is_empty() && shared_count(&shared, &candidate.tokens).saturating_mul(2) >= shared.len();
+                let matched = if tokens.is_empty() && same_store {
+                    DuplicateMatch::Likely
+                } else if tokens.is_empty() || theirs.is_empty() {
                     DuplicateMatch::Possible
                 } else if similar(&tokens, &theirs) {
                     DuplicateMatch::Likely
