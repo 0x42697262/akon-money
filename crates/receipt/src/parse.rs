@@ -18,7 +18,7 @@ use chrono::{NaiveDate, NaiveTime};
 
 use crate::dates;
 use crate::input::{clean, OcrPage};
-use crate::keywords::{classify, norm, Role, TOTAL_PRIORITY, VAT_AMOUNT_KEYWORDS, VAT_BASE_KEYWORDS};
+use crate::keywords::{classify, keyword_led, norm, Role, TOTAL_PRIORITY, VAT_AMOUNT_KEYWORDS, VAT_BASE_KEYWORDS};
 use crate::money::{rescale, scan_chars, PRINTED_DECIMALS};
 use crate::note::{collapse, quantity_part, row_note};
 use crate::pattern::{chars, slice};
@@ -413,9 +413,9 @@ struct Item {
     quantity: Option<Quantity>,
     repaired: bool,
     flags: Vec<RowFlag>,
-    /// A credit word made it a possible credit (cleared when the rows add up to the total only
-    /// with it).
-    credit_word: bool,
+    /// A word made it unsure (a credit word, or a keyword with other words after it): the flag is
+    /// cleared when the rows add up to the printed total only with it.
+    word_flag: bool,
 }
 
 impl Item {
@@ -1121,6 +1121,20 @@ fn several_receipts(infos: &[Info], roles: &[Option<(Role, &'static str)>], colu
     })
 }
 
+/// The flags a row's words give it, and whether a word gave them: a credit word (`MaybeCredit`),
+/// a keyword followed by other words (`MaybeSummary`).
+fn word_flags(label: &str) -> (Vec<RowFlag>, bool) {
+    let mut flags = Vec::new();
+    if is_credit_label(label) {
+        flags.push(RowFlag::MaybeCredit);
+    }
+    if keyword_led(label) {
+        flags.push(RowFlag::MaybeSummary);
+    }
+    let word_flag = !flags.is_empty();
+    (flags, word_flag)
+}
+
 fn item_of(info: &Info, token: Token, amount: i64, flags: Vec<RowFlag>) -> Item {
     Item {
         name: collapse(&info.label),
@@ -1131,7 +1145,7 @@ fn item_of(info: &Info, token: Token, amount: i64, flags: Vec<RowFlag>) -> Item 
         quantity: None,
         repaired: info.repaired,
         flags,
-        credit_word: false,
+        word_flag: false,
     }
 }
 
@@ -1229,6 +1243,31 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
             }
             continue;
         }
+        let all_free = (0..info.amounts.len()).all(|position| ledger.is_free((index, position)));
+        let named_amounts = info.pairs.len() >= 2
+            && info.pairs.iter().all(|(label, _)| {
+                let name = without_leading_number(label);
+                has_word(&name) && !is_quantity_only(&name) && classify(label).is_none()
+            })
+            && info.amounts.iter().all(|amount| amount.minor > 0 && !amount.credit);
+        if named_amounts && all_free {
+            for (position, (label, minor)) in info.pairs.iter().enumerate() {
+                ledger.take((index, position), Use::Row);
+                let (flags, word_flag) = word_flags(label);
+                items.push(Item {
+                    name: collapse(&trim_label(&without_leading_number(label))),
+                    amount: *minor,
+                    row: index,
+                    token: (index, position),
+                    detail: None,
+                    quantity: None,
+                    repaired: info.repaired,
+                    flags,
+                    word_flag,
+                });
+            }
+            continue;
+        }
         let credit_word = is_credit_label(&info.label);
         if last.credit || (last.minor > 0 && credit_word && is_thanks(&info.label)) {
             ledger.take(token, Use::Line(LineReason::Credit));
@@ -1249,7 +1288,20 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         if quantity_only && info.amounts.len() == 1 && follows_item {
             if let Some(item) = items.last_mut().filter(|item| item.detail.is_none() && item.checked()) {
                 item.detail = Some(info.text.clone());
-                ledger.take(token, Use::Line(LineReason::UnitPrice));
+                let count = amount.checked_div(item.amount).filter(|count| *count > 1);
+                let line_total = count.filter(|_| amount.checked_rem(item.amount) == Some(0));
+                match line_total.and_then(|count| u64::try_from(count).ok()?.checked_mul(MILLI)) {
+                    Some(milli) => {
+                        ledger.retake(item.token, Use::Line(LineReason::UnitPrice));
+                        ledger.take(token, Use::Row);
+                        item.quantity = Some(Quantity { milli, unit_minor: item.amount });
+                        item.amount = amount;
+                        item.token = token;
+                    }
+                    None => {
+                        ledger.take(token, Use::Line(LineReason::UnitPrice));
+                    }
+                }
                 continue;
             }
         }
@@ -1278,7 +1330,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
             ledger.take((index, last_index.saturating_sub(1)), Use::Line(LineReason::UnitPrice));
         }
         ledger.take(token, Use::Row);
-        let flags = if credit_word { vec![RowFlag::MaybeCredit] } else { Vec::new() };
+        let (flags, word_flag) = word_flags(&info.label);
         items.push(Item {
             name: collapse(&name),
             amount,
@@ -1288,7 +1340,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
             quantity,
             repaired: info.repaired,
             flags,
-            credit_word,
+            word_flag,
         });
     }
     let positives = items.iter().filter(|item| !item.flagged(RowFlag::MaybeBalance)).count();
@@ -1296,7 +1348,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let mut ambiguous_signs = false;
     if list_mode {
         for item in items.iter_mut().filter(|item| !item.flagged(RowFlag::MaybeBalance)) {
-            ambiguous_signs |= !item.credit_word;
+            ambiguous_signs |= !item.word_flag;
             if !item.flagged(RowFlag::MaybeCredit) {
                 item.flags.push(RowFlag::MaybeCredit);
             }
@@ -1326,17 +1378,33 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let included_amounts: Vec<i64> = items.iter().filter(|item| item.checked()).map(|item| item.amount).collect();
     let picked = pick_total(&summary, &included_amounts, &infos, &roles, &ledger);
     let printed_total = picked.filter(|(_, source, _)| source.printed()).map(|(minor, _, _)| minor);
-    let with_credit_words = checked_sum(
-        items
-            .iter()
-            .filter(|item| item.checked() || (item.credit_word && item.flags.len() == 1))
-            .map(|item| item.amount),
-    );
-    if !list_mode && printed_total.is_some() && with_credit_words == printed_total {
-        for item in items.iter_mut().filter(|item| item.credit_word) {
-            item.flags.retain(|flag| *flag != RowFlag::MaybeCredit);
+    let word_only = |item: &Item| {
+        item.word_flag && item.flags.iter().all(|flag| matches!(flag, RowFlag::MaybeCredit | RowFlag::MaybeSummary))
+    };
+    let with_word_rows =
+        checked_sum(items.iter().filter(|item| item.checked() || word_only(item)).map(|item| item.amount));
+    if !list_mode && printed_total.is_some() && with_word_rows == printed_total {
+        for item in items.iter_mut().filter(|item| word_only(item)) {
+            item.flags.clear();
         }
     }
+    let undated_after_total = infos
+        .iter()
+        .enumerate()
+        .skip(first_summary.saturating_add(1))
+        .filter(|(index, info)| {
+            let free_last = info.last_index().is_some_and(|last| ledger.is_free((*index, last)));
+            let in_column =
+                info.last().is_some_and(|last| last.right_x >= column_left && last.minor > 0 && !last.credit);
+            free_last
+                && in_column
+                && roles.get(*index).copied().flatten().is_none()
+                && !is_header_noise(&info.text)
+                && !bare_date_line(info, today)
+        })
+        .count();
+    let paid_here = roles.iter().any(|role| matches!(role, Some((Role::Tender, _))));
+    rows_after_total |= !paid_here && undated_after_total >= MIN_DATED_ROWS;
     let explained = infos
         .iter()
         .enumerate()
@@ -1365,8 +1433,20 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let items_sum = checked_sum(items.iter().filter(|item| item.checked()).map(|item| item.amount));
     let token_value =
         |(row, index): Token| infos.get(row).and_then(|info| info.amounts.get(index)).map(|amount| amount.minor);
+    let slip_value = picked.and_then(|(_, _, token)| token).and_then(token_value);
+    let item_area_unplaced = infos.iter().enumerate().take(first_summary).any(|(row, info)| {
+        let candidate_row = !is_header_noise(&info.text) && !bare_date_line(info, today);
+        candidate_row
+            && info.amounts.iter().enumerate().any(|(index, amount)| {
+                let in_column = amount.right_x >= column_left && amount.minor > 0 && !amount.credit;
+                ledger.is_free((row, index)) && in_column && Some(amount.minor) != slip_value
+            })
+    });
     let slip_token = picked.and_then(|(_, _, token)| token).filter(|token| {
-        items.is_empty() && !ledger.is_row(*token) && token_value(*token).is_some_and(|minor| minor > 0)
+        items.is_empty()
+            && !item_area_unplaced
+            && !ledger.is_row(*token)
+            && token_value(*token).is_some_and(|minor| minor > 0)
     });
     let slip = slip_token.is_some();
     let mut out: Vec<Row> = items

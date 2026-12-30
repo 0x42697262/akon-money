@@ -685,3 +685,60 @@ fn every_flagged_row_starts_unchecked_and_every_checked_row_is_unflagged() {
         assert!(parsed.rows.iter().all(|row| row.included == row.flags.is_empty()), "{}", layout.name);
     }
 }
+
+#[test]
+fn m1_purchases_named_after_a_keyword_are_rows_and_reconcile_with_the_total() {
+    let cases = [
+        (support::keyword_purchases_bazaar(), vec![("CASH BOX", 45_000), ("CHANGE PURSE", 15_000)]),
+        (
+            support::keyword_purchases_mall(),
+            vec![("POINTS CAFE LATTE", 18_000), ("DISCOUNT VARIETY SOAP", 4_500), ("AMOUNT TOY", 9_900)],
+        ),
+        (support::keyword_purchases_shaker(), vec![("TOTAL GYM SHAKER", 35_000), ("PROTEIN BAR", 12_000)]),
+        (support::keyword_purchases_bike(), vec![("BALANCE BIKE", 250_000), ("HELMET", 80_000)]),
+        (
+            support::keyword_purchases_gifts(),
+            vec![("CREDIT CARD HOLDER", 25_000), ("VOUCHER 1000 GIFT", 100_000), ("GCASH CASH IN FEE", 2_000)],
+        ),
+    ];
+    for (layout, expected) in cases {
+        let parsed = run(&layout);
+        assert!(!parsed.slip, "{}", layout.name);
+        assert_eq!(checked(&parsed), expected, "{}", layout.name);
+        assert!(parsed.reconciliation.rows_match_total, "{}", layout.name);
+        assert!(!parsed.problems.contains(&Problem::SeveralReceipts), "{}", layout.name);
+    }
+}
+
+#[test]
+fn m1_without_a_total_purchases_named_after_a_keyword_are_unchecked_rows_and_no_slip() {
+    let parsed = run(&support::keyword_purchases_list());
+    assert!(!parsed.slip);
+    assert_eq!(checked(&parsed), [("GRAB", 25_000)]);
+    assert_eq!(unchecked(&parsed), [("TOTAL GYM MONTHLY", 150_000), ("BALANCE YOGA CLASS", 80_000)]);
+    assert!(parsed.rows.iter().filter(|row| !row.included).all(|row| row.flags == [RowFlag::MaybeSummary]));
+    assert!(parsed.lines.is_empty(), "{:?}", parsed.lines);
+}
+
+#[test]
+fn l1_undated_rows_after_a_total_in_a_list_raise_rows_after_total() {
+    let parsed = run(&support::undated_rows_after_total());
+    assert!(parsed.problems.contains(&Problem::RowsAfterTotal), "{:?}", parsed.problems);
+    assert!(!parsed.reconciliation.rows_match_total);
+    assert_eq!(unchecked(&parsed), [("WATSONS", 40_000), ("MERCURY DRUG", 50_000)]);
+}
+
+#[test]
+fn l2_two_named_items_on_one_row_are_two_rows() {
+    let parsed = run(&support::two_items_one_row());
+    assert_eq!(checked(&parsed), [("COKE", 5_000), ("SPRITE", 10_000)]);
+    assert!(parsed.reconciliation.rows_match_total);
+}
+
+#[test]
+fn l3_a_quantity_row_with_its_own_line_total_is_the_rows_amount() {
+    let parsed = run(&support::detail_with_line_total());
+    assert_eq!(checked(&parsed), [("ICED TEA · 2 × ₱45", 9_000)]);
+    assert!(parsed.reconciliation.rows_match_total);
+    assert!(parsed.lines.iter().any(|line| line.reason == LineReason::UnitPrice && line.amount_minor == 4_500));
+}

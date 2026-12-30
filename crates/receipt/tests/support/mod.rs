@@ -666,6 +666,90 @@ pub fn above_total_plain() -> Layout {
         .item("TOTAL", "200.00")
 }
 
+pub fn keyword_purchases_bazaar() -> Layout {
+    Layout::new("keyword-purchases-bazaar")
+        .text("BAZAAR")
+        .text("12/07/2026 11:00")
+        .item("CASH BOX", "450.00")
+        .item("CHANGE PURSE", "150.00")
+        .item("TOTAL", "600.00")
+        .item("CASH", "1,000.00")
+        .item("CHANGE", "400.00")
+}
+
+pub fn keyword_purchases_mall() -> Layout {
+    Layout::new("keyword-purchases-mall")
+        .text("MALL")
+        .text("12/07/2026 12:00")
+        .item("POINTS CAFE LATTE", "180.00")
+        .item("DISCOUNT VARIETY SOAP", "45.00")
+        .item("AMOUNT TOY", "99.00")
+        .item("TOTAL", "324.00")
+}
+
+pub fn keyword_purchases_list() -> Layout {
+    Layout::new("keyword-purchases-list")
+        .text("Expenses")
+        .item("TOTAL GYM MONTHLY", "1,500.00")
+        .item("BALANCE YOGA CLASS", "800.00")
+        .item("GRAB", "250.00")
+}
+
+pub fn keyword_purchases_shaker() -> Layout {
+    Layout::new("keyword-purchases-shaker")
+        .text("SPORTS HUB")
+        .text("12/07/2026 13:00")
+        .item("TOTAL GYM SHAKER", "350.00")
+        .item("PROTEIN BAR", "120.00")
+        .item("TOTAL", "470.00")
+}
+
+pub fn keyword_purchases_bike() -> Layout {
+    Layout::new("keyword-purchases-bike")
+        .text("BIKE SHOP")
+        .text("12/07/2026 14:00")
+        .item("BALANCE BIKE", "2,500.00")
+        .item("HELMET", "800.00")
+        .item("TOTAL", "3,300.00")
+}
+
+pub fn keyword_purchases_gifts() -> Layout {
+    Layout::new("keyword-purchases-gifts")
+        .text("GIFT SHOP")
+        .text("12/07/2026 15:00")
+        .item("CREDIT CARD HOLDER", "250.00")
+        .item("VOUCHER 1000 GIFT", "1,000.00")
+        .item("GCASH CASH IN FEE", "20.00")
+        .item("TOTAL", "1,270.00")
+}
+
+pub fn undated_rows_after_total() -> Layout {
+    Layout::new("undated-rows-after-total")
+        .text("Activity")
+        .item("GRAB", "100.00")
+        .item("JOLLIBEE", "200.00")
+        .item("TOTAL", "300.00")
+        .item("WATSONS", "400.00")
+        .item("MERCURY DRUG", "500.00")
+}
+
+pub fn two_items_one_row() -> Layout {
+    Layout::new("two-items-one-row")
+        .text("SARI STORE")
+        .text("12/08/2026 09:00")
+        .segments(&[left(LEFT, "COKE"), right(360.0, "50.00"), left(420.0, "SPRITE"), right(RIGHT, "100.00")])
+        .item("TOTAL", "150.00")
+}
+
+pub fn detail_with_line_total() -> Layout {
+    Layout::new("detail-with-line-total")
+        .text("MILK TEA BAR")
+        .text("12/08/2026 10:00")
+        .item("ICED TEA", "45.00")
+        .item("x2", "90.00")
+        .item("TOTAL", "90.00")
+}
+
 pub fn statement_summary() -> Layout {
     Layout::new("statement-summary")
         .text("CREDIT CARD STATEMENT")
@@ -817,6 +901,15 @@ pub fn all() -> Vec<Layout> {
         due_on_top_undated(),
         debits_salary_total(),
         above_total_plain(),
+        keyword_purchases_bazaar(),
+        keyword_purchases_mall(),
+        keyword_purchases_list(),
+        keyword_purchases_shaker(),
+        keyword_purchases_bike(),
+        keyword_purchases_gifts(),
+        undated_rows_after_total(),
+        two_items_one_row(),
+        detail_with_line_total(),
         statement_summary(),
         statement_balances_only(),
         bills_payment(),
