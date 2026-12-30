@@ -1,0 +1,231 @@
+package com.wineff.akonmoney.ui.feature.scan.capture
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.domain.model.ScanCorner
+import com.wineff.akonmoney.domain.model.ScanCrop
+import com.wineff.akonmoney.domain.model.ScanPreview
+import com.wineff.akonmoney.domain.scan.ScanImages
+import com.wineff.akonmoney.domain.scan.ScanSession
+import com.wineff.akonmoney.ui.core.navigation.ScanSource
+import com.wineff.akonmoney.ui.feature.scan.ScanConstants
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.Serializable
+
+sealed interface CaptureStep {
+    data object Camera : CaptureStep
+
+    data class Permission(val denied: Boolean) : CaptureStep
+
+    data object Picking : CaptureStep
+
+    data object Loading : CaptureStep
+
+    @Immutable
+    data class Crop(val preview: ScanPreview, val corners: List<ScanCorner>, val quarterTurns: Int) : CaptureStep
+}
+
+@Immutable
+data class CaptureState(val source: ScanSource, val step: CaptureStep)
+
+sealed interface CaptureEvent {
+    data object Processing : CaptureEvent
+
+    data object Close : CaptureEvent
+
+    data object PickAgain : CaptureEvent
+
+    data class Error(val code: ErrorCode) : CaptureEvent
+}
+
+data class SavedCapture(
+    val photo: String?,
+    val corners: ArrayList<Float>,
+    val quarterTurns: Int,
+    val capture: Boolean,
+) : Serializable {
+    private companion object {
+        private const val serialVersionUID: Long = 1L
+    }
+}
+
+class CaptureViewModel(
+    private val savedState: SavedStateHandle,
+    private val source: ScanSource,
+    private val images: ScanImages,
+    private val session: ScanSession,
+    cameraAllowed: Boolean,
+) : ViewModel() {
+    private var saved: SavedCapture? = savedState[ScanConstants.CAPTURE_KEY]
+    private val step = MutableStateFlow(initialStep(cameraAllowed))
+    private val eventChannel = Channel<CaptureEvent>(Channel.BUFFERED)
+    private val current = MutableStateFlow(CaptureState(source, step.value))
+
+    val state: StateFlow<CaptureState> = current.asStateFlow()
+    val events: Flow<CaptureEvent> = eventChannel.receiveAsFlow()
+
+    init {
+        viewModelScope.launch { step.collect { current.value = CaptureState(source, it) } }
+        saved?.photo?.let { photo -> load(photo, cornersOf(saved), saved?.quarterTurns ?: 0) }
+    }
+
+    private fun initialStep(cameraAllowed: Boolean): CaptureStep = when {
+        saved?.photo != null -> CaptureStep.Loading
+        source == ScanSource.Gallery -> CaptureStep.Picking
+        cameraAllowed -> CaptureStep.Camera
+        else -> CaptureStep.Permission(denied = false)
+    }
+
+    fun onPermission(granted: Boolean) {
+        step.value = if (granted) CaptureStep.Camera else CaptureStep.Permission(denied = true)
+    }
+
+    fun captureFile(): String = images.newCaptureFile()
+
+    fun onCaptured(path: String) {
+        remember(SavedCapture(path, ArrayList(), 0, capture = true))
+        load(path, defaultCorners(), 0)
+    }
+
+    fun onCaptureFailed() {
+        viewModelScope.launch { eventChannel.send(CaptureEvent.Error(ErrorCode.ScanReaderFailed)) }
+    }
+
+    fun onPicked(uri: String?) {
+        if (uri == null) {
+            if (step.value !is CaptureStep.Crop) viewModelScope.launch { eventChannel.send(CaptureEvent.Close) }
+            return
+        }
+        remember(SavedCapture(uri, ArrayList(), 0, capture = false))
+        load(uri, defaultCorners(), 0)
+    }
+
+    fun moveCorner(index: Int, dx: Float, dy: Float) = updateCrop { crop ->
+        val corners =
+            crop.corners.mapIndexed { position, corner ->
+                if (position == index) {
+                    ScanCorner((corner.x + dx).coerceIn(0f, 1f), (corner.y + dy).coerceIn(0f, 1f))
+                } else {
+                    corner
+                }
+            }
+        crop.copy(corners = corners)
+    }
+
+    fun rotate() = updateCrop { crop ->
+        val turned = crop.corners.map { ScanCorner(1f - it.y, it.x) }
+        val reordered = listOf(turned[LAST], turned[0], turned[1], turned[2])
+        crop.copy(
+            preview = rotatedClockwise(crop.preview),
+            corners = reordered,
+            quarterTurns =
+            (crop.quarterTurns + 1) % TURNS,
+        )
+    }
+
+    fun retake() {
+        val photo = saved?.photo
+        val wasCapture = saved?.capture == true
+        forget()
+        viewModelScope.launch {
+            if (photo != null && wasCapture) images.discard(photo)
+            if (source == ScanSource.Gallery) {
+                step.value = CaptureStep.Picking
+                eventChannel.send(CaptureEvent.PickAgain)
+            } else {
+                step.value = CaptureStep.Camera
+            }
+        }
+    }
+
+    fun use() {
+        val crop = step.value as? CaptureStep.Crop ?: return
+        val photo = saved?.photo ?: return
+        session.start(photo, ScanCrop(crop.corners, crop.quarterTurns))
+        forget()
+        viewModelScope.launch { eventChannel.send(CaptureEvent.Processing) }
+    }
+
+    fun leave() {
+        val photo = saved?.photo
+        val wasCapture = saved?.capture == true
+        forget()
+        if (photo != null && wasCapture) viewModelScope.launch { images.discard(photo) }
+        viewModelScope.launch { eventChannel.send(CaptureEvent.Close) }
+    }
+
+    private fun load(photo: String, corners: List<ScanCorner>, quarterTurns: Int) {
+        step.value = CaptureStep.Loading
+        viewModelScope.launch {
+            try {
+                var preview = images.preview(photo, ScanConstants.PREVIEW_SIDE)
+                repeat(quarterTurns) { preview = rotatedClockwise(preview) }
+                step.value = CaptureStep.Crop(preview, corners, quarterTurns)
+            } catch (error: DomainError) {
+                forget()
+                step.value = if (source == ScanSource.Gallery) CaptureStep.Picking else CaptureStep.Camera
+                eventChannel.send(CaptureEvent.Error(error.code))
+            }
+        }
+    }
+
+    private fun updateCrop(change: (CaptureStep.Crop) -> CaptureStep.Crop) {
+        step.update { value -> if (value is CaptureStep.Crop) change(value) else value }
+        val crop = step.value as? CaptureStep.Crop ?: return
+        saved?.let {
+            val flat = ArrayList(crop.corners.flatMap { corner -> listOf(corner.x, corner.y) })
+            remember(it.copy(corners = flat, quarterTurns = crop.quarterTurns))
+        }
+    }
+
+    private fun remember(value: SavedCapture) {
+        saved = value
+        savedState[ScanConstants.CAPTURE_KEY] = value
+    }
+
+    private fun forget() {
+        saved = null
+        savedState[ScanConstants.CAPTURE_KEY] = null
+    }
+
+    private fun cornersOf(value: SavedCapture?): List<ScanCorner> {
+        val flat = value?.corners.orEmpty()
+        if (flat.size != CORNER_VALUES) return defaultCorners()
+        return flat.chunked(2).map { ScanCorner(it[0], it[1]) }
+    }
+
+    companion object {
+        private const val TURNS = 4
+        private const val LAST = 3
+        private const val CORNER_VALUES = 8
+
+        fun defaultCorners(): List<ScanCorner> {
+            val low = ScanConstants.CROP_INSET
+            val high = 1f - ScanConstants.CROP_INSET
+            return listOf(ScanCorner(low, low), ScanCorner(high, low), ScanCorner(high, high), ScanCorner(low, high))
+        }
+
+        fun rotatedClockwise(preview: ScanPreview): ScanPreview {
+            val width = preview.width
+            val height = preview.height
+            val out = IntArray(preview.pixels.size)
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    out[x * height + (height - 1 - y)] = preview.pixels[y * width + x]
+                }
+            }
+            return ScanPreview(height, width, out)
+        }
+    }
+}

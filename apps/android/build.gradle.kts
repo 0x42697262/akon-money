@@ -132,5 +132,7 @@ tasks.register("verify") {
         ":ui:feature:insights:lintDebug",
         ":ui:feature:sync:verifyRoborazziDebug",
         ":ui:feature:sync:lintDebug",
+        ":ui:feature:scan:verifyRoborazziDebug",
+        ":ui:feature:scan:lintDebug",
     )
 }

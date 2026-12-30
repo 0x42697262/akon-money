@@ -1,0 +1,289 @@
+package com.wineff.akonmoney.ui.feature.scan.review
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import com.wineff.akonmoney.domain.model.ScanRowFlag
+import com.wineff.akonmoney.domain.model.ScanRowKind
+import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.components.TagChipIcon
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
+import com.wineff.akonmoney.ui.core.theme.akonColors
+import com.wineff.akonmoney.ui.core.theme.padding
+import com.wineff.akonmoney.ui.core.util.currentLocale
+import com.wineff.akonmoney.ui.feature.scan.R
+
+private val BoxShape = RoundedCornerShape(12.dp)
+private val BadgeShape = RoundedCornerShape(6.dp)
+private const val SKIPPED_ALPHA = 0.6f
+private const val UNCHECKED_ALPHA = 0.75f
+
+@Stable
+class ReviewRowActions(
+    val onOpen: (Long) -> Unit = {},
+    val onLongPress: (Long) -> Unit = {},
+    val onToggleSelected: (Long) -> Unit = {},
+    val onToggleIncluded: (Long) -> Unit = {},
+    val onTag: (Long) -> Unit = {},
+    val onSkip: (Long) -> Unit = {},
+    val onKeep: (Long) -> Unit = {},
+    val onDelete: (Long) -> Unit = {},
+)
+
+@Composable
+fun ReviewRowItem(row: ReviewRowUi, selecting: Boolean, highlighted: Boolean, actions: ReviewRowActions) {
+    val skipped = row.duplicate?.choice == DuplicateChoice.Skipped
+    val background by animateColorAsState(
+        if (highlighted) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background,
+        label = HIGHLIGHT_LABEL,
+    )
+    val label = rowLabel(row)
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .background(background)
+            .combinedClickable(
+                onClick = { if (selecting) actions.onToggleSelected(row.id) else actions.onOpen(row.id) },
+                onLongClick = { actions.onLongPress(row.id) },
+            ).semantics { contentDescription = label }
+            .padding(horizontal = MaterialTheme.padding.small, vertical = MaterialTheme.padding.small)
+            .testTag(TestTags.SCAN_REVIEW_ROW_PREFIX + row.id),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Checkbox(
+            checked = if (selecting) row.selected else row.included,
+            onCheckedChange = {
+                if (selecting) actions.onToggleSelected(row.id) else actions.onToggleIncluded(row.id)
+            },
+            modifier = Modifier.testTag(TestTags.SCAN_REVIEW_CHECK_PREFIX + row.id),
+        )
+        Column(
+            modifier =
+            Modifier
+                .weight(1f)
+                .padding(end = MaterialTheme.padding.small)
+                .alpha(
+                    if (skipped) {
+                        SKIPPED_ALPHA
+                    } else if (row.included) {
+                        1f
+                    } else {
+                        UNCHECKED_ALPHA
+                    },
+                ),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+        ) {
+            TitleLine(row, skipped)
+            MetaLine(row)
+            if (row.flag != null && row.flag != ScanRowFlag.VatInside) WarmText(stringResource(flagText(row.flag)))
+            if (row.flag == ScanRowFlag.VatInside) VatLine(row, actions)
+            TagLine(row, selecting, actions)
+            row.duplicate?.let { DuplicateBox(row.id, it, actions) }
+        }
+    }
+}
+
+@Composable
+private fun TitleLine(row: ReviewRowUi, skipped: Boolean) {
+    Row(verticalAlignment = Alignment.Top) {
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = row.title.ifBlank { stringResource(R.string.review_no_note) },
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (row.title.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                textDecoration = if (skipped) TextDecoration.LineThrough else null,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            kindLabel(row.kind)?.let { Badge(stringResource(it)) }
+        }
+        Text(
+            text = row.amountText,
+            style = MaterialTheme.typography.bodyLarge,
+            textDecoration = if (skipped) TextDecoration.LineThrough else null,
+            modifier = Modifier.padding(start = MaterialTheme.padding.small),
+        )
+    }
+}
+
+@Composable
+private fun Badge(text: String) {
+    Surface(shape = BadgeShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = MaterialTheme.padding.small),
+        )
+    }
+}
+
+@Composable
+private fun MetaLine(row: ReviewRowUi) {
+    val locale = currentLocale()
+    val day = DateFormats.format(row.date, DateSkeleton.DayYear, locale)
+    when {
+        row.dateGuess -> WarmText(stringResource(R.string.review_no_date, day))
+        row.showDate -> SubtleText(day)
+    }
+    if (row.noteShortened) SubtleText(stringResource(R.string.review_note_shortened))
+}
+
+@Composable
+private fun TagLine(row: ReviewRowUi, selecting: Boolean, actions: ReviewRowActions) {
+    if (row.flag == ScanRowFlag.VatInside && !row.included) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        val onTag = { if (!selecting) actions.onTag(row.id) }
+        if (row.tags.isEmpty()) {
+            AssistChip(
+                onClick = onTag,
+                label = { Text(text = stringResource(R.string.review_add_tag)) },
+                modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
+            )
+        } else {
+            row.tags.forEach { tag ->
+                FilterChip(
+                    selected = !row.suggested,
+                    onClick = onTag,
+                    label = { Text(text = tag.name) },
+                    leadingIcon = { TagChipIcon(tag) },
+                    modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
+                )
+            }
+            if (row.suggested) {
+                SubtleText(stringResource(R.string.review_suggested), Modifier.align(Alignment.CenterVertically))
+            }
+        }
+    }
+}
+
+@Composable
+private fun VatLine(row: ReviewRowUi, actions: ReviewRowActions) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SubtleText(
+            stringResource(if (row.included) R.string.review_vat_in else R.string.review_vat_out),
+            Modifier.weight(1f),
+        )
+        TextButton(onClick = { actions.onToggleIncluded(row.id) }) {
+            Text(
+                text = stringResource(if (row.included) R.string.review_vat_leave_out else R.string.review_vat_include),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DuplicateBox(id: Long, duplicate: DuplicateUi, actions: ReviewRowActions) {
+    val locale = currentLocale()
+    val expense = duplicate.expense
+    val note = expense.notes.ifBlank { stringResource(R.string.review_duplicate_no_note) }
+    val day = DateFormats.format(expense.spentOn, DateSkeleton.Day, locale)
+    val skipped = duplicate.choice == DuplicateChoice.Skipped
+    Surface(
+        shape = BoxShape,
+        color = MaterialTheme.akonColors.warn.copy(alpha = WARM_ALPHA),
+        contentColor = MaterialTheme.akonColors.warn,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(MaterialTheme.padding.small)) {
+            Text(
+                text =
+                stringResource(
+                    if (skipped) R.string.review_duplicate_skipped else R.string.review_duplicate,
+                    note,
+                    expense.amountDisplay,
+                    day,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row {
+                if (!skipped) {
+                    TextButton(
+                        onClick = { actions.onSkip(id) },
+                        modifier = Modifier.testTag(TestTags.SCAN_REVIEW_SKIP_PREFIX + id),
+                    ) { Text(text = stringResource(R.string.review_skip)) }
+                }
+                TextButton(
+                    onClick = { actions.onKeep(id) },
+                    modifier = Modifier.testTag(TestTags.SCAN_REVIEW_KEEP_PREFIX + id),
+                ) { Text(text = stringResource(R.string.review_keep_both)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WarmText(text: String) {
+    Text(text = text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.akonColors.warn)
+}
+
+@Composable
+private fun SubtleText(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun rowLabel(row: ReviewRowUi): String {
+    val parts = mutableListOf(row.title.ifBlank { stringResource(R.string.review_no_note) }, row.amountText)
+    row.tags.forEach { parts += it.name }
+    if (row.suggested) parts += stringResource(R.string.review_suggested)
+    row.flag?.takeIf { it != ScanRowFlag.VatInside }?.let { parts += stringResource(flagText(it)) }
+    return parts.joinToString(NOTE_DOT)
+}
+
+private fun kindLabel(kind: ScanRowKind): Int? = when (kind) {
+    ScanRowKind.Tax -> R.string.review_kind_tax
+    ScanRowKind.Service -> R.string.review_kind_service
+    ScanRowKind.Item -> null
+}
+
+internal fun flagText(flag: ScanRowFlag): Int = when (flag) {
+    ScanRowFlag.AboveTotal -> R.string.review_flag_above_total
+    ScanRowFlag.MaybeBalance -> R.string.review_flag_balance
+    ScanRowFlag.MaybeCredit -> R.string.review_flag_credit
+    ScanRowFlag.MaybeSummary -> R.string.review_flag_summary
+    ScanRowFlag.MaybeDuplicateLine -> R.string.review_flag_duplicate_line
+    ScanRowFlag.UnparsedLine -> R.string.review_flag_unparsed
+    ScanRowFlag.VatInside -> R.string.review_vat_out
+}
+
+private const val HIGHLIGHT_LABEL = "highlight"

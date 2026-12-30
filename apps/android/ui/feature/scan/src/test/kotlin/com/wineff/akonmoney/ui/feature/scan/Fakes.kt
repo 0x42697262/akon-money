@@ -1,0 +1,218 @@
+package com.wineff.akonmoney.ui.feature.scan
+
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseDraft
+import com.wineff.akonmoney.domain.model.OcrPage
+import com.wineff.akonmoney.domain.model.RateOrigin
+import com.wineff.akonmoney.domain.model.ScanAmount
+import com.wineff.akonmoney.domain.model.ScanCrop
+import com.wineff.akonmoney.domain.model.ScanDuplicate
+import com.wineff.akonmoney.domain.model.ScanDuplicateMatch
+import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
+import com.wineff.akonmoney.domain.model.ScanLine
+import com.wineff.akonmoney.domain.model.ScanLineReason
+import com.wineff.akonmoney.domain.model.ScanNote
+import com.wineff.akonmoney.domain.model.ScanParse
+import com.wineff.akonmoney.domain.model.ScanPreview
+import com.wineff.akonmoney.domain.model.ScanRow
+import com.wineff.akonmoney.domain.model.ScanRowFlag
+import com.wineff.akonmoney.domain.model.ScanRowKind
+import com.wineff.akonmoney.domain.model.ScanTagMatch
+import com.wineff.akonmoney.domain.model.ScanTagSuggestion
+import com.wineff.akonmoney.domain.model.ScanTotals
+import com.wineff.akonmoney.domain.model.ScanVat
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.preferences.Preferences
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.scan.ModelCatalogEntry
+import com.wineff.akonmoney.domain.scan.ScanImages
+import com.wineff.akonmoney.domain.scan.ScanNotifications
+import com.wineff.akonmoney.domain.scan.ScanReader
+import com.wineff.akonmoney.domain.scan.ScanRepository
+import com.wineff.akonmoney.domain.scan.ScanSession
+import com.wineff.akonmoney.domain.scan.ScanSettings
+import com.wineff.akonmoney.domain.scan.ScanSettingsRepository
+import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import java.lang.reflect.Proxy
+import java.time.LocalDate
+
+val PHP = Currency("PHP", "₱", 2, true)
+val USD = Currency("USD", "$", 2, true)
+val EATING_OUT = Tag(5, "Eating Out", "#FF9500", "Food", false)
+val DRINKS = Tag(6, "Drinks", "#30B0C7", "Food", false)
+val TAXES = Tag(7, "Taxes and Fees", "#8E8E93", "Bills", false)
+val RECEIPT_DATE: LocalDate = LocalDate.of(2026, 12, 28)
+
+inline fun <reified T> unused(): T =
+    Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ ->
+        error("unused: ${method.name}")
+    } as T
+
+fun row(name: String, minor: Long, kind: ScanRowKind = ScanRowKind.Item, flag: ScanRowFlag? = null) = ScanRow(
+    kind = kind,
+    name = name,
+    note = name,
+    amountMinor = minor,
+    date = RECEIPT_DATE,
+    included = flag == null,
+    flags = listOfNotNull(flag),
+)
+
+fun receipt(rows: List<ScanRow> = sampleRows(), total: Long? = 123_400) = ScanParse(
+    rows = rows,
+    currencyCode = "PHP",
+    date = RECEIPT_DATE,
+    time = java.time.LocalTime.of(19, 42),
+    storeName = "Kusina Verde",
+    totalMinor = total,
+    totalPrinted = total != null,
+    vat = ScanVat.Inside,
+    discountSeen = true,
+    lines = listOf(ScanLine("TOTAL", 123_400, ScanLineReason.Total), ScanLine("CASH", 150_000, ScanLineReason.Tender)),
+    problems = emptyList(),
+)
+
+fun sampleRows() = listOf(
+    row("CHKN ADOBO · 2 × ₱195", 39_000),
+    row("PNCT CANTON", 24_500),
+    row("ICED TEA · 2 × ₱65", 13_000),
+    row("LUMPIA SHNGHI", 67_000),
+    row("SVC CHG", 10_000, ScanRowKind.Service),
+    row("VAT 12%", 12_150, ScanRowKind.Tax, ScanRowFlag.VatInside),
+)
+
+class FakeImages : ScanImages {
+    val discarded = mutableListOf<String>()
+
+    override suspend fun preview(source: String, maxSide: Int) = ScanPreview(2, 3, IntArray(6))
+
+    override suspend fun read(source: String, crop: ScanCrop, reader: ScanReader, onProgress: (Float) -> Unit) =
+        OcrPage(1, 1, emptyList())
+
+    override suspend fun readSample(reader: ScanReader, onProgress: (Float) -> Unit) = OcrPage(1, 1, emptyList())
+
+    override fun newCaptureFile(): String = "/cache/scan/capture-1.jpg"
+
+    override suspend fun discard(source: String) {
+        discarded += source
+    }
+
+    override fun notices(): List<ThirdPartyNotice> = emptyList()
+}
+
+class FakeScans(var parse: ScanParse = receipt()) : ScanRepository {
+    val saved = mutableListOf<List<ExpenseDraft>>()
+    var saveFailure: DomainError? = null
+    var duplicateNotes: Map<String, Expense> = emptyMap()
+    var suggestions: Map<String, List<Long>> = mapOf("CHKN ADOBO · 2 × ₱195" to listOf(EATING_OUT.id))
+
+    override suspend fun parse(page: OcrPage, currencyCode: String): ScanParse = parse
+
+    override suspend fun notes(sharedNote: String, rowNotes: List<String>): List<ScanNote> = rowNotes.map { row ->
+        val text = listOf(sharedNote, row).filter { it.isNotBlank() }.joinToString(" · ")
+        if (text.length > MAX) ScanNote(text.take(MAX - 1) + "…", true, true) else ScanNote(text, false, true)
+    }
+
+    override fun sharedNoteMaxChars(): Int = MAX_SHARED
+
+    override suspend fun suggestTags(rowNotes: List<String>, sharedNote: String?): List<ScanTagSuggestion?> =
+        rowNotes.map { note -> suggestions[note]?.let { ScanTagSuggestion(it, ScanTagMatch.Same) } }
+
+    override suspend fun duplicates(queries: List<ScanDuplicateQuery>): List<ScanDuplicate> =
+        queries.mapIndexedNotNull { index, query ->
+            duplicateNotes[query.note]?.let { ScanDuplicate(index, ScanDuplicateMatch.Likely, it) }
+        }
+
+    override suspend fun totals(rows: List<ScanAmount>, currencyCode: String, printedTotalMinor: Long?): ScanTotals {
+        val same = rows.filter { it.currencyCode == currencyCode }
+        var sum = 0L
+        same.forEach { sum += it.amountMinor }
+        val difference = printedTotalMinor?.let { sum - it }
+        return ScanTotals(rows.size, sum, rows.size - same.size, difference, difference == 0L && same.size == rows.size)
+    }
+
+    override suspend fun saveAll(drafts: List<ExpenseDraft>): List<Expense> {
+        saveFailure?.let { throw it }
+        saved += drafts
+        return drafts.mapIndexed { index, draft ->
+            expense(
+                100L + index,
+                (draft.amount as com.wineff.akonmoney.domain.model.DraftAmount.Minor).value,
+                draft.notes,
+            )
+        }
+    }
+
+    companion object {
+        const val MAX = 64
+        const val MAX_SHARED = 59
+    }
+}
+
+fun expense(id: Long, minor: Long, note: String, spentOn: LocalDate = RECEIPT_DATE) = Expense(
+    id = id,
+    amountMinor = minor,
+    currency = PHP,
+    mainAmountMinor = minor,
+    mainCurrency = PHP,
+    exchangeRate = "1",
+    rateSource = RateOrigin.Same,
+    rateDate = null,
+    notes = note,
+    spentAt = "${spentOn}T12:00:00+08:00",
+    spentOn = spentOn,
+    createdAt = "",
+    updatedAt = "",
+    tags = emptyList(),
+    amountDisplay = "₱" + minor / 100,
+    mainAmountDisplay = "₱" + minor / 100,
+)
+
+class FakeSettings(initial: ScanSettings = ScanSettings()) : ScanSettingsRepository {
+    val state = MutableStateFlow(initial)
+
+    override fun settings(): Flow<ScanSettings> = state
+
+    override suspend fun setSuggestTags(enabled: Boolean) {
+        state.value = state.value.copy(suggestTags = enabled)
+    }
+
+    override suspend fun setReader(reader: ScanReader) {
+        state.value = state.value.copy(reader = reader)
+    }
+
+    override fun modelCatalog(): List<ModelCatalogEntry> = emptyList()
+}
+
+object QuietNotifications : ScanNotifications {
+    override fun ready(rows: Int) = Unit
+
+    override fun failed() = Unit
+
+    override fun clear() = Unit
+}
+
+fun fakeTags(): TagRepository = object : TagRepository by unused<TagRepository>() {
+    override fun tags(): Flow<List<Tag>> = flowOf(listOf(EATING_OUT, DRINKS, TAXES))
+}
+
+fun fakePreferences(): PreferencesRepository = object : PreferencesRepository by unused<PreferencesRepository>() {
+    override fun preferences(): Flow<Preferences> = flowOf(Preferences())
+}
+
+fun fakeCurrency(): CurrencyRepository = object : CurrencyRepository by unused<CurrencyRepository>() {
+    override suspend fun currencies(): List<Currency> = listOf(PHP, USD)
+
+    override fun mainCurrency(): Flow<Currency> = flowOf(PHP)
+}
+
+fun session(scope: CoroutineScope, scans: ScanRepository, settings: ScanSettingsRepository = FakeSettings()) =
+    ScanSession(FakeImages(), scans, settings, { "PHP" }, QuietNotifications, scope) { 0L }

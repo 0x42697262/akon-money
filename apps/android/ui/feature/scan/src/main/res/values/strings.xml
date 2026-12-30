@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_close">Close</string>
+    <string name="scan_back">Back</string>
+
+    <string name="camera_hint">Fit the whole list in the frame</string>
+    <string name="camera_shutter">Take photo</string>
+    <string name="camera_gallery">Choose from gallery</string>
+    <string name="camera_permission_title">Allow the camera to scan</string>
+    <string name="camera_permission_text">Akon Money uses the camera only to read a photo of your expenses. The photo stays on this phone and is deleted after reading.</string>
+    <string name="camera_permission_denied_text">The camera is off for Akon Money. Turn it on in the app’s settings, or choose a photo or screenshot instead.</string>
+    <string name="camera_allow">Allow camera</string>
+    <string name="camera_open_settings">Open settings</string>
+    <string name="camera_gallery_instead">Choose from gallery instead</string>
+    <string name="camera_failed">The camera couldn’t take the photo. Try again.</string>
+
+    <string name="crop_title">Crop</string>
+    <string name="crop_rotate">Rotate</string>
+    <string name="crop_hint">Drag the corners to the edges. The photo is deleted after reading.</string>
+    <string name="crop_retake">Retake</string>
+    <string name="crop_choose_again">Choose another</string>
+    <string name="crop_use">Use photo</string>
+    <string name="crop_handle">Corner %1$d</string>
+    <string name="crop_handle_left">Move left</string>
+    <string name="crop_handle_right">Move right</string>
+    <string name="crop_handle_up">Move up</string>
+    <string name="crop_handle_down">Move down</string>
+
+    <string name="processing_headline">Reading the photo</string>
+    <string name="processing_step_text">Reading text…</string>
+    <string name="processing_step_rows">Understanding rows…</string>
+    <string name="processing_seconds_left">About %1$d s left</string>
+    <string name="processing_info">Notes come as printed and tags from your past expenses.</string>
+    <string name="processing_background">Keep using the app, we’ll notify you</string>
+    <string name="processing_canceled">Canceled. The photo is deleted.</string>
+    <string name="processing_in_background">Reading in the background. You’ll get a notification.</string>
+    <string name="error_blurry_title">Too blurry to read</string>
+    <string name="error_blurry_text">Hold the phone steady, use more light, and keep the paper flat.</string>
+    <string name="error_no_rows_title">No expenses found</string>
+    <string name="error_no_rows_text">This photo has no amounts that could be read.</string>
+    <string name="error_failed_title">Couldn’t read the photo</string>
+    <string name="error_retake">Retake</string>
+    <string name="error_choose_another">Choose another photo</string>
+    <string name="error_try_again">Try again</string>
+    <string name="error_add_by_hand">Add by hand</string>
+
+    <string name="review_title">Review</string>
+    <string name="review_select">Select</string>
+    <string name="review_adjust">Adjust</string>
+    <string name="review_discard_rows">Discard</string>
+    <plurals name="review_selected">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <string name="review_select_all">All</string>
+    <string name="review_set_tag">Set tag</string>
+    <plurals name="review_count">
+        <item quantity="one">%1$d expense · %2$s</item>
+        <item quantity="other">%1$d expenses · %2$s</item>
+    </plurals>
+    <plurals name="review_other_currency">
+        <item quantity="one">%d row in another currency is not in this total</item>
+        <item quantity="other">%d rows in other currencies are not in this total</item>
+    </plurals>
+    <string name="review_shared_note">Note for every row</string>
+    <string name="review_shared_note_remove">Remove the note for every row</string>
+    <string name="review_shared_note_example">Each note becomes “%1$s”</string>
+    <string name="review_add_shared_note">+ Add a note for every row</string>
+    <string name="review_set_date">Set one date for every row</string>
+    <string name="review_rows_match">Rows match the printed total, %1$s.</string>
+    <string name="review_rows_differ">Rows %1$s · printed total %2$s · %3$s difference</string>
+    <string name="review_discount">Discount lines are ignored; prices are used as printed.</string>
+    <plurals name="review_duplicates">
+        <item quantity="one">%d row looks already added.</item>
+        <item quantity="other">%d rows look already added.</item>
+    </plurals>
+    <string name="review_skip_all">Skip all duplicates</string>
+    <string name="review_history_info">Notes as printed. Tags from your past expenses.</string>
+    <string name="review_problem_unreadable">Parts of the photo were hard to read. Check every amount.</string>
+    <string name="review_problem_several">This photo may hold more than one receipt. Check every row.</string>
+    <string name="review_problem_signs">Some amounts may be payments or credits. Check the unchecked rows.</string>
+    <string name="review_problem_after_total">Rows go on after a total line. Check the total.</string>
+    <string name="review_problem_balances">Some amounts may be running balances. Check the unchecked rows.</string>
+    <string name="review_empty_title">No rows</string>
+    <string name="review_empty_text">Add a row, or discard this scan.</string>
+    <string name="review_add_row">+ Add row</string>
+    <string name="review_gesture_hint">Tap a row to edit. Swipe to delete. Long-press to select.</string>
+    <string name="review_no_note">No note</string>
+    <string name="review_kind_tax">Tax</string>
+    <string name="review_kind_service">Service</string>
+    <string name="review_no_date">%1$s · no date found</string>
+    <string name="review_note_shortened">note shortened</string>
+    <string name="review_include">Save this row</string>
+    <string name="review_add_tag">+ Tag</string>
+    <string name="review_suggested">Suggested · from your history</string>
+    <string name="review_flag_above_total">More than the printed total</string>
+    <string name="review_flag_balance">May be a balance</string>
+    <string name="review_flag_credit">May be a payment or credit</string>
+    <string name="review_flag_summary">May be a total line</string>
+    <string name="review_flag_duplicate_line">Repeats another amount</string>
+    <string name="review_flag_unparsed">Not sure this is an item</string>
+    <string name="review_vat_out">Already in the prices, so it is not saved.</string>
+    <string name="review_vat_in">Included: saved as its own expense.</string>
+    <string name="review_vat_include">Include anyway</string>
+    <string name="review_vat_leave_out">Leave out</string>
+    <string name="review_duplicate">Looks like “%1$s %2$s, %3$s” you already added.</string>
+    <string name="review_duplicate_skipped">Skipped: looks like “%1$s %2$s, %3$s” you already added.</string>
+    <string name="review_duplicate_no_note">an expense</string>
+    <string name="review_skip">Skip</string>
+    <string name="review_keep_both">Keep both</string>
+    <plurals name="review_not_used">
+        <item quantity="one">Not used: %d amount</item>
+        <item quantity="other">Not used: %d amounts</item>
+    </plurals>
+    <string name="review_add_as_row">Add as a row</string>
+    <string name="review_reason_total">Total</string>
+    <string name="review_reason_subtotal">Subtotal</string>
+    <string name="review_reason_vat">VAT breakdown</string>
+    <string name="review_reason_tender">Cash, change or card</string>
+    <string name="review_reason_credit">Payment or credit</string>
+    <string name="review_reason_count">Item count</string>
+    <string name="review_reason_discount">Discount</string>
+    <string name="review_reason_balance">Balance</string>
+    <string name="review_reason_unit_price">Unit price</string>
+    <string name="review_reason_quantity">Quantity</string>
+    <string name="review_reason_points">Points</string>
+    <string name="review_reason_rounding">Rounding</string>
+    <string name="review_reason_zero">Zero</string>
+    <plurals name="review_untagged">
+        <item quantity="one">%d row has no tag</item>
+        <item quantity="other">%d rows have no tag</item>
+    </plurals>
+    <string name="review_show">Show</string>
+    <plurals name="review_save">
+        <item quantity="one">Save %1$d expense · %2$s</item>
+        <item quantity="other">Save %1$d expenses · %2$s</item>
+    </plurals>
+    <string name="review_discard_title">Discard these rows?</string>
+    <string name="review_discard_text">The rows aren’t saved. The photo is already deleted.</string>
+    <string name="review_keep_editing">Keep editing</string>
+    <string name="review_date_sheet_text">Replaces the date on every row. Each row’s date can still be changed afterward.</string>
+    <string name="review_date_today">Today</string>
+    <string name="review_date_yesterday">Yesterday</string>
+    <string name="review_date_pick">Pick…</string>
+    <string name="review_date_ok">OK</string>
+    <string name="review_adjust_title">Adjust scanning</string>
+    <string name="review_suggest_tags">Suggest tags</string>
+    <string name="review_suggest_tags_text">From your past expenses</string>
+    <string name="review_done">Done</string>
+    <string name="review_tags_title">Choose a tag</string>
+    <plurals name="review_tags_title_rows">
+        <item quantity="one">Tag for %d row</item>
+        <item quantity="other">Tag for %d rows</item>
+    </plurals>
+    <string name="review_tags_empty">No tags yet. Create tags in Settings → Tags. Rows can be saved without a tag.</string>
+    <string name="review_undo">Undo</string>
+    <string name="review_row_deleted">Row deleted</string>
+    <string name="review_dates_set">Every row dated %1$s</string>
+    <plurals name="review_duplicates_skipped">
+        <item quantity="one">Skipped %d duplicate</item>
+        <item quantity="other">Skipped %d duplicates</item>
+    </plurals>
+    <plurals name="review_tag_set">
+        <item quantity="one">Tag set on %d row</item>
+        <item quantity="other">Tag set on %d rows</item>
+    </plurals>
+    <string name="review_row_added">Row added</string>
+    <string name="review_row_updated">Row updated</string>
+
+    <string name="scanning_title">Scanning</string>
+    <string name="scanning_group_scanning">Scanning</string>
+    <string name="scanning_suggest_tags">Suggest tags</string>
+    <string name="scanning_suggest_tags_text">From your past expenses</string>
+    <string name="scanning_group_reader">Reading</string>
+    <string name="scanning_reader">Text reader</string>
+    <string name="scanning_reader_automatic">Automatic</string>
+    <string name="scanning_reader_automatic_text">Automatic: accurate, or fast on phones with little memory</string>
+    <string name="scanning_reader_small">Accurate</string>
+    <string name="scanning_reader_tiny">Fast</string>
+    <string name="scanning_group_phone">This phone</string>
+    <string name="scanning_test_speed">Test speed</string>
+    <string name="scanning_test_speed_text">Times a sample photo on this phone</string>
+    <string name="scanning_testing">Testing…</string>
+    <string name="scanning_last_test">Last test: about %1$s s for a sample photo</string>
+    <string name="scanning_test_result_title">Test speed</string>
+    <string name="scanning_test_result">About %1$s s for a sample photo with %2$d rows.\n\nReading text: %3$s s\nUnderstanding rows: %4$s s\n\n%5$s</string>
+    <string name="scanning_footer">Photos are read on this phone. They never leave it, and they are never kept.</string>
+</resources>
