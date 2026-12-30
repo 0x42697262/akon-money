@@ -111,6 +111,8 @@ tasks.register("verify") {
         ":ui:core:verifyRoborazziDebug",
         ":app:testDebugUnitTest",
         ":app:lintDebug",
+        ":app:checkDebugManifestPrivacy",
+        ":app:checkReleaseManifestPrivacy",
         ":core:ffi:lintDebug",
         ":data:lintDebug",
         ":ui:core:lintDebug",
