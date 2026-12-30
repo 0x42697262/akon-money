@@ -7,6 +7,7 @@
 //! - [`note`]: the row note ("Item · 2 × ₱195") and the "note for every row" prefix.
 //! - [`text`]: the item-text normalization the store's history matching uses.
 //! - [`money`]: amounts straight to minor units.
+//! - [`review`]: the review's live sums and reconciliation.
 
 #![cfg_attr(
     not(test),
@@ -28,6 +29,7 @@ pub mod money;
 pub mod note;
 pub mod parse;
 mod pattern;
+pub mod review;
 mod rows;
 mod rules;
 pub mod text;
