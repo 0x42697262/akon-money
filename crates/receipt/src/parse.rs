@@ -316,7 +316,9 @@ fn is_thanks(label: &str) -> bool {
 }
 
 /// Whether the negative amounts are the purchases (a card list or logbook that shows debits),
-/// so the positive ones are credits:
+/// so the unmarked positive ones may be credits (kept unchecked, `maybe_credit`). Otherwise, on a
+/// page without a printed total, unmarked negative amounts are kept unchecked the same way; a
+/// receipt's negative lines (with a printed total) are discounts or voids and are ignored:
 /// - no positive amount and at least two negative ones (or one, when no total is printed or the
 ///   printed total is its amount);
 /// - or both signs, and the printed total (positive or negative) is the negative amounts' sum;
@@ -968,12 +970,20 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         });
     }
     let list_mode = debits_are_purchases(&summary, items.len(), &debits);
-    let ambiguous_signs = list_mode && !items.is_empty();
+    let mut ambiguous_signs = list_mode && !items.is_empty();
     if list_mode {
         for item in &mut items {
             item.maybe_credit = true;
         }
         items.append(&mut debits);
+        items.sort_by_key(|item| item.row);
+    } else if summary.totals.is_empty() && !items.is_empty() {
+        let mut unmarked: Vec<Item> = debits.into_iter().filter(|debit| !is_credit_label(&debit.name)).collect();
+        for debit in &mut unmarked {
+            debit.maybe_credit = true;
+        }
+        ambiguous_signs = !unmarked.is_empty();
+        items.append(&mut unmarked);
         items.sort_by_key(|item| item.row);
     }
     let included_amounts: Vec<i64> = items.iter().filter(|item| !item.maybe_credit).map(|item| item.amount).collect();

@@ -525,6 +525,59 @@ pub fn statement_total_and_payment() -> Layout {
         .item("TOTAL", "3,845.00")
 }
 
+pub fn one_balance_step() -> Layout {
+    Layout::new("one-balance-step")
+        .text("Activity")
+        .segments(&[left(LEFT, "Dec 20  PADALA"), right(620.0, "350.00"), right(RIGHT, "1,125.50")])
+        .segments(&[left(LEFT, "Dec 21  LOAD"), right(620.0, "275.25"), right(RIGHT, "1,400.75")])
+}
+
+pub fn thanks_with_total() -> Layout {
+    Layout::new("thanks-with-total")
+        .text("STATEMENT OF ACCOUNT")
+        .item("SM SUPERMARKET", "2,345.00")
+        .item("BPI ONLINE PAYMENT - THANK YOU", "5,000.00")
+        .item("TOTAL", "2,345.00")
+}
+
+pub fn mixed_with_debit_total() -> Layout {
+    Layout::new("mixed-with-debit-total")
+        .text("Activity")
+        .item("Dec 20  SALARY", "30,000.00")
+        .item("Dec 21  BONUS", "5,000.00")
+        .item("Dec 22  GROCERY", "-1,000.00")
+        .item("Dec 23  RENT", "-10,000.00")
+        .item("TOTAL SPENT", "11,000.00")
+}
+
+pub fn mixed_with_negative_total() -> Layout {
+    Layout::new("mixed-with-negative-total")
+        .text("Activity")
+        .item("Dec 20  SALARY", "30,000.00")
+        .item("Dec 21  BONUS", "5,000.00")
+        .item("Dec 22  GROCERY", "-1,000.00")
+        .item("Dec 23  RENT", "-10,000.00")
+        .item("TOTAL", "-11,000.00")
+}
+
+pub fn debits_total_not_sum() -> Layout {
+    Layout::new("debits-total-not-sum")
+        .text("December spending")
+        .item("Dec 28  PUREGOLD GROCERY", "-₱1,234.50")
+        .item("Dec 27  WATSONS", "-₱1,500.00")
+        .item("Dec 26  JOLLIBEE", "-₱265.50")
+        .item("TOTAL SPENT", "₱9,999.00")
+}
+
+pub fn two_and_two() -> Layout {
+    Layout::new("two-and-two")
+        .text("Activity")
+        .item("Dec 20  SM SUPERMARKET", "2,345.00")
+        .item("Dec 21  MERCURY DRUG", "450.00")
+        .item("Dec 22  LAZADA", "-899.00")
+        .item("Dec 23  SHOPEE", "-300.00")
+}
+
 pub fn statement_summary() -> Layout {
     Layout::new("statement-summary")
         .text("CREDIT CARD STATEMENT")
@@ -660,6 +713,12 @@ pub fn all() -> Vec<Layout> {
         cut_off_quantities(),
         statement_due_on_top(),
         statement_total_and_payment(),
+        one_balance_step(),
+        thanks_with_total(),
+        mixed_with_debit_total(),
+        mixed_with_negative_total(),
+        debits_total_not_sum(),
+        two_and_two(),
         statement_summary(),
         statement_balances_only(),
         bills_payment(),

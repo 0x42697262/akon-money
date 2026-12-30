@@ -509,3 +509,61 @@ fn a_statement_with_its_amount_due_above_the_transactions_keeps_the_transactions
     assert!(parsed.rows.iter().all(|row| row.amount_minor != 1_196_500));
     assert_ne!(parsed.reconciliation.total_source, Some(TotalSource::Printed));
 }
+
+fn flags(parsed: &Parse) -> Vec<(&str, i64, bool, bool)> {
+    parsed.rows.iter().map(|row| (row.note.as_str(), row.amount_minor, row.included, row.maybe_credit)).collect()
+}
+
+#[test]
+fn one_matching_balance_step_is_not_a_running_balance() {
+    let parsed = run(&support::one_balance_step());
+    assert!(parsed.rows.iter().all(|row| !row.maybe_balance), "{:?}", balances(&parsed));
+}
+
+#[test]
+fn a_thank_you_payment_is_never_a_row_even_with_a_printed_total() {
+    let parsed = run(&support::thanks_with_total());
+    assert_eq!(flags(&parsed), [("SM SUPERMARKET", 234_500, true, false)]);
+}
+
+#[test]
+fn a_printed_total_that_is_the_debits_sum_makes_them_the_purchases() {
+    for layout in [support::mixed_with_debit_total(), support::mixed_with_negative_total()] {
+        let parsed = run(&layout);
+        assert_eq!(
+            flags(&parsed),
+            [
+                ("SALARY", 3_000_000, false, true),
+                ("BONUS", 500_000, false, true),
+                ("GROCERY", 100_000, true, false),
+                ("RENT", 1_000_000, true, false),
+            ],
+            "{}",
+            layout.name
+        );
+        assert!(parsed.problems.contains(&Problem::AmbiguousSigns));
+    }
+}
+
+#[test]
+fn debits_with_a_printed_total_that_is_not_their_sum_stay_rows() {
+    let parsed = run(&support::debits_total_not_sum());
+    assert!(!parsed.slip);
+    assert_eq!(parsed.rows.len(), 3);
+    assert!(parsed.problems.contains(&Problem::RowsDifferFromTotal));
+}
+
+#[test]
+fn as_many_debits_as_purchases_keeps_the_purchases_and_flags_the_debits() {
+    let parsed = run(&support::two_and_two());
+    assert_eq!(
+        flags(&parsed),
+        [
+            ("SM SUPERMARKET", 234_500, true, false),
+            ("MERCURY DRUG", 45_000, true, false),
+            ("LAZADA", 89_900, false, true),
+            ("SHOPEE", 30_000, false, true),
+        ]
+    );
+    assert!(parsed.problems.contains(&Problem::AmbiguousSigns));
+}
