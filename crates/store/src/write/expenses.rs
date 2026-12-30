@@ -8,7 +8,8 @@ use crate::error::{as_param, ErrorCode, StoreError};
 use crate::models::{ExpenseRecord, NewExpense};
 use crate::read;
 
-const MAX_NOTE_CHARS: usize = 64;
+/// The longest note, in characters after trimming; the receipt note rule shortens to the same limit.
+const MAX_NOTE_CHARS: usize = receipt::note::MAX_NOTE_CHARS;
 
 pub fn create(conn: &mut Connection, new: &NewExpense, now: DateTime<Utc>) -> Result<ExpenseRecord, StoreError> {
     let tx = conn.transaction()?;

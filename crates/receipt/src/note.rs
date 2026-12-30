@@ -8,7 +8,8 @@ use crate::money::render_short;
 pub const SEPARATOR: &str = " · ";
 /// The quantity sign of the quantity part ("2 × ₱195").
 pub const TIMES: &str = " × ";
-/// The longest note an expense can have, in characters (the store's rule).
+/// The longest note an expense can have, in characters after trimming: the one limit the store
+/// validates against (`store::write::expenses`) and the receipt note shortens to.
 pub const MAX_NOTE_CHARS: usize = 64;
 const SEPARATOR_CHARS: usize = 3;
 /// One character of the row's part and the "…".
