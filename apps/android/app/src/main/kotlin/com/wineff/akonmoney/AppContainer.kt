@@ -68,6 +68,8 @@ interface AppContainer {
     }
 
     fun onAppOpened() = Unit
+
+    fun onFreshStart() = Unit
 }
 
 class DataAppContainer(context: Context, syncConfiguration: SyncConfiguration?) : AppContainer {
@@ -109,6 +111,10 @@ class DataAppContainer(context: Context, syncConfiguration: SyncConfiguration?) 
 
     override fun onAppOpened() {
         scope.launch { data.onAppOpened() }
+    }
+
+    override fun onFreshStart() {
+        scope.launch { data.scanImages.discardEarlierCaptures() }
     }
 
     override val debugLog: DebugLogRepository get() = data.debugLog

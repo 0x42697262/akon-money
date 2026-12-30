@@ -42,6 +42,8 @@ interface ScanImages {
 
     suspend fun discard(source: String)
 
+    suspend fun discardEarlierCaptures()
+
     fun notices(): List<ThirdPartyNotice>
 }
 

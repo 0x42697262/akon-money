@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as AkonApplication).container
         if (savedInstanceState == null) {
+            container.onFreshStart()
             container.debugLog.record(
                 LogLevel.Info,
                 AppLogConstants.APP_SERVICE,

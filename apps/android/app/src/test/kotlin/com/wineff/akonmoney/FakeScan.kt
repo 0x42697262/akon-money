@@ -70,6 +70,8 @@ class FakeScanImages : ScanImages {
 
     override suspend fun discard(source: String) = Unit
 
+    override suspend fun discardEarlierCaptures() = Unit
+
     override fun notices(): List<ThirdPartyNotice> = emptyList()
 }
 

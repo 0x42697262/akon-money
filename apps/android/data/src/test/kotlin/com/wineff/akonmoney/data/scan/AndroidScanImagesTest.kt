@@ -172,6 +172,20 @@ class AndroidScanImagesTest {
     }
 
     @Test
+    fun `a fresh start deletes every earlier capture whatever its age, and keeps this run's photos`() {
+        val earlier = images(NOW - MINUTE)
+        val orphan = File(earlier.newCaptureFile()).apply { writeText("photo of a crop left by process death") }
+        orphan.setLastModified(NOW - MINUTE)
+        val scans = images()
+        val current = File(scans.newCaptureFile()).apply { writeText("photo being read") }
+        val outside = File(context.cacheDir, "keep.jpg").apply { writeText("not ours") }
+        runBlocking { scans.discardEarlierCaptures() }
+        assertFalse(orphan.exists(), "a photo is never kept past the next fresh start")
+        assertTrue(current.exists(), "a photo of this run may still be in the crop or the reader")
+        assertTrue(outside.exists())
+    }
+
+    @Test
     fun `the reader and its native library load only when a photo is read`() {
         val scans = images()
         scans.notices()

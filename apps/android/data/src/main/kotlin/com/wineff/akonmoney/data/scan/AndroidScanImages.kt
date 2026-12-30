@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 internal class AndroidScanImages(
@@ -44,6 +45,7 @@ internal class AndroidScanImages(
     private val reader: PageReader by lazy { readerFactory?.invoke() ?: defaultReader() }
     private val captures = File(appContext.cacheDir, CAPTURE_DIR)
     private val counter = AtomicLong()
+    private val made: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     init {
         captures.listFiles()?.filter { now() - it.lastModified() > STALE_MILLIS }?.forEach { it.delete() }
@@ -87,7 +89,9 @@ internal class AndroidScanImages(
 
     override fun newCaptureFile(): String {
         captures.mkdirs()
-        return File(captures, CAPTURE_PREFIX + now() + DASH + counter.incrementAndGet() + CAPTURE_SUFFIX).path
+        val file = File(captures, CAPTURE_PREFIX + now() + DASH + counter.incrementAndGet() + CAPTURE_SUFFIX)
+        made += file.name
+        return file.path
     }
 
     override suspend fun discard(source: String) {
@@ -95,6 +99,10 @@ internal class AndroidScanImages(
             val file = File(source)
             if (file.parentFile?.canonicalPath == captures.canonicalPath) file.delete()
         }
+    }
+
+    override suspend fun discardEarlierCaptures() {
+        withContext(dispatcher) { captures.listFiles()?.filter { it.name !in made }?.forEach { it.delete() } }
     }
 
     override fun notices(): List<ThirdPartyNotice> = ScanNotices.load()
