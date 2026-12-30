@@ -10,6 +10,8 @@ pub(crate) enum Role {
     Service,
     Tax,
     Discount,
+    /// A balance, limit or minimum due on a statement: never an expense, never the total.
+    Balance,
     Tender,
     Fees,
     Total,
@@ -57,6 +59,25 @@ const KEYWORDS: &[(Role, &[&str])] = &[
     (Role::Service, &["SERVICECHARGE", "SCHARGE", "SVCCHG", "SERVICECHG", "SVCCHARGE"]),
     (Role::Tax, &["SALESTAX", "LOCALTAX", "TAX"]),
     (Role::Discount, &["DISCOUNT", "DISC", "YOUSAVED", "PROMO", "VOUCHER", "LESS"]),
+    (Role::Total, &["BALANCEDUE", "TOTALBALANCEDUE"]),
+    (
+        Role::Balance,
+        &[
+            "CREDITLIMIT",
+            "AVAILABLECREDIT",
+            "MINIMUMAMOUNTDUE",
+            "MINIMUMDUE",
+            "MINAMOUNTDUE",
+            "MINIMUMPAYMENT",
+            "STATEMENTBALANCE",
+            "PREVIOUSBALANCE",
+            "OUTSTANDINGBALANCE",
+            "ENDINGBALANCE",
+            "RUNNINGBALANCE",
+            "NEWBALANCE",
+            "BALANCE",
+        ],
+    ),
     (
         Role::Tender,
         &[
@@ -275,6 +296,17 @@ mod tests {
         assert_eq!(classify("Sub Total"), Some((Role::Subtotal, "SUBTOTAL")));
         assert_eq!(classify("Payments"), Some((Role::Tender, "PAYMENT")));
         assert_eq!(classify("Discounts 5%"), Some((Role::Discount, "DISCOUNT")));
+    }
+
+    #[test]
+    fn balances_limits_and_minimum_dues_are_balance_lines_but_a_balance_due_is_the_total() {
+        assert_eq!(classify("CREDIT LIMIT"), Some((Role::Balance, "CREDITLIMIT")));
+        assert_eq!(classify("Available Credit"), Some((Role::Balance, "AVAILABLECREDIT")));
+        assert_eq!(classify("MINIMUM AMOUNT DUE"), Some((Role::Balance, "MINIMUMAMOUNTDUE")));
+        assert_eq!(classify("Statement Balance"), Some((Role::Balance, "STATEMENTBALANCE")));
+        assert_eq!(classify("BALANCE"), Some((Role::Balance, "BALANCE")));
+        assert_eq!(classify("BALANCE DUE"), Some((Role::Total, "BALANCEDUE")));
+        assert_eq!(classify("CREDIT CARD"), Some((Role::Tender, "CREDITCARD")));
     }
 
     #[test]

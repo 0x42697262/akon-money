@@ -90,6 +90,7 @@ pub enum ReceiptProblemOut {
     NoDate,
     RowsDifferFromTotal,
     SeveralReceipts,
+    AmbiguousSigns,
 }
 
 #[derive(uniffi::Record, Debug, Clone, PartialEq)]
@@ -179,6 +180,7 @@ fn problem_out(problem: Problem) -> ReceiptProblemOut {
         Problem::NoDate => ReceiptProblemOut::NoDate,
         Problem::RowsDifferFromTotal => ReceiptProblemOut::RowsDifferFromTotal,
         Problem::SeveralReceipts => ReceiptProblemOut::SeveralReceipts,
+        Problem::AmbiguousSigns => ReceiptProblemOut::AmbiguousSigns,
     }
 }
 

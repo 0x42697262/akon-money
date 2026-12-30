@@ -347,3 +347,120 @@ fn an_item_count_with_an_amount_is_not_a_row_and_amounts_outside_the_column_are_
     let restaurant = run(&support::restaurant());
     assert!(restaurant.rows.iter().all(|row| row.amount_minor != 200 && !row.name.contains("TABLE")));
 }
+
+fn dates_of(parsed: &Parse) -> Vec<Option<NaiveDate>> {
+    parsed.rows.iter().map(|row| row.date).collect()
+}
+
+#[test]
+fn a_balance_column_under_its_header_is_never_an_expense() {
+    let parsed = run(&support::debit_credit_balance());
+    assert_eq!(items(&parsed), [("GROCERY MART", 123_450, true), ("MERALCO", 321_000, true)]);
+    assert_eq!(dates_of(&parsed), [ymd(12, 20), ymd(12, 22)]);
+    assert!(!parsed.slip);
+}
+
+#[test]
+fn quantity_rows_on_a_receipt_are_never_read_as_a_running_balance() {
+    let parsed = run(&support::same_unit_quantities());
+    assert_eq!(parsed.rows.iter().map(|row| row.amount_minor).collect::<Vec<_>>(), [5_000, 10_000, 15_000, 20_000]);
+    assert!(parsed.reconciliation.rows_match_total);
+}
+
+#[test]
+fn a_balance_header_alone_is_enough_to_drop_its_column() {
+    let parsed = run(&support::debit_credit_balance_short());
+    assert_eq!(items(&parsed), [("GROCERY MART", 123_450, true)]);
+}
+
+#[test]
+fn a_running_balance_listed_newest_first_is_never_an_expense() {
+    let parsed = run(&support::running_balance_newest_first());
+    assert_eq!(items(&parsed), [("SHOPEE", 55_550, true), ("MERALCO", 321_000, true), ("GROCERY MART", 123_450, true)]);
+}
+
+#[test]
+fn a_running_balance_found_by_its_arithmetic_is_never_an_expense() {
+    let parsed = run(&support::running_balance());
+    assert_eq!(items(&parsed), [("GROCERY MART", 123_450, true), ("MERALCO", 321_000, true), ("SHOPEE", 55_550, true)]);
+}
+
+#[test]
+fn balance_limit_and_minimum_due_lines_are_never_expenses_or_totals() {
+    let parsed = run(&support::statement_summary());
+    assert_eq!(items(&parsed), [("SM SUPERMARKET", 234_500, true), ("SHELL STATION", 150_000, true)]);
+    assert_eq!(parsed.reconciliation.total_source, Some(TotalSource::RowsSum));
+}
+
+#[test]
+fn a_page_of_balances_only_has_no_rows_rather_than_a_balance_as_the_total() {
+    let parsed = run(&support::statement_balances_only());
+    assert!(parsed.rows.is_empty(), "{:?}", items(&parsed));
+    assert_eq!(parsed.reconciliation.total_minor, None);
+    assert!(parsed.problems.contains(&Problem::NoRows));
+}
+
+#[test]
+fn a_credit_word_never_vetoes_a_signed_debit() {
+    let parsed = run(&support::bills_payment());
+    assert_eq!(
+        items(&parsed),
+        [("BILLS PAYMENT MERALCO", 250_000, true), ("WATSONS", 150_000, true), ("GROCERY", 90_000, true)]
+    );
+}
+
+#[test]
+fn receipt_items_with_credit_words_stay_items() {
+    let parsed = run(&support::receipt_credit_words());
+    assert_eq!(
+        items(&parsed),
+        [("BOTTLE DEPOSIT", 1_000, true), ("GAME CREDITS", 50_000, true), ("REF 2-DOOR DOWN PAYMENT", 500_000, true)]
+    );
+    assert!(parsed.reconciliation.rows_match_total);
+}
+
+#[test]
+fn a_debit_list_with_a_printed_total_keeps_its_dated_rows() {
+    let parsed = run(&support::debit_list_with_total());
+    assert!(!parsed.slip);
+    assert_eq!(
+        items(&parsed),
+        [("PUREGOLD GROCERY", 123_450, true), ("WATSONS", 150_000, true), ("JOLLIBEE", 26_550, true)]
+    );
+    assert_eq!(dates_of(&parsed), [ymd(12, 28), ymd(12, 27), ymd(12, 26)]);
+    assert!(parsed.reconciliation.rows_match_total);
+}
+
+#[test]
+fn unlabeled_negative_lines_on_a_receipt_do_not_replace_its_items() {
+    let parsed = run(&support::receipt_negative_lines());
+    assert_eq!(items(&parsed), [("SHAMPOO 1L", 50_000, true)]);
+}
+
+#[test]
+fn a_list_that_drops_an_unmarked_amount_of_the_other_sign_says_so() {
+    let parsed = run(&support::mixed_signs());
+    assert_eq!(items(&parsed), [("LAZADA", 89_900, true), ("SHOPEE", 30_000, true)]);
+    assert!(parsed.problems.contains(&Problem::AmbiguousSigns), "{:?}", parsed.problems);
+    for layout in [support::card_list(), support::card_list_refund(), support::bills_payment(), support::restaurant()] {
+        assert!(!run(&layout).problems.contains(&Problem::AmbiguousSigns), "{}", layout.name);
+    }
+}
+
+#[test]
+fn a_cr_mark_makes_a_credit_in_the_same_box_or_the_next() {
+    let parsed = run(&support::cr_marks());
+    assert_eq!(items(&parsed), [("SM SUPERMARKET", 234_500, true), ("LAZADA ORDER", 89_900, true)]);
+}
+
+#[test]
+fn a_month_and_day_inside_a_receipt_item_name_stay_in_the_name() {
+    let parsed = run(&support::dated_item_name());
+    assert_eq!(items(&parsed), [("MAY 5 NOODLES PACK", 4_500, true)]);
+}
+
+#[test]
+fn a_reprinted_total_with_the_same_amount_is_one_receipt() {
+    let parsed = run(&support::reprinted_total());
+    assert!(!parsed.problems.contains(&Problem::SeveralReceipts), "{:?}", parsed.problems);
+}

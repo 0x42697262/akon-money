@@ -24,6 +24,8 @@ fn decimal_point(ch: char) -> bool {
     ch == '.' || ch == ','
 }
 
+/// A trailing `CR` is a credit mark, not a VAT flag: it stays for the parser to read.
+const CREDIT_MARK: &str = "CR";
 const PREFIX: usize = 0;
 const BODY: usize = 1;
 const FLAG: usize = 2;
@@ -75,9 +77,13 @@ pub(crate) fn repair_segment(text: &str) -> (String, bool) {
     if REPAIRED.whole(&chars(&fixed)).is_none() {
         return (text.to_string(), false);
     }
-    let flagged = found.text(&trimmed, FLAG).is_some_and(|flag| !flag.is_empty());
-    let changed = fixed != body || flagged;
-    (format!("{}{fixed}", found.text(&trimmed, PREFIX).unwrap_or_default()), changed)
+    let flag = found.text(&trimmed, FLAG).unwrap_or_default();
+    let prefix = found.text(&trimmed, PREFIX).unwrap_or_default();
+    if flag.eq_ignore_ascii_case(CREDIT_MARK) {
+        return (format!("{prefix}{fixed} {flag}"), fixed != body);
+    }
+    let changed = fixed != body || !flag.is_empty();
+    (format!("{prefix}{fixed}"), changed)
 }
 
 /// `(\d)\s?(V|VE|VX|U|E|Z|T|X|e)\b`: a VAT class letter stuck to an amount.
@@ -267,6 +273,8 @@ mod tests {
         assert_eq!(repair_segment(" P1,2S0.00 "), ("P1,250.00".into(), true));
         assert_eq!(repair_segment("191.00V"), ("191.00".into(), true));
         assert_eq!(repair_segment("95.504"), ("95.50".into(), true));
+        assert_eq!(repair_segment("5,000.00 CR"), ("5,000.00 CR".into(), false));
+        assert_eq!(repair_segment("5,OOO.00CR"), ("5,000.00 CR".into(), true));
         assert_eq!(repair_segment("120.00"), ("120.00".into(), false));
         assert_eq!(repair_segment("CHICKEN"), ("CHICKEN".into(), false));
         assert_eq!(repair_segment("SOLD 5.00"), ("SOLD 5.00".into(), false));

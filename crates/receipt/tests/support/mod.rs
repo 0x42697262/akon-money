@@ -428,6 +428,170 @@ pub fn curled() -> Layout {
         .curled(-5.0)
 }
 
+pub fn debit_credit_balance() -> Layout {
+    Layout::new("debit-credit-balance")
+        .text("ACCOUNT HISTORY")
+        .segments(&[
+            left(LEFT, "DATE"),
+            left(140.0, "DESCRIPTION"),
+            right(470.0, "DEBIT"),
+            right(610.0, "CREDIT"),
+            right(RIGHT, "BALANCE"),
+        ])
+        .segments(&[
+            left(LEFT, "Dec 20"),
+            left(140.0, "GROCERY MART"),
+            right(470.0, "1,234.50"),
+            right(RIGHT, "28,765.50"),
+        ])
+        .segments(&[left(LEFT, "Dec 21"), left(140.0, "PAYROLL"), right(610.0, "25,000.00"), right(RIGHT, "53,765.50")])
+        .segments(&[left(LEFT, "Dec 22"), left(140.0, "MERALCO"), right(470.0, "3,210.00"), right(RIGHT, "50,555.50")])
+}
+
+pub fn running_balance() -> Layout {
+    Layout::new("running-balance")
+        .text("Transactions")
+        .segments(&[left(LEFT, "Dec 20  GROCERY MART"), right(620.0, "-1,234.50"), right(RIGHT, "28,765.50")])
+        .segments(&[left(LEFT, "Dec 21  INSTAPAY IN"), right(620.0, "+25,000.00"), right(RIGHT, "53,765.50")])
+        .segments(&[left(LEFT, "Dec 22  MERALCO"), right(620.0, "-3,210.00"), right(RIGHT, "50,555.50")])
+        .segments(&[left(LEFT, "Dec 23  SHOPEE"), right(620.0, "-555.50"), right(RIGHT, "50,000.00")])
+}
+
+pub fn running_balance_newest_first() -> Layout {
+    Layout::new("running-balance-newest-first")
+        .text("Transactions")
+        .segments(&[left(LEFT, "Dec 23  SHOPEE"), right(620.0, "-555.50"), right(RIGHT, "50,000.00")])
+        .segments(&[left(LEFT, "Dec 22  MERALCO"), right(620.0, "-3,210.00"), right(RIGHT, "50,555.50")])
+        .segments(&[left(LEFT, "Dec 21  INSTAPAY IN"), right(620.0, "+25,000.00"), right(RIGHT, "53,765.50")])
+        .segments(&[left(LEFT, "Dec 20  GROCERY MART"), right(620.0, "-1,234.50"), right(RIGHT, "28,765.50")])
+}
+
+pub fn debit_credit_balance_short() -> Layout {
+    Layout::new("debit-credit-balance-short")
+        .text("ACCOUNT HISTORY")
+        .segments(&[
+            left(LEFT, "DATE"),
+            left(140.0, "DESCRIPTION"),
+            right(470.0, "DEBIT"),
+            right(610.0, "CREDIT"),
+            right(RIGHT, "BALANCE"),
+        ])
+        .segments(&[
+            left(LEFT, "Dec 20"),
+            left(140.0, "GROCERY MART"),
+            right(470.0, "1,234.50"),
+            right(RIGHT, "28,765.50"),
+        ])
+        .segments(&[left(LEFT, "Dec 21"), left(140.0, "PAYROLL"), right(610.0, "25,000.00"), right(RIGHT, "53,765.50")])
+}
+
+pub fn same_unit_quantities() -> Layout {
+    Layout::new("same-unit-quantities")
+        .text("BAKESHOP")
+        .text("12/11/2026 09:15")
+        .priced("1 @ ENSAYMADA", "50.00", "50.00")
+        .priced("2 @ SPANISH BREAD", "50.00", "100.00")
+        .priced("3 @ CHEESE BREAD", "50.00", "150.00")
+        .priced("4 @ UBE PANDESAL", "50.00", "200.00")
+        .item("TOTAL", "500.00")
+}
+
+pub fn statement_summary() -> Layout {
+    Layout::new("statement-summary")
+        .text("CREDIT CARD STATEMENT")
+        .item("PREVIOUS BALANCE", "8,120.00")
+        .item("Dec 20  SM SUPERMARKET", "2,345.00")
+        .item("Dec 21  SHELL STATION", "1,500.00")
+        .item("STATEMENT BALANCE", "11,965.00")
+        .item("MINIMUM AMOUNT DUE", "850.00")
+        .item("CREDIT LIMIT", "50,000.00")
+        .item("AVAILABLE CREDIT", "38,035.00")
+}
+
+pub fn statement_balances_only() -> Layout {
+    Layout::new("statement-balances-only")
+        .text("CREDIT CARD STATEMENT")
+        .item("STATEMENT BALANCE", "11,965.00")
+        .item("MINIMUM AMOUNT DUE", "850.00")
+        .item("CREDIT LIMIT", "50,000.00")
+}
+
+pub fn bills_payment() -> Layout {
+    Layout::new("bills-payment")
+        .text("Recent transactions")
+        .item("Dec 28  BILLS PAYMENT MERALCO", "-₱2,500.00")
+        .item("Dec 27  WATSONS", "-₱1,500.00")
+        .item("Dec 26  GROCERY", "-₱900.00")
+        .item("Dec 25  PAYMENT THANK YOU", "+₱5,000.00")
+}
+
+pub fn receipt_credit_words() -> Layout {
+    Layout::new("receipt-credit-words")
+        .text("ALL IN ONE STORE")
+        .text("12/15/2026 13:10")
+        .item("BOTTLE DEPOSIT", "10.00")
+        .item("GAME CREDITS", "500.00")
+        .item("REF 2-DOOR DOWN PAYMENT", "5,000.00")
+        .item("TOTAL", "5,510.00")
+}
+
+pub fn debit_list_with_total() -> Layout {
+    Layout::new("debit-list-with-total")
+        .text("December spending")
+        .item("Dec 28  PUREGOLD GROCERY", "-₱1,234.50")
+        .item("Dec 27  WATSONS", "-₱1,500.00")
+        .item("Dec 26  JOLLIBEE", "-₱265.50")
+        .item("TOTAL SPENT", "₱3,000.00")
+}
+
+pub fn receipt_negative_lines() -> Layout {
+    Layout::new("receipt-negative-lines")
+        .text("BEAUTY CORNER")
+        .text("12/14/2026 17:40")
+        .item("SHAMPOO 1L", "500.00")
+        .item("SC 20%", "-50.00")
+        .item("PWD", "-30.00")
+        .item("TOTAL", "420.00")
+}
+
+pub fn mixed_signs() -> Layout {
+    Layout::new("mixed-signs")
+        .text("Activity")
+        .item("Dec 20  SM SUPERMARKET", "2,345.00")
+        .item("Dec 21  LAZADA", "-899.00")
+        .item("Dec 22  SHOPEE", "-300.00")
+}
+
+pub fn cr_marks() -> Layout {
+    Layout::new("cr-marks")
+        .text("STATEMENT OF ACCOUNT")
+        .item("Dec 20  SM SUPERMARKET", "2,345.00")
+        .item("Dec 21  ONLINE TRANSFER", "5,000.00 CR")
+        .segments(&[left(LEFT, "Dec 22  INSTAPAY IN"), right(700.0, "3,000.00"), right(RIGHT, "CR")])
+        .item("Dec 23  LAZADA ORDER", "899.00")
+}
+
+pub fn dated_item_name() -> Layout {
+    Layout::new("dated-item-name")
+        .text("MINI STOP")
+        .text("12/13/2026 21:05")
+        .item("MAY 5 NOODLES PACK", "45.00")
+        .item("TOTAL", "45.00")
+}
+
+pub fn reprinted_total() -> Layout {
+    Layout::new("reprinted-total")
+        .text("CORNER BAKERY")
+        .text("12/12/2026 08:00")
+        .item("PANDESAL 10PCS", "50.00")
+        .item("CHEESE ROLL", "100.00")
+        .item("TOTAL", "150.00")
+        .item("CASH", "200.00")
+        .item("CHANGE", "50.00")
+        .item("LOYALTY POINTS EARNED", "12.00")
+        .item("TOTAL SALES", "150.00")
+}
+
 pub fn blurry() -> Layout {
     Layout::new("blurry").text("K#S1 V3R").item("CHK ADB", "39O.0O").item("T0TL", "39O.0O").scored(0.31)
 }
@@ -459,5 +623,20 @@ pub fn all() -> Vec<Layout> {
         two_receipts_side_by_side(),
         tilted_long(),
         curled(),
+        debit_credit_balance(),
+        running_balance(),
+        running_balance_newest_first(),
+        debit_credit_balance_short(),
+        same_unit_quantities(),
+        statement_summary(),
+        statement_balances_only(),
+        bills_payment(),
+        receipt_credit_words(),
+        debit_list_with_total(),
+        receipt_negative_lines(),
+        mixed_signs(),
+        cr_marks(),
+        dated_item_name(),
+        reprinted_total(),
     ]
 }

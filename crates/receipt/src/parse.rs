@@ -45,8 +45,21 @@ const MIN_DEBIT_ROWS: usize = 2;
 const MINUS_SIGNS: &[char] = &['\u{2212}', '\u{2013}'];
 const CREDIT_WORDS: &[&str] =
     &["PAYMENT", "PAYMENTS", "CREDIT", "CREDITS", "REFUND", "REFUNDS", "REVERSAL", "CASHBACK", "DEPOSIT", "THANK"];
+const THANKS_WORD: &str = "THANK";
 const DEBIT_COLUMN_WORDS: &[&str] = &["DEBIT", "DEBITS", "WITHDRAWAL", "WITHDRAWALS", "CHARGES"];
 const CREDIT_COLUMN_WORDS: &[&str] = &["CREDIT", "CREDITS", "DEPOSIT", "DEPOSITS", "PAYMENTS"];
+const BALANCE_COLUMN_WORDS: &[&str] = &["BALANCE", "RUNNINGBALANCE", "AVAILABLEBALANCE", "ENDINGBALANCE"];
+const AMOUNT_COLUMN_WORDS: &[&str] = &["AMOUNT", "AMT"];
+/// A running balance needs this many matching steps before its column is dropped.
+const MIN_BALANCE_STEPS: usize = 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Column {
+    Debit,
+    Credit,
+    Balance,
+    Amount,
+}
 const MILLI: u64 = 1_000;
 const MILLI_DIGITS: usize = 3;
 /// Characters a label loses at both ends.
@@ -170,6 +183,9 @@ pub enum Problem {
     RowsDifferFromTotal,
     /// The photo seems to hold more than one receipt (several totals): check every row.
     SeveralReceipts,
+    /// A list mixes signs and amounts of one sign were left out as credits without a mark (no
+    /// `+`, `CR`, credit word or credit column): check that no purchase is missing.
+    AmbiguousSigns,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -244,6 +260,8 @@ struct Summary {
     vat: Vec<(&'static str, String, i64)>,
     tender: Vec<(&'static str, i64)>,
     totals: Vec<(usize, usize, i64)>,
+    /// Total lines printed with a negative amount (a debit list's total), as magnitudes.
+    negative_totals: Vec<i64>,
     discounts: Vec<Discount>,
 }
 
@@ -271,6 +289,34 @@ fn minus_before(text: &[char], start: usize) -> bool {
         || (*before == '-' && text.get(start).is_some_and(|first| *first == '₱' || *first == 'P'))
 }
 
+/// "THANK YOU" (a payment received): a credit even on a page with a printed total.
+fn is_thanks(label: &str) -> bool {
+    label.split(|ch: char| !ch.is_alphanumeric()).any(|word| word.eq_ignore_ascii_case(THANKS_WORD))
+}
+
+/// Whether the negative amounts are the purchases (a card list or logbook that shows debits),
+/// so the positive ones are credits:
+/// - no positive amount and at least two negative ones (or one, when no total is printed or the
+///   printed total is its amount);
+/// - or both signs, and the printed total (positive or negative) is the negative amounts' sum;
+/// - or both signs, no printed total, at least two negative ones and more negative than positive.
+///
+/// A receipt's unlabeled negative lines (voids, discounts) never replace its items: its total is
+/// not their sum.
+fn debits_are_purchases(summary: &Summary, positives: usize, debits: &[Item]) -> bool {
+    if debits.is_empty() {
+        return false;
+    }
+    let printed: Vec<i64> =
+        summary.totals.iter().map(|(_, _, minor)| *minor).chain(summary.negative_totals.iter().copied()).collect();
+    let total_is_their_sum =
+        checked_sum(debits.iter().map(|item| item.amount)).is_some_and(|sum| printed.contains(&sum));
+    if positives == 0 {
+        return debits.len() >= MIN_DEBIT_ROWS || printed.is_empty() || total_is_their_sum;
+    }
+    total_is_their_sum || (printed.is_empty() && debits.len() >= MIN_DEBIT_ROWS && debits.len() > positives)
+}
+
 /// Words that make a list row a payment or a credit, never an expense (decisions 20, 22).
 fn is_credit_label(label: &str) -> bool {
     label
@@ -293,8 +339,10 @@ fn row_info(row: &VisualRow, exponent: u32) -> Info {
     let mut amounts = Vec::new();
     let mut pairs: Vec<(String, i64)> = Vec::new();
     let mut pending: Vec<String> = Vec::new();
-    for (part, right_x, center_x) in &parts {
+    for (index, (part, right_x, center_x)) in parts.iter().enumerate() {
         let part_chars = chars(part);
+        let next_is_credit_mark =
+            parts.get(index.saturating_add(1)).is_some_and(|(next, _, _)| credit_mark_after(&chars(next), 0));
         let tokens = scan_chars(&part_chars, exponent);
         if tokens.is_empty() {
             pending.push(part.clone());
@@ -307,7 +355,10 @@ fn row_info(row: &VisualRow, exponent: u32) -> Info {
             let minor = if minus { token.minor.checked_neg().unwrap_or(token.minor) } else { token.minor };
             pending.push(slice(&part_chars, pos, label_end.max(pos)));
             pos = token.end;
-            let credit = plus_sign_before(&part_chars, token.start) || credit_mark_after(&part_chars, token.end);
+            let rest_is_blank = part_chars.get(token.end..).unwrap_or_default().iter().all(|ch| ch.is_whitespace());
+            let credit = plus_sign_before(&part_chars, token.start)
+                || credit_mark_after(&part_chars, token.end)
+                || (rest_is_blank && next_is_credit_mark);
             amounts.push(Amount { minor, right_x: *right_x, center_x: *center_x, credit });
             pairs.push((trim_label(&pending.join(" ")), minor));
             pending.clear();
@@ -380,7 +431,12 @@ fn cash_minus_change(tender: &[(&str, i64)]) -> Option<i64> {
     find_role(tender, CASH_KEYWORDS)?.checked_sub(find_role(tender, CHANGE_KEYWORDS)?)
 }
 
-fn pick_total(summary: &Summary, items: &[Item], infos: &[Info]) -> Option<(i64, TotalSource)> {
+fn pick_total(
+    summary: &Summary,
+    items: &[Item],
+    infos: &[Info],
+    roles: &[Option<(Role, &'static str)>],
+) -> Option<(i64, TotalSource)> {
     let tender = tenders(summary);
     let mut candidates = summary.totals.clone();
     candidates.sort();
@@ -406,7 +462,11 @@ fn pick_total(summary: &Summary, items: &[Item], infos: &[Info]) -> Option<(i64,
         return checked_sum(items.iter().map(|item| item.amount)).map(|sum| (sum, TotalSource::RowsSum));
     }
     let mut counts: Vec<(i64, usize)> = Vec::new();
-    for info in infos {
+    let balance_line = |index: usize| matches!(roles.get(index).copied().flatten(), Some((Role::Balance, _)));
+    for (index, info) in infos.iter().enumerate() {
+        if balance_line(index) {
+            continue;
+        }
         for amount in info.amounts.iter().filter(|amount| amount.minor > 0) {
             match counts.iter_mut().find(|(minor, _)| *minor == amount.minor) {
                 Some((_, count)) => *count = count.saturating_add(count_marked(info)),
@@ -443,6 +503,7 @@ fn summarize(infos: &[Info], roles: &[Option<(Role, &'static str)>]) -> Summary 
                 Role::Vat => summary.vat.push((keyword, label, minor)),
                 Role::Tender => summary.tender.push((keyword, minor)),
                 Role::Discount => summary.discounts.push(Discount { label: collapse(&label), amount_minor: minor }),
+                Role::Total if minor < 0 => summary.negative_totals.extend(minor.checked_abs()),
                 Role::Total if minor > 0 => {
                     let priority = TOTAL_PRIORITY.iter().position(|known| *known == keyword).unwrap_or(usize::MAX);
                     summary.totals.push((priority, index, minor));
@@ -496,7 +557,16 @@ fn without_dates(label: &str, today: NaiveDate) -> String {
 
 /// Each item's date: its own (a list with one date per row), the date row just below or the
 /// nearest date row above (lists that print the date on its own line), or the purchase date.
-fn item_dates(items: &mut [Item], infos: &[Info], rows: &[VisualRow], options: &Options) -> Vec<Option<NaiveDate>> {
+/// A row's own date is cut from its name in a list with one date per row, when it has a year, or
+/// when it leads the name on a page without a printed total (a list); `MAY 5 NOODLES PACK` on a
+/// receipt keeps its name.
+fn item_dates(
+    items: &mut [Item],
+    infos: &[Info],
+    rows: &[VisualRow],
+    options: &Options,
+    is_list: bool,
+) -> Vec<Option<NaiveDate>> {
     let today = options.today;
     let own: Vec<Option<NaiveDate>> = rows.iter().map(|row| own_date(&row.text(), today)).collect();
     let date_row = |index: usize| {
@@ -519,7 +589,11 @@ fn item_dates(items: &mut [Item], infos: &[Info], rows: &[VisualRow], options: &
     let above_count =
         item_rows.iter().enumerate().filter(|(position, row)| above_since(*position, **row).is_some()).count();
     for item in items.iter_mut().filter(|item| own.get(item.row).copied().flatten().is_some()) {
-        item.name = without_dates(&item.name, today);
+        let has_year = rows.get(item.row).is_some_and(|row| !dates::dated(&row.text(), today).is_empty());
+        let leads = dates::yearless(&item.name, today).is_some_and(|(_, start, _)| start == 0);
+        if own_count >= MIN_DATED_ROWS || has_year || (leads && is_list) {
+            item.name = without_dates(&item.name, today);
+        }
     }
     if own_count >= MIN_DATED_ROWS {
         return item_rows.iter().map(|row| own.get(*row).copied().flatten().or_else(|| nearest_above(*row))).collect();
@@ -608,20 +682,86 @@ fn column_word(text: &str, words: &[&str]) -> bool {
     words.iter().any(|known| *known == word)
 }
 
-/// A statement with a debit and a credit column ("DEBIT", "CREDIT" headers): every amount below
-/// the header that sits nearer the credit column is a credit.
-fn mark_credit_column(rows: &[VisualRow], infos: &mut [Info]) {
+/// The amount columns of a statement, from a header row naming at least two of them ("DEBIT",
+/// "CREDIT", "BALANCE", "AMOUNT"): each amount below it belongs to the nearest header. A credit
+/// column's amounts are credits; a balance column's amounts are dropped (a balance is never an
+/// expense, decision 4's statement pages).
+fn mark_columns(rows: &[VisualRow], infos: &mut [Info]) {
     let header = rows.iter().enumerate().find_map(|(index, row)| {
-        let debit = row.segs.iter().find(|seg| column_word(&seg.text, DEBIT_COLUMN_WORDS))?;
-        let credit = row.segs.iter().find(|seg| column_word(&seg.text, CREDIT_COLUMN_WORDS))?;
-        Some((index, debit.cx, credit.cx))
+        let columns: Vec<(Column, f64)> = row
+            .segs
+            .iter()
+            .filter_map(|seg| {
+                let kind = [
+                    (Column::Debit, DEBIT_COLUMN_WORDS),
+                    (Column::Credit, CREDIT_COLUMN_WORDS),
+                    (Column::Balance, BALANCE_COLUMN_WORDS),
+                    (Column::Amount, AMOUNT_COLUMN_WORDS),
+                ]
+                .into_iter()
+                .find(|(_, words)| column_word(&seg.text, words))?
+                .0;
+                Some((kind, seg.cx))
+            })
+            .collect();
+        (columns.len() >= 2).then_some((index, columns))
     });
-    let Some((header_row, debit_x, credit_x)) = header else { return };
+    let Some((header_row, columns)) = header else { return };
     for info in infos.iter_mut().skip(header_row.saturating_add(1)) {
+        let nearest = |center: f64| {
+            columns
+                .iter()
+                .min_by(|left, right| (left.1 - center).abs().total_cmp(&(right.1 - center).abs()))
+                .map(|(kind, _)| *kind)
+        };
+        let keep: Vec<bool> =
+            info.amounts.iter().map(|amount| nearest(amount.center_x) != Some(Column::Balance)).collect();
+        let mut flags = keep.iter();
+        info.amounts.retain(|_| flags.next().copied().unwrap_or(true));
+        let mut flags = keep.iter();
+        info.pairs.retain(|_| flags.next().copied().unwrap_or(true));
         for amount in &mut info.amounts {
-            if (amount.center_x - credit_x).abs() < (amount.center_x - debit_x).abs() {
+            if nearest(amount.center_x) == Some(Column::Credit) {
                 amount.credit = true;
             }
+        }
+    }
+}
+
+/// A running balance without a header: rows with two amounts whose last amount changes, row
+/// after row, by exactly the amount before it on one of the two rows (`28,765.50` → `53,765.50`
+/// after `+25,000.00`; oldest or newest first).
+/// When that holds for at least two steps and most of them, the last amounts are balances and
+/// are dropped. Only on a page without a printed total: a receipt's quantity rows (`2 @ 50.00
+/// 100.00`, `3 @ 50.00 150.00`) can follow the same arithmetic.
+fn drop_running_balance(infos: &mut [Info]) {
+    let pairs: Vec<(usize, i64, i64)> = infos
+        .iter()
+        .enumerate()
+        .filter_map(|(index, info)| {
+            let count = info.amounts.len();
+            let last = info.amounts.get(count.checked_sub(1)?)?;
+            let before = info.amounts.get(count.checked_sub(2)?)?;
+            Some((index, before.minor, last.minor))
+        })
+        .collect();
+    let steps = pairs.windows(2).filter_map(|window| match window {
+        [(_, earlier_change, previous), (_, change, balance)] => {
+            let step = balance.checked_sub(*previous)?.checked_abs()?;
+            Some(step == change.checked_abs()? || step == earlier_change.checked_abs()?)
+        }
+        _ => None,
+    });
+    let (matching, total) = steps.fold((0_usize, 0_usize), |(matching, total), fits| {
+        (matching.saturating_add(usize::from(fits)), total.saturating_add(1))
+    });
+    if matching < MIN_BALANCE_STEPS || matching.saturating_mul(2) < total {
+        return;
+    }
+    for (index, _, _) in pairs {
+        if let Some(info) = infos.get_mut(index) {
+            info.amounts.pop();
+            info.pairs.pop();
         }
     }
 }
@@ -665,7 +805,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let exponent = options.exponent;
     let rows = group(&lines);
     let mut infos: Vec<Info> = rows.iter().map(|row| row_info(row, exponent)).collect();
-    mark_credit_column(&rows, &mut infos);
+    mark_columns(&rows, &mut infos);
     let roles: Vec<Option<(Role, &'static str)>> = infos
         .iter()
         .map(|info| {
@@ -679,6 +819,11 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
             }
         })
         .collect();
+    let total_printed =
+        roles.iter().zip(&infos).any(|(role, info)| matches!(role, Some((Role::Total, _))) && !info.amounts.is_empty());
+    if !total_printed {
+        drop_running_balance(&mut infos);
+    }
     let purchase = purchase_date(&rows, options.today);
     let mut right_edges: Vec<f64> = infos
         .iter()
@@ -707,7 +852,9 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         if role.is_some() || is_header_noise(&info.text) || looks_like_date_and_time(&info.text) {
             continue;
         }
-        if last.right_x < column_right - tolerance || last.credit || is_credit_label(&info.label) {
+        let credit_word =
+            last.minor > 0 && (summary.totals.is_empty() || is_thanks(&info.label)) && is_credit_label(&info.label);
+        if last.right_x < column_right - tolerance || last.credit || credit_word {
             continue;
         }
         let amount = last.minor;
@@ -755,10 +902,12 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         });
         items.push(Item { name: collapse(&name), amount, row: index, detail: None, quantity, repaired: info.repaired });
     }
-    if summary.totals.is_empty() && debits.len() >= MIN_DEBIT_ROWS && debits.len() > items.len() {
+    let list_mode = debits_are_purchases(&summary, items.len(), &debits);
+    let ambiguous_signs = list_mode && !items.is_empty();
+    if list_mode {
         items = debits;
     }
-    let picked = pick_total(&summary, &items, &infos);
+    let picked = pick_total(&summary, &items, &infos, &roles);
     let total = picked.map(|(minor, _)| minor).filter(|minor| *minor > 0);
     let several = several_receipts(&infos, &roles, column_right - tolerance);
     for item in &mut items {
@@ -769,7 +918,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         }
     }
     let printed_total = picked.filter(|(_, source)| source.printed()).map(|(minor, _)| minor);
-    let row_dates = item_dates(&mut items, &infos, &rows, options);
+    let row_dates = item_dates(&mut items, &infos, &rows, options, summary.totals.is_empty());
     let purchase_date = purchase.map(|(date, _)| date);
     let items_sum = checked_sum(items.iter().map(|item| item.amount));
     let mut out: Vec<Row> = items
@@ -858,6 +1007,9 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     }
     if several {
         problems.push(Problem::SeveralReceipts);
+    }
+    if ambiguous_signs {
+        problems.push(Problem::AmbiguousSigns);
     }
     let shared_date = match out.first().and_then(|row| row.date) {
         Some(first) if out.iter().all(|row| row.date == Some(first)) => Some(first),
