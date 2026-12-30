@@ -33,34 +33,50 @@ so its numbers are an upper bound until a held-out set is labeled.
   - a printed service charge and an added tax are their own rows;
   - VAT already inside the prices is shown left out (the decision 30 rule: VATable and exempt
     sales plus the VAT come to the rows' sum or the printed total within one unit, or the items
-    already add up to the total); VAT added on top is a normal tax row; when unsure the VAT row is
-    included and can be unchecked;
-  - discount lines are seen and ignored: every item keeps its printed price;
-  - payments, credits and change are never rows;
-  - no items = one row with the total (a card-terminal slip);
-  - the printed total is information only: the review shows the rows' sum against it.
+    already add up to the printed total); a total that was not printed (subtotal + service + tax,
+    or the rows' sum) is never evidence; VAT added on top is a normal tax row; when unsure the
+    VAT row is included and can be unchecked;
+  - discount lines are seen and ignored: every item keeps its printed price, even one above the
+    printed total (the row is marked `above_total`), and no discount is ever applied implicitly;
+  - payments, credits and change are never rows: tender lines, `+` amounts, a `CR` mark, credit
+    words (payment, credit, refund, reversal, cashback, deposit, "thank you"), the credit column
+    of a debit/credit statement, and the positive amounts of a list without a printed total
+    whose purchases are debits (more negative amounts than positive ones, at least two);
+  - no items = one row with the total (a card-terminal slip); its row note is empty, because the
+    store name goes in the "note for every row";
+  - the printed total is information only: the review shows the rows' sum against it;
+  - several totals that cannot be one receipt (two on one row, or a second total with another
+    amount after new item rows) raise `SeveralReceipts`: the rows are kept, the review warns.
 - **The parser's rules are M0's, ported** (`m0/parser_a.py`; research-ocr.md §5): deskew by the
   median text angle and the local row slope; the right-aligned amount column; the leading
   quantity token; numeric-context repair (letters read for digits, a trailing VAT flag); the
-  item-count guard; the Philippine keyword table; cash − change to pick the total; dates in the
+  item-count guard; the Philippine keyword table, matched on whole leading words (`CASH
+  TENDERED` and `PAYMENTS` match, `CASHEW NUTS` does not); cash − change to pick the total; dates in the
   Philippine forms, never in the future, at most two years old. Added for lists: per-row dates
-  (with or without a year), purchases shown as debits (`-₱1,234.50`), and `+` amounts as credits.
+  (with or without a year; a row's own date never stays in its name), purchases shown as debits
+  (`-₱1,234.50`, `−450.00`, `– 1,234.50`), and the credits above. M0's rule that dropped every
+  item priced above the printed total is gone (it applied discounts implicitly).
 - **Money is integer minor units from the OCR text on** (no floats); every sum is checked; the
   crate follows the `store` no-panic and checked-arithmetic lints (it runs in the `.so`).
 - **No English from Rust:** problems are codes (`Unreadable`, `NoRows`, `NoDate`,
-  `RowsDifferFromTotal`) in the parse result, not errors; printed labels are passed through as
+  `RowsDifferFromTotal`, `SeveralReceipts`) in the parse result, not errors; printed labels are passed through as
   printed. A save fails with the normal expense `ErrorCode`s.
 - **Notes** (decisions 23, 26, 27): no store field; an optional "note for every row" goes first
-  (prefilled with a detected store name), then the row's note; over 64 characters, Rust shortens
-  only the row's part with "…" and flags the row. A row note edited by hand is kept as typed.
+  (prefilled with a detected store name), then the row's note; over 64 characters (one constant,
+  `receipt::note::MAX_NOTE_CHARS`, which the store validates against too), Rust shortens only the
+  row's part with "…" and flags the row. A row note edited by hand is kept as typed.
 - **No schema change, no new expense fields** (decisions 7, 9): the rows are saved as normal
   expenses, all in one transaction through the normal create path (validation, conversion, sync
   capture): all or nothing (decision 6). No photo is kept (decision 2).
 - **Tags from history** (decision 32): for each row, the tag set of the latest past expense whose
   note has a part with the same item tokens, else a similar one (half of the tokens shared), else
   the latest one from the same store; one pass over the tagged expenses with hash lookups.
-- **Duplicates:** a row with the same amount and currency as an existing expense, a local date
-  within one day and a similar note is flagged (the review keeps it until Skip).
+- **Duplicates** (decision 22: any row can be flagged): an existing expense with the same amount
+  and currency and a local date within one day (device zone). The words of the "note for every
+  row" are left out on both sides, so two items from one store never agree by the store alone.
+  `Likely` when the item words agree (Jaccard ≥ ½); `Possible` when the row or the expense has no
+  item words (amount and date only); different item words are not a duplicate. A flagged row
+  stays included until Skip.
 
 ## Consequences
 
@@ -72,5 +88,11 @@ so its numbers are an upper bound until a held-out set is labeled.
 - New parse rules are text and geometry heuristics: a new layout can fail until a rule covers it.
   Every row stays editable in the review, and the reconciliation shows when the money does not
   add up (a passing check still does not prove every row right).
-- The store crate depends on `crates/receipt` for the note tokens, so the history matching and
-  the parser share one normalization.
+- The store crate depends on `crates/receipt` for the note tokens and the note limit, so the
+  history matching, the duplicate check and the parser share one normalization and one limit.
+- Amounts are read only with exactly two printed decimals (`1,200.00`). A receipt in a currency
+  printed without them (JPY `¥1,200`) or with three decimals reads no amount: nothing wrong is
+  saved, and the review shows "No expenses found". Non-PHP main currencies need a rule first.
+- The parse is bounded (2,000 lines of 256 characters, a step budget per match) but a maximal
+  garbage page takes about 3.4 s in a release build on the PC (a real receipt: well under 0.1 s),
+  so M1b runs it off the main thread.
