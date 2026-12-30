@@ -1,0 +1,127 @@
+package com.wineff.akonmoney.domain.model
+
+import java.time.LocalDate
+import java.time.LocalTime
+
+data class OcrPoint(val x: Double, val y: Double)
+
+data class OcrLine(val text: String, val score: Double, val corners: List<OcrPoint>)
+
+data class OcrPage(val width: Int, val height: Int, val lines: List<OcrLine>)
+
+enum class ScanRowKind { Item, Tax, Service }
+
+enum class ScanRowFlag {
+    AboveTotal,
+    MaybeBalance,
+    MaybeCredit,
+    MaybeSummary,
+    MaybeDuplicateLine,
+    UnparsedLine,
+    VatInside,
+}
+
+enum class ScanLineReason {
+    Total,
+    Subtotal,
+    VatBreakdown,
+    Tender,
+    Credit,
+    ItemCount,
+    Discount,
+    Balance,
+    UnitPrice,
+    Quantity,
+    Points,
+    Rounding,
+    Zero,
+}
+
+enum class ScanProblem {
+    Unreadable,
+    NoRows,
+    NoDate,
+    RowsDifferFromTotal,
+    SeveralReceipts,
+    AmbiguousSigns,
+    RowsAfterTotal,
+    PossibleBalances,
+}
+
+enum class ScanVat { NotPrinted, Inside, Added, Unsure }
+
+data class ScanRow(
+    val kind: ScanRowKind,
+    val name: String,
+    val note: String,
+    val amountMinor: Long,
+    val date: LocalDate?,
+    val included: Boolean,
+    val flags: List<ScanRowFlag>,
+)
+
+data class ScanLine(val label: String, val amountMinor: Long, val reason: ScanLineReason)
+
+data class ScanParse(
+    val rows: List<ScanRow>,
+    val currencyCode: String,
+    val date: LocalDate?,
+    val time: LocalTime?,
+    val storeName: String?,
+    val totalMinor: Long?,
+    val totalPrinted: Boolean,
+    val vat: ScanVat,
+    val discountSeen: Boolean,
+    val lines: List<ScanLine>,
+    val problems: List<ScanProblem>,
+)
+
+data class ScanNote(val text: String, val shortened: Boolean, val fits: Boolean)
+
+enum class ScanTagMatch { Same, Similar, Store }
+
+data class ScanTagSuggestion(val tagIds: List<Long>, val matched: ScanTagMatch)
+
+data class ScanDuplicateQuery(
+    val amountMinor: Long,
+    val currencyCode: String,
+    val date: LocalDate,
+    val note: String,
+    val sharedNote: String?,
+)
+
+enum class ScanDuplicateMatch { Likely, Possible }
+
+data class ScanDuplicate(val rowIndex: Int, val matched: ScanDuplicateMatch, val expense: Expense)
+
+data class ScanAmount(val amountMinor: Long, val currencyCode: String)
+
+data class ScanTotals(
+    val count: Int,
+    val sumMinor: Long?,
+    val otherCurrencyCount: Int,
+    val differenceMinor: Long?,
+    val matchesTotal: Boolean,
+)
+
+data class ScanCorner(val x: Float, val y: Float)
+
+data class ScanCrop(val corners: List<ScanCorner>, val quarterTurns: Int) {
+    companion object {
+        val Full: ScanCrop =
+            ScanCrop(listOf(ScanCorner(0f, 0f), ScanCorner(1f, 0f), ScanCorner(1f, 1f), ScanCorner(0f, 1f)), 0)
+    }
+}
+
+data class ScanPreview(val width: Int, val height: Int, val pixels: IntArray) {
+    override fun equals(other: Any?): Boolean =
+        other is ScanPreview && other.width == width && other.height == height && other.pixels.contentEquals(pixels)
+
+    override fun hashCode(): Int = (width * PRIME + height) * PRIME + pixels.contentHashCode()
+
+    private companion object {
+        const val PRIME = 31
+    }
+}
+
+data class ScanSpeed(val readMillis: Long, val parseMillis: Long, val rows: Int, val lines: Int)
