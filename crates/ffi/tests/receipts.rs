@@ -161,3 +161,59 @@ fn saving_drafts_is_all_or_nothing() {
     assert_eq!(code(too_long.err().unwrap()), ErrorCode::NoteTooLong { max_chars: 64 });
     assert_eq!(store.db_stats().unwrap().expense_count, 2);
 }
+
+fn page_of(rows: &[(&str, Option<&str>)]) -> OcrPageInput {
+    let mut lines = Vec::new();
+    for (index, (label, amount)) in rows.iter().enumerate() {
+        lines.push(line(label, index, 40.0));
+        if let Some(amount) = amount {
+            lines.push(line(amount, index, 760.0 - 18.0 * amount.chars().count() as f64));
+        }
+    }
+    OcrPageInput { width: 800, height: 600, lines }
+}
+
+#[test]
+fn the_shared_note_reaches_the_duplicate_check() {
+    let store = store("shared");
+    let past = store.create_expense(draft(15_500, "Kusina Verde · Halo halo", vec![]), MANILA.into()).unwrap();
+    let row = |shared_note: Option<String>| DuplicateQueryInput {
+        amount_minor: 15_500,
+        currency_code: None,
+        spent_at: "2026-12-28".into(),
+        note: "HALO HALO".into(),
+        shared_note,
+    };
+    let found = store.find_duplicates(vec![row(Some("Kusina Verde".into())), row(None)], MANILA.into()).unwrap();
+    let matched: Vec<_> =
+        found.iter().map(|duplicate| (duplicate.row_index, duplicate.expense.id, duplicate.matched)).collect();
+    assert_eq!(matched, [(0, past.id, DuplicateMatchOut::Likely)]);
+}
+
+#[test]
+fn a_row_above_the_printed_total_and_two_receipts_cross_the_boundary() {
+    let above = page_of(&[
+        ("BAG SHOP", None),
+        ("LEATHER BAG", Some("1,000.00")),
+        ("DISCOUNT 50%", Some("-500.00")),
+        ("TOTAL", Some("500.00")),
+    ]);
+    let parsed = parse_receipt(above, MANILA.into(), "PHP".into()).unwrap();
+    assert_eq!(
+        parsed.rows.iter().map(|row| (row.amount_minor, row.above_total)).collect::<Vec<_>>(),
+        [(100_000, true)]
+    );
+    assert!(parsed.problems.contains(&ReceiptProblemOut::RowsDifferFromTotal));
+
+    let two = page_of(&[
+        ("FIRST BAKERY", None),
+        ("PANDESAL 10PCS", Some("50.00")),
+        ("TOTAL", Some("50.00")),
+        ("SECOND PHARMACY", None),
+        ("BIOGESIC 10S", Some("45.00")),
+        ("TOTAL", Some("45.00")),
+    ]);
+    let parsed = parse_receipt(two, MANILA.into(), "PHP".into()).unwrap();
+    assert!(parsed.problems.contains(&ReceiptProblemOut::SeveralReceipts), "{:?}", parsed.problems);
+    assert!(!parsed.problems.contains(&ReceiptProblemOut::RowsDifferFromTotal) || parsed.rows.len() == 1);
+}
