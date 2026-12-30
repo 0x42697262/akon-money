@@ -152,8 +152,41 @@ so its numbers are an upper bound until a held-out set is labeled.
 - **Small, with tiny as a fallback**: `Automatic` reads with small, or with tiny when the phone
   reports itself as a low-RAM device or has under 3 GB of memory; Settings → Scanning offers
   Accurate (small) and Fast (tiny). Tiny is about 4× faster on the PC and cost two receipts with an
-  edit on the owner's set (as in M0), so it is never the default on the target phone. The choice
-  syncs (`akon-money:scan-reader:v1`, like every app_state key); `Automatic` still decides per device.
+  edit on the owner's set (as in M0), so it is never the default on the target phone. The choice is
+  device-only (`akon-money:scan-reader:v1` is in `sync::constants::DEVICE_ONLY_KEYS`, the list the
+  sync schedule already uses, so it is never captured; no protocol change): a fast phone and a slow
+  one each keep their own.
+- **No third-party data flows**: the `onnxruntime-android` 1.32.0 AAR ships a Microsoft telemetry
+  client. Its manifest adds a `ContentProvider` (`ai.onnxruntime.TelemetryInitializer`) that runs
+  at every cold start, loads the 36–45 MB `libonnxruntime.so` on the main thread and builds
+  `ai.onnxruntime.telemetry.HttpClient` (it reads `android_id`, the locale, the time zone, the
+  device class, network cost and battery state); the native library holds the 1DS uploader and
+  the endpoint `https://mobile.events.data.microsoft.com/OneCollector/1.0`. The app turns all of
+  it off:
+  1. `:data`'s manifest removes the provider (`tools:node="remove"`), so nothing of ORT runs at
+     start and the library is loaded only when a scan or Test speed builds the reader
+     (`AndroidScanImages` builds it lazily; `AndroidScanImagesTest` checks that nothing else does).
+  2. Before the first `OrtEnvironment` exists, `OrtRuntime` sets `ORT_DISABLE_TELEMETRY=1`
+     (`Os.setenv`), then calls `OrtEnvironment.setTelemetry(false)` (the C API's
+     `DisableTelemetryEvents`); those are the only switches ORT 1.32 has (the Java
+     `OrtEnvironment` has no other option, `OrtRuntimeTest` pins the order).
+  3. A guard fails the build if the merged manifest of either variant names
+     `ai.onnxruntime.TelemetryInitializer`, its authority or `ai.onnxruntime.telemetry`
+     (`:app:checkDebugManifestPrivacy` and `:app:checkReleaseManifestPrivacy`, part of `verify`),
+     and `NoThirdPartyTelemetryTest` checks that the installed manifest has no ORT provider.
+
+  Checked on an x86_64 API 34 emulator with the emulator's `-tcpdump` capture, a debug build only:
+  without the fix the provider ran at cold start (logcat `ORTTelemetry`), with it there is no ORT
+  provider and no `libonnxruntime` mapping after a cold start; Test speed, background and a cold
+  restart opened no connection to any Microsoft host in either capture. In 1.32.0 the AAR's Java
+  client also calls a native method its library does not export (`isDeviceIdCollectionEnabled`),
+  so its start fails today; the removal does not rely on that bug.
+- **Bounded memory**: the photo is decoded once with a power-of-two sample to at most about 2,600 px
+  and warped straight to the working image (at most 2,000 px on its long side, EXIF rotation and
+  mirroring undone in the same step); the detector input keeps the short side at 960 px but its long
+  side is capped at 4,000 px, so a very tall receipt is scaled down instead of growing the tensor,
+  and the detector tensor is one direct buffer. Any failure of the reader (an ORT error, a
+  degenerate crop, out of memory) ends in the "Couldn't read the photo" screen with Try again.
 - **The model files are not in the repository**: the Gradle task `downloadOcrModels` (`:data`)
   downloads each file from a pinned Hugging Face revision of the official PaddlePaddle exports,
   checks a pinned SHA-256 (the build fails on a mismatch, and a partial file is deleted), caches the
@@ -162,11 +195,13 @@ so its numbers are an upper bound until a held-out set is labeled.
   assets as a generated source directory, so CI downloads once per cache and an offline build
   works from a filled cache. A model or revision change is a change of the pinned URL and digest in
   `apps/android/data/build.gradle.kts`. The notices (Apache-2.0 for the models, MIT for ONNX
-  Runtime) are on the About screen.
+  Runtime, and ORT's `ThirdPartyNotices.txt` for v1.32.0, which covers protobuf, abseil,
+  flatbuffers, Eigen, onnx and the rest linked into the library) are on the About screen.
 - **The photo is never kept** (decision 2): a camera photo is written to `cacheDir/scan` and
-  deleted right after the reader is done with it (also on cancel, failure, retake and leaving the
-  crop, and every stale file at the next start); a gallery photo is read through its content URI
-  and never copied. The decoded image is held in memory only while it is read.
+  deleted right after the reader is done with it (also on cancel, failure, retake, a second shutter
+  press and leaving the crop); at the next start every capture older than 15 minutes is deleted, so
+  the photo of a crop that was open when Android ended the app survives the restart and the crop
+  comes back; a gallery photo is read through its content URI and never copied. The decoded image is held in memory only while it is read.
 - **The review** (`:ui:feature:scan`) follows the approved v3 mockup: the rows and their checks,
   the "note for every row", the dates, the tags and the duplicate choices live in the view model's
   `SavedStateHandle` (process death keeps them, never the photo); the live sums and the

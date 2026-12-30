@@ -83,7 +83,8 @@ On the phone (a release or preview build: the OCR speed of a debug build is not 
   rows", the reading and understanding times, and the phone model. 9 rows means the reader and the
   parser both work on this phone. Note the seconds for Accurate, then switch **Text reader → Fast**
   and test again; switch back to **Automatic**.
-- [ ] Add sheet → the scan button → **Take a photo**. First time: the camera permission prompt; deny
+- [ ] Home **+** opens **Add** with **Scan** and **Add expense**; **Add expense** opens the quick Add
+  sheet as before (no scan icon in it). **Scan → Take a photo**. First time: the camera permission prompt; deny
   it: "Allow the camera to scan" with **Open settings** and **Choose from gallery instead**. Allow it
   in Settings and come back: the camera opens.
 - [ ] Photograph a real paper receipt. The crop screen shows the photo with four corners; drag
@@ -101,7 +102,7 @@ On the phone (a release or preview build: the OCR speed of a debug build is not 
 - [ ] Tap a row: Edit expense in draft mode ("Row 3 of 10 · not saved yet…"); change the note and
   **Save**: back on Review the row is highlighted with the typed note. Its ⋮ menu has only **Delete
   row**.
-- [ ] **+ Add row**: the usual Add sheet (dated with the receipt date) without the scan button;
+- [ ] **+ Add row**: the usual Add sheet (dated with the receipt date);
   **Save** adds a highlighted row; nothing is saved to History yet.
 - [ ] Long-press a row, select two more, **Set tag**: all three get the tag. Swipe a row: "Row
   deleted" with **Undo**. **Set one date for every row → Yesterday**: "Every row dated …" with **Undo**.
@@ -121,6 +122,14 @@ On the phone (a release or preview build: the OCR speed of a debug build is not 
   (a cat): "No expenses found" with **Choose another photo** / **Add by hand**.
 - [ ] Rotate the phone and come back from the background on Review: the rows, the note for every
   row and the checks are kept. ✕ with rows: "Discard these rows?".
+- [ ] Gallery: pick a file that is not a readable image (a broken download): "Couldn't open the
+  photo" with **Choose another photo** and **Close**; no spinner. On a reader error after a gallery
+  pick, **Try again** opens the gallery, not the camera.
+- [ ] Discard a Review opened from the "Ready" snackbar while Settings was open: one step back
+  (Settings stays).
+- [ ] With **Swipe to delete** off in General, the Review hint has no "Swipe to delete"; with
+  **Suggest tags** off, the banner says only "Notes as printed.".
+- [ ] Two phones signed in: **Text reader → Fast** on one leaves the other on its own choice.
 - [ ] After a scan, the app's cache has no photo left (`Settings → Apps → Akon Money → Storage`:
   the cache does not grow per scan).
 

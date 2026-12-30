@@ -32,10 +32,13 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   **Duplicate** and **Delete**.
 
 ### Scan a receipt or a list of expenses
-- In the Add sheet, the **Scan** button takes a photo or picks one from the gallery (a photo or a
-  screenshot: a paper receipt, a card purchases list, a logbook page). Drag the corners to crop.
+- On Home, **+** opens **Add**: **Scan** takes a photo or picks one from the gallery (a photo or a
+  screenshot: a paper receipt, a card purchases list, a logbook page), **Add expense** opens the
+  quick Add sheet. Drag the corners to crop.
 - The photo is read on the phone (PaddleOCR PP-OCRv6 on ONNX Runtime, then the Rust parser). It
-  never leaves the phone, and it is deleted right after reading. **Keep using the app** reads in the
+  never leaves the phone, and it is deleted right after reading. There are no third-party data
+  flows: ONNX Runtime's Microsoft telemetry is removed from the app and switched off, and a build
+  check fails if it comes back (ADR 0032). **Keep using the app** reads in the
   background and notifies you when the rows are ready.
 - **Review** lists one expense per printed row, with a separate row for a printed service charge
   or added tax. Rows the reader is unsure about (a possible balance, credit or total line, VAT already
