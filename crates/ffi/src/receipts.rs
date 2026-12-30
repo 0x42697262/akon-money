@@ -129,6 +129,8 @@ pub enum ReceiptLineReasonOut {
 #[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
 pub struct ReceiptLineOut {
     pub label: String,
+    /// Signed as printed: a discount or a debit is negative (`-50000`). A row made from a line
+    /// takes the magnitude (`save_expense_drafts` refuses an amount that is not positive).
     pub amount_minor: i64,
     pub reason: ReceiptLineReasonOut,
 }
@@ -529,5 +531,84 @@ mod tests {
         assert_eq!((parsed.date.as_deref(), parsed.time.as_deref()), (Some("2026-12-28"), Some("19:45")));
         assert_eq!(parsed.rows[0].date.as_deref(), Some("2026-12-28"));
         assert!(parsed.problems.is_empty());
+    }
+
+    #[test]
+    fn every_flag_reason_and_problem_crosses_as_its_own_variant() {
+        let flags = [
+            RowFlag::AboveTotal,
+            RowFlag::MaybeBalance,
+            RowFlag::MaybeCredit,
+            RowFlag::MaybeSummary,
+            RowFlag::MaybeDuplicateLine,
+            RowFlag::UnparsedLine,
+            RowFlag::VatInside,
+        ];
+        let reasons = [
+            LineReason::Total,
+            LineReason::Subtotal,
+            LineReason::VatBreakdown,
+            LineReason::Tender,
+            LineReason::Credit,
+            LineReason::ItemCount,
+            LineReason::Discount,
+            LineReason::Balance,
+            LineReason::UnitPrice,
+            LineReason::Quantity,
+            LineReason::Points,
+            LineReason::Rounding,
+            LineReason::Zero,
+        ];
+        let problems = [
+            Problem::Unreadable,
+            Problem::NoRows,
+            Problem::NoDate,
+            Problem::RowsDifferFromTotal,
+            Problem::SeveralReceipts,
+            Problem::AmbiguousSigns,
+            Problem::RowsAfterTotal,
+            Problem::PossibleBalances,
+        ];
+        for flag in flags {
+            assert_eq!(format!("{:?}", flag_out(flag)), format!("{flag:?}"));
+        }
+        for reason in reasons {
+            assert_eq!(format!("{:?}", reason_out(reason)), format!("{reason:?}"));
+        }
+        for problem in problems {
+            assert_eq!(format!("{:?}", problem_out(problem)), format!("{problem:?}"));
+        }
+        let distinct = |names: Vec<String>| names.iter().collect::<std::collections::BTreeSet<_>>().len();
+        assert_eq!(distinct(flags.iter().map(|flag| format!("{:?}", flag_out(*flag))).collect()), flags.len());
+        assert_eq!(
+            distinct(reasons.iter().map(|reason| format!("{:?}", reason_out(*reason))).collect()),
+            reasons.len()
+        );
+        assert_eq!(
+            distinct(problems.iter().map(|problem| format!("{:?}", problem_out(*problem))).collect()),
+            problems.len()
+        );
+    }
+
+    #[test]
+    fn a_discount_line_crosses_with_its_sign() {
+        let page = OcrPageInput {
+            width: 800,
+            height: 300,
+            lines: vec![
+                line("BAG SHOP", 0, 40.0),
+                line("LEATHER BAG", 1, 40.0),
+                line("1,000.00", 1, 616.0),
+                line("DISCOUNT 50%", 2, 40.0),
+                line("-500.00", 2, 634.0),
+                line("TOTAL", 3, 40.0),
+                line("500.00", 3, 652.0),
+            ],
+        };
+        let parsed = parse_on(page, NaiveDate::from_ymd_opt(2026, 12, 30).unwrap(), "PHP").unwrap();
+        let discount = parsed.lines.iter().find(|line| line.reason == ReceiptLineReasonOut::Discount).unwrap();
+        assert_eq!(discount.amount_minor, -50_000);
+        let total = parsed.lines.iter().find(|line| line.reason == ReceiptLineReasonOut::Total).unwrap();
+        assert_eq!(total.amount_minor, 50_000);
     }
 }
