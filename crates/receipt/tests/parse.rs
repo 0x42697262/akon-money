@@ -5,7 +5,7 @@
 mod support;
 
 use chrono::{NaiveDate, NaiveTime};
-use receipt::parse::{Discount, Problem, Row, RowKind, TotalSource, VatStatus};
+use receipt::parse::{Discount, LineReason, Problem, Row, RowFlag, RowKind, TotalSource, VatStatus};
 use receipt::{parse, OcrPage, Options, Parse};
 
 fn options() -> Options {
@@ -50,8 +50,11 @@ fn a_philippine_restaurant_receipt_gives_items_and_service_with_vat_left_out() {
             (RowKind::Item, "GARLIC RICE", 12_000, true),
             (RowKind::Service, "Service Charge 10%", 8_550, true),
             (RowKind::Tax, "VAT Amount", 9_161, false),
+            (RowKind::Item, "TABLE 7 PAX", 200, false),
         ]
     );
+    assert!(parsed.rows[4].has(RowFlag::VatInside));
+    assert!(parsed.rows[5].has(RowFlag::UnparsedLine));
     assert_eq!(parsed.rows[0].name, "CHKN ADOBO");
     assert_eq!(parsed.rows[0].quantity_matches, Some(true));
     assert_eq!(parsed.vat, VatStatus::Inside);
@@ -247,8 +250,8 @@ fn an_item_priced_above_the_printed_total_keeps_its_printed_price() {
     let parsed = run(&support::priced_above_total());
     assert!(!parsed.slip);
     assert_eq!(items(&parsed), [("LEATHER BAG", 100_000, true)]);
-    assert!(parsed.rows[0].above_total);
-    assert!(run(&support::restaurant()).rows.iter().all(|row| !row.above_total));
+    assert!(parsed.rows[0].flags.is_empty(), "the discount line explains the gap: {:?}", parsed.rows[0].flags);
+    assert!(run(&support::restaurant()).rows.iter().all(|row| !row.has(RowFlag::AboveTotal)));
     assert_eq!(parsed.discounts.len(), 1);
     assert!(!parsed.reconciliation.rows_match_total);
     assert_eq!(parsed.problems, [Problem::RowsDifferFromTotal]);
@@ -268,18 +271,21 @@ fn item_names_that_start_with_a_keyword_stay_items() {
 #[test]
 fn an_unsigned_credit_in_a_list_of_debits_is_not_a_row() {
     let parsed = run(&support::card_list_refund());
-    assert_eq!(items(&parsed), [("PUREGOLD GROCERY", 123_450, true), ("WATSONS", 150_000, true)]);
+    assert_eq!(
+        items(&parsed),
+        [("PUREGOLD GROCERY", 123_450, true), ("WATSONS", 150_000, true), ("REFUND LAZADA", 50_000, false)]
+    );
+    assert!(parsed.rows[2].has(RowFlag::MaybeCredit));
     assert_eq!(parsed.rows[0].date, ymd(12, 28));
 }
 
 #[test]
 fn a_card_statement_keeps_purchases_and_drops_payments_and_credits() {
     let parsed = run(&support::card_statement());
-    assert_eq!(
-        items(&parsed),
-        [("SM SUPERMARKET", 234_500, true), ("SHELL STATION", 150_000, true), ("LAZADA ORDER", 89_900, true)]
-    );
-    assert_eq!(parsed.rows.iter().map(|row| row.date).collect::<Vec<_>>(), [ymd(12, 20), ymd(12, 21), ymd(12, 23)]);
+    assert_eq!(checked(&parsed), [("SM SUPERMARKET", 234_500), ("SHELL STATION", 150_000), ("LAZADA ORDER", 89_900)]);
+    assert_eq!(unchecked(&parsed), [("CASHBACK REBATE", 5_000), ("ONLINE PAYMENT", 100_000)]);
+    assert!(parsed.rows.iter().filter(|row| !row.included).all(|row| row.has(RowFlag::MaybeCredit)));
+    assert!(parsed.lines.iter().any(|line| line.reason == LineReason::Credit && line.amount_minor == 500_000));
 }
 
 #[test]
@@ -293,7 +299,7 @@ fn a_credit_column_is_never_a_row() {
 fn dash_and_minus_signs_mark_debits() {
     let parsed = run(&support::dash_debits());
     assert_eq!(items(&parsed), [("GROCERY", 123_450, true), ("PHARMACY", 45_000, true), ("CASH IN", 200_000, false)]);
-    assert!(parsed.rows[2].maybe_credit);
+    assert!(parsed.rows[2].has(RowFlag::MaybeCredit));
 }
 
 #[test]
@@ -346,7 +352,8 @@ fn an_item_count_with_an_amount_is_not_a_row_and_amounts_outside_the_column_are_
     let quantities = run(&support::quantities());
     assert!(quantities.rows.iter().all(|row| row.amount_minor != 400));
     let restaurant = run(&support::restaurant());
-    assert!(restaurant.rows.iter().all(|row| row.amount_minor != 200 && !row.name.contains("TABLE")));
+    assert!(restaurant.rows.iter().filter(|row| row.included).all(|row| row.amount_minor != 200));
+    assert!(quantities.lines.iter().any(|line| line.reason == LineReason::ItemCount && line.amount_minor == 400));
 }
 
 fn dates_of(parsed: &Parse) -> Vec<Option<NaiveDate>> {
@@ -374,25 +381,22 @@ fn a_balance_header_alone_is_enough_to_drop_its_column() {
     assert_eq!(items(&parsed), [("GROCERY MART", 123_450, true)]);
 }
 
-fn balances(parsed: &Parse) -> Vec<(i64, bool, Option<i64>)> {
-    parsed.rows.iter().map(|row| (row.amount_minor, row.maybe_balance, row.other_amount_minor)).collect()
+fn balances(parsed: &Parse) -> Vec<(i64, bool, bool)> {
+    parsed.rows.iter().map(|row| (row.amount_minor, row.included, row.has(RowFlag::MaybeBalance))).collect()
 }
 
 #[test]
-fn a_running_balance_without_a_header_is_kept_and_flagged_with_the_transaction_amount() {
-    let oldest_first = run(&support::running_balance());
-    assert_eq!(
-        balances(&oldest_first),
-        [
-            (2_876_550, true, Some(-123_450)),
-            (5_376_550, true, Some(2_500_000)),
-            (5_055_550, true, Some(-321_000)),
-            (5_000_000, true, Some(-55_550)),
-        ]
-    );
-    let newest_first = run(&support::running_balance_newest_first());
-    assert_eq!(newest_first.rows.len(), 4);
-    assert!(newest_first.rows.iter().all(|row| row.maybe_balance && row.other_amount_minor.is_some()));
+fn a_running_balance_without_a_header_keeps_both_amounts_and_leaves_the_balances_unchecked() {
+    for layout in [support::running_balance(), support::running_balance_newest_first()] {
+        let parsed = run(&layout);
+        let mut flagged: Vec<i64> =
+            parsed.rows.iter().filter(|row| row.has(RowFlag::MaybeBalance)).map(|row| row.amount_minor).collect();
+        flagged.sort_unstable();
+        assert_eq!(flagged, [2_876_550, 5_000_000, 5_055_550, 5_376_550], "{}", layout.name);
+        assert!(parsed.rows.iter().filter(|row| row.has(RowFlag::MaybeBalance)).all(|row| !row.included));
+        assert!(parsed.lines.iter().any(|line| line.reason == LineReason::Credit && line.amount_minor == 2_500_000));
+        assert!(parsed.problems.contains(&Problem::PossibleBalances), "{}", layout.name);
+    }
 }
 
 #[test]
@@ -400,7 +404,7 @@ fn a_cut_off_receipts_quantity_rows_keep_their_line_amounts() {
     let parsed = run(&support::cut_off_quantities());
     assert_eq!(
         balances(&parsed),
-        [(5_000, false, None), (10_000, false, None), (15_000, false, None), (20_000, false, None)]
+        [(5_000, true, false), (10_000, true, false), (15_000, true, false), (20_000, true, false)]
     );
 }
 
@@ -436,7 +440,7 @@ fn receipt_items_with_credit_words_stay_items() {
         [("BOTTLE DEPOSIT", 1_000, true), ("GAME CREDITS", 50_000, true), ("REF 2-DOOR DOWN PAYMENT", 500_000, true)]
     );
     assert!(parsed.reconciliation.rows_match_total);
-    assert!(parsed.rows.iter().all(|row| !row.maybe_credit));
+    assert!(parsed.rows.iter().all(|row| !row.has(RowFlag::MaybeCredit)));
 }
 
 #[test]
@@ -446,7 +450,7 @@ fn an_unsigned_credit_on_a_page_with_a_total_is_kept_unchecked_as_maybe_credit()
         items(&parsed),
         [("SM SUPERMARKET", 234_500, true), ("SHELL STATION", 150_000, true), ("PAYMENT RECEIVED", 500_000, false)]
     );
-    assert_eq!(parsed.rows.iter().map(|row| row.maybe_credit).collect::<Vec<_>>(), [false, false, true]);
+    assert_eq!(parsed.rows.iter().map(|row| row.has(RowFlag::MaybeCredit)).collect::<Vec<_>>(), [false, false, true]);
     assert!(parsed.reconciliation.rows_match_total);
 }
 
@@ -475,7 +479,7 @@ fn a_list_that_drops_an_unmarked_amount_of_the_other_sign_says_so() {
         items(&parsed),
         [("SM SUPERMARKET", 234_500, false), ("LAZADA", 89_900, true), ("SHOPEE", 30_000, true)]
     );
-    assert_eq!(parsed.rows.iter().map(|row| row.maybe_credit).collect::<Vec<_>>(), [true, false, false]);
+    assert_eq!(parsed.rows.iter().map(|row| row.has(RowFlag::MaybeCredit)).collect::<Vec<_>>(), [true, false, false]);
     assert!(parsed.problems.contains(&Problem::AmbiguousSigns), "{:?}", parsed.problems);
     for layout in [support::card_list(), support::card_list_refund(), support::bills_payment(), support::restaurant()] {
         assert!(!run(&layout).problems.contains(&Problem::AmbiguousSigns), "{}", layout.name);
@@ -504,20 +508,30 @@ fn a_reprinted_total_with_the_same_amount_is_one_receipt() {
 fn a_statement_with_its_amount_due_above_the_transactions_keeps_the_transactions() {
     let parsed = run(&support::statement_due_on_top());
     assert!(!parsed.slip);
-    assert_eq!(items(&parsed), [("SM SUPERMARKET", 234_500, true), ("SHELL STATION", 150_000, true)]);
-    assert_eq!(dates_of(&parsed), [ymd(12, 20), ymd(12, 21)]);
+    assert_eq!(
+        items(&parsed),
+        [("SM SUPERMARKET", 234_500, true), ("SHELL STATION", 150_000, true), ("PAYMENT RECEIVED", 500_000, false)]
+    );
+    assert!(parsed.rows[2].has(RowFlag::MaybeCredit));
+    assert_eq!(dates_of(&parsed), [ymd(12, 20), ymd(12, 21), ymd(12, 22)]);
+    assert!(parsed.lines.iter().any(|line| line.reason == LineReason::Balance && line.amount_minor == 1_196_500));
     assert!(parsed.rows.iter().all(|row| row.amount_minor != 1_196_500));
     assert_ne!(parsed.reconciliation.total_source, Some(TotalSource::Printed));
 }
 
 fn flags(parsed: &Parse) -> Vec<(&str, i64, bool, bool)> {
-    parsed.rows.iter().map(|row| (row.note.as_str(), row.amount_minor, row.included, row.maybe_credit)).collect()
+    parsed
+        .rows
+        .iter()
+        .map(|row| (row.note.as_str(), row.amount_minor, row.included, row.has(RowFlag::MaybeCredit)))
+        .collect()
 }
 
 #[test]
 fn one_matching_balance_step_is_not_a_running_balance() {
     let parsed = run(&support::one_balance_step());
-    assert!(parsed.rows.iter().all(|row| !row.maybe_balance), "{:?}", balances(&parsed));
+    assert!(parsed.rows.iter().all(|row| !row.has(RowFlag::MaybeBalance)), "{:?}", balances(&parsed));
+    assert!(!parsed.problems.contains(&Problem::PossibleBalances));
 }
 
 #[test]
@@ -566,4 +580,108 @@ fn as_many_debits_as_purchases_keeps_the_purchases_and_flags_the_debits() {
         ]
     );
     assert!(parsed.problems.contains(&Problem::AmbiguousSigns));
+}
+
+fn checked(parsed: &Parse) -> Vec<(&str, i64)> {
+    parsed.rows.iter().filter(|row| row.included).map(|row| (row.note.as_str(), row.amount_minor)).collect()
+}
+
+fn unchecked(parsed: &Parse) -> Vec<(&str, i64)> {
+    parsed.rows.iter().filter(|row| !row.included).map(|row| (row.note.as_str(), row.amount_minor)).collect()
+}
+
+#[test]
+fn f1_list_rows_with_a_numeric_date_and_a_time_are_one_row_each() {
+    for layout in [support::numeric_dated_list(), support::numeric_dated_list_unsigned()] {
+        let parsed = run(&layout);
+        assert_eq!(checked(&parsed), [("GRAB", 25_000), ("JOLLIBEE", 32_000), ("MERALCO", 250_000)], "{}", layout.name);
+        assert_eq!(dates_of(&parsed), [ymd(12, 28), ymd(12, 27), ymd(12, 26)], "{}", layout.name);
+        assert!(!parsed.slip);
+        assert!(parsed.rows.iter().all(|row| row.flags.is_empty()), "{}", layout.name);
+    }
+}
+
+#[test]
+fn f2_credit_words_never_drop_a_positive_row() {
+    let cut_off = run(&support::cut_off_credit_words());
+    assert_eq!(checked(&cut_off), [("COKE 1L", 6_000)]);
+    assert_eq!(unchecked(&cut_off), [("BOTTLE DEPOSIT", 1_000), ("GAME CREDITS", 50_000)]);
+    let list = run(&support::unsigned_credit_words_list());
+    assert_eq!(checked(&list), [("GRAB", 25_000)]);
+    assert_eq!(
+        unchecked(&list),
+        [("STEAM GAME CREDITS", 50_000), ("HOTEL DEPOSIT", 200_000), ("REFUND LAZADA", 30_000)]
+    );
+    for parsed in [&cut_off, &list] {
+        assert!(parsed.rows.iter().filter(|row| !row.included).all(|row| row.flags == [RowFlag::MaybeCredit]));
+    }
+}
+
+#[test]
+fn f3_header_words_inside_names_never_drop_a_row() {
+    let parsed = run(&support::noise_words_in_names());
+    assert_eq!(
+        checked(&parsed),
+        [
+            ("NAIA TERMINAL 3 PARKING", 30_000),
+            ("DATE NIGHT RESTO", 120_000),
+            ("BATCH COFFEE", 18_000),
+            ("WATSONS", 50_000)
+        ]
+    );
+}
+
+#[test]
+fn f4_rows_after_a_first_total_in_a_list_are_kept() {
+    for layout in [support::daily_totals(), support::daily_totals_positive()] {
+        let parsed = run(&layout);
+        assert_eq!(
+            checked(&parsed),
+            [("GRAB", 10_000), ("JOLLIBEE", 20_000), ("WATSONS", 40_000), ("MERCURY DRUG", 50_000)],
+            "{}",
+            layout.name
+        );
+        assert!(!parsed.reconciliation.rows_match_total, "{}", layout.name);
+        assert!(parsed.problems.contains(&Problem::RowsAfterTotal), "{}", layout.name);
+        assert!(parsed.lines.iter().any(|line| line.reason == LineReason::Total), "{}", layout.name);
+    }
+}
+
+#[test]
+fn b1_running_balances_are_unchecked_and_the_transactions_are_the_checked_rows() {
+    let parsed = run(&support::running_balance());
+    assert_eq!(checked(&parsed), [("GROCERY MART", 123_450), ("MERALCO", 321_000), ("SHOPEE", 55_550)]);
+    assert_eq!(parsed.rows.iter().filter(|row| !row.included).count(), 4);
+    assert!(parsed.rows.iter().filter(|row| !row.included).all(|row| row.amount_minor >= 2_876_550));
+}
+
+#[test]
+fn la_an_amount_due_above_undated_rows_is_kept_unchecked_and_the_rows_stay() {
+    let parsed = run(&support::due_on_top_undated());
+    assert!(!parsed.slip);
+    assert_eq!(checked(&parsed), [("SM SUPERMARKET", 234_500), ("SHELL STATION", 150_000)]);
+    assert_eq!(unchecked(&parsed).iter().map(|row| row.1).collect::<Vec<_>>(), [1_196_500]);
+    assert!(parsed.rows.iter().any(|row| row.flags == [RowFlag::MaybeSummary]));
+}
+
+#[test]
+fn lc_debits_beside_a_salary_and_a_total_that_is_not_their_sum_are_kept_unchecked() {
+    let parsed = run(&support::debits_salary_total());
+    assert!(unchecked(&parsed).contains(&("GROCERY", 123_450)), "{:?}", flags(&parsed));
+    assert!(unchecked(&parsed).contains(&("MERALCO", 321_000)), "{:?}", flags(&parsed));
+}
+
+#[test]
+fn an_item_above_the_total_with_nothing_to_explain_it_is_unchecked() {
+    let parsed = run(&support::above_total_plain());
+    assert_eq!(flags(&parsed), [("CHOCOLATE CAKE", 25_000, false, false)]);
+    assert_eq!(parsed.rows[0].flags, [RowFlag::AboveTotal]);
+}
+
+#[test]
+fn every_flagged_row_starts_unchecked_and_every_checked_row_is_unflagged() {
+    for layout in support::all() {
+        let parsed = run(&layout);
+        assert!(parsed.rows.iter().all(|row| row.included == row.flags.is_empty()), "{}", layout.name);
+    }
 }

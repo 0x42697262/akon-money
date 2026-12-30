@@ -1,0 +1,11 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 10a1703f278cd00530ce94f2acfc56c5a97e5eb569330c1fc658f04b95327d94 # shrinks to rows = [[(0.0, "0.00"), (0.0, "TOTAL")]], degrees = 0.0
+cc faee872e187caa9da39b6645833e52b61b9ac2c698157cf3f0ac0106b91dbc1c # shrinks to rows = [[(0.0, "-0.01 CREDIT")]], degrees = 0.0
+cc 330f94c155696175f874587a3b7ae066b934ee4cc3a84321a938291cd0f48aac # shrinks to rows = [[(0.0, "0.10 SERVICE CHARGE")]], degrees = 0.0
+cc 5481dbe02f6347c6ee693cb2b9c13f2cea8cbd7b464cf329619e8d3f70900689 # shrinks to rows = [[(0.0, "0.00 TOTAL 0.00")]], degrees = 0.0
+cc 3ca952dd03dbd246a98dbac283f8653ad790d2c91c1bfe6fcec9590af0cba5f0 # shrinks to rows = [[(0.0, "AAA"), (421.81450168297295, "0,001.00")], [(0.0, "0.01 TOTAL")]], degrees = 0.0

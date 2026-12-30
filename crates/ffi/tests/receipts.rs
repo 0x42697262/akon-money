@@ -5,7 +5,8 @@
 use akon_ffi::error::FfiError;
 use akon_ffi::receipts::{
     parse_receipt, receipt_note, receipt_shared_note_max_chars, DuplicateMatchOut, DuplicateQueryInput, OcrLineInput,
-    OcrPageInput, OcrPointInput, ReceiptProblemOut, ReceiptRowKindOut, ReceiptTotalSourceOut, TagMatchOut,
+    OcrPageInput, OcrPointInput, ReceiptLineOut, ReceiptLineReasonOut, ReceiptProblemOut, ReceiptRowFlagOut,
+    ReceiptRowKindOut, ReceiptTotalSourceOut, TagMatchOut,
 };
 use akon_ffi::records::NewExpenseInput;
 use akon_ffi::store_object::Store;
@@ -192,17 +193,10 @@ fn the_shared_note_reaches_the_duplicate_check() {
 
 #[test]
 fn a_row_above_the_printed_total_and_two_receipts_cross_the_boundary() {
-    let above = page_of(&[
-        ("BAG SHOP", None),
-        ("LEATHER BAG", Some("1,000.00")),
-        ("DISCOUNT 50%", Some("-500.00")),
-        ("TOTAL", Some("500.00")),
-    ]);
+    let above = page_of(&[("CAKE HOUSE", None), ("CHOCOLATE CAKE", Some("250.00")), ("TOTAL", Some("200.00"))]);
     let parsed = parse_receipt(above, MANILA.into(), "PHP".into()).unwrap();
-    assert_eq!(
-        parsed.rows.iter().map(|row| (row.amount_minor, row.above_total)).collect::<Vec<_>>(),
-        [(100_000, true)]
-    );
+    let rows: Vec<_> = parsed.rows.iter().map(|row| (row.amount_minor, row.included, row.flags.clone())).collect();
+    assert_eq!(rows, [(25_000, false, vec![ReceiptRowFlagOut::AboveTotal])]);
     assert!(parsed.problems.contains(&ReceiptProblemOut::RowsDifferFromTotal));
 
     let two = page_of(&[
@@ -215,7 +209,10 @@ fn a_row_above_the_printed_total_and_two_receipts_cross_the_boundary() {
     ]);
     let parsed = parse_receipt(two, MANILA.into(), "PHP".into()).unwrap();
     assert!(parsed.problems.contains(&ReceiptProblemOut::SeveralReceipts), "{:?}", parsed.problems);
-    assert_eq!(parsed.rows.iter().map(|row| row.amount_minor).collect::<Vec<_>>(), [5_000]);
+    let checked: Vec<_> = parsed.rows.iter().filter(|row| row.included).map(|row| row.amount_minor).collect();
+    assert_eq!(checked, [5_000]);
+    let unchecked: Vec<_> = parsed.rows.iter().filter(|row| !row.included).map(|row| row.amount_minor).collect();
+    assert_eq!(unchecked, [4_500]);
 }
 
 fn two_columns(rows: &[(&str, &str, &str)]) -> OcrPageInput {
@@ -240,8 +237,15 @@ fn the_review_flags_cross_the_boundary() {
     ]);
     let parsed = parse_receipt(mixed, MANILA.into(), "PHP".into()).unwrap();
     assert!(parsed.problems.contains(&ReceiptProblemOut::AmbiguousSigns), "{:?}", parsed.problems);
-    let credits: Vec<_> = parsed.rows.iter().map(|row| (row.amount_minor, row.maybe_credit, row.included)).collect();
-    assert_eq!(credits, [(234_500, true, false), (89_900, false, true), (30_000, false, true)]);
+    let credits: Vec<_> = parsed.rows.iter().map(|row| (row.amount_minor, row.included, row.flags.clone())).collect();
+    assert_eq!(
+        credits,
+        [
+            (234_500, false, vec![ReceiptRowFlagOut::MaybeCredit]),
+            (89_900, true, Vec::new()),
+            (30_000, true, Vec::new())
+        ]
+    );
 
     let balance = two_columns(&[
         ("Dec 20  GROCERY MART", "-1,234.50", "28,765.50"),
@@ -249,10 +253,31 @@ fn the_review_flags_cross_the_boundary() {
         ("Dec 22  MERALCO", "-3,210.00", "50,555.50"),
     ]);
     let parsed = parse_receipt(balance, MANILA.into(), "PHP".into()).unwrap();
-    let flagged: Vec<_> =
-        parsed.rows.iter().map(|row| (row.amount_minor, row.maybe_balance, row.other_amount_minor)).collect();
-    assert_eq!(
-        flagged,
-        [(2_876_550, true, Some(-123_450)), (5_376_550, true, Some(2_500_000)), (5_055_550, true, Some(-321_000))]
-    );
+    let checked: Vec<_> = parsed.rows.iter().filter(|row| row.included).map(|row| row.amount_minor).collect();
+    assert_eq!(checked, [123_450, 321_000]);
+    let mut balances: Vec<_> = parsed
+        .rows
+        .iter()
+        .filter(|row| row.flags == [ReceiptRowFlagOut::MaybeBalance])
+        .map(|row| (row.amount_minor, row.included))
+        .collect();
+    balances.sort_unstable();
+    assert_eq!(balances, [(2_876_550, false), (5_055_550, false), (5_376_550, false)]);
+    assert!(parsed.problems.contains(&ReceiptProblemOut::PossibleBalances));
+    let credit = ReceiptLineOut {
+        label: "Dec 21 INSTAPAY IN".into(),
+        amount_minor: 2_500_000,
+        reason: ReceiptLineReasonOut::Credit,
+    };
+    assert!(parsed.lines.contains(&credit), "{:?}", parsed.lines);
+}
+
+#[test]
+fn every_amount_on_the_page_is_a_row_or_a_line_at_the_boundary() {
+    let tokens = receipt::parse::money_tokens(&receipt::OcrPage::from(page()), 2);
+    let parsed = parse_receipt(page(), MANILA.into(), "PHP".into()).unwrap();
+    assert_eq!(tokens.len(), parsed.rows.len() + parsed.lines.len());
+    assert!(parsed.rows.iter().all(|row| row.included == row.flags.is_empty()));
+    let reasons: Vec<_> = parsed.lines.iter().map(|line| (line.amount_minor, line.reason)).collect();
+    assert_eq!(reasons, [(1_200, ReceiptLineReasonOut::UnitPrice), (3_900, ReceiptLineReasonOut::Total)]);
 }

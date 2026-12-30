@@ -578,6 +578,94 @@ pub fn two_and_two() -> Layout {
         .item("Dec 23  SHOPEE", "-300.00")
 }
 
+pub fn numeric_dated_list() -> Layout {
+    Layout::new("numeric-dated-list")
+        .text("Transaction history")
+        .item("2026-12-28 10:15  GRAB", "-₱250.00")
+        .item("2026-12-27 19:40  JOLLIBEE", "-₱320.00")
+        .item("2026-12-26 08:05  MERALCO", "-₱2,500.00")
+}
+
+pub fn numeric_dated_list_unsigned() -> Layout {
+    Layout::new("numeric-dated-list-unsigned")
+        .text("Transaction history")
+        .item("12/28/2026 10:15  GRAB", "250.00")
+        .item("12/27/2026 19:40  JOLLIBEE", "320.00")
+        .item("12/26/2026 08:05  MERALCO", "2,500.00")
+}
+
+pub fn cut_off_credit_words() -> Layout {
+    Layout::new("cut-off-credit-words")
+        .text("ARCADE CITY")
+        .text("12/10/2026 15:00")
+        .item("COKE 1L", "60.00")
+        .item("BOTTLE DEPOSIT", "10.00")
+        .item("GAME CREDITS", "500.00")
+}
+
+pub fn unsigned_credit_words_list() -> Layout {
+    Layout::new("unsigned-credit-words-list")
+        .text("Activity")
+        .item("Dec 28  STEAM GAME CREDITS", "500.00")
+        .item("Dec 27  GRAB", "250.00")
+        .item("Dec 26  HOTEL DEPOSIT", "2,000.00")
+        .item("Dec 25  REFUND LAZADA", "300.00")
+}
+
+pub fn noise_words_in_names() -> Layout {
+    Layout::new("noise-words-in-names")
+        .text("Activity")
+        .item("Dec 28  NAIA TERMINAL 3 PARKING", "-₱300.00")
+        .item("Dec 27  DATE NIGHT RESTO", "-₱1,200.00")
+        .item("Dec 26  BATCH COFFEE", "-₱180.00")
+        .item("Dec 25  WATSONS", "-₱500.00")
+}
+
+pub fn daily_totals() -> Layout {
+    Layout::new("daily-totals")
+        .text("Activity")
+        .item("Dec 28  GRAB", "-₱100.00")
+        .item("Dec 28  JOLLIBEE", "-₱200.00")
+        .item("TOTAL", "-₱300.00")
+        .item("Dec 27  WATSONS", "-₱400.00")
+        .item("Dec 27  MERCURY DRUG", "-₱500.00")
+}
+
+pub fn daily_totals_positive() -> Layout {
+    Layout::new("daily-totals-positive")
+        .text("Activity")
+        .item("Dec 28  GRAB", "100.00")
+        .item("Dec 28  JOLLIBEE", "200.00")
+        .item("TOTAL", "300.00")
+        .item("Dec 27  WATSONS", "400.00")
+        .item("Dec 27  MERCURY DRUG", "500.00")
+}
+
+pub fn due_on_top_undated() -> Layout {
+    Layout::new("due-on-top-undated")
+        .text("CREDIT CARD STATEMENT")
+        .item("TOTAL AMOUNT DUE", "11,965.00")
+        .item("SM SUPERMARKET", "2,345.00")
+        .item("SHELL STATION", "1,500.00")
+}
+
+pub fn debits_salary_total() -> Layout {
+    Layout::new("debits-salary-total")
+        .text("Activity")
+        .item("Dec 20  GROCERY", "-1,234.50")
+        .item("Dec 21  SALARY", "25,000.00")
+        .item("Dec 22  MERALCO", "-3,210.00")
+        .item("TOTAL", "20,555.50")
+}
+
+pub fn above_total_plain() -> Layout {
+    Layout::new("above-total-plain")
+        .text("CAKE HOUSE")
+        .text("12/09/2026 16:00")
+        .item("CHOCOLATE CAKE", "250.00")
+        .item("TOTAL", "200.00")
+}
+
 pub fn statement_summary() -> Layout {
     Layout::new("statement-summary")
         .text("CREDIT CARD STATEMENT")
@@ -719,6 +807,16 @@ pub fn all() -> Vec<Layout> {
         mixed_with_negative_total(),
         debits_total_not_sum(),
         two_and_two(),
+        numeric_dated_list(),
+        numeric_dated_list_unsigned(),
+        cut_off_credit_words(),
+        unsigned_credit_words_list(),
+        noise_words_in_names(),
+        daily_totals(),
+        daily_totals_positive(),
+        due_on_top_undated(),
+        debits_salary_total(),
+        above_total_plain(),
         statement_summary(),
         statement_balances_only(),
         bills_payment(),

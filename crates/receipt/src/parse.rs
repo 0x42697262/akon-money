@@ -121,22 +121,41 @@ pub struct Row {
     pub quantity_matches: Option<bool>,
     /// The row's date as printed, or the purchase date; `None` when the photo has none.
     pub date: Option<NaiveDate>,
-    /// Whether the row is saved by default (the VAT row inside the prices is not: decision 30).
+    /// Whether the row is saved by default: a confident row is; a flagged row never is
+    /// (decision 33: kept unchecked for the owner to decide).
     pub included: bool,
     /// OCR letters in the amount were read as digits (`1O5.OO`).
     pub repaired: bool,
-    /// The printed price is above the printed total (kept as printed: decision 13; worth a look).
-    pub above_total: bool,
-    /// The amount may be a running balance (the page's last amounts follow balance arithmetic, but
-    /// no BALANCE header says so): kept as printed, for the owner to decide.
-    pub maybe_balance: bool,
-    /// The amount printed before this one on the row: the transaction amount when the row's
-    /// amount is a running balance (`maybe_balance`).
-    pub other_amount_minor: Option<i64>,
-    /// The row may be a payment or a credit, not an expense (a credit word on a page with a
-    /// printed total that the row breaks, or an unmarked amount of the other sign in a list of
-    /// debits): kept, not included, for the owner to decide.
-    pub maybe_credit: bool,
+    /// Why the parser is unsure about the row; empty for a confident row.
+    pub flags: Vec<RowFlag>,
+}
+
+impl Row {
+    pub fn has(&self, flag: RowFlag) -> bool {
+        self.flags.contains(&flag)
+    }
+}
+
+/// Why a row is kept unchecked (decision 33's bucket c). Every flagged row starts unchecked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowFlag {
+    /// The printed price is above the printed total (kept as printed: decision 13).
+    AboveTotal,
+    /// The amount may be a running balance: the page's last amounts follow balance arithmetic,
+    /// but no BALANCE header says so.
+    MaybeBalance,
+    /// The row may be a payment or a credit: a credit word without a mark, or an unmarked amount
+    /// of the other sign.
+    MaybeCredit,
+    /// The amount may be a summary total (an amount due above undated rows).
+    MaybeSummary,
+    /// The amount repeats a row or a total printed elsewhere on the page.
+    MaybeDuplicateLine,
+    /// An amount no rule placed (outside the amount column, after the total, beside the row's
+    /// own amount, a header line): kept so nothing is lost.
+    UnparsedLine,
+    /// The VAT already inside the prices (decision 30: "Include anyway").
+    VatInside,
 }
 
 /// Where the total came from.
@@ -195,9 +214,49 @@ pub enum Problem {
     RowsDifferFromTotal,
     /// The photo seems to hold more than one receipt (several totals): check every row.
     SeveralReceipts,
-    /// A list mixes signs and amounts of one sign were left out as credits without a mark (no
-    /// `+`, `CR`, credit word or credit column): check that no purchase is missing.
+    /// A list mixes signs and amounts of one sign were kept unchecked as possible credits (no
+    /// `+`, `CR`, credit word or credit column): check them.
     AmbiguousSigns,
+    /// Rows continue after a total line (a list with daily or section totals): every row is kept;
+    /// check the total.
+    RowsAfterTotal,
+    /// Some amounts may be running balances (kept unchecked): check them.
+    PossibleBalances,
+}
+
+/// Why a money token on the page is not an expense row (decision 33's bucket b).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineReason {
+    Total,
+    Subtotal,
+    VatBreakdown,
+    /// Cash, change, card or e-wallet tender.
+    Tender,
+    /// Marked as a credit or payment on the page: `+`, `CR`, a credit column, "thank you".
+    Credit,
+    ItemCount,
+    /// A discount line (ignored: decision 13).
+    Discount,
+    /// A balance, limit or amount due named by a header word (BALANCE, LIMIT, DUE).
+    Balance,
+    /// The unit price of a quantity row ("2 @ 95.50").
+    UnitPrice,
+    /// A leading quantity printed like an amount ("1.00 CHICKEN 95.00").
+    Quantity,
+    /// Loyalty points.
+    Points,
+    /// A rounding adjustment.
+    Rounding,
+    /// An amount of zero (never an expense).
+    Zero,
+}
+
+/// A recognized non-expense money token, with its printed label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    pub label: String,
+    pub amount_minor: i64,
+    pub reason: LineReason,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -232,6 +291,21 @@ pub struct Parse {
     /// No item lines: the one row is the total (a card-terminal slip).
     pub slip: bool,
     pub problems: Vec<Problem>,
+    /// Every money token that is not a row, with its reason ("Not used" in the review).
+    pub lines: Vec<Line>,
+}
+
+/// The signed value of every money token on the page, in the order of the OCR lines: the same
+/// tokenization the parser reads (numeric-context repair and VAT flags per box), counted
+/// independently of rows. Decision 33's invariant: each of them is exactly one row or one line.
+pub fn money_tokens(page: &OcrPage, exponent: u32) -> Vec<i64> {
+    clean(page)
+        .iter()
+        .flat_map(|line| {
+            let (text, _) = repair_segment(&line.text);
+            scan_chars(&chars(&strip_vat_flags(&text)), exponent).into_iter().map(|token| token.minor)
+        })
+        .collect()
 }
 
 struct Amount {
@@ -248,6 +322,9 @@ struct Info {
     pairs: Vec<(String, i64)>,
     repaired: bool,
     maybe_balance: bool,
+    /// Tokens taken out of `amounts` before any rule runs, with why: a leading quantity printed
+    /// like an amount, a balance column under its header. They become lines.
+    set_aside: Vec<(String, i64, LineReason)>,
 }
 
 impl Info {
@@ -255,9 +332,75 @@ impl Info {
         self.amounts.last()
     }
 
+    fn last_index(&self) -> Option<usize> {
+        self.amounts.len().checked_sub(1)
+    }
+
     /// The amount printed before the last one.
     fn before_last(&self) -> Option<i64> {
         self.amounts.len().checked_sub(2).and_then(|index| self.amounts.get(index)).map(|amount| amount.minor)
+    }
+
+    fn label_of(&self, index: usize) -> String {
+        match self.pairs.get(index) {
+            Some((label, _)) if !label.is_empty() => collapse(label),
+            _ => collapse(&self.label),
+        }
+    }
+}
+
+/// Where a money token went (decision 33): a row, or a recognized line with its reason.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Use {
+    Row,
+    Line(LineReason),
+}
+
+/// One slot per money token of every row. A token is taken once; whatever no rule takes becomes
+/// an unchecked flagged row at the end, so nothing is dropped.
+struct Ledger {
+    uses: Vec<Vec<Option<Use>>>,
+}
+
+type Token = (usize, usize);
+
+impl Ledger {
+    fn new(infos: &[Info]) -> Self {
+        Self { uses: infos.iter().map(|info| vec![None; info.amounts.len()]).collect() }
+    }
+
+    fn is_free(&self, (row, index): Token) -> bool {
+        self.uses.get(row).and_then(|uses| uses.get(index)).is_some_and(Option::is_none)
+    }
+
+    /// Takes a free token; false if it is already taken or does not exist.
+    fn take(&mut self, token: Token, used: Use) -> bool {
+        let (row, index) = token;
+        match self.uses.get_mut(row).and_then(|uses| uses.get_mut(index)) {
+            Some(slot @ None) => {
+                *slot = Some(used);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Gives a token a new use (a slip row taking its total line).
+    fn retake(&mut self, (row, index): Token, used: Use) {
+        if let Some(slot) = self.uses.get_mut(row).and_then(|uses| uses.get_mut(index)) {
+            *slot = Some(used);
+        }
+    }
+
+    fn is_row(&self, (row, index): Token) -> bool {
+        matches!(self.uses.get(row).and_then(|uses| uses.get(index)).copied().flatten(), Some(Use::Row))
+    }
+
+    fn line_reason(&self, (row, index): Token) -> Option<LineReason> {
+        match self.uses.get(row).and_then(|uses| uses.get(index)).copied().flatten() {
+            Some(Use::Line(reason)) => Some(reason),
+            _ => None,
+        }
     }
 }
 
@@ -265,25 +408,37 @@ struct Item {
     name: String,
     amount: i64,
     row: usize,
+    token: Token,
     detail: Option<String>,
     quantity: Option<Quantity>,
     repaired: bool,
-    maybe_balance: bool,
-    other_amount: Option<i64>,
-    maybe_credit: bool,
+    flags: Vec<RowFlag>,
+    /// A credit word made it a possible credit (cleared when the rows add up to the total only
+    /// with it).
+    credit_word: bool,
+}
+
+impl Item {
+    fn flagged(&self, flag: RowFlag) -> bool {
+        self.flags.contains(&flag)
+    }
+
+    fn checked(&self) -> bool {
+        self.flags.is_empty()
+    }
 }
 
 #[derive(Default)]
 struct Summary {
-    subtotal: Option<i64>,
-    service: Option<(String, i64)>,
-    tax: Option<(String, i64)>,
+    subtotal: Option<(i64, Token)>,
+    service: Option<(String, i64, Token)>,
+    tax: Option<(String, i64, Token)>,
     vat: Vec<(&'static str, String, i64)>,
-    tender: Vec<(&'static str, i64)>,
-    totals: Vec<(usize, usize, i64)>,
+    vat_amount: Option<(String, i64, Token)>,
+    tender: Vec<(&'static str, i64, Token)>,
+    totals: Vec<(usize, Token, i64)>,
     /// Total lines printed with a negative amount (a debit list's total), as magnitudes.
     negative_totals: Vec<i64>,
-    discounts: Vec<Discount>,
 }
 
 fn trim_label(text: &str) -> String {
@@ -374,7 +529,13 @@ fn row_info(row: &VisualRow, exponent: u32) -> Info {
         let mut pos = 0;
         for token in tokens {
             let minus = token.minor > 0 && minus_before(&part_chars, token.start);
-            let label_end = if minus { token.start.saturating_sub(1) } else { token.start };
+            let plus = plus_sign_before(&part_chars, token.start);
+            let plus_at = part_chars.get(..token.start).unwrap_or_default().iter().rposition(|ch| *ch == '+');
+            let label_end = match (minus, plus.then_some(plus_at).flatten()) {
+                (true, _) => token.start.saturating_sub(1),
+                (false, Some(at)) => at,
+                (false, None) => token.start,
+            };
             let minor = if minus { token.minor.checked_neg().unwrap_or(token.minor) } else { token.minor };
             pending.push(slice(&part_chars, pos, label_end.max(pos)));
             pos = token.end;
@@ -392,9 +553,11 @@ fn row_info(row: &VisualRow, exponent: u32) -> Info {
         (pairs.first(), pairs.get(1)),
         (Some((first, _)), Some((second, _))) if first.is_empty() && has_word(second)
     );
+    let mut set_aside = Vec::new();
     if amounts.len() >= 2 && leading_is_quantity {
         amounts.remove(0);
-        pairs.remove(0);
+        let (label, minor) = pairs.remove(0);
+        set_aside.push((label, minor, LineReason::Quantity));
     }
     let mut label = pairs.first().map_or_else(|| text.clone(), |(label, _)| label.clone());
     let tail = pending.join(" ").trim().to_string();
@@ -402,7 +565,7 @@ fn row_info(row: &VisualRow, exponent: u32) -> Info {
         label = format!("{label} {tail}").trim().to_string();
     }
     let label = trim_label(&without_leading_number(&label));
-    Info { text, label, amounts, pairs, repaired, maybe_balance: false }
+    Info { text, label, amounts, pairs, repaired, maybe_balance: false, set_aside }
 }
 
 fn parse_milli(text: &str) -> Option<u64> {
@@ -427,8 +590,10 @@ fn quantity_matches(quantity: Quantity, amount: i64) -> Option<bool> {
     Some(product.checked_sub(expected)?.unsigned_abs().checked_mul(2)? <= u128::from(MILLI))
 }
 
-fn find_role(keywords: &[(&str, i64)], wanted: &[&str]) -> Option<i64> {
-    wanted.iter().find_map(|keyword| keywords.iter().find(|(found, _)| found == keyword).map(|(_, minor)| *minor))
+fn find_role(keywords: &[(&str, i64, Token)], wanted: &[&str]) -> Option<(i64, Token)> {
+    wanted.iter().find_map(|keyword| {
+        keywords.iter().find(|(found, _, _)| found == keyword).map(|(_, minor, token)| (*minor, *token))
+    })
 }
 
 fn count_marked(info: &Info) -> usize {
@@ -440,98 +605,179 @@ fn count_marked(info: &Info) -> usize {
 }
 
 /// The first amount of each tender keyword.
-fn tenders(summary: &Summary) -> Vec<(&'static str, i64)> {
-    let mut tender: Vec<(&'static str, i64)> = Vec::new();
-    for (keyword, minor) in &summary.tender {
-        if !tender.iter().any(|(seen, _)| seen == keyword) {
-            tender.push((keyword, *minor));
+fn tenders(summary: &Summary) -> Vec<(&'static str, i64, Token)> {
+    let mut tender: Vec<(&'static str, i64, Token)> = Vec::new();
+    for (keyword, minor, token) in &summary.tender {
+        if !tender.iter().any(|(seen, _, _)| seen == keyword) {
+            tender.push((keyword, *minor, *token));
         }
     }
     tender
 }
 
-fn cash_minus_change(tender: &[(&str, i64)]) -> Option<i64> {
-    find_role(tender, CASH_KEYWORDS)?.checked_sub(find_role(tender, CHANGE_KEYWORDS)?)
+fn cash_minus_change(tender: &[(&str, i64, Token)]) -> Option<i64> {
+    find_role(tender, CASH_KEYWORDS)?.0.checked_sub(find_role(tender, CHANGE_KEYWORDS)?.0)
 }
 
+/// The total, where it came from, and the token that printed it (a slip row takes that token).
 fn pick_total(
     summary: &Summary,
     items: &[i64],
     infos: &[Info],
     roles: &[Option<(Role, &'static str)>],
-) -> Option<(i64, TotalSource)> {
+    ledger: &Ledger,
+) -> Option<(i64, TotalSource, Option<Token>)> {
     let tender = tenders(summary);
     let mut candidates = summary.totals.clone();
     candidates.sort();
     if let Some(paid) = cash_minus_change(&tender) {
-        if let Some((_, _, minor)) = candidates.iter().find(|(_, _, minor)| *minor == paid) {
-            return Some((*minor, TotalSource::CashMinusChange));
+        if let Some((_, token, minor)) = candidates.iter().find(|(_, _, minor)| *minor == paid) {
+            return Some((*minor, TotalSource::CashMinusChange, Some(*token)));
         }
     }
-    if let Some((_, _, minor)) = candidates.first() {
-        return Some((*minor, TotalSource::Printed));
+    if let Some((_, token, minor)) = candidates.first() {
+        return Some((*minor, TotalSource::Printed, Some(*token)));
     }
-    if let Some(subtotal) = summary.subtotal {
-        let service = summary.service.as_ref().map_or(0, |(_, minor)| *minor);
-        let tax = summary.tax.as_ref().map_or(0, |(_, minor)| *minor);
+    if let Some((subtotal, token)) = summary.subtotal {
+        let service = summary.service.as_ref().map_or(0, |(_, minor, _)| *minor);
+        let tax = summary.tax.as_ref().map_or(0, |(_, minor, _)| *minor);
         if let Some(total) = subtotal.checked_add(service).and_then(|sum| sum.checked_add(tax)) {
-            return Some((total, TotalSource::Subtotal));
+            return Some((total, TotalSource::Subtotal, Some(token)));
         }
     }
-    if let Some(minor) = find_role(&tender, PAYMENT_FALLBACKS) {
-        return Some((minor, TotalSource::Payment));
+    if let Some((minor, token)) = find_role(&tender, PAYMENT_FALLBACKS) {
+        return Some((minor, TotalSource::Payment, Some(token)));
     }
     if !items.is_empty() {
-        return checked_sum(items.iter().copied()).map(|sum| (sum, TotalSource::RowsSum));
+        return checked_sum(items.iter().copied()).map(|sum| (sum, TotalSource::RowsSum, None));
     }
-    let mut counts: Vec<(i64, usize)> = Vec::new();
+    let mut counts: Vec<(i64, usize, Token)> = Vec::new();
     let balance_line = |index: usize| matches!(roles.get(index).copied().flatten(), Some((Role::Balance, _)));
-    for (index, info) in infos.iter().enumerate() {
-        if balance_line(index) {
+    for (row, info) in infos.iter().enumerate() {
+        if balance_line(row) {
             continue;
         }
-        for amount in info.amounts.iter().filter(|amount| amount.minor > 0) {
-            match counts.iter_mut().find(|(minor, _)| *minor == amount.minor) {
-                Some((_, count)) => *count = count.saturating_add(count_marked(info)),
-                None => counts.push((amount.minor, count_marked(info))),
+        for (index, amount) in info.amounts.iter().enumerate().filter(|(_, amount)| amount.minor > 0) {
+            let token = (row, index);
+            match counts.iter_mut().find(|(minor, _, _)| *minor == amount.minor) {
+                Some((_, count, first)) => {
+                    *count = count.saturating_add(count_marked(info));
+                    if !ledger.is_free(*first) && ledger.is_free(token) {
+                        *first = token;
+                    }
+                }
+                None => counts.push((amount.minor, count_marked(info), token)),
             }
         }
     }
     counts
         .into_iter()
-        .max_by_key(|(minor, count)| (*count, *minor))
-        .map(|(minor, _)| (minor, TotalSource::MostFrequent))
+        .max_by_key(|(minor, count, _)| (*count, *minor))
+        .map(|(minor, _, token)| (minor, TotalSource::MostFrequent, Some(token)))
 }
 
 fn checked_sum(amounts: impl IntoIterator<Item = i64>) -> Option<i64> {
     amounts.into_iter().try_fold(0_i64, i64::checked_add)
 }
 
-fn summarize(infos: &[Info], roles: &[Option<(Role, &'static str)>]) -> Summary {
+/// The reason a fee-table keyword gives its token; `None` leaves it for an unchecked row (a fee
+/// may be an expense).
+fn fee_reason(keyword: &str) -> Option<LineReason> {
+    match keyword {
+        "POINTS" | "EARNEDPOINTS" => Some(LineReason::Points),
+        "ROUNDING" => Some(LineReason::Rounding),
+        "AVAILABLEBALANCE" | "CURRENTBALANCE" => Some(LineReason::Balance),
+        _ => None,
+    }
+}
+
+/// Every summary line's tokens: recognized lines with their reasons, and the service, tax and
+/// VAT amounts reserved for their rows. Tokens no role claims stay free.
+fn summarize(
+    infos: &[Info],
+    roles: &[Option<(Role, &'static str)>],
+    maybe_summary_rows: &[usize],
+    ledger: &mut Ledger,
+) -> Summary {
     let mut summary = Summary::default();
-    for (index, info) in infos.iter().enumerate() {
-        let row_role = roles.get(index).copied().flatten();
-        if matches!(row_role, Some((Role::NotTotal | Role::Balance, _))) {
+    for (row, info) in infos.iter().enumerate() {
+        if maybe_summary_rows.contains(&row) {
             continue;
         }
-        for (label, minor) in &info.pairs {
+        let row_role = roles.get(row).copied().flatten();
+        let whole_row = match row_role {
+            Some((Role::NotTotal, _)) => Some(LineReason::ItemCount),
+            Some((Role::Balance, _)) => Some(LineReason::Balance),
+            _ => None,
+        };
+        if let Some(reason) = whole_row {
+            for index in 0..info.amounts.len() {
+                ledger.take((row, index), Use::Line(reason));
+            }
+            continue;
+        }
+        for (index, (label, minor)) in info.pairs.iter().enumerate() {
+            let token = (row, index);
             let minor = *minor;
             let found = if label.is_empty() { row_role } else { classify(label) };
             let Some((role, keyword)) = found else { continue };
             let label = if label.is_empty() { info.label.clone() } else { label.clone() };
+            let line = |ledger: &mut Ledger, reason: LineReason| ledger.take(token, Use::Line(reason));
             match role {
-                Role::Subtotal if summary.subtotal.is_none() => summary.subtotal = Some(minor),
-                Role::Service if summary.service.is_none() && minor > 0 => summary.service = Some((label, minor)),
-                Role::Tax if summary.tax.is_none() && minor > 0 => summary.tax = Some((label, minor)),
-                Role::Vat => summary.vat.push((keyword, label, minor)),
-                Role::Tender => summary.tender.push((keyword, minor)),
-                Role::Discount => summary.discounts.push(Discount { label: collapse(&label), amount_minor: minor }),
-                Role::Total if minor < 0 => summary.negative_totals.extend(minor.checked_abs()),
-                Role::Total if minor > 0 => {
-                    let priority = TOTAL_PRIORITY.iter().position(|known| *known == keyword).unwrap_or(usize::MAX);
-                    summary.totals.push((priority, index, minor));
+                Role::Subtotal => {
+                    if line(ledger, LineReason::Subtotal) && summary.subtotal.is_none() {
+                        summary.subtotal = Some((minor, token));
+                    }
                 }
-                _ => {}
+                Role::Service => {
+                    if summary.service.is_none() && minor > 0 && ledger.take(token, Use::Row) {
+                        summary.service = Some((label, minor, token));
+                    }
+                }
+                Role::Tax => {
+                    if summary.tax.is_none() && minor > 0 && ledger.take(token, Use::Row) {
+                        summary.tax = Some((label, minor, token));
+                    }
+                }
+                Role::Vat => {
+                    let vat_amount = VAT_AMOUNT_KEYWORDS.contains(&keyword) && minor > 0;
+                    if vat_amount && summary.vat_amount.is_none() && ledger.take(token, Use::Row) {
+                        summary.vat_amount = Some((label.clone(), minor, token));
+                    } else {
+                        line(ledger, LineReason::VatBreakdown);
+                    }
+                    summary.vat.push((keyword, label, minor));
+                }
+                Role::Tender => {
+                    if line(ledger, LineReason::Tender) {
+                        summary.tender.push((keyword, minor, token));
+                    }
+                }
+                Role::Discount => {
+                    line(ledger, LineReason::Discount);
+                }
+                Role::Balance => {
+                    line(ledger, LineReason::Balance);
+                }
+                Role::NotTotal => {
+                    line(ledger, LineReason::ItemCount);
+                }
+                Role::Fees => {
+                    if let Some(reason) = fee_reason(keyword) {
+                        line(ledger, reason);
+                    }
+                }
+                Role::Total => {
+                    if !line(ledger, LineReason::Total) {
+                        continue;
+                    }
+                    if minor < 0 {
+                        summary.negative_totals.extend(minor.checked_abs());
+                    } else if minor > 0 {
+                        let priority = TOTAL_PRIORITY.iter().position(|known| *known == keyword).unwrap_or(usize::MAX);
+                        summary.totals.push((priority, token, minor));
+                    }
+                }
             }
         }
     }
@@ -562,6 +808,9 @@ fn own_date(text: &str, today: NaiveDate) -> Option<NaiveDate> {
 fn without_dates(label: &str, today: NaiveDate) -> String {
     let text = chars(label);
     let mut spans = dates::dated_spans(label);
+    if !spans.is_empty() {
+        spans.extend(dates::time_spans(label));
+    }
     if let Some((_, start, end)) = dates::yearless(label, today) {
         spans.push((start, end));
     }
@@ -671,8 +920,8 @@ fn vat_status(
 ) -> VatStatus {
     let printed_total = total.filter(|(_, printed)| *printed).map(|(minor, _)| minor);
     let total = total.map(|(minor, _)| minor);
-    let service = summary.service.as_ref().map_or(0, |(_, minor)| *minor);
-    let tax = summary.tax.as_ref().map_or(0, |(_, minor)| *minor);
+    let service = summary.service.as_ref().map_or(0, |(_, minor, _)| *minor);
+    let tax = summary.tax.as_ref().map_or(0, |(_, minor, _)| *minor);
     let added = items_sum
         .and_then(|sum| sum.checked_add(vat)?.checked_add(service))
         .zip(total)
@@ -707,8 +956,8 @@ fn column_word(text: &str, words: &[&str]) -> bool {
 
 /// The amount columns of a statement, from a header row naming at least two of them ("DEBIT",
 /// "CREDIT", "BALANCE", "AMOUNT"): each amount below it belongs to the nearest header. A credit
-/// column's amounts are credits; a balance column's amounts are dropped (a balance is never an
-/// expense, decision 4's statement pages).
+/// column's amounts are credits; a balance column's amounts become balance lines (named by
+/// the header: never an expense, decision 4's statement pages).
 fn mark_columns(rows: &[VisualRow], infos: &mut [Info]) {
     let header = rows.iter().enumerate().find_map(|(index, row)| {
         let columns: Vec<(Column, f64)> = row
@@ -739,6 +988,11 @@ fn mark_columns(rows: &[VisualRow], infos: &mut [Info]) {
         };
         let keep: Vec<bool> =
             info.amounts.iter().map(|amount| nearest(amount.center_x) != Some(Column::Balance)).collect();
+        for ((label, minor), kept) in info.pairs.iter().zip(&keep) {
+            if !kept {
+                info.set_aside.push((collapse(label), *minor, LineReason::Balance));
+            }
+        }
         let mut flags = keep.iter();
         info.amounts.retain(|_| flags.next().copied().unwrap_or(true));
         let mut flags = keep.iter();
@@ -792,14 +1046,17 @@ fn flag_running_balance(infos: &mut [Info]) {
 
 /// A statement prints its summary box (TOTAL AMOUNT DUE, MINIMUM DUE) above its transactions: a
 /// total line with no item-like row above it and at least two dated item-like rows below it is
-/// the statement's balance, never the total and never the end of the items (decision 4).
+/// the statement's balance, never the total and never the end of the items (decision 4). With
+/// at least two undated item-like rows below it instead, it may be a summary: it is returned, to
+/// become an unchecked `maybe_summary` row, and the rows below it stay rows.
 fn demote_statement_summaries(
     rows: &[VisualRow],
     infos: &[Info],
     roles: &mut [Option<(Role, &'static str)>],
     column_left: f64,
     today: NaiveDate,
-) {
+) -> Vec<usize> {
+    let mut maybe_summaries = Vec::new();
     let item_rows: Vec<bool> =
         infos.iter().zip(roles.iter()).map(|(info, role)| item_like(info, *role, column_left)).collect();
     let dated_items: Vec<bool> =
@@ -810,12 +1067,25 @@ fn demote_statement_summaries(
         let items_above = item_rows.get(..index).unwrap_or_default().iter().any(|item| *item);
         let dated_below =
             dated_items.get(index.saturating_add(1)..).unwrap_or_default().iter().filter(|dated| **dated).count();
+        let items_below =
+            item_rows.get(index.saturating_add(1)..).unwrap_or_default().iter().filter(|item| **item).count();
         if total_line && !items_above && dated_below >= MIN_DATED_ROWS {
             if let Some(role) = roles.get_mut(index) {
                 *role = Some((Role::Balance, STATEMENT_SUMMARY));
             }
+        } else if total_line && !items_above && items_below >= MIN_DATED_ROWS {
+            if let Some(role) = roles.get_mut(index) {
+                *role = None;
+            }
+            maybe_summaries.push(index);
         }
     }
+    maybe_summaries
+}
+
+/// A receipt's date-and-time line, not a list row that prints its date and time before a name.
+fn bare_date_line(info: &Info, today: NaiveDate) -> bool {
+    looks_like_date_and_time(&info.text) && !has_long_word(&without_dates(&info.label, today))
 }
 
 /// Item-like: a row whose last amount sits in the amount column and that is no summary line,
@@ -851,10 +1121,28 @@ fn several_receipts(infos: &[Info], roles: &[Option<(Role, &'static str)>], colu
     })
 }
 
-/// Parses one OCR page.
+fn item_of(info: &Info, token: Token, amount: i64, flags: Vec<RowFlag>) -> Item {
+    Item {
+        name: collapse(&info.label),
+        amount,
+        row: token.0,
+        token,
+        detail: None,
+        quantity: None,
+        repaired: info.repaired,
+        flags,
+        credit_word: false,
+    }
+}
+
+/// Parses one OCR page. Every money token ends up in exactly one place (decision 33): a row
+/// (checked when the parser is sure, unchecked with a flag when it is not) or a recognized line
+/// with its reason. Rules only move a token between those; whatever no rule places becomes an
+/// unchecked flagged row, so nothing is dropped and no two amounts merge.
 pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let lines = clean(page);
     let exponent = options.exponent;
+    let today = options.today;
     let rows = group(&lines);
     let mut infos: Vec<Info> = rows.iter().map(|row| row_info(row, exponent)).collect();
     mark_columns(&rows, &mut infos);
@@ -876,7 +1164,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     if !total_printed {
         flag_running_balance(&mut infos);
     }
-    let purchase = purchase_date(&rows, options.today);
+    let purchase = purchase_date(&rows, today);
     let mut right_edges: Vec<f64> = infos
         .iter()
         .filter_map(|info| info.amounts.iter().rev().find(|amount| !amount.credit).map(|amount| amount.right_x))
@@ -888,52 +1176,80 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let (left, right) =
         edges.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), x_px| (low.min(x_px), high.max(x_px)));
     let tolerance = if left.is_finite() { COLUMN_TOLERANCE_SHARE * (right - left) } else { 0.0 };
-    demote_statement_summaries(&rows, &infos, &mut roles, column_right - tolerance, options.today);
+    let column_left = column_right - tolerance;
+    let maybe_summary_rows = demote_statement_summaries(&rows, &infos, &mut roles, column_left, today);
     let first_summary = roles
         .iter()
         .zip(&infos)
         .position(|(role, info)| matches!(role, Some((Role::Subtotal | Role::Total, _))) && !info.amounts.is_empty())
         .unwrap_or(rows.len());
 
-    let summary = summarize(&infos, &roles);
+    let mut ledger = Ledger::new(&infos);
+    let summary = summarize(&infos, &roles, &maybe_summary_rows, &mut ledger);
     let mut items: Vec<Item> = Vec::new();
     let mut debits: Vec<Item> = Vec::new();
     let mut used_name_rows: Vec<usize> = Vec::new();
-    for (index, info) in infos.iter().enumerate().take(first_summary) {
-        let Some(last) = info.last() else { continue };
-        let role = roles.get(index).copied().flatten();
-        if role.is_some() || is_header_noise(&info.text) || looks_like_date_and_time(&info.text) {
+    let mut rows_after_total = false;
+    for (index, info) in infos.iter().enumerate() {
+        let (Some(last), Some(last_index)) = (info.last(), info.last_index()) else { continue };
+        if roles.get(index).copied().flatten().is_some() || maybe_summary_rows.contains(&index) {
             continue;
         }
-        let credit_word = last.minor > 0 && is_credit_label(&info.label);
-        let definite_credit = credit_word && (summary.totals.is_empty() || is_thanks(&info.label));
-        let possible_credit = credit_word && !definite_credit;
-        if last.right_x < column_right - tolerance || last.credit || definite_credit {
+        let after_total = index > first_summary;
+        let dated = rows.get(index).is_some_and(|row| own_date(&row.text(), today).is_some());
+        if after_total && !(dated && last.right_x >= column_left && !last.credit) {
+            continue;
+        }
+        if is_header_noise(&info.text) || bare_date_line(info, today) || last.right_x < column_left {
+            continue;
+        }
+        let token = (index, last_index);
+        if !ledger.is_free(token) {
+            continue;
+        }
+        rows_after_total |= after_total;
+        if info.maybe_balance {
+            ledger.take(token, Use::Row);
+            let balance = last.minor.checked_abs().unwrap_or(0);
+            items.push(item_of(info, token, balance, vec![RowFlag::MaybeBalance]));
+            let change_token = (index, last_index.saturating_sub(1));
+            if let Some(change) = info.amounts.get(change_token.1).filter(|_| ledger.is_free(change_token)) {
+                let magnitude = change.minor.checked_abs().unwrap_or(0);
+                if change.credit {
+                    ledger.take(change_token, Use::Line(LineReason::Credit));
+                } else if change.minor == 0 {
+                    ledger.take(change_token, Use::Line(LineReason::Zero));
+                } else if change.minor < 0 {
+                    ledger.take(change_token, Use::Row);
+                    debits.push(item_of(info, change_token, magnitude, Vec::new()));
+                } else {
+                    ledger.take(change_token, Use::Row);
+                    items.push(item_of(info, change_token, magnitude, Vec::new()));
+                }
+            }
+            continue;
+        }
+        let credit_word = is_credit_label(&info.label);
+        if last.credit || (last.minor > 0 && credit_word && is_thanks(&info.label)) {
+            ledger.take(token, Use::Line(LineReason::Credit));
+            continue;
+        }
+        if last.minor == 0 {
+            ledger.take(token, Use::Line(LineReason::Zero));
+            continue;
+        }
+        if last.minor < 0 {
+            ledger.take(token, Use::Row);
+            debits.push(item_of(info, token, last.minor.checked_abs().unwrap_or(0), Vec::new()));
             continue;
         }
         let amount = last.minor;
-        if amount < 0 {
-            debits.push(Item {
-                name: collapse(&info.label),
-                amount: amount.checked_abs().unwrap_or(0),
-                row: index,
-                detail: None,
-                quantity: None,
-                repaired: info.repaired,
-                maybe_balance: info.maybe_balance,
-                other_amount: info.maybe_balance.then(|| info.before_last()).flatten(),
-                maybe_credit: false,
-            });
-            continue;
-        }
-        if amount == 0 {
-            continue;
-        }
         let quantity_only = is_quantity_only(&info.label);
         let follows_item = index.checked_sub(1).is_some_and(|above| items.last().is_some_and(|item| item.row == above));
         if quantity_only && info.amounts.len() == 1 && follows_item {
-            if let Some(item) = items.last_mut().filter(|item| item.detail.is_none()) {
+            if let Some(item) = items.last_mut().filter(|item| item.detail.is_none() && item.checked()) {
                 item.detail = Some(info.text.clone());
+                ledger.take(token, Use::Line(LineReason::UnitPrice));
                 continue;
             }
         }
@@ -950,53 +1266,93 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 }
             }
         }
-        let unit = info.before_last().filter(|_| !info.maybe_balance);
+        let unit = info.before_last();
         let quantity = unit.and_then(|unit| {
             let count = amount.checked_div(unit)?;
             (unit > 0 && amount.checked_rem(unit)? == 0 && count > 1)
                 .then(|| Some(Quantity { milli: u64::try_from(count).ok()?.checked_mul(MILLI)?, unit_minor: unit }))
                 .flatten()
         });
+        let unit_divides = unit.is_some_and(|unit| unit > 0 && amount.checked_rem(unit) == Some(0));
+        if unit_divides || (quantity_only && unit.is_some_and(|unit| unit > 0)) {
+            ledger.take((index, last_index.saturating_sub(1)), Use::Line(LineReason::UnitPrice));
+        }
+        ledger.take(token, Use::Row);
+        let flags = if credit_word { vec![RowFlag::MaybeCredit] } else { Vec::new() };
         items.push(Item {
             name: collapse(&name),
             amount,
             row: index,
+            token,
             detail: None,
             quantity,
             repaired: info.repaired,
-            maybe_balance: info.maybe_balance,
-            other_amount: info.maybe_balance.then(|| info.before_last()).flatten(),
-            maybe_credit: possible_credit,
+            flags,
+            credit_word,
         });
     }
-    let list_mode = debits_are_purchases(&summary, items.len(), &debits);
-    let mut ambiguous_signs = list_mode && !items.is_empty();
+    let positives = items.iter().filter(|item| !item.flagged(RowFlag::MaybeBalance)).count();
+    let list_mode = debits_are_purchases(&summary, positives, &debits);
+    let mut ambiguous_signs = false;
     if list_mode {
-        for item in &mut items {
-            item.maybe_credit = true;
+        for item in items.iter_mut().filter(|item| !item.flagged(RowFlag::MaybeBalance)) {
+            ambiguous_signs |= !item.credit_word;
+            if !item.flagged(RowFlag::MaybeCredit) {
+                item.flags.push(RowFlag::MaybeCredit);
+            }
         }
-        items.append(&mut debits);
-        items.sort_by_key(|item| item.row);
-    } else if summary.totals.is_empty() && !items.is_empty() {
-        let mut unmarked: Vec<Item> = debits.into_iter().filter(|debit| !is_credit_label(&debit.name)).collect();
-        for debit in &mut unmarked {
-            debit.maybe_credit = true;
+    } else {
+        let checked_sum_now = checked_sum(items.iter().filter(|item| item.checked()).map(|item| item.amount));
+        let debit_sum = checked_sum(debits.iter().map(|debit| debit.amount));
+        let printed = summary.totals.iter().map(|(_, _, minor)| *minor).collect::<Vec<_>>();
+        let discounts_reconcile = checked_sum_now
+            .zip(debit_sum)
+            .and_then(|(sum, off)| sum.checked_sub(off))
+            .is_some_and(|net| printed.contains(&net));
+        let undated =
+            debits.iter().all(|debit| rows.get(debit.row).is_none_or(|row| own_date(&row.text(), today).is_none()));
+        if discounts_reconcile && undated && !debits.is_empty() {
+            for debit in debits.drain(..) {
+                ledger.retake(debit.token, Use::Line(LineReason::Discount));
+            }
         }
-        ambiguous_signs = !unmarked.is_empty();
-        items.append(&mut unmarked);
-        items.sort_by_key(|item| item.row);
+        ambiguous_signs = summary.totals.is_empty() && positives > 0 && !debits.is_empty();
+        for debit in &mut debits {
+            debit.flags.push(RowFlag::MaybeCredit);
+        }
     }
-    let included_amounts: Vec<i64> = items.iter().filter(|item| !item.maybe_credit).map(|item| item.amount).collect();
-    let picked = pick_total(&summary, &included_amounts, &infos, &roles);
-    let printed_sum = picked.filter(|(_, source)| source.printed()).map(|(minor, _)| minor);
-    let every_row_sum = checked_sum(items.iter().map(|item| item.amount));
-    if !list_mode && printed_sum.is_some() && every_row_sum == printed_sum {
-        for item in &mut items {
-            item.maybe_credit = false;
+    items.append(&mut debits);
+    items.sort_by_key(|item| item.row);
+    let included_amounts: Vec<i64> = items.iter().filter(|item| item.checked()).map(|item| item.amount).collect();
+    let picked = pick_total(&summary, &included_amounts, &infos, &roles, &ledger);
+    let printed_total = picked.filter(|(_, source, _)| source.printed()).map(|(minor, _, _)| minor);
+    let with_credit_words = checked_sum(
+        items
+            .iter()
+            .filter(|item| item.checked() || (item.credit_word && item.flags.len() == 1))
+            .map(|item| item.amount),
+    );
+    if !list_mode && printed_total.is_some() && with_credit_words == printed_total {
+        for item in items.iter_mut().filter(|item| item.credit_word) {
+            item.flags.retain(|flag| *flag != RowFlag::MaybeCredit);
         }
     }
-    let total = picked.map(|(minor, _)| minor).filter(|minor| *minor > 0);
-    let several = several_receipts(&infos, &roles, column_right - tolerance);
+    let explained = infos
+        .iter()
+        .enumerate()
+        .flat_map(|(row, info)| {
+            info.amounts.iter().enumerate().map(move |(index, amount)| ((row, index), amount.minor))
+        })
+        .filter(|(token, minor)| *minor < 0 && ledger.line_reason(*token) != Some(LineReason::Total))
+        .try_fold(0_i64, |sum, (_, minor)| sum.checked_add(minor.checked_abs()?));
+    let gross_total = printed_total.zip(explained).and_then(|(total, off)| total.checked_add(off));
+    for item in items.iter_mut().filter(|item| item.checked() && !rows_after_total) {
+        if gross_total.is_some_and(|gross| item.amount > gross) {
+            item.flags.push(RowFlag::AboveTotal);
+        }
+    }
+    let total = picked.map(|(minor, _, _)| minor).filter(|minor| *minor > 0);
+    let several = several_receipts(&infos, &roles, column_left);
     for item in &mut items {
         if item.quantity.is_none() {
             item.quantity = item.detail.as_deref().and_then(quantity_detail).and_then(|(milli, unit)| {
@@ -1004,10 +1360,15 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
             });
         }
     }
-    let printed_total = picked.filter(|(_, source)| source.printed()).map(|(minor, _)| minor);
     let row_dates = item_dates(&mut items, &infos, &rows, options, summary.totals.is_empty());
     let purchase_date = purchase.map(|(date, _)| date);
-    let items_sum = checked_sum(items.iter().filter(|item| !item.maybe_credit).map(|item| item.amount));
+    let items_sum = checked_sum(items.iter().filter(|item| item.checked()).map(|item| item.amount));
+    let token_value =
+        |(row, index): Token| infos.get(row).and_then(|info| info.amounts.get(index)).map(|amount| amount.minor);
+    let slip_token = picked.and_then(|(_, _, token)| token).filter(|token| {
+        items.is_empty() && !ledger.is_row(*token) && token_value(*token).is_some_and(|minor| minor > 0)
+    });
+    let slip = slip_token.is_some();
     let mut out: Vec<Row> = items
         .iter()
         .zip(row_dates.iter().chain(std::iter::repeat(&None)))
@@ -1023,16 +1384,14 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 quantity: item.quantity,
                 quantity_matches: item.quantity.and_then(|quantity| quantity_matches(quantity, item.amount)),
                 date: date.or(purchase_date),
-                included: !item.maybe_credit,
+                included: item.checked(),
                 repaired: item.repaired,
-                above_total: printed_total.is_some_and(|total| item.amount > total),
-                maybe_balance: item.maybe_balance,
-                other_amount_minor: item.other_amount,
-                maybe_credit: item.maybe_credit,
+                flags: item.flags.clone(),
             }
         })
         .collect();
-    let summary_row = |kind: RowKind, label: &str, minor: i64, included: bool| Row {
+    let slip_includes_charges = slip_token.is_some_and(|token| ledger.line_reason(token) == Some(LineReason::Total));
+    let summary_row = |kind: RowKind, label: &str, minor: i64, flags: Vec<RowFlag>| Row {
         kind,
         name: collapse(label),
         note: collapse(label),
@@ -1040,54 +1399,100 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         quantity: None,
         quantity_matches: None,
         date: purchase_date,
-        included,
+        included: flags.is_empty(),
         repaired: false,
-        above_total: false,
-        maybe_balance: false,
-        other_amount_minor: None,
-        maybe_credit: false,
+        flags,
     };
-    if let Some((label, minor)) = &summary.service {
-        out.push(summary_row(RowKind::Service, label, *minor, true));
+    let charge_flags = || if slip_includes_charges { vec![RowFlag::MaybeDuplicateLine] } else { Vec::new() };
+    if let Some((label, minor, _)) = &summary.service {
+        out.push(summary_row(RowKind::Service, label, *minor, charge_flags()));
     }
-    if let Some((label, minor)) = &summary.tax {
-        out.push(summary_row(RowKind::Tax, label, *minor, true));
+    if let Some((label, minor, _)) = &summary.tax {
+        out.push(summary_row(RowKind::Tax, label, *minor, charge_flags()));
     }
-    let vat_line = summary.vat.iter().find(|(keyword, _, minor)| VAT_AMOUNT_KEYWORDS.contains(keyword) && *minor > 0);
-    let vat = match vat_line {
-        Some((_, label, minor)) if !items.is_empty() => {
-            let printed = picked.is_some_and(|(_, source)| source.printed());
+    let vat = match &summary.vat_amount {
+        Some((label, minor, _)) if !items.is_empty() => {
+            let printed = printed_total.is_some();
             let status = vat_status(&summary, *minor, items_sum, total.map(|total| (total, printed)), exponent);
-            out.push(summary_row(RowKind::Tax, label, *minor, status != VatStatus::Inside));
+            let flags = if status == VatStatus::Inside { vec![RowFlag::VatInside] } else { Vec::new() };
+            out.push(summary_row(RowKind::Tax, label, *minor, flags));
             status
         }
-        Some(_) => VatStatus::Inside,
+        Some((_, _, token)) => {
+            ledger.retake(*token, Use::Line(LineReason::VatBreakdown));
+            VatStatus::Inside
+        }
         None => VatStatus::NotPrinted,
     };
     let first_item_row = items.first().map_or(first_summary, |item| item.row);
-    let store = store_name(&rows, &infos, first_item_row, options.today);
-    let slip = items.is_empty() && total.is_some();
-    if let (true, Some(total)) = (items.is_empty(), total) {
-        out = vec![Row {
-            kind: RowKind::Item,
-            name: store.clone().unwrap_or_default(),
-            note: String::new(),
-            amount_minor: total,
-            quantity: None,
-            quantity_matches: None,
-            date: purchase_date,
-            included: true,
-            repaired: false,
-            above_total: false,
-            maybe_balance: false,
-            other_amount_minor: None,
-            maybe_credit: false,
-        }];
+    let store = store_name(&rows, &infos, first_item_row, today);
+    if let Some(token) = slip_token {
+        let minor = token_value(token).unwrap_or(0);
+        ledger.retake(token, Use::Row);
+        out.insert(
+            0,
+            Row {
+                kind: RowKind::Item,
+                name: store.clone().unwrap_or_default(),
+                note: String::new(),
+                amount_minor: minor,
+                quantity: None,
+                quantity_matches: None,
+                date: purchase_date,
+                included: true,
+                repaired: false,
+                flags: Vec::new(),
+            },
+        );
+    }
+    let mut placed: Vec<i64> = out.iter().map(|row| row.amount_minor).collect();
+    placed.extend(summary.totals.iter().map(|(_, _, minor)| *minor));
+    let mut recognized: Vec<Line> = Vec::new();
+    for (row, info) in infos.iter().enumerate() {
+        for (label, minor, reason) in &info.set_aside {
+            recognized.push(Line { label: label.clone(), amount_minor: *minor, reason: *reason });
+        }
+        for (index, amount) in info.amounts.iter().enumerate() {
+            let token = (row, index);
+            if let Some(reason) = ledger.line_reason(token) {
+                recognized.push(Line { label: info.label_of(index), amount_minor: amount.minor, reason });
+                continue;
+            }
+            if !ledger.is_free(token) {
+                continue;
+            }
+            if amount.minor == 0 {
+                recognized.push(Line { label: info.label_of(index), amount_minor: 0, reason: LineReason::Zero });
+                continue;
+            }
+            let magnitude = amount.minor.checked_abs().unwrap_or(0);
+            let flag = if maybe_summary_rows.contains(&row) {
+                RowFlag::MaybeSummary
+            } else if placed.contains(&magnitude) {
+                RowFlag::MaybeDuplicateLine
+            } else {
+                RowFlag::UnparsedLine
+            };
+            let name = info.label_of(index);
+            let date = rows.get(row).and_then(|visual| own_date(&visual.text(), today)).or(purchase_date);
+            out.push(Row {
+                kind: RowKind::Item,
+                note: name.clone(),
+                name,
+                amount_minor: magnitude,
+                quantity: None,
+                quantity_matches: None,
+                date,
+                included: false,
+                repaired: info.repaired,
+                flags: vec![flag],
+            });
+        }
     }
     let rows_sum = checked_sum(out.iter().filter(|row| row.included).map(|row| row.amount_minor));
-    let source = picked.map(|(_, source)| source);
+    let source = picked.map(|(_, source, _)| source);
     let printed = source.is_some_and(TotalSource::printed);
-    let rows_match_total = printed && rows_sum.is_some() && rows_sum == total;
+    let rows_match_total = printed && !rows_after_total && rows_sum.is_some() && rows_sum == total;
     let mut problems = Vec::new();
     if lines.is_empty() || median_score(&lines).is_none_or(|score| score < MIN_MEDIAN_SCORE) {
         problems.push(Problem::Unreadable);
@@ -1107,21 +1512,33 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     if ambiguous_signs {
         problems.push(Problem::AmbiguousSigns);
     }
-    let shared_date = match out.first().and_then(|row| row.date) {
-        Some(first) if out.iter().all(|row| row.date == Some(first)) => Some(first),
+    if rows_after_total {
+        problems.push(Problem::RowsAfterTotal);
+    }
+    if out.iter().any(|row| row.has(RowFlag::MaybeBalance)) {
+        problems.push(Problem::PossibleBalances);
+    }
+    let checked_rows: Vec<&Row> = out.iter().filter(|row| row.included).collect();
+    let shared_date = match checked_rows.first().and_then(|row| row.date) {
+        Some(first) if checked_rows.iter().all(|row| row.date == Some(first)) => Some(first),
         _ => None,
     };
     let date = if row_dates.iter().any(Option::is_some) { shared_date } else { purchase_date };
     let time = purchase.and_then(|(_, index)| rows.get(index)).and_then(|row| dates::time(&row.text()));
+    let discounts = recognized
+        .iter()
+        .filter(|line| line.reason == LineReason::Discount)
+        .map(|line| Discount { label: line.label.clone(), amount_minor: line.amount_minor })
+        .collect();
     Parse {
         rows: out,
         date,
         time,
         store_name: store,
-        subtotal_minor: summary.subtotal,
-        service_minor: summary.service.as_ref().map(|(_, minor)| *minor),
-        tax_minor: summary.tax.as_ref().map(|(_, minor)| *minor),
-        vat_minor: vat_line.map(|(_, _, minor)| *minor),
+        subtotal_minor: summary.subtotal.map(|(minor, _)| minor),
+        service_minor: summary.service.as_ref().map(|(_, minor, _)| *minor),
+        tax_minor: summary.tax.as_ref().map(|(_, minor, _)| *minor),
+        vat_minor: summary.vat_amount.as_ref().map(|(_, minor, _)| *minor),
         vat,
         reconciliation: Reconciliation {
             rows_sum_minor: rows_sum,
@@ -1130,8 +1547,9 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
             cash_minus_change_minor: cash_minus_change(&tenders(&summary)),
             rows_match_total,
         },
-        discounts: summary.discounts,
+        discounts,
         slip,
         problems,
+        lines: recognized,
     }
 }

@@ -222,6 +222,11 @@ pub(crate) fn dated_spans(text: &str) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// The chars of every clock time on a line (`10:15`, `7:45 PM`), to cut them out of a name.
+pub(crate) fn time_spans(text: &str) -> Vec<(usize, usize)> {
+    TIME.all(&chars(text)).into_iter().map(|found| (found.start, found.end)).collect()
+}
+
 pub(crate) fn has_time(text: &str) -> bool {
     HAS_TIME.found_in(&chars(text))
 }

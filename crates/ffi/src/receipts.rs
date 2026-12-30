@@ -3,7 +3,7 @@
 //! Money crosses as `*_minor` integers; problems are codes.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use receipt::parse::{Problem, RowKind, TotalSource, VatStatus};
+use receipt::parse::{LineReason, Problem, RowFlag, RowKind, TotalSource, VatStatus};
 use receipt::{OcrLine, OcrPage, Point};
 use store::error::ErrorCode;
 use store::models::{DuplicateMatch, DuplicateQuery, TagMatch};
@@ -91,6 +91,46 @@ pub enum ReceiptProblemOut {
     RowsDifferFromTotal,
     SeveralReceipts,
     AmbiguousSigns,
+    RowsAfterTotal,
+    PossibleBalances,
+}
+
+/// Why a row is kept unchecked (decision 33): the review shows it flagged for the owner to decide.
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptRowFlagOut {
+    AboveTotal,
+    MaybeBalance,
+    MaybeCredit,
+    MaybeSummary,
+    MaybeDuplicateLine,
+    UnparsedLine,
+    VatInside,
+}
+
+/// Why a money token on the page is not a row.
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptLineReasonOut {
+    Total,
+    Subtotal,
+    VatBreakdown,
+    Tender,
+    Credit,
+    ItemCount,
+    Discount,
+    Balance,
+    UnitPrice,
+    Quantity,
+    Points,
+    Rounding,
+    Zero,
+}
+
+/// A recognized non-expense amount ("Not used": the owner can still add it as a row).
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptLineOut {
+    pub label: String,
+    pub amount_minor: i64,
+    pub reason: ReceiptLineReasonOut,
 }
 
 #[derive(uniffi::Record, Debug, Clone, PartialEq)]
@@ -107,18 +147,11 @@ pub struct ReceiptRowOut {
     pub quantity_matches: Option<bool>,
     /// `YYYY-MM-DD` as printed, or `None` ("no date found": the review uses today).
     pub date: Option<String>,
-    /// Saved by default; a VAT row already inside the prices is not (decision 30).
+    /// Saved by default: true exactly when `flags` is empty (decision 33).
     pub included: bool,
     pub repaired: bool,
-    /// The printed price is above the printed total (kept as printed; worth a look).
-    pub above_total: bool,
-    /// The amount may be a running balance (no BALANCE header says so): kept for the owner to
-    /// decide; `other_amount_minor` is the transaction amount printed before it.
-    pub maybe_balance: bool,
-    pub other_amount_minor: Option<i64>,
-    /// The row may be a payment or a credit: kept, not included (`included` false) until the
-    /// owner checks it.
-    pub maybe_credit: bool,
+    /// Why the parser is unsure; empty for a confident row.
+    pub flags: Vec<ReceiptRowFlagOut>,
 }
 
 #[derive(uniffi::Record, Debug, Clone, PartialEq)]
@@ -147,7 +180,10 @@ pub struct ReceiptParseOut {
     pub tax_minor: Option<i64>,
     pub vat_minor: Option<i64>,
     pub vat: ReceiptVatOut,
+    /// The discount lines among `lines` (decision 13: seen, ignored).
     pub discounts: Vec<ReceiptDiscountOut>,
+    /// Every money token that is not a row, with its reason ("Not used").
+    pub lines: Vec<ReceiptLineOut>,
     pub slip: bool,
     pub problems: Vec<ReceiptProblemOut>,
 }
@@ -180,6 +216,36 @@ fn vat_out(vat: VatStatus) -> ReceiptVatOut {
     }
 }
 
+fn flag_out(flag: RowFlag) -> ReceiptRowFlagOut {
+    match flag {
+        RowFlag::AboveTotal => ReceiptRowFlagOut::AboveTotal,
+        RowFlag::MaybeBalance => ReceiptRowFlagOut::MaybeBalance,
+        RowFlag::MaybeCredit => ReceiptRowFlagOut::MaybeCredit,
+        RowFlag::MaybeSummary => ReceiptRowFlagOut::MaybeSummary,
+        RowFlag::MaybeDuplicateLine => ReceiptRowFlagOut::MaybeDuplicateLine,
+        RowFlag::UnparsedLine => ReceiptRowFlagOut::UnparsedLine,
+        RowFlag::VatInside => ReceiptRowFlagOut::VatInside,
+    }
+}
+
+fn reason_out(reason: LineReason) -> ReceiptLineReasonOut {
+    match reason {
+        LineReason::Total => ReceiptLineReasonOut::Total,
+        LineReason::Subtotal => ReceiptLineReasonOut::Subtotal,
+        LineReason::VatBreakdown => ReceiptLineReasonOut::VatBreakdown,
+        LineReason::Tender => ReceiptLineReasonOut::Tender,
+        LineReason::Credit => ReceiptLineReasonOut::Credit,
+        LineReason::ItemCount => ReceiptLineReasonOut::ItemCount,
+        LineReason::Discount => ReceiptLineReasonOut::Discount,
+        LineReason::Balance => ReceiptLineReasonOut::Balance,
+        LineReason::UnitPrice => ReceiptLineReasonOut::UnitPrice,
+        LineReason::Quantity => ReceiptLineReasonOut::Quantity,
+        LineReason::Points => ReceiptLineReasonOut::Points,
+        LineReason::Rounding => ReceiptLineReasonOut::Rounding,
+        LineReason::Zero => ReceiptLineReasonOut::Zero,
+    }
+}
+
 fn problem_out(problem: Problem) -> ReceiptProblemOut {
     match problem {
         Problem::Unreadable => ReceiptProblemOut::Unreadable,
@@ -188,6 +254,8 @@ fn problem_out(problem: Problem) -> ReceiptProblemOut {
         Problem::RowsDifferFromTotal => ReceiptProblemOut::RowsDifferFromTotal,
         Problem::SeveralReceipts => ReceiptProblemOut::SeveralReceipts,
         Problem::AmbiguousSigns => ReceiptProblemOut::AmbiguousSigns,
+        Problem::RowsAfterTotal => ReceiptProblemOut::RowsAfterTotal,
+        Problem::PossibleBalances => ReceiptProblemOut::PossibleBalances,
     }
 }
 
@@ -212,10 +280,7 @@ fn into_out(parsed: receipt::Parse, currency_code: &str) -> ReceiptParseOut {
                 date: row.date.map(day),
                 included: row.included,
                 repaired: row.repaired,
-                above_total: row.above_total,
-                maybe_balance: row.maybe_balance,
-                other_amount_minor: row.other_amount_minor,
-                maybe_credit: row.maybe_credit,
+                flags: row.flags.into_iter().map(flag_out).collect(),
             })
             .collect(),
         currency_code: currency_code.to_string(),
@@ -239,6 +304,15 @@ fn into_out(parsed: receipt::Parse, currency_code: &str) -> ReceiptParseOut {
             .map(|discount| ReceiptDiscountOut { label: discount.label, amount_minor: discount.amount_minor })
             .collect(),
         slip: parsed.slip,
+        lines: parsed
+            .lines
+            .into_iter()
+            .map(|line| ReceiptLineOut {
+                label: line.label,
+                amount_minor: line.amount_minor,
+                reason: reason_out(line.reason),
+            })
+            .collect(),
         problems: parsed.problems.into_iter().map(problem_out).collect(),
     }
 }
