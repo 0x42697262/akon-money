@@ -100,6 +100,7 @@ private fun expectedReading(code: ErrorCode): Reads = when (code) {
     ErrorCode.RateServiceUnreachable -> Reads.Specific
     is ErrorCode.RateServiceRefused -> Reads.Specific
     ErrorCode.RateAnswerInvalid -> Reads.Specific
+    ErrorCode.ScanReaderFailed -> Reads.Specific
     is ErrorCode.SyncPassphraseTooShort -> Reads.Specific
     is ErrorCode.SyncPassphraseTooLong -> Reads.Specific
     ErrorCode.SyncPassphraseBlocklisted -> Reads.Specific
@@ -394,6 +395,8 @@ class ErrorMessagesTest {
             ErrorCode.FileFailed to "Couldn’t read or write the file",
             ErrorCode.StoredDataMalformed to "Some saved data couldn’t be read",
             ErrorCode.StoredValueMalformed to "A saved setting couldn’t be read",
+            ErrorCode.ScanReaderFailed to
+                "Couldn’t read the photo on this phone. Try again, or add the expenses by hand.",
             ErrorCode.StorageFailed to "Something went wrong",
             ErrorCode.ConnectionUnavailable to "Something went wrong",
             ErrorCode.AppStateKeyBlank to "Something went wrong",
