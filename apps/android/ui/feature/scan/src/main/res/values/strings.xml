@@ -44,7 +44,7 @@
     <string name="error_add_by_hand">Add by hand</string>
     <string name="capture_failed_open_title">Couldn’t open the photo</string>
     <string name="capture_failed_take_title">Couldn’t take the photo</string>
-    <string name="capture_failed_take_text">The camera didn’t save the photo. Retake it, or choose one from the gallery.</string>
+    <string name="capture_failed_take_text">The camera didn’t save the photo. Retake it to try again.</string>
 
     <string name="review_title">Review</string>
     <string name="review_select">Select</string>
