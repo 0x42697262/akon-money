@@ -31,6 +31,28 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   before discarding changes. Editing an existing expense (tap a History row) also offers
   **Duplicate** and **Delete**.
 
+### Scan a receipt or a list of expenses
+- In the Add sheet, the **Scan** button takes a photo or picks one from the gallery (a photo or a
+  screenshot: a paper receipt, a card purchases list, a logbook page). Drag the corners to crop.
+- The photo is read on the phone (PaddleOCR PP-OCRv6 on ONNX Runtime, then the Rust parser). It
+  never leaves the phone, and it is deleted right after reading. **Keep using the app** reads in the
+  background and notifies you when the rows are ready.
+- **Review** lists one expense per printed row, with a separate row for a printed service charge
+  or added tax. Rows the reader is unsure about (a possible balance, credit or total line, VAT already
+  inside the prices) stay **unchecked** with a short reason; nothing is dropped. Amounts the reader
+  recognized but did not use (totals, cash, change, discounts) are listed under **Not used** and can
+  be added as a row.
+- Tags are suggested from your past expenses for the same item or store (**Suggested**). Rows that
+  look already added show **Skip** / **Keep both**. The rows' total is compared with the printed
+  total; discount lines are ignored and prices are used as printed.
+- **Note for every row** (prefilled with the store name) goes before each row's note, **Set one
+  date for every row** dates them all, long-press selects rows to set one tag, swipe deletes a row,
+  tap a row to edit it in the usual editor, and **+ Add row** opens the usual Add sheet. Nothing is
+  saved until **Save N expenses**, which saves all rows at once; **Undo** on Home removes exactly
+  those expenses.
+- **Settings → Scanning**: **Suggest tags**, the text reader (Automatic, Accurate or Fast), and
+  **Test speed**, which times a bundled made-up sample receipt on your phone.
+
 ### History
 - Two pages: **Timeline** and **Months** (monthly totals against your normal month, per-day,
   median-day and biggest stats). On a month chart, tap a day or drag across days to see a day range's
@@ -191,6 +213,12 @@ scripts/check.sh                   # every gate: fmt, clippy, tests, cargo-deny,
 cd apps/android && ./gradlew :app:assembleDebug
 scripts/release-android.sh 0.4.1   # runs check.sh, unsigned build, scripts/sign-apk.sh → dist/ + tag v0.4.1
 ```
+
+The build downloads the OCR models (PP-OCRv6 small and tiny, and the text line orientation model)
+from pinned Hugging Face revisions and checks each file against a pinned SHA-256 before it goes into
+the APK; a mismatch fails the build. Downloads are cached under the Gradle user home
+(`caches/akon-ocr-models`, or `-Pakon.ocrModelCache=DIR`), so an offline build works once the cache
+is filled. The models are not in the repository.
 
 Pushing a `vX.Y.Z` tag builds the APK unsigned in a GitHub Actions job without secrets, signs it
 in a separate job that runs no build code and attaches it to a GitHub release
