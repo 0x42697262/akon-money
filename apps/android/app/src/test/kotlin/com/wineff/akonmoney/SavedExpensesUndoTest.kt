@@ -37,4 +37,40 @@ class SavedExpensesUndoTest {
 
         assertEquals(listOf(earlier), expenses.items.value)
     }
+
+    @Test
+    fun aSnackbarThatClosesWithoutTheUndoTapKeepsEverySavedExpense() {
+        val saved = (1L..3L).map { expense(it, DAY, it * 1_000, "Scanned $it", FOOD, 12) }
+        val expenses = FakeExpenseRepository(saved)
+        val scope = TestScope(StandardTestDispatcher())
+        val snackbar = SnackbarHostState()
+        val undo = savedExpensesUndo(scope, snackbar, expenses, app.resources)
+
+        undo.offer(saved)
+        scope.runCurrent()
+        assertNotNull(snackbar.currentSnackbarData).dismiss()
+        scope.runCurrent()
+
+        assertEquals(saved, expenses.items.value)
+    }
+
+    @Test
+    fun aSecondSaveThatReplacesTheSnackbarKeepsTheFirstSavedExpenses() {
+        val first = (1L..2L).map { expense(it, DAY, it * 1_000, "First $it", FOOD, 12) }
+        val second = (3L..4L).map { expense(it, DAY, it * 1_000, "Second $it", FOOD, 13) }
+        val expenses = FakeExpenseRepository(first + second)
+        val scope = TestScope(StandardTestDispatcher())
+        val snackbar = SnackbarHostState()
+        val undo = savedExpensesUndo(scope, snackbar, expenses, app.resources)
+
+        undo.offer(first)
+        scope.runCurrent()
+        undo.offer(second)
+        scope.runCurrent()
+
+        assertEquals(first + second, expenses.items.value)
+        assertNotNull(snackbar.currentSnackbarData).dismiss()
+        scope.runCurrent()
+        assertEquals(first + second, expenses.items.value)
+    }
 }
