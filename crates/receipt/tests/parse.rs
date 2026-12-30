@@ -126,7 +126,9 @@ fn discount_lines_are_seen_and_ignored() {
 fn a_card_slip_without_items_is_one_row_with_the_total() {
     let parsed = run(&support::slip());
     assert!(parsed.slip);
-    assert_eq!(summary(&parsed.rows), [(RowKind::Item, "SARI BAY TRADING", 125_000, true)]);
+    assert_eq!(summary(&parsed.rows), [(RowKind::Item, "", 125_000, true)]);
+    assert_eq!(parsed.rows[0].name, "SARI BAY TRADING");
+    assert_eq!(parsed.store_name.as_deref(), Some("SARI BAY TRADING"));
     assert_eq!(parsed.date, ymd(12, 20));
     assert_eq!(parsed.time, NaiveTime::from_hms_opt(13, 2, 0));
 }
@@ -214,4 +216,134 @@ fn nothing_to_read_gives_no_rows() {
     assert_eq!(parsed.problems, [Problem::Unreadable, Problem::NoRows, Problem::NoDate]);
     let words = support::Layout::new("words").text("HELLO").text("WORLD");
     assert!(run(&words).problems.contains(&Problem::NoRows));
+}
+
+fn items(parsed: &Parse) -> Vec<(&str, i64, bool)> {
+    parsed.rows.iter().map(|row| (row.note.as_str(), row.amount_minor, row.included)).collect()
+}
+
+#[test]
+fn vat_without_a_printed_total_is_unsure_and_included() {
+    for layout in [support::vat_no_total(), support::vat_no_total_no_subtotal()] {
+        let parsed = run(&layout);
+        assert_eq!(parsed.vat, VatStatus::Unsure, "{}", layout.name);
+        assert_eq!(
+            parsed.rows.last().map(|row| (row.kind, row.amount_minor, row.included)),
+            Some((RowKind::Tax, 6_000, true))
+        );
+        assert_eq!(parsed.reconciliation.rows_sum_minor, Some(56_000));
+    }
+}
+
+#[test]
+fn vat_inside_allows_one_unit_of_rounding_against_the_printed_total() {
+    let parsed = run(&support::vat_rounded());
+    assert_eq!(parsed.vat, VatStatus::Inside);
+    assert_eq!(items(&parsed).last(), Some(&("VAT Amount", 1_446, false)));
+}
+
+#[test]
+fn an_item_priced_above_the_printed_total_keeps_its_printed_price() {
+    let parsed = run(&support::priced_above_total());
+    assert!(!parsed.slip);
+    assert_eq!(items(&parsed), [("LEATHER BAG", 100_000, true)]);
+    assert!(parsed.rows[0].above_total);
+    assert!(run(&support::restaurant()).rows.iter().all(|row| !row.above_total));
+    assert_eq!(parsed.discounts.len(), 1);
+    assert!(!parsed.reconciliation.rows_match_total);
+    assert_eq!(parsed.problems, [Problem::RowsDifferFromTotal]);
+}
+
+#[test]
+fn item_names_that_start_with_a_keyword_stay_items() {
+    let parsed = run(&support::keyword_names());
+    assert_eq!(
+        items(&parsed),
+        [("CASHEW NUTS", 30_000, true), ("DISCOVERY TOY", 25_000, true), ("TAXI TOY CAR", 15_000, true)]
+    );
+    assert!(parsed.discounts.is_empty());
+    assert!(parsed.reconciliation.rows_match_total);
+}
+
+#[test]
+fn an_unsigned_credit_in_a_list_of_debits_is_not_a_row() {
+    let parsed = run(&support::card_list_refund());
+    assert_eq!(items(&parsed), [("PUREGOLD GROCERY", 123_450, true), ("WATSONS", 150_000, true)]);
+    assert_eq!(parsed.rows[0].date, ymd(12, 28));
+}
+
+#[test]
+fn a_card_statement_keeps_purchases_and_drops_payments_and_credits() {
+    let parsed = run(&support::card_statement());
+    assert_eq!(
+        items(&parsed),
+        [("SM SUPERMARKET", 234_500, true), ("SHELL STATION", 150_000, true), ("LAZADA ORDER", 89_900, true)]
+    );
+    assert_eq!(parsed.rows.iter().map(|row| row.date).collect::<Vec<_>>(), [ymd(12, 20), ymd(12, 21), ymd(12, 23)]);
+}
+
+#[test]
+fn a_credit_column_is_never_a_row() {
+    let parsed = run(&support::debit_credit_columns());
+    assert_eq!(items(&parsed), [("GROCERY MART", 123_450, true), ("MERALCO", 321_000, true)]);
+    assert_eq!(parsed.rows.iter().map(|row| row.date).collect::<Vec<_>>(), [ymd(12, 20), ymd(12, 22)]);
+}
+
+#[test]
+fn dash_and_minus_signs_mark_debits() {
+    let parsed = run(&support::dash_debits());
+    assert_eq!(items(&parsed), [("GROCERY", 123_450, true), ("PHARMACY", 45_000, true)]);
+}
+
+#[test]
+fn a_rows_own_date_never_stays_in_its_name() {
+    let parsed = run(&support::one_dated_row());
+    assert_eq!(items(&parsed), [("LAZADA ORDER", 89_900, true), ("SHOPEE ORDER", 12_000, true)]);
+}
+
+#[test]
+fn two_receipts_in_one_photo_are_flagged() {
+    for layout in [support::two_receipts_stacked(), support::two_receipts_side_by_side()] {
+        let parsed = run(&layout);
+        assert!(parsed.problems.contains(&Problem::SeveralReceipts), "{}: {:?}", layout.name, parsed.problems);
+    }
+    for layout in [support::restaurant(), support::quantities(), support::discounts(), support::slip()] {
+        assert!(!run(&layout).problems.contains(&Problem::SeveralReceipts), "{}", layout.name);
+    }
+}
+
+#[test]
+fn a_long_receipt_tilted_far_keeps_every_row() {
+    let parsed = run(&support::tilted_long());
+    assert_eq!(parsed.rows.len(), 14);
+    assert!(parsed.reconciliation.rows_match_total);
+}
+
+#[test]
+fn curled_paper_pairs_names_and_amounts_by_the_local_slope() {
+    let parsed = run(&support::curled());
+    assert_eq!(
+        items(&parsed),
+        [
+            ("BEEF TAPA MEAL", 14_500, true),
+            ("CHICKEN ADOBO MEAL", 13_500, true),
+            ("PORK SINIGANG BOWL", 16_000, true),
+            ("ICED CALAMANSI JUICE", 4_500, true),
+            ("LECHE FLAN SLICE", 5_500, true),
+        ]
+    );
+    assert!(parsed.reconciliation.rows_match_total);
+}
+
+#[test]
+fn the_date_printed_with_a_time_is_the_purchase_date() {
+    assert_eq!(run(&support::confusions()).date, ymd(12, 26));
+}
+
+#[test]
+fn an_item_count_with_an_amount_is_not_a_row_and_amounts_outside_the_column_are_not_items() {
+    let quantities = run(&support::quantities());
+    assert!(quantities.rows.iter().all(|row| row.amount_minor != 400));
+    let restaurant = run(&support::restaurant());
+    assert!(restaurant.rows.iter().all(|row| row.amount_minor != 200 && !row.name.contains("TABLE")));
 }

@@ -89,6 +89,7 @@ pub enum ReceiptProblemOut {
     NoRows,
     NoDate,
     RowsDifferFromTotal,
+    SeveralReceipts,
 }
 
 #[derive(uniffi::Record, Debug, Clone, PartialEq)]
@@ -108,6 +109,8 @@ pub struct ReceiptRowOut {
     /// Saved by default; a VAT row already inside the prices is not (decision 30).
     pub included: bool,
     pub repaired: bool,
+    /// The printed price is above the printed total (kept as printed; worth a look).
+    pub above_total: bool,
 }
 
 #[derive(uniffi::Record, Debug, Clone, PartialEq)]
@@ -175,6 +178,7 @@ fn problem_out(problem: Problem) -> ReceiptProblemOut {
         Problem::NoRows => ReceiptProblemOut::NoRows,
         Problem::NoDate => ReceiptProblemOut::NoDate,
         Problem::RowsDifferFromTotal => ReceiptProblemOut::RowsDifferFromTotal,
+        Problem::SeveralReceipts => ReceiptProblemOut::SeveralReceipts,
     }
 }
 
@@ -199,6 +203,7 @@ fn into_out(parsed: receipt::Parse, currency_code: &str) -> ReceiptParseOut {
                 date: row.date.map(day),
                 included: row.included,
                 repaired: row.repaired,
+                above_total: row.above_total,
             })
             .collect(),
         currency_code: currency_code.to_string(),

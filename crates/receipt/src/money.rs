@@ -159,6 +159,7 @@ mod tests {
     #[test]
     fn leaves_out_numbers_that_are_not_amounts() {
         assert!(amounts("123.456").is_empty());
+        assert!(amounts("1.234.50").is_empty());
         assert!(amounts("TIN 123-456-789-000").is_empty());
         assert!(amounts("12:30 PM").is_empty());
         assert!(amounts("Qty 2").is_empty());
