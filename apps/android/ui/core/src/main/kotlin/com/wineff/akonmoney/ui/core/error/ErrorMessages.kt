@@ -214,6 +214,7 @@ private fun Resources.systemMessage(code: ErrorCode): String = when (code) {
     ErrorCode.FileFailed -> getString(R.string.error_file_failed)
     ErrorCode.StoredDataMalformed -> getString(R.string.error_stored_data_malformed)
     ErrorCode.StoredValueMalformed -> getString(R.string.error_stored_value_malformed)
+    ErrorCode.ScanReaderFailed -> getString(R.string.error_scan_reader_failed)
     else -> getString(R.string.error_generic)
 }
 

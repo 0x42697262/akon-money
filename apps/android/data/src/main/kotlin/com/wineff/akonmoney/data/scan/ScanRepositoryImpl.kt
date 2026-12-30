@@ -1,0 +1,129 @@
+package com.wineff.akonmoney.data.scan
+
+import com.wineff.akonmoney.data.core.CoreRunner
+import com.wineff.akonmoney.data.core.toDomain
+import com.wineff.akonmoney.data.expense.inputOf
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseDraft
+import com.wineff.akonmoney.domain.model.OcrPage
+import com.wineff.akonmoney.domain.model.ScanAmount
+import com.wineff.akonmoney.domain.model.ScanDuplicate
+import com.wineff.akonmoney.domain.model.ScanDuplicateMatch
+import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
+import com.wineff.akonmoney.domain.model.ScanLine
+import com.wineff.akonmoney.domain.model.ScanLineReason
+import com.wineff.akonmoney.domain.model.ScanNote
+import com.wineff.akonmoney.domain.model.ScanParse
+import com.wineff.akonmoney.domain.model.ScanProblem
+import com.wineff.akonmoney.domain.model.ScanRow
+import com.wineff.akonmoney.domain.model.ScanRowFlag
+import com.wineff.akonmoney.domain.model.ScanRowKind
+import com.wineff.akonmoney.domain.model.ScanTagMatch
+import com.wineff.akonmoney.domain.model.ScanTagSuggestion
+import com.wineff.akonmoney.domain.model.ScanTotals
+import com.wineff.akonmoney.domain.model.ScanVat
+import com.wineff.akonmoney.domain.scan.ScanRepository
+import com.wineff.akonmoney.ffi.DuplicateQueryInput
+import com.wineff.akonmoney.ffi.OcrLineInput
+import com.wineff.akonmoney.ffi.OcrPageInput
+import com.wineff.akonmoney.ffi.OcrPointInput
+import com.wineff.akonmoney.ffi.ReceiptParseOut
+import com.wineff.akonmoney.ffi.ReviewAmountInput
+import java.time.LocalDate
+import java.time.LocalTime
+
+internal class ScanRepositoryImpl(private val runner: CoreRunner) : ScanRepository {
+    private val sharedMax: Int by lazy { runner.onSession { core.receiptSharedNoteMaxChars() } }
+
+    override suspend fun parse(page: OcrPage, currencyCode: String): ScanParse =
+        runner.call { core.parseReceipt(page.toInput(), zoneId(), currencyCode).toDomain() }
+
+    override suspend fun notes(sharedNote: String, rowNotes: List<String>): List<ScanNote> = runner.call {
+        rowNotes.map { row -> core.receiptNote(sharedNote, row).let { ScanNote(it.text, it.shortened, it.fits) } }
+    }
+
+    override fun sharedNoteMaxChars(): Int = sharedMax
+
+    override suspend fun suggestTags(rowNotes: List<String>, sharedNote: String?): List<ScanTagSuggestion?> =
+        runner.call {
+            store.suggestTags(rowNotes, sharedNote).map { found ->
+                found?.let { ScanTagSuggestion(it.tagIds, sameNamed<ScanTagMatch>(it.matched)) }
+            }
+        }
+
+    override suspend fun duplicates(queries: List<ScanDuplicateQuery>): List<ScanDuplicate> = runner.call {
+        val inputs =
+            queries.map {
+                DuplicateQueryInput(it.amountMinor, it.currencyCode, it.date.toString(), it.note, it.sharedNote)
+            }
+        store.findDuplicates(inputs, zoneId()).map {
+            ScanDuplicate(
+                it.rowIndex.toInt(),
+                sameNamed<ScanDuplicateMatch>(it.matched),
+                it.expense.toDomain(currencies),
+            )
+        }
+    }
+
+    override suspend fun totals(rows: List<ScanAmount>, currencyCode: String, printedTotalMinor: Long?): ScanTotals =
+        runner.call {
+            val out =
+                core.receiptReviewTotals(
+                    rows.map { ReviewAmountInput(it.amountMinor, it.currencyCode) },
+                    currencyCode,
+                    printedTotalMinor,
+                )
+            ScanTotals(
+                count = out.count.toInt(),
+                sumMinor = out.sumMinor,
+                otherCurrencyCount = out.otherCurrencyCount.toInt(),
+                differenceMinor = out.differenceMinor,
+                matchesTotal = out.matchesTotal,
+            )
+        }
+
+    override suspend fun saveAll(drafts: List<ExpenseDraft>): List<Expense> = runner.write {
+        store.saveExpenseDrafts(drafts.map { inputOf(it) }, zoneId()).map { it.toDomain(currencies) }
+    }
+}
+
+internal fun OcrPage.toInput(): OcrPageInput = OcrPageInput(
+    width = width.toUInt(),
+    height = height.toUInt(),
+    lines = lines.map { line -> OcrLineInput(line.text, line.score, line.corners.map { OcrPointInput(it.x, it.y) }) },
+)
+
+internal fun ReceiptParseOut.toDomain(): ScanParse = ScanParse(
+    rows =
+    rows.map { row ->
+        ScanRow(
+            kind = sameNamed<ScanRowKind>(row.kind),
+            name = row.name,
+            note = row.note,
+            amountMinor = row.amountMinor,
+            date = row.date?.let(::dateOrNull),
+            included = row.included,
+            flags = row.flags.map { sameNamed<ScanRowFlag>(it) },
+        )
+    },
+    currencyCode = currencyCode,
+    date = date?.let(::dateOrNull),
+    time = time?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
+    storeName = storeName?.takeIf { it.isNotBlank() },
+    totalMinor = totalMinor,
+    totalPrinted = totalPrinted,
+    vat = sameNamed<ScanVat>(vat),
+    discountSeen = discounts.isNotEmpty(),
+    lines = lines.map { ScanLine(it.label, it.amountMinor, sameNamed<ScanLineReason>(it.reason)) },
+    problems = problems.map { sameNamed<ScanProblem>(it) },
+)
+
+private fun dateOrNull(text: String): LocalDate? = runCatching { LocalDate.parse(text) }.getOrNull()
+
+private const val WORD_SEPARATOR = '_'
+
+internal inline fun <reified T : Enum<T>> sameNamed(value: Enum<*>): T = enumValueOf<T>(
+    value.name.split(WORD_SEPARATOR).joinToString("") { word ->
+        word.lowercase().replaceFirstChar { it.uppercase() }
+    },
+)

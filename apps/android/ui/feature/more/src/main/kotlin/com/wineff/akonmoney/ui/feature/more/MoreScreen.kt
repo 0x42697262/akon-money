@@ -45,7 +45,18 @@ fun MoreScreen(versionName: String, onOpenGallery: (() -> Unit)?) {
 }
 
 @Composable
-fun AboutScreen(version: AboutVersion, notices: List<ThirdPartyNotice> = emptyList(), syncAvailable: Boolean = false) {
+fun AboutScreen(
+    version: AboutVersion,
+    notices: List<ThirdPartyNotice> = emptyList(),
+    syncAvailable: Boolean = false,
+    scanNotices: List<ThirdPartyNotice> = emptyList(),
+) {
     val navigator = LocalRouteNavigator.current
-    AboutContent(version = version, onBack = navigator::back, notices = notices, syncAvailable = syncAvailable)
+    AboutContent(
+        version = version,
+        onBack = navigator::back,
+        notices = notices,
+        syncAvailable = syncAvailable,
+        scanNotices = scanNotices,
+    )
 }

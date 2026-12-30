@@ -31,5 +31,6 @@ include(
     ":ui:feature:backup",
     ":ui:feature:insights",
     ":ui:feature:sync",
+    ":ui:feature:scan",
     ":konsist",
 )

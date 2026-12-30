@@ -29,6 +29,7 @@ import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.icons.ScanIcons
 import com.wineff.akonmoney.ui.core.icons.SettingsIcons
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.settings.Preference
@@ -60,6 +61,12 @@ private val rootRows =
             R.string.settings_currency,
             R.string.settings_currency_summary,
             SettingsIcons.CurrencyExchange,
+        ),
+        RootRow(
+            SettingsItem.Scanning,
+            R.string.settings_scanning,
+            R.string.settings_scanning_summary,
+            ScanIcons.DocumentScanner,
         ),
         RootRow(
             SettingsItem.Backup,

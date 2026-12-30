@@ -24,6 +24,9 @@ import com.wineff.akonmoney.data.projection.ProjectionRepositoryImpl
 import com.wineff.akonmoney.data.rates.FrankfurterRateSource
 import com.wineff.akonmoney.data.rates.RateSource
 import com.wineff.akonmoney.data.report.ReportRepositoryImpl
+import com.wineff.akonmoney.data.scan.AndroidScanImages
+import com.wineff.akonmoney.data.scan.ScanRepositoryImpl
+import com.wineff.akonmoney.data.scan.ScanSettingsRepositoryImpl
 import com.wineff.akonmoney.data.scenarios.ScenariosRepositoryImpl
 import com.wineff.akonmoney.data.sync.AndroidKeyStoreSealer
 import com.wineff.akonmoney.data.sync.AutomaticBackupFiles
@@ -54,6 +57,9 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
+import com.wineff.akonmoney.domain.scan.ScanImages
+import com.wineff.akonmoney.domain.scan.ScanRepository
+import com.wineff.akonmoney.domain.scan.ScanSettingsRepository
 import com.wineff.akonmoney.domain.sync.SyncRepository
 import com.wineff.akonmoney.ffi.SyncConfig
 import kotlinx.coroutines.CoroutineDispatcher
@@ -123,6 +129,12 @@ class DataLayer internal constructor(
     val backup: BackupRepository =
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)
     val debugLog: DebugLogRepository = log
+    val scans: ScanRepository = ScanRepositoryImpl(runner)
+    val scanImages: ScanImages by lazy { AndroidScanImages(appContext, dispatcher, clock::millis) }
+    val scanSettings: ScanSettingsRepository =
+        ScanSettingsRepositoryImpl(runner) {
+            appContext.assets.open(SCAN_CATALOG).use { it.readBytes().toString(Charsets.UTF_8) }
+        }
     private val syncImpl =
         SyncRepositoryImpl(
             runner = runner,
@@ -163,6 +175,7 @@ private fun databaseFile(context: Context, name: String): File =
 private const val SYNC_IDENTITY_DIR = "sync"
 private const val SYNC_BACKUP_DIR = "automatic-backups"
 private const val ROTATION_OWED_FILE = "rotation-owed"
+private const val SCAN_CATALOG = "scan/model-catalog.json"
 
 internal fun syncIdentityDir(context: Context): File = File(context.noBackupFilesDir, SYNC_IDENTITY_DIR)
 

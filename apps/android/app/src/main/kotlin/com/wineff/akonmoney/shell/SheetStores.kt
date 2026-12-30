@@ -24,6 +24,8 @@ import androidx.savedstate.SavedStateRegistryOwner
 class SheetStores : ViewModel() {
     private val stores = mutableMapOf<Int, ViewModelStore>()
 
+    val open: Int get() = stores.size
+
     fun store(id: Int): ViewModelStore = stores.getOrPut(id) { ViewModelStore() }
 
     fun release(id: Int) {

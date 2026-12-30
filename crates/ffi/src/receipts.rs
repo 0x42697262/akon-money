@@ -367,6 +367,47 @@ pub fn receipt_shared_note_max_chars() -> u32 {
     u32::try_from(receipt::note::MAX_SHARED_NOTE_CHARS).unwrap_or(u32::MAX)
 }
 
+/// One included row of the review: its amount and currency.
+#[derive(uniffi::Record)]
+pub struct ReviewAmountInput {
+    pub amount_minor: i64,
+    pub currency_code: String,
+}
+
+/// The review's live sums: the header, the reconciliation line and the save button.
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct ReviewTotalsOut {
+    pub count: u32,
+    /// The rows in the page's currency; `None` when the sum does not fit.
+    pub sum_minor: Option<i64>,
+    /// Rows in another currency, not in `sum_minor`.
+    pub other_currency_count: u32,
+    /// `sum_minor` minus the printed total (signed), when a total was printed.
+    pub difference_minor: Option<i64>,
+    pub matches_total: bool,
+}
+
+/// The included rows' total in `currency_code` and the difference from a printed total.
+#[uniffi::export]
+pub fn receipt_review_totals(
+    rows: Vec<ReviewAmountInput>,
+    currency_code: String,
+    printed_total_minor: Option<i64>,
+) -> ReviewTotalsOut {
+    let amounts: Vec<receipt::review::Amount> = rows
+        .into_iter()
+        .map(|row| receipt::review::Amount { amount_minor: row.amount_minor, currency_code: row.currency_code })
+        .collect();
+    let totals = receipt::review::totals(&amounts, &currency_code, printed_total_minor);
+    ReviewTotalsOut {
+        count: totals.count,
+        sum_minor: totals.sum_minor,
+        other_currency_count: totals.other_currency_rows,
+        difference_minor: totals.difference_minor,
+        matches_total: totals.matches_total,
+    }
+}
+
 #[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TagMatchOut {
     Same,
@@ -587,6 +628,22 @@ mod tests {
         assert_eq!(
             distinct(problems.iter().map(|problem| format!("{:?}", problem_out(*problem))).collect()),
             problems.len()
+        );
+    }
+
+    #[test]
+    fn review_totals_cross_with_the_difference_signed() {
+        let row = |amount_minor: i64, code: &str| ReviewAmountInput { amount_minor, currency_code: code.into() };
+        let totals = receipt_review_totals(vec![row(123_400, "PHP"), row(1_000, "USD")], "PHP".into(), Some(121_400));
+        assert_eq!(
+            totals,
+            ReviewTotalsOut {
+                count: 2,
+                sum_minor: Some(123_400),
+                other_currency_count: 1,
+                difference_minor: Some(2_000),
+                matches_total: false,
+            }
         );
     }
 

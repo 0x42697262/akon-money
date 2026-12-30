@@ -1,6 +1,9 @@
 package com.wineff.akonmoney.ui.feature.editor
 
 import android.content.Context
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,6 +26,9 @@ import kotlin.test.assertTrue
 
 private const val LARGE_TEXT_SCALE = 2f
 private val SAVE_LABEL_MIN_INSET = 6.dp
+private val NOTE_COUNTER_MIN_INSET = 4.dp
+private const val NOTE_FIELD = "note_field"
+private const val TYPED_NOTE_LENGTH = 14
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -51,5 +57,24 @@ class LargeTextTest {
                 .getBoundsInRoot()
         val insets = listOf(label.left - key.left, key.right - label.right)
         assertTrue(insets.all { it >= SAVE_LABEL_MIN_INSET }, "the Save label insets are $insets")
+    }
+
+    @Test
+    fun `the note counter keeps clear of the field border at 200 percent text`() {
+        composeRule.setContent {
+            AkonTheme {
+                NoteField(
+                    note = "x".repeat(TYPED_NOTE_LENGTH),
+                    onNote = {},
+                    modifier = Modifier.fillMaxWidth().testTag(NOTE_FIELD),
+                    label = resources.getString(R.string.edit_note),
+                )
+            }
+        }
+
+        val field = composeRule.onNodeWithTag(NOTE_FIELD).getBoundsInRoot()
+        val counter = composeRule.onNodeWithTag(TestTags.NOTE_COUNTER, useUnmergedTree = true).getBoundsInRoot()
+        val inset = field.right - counter.right
+        assertTrue(inset >= NOTE_COUNTER_MIN_INSET, "the note counter is $inset from the field border")
     }
 }

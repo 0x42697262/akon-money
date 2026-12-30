@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.shell
 
+import android.content.res.Resources
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -30,8 +31,11 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
 import cafe.adriel.voyager.transitions.SlideTransition
 import com.wineff.akonmoney.AppContainer
+import com.wineff.akonmoney.data.scan.ScanNotifier
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
+import com.wineff.akonmoney.domain.repository.ExpenseRepository
+import com.wineff.akonmoney.domain.scan.ScanProgress
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
 import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
@@ -42,27 +46,34 @@ import com.wineff.akonmoney.ui.core.icons.LocalMaterialSymbols
 import com.wineff.akonmoney.ui.core.icons.LocalTagIcons
 import com.wineff.akonmoney.ui.core.icons.MaterialSymbolTable
 import com.wineff.akonmoney.ui.core.icons.MaterialSymbols
+import com.wineff.akonmoney.ui.core.navigation.DraftResultBus
 import com.wineff.akonmoney.ui.core.navigation.ExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
+import com.wineff.akonmoney.ui.core.navigation.LocalDraftResults
 import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.LocalHistorySeed
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
+import com.wineff.akonmoney.ui.core.navigation.LocalSavedExpensesUndo
 import com.wineff.akonmoney.ui.core.navigation.LocalSnackbarHostState
 import com.wineff.akonmoney.ui.core.navigation.LocalViewModelFactory
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.RouteNavigator
+import com.wineff.akonmoney.ui.core.navigation.SavedExpensesUndo
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.core.theme.ThemePreset
+import com.wineff.akonmoney.ui.feature.editor.add.AddChooserSheet
 import com.wineff.akonmoney.ui.feature.editor.add.AddExpenseSheet
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.wineff.akonmoney.ui.core.R as CoreR
 
 @Composable
-fun AkonApp(container: AppContainer) {
+fun AkonApp(container: AppContainer, openRequests: MutableStateFlow<String?> = MutableStateFlow(null)) {
     val preferencesFlow =
         remember(container) { rootPreferences(container.preferences.preferences()) }
     val preferences by preferencesFlow.collectAsStateWithLifecycle(initialValue = null)
@@ -84,25 +95,26 @@ fun AkonApp(container: AppContainer) {
             LocalRowAppearance provides RowAppearance.of(current),
             LocalMaterialSymbols provides symbols,
         ) {
-            AppShell(container)
+            AppShell(container, openRequests)
         }
     }
 }
 
 @Composable
-private fun AppShell(container: AppContainer) {
+private fun AppShell(container: AppContainer, openRequests: MutableStateFlow<String?>) {
     val factory = remember(container) { AppViewModelFactory(container, container.clock) }
     val snackbarHostState = remember { SnackbarHostState() }
     val selectedTab = rememberSaveable { mutableStateOf<Route>(Route.Home) }
-    var sheet by rememberSaveable { mutableStateOf<Route.AddExpense?>(null) }
+    var sheet by rememberSaveable { mutableStateOf<Route?>(null) }
     var sheetId by rememberSaveable { mutableIntStateOf(0) }
     val sheetStores = viewModel<SheetStores>()
     val undo = rememberExpenseUndo(container, snackbarHostState)
+    val savedUndo = rememberSavedExpensesUndo(container, snackbarHostState)
+    val draftResults = viewModel<DraftResultBus>()
     val bottomBarHidden = remember { mutableStateOf(false) }
     val historySeed = remember { mutableStateOf<HistorySeed?>(null) }
-    val notices by produceState(emptyList<ThirdPartyNotice>(), container) {
-        value = withContext(Dispatchers.IO) { container.sync.notices() }
-    }
+    val notices by rememberNotices(container) { sync.notices() }
+    val scanNotices by rememberNotices(container) { scanImages.notices() }
     val appStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
     LaunchedEffect(selectedTab.value) { logScreenOpen(container.debugLog, selectedTab.value) }
 
@@ -110,12 +122,15 @@ private fun AppShell(container: AppContainer) {
         LocalViewModelFactory provides factory,
         LocalSnackbarHostState provides snackbarHostState,
         LocalExpenseUndo provides undo,
+        LocalSavedExpensesUndo provides savedUndo,
+        LocalDraftResults provides draftResults,
         LocalSelectedTab provides selectedTab,
         LocalBottomBarHidden provides bottomBarHidden,
         LocalAppStoreOwner provides appStoreOwner,
         LocalHistorySeed provides historySeed,
         LocalSyncNotices provides notices,
         LocalSyncConfigured provides container.sync.configured,
+        LocalScanNotices provides scanNotices,
     ) {
         Navigator(
             screen = TabsScreen,
@@ -129,18 +144,27 @@ private fun AppShell(container: AppContainer) {
                     }
                 }
             CompositionLocalProvider(LocalRouteNavigator provides routeNavigator) {
+                ScanReadyEffect(container, snackbarHostState, routeNavigator, openRequests)
                 SlideTransition(navigator)
                 sheet?.let { route ->
                     val id = sheetId
-                    val owner = rememberSheetOwner(id, sheetStores)
-                    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                        AddExpenseSheet(route = route) {
-                            sheet = null
-                            sheetStores.release(id)
-                        }
+                    RouteSheet(route, id, sheetStores) {
+                        sheet = null
+                        sheetStores.release(id)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RouteSheet(route: Route, id: Int, sheetStores: SheetStores, onDismiss: () -> Unit) {
+    val owner = rememberSheetOwner(id, sheetStores)
+    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+        when (route) {
+            is Route.AddExpense -> AddExpenseSheet(route = route, onDismiss = onDismiss)
+            else -> AddChooserSheet(onDismiss = onDismiss)
         }
     }
 }
@@ -162,6 +186,9 @@ private val pushedScreens: Map<Route, Screen> =
         Route.SyncCreateAccount to SyncCreateRouteScreen,
         Route.SyncChangePassphrase to SyncChangePassphraseRouteScreen,
         Route.SyncResetServer to SyncResetRouteScreen,
+        Route.SettingsScanning to ScanningSettingsRouteScreen,
+        Route.ScanProcessing to ScanProcessingRouteScreen,
+        Route.ScanReview to ScanReviewRouteScreen,
     )
 
 internal class AppRouteNavigator(
@@ -169,12 +196,12 @@ internal class AppRouteNavigator(
     private val selectedTab: MutableState<Route>,
     private val historySeed: MutableState<HistorySeed?>,
     private val log: DebugLogRepository,
-    private val openSheet: (Route.AddExpense) -> Unit,
+    private val openSheet: (Route) -> Unit,
 ) : RouteNavigator {
     override fun navigate(route: Route) {
         logScreenOpen(log, route)
         when (route) {
-            is Route.AddExpense -> openSheet(route)
+            is Route.AddExpense, Route.AddChooser -> openSheet(route)
 
             is Route.EditExpense, is Route.NewExpenseForm -> navigator.push(EditorScreen(route))
 
@@ -196,6 +223,8 @@ internal class AppRouteNavigator(
             is Route.SyncSignIn -> navigator.push(SyncSignInRouteScreen(route))
 
             is Route.SyncRecover -> navigator.push(SyncRecoverRouteScreen(route))
+
+            is Route.ScanCapture -> navigator.push(ScanCaptureRouteScreen(route))
 
             is Route.HistoryFiltered -> {
                 historySeed.value = route.seed
@@ -223,12 +252,29 @@ internal class AppRouteNavigator(
             Route.SyncCreateAccount,
             Route.SyncChangePassphrase,
             Route.SyncResetServer,
+            Route.SettingsScanning,
+            Route.ScanProcessing,
+            Route.ScanReview,
             -> navigator.push(pushedScreens.getValue(route))
         }
     }
 
     override fun back() {
         if (navigator.canPop) navigator.pop()
+    }
+
+    override fun replace(route: Route) {
+        val screen =
+            when (route) {
+                is Route.ScanCapture -> ScanCaptureRouteScreen(route)
+                else -> pushedScreens[route]
+            }
+        if (screen == null || !navigator.canPop) {
+            navigate(route)
+        } else {
+            logScreenOpen(log, route)
+            navigator.replace(screen)
+        }
     }
 
     override fun backTo(route: Route) {
@@ -266,6 +312,83 @@ private fun rememberExpenseUndo(container: AppContainer, snackbarHostState: Snac
                         snackbarHostState.showSnackbar(errorMessage(resources, error.code))
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberNotices(container: AppContainer, load: AppContainer.() -> List<ThirdPartyNotice>) =
+    produceState(emptyList<ThirdPartyNotice>(), container) { value = withContext(Dispatchers.IO) { container.load() } }
+
+@Composable
+private fun rememberSavedExpensesUndo(
+    container: AppContainer,
+    snackbarHostState: SnackbarHostState,
+): SavedExpensesUndo {
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    return remember(container, snackbarHostState, resources) {
+        savedExpensesUndo(scope, snackbarHostState, container.expenses, resources)
+    }
+}
+
+internal fun savedExpensesUndo(
+    scope: CoroutineScope,
+    snackbarHostState: SnackbarHostState,
+    expenses: ExpenseRepository,
+    resources: Resources,
+): SavedExpensesUndo = SavedExpensesUndo { saved ->
+    scope.launch {
+        snackbarHostState.currentSnackbarData?.dismiss()
+        val result =
+            snackbarHostState.showSnackbar(
+                message = resources.getQuantityString(CoreR.plurals.expenses_saved, saved.size, saved.size),
+                actionLabel = resources.getString(CoreR.string.action_undo),
+                duration = SnackbarDuration.Long,
+            )
+        if (result == SnackbarResult.ActionPerformed) {
+            try {
+                expenses.deleteMany(saved.map { it.id })
+                snackbarHostState.showSnackbar(resources.getString(CoreR.string.expenses_saved_removed))
+            } catch (error: DomainError) {
+                snackbarHostState.showSnackbar(errorMessage(resources, error.code))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScanReadyEffect(
+    container: AppContainer,
+    snackbarHostState: SnackbarHostState,
+    navigator: RouteNavigator,
+    openRequests: MutableStateFlow<String?>,
+) {
+    val resources = LocalResources.current
+    LaunchedEffect(container) {
+        container.scanSession.progress.collect { progress ->
+            if (progress is ScanProgress.Ready && !container.scanSession.watched) {
+                val rows = progress.result.parse.rows.size
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = resources.getQuantityString(CoreR.plurals.scan_ready, rows, rows),
+                        actionLabel = resources.getString(CoreR.string.scan_ready_review),
+                        duration = SnackbarDuration.Indefinite,
+                        withDismissAction = true,
+                    )
+                if (result == SnackbarResult.ActionPerformed) navigator.navigate(Route.ScanReview)
+            }
+        }
+    }
+    LaunchedEffect(openRequests) {
+        openRequests.collect { request ->
+            if (request == ScanNotifier.REVIEW) {
+                openRequests.value = null
+                snackbarHostState.currentSnackbarData?.dismiss()
+                if (container.scanSession.progress.value is ScanProgress.Ready) navigator.navigate(Route.ScanReview)
+            } else if (request != null) {
+                openRequests.value = null
             }
         }
     }

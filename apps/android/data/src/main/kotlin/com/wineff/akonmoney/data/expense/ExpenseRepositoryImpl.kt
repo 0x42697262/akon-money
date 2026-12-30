@@ -70,7 +70,7 @@ internal class ExpenseRepositoryImpl(private val runner: CoreRunner) : ExpenseRe
 
 private val spentAtFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern(DataConstants.SPENT_AT_PATTERN)
 
-private fun CoreSession.inputOf(draft: ExpenseDraft): NewExpenseInput {
+internal fun CoreSession.inputOf(draft: ExpenseDraft): NewExpenseInput {
     val currencyCode = draft.currencyCode ?: store.mainCurrency().code
     val amountMinor =
         when (val amount = draft.amount) {

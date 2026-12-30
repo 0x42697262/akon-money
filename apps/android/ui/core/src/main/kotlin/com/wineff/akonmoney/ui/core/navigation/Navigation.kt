@@ -20,6 +20,11 @@ interface RouteNavigator {
     fun back()
 
     fun backTo(route: Route) = back()
+
+    fun replace(route: Route) {
+        back()
+        navigate(route)
+    }
 }
 
 fun interface ExpenseUndo {
@@ -41,6 +46,12 @@ object RouteExtras {
 val LocalRouteNavigator = staticCompositionLocalOf<RouteNavigator> { NoRouteNavigator }
 
 val LocalExpenseUndo = staticCompositionLocalOf { ExpenseUndo {} }
+
+fun interface SavedExpensesUndo {
+    fun offer(saved: List<Expense>)
+}
+
+val LocalSavedExpensesUndo = staticCompositionLocalOf { SavedExpensesUndo {} }
 
 val LocalBottomBarHidden = staticCompositionLocalOf<MutableState<Boolean>> { mutableStateOf(false) }
 

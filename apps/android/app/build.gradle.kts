@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
 
 plugins {
@@ -148,6 +149,7 @@ dependencies {
     implementation(project(":ui:feature:backup"))
     implementation(project(":ui:feature:insights"))
     implementation(project(":ui:feature:sync"))
+    implementation(project(":ui:feature:scan"))
     implementation(project(":domain"))
     implementation(project(":data"))
     implementation(libs.activity.compose)
@@ -175,4 +177,45 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.coroutines.android)
+}
+
+abstract class CheckManifestPrivacy : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val manifest: RegularFileProperty
+
+    @get:Input
+    abstract val forbidden: ListProperty<String>
+
+    @get:OutputFile
+    abstract val report: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        val text = manifest.get().asFile.readText()
+        val found = forbidden.get().filter { it in text }
+        if (found.isNotEmpty()) {
+            throw GradleException("The merged manifest declares third-party telemetry: $found")
+        }
+        report.get().asFile.writeText("no third-party telemetry in the merged manifest\n")
+    }
+}
+
+val telemetryComponents =
+    listOf(
+        "ai.onnxruntime.TelemetryInitializer",
+        "onnxruntime_telemetry_initializer",
+        "ai.onnxruntime.telemetry",
+    )
+
+androidComponents {
+    onVariants { variant ->
+        val name = variant.name.replaceFirstChar { it.uppercase() }
+        tasks.register<CheckManifestPrivacy>("check${name}ManifestPrivacy") {
+            group = "verification"
+            manifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+            forbidden.set(telemetryComponents)
+            report.set(layout.buildDirectory.file("reports/manifest-privacy/${variant.name}.txt"))
+        }
+    }
 }

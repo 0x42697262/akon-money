@@ -1,0 +1,551 @@
+package com.wineff.akonmoney.ui.feature.scan.review
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.DraftAmount
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseDraft
+import com.wineff.akonmoney.domain.model.ScanAmount
+import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
+import com.wineff.akonmoney.domain.model.ScanNote
+import com.wineff.akonmoney.domain.model.ScanRowKind
+import com.wineff.akonmoney.domain.model.ScanTotals
+import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.PreferencesRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.scan.ScanRepository
+import com.wineff.akonmoney.domain.scan.ScanSession
+import com.wineff.akonmoney.domain.scan.ScanSettingsRepository
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
+import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
+import com.wineff.akonmoney.ui.core.navigation.DraftResult
+import com.wineff.akonmoney.ui.core.navigation.DraftTarget
+import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
+import com.wineff.akonmoney.ui.core.navigation.Route
+import com.wineff.akonmoney.ui.feature.scan.ScanConstants
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDate
+import java.time.OffsetDateTime
+
+class ReviewViewModel(
+    private val savedState: SavedStateHandle,
+    private val session: ScanSession,
+    private val scans: ScanRepository,
+    private val settings: ScanSettingsRepository,
+    tags: TagRepository,
+    preferences: PreferencesRepository,
+    private val currency: CurrencyRepository,
+    private val clock: Clock,
+) : ViewModel() {
+    private val review = MutableStateFlow(restoreOrTake())
+    private val selection = MutableStateFlow(savedState.get<ArrayList<Long>>(ScanConstants.SELECTION_KEY)?.toSet())
+    private val dialog = MutableStateFlow<ReviewDialog?>(null)
+    private val picker = MutableStateFlow<TagPickerState?>(null)
+    private val highlighted = MutableStateFlow<Long?>(null)
+    private val saving = MutableStateFlow(false)
+    private val closed = MutableStateFlow(false)
+    private val currencies = MutableStateFlow<List<Currency>>(emptyList())
+    private var undoSnapshot: SavedReview? = null
+    private var lastNotes: Map<Long, ScanNote> = emptyMap()
+    private val eventChannel = Channel<ReviewEvent>(Channel.BUFFERED)
+    private val sharedMax: Int = scans.sharedNoteMaxChars()
+
+    val events: Flow<ReviewEvent> = eventChannel.receiveAsFlow()
+
+    private val today: LocalDate get() = LocalDate.now(clock)
+
+    private val notes: Flow<Map<Long, ScanNote>> =
+        review.filterNotNull()
+            .map { current -> sharedOf(current) to current.rows.map { it.id to it.ownNote } }
+            .distinctUntilChanged()
+            .mapLatest { (shared, rows) ->
+                val composed = scans.notes(shared, rows.map { it.second })
+                rows.mapIndexed { index, row -> row.first to composed[index] }.toMap()
+            }.onStart { emit(emptyMap()) }
+
+    private val totals: Flow<ScanTotals?> =
+        review.filterNotNull()
+            .map { current ->
+                current.rows.filter { it.saved }.map { ScanAmount(it.amountMinor, it.currencyCode) } to
+                    current
+            }
+            .distinctUntilChanged { old, new -> old.first == new.first }
+            .mapLatest<Pair<List<ScanAmount>, SavedReview>, ScanTotals?> { (amounts, current) ->
+                scans.totals(amounts, current.currencyCode, current.totalMinor.takeIf { current.totalPrinted })
+            }.onStart { emit(null) }
+
+    private val duplicates =
+        review.filterNotNull()
+            .map { current -> duplicateQueries(current) }
+            .distinctUntilChanged()
+            .mapLatest { queries -> findDuplicates(queries) }
+            .onStart { emit(emptyMap()) }
+
+    private val tagData = combine(tags.tags(), preferences.preferences()) { all, prefs ->
+        all to tagGroups(all, prefs.categories)
+    }
+
+    private val derived = combine(notes, totals, duplicates, ::Derived)
+    private val ui =
+        combine(selection, dialog, picker, highlighted, saving) { selected, open, pick, flash, busy ->
+            UiFlags(selected, open, pick, flash, busy)
+        }
+
+    val state: StateFlow<ReviewState> =
+        combine(review, derived, ui, tagData, combine(currencies, settings.settings(), closed, ::Triple)) {
+                current,
+                computed,
+                flags,
+                tagInfo,
+                extra,
+            ->
+            if (current == null) {
+                ReviewState(load = if (extra.third) ReviewLoad.Closed else ReviewLoad.Gone)
+            } else {
+                ReviewStates.build(
+                    ReviewInputs(
+                        current,
+                        computed,
+                        flags,
+                        tagInfo.first,
+                        tagInfo.second,
+                        extra.first,
+                        sharedMax,
+                        today,
+                    ),
+                ).copy(suggestTags = extra.second.suggestTags)
+            }
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(ScanConstants.STOP_TIMEOUT_MILLIS),
+            ReviewState(today = today),
+        )
+
+    init {
+        viewModelScope.launch { review.collect { savedState[ScanConstants.REVIEW_KEY] = it } }
+        viewModelScope.launch { notes.collect { lastNotes = it } }
+        viewModelScope.launch {
+            selection.collect { savedState[ScanConstants.SELECTION_KEY] = it?.let { ids -> ArrayList(ids) } }
+        }
+        viewModelScope.launch {
+            currencies.value =
+                try {
+                    currency.currencies()
+                } catch (error: DomainError) {
+                    eventChannel.send(ReviewEvent.Error(error.code))
+                    emptyList()
+                }
+        }
+    }
+
+    private fun restoreOrTake(): SavedReview? = savedState.get<SavedReview>(ScanConstants.REVIEW_KEY)
+        ?: session.take()?.let(SavedReview::of)?.let { taken ->
+            taken.copy(sharedNote = taken.sharedNote.take(scans.sharedNoteMaxChars()))
+        }
+
+    private fun sharedOf(current: SavedReview): String = if (current.sharedNoteOpen) current.sharedNote.trim() else ""
+
+    private fun duplicateQueries(current: SavedReview): List<Pair<Long, ScanDuplicateQuery>> = current.rows
+        .filter { it.amountMinor > 0 }
+        .map { row ->
+            row.id to
+                ScanDuplicateQuery(
+                    amountMinor = row.amountMinor,
+                    currencyCode = row.currencyCode,
+                    date = row.date ?: today,
+                    note = row.customNote ?: row.ownNote,
+                    sharedNote = sharedOf(current).ifEmpty { null },
+                )
+        }
+
+    private suspend fun findDuplicates(queries: List<Pair<Long, ScanDuplicateQuery>>) = if (queries.isEmpty()) {
+        emptyMap()
+    } else {
+        try {
+            scans.duplicates(queries.map { it.second }).associate { found ->
+                queries[found.rowIndex].first to
+                    found.expense
+            }
+        } catch (error: DomainError) {
+            eventChannel.send(ReviewEvent.Error(error.code))
+            emptyMap()
+        }
+    }
+
+    private fun change(undoable: Boolean = false, block: (SavedReview) -> SavedReview) {
+        val current = review.value ?: return
+        undoSnapshot = if (undoable) current else null
+        review.value = block(current)
+    }
+
+    fun undo() {
+        val snapshot = undoSnapshot ?: return
+        undoSnapshot = null
+        review.value = snapshot
+    }
+
+    fun openSharedNote() = change { it.copy(sharedNoteOpen = true) }
+
+    fun setSharedNote(text: String) = change { it.copy(sharedNote = text.take(sharedMax), sharedNoteOpen = true) }
+
+    fun removeSharedNote() = change { it.copy(sharedNote = "", sharedNoteOpen = false) }
+
+    fun toggleIncluded(id: Long) = change { current -> current.mapRow(id) { it.copy(included = !it.included) } }
+
+    fun skipDuplicate(id: Long) = change { current ->
+        current.mapRow(id) { it.copy(duplicate = DuplicateChoice.Skipped) }
+    }
+
+    fun keepDuplicate(id: Long) = change { current -> current.mapRow(id) { it.copy(duplicate = DuplicateChoice.Kept) } }
+
+    fun skipAllDuplicates() {
+        val open = state.value.rows.filter { it.duplicate?.choice == DuplicateChoice.Open }.map { it.id }.toSet()
+        if (open.isEmpty()) return
+        change(undoable = true) { current ->
+            current.mapRows { if (it.id in open) it.copy(duplicate = DuplicateChoice.Skipped) else it }
+        }
+        send(ReviewEvent.Message(ReviewMessage.DuplicatesSkipped, open.size))
+    }
+
+    fun deleteRow(id: Long) {
+        change(undoable = true) { current -> current.withRows(current.rows.filterNot { it.id == id }) }
+        selection.update { selected -> selected?.let { it - id } }
+        send(ReviewEvent.Message(ReviewMessage.RowDeleted))
+    }
+
+    fun openSetDate() {
+        dialog.value = ReviewDialog.SetDate
+    }
+
+    fun pickDate() {
+        dialog.value = ReviewDialog.PickDate
+    }
+
+    fun setToday() = setAllDates(today)
+
+    fun setYesterday() = setAllDates(today.minusDays(1))
+
+    fun setAllDates(date: LocalDate) {
+        dialog.value = null
+        change(undoable = true) { current -> current.mapRows { it.copy(date = date) } }
+        send(ReviewEvent.Message(ReviewMessage.DatesSet, date = date))
+    }
+
+    fun openAdjust() {
+        dialog.value = ReviewDialog.Adjust
+    }
+
+    fun dismissDialog() {
+        dialog.value = null
+        picker.value = null
+    }
+
+    fun startSelection(id: Long? = null) {
+        selection.value = setOfNotNull(id)
+    }
+
+    fun toggleSelection(id: Long) = selection.update { current ->
+        current?.let { if (id in it) it - id else it + id }
+    }
+
+    fun selectAll() {
+        selection.value = review.value?.rows?.map { it.id }?.toSet().orEmpty()
+    }
+
+    fun endSelection() {
+        selection.value = null
+    }
+
+    fun openTags(rowId: Long) {
+        val row = review.value?.rows?.firstOrNull { it.id == rowId } ?: return
+        picker.value = TagPickerState(row.tagIds.toList())
+        dialog.value = ReviewDialog.Tags(listOf(rowId))
+    }
+
+    fun openTagsForSelection() {
+        val ids = selection.value.orEmpty().toList()
+        if (ids.isEmpty()) return
+        picker.value = TagPickerState(emptyList())
+        dialog.value = ReviewDialog.Tags(ids)
+    }
+
+    fun pickerToggle(tagId: Long) = picker.update { it?.toggle(tagId) }
+
+    fun pickerRemove(tagId: Long) = picker.update { it?.remove(tagId) }
+
+    fun pickerQuery(query: String) = picker.update { it?.withQuery(query) }
+
+    fun pickerCategory(category: String?) = picker.update { it?.withCategory(category) }
+
+    fun confirmTags() {
+        val open = dialog.value as? ReviewDialog.Tags ?: return
+        val chosen = picker.value?.selected.orEmpty()
+        val ids = open.rowIds.toSet()
+        change { current ->
+            current.mapRows { if (it.id in ids) it.copy(tagIds = ArrayList(chosen), suggested = false) else it }
+        }
+        dismissDialog()
+        if (selection.value != null) {
+            selection.value = null
+            send(ReviewEvent.Message(ReviewMessage.TagSet, ids.size))
+        }
+    }
+
+    fun addRow() {
+        val current = review.value ?: return
+        val seed = ExpenseSeed(currencyCode = current.currencyCode, date = state.value.headerDate ?: today)
+        send(ReviewEvent.Navigate(Route.AddExpense(seed, DraftTarget(current.requestKey))))
+    }
+
+    fun editRow(id: Long) {
+        val current = review.value ?: return
+        val index = current.rows.indexOfFirst { it.id == id }
+        val row = current.rows.getOrNull(index) ?: return
+        val minor = currencyOf(row.currencyCode)
+        val seed =
+            ExpenseSeed(
+                expression = ReviewStates.input(row.amountMinor, minor),
+                currencyCode = row.currencyCode,
+                date = row.date ?: today,
+                time = row.time ?: current.time ?: ScanConstants.DEFAULT_TIME,
+                tagIds = row.tagIds.toList(),
+                note = composedNote(row),
+            )
+        send(
+            ReviewEvent.Navigate(
+                Route.NewExpenseForm(seed, DraftTarget(current.requestKey, id, index, current.rows.size)),
+            ),
+        )
+    }
+
+    fun onDraftResult(result: DraftResult) {
+        val current = review.value ?: return
+        if (result.target.requestKey != current.requestKey) return
+        val rowId = result.target.rowId
+        when {
+            result.deleted && rowId != null -> deleteRow(rowId)
+            rowId == null -> addDraftRow(result)
+            else -> updateDraftRow(rowId, result)
+        }
+    }
+
+    private fun addDraftRow(result: DraftResult) {
+        val current = review.value ?: return
+        val id = current.nextId
+        val row =
+            SavedRow(
+                id = id,
+                kind = ScanRowKind.Item,
+                ownNote = result.seed.note.trim(),
+                customNote = null,
+                amountMinor = result.amountMinor,
+                currencyCode = result.seed.currencyCode ?: current.currencyCode,
+                date = result.seed.date,
+                time = result.seed.time,
+                tagIds = ArrayList(result.seed.tagIds),
+                suggested = false,
+                included = true,
+                flags = ArrayList(),
+            ).withRate(result.rate)
+        change { it.copy(rows = ArrayList(it.rows + row), nextId = id + 1) }
+        flash(id, ReviewMessage.RowAdded)
+    }
+
+    private fun updateDraftRow(id: Long, result: DraftResult) {
+        val row = review.value?.rows?.firstOrNull { it.id == id } ?: return
+        val typed = result.seed.note.trim()
+        val custom = if (typed == composedNote(row)) row.customNote else typed
+        change { current ->
+            current.mapRow(id) {
+                it.copy(
+                    customNote = custom,
+                    amountMinor = result.amountMinor,
+                    currencyCode = result.seed.currencyCode ?: it.currencyCode,
+                    date = result.seed.date ?: it.date,
+                    time = result.seed.time ?: it.time,
+                    tagIds = ArrayList(result.seed.tagIds),
+                    suggested = it.suggested && result.seed.tagIds == it.tagIds.toList(),
+                    included = true,
+                ).withRate(result.rate)
+            }
+        }
+        flash(id, ReviewMessage.RowUpdated)
+    }
+
+    fun addLine(index: Int) {
+        val current = review.value ?: return
+        val line = current.lines.getOrNull(index)?.takeIf { !it.added && it.amountMinor != 0L } ?: return
+        val id = current.nextId
+        val row =
+            SavedRow(
+                id = id,
+                kind = ScanRowKind.Item,
+                ownNote = line.label,
+                customNote = null,
+                amountMinor = if (line.amountMinor < 0) -line.amountMinor else line.amountMinor,
+                currencyCode = current.currencyCode,
+                date = current.date,
+                time = current.time,
+                tagIds = ArrayList(),
+                suggested = false,
+                included = true,
+                flags = ArrayList(),
+            )
+        val lines = current.lines.mapIndexed { position, item ->
+            if (position ==
+                index
+            ) {
+                item.copy(added = true)
+            } else {
+                item
+            }
+        }
+        change { it.copy(rows = ArrayList(it.rows + row), lines = ArrayList(lines), nextId = id + 1) }
+        flash(id, ReviewMessage.LineAdded)
+    }
+
+    fun showUntagged() {
+        val rows = state.value.rows
+        val index = rows.indexOfFirst {
+            it.included && it.duplicate?.choice != DuplicateChoice.Skipped &&
+                it.tags.isEmpty()
+        }
+        if (index < 0) return
+        send(ReviewEvent.ScrollTo(index))
+        flash(rows[index].id, null)
+    }
+
+    fun setSuggestTags(enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                settings.setSuggestTags(enabled)
+                if (enabled) suggestMissing() else clearSuggestions()
+            } catch (error: DomainError) {
+                eventChannel.send(ReviewEvent.Error(error.code))
+            }
+        }
+    }
+
+    private suspend fun suggestMissing() {
+        val current = review.value ?: return
+        val missing = current.rows.filter { it.tagIds.isEmpty() }
+        if (missing.isEmpty()) return
+        val found = scans.suggestTags(missing.map { it.ownNote }, current.storeName)
+        val byId = missing.mapIndexed { index, row -> row.id to found.getOrNull(index) }.toMap()
+        change { latest ->
+            latest.mapRows { row ->
+                val suggestion = byId[row.id]
+                if (row.tagIds.isEmpty() && suggestion != null && suggestion.tagIds.isNotEmpty()) {
+                    row.copy(tagIds = ArrayList(suggestion.tagIds), suggested = true)
+                } else {
+                    row
+                }
+            }
+        }
+    }
+
+    private fun clearSuggestions() = change { current ->
+        current.mapRows { if (it.suggested) it.copy(tagIds = ArrayList(), suggested = false) else it }
+    }
+
+    fun requestDiscard() {
+        if (review.value?.rows.isNullOrEmpty()) discard() else dialog.value = ReviewDialog.Discard
+    }
+
+    fun discard() {
+        dialog.value = null
+        closed.value = true
+        review.value = null
+        send(ReviewEvent.Close)
+    }
+
+    fun save() {
+        val current = review.value?.takeIf { !saving.value } ?: return
+        val rows = current.rows.filter { it.saved }.takeIf { it.isNotEmpty() } ?: return
+        saving.value = true
+        viewModelScope.launch {
+            try {
+                val drafts = rows.map { row -> draftOf(current, row) }
+                val saved = scans.saveAll(drafts)
+                closed.value = true
+                review.value = null
+                eventChannel.send(ReviewEvent.Saved(saved))
+            } catch (error: DomainError) {
+                eventChannel.send(ReviewEvent.Error(error.code))
+            } finally {
+                saving.value = false
+            }
+        }
+    }
+
+    private suspend fun draftOf(current: SavedReview, row: SavedRow): ExpenseDraft {
+        val note = row.customNote ?: scans.notes(sharedOf(current), listOf(row.ownNote)).first().text
+        val date = row.date ?: today
+        val time = row.time ?: current.time ?: ScanConstants.DEFAULT_TIME
+        return ExpenseDraft(
+            amount = DraftAmount.Minor(row.amountMinor),
+            notes = note.trim(),
+            spentAt = OffsetDateTime.of(date, time, clock.zone.rules.getOffset(date.atTime(time))),
+            tagIds = row.tagIds.toList(),
+            currencyCode = row.currencyCode,
+            rate = row.exchangeRate,
+        )
+    }
+
+    private fun composedNote(row: SavedRow): String = row.customNote ?: lastNotes[row.id]?.text ?: listOf(
+        review.value?.let(::sharedOf).orEmpty(),
+        row.ownNote,
+    ).filter { it.isNotBlank() }.joinToString(ScanConstants.NOTE_SEPARATOR)
+
+    private fun currencyOf(code: String): Int = currencies.value.firstOrNull { it.code == code }?.exponent
+        ?: ScanConstants.DEFAULT_EXPONENT
+
+    private fun flash(id: Long, message: ReviewMessage?) {
+        highlighted.value = id
+        message?.let { send(ReviewEvent.Message(it)) }
+        viewModelScope.launch {
+            delay(ScanConstants.HIGHLIGHT_MILLIS)
+            highlighted.update { if (it == id) null else it }
+        }
+    }
+
+    private fun send(event: ReviewEvent) {
+        viewModelScope.launch { eventChannel.send(event) }
+    }
+
+    suspend fun awaitLoaded(): ReviewState = state.first { it.load != ReviewLoad.Loading }
+
+    internal data class Derived(
+        val notes: Map<Long, ScanNote>,
+        val totals: ScanTotals?,
+        val duplicates: Map<Long, Expense>,
+    )
+
+    internal data class UiFlags(
+        val selection: Set<Long>?,
+        val dialog: ReviewDialog?,
+        val picker: TagPickerState?,
+        val highlighted: Long?,
+        val saving: Boolean,
+    )
+}

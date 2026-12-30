@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.ui.core.error.errorMessage
+import com.wineff.akonmoney.ui.core.navigation.LocalDraftResults
 import com.wineff.akonmoney.ui.core.navigation.LocalExpenseUndo
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.Route
@@ -58,6 +59,7 @@ fun EditExpenseScreen(route: Route) {
 private fun EditEventEffect(viewModel: EditViewModel, snackbarHostState: SnackbarHostState) {
     val navigator = LocalRouteNavigator.current
     val undo = LocalExpenseUndo.current
+    val results = LocalDraftResults.current
     val resources = LocalResources.current
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -72,6 +74,11 @@ private fun EditEventEffect(viewModel: EditViewModel, snackbarHostState: Snackba
                 is EditorEvent.Duplicate -> navigator.navigate(Route.AddExpense(event.seed))
 
                 is EditorEvent.OpenForm -> navigator.navigate(Route.NewExpenseForm(event.seed))
+
+                is EditorEvent.DraftReturned -> {
+                    results.deliver(event.result)
+                    navigator.back()
+                }
 
                 is EditorEvent.Error -> snackbarHostState.showSnackbar(errorMessage(resources, event.code))
             }

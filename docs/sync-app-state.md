@@ -86,6 +86,8 @@ every device (decided 2026-12-25), so these values sync as their exact strings l
 | `akon-money:momentum:settings:v1` | Momentum settings (`excluded_tag_ids`) | Kotlin | yes | yes |
 | `akon-money:impulse:settings:v1` | Impulse settings (`tag_ids`) | Kotlin | yes | yes |
 | `akon-money:scenarios:settings:v1` | Scenarios settings | Kotlin | | yes |
+| `akon-money:scan-suggest-tags:v1` | Scanning: suggest tags from history (`true`/`false`, default on) | Kotlin | | yes |
+| `akon-money:scan-reader:v1` | Scanning: the text reader (`auto`, `small` or `tiny`), a per-phone choice (speed and memory differ by phone) | Kotlin | | **no: device-only** |
 | `akon-money:sync-schedule:v1` | sync schedule (`{"sync_on_open":…,"background_check":…,"upload_after_edit":…,"mobile_data":…,"only_while_charging":…}`) | Kotlin | | **no: device-only** |
 
 **Left by the old Tauri app, no longer read** (they can still sit in an upgraded phone's

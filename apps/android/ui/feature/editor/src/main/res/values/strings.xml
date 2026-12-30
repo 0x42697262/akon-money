@@ -30,6 +30,22 @@
     <string name="editor_ok">OK</string>
 
     <string name="edit_title">Edit expense</string>
+    <string name="edit_draft_add_title">Add expense</string>
+    <string name="edit_draft_row">Row %1$d of %2$d · not saved yet. Save returns to the review list.</string>
+    <string name="edit_draft_new_row">New row · not saved yet. Save returns to the review list.</string>
+    <string name="edit_draft_delete">Delete row</string>
+    <string name="edit_draft_discard_text">Your changes to this row will be lost.</string>
+    <string name="add_chooser_title">Add</string>
+    <string name="add_chooser_scan">Scan</string>
+    <string name="add_chooser_scan_hint">A photo or screenshot of expenses · one expense per line</string>
+    <string name="add_chooser_expense">Add expense</string>
+    <string name="add_chooser_expense_hint">Type it in</string>
+    <string name="scan_source_title">Scan</string>
+    <string name="scan_source_subtitle">Any list of expenses: a receipt, a purchases list, a logbook.</string>
+    <string name="scan_source_camera">Take a photo</string>
+    <string name="scan_source_camera_hint">Lay the paper flat</string>
+    <string name="scan_source_gallery">Choose from gallery</string>
+    <string name="scan_source_gallery_hint">A photo or a screenshot</string>
     <string name="edit_new_title">New expense</string>
     <string name="edit_close">Close</string>
     <string name="edit_amount">Amount</string>

@@ -78,6 +78,7 @@ internal fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavig
             SettingsItem.Tags -> navigator.navigate(Route.SettingsTags)
             SettingsItem.Advanced -> navigator.navigate(Route.SettingsAdvanced)
             SettingsItem.Currency -> navigator.navigate(Route.SettingsCurrency)
+            SettingsItem.Scanning -> navigator.navigate(Route.SettingsScanning)
             SettingsItem.Backup -> navigator.navigate(Route.Backup)
         }
     },

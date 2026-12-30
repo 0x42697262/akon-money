@@ -1,0 +1,486 @@
+package com.wineff.akonmoney.ui.feature.scan.review
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.wineff.akonmoney.domain.model.ScanLineReason
+import com.wineff.akonmoney.domain.model.ScanProblem
+import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.components.LoadingScreen
+import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
+import com.wineff.akonmoney.ui.core.components.Scaffold
+import com.wineff.akonmoney.ui.core.components.SwipeToDeleteBox
+import com.wineff.akonmoney.ui.core.format.DateFormats
+import com.wineff.akonmoney.ui.core.format.DateSkeleton
+import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.icons.ScanIcons
+import com.wineff.akonmoney.ui.core.theme.akonColors
+import com.wineff.akonmoney.ui.core.theme.padding
+import com.wineff.akonmoney.ui.core.util.currentLocale
+import com.wineff.akonmoney.ui.feature.scan.R
+
+private val CardShape = RoundedCornerShape(16.dp)
+private val BannerShape = RoundedCornerShape(12.dp)
+private val BannerIconSize = 20.dp
+
+@Stable
+class ReviewActions(
+    val onDiscard: () -> Unit = {},
+    val onSelect: () -> Unit = {},
+    val onAdjust: () -> Unit = {},
+    val onEndSelection: () -> Unit = {},
+    val onSelectAll: () -> Unit = {},
+    val onSetTagForSelection: () -> Unit = {},
+    val onSharedNote: (String) -> Unit = {},
+    val onOpenSharedNote: () -> Unit = {},
+    val onRemoveSharedNote: () -> Unit = {},
+    val onSetDate: () -> Unit = {},
+    val onSkipAll: () -> Unit = {},
+    val row: ReviewRowActions = ReviewRowActions(),
+    val onAddRow: () -> Unit = {},
+    val onAddLine: (Int) -> Unit = {},
+    val onShowUntagged: () -> Unit = {},
+    val onSave: () -> Unit = {},
+)
+
+@Composable
+fun ReviewContent(
+    state: ReviewState,
+    actions: ReviewActions,
+    snackbarHostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    notUsedOpen: Boolean = false,
+) {
+    Scaffold(
+        modifier = modifier,
+        topBar = { ReviewTopBar(state, actions) },
+        bottomBar = { if (state.load == ReviewLoad.Content) SaveBar(state, actions) },
+        snackbarHostState = snackbarHostState,
+    ) { padding ->
+        if (state.load != ReviewLoad.Content) {
+            LoadingScreen(Modifier.padding(padding))
+        } else {
+            ReviewList(state, actions, listState, notUsedOpen, Modifier.padding(padding))
+        }
+    }
+}
+
+@Composable
+private fun ReviewTopBar(state: ReviewState, actions: ReviewActions) {
+    if (state.selecting) {
+        TopAppBar(
+            title = {
+                Text(text = pluralStringResource(R.plurals.review_selected, state.selectedCount, state.selectedCount))
+            },
+            navigationIcon = {
+                IconButton(onClick = actions.onEndSelection) {
+                    Icon(AkonIcons.Close, contentDescription = stringResource(R.string.scan_close))
+                }
+            },
+            actions = {
+                TextButton(onClick = actions.onSelectAll) { Text(text = stringResource(R.string.review_select_all)) }
+                TextButton(
+                    onClick = actions.onSetTagForSelection,
+                    enabled = state.selectedCount > 0,
+                    modifier = Modifier.testTag(TestTags.SCAN_REVIEW_SELECT_TAG),
+                ) { Text(text = stringResource(R.string.review_set_tag)) }
+            },
+        )
+        return
+    }
+    TopAppBar(
+        title = { Text(text = stringResource(R.string.review_title)) },
+        navigationIcon = {
+            IconButton(onClick = actions.onDiscard, modifier = Modifier.testTag(TestTags.SCAN_REVIEW_DISCARD)) {
+                Icon(AkonIcons.Close, contentDescription = stringResource(R.string.review_discard_rows))
+            }
+        },
+        actions = {
+            IconButton(onClick = actions.onSelect, modifier = Modifier.testTag(TestTags.SCAN_REVIEW_SELECT)) {
+                Icon(ScanIcons.Checklist, contentDescription = stringResource(R.string.review_select))
+            }
+            IconButton(onClick = actions.onAdjust) {
+                Icon(AkonIcons.Settings, contentDescription = stringResource(R.string.review_adjust))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ReviewList(
+    state: ReviewState,
+    actions: ReviewActions,
+    listState: LazyListState,
+    notUsedOpen: Boolean,
+    modifier: Modifier,
+) {
+    var showNotUsed by rememberSaveable { mutableStateOf(notUsedOpen) }
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxWidth().testTag(TestTags.SCAN_REVIEW_LIST),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+    ) {
+        item(key = HEADER_KEY) { HeaderCard(state, actions) }
+        item(key = BANNERS_KEY) { Banners(state, actions) }
+        if (state.rows.isEmpty()) item(key = EMPTY_KEY) { EmptyRows() }
+        itemsIndexed(state.rows, key = { _, row -> row.id }) { _, row ->
+            SwipeToDeleteBox(onDelete = { actions.row.onDelete(row.id) }, modifier = Modifier.animateItem()) {
+                ReviewRowItem(row, state.selecting, state.highlighted == row.id, actions.row)
+            }
+        }
+        item(key = ADD_KEY) { AddRowFooter(actions) }
+        if (state.notUsed.isNotEmpty()) {
+            item(key = NOT_USED_KEY) {
+                NotUsedSection(state.notUsed, showNotUsed, { showNotUsed = !showNotUsed }, actions.onAddLine)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderCard(state: ReviewState, actions: ReviewActions) {
+    val locale = currentLocale()
+    Surface(
+        shape = CardShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
+    ) {
+        Column(modifier = Modifier.padding(MaterialTheme.padding.medium)) {
+            state.headerDate?.let { date ->
+                Text(
+                    text = DateFormats.format(date, DateSkeleton.DayYear, locale),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+            }
+            Text(
+                text = pluralStringResource(R.plurals.review_count, state.savedCount, state.savedCount, state.sumText),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (state.otherCurrencyCount > 0) {
+                Text(
+                    text =
+                    pluralStringResource(
+                        R.plurals.review_other_currency,
+                        state.otherCurrencyCount,
+                        state.otherCurrencyCount,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            SharedNote(state, actions)
+            TextButton(onClick = actions.onSetDate, modifier = Modifier.testTag(TestTags.SCAN_REVIEW_SET_DATE)) {
+                Icon(ScanIcons.CalendarMonth, contentDescription = null, modifier = Modifier.size(BannerIconSize))
+                Spacer(modifier = Modifier.size(MaterialTheme.padding.small))
+                Text(text = stringResource(R.string.review_set_date))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharedNote(state: ReviewState, actions: ReviewActions) {
+    if (!state.sharedNoteOpen) {
+        TextButton(
+            onClick = actions.onOpenSharedNote,
+            modifier = Modifier.testTag(TestTags.SCAN_REVIEW_ADD_SHARED_NOTE),
+        ) {
+            Text(text = stringResource(R.string.review_add_shared_note))
+        }
+        return
+    }
+    OutlinedTextField(
+        value = state.sharedNote,
+        onValueChange = actions.onSharedNote,
+        modifier =
+        Modifier.fillMaxWidth().padding(top = MaterialTheme.padding.medium).testTag(TestTags.SCAN_REVIEW_SHARED_NOTE),
+        singleLine = true,
+        label = { Text(text = stringResource(R.string.review_shared_note)) },
+        trailingIcon = {
+            IconButton(onClick = actions.onRemoveSharedNote) {
+                Icon(AkonIcons.Close, contentDescription = stringResource(R.string.review_shared_note_remove))
+            }
+        },
+        supportingText = state.sharedExample?.let { example ->
+            { Text(text = stringResource(R.string.review_shared_note_example, example)) }
+        },
+    )
+}
+
+@Composable
+private fun Banners(state: ReviewState, actions: ReviewActions) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+    ) {
+        state.reconciliation?.let { info ->
+            val text =
+                if (info.matches) {
+                    stringResource(R.string.review_rows_match, info.totalText)
+                } else {
+                    stringResource(
+                        R.string.review_rows_differ,
+                        info.rowsText,
+                        info.totalText,
+                        info.differenceText.orEmpty(),
+                    )
+                }
+            Banner(if (info.matches) ScanIcons.CheckCircle else AkonIcons.Info, text)
+        }
+        if (state.discountSeen) Banner(AkonIcons.Info, stringResource(R.string.review_discount))
+        if (state.duplicateCount > 0) {
+            Banner(
+                icon = ScanIcons.Warning,
+                text = pluralStringResource(R.plurals.review_duplicates, state.duplicateCount, state.duplicateCount),
+                warm = true,
+                action = stringResource(R.string.review_skip_all),
+                onAction = actions.onSkipAll,
+                actionTag = TestTags.SCAN_REVIEW_SKIP_ALL,
+            )
+        }
+        state.problems.forEach { problem ->
+            Banner(ScanIcons.Warning, stringResource(problemText(problem)), warm = true)
+        }
+        Banner(
+            AkonIcons.Info,
+            stringResource(
+                if (state.suggestTags) R.string.review_history_info else R.string.review_history_info_no_tags,
+            ),
+        )
+    }
+}
+
+@Composable
+internal fun Banner(
+    icon: ImageVector,
+    text: String,
+    warm: Boolean = false,
+    action: String? = null,
+    onAction: () -> Unit = {},
+    actionTag: String = "",
+) {
+    val warn = MaterialTheme.akonColors.warn
+    val container = if (warm) warn.copy(alpha = WARM_ALPHA) else MaterialTheme.colorScheme.surfaceContainerHigh
+    val content = if (warm) warn else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(shape = BannerShape, color = container, contentColor = content, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier =
+            Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(BannerIconSize))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = text, style = MaterialTheme.typography.bodyMedium)
+                if (action != null) {
+                    TextButton(
+                        onClick = onAction,
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.testTag(actionTag),
+                    ) { Text(text = action) }
+                }
+            }
+        }
+    }
+}
+
+private fun problemText(problem: ScanProblem): Int = when (problem) {
+    ScanProblem.Unreadable -> R.string.review_problem_unreadable
+    ScanProblem.SeveralReceipts -> R.string.review_problem_several
+    ScanProblem.AmbiguousSigns -> R.string.review_problem_signs
+    ScanProblem.RowsAfterTotal -> R.string.review_problem_after_total
+    else -> R.string.review_problem_balances
+}
+
+@Composable
+private fun EmptyRows() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.large),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text = stringResource(R.string.review_empty_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = stringResource(R.string.review_empty_text),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun AddRowFooter(actions: ReviewActions) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
+        OutlinedButton(
+            onClick = actions.onAddRow,
+            modifier = Modifier.fillMaxWidth().testTag(TestTags.SCAN_REVIEW_ADD_ROW),
+        ) { Text(text = stringResource(R.string.review_add_row)) }
+        val swipeOff = LocalSwipeDelete.current == SwipeDelete.Off
+        Text(
+            text =
+            stringResource(if (swipeOff) R.string.review_gesture_hint_no_swipe else R.string.review_gesture_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = MaterialTheme.padding.small),
+        )
+    }
+}
+
+@Composable
+private fun NotUsedSection(lines: List<NotUsedLine>, open: Boolean, onToggle: () -> Unit, onAdd: (Int) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
+        Row(
+            modifier =
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = MaterialTheme.padding.small)
+                .testTag(TestTags.SCAN_REVIEW_NOT_USED),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = pluralStringResource(R.plurals.review_not_used, lines.size, lines.size),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(if (open) AkonIcons.ExpandMore else AkonIcons.ChevronRight, contentDescription = null)
+        }
+        if (open) {
+            lines.forEach { line ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = MaterialTheme.padding.extraSmall),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = line.label, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = line.amountText + NOTE_DOT + stringResource(reasonText(line.reason)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(
+                        onClick = { onAdd(line.index) },
+                        modifier = Modifier.testTag(TestTags.SCAN_REVIEW_NOT_USED_PREFIX + line.index),
+                    ) { Text(text = stringResource(R.string.review_add_as_row)) }
+                }
+            }
+        }
+    }
+}
+
+private fun reasonText(reason: ScanLineReason): Int = when (reason) {
+    ScanLineReason.Total -> R.string.review_reason_total
+    ScanLineReason.Subtotal -> R.string.review_reason_subtotal
+    ScanLineReason.VatBreakdown -> R.string.review_reason_vat
+    ScanLineReason.Tender -> R.string.review_reason_tender
+    ScanLineReason.Credit -> R.string.review_reason_credit
+    ScanLineReason.ItemCount -> R.string.review_reason_count
+    ScanLineReason.Discount -> R.string.review_reason_discount
+    ScanLineReason.Balance -> R.string.review_reason_balance
+    ScanLineReason.UnitPrice -> R.string.review_reason_unit_price
+    ScanLineReason.Quantity -> R.string.review_reason_quantity
+    ScanLineReason.Points -> R.string.review_reason_points
+    ScanLineReason.Rounding -> R.string.review_reason_rounding
+    ScanLineReason.Zero -> R.string.review_reason_zero
+}
+
+@Composable
+private fun SaveBar(state: ReviewState, actions: ReviewActions) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(
+            modifier =
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(MaterialTheme.padding.medium),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        ) {
+            if (state.untaggedCount > 0 && state.savedCount > 0) {
+                Row(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = actions.onShowUntagged)
+                        .testTag(TestTags.SCAN_REVIEW_UNTAGGED),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                ) {
+                    Icon(
+                        ScanIcons.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.akonColors.warn,
+                        modifier = Modifier.size(BannerIconSize),
+                    )
+                    Text(
+                        text =
+                        pluralStringResource(R.plurals.review_untagged, state.untaggedCount, state.untaggedCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.akonColors.warn,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.review_show),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Button(
+                onClick = actions.onSave,
+                enabled = state.canSave,
+                modifier = Modifier.fillMaxWidth().testTag(TestTags.SCAN_REVIEW_SAVE),
+            ) {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.review_save,
+                        state.savedCount,
+                        state.savedCount,
+                        state.sumText,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+private const val HEADER_KEY = "header"
+private const val BANNERS_KEY = "banners"
+private const val EMPTY_KEY = "empty"
+private const val ADD_KEY = "add"
+private const val NOT_USED_KEY = "not-used"
+internal const val NOTE_DOT = " · "
+internal const val LEADING_ITEMS = 2
+internal const val WARM_ALPHA = 0.12f

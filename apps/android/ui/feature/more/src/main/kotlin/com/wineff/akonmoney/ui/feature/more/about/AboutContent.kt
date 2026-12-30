@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,6 +71,7 @@ fun AboutContent(
     onBack: () -> Unit,
     notices: List<ThirdPartyNotice> = emptyList(),
     syncAvailable: Boolean = notices.isNotEmpty(),
+    scanNotices: List<ThirdPartyNotice> = emptyList(),
 ) {
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
@@ -87,21 +89,27 @@ fun AboutContent(
                     icon = SettingsIcons.Gavel,
                 )
             }
-            if (notices.isNotEmpty()) {
-                item { PreferenceGroupHeader(title = stringResource(R.string.about_sync_notices)) }
-                items(notices, key = { it.component }) { notice ->
-                    TextPreferenceWidget(
-                        modifier = Modifier.testTag(TestTags.ABOUT_NOTICE_PREFIX + notice.component),
-                        title = notice.component,
-                        subtitle = stringResource(R.string.about_notice_summary, notice.license),
-                        icon = SettingsIcons.Gavel,
-                        onPreferenceClick = { opened = notice.component },
-                    )
-                }
-            }
+            noticeGroup(R.string.about_scan_notices, scanNotices) { opened = it }
+            noticeGroup(R.string.about_sync_notices, notices) { opened = it }
         }
     }
-    notices.firstOrNull { it.component == opened }?.let { notice -> NoticeDialog(notice) { opened = null } }
+    (scanNotices + notices).firstOrNull {
+        it.component == opened
+    }?.let { notice -> NoticeDialog(notice) { opened = null } }
+}
+
+private fun LazyListScope.noticeGroup(title: Int, notices: List<ThirdPartyNotice>, onOpen: (String) -> Unit) {
+    if (notices.isEmpty()) return
+    item(key = title) { PreferenceGroupHeader(title = stringResource(title)) }
+    items(notices, key = { it.component }) { notice ->
+        TextPreferenceWidget(
+            modifier = Modifier.testTag(TestTags.ABOUT_NOTICE_PREFIX + notice.component),
+            title = notice.component,
+            subtitle = stringResource(R.string.about_notice_summary, notice.license),
+            icon = SettingsIcons.Gavel,
+            onPreferenceClick = { onOpen(notice.component) },
+        )
+    }
 }
 
 @Composable

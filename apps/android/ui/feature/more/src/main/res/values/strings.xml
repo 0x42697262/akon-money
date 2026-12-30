@@ -59,6 +59,7 @@
     <string name="about_tagline_sync">An expense tracker. Your data stays on this device unless you turn on end-to-end encrypted sync.</string>
     <string name="about_licenses">Open-source licenses</string>
     <string name="about_sync_notices">Sync and passphrase check</string>
+    <string name="about_scan_notices">Scanning</string>
     <string name="about_notice_summary">%1$s · tap to read the notice</string>
     <string name="about_notice_close">Close</string>
     <string name="about_mihon">Mihon</string>

@@ -153,6 +153,8 @@ sealed interface ErrorCode {
 
     data object RateAnswerInvalid : ErrorCode
 
+    data object ScanReaderFailed : ErrorCode
+
     data class SyncPassphraseTooShort(val min: Long) : ErrorCode
 
     data class SyncPassphraseTooLong(val max: Long) : ErrorCode

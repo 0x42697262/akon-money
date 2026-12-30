@@ -93,9 +93,21 @@ sealed interface Route : Serializable {
 
     data class Scenarios(val adjust: Boolean = false) : Route
 
-    data class AddExpense(val seed: ExpenseSeed = ExpenseSeed()) : Route
+    data object SettingsScanning : Route
+
+    data object AddChooser : Route
+
+    data object ScanProcessing : Route
+
+    data object ScanReview : Route
+
+    data class ScanCapture(val source: ScanSource) : Route
+
+    data class AddExpense(val seed: ExpenseSeed = ExpenseSeed(), val target: DraftTarget? = null) : Route
 
     data class EditExpense(val expenseId: Long) : Route
 
-    data class NewExpenseForm(val seed: ExpenseSeed) : Route
+    data class NewExpenseForm(val seed: ExpenseSeed, val target: DraftTarget? = null) : Route
 }
+
+enum class ScanSource { Camera, Gallery }

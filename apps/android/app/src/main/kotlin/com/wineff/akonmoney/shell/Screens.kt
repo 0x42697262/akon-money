@@ -55,6 +55,10 @@ import com.wineff.akonmoney.ui.feature.more.AboutScreen
 import com.wineff.akonmoney.ui.feature.more.MoreScreen
 import com.wineff.akonmoney.ui.feature.more.about.AboutVersion
 import com.wineff.akonmoney.ui.feature.more.needsdate.NeedsDateScreen
+import com.wineff.akonmoney.ui.feature.scan.capture.ScanCaptureScreen
+import com.wineff.akonmoney.ui.feature.scan.processing.ScanProcessingScreen
+import com.wineff.akonmoney.ui.feature.scan.review.ScanReviewScreen
+import com.wineff.akonmoney.ui.feature.scan.settings.ScanningSettingsScreen
 import com.wineff.akonmoney.ui.feature.settings.AdvancedScreen
 import com.wineff.akonmoney.ui.feature.settings.CurrencySettingsScreen
 import com.wineff.akonmoney.ui.feature.settings.DebugLogScreen
@@ -74,6 +78,8 @@ val LocalAppStoreOwner = staticCompositionLocalOf<ViewModelStoreOwner?> { null }
 val LocalSyncNotices = staticCompositionLocalOf<List<ThirdPartyNotice>> { emptyList() }
 
 val LocalSyncConfigured = staticCompositionLocalOf { false }
+
+val LocalScanNotices = staticCompositionLocalOf<List<ThirdPartyNotice>> { emptyList() }
 
 private data class TabSpec(
     val route: Route,
@@ -232,6 +238,7 @@ data object AboutRouteScreen : Screen {
         AboutVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong()),
         LocalSyncNotices.current,
         LocalSyncConfigured.current,
+        LocalScanNotices.current,
     )
 }
 
@@ -305,6 +312,28 @@ data class SyncRecoverRouteScreen(val route: Route.SyncRecover) : Screen {
 
     @Composable
     override fun Content() = RecoverScreen(route)
+}
+
+data class ScanCaptureRouteScreen(val route: Route.ScanCapture) : Screen {
+    override val key: String = route.toString()
+
+    @Composable
+    override fun Content() = ScanCaptureScreen(route)
+}
+
+data object ScanProcessingRouteScreen : Screen {
+    @Composable
+    override fun Content() = ScanProcessingScreen()
+}
+
+data object ScanReviewRouteScreen : Screen {
+    @Composable
+    override fun Content() = ScanReviewScreen()
+}
+
+data object ScanningSettingsRouteScreen : Screen {
+    @Composable
+    override fun Content() = ScanningSettingsScreen()
 }
 
 data object GalleryScreen : Screen {

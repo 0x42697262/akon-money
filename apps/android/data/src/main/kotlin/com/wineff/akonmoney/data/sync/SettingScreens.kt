@@ -22,6 +22,7 @@ internal object SettingScreens {
             "akon-money:recent-colors" to SettingScreen.Tags,
             "akon-money:dashboard:" to SettingScreen.Insights,
             "akon-money:insights-" to SettingScreen.Insights,
+            "akon-money:scan-" to SettingScreen.Settings,
         )
 
     private val settingsKeys: Set<String> =

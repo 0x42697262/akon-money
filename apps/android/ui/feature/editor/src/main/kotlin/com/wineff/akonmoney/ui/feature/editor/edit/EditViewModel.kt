@@ -16,6 +16,8 @@ import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
 import com.wineff.akonmoney.ui.core.format.minorToFixedInput
+import com.wineff.akonmoney.ui.core.navigation.DraftResult
+import com.wineff.akonmoney.ui.core.navigation.DraftTarget
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
@@ -65,7 +67,10 @@ data class EditState(
     val canSave: Boolean = false,
     val saving: Boolean = false,
     val dialog: EditorDialog? = null,
-)
+    val target: DraftTarget? = null,
+) {
+    val hasMenu: Boolean get() = if (target != null) !target.isNewRow else !isNew
+}
 
 class EditViewModel(
     savedState: SavedStateHandle,
@@ -76,6 +81,7 @@ class EditViewModel(
     currencyRepository: CurrencyRepository,
     preferences: PreferencesRepository,
     clock: Clock,
+    private val target: DraftTarget? = null,
 ) : DraftViewModel(savedState, currencyRepository, clock) {
     private val original = MutableStateFlow<Draft?>(null)
     private val info = MutableStateFlow<EditInfo?>(null)
@@ -117,6 +123,7 @@ class EditViewModel(
                 canSave = preview.amount is AmountPreview.Value && preview.amount.minor > 0 && !extras.saving,
                 saving = extras.saving,
                 dialog = extras.dialog,
+                target = target,
             )
         }.recoverLoad(loadRetry) { EditState(today = today, load = LoadState.Error, isNew = expenseId == null) }
             .stateIn(
@@ -180,6 +187,22 @@ class EditViewModel(
     }
 
     fun delete() {
+        val draftTarget = target
+        if (draftTarget != null) {
+            deleteDraft(draftTarget)
+        } else {
+            deleteSaved()
+        }
+    }
+
+    private fun deleteDraft(draftTarget: DraftTarget) {
+        val value = draft.value ?: return
+        viewModelScope.launch {
+            eventChannel.send(EditorEvent.DraftReturned(DraftResult(draftTarget, value.toSeed(), 0, deleted = true)))
+        }
+    }
+
+    private fun deleteSaved() {
         val id = expenseId ?: return
         viewModelScope.launch {
             try {
@@ -200,13 +223,7 @@ class EditViewModel(
                 val minor = currencyRepository.evaluateAmount(value.expression, value.currency.code)
                 when (val decision = rateForSave(value, main, minor)) {
                     RateDecision.NeedsRate -> Unit
-
-                    is RateDecision.Ready -> {
-                        val input = expenseDraftOf(value, decision.rate)
-                        val saved = if (expenseId != null) expenses.update(expenseId, input) else expenses.create(input)
-                        original.value = value
-                        eventChannel.send(EditorEvent.Saved(saved))
-                    }
+                    is RateDecision.Ready -> finish(value, minor, decision.rate)
                 }
             } catch (error: DomainError) {
                 eventChannel.send(EditorEvent.Error(error.code))
@@ -216,8 +233,21 @@ class EditViewModel(
         }
     }
 
+    private suspend fun finish(value: Draft, minor: Long, rate: ExchangeRate?) {
+        val draftTarget = target
+        if (draftTarget != null) {
+            original.value = value
+            eventChannel.send(EditorEvent.DraftReturned(DraftResult(draftTarget, value.toSeed(), minor, rate)))
+            return
+        }
+        val input = expenseDraftOf(value, rate)
+        val saved = if (expenseId != null) expenses.update(expenseId, input) else expenses.create(input)
+        original.value = value
+        eventChannel.send(EditorEvent.Saved(saved))
+    }
+
     private fun isDirty(current: Draft, original: Draft?): Boolean {
-        if (expenseId != null) return original != null && current != original
+        if (expenseId != null || target?.isNewRow == false) return original != null && current != original
         return current.expression.isNotBlank() || current.note.isNotBlank() || current.tagIds.isNotEmpty()
     }
 

@@ -51,6 +51,7 @@ private val PageTabsBottomPadding = 8.dp
 @Stable
 class HomeActions(
     val onAdd: () -> Unit = {},
+    val onOpenAdd: () -> Unit = {},
     val onAddOn: (LocalDate) -> Unit = {},
     val onGroupBy: (GroupBy) -> Unit = {},
     val onSelectDay: (LocalDate) -> Unit = {},
@@ -147,13 +148,13 @@ internal fun monthTitle(month: YearMonth): String = month.month.getDisplayName(T
 private fun HomeFab(extended: Boolean, actions: HomeActions) {
     if (extended) {
         ExtendedFloatingActionButton(
-            onClick = actions.onAdd,
+            onClick = actions.onOpenAdd,
             modifier = Modifier.testTag(TestTags.HOME_ADD_FAB),
             icon = { Icon(AkonIcons.Add, contentDescription = null) },
             text = { Text(text = stringResource(R.string.home_add)) },
         )
     } else {
-        FloatingActionButton(onClick = actions.onAdd, modifier = Modifier.testTag(TestTags.HOME_ADD_FAB)) {
+        FloatingActionButton(onClick = actions.onOpenAdd, modifier = Modifier.testTag(TestTags.HOME_ADD_FAB)) {
             Icon(AkonIcons.Add, contentDescription = stringResource(R.string.home_add))
         }
     }

@@ -3,6 +3,7 @@ package com.wineff.akonmoney
 import android.content.Context
 import androidx.work.WorkerFactory
 import com.wineff.akonmoney.data.DataLayer
+import com.wineff.akonmoney.data.scan.ScanNotifier
 import com.wineff.akonmoney.data.sync.SyncConfiguration
 import com.wineff.akonmoney.domain.currency.ProvisionalRateRefresher
 import com.wineff.akonmoney.domain.error.DomainError
@@ -24,9 +25,14 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
+import com.wineff.akonmoney.domain.scan.ScanImages
+import com.wineff.akonmoney.domain.scan.ScanRepository
+import com.wineff.akonmoney.domain.scan.ScanSession
+import com.wineff.akonmoney.domain.scan.ScanSettingsRepository
 import com.wineff.akonmoney.domain.sync.SyncRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
@@ -52,12 +58,18 @@ interface AppContainer {
     val sync: SyncRepository
     val rateRefresher: ProvisionalRateRefresher
     val clock: Clock
+    val scans: ScanRepository
+    val scanImages: ScanImages
+    val scanSettings: ScanSettingsRepository
+    val scanSession: ScanSession
 
     fun onForeground() {
         rateRefresher.onForeground()
     }
 
     fun onAppOpened() = Unit
+
+    fun onFreshStart() = Unit
 }
 
 class DataAppContainer(context: Context, syncConfiguration: SyncConfiguration?) : AppContainer {
@@ -81,10 +93,28 @@ class DataAppContainer(context: Context, syncConfiguration: SyncConfiguration?) 
     override val previews: ReportPreviewRepository get() = data.previews
     override val backup: BackupRepository get() = data.backup
     override val sync: SyncRepository get() = data.sync
+    override val scans: ScanRepository get() = data.scans
+    override val scanImages: ScanImages get() = data.scanImages
+    override val scanSettings: ScanSettingsRepository get() = data.scanSettings
+    override val scanSession: ScanSession by lazy {
+        ScanSession(
+            images = data.scanImages,
+            scans = data.scans,
+            settings = data.scanSettings,
+            mainCurrency = { data.currency.mainCurrency().first().code },
+            notifications = ScanNotifier(context),
+            scope = scope,
+            elapsedNanos = System::nanoTime,
+        )
+    }
     val workerFactory: WorkerFactory get() = data.workerFactory
 
     override fun onAppOpened() {
         scope.launch { data.onAppOpened() }
+    }
+
+    override fun onFreshStart() {
+        scope.launch { data.scanImages.discardEarlierCaptures() }
     }
 
     override val debugLog: DebugLogRepository get() = data.debugLog

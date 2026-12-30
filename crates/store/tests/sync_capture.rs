@@ -204,7 +204,7 @@ fn device_only_keys_are_never_captured() {
     }
     assert_eq!(outbox_len(&conn), 0);
     assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_entity WHERE kind = 'setting'"), 0);
-    assert_eq!(count(&conn, "SELECT COUNT(*) FROM app_state"), 4);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM app_state"), sync::constants::DEVICE_ONLY_KEYS.len() as i64);
     assert_register_matches_tables(&conn);
 }
 
@@ -216,6 +216,24 @@ fn the_sync_schedule_is_device_only_and_never_captured() {
     assert_eq!(outbox_len(&conn), 0);
     assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_entity WHERE payload LIKE '%sync-schedule%'"), 0);
     assert_eq!(count(&conn, "SELECT COUNT(*) FROM app_state WHERE key = 'akon-money:sync-schedule:v1'"), 1);
+    assert_register_matches_tables(&conn);
+}
+
+#[test]
+fn the_scan_reader_choice_is_device_only_and_never_captured() {
+    let mut conn = signed_in();
+    store::write::app_state::put(&mut conn, "akon-money:scan-reader:v1", "tiny", now()).unwrap();
+    assert_eq!(outbox_len(&conn), 0);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_entity WHERE payload LIKE '%scan-reader%'"), 0);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM app_state WHERE key = 'akon-money:scan-reader:v1'"), 1);
+    assert_register_matches_tables(&conn);
+}
+
+#[test]
+fn the_scan_tag_suggestion_switch_still_syncs() {
+    let mut conn = signed_in();
+    store::write::app_state::put(&mut conn, "akon-money:scan-suggest-tags:v1", "false", now()).unwrap();
+    assert_eq!(outbox_len(&conn), 1);
     assert_register_matches_tables(&conn);
 }
 

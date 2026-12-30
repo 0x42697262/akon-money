@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.data.preferences
 
 import com.wineff.akonmoney.data.DataMessages
+import com.wineff.akonmoney.data.scan.ScanSettingsCodec
 import com.wineff.akonmoney.data.sync.SyncScheduleCodec
 import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.color.ColorMath
@@ -56,6 +57,8 @@ object PreferenceKeys {
     const val THEME_MODE = "akon-money:theme-mode:v1"
     const val THEME_PRESET = "akon-money:theme-preset:v1"
     const val PURE_BLACK = "akon-money:pure-black:v1"
+    const val SCAN_SUGGEST_TAGS = "akon-money:scan-suggest-tags:v1"
+    const val SCAN_READER = "akon-money:scan-reader:v1"
     const val DYNAMIC_COLOR = "akon-money:dynamic-color:v1"
     const val HOME_START_PAGE = "akon-money:home-start-page:v1"
     const val HISTORY_START_PAGE = "akon-money:history-start-page:v1"
@@ -191,6 +194,8 @@ object PreferenceCodec {
             PreferenceKeys.THEME_MODE to themeModes.accepts(),
             PreferenceKeys.THEME_PRESET to themePresets.accepts(),
             PreferenceKeys.PURE_BLACK to ::isBoolean,
+            PreferenceKeys.SCAN_SUGGEST_TAGS to ::isBoolean,
+            PreferenceKeys.SCAN_READER to ScanSettingsCodec::isReader,
             PreferenceKeys.DYNAMIC_COLOR to ::isBoolean,
             PreferenceKeys.HOME_START_PAGE to homePages.accepts(LAST_VIEWED),
             PreferenceKeys.HOME_LAST_PAGE to homePages.accepts(),

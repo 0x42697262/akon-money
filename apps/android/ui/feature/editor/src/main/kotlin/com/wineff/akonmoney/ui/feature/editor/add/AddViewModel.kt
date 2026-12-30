@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.Tag
@@ -20,6 +21,8 @@ import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.format.minorToInput
+import com.wineff.akonmoney.ui.core.navigation.DraftResult
+import com.wineff.akonmoney.ui.core.navigation.DraftTarget
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.state.recoverLoad
@@ -70,6 +73,7 @@ data class AddState(
     val canSave: Boolean = false,
     val saving: Boolean = false,
     val dialog: EditorDialog? = null,
+    val draftMode: Boolean = false,
 )
 
 class AddViewModel(
@@ -80,6 +84,7 @@ class AddViewModel(
     currencyRepository: CurrencyRepository,
     preferences: PreferencesRepository,
     clock: Clock,
+    private val target: DraftTarget? = null,
 ) : DraftViewModel(savedState, currencyRepository, clock) {
     private val allCurrencies = MutableStateFlow<List<Currency>>(emptyList())
     private val seededTags = seed.tagIds.isNotEmpty()
@@ -130,6 +135,7 @@ class AddViewModel(
                 canSave = amount is AmountPreview.Value && amount.minor > 0 && !flags.second,
                 saving = flags.second,
                 dialog = flags.first,
+                draftMode = target != null,
             )
         }.recoverLoad(loadRetry) { AddState(today = today, load = LoadState.Error) }
             .stateIn(
@@ -222,17 +228,22 @@ class AddViewModel(
                 val minor = currencyRepository.evaluateAmount(value.expression, value.currency.code)
                 when (val decision = rateForSave(value, main, minor)) {
                     RateDecision.NeedsRate -> Unit
-
-                    is RateDecision.Ready -> {
-                        val saved = expenses.create(expenseDraftOf(value, decision.rate))
-                        eventChannel.send(EditorEvent.Saved(saved))
-                    }
+                    is RateDecision.Ready -> finish(value, minor, decision.rate)
                 }
             } catch (error: DomainError) {
                 eventChannel.send(EditorEvent.Error(error.code))
             } finally {
                 saving.value = false
             }
+        }
+    }
+
+    private suspend fun finish(value: Draft, minor: Long, rate: ExchangeRate?) {
+        val draftTarget = target
+        if (draftTarget != null) {
+            eventChannel.send(EditorEvent.DraftReturned(DraftResult(draftTarget, value.toSeed(), minor, rate)))
+        } else {
+            eventChannel.send(EditorEvent.Saved(expenses.create(expenseDraftOf(value, rate))))
         }
     }
 
