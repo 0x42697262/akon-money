@@ -373,16 +373,34 @@ fn a_balance_header_alone_is_enough_to_drop_its_column() {
     assert_eq!(items(&parsed), [("GROCERY MART", 123_450, true)]);
 }
 
-#[test]
-fn a_running_balance_listed_newest_first_is_never_an_expense() {
-    let parsed = run(&support::running_balance_newest_first());
-    assert_eq!(items(&parsed), [("SHOPEE", 55_550, true), ("MERALCO", 321_000, true), ("GROCERY MART", 123_450, true)]);
+fn balances(parsed: &Parse) -> Vec<(i64, bool, Option<i64>)> {
+    parsed.rows.iter().map(|row| (row.amount_minor, row.maybe_balance, row.other_amount_minor)).collect()
 }
 
 #[test]
-fn a_running_balance_found_by_its_arithmetic_is_never_an_expense() {
-    let parsed = run(&support::running_balance());
-    assert_eq!(items(&parsed), [("GROCERY MART", 123_450, true), ("MERALCO", 321_000, true), ("SHOPEE", 55_550, true)]);
+fn a_running_balance_without_a_header_is_kept_and_flagged_with_the_transaction_amount() {
+    let oldest_first = run(&support::running_balance());
+    assert_eq!(
+        balances(&oldest_first),
+        [
+            (2_876_550, true, Some(-123_450)),
+            (5_376_550, true, Some(2_500_000)),
+            (5_055_550, true, Some(-321_000)),
+            (5_000_000, true, Some(-55_550)),
+        ]
+    );
+    let newest_first = run(&support::running_balance_newest_first());
+    assert_eq!(newest_first.rows.len(), 4);
+    assert!(newest_first.rows.iter().all(|row| row.maybe_balance && row.other_amount_minor.is_some()));
+}
+
+#[test]
+fn a_cut_off_receipts_quantity_rows_keep_their_line_amounts() {
+    let parsed = run(&support::cut_off_quantities());
+    assert_eq!(
+        balances(&parsed),
+        [(5_000, false, None), (10_000, false, None), (15_000, false, None), (20_000, false, None)]
+    );
 }
 
 #[test]

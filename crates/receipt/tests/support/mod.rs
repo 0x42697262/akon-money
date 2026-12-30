@@ -496,6 +496,16 @@ pub fn same_unit_quantities() -> Layout {
         .item("TOTAL", "500.00")
 }
 
+pub fn cut_off_quantities() -> Layout {
+    Layout::new("cut-off-quantities")
+        .text("BAKESHOP")
+        .text("12/11/2026 09:15")
+        .priced("1 @ ENSAYMADA", "50.00", "50.00")
+        .priced("2 @ SPANISH BREAD", "50.00", "100.00")
+        .priced("3 @ CHEESE BREAD", "50.00", "150.00")
+        .priced("4 @ UBE PANDESAL", "50.00", "200.00")
+}
+
 pub fn statement_summary() -> Layout {
     Layout::new("statement-summary")
         .text("CREDIT CARD STATEMENT")
@@ -628,6 +638,7 @@ pub fn all() -> Vec<Layout> {
         running_balance_newest_first(),
         debit_credit_balance_short(),
         same_unit_quantities(),
+        cut_off_quantities(),
         statement_summary(),
         statement_balances_only(),
         bills_payment(),

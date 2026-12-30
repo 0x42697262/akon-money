@@ -125,6 +125,12 @@ pub struct Row {
     pub repaired: bool,
     /// The printed price is above the printed total (kept as printed: decision 13; worth a look).
     pub above_total: bool,
+    /// The amount may be a running balance (the page's last amounts follow balance arithmetic, but
+    /// no BALANCE header says so): kept as printed, for the owner to decide.
+    pub maybe_balance: bool,
+    /// The amount printed before this one on the row: the transaction amount when the row's
+    /// amount is a running balance (`maybe_balance`).
+    pub other_amount_minor: Option<i64>,
 }
 
 /// Where the total came from.
@@ -235,11 +241,17 @@ struct Info {
     amounts: Vec<Amount>,
     pairs: Vec<(String, i64)>,
     repaired: bool,
+    maybe_balance: bool,
 }
 
 impl Info {
     fn last(&self) -> Option<&Amount> {
         self.amounts.last()
+    }
+
+    /// The amount printed before the last one.
+    fn before_last(&self) -> Option<i64> {
+        self.amounts.len().checked_sub(2).and_then(|index| self.amounts.get(index)).map(|amount| amount.minor)
     }
 }
 
@@ -250,6 +262,8 @@ struct Item {
     detail: Option<String>,
     quantity: Option<Quantity>,
     repaired: bool,
+    maybe_balance: bool,
+    other_amount: Option<i64>,
 }
 
 #[derive(Default)]
@@ -379,7 +393,7 @@ fn row_info(row: &VisualRow, exponent: u32) -> Info {
         label = format!("{label} {tail}").trim().to_string();
     }
     let label = trim_label(&without_leading_number(&label));
-    Info { text, label, amounts, pairs, repaired }
+    Info { text, label, amounts, pairs, repaired, maybe_balance: false }
 }
 
 fn parse_milli(text: &str) -> Option<u64> {
@@ -728,21 +742,23 @@ fn mark_columns(rows: &[VisualRow], infos: &mut [Info]) {
     }
 }
 
-/// A running balance without a header: rows with two amounts whose last amount changes, row
-/// after row, by exactly the amount before it on one of the two rows (`28,765.50` → `53,765.50`
-/// after `+25,000.00`; oldest or newest first).
-/// When that holds for at least two steps and most of them, the last amounts are balances and
-/// are dropped. Only on a page without a printed total: a receipt's quantity rows (`2 @ 50.00
-/// 100.00`, `3 @ 50.00 150.00`) can follow the same arithmetic.
-fn drop_running_balance(infos: &mut [Info]) {
+/// A possible running balance without a header: rows with two amounts whose last amount changes,
+/// row after row, by exactly the amount before it on one of the two rows (`28,765.50` →
+/// `53,765.50` after `+25,000.00`; oldest or newest first), for at least two steps and most of
+/// them. Arithmetic alone never drops an amount: the rows keep their last amount and are flagged
+/// `maybe_balance` (with the amount before it) for the owner to decide. Only a BALANCE header
+/// drops a column ([`mark_columns`]). Quantity rows (`3 @ 50.00 150.00`: the amount a multiple of
+/// the one before it) never count, and the rule runs only on pages without a printed total.
+fn flag_running_balance(infos: &mut [Info]) {
     let pairs: Vec<(usize, i64, i64)> = infos
         .iter()
         .enumerate()
         .filter_map(|(index, info)| {
             let count = info.amounts.len();
-            let last = info.amounts.get(count.checked_sub(1)?)?;
-            let before = info.amounts.get(count.checked_sub(2)?)?;
-            Some((index, before.minor, last.minor))
+            let last = info.amounts.get(count.checked_sub(1)?)?.minor;
+            let before = info.amounts.get(count.checked_sub(2)?)?.minor;
+            let quantity_row = before > 0 && last > before && last.checked_rem(before) == Some(0);
+            (!quantity_row).then_some((index, before, last))
         })
         .collect();
     let steps = pairs.windows(2).filter_map(|window| match window {
@@ -760,8 +776,7 @@ fn drop_running_balance(infos: &mut [Info]) {
     }
     for (index, _, _) in pairs {
         if let Some(info) = infos.get_mut(index) {
-            info.amounts.pop();
-            info.pairs.pop();
+            info.maybe_balance = true;
         }
     }
 }
@@ -822,7 +837,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let total_printed =
         roles.iter().zip(&infos).any(|(role, info)| matches!(role, Some((Role::Total, _))) && !info.amounts.is_empty());
     if !total_printed {
-        drop_running_balance(&mut infos);
+        flag_running_balance(&mut infos);
     }
     let purchase = purchase_date(&rows, options.today);
     let mut right_edges: Vec<f64> = infos
@@ -866,6 +881,8 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 detail: None,
                 quantity: None,
                 repaired: info.repaired,
+                maybe_balance: info.maybe_balance,
+                other_amount: info.maybe_balance.then(|| info.before_last()).flatten(),
             });
             continue;
         }
@@ -893,14 +910,23 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 }
             }
         }
-        let unit = info.amounts.len().checked_sub(2).and_then(|second| info.amounts.get(second)).map(|unit| unit.minor);
+        let unit = info.before_last().filter(|_| !info.maybe_balance);
         let quantity = unit.and_then(|unit| {
             let count = amount.checked_div(unit)?;
             (unit > 0 && amount.checked_rem(unit)? == 0 && count > 1)
                 .then(|| Some(Quantity { milli: u64::try_from(count).ok()?.checked_mul(MILLI)?, unit_minor: unit }))
                 .flatten()
         });
-        items.push(Item { name: collapse(&name), amount, row: index, detail: None, quantity, repaired: info.repaired });
+        items.push(Item {
+            name: collapse(&name),
+            amount,
+            row: index,
+            detail: None,
+            quantity,
+            repaired: info.repaired,
+            maybe_balance: info.maybe_balance,
+            other_amount: info.maybe_balance.then(|| info.before_last()).flatten(),
+        });
     }
     let list_mode = debits_are_purchases(&summary, items.len(), &debits);
     let ambiguous_signs = list_mode && !items.is_empty();
@@ -939,6 +965,8 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 included: true,
                 repaired: item.repaired,
                 above_total: printed_total.is_some_and(|total| item.amount > total),
+                maybe_balance: item.maybe_balance,
+                other_amount_minor: item.other_amount,
             }
         })
         .collect();
@@ -953,6 +981,8 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         included,
         repaired: false,
         above_total: false,
+        maybe_balance: false,
+        other_amount_minor: None,
     };
     if let Some((label, minor)) = &summary.service {
         out.push(summary_row(RowKind::Service, label, *minor, true));
@@ -986,6 +1016,8 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
             included: true,
             repaired: false,
             above_total: false,
+            maybe_balance: false,
+            other_amount_minor: None,
         }];
     }
     let rows_sum = checked_sum(out.iter().filter(|row| row.included).map(|row| row.amount_minor));
