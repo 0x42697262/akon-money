@@ -9,6 +9,8 @@
     <string name="settings_tags_summary">Editable tag IDs, most-used count</string>
     <string name="settings_currency">Currency</string>
     <string name="settings_currency_summary">Main currency, exchange rates</string>
+    <string name="settings_scanning">Scanning</string>
+    <string name="settings_scanning_summary">Suggested tags, text reader, test speed</string>
     <string name="settings_backup">Backup and restore</string>
     <string name="settings_backup_summary">Database backups, CSV</string>
     <string name="settings_advanced">Advanced</string>

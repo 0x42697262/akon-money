@@ -50,7 +50,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class SettingsItem { Appearance, General, Tags, Currency, Backup, Advanced }
+enum class SettingsItem { Appearance, General, Tags, Currency, Scanning, Backup, Advanced }
 
 sealed interface StartChoice<out P> {
     data object LastViewed : StartChoice<Nothing>
