@@ -11,8 +11,10 @@ import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.EventLog
 import com.wineff.akonmoney.data.core.FfiCore
 import com.wineff.akonmoney.data.currency.CurrencyRepositoryImpl
+import com.wineff.akonmoney.data.debuglog.AndroidProcessExits
 import com.wineff.akonmoney.data.debuglog.DebugLogFile
 import com.wineff.akonmoney.data.debuglog.DebugLogRepositoryImpl
+import com.wineff.akonmoney.data.debuglog.ProcessExitLog
 import com.wineff.akonmoney.data.expense.DateRepairRepositoryImpl
 import com.wineff.akonmoney.data.expense.ExpenseRepositoryImpl
 import com.wineff.akonmoney.data.impulse.ImpulseRepositoryImpl
@@ -65,6 +67,7 @@ import com.wineff.akonmoney.ffi.SyncConfig
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Clock
 
@@ -149,8 +152,23 @@ class DataLayer internal constructor(
     val sync: SyncRepository = syncImpl
     val workerFactory: WorkerFactory = SyncWorkerFactory { sync }
 
+    private val processExits =
+        ProcessExitLog(
+            source = AndroidProcessExits(appContext),
+            checkpoint = File(appContext.noBackupFilesDir, DebugLogConstants.PROCESS_EXITS_CHECKPOINT),
+            log = log,
+            isEnabled = { log.isEnabled },
+            zone = clock::getZone,
+        )
+    private val startScope = scope
+    private val startDispatcher = dispatcher
+
     init {
         syncAfterLocalWrites(runner.localWrites, syncImpl::onLocalWrite, scope)
+    }
+
+    fun recordProcessExits() {
+        startScope.launch(startDispatcher) { processExits.recordSinceLastCheck() }
     }
 
     suspend fun onAppOpened() = syncImpl.onAppOpened()

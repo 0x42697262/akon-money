@@ -77,6 +77,10 @@ class DataAppContainer(context: Context, syncConfiguration: SyncConfiguration?) 
     private val scope: CoroutineScope = applicationScope(Dispatchers.Default, ::recordBackgroundFailure)
     private val data: DataLayer = DataLayer(context, scope, clock = clock, syncConfiguration = syncConfiguration)
 
+    init {
+        data.recordProcessExits()
+    }
+
     override val expenses: ExpenseRepository get() = data.expenses
     override val dateRepair: DateRepairRepository get() = data.dateRepair
     override val tags: TagRepository get() = data.tags
