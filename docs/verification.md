@@ -600,6 +600,14 @@ variables `AKON_SYNC_SERVER_URL` and `AKON_SYNC_SERVER_KEY`.
   the app, more entries appear (no amounts, notes or names) and Advanced shows "N entries · size".
 - [ ] **Export** saves `akon-money-debug.txt` → "Debug log exported". **Clear** → "Clear debug log?" →
   "Debug log cleared"; Clear is disabled when the log is empty.
+- [ ] After a crash (Android 11+), with debug logging on: open the app again, then **Export** the
+  debug log. It has one `ERROR app process_exit` line per crash, native crash or ANR since the last
+  start: `reason="crash"` with `status=` and `exception=` and `root_cause=` (class names only,
+  e.g. `java.lang.NoSuchMethodError`), `reason="crash_native"` with `signal=` (11 is SIGSEGV, 6 is
+  SIGABRT), `reason="anr"` with `status=`, each with its own `at=` time. No message text, amount or
+  note. Opening the app again adds no second line for the same crash.
+- [ ] With debug logging off when the app crashes and on at the next start, that start still
+  records the crash; while logging stays off nothing is recorded.
 
 ## Errors, time format and large text
 
