@@ -38,10 +38,20 @@ so its numbers are an upper bound until a held-out set is labeled.
     VAT row is included and can be unchecked;
   - discount lines are seen and ignored: every item keeps its printed price, even one above the
     printed total (the row is marked `above_total`), and no discount is ever applied implicitly;
-  - payments, credits and change are never rows: tender lines, `+` amounts, a `CR` mark, credit
-    words (payment, credit, refund, reversal, cashback, deposit, "thank you"), the credit column
-    of a debit/credit statement, and the positive amounts of a list without a printed total
-    whose purchases are debits (more negative amounts than positive ones, at least two);
+  - payments, credits and change are never rows: tender lines, `+` amounts, a `CR` mark (in the
+    amount's box or the next one), the credit column of a statement, and the positive amounts of
+    a list whose purchases are debits (no positive amount; or a printed total, positive or
+    negative, that is the negative amounts' sum; or, without a printed total, at least two
+    negative amounts and more negative than positive ones). Credit words (payment, credit,
+    refund, reversal, cashback, deposit) mark a positive amount as a credit only on a page
+    without a printed total ("thank you" on any page); they never veto a signed debit ("BILLS
+    PAYMENT MERALCO -₱2,500.00" is an expense) or a receipt item ("BOTTLE DEPOSIT 10.00"). When a
+    list drops unmarked amounts of the other sign, the review warns (`AmbiguousSigns`);
+  - balances are never expenses or totals: balance lines (statement, previous, outstanding,
+    running balance, credit limit, available credit, minimum due), a balance column under a
+    header naming at least two columns (DEBIT, CREDIT, BALANCE, AMOUNT; each amount belongs to
+    the nearest header), and, on a page without a printed total, a running balance found by its
+    arithmetic (each balance changes by the row's amount, oldest or newest first);
   - no items = one row with the total (a card-terminal slip); its row note is empty, because the
     store name goes in the "note for every row";
   - the printed total is information only: the review shows the rows' sum against it;
@@ -53,13 +63,15 @@ so its numbers are an upper bound until a held-out set is labeled.
   item-count guard; the Philippine keyword table, matched on whole leading words (`CASH
   TENDERED` and `PAYMENTS` match, `CASHEW NUTS` does not); cash − change to pick the total; dates in the
   Philippine forms, never in the future, at most two years old. Added for lists: per-row dates
-  (with or without a year; a row's own date never stays in its name), purchases shown as debits
+  (with or without a year; a row's own date is cut from its name in a dated list, when it has a
+  year, or when it leads the name on a page without a printed total, so `MAY 5 NOODLES PACK` on a
+  receipt keeps its name), purchases shown as debits
   (`-₱1,234.50`, `−450.00`, `– 1,234.50`), and the credits above. M0's rule that dropped every
   item priced above the printed total is gone (it applied discounts implicitly).
 - **Money is integer minor units from the OCR text on** (no floats); every sum is checked; the
   crate follows the `store` no-panic and checked-arithmetic lints (it runs in the `.so`).
 - **No English from Rust:** problems are codes (`Unreadable`, `NoRows`, `NoDate`,
-  `RowsDifferFromTotal`, `SeveralReceipts`) in the parse result, not errors; printed labels are passed through as
+  `RowsDifferFromTotal`, `SeveralReceipts`, `AmbiguousSigns`) in the parse result, not errors; printed labels are passed through as
   printed. A save fails with the normal expense `ErrorCode`s.
 - **Notes** (decisions 23, 26, 27): no store field; an optional "note for every row" goes first
   (prefilled with a detected store name), then the row's note; over 64 characters (one constant,
@@ -74,9 +86,13 @@ so its numbers are an upper bound until a held-out set is labeled.
 - **Duplicates** (decision 22: any row can be flagged): an existing expense with the same amount
   and currency and a local date within one day (device zone). The words of the "note for every
   row" are left out on both sides, so two items from one store never agree by the store alone.
-  `Likely` when the item words agree (Jaccard ≥ ½); `Possible` when the row or the expense has no
-  item words (amount and date only); different item words are not a duplicate. A flagged row
-  stays included until Skip.
+  `Likely` when the item words agree (Jaccard ≥ ½), or when a row without item words (a slip) has
+  a store whose words are in the expense's note; `Possible` when the row or the expense has no
+  item words (amount and date only), including a slip against another store's expense, kept on
+  purpose: a manual entry often names no store, and a missed duplicate counts the money twice
+  while a possible flag costs one tap. Different item words are not a duplicate. A likely match
+  beats a possible one, then the closest date, then the newest id. A flagged row stays included
+  until Skip.
 
 ## Consequences
 
@@ -90,6 +106,9 @@ so its numbers are an upper bound until a held-out set is labeled.
   add up (a passing check still does not prove every row right).
 - The store crate depends on `crates/receipt` for the note tokens and the note limit, so the
   history matching, the duplicate check and the parser share one normalization and one limit.
+- Jaccard ≥ ½ on item words misses a re-scan of a row whose note was edited at save time
+  ("Chicken adobo" against "CHKN ADOBO"); that is the price of not flagging different items from
+  one store. Revisit if a missed duplicate is reported.
 - Amounts are read only with exactly two printed decimals (`1,200.00`). A receipt in a currency
   printed without them (JPY `¥1,200`) or with three decimals reads no amount: nothing wrong is
   saved, and the review shows "No expenses found". Non-PHP main currencies need a rule first.
