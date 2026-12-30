@@ -27,6 +27,7 @@ private const val SECRET = "Jollibee 2 x 195.00 card 4111"
 private class RecordingLog : DebugLogRepository {
     val lines = mutableListOf<String>()
     val levels = mutableListOf<LogLevel>()
+    val fields = mutableListOf<Map<String, Any?>>()
 
     override fun info(): Flow<DebugLogInfo> = emptyFlow()
 
@@ -40,6 +41,7 @@ private class RecordingLog : DebugLogRepository {
 
     override fun record(level: LogLevel, service: String, event: String, fields: Map<String, Any?>) {
         levels += level
+        this.fields += fields
         lines += "$service ${DebugLogFormat.event(event, fields)}"
     }
 }
@@ -86,6 +88,20 @@ class ProcessExitLogTest {
             log.lines,
         )
         assertEquals(List(3) { LogLevel.Error }, log.levels)
+    }
+
+    @Test
+    fun `an event carries only the reason, the time, the status or signal and the class names`() {
+        recorder(FakeExits(listOf(javaCrash, nativeCrash, anr))).recordSinceLastCheck()
+
+        assertEquals(
+            listOf(
+                listOf("reason", "at", "status", "exception", "root_cause"),
+                listOf("reason", "at", "signal"),
+                listOf("reason", "at", "status"),
+            ),
+            log.fields.map { it.keys.toList() },
+        )
     }
 
     @Test

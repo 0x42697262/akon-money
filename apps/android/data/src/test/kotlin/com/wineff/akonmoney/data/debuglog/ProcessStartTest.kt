@@ -32,6 +32,9 @@ private const val CRASHED_AT = 1_798_000_000_000L
 private const val WAIT_MILLIS = 5_000L
 private const val POLL_MILLIS = 20L
 private const val CHECKPOINT_FILE = "process-exits-checked"
+private const val ANR_AT = CRASHED_AT + 60_000L
+private const val SECRET = "Jollibee 2 x 195.00 card 4111"
+private val SECRET_PARTS = listOf("Jollibee", "195", "4111", "card")
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -88,6 +91,43 @@ class ProcessStartTest {
         waitFor { File(context.noBackupFilesDir, CHECKPOINT_FILE).exists() }
         assertEquals(CRASHED_AT.toString(), File(context.noBackupFilesDir, CHECKPOINT_FILE).readText())
         assertFalse(File(context.filesDir, CHECKPOINT_FILE).exists())
+    }
+
+    @Test
+    fun `an exit's description never reaches the debug log`() {
+        val shadow = shadowOf(context.getSystemService(ActivityManager::class.java))
+        listOf(
+            ApplicationExitInfo.REASON_CRASH to CRASHED_AT,
+            ApplicationExitInfo.REASON_ANR to ANR_AT,
+        ).forEach { (reason, timestamp) ->
+            shadow.addApplicationExitInfo(
+                ApplicationExitInfoBuilder
+                    .newBuilder()
+                    .setProcessName(context.packageName)
+                    .setReason(reason)
+                    .setTimestamp(timestamp)
+                    .setDescription(SECRET)
+                    .setProcessStateSummary("java.lang.IllegalStateException".encodeToByteArray())
+                    .build(),
+            )
+        }
+        val data = dataLayer()
+        runBlocking { data.debugLog.setEnabled(true) }
+
+        data.recordProcessExits()
+
+        waitFor { runBlocking { data.debugLog.lines().first() }.count { it.contains("process_exit") } == 2 }
+        val lines = runBlocking { data.debugLog.lines().first() }.filter { it.contains("process_exit") }
+        assertEquals(2, lines.size, "$lines")
+        assertEquals(
+            listOf(
+                "process_exit reason=\"crash\" at=\"2026-12-23 12:26:40.000\" status=0 " +
+                    "exception=\"java.lang.IllegalStateException\"",
+                "process_exit reason=\"anr\" at=\"2026-12-23 12:27:40.000\" status=0",
+            ),
+            lines.map { "process_exit" + it.substringAfter("process_exit") },
+        )
+        lines.forEach { line -> SECRET_PARTS.forEach { part -> assertFalse(line.contains(part), line) } }
     }
 
     @Test
