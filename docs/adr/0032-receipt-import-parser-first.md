@@ -2,7 +2,7 @@
 
 - Status: accepted (M1a built: the Rust parser, the store support and the FFI; the Android
   screens and the OCR are M1b)
-- Recorded from: the owner's receipt-import decisions 1–32 and the approved v3 mockup (local
+- Recorded from: the owner's receipt-import decisions 1–33 (33: never silently drop or merge a purchase row) and the approved v3 mockup (local
   planning notes, `docs/planning/receipts/`, gitignored), and the M0 measurement on the owner's
   23 receipts (`docs/planning/receipts/m0/report.md`, aggregate numbers only)
 
@@ -36,33 +36,39 @@ so its numbers are an upper bound until a held-out set is labeled.
     already add up to the printed total); a total that was not printed (subtotal + service + tax,
     or the rows' sum) is never evidence; VAT added on top is a normal tax row; when unsure the
     VAT row is included and can be unchecked;
-  - discount lines are seen and ignored: every item keeps its printed price, even one above the
-    printed total (the row is marked `above_total`), and no discount is ever applied implicitly;
-  - **never silently drop or merge a purchase row** (round 4): when the parser is unsure whether
-    an amount is a balance or a credit, it keeps the row with a reason flag (`maybe_balance`,
-    `maybe_credit`) and the review shows it flagged (a `maybe_credit` row unchecked). A wrong row
-    the owner deletes is better than a purchase silently lost;
-  - payments, credits and change are never rows when the page says so: tender lines, `+`
-    amounts, a `CR` mark (in the amount's box or the next one), the credit column of a
-    statement, "thank you", and credit words (payment, credit, refund, reversal, cashback,
-    deposit) on a positive amount of a page without a printed total. Credit words never veto a
-    signed debit ("BILLS PAYMENT MERALCO -₱2,500.00" is an expense);
-  - possible credits are kept unchecked as `maybe_credit`: a credit word on a page with a printed
-    total (unless the rows add up to the total only with it: then it is a purchase, "BOTTLE
-    DEPOSIT 10.00"); the unmarked positive amounts of a list whose purchases are debits (no
-    positive amount; or a printed total, positive or negative, that is the negative amounts'
-    sum; or, without a printed total, at least two negative amounts and more negative than
-    positive ones); and the unmarked negative amounts beside purchases on a page without a
-    printed total. The review also warns (`AmbiguousSigns`). A receipt's negative lines (with a
-    printed total) are discounts or voids and stay ignored (decision 13);
-  - balances are never expenses or totals: balance lines (statement, previous, outstanding,
-    running balance, credit limit, available credit, minimum due), a statement's summary total
-    (TOTAL AMOUNT DUE) printed above its transactions (a total with no item row above it and at
-    least two dated item rows below), and a balance column under a header naming at least two
-    columns (DEBIT, CREDIT, BALANCE, AMOUNT; each amount belongs to the nearest header). Balance
-    arithmetic alone (each amount changes by the one before it, oldest or newest first, on a
-    page without a printed total, quantity rows excluded) never drops an amount: the rows are
-    kept and flagged `maybe_balance` with the amount printed before it (`other_amount_minor`);
+  - discount lines are seen and ignored (decision 13): every item keeps its printed price and no
+    discount is ever applied implicitly;
+  - **decision 33, by construction: every money token on the page ends up in exactly one
+    place** (round 5). Rules only move a token between three buckets, and a final sweep turns
+    every token no rule placed into a flagged row, so nothing can be dropped and no two amounts
+    can merge into one row. A property test checks it on generated pages and on every fixture
+    (`count(tokens) == rows + lines`, value for value), and the eval runner checks it on the
+    owner's receipts:
+    - **(a) a checked row:** a confident item, tax or service charge;
+    - **(b) a recognized line** (`Parse.lines`, "Not used" in the review, where the owner can
+      still add one as a row) with its reason: total, subtotal, VAT breakdown, tender, credit
+      (a `+` amount, a `CR` mark in the amount's box or the next, the credit column of a
+      statement, "thank you"), item count, discount (a discount line, or unlabeled negative lines
+      that reconcile the items with the printed total), balance (only with a header word:
+      balance lines, a BALANCE column, a statement's amount due above its dated transactions),
+      a quantity row's unit price, a leading quantity, points, rounding, zero;
+    - **(c) an unchecked row with a flag**, for the owner to decide: `maybe_balance` (balance
+      arithmetic without a header; the transaction amount on the same row is its own checked
+      row), `maybe_credit` (a credit word without a mark, on any page; an unmarked amount of the
+      other sign), `maybe_summary` (an amount due above undated rows), `maybe_duplicate_line`
+      (an unplaced amount that repeats a row or a total), `unparsed_line` (outside the amount
+      column, after the total, beside a row's own amount, on a header line), `above_total`
+      (above the printed total plus every negative line on the page), `vat_inside`
+      (decision 30's "Include anyway"). **Every flagged row starts unchecked.**
+  - lists: rows that print a numeric date and a time before the name are rows (one each); rows
+    after a first total in a list are kept (`RowsAfterTotal`); header words (DATE, TIME,
+    TERMINAL, BATCH, MERCHANT…) mark a header line only with their usual marker (`:`, `#`, `NO`,
+    `ID`), so "NAIA TERMINAL 3 PARKING" and "DATE NIGHT RESTO" stay rows; credit words never
+    veto a signed debit ("BILLS PAYMENT MERALCO -₱2,500.00" is an expense); a list whose
+    purchases are debits (no positive amount; or a printed total, positive or negative, that is
+    the negative amounts' sum; or, without a printed total, at least two negative amounts and
+    more negative than positive ones) keeps its positive amounts unchecked as `maybe_credit`
+    (`AmbiguousSigns`); possible running balances raise `PossibleBalances`;
   - no items = one row with the total (a card-terminal slip); its row note is empty, because the
     store name goes in the "note for every row";
   - the printed total is information only: the review shows the rows' sum against it;
@@ -82,7 +88,8 @@ so its numbers are an upper bound until a held-out set is labeled.
 - **Money is integer minor units from the OCR text on** (no floats); every sum is checked; the
   crate follows the `store` no-panic and checked-arithmetic lints (it runs in the `.so`).
 - **No English from Rust:** problems are codes (`Unreadable`, `NoRows`, `NoDate`,
-  `RowsDifferFromTotal`, `SeveralReceipts`, `AmbiguousSigns`) in the parse result, not errors; printed labels are passed through as
+  `RowsDifferFromTotal`, `SeveralReceipts`, `AmbiguousSigns`, `RowsAfterTotal`,
+  `PossibleBalances`), row flags and line reasons are enums, in the parse result, not errors; printed labels are passed through as
   printed. A save fails with the normal expense `ErrorCode`s.
 - **Notes** (decisions 23, 26, 27): no store field; an optional "note for every row" goes first
   (prefilled with a detected store name), then the row's note; over 64 characters (one constant,
