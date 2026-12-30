@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.ui.core.navigation.DraftResult
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import java.time.LocalDate
 import java.time.LocalTime
@@ -104,6 +105,8 @@ sealed interface EditorEvent {
     data class Duplicate(val seed: ExpenseSeed) : EditorEvent
 
     data class Deleted(val expense: Expense) : EditorEvent
+
+    data class DraftReturned(val result: DraftResult) : EditorEvent
 
     data object Close : EditorEvent
 

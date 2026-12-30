@@ -109,7 +109,15 @@ fun EditContent(
     if (state.dialog == EditorDialog.Discard) {
         ConfirmDialog(
             title = stringResource(R.string.edit_discard_title),
-            text = stringResource(R.string.edit_discard_text),
+            text = stringResource(
+                if (state.target !=
+                    null
+                ) {
+                    R.string.edit_draft_discard_text
+                } else {
+                    R.string.edit_discard_text
+                },
+            ),
             confirmLabel = stringResource(R.string.edit_discard_confirm),
             onConfirm = actions.onDiscard,
             onDismissRequest = actions.onKeepEditing,
@@ -122,16 +130,14 @@ fun EditContent(
 private fun EditTopBar(state: EditState, actions: EditActions, menuInitiallyExpanded: Boolean) {
     var menuExpanded by remember { mutableStateOf(menuInitiallyExpanded) }
     TopAppBar(
-        title = {
-            Text(text = stringResource(if (state.isNew) R.string.edit_new_title else R.string.edit_title))
-        },
+        title = { Text(text = stringResource(titleOf(state))) },
         navigationIcon = {
             IconButton(onClick = actions.onBack) {
                 Icon(AkonIcons.Close, contentDescription = stringResource(R.string.edit_close))
             }
         },
         actions = {
-            if (!state.isNew && state.draft != null) {
+            if (state.hasMenu && state.draft != null) {
                 Box {
                     IconButton(onClick = { menuExpanded = true }, modifier = Modifier.testTag(TestTags.EDIT_MENU)) {
                         Icon(
@@ -140,7 +146,7 @@ private fun EditTopBar(state: EditState, actions: EditActions, menuInitiallyExpa
                             stringResource(CoreR.string.action_menu_overflow_description),
                         )
                     }
-                    EditMenu(menuExpanded, { menuExpanded = false }, actions)
+                    EditMenu(menuExpanded, { menuExpanded = false }, actions, draftRow = state.target != null)
                 }
             }
             Button(
@@ -153,18 +159,21 @@ private fun EditTopBar(state: EditState, actions: EditActions, menuInitiallyExpa
 }
 
 @Composable
-private fun EditMenu(expanded: Boolean, onDismiss: () -> Unit, actions: EditActions) {
+private fun EditMenu(expanded: Boolean, onDismiss: () -> Unit, actions: EditActions, draftRow: Boolean) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (!draftRow) {
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.edit_duplicate)) },
+                leadingIcon = { Icon(AkonIcons.ContentCopy, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    actions.onDuplicate()
+                },
+            )
+        }
+        val deleteLabel = if (draftRow) R.string.edit_draft_delete else R.string.edit_delete
         DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.edit_duplicate)) },
-            leadingIcon = { Icon(AkonIcons.ContentCopy, contentDescription = null) },
-            onClick = {
-                onDismiss()
-                actions.onDuplicate()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.edit_delete), color = MaterialTheme.colorScheme.error) },
+            text = { Text(text = stringResource(deleteLabel), color = MaterialTheme.colorScheme.error) },
             leadingIcon = { Icon(AkonIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             onClick = {
                 onDismiss()
@@ -207,7 +216,34 @@ private fun EditForm(state: EditState, draft: Draft, actions: EditActions, modif
             )
         }
         InfoLines(state)
+        DraftFooter(state)
     }
+}
+
+private fun titleOf(state: EditState): Int {
+    val target = state.target
+    return when {
+        target != null && target.isNewRow -> R.string.edit_draft_add_title
+        target != null -> R.string.edit_title
+        state.isNew -> R.string.edit_new_title
+        else -> R.string.edit_title
+    }
+}
+
+@Composable
+private fun DraftFooter(state: EditState) {
+    val target = state.target ?: return
+    Text(
+        text =
+        if (target.isNewRow) {
+            stringResource(R.string.edit_draft_new_row)
+        } else {
+            stringResource(R.string.edit_draft_row, target.position + 1, target.count)
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag(TestTags.EDIT_DRAFT_FOOTER),
+    )
 }
 
 @Composable
