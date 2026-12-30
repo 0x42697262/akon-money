@@ -180,15 +180,51 @@ pub(crate) fn similar_at_least(left: &str, right: &str, percent: usize) -> bool 
         >= percent.saturating_mul(total)
 }
 
-/// The role and keyword of a label: an exact or prefix match first, then a fuzzy match of the
-/// label's start for keywords of at least five letters (OCR's `T0TAL`, `SUBT0TAL`).
+/// The label normalized like [`norm`], and where its words end in it: at punctuation or spaces
+/// and between letters and digits (`VAT12%` ends words at 3 and 5).
+fn words_of(label: &str) -> (String, Vec<usize>) {
+    let mut normalized = String::new();
+    let mut ends = Vec::new();
+    let mut previous_digit: Option<bool> = None;
+    for ch in label.chars().flat_map(char::to_uppercase) {
+        if !ch.is_ascii_alphanumeric() {
+            if previous_digit.take().is_some() {
+                ends.push(normalized.len());
+            }
+            continue;
+        }
+        let digit = ch.is_ascii_digit();
+        if previous_digit.is_some_and(|was_digit| was_digit != digit) {
+            ends.push(normalized.len());
+        }
+        previous_digit = Some(digit);
+        normalized.push(ch);
+    }
+    if previous_digit.is_some() {
+        ends.push(normalized.len());
+    }
+    (normalized, ends)
+}
+
+/// Whether the first `len` characters are whole words, a plural "S" allowed (`PAYMENTS`).
+fn whole_words(normalized: &str, ends: &[usize], len: usize) -> bool {
+    ends.contains(&len)
+        || (normalized.get(len..len.saturating_add(1)) == Some("S") && ends.contains(&len.saturating_add(1)))
+}
+
+/// The role and keyword of a label: the keyword must be the label's leading whole words
+/// (`CASH TENDERED` and `PAYMENTS` match, `CASHEW NUTS` does not), matched exactly or, for keywords of at
+/// least five letters, fuzzily (OCR's `T0TAL AMOUNT`, `SUBT0TAL`).
 pub(crate) fn classify(label: &str) -> Option<(Role, &'static str)> {
-    let normalized = norm(label);
+    let (normalized, ends) = words_of(label);
     if normalized.is_empty() {
         return None;
     }
     for (role, keywords) in KEYWORDS {
-        if let Some(keyword) = keywords.iter().find(|keyword| normalized.starts_with(**keyword)) {
+        let found = keywords
+            .iter()
+            .find(|keyword| normalized.starts_with(**keyword) && whole_words(&normalized, &ends, keyword.len()));
+        if let Some(keyword) = found {
             return Some((*role, keyword));
         }
     }
@@ -198,7 +234,7 @@ pub(crate) fn classify(label: &str) -> Option<(Role, &'static str)> {
     for (role, keywords) in KEYWORDS {
         for keyword in keywords.iter().filter(|keyword| keyword.len() >= FUZZY_MIN_LEN) {
             let start: String = normalized.chars().take(keyword.len()).collect();
-            if similar_at_least(&start, keyword, FUZZY_MIN_PERCENT) {
+            if whole_words(&normalized, &ends, start.len()) && similar_at_least(&start, keyword, FUZZY_MIN_PERCENT) {
                 return Some((*role, keyword));
             }
         }
@@ -223,6 +259,22 @@ mod tests {
         assert_eq!(classify("CHANGE"), Some((Role::Tender, "CHANGE")));
         assert_eq!(classify("Chicken Adobo"), None);
         assert_eq!(classify("..."), None);
+    }
+
+    #[test]
+    fn keywords_match_whole_leading_words_only() {
+        assert_eq!(classify("CASHEW NUTS"), None);
+        assert_eq!(classify("DISCOVERY TOY"), None);
+        assert_eq!(classify("TAXI TOY CAR"), None);
+        assert_eq!(classify("LESSON BOOK"), None);
+        assert_eq!(classify("SALESIAN CAP"), None);
+        assert_eq!(classify("CASH TENDERED"), Some((Role::Tender, "CASH")));
+        assert_eq!(classify("SERVICE CHARGE10%"), Some((Role::Service, "SERVICECHARGE")));
+        assert_eq!(classify("VAT12%"), Some((Role::Vat, "VAT12")));
+        assert_eq!(classify("TOTALDUE"), Some((Role::Total, "TOTALDUE")));
+        assert_eq!(classify("Sub Total"), Some((Role::Subtotal, "SUBTOTAL")));
+        assert_eq!(classify("Payments"), Some((Role::Tender, "PAYMENT")));
+        assert_eq!(classify("Discounts 5%"), Some((Role::Discount, "DISCOUNT")));
     }
 
     #[test]
