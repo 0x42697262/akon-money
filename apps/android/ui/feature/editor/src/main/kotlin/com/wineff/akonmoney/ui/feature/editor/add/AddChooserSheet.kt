@@ -40,7 +40,10 @@ fun AddChooserSheet(onDismiss: () -> Unit) {
         } else {
             AddChooserContent(
                 onScan = { choosingSource = true },
-                onAddExpense = { navigator.navigate(Route.AddExpense()) },
+                onAddExpense = {
+                    onDismiss()
+                    navigator.navigate(Route.AddExpense())
+                },
             )
         }
     }
