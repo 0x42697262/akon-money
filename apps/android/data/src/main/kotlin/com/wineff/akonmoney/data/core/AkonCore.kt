@@ -4,6 +4,11 @@ import com.wineff.akonmoney.ffi.BackupSummaryOut
 import com.wineff.akonmoney.ffi.CurrencyOut
 import com.wineff.akonmoney.ffi.HttpSender
 import com.wineff.akonmoney.ffi.KeystoreSealer
+import com.wineff.akonmoney.ffi.OcrPageInput
+import com.wineff.akonmoney.ffi.ReceiptNoteOut
+import com.wineff.akonmoney.ffi.ReceiptParseOut
+import com.wineff.akonmoney.ffi.ReviewAmountInput
+import com.wineff.akonmoney.ffi.ReviewTotalsOut
 import com.wineff.akonmoney.ffi.SpendingTierOut
 import com.wineff.akonmoney.ffi.Store
 import com.wineff.akonmoney.ffi.StoreInterface
@@ -25,6 +30,10 @@ import com.wineff.akonmoney.ffi.inspectBackup as ffiInspectBackup
 import com.wineff.akonmoney.ffi.isKnownZone as ffiIsKnownZone
 import com.wineff.akonmoney.ffi.legacyMajorToMinor as ffiLegacyMajorToMinor
 import com.wineff.akonmoney.ffi.minorToLegacyMajor as ffiMinorToLegacyMajor
+import com.wineff.akonmoney.ffi.parseReceipt as ffiParseReceipt
+import com.wineff.akonmoney.ffi.receiptNote as ffiReceiptNote
+import com.wineff.akonmoney.ffi.receiptReviewTotals as ffiReceiptReviewTotals
+import com.wineff.akonmoney.ffi.receiptSharedNoteMaxChars as ffiReceiptSharedNoteMaxChars
 import com.wineff.akonmoney.ffi.spendingTiers as ffiSpendingTiers
 import com.wineff.akonmoney.ffi.whatIfApply as ffiWhatIfApply
 import com.wineff.akonmoney.ffi.whatIfGoal as ffiWhatIfGoal
@@ -69,6 +78,19 @@ internal interface AkonCore : AutoCloseable {
     fun whatIfRules(exponent: Int): WhatIfRulesOut
 
     fun syncClient(config: SyncConfig, sealer: KeystoreSealer, sender: HttpSender): SyncClientInterface? = null
+
+    fun parseReceipt(page: OcrPageInput, zoneId: String, currencyCode: String): ReceiptParseOut =
+        ffiParseReceipt(page, zoneId, currencyCode)
+
+    fun receiptNote(sharedNote: String, rowNote: String): ReceiptNoteOut = ffiReceiptNote(sharedNote, rowNote)
+
+    fun receiptSharedNoteMaxChars(): Int = ffiReceiptSharedNoteMaxChars().toInt()
+
+    fun receiptReviewTotals(
+        rows: List<ReviewAmountInput>,
+        currencyCode: String,
+        printedTotalMinor: Long?,
+    ): ReviewTotalsOut = ffiReceiptReviewTotals(rows, currencyCode, printedTotalMinor)
 }
 
 internal class FfiCore(path: String) : AkonCore {

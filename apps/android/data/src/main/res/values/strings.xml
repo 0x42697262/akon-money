@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_notification_channel">Scanning</string>
+    <string name="scan_notification_title">Akon Money</string>
+    <plurals name="scan_notification_ready">
+        <item quantity="one">Ready: %d row to review</item>
+        <item quantity="other">Ready: %d rows to review</item>
+    </plurals>
+    <string name="scan_notification_failed">Couldn’t finish reading the photo. Try again.</string>
+</resources>
