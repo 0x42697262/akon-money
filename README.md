@@ -23,6 +23,12 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   it follows the finger and springs to the next or previous month.
 
 ### Add and edit expenses
+- **The Add button** (since 0.10.0): one round receipt button sits in the middle of the tab bar,
+  raised above it in a notch, on **Home** and **History** only (Insights and More have none, and
+  the notch closes; the four tabs never move). It opens **Add**: **Scan** or **Add expense**. By
+  default that is a bottom sheet with a hint under each choice; **Settings → General → Add button
+  opens → Speed dial** shows two labeled buttons above it instead (the button turns into ✕; tap
+  outside or Back to close). The choice is kept per phone and never syncs.
 - The Add sheet has a calculator keypad. Amounts accept arithmetic (`120+35*2`, parentheses),
   evaluated exactly in the Rust core.
 - Pick a date (Today, Yesterday, Pick…), tags (**Tags · most used** or **All tags**), a note, and a currency.
@@ -32,7 +38,7 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   **Duplicate** and **Delete**.
 
 ### Scan a receipt or a list of expenses
-- On Home, **+** opens **Add**: **Scan** takes a photo or picks one from the gallery (a photo or a
+- The **Add button** (Home or History) opens **Add**: **Scan** takes a photo or picks one from the gallery (a photo or a
   screenshot: a paper receipt, a card purchases list, a logbook page), **Add expense** opens the
   quick Add sheet. Drag the corners to crop.
 - The photo is read on the phone (PaddleOCR PP-OCRv6 on ONNX Runtime, then the Rust parser). It
@@ -178,7 +184,7 @@ configured server says so ("Sync isn't available in this build").
 - **Appearance**: Light, Dark or System theme, Dynamic color, and color presets adapted from Mihon
   (Catppuccin, Nord, Tokyo Night, and more). Also **Pure black dark mode** and which page Home and
   History open on.
-- **General**: week start, swipe to delete, chart bar taps, **Group spending by** (first Where it
+- **General**: week start, what the Add button opens (bottom sheet or speed dial), swipe to delete, chart bar taps, **Group spending by** (first Where it
   went groups by, then Breakdown groups by), the saved grouping of the Home Breakdown page and the
   Pace page's Where it went card;
   row style, tag icons, empty note text, tapping date headers to filter, showing transaction IDs, and
