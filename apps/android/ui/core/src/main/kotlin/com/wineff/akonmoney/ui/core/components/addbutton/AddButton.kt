@@ -63,7 +63,7 @@ fun AddButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier)
     val progress by animateFloatAsState(
         targetValue = if (open) 1f else 0f,
         animationSpec = tween(AddButtonMotion.ICON_MILLIS),
-        label = "addButtonIcon",
+        label = AddButtonMotion.ICON_LABEL,
     )
     val description = stringResource(if (open) R.string.add_button_close else R.string.add_button_add)
     FloatingActionButton(

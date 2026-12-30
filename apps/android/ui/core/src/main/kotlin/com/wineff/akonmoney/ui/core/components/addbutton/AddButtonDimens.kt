@@ -30,4 +30,6 @@ object AddButtonMotion {
     const val QUARTER_TURN_DEGREES = 90f
     const val HIDDEN_SCALE = 0.6f
     const val SCRIM_ALPHA = 0.32f
+    const val ICON_LABEL = "addButtonIcon"
+    const val NOTCH_LABEL = "barNotch"
 }

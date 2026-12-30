@@ -165,7 +165,7 @@ fun AppTabBar(selected: Route, onSelect: (Route) -> Unit, notched: Boolean, modi
     val radius by animateDpAsState(
         targetValue = if (notched) AddButtonDimens.NotchRadius else 0.dp,
         animationSpec = tween(AddButtonMotion.NOTCH_MILLIS),
-        label = "barNotch",
+        label = AddButtonMotion.NOTCH_LABEL,
     )
     val container = NavigationBarDefaults.containerColor
     Surface(
