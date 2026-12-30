@@ -3,6 +3,7 @@ package com.wineff.akonmoney.ui.feature.editor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
@@ -32,6 +33,7 @@ import com.wineff.akonmoney.ui.core.format.DateFormats
 import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.format.is24HourClock
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.LocalDate
 import java.time.LocalTime
@@ -123,6 +125,10 @@ internal fun NoteField(
         trailingIcon = {
             Text(
                 text = stringResource(R.string.editor_note_counter, note.length, EditorConstants.NOTE_MAX_LENGTH),
+                modifier =
+                Modifier
+                    .padding(horizontal = MaterialTheme.padding.small)
+                    .testTag(TestTags.NOTE_COUNTER),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

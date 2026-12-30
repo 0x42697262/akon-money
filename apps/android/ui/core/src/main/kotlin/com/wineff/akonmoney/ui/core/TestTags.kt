@@ -36,6 +36,7 @@ object TestTags {
     const val ADD_KEY_NOTE_SUFFIX = "note"
     const val ADD_SAVE = "add_save"
     const val ADD_NOTE = "add_note"
+    const val NOTE_COUNTER = "note_counter"
     const val ADD_CURRENCY = "add_currency"
     const val ADD_EXPAND = "add_expand"
     const val ADD_SCAN = "add_scan"
