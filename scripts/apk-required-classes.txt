@@ -1,33 +1,19 @@
 # Classes a release APK must contain under their original names (ADR 0032). Native code finds them
 # by name through JNI, or the platform loads them by name from the manifest, so R8 must keep them;
-# scripts/check-apk-classes.sh fails the release build when one is missing or renamed.
+# scripts/check-apk-classes.sh fails the release build when one is missing or renamed. A line may
+# also name a member: "class name" (any descriptor) or "class name descriptor".
+# scripts/tests/check-apk-classes.sh pins this list line for line.
 
-# ONNX Runtime: libonnxruntime4j_jni.so binds native methods by class name (Java_ai_onnxruntime_*)
-# and calls FindClass and GetMethodID on these.
-ai/onnxruntime/OnnxRuntime
-ai/onnxruntime/OrtEnvironment
-ai/onnxruntime/OrtSession
-ai/onnxruntime/OrtSession$SessionOptions
-ai/onnxruntime/OrtSession$SessionOptions$EpContextDataReadCallbackRegistration
-ai/onnxruntime/OrtSession$RunOptions
+# ONNX Runtime: what libonnxruntime4j_jni.so resolves by name is in scripts/apk-required-onnxruntime.txt
+# (generated from the AAR). These are ORT's Java classes on the same path that the JNI library does not
+# name itself: the run result, the error codes, the tensor helpers and ValueInfo (in the descriptor of
+# NodeInfo's JNI constructor). The same keep rule covers them.
 ai/onnxruntime/OrtSession$Result
-ai/onnxruntime/OrtAllocator
-ai/onnxruntime/OrtException
 ai/onnxruntime/OrtException$OrtErrorCode
 ai/onnxruntime/OrtUtil
 ai/onnxruntime/OnnxJavaType
-ai/onnxruntime/OnnxValue
-ai/onnxruntime/OnnxTensor
 ai/onnxruntime/OnnxTensorLike
-ai/onnxruntime/OnnxSequence
-ai/onnxruntime/OnnxMap
-ai/onnxruntime/OnnxSparseTensor
-ai/onnxruntime/OnnxModelMetadata
-ai/onnxruntime/NodeInfo
 ai/onnxruntime/ValueInfo
-ai/onnxruntime/TensorInfo
-ai/onnxruntime/SequenceInfo
-ai/onnxruntime/MapInfo
 
 # UniFFI over JNA: libjnidispatch.so calls FindClass on these, and JNA binds UniffiLib by reflection.
 com/sun/jna/Native
