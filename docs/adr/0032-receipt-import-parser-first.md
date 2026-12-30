@@ -185,8 +185,11 @@ so its numbers are an upper bound until a held-out set is labeled.
   and warped straight to the working image (at most 2,000 px on its long side, EXIF rotation and
   mirroring undone in the same step); the detector input keeps the short side at 960 px but its long
   side is capped at 4,000 px, so a very tall receipt is scaled down instead of growing the tensor,
-  and the detector tensor is one direct buffer. Any failure of the reader (an ORT error, a
-  degenerate crop, out of memory) ends in the "Couldn't read the photo" screen with Try again.
+  and the detector tensor is one direct buffer. The ONNX Runtime sessions (about 31 MB of native
+  memory for the small models) are closed after every scan and every Test speed, failed or not, and
+  opened again on the next read, so nothing of the reader stays in memory between scans. Any failure
+  of the reader (an ORT error, a degenerate crop, out of memory) ends in the "Couldn't read the
+  photo" screen with Try again.
 - **The model files are not in the repository**: the Gradle task `downloadOcrModels` (`:data`)
   downloads each file from a pinned Hugging Face revision of the official PaddlePaddle exports,
   checks a pinned SHA-256 (the build fails on a mismatch, and a partial file is deleted), caches the
@@ -199,9 +202,10 @@ so its numbers are an upper bound until a held-out set is labeled.
   flatbuffers, Eigen, onnx and the rest linked into the library) are on the About screen.
 - **The photo is never kept** (decision 2): a camera photo is written to `cacheDir/scan` and
   deleted right after the reader is done with it (also on cancel, failure, retake, a second shutter
-  press and leaving the crop); at the next start every capture older than 15 minutes is deleted, so
-  the photo of a crop that was open when Android ended the app survives the restart and the crop
-  comes back; a gallery photo is read through its content URI and never copied. The decoded image is held in memory only while it is read.
+  press and leaving the crop). A photo left behind when Android ended the app mid-crop or mid-read
+  is deleted at the next fresh start of the app, whatever its age (every capture an earlier run
+  made); when Android instead restores the app's screens, captures under 15 minutes old are kept so
+  a restored crop finds its photo, and older ones are deleted. A gallery photo is read through its content URI and never copied. The decoded image is held in memory only while it is read.
 - **The review** (`:ui:feature:scan`) follows the approved v3 mockup: the rows and their checks,
   the "note for every row", the dates, the tags and the duplicate choices live in the view model's
   `SavedStateHandle` (process death keeps them, never the photo); the live sums and the
