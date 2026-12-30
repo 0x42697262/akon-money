@@ -100,6 +100,10 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
+import com.wineff.akonmoney.domain.scan.ScanImages
+import com.wineff.akonmoney.domain.scan.ScanRepository
+import com.wineff.akonmoney.domain.scan.ScanSession
+import com.wineff.akonmoney.domain.scan.ScanSettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -186,6 +190,18 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
             onFailure = {},
         )
     override val clock: Clock = Clock.systemDefaultZone()
+    override val scans: ScanRepository = FakeScanRepository()
+    override val scanImages: ScanImages = FakeScanImages()
+    override val scanSettings: ScanSettingsRepository = FakeScanSettings()
+    override val scanSession: ScanSession =
+        ScanSession(
+            scanImages,
+            scans,
+            scanSettings,
+            { "PHP" },
+            NoScanNotifications,
+            CoroutineScope(Dispatchers.Unconfined),
+        ) { 0L }
 }
 
 class FakeDateRepairRepository : DateRepairRepository {

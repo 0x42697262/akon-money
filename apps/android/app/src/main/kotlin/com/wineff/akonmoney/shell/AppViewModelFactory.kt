@@ -2,11 +2,13 @@ package com.wineff.akonmoney.shell
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.RouteExtras
+import com.wineff.akonmoney.ui.core.navigation.ScanSource
 import com.wineff.akonmoney.ui.feature.backup.BackupViewModel
 import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel
 import com.wineff.akonmoney.ui.feature.editor.edit.EditViewModel
@@ -24,6 +26,11 @@ import com.wineff.akonmoney.ui.feature.insights.scenarios.ScenariosViewModel
 import com.wineff.akonmoney.ui.feature.insights.unusual.UnusualViewModel
 import com.wineff.akonmoney.ui.feature.more.MoreViewModel
 import com.wineff.akonmoney.ui.feature.more.needsdate.NeedsDateViewModel
+import com.wineff.akonmoney.ui.feature.scan.capture.CaptureViewModel
+import com.wineff.akonmoney.ui.feature.scan.capture.cameraAllowed
+import com.wineff.akonmoney.ui.feature.scan.processing.ProcessingViewModel
+import com.wineff.akonmoney.ui.feature.scan.review.ReviewViewModel
+import com.wineff.akonmoney.ui.feature.scan.settings.ScanningSettingsViewModel
 import com.wineff.akonmoney.ui.feature.settings.SettingsViewModel
 import com.wineff.akonmoney.ui.feature.settings.advanced.AdvancedViewModel
 import com.wineff.akonmoney.ui.feature.settings.advanced.DebugLogViewModel
@@ -160,6 +167,31 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             ResetServerViewModel::class.java to { extras, _ ->
                 ResetServerViewModel(extras.createSavedStateHandle(), container.sync)
             },
+            CaptureViewModel::class.java to { extras, route ->
+                CaptureViewModel(
+                    extras.createSavedStateHandle(),
+                    (route as? Route.ScanCapture)?.source ?: ScanSource.Camera,
+                    container.scanImages,
+                    container.scanSession,
+                    cameraAllowed(checkNotNull(extras[APPLICATION_KEY])),
+                )
+            },
+            ProcessingViewModel::class.java to { _, _ -> ProcessingViewModel(container.scanSession, clock) },
+            ReviewViewModel::class.java to { extras, _ ->
+                ReviewViewModel(
+                    extras.createSavedStateHandle(),
+                    container.scanSession,
+                    container.scans,
+                    container.scanSettings,
+                    container.tags,
+                    container.preferences,
+                    container.currency,
+                    clock,
+                )
+            },
+            ScanningSettingsViewModel::class.java to { _, _ ->
+                ScanningSettingsViewModel(container.scanSettings, container.scanSession)
+            },
         )
 
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -235,6 +267,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         currencyRepository = container.currency,
         preferences = container.preferences,
         clock = clock,
+        target = route.target,
     )
 
     private fun edit(extras: CreationExtras, route: Route?) = EditViewModel(
@@ -246,6 +279,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         currencyRepository = container.currency,
         preferences = container.preferences,
         clock = clock,
+        target = (route as? Route.NewExpenseForm)?.target,
     )
 }
 

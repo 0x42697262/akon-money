@@ -1,14 +1,19 @@
 package com.wineff.akonmoney
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.wineff.akonmoney.data.scan.ScanNotifier
 import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.shell.AkonApp
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
+    private val openRequests = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -25,9 +30,15 @@ class MainActivity : ComponentActivity() {
                 ),
             )
         }
+        if (savedInstanceState == null) openRequests.value = intent?.getStringExtra(ScanNotifier.EXTRA_OPEN)
         setContent {
-            AkonApp(container)
+            AkonApp(container, openRequests)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openRequests.value = intent.getStringExtra(ScanNotifier.EXTRA_OPEN)
     }
 
     override fun onStart() {
