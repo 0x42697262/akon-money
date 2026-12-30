@@ -516,6 +516,15 @@ pub fn statement_due_on_top() -> Layout {
         .item("Dec 22  PAYMENT RECEIVED", "5,000.00")
 }
 
+pub fn statement_total_and_payment() -> Layout {
+    Layout::new("statement-total-and-payment")
+        .text("STATEMENT OF ACCOUNT")
+        .item("Dec 20  SM SUPERMARKET", "2,345.00")
+        .item("Dec 21  SHELL STATION", "1,500.00")
+        .item("Dec 22  PAYMENT RECEIVED", "5,000.00")
+        .item("TOTAL", "3,845.00")
+}
+
 pub fn statement_summary() -> Layout {
     Layout::new("statement-summary")
         .text("CREDIT CARD STATEMENT")
@@ -650,6 +659,7 @@ pub fn all() -> Vec<Layout> {
         same_unit_quantities(),
         cut_off_quantities(),
         statement_due_on_top(),
+        statement_total_and_payment(),
         statement_summary(),
         statement_balances_only(),
         bills_payment(),

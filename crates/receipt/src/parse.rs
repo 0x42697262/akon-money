@@ -133,6 +133,10 @@ pub struct Row {
     /// The amount printed before this one on the row: the transaction amount when the row's
     /// amount is a running balance (`maybe_balance`).
     pub other_amount_minor: Option<i64>,
+    /// The row may be a payment or a credit, not an expense (a credit word on a page with a
+    /// printed total that the row breaks, or an unmarked amount of the other sign in a list of
+    /// debits): kept, not included, for the owner to decide.
+    pub maybe_credit: bool,
 }
 
 /// Where the total came from.
@@ -266,6 +270,7 @@ struct Item {
     repaired: bool,
     maybe_balance: bool,
     other_amount: Option<i64>,
+    maybe_credit: bool,
 }
 
 #[derive(Default)]
@@ -449,7 +454,7 @@ fn cash_minus_change(tender: &[(&str, i64)]) -> Option<i64> {
 
 fn pick_total(
     summary: &Summary,
-    items: &[Item],
+    items: &[i64],
     infos: &[Info],
     roles: &[Option<(Role, &'static str)>],
 ) -> Option<(i64, TotalSource)> {
@@ -475,7 +480,7 @@ fn pick_total(
         return Some((minor, TotalSource::Payment));
     }
     if !items.is_empty() {
-        return checked_sum(items.iter().map(|item| item.amount)).map(|sum| (sum, TotalSource::RowsSum));
+        return checked_sum(items.iter().copied()).map(|sum| (sum, TotalSource::RowsSum));
     }
     let mut counts: Vec<(i64, usize)> = Vec::new();
     let balance_line = |index: usize| matches!(roles.get(index).copied().flatten(), Some((Role::Balance, _)));
@@ -898,9 +903,10 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         if role.is_some() || is_header_noise(&info.text) || looks_like_date_and_time(&info.text) {
             continue;
         }
-        let credit_word =
-            last.minor > 0 && (summary.totals.is_empty() || is_thanks(&info.label)) && is_credit_label(&info.label);
-        if last.right_x < column_right - tolerance || last.credit || credit_word {
+        let credit_word = last.minor > 0 && is_credit_label(&info.label);
+        let definite_credit = credit_word && (summary.totals.is_empty() || is_thanks(&info.label));
+        let possible_credit = credit_word && !definite_credit;
+        if last.right_x < column_right - tolerance || last.credit || definite_credit {
             continue;
         }
         let amount = last.minor;
@@ -914,6 +920,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 repaired: info.repaired,
                 maybe_balance: info.maybe_balance,
                 other_amount: info.maybe_balance.then(|| info.before_last()).flatten(),
+                maybe_credit: false,
             });
             continue;
         }
@@ -957,14 +964,27 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
             repaired: info.repaired,
             maybe_balance: info.maybe_balance,
             other_amount: info.maybe_balance.then(|| info.before_last()).flatten(),
+            maybe_credit: possible_credit,
         });
     }
     let list_mode = debits_are_purchases(&summary, items.len(), &debits);
     let ambiguous_signs = list_mode && !items.is_empty();
     if list_mode {
-        items = debits;
+        for item in &mut items {
+            item.maybe_credit = true;
+        }
+        items.append(&mut debits);
+        items.sort_by_key(|item| item.row);
     }
-    let picked = pick_total(&summary, &items, &infos, &roles);
+    let included_amounts: Vec<i64> = items.iter().filter(|item| !item.maybe_credit).map(|item| item.amount).collect();
+    let picked = pick_total(&summary, &included_amounts, &infos, &roles);
+    let printed_sum = picked.filter(|(_, source)| source.printed()).map(|(minor, _)| minor);
+    let every_row_sum = checked_sum(items.iter().map(|item| item.amount));
+    if !list_mode && printed_sum.is_some() && every_row_sum == printed_sum {
+        for item in &mut items {
+            item.maybe_credit = false;
+        }
+    }
     let total = picked.map(|(minor, _)| minor).filter(|minor| *minor > 0);
     let several = several_receipts(&infos, &roles, column_right - tolerance);
     for item in &mut items {
@@ -977,7 +997,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let printed_total = picked.filter(|(_, source)| source.printed()).map(|(minor, _)| minor);
     let row_dates = item_dates(&mut items, &infos, &rows, options, summary.totals.is_empty());
     let purchase_date = purchase.map(|(date, _)| date);
-    let items_sum = checked_sum(items.iter().map(|item| item.amount));
+    let items_sum = checked_sum(items.iter().filter(|item| !item.maybe_credit).map(|item| item.amount));
     let mut out: Vec<Row> = items
         .iter()
         .zip(row_dates.iter().chain(std::iter::repeat(&None)))
@@ -993,11 +1013,12 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 quantity: item.quantity,
                 quantity_matches: item.quantity.and_then(|quantity| quantity_matches(quantity, item.amount)),
                 date: date.or(purchase_date),
-                included: true,
+                included: !item.maybe_credit,
                 repaired: item.repaired,
                 above_total: printed_total.is_some_and(|total| item.amount > total),
                 maybe_balance: item.maybe_balance,
                 other_amount_minor: item.other_amount,
+                maybe_credit: item.maybe_credit,
             }
         })
         .collect();
@@ -1014,6 +1035,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         above_total: false,
         maybe_balance: false,
         other_amount_minor: None,
+        maybe_credit: false,
     };
     if let Some((label, minor)) = &summary.service {
         out.push(summary_row(RowKind::Service, label, *minor, true));
@@ -1049,6 +1071,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
             above_total: false,
             maybe_balance: false,
             other_amount_minor: None,
+            maybe_credit: false,
         }];
     }
     let rows_sum = checked_sum(out.iter().filter(|row| row.included).map(|row| row.amount_minor));

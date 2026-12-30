@@ -292,7 +292,8 @@ fn a_credit_column_is_never_a_row() {
 #[test]
 fn dash_and_minus_signs_mark_debits() {
     let parsed = run(&support::dash_debits());
-    assert_eq!(items(&parsed), [("GROCERY", 123_450, true), ("PHARMACY", 45_000, true)]);
+    assert_eq!(items(&parsed), [("GROCERY", 123_450, true), ("PHARMACY", 45_000, true), ("CASH IN", 200_000, false)]);
+    assert!(parsed.rows[2].maybe_credit);
 }
 
 #[test]
@@ -435,6 +436,18 @@ fn receipt_items_with_credit_words_stay_items() {
         [("BOTTLE DEPOSIT", 1_000, true), ("GAME CREDITS", 50_000, true), ("REF 2-DOOR DOWN PAYMENT", 500_000, true)]
     );
     assert!(parsed.reconciliation.rows_match_total);
+    assert!(parsed.rows.iter().all(|row| !row.maybe_credit));
+}
+
+#[test]
+fn an_unsigned_credit_on_a_page_with_a_total_is_kept_unchecked_as_maybe_credit() {
+    let parsed = run(&support::statement_total_and_payment());
+    assert_eq!(
+        items(&parsed),
+        [("SM SUPERMARKET", 234_500, true), ("SHELL STATION", 150_000, true), ("PAYMENT RECEIVED", 500_000, false)]
+    );
+    assert_eq!(parsed.rows.iter().map(|row| row.maybe_credit).collect::<Vec<_>>(), [false, false, true]);
+    assert!(parsed.reconciliation.rows_match_total);
 }
 
 #[test]
@@ -458,7 +471,11 @@ fn unlabeled_negative_lines_on_a_receipt_do_not_replace_its_items() {
 #[test]
 fn a_list_that_drops_an_unmarked_amount_of_the_other_sign_says_so() {
     let parsed = run(&support::mixed_signs());
-    assert_eq!(items(&parsed), [("LAZADA", 89_900, true), ("SHOPEE", 30_000, true)]);
+    assert_eq!(
+        items(&parsed),
+        [("SM SUPERMARKET", 234_500, false), ("LAZADA", 89_900, true), ("SHOPEE", 30_000, true)]
+    );
+    assert_eq!(parsed.rows.iter().map(|row| row.maybe_credit).collect::<Vec<_>>(), [true, false, false]);
     assert!(parsed.problems.contains(&Problem::AmbiguousSigns), "{:?}", parsed.problems);
     for layout in [support::card_list(), support::card_list_refund(), support::bills_payment(), support::restaurant()] {
         assert!(!run(&layout).problems.contains(&Problem::AmbiguousSigns), "{}", layout.name);
