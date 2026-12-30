@@ -6,7 +6,7 @@
 mod support;
 
 use rusqlite::Connection;
-use store::models::{DuplicateQuery, NewExpense, TagMatch};
+use store::models::{DuplicateMatch, DuplicateQuery, NewExpense, TagMatch};
 use store::read::receipt_matches;
 use store::write::expenses;
 use support::{assert_register_matches_tables, count, mem, now, outbox_len, sign_up, DEVICE_A, MANILA};
@@ -110,7 +110,21 @@ fn suggestions_stay_fast_and_deterministic_over_ten_thousand_expenses() {
 }
 
 fn query(amount_minor: u64, spent_at: &str, note: &str) -> DuplicateQuery {
-    DuplicateQuery { amount_minor, currency_code: None, spent_at: spent_at.into(), note: note.into() }
+    DuplicateQuery {
+        amount_minor,
+        currency_code: None,
+        spent_at: spent_at.into(),
+        note: note.into(),
+        shared_note: None,
+    }
+}
+
+fn from_store(amount_minor: u64, spent_at: &str, store: &str, note: &str) -> DuplicateQuery {
+    DuplicateQuery { shared_note: Some(store.into()), ..query(amount_minor, spent_at, note) }
+}
+
+fn flagged(found: &[store::models::Duplicate]) -> Vec<(usize, i64, DuplicateMatch)> {
+    found.iter().map(|duplicate| (duplicate.row_index, duplicate.expense.id, duplicate.matched)).collect()
 }
 
 #[test]
@@ -133,10 +147,85 @@ fn a_row_with_the_same_amount_a_close_date_and_a_similar_note_is_a_duplicate() {
     )
     .unwrap();
 
+    assert_eq!(flagged(&found), [(0, jollibee, DuplicateMatch::Likely), (2, jollibee, DuplicateMatch::Possible)]);
+}
+
+#[test]
+fn different_items_from_the_same_store_or_same_priced_subscriptions_are_not_duplicates() {
+    let mut conn = mem();
+    add(&mut conn, 15_000, "Jollibee · Burger", "2026-12-12T13:00:00+08:00", &[]);
+    add(&mut conn, 15_100, "Grab · to office", "2026-12-12T09:00:00+08:00", &[]);
+    add(&mut conn, 15_200, "Netflix", "2026-12-12", &[]);
+    let fries = add(&mut conn, 15_300, "Jollibee · Fries", "2026-12-12T13:00:00+08:00", &[]);
+
+    let found = receipt_matches::duplicates(
+        &conn,
+        &[
+            from_store(15_000, "2026-12-13", "Jollibee", "Fries"),
+            from_store(15_100, "2026-12-13", "Grab", "to home"),
+            query(15_200, "2026-12-13", "Spotify"),
+            from_store(15_000, "2026-12-13", "Jollibee", "Jollibee · Fries"),
+            from_store(15_300, "2026-12-13", "Jollibee", "FRIES"),
+        ],
+        &manila(),
+    )
+    .unwrap();
+
+    assert_eq!(flagged(&found), [(4, fries, DuplicateMatch::Likely)]);
+}
+
+#[test]
+fn a_row_without_item_words_is_only_a_possible_duplicate() {
+    let mut conn = mem();
+    let load = add(&mut conn, 1_250, "Load", "2026-12-12", &[]);
+    let found = receipt_matches::duplicates(
+        &conn,
+        &[query(1_250, "2026-12-13", "12.5"), from_store(1_250, "2026-12-13", "Globe", "Globe")],
+        &manila(),
+    )
+    .unwrap();
+    assert_eq!(flagged(&found), [(0, load, DuplicateMatch::Possible), (1, load, DuplicateMatch::Possible)]);
+}
+
+#[test]
+fn the_window_ends_one_local_day_either_side() {
+    let mut conn = mem();
+    add(&mut conn, 100, "Taxi", "2026-12-11T23:59:59+08:00", &[]);
+    let start = add(&mut conn, 200, "Taxi", "2026-12-12T00:00:00+08:00", &[]);
+    let end = add(&mut conn, 300, "Taxi", "2026-12-14T23:59:59+08:00", &[]);
+    add(&mut conn, 400, "Taxi", "2026-12-15T00:00:00+08:00", &[]);
+
+    let rows: Vec<DuplicateQuery> = [100, 200, 300, 400].map(|amount| query(amount, "2026-12-13", "taxi")).into();
+    let found = receipt_matches::duplicates(&conn, &rows, &manila()).unwrap();
+
+    assert_eq!(flagged(&found), [(1, start, DuplicateMatch::Likely), (2, end, DuplicateMatch::Likely)]);
+}
+
+#[test]
+fn stored_expenses_are_dated_in_the_device_zone() {
+    let mut conn = mem();
+    let late = add(&mut conn, 9_900, "Taxi", "2026-12-11T17:00:00Z", &[]);
+    let row = [query(9_900, "2026-12-13", "taxi")];
+
     assert_eq!(
-        found.iter().map(|duplicate| (duplicate.row_index, duplicate.expense.id)).collect::<Vec<_>>(),
-        [(0, jollibee), (2, jollibee)]
+        flagged(&receipt_matches::duplicates(&conn, &row, &manila()).unwrap()),
+        [(0, late, DuplicateMatch::Likely)]
     );
+    let utc = zone::DeviceZone::parse("UTC").unwrap();
+    assert!(receipt_matches::duplicates(&conn, &row, &utc).unwrap().is_empty());
+}
+
+#[test]
+fn the_store_and_the_receipt_note_share_one_length_limit() {
+    let mut conn = mem();
+    let limit = receipt::note::MAX_NOTE_CHARS;
+    let fits = expenses::create_many(&mut conn, &[draft(100, &"n".repeat(limit), &[])], now());
+    assert!(fits.is_ok());
+    let over = expenses::create_many(&mut conn, &[draft(100, &"n".repeat(limit + 1), &[])], now());
+    assert!(matches!(
+        over.err().map(|error| error.code()),
+        Some(store::error::ErrorCode::NoteTooLong { max_chars }) if max_chars == i64::try_from(limit).unwrap()
+    ));
 }
 
 #[test]

@@ -232,12 +232,26 @@ pub struct DuplicateQuery {
     pub currency_code: Option<String>,
     /// The row's date (`YYYY-MM-DD`) or instant, as it would be saved.
     pub spent_at: String,
+    /// The row's own note, without the "note for every row".
     pub note: String,
+    /// The "note for every row" (a store name), whose words never make two notes similar.
+    pub shared_note: Option<String>,
+}
+
+/// How strongly an imported row looks already added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum DuplicateMatch {
+    /// Same amount and currency, a close date, and the item words agree.
+    Likely,
+    /// Same amount and currency and a close date; the row or the expense has no item words to
+    /// compare.
+    Possible,
 }
 
 /// An imported row that looks already added, and the expense it looks like.
 #[derive(Debug, Clone, Serialize)]
 pub struct Duplicate {
     pub row_index: usize,
+    pub matched: DuplicateMatch,
     pub expense: ExpenseRecord,
 }

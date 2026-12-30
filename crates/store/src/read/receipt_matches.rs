@@ -13,19 +13,25 @@
 //! The first rule that finds something wins, and among its matches the latest expense (by
 //! `spent_at`, then id) gives its tag set. Untagged expenses never count.
 //!
-//! Duplicate check, per row: an expense in the row's currency with the same amount, a local date
-//! within one day of the row's (device zone), and a similar note (half of the smaller token set
-//! shared, or no tokens on either side). The closest date wins, then the latest id.
+//! Duplicate check, per row: an expense in the row's currency with the same amount and a local
+//! date within one day of the row's (device zone). The words of the "note for every row" (the
+//! store) are left out on both sides, so two items from one store never agree by the store alone.
+//! - **Likely:** the item words agree (Jaccard ≥ ½).
+//! - **Possible:** the row or the expense has no item words (a row without a note, `12.5`): the
+//!   amount and the date are all there is to compare (decision 22: every row can be flagged).
+//! - Different item words: not a duplicate.
+//!
+//! A likely match wins over a possible one, then the closest date, then the latest id.
 
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate};
-use receipt::text::{as_set, key, overlapping, parts, similar, token_set};
+use receipt::text::{as_set, key, parts, similar, token_set};
 use rusqlite::Connection;
 use zone::DeviceZone;
 
 use crate::error::{ErrorCode, StoreError};
-use crate::models::{Duplicate, DuplicateQuery, TagMatch, TagSuggestion};
+use crate::models::{Duplicate, DuplicateMatch, DuplicateQuery, TagMatch, TagSuggestion};
 use crate::read;
 
 /// A duplicate's date may be this many days before or after the row's.
@@ -141,6 +147,11 @@ struct Candidate {
     date: Option<NaiveDate>,
 }
 
+/// The words of a note that are not the store's ("note for every row").
+fn item_words(tokens: &[String], shared: &[String]) -> Vec<String> {
+    tokens.iter().filter(|token| !shared.contains(token)).cloned().collect()
+}
+
 /// The rows that look already added, each with the expense it looks like, in row order.
 pub fn duplicates(conn: &Connection, rows: &[DuplicateQuery], zone: &DeviceZone) -> Result<Vec<Duplicate>, StoreError> {
     let main = crate::write::currency::main_currency(conn)?.code;
@@ -161,20 +172,30 @@ pub fn duplicates(conn: &Connection, rows: &[DuplicateQuery], zone: &DeviceZone)
         let date = zone.local_date(&row.spent_at).ok_or(StoreError::Validation(ErrorCode::DateInvalid))?;
         let code = row.currency_code.as_deref().unwrap_or(main).to_string();
         let Ok(amount) = i64::try_from(row.amount_minor) else { continue };
-        let tokens = token_set(&row.note);
+        let shared = row.shared_note.as_deref().map(token_set).unwrap_or_default();
+        let tokens = item_words(&token_set(&row.note), &shared);
         let best = by_amount
             .get(&(code, amount))
             .into_iter()
             .flatten()
             .filter_map(|candidate| {
                 let gap = candidate.date?.signed_duration_since(date).num_days().checked_abs()?;
-                let notes_agree =
-                    tokens.is_empty() || candidate.tokens.is_empty() || overlapping(&tokens, &candidate.tokens);
-                (gap <= DUPLICATE_WINDOW_DAYS && notes_agree).then_some((gap, std::cmp::Reverse(candidate.id)))
+                if gap > DUPLICATE_WINDOW_DAYS {
+                    return None;
+                }
+                let theirs = item_words(&candidate.tokens, &shared);
+                let matched = if tokens.is_empty() || theirs.is_empty() {
+                    DuplicateMatch::Possible
+                } else if similar(&tokens, &theirs) {
+                    DuplicateMatch::Likely
+                } else {
+                    return None;
+                };
+                Some((matched != DuplicateMatch::Likely, gap, std::cmp::Reverse(candidate.id), matched))
             })
-            .min();
-        if let Some((_, std::cmp::Reverse(id))) = best {
-            out.push(Duplicate { row_index, expense: read::expenses::get(conn, id)? });
+            .min_by_key(|(possible, gap, newest, _)| (*possible, *gap, *newest));
+        if let Some((_, _, std::cmp::Reverse(id), matched)) = best {
+            out.push(Duplicate { row_index, matched, expense: read::expenses::get(conn, id)? });
         }
     }
     Ok(out)

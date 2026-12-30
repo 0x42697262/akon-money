@@ -67,12 +67,6 @@ pub fn similar(left: &[String], right: &[String]) -> bool {
     common > 0 && common.saturating_mul(2) >= union
 }
 
-/// The overlap coefficient of at least one half: `2 × |shared| ≥ the smaller set`.
-pub fn overlapping(left: &[String], right: &[String]) -> bool {
-    let common = shared(left, right);
-    common > 0 && common.saturating_mul(2) >= left.len().min(right.len())
-}
-
 /// A sorted, repeat-free copy of a token list.
 pub fn as_set(tokens: &[String]) -> Vec<String> {
     let mut set = tokens.to_vec();
@@ -107,8 +101,6 @@ mod tests {
     fn similarity_needs_half_of_the_tokens() {
         assert!(similar(&words("adobo chicken"), &words("adobo chicken rice")));
         assert!(!similar(&words("chicken"), &words("adobo chicken rice")));
-        assert!(overlapping(&words("chicken"), &words("adobo chicken rice")));
-        assert!(!overlapping(&words("beef"), &words("adobo chicken")));
         assert!(!similar(&[], &[]));
     }
 }

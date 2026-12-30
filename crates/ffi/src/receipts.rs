@@ -6,7 +6,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use receipt::parse::{Problem, RowKind, TotalSource, VatStatus};
 use receipt::{OcrLine, OcrPage, Point};
 use store::error::ErrorCode;
-use store::models::{DuplicateQuery, TagMatch};
+use store::models::{DuplicateMatch, DuplicateQuery, TagMatch};
 
 use crate::error::FfiError;
 use crate::records::{ExpenseRecordOut, NewExpenseInput};
@@ -301,13 +301,24 @@ pub struct DuplicateQueryInput {
     pub currency_code: Option<String>,
     /// The row's date (`YYYY-MM-DD`) or instant, as it would be saved.
     pub spent_at: String,
-    /// The note the row would save.
+    /// The row's own note, without the "note for every row".
     pub note: String,
+    /// The "note for every row" (its words never make two notes agree).
+    pub shared_note: Option<String>,
+}
+
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DuplicateMatchOut {
+    /// The item words agree.
+    Likely,
+    /// No item words to compare: same amount and a close date only.
+    Possible,
 }
 
 #[derive(uniffi::Record)]
 pub struct ReceiptDuplicateOut {
     pub row_index: u32,
+    pub matched: DuplicateMatchOut,
     pub expense: ExpenseRecordOut,
 }
 
@@ -342,8 +353,9 @@ impl Store {
             .collect())
     }
 
-    /// The rows that look already added (same amount and currency, a date within one day, a
-    /// similar note), each with the expense it looks like.
+    /// The rows that look already added (same amount and currency, a date within one day; likely
+    /// when the item words agree, possible when there are none to compare), each with the expense
+    /// it looks like. An amount of 0 or less is `AmountNotPositive`.
     pub fn find_duplicates(
         &self,
         rows: Vec<DuplicateQueryInput>,
@@ -352,19 +364,30 @@ impl Store {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
         let main = store::write::currency::main_currency(&conn)?.code;
-        let queries: Vec<DuplicateQuery> = rows
+        let queries = rows
             .into_iter()
-            .map(|row| DuplicateQuery {
-                amount_minor: u64::try_from(row.amount_minor).unwrap_or_default(),
-                currency_code: row.currency_code,
-                spent_at: row.spent_at,
-                note: row.note,
+            .map(|row| {
+                let amount_minor = u64::try_from(row.amount_minor)
+                    .ok()
+                    .filter(|amount| *amount > 0)
+                    .ok_or_else(|| FfiError::invalid(ErrorCode::AmountNotPositive))?;
+                Ok(DuplicateQuery {
+                    amount_minor,
+                    currency_code: row.currency_code,
+                    spent_at: row.spent_at,
+                    note: row.note,
+                    shared_note: row.shared_note,
+                })
             })
-            .collect();
+            .collect::<Result<Vec<_>, FfiError>>()?;
         Ok(store::read::receipt_matches::duplicates(&conn, &queries, &zone)?
             .into_iter()
             .map(|duplicate| ReceiptDuplicateOut {
                 row_index: u32::try_from(duplicate.row_index).unwrap_or(u32::MAX),
+                matched: match duplicate.matched {
+                    DuplicateMatch::Likely => DuplicateMatchOut::Likely,
+                    DuplicateMatch::Possible => DuplicateMatchOut::Possible,
+                },
                 expense: ExpenseRecordOut::in_zone(duplicate.expense, &zone, main),
             })
             .collect())

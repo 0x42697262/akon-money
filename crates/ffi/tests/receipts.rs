@@ -4,8 +4,8 @@
 
 use akon_ffi::error::FfiError;
 use akon_ffi::receipts::{
-    parse_receipt, receipt_note, receipt_shared_note_max_chars, DuplicateQueryInput, OcrLineInput, OcrPageInput,
-    OcrPointInput, ReceiptProblemOut, ReceiptRowKindOut, ReceiptTotalSourceOut, TagMatchOut,
+    parse_receipt, receipt_note, receipt_shared_note_max_chars, DuplicateMatchOut, DuplicateQueryInput, OcrLineInput,
+    OcrPageInput, OcrPointInput, ReceiptProblemOut, ReceiptRowKindOut, ReceiptTotalSourceOut, TagMatchOut,
 };
 use akon_ffi::records::NewExpenseInput;
 use akon_ffi::store_object::Store;
@@ -117,6 +117,7 @@ fn tags_and_duplicates_come_from_the_history() {
         currency_code: None,
         spent_at: spent_at.into(),
         note: "CHKN ADOBO".into(),
+        shared_note: Some("Kusina Verde".into()),
     };
     let found = store.find_duplicates(vec![query("2026-12-20"), query("2026-12-29")], MANILA.into()).unwrap();
     assert_eq!(found.len(), 1);
@@ -124,6 +125,18 @@ fn tags_and_duplicates_come_from_the_history() {
         (found[0].row_index, found[0].expense.id, found[0].expense.spent_on.as_str()),
         (1, past.id, "2026-12-28")
     );
+    assert_eq!(found[0].matched, DuplicateMatchOut::Likely);
+    let other_item = DuplicateQueryInput { note: "HALO-HALO".into(), ..query("2026-12-28") };
+    let no_words = DuplicateQueryInput { note: String::new(), shared_note: None, ..query("2026-12-28") };
+    let found = store.find_duplicates(vec![other_item, no_words], MANILA.into()).unwrap();
+    let matched: Vec<_> = found.iter().map(|duplicate| (duplicate.row_index, duplicate.matched)).collect();
+    assert_eq!(matched, [(1, DuplicateMatchOut::Possible)]);
+
+    for amount_minor in [0, -39_000] {
+        let row = DuplicateQueryInput { amount_minor, ..query("2026-12-28") };
+        let refused = store.find_duplicates(vec![row], MANILA.into());
+        assert_eq!(code(refused.err().unwrap()), ErrorCode::AmountNotPositive);
+    }
 }
 
 #[test]
