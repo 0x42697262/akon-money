@@ -26,7 +26,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.SubcomposeMeasureScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -48,6 +50,14 @@ private object FrameOrder {
     const val BAR = 3f
 }
 
+private class FrameSlots(
+    val bar: @Composable () -> Unit,
+    val content: @Composable () -> Unit,
+    val scrim: @Composable () -> Unit,
+    val dial: @Composable (Modifier) -> Unit,
+    val button: @Composable () -> Unit,
+)
+
 @Composable
 fun TabFrame(
     selected: Route,
@@ -64,80 +74,73 @@ fun TabFrame(
     val buttonShown = barVisible && AppTabs.showsAddButton(selected)
     val open = dialOpen && buttonShown
     BackHandler(enabled = open, onBack = onDismissDial)
+    val slots =
+        FrameSlots(
+            bar = { if (barVisible) AppTabBar(selected, onSelect, notched = buttonShown) },
+            content = content,
+            scrim = { Scrim(open, onDismissDial) },
+            dial = { dialModifier -> SpeedDial(open, options, onOption, dialModifier) },
+            button = { FrameButton(buttonShown, open, onAdd, onDismissDial) },
+        )
     val background = MaterialTheme.colorScheme.background
     SubcomposeLayout(
         modifier = modifier.background(background).semantics { isTraversalGroup = true },
-    ) { constraints ->
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val bar =
-            subcompose(FrameSlot.Bar) {
-                if (barVisible) {
-                    AppTabBar(
-                        selected = selected,
-                        onSelect = onSelect,
-                        notched = buttonShown,
-                        modifier =
-                        Modifier.semantics {
-                            isTraversalGroup = true
-                            traversalIndex = FrameOrder.BAR
-                        },
-                    )
-                }
-            }.map { it.measure(loose) }
-        val barHeight = bar.maxOfOrNull { it.height } ?: 0
-        val barTop = height - barHeight
-        val clearance = barHeight.toDp()
-        val body =
-            subcompose(FrameSlot.Content) {
-                Box(
-                    modifier =
-                    Modifier
-                        .consumeWindowInsets(PaddingValues(bottom = clearance))
-                        .semantics {
-                            isTraversalGroup = true
-                            traversalIndex = FrameOrder.CONTENT
-                        },
-                ) { content() }
-            }.map { it.measure(Constraints.fixed(width, barTop.coerceAtLeast(0))) }
-        val scrim =
-            subcompose(FrameSlot.Scrim) { Scrim(open, onDismissDial) }
-                .map { it.measure(Constraints.fixed(width, height)) }
-        val centerY = barTop - AddButtonDimens.CenterAboveBar.roundToPx()
-        val buttonTop = centerY - (AddButtonDimens.Size / 2).roundToPx()
-        val dialBottom = (buttonTop - AddButtonDimens.DialGap.roundToPx()).coerceAtLeast(0)
-        val dial =
-            subcompose(FrameSlot.Dial) {
-                SpeedDial(
-                    open = open,
-                    options = options,
-                    onOption = onOption,
-                    modifier = Modifier.semantics { traversalIndex = FrameOrder.DIAL },
-                )
-            }.map { it.measure(loose.copy(maxHeight = dialBottom)) }
-        val button =
-            subcompose(FrameSlot.Button) {
-                AnimatedVisibility(
-                    visible = buttonShown,
-                    enter =
-                    scaleIn(tween(AddButtonMotion.BUTTON_MILLIS), AddButtonMotion.HIDDEN_SCALE) +
-                        fadeIn(tween(AddButtonMotion.BUTTON_MILLIS)),
-                    exit =
-                    scaleOut(tween(AddButtonMotion.BUTTON_MILLIS), AddButtonMotion.HIDDEN_SCALE) +
-                        fadeOut(tween(AddButtonMotion.BUTTON_MILLIS)),
-                    modifier = Modifier.semantics { traversalIndex = FrameOrder.BUTTON },
-                ) {
-                    AddButton(open = open, onClick = if (open) onDismissDial else onAdd)
-                }
-            }.map { it.measure(loose) }
-        layout(width, height) {
-            body.forEach { it.place(0, 0) }
-            bar.forEach { it.place(0, barTop) }
-            scrim.forEach { it.place(0, 0) }
-            dial.forEach { it.place((width - it.width) / 2, dialBottom - it.height) }
-            button.forEach { it.place((width - it.width) / 2, centerY - it.height / 2) }
-        }
+    ) { constraints -> layoutFrame(constraints, slots) }
+}
+
+private fun SubcomposeMeasureScope.layoutFrame(constraints: Constraints, slots: FrameSlots): MeasureResult {
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val bar =
+        subcompose(FrameSlot.Bar) {
+            Box(modifier = Modifier.ordered(FrameOrder.BAR)) { slots.bar() }
+        }.map { it.measure(loose) }
+    val barHeight = bar.maxOfOrNull { it.height } ?: 0
+    val barTop = height - barHeight
+    val clearance = barHeight.toDp()
+    val body =
+        subcompose(FrameSlot.Content) {
+            Box(
+                modifier =
+                Modifier.consumeWindowInsets(PaddingValues(bottom = clearance)).ordered(FrameOrder.CONTENT),
+            ) { slots.content() }
+        }.map { it.measure(Constraints.fixed(width, barTop.coerceAtLeast(0))) }
+    val scrim = subcompose(FrameSlot.Scrim, slots.scrim).map { it.measure(Constraints.fixed(width, height)) }
+    val centerY = barTop - AddButtonDimens.CenterAboveBar.roundToPx()
+    val buttonTop = centerY - (AddButtonDimens.Size / 2).roundToPx()
+    val dialBottom = (buttonTop - AddButtonDimens.DialGap.roundToPx()).coerceAtLeast(0)
+    val dial =
+        subcompose(FrameSlot.Dial) { slots.dial(Modifier.semantics { traversalIndex = FrameOrder.DIAL }) }
+            .map { it.measure(loose.copy(maxHeight = dialBottom)) }
+    val button = subcompose(FrameSlot.Button, slots.button).map { it.measure(loose) }
+    return layout(width, height) {
+        body.forEach { it.place(0, 0) }
+        bar.forEach { it.place(0, barTop) }
+        scrim.forEach { it.place(0, 0) }
+        dial.forEach { it.place((width - it.width) / 2, dialBottom - it.height) }
+        button.forEach { it.place((width - it.width) / 2, centerY - it.height / 2) }
+    }
+}
+
+private fun Modifier.ordered(index: Float): Modifier = semantics {
+    isTraversalGroup = true
+    traversalIndex = index
+}
+
+@Composable
+private fun FrameButton(shown: Boolean, open: Boolean, onAdd: () -> Unit, onDismissDial: () -> Unit) {
+    AnimatedVisibility(
+        visible = shown,
+        enter =
+        scaleIn(tween(AddButtonMotion.BUTTON_MILLIS), AddButtonMotion.HIDDEN_SCALE) +
+            fadeIn(tween(AddButtonMotion.BUTTON_MILLIS)),
+        exit =
+        scaleOut(tween(AddButtonMotion.BUTTON_MILLIS), AddButtonMotion.HIDDEN_SCALE) +
+            fadeOut(tween(AddButtonMotion.BUTTON_MILLIS)),
+        modifier = Modifier.semantics { traversalIndex = FrameOrder.BUTTON },
+    ) {
+        AddButton(open = open, onClick = if (open) onDismissDial else onAdd)
     }
 }
 
