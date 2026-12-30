@@ -243,6 +243,7 @@
               ./crates/sync
               ./crates/sync-server
               ./crates/store
+              ./crates/receipt
               ./crates/zone
               ./server/selfhost
             ];

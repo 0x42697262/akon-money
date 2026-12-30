@@ -7,6 +7,7 @@ pub(crate) mod backup_values;
 pub mod csv_export;
 pub mod currency;
 pub mod expenses;
+pub mod receipt_matches;
 pub mod recurring;
 pub mod saved_scenarios;
 pub mod tags;

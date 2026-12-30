@@ -8,7 +8,8 @@ use crate::error::{as_param, ErrorCode, StoreError};
 use crate::models::{ExpenseRecord, NewExpense};
 use crate::read;
 
-const MAX_NOTE_CHARS: usize = 64;
+/// The longest note, in characters after trimming; the receipt note rule shortens to the same limit.
+const MAX_NOTE_CHARS: usize = receipt::note::MAX_NOTE_CHARS;
 
 pub fn create(conn: &mut Connection, new: &NewExpense, now: DateTime<Utc>) -> Result<ExpenseRecord, StoreError> {
     let tx = conn.transaction()?;
@@ -175,16 +176,26 @@ pub fn delete_many(conn: &mut Connection, ids: &[i64], now: DateTime<Utc>) -> Re
     Ok(deleted)
 }
 
-pub fn restore_many(
+/// Creates every row in one transaction, each through the normal create path (validation,
+/// conversion, sync capture): all or nothing. Receipt import saves its reviewed rows with it.
+pub fn create_many(
     conn: &mut Connection,
     rows: &[NewExpense],
     now: DateTime<Utc>,
 ) -> Result<Vec<ExpenseRecord>, StoreError> {
     let tx = conn.transaction()?;
-    let restored = rows.iter().map(|row| create_in(&tx, row, now)).collect::<Result<Vec<_>, _>>()?;
+    let created = rows.iter().map(|row| create_in(&tx, row, now)).collect::<Result<Vec<_>, _>>()?;
     crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
-    Ok(restored)
+    Ok(created)
+}
+
+pub fn restore_many(
+    conn: &mut Connection,
+    rows: &[NewExpense],
+    now: DateTime<Utc>,
+) -> Result<Vec<ExpenseRecord>, StoreError> {
+    create_many(conn, rows, now)
 }
 
 fn validate(new: &NewExpense) -> Result<String, StoreError> {

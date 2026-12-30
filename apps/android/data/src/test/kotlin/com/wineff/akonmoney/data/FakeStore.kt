@@ -19,6 +19,7 @@ import com.wineff.akonmoney.ffi.DbStatsOut
 import com.wineff.akonmoney.ffi.DrillDownOut
 import com.wineff.akonmoney.ffi.DrillFilterInput
 import com.wineff.akonmoney.ffi.DrillPartInput
+import com.wineff.akonmoney.ffi.DuplicateQueryInput
 import com.wineff.akonmoney.ffi.ExpensePageOut
 import com.wineff.akonmoney.ffi.ExpenseQueryInput
 import com.wineff.akonmoney.ffi.ExpenseRecordOut
@@ -38,6 +39,7 @@ import com.wineff.akonmoney.ffi.NewTagInput
 import com.wineff.akonmoney.ffi.OverviewOut
 import com.wineff.akonmoney.ffi.RateInputRecord
 import com.wineff.akonmoney.ffi.RateNeedOut
+import com.wineff.akonmoney.ffi.ReceiptDuplicateOut
 import com.wineff.akonmoney.ffi.RestoreOutcomeOut
 import com.wineff.akonmoney.ffi.SavedWhatIfRecord
 import com.wineff.akonmoney.ffi.SpendingTierOut
@@ -45,6 +47,7 @@ import com.wineff.akonmoney.ffi.StoreInterface
 import com.wineff.akonmoney.ffi.StoredRateOut
 import com.wineff.akonmoney.ffi.TagComparisonOut
 import com.wineff.akonmoney.ffi.TagOut
+import com.wineff.akonmoney.ffi.TagSuggestionOut
 import com.wineff.akonmoney.ffi.TagUsageOut
 import com.wineff.akonmoney.ffi.UndatedExpenseOut
 import com.wineff.akonmoney.ffi.WhatIfBaselineRecord
@@ -151,6 +154,14 @@ open class FakeStore : StoreInterface {
     override fun deleteExpenses(ids: List<Long>, zoneId: String): List<ExpenseRecordOut> = unsupported()
 
     override fun restoreExpenses(inputs: List<NewExpenseInput>, zoneId: String): List<ExpenseRecordOut> = unsupported()
+
+    override fun saveExpenseDrafts(drafts: List<NewExpenseInput>, zoneId: String): List<ExpenseRecordOut> =
+        unsupported()
+
+    override fun suggestTags(rows: List<String>, sharedNote: String?): List<TagSuggestionOut?> = unsupported()
+
+    override fun findDuplicates(rows: List<DuplicateQueryInput>, zoneId: String): List<ReceiptDuplicateOut> =
+        unsupported()
 
     override fun deleteTag(id: Long): Unit = unsupported()
 

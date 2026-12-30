@@ -1,0 +1,283 @@
+//! Receipt import through the FFI facade: the OCR page in, rows out with `*_minor` money, the row
+//! note, tag suggestions, duplicates and the atomic save.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
+use akon_ffi::error::FfiError;
+use akon_ffi::receipts::{
+    parse_receipt, receipt_note, receipt_shared_note_max_chars, DuplicateMatchOut, DuplicateQueryInput, OcrLineInput,
+    OcrPageInput, OcrPointInput, ReceiptLineOut, ReceiptLineReasonOut, ReceiptProblemOut, ReceiptRowFlagOut,
+    ReceiptRowKindOut, ReceiptTotalSourceOut, TagMatchOut,
+};
+use akon_ffi::records::NewExpenseInput;
+use akon_ffi::store_object::Store;
+use store::error::ErrorCode;
+
+const MANILA: &str = "Asia/Manila";
+
+fn store(name: &str) -> Store {
+    let dir = std::env::temp_dir().join(format!("akon_ffi_receipts_{}_{name}", std::process::id()));
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    Store::open(dir.join("akon.db").to_string_lossy().to_string()).unwrap()
+}
+
+fn line(text: &str, row: usize, left: f64) -> OcrLineInput {
+    let top = 60.0 + 44.0 * row as f64;
+    let right = left + 18.0 * text.chars().count() as f64;
+    let corner = |x_px: f64, y_px: f64| OcrPointInput { x_px, y_px };
+    OcrLineInput {
+        text: text.into(),
+        score: 0.97,
+        corners: vec![corner(left, top), corner(right, top), corner(right, top + 30.0), corner(left, top + 30.0)],
+    }
+}
+
+fn page() -> OcrPageInput {
+    let amount = |text: &str, row: usize| line(text, row, 760.0 - 18.0 * text.len() as f64);
+    let lines = vec![
+        line("SARI-SARI NI ALING ROSA", 0, 40.0),
+        line("PANCIT CANTON", 1, 40.0),
+        amount("15.00", 1),
+        line("SKYFLAKES", 2, 40.0),
+        line("2 @", 3, 40.0),
+        line("12.00", 3, 400.0),
+        amount("24.00", 3),
+        line("TOTAL", 4, 40.0),
+        amount("39.00", 4),
+    ];
+    OcrPageInput { width: 800, height: 400, lines }
+}
+
+fn draft(amount_minor: i64, notes: &str, tag_ids: Vec<i64>) -> NewExpenseInput {
+    NewExpenseInput {
+        amount_minor,
+        notes: notes.into(),
+        spent_at: "2026-12-28T19:45:00+08:00".into(),
+        tag_ids,
+        currency_code: None,
+        rate: None,
+    }
+}
+
+fn code(error: FfiError) -> ErrorCode {
+    match error {
+        FfiError::Validation { code, .. } | FfiError::NotFound { code, .. } | FfiError::Storage { code, .. } => code,
+    }
+}
+
+#[test]
+fn a_page_of_ocr_lines_parses_to_rows_in_minor_units() {
+    let parsed = parse_receipt(page(), MANILA.into(), "PHP".into()).unwrap();
+    let rows: Vec<_> = parsed.rows.iter().map(|row| (row.kind, row.note.as_str(), row.amount_minor)).collect();
+    assert_eq!(
+        rows,
+        [(ReceiptRowKindOut::Item, "PANCIT CANTON", 1_500), (ReceiptRowKindOut::Item, "SKYFLAKES · 2 × ₱12", 2_400)]
+    );
+    assert_eq!((parsed.rows[1].quantity_milli, parsed.rows[1].unit_price_minor), (Some(2_000), Some(1_200)));
+    assert_eq!(parsed.total_minor, Some(3_900));
+    assert_eq!(parsed.total_source, Some(ReceiptTotalSourceOut::Printed));
+    assert!(parsed.total_printed && parsed.rows_match_total);
+    assert_eq!(parsed.currency_code, "PHP");
+    assert_eq!(parsed.store_name.as_deref(), Some("SARI-SARI NI ALING ROSA"));
+    assert_eq!(parsed.problems, [ReceiptProblemOut::NoDate]);
+}
+
+#[test]
+fn an_unknown_zone_or_currency_is_a_code() {
+    let zone = parse_receipt(page(), "Mars/Olympus".into(), "PHP".into()).unwrap_err();
+    assert_eq!(code(zone), ErrorCode::ZoneUnknown { zone_id: "Mars/Olympus".into() });
+    let currency = parse_receipt(page(), MANILA.into(), "XYZ".into()).unwrap_err();
+    assert_eq!(code(currency), ErrorCode::UnknownCurrency { code: "XYZ".into() });
+}
+
+#[test]
+fn the_row_note_puts_the_shared_note_first_and_shortens_only_the_row() {
+    let note = receipt_note("Kusina Verde".into(), "CHKN ADOBO · 2 × ₱195".into());
+    assert_eq!((note.text.as_str(), note.shortened, note.fits), ("Kusina Verde · CHKN ADOBO · 2 × ₱195", false, true));
+    let long = receipt_note("Kusina Verde".into(), "A".repeat(70));
+    assert!(long.shortened && long.text.starts_with("Kusina Verde · ") && long.text.chars().count() == 64);
+    assert_eq!(receipt_shared_note_max_chars(), 59);
+}
+
+#[test]
+fn tags_and_duplicates_come_from_the_history() {
+    let store = store("history");
+    let past = store.create_expense(draft(39_000, "Kusina Verde · CHKN ADOBO", vec![0, 72]), MANILA.into()).unwrap();
+
+    let tags = store.suggest_tags(vec!["CHKN ADOBO · 2 × ₱195".into(), "HALO-HALO".into()], None).unwrap();
+    let first = tags[0].clone().unwrap();
+    assert_eq!((first.tag_ids, first.matched, first.expense_id), (vec![0, 72], TagMatchOut::Same, past.id));
+    assert!(tags[1].is_none());
+    let by_store = store.suggest_tags(vec!["HALO-HALO".into()], Some("Kusina Verde".into())).unwrap();
+    assert_eq!(by_store[0].clone().unwrap().matched, TagMatchOut::Store);
+
+    let query = |spent_at: &str| DuplicateQueryInput {
+        amount_minor: 39_000,
+        currency_code: None,
+        spent_at: spent_at.into(),
+        note: "CHKN ADOBO".into(),
+        shared_note: Some("Kusina Verde".into()),
+    };
+    let found = store.find_duplicates(vec![query("2026-12-20"), query("2026-12-29")], MANILA.into()).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (found[0].row_index, found[0].expense.id, found[0].expense.spent_on.as_str()),
+        (1, past.id, "2026-12-28")
+    );
+    assert_eq!(found[0].matched, DuplicateMatchOut::Likely);
+    let other_item = DuplicateQueryInput { note: "HALO-HALO".into(), ..query("2026-12-28") };
+    let no_words = DuplicateQueryInput { note: String::new(), shared_note: None, ..query("2026-12-28") };
+    let found = store.find_duplicates(vec![other_item, no_words], MANILA.into()).unwrap();
+    let matched: Vec<_> = found.iter().map(|duplicate| (duplicate.row_index, duplicate.matched)).collect();
+    assert_eq!(matched, [(1, DuplicateMatchOut::Possible)]);
+
+    for amount_minor in [0, -39_000] {
+        let row = DuplicateQueryInput { amount_minor, ..query("2026-12-28") };
+        let refused = store.find_duplicates(vec![row], MANILA.into());
+        assert_eq!(code(refused.err().unwrap()), ErrorCode::AmountNotPositive);
+    }
+}
+
+#[test]
+fn saving_drafts_is_all_or_nothing() {
+    let store = store("save");
+    let saved = store
+        .save_expense_drafts(
+            vec![
+                draft(39_000, "Kusina Verde · CHKN ADOBO", vec![0]),
+                draft(8_550, "Kusina Verde · Service Charge", vec![]),
+            ],
+            MANILA.into(),
+        )
+        .unwrap();
+    assert_eq!(saved.iter().map(|record| record.amount_minor).collect::<Vec<_>>(), [39_000, 8_550]);
+    assert_eq!(store.db_stats().unwrap().expense_count, 2);
+
+    let refused = store.save_expense_drafts(vec![draft(100, "first", vec![]), draft(0, "zero", vec![])], MANILA.into());
+    assert_eq!(code(refused.err().unwrap()), ErrorCode::AmountNotPositive);
+    let too_long = store
+        .save_expense_drafts(vec![draft(100, "first", vec![]), draft(100, &"x".repeat(65), vec![])], MANILA.into());
+    assert_eq!(code(too_long.err().unwrap()), ErrorCode::NoteTooLong { max_chars: 64 });
+    assert_eq!(store.db_stats().unwrap().expense_count, 2);
+}
+
+fn page_of(rows: &[(&str, Option<&str>)]) -> OcrPageInput {
+    let mut lines = Vec::new();
+    for (index, (label, amount)) in rows.iter().enumerate() {
+        lines.push(line(label, index, 40.0));
+        if let Some(amount) = amount {
+            lines.push(line(amount, index, 760.0 - 18.0 * amount.chars().count() as f64));
+        }
+    }
+    OcrPageInput { width: 800, height: 600, lines }
+}
+
+#[test]
+fn the_shared_note_reaches_the_duplicate_check() {
+    let store = store("shared");
+    let past = store.create_expense(draft(15_500, "Kusina Verde · Halo halo", vec![]), MANILA.into()).unwrap();
+    let row = |shared_note: Option<String>| DuplicateQueryInput {
+        amount_minor: 15_500,
+        currency_code: None,
+        spent_at: "2026-12-28".into(),
+        note: "HALO HALO".into(),
+        shared_note,
+    };
+    let found = store.find_duplicates(vec![row(Some("Kusina Verde".into())), row(None)], MANILA.into()).unwrap();
+    let matched: Vec<_> =
+        found.iter().map(|duplicate| (duplicate.row_index, duplicate.expense.id, duplicate.matched)).collect();
+    assert_eq!(matched, [(0, past.id, DuplicateMatchOut::Likely)]);
+}
+
+#[test]
+fn a_row_above_the_printed_total_and_two_receipts_cross_the_boundary() {
+    let above = page_of(&[("CAKE HOUSE", None), ("CHOCOLATE CAKE", Some("250.00")), ("TOTAL", Some("200.00"))]);
+    let parsed = parse_receipt(above, MANILA.into(), "PHP".into()).unwrap();
+    let rows: Vec<_> = parsed.rows.iter().map(|row| (row.amount_minor, row.included, row.flags.clone())).collect();
+    assert_eq!(rows, [(25_000, false, vec![ReceiptRowFlagOut::AboveTotal])]);
+    assert!(parsed.problems.contains(&ReceiptProblemOut::RowsDifferFromTotal));
+
+    let two = page_of(&[
+        ("FIRST BAKERY", None),
+        ("PANDESAL 10PCS", Some("50.00")),
+        ("TOTAL", Some("50.00")),
+        ("SECOND PHARMACY", None),
+        ("BIOGESIC 10S", Some("45.00")),
+        ("TOTAL", Some("45.00")),
+    ]);
+    let parsed = parse_receipt(two, MANILA.into(), "PHP".into()).unwrap();
+    assert!(parsed.problems.contains(&ReceiptProblemOut::SeveralReceipts), "{:?}", parsed.problems);
+    let checked: Vec<_> = parsed.rows.iter().filter(|row| row.included).map(|row| row.amount_minor).collect();
+    assert_eq!(checked, [5_000]);
+    let unchecked: Vec<_> = parsed.rows.iter().filter(|row| !row.included).map(|row| row.amount_minor).collect();
+    assert_eq!(unchecked, [4_500]);
+}
+
+fn two_columns(rows: &[(&str, &str, &str)]) -> OcrPageInput {
+    let mut lines = vec![line("Activity", 0, 40.0)];
+    for (index, (label, first, second)) in rows.iter().enumerate() {
+        let row = index + 1;
+        lines.push(line(label, row, 40.0));
+        if !first.is_empty() {
+            lines.push(line(first, row, 620.0 - 18.0 * first.chars().count() as f64));
+        }
+        lines.push(line(second, row, 760.0 - 18.0 * second.chars().count() as f64));
+    }
+    OcrPageInput { width: 800, height: 600, lines }
+}
+
+#[test]
+fn the_review_flags_cross_the_boundary() {
+    let mixed = two_columns(&[
+        ("Dec 20  SM SUPERMARKET", "", "2,345.00"),
+        ("Dec 21  LAZADA", "", "-899.00"),
+        ("Dec 22  SHOPEE", "", "-300.00"),
+    ]);
+    let parsed = parse_receipt(mixed, MANILA.into(), "PHP".into()).unwrap();
+    assert!(parsed.problems.contains(&ReceiptProblemOut::AmbiguousSigns), "{:?}", parsed.problems);
+    let credits: Vec<_> = parsed.rows.iter().map(|row| (row.amount_minor, row.included, row.flags.clone())).collect();
+    assert_eq!(
+        credits,
+        [
+            (234_500, false, vec![ReceiptRowFlagOut::MaybeCredit]),
+            (89_900, true, Vec::new()),
+            (30_000, true, Vec::new())
+        ]
+    );
+
+    let balance = two_columns(&[
+        ("Dec 20  GROCERY MART", "-1,234.50", "28,765.50"),
+        ("Dec 21  INSTAPAY IN", "+25,000.00", "53,765.50"),
+        ("Dec 22  MERALCO", "-3,210.00", "50,555.50"),
+    ]);
+    let parsed = parse_receipt(balance, MANILA.into(), "PHP".into()).unwrap();
+    let checked: Vec<_> = parsed.rows.iter().filter(|row| row.included).map(|row| row.amount_minor).collect();
+    assert_eq!(checked, [123_450, 321_000]);
+    let mut balances: Vec<_> = parsed
+        .rows
+        .iter()
+        .filter(|row| row.flags == [ReceiptRowFlagOut::MaybeBalance])
+        .map(|row| (row.amount_minor, row.included))
+        .collect();
+    balances.sort_unstable();
+    assert_eq!(balances, [(2_876_550, false), (5_055_550, false), (5_376_550, false)]);
+    assert!(parsed.problems.contains(&ReceiptProblemOut::PossibleBalances));
+    let credit = ReceiptLineOut {
+        label: "Dec 21 INSTAPAY IN".into(),
+        amount_minor: 2_500_000,
+        reason: ReceiptLineReasonOut::Credit,
+    };
+    assert!(parsed.lines.contains(&credit), "{:?}", parsed.lines);
+}
+
+#[test]
+fn every_amount_on_the_page_is_a_row_or_a_line_at_the_boundary() {
+    let tokens = receipt::parse::money_tokens(&receipt::OcrPage::from(page()), 2);
+    let parsed = parse_receipt(page(), MANILA.into(), "PHP".into()).unwrap();
+    assert_eq!(tokens.len(), parsed.rows.len() + parsed.lines.len());
+    assert!(parsed.rows.iter().all(|row| row.included == row.flags.is_empty()));
+    let reasons: Vec<_> = parsed.lines.iter().map(|line| (line.amount_minor, line.reason)).collect();
+    assert_eq!(reasons, [(1_200, ReceiptLineReasonOut::UnitPrice), (3_900, ReceiptLineReasonOut::Total)]);
+}

@@ -42,6 +42,7 @@ New decisions get the next number here instead of a planning-note ID.
 | [0029](0029-server-model-e2ee-op-log-sync.md) | Server model with end-to-end encrypted op-log sync (planned; the app stays local-only until sync ships) |
 | [0030](0030-sync-server-on-cloudflare.md) | The sync server: host-neutral rules in `crates/sync-server`, a thin Cloudflare adapter (built, not deployed) |
 | [0031](0031-self-host-first.md) | Self-host first: `akon-sync` on a home server behind Cloudflare Tunnel, registration modes and one-time invites (built, not deployed) |
+| [0032](0032-receipt-import-parser-first.md) | Receipt import: one expense per printed row, read by on-device OCR and a Rust parser, no schema change, tags from history (M1a built) |
 
 ## Planning IDs cited in commits and tracked files
 

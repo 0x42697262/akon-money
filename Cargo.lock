@@ -599,6 +599,7 @@ dependencies = [
  "analytics",
  "chrono",
  "rand_core 0.6.4",
+ "receipt",
  "rusqlite",
  "serde",
  "store",
@@ -1176,6 +1177,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "receipt"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "regex"
 version = "1.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1441,6 +1452,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "proptest",
+ "receipt",
  "rusqlite",
  "serde",
  "serde_json",

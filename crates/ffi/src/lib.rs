@@ -15,6 +15,7 @@ pub mod error;
 pub mod extended;
 pub mod impulse;
 pub mod momentum;
+pub mod receipts;
 pub mod records;
 pub mod reports;
 pub mod scenarios;

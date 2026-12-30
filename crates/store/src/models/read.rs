@@ -204,3 +204,54 @@ pub struct SavedScenario {
     pub name: String,
     pub rules: Vec<SavedScenarioRule>,
 }
+
+/// How a tag suggestion for an imported row was found (`read::receipt_matches::tags`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum TagMatch {
+    /// A part of a past note has the same item tokens.
+    Same,
+    /// A part of a past note shares at least half of the tokens.
+    Similar,
+    /// A part of a past note is the receipt's store name ("note for every row").
+    Store,
+}
+
+/// The tags of the past expense an imported row matched.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TagSuggestion {
+    pub tag_ids: Vec<i64>,
+    pub matched: TagMatch,
+    pub expense_id: i64,
+}
+
+/// One imported row to check against existing expenses.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct DuplicateQuery {
+    pub amount_minor: u64,
+    /// `None` is the main currency.
+    pub currency_code: Option<String>,
+    /// The row's date (`YYYY-MM-DD`) or instant, as it would be saved.
+    pub spent_at: String,
+    /// The row's own note, without the "note for every row".
+    pub note: String,
+    /// The "note for every row" (a store name), whose words never make two notes similar.
+    pub shared_note: Option<String>,
+}
+
+/// How strongly an imported row looks already added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum DuplicateMatch {
+    /// Same amount and currency, a close date, and the item words agree.
+    Likely,
+    /// Same amount and currency and a close date; the row or the expense has no item words to
+    /// compare.
+    Possible,
+}
+
+/// An imported row that looks already added, and the expense it looks like.
+#[derive(Debug, Clone, Serialize)]
+pub struct Duplicate {
+    pub row_index: usize,
+    pub matched: DuplicateMatch,
+    pub expense: ExpenseRecord,
+}

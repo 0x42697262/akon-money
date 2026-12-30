@@ -1,0 +1,614 @@
+//! Receipt import at the boundary (ADR 0032): the OCR page in, the parsed rows out, the row note,
+//! tag suggestions from history, the duplicate check and the atomic save of the reviewed rows.
+//! Money crosses as `*_minor` integers; problems are codes.
+
+use chrono::{DateTime, NaiveDate, Utc};
+use receipt::parse::{LineReason, Problem, RowFlag, RowKind, TotalSource, VatStatus};
+use receipt::{OcrLine, OcrPage, Point};
+use store::error::ErrorCode;
+use store::models::{DuplicateMatch, DuplicateQuery, TagMatch};
+
+use crate::error::FfiError;
+use crate::records::{ExpenseRecordOut, NewExpenseInput};
+use crate::store_object::Store;
+
+const DATE_FORMAT: &str = "%Y-%m-%d";
+const TIME_FORMAT: &str = "%H:%M";
+
+#[derive(uniffi::Record)]
+pub struct OcrPointInput {
+    pub x_px: f64,
+    pub y_px: f64,
+}
+
+/// One OCR line: text, recognition score (0 to 1) and four corners clockwise from the top left.
+#[derive(uniffi::Record)]
+pub struct OcrLineInput {
+    pub text: String,
+    pub score: f64,
+    pub corners: Vec<OcrPointInput>,
+}
+
+#[derive(uniffi::Record)]
+pub struct OcrPageInput {
+    pub width: u32,
+    pub height: u32,
+    pub lines: Vec<OcrLineInput>,
+}
+
+impl From<OcrPageInput> for OcrPage {
+    fn from(input: OcrPageInput) -> Self {
+        Self {
+            width: input.width,
+            height: input.height,
+            lines: input
+                .lines
+                .into_iter()
+                .map(|line| OcrLine {
+                    text: line.text,
+                    score: line.score,
+                    corners: line
+                        .corners
+                        .into_iter()
+                        .map(|point| Point { x_px: point.x_px, y_px: point.y_px })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptRowKindOut {
+    Item,
+    Tax,
+    Service,
+}
+
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptTotalSourceOut {
+    Printed,
+    CashMinusChange,
+    Subtotal,
+    Payment,
+    RowsSum,
+    MostFrequent,
+}
+
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptVatOut {
+    NotPrinted,
+    Inside,
+    Added,
+    Unsure,
+}
+
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptProblemOut {
+    Unreadable,
+    NoRows,
+    NoDate,
+    RowsDifferFromTotal,
+    SeveralReceipts,
+    AmbiguousSigns,
+    RowsAfterTotal,
+    PossibleBalances,
+}
+
+/// Why a row is kept unchecked (decision 33): the review shows it flagged for the owner to decide.
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptRowFlagOut {
+    AboveTotal,
+    MaybeBalance,
+    MaybeCredit,
+    MaybeSummary,
+    MaybeDuplicateLine,
+    UnparsedLine,
+    VatInside,
+}
+
+/// Why a money token on the page is not a row.
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptLineReasonOut {
+    Total,
+    Subtotal,
+    VatBreakdown,
+    Tender,
+    Credit,
+    ItemCount,
+    Discount,
+    Balance,
+    UnitPrice,
+    Quantity,
+    Points,
+    Rounding,
+    Zero,
+}
+
+/// A recognized non-expense amount ("Not used": the owner can still add it as a row).
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptLineOut {
+    pub label: String,
+    /// Signed as printed: a discount or a debit is negative (`-50000`). A row made from a line
+    /// takes the magnitude (`save_expense_drafts` refuses an amount that is not positive).
+    pub amount_minor: i64,
+    pub reason: ReceiptLineReasonOut,
+}
+
+#[derive(uniffi::Record, Debug, Clone, PartialEq)]
+pub struct ReceiptRowOut {
+    pub kind: ReceiptRowKindOut,
+    /// As printed: the item's name, or the tax or service label.
+    pub name: String,
+    /// The row's own note ("CHKN ADOBO · 2 × ₱195"), before the "note for every row".
+    pub note: String,
+    pub amount_minor: i64,
+    /// Thousandths (2 = 2,000).
+    pub quantity_milli: Option<i64>,
+    pub unit_price_minor: Option<i64>,
+    pub quantity_matches: Option<bool>,
+    /// `YYYY-MM-DD` as printed, or `None` ("no date found": the review uses today).
+    pub date: Option<String>,
+    /// Saved by default: true exactly when `flags` is empty (decision 33).
+    pub included: bool,
+    pub repaired: bool,
+    /// Why the parser is unsure; empty for a confident row.
+    pub flags: Vec<ReceiptRowFlagOut>,
+}
+
+#[derive(uniffi::Record, Debug, Clone, PartialEq)]
+pub struct ReceiptDiscountOut {
+    pub label: String,
+    pub amount_minor: i64,
+}
+
+#[derive(uniffi::Record, Debug, Clone, PartialEq)]
+pub struct ReceiptParseOut {
+    pub rows: Vec<ReceiptRowOut>,
+    pub currency_code: String,
+    pub date: Option<String>,
+    /// `HH:MM` (24 h) printed with the date.
+    pub time: Option<String>,
+    pub store_name: Option<String>,
+    pub total_minor: Option<i64>,
+    pub total_source: Option<ReceiptTotalSourceOut>,
+    /// A total line was printed, so the review shows the reconciliation.
+    pub total_printed: bool,
+    pub rows_sum_minor: Option<i64>,
+    pub rows_match_total: bool,
+    pub cash_minus_change_minor: Option<i64>,
+    pub subtotal_minor: Option<i64>,
+    pub service_minor: Option<i64>,
+    pub tax_minor: Option<i64>,
+    pub vat_minor: Option<i64>,
+    pub vat: ReceiptVatOut,
+    /// The discount lines among `lines` (decision 13: seen, ignored).
+    pub discounts: Vec<ReceiptDiscountOut>,
+    /// Every money token that is not a row, with its reason ("Not used").
+    pub lines: Vec<ReceiptLineOut>,
+    pub slip: bool,
+    pub problems: Vec<ReceiptProblemOut>,
+}
+
+fn kind_out(kind: RowKind) -> ReceiptRowKindOut {
+    match kind {
+        RowKind::Item => ReceiptRowKindOut::Item,
+        RowKind::Tax => ReceiptRowKindOut::Tax,
+        RowKind::Service => ReceiptRowKindOut::Service,
+    }
+}
+
+fn source_out(source: TotalSource) -> ReceiptTotalSourceOut {
+    match source {
+        TotalSource::Printed => ReceiptTotalSourceOut::Printed,
+        TotalSource::CashMinusChange => ReceiptTotalSourceOut::CashMinusChange,
+        TotalSource::Subtotal => ReceiptTotalSourceOut::Subtotal,
+        TotalSource::Payment => ReceiptTotalSourceOut::Payment,
+        TotalSource::RowsSum => ReceiptTotalSourceOut::RowsSum,
+        TotalSource::MostFrequent => ReceiptTotalSourceOut::MostFrequent,
+    }
+}
+
+fn vat_out(vat: VatStatus) -> ReceiptVatOut {
+    match vat {
+        VatStatus::NotPrinted => ReceiptVatOut::NotPrinted,
+        VatStatus::Inside => ReceiptVatOut::Inside,
+        VatStatus::Added => ReceiptVatOut::Added,
+        VatStatus::Unsure => ReceiptVatOut::Unsure,
+    }
+}
+
+fn flag_out(flag: RowFlag) -> ReceiptRowFlagOut {
+    match flag {
+        RowFlag::AboveTotal => ReceiptRowFlagOut::AboveTotal,
+        RowFlag::MaybeBalance => ReceiptRowFlagOut::MaybeBalance,
+        RowFlag::MaybeCredit => ReceiptRowFlagOut::MaybeCredit,
+        RowFlag::MaybeSummary => ReceiptRowFlagOut::MaybeSummary,
+        RowFlag::MaybeDuplicateLine => ReceiptRowFlagOut::MaybeDuplicateLine,
+        RowFlag::UnparsedLine => ReceiptRowFlagOut::UnparsedLine,
+        RowFlag::VatInside => ReceiptRowFlagOut::VatInside,
+    }
+}
+
+fn reason_out(reason: LineReason) -> ReceiptLineReasonOut {
+    match reason {
+        LineReason::Total => ReceiptLineReasonOut::Total,
+        LineReason::Subtotal => ReceiptLineReasonOut::Subtotal,
+        LineReason::VatBreakdown => ReceiptLineReasonOut::VatBreakdown,
+        LineReason::Tender => ReceiptLineReasonOut::Tender,
+        LineReason::Credit => ReceiptLineReasonOut::Credit,
+        LineReason::ItemCount => ReceiptLineReasonOut::ItemCount,
+        LineReason::Discount => ReceiptLineReasonOut::Discount,
+        LineReason::Balance => ReceiptLineReasonOut::Balance,
+        LineReason::UnitPrice => ReceiptLineReasonOut::UnitPrice,
+        LineReason::Quantity => ReceiptLineReasonOut::Quantity,
+        LineReason::Points => ReceiptLineReasonOut::Points,
+        LineReason::Rounding => ReceiptLineReasonOut::Rounding,
+        LineReason::Zero => ReceiptLineReasonOut::Zero,
+    }
+}
+
+fn problem_out(problem: Problem) -> ReceiptProblemOut {
+    match problem {
+        Problem::Unreadable => ReceiptProblemOut::Unreadable,
+        Problem::NoRows => ReceiptProblemOut::NoRows,
+        Problem::NoDate => ReceiptProblemOut::NoDate,
+        Problem::RowsDifferFromTotal => ReceiptProblemOut::RowsDifferFromTotal,
+        Problem::SeveralReceipts => ReceiptProblemOut::SeveralReceipts,
+        Problem::AmbiguousSigns => ReceiptProblemOut::AmbiguousSigns,
+        Problem::RowsAfterTotal => ReceiptProblemOut::RowsAfterTotal,
+        Problem::PossibleBalances => ReceiptProblemOut::PossibleBalances,
+    }
+}
+
+fn day(date: NaiveDate) -> String {
+    date.format(DATE_FORMAT).to_string()
+}
+
+fn into_out(parsed: receipt::Parse, currency_code: &str) -> ReceiptParseOut {
+    let reconciliation = parsed.reconciliation;
+    ReceiptParseOut {
+        rows: parsed
+            .rows
+            .into_iter()
+            .map(|row| ReceiptRowOut {
+                kind: kind_out(row.kind),
+                name: row.name,
+                note: row.note,
+                amount_minor: row.amount_minor,
+                quantity_milli: row.quantity.and_then(|quantity| i64::try_from(quantity.milli).ok()),
+                unit_price_minor: row.quantity.map(|quantity| quantity.unit_minor),
+                quantity_matches: row.quantity_matches,
+                date: row.date.map(day),
+                included: row.included,
+                repaired: row.repaired,
+                flags: row.flags.into_iter().map(flag_out).collect(),
+            })
+            .collect(),
+        currency_code: currency_code.to_string(),
+        date: parsed.date.map(day),
+        time: parsed.time.map(|time| time.format(TIME_FORMAT).to_string()),
+        store_name: parsed.store_name,
+        total_minor: reconciliation.total_minor,
+        total_source: reconciliation.total_source.map(source_out),
+        total_printed: reconciliation.total_source.is_some_and(TotalSource::printed),
+        rows_sum_minor: reconciliation.rows_sum_minor,
+        rows_match_total: reconciliation.rows_match_total,
+        cash_minus_change_minor: reconciliation.cash_minus_change_minor,
+        subtotal_minor: parsed.subtotal_minor,
+        service_minor: parsed.service_minor,
+        tax_minor: parsed.tax_minor,
+        vat_minor: parsed.vat_minor,
+        vat: vat_out(parsed.vat),
+        discounts: parsed
+            .discounts
+            .into_iter()
+            .map(|discount| ReceiptDiscountOut { label: discount.label, amount_minor: discount.amount_minor })
+            .collect(),
+        slip: parsed.slip,
+        lines: parsed
+            .lines
+            .into_iter()
+            .map(|line| ReceiptLineOut {
+                label: line.label,
+                amount_minor: line.amount_minor,
+                reason: reason_out(line.reason),
+            })
+            .collect(),
+        problems: parsed.problems.into_iter().map(problem_out).collect(),
+    }
+}
+
+/// Parses `page` for a purchase made on or before `today`, amounts in `currency_code`.
+pub fn parse_on(page: OcrPageInput, today: NaiveDate, currency_code: &str) -> Result<ReceiptParseOut, FfiError> {
+    let currency = store::currency::lookup(currency_code)
+        .ok_or_else(|| FfiError::invalid(ErrorCode::UnknownCurrency { code: currency_code.to_string() }))?;
+    let options = receipt::Options { today, exponent: currency.exponent, symbol: currency.symbol.to_string() };
+    Ok(into_out(receipt::parse(&page.into(), &options), currency.code))
+}
+
+#[allow(clippy::disallowed_methods)]
+fn now() -> DateTime<Utc> {
+    Utc::now()
+}
+
+/// The rows of a photo or screenshot of expenses, read from its OCR lines. Dates in the future
+/// of today in `zone_id` are misreads.
+#[uniffi::export]
+pub fn parse_receipt(page: OcrPageInput, zone_id: String, currency_code: String) -> Result<ReceiptParseOut, FfiError> {
+    let zone = zone::DeviceZone::parse(&zone_id)
+        .ok_or_else(|| FfiError::invalid(ErrorCode::ZoneUnknown { zone_id: zone_id.clone() }))?;
+    let today = zone
+        .local_date(&now().to_rfc3339())
+        .ok_or_else(|| FfiError::invalid(ErrorCode::ZoneUnknown { zone_id: zone_id.clone() }))?;
+    parse_on(page, today, &currency_code)
+}
+
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptNoteOut {
+    pub text: String,
+    /// The row's part was shortened with "…" ("note shortened").
+    pub shortened: bool,
+    /// False only when the shared note alone leaves no room (see `receipt_shared_note_max_chars`).
+    pub fits: bool,
+}
+
+/// The note a reviewed row saves: the "note for every row", then the row's own note, the row's
+/// part shortened with "…" to fit the 64 characters (decision 27).
+#[uniffi::export]
+pub fn receipt_note(shared_note: String, row_note: String) -> ReceiptNoteOut {
+    let composed = receipt::note::compose(&shared_note, &row_note);
+    ReceiptNoteOut { text: composed.text, shortened: composed.shortened, fits: composed.fits }
+}
+
+/// The longest "note for every row" that leaves room for every row's note.
+#[uniffi::export]
+pub fn receipt_shared_note_max_chars() -> u32 {
+    u32::try_from(receipt::note::MAX_SHARED_NOTE_CHARS).unwrap_or(u32::MAX)
+}
+
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TagMatchOut {
+    Same,
+    Similar,
+    Store,
+}
+
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct TagSuggestionOut {
+    pub tag_ids: Vec<i64>,
+    pub matched: TagMatchOut,
+    /// The past expense whose tags these are.
+    pub expense_id: i64,
+}
+
+#[derive(uniffi::Record)]
+pub struct DuplicateQueryInput {
+    pub amount_minor: i64,
+    /// `None` is the main currency.
+    pub currency_code: Option<String>,
+    /// The row's date (`YYYY-MM-DD`) or instant, as it would be saved.
+    pub spent_at: String,
+    /// The row's own note, without the "note for every row".
+    pub note: String,
+    /// The "note for every row" (its words never make two notes agree).
+    pub shared_note: Option<String>,
+}
+
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DuplicateMatchOut {
+    /// The item words agree.
+    Likely,
+    /// No item words to compare: same amount and a close date only.
+    Possible,
+}
+
+#[derive(uniffi::Record)]
+pub struct ReceiptDuplicateOut {
+    pub row_index: u32,
+    pub matched: DuplicateMatchOut,
+    pub expense: ExpenseRecordOut,
+}
+
+fn zone_of(zone_id: &str) -> Result<zone::DeviceZone, FfiError> {
+    zone::DeviceZone::parse(zone_id)
+        .ok_or_else(|| FfiError::invalid(ErrorCode::ZoneUnknown { zone_id: zone_id.to_string() }))
+}
+
+#[uniffi::export]
+impl Store {
+    /// For each row's item text, the tags of the latest past expense with the same or a similar
+    /// note, else of the latest one from the store named by `shared_note`; `None` without a match.
+    pub fn suggest_tags(
+        &self,
+        rows: Vec<String>,
+        shared_note: Option<String>,
+    ) -> Result<Vec<Option<TagSuggestionOut>>, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::receipt_matches::tags(&conn, &rows, shared_note.as_deref())?
+            .into_iter()
+            .map(|found| {
+                found.map(|suggestion| TagSuggestionOut {
+                    tag_ids: suggestion.tag_ids,
+                    matched: match suggestion.matched {
+                        TagMatch::Same => TagMatchOut::Same,
+                        TagMatch::Similar => TagMatchOut::Similar,
+                        TagMatch::Store => TagMatchOut::Store,
+                    },
+                    expense_id: suggestion.expense_id,
+                })
+            })
+            .collect())
+    }
+
+    /// The rows that look already added (same amount and currency, a date within one day; likely
+    /// when the item words agree, possible when there are none to compare), each with the expense
+    /// it looks like. An amount of 0 or less is `AmountNotPositive`.
+    pub fn find_duplicates(
+        &self,
+        rows: Vec<DuplicateQueryInput>,
+        zone_id: String,
+    ) -> Result<Vec<ReceiptDuplicateOut>, FfiError> {
+        let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let main = store::write::currency::main_currency(&conn)?.code;
+        let queries = rows
+            .into_iter()
+            .map(|row| {
+                let amount_minor = u64::try_from(row.amount_minor)
+                    .ok()
+                    .filter(|amount| *amount > 0)
+                    .ok_or_else(|| FfiError::invalid(ErrorCode::AmountNotPositive))?;
+                Ok(DuplicateQuery {
+                    amount_minor,
+                    currency_code: row.currency_code,
+                    spent_at: row.spent_at,
+                    note: row.note,
+                    shared_note: row.shared_note,
+                })
+            })
+            .collect::<Result<Vec<_>, FfiError>>()?;
+        Ok(store::read::receipt_matches::duplicates(&conn, &queries, &zone)?
+            .into_iter()
+            .map(|duplicate| ReceiptDuplicateOut {
+                row_index: u32::try_from(duplicate.row_index).unwrap_or(u32::MAX),
+                matched: match duplicate.matched {
+                    DuplicateMatch::Likely => DuplicateMatchOut::Likely,
+                    DuplicateMatch::Possible => DuplicateMatchOut::Possible,
+                },
+                expense: ExpenseRecordOut::in_zone(duplicate.expense, &zone, main),
+            })
+            .collect())
+    }
+
+    /// Saves every reviewed row in one transaction, each through the normal create path: all or
+    /// nothing (decision 6).
+    pub fn save_expense_drafts(
+        &self,
+        drafts: Vec<NewExpenseInput>,
+        zone_id: String,
+    ) -> Result<Vec<ExpenseRecordOut>, FfiError> {
+        let zone = zone_of(&zone_id)?;
+        let mut conn = self.conn()?;
+        let main = store::write::currency::main_currency(&conn)?.code;
+        let rows: Vec<store::models::NewExpense> = drafts.into_iter().map(Into::into).collect();
+        Ok(store::write::expenses::create_many(&mut conn, &rows, now())?
+            .into_iter()
+            .map(|record| ExpenseRecordOut::in_zone(record, &zone, main))
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(text: &str, row: usize, left: f64) -> OcrLineInput {
+        let top = 60.0 + 44.0 * row as f64;
+        let right = left + 18.0 * text.chars().count() as f64;
+        let corner = |x_px: f64, y_px: f64| OcrPointInput { x_px, y_px };
+        OcrLineInput {
+            text: text.into(),
+            score: 0.97,
+            corners: vec![corner(left, top), corner(right, top), corner(right, top + 30.0), corner(left, top + 30.0)],
+        }
+    }
+
+    #[test]
+    fn dates_and_times_cross_as_iso_text() {
+        let page = OcrPageInput {
+            width: 800,
+            height: 300,
+            lines: vec![
+                line("12/28/2026 07:45 PM", 0, 40.0),
+                line("HALO-HALO", 1, 40.0),
+                line("120.00", 1, 652.0),
+                line("TOTAL", 2, 40.0),
+                line("120.00", 2, 652.0),
+            ],
+        };
+        let parsed = parse_on(page, NaiveDate::from_ymd_opt(2026, 12, 30).unwrap(), "PHP").unwrap();
+        assert_eq!((parsed.date.as_deref(), parsed.time.as_deref()), (Some("2026-12-28"), Some("19:45")));
+        assert_eq!(parsed.rows[0].date.as_deref(), Some("2026-12-28"));
+        assert!(parsed.problems.is_empty());
+    }
+
+    #[test]
+    fn every_flag_reason_and_problem_crosses_as_its_own_variant() {
+        let flags = [
+            RowFlag::AboveTotal,
+            RowFlag::MaybeBalance,
+            RowFlag::MaybeCredit,
+            RowFlag::MaybeSummary,
+            RowFlag::MaybeDuplicateLine,
+            RowFlag::UnparsedLine,
+            RowFlag::VatInside,
+        ];
+        let reasons = [
+            LineReason::Total,
+            LineReason::Subtotal,
+            LineReason::VatBreakdown,
+            LineReason::Tender,
+            LineReason::Credit,
+            LineReason::ItemCount,
+            LineReason::Discount,
+            LineReason::Balance,
+            LineReason::UnitPrice,
+            LineReason::Quantity,
+            LineReason::Points,
+            LineReason::Rounding,
+            LineReason::Zero,
+        ];
+        let problems = [
+            Problem::Unreadable,
+            Problem::NoRows,
+            Problem::NoDate,
+            Problem::RowsDifferFromTotal,
+            Problem::SeveralReceipts,
+            Problem::AmbiguousSigns,
+            Problem::RowsAfterTotal,
+            Problem::PossibleBalances,
+        ];
+        for flag in flags {
+            assert_eq!(format!("{:?}", flag_out(flag)), format!("{flag:?}"));
+        }
+        for reason in reasons {
+            assert_eq!(format!("{:?}", reason_out(reason)), format!("{reason:?}"));
+        }
+        for problem in problems {
+            assert_eq!(format!("{:?}", problem_out(problem)), format!("{problem:?}"));
+        }
+        let distinct = |names: Vec<String>| names.iter().collect::<std::collections::BTreeSet<_>>().len();
+        assert_eq!(distinct(flags.iter().map(|flag| format!("{:?}", flag_out(*flag))).collect()), flags.len());
+        assert_eq!(
+            distinct(reasons.iter().map(|reason| format!("{:?}", reason_out(*reason))).collect()),
+            reasons.len()
+        );
+        assert_eq!(
+            distinct(problems.iter().map(|problem| format!("{:?}", problem_out(*problem))).collect()),
+            problems.len()
+        );
+    }
+
+    #[test]
+    fn a_discount_line_crosses_with_its_sign() {
+        let page = OcrPageInput {
+            width: 800,
+            height: 300,
+            lines: vec![
+                line("BAG SHOP", 0, 40.0),
+                line("LEATHER BAG", 1, 40.0),
+                line("1,000.00", 1, 616.0),
+                line("DISCOUNT 50%", 2, 40.0),
+                line("-500.00", 2, 634.0),
+                line("TOTAL", 3, 40.0),
+                line("500.00", 3, 652.0),
+            ],
+        };
+        let parsed = parse_on(page, NaiveDate::from_ymd_opt(2026, 12, 30).unwrap(), "PHP").unwrap();
+        let discount = parsed.lines.iter().find(|line| line.reason == ReceiptLineReasonOut::Discount).unwrap();
+        assert_eq!(discount.amount_minor, -50_000);
+        let total = parsed.lines.iter().find(|line| line.reason == ReceiptLineReasonOut::Total).unwrap();
+        assert_eq!(total.amount_minor, 50_000);
+    }
+}
