@@ -27,9 +27,9 @@ import org.junit.runner.RunWith
 import java.time.OffsetDateTime
 
 private const val TIMEOUT_MILLIS = 10_000L
-private const val DAILY_FOOD = "Daily Food"
-private const val SNACKS = "Snacks"
-private const val TRANSPORT = "Transport"
+private const val DINING_OUT = "Dining Out"
+private const val SNACKS = "Coffee & Snacks"
+private const val TAXI = "Taxi & Ride-hailing"
 private const val LUNCH_MINOR = 18_900L
 private const val DINNER_MINOR = 25_000L
 private const val GRAB_MINOR = 24_500L
@@ -54,9 +54,9 @@ class HistoryFlowTest {
         runBlocking {
             val container = TestData.container
             val tags = container.tags.tags().first().associateBy { it.name }
-            food = tags.getValue(DAILY_FOOD)
+            food = tags.getValue(DINING_OUT)
             snacks = tags.getValue(SNACKS)
-            val transport = tags.getValue(TRANSPORT)
+            val transport = tags.getValue(TAXI)
             val now = OffsetDateTime.now()
             fun draft(minor: Long, note: String, tag: Tag, hoursAgo: Long) =
                 ExpenseDraft(DraftAmount.Minor(minor), note, now.minusHours(hoursAgo), listOf(tag.id))

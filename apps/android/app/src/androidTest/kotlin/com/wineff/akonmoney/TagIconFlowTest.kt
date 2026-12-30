@@ -32,7 +32,7 @@ private const val TIMEOUT_MILLIS = 10_000L
 private const val MORE_TAB = "more"
 private const val HISTORY_TAB = "history"
 private const val TAGS_ROW = "tags"
-private const val DAILY_FOOD = "Daily Food"
+private const val DINING_OUT = "Dining Out"
 private const val ICON = "coffee_maker"
 private const val ICON_SEARCH = "coffee maker"
 private const val LUNCH_MINOR = 18_900L
@@ -51,7 +51,7 @@ class TagIconFlowTest {
         TestData.reset()
         runBlocking {
             val container = TestData.container
-            food = container.tags.tags().first().first { it.name == DAILY_FOOD }
+            food = container.tags.tags().first().first { it.name == DINING_OUT }
             container.preferences.setTagIcon(food.id, null)
             lunch =
                 container.expenses.create(
