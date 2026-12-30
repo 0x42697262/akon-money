@@ -213,6 +213,39 @@ so its numbers are an upper bound until a held-out set is labeled.
   expense screen and adding one is the existing quick Add sheet, both in a draft mode (a
   `DraftTarget` in the route) that returns the row instead of saving; save is one
   `save_expense_drafts` call and Undo deletes exactly the saved expenses (`delete_expenses`).
+- **R8 keeps ONNX Runtime, and a release guard checks it** (v0.9.1): the release build shrinks
+  with R8, and the `onnxruntime-android` 1.32.0 AAR's own `proguard.txt` keeps only its telemetry
+  classes. In v0.9.0 R8 renamed or removed the classes `libonnxruntime4j_jni.so` binds or finds by
+  name (its native methods are `Java_ai_onnxruntime_<Class>_<method>`; it calls `FindClass` and
+  `GetMethodID` on `OrtException`, `TensorInfo`, `OnnxTensor`, `OnnxValue`, `NodeInfo`,
+  `SequenceInfo`, `MapInfo` and more, constructors included), so every read crashed in the
+  release APK: Test speed, gallery and camera scans. The v0.9.0 dex has 17 of those classes
+  renamed or removed, and `OnnxTensor` keeps only a `(JLm83;Ljava/nio/Buffer;)V` constructor
+  where the JNI library asks for `(JJLai/onnxruntime/TensorInfo;)V`. The camera itself was not a
+  second crash: on an emulator the published v0.9.0 APK opened the camera, took the photo and
+  showed the crop screen, and the app died only when the reader started. Debug builds do not
+  shrink, so the tests and the debug emulator check passed. The fix is `apps/android/data/consumer-rules.pro`
+  (`-keep class ai.onnxruntime.** { *; }`, wired with `consumerProguardFiles` like `:core:ffi` does
+  for JNA): the whole package with its members, because the JNI library also calls constructors
+  and callback methods by name and signature and constructs classes no Kotlin code touches; the
+  package is 84 small classes. Nothing else the scan feature added needs a keep: CameraX's
+  AARs keep `Camera2Config$DefaultProvider` (loaded by name from the manifest's
+  `MetadataHolderService` meta-data) and its quirk names themselves, and its JNI classes
+  (`ImageProcessingUtil`) keep their names through the default `native` rule; the OCR pre and post
+  processing is plain Kotlin with no reflection; the model catalog is read with
+  `Json.parseToJsonElement` (no generated serializers); the scan's `Serializable` saved states are
+  written and read by the same build; `enumValueOf` resolves at compile time.
+
+  The guard: `scripts/check-apk-classes.sh APK` dexdumps the APK (`dexdump` from the newest
+  `$ANDROID_HOME/build-tools`, which the `.#release` devshell has) and fails unless every class in
+  `scripts/apk-required-classes.txt` is there under its original name: the ORT classes above, the
+  JNA classes `libjnidispatch.so` finds plus UniFFI's `UniffiLib` and `RustBuffer`, and CameraX's
+  provider and JNI class. `scripts/release-android.sh` runs it on the unsigned APK right after
+  Gradle, before the APK reaches `dist/` or signing, so the CI release `build` job fails instead
+  of uploading a crash. `scripts/tests/check-apk-classes.sh` runs it against a stub `dexdump`
+  (in CI) and, when present, against the published v0.9.0 APK, which must fail (it lacks 17 ORT
+  classes). A new library whose native code or manifest loads classes by name adds them to the
+  list.
 - **APK size**: ONNX Runtime adds `libonnxruntime.so` (36.3 MB for arm64, stored uncompressed and
   page-aligned by AGP's default, 13.7 MB if compressed) and the models add 38.4 MB of assets (32.7 MB
   compressed in the APK; small alone is 31.0 MB). The release APK grows by about 70 MB, about 64 MB
