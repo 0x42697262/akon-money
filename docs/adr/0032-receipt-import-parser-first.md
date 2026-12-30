@@ -38,20 +38,31 @@ so its numbers are an upper bound until a held-out set is labeled.
     VAT row is included and can be unchecked;
   - discount lines are seen and ignored: every item keeps its printed price, even one above the
     printed total (the row is marked `above_total`), and no discount is ever applied implicitly;
-  - payments, credits and change are never rows: tender lines, `+` amounts, a `CR` mark (in the
-    amount's box or the next one), the credit column of a statement, and the positive amounts of
-    a list whose purchases are debits (no positive amount; or a printed total, positive or
-    negative, that is the negative amounts' sum; or, without a printed total, at least two
-    negative amounts and more negative than positive ones). Credit words (payment, credit,
-    refund, reversal, cashback, deposit) mark a positive amount as a credit only on a page
-    without a printed total ("thank you" on any page); they never veto a signed debit ("BILLS
-    PAYMENT MERALCO -₱2,500.00" is an expense) or a receipt item ("BOTTLE DEPOSIT 10.00"). When a
-    list drops unmarked amounts of the other sign, the review warns (`AmbiguousSigns`);
+  - **never silently drop or merge a purchase row** (round 4): when the parser is unsure whether
+    an amount is a balance or a credit, it keeps the row with a reason flag (`maybe_balance`,
+    `maybe_credit`) and the review shows it flagged (a `maybe_credit` row unchecked). A wrong row
+    the owner deletes is better than a purchase silently lost;
+  - payments, credits and change are never rows when the page says so: tender lines, `+`
+    amounts, a `CR` mark (in the amount's box or the next one), the credit column of a
+    statement, "thank you", and credit words (payment, credit, refund, reversal, cashback,
+    deposit) on a positive amount of a page without a printed total. Credit words never veto a
+    signed debit ("BILLS PAYMENT MERALCO -₱2,500.00" is an expense);
+  - possible credits are kept unchecked as `maybe_credit`: a credit word on a page with a printed
+    total (unless the rows add up to the total only with it: then it is a purchase, "BOTTLE
+    DEPOSIT 10.00"); the unmarked positive amounts of a list whose purchases are debits (no
+    positive amount; or a printed total, positive or negative, that is the negative amounts'
+    sum; or, without a printed total, at least two negative amounts and more negative than
+    positive ones); and the unmarked negative amounts beside purchases on a page without a
+    printed total. The review also warns (`AmbiguousSigns`). A receipt's negative lines (with a
+    printed total) are discounts or voids and stay ignored (decision 13);
   - balances are never expenses or totals: balance lines (statement, previous, outstanding,
-    running balance, credit limit, available credit, minimum due), a balance column under a
-    header naming at least two columns (DEBIT, CREDIT, BALANCE, AMOUNT; each amount belongs to
-    the nearest header), and, on a page without a printed total, a running balance found by its
-    arithmetic (each balance changes by the row's amount, oldest or newest first);
+    running balance, credit limit, available credit, minimum due), a statement's summary total
+    (TOTAL AMOUNT DUE) printed above its transactions (a total with no item row above it and at
+    least two dated item rows below), and a balance column under a header naming at least two
+    columns (DEBIT, CREDIT, BALANCE, AMOUNT; each amount belongs to the nearest header). Balance
+    arithmetic alone (each amount changes by the one before it, oldest or newest first, on a
+    page without a printed total, quantity rows excluded) never drops an amount: the rows are
+    kept and flagged `maybe_balance` with the amount printed before it (`other_amount_minor`);
   - no items = one row with the total (a card-terminal slip); its row note is empty, because the
     store name goes in the "note for every row";
   - the printed total is information only: the review shows the rows' sum against it;
