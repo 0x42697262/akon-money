@@ -4,6 +4,7 @@ import ai.onnxruntime.OrtEnvironment
 import org.junit.Test
 import java.io.File
 import javax.imageio.ImageIO
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class OcrPipelineTest {
@@ -72,6 +73,22 @@ class OcrPipelineTest {
         try {
             val page = engine.read(RgbImage(width, height, pixels), OcrVariant.Small) {}
             assertTrue(page.width == width && page.height == height)
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
+    fun `a released reader frees its models and loads them again for the next read`() {
+        val engine =
+            OcrEngine({ name -> models.resolve(name).readBytes() }, environment = OrtEnvironment::getEnvironment)
+        try {
+            engine.read(image(), OcrVariant.Tiny) {}
+            assertTrue(engine.openSessions > 0)
+            engine.release()
+            assertEquals(0, engine.openSessions, "the models stay in native memory after the read")
+            val again = engine.read(image(), OcrVariant.Tiny) {}.lines.joinToString("\n") { it.text }
+            assertTrue("TOTAL" in again, again)
         } finally {
             engine.close()
         }

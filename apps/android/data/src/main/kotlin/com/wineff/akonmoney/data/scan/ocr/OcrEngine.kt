@@ -20,6 +20,8 @@ internal enum class OcrVariant(val detector: String, val recognizer: String, val
 
 internal fun interface PageReader {
     fun read(image: RgbImage, variant: OcrVariant, onProgress: (Float) -> Unit): OcrPage
+
+    fun release() = Unit
 }
 
 internal class OcrEngine(
@@ -53,6 +55,11 @@ internal class OcrEngine(
         onProgress(1f)
         return OcrPage(image.width, image.height, lines)
     }
+
+    val openSessions: Int
+        @Synchronized get() = sessions.size
+
+    override fun release() = close()
 
     @Synchronized
     fun close() {

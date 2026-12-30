@@ -42,7 +42,8 @@ internal class AndroidScanImages(
     readerFactory: (() -> PageReader)? = null,
 ) : ScanImages {
     private val appContext = context.applicationContext
-    private val reader: PageReader by lazy { readerFactory?.invoke() ?: defaultReader() }
+    private val readerHolder = lazy { readerFactory?.invoke() ?: defaultReader() }
+    private val reader: PageReader by readerHolder
     private val captures = File(appContext.cacheDir, CAPTURE_DIR)
     private val counter = AtomicLong()
     private val made: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -195,6 +196,8 @@ internal class AndroidScanImages(
         block()
     } catch (error: OrtException) {
         throw DomainError.Storage(error.javaClass.name, error, ErrorCode.ScanReaderFailed)
+    } finally {
+        if (readerHolder.isInitialized()) reader.release()
     }
 
     private companion object {

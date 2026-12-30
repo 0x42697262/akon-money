@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.data.scan
 
+import ai.onnxruntime.OrtException
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
@@ -42,10 +43,19 @@ class AndroidScanImagesTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val read = mutableListOf<RgbImage>()
     private var built = 0
+    private var released = 0
+    private var failure: OrtException? = null
     private val reader =
-        PageReader { image, _, _ ->
-            read += image
-            OcrPage(image.width, image.height, emptyList())
+        object : PageReader {
+            override fun read(image: RgbImage, variant: OcrVariant, onProgress: (Float) -> Unit): OcrPage {
+                read += image
+                failure?.let { throw it }
+                return OcrPage(image.width, image.height, emptyList())
+            }
+
+            override fun release() {
+                released++
+            }
         }
 
     private fun images(now: Long = NOW) = AndroidScanImages(context, Dispatchers.Unconfined, { now }) {
@@ -183,6 +193,20 @@ class AndroidScanImagesTest {
         assertFalse(orphan.exists(), "a photo is never kept past the next fresh start")
         assertTrue(current.exists(), "a photo of this run may still be in the crop or the reader")
         assertTrue(outside.exists())
+    }
+
+    @Test
+    fun `the reader frees its models after every scan, test speed and failed read`() {
+        val scans = images()
+        val file = halves(WIDE, TALL, ExifInterface.ORIENTATION_NORMAL)
+        runBlocking { scans.read(file.path, ScanCrop.Full, ScanReader.Small) {} }
+        assertEquals(1, released)
+        runBlocking { scans.readSample(ScanReader.Small) {} }
+        assertEquals(2, released)
+        failure = OrtException("reader stopped")
+        assertFailsWith<DomainError> { runBlocking { scans.read(file.path, ScanCrop.Full, ScanReader.Small) {} } }
+        assertEquals(3, released)
+        assertEquals(1, built, "the reader object stays; only its models are freed")
     }
 
     @Test
