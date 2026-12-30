@@ -91,6 +91,8 @@ if [ ! -f "$apk" ]; then
   echo "ERROR: no unsigned release APK at $apk" >&2
   exit 1
 fi
+# The release class guard (ADR 0032): R8 must keep every class native code or the platform load by name.
+"$repo_root/scripts/check-apk-classes.sh" "$apk"
 
 mkdir -p dist
 unsigned="dist/akon-money-${version}-android-arm64-unsigned.apk"
