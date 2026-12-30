@@ -29,7 +29,6 @@ fun AddExpenseSheet(route: Route.AddExpense, onDismiss: () -> Unit) {
     val navigator = LocalRouteNavigator.current
     val resources = LocalResources.current
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var choosingSource by rememberSaveable { mutableStateOf(false) }
     val results = LocalDraftResults.current
 
     LaunchedEffect(viewModel) {
@@ -56,21 +55,11 @@ fun AddExpenseSheet(route: Route.AddExpense, onDismiss: () -> Unit) {
 
     val actions =
         remember(viewModel) {
-            addActions(viewModel, onKey = { error = null }, onScan = { choosingSource = true })
+            addActions(viewModel, onKey = { error = null })
         }
 
     AdaptiveSheet(onDismissRequest = onDismiss) {
-        if (choosingSource) {
-            ScanSourceContent(
-                onSource = { source ->
-                    onDismiss()
-                    navigator.navigate(Route.ScanCapture(source))
-                },
-                onBack = { choosingSource = false },
-            )
-        } else {
-            AddContent(state = state, actions = actions, error = error)
-        }
+        AddContent(state = state, actions = actions, error = error)
     }
     state.draft?.let { draft ->
         EditorDialogHost(state.dialog, draft, state.currencies, state.tagGroups, picker, viewModel)
@@ -88,7 +77,7 @@ private fun AddViewModel.editRateFrom(state: AddState) {
     )
 }
 
-private fun addActions(viewModel: AddViewModel, onKey: () -> Unit, onScan: () -> Unit) = AddActions(
+private fun addActions(viewModel: AddViewModel, onKey: () -> Unit) = AddActions(
     onKey = {
         onKey()
         viewModel.onKey(it)
@@ -106,5 +95,4 @@ private fun addActions(viewModel: AddViewModel, onKey: () -> Unit, onScan: () ->
     onEditRate = { viewModel.editRateFrom(viewModel.state.value) },
     onSave = viewModel::save,
     onRetry = viewModel::retry,
-    onScan = onScan,
 )

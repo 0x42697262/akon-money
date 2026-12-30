@@ -95,6 +95,8 @@ sealed interface Route : Serializable {
 
     data object SettingsScanning : Route
 
+    data object AddChooser : Route
+
     data object ScanProcessing : Route
 
     data object ScanReview : Route

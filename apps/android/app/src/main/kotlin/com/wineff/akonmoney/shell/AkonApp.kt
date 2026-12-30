@@ -63,6 +63,7 @@ import com.wineff.akonmoney.ui.core.navigation.SavedExpensesUndo
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.core.theme.ThemePreset
+import com.wineff.akonmoney.ui.feature.editor.add.AddChooserSheet
 import com.wineff.akonmoney.ui.feature.editor.add.AddExpenseSheet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +105,7 @@ private fun AppShell(container: AppContainer, openRequests: MutableStateFlow<Str
     val factory = remember(container) { AppViewModelFactory(container, container.clock) }
     val snackbarHostState = remember { SnackbarHostState() }
     val selectedTab = rememberSaveable { mutableStateOf<Route>(Route.Home) }
-    var sheet by rememberSaveable { mutableStateOf<Route.AddExpense?>(null) }
+    var sheet by rememberSaveable { mutableStateOf<Route?>(null) }
     var sheetId by rememberSaveable { mutableIntStateOf(0) }
     val sheetStores = viewModel<SheetStores>()
     val undo = rememberExpenseUndo(container, snackbarHostState)
@@ -149,9 +150,13 @@ private fun AppShell(container: AppContainer, openRequests: MutableStateFlow<Str
                     val id = sheetId
                     val owner = rememberSheetOwner(id, sheetStores)
                     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                        AddExpenseSheet(route = route) {
+                        val dismiss = {
                             sheet = null
                             sheetStores.release(id)
+                        }
+                        when (route) {
+                            is Route.AddExpense -> AddExpenseSheet(route = route, onDismiss = dismiss)
+                            else -> AddChooserSheet(onDismiss = dismiss)
                         }
                     }
                 }
@@ -187,12 +192,14 @@ internal class AppRouteNavigator(
     private val selectedTab: MutableState<Route>,
     private val historySeed: MutableState<HistorySeed?>,
     private val log: DebugLogRepository,
-    private val openSheet: (Route.AddExpense) -> Unit,
+    private val openSheet: (Route) -> Unit,
 ) : RouteNavigator {
     override fun navigate(route: Route) {
         logScreenOpen(log, route)
         when (route) {
             is Route.AddExpense -> openSheet(route)
+
+            Route.AddChooser -> openSheet(route)
 
             is Route.EditExpense, is Route.NewExpenseForm -> navigator.push(EditorScreen(route))
 

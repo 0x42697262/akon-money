@@ -41,7 +41,6 @@ import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
-import com.wineff.akonmoney.ui.core.icons.ScanIcons
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.amount
 import com.wineff.akonmoney.ui.core.theme.amountLarge
@@ -85,7 +84,6 @@ class AddActions(
     val onEditRate: () -> Unit = {},
     val onSave: () -> Unit = {},
     val onRetry: () -> Unit = {},
-    val onScan: () -> Unit = {},
 )
 
 @Composable
@@ -119,7 +117,7 @@ private fun AddForm(state: AddState, actions: AddActions, modifier: Modifier, er
                 .size(HandleWidth, HandleHeight)
                 .background(MaterialTheme.colorScheme.onSurfaceVariant, HandleShape),
         )
-        AmountHeader(draft, main, actions, state.draftMode)
+        AmountHeader(draft, main, actions)
         ResultLines(state, draft, main, actions, error)
         Column(
             modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -151,7 +149,7 @@ private fun AddForm(state: AddState, actions: AddActions, modifier: Modifier, er
 }
 
 @Composable
-private fun AmountHeader(draft: Draft, main: Currency, actions: AddActions, draftMode: Boolean) {
+private fun AmountHeader(draft: Draft, main: Currency, actions: AddActions) {
     val foreign = draft.currency.code != main.code
     val style =
         if (draft.expression.length > EXPRESSION_SHRINK_LENGTH) {
@@ -176,11 +174,6 @@ private fun AmountHeader(draft: Draft, main: Currency, actions: AddActions, draf
             )
         }
         ExpressionText(draft.expression, style, Modifier.weight(1f), alignEnd = foreign)
-        if (!draftMode) {
-            IconButton(onClick = actions.onScan, modifier = Modifier.testTag(TestTags.ADD_SCAN)) {
-                Icon(ScanIcons.DocumentScanner, contentDescription = stringResource(R.string.add_scan))
-            }
-        }
         IconButton(onClick = actions.onExpand, modifier = Modifier.testTag(TestTags.ADD_EXPAND)) {
             Icon(AkonIcons.OpenInFull, contentDescription = stringResource(R.string.editor_expand))
         }

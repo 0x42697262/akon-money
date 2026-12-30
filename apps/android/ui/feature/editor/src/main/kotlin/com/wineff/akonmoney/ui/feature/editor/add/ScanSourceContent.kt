@@ -47,14 +47,7 @@ fun ScanSourceContent(onSource: (ScanSource) -> Unit, onBack: () -> Unit, modifi
             .padding(bottom = MaterialTheme.padding.large),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
-        Box(
-            modifier =
-            Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(vertical = MaterialTheme.padding.small)
-                .size(HandleWidth, HandleHeight)
-                .background(MaterialTheme.colorScheme.onSurfaceVariant, HandleShape),
-        )
+        SheetHandle(Modifier.align(Alignment.CenterHorizontally))
         Text(text = stringResource(R.string.scan_source_title), style = MaterialTheme.typography.headlineSmall)
         Text(
             text = stringResource(R.string.scan_source_subtitle),
@@ -79,7 +72,7 @@ fun ScanSourceContent(onSource: (ScanSource) -> Unit, onBack: () -> Unit, modifi
 }
 
 @Composable
-private fun SourceRow(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun SourceRow(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         shape = SourceShape,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -107,4 +100,15 @@ private fun SourceRow(icon: ImageVector, title: String, subtitle: String, modifi
             }
         }
     }
+}
+
+@Composable
+internal fun SheetHandle(modifier: Modifier = Modifier) {
+    Box(
+        modifier =
+        modifier
+            .padding(vertical = MaterialTheme.padding.small)
+            .size(HandleWidth, HandleHeight)
+            .background(MaterialTheme.colorScheme.onSurfaceVariant, HandleShape),
+    )
 }

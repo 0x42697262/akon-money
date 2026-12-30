@@ -14,6 +14,7 @@ import com.wineff.akonmoney.ui.core.navigation.DraftTarget
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.editor.add.AddActions
+import com.wineff.akonmoney.ui.feature.editor.add.AddChooserContent
 import com.wineff.akonmoney.ui.feature.editor.add.AddContent
 import com.wineff.akonmoney.ui.feature.editor.add.ScanSourceContent
 import com.wineff.akonmoney.ui.feature.editor.edit.EditActions
@@ -66,8 +67,12 @@ class DraftScreenshotTest {
     }
 
     @Test
-    fun quickAddWithScan() = capture("quick-add-scan-entry") {
-        Sheet { AddContent(state = s3State(), actions = AddActions()) }
+    fun addChooser() = capture("add-chooser") { Sheet { AddChooserContent(onScan = {}, onAddExpense = {}) } }
+
+    @Test
+    @Config(fontScale = DRAFT_LARGE_TEXT_SCALE, qualifiers = DRAFT_LARGE_TEXT_QUALIFIERS)
+    fun addChooserLargeText() = capture("add-chooser-200") {
+        Sheet { AddChooserContent(onScan = {}, onAddExpense = {}) }
     }
 
     @Test
