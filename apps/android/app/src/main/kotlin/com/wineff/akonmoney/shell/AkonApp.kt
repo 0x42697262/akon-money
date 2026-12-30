@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.shell
 
+import android.content.res.Resources
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -33,6 +34,7 @@ import com.wineff.akonmoney.AppContainer
 import com.wineff.akonmoney.data.scan.ScanNotifier
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
+import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.scan.ScanProgress
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
@@ -62,6 +64,7 @@ import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.core.theme.ThemePreset
 import com.wineff.akonmoney.ui.feature.editor.add.AddExpenseSheet
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -317,23 +320,30 @@ private fun rememberSavedExpensesUndo(
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     return remember(container, snackbarHostState, resources) {
-        SavedExpensesUndo { saved ->
-            scope.launch {
-                snackbarHostState.currentSnackbarData?.dismiss()
-                val result =
-                    snackbarHostState.showSnackbar(
-                        message = resources.getQuantityString(CoreR.plurals.expenses_saved, saved.size, saved.size),
-                        actionLabel = resources.getString(CoreR.string.action_undo),
-                        duration = SnackbarDuration.Long,
-                    )
-                if (result == SnackbarResult.ActionPerformed) {
-                    try {
-                        container.expenses.deleteMany(saved.map { it.id })
-                        snackbarHostState.showSnackbar(resources.getString(CoreR.string.expenses_saved_removed))
-                    } catch (error: DomainError) {
-                        snackbarHostState.showSnackbar(errorMessage(resources, error.code))
-                    }
-                }
+        savedExpensesUndo(scope, snackbarHostState, container.expenses, resources)
+    }
+}
+
+internal fun savedExpensesUndo(
+    scope: CoroutineScope,
+    snackbarHostState: SnackbarHostState,
+    expenses: ExpenseRepository,
+    resources: Resources,
+): SavedExpensesUndo = SavedExpensesUndo { saved ->
+    scope.launch {
+        snackbarHostState.currentSnackbarData?.dismiss()
+        val result =
+            snackbarHostState.showSnackbar(
+                message = resources.getQuantityString(CoreR.plurals.expenses_saved, saved.size, saved.size),
+                actionLabel = resources.getString(CoreR.string.action_undo),
+                duration = SnackbarDuration.Long,
+            )
+        if (result == SnackbarResult.ActionPerformed) {
+            try {
+                expenses.deleteMany(saved.map { it.id })
+                snackbarHostState.showSnackbar(resources.getString(CoreR.string.expenses_saved_removed))
+            } catch (error: DomainError) {
+                snackbarHostState.showSnackbar(errorMessage(resources, error.code))
             }
         }
     }
