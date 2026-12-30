@@ -26,29 +26,31 @@ internal class TextBoxes(private val settings: DetectorSettings = DetectorSettin
         val mask = dilated(probability, mapWidth, mapHeight)
         val found = mutableListOf<Quad>()
         for (component in Components.of(mask, mapWidth, mapHeight).take(settings.maxCandidates)) {
-            val rect = MinAreaRect.of(component) ?: continue
-            if (rect.shortSide < settings.minSize) continue
-            val score = meanInside(probability, mapWidth, mapHeight, rect.corners())
-            if (score < settings.boxThresh) continue
-            val grown = rect.expandedBy(rect.area * settings.unclipRatio / rect.perimeter)
-            if (grown.shortSide < settings.minSize + 2) continue
-            val scaled =
-                grown.corners().map { corner ->
-                    Point(
-                        (corner.x / mapWidth * destWidth).roundToInt().coerceIn(0, destWidth).toDouble(),
-                        (corner.y / mapHeight * destHeight).roundToInt().coerceIn(0, destHeight).toDouble(),
-                    )
-                }
-            val ordered = orderedClockwise(scaled).map { clipped(it, destWidth, destHeight) }
-            val quad = Quad(ordered)
-            if (ordered[0].distanceTo(ordered[1]).toInt() <= MIN_SIDE ||
-                ordered[0].distanceTo(ordered[3]).toInt() <= MIN_SIDE
-            ) {
-                continue
-            }
-            found += quad
+            val grown = grownBox(component, probability, mapWidth, mapHeight)
+            val quad = grown?.let { scaledQuad(it, mapWidth, mapHeight, destWidth, destHeight) }
+            if (quad != null) found += quad
         }
         return readingOrder(found)
+    }
+
+    private fun grownBox(component: List<Point>, probability: FloatArray, width: Int, height: Int): RotatedRect? {
+        val rect = MinAreaRect.of(component)?.takeIf { it.shortSide >= settings.minSize } ?: return null
+        val score = meanInside(probability, width, height, rect.corners())
+        val grown = rect.expandedBy(rect.area * settings.unclipRatio / rect.perimeter)
+        return grown.takeIf { score >= settings.boxThresh && it.shortSide >= settings.minSize + 2 }
+    }
+
+    private fun scaledQuad(rect: RotatedRect, mapWidth: Int, mapHeight: Int, destWidth: Int, destHeight: Int): Quad? {
+        val scaled =
+            rect.corners().map { corner ->
+                Point(
+                    (corner.x / mapWidth * destWidth).roundToInt().coerceIn(0, destWidth).toDouble(),
+                    (corner.y / mapHeight * destHeight).roundToInt().coerceIn(0, destHeight).toDouble(),
+                )
+            }
+        val ordered = orderedClockwise(scaled).map { clipped(it, destWidth, destHeight) }
+        val wide = QuadSides.top(ordered).toInt() > MIN_SIDE && QuadSides.left(ordered).toInt() > MIN_SIDE
+        return if (wide) Quad(ordered) else null
     }
 
     private fun dilated(probability: FloatArray, width: Int, height: Int): BooleanArray {
@@ -201,7 +203,7 @@ internal data class RotatedRect(val center: Point, val width: Double, val height
         val halfWidth = width / 2
         val halfHeight = height / 2
         val raw =
-            listOf(-1.0 to -1.0, 1.0 to -1.0, 1.0 to 1.0, -1.0 to 1.0).map { (along, across) ->
+            listOf(BACK to BACK, AHEAD to BACK, AHEAD to AHEAD, BACK to AHEAD).map { (along, across) ->
                 Point(
                     center.x + axis.x * halfWidth * along + normal.x * halfHeight * across,
                     center.y + axis.y * halfWidth * along + normal.y * halfHeight * across,
@@ -212,17 +214,35 @@ internal data class RotatedRect(val center: Point, val width: Double, val height
 
     private fun miniBoxOrder(points: List<Point>): List<Point> {
         val sorted = points.sortedBy { it.x }
-        val (first, fourth) = if (sorted[1].y > sorted[0].y) sorted[0] to sorted[1] else sorted[1] to sorted[0]
-        val (second, third) = if (sorted[3].y > sorted[2].y) sorted[2] to sorted[3] else sorted[3] to sorted[2]
-        return listOf(first, second, third, fourth)
+        val (leftTop, leftBottom) = topFirst(sorted.take(2))
+        val (rightTop, rightBottom) = topFirst(sorted.drop(2))
+        return listOf(leftTop, rightTop, rightBottom, leftBottom)
+    }
+
+    private fun topFirst(pair: List<Point>): Pair<Point, Point> {
+        val (one, two) = pair
+        return if (two.y > one.y) one to two else two to one
+    }
+
+    private companion object {
+        const val BACK = -1.0
+        const val AHEAD = 1.0
     }
 }
 
 internal object MinAreaRect {
+    private const val TRIANGLE = 3
+
     fun of(points: List<Point>): RotatedRect? {
         val hull = convexHull(points)
-        if (hull.isEmpty()) return null
-        if (hull.size < 3) return degenerate(hull)
+        return when {
+            hull.isEmpty() -> null
+            hull.size < TRIANGLE -> degenerate(hull)
+            else -> smallest(hull)
+        }
+    }
+
+    private fun smallest(hull: List<Point>): RotatedRect? {
         var best: RotatedRect? = null
         for (index in hull.indices) {
             val start = hull[index]
@@ -258,7 +278,7 @@ internal object MinAreaRect {
 
     fun convexHull(points: List<Point>): List<Point> {
         val sorted = points.distinct().sortedWith(compareBy({ it.x }, { it.y }))
-        if (sorted.size < 3) return sorted
+        if (sorted.size < TRIANGLE) return sorted
         val lower = mutableListOf<Point>()
         for (point in sorted) {
             while (lower.size >= 2 &&
@@ -282,4 +302,21 @@ internal object MinAreaRect {
 
     private fun cross(origin: Point, first: Point, second: Point): Double =
         (first.x - origin.x) * (second.y - origin.y) - (first.y - origin.y) * (second.x - origin.x)
+}
+
+internal object QuadSides {
+    private const val TOP_LEFT = 0
+    private const val TOP_RIGHT = 1
+    private const val BOTTOM_RIGHT = 2
+    private const val BOTTOM_LEFT = 3
+
+    fun top(corners: List<Point>): Double = corners[TOP_LEFT].distanceTo(corners[TOP_RIGHT])
+
+    fun left(corners: List<Point>): Double = corners[TOP_LEFT].distanceTo(corners[BOTTOM_LEFT])
+
+    fun width(corners: List<Point>): Double =
+        maxOf(top(corners), corners[BOTTOM_RIGHT].distanceTo(corners[BOTTOM_LEFT]))
+
+    fun height(corners: List<Point>): Double =
+        maxOf(left(corners), corners[TOP_RIGHT].distanceTo(corners[BOTTOM_RIGHT]))
 }

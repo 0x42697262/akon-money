@@ -34,9 +34,8 @@ internal object TextCrops {
     private const val TALL_RATIO = 1.5
 
     fun crop(image: RgbImage, quad: Quad): RgbImage {
-        val (p0, p1, p2, p3) = quad.corners
-        val width = maxOf(p0.distanceTo(p1), p2.distanceTo(p3)).toInt().coerceAtLeast(1)
-        val height = maxOf(p0.distanceTo(p3), p1.distanceTo(p2)).toInt().coerceAtLeast(1)
+        val width = QuadSides.width(quad.corners).toInt().coerceAtLeast(1)
+        val height = QuadSides.height(quad.corners).toInt().coerceAtLeast(1)
         val warped = image.warped(quad.corners, width, height)
         return if (height.toDouble() / width >= TALL_RATIO) warped.rotatedQuarterTurns(-1) else warped
     }

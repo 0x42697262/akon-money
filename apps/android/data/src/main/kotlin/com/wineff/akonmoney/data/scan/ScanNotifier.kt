@@ -29,8 +29,8 @@ class ScanNotifier(context: Context) : ScanNotifications {
     }
 
     private fun post(text: String, target: String) {
-        val manager = manager ?: return
-        if (!allowed()) return
+        val manager = manager?.takeIf { allowed() } ?: return
+        val launch = launchIntent(target) ?: return
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
@@ -38,11 +38,6 @@ class ScanNotifier(context: Context) : ScanNotifications {
                 NotificationManager.IMPORTANCE_DEFAULT,
             ),
         )
-        val launch =
-            appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)?.apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(EXTRA_OPEN, target)
-            } ?: return
         val pending =
             PendingIntent.getActivity(
                 appContext,
@@ -60,6 +55,12 @@ class ScanNotifier(context: Context) : ScanNotifications {
                 .build()
         manager.notify(NOTIFICATION_ID, notification)
     }
+
+    private fun launchIntent(target: String): Intent? =
+        appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)?.apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN, target)
+        }
 
     private fun allowed(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

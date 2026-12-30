@@ -180,13 +180,12 @@ internal object WorkingImage {
 
     fun of(image: RgbImage, corners: List<Point>, quarterTurns: Int): RgbImage {
         val pixels = corners.map { toPixels(it, image.width, image.height, quarterTurns) }
-        val (p0, p1, p2, p3) = pixels
-        val width = maxOf(p0.distanceTo(p1), p2.distanceTo(p3))
-        val height = maxOf(p0.distanceTo(p3), p1.distanceTo(p2))
+        val width = QuadSides.width(pixels)
+        val height = QuadSides.height(pixels)
         val scale = minOf(1.0, MAX_SIDE / maxOf(width, height))
         val targetWidth = roundedSide(width * scale)
         val targetHeight = roundedSide(height * scale)
-        return image.warped(listOf(p0, p1, p2, p3), targetWidth, targetHeight)
+        return image.warped(pixels, targetWidth, targetHeight)
     }
 
     private fun roundedSide(value: Double): Int = if (value <= MAX_SIDE) {
