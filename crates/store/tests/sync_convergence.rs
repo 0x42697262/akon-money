@@ -1061,7 +1061,8 @@ fn tables_match_register(conn: &rusqlite::Connection) -> Result<(), String> {
     let mut statement = conn
         .prepare(
             "SELECT key || ' ' || value FROM app_state WHERE key NOT IN ('akon-money:home-last-page:v1',
-             'akon-money:history-last-page:v1', 'akon-money:dynamic-color:v1', 'akon-money:sync-schedule:v1', 'akon-money:scan-reader:v1')
+             'akon-money:history-last-page:v1', 'akon-money:dynamic-color:v1', 'akon-money:sync-schedule:v1', 'akon-money:scan-reader:v1',
+                        'akon-money:add-button-style:v1')
              ORDER BY 1",
         )
         .unwrap();
