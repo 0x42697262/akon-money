@@ -1,7 +1,7 @@
 # 0032. Receipt import: one expense per printed row, read by an on-device OCR and a Rust parser
 
-- Status: accepted (M1a built: the Rust parser, the store support and the FFI; the Android
-  screens and the OCR are M1b)
+- Status: accepted (M1a built: the Rust parser, the store support and the FFI; M1b built: the
+  on-device OCR, the capture and crop screens, the review and the Scanning settings)
 - Recorded from: the owner's receipt-import decisions 1–33 (33: never silently drop or merge a purchase row) and the approved v3 mockup (local
   planning notes, `docs/planning/receipts/`, gitignored), and the M0 measurement on the owner's
   23 receipts (`docs/planning/receipts/m0/report.md`, aggregate numbers only)
@@ -135,6 +135,51 @@ so its numbers are an upper bound until a held-out set is labeled.
   beats a possible one, then the closest date, then the newest id. A flagged row stays included
   until Skip.
 
+- **The OCR on the phone (M1b)**: PaddleOCR PP-OCRv6 (detector, recognizer) and the
+  PP-LCNet_x0_25 text line orientation model run on ONNX Runtime Android (`onnxruntime-android`
+  1.32.0, CPU, 4 threads) in `:data`. The pre- and post-processing is Kotlin, written to this repo's
+  rules after PaddleOCR's and RapidOCR's design (both Apache-2.0), with no OpenCV: the photo is
+  warped through the crop corners (a homography) to at most 2,000 px on its long side, the detector
+  runs at a short side of at least 960 px (`limit_type=min`, research-ocr.md §4) with ImageNet
+  normalization on BGR planes, the DB boxes come from connected components, a convex hull and a
+  minimum-area rectangle grown by the unclip distance, each line is warped out, turned when the
+  classifier says 180° (above 0.9), and read with greedy CTC decoding; lines under a score of 0.5 or
+  empty are dropped. The output is exactly `OcrPageInput` (text, score, four corners, image size).
+  On the owner's 23 receipts this reader with the official model files matched M0 on every main
+  metric (aggregates in `docs/facts.md` F-77). Everything runs in the app process off the main
+  thread (`ScanSession` on the application scope), with progress; "Keep using the app" leaves the
+  screen and a notification or a snackbar opens the review when it is ready.
+- **Small, with tiny as a fallback**: `Automatic` reads with small, or with tiny when the phone
+  reports itself as a low-RAM device or has under 3 GB of memory; Settings → Scanning offers
+  Accurate (small) and Fast (tiny). Tiny is about 4× faster on the PC and cost two receipts with an
+  edit on the owner's set (as in M0), so it is never the default on the target phone. The choice
+  syncs (`akon-money:scan-reader:v1`, like every app_state key); `Automatic` still decides per device.
+- **The model files are not in the repository**: the Gradle task `downloadOcrModels` (`:data`)
+  downloads each file from a pinned Hugging Face revision of the official PaddlePaddle exports,
+  checks a pinned SHA-256 (the build fails on a mismatch, and a partial file is deleted), caches the
+  file by digest under the Gradle user home (`caches/akon-ocr-models`, or `-Pakon.ocrModelCache`),
+  writes the recognizer dictionaries from the pinned `inference.yml`, and adds the result to the
+  assets as a generated source directory, so CI downloads once per cache and an offline build
+  works from a filled cache. A model or revision change is a change of the pinned URL and digest in
+  `apps/android/data/build.gradle.kts`. The notices (Apache-2.0 for the models, MIT for ONNX
+  Runtime) are on the About screen.
+- **The photo is never kept** (decision 2): a camera photo is written to `cacheDir/scan` and
+  deleted right after the reader is done with it (also on cancel, failure, retake and leaving the
+  crop, and every stale file at the next start); a gallery photo is read through its content URI
+  and never copied. The decoded image is held in memory only while it is read.
+- **The review** (`:ui:feature:scan`) follows the approved v3 mockup: the rows and their checks,
+  the "note for every row", the dates, the tags and the duplicate choices live in the view model's
+  `SavedStateHandle` (process death keeps them, never the photo); the live sums and the
+  reconciliation come from Rust (`receipt_review_totals`); editing a row is the existing Edit
+  expense screen and adding one is the existing quick Add sheet, both in a draft mode (a
+  `DraftTarget` in the route) that returns the row instead of saving; save is one
+  `save_expense_drafts` call and Undo deletes exactly the saved expenses (`delete_expenses`).
+- **APK size**: ONNX Runtime adds `libonnxruntime.so` (36.3 MB for arm64, stored uncompressed and
+  page-aligned by AGP's default, 13.7 MB if compressed) and the models add 38.4 MB of assets (32.7 MB
+  compressed in the APK; small alone is 31.0 MB). The release APK grows by about 70 MB, about 64 MB
+  without the tiny models. An ONNX Runtime minimal build with only the operators these models use
+  would cut the library to a few MB but means building ORT from source in CI; not done in M1.
+
 ## Consequences
 
 - Count-based reports (Impulse) count each item of a receipt; the owner accepts it (decision 9).
@@ -156,3 +201,8 @@ so its numbers are an upper bound until a held-out set is labeled.
 - The parse is bounded (2,000 lines of 256 characters, a step budget per match) but a maximal
   garbage page takes about 3.4 s in a release build on the PC (a real receipt: well under 0.1 s),
   so M1b runs it off the main thread.
+- The on-device reader is about 70 MB of the APK (see above). A minimal ONNX Runtime build or a
+  first-use download of the models (from the owner's server, checked by the same SHA-256) are the
+  two ways to shrink it if that matters later.
+- The models' revisions are pinned, so a new PaddleOCR release changes nothing until the pins
+  change; the local eval runner checks a new pin against the labeled receipts before it ships.
