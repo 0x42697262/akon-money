@@ -75,6 +75,55 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] **Settings → General → Swipe to delete → Swipe right**: only a right swipe deletes. **Off**
   ("Delete from the row's menu or Edit"): rows do not swipe at all.
 
+## Scan (receipts and lists of expenses)
+
+On the phone (a release or preview build: the OCR speed of a debug build is not representative).
+
+- [ ] **Settings → Scanning → Test speed**: a dialog shows "About N s for a sample photo with 9
+  rows", the reading and understanding times, and the phone model. 9 rows means the reader and the
+  parser both work on this phone. Note the seconds for Accurate, then switch **Text reader → Fast**
+  and test again; switch back to **Automatic**.
+- [ ] Add sheet → the scan button → **Take a photo**. First time: the camera permission prompt; deny
+  it: "Allow the camera to scan" with **Open settings** and **Choose from gallery instead**. Allow it
+  in Settings and come back: the camera opens.
+- [ ] Photograph a real paper receipt. The crop screen shows the photo with four corners; drag
+  them to the paper's edges (a tilted photo too), **Rotate** once and back, **Use photo**.
+  "Reading the photo" shows **Reading text…** then **Understanding rows…** and opens Review.
+- [ ] Review: every printed item is a row with its printed price (quantity in the note, "2 ×
+  ₱195"); a printed service charge is its own row; VAT inside the prices is unchecked "Already in the
+  prices, so it is not saved" with **Include anyway**. The header shows the receipt date and "N
+  expenses · ₱X"; the reconciliation line compares the rows with the printed total.
+- [ ] Rows the reader is unsure about are **unchecked** with a reason (e.g. "May be a total line");
+  check one: the count and the sum follow. **Not used** lists the total, cash and change; **Add as a
+  row** adds one.
+- [ ] **Note for every row** is prefilled with the store name (when found); the example under it
+  updates while typing; ✕ removes it.
+- [ ] Tap a row: Edit expense in draft mode ("Row 3 of 10 · not saved yet…"); change the note and
+  **Save**: back on Review the row is highlighted with the typed note. Its ⋮ menu has only **Delete
+  row**.
+- [ ] **+ Add row**: the usual Add sheet (dated with the receipt date) without the scan button;
+  **Save** adds a highlighted row; nothing is saved to History yet.
+- [ ] Long-press a row, select two more, **Set tag**: all three get the tag. Swipe a row: "Row
+  deleted" with **Undo**. **Set one date for every row → Yesterday**: "Every row dated …" with **Undo**.
+- [ ] Tags suggested from history show **Suggested · from your history**; picking a tag confirms it.
+  With untagged rows, "N rows have no tag · Show" scrolls to the first one.
+- [ ] **Save N expenses · ₱X**: Home with "Saved N expenses" and **Undo**; the expenses are in
+  History with the composed notes ("Store · item"). Scan the same receipt again: the rows show "Looks
+  like … you already added" with **Skip** / **Keep both**; **Skip all duplicates** skips them.
+- [ ] Save a scan, then tap **Undo**: "Removed the saved expenses" and exactly those expenses are
+  gone (nothing else changed).
+- [ ] Gallery: **Choose from gallery** with a screenshot of a bank app's purchases list. Each
+  purchase is a row with its own date; payments and credits are not rows (or are unchecked).
+- [ ] **Keep using the app** while reading: Home with "Reading in the background…"; Android 13+
+  asks for notifications once. When ready, a "Ready: N rows to review" notification (app in the
+  background) or snackbar (app open); tapping it opens Review.
+- [ ] A blurry photo: "Too blurry to read" with **Retake** / **Add by hand**. A photo with no amounts
+  (a cat): "No expenses found" with **Choose another photo** / **Add by hand**.
+- [ ] Rotate the phone and come back from the background on Review: the rows, the note for every
+  row and the checks are kept. ✕ with rows: "Discard these rows?".
+- [ ] After a scan, the app's cache has no photo left (`Settings → Apps → Akon Money → Storage`:
+  the cache does not grow per scan).
+
 ## Multi-select (History)
 
 - [ ] Long-press a row: selection mode, bottom bar hides, title "1 selected · <total>". Tap more rows.
