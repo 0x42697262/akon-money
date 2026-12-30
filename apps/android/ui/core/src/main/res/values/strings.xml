@@ -10,6 +10,16 @@
         <item quantity="one">Expense deleted</item>
         <item quantity="other">%d expenses deleted</item>
     </plurals>
+    <plurals name="expenses_saved">
+        <item quantity="one">Saved %d expense</item>
+        <item quantity="other">Saved %d expenses</item>
+    </plurals>
+    <string name="expenses_saved_removed">Removed the saved expenses</string>
+    <plurals name="scan_ready">
+        <item quantity="one">Ready: %d row to review</item>
+        <item quantity="other">Ready: %d rows to review</item>
+    </plurals>
+    <string name="scan_ready_review">Review</string>
     <string name="error_generic">Something went wrong</string>
     <string name="error_load_title">Couldn’t load this screen</string>
     <string name="error_load_message">Your data is safe. Try again in a moment.</string>
