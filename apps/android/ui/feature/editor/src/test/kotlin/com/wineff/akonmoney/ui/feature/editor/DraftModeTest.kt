@@ -103,6 +103,22 @@ class DraftModeTest {
     }
 
     @Test
+    fun `a new draft row expanded from quick add with typed text asks before it is dropped`() = runTest(dispatcher) {
+        val viewModel = edit(ExpenseSeed(expression = "120", date = HEADER_DATE, note = "Halo-halo"), NEW_ROW)
+        collecting(viewModel)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.dirty, "the text typed in the sheet is not lost without a prompt")
+    }
+
+    @Test
+    fun `an empty new draft row closes without a prompt`() = runTest(dispatcher) {
+        val viewModel = edit(ExpenseSeed(date = HEADER_DATE), NEW_ROW)
+        collecting(viewModel)
+        advanceUntilIdle()
+        assertEquals(false, viewModel.state.value.dirty)
+    }
+
+    @Test
     fun `outside draft mode the sheet still saves`() = runTest(dispatcher) {
         val viewModel = add(ExpenseSeed(expression = "45"), null)
         collecting(viewModel)

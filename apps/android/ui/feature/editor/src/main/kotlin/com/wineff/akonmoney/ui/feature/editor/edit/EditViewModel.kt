@@ -247,7 +247,7 @@ class EditViewModel(
     }
 
     private fun isDirty(current: Draft, original: Draft?): Boolean {
-        if (expenseId != null || target != null) return original != null && current != original
+        if (expenseId != null || target?.isNewRow == false) return original != null && current != original
         return current.expression.isNotBlank() || current.note.isNotBlank() || current.tagIds.isNotEmpty()
     }
 
