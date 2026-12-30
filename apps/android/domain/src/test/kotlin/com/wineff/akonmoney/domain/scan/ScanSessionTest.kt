@@ -22,7 +22,9 @@ import com.wineff.akonmoney.domain.model.ScanTotals
 import com.wineff.akonmoney.domain.model.ScanVat
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -54,6 +56,7 @@ private fun parse(rows: List<ScanRow>, problems: List<ScanProblem> = emptyList()
 private class FakeImages : ScanImages {
     var page = OcrPage(100, 200, listOf(OcrLine("ADOBO 390.00", 0.9, emptyList())))
     var failure: DomainError? = null
+    var unexpected: RuntimeException? = null
     var gate: CompletableDeferred<Unit>? = null
     val discarded = mutableListOf<String>()
     var readers = mutableListOf<ScanReader>()
@@ -70,6 +73,7 @@ private class FakeImages : ScanImages {
         onProgress(HALF)
         gate?.await()
         failure?.let { throw it }
+        unexpected?.let { throw it }
         return page
     }
 
@@ -200,6 +204,21 @@ class ScanSessionTest {
         advanceUntilIdle()
         assertEquals(ScanProgress.Failed(ScanFailure.Error(ErrorCode.ScanReaderFailed)), session.progress.value)
         assertTrue(SOURCE in images.discarded)
+    }
+
+    @Test
+    fun `any other exception from the reader ends in a reader failure, never a forever spinner`() = runTest {
+        images.unexpected = IllegalArgumentException("degenerate corners")
+        val handler = SupervisorJob()
+        val session =
+            ScanSession(images, scans, settings, {
+                "PHP"
+            }, notifications, CoroutineScope(coroutineContext + handler)) { 0L }
+        session.start(SOURCE, ScanCrop.Full)
+        advanceUntilIdle()
+        assertEquals(ScanProgress.Failed(ScanFailure.Error(ErrorCode.ScanReaderFailed)), session.progress.value)
+        assertTrue(SOURCE in images.discarded)
+        handler.cancel()
     }
 
     @Test

@@ -74,9 +74,14 @@ class ScanSession(
 
     val progress: StateFlow<ScanProgress> = state.asStateFlow()
 
-    fun start(source: String, crop: ScanCrop) {
+    @Volatile
+    var fromCamera: Boolean = true
+        private set
+
+    fun start(source: String, crop: ScanCrop, fromCamera: Boolean = true) {
         job?.cancel()
         notifications.clear()
+        this.fromCamera = fromCamera
         state.value = ScanProgress.Reading(0f)
         val id = nextId++
         job = scope.launch { run(id, source, crop) }
@@ -102,6 +107,13 @@ class ScanSession(
     }
 
     suspend fun testSpeed(reader: ScanReader): ScanSpeed {
+        val timed = runCatching { timeSample(reader) }
+        val failure = timed.exceptionOrNull()
+        if (failure is CancellationException || failure is DomainError) throw failure
+        return timed.getOrElse { throw DomainError.Storage(it.javaClass.name, it, ErrorCode.ScanReaderFailed) }
+    }
+
+    private suspend fun timeSample(reader: ScanReader): ScanSpeed {
         val start = elapsedNanos()
         val page = images.readSample(reader) {}
         val read = elapsedNanos()
@@ -116,27 +128,30 @@ class ScanSession(
     }
 
     private suspend fun run(id: Long, source: String, crop: ScanCrop) {
-        try {
-            val current = settings.settings().first()
-            val page = images.read(source, crop, current.reader) { fraction ->
-                if (state.value is ScanProgress.Reading) state.value = ScanProgress.Reading(fraction)
+        val outcome =
+            try {
+                runCatching { readAndParse(id, source, crop) }
+            } finally {
+                withContext(NonCancellable) { images.discard(source) }
             }
-            withContext(NonCancellable) { images.discard(source) }
-            state.value = ScanProgress.Matching
-            val parse = scans.parse(page, mainCurrency.code())
-            val outcome = outcomeOf(id, parse, current.suggestTags)
-            state.value = outcome
-            announce(outcome)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: DomainError) {
-            val failed = ScanProgress.Failed(ScanFailure.Error(error.code))
-            state.value = failed
-            announce(failed)
-        } finally {
-            withContext(NonCancellable) { images.discard(source) }
-        }
+        outcome.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        val progress = outcome.getOrElse { failure -> ScanProgress.Failed(ScanFailure.Error(codeOf(failure))) }
+        state.value = progress
+        announce(progress)
     }
+
+    private suspend fun readAndParse(id: Long, source: String, crop: ScanCrop): ScanProgress {
+        val current = settings.settings().first()
+        val page = images.read(source, crop, current.reader) { fraction ->
+            if (state.value is ScanProgress.Reading) state.value = ScanProgress.Reading(fraction)
+        }
+        withContext(NonCancellable) { images.discard(source) }
+        state.value = ScanProgress.Matching
+        val parse = scans.parse(page, mainCurrency.code())
+        return outcomeOf(id, parse, current.suggestTags)
+    }
+
+    private fun codeOf(failure: Throwable): ErrorCode = (failure as? DomainError)?.code ?: ErrorCode.ScanReaderFailed
 
     private suspend fun outcomeOf(id: Long, parse: ScanParse, suggest: Boolean): ScanProgress = when {
         parse.rows.isEmpty() && ScanProblem.Unreadable in parse.problems ->
