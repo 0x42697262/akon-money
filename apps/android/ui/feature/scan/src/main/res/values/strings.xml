@@ -12,7 +12,6 @@
     <string name="camera_allow">Allow camera</string>
     <string name="camera_open_settings">Open settings</string>
     <string name="camera_gallery_instead">Choose from gallery instead</string>
-    <string name="camera_failed">The camera couldn’t take the photo. Try again.</string>
 
     <string name="crop_title">Crop</string>
     <string name="crop_rotate">Rotate</string>
@@ -90,7 +89,6 @@
     <string name="review_kind_service">Service</string>
     <string name="review_no_date">%1$s · no date found</string>
     <string name="review_note_shortened">note shortened</string>
-    <string name="review_include">Save this row</string>
     <string name="review_add_tag">+ Tag</string>
     <string name="review_suggested">Suggested · from your history</string>
     <string name="review_flag_above_total">More than the printed total</string>
