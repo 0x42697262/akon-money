@@ -412,7 +412,7 @@ pub fn logical_state(conn: &Connection) -> Vec<String> {
              UNION ALL
              SELECT 'setting ' || key || ' ' || version || ' ' || value || ' ' || updated_at FROM app_state
              WHERE key NOT IN ('akon-money:home-last-page:v1', 'akon-money:history-last-page:v1',
-                               'akon-money:dynamic-color:v1', 'akon-money:sync-schedule:v1')
+                               'akon-money:dynamic-color:v1', 'akon-money:sync-schedule:v1', 'akon-money:scan-reader:v1')
              UNION ALL
              SELECT 'rate ' || from_code || ' ' || to_code || ' ' || rate_date || ' ' || rate || ' ' || source || ' '
                     || fetched_at FROM exchange_rates
