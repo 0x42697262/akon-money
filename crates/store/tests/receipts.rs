@@ -243,6 +243,23 @@ fn a_slip_is_likely_when_its_store_names_the_past_expense_and_possible_otherwise
 }
 
 #[test]
+fn half_of_a_slips_store_words_in_the_past_note_is_enough_for_likely() {
+    let mut conn = mem();
+    let half = add(&mut conn, 64_000, "Mercury · vitamins", "2026-12-12", &[]);
+    let none = add(&mut conn, 64_100, "Watsons · vitamins", "2026-12-12", &[]);
+    let found = receipt_matches::duplicates(
+        &conn,
+        &[
+            from_store(64_000, "2026-12-12", "MERCURY DRUG", ""),
+            from_store(64_100, "2026-12-12", "MERCURY DRUG STORE", ""),
+        ],
+        &manila(),
+    )
+    .unwrap();
+    assert_eq!(flagged(&found), [(0, half, DuplicateMatch::Likely), (1, none, DuplicateMatch::Possible)]);
+}
+
+#[test]
 fn the_window_ends_one_local_day_either_side() {
     let mut conn = mem();
     add(&mut conn, 100, "Taxi", "2026-12-11T23:59:59+08:00", &[]);

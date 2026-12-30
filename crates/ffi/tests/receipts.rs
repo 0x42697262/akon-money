@@ -215,5 +215,44 @@ fn a_row_above_the_printed_total_and_two_receipts_cross_the_boundary() {
     ]);
     let parsed = parse_receipt(two, MANILA.into(), "PHP".into()).unwrap();
     assert!(parsed.problems.contains(&ReceiptProblemOut::SeveralReceipts), "{:?}", parsed.problems);
-    assert!(!parsed.problems.contains(&ReceiptProblemOut::RowsDifferFromTotal) || parsed.rows.len() == 1);
+    assert_eq!(parsed.rows.iter().map(|row| row.amount_minor).collect::<Vec<_>>(), [5_000]);
+}
+
+fn two_columns(rows: &[(&str, &str, &str)]) -> OcrPageInput {
+    let mut lines = vec![line("Activity", 0, 40.0)];
+    for (index, (label, first, second)) in rows.iter().enumerate() {
+        let row = index + 1;
+        lines.push(line(label, row, 40.0));
+        if !first.is_empty() {
+            lines.push(line(first, row, 620.0 - 18.0 * first.chars().count() as f64));
+        }
+        lines.push(line(second, row, 760.0 - 18.0 * second.chars().count() as f64));
+    }
+    OcrPageInput { width: 800, height: 600, lines }
+}
+
+#[test]
+fn the_review_flags_cross_the_boundary() {
+    let mixed = two_columns(&[
+        ("Dec 20  SM SUPERMARKET", "", "2,345.00"),
+        ("Dec 21  LAZADA", "", "-899.00"),
+        ("Dec 22  SHOPEE", "", "-300.00"),
+    ]);
+    let parsed = parse_receipt(mixed, MANILA.into(), "PHP".into()).unwrap();
+    assert!(parsed.problems.contains(&ReceiptProblemOut::AmbiguousSigns), "{:?}", parsed.problems);
+    let credits: Vec<_> = parsed.rows.iter().map(|row| (row.amount_minor, row.maybe_credit, row.included)).collect();
+    assert_eq!(credits, [(234_500, true, false), (89_900, false, true), (30_000, false, true)]);
+
+    let balance = two_columns(&[
+        ("Dec 20  GROCERY MART", "-1,234.50", "28,765.50"),
+        ("Dec 21  INSTAPAY IN", "+25,000.00", "53,765.50"),
+        ("Dec 22  MERALCO", "-3,210.00", "50,555.50"),
+    ]);
+    let parsed = parse_receipt(balance, MANILA.into(), "PHP".into()).unwrap();
+    let flagged: Vec<_> =
+        parsed.rows.iter().map(|row| (row.amount_minor, row.maybe_balance, row.other_amount_minor)).collect();
+    assert_eq!(
+        flagged,
+        [(2_876_550, true, Some(-123_450)), (5_376_550, true, Some(2_500_000)), (5_055_550, true, Some(-321_000))]
+    );
 }
