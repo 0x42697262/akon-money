@@ -154,9 +154,9 @@ class CaptureViewModel(
     }
 
     fun use() {
-        val crop = step.value as? CaptureStep.Crop ?: return
-        if (!crop.usable) return
-        val photo = saved?.photo ?: return
+        val crop = (step.value as? CaptureStep.Crop)?.takeIf { it.usable }
+        val photo = saved?.photo
+        if (crop == null || photo == null) return
         session.start(photo, ScanCrop(crop.corners, crop.quarterTurns), fromCamera = saved?.capture == true)
         forget()
         viewModelScope.launch { eventChannel.send(CaptureEvent.Processing) }
