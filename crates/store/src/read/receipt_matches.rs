@@ -1,17 +1,9 @@
-//! Receipt import against the expense history (ADR 0032): tag suggestions and the duplicate check.
+//! Receipt import against the expense history (ADR 0032): the duplicate check. Tag suggestions
+//! moved to the one core every entry path uses (`read::tag_suggestions`, decision 48).
 //!
 //! Notes are compared as tokens ([`receipt::text`]): a note splits into parts at " · ", quantity
 //! parts ("2 × ₱195") are left out, and each part becomes lowercase letter-and-digit tokens without
 //! numbers, one-letter tokens or unit words.
-//!
-//! Tag suggestion, per row (one pass over the tagged expenses, then hash lookups):
-//! 1. **Same:** a part of a past note has exactly the row's tokens, in order.
-//! 2. **Similar:** a part of a past note shares at least half of the tokens (Jaccard ≥ ½); only
-//!    expenses sharing a token are looked at (an inverted index).
-//! 3. **Store:** a part of a past note is the receipt's store name (the "note for every row").
-//!
-//! The first rule that finds something wins, and among its matches the latest expense (by
-//! `spent_at`, then id) gives its tag set. Untagged expenses never count.
 //!
 //! Duplicate check, per row: an expense in the row's currency with the same amount and a local
 //! date within one day of the row's (device zone). The words of the "note for every row" (the
@@ -28,123 +20,19 @@
 //!
 //! A likely match wins over a possible one, then the closest date, then the latest id.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use chrono::{DateTime, NaiveDate};
-use receipt::text::{as_set, key, parts, shared as shared_count, similar, token_set};
+use chrono::NaiveDate;
+use receipt::text::{shared as shared_count, similar, token_set};
 use rusqlite::Connection;
 use zone::DeviceZone;
 
 use crate::error::{ErrorCode, StoreError};
-use crate::models::{Duplicate, DuplicateMatch, DuplicateQuery, TagMatch, TagSuggestion};
+use crate::models::{Duplicate, DuplicateMatch, DuplicateQuery};
 use crate::read;
 
 /// A duplicate's date may be this many days before or after the row's.
 const DUPLICATE_WINDOW_DAYS: i64 = 1;
-const UTC_OFFSET_MINUTES: i32 = 0;
-
-struct Part {
-    key: String,
-    tokens: Vec<String>,
-}
-
-struct Past {
-    id: i64,
-    recency: (i64, i64),
-    parts: Vec<Part>,
-    tag_ids: Vec<i64>,
-}
-
-/// When an expense happened, for "latest": its instant, or midnight UTC of its bare date.
-fn recency(spent_at: &str, id: i64) -> (i64, i64) {
-    let instant = DateTime::parse_from_rfc3339(spent_at.trim()).ok().map(|moment| moment.timestamp());
-    let dated = || {
-        let utc = DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES)?;
-        Some(utc.local_date(spent_at)?.and_hms_opt(0, 0, 0)?.and_utc().timestamp())
-    };
-    (instant.or_else(dated).unwrap_or(i64::MIN), id)
-}
-
-fn note_parts(note: &str) -> Vec<Part> {
-    parts(note).into_iter().map(|tokens| Part { key: key(&tokens), tokens: as_set(&tokens) }).collect()
-}
-
-/// Every tagged expense with a note, its parts and its tags in link order.
-fn history(conn: &Connection) -> Result<Vec<Past>, StoreError> {
-    let mut stmt = conn.prepare(
-        "SELECT e.id, e.notes, e.spent_at, et.tag_id
-         FROM expenses e JOIN expense_tags et ON et.expense_id = e.id
-         WHERE trim(e.notes) != ''
-         ORDER BY e.id, et.rowid",
-    )?;
-    let mut rows = stmt.query([])?;
-    let mut out: Vec<Past> = Vec::new();
-    while let Some(row) = rows.next()? {
-        let id: i64 = row.get(0)?;
-        let tag_id: i64 = row.get(3)?;
-        if let Some(last) = out.last_mut().filter(|last| last.id == id) {
-            last.tag_ids.push(tag_id);
-            continue;
-        }
-        let notes: String = row.get(1)?;
-        let spent_at: String = row.get(2)?;
-        out.push(Past { id, recency: recency(&spent_at, id), parts: note_parts(&notes), tag_ids: vec![tag_id] });
-    }
-    out.retain(|past| !past.parts.is_empty());
-    Ok(out)
-}
-
-fn latest<'p>(candidates: impl Iterator<Item = &'p Past>) -> Option<&'p Past> {
-    candidates.max_by_key(|past| past.recency)
-}
-
-fn suggestion(past: &Past, matched: TagMatch) -> TagSuggestion {
-    TagSuggestion { tag_ids: past.tag_ids.clone(), matched, expense_id: past.id }
-}
-
-/// The tags to suggest for each row's item text (its printed name or its row note), and for
-/// rows with no match the tags of the latest expense from the same store (`shared_note`).
-pub fn tags(
-    conn: &Connection,
-    rows: &[String],
-    shared_note: Option<&str>,
-) -> Result<Vec<Option<TagSuggestion>>, StoreError> {
-    let past = history(conn)?;
-    let mut exact: HashMap<&str, &Past> = HashMap::new();
-    let mut index: HashMap<&str, Vec<&Past>> = HashMap::new();
-    for entry in &past {
-        let mut seen: HashSet<&str> = HashSet::new();
-        for part in &entry.parts {
-            let best = exact.entry(part.key.as_str()).or_insert(entry);
-            if entry.recency > best.recency {
-                *best = entry;
-            }
-            for token in &part.tokens {
-                if seen.insert(token.as_str()) {
-                    index.entry(token.as_str()).or_default().push(entry);
-                }
-            }
-        }
-    }
-    let store_key = shared_note.map(|note| key(&parts(note).concat())).filter(|store| !store.is_empty());
-    let store = store_key.as_deref().and_then(|store| exact.get(store).copied());
-    Ok(rows
-        .iter()
-        .map(|row| {
-            let tokens = parts(row).concat();
-            let found = (!tokens.is_empty()).then(|| {
-                if let Some(same) = exact.get(key(&tokens).as_str()) {
-                    return Some(suggestion(same, TagMatch::Same));
-                }
-                let wanted = as_set(&tokens);
-                let candidates = wanted.iter().filter_map(|token| index.get(token.as_str())).flatten().copied();
-                let close = candidates.filter(|entry| entry.parts.iter().any(|part| similar(&wanted, &part.tokens)));
-                latest(close).map(|entry| suggestion(entry, TagMatch::Similar))
-            });
-            found.flatten().or_else(|| store.map(|entry| suggestion(entry, TagMatch::Store)))
-        })
-        .collect())
-}
 
 struct Candidate {
     id: i64,

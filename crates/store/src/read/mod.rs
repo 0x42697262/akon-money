@@ -10,4 +10,5 @@ pub mod expenses;
 pub mod receipt_matches;
 pub mod recurring;
 pub mod saved_scenarios;
+pub mod tag_suggestions;
 pub mod tags;

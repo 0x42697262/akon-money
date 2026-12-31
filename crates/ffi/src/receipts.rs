@@ -6,7 +6,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use receipt::parse::{ConfirmationKind, LineReason, Problem, RowFlag, RowKind, TotalSource, VatStatus};
 use receipt::{OcrLine, OcrPage, Point};
 use store::error::ErrorCode;
-use store::models::{DuplicateMatch, DuplicateQuery, TagMatch};
+use store::models::{DuplicateMatch, DuplicateQuery, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag};
 
 use crate::error::FfiError;
 use crate::records::{ExpenseRecordOut, NewExpenseInput};
@@ -99,8 +99,8 @@ pub enum ReceiptProblemOut {
     UnclearTransaction,
 }
 
-/// A single-transaction confirmation (ADR 0032): its rows' notes are generic words, not printed
-/// text.
+/// A single-transaction confirmation (ADR 0032): its rows' notes are a generic word, then the
+/// payee as printed (decision 39).
 #[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReceiptConfirmationOut {
     Transfer,
@@ -207,6 +207,8 @@ pub struct ReceiptParseOut {
     pub slip: bool,
     /// The page is a bank or e-wallet confirmation of one transfer or payment.
     pub confirmation: Option<ReceiptConfirmationOut>,
+    /// A confirmation's payee or biller as printed; never an account, a reference or a bank.
+    pub payee: Option<String>,
     pub problems: Vec<ReceiptProblemOut>,
 }
 
@@ -344,6 +346,7 @@ fn into_out(parsed: receipt::Parse, currency_code: &str) -> ReceiptParseOut {
             .collect(),
         slip: parsed.slip,
         confirmation: parsed.confirmation.map(|confirmation| confirmation_out(confirmation.kind)),
+        payee: parsed.payee.clone(),
         lines: parsed
             .lines
             .into_iter()
@@ -446,19 +449,84 @@ pub fn receipt_review_totals(
     }
 }
 
+/// What a row is to the tag suggestions (decision 45).
 #[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TagMatchOut {
-    Same,
-    Similar,
+pub enum SuggestKindInput {
+    Item,
+    /// A confirmation's fee row.
+    Fee,
+    Tax,
+    /// A receipt's service charge.
+    Service,
+}
+
+/// One row or note to suggest tags for: the note, a scan's payee, the row kind.
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct SuggestQueryInput {
+    pub note: String,
+    pub payee: Option<String>,
+    pub kind: SuggestKindInput,
+}
+
+/// Why a tag is suggested: a code with its values; Kotlin builds the sentence.
+#[derive(uniffi::Enum, Debug, Clone, PartialEq, Eq)]
+pub enum SuggestReasonOut {
+    TagName,
+    LearnedPayee {
+        payee: String,
+        count: u32,
+    },
+    LearnedPayeeFee {
+        payee: String,
+        count: u32,
+    },
+    /// `date` is `YYYY-MM-DD` in the device zone.
+    SameItem {
+        date: String,
+    },
+    Similar {
+        note: String,
+    },
     Store,
 }
 
 #[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
-pub struct TagSuggestionOut {
-    pub tag_ids: Vec<i64>,
-    pub matched: TagMatchOut,
-    /// The past expense whose tags these are.
-    pub expense_id: i64,
+pub struct SuggestedTagOut {
+    pub tag_id: i64,
+    pub reason: SuggestReasonOut,
+}
+
+impl From<SuggestQueryInput> for SuggestQuery {
+    fn from(input: SuggestQueryInput) -> Self {
+        Self {
+            note: input.note,
+            payee: input.payee,
+            kind: match input.kind {
+                SuggestKindInput::Item => SuggestKind::Item,
+                SuggestKindInput::Fee => SuggestKind::Fee,
+                SuggestKindInput::Tax => SuggestKind::Tax,
+                SuggestKindInput::Service => SuggestKind::Service,
+            },
+        }
+    }
+}
+
+impl From<SuggestedTag> for SuggestedTagOut {
+    fn from(found: SuggestedTag) -> Self {
+        Self {
+            tag_id: found.tag_id,
+            reason: match found.reason {
+                SuggestReason::TagName => SuggestReasonOut::TagName,
+                SuggestReason::LearnedPayee { payee, count } => SuggestReasonOut::LearnedPayee { payee, count },
+                SuggestReason::LearnedPayeeFee { payee, count } => SuggestReasonOut::LearnedPayeeFee { payee, count },
+                SuggestReason::SameItem { date } => {
+                    SuggestReasonOut::SameItem { date: date.format(DATE_FORMAT).to_string() }
+                }
+                SuggestReason::Similar { note } => SuggestReasonOut::Similar { note },
+                SuggestReason::Store => SuggestReasonOut::Store,
+            },
+        }
+    }
 }
 
 #[derive(uniffi::Record)]
@@ -496,28 +564,21 @@ fn zone_of(zone_id: &str) -> Result<zone::DeviceZone, FfiError> {
 
 #[uniffi::export]
 impl Store {
-    /// For each row's item text, the tags of the latest past expense with the same or a similar
-    /// note, else of the latest one from the store named by `shared_note`; `None` without a match.
+    /// The one tag-suggestion core (decision 48) for every entry path: for each query, at most
+    /// `limit` tags, best first, each with its reason; `store_name` is the receipt's "note for
+    /// every row". The index is kept between calls and rebuilt after any write.
     pub fn suggest_tags(
         &self,
-        rows: Vec<String>,
-        shared_note: Option<String>,
-    ) -> Result<Vec<Option<TagSuggestionOut>>, FfiError> {
-        let conn = self.conn()?;
-        Ok(store::read::receipt_matches::tags(&conn, &rows, shared_note.as_deref())?
-            .into_iter()
-            .map(|found| {
-                found.map(|suggestion| TagSuggestionOut {
-                    tag_ids: suggestion.tag_ids,
-                    matched: match suggestion.matched {
-                        TagMatch::Same => TagMatchOut::Same,
-                        TagMatch::Similar => TagMatchOut::Similar,
-                        TagMatch::Store => TagMatchOut::Store,
-                    },
-                    expense_id: suggestion.expense_id,
-                })
-            })
-            .collect())
+        queries: Vec<SuggestQueryInput>,
+        store_name: Option<String>,
+        zone_id: String,
+        limit: u32,
+    ) -> Result<Vec<Vec<SuggestedTagOut>>, FfiError> {
+        let zone = zone_of(&zone_id)?;
+        let queries: Vec<SuggestQuery> = queries.into_iter().map(SuggestQuery::from).collect();
+        let found = self.suggest_with(&queries, store_name.as_deref(), &zone)?;
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        Ok(found.into_iter().map(|row| row.into_iter().take(limit).map(SuggestedTagOut::from).collect()).collect())
     }
 
     /// The rows that look already added (same amount and currency, a date within one day; likely

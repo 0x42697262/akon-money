@@ -205,23 +205,52 @@ pub struct SavedScenario {
     pub rules: Vec<SavedScenarioRule>,
 }
 
-/// How a tag suggestion for an imported row was found (`read::receipt_matches::tags`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub enum TagMatch {
-    /// A part of a past note has the same item tokens.
-    Same,
-    /// A part of a past note shares at least half of the tokens.
-    Similar,
+/// What a row is to the tag suggestions: an item, or a fee, tax or service charge, which match
+/// tags named for them and their own payee memory (decision 45).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SuggestKind {
+    Item,
+    Fee,
+    Tax,
+    Service,
+}
+
+/// One row or note to suggest tags for (`read::tag_suggestions`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestQuery {
+    /// The note as it would be saved, or as typed so far.
+    pub note: String,
+    /// The payee or biller a scan read (decision 39); `None` in the editor.
+    pub payee: Option<String>,
+    pub kind: SuggestKind,
+}
+
+/// Why a tag is suggested: a code with the values its sentence needs (no English in Rust).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SuggestReason {
+    /// A word of the payee or the note is the tag's name ("MP2"); for a fee, tax or service
+    /// row, the tag's name says fee, tax or service ("Fees").
+    TagName,
+    /// The payee's past expenses carry this tag `count` times ("you used this for Meralco (3
+    /// times)").
+    LearnedPayee { payee: String, count: u32 },
+    /// The payee's past fee, tax or service rows carry this tag `count` times.
+    LearnedPayeeFee { payee: String, count: u32 },
+    /// A part of a past note has the same words; `date` is that expense's local date.
+    SameItem { date: chrono::NaiveDate },
+    /// A part of a past note shares at least half of the words; `note` is that part as printed.
+    Similar { note: String },
     /// A part of a past note is the receipt's store name ("note for every row").
     Store,
 }
 
-/// The tags of the past expense an imported row matched.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct TagSuggestion {
-    pub tag_ids: Vec<i64>,
-    pub matched: TagMatch,
-    pub expense_id: i64,
+/// One suggested tag, best first; `expense_id` is the past expense whose tags these are, for the
+/// rules that follow one expense (same item, similar, store).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestedTag {
+    pub tag_id: i64,
+    pub reason: SuggestReason,
+    pub expense_id: Option<i64>,
 }
 
 /// One imported row to check against existing expenses.
