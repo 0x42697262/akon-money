@@ -47,10 +47,27 @@ private val categoryIcons: Map<String, () -> ImageVector> =
     )
 
 private val nameWordSeparator = Regex("[^\\p{L}\\p{N}]+")
+private val camelCaseBoundary = Regex("(?<=\\p{Ll})(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})")
+private const val PLURAL_S = "s"
+private const val PLURAL_ES = "es"
+private val hissingEndings = listOf("s", "x", "z", "ch", "sh")
+
+private fun nameWords(name: String): Set<String> = name
+    .split(nameWordSeparator)
+    .flatMap { it.split(camelCaseBoundary) }
+    .filter { it.isNotEmpty() }
+    .map { it.lowercase() }
+    .toSet()
+
+private fun String.namesKeyword(key: String): Boolean = this == key ||
+    this == key + PLURAL_S ||
+    (hissingEndings.any { key.endsWith(it) } && this == key + PLURAL_ES)
 
 fun tagIcon(name: String, category: String): ImageVector {
-    val nameWords = name.lowercase().split(nameWordSeparator).toSet()
-    nameIcons.firstOrNull { (keys, _) -> keys.any { it in nameWords } }?.let { return it.second() }
+    val words = nameWords(name)
+    nameIcons
+        .firstOrNull { (keys, _) -> keys.any { key -> words.any { it.namesKeyword(key) } } }
+        ?.let { return it.second() }
     return categoryIcons[category.trim().lowercase()]?.invoke() ?: AkonIcons.Label
 }
 

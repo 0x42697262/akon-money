@@ -63,6 +63,31 @@ class TagVisualsTest {
     }
 
     @Test
+    fun `a simple plural of a keyword still names a vehicle or a drink`() {
+        assertIcon(AkonIcons.DirectionsCar, "Cars", "Custom")
+        assertIcon(AkonIcons.DirectionsCar, "Taxis", "Custom")
+        assertIcon(AkonIcons.DirectionsCar, "Gases", "Bills")
+        assertIcon(AkonIcons.Coffee, "Cafes", "Food")
+        assertIcon(AkonIcons.Coffee, "Coffees", "Food")
+    }
+
+    @Test
+    fun `an es plural counts only after a hissing ending`() {
+        assertIcon(AkonIcons.Label, "Cares", "Custom")
+        assertIcon(AkonIcons.MedicalServices, "Day Cares", "Health")
+    }
+
+    @Test
+    fun `a CamelCase compound splits into its words`() {
+        assertIcon(AkonIcons.DirectionsCar, "GrabCar", "Transport")
+        assertIcon(AkonIcons.DirectionsCar, "GrabFood", "Food")
+        assertIcon(AkonIcons.Coffee, "MorningCoffee", "Food")
+        assertIcon(AkonIcons.DirectionsCar, "ATMTaxi", "Custom")
+        assertIcon(AkonIcons.MedicalServices, "HealthCare", "Health")
+        assertIcon(AkonIcons.ShoppingCart, "SkinCare", "Shopping")
+    }
+
+    @Test
     fun `every legacy seed tag keeps its icon`() {
         val food = listOf("Daily Food", "Grocery", "Snacks", "Eating Out", "Cats")
         val bills =
