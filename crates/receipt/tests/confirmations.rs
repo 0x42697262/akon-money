@@ -1,6 +1,6 @@
 //! Single-transaction confirmations (decisions 34, 36 and 38): bank and e-wallet "label → value"
 //! screenshots, made up in the PaddleOCR JSON shape (`tests/fixtures/`). One expense, the amount;
-//! a fee above zero as its own row; a generic note; nothing checked for money received, a failed
+//! a fee above zero as its own row; a generic note and the payee (decision 39); nothing checked for money received, a failed
 //! transfer or a form before sending.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -51,7 +51,7 @@ fn checked(parsed: &Parse) -> Vec<&Row> {
 #[test]
 fn a_bank_transfer_is_one_expense_and_a_free_fee_adds_nothing() {
     let parsed = run(&support::transfer_bank_free_fee());
-    assert_eq!(rows(&parsed), [(RowKind::Item, TRANSFER_NOTE, 234_567, true)]);
+    assert_eq!(rows(&parsed), [(RowKind::Item, "Transfer · MARIA SANTOS", 234_567, true)]);
     assert_eq!(
         reasons(&parsed),
         [
@@ -64,7 +64,7 @@ fn a_bank_transfer_is_one_expense_and_a_free_fee_adds_nothing() {
     assert_eq!(parsed.confirmation, Some(spent(ConfirmationKind::Transfer, 234_567, None, Some(234_567))));
     assert_eq!(parsed.date, ymd(2026, 3, 14));
     assert_eq!(parsed.rows[0].date, ymd(2026, 3, 14));
-    assert_eq!(parsed.rows[0].name, TRANSFER_NOTE);
+    assert_eq!(parsed.rows[0].name, "Transfer · MARIA SANTOS");
     assert_eq!(parsed.store_name, None);
     assert!(!parsed.slip);
     assert_eq!(parsed.reconciliation.total_minor, Some(234_567));
@@ -76,7 +76,7 @@ fn a_bank_transfer_is_one_expense_and_a_free_fee_adds_nothing() {
 #[test]
 fn a_zero_fee_is_a_zero_line_and_the_total_is_never_counted_twice() {
     let parsed = run(&support::transfer_wallet_zero_fee());
-    assert_eq!(rows(&parsed), [(RowKind::Item, TRANSFER_NOTE, 320_000, true)]);
+    assert_eq!(rows(&parsed), [(RowKind::Item, "Transfer · ANA REYES", 320_000, true)]);
     assert_eq!(
         reasons(&parsed),
         [
@@ -96,7 +96,7 @@ fn a_fee_above_zero_is_its_own_row_beside_the_headline_amount() {
     let parsed = run(&support::transfer_headline_fee());
     assert_eq!(
         rows(&parsed),
-        [(RowKind::Item, TRANSFER_NOTE, 150_000, true), (RowKind::Service, FEE_NOTE, 1_500, true)]
+        [(RowKind::Item, "Transfer · J** D***", 150_000, true), (RowKind::Service, "Fee · J** D***", 1_500, true)]
     );
     assert!(parsed.lines.is_empty(), "{:?}", parsed.lines);
     assert_eq!(parsed.confirmation, Some(spent(ConfirmationKind::Transfer, 150_000, Some(1_500), None)));
@@ -109,7 +109,7 @@ fn a_fee_above_zero_is_its_own_row_beside_the_headline_amount() {
 #[test]
 fn values_printed_under_their_labels_pair_with_them() {
     let parsed = run(&support::transfer_label_above());
-    assert_eq!(rows(&parsed), [(RowKind::Item, TRANSFER_NOTE, 500_000, true)]);
+    assert_eq!(rows(&parsed), [(RowKind::Item, "Transfer · JUAN D.", 500_000, true)]);
     assert_eq!(reasons(&parsed), [(0, LineReason::Zero)]);
     assert_eq!(parsed.date, ymd(2026, 12, 18));
     assert_eq!(parsed.time, chrono::NaiveTime::from_hms_opt(22, 37, 0));
@@ -118,7 +118,7 @@ fn values_printed_under_their_labels_pair_with_them() {
 #[test]
 fn amounting_to_and_the_total_deducted_are_one_expense_without_a_date() {
     let parsed = run(&support::transfer_amounting_to());
-    assert_eq!(rows(&parsed), [(RowKind::Item, TRANSFER_NOTE, 410_000, true)]);
+    assert_eq!(rows(&parsed), [(RowKind::Item, "Transfer · ANA REYES", 410_000, true)]);
     assert_eq!(
         reasons(&parsed),
         [(0, LineReason::Zero), (410_000, LineReason::Repeated), (410_000, LineReason::Total)]
@@ -140,7 +140,7 @@ fn a_total_of_amount_plus_fee_reconciles_and_is_not_a_row() {
     let parsed = run(&support::transfer_fee_in_total());
     assert_eq!(
         rows(&parsed),
-        [(RowKind::Item, TRANSFER_NOTE, 100_000, true), (RowKind::Service, FEE_NOTE, 1_500, true)]
+        [(RowKind::Item, "Transfer · ANA REYES", 100_000, true), (RowKind::Service, "Fee · ANA REYES", 1_500, true)]
     );
     assert_eq!(reasons(&parsed), [(101_500, LineReason::Total), (101_500, LineReason::Total)]);
     assert_eq!(parsed.confirmation, Some(spent(ConfirmationKind::Transfer, 100_000, Some(1_500), Some(101_500))));
@@ -151,13 +151,13 @@ fn a_total_of_amount_plus_fee_reconciles_and_is_not_a_row() {
 
 #[test]
 fn purchases_from_a_merchant_are_payments() {
-    for (layout, amount, date) in [
-        (support::payment_qr(), 74_900, ymd(2026, 9, 23)),
-        (support::payment_merchant(), 74_500, ymd(2026, 6, 7)),
-        (support::payment_load(), 10_000, ymd(2026, 8, 19)),
+    for (layout, note, amount, date) in [
+        (support::payment_qr(), "Payment · KAPE CORNER", 74_900, ymd(2026, 9, 23)),
+        (support::payment_merchant(), "Payment · KAPE CORNER", 74_500, ymd(2026, 6, 7)),
+        (support::payment_load(), PAYMENT_NOTE, 10_000, ymd(2026, 8, 19)),
     ] {
         let parsed = run(&layout);
-        assert_eq!(rows(&parsed), [(RowKind::Item, PAYMENT_NOTE, amount, true)], "{}", layout.name);
+        assert_eq!(rows(&parsed), [(RowKind::Item, note, amount, true)], "{}", layout.name);
         assert_eq!(parsed.confirmation.map(|found| found.kind), Some(ConfirmationKind::Payment), "{}", layout.name);
         assert_eq!(parsed.date, date, "{}", layout.name);
         assert_eq!(parsed.store_name, None, "{}", layout.name);
@@ -169,7 +169,7 @@ fn purchases_from_a_merchant_are_payments() {
 fn a_failed_transfer_keeps_its_amount_unchecked_and_says_so() {
     let parsed = run(&support::transfer_failed());
     assert!(checked(&parsed).is_empty(), "{:?}", parsed.rows);
-    assert_eq!(rows(&parsed), [(RowKind::Item, TRANSFER_NOTE, 100, false)]);
+    assert_eq!(rows(&parsed), [(RowKind::Item, "Transfer · ANA REYES", 100, false)]);
     assert_eq!(parsed.rows[0].flags, [RowFlag::TransferFailed]);
     assert_eq!(parsed.confirmation.map(|found| found.status), Some(ConfirmationStatus::Failed));
     assert!(parsed.problems.contains(&Problem::TransferFailed), "{:?}", parsed.problems);
@@ -196,12 +196,15 @@ fn a_form_before_sending_has_no_checked_row() {
 }
 
 #[test]
-fn a_confirmation_note_names_no_one_and_no_account() {
+fn a_confirmation_note_is_a_generic_word_then_at_most_the_payee() {
     for layout in support::confirmations() {
         let parsed = run(&layout);
         for row in &parsed.rows {
+            let (word, rest) = row.note.split_once(" · ").unwrap_or((row.note.as_str(), ""));
             let allowed = [TRANSFER_NOTE, PAYMENT_NOTE, FEE_NOTE];
-            assert!(allowed.contains(&row.note.as_str()), "{}: {:?}", layout.name, row.note);
+            assert!(allowed.contains(&word), "{}: {:?}", layout.name, row.note);
+            assert_eq!(rest, parsed.payee.as_deref().unwrap_or_default(), "{}", layout.name);
+            assert!(!rest.chars().any(|ch| ch.is_ascii_digit()), "{}: {:?}", layout.name, row.note);
             assert_eq!(row.name, row.note, "{}", layout.name);
         }
         assert_eq!(parsed.store_name, None, "{}", layout.name);
@@ -361,7 +364,7 @@ fn credited_and_received_money_is_never_checked() {
 #[test]
 fn a_merchant_payment_is_a_payment_whatever_the_merchant_is_called() {
     let parsed = run(&support::payment_named_transfer());
-    assert_eq!(rows(&parsed), [(RowKind::Item, PAYMENT_NOTE, 18_000, true)]);
+    assert_eq!(rows(&parsed), [(RowKind::Item, "Payment · TRANSFER CAFE", 18_000, true)]);
 }
 
 #[test]
