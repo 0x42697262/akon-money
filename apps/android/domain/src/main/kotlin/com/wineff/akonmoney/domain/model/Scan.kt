@@ -21,6 +21,7 @@ enum class ScanRowFlag {
     VatInside,
     MoneyReceived,
     TransferFailed,
+    NotCompleted,
 }
 
 enum class ScanLineReason {
@@ -53,7 +54,11 @@ enum class ScanProblem {
     PossibleBalances,
     MoneyReceived,
     TransferFailed,
+    NotCompleted,
+    UnclearTransaction,
 }
+
+enum class ScanConfirmation { Transfer, Payment }
 
 enum class ScanVat { NotPrinted, Inside, Added, Unsure }
 
@@ -81,6 +86,7 @@ data class ScanParse(
     val discountSeen: Boolean,
     val lines: List<ScanLine>,
     val problems: List<ScanProblem>,
+    val confirmation: ScanConfirmation? = null,
 )
 
 data class ScanNote(val text: String, val shortened: Boolean, val fits: Boolean)

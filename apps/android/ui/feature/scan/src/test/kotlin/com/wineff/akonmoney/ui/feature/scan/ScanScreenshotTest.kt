@@ -149,7 +149,7 @@ internal fun transferState(failed: Boolean = false) = ReviewState(
         ),
         uiRow(
             2,
-            "Transfer Fee",
+            "Fee",
             "₱15.00",
             kind = ScanRowKind.Service,
             included = !failed,
@@ -164,6 +164,7 @@ internal fun transferState(failed: Boolean = false) = ReviewState(
     ),
     problems = listOfNotNull(ScanProblem.TransferFailed.takeIf { failed }),
     untaggedCount = if (failed) 0 else 2,
+    genericNotes = true,
 )
 
 @RunWith(AndroidJUnit4::class)
@@ -187,6 +188,32 @@ class ScanScreenshotTest {
     @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
     fun reviewTransferLargeText() = capture("review-transfer-200") {
         ReviewContent(transferState(), ReviewActions(), SnackbarHostState(), notUsedOpen = true)
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun reviewLongTitleBesideABadgeLargeText() = capture("review-badge-wrap-200") {
+        ReviewContent(
+            transferState().copy(
+                rows = listOf(uiRow(1, "Transfer Fee", "₱15.00", kind = ScanRowKind.Service)),
+                notUsed = emptyList(),
+            ),
+            ReviewActions(),
+            SnackbarHostState(),
+        )
+    }
+
+    @Test
+    fun reviewTransferNotCompleted() = capture("review-transfer-not-completed") {
+        val state = transferState(failed = true)
+        ReviewContent(
+            state.copy(
+                rows = state.rows.map { it.copy(flag = ScanRowFlag.NotCompleted) },
+                problems = listOf(ScanProblem.NotCompleted),
+            ),
+            ReviewActions(),
+            SnackbarHostState(),
+        )
     }
 
     @Test

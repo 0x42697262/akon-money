@@ -70,6 +70,7 @@ data class SavedReview(
     val rows: ArrayList<SavedRow>,
     val lines: ArrayList<SavedLine>,
     val nextId: Long,
+    val genericNotes: Boolean = false,
 ) : Serializable {
     fun withRows(next: List<SavedRow>): SavedReview = copy(rows = ArrayList(next))
 
@@ -117,6 +118,7 @@ data class SavedReview(
                 rows = ArrayList(rows),
                 lines = ArrayList(parse.lines.map { SavedLine(it.label, it.amountMinor, it.reason) }),
                 nextId = rows.size.toLong() + 1,
+                genericNotes = parse.confirmation != null,
             )
         }
     }

@@ -79,12 +79,16 @@
     <string name="review_skip_all">Skip all duplicates</string>
     <string name="review_history_info">Notes as printed. Tags from your past expenses.</string>
     <string name="review_history_info_no_tags">Notes as printed.</string>
+    <string name="review_history_info_generic">Notes say Transfer, Payment or Fee, never a name or an account. Tags from your past expenses.</string>
+    <string name="review_history_info_generic_no_tags">Notes say Transfer, Payment or Fee, never a name or an account.</string>
     <string name="review_problem_unreadable">Parts of the photo were hard to read. Check every amount.</string>
     <string name="review_problem_several">This photo may hold more than one receipt. Check every row.</string>
     <string name="review_problem_signs">Some amounts may be payments or credits. Check the unchecked rows.</string>
     <string name="review_problem_after_total">Rows go on after a total line. Check the total.</string>
     <string name="review_problem_balances">Some amounts may be running balances. Check the unchecked rows.</string>
     <string name="review_problem_received">This looks like money received, not spent. Nothing is checked.</string>
+    <string name="review_problem_not_completed">This looks like a screen before sending. Nothing was sent yet, so nothing is checked.</string>
+    <string name="review_problem_unclear">This looks like one transfer or payment, but its amounts don’t fit together. Nothing is checked: check the rows.</string>
     <string name="review_problem_failed">This looks like a failed transfer. Nothing was sent, so nothing is checked.</string>
     <string name="review_empty_title">No rows</string>
     <string name="review_empty_text">Add a row, or discard this scan.</string>
@@ -106,6 +110,7 @@
     <string name="review_flag_unparsed">Not sure this is an item</string>
     <string name="review_flag_received">Money received</string>
     <string name="review_flag_failed">Failed transfer</string>
+    <string name="review_flag_not_completed">Not sent yet</string>
     <string name="review_vat_out">Already in the prices, so it is not saved.</string>
     <string name="review_vat_in">Included: saved as its own expense.</string>
     <string name="review_vat_include">Include anyway</string>

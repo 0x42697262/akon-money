@@ -115,17 +115,16 @@ fun ReviewRowItem(row: ReviewRowUi, selecting: Boolean, highlighted: Boolean, ac
 @Composable
 private fun TitleLine(row: ReviewRowUi, skipped: Boolean) {
     Row(verticalAlignment = Alignment.Top) {
-        Row(
+        FlowRow(
             modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = row.title.ifBlank { stringResource(R.string.review_no_note) },
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (row.title.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
                 textDecoration = if (skipped) TextDecoration.LineThrough else null,
-                modifier = Modifier.weight(1f, fill = false),
             )
             kindLabel(row.kind)?.let { Badge(stringResource(it)) }
         }
@@ -286,6 +285,7 @@ internal fun flagText(flag: ScanRowFlag): Int = when (flag) {
     ScanRowFlag.VatInside -> R.string.review_vat_out
     ScanRowFlag.MoneyReceived -> R.string.review_flag_received
     ScanRowFlag.TransferFailed -> R.string.review_flag_failed
+    ScanRowFlag.NotCompleted -> R.string.review_flag_not_completed
 }
 
 private const val HIGHLIGHT_LABEL = "highlight"
