@@ -48,9 +48,33 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] Rotate the phone while the date picker is open: the picker comes back for the same row.
 - [ ] Date the last two rows: the screen shows "Every expense has a date", and the More row is gone.
 
+## The Add button (0.10.0)
+
+- [ ] **Home** and **History** show one round receipt button centered over the tab bar, about
+  two-thirds above its top edge, in a notch with a clear ring around it. **Insights** and **More**
+  show no button and the notch closes; switching tabs never moves the four tabs.
+- [ ] Scroll Home's **Today** list and History to the end: the last row and any snackbar clear the
+  button. Long-press a History row: the selection bar replaces the tab bar and the button goes away.
+- [ ] Tap it (default **Bottom sheet**): the **Add** sheet with **Scan** and **Add expense** and
+  their hints. From History too: **Scan** opens **Take a photo** / **Choose from gallery**.
+- [ ] **Settings → General → Add button opens → Speed dial**. Tap the button: a dim scrim, **Scan**
+  and **Add expense** above it, and the icon turns into ✕. **Scan** opens the photo source sheet,
+  **Add expense** the quick Add sheet. Tap the scrim, ✕ or Back: it closes. Restart: still Speed dial.
+- [ ] With gesture navigation and with 3-button navigation, light and dark, and at the largest font
+  size: the bar grows, the button stays centered above it and never covers a tab label. In a
+  right-to-left language the button stays centered. In landscape with the 3-button bar on the side,
+  the button and the notch sit over the gap between History and Insights, not the screen center.
+- [ ] On a narrow phone (360 dp or less) select History: its pill keeps a clear gap from the notch
+  (the button sits a little higher there).
+- [ ] TalkBack on Home: swiping reads the screen, then "Add", then the four tabs. With Speed dial,
+  opening it moves focus to **Scan** and the button reads "Close"; swiping reaches only **Scan**,
+  **Add expense** and **Close**, not the list or the tabs behind the scrim.
+- [ ] Open the speed dial and rotate the phone: it comes back closed.
+- [ ] Sync on two phones: Speed dial on one leaves the other on Bottom sheet.
+
 ## Add expense (keypad sheet)
 
-- [ ] Tap **Add** (+). The sheet shows `0`, date chips **Today** / **Yesterday** / **Pick…**,
+- [ ] Tap the Add button (the round receipt button), then **Add expense**. The sheet shows `0`, date chips **Today** / **Yesterday** / **Pick…**,
   "Tags · most used", **All tags**, and "Repeat a recent one" (up to 5 items).
 - [ ] Type `120+35×2`: the line below shows `= ₱190.00`-style result. Use ÷, −, `( )`, `.`, `00` and
   backspace; an unbalanced or invalid expression shows "Check the amount" and Save stays disabled.
@@ -89,7 +113,7 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   rows", the reading and understanding times, and the phone model. 9 rows means the reader and the
   parser both work on this phone. Note the seconds for Accurate, then switch **Text reader → Fast**
   and test again; switch back to **Automatic**.
-- [ ] Home **+** opens **Add** with **Scan** and **Add expense**; **Add expense** opens the quick Add
+- [ ] The **Add** button (Home or History) opens **Add** with **Scan** and **Add expense**; **Add expense** opens the quick Add
   sheet as before (no scan icon in it). **Scan → Take a photo**. First time: the camera permission prompt; deny
   it: "Allow the camera to scan" with **Open settings** and **Choose from gallery instead**. Allow it
   in Settings and come back: the camera opens and the app stays open after **Use photo** while it

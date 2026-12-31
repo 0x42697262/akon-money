@@ -82,6 +82,11 @@ enum class RepeatLabel {
     Note,
 }
 
+enum class AddButtonStyle {
+    Sheet,
+    SpeedDial,
+}
+
 enum class HistoryGroup {
     None,
     Day,
@@ -132,6 +137,7 @@ data class Preferences(
     val headerTapFilter: Boolean = true,
     val repeatLabel: RepeatLabel = RepeatLabel.FirstTag,
     val chartSelectMode: ChartSelectMode = ChartSelectMode.Multi,
+    val addButtonStyle: AddButtonStyle = AddButtonStyle.Sheet,
     val recentColors: List<String> = emptyList(),
     val momentum: MomentumSettings = MomentumSettings.DEFAULT,
     val impulse: ImpulseSettings = ImpulseSettings.DEFAULT,

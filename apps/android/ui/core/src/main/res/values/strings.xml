@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="nav_home">Home</string>
+    <string name="nav_history">History</string>
+    <string name="nav_insights">Insights</string>
+    <string name="nav_more">More</string>
+    <string name="add_button_add">Add</string>
+    <string name="add_button_close">Close</string>
+    <string name="add_option_scan">Scan</string>
+    <string name="add_option_expense">Add expense</string>
+    <string name="add_chooser_title">Add</string>
+    <string name="add_chooser_scan">Scan</string>
+    <string name="add_chooser_scan_hint">A photo or screenshot of expenses · one expense per line</string>
+    <string name="add_chooser_expense">Add expense</string>
+    <string name="add_chooser_expense_hint">Type it in</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_search">Search</string>
     <string name="action_search_hint">Search…</string>

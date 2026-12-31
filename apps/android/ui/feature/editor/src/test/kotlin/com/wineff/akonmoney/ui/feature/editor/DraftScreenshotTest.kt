@@ -10,11 +10,11 @@ import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheetContent
+import com.wineff.akonmoney.ui.core.components.addbutton.AddChooserContent
 import com.wineff.akonmoney.ui.core.navigation.DraftTarget
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.editor.add.AddActions
-import com.wineff.akonmoney.ui.feature.editor.add.AddChooserContent
 import com.wineff.akonmoney.ui.feature.editor.add.AddContent
 import com.wineff.akonmoney.ui.feature.editor.add.ScanSourceContent
 import com.wineff.akonmoney.ui.feature.editor.edit.EditActions

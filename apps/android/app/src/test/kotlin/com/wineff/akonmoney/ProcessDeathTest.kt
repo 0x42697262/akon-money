@@ -29,6 +29,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.roundToInt
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import com.wineff.akonmoney.ui.feature.history.R as HistoryR
@@ -67,7 +68,7 @@ class ProcessDeathTest {
         compose.waitForIdle()
         compose.onNodeWithTag(TestTags.HISTORY_LIST).performScrollToIndex(SECOND_PAGE_INDEX)
         compose.waitForIdle()
-        val rowTag = visibleRowTags().first()
+        val rowTag = rowClearOfTheStickyHeader()
         compose.onNodeWithTag(rowTag).performTouchInput { longClick() }
         compose.waitForTag(TestTags.HISTORY_SELECT_ALL)
         val firstVisible = visibleRowTags().first()
@@ -210,6 +211,17 @@ class ProcessDeathTest {
         .onAllNodes(tagPrefix(TestTags.EXPENSE_ROW_PREFIX))
         .fetchSemanticsNodes()
         .map { it.config[SemanticsProperties.TestTag] }
+
+    private fun rowClearOfTheStickyHeader(): String {
+        val listTop = compose.onNodeWithTag(TestTags.HISTORY_LIST).fetchSemanticsNode().boundsInRoot.top
+        return compose
+            .onAllNodes(tagPrefix(TestTags.EXPENSE_ROW_PREFIX))
+            .fetchSemanticsNodes()
+            .first { row ->
+                val shown = row.boundsInRoot
+                shown.height.roundToInt() == row.size.height && shown.top >= listTop + row.size.height
+            }.config[SemanticsProperties.TestTag]
+    }
 
     private fun string(id: Int): String = ApplicationProvider.getApplicationContext<TestApplication>().getString(id)
 

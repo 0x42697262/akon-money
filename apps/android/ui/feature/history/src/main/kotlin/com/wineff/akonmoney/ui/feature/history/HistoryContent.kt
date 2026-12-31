@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -50,6 +49,7 @@ import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.Scaffold
 import com.wineff.akonmoney.ui.core.components.SearchToolbar
+import com.wineff.akonmoney.ui.core.components.addbutton.AddButtonDimens
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerContent
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
@@ -71,11 +71,9 @@ import com.wineff.akonmoney.ui.core.R as CoreR
 private val ChipSpacing = 8.dp
 private val ChipIconSize = 18.dp
 private val PageTabsBottomPadding = 8.dp
-internal val FabClearance = 88.dp
 
 @Stable
 class HistoryActions(
-    val onAdd: () -> Unit = {},
     val onOpen: (Long) -> Unit = {},
     val onDelete: (Long) -> Unit = {},
     val onToggle: (HistoryItem) -> Unit = {},
@@ -118,15 +116,13 @@ fun HistoryContent(
     Scaffold(
         modifier = modifier,
         topBar = { HistoryTopBar(state, actions) },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = { if (selection != null) SelectionBar(actions) },
-        floatingActionButton = {
-            if (selection == null && state.load == LoadState.Content) {
-                FloatingActionButton(onClick = actions.onAdd) {
-                    Icon(AkonIcons.Add, contentDescription = stringResource(R.string.history_add))
-                }
-            }
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = if (selection == null) AddButtonDimens.ContentClearance else 0.dp),
+            )
         },
+        bottomBar = { if (selection != null) SelectionBar(actions) },
         keyboardAware = state.filter.search != null,
     ) { padding ->
         when (state.load) {
@@ -186,7 +182,7 @@ private fun HistoryPages(
     padding: PaddingValues,
 ) {
     val scope = rememberCoroutineScope()
-    val bottom = PaddingValues(bottom = padding.calculateBottomPadding() + FabClearance)
+    val bottom = PaddingValues(bottom = padding.calculateBottomPadding() + AddButtonDimens.ContentClearance)
     Column(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         PageTabs(
             titles = listOf(

@@ -5,6 +5,7 @@ import com.wineff.akonmoney.data.core.CoreSession
 import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.model.AppStateEntry
+import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
@@ -146,6 +147,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
 
     override suspend fun setChartSelectMode(value: ChartSelectMode) =
         put(PreferenceKeys.CHART_SELECT_MODE, PreferenceCodec.encodeChartSelectMode(value))
+
+    override suspend fun setAddButtonStyle(value: AddButtonStyle) =
+        put(PreferenceKeys.ADD_BUTTON_STYLE, PreferenceCodec.encodeAddButtonStyle(value))
 
     override suspend fun setRecentColors(colors: List<String>) =
         put(PreferenceKeys.RECENT_COLORS, PreferenceCodec.encodeCodes(colors))

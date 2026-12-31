@@ -1,7 +1,9 @@
 package com.wineff.akonmoney.ui.feature.insights
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
@@ -10,12 +12,14 @@ import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
 import com.wineff.akonmoney.domain.report.GroupBy
 import com.wineff.akonmoney.domain.report.Highlight
 import com.wineff.akonmoney.domain.report.InflationTier
+import com.wineff.akonmoney.ui.core.components.addbutton.TabFrame
 import com.wineff.akonmoney.ui.core.components.chart.BarSelection
 import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import com.wineff.akonmoney.ui.core.navigation.InsightDrill
 import com.wineff.akonmoney.ui.core.navigation.InsightDrillKind
+import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
@@ -95,6 +99,34 @@ class InsightsScreenshotTest {
             AkonTheme(themeMode = ThemeMode.Dark) { content() }
         }
     }
+
+    private fun captureFrame(name: String, theme: ThemeMode) {
+        captureRoboImage("src/test/screenshots/$name.png") {
+            AkonTheme(themeMode = theme) {
+                TabFrame(
+                    selected = Route.Insights,
+                    onSelect = {},
+                    barVisible = true,
+                    dialOpen = false,
+                    onAdd = {},
+                    onDismissDial = {},
+                    onOption = {},
+                    modifier = Modifier.fillMaxSize(),
+                ) { InsightsContent(loaded(InsightsTab.Overview), InsightsActions()) }
+            }
+        }
+    }
+
+    @Test
+    fun noAddButtonDark() = captureFrame("add-button-insights-none-dark", ThemeMode.Dark)
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-notnight-xhdpi")
+    fun noAddButtonLight() = captureFrame("add-button-insights-none-light", ThemeMode.Light)
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE)
+    fun noAddButtonLargeText() = captureFrame("add-button-insights-none-font-200", ThemeMode.Dark)
 
     @Test
     fun overview() = capture("overview") { InsightsContent(loaded(InsightsTab.Overview), InsightsActions()) }

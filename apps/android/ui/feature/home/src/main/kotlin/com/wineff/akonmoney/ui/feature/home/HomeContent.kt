@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +34,7 @@ import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.PageTabs
 import com.wineff.akonmoney.ui.core.components.RestoreConfirmDialog
 import com.wineff.akonmoney.ui.core.components.Scaffold
+import com.wineff.akonmoney.ui.core.components.addbutton.AddButtonDimens
 import com.wineff.akonmoney.ui.core.format.DateFormats
 import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
@@ -51,7 +50,6 @@ private val PageTabsBottomPadding = 8.dp
 @Stable
 class HomeActions(
     val onAdd: () -> Unit = {},
-    val onOpenAdd: () -> Unit = {},
     val onAddOn: (LocalDate) -> Unit = {},
     val onGroupBy: (GroupBy) -> Unit = {},
     val onSelectDay: (LocalDate) -> Unit = {},
@@ -78,9 +76,11 @@ fun HomeContent(
     Scaffold(
         modifier = modifier,
         topBar = { HomeTopBar(state, calendarPage, actions, stepper) },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        floatingActionButton = {
-            if (state.load == LoadState.Content) HomeFab(pagerState.currentPage == HomePage.Pace.ordinal, actions)
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = AddButtonDimens.ContentClearance),
+            )
         },
     ) { padding ->
         when (state.load) {
@@ -145,22 +145,6 @@ private fun HomeTopBar(state: HomeState, calendarPage: Boolean, actions: HomeAct
 internal fun monthTitle(month: YearMonth): String = month.month.getDisplayName(TextStyle.FULL, currentLocale())
 
 @Composable
-private fun HomeFab(extended: Boolean, actions: HomeActions) {
-    if (extended) {
-        ExtendedFloatingActionButton(
-            onClick = actions.onOpenAdd,
-            modifier = Modifier.testTag(TestTags.HOME_ADD_FAB),
-            icon = { Icon(AkonIcons.Add, contentDescription = null) },
-            text = { Text(text = stringResource(R.string.home_add)) },
-        )
-    } else {
-        FloatingActionButton(onClick = actions.onOpenAdd, modifier = Modifier.testTag(TestTags.HOME_ADD_FAB)) {
-            Icon(AkonIcons.Add, contentDescription = stringResource(R.string.home_add))
-        }
-    }
-}
-
-@Composable
 private fun HomeEmpty(actions: HomeActions, modifier: Modifier) {
     EmptyScreen(
         title = stringResource(R.string.home_empty_title),
@@ -213,7 +197,7 @@ private fun HomePages(
             verticalAlignment = Alignment.Top,
             key = { it },
         ) { page ->
-            val bottom = PaddingValues(bottom = padding.calculateBottomPadding() + HomeDimens.FabClearance)
+            val bottom = PaddingValues(bottom = padding.calculateBottomPadding() + AddButtonDimens.ContentClearance)
             when (HomePage.entries[page]) {
                 HomePage.Pace -> PacePage(state, actions, bottom)
                 HomePage.Breakdown -> BreakdownPage(state.breakdown, actions, bottom)
@@ -221,8 +205,4 @@ private fun HomePages(
             }
         }
     }
-}
-
-object HomeDimens {
-    val FabClearance = 88.dp
 }

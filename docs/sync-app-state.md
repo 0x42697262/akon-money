@@ -4,7 +4,7 @@
   2026-12-25. Nothing syncs yet.
 - The owner's rule (proposal §8.3): **every synced entity and every `app_state` setting syncs**,
   except the device-only keys: the three the owner chose on 2026-12-25 (proposal §9, A5) and the
-  sync schedule (v0.8.2). This file
+  sync schedule (v0.8.2), the scan reader (0.9.0) and the Add button style (0.10.0). This file
   lists every key the code reads or writes.
 - Found with `rg -o '"akon-money[.:][^"]*"' crates apps` (the Kotlin keys are the constants in
   `PreferenceKeys`, `apps/android/data/src/main/kotlin/com/wineff/akonmoney/data/preferences/PreferenceCodec.kt`),
@@ -14,9 +14,9 @@
 - Keys, wraps, tokens and the recovery key are never in `app_state` (`docs/sync-protocol.md`
   §14.7).
 
-## Device-only keys (decided 2026-12-25; the sync schedule added in v0.8.2)
+## Device-only keys (decided 2026-12-25; the sync schedule added in v0.8.2, the Add button style in 0.10.0)
 
-These four never sync; each device keeps its own value (`DEVICE_ONLY_KEYS`,
+These never sync; each device keeps its own value (`DEVICE_ONLY_KEYS`,
 `docs/sync-protocol.md` §7.6):
 
 | Key | Holds | Why device-only |
@@ -25,8 +25,11 @@ These four never sync; each device keeps its own value (`DEVICE_ONLY_KEYS`,
 | `akon-money:history-last-page:v1` | the last History page viewed | same |
 | `akon-money:dynamic-color:v1` | wallpaper colors (Android 12+) | depends on each device's wallpaper and Android version |
 | `akon-money:sync-schedule:v1` | this device's sync schedule (Settings → General → Sync) | each phone decides when it may use its network and battery; syncing it would change the other phone's background checks |
+| `akon-money:scan-reader:v1` | Scanning: the text reader | speed and memory differ by phone |
+| `akon-money:add-button-style:v1` | what the Add button opens (Settings → General → Add button opens), 0.10.0 | a per-phone habit, like the screen size it is used on |
 
-The sync schedule is new in v0.8.2, so no device ever captured it before it became device-only. An
+The sync schedule is new in v0.8.2 and the Add button style in 0.10.0, so no device ever captured
+either before it became device-only. An
 older app does not know the key: it never writes it, and if a newer backup restored on it sends the
 key anyway, newer devices record that op as seen and do not apply it (`docs/sync-protocol.md` §7.6).
 
@@ -89,6 +92,7 @@ every device (decided 2026-12-25), so these values sync as their exact strings l
 | `akon-money:scan-suggest-tags:v1` | Scanning: suggest tags from history (`true`/`false`, default on) | Kotlin | | yes |
 | `akon-money:scan-reader:v1` | Scanning: the text reader (`auto`, `small` or `tiny`), a per-phone choice (speed and memory differ by phone) | Kotlin | | **no: device-only** |
 | `akon-money:sync-schedule:v1` | sync schedule (`{"sync_on_open":…,"background_check":…,"upload_after_edit":…,"mobile_data":…,"only_while_charging":…}`) | Kotlin | | **no: device-only** |
+| `akon-money:add-button-style:v1` | what the Add button opens: `sheet` (the default) or `speed-dial`; any other value reads as `sheet` | Kotlin | | **no: device-only** |
 
 **Left by the old Tauri app, no longer read** (they can still sit in an upgraded phone's
 `app_state` and in its backups): `akon-money:metrics:impulse-threshold:v1` and

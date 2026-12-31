@@ -21,6 +21,7 @@ import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.model.UndatedExpense
+import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
@@ -334,6 +335,8 @@ interface PreferencesRepository {
     suspend fun setRepeatLabel(value: RepeatLabel)
 
     suspend fun setChartSelectMode(value: ChartSelectMode)
+
+    suspend fun setAddButtonStyle(value: AddButtonStyle)
 
     suspend fun setBreakdownGroupBy(groupBy: GroupBy)
 

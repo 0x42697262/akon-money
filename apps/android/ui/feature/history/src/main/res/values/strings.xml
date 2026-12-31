@@ -5,10 +5,9 @@
     <string name="history_page_months">Months</string>
     <string name="history_search_hint">Search notes and tags…</string>
     <string name="history_filter">Filter</string>
-    <string name="history_add">Add</string>
 
     <string name="history_empty_title">No expenses yet</string>
-    <string name="history_empty_message">Add one with the + button.</string>
+    <string name="history_empty_message">Add one with the Add button.</string>
     <string name="history_no_match_title">No expenses match</string>
     <string name="history_no_match_message">Try another search or fewer filters.</string>
     <string name="history_clear_filters">Clear filters</string>

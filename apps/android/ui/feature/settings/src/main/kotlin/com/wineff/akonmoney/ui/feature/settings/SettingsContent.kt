@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
@@ -173,6 +174,7 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions, editingEmptyN
                 ),
                 onValueChange = actions.onWeekStart,
             ),
+            addButtonPreference(prefs.addButtonStyle, actions.onAddButtonStyle),
             swipeDeletePreference(prefs.swipeDelete, actions.onSwipeDelete),
             repeatLabelPreference(prefs.repeatLabel, actions.onRepeatLabel),
             chartSelectPreference(prefs.chartSelectMode, actions.onChartSelectMode),
@@ -214,6 +216,28 @@ fun GeneralContent(state: SettingsState, actions: SettingsActions, editingEmptyN
         )
     }
 }
+
+@Composable
+private fun addButtonPreference(value: AddButtonStyle, onChange: (AddButtonStyle) -> Unit) =
+    Preference.PreferenceItem.ListPreference(
+        title = stringResource(R.string.settings_add_button),
+        value = value,
+        entries = addButtonEntries(),
+        entrySummaries = addButtonSummaries(),
+        onValueChange = onChange,
+    )
+
+@Composable
+internal fun addButtonEntries(): Map<AddButtonStyle, String> = mapOf(
+    AddButtonStyle.Sheet to stringResource(R.string.settings_add_button_sheet),
+    AddButtonStyle.SpeedDial to stringResource(R.string.settings_add_button_dial),
+)
+
+@Composable
+internal fun addButtonSummaries(): Map<AddButtonStyle, String> = mapOf(
+    AddButtonStyle.Sheet to stringResource(R.string.settings_add_button_sheet_summary),
+    AddButtonStyle.SpeedDial to stringResource(R.string.settings_add_button_dial_summary),
+)
 
 @Composable
 private fun swipeDeletePreference(value: SwipeDelete, onChange: (SwipeDelete) -> Unit) =
