@@ -1,6 +1,5 @@
 package com.wineff.akonmoney.ui.feature.editor
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -11,13 +10,11 @@ import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheetContent
-import com.wineff.akonmoney.ui.core.components.addbutton.TabFrame
+import com.wineff.akonmoney.ui.core.components.addbutton.AddChooserContent
 import com.wineff.akonmoney.ui.core.navigation.DraftTarget
-import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.core.theme.ThemeMode
 import com.wineff.akonmoney.ui.feature.editor.add.AddActions
-import com.wineff.akonmoney.ui.feature.editor.add.AddChooserContent
 import com.wineff.akonmoney.ui.feature.editor.add.AddContent
 import com.wineff.akonmoney.ui.feature.editor.add.ScanSourceContent
 import com.wineff.akonmoney.ui.feature.editor.edit.EditActions
@@ -79,29 +76,6 @@ class DraftScreenshotTest {
     }
 
     @Test
-    fun addChooserOverTheBarLight() = capture("add-button-sheet-open-light") { ChooserOverTheBar() }
-
-    @Test
-    fun addChooserOverTheBarDark() = capture("add-button-sheet-open-dark", ThemeMode.Dark) { ChooserOverTheBar() }
-
-    @Composable
-    private fun ChooserOverTheBar() {
-        Box(modifier = Modifier.fillMaxSize()) {
-            TabFrame(
-                selected = Route.Home,
-                onSelect = {},
-                barVisible = true,
-                dialOpen = false,
-                onAdd = {},
-                onDismissDial = {},
-                onOption = {},
-                modifier = Modifier.fillMaxSize(),
-            ) { Box(modifier = Modifier.fillMaxSize()) }
-            Sheet { AddChooserContent(onScan = {}, onAddExpense = {}) }
-        }
-    }
-
-    @Test
     fun scanSource() = capture("scan-source") { Sheet { ScanSourceContent(onSource = {}, onBack = {}) } }
 
     @Test
@@ -113,9 +87,9 @@ class DraftScreenshotTest {
         AdaptiveSheetContent(isTabletUi = false, enableImplicitDismiss = true, onDismissRequest = {}) { content() }
     }
 
-    private fun capture(name: String, theme: ThemeMode = ThemeMode.Light, content: @Composable () -> Unit) {
+    private fun capture(name: String, content: @Composable () -> Unit) {
         captureRoboImage("src/test/screenshots/$name.png") {
-            AkonTheme(themeMode = theme) {
+            AkonTheme(themeMode = ThemeMode.Light) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
             }
         }
