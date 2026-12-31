@@ -107,50 +107,69 @@ so its numbers are an upper bound until a held-out set is labeled.
   receipt keeps its name), purchases shown as debits
   (`-₱1,234.50`, `−450.00`, `– 1,234.50`), and the credits above. M0's rule that dropped every
   item priced above the printed total is gone (it applied discounts implicitly).
-- **Transaction confirmations** (decisions 34, 36 and 38; v0.11.0): a bank or e-wallet
+- **Transaction confirmations** (decisions 33, 34, 36 and 38; v0.11.0): a bank or e-wallet
   screenshot of one transfer or payment (a "label → value" page) is read by `receipt::confirm`
-  before the receipt rules, generic for any app (no templates, no brand lists):
+  before the receipt rules, generic for any app (no templates, no brand lists). The rule: it
+  fires only when the page is unambiguously ONE transaction; when unsure, the receipt and list
+  rules read the page, and confirmation mode never merges distinct amounts.
   - **When**: the page names a transfer, a payment, money received or a failure (whole words:
-    `TRANSFER`, `SENT`, `INSTAPAY`, `PAID`, `PURCHASED`, `MERCHANT`, `RECEIVED`, `CASH IN`,
-    `FAILED`…), prints no card-terminal word (`TERMINAL`, `BATCH`, `TRACE`, `APPROVAL`: a slip
-    stays a slip), and every amount on it is one of: the amount (labeled `Amount`, `Transfer
-    Amount`, `Amounting to`, `Paid to merchant`…, or a headline with no label, `- ₱` included), a
-    fee (a label ending in `Fee`), a total (`Total`, `Total Amount`, `Total Amount Deducted`…),
-    zero, a balance or limit, or a number in the status bar (the top 4 % of the page). A value
-    printed on the line under its label pairs with it. Any other amount (an item list) leaves the
-    page to the receipt rules. Without an amount label or a headline, a total with a zero fee is
-    the amount.
-  - **Rows**: one item row, the amount, noted `Transfer` (sent money) or `Payment` (a purchase
-    or QR payment to a merchant, when no transfer word is printed); a service row with the
-    printed fee label when a fee above zero is charged. `FREE` or `0.00` adds nothing. The note
-    carries no reference, account, bank or name, and no store name prefills the "note for every
-    row" (a future issue); the shared note, when typed, goes first as on every row. No tag rule of
-    its own (decision 36).
+    `TRANSFER`, `SENT`, `INSTAPAY`, `PAYMENT`, `PAID`, `PURCHASED`, `MERCHANT`, `RECEIVED`,
+    `CASH IN`, `FAILED`…); prints no card-terminal word (`TERMINAL`, `BATCH`, `TRACE`,
+    `APPROVAL`: a slip stays a slip); has a marker of a transaction page (a status word such as
+    `SUCCESSFUL` or `TRANSFERRED`, a reference label such as `Reference No.` or `Payment ID`, or
+    an action button such as `Confirm` or `Next`; a fee line alone is not one, receipts print fees
+    too); and has one transaction's structure: at most one amount label, one total, one headline
+    and one other labeled amount (a notification). A list prints several of one of them, equal
+    amounts included, and goes to the list rules.
+  - **The amounts**: the amount is labeled (`Amount`, `Transfer Amount`, `Amounting to`, `Paid to
+    merchant`…) or a headline with no label (`- ₱` included); a fee is a label ending in `Fee`; a
+    total is `Total`, `Total Amount`, `Total Amount Sent`, `Total Amount Deducted`…. A value on
+    the line under its label pairs with it. The total decides by arithmetic: amount + fee =
+    total, the fee is separate; amount = total with a fee above zero, the fee is already in it and
+    the amount row is the total minus the fee; a total alone beside a fee is the amount plus the
+    fee (the amount row is the total minus the fee, `Row::printed_minor` keeps the printed value);
+    any other total does not fit. Every other amount must be zero, a balance or limit, a
+    status-bar number (the top 4 % of the page) or a repeat of the amount.
+  - **Rows**: one item row, the amount, noted `Transfer` (sent money) or `Payment` (whenever the
+    page names a merchant, a purchase or a paid amount); a service row noted `Fee` when a fee
+    above zero is charged (never the printed label, which can name a bank). `FREE` or `0.00` adds
+    nothing. The rows add up to the money that left. No reference, account, bank or name goes into
+    a note, and no store name prefills the "note for every row" (a future issue); the shared note,
+    when typed, goes first as on every row; the review says the notes are generic words. No tag
+    rule of its own (decision 36).
   - **Lines** (decision 33): the headline and any repeat of the amount are `Repeated`, the total
-    (the amount, or the amount plus the fee) is `Total`, a `FREE` fee is `Waived`, a zero fee
-    `Zero`, a status-bar number `StatusBar`; the amount is never counted twice. The printed total
-    reconciles with the rows as on a receipt (information only).
-  - **Not an expense**: money received and failed transfers keep their rows unchecked
-    (`MoneyReceived`, `TransferFailed`) with the problem of the same name, which the review shows as
-    a notice. A transfer form before sending (a balance and a limit, no amount) has no row: its
-    amounts are `Balance` lines (`TRANSFERLIMIT`, `DAILYLIMIT`… joined the balance keywords).
+    is `Total`, a `FREE` fee is `Waived`, a zero fee `Zero`, a status-bar number `StatusBar`.
+  - **Not an expense**: money received (`Received`, `Receive`, `Cash in`, `Refund`, `Reversal`,
+    `Credited`, `Deposited`, `Incoming`…), failed transfers and screens before sending (no
+    success word and no reference: a review or confirm screen, a form with the amount typed) keep
+    their rows unchecked (`MoneyReceived`, `TransferFailed`, `NotCompleted`) with the problem of
+    the same name, which the review shows as a notice. A transfer form with no amount (a balance
+    and a limit) has no row: its amounts are `Balance` lines (`TRANSFERLIMIT`, `DAILYLIMIT`…
+    joined the balance keywords).
+  - **Unclear**: a transaction page with one transaction's structure whose amounts do not fit (a
+    second fee, cashback, points, a total that is neither) is read by the receipt rules with every
+    row unchecked (`UnparsedLine`), no store name and the `UnclearTransaction` notice: the wrong
+    money is never checked.
   - **Measured** on the owner's 40 transfer screenshots, from their redacted OCR only (names and
     numbers replaced; the images are never read): `cargo run -p receipt --example eval_transfers`
     scores the kind, amount, fee, date and "no extra checked row" against the corrected labels
     (aggregate numbers only): kind 40/40, amount 34/34, fee 6/6, no fee row when none is charged
     28/28, date 34/34, no extra checked row 34/34, every amount accounted for 40/40 (before:
     kind 6/40, amount 18/34, no extra checked row 14/34). The parser was built against the same
-    40, so these are an upper bound like the receipt numbers. The 23-receipt eval is unchanged. Committed tests use 13 made-up
-    look-alike confirmations (`crates/receipt/tests/confirmations.rs`).
+    40, so these are an upper bound like the receipt numbers. The 23-receipt eval is unchanged.
+    Committed tests use 31 made-up look-alikes (`crates/receipt/tests/confirmations.rs`): 22
+    transaction pages (one of them a form with no amount) and 9 that must not be read as one
+    (lists of equal amounts, unclear amounts, a receipt paid by transfer, a card slip with an
+    amount and a reference).
 - **Money is integer minor units from the OCR text on** (no floats); every sum is checked; the
   crate follows the `store` no-panic and checked-arithmetic lints (it runs in the `.so`).
 - **No English from Rust:** problems are codes (`Unreadable`, `NoRows`, `NoDate`,
   `RowsDifferFromTotal`, `SeveralReceipts`, `AmbiguousSigns`, `RowsAfterTotal`,
-  `PossibleBalances`, `MoneyReceived`, `TransferFailed`), row flags and line reasons are enums, in the parse result (a line's
+  `PossibleBalances`, `MoneyReceived`, `TransferFailed`, `NotCompleted`, `UnclearTransaction`), row flags and line reasons are enums, in the parse result (a line's
   `amount_minor` is signed as printed: a discount is negative), not errors; printed labels are passed through as
   printed. A save fails with the normal expense `ErrorCode`s. The one exception is a
-  confirmation's row note, the generic data words `Transfer` and `Payment` (decision 38), saved as
-  the expense note like a printed name.
+  confirmation's row notes, the generic data words `Transfer`, `Payment` and `Fee` (decision 38),
+  saved as the expense note like a printed name.
 - **Notes** (decisions 23, 26, 27): no store field; an optional "note for every row" goes first
   (prefilled with a detected store name), then the row's note; over 64 characters (one constant,
   `receipt::note::MAX_NOTE_CHARS`, which the store validates against too), Rust shortens only the
@@ -309,9 +328,9 @@ so its numbers are an upper bound until a held-out set is labeled.
   as a held-out set, and the model question is revisited only then (decision 32). The local
   runner `cargo run -p receipt --example eval` prints the M0 metrics for any labeled set; no
   receipt data is in the repository and its tests use made-up receipts only.
-- A confirmation that prints one more amount of its own (cashback, points, a balance after the
-  transfer without a balance word) falls back to the receipt rules, which may check the wrong
-  amount; the review shows it, and a new layout gets a fixture first. References, destinations
+- A confirmation that prints one more amount of its own (cashback, points, a second fee) is
+  unclear: its rows stay unchecked for the owner, never the wrong money checked; a new layout
+  gets a fixture first. References, destinations
   and bank names in the note are left for a later change (decision 38).
 - New parse rules are text and geometry heuristics: a new layout can fail until a rule covers it.
   Every row stays editable in the review, and the reconciliation shows when the money does not
