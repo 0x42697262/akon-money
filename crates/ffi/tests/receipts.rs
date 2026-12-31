@@ -281,3 +281,50 @@ fn every_amount_on_the_page_is_a_row_or_a_line_at_the_boundary() {
     let reasons: Vec<_> = parsed.lines.iter().map(|line| (line.amount_minor, line.reason)).collect();
     assert_eq!(reasons, [(1_200, ReceiptLineReasonOut::UnitPrice), (3_900, ReceiptLineReasonOut::Total)]);
 }
+
+fn confirmation(status: &str) -> OcrPageInput {
+    let amount = |text: &str, row: usize| line(text, row, 760.0 - 18.0 * text.chars().count() as f64);
+    let lines = vec![
+        line(status, 0, 280.0),
+        line("PHP 1,250.00", 1, 300.0),
+        line("Transfer Amount", 2, 40.0),
+        amount("PHP 1,250.00", 2),
+        line("Transfer Fee", 3, 40.0),
+        amount("PHP 15.00", 3),
+        line("Total Amount", 4, 40.0),
+        amount("PHP 1,265.00", 4),
+        line("Reference Number", 5, 40.0),
+        amount("123456", 5),
+    ];
+    OcrPageInput { width: 800, height: 400, lines }
+}
+
+#[test]
+fn a_transfer_confirmation_crosses_as_one_row_and_a_fee_row() {
+    let parsed = parse_receipt(confirmation("Transfer Successful!"), MANILA.into(), "PHP".into()).unwrap();
+    let rows: Vec<_> =
+        parsed.rows.iter().map(|row| (row.kind, row.note.as_str(), row.amount_minor, row.included)).collect();
+    assert_eq!(
+        rows,
+        [
+            (ReceiptRowKindOut::Item, "Transfer", 125_000, true),
+            (ReceiptRowKindOut::Service, "Transfer Fee", 1_500, true)
+        ]
+    );
+    let reasons: Vec<_> = parsed.lines.iter().map(|line| (line.amount_minor, line.reason)).collect();
+    assert_eq!(reasons, [(125_000, ReceiptLineReasonOut::Repeated), (126_500, ReceiptLineReasonOut::Total)]);
+    assert!(parsed.total_printed && parsed.rows_match_total);
+    assert_eq!(parsed.store_name, None);
+}
+
+#[test]
+fn a_failed_transfer_and_money_received_cross_unchecked_with_their_codes() {
+    for (status, flag, problem) in [
+        ("Transfer Failed!", ReceiptRowFlagOut::TransferFailed, ReceiptProblemOut::TransferFailed),
+        ("Money received", ReceiptRowFlagOut::MoneyReceived, ReceiptProblemOut::MoneyReceived),
+    ] {
+        let parsed = parse_receipt(confirmation(status), MANILA.into(), "PHP".into()).unwrap();
+        assert!(parsed.rows.iter().all(|row| !row.included && row.flags == [flag]), "{status}");
+        assert!(parsed.problems.contains(&problem), "{status}: {:?}", parsed.problems);
+    }
+}

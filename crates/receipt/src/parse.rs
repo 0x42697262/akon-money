@@ -36,7 +36,7 @@ const COLUMN_TOLERANCE_SHARE: f64 = 0.12;
 /// A quantity-only row looks this many rows up for its name.
 const NAME_LOOKBACK_ROWS: usize = 2;
 /// Below this median recognition score the photo is too blurry to trust.
-const MIN_MEDIAN_SCORE: f64 = 0.5;
+pub(crate) const MIN_MEDIAN_SCORE: f64 = 0.5;
 /// A list needs this many rows with their own dates before each row keeps its own.
 const MIN_DATED_ROWS: usize = 2;
 /// A list without a printed total whose negative amounts outnumber the positive ones, with at
@@ -65,7 +65,7 @@ enum Column {
 const MILLI: u64 = 1_000;
 const MILLI_DIGITS: usize = 3;
 /// Characters a label loses at both ends.
-const LABEL_TRIM: &[char] = &[' ', '|', ':'];
+pub(crate) const LABEL_TRIM: &[char] = &[' ', '|', ':'];
 /// Store-name candidates have at most this many digits (addresses, phone numbers and TINs more).
 const MAX_STORE_DIGITS: usize = 2;
 const NOT_STORE_WORDS: &[&str] = &[
@@ -156,6 +156,10 @@ pub enum RowFlag {
     UnparsedLine,
     /// The VAT already inside the prices (decision 30: "Include anyway").
     VatInside,
+    /// A transaction confirmation of money received, not spent (never saved by default).
+    MoneyReceived,
+    /// A transaction confirmation of a transfer or payment that failed: nothing was sent.
+    TransferFailed,
 }
 
 /// Where the total came from.
@@ -222,6 +226,10 @@ pub enum Problem {
     RowsAfterTotal,
     /// Some amounts may be running balances (kept unchecked): check them.
     PossibleBalances,
+    /// A transaction confirmation of money received: its rows are kept unchecked.
+    MoneyReceived,
+    /// A transaction confirmation of a failed transfer or payment: its rows are kept unchecked.
+    TransferFailed,
 }
 
 /// Why a money token on the page is not an expense row (decision 33's bucket b).
@@ -249,7 +257,53 @@ pub enum LineReason {
     Rounding,
     /// An amount of zero (never an expense).
     Zero,
+    /// A transaction confirmation prints its amount again (a headline, a notification, a total
+    /// equal to the amount): counted once, as the amount's row.
+    Repeated,
+    /// A fee printed with "FREE" (or waived): nothing is charged.
+    Waived,
+    /// A number in the phone's status bar at the top of a screenshot (a network speed).
+    StatusBar,
 }
+
+/// What a single-transaction confirmation records (decisions 34 and 38): sent money, or a
+/// purchase from a merchant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmationKind {
+    /// Money sent to a person or an account; the row note is [`TRANSFER_NOTE`].
+    Transfer,
+    /// A purchase or a QR payment to a merchant; the row note is [`PAYMENT_NOTE`].
+    Payment,
+}
+
+/// Whether the confirmed money left the account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmationStatus {
+    Spent,
+    /// Money received ("Received", "Cash in", "Refund"): not an expense.
+    Received,
+    /// A failed transfer or payment: not an expense.
+    Failed,
+}
+
+/// A bank or e-wallet confirmation of one transaction: a "label → value" page with one amount,
+/// an optional fee and an optional total, never an item list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Confirmation {
+    pub kind: ConfirmationKind,
+    pub status: ConfirmationStatus,
+    pub amount_minor: i64,
+    /// The fee above zero (its own row); `None` when none is printed, it is zero or "FREE".
+    pub fee_minor: Option<i64>,
+    /// The printed total (information only: amount + fee).
+    pub total_minor: Option<i64>,
+}
+
+/// The note of a confirmation's amount row for sent money (decision 38): a generic word, no
+/// reference, account, bank or name.
+pub const TRANSFER_NOTE: &str = "Transfer";
+/// The note of a confirmation's amount row for a purchase from a merchant (decision 38).
+pub const PAYMENT_NOTE: &str = "Payment";
 
 /// A recognized non-expense money token, with its printed label.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -293,6 +347,9 @@ pub struct Parse {
     pub problems: Vec<Problem>,
     /// Every money token that is not a row, with its reason ("Not used" in the review).
     pub lines: Vec<Line>,
+    /// The page is a single-transaction confirmation (a transfer or payment screenshot), not a
+    /// receipt or a list.
+    pub confirmation: Option<Confirmation>,
 }
 
 /// The signed value of every money token on the page, in the order of the OCR lines: the same
@@ -308,23 +365,23 @@ pub fn money_tokens(page: &OcrPage, exponent: u32) -> Vec<i64> {
         .collect()
 }
 
-struct Amount {
-    minor: i64,
+pub(crate) struct Amount {
+    pub(crate) minor: i64,
     right_x: f64,
     center_x: f64,
     credit: bool,
 }
 
-struct Info {
-    text: String,
+pub(crate) struct Info {
+    pub(crate) text: String,
     label: String,
-    amounts: Vec<Amount>,
-    pairs: Vec<(String, i64)>,
-    repaired: bool,
+    pub(crate) amounts: Vec<Amount>,
+    pub(crate) pairs: Vec<(String, i64)>,
+    pub(crate) repaired: bool,
     maybe_balance: bool,
     /// Tokens taken out of `amounts` before any rule runs, with why: a leading quantity printed
     /// like an amount, a balance column under its header. They become lines.
-    set_aside: Vec<(String, i64, LineReason)>,
+    pub(crate) set_aside: Vec<(String, i64, LineReason)>,
 }
 
 impl Info {
@@ -341,7 +398,7 @@ impl Info {
         self.amounts.len().checked_sub(2).and_then(|index| self.amounts.get(index)).map(|amount| amount.minor)
     }
 
-    fn label_of(&self, index: usize) -> String {
+    pub(crate) fn label_of(&self, index: usize) -> String {
         match self.pairs.get(index) {
             Some((label, _)) if !label.is_empty() => collapse(label),
             _ => collapse(&self.label),
@@ -784,7 +841,7 @@ fn summarize(
     summary
 }
 
-fn purchase_date(rows: &[VisualRow], today: NaiveDate) -> Option<(NaiveDate, usize)> {
+pub(crate) fn purchase_date(rows: &[VisualRow], today: NaiveDate) -> Option<(NaiveDate, usize)> {
     let mut candidates: Vec<(bool, usize, NaiveDate)> = Vec::new();
     for (index, row) in rows.iter().enumerate() {
         let text = row.text();
@@ -894,7 +951,7 @@ fn store_name(rows: &[VisualRow], infos: &[Info], before: usize, today: NaiveDat
     })
 }
 
-fn median_score(page: &[crate::input::CleanLine]) -> Option<f64> {
+pub(crate) fn median_score(page: &[crate::input::CleanLine]) -> Option<f64> {
     median(&mut page.iter().map(|line| line.score).collect::<Vec<_>>())
 }
 
@@ -1160,6 +1217,9 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let rows = group(&lines);
     let mut infos: Vec<Info> = rows.iter().map(|row| row_info(row, exponent)).collect();
     mark_columns(&rows, &mut infos);
+    if let Some(confirmed) = crate::confirm::read(page, &lines, &rows, &infos, options) {
+        return confirmed;
+    }
     let mut roles: Vec<Option<(Role, &'static str)>> = infos
         .iter()
         .map(|info| {
@@ -1631,5 +1691,6 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         slip,
         problems,
         lines: recognized,
+        confirmation: None,
     }
 }

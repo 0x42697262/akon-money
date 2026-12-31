@@ -93,6 +93,8 @@ pub enum ReceiptProblemOut {
     AmbiguousSigns,
     RowsAfterTotal,
     PossibleBalances,
+    MoneyReceived,
+    TransferFailed,
 }
 
 /// Why a row is kept unchecked (decision 33): the review shows it flagged for the owner to decide.
@@ -105,6 +107,8 @@ pub enum ReceiptRowFlagOut {
     MaybeDuplicateLine,
     UnparsedLine,
     VatInside,
+    MoneyReceived,
+    TransferFailed,
 }
 
 /// Why a money token on the page is not a row.
@@ -123,6 +127,9 @@ pub enum ReceiptLineReasonOut {
     Points,
     Rounding,
     Zero,
+    Repeated,
+    Waived,
+    StatusBar,
 }
 
 /// A recognized non-expense amount ("Not used": the owner can still add it as a row).
@@ -227,6 +234,8 @@ fn flag_out(flag: RowFlag) -> ReceiptRowFlagOut {
         RowFlag::MaybeDuplicateLine => ReceiptRowFlagOut::MaybeDuplicateLine,
         RowFlag::UnparsedLine => ReceiptRowFlagOut::UnparsedLine,
         RowFlag::VatInside => ReceiptRowFlagOut::VatInside,
+        RowFlag::MoneyReceived => ReceiptRowFlagOut::MoneyReceived,
+        RowFlag::TransferFailed => ReceiptRowFlagOut::TransferFailed,
     }
 }
 
@@ -245,6 +254,9 @@ fn reason_out(reason: LineReason) -> ReceiptLineReasonOut {
         LineReason::Points => ReceiptLineReasonOut::Points,
         LineReason::Rounding => ReceiptLineReasonOut::Rounding,
         LineReason::Zero => ReceiptLineReasonOut::Zero,
+        LineReason::Repeated => ReceiptLineReasonOut::Repeated,
+        LineReason::Waived => ReceiptLineReasonOut::Waived,
+        LineReason::StatusBar => ReceiptLineReasonOut::StatusBar,
     }
 }
 
@@ -258,6 +270,8 @@ fn problem_out(problem: Problem) -> ReceiptProblemOut {
         Problem::AmbiguousSigns => ReceiptProblemOut::AmbiguousSigns,
         Problem::RowsAfterTotal => ReceiptProblemOut::RowsAfterTotal,
         Problem::PossibleBalances => ReceiptProblemOut::PossibleBalances,
+        Problem::MoneyReceived => ReceiptProblemOut::MoneyReceived,
+        Problem::TransferFailed => ReceiptProblemOut::TransferFailed,
     }
 }
 
@@ -584,6 +598,8 @@ mod tests {
             RowFlag::MaybeDuplicateLine,
             RowFlag::UnparsedLine,
             RowFlag::VatInside,
+            RowFlag::MoneyReceived,
+            RowFlag::TransferFailed,
         ];
         let reasons = [
             LineReason::Total,
@@ -599,6 +615,9 @@ mod tests {
             LineReason::Points,
             LineReason::Rounding,
             LineReason::Zero,
+            LineReason::Repeated,
+            LineReason::Waived,
+            LineReason::StatusBar,
         ];
         let problems = [
             Problem::Unreadable,
@@ -609,6 +628,8 @@ mod tests {
             Problem::AmbiguousSigns,
             Problem::RowsAfterTotal,
             Problem::PossibleBalances,
+            Problem::MoneyReceived,
+            Problem::TransferFailed,
         ];
         for flag in flags {
             assert_eq!(format!("{:?}", flag_out(flag)), format!("{flag:?}"));

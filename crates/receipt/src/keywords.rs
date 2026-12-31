@@ -64,6 +64,12 @@ const KEYWORDS: &[(Role, &[&str])] = &[
         Role::Balance,
         &[
             "CREDITLIMIT",
+            "TRANSFERLIMIT",
+            "DAILYLIMIT",
+            "DAILYTRANSFERLIMIT",
+            "MONTHLYLIMIT",
+            "REMAININGLIMIT",
+            "AVAILABLELIMIT",
             "AVAILABLECREDIT",
             "MINIMUMAMOUNTDUE",
             "MINIMUMDUE",
@@ -507,6 +513,8 @@ mod tests {
         assert_eq!(classify("BALANCE"), Some((Role::Balance, "BALANCE")));
         assert_eq!(classify("BALANCE DUE"), Some((Role::Total, "BALANCEDUE")));
         assert_eq!(classify("CREDIT CARD"), Some((Role::Tender, "CREDITCARD")));
+        assert_eq!(classify("Transfer Limit:"), Some((Role::Balance, "TRANSFERLIMIT")));
+        assert_eq!(classify("Daily limit"), Some((Role::Balance, "DAILYLIMIT")));
     }
 
     #[test]
