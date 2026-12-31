@@ -2,7 +2,7 @@
 
 - Status: accepted (M1a built: the Rust parser, the store support and the FFI; M1b built: the
   on-device OCR, the capture and crop screens, the review and the Scanning settings)
-- Recorded from: the owner's receipt-import decisions 1–33 (33: never silently drop or merge a purchase row) and the approved v3 mockup (local
+- Recorded from: the owner's receipt-import decisions 1–33 (33: never silently drop or merge a purchase row), 34, 36 and 38 (transaction confirmations; 38 supersedes 35) and the approved v3 mockup (local
   planning notes, `docs/planning/receipts/`, gitignored), and the M0 measurement on the owner's
   23 receipts (`docs/planning/receipts/m0/report.md`, aggregate numbers only)
 
@@ -107,13 +107,50 @@ so its numbers are an upper bound until a held-out set is labeled.
   receipt keeps its name), purchases shown as debits
   (`-₱1,234.50`, `−450.00`, `– 1,234.50`), and the credits above. M0's rule that dropped every
   item priced above the printed total is gone (it applied discounts implicitly).
+- **Transaction confirmations** (decisions 34, 36 and 38; v0.11.0): a bank or e-wallet
+  screenshot of one transfer or payment (a "label → value" page) is read by `receipt::confirm`
+  before the receipt rules, generic for any app (no templates, no brand lists):
+  - **When**: the page names a transfer, a payment, money received or a failure (whole words:
+    `TRANSFER`, `SENT`, `INSTAPAY`, `PAID`, `PURCHASED`, `MERCHANT`, `RECEIVED`, `CASH IN`,
+    `FAILED`…), prints no card-terminal word (`TERMINAL`, `BATCH`, `TRACE`, `APPROVAL`: a slip
+    stays a slip), and every amount on it is one of: the amount (labeled `Amount`, `Transfer
+    Amount`, `Amounting to`, `Paid to merchant`…, or a headline with no label, `- ₱` included), a
+    fee (a label ending in `Fee`), a total (`Total`, `Total Amount`, `Total Amount Deducted`…),
+    zero, a balance or limit, or a number in the status bar (the top 4 % of the page). A value
+    printed on the line under its label pairs with it. Any other amount (an item list) leaves the
+    page to the receipt rules. Without an amount label or a headline, a total with a zero fee is
+    the amount.
+  - **Rows**: one item row, the amount, noted `Transfer` (sent money) or `Payment` (a purchase
+    or QR payment to a merchant, when no transfer word is printed); a service row with the
+    printed fee label when a fee above zero is charged. `FREE` or `0.00` adds nothing. The note
+    carries no reference, account, bank or name, and no store name prefills the "note for every
+    row" (a future issue); the shared note, when typed, goes first as on every row. No tag rule of
+    its own (decision 36).
+  - **Lines** (decision 33): the headline and any repeat of the amount are `Repeated`, the total
+    (the amount, or the amount plus the fee) is `Total`, a `FREE` fee is `Waived`, a zero fee
+    `Zero`, a status-bar number `StatusBar`; the amount is never counted twice. The printed total
+    reconciles with the rows as on a receipt (information only).
+  - **Not an expense**: money received and failed transfers keep their rows unchecked
+    (`MoneyReceived`, `TransferFailed`) with the problem of the same name, which the review shows as
+    a notice. A transfer form before sending (a balance and a limit, no amount) has no row: its
+    amounts are `Balance` lines (`TRANSFERLIMIT`, `DAILYLIMIT`… joined the balance keywords).
+  - **Measured** on the owner's 40 transfer screenshots, from their redacted OCR only (names and
+    numbers replaced; the images are never read): `cargo run -p receipt --example eval_transfers`
+    scores the kind, amount, fee, date and "no extra checked row" against the corrected labels
+    (aggregate numbers only): kind 40/40, amount 34/34, fee 6/6, no fee row when none is charged
+    28/28, date 34/34, no extra checked row 34/34, every amount accounted for 40/40 (before:
+    kind 6/40, amount 18/34, no extra checked row 14/34). The parser was built against the same
+    40, so these are an upper bound like the receipt numbers. The 23-receipt eval is unchanged. Committed tests use 13 made-up
+    look-alike confirmations (`crates/receipt/tests/confirmations.rs`).
 - **Money is integer minor units from the OCR text on** (no floats); every sum is checked; the
   crate follows the `store` no-panic and checked-arithmetic lints (it runs in the `.so`).
 - **No English from Rust:** problems are codes (`Unreadable`, `NoRows`, `NoDate`,
   `RowsDifferFromTotal`, `SeveralReceipts`, `AmbiguousSigns`, `RowsAfterTotal`,
-  `PossibleBalances`), row flags and line reasons are enums, in the parse result (a line's
+  `PossibleBalances`, `MoneyReceived`, `TransferFailed`), row flags and line reasons are enums, in the parse result (a line's
   `amount_minor` is signed as printed: a discount is negative), not errors; printed labels are passed through as
-  printed. A save fails with the normal expense `ErrorCode`s.
+  printed. A save fails with the normal expense `ErrorCode`s. The one exception is a
+  confirmation's row note, the generic data words `Transfer` and `Payment` (decision 38), saved as
+  the expense note like a printed name.
 - **Notes** (decisions 23, 26, 27): no store field; an optional "note for every row" goes first
   (prefilled with a detected store name), then the row's note; over 64 characters (one constant,
   `receipt::note::MAX_NOTE_CHARS`, which the store validates against too), Rust shortens only the
@@ -272,6 +309,10 @@ so its numbers are an upper bound until a held-out set is labeled.
   as a held-out set, and the model question is revisited only then (decision 32). The local
   runner `cargo run -p receipt --example eval` prints the M0 metrics for any labeled set; no
   receipt data is in the repository and its tests use made-up receipts only.
+- A confirmation that prints one more amount of its own (cashback, points, a balance after the
+  transfer without a balance word) falls back to the receipt rules, which may check the wrong
+  amount; the review shows it, and a new layout gets a fixture first. References, destinations
+  and bank names in the note are left for a later change (decision 38).
 - New parse rules are text and geometry heuristics: a new layout can fail until a rule covers it.
   Every row stays editable in the review, and the reconciliation shows when the money does not
   add up (a passing check still does not prove every row right).
