@@ -284,6 +284,8 @@ internal fun flagText(flag: ScanRowFlag): Int = when (flag) {
     ScanRowFlag.MaybeDuplicateLine -> R.string.review_flag_duplicate_line
     ScanRowFlag.UnparsedLine -> R.string.review_flag_unparsed
     ScanRowFlag.VatInside -> R.string.review_vat_out
+    ScanRowFlag.MoneyReceived -> R.string.review_flag_received
+    ScanRowFlag.TransferFailed -> R.string.review_flag_failed
 }
 
 private const val HIGHLIGHT_LABEL = "highlight"

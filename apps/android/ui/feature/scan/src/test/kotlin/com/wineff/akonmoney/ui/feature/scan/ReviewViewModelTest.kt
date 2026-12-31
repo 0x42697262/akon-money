@@ -8,7 +8,9 @@ import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ScanCrop
 import com.wineff.akonmoney.domain.model.ScanLine
 import com.wineff.akonmoney.domain.model.ScanLineReason
+import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowFlag
+import com.wineff.akonmoney.domain.model.ScanRowKind
 import com.wineff.akonmoney.domain.scan.ScanProgress
 import com.wineff.akonmoney.domain.scan.ScanSession
 import com.wineff.akonmoney.ui.core.navigation.DraftResult
@@ -107,6 +109,30 @@ class ReviewViewModelTest {
             assertEquals(4, state.untaggedCount)
             assertTrue(state.discountSeen)
             assertEquals(listOf("TOTAL", "CASH"), state.notUsed.map { it.label })
+        }
+
+    @Test
+    fun `a transfer confirmation shows its amount and fee rows, and the notice of money received or a failure`() =
+        runTest(dispatcher) {
+            scans.parse =
+                receipt(listOf(row("Transfer", 150_000), row("Transfer Fee", 1_500, ScanRowKind.Service)), null)
+                    .copy(storeName = null, lines = listOf(ScanLine("", 150_000, ScanLineReason.Repeated)))
+            val sent = loaded().state.value
+            assertEquals(listOf("Transfer", "Transfer Fee"), sent.rows.map { it.title })
+            assertEquals("₱1,515.00", sent.sumText)
+            assertEquals("", sent.sharedNote)
+            assertEquals(listOf(ScanLineReason.Repeated), sent.notUsed.map { it.reason })
+            for ((flag, problem) in listOf(
+                ScanRowFlag.MoneyReceived to ScanProblem.MoneyReceived,
+                ScanRowFlag.TransferFailed to ScanProblem.TransferFailed,
+            )) {
+                scans.parse = receipt(listOf(row("Transfer", 150_000, flag = flag)), null)
+                    .copy(storeName = null, problems = listOf(problem))
+                val state = loaded().state.value
+                assertEquals(0, state.savedCount)
+                assertEquals(flag, state.rows.single().flag)
+                assertEquals(listOf(problem), state.problems)
+            }
         }
 
     @Test

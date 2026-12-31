@@ -328,6 +328,8 @@ private fun problemText(problem: ScanProblem): Int = when (problem) {
     ScanProblem.SeveralReceipts -> R.string.review_problem_several
     ScanProblem.AmbiguousSigns -> R.string.review_problem_signs
     ScanProblem.RowsAfterTotal -> R.string.review_problem_after_total
+    ScanProblem.MoneyReceived -> R.string.review_problem_received
+    ScanProblem.TransferFailed -> R.string.review_problem_failed
     else -> R.string.review_problem_balances
 }
 
@@ -406,18 +408,41 @@ private fun NotUsedSection(lines: List<NotUsedLine>, open: Boolean, onToggle: ()
 
 private fun reasonText(reason: ScanLineReason): Int = when (reason) {
     ScanLineReason.Total -> R.string.review_reason_total
+
     ScanLineReason.Subtotal -> R.string.review_reason_subtotal
+
     ScanLineReason.VatBreakdown -> R.string.review_reason_vat
+
     ScanLineReason.Tender -> R.string.review_reason_tender
+
     ScanLineReason.Credit -> R.string.review_reason_credit
+
     ScanLineReason.ItemCount -> R.string.review_reason_count
+
     ScanLineReason.Discount -> R.string.review_reason_discount
+
     ScanLineReason.Balance -> R.string.review_reason_balance
+
     ScanLineReason.UnitPrice -> R.string.review_reason_unit_price
+
     ScanLineReason.Quantity -> R.string.review_reason_quantity
+
     ScanLineReason.Points -> R.string.review_reason_points
+
     ScanLineReason.Rounding -> R.string.review_reason_rounding
-    ScanLineReason.Zero -> R.string.review_reason_zero
+
+    ScanLineReason.Zero,
+    ScanLineReason.Repeated,
+    ScanLineReason.Waived,
+    ScanLineReason.StatusBar,
+    -> unchargedText(reason)
+}
+
+private fun unchargedText(reason: ScanLineReason): Int = when (reason) {
+    ScanLineReason.Repeated -> R.string.review_reason_repeated
+    ScanLineReason.Waived -> R.string.review_reason_waived
+    ScanLineReason.StatusBar -> R.string.review_reason_status_bar
+    else -> R.string.review_reason_zero
 }
 
 @Composable

@@ -32,6 +32,8 @@ internal object ReviewStates {
             ScanProblem.AmbiguousSigns,
             ScanProblem.RowsAfterTotal,
             ScanProblem.PossibleBalances,
+            ScanProblem.MoneyReceived,
+            ScanProblem.TransferFailed,
         )
 
     fun input(minor: Long, exponent: Int): String = minorToFixedInput(minor, exponent)

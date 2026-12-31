@@ -19,6 +19,8 @@ enum class ScanRowFlag {
     MaybeDuplicateLine,
     UnparsedLine,
     VatInside,
+    MoneyReceived,
+    TransferFailed,
 }
 
 enum class ScanLineReason {
@@ -35,6 +37,9 @@ enum class ScanLineReason {
     Points,
     Rounding,
     Zero,
+    Repeated,
+    Waived,
+    StatusBar,
 }
 
 enum class ScanProblem {
@@ -46,6 +51,8 @@ enum class ScanProblem {
     AmbiguousSigns,
     RowsAfterTotal,
     PossibleBalances,
+    MoneyReceived,
+    TransferFailed,
 }
 
 enum class ScanVat { NotPrinted, Inside, Added, Unsure }
