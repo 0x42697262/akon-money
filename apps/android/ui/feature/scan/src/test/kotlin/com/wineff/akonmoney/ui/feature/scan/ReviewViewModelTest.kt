@@ -5,10 +5,13 @@ import app.cash.turbine.test
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DraftAmount
+import com.wineff.akonmoney.domain.model.ScanConfirmation
 import com.wineff.akonmoney.domain.model.ScanCrop
 import com.wineff.akonmoney.domain.model.ScanLine
 import com.wineff.akonmoney.domain.model.ScanLineReason
+import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowFlag
+import com.wineff.akonmoney.domain.model.ScanRowKind
 import com.wineff.akonmoney.domain.scan.ScanProgress
 import com.wineff.akonmoney.domain.scan.ScanSession
 import com.wineff.akonmoney.ui.core.navigation.DraftResult
@@ -108,6 +111,42 @@ class ReviewViewModelTest {
             assertTrue(state.discountSeen)
             assertEquals(listOf("TOTAL", "CASH"), state.notUsed.map { it.label })
         }
+
+    @Test
+    fun `a transfer confirmation shows its amount and fee rows, and the notice of money received or a failure`() =
+        runTest(dispatcher) {
+            scans.parse =
+                receipt(listOf(row("Transfer", 150_000), row("Fee", 1_500, ScanRowKind.Service)), null)
+                    .copy(
+                        storeName = null,
+                        lines = listOf(ScanLine("", 150_000, ScanLineReason.Repeated)),
+                        confirmation = ScanConfirmation.Transfer,
+                    )
+            val sent = loaded().state.value
+            assertEquals(listOf("Transfer", "Fee"), sent.rows.map { it.title })
+            assertTrue(sent.genericNotes)
+            assertEquals("₱1,515.00", sent.sumText)
+            assertEquals("", sent.sharedNote)
+            assertEquals(listOf(ScanLineReason.Repeated), sent.notUsed.map { it.reason })
+            for ((flag, problem) in listOf(
+                ScanRowFlag.MoneyReceived to ScanProblem.MoneyReceived,
+                ScanRowFlag.TransferFailed to ScanProblem.TransferFailed,
+                ScanRowFlag.NotCompleted to ScanProblem.NotCompleted,
+                ScanRowFlag.UnparsedLine to ScanProblem.UnclearTransaction,
+            )) {
+                scans.parse = receipt(listOf(row("Transfer", 150_000, flag = flag)), null)
+                    .copy(storeName = null, problems = listOf(problem))
+                val state = loaded().state.value
+                assertEquals(0, state.savedCount)
+                assertEquals(flag, state.rows.single().flag)
+                assertEquals(listOf(problem), state.problems)
+            }
+        }
+
+    @Test
+    fun `a receipt's notes are as printed`() = runTest(dispatcher) {
+        assertEquals(false, loaded().state.value.genericNotes)
+    }
 
     @Test
     fun `checking a flagged row and unchecking another follow in the count and the sum`() = runTest(dispatcher) {

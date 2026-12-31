@@ -28,7 +28,7 @@ fn assert_accounted(page: &OcrPage) -> Result<(), TestCaseError> {
         parsed
             .rows
             .iter()
-            .map(|row| row.amount_minor)
+            .map(|row| row.printed_minor)
             .chain(parsed.lines.iter().map(|line| line.amount_minor.unsigned_abs() as i64))
             .collect(),
     );
@@ -40,6 +40,11 @@ fn assert_accounted(page: &OcrPage) -> Result<(), TestCaseError> {
         parsed.lines
     );
     prop_assert_eq!(tokens, placed);
+    let fee = parsed.confirmation.and_then(|confirmation| confirmation.fee_minor).unwrap_or(0);
+    for row in &parsed.rows {
+        let read_from_a_total = fee > 0 && row.amount_minor.checked_add(fee) == Some(row.printed_minor);
+        prop_assert!(row.amount_minor == row.printed_minor || read_from_a_total, "{:?}", row);
+    }
     Ok(())
 }
 
@@ -76,6 +81,18 @@ fn piece() -> impl Strategy<Value = String> {
         Just("+".to_string()),
         Just("-".to_string()),
         Just("₱".to_string()),
+        Just("Transfer Amount".to_string()),
+        Just("Amounting to".to_string()),
+        Just("Transfer Fee".to_string()),
+        Just("Fee".to_string()),
+        Just("FREE".to_string()),
+        Just("Total Amount Deducted".to_string()),
+        Just("Transfer Successful".to_string()),
+        Just("Transfer Failed".to_string()),
+        Just("Paid to merchant".to_string()),
+        Just("Purchased from".to_string()),
+        Just("You received".to_string()),
+        Just("Available Balance".to_string()),
         "[A-Z]{3,9}".prop_map(String::from),
         "-?[0-9]{1,3}(,[0-9]{3}){0,2}[.][0-9]{2}".prop_map(String::from),
         "[0-9]{1,4}".prop_map(String::from),

@@ -280,12 +280,7 @@ private fun Banners(state: ReviewState, actions: ReviewActions) {
         state.problems.forEach { problem ->
             Banner(ScanIcons.Warning, stringResource(problemText(problem)), warm = true)
         }
-        Banner(
-            AkonIcons.Info,
-            stringResource(
-                if (state.suggestTags) R.string.review_history_info else R.string.review_history_info_no_tags,
-            ),
-        )
+        Banner(AkonIcons.Info, stringResource(historyInfo(state)))
     }
 }
 
@@ -328,6 +323,10 @@ private fun problemText(problem: ScanProblem): Int = when (problem) {
     ScanProblem.SeveralReceipts -> R.string.review_problem_several
     ScanProblem.AmbiguousSigns -> R.string.review_problem_signs
     ScanProblem.RowsAfterTotal -> R.string.review_problem_after_total
+    ScanProblem.MoneyReceived -> R.string.review_problem_received
+    ScanProblem.TransferFailed -> R.string.review_problem_failed
+    ScanProblem.NotCompleted -> R.string.review_problem_not_completed
+    ScanProblem.UnclearTransaction -> R.string.review_problem_unclear
     else -> R.string.review_problem_balances
 }
 
@@ -404,20 +403,33 @@ private fun NotUsedSection(lines: List<NotUsedLine>, open: Boolean, onToggle: ()
     }
 }
 
-private fun reasonText(reason: ScanLineReason): Int = when (reason) {
-    ScanLineReason.Total -> R.string.review_reason_total
-    ScanLineReason.Subtotal -> R.string.review_reason_subtotal
-    ScanLineReason.VatBreakdown -> R.string.review_reason_vat
-    ScanLineReason.Tender -> R.string.review_reason_tender
-    ScanLineReason.Credit -> R.string.review_reason_credit
-    ScanLineReason.ItemCount -> R.string.review_reason_count
-    ScanLineReason.Discount -> R.string.review_reason_discount
-    ScanLineReason.Balance -> R.string.review_reason_balance
-    ScanLineReason.UnitPrice -> R.string.review_reason_unit_price
-    ScanLineReason.Quantity -> R.string.review_reason_quantity
-    ScanLineReason.Points -> R.string.review_reason_points
-    ScanLineReason.Rounding -> R.string.review_reason_rounding
-    ScanLineReason.Zero -> R.string.review_reason_zero
+private val REASON_TEXTS: Map<ScanLineReason, Int> =
+    mapOf(
+        ScanLineReason.Total to R.string.review_reason_total,
+        ScanLineReason.Subtotal to R.string.review_reason_subtotal,
+        ScanLineReason.VatBreakdown to R.string.review_reason_vat,
+        ScanLineReason.Tender to R.string.review_reason_tender,
+        ScanLineReason.Credit to R.string.review_reason_credit,
+        ScanLineReason.ItemCount to R.string.review_reason_count,
+        ScanLineReason.Discount to R.string.review_reason_discount,
+        ScanLineReason.Balance to R.string.review_reason_balance,
+        ScanLineReason.UnitPrice to R.string.review_reason_unit_price,
+        ScanLineReason.Quantity to R.string.review_reason_quantity,
+        ScanLineReason.Points to R.string.review_reason_points,
+        ScanLineReason.Rounding to R.string.review_reason_rounding,
+        ScanLineReason.Zero to R.string.review_reason_zero,
+        ScanLineReason.Repeated to R.string.review_reason_repeated,
+        ScanLineReason.Waived to R.string.review_reason_waived,
+        ScanLineReason.StatusBar to R.string.review_reason_status_bar,
+    )
+
+internal fun reasonText(reason: ScanLineReason): Int = REASON_TEXTS.getValue(reason)
+
+private fun historyInfo(state: ReviewState): Int = when {
+    state.genericNotes && state.suggestTags -> R.string.review_history_info_generic
+    state.genericNotes -> R.string.review_history_info_generic_no_tags
+    state.suggestTags -> R.string.review_history_info
+    else -> R.string.review_history_info_no_tags
 }
 
 @Composable

@@ -32,6 +32,10 @@ internal object ReviewStates {
             ScanProblem.AmbiguousSigns,
             ScanProblem.RowsAfterTotal,
             ScanProblem.PossibleBalances,
+            ScanProblem.MoneyReceived,
+            ScanProblem.TransferFailed,
+            ScanProblem.NotCompleted,
+            ScanProblem.UnclearTransaction,
         )
 
     fun input(minor: Long, exponent: Int): String = minorToFixedInput(minor, exponent)
@@ -66,6 +70,7 @@ internal object ReviewStates {
                 }
             },
             discountSeen = review.discountSeen,
+            genericNotes = review.genericNotes,
             problems = review.problems.filter { it in NOTICES && (it != ScanProblem.Unreadable || rows.isNotEmpty()) },
             duplicateCount = rows.count { it.duplicate?.choice == DuplicateChoice.Open },
             untaggedCount = saved.count { it.tagIds.isEmpty() },

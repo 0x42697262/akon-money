@@ -130,6 +130,43 @@ internal fun reviewState() = ReviewState(
     untaggedCount = 1,
 )
 
+internal fun transferState(failed: Boolean = false) = ReviewState(
+    load = ReviewLoad.Content,
+    requestKey = "scan-2",
+    today = TODAY,
+    headerDate = if (failed) null else RECEIPT_DATE,
+    savedCount = if (failed) 0 else 2,
+    sumText = if (failed) "₱0.00" else "₱1,515.00",
+    reconciliation = if (failed) null else Reconciliation("₱1,515.00", "₱1,515.00", "₱0.00", matches = true),
+    rows =
+    listOf(
+        uiRow(
+            1,
+            "Transfer",
+            "₱1,500.00",
+            included = !failed,
+            flag = ScanRowFlag.TransferFailed.takeIf { failed },
+        ),
+        uiRow(
+            2,
+            "Fee",
+            "₱15.00",
+            kind = ScanRowKind.Service,
+            included = !failed,
+            flag = ScanRowFlag.TransferFailed.takeIf { failed },
+        ),
+    ),
+    notUsed =
+    listOf(
+        NotUsedLine(0, "Transfer Successful!", "₱1,500.00", ScanLineReason.Repeated),
+        NotUsedLine(1, "Total Amount", "₱1,515.00", ScanLineReason.Total),
+        NotUsedLine(2, "", "₱5.00", ScanLineReason.StatusBar),
+    ),
+    problems = listOfNotNull(ScanProblem.TransferFailed.takeIf { failed }),
+    untaggedCount = if (failed) 0 else 2,
+    genericNotes = true,
+)
+
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi")
@@ -141,6 +178,48 @@ class ScanScreenshotTest {
     @Test
     @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
     fun reviewLargeText() = capture("review-200") { ReviewContent(reviewState(), ReviewActions(), SnackbarHostState()) }
+
+    @Test
+    fun reviewTransfer() = capture("review-transfer") {
+        ReviewContent(transferState(), ReviewActions(), SnackbarHostState(), notUsedOpen = true)
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun reviewTransferLargeText() = capture("review-transfer-200") {
+        ReviewContent(transferState(), ReviewActions(), SnackbarHostState(), notUsedOpen = true)
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun reviewLongTitleBesideABadgeLargeText() = capture("review-badge-wrap-200") {
+        ReviewContent(
+            transferState().copy(
+                rows = listOf(uiRow(1, "Transfer Fee", "₱15.00", kind = ScanRowKind.Service)),
+                notUsed = emptyList(),
+            ),
+            ReviewActions(),
+            SnackbarHostState(),
+        )
+    }
+
+    @Test
+    fun reviewTransferNotCompleted() = capture("review-transfer-not-completed") {
+        val state = transferState(failed = true)
+        ReviewContent(
+            state.copy(
+                rows = state.rows.map { it.copy(flag = ScanRowFlag.NotCompleted) },
+                problems = listOf(ScanProblem.NotCompleted),
+            ),
+            ReviewActions(),
+            SnackbarHostState(),
+        )
+    }
+
+    @Test
+    fun reviewTransferFailed() = capture("review-transfer-failed") {
+        ReviewContent(transferState(failed = true), ReviewActions(), SnackbarHostState())
+    }
 
     @Test
     @Config(qualifiers = TALL_QUALIFIERS)

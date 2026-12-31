@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 488d6e4543616ec78e3f37cd67295ce362f96ca726101dab0bf53e8214ea5f07 # shrinks to amount = 100, fee = 0, waived = false, headline = false, total = false, above = false, amount_label = "Amount", fee_label = "Fee", total_label = "Total"

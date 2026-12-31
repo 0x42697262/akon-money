@@ -84,6 +84,7 @@ data class ReviewState(
     val highlighted: Long? = null,
     val saving: Boolean = false,
     val suggestTags: Boolean = true,
+    val genericNotes: Boolean = false,
     val dialog: ReviewDialog? = null,
     val tagGroups: List<TagGroup> = emptyList(),
     val picker: TagPickerState? = null,

@@ -99,7 +99,7 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] **Settings → General → Swipe to delete → Swipe right**: only a right swipe deletes. **Off**
   ("Delete from the row's menu or Edit"): rows do not swipe at all.
 
-## Scan (receipts and lists of expenses)
+## Scan (receipts, lists of expenses and transfer screenshots)
 
 On the phone (a release or preview build: the OCR speed of a debug build is not representative,
 and only a release or preview build is shrunk by R8, which crashed every read in v0.9.0).
@@ -146,6 +146,31 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   gone (nothing else changed).
 - [ ] Gallery: **Choose from gallery** with a screenshot of a bank app's purchases list. Each
   purchase is a row with its own date; payments and credits are not rows (or are unchecked).
+- [ ] Gallery: a screenshot of a sent transfer (a bank or e-wallet "Transfer successful" page).
+  Review shows exactly one checked row, **Transfer** with the transfer amount, and no other
+  checked row; the headline and the total are under **Not used** ("Same amount again", "Total"),
+  and a number from the phone's status bar is "Phone status bar". The **Note for every row** is
+  empty (no name, account or reference anywhere in the notes), and the banner says "Notes say
+  Transfer, Payment or Fee, never a name or an account".
+- [ ] A transfer with a fee above zero (e.g. "Transfer Fee ₱15.00"): a second checked row,
+  **Fee** with the **Service** badge (never the bank's name); the header sum is amount + fee, and a printed total
+  shows "Rows match the printed total". A fee printed "FREE" or ₱0.00 adds no row ("Free" or
+  "Zero" under **Not used**).
+- [ ] A QR or merchant payment screenshot ("Paid to merchant", "Purchased from"): one checked
+  row, **Payment**. Type a **Note for every row**: the saved note is "<your note> · Payment".
+- [ ] A failed transfer screenshot ("Transfer Failed"): the row is unchecked with "Failed
+  transfer" and the notice "This looks like a failed transfer. Nothing was sent, so nothing is
+  checked."; **Save** is disabled until a row is checked. A screenshot of money received: the
+  same with "Money received" and "This looks like money received, not spent.". A transfer form
+  before sending (balance and limit only): no checked row. A review or confirm screen before
+  sending (amount and fee, a **Confirm** or **Next** button, no reference): the rows are unchecked
+  with "Not sent yet" and the notice "This looks like a screen before sending.".
+- [ ] A transfer whose "Amount" equals its "Total" with a fee (e.g. Amount ₱515, Fee ₱15, Total
+  ₱515): **Transfer ₱500** and **Fee ₱15**, sum ₱515. A screenshot of a transaction history
+  with two equal transfers: two rows, never one. A transfer page with an extra amount (a second
+  fee, cashback, points): nothing checked and the notice "… its amounts don’t fit together".
+- [ ] Scan a paper receipt and a card purchases list again after the transfers: the same rows as
+  before (the transfer rules never apply to them).
 - [ ] **Keep using the app** while reading: Home with "Reading in the background…"; Android 13+
   asks for notifications once. When ready, a "Ready: N rows to review" notification (app in the
   background) or snackbar (app open); tapping it opens Review.

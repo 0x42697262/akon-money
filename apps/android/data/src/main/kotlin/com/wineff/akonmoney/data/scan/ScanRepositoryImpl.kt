@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseDraft
 import com.wineff.akonmoney.domain.model.OcrPage
 import com.wineff.akonmoney.domain.model.ScanAmount
+import com.wineff.akonmoney.domain.model.ScanConfirmation
 import com.wineff.akonmoney.domain.model.ScanDuplicate
 import com.wineff.akonmoney.domain.model.ScanDuplicateMatch
 import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
@@ -116,6 +117,7 @@ internal fun ReceiptParseOut.toDomain(): ScanParse = ScanParse(
     discountSeen = discounts.isNotEmpty(),
     lines = lines.map { ScanLine(it.label, it.amountMinor, sameNamed<ScanLineReason>(it.reason)) },
     problems = problems.map { sameNamed<ScanProblem>(it) },
+    confirmation = confirmation?.let { sameNamed<ScanConfirmation>(it) },
 )
 
 private fun dateOrNull(text: String): LocalDate? = runCatching { LocalDate.parse(text) }.getOrNull()
