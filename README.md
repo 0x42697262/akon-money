@@ -54,6 +54,9 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
 - Tags are suggested from your past expenses for the same item or store (**Suggested**). Rows that
   look already added show **Skip** / **Keep both**. The rows' total is compared with the printed
   total; discount lines are ignored and prices are used as printed.
+- A bank or e-wallet **transfer or payment screenshot** (since 0.11.0) is one expense, **Transfer**
+  or **Payment**, plus a **Fee** row only when a fee is charged; money received and failed
+  transfers are never checked, and no name, account or reference goes into the note.
 - **Note for every row** (prefilled with the store name) goes before each row's note, **Set one
   date for every row** dates them all, long-press selects rows to set one tag, swipe deletes a row,
   tap a row to edit it in the usual editor, and **+ Add row** opens the usual Add sheet. Nothing is
