@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.feature.home
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.SnackbarHostState
@@ -12,6 +13,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.preferences.HomePage
+import com.wineff.akonmoney.ui.core.components.AdaptiveSheetContent
+import com.wineff.akonmoney.ui.core.components.addbutton.AddChooserContent
 import com.wineff.akonmoney.ui.core.components.addbutton.TabFrame
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
@@ -46,15 +49,32 @@ class AddButtonScreenshotTest {
     @Test
     fun speedDialLight() = capture("add-button-speed-dial-light", ThemeMode.Light, dialOpen = true)
 
+    @Test
+    fun sheetOpenLight() = capture("add-button-sheet-open-light", ThemeMode.Light, sheetOpen = true)
+
+    @Test
+    fun sheetOpenDark() = capture("add-button-sheet-open-dark", ThemeMode.Dark, sheetOpen = true)
+
     private fun capture(
         name: String,
         theme: ThemeMode,
         dialOpen: Boolean = false,
         direction: LayoutDirection = LayoutDirection.Ltr,
+        sheetOpen: Boolean = false,
     ) {
         captureRoboImage("src/test/screenshots/$name.png") {
             AkonTheme(themeMode = theme) {
-                CompositionLocalProvider(LocalLayoutDirection provides direction) { Frame(dialOpen) }
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Frame(dialOpen)
+                        if (sheetOpen) {
+                            AdaptiveSheetContent(isTabletUi = false, enableImplicitDismiss = true, onDismissRequest = {
+                            }) {
+                                AddChooserContent(onScan = {}, onAddExpense = {})
+                            }
+                        }
+                    }
+                }
             }
         }
     }
