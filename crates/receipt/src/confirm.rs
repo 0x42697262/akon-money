@@ -1,24 +1,35 @@
-//! Single-transaction confirmations (ADR 0032; decisions 34, 36 and 38): the "label → value"
-//! page a bank or e-wallet app shows after a transfer or a payment. Generic for any app: no
+//! Single-transaction confirmations (ADR 0032; decisions 33, 34, 36 and 38): the "label → value"
+//! page a bank or e-wallet app shows for one transfer or payment. Generic for any app: no
 //! templates and no brand lists, only the words such pages share.
 //!
-//! The page is one when it names a transfer, a payment, money received or a failure, is no
-//! card-terminal slip, and every amount on it is one of: the transaction's amount (labeled
-//! "Amount", "Transfer Amount", "Amounting to"…, or a headline with no label), a fee, a total
-//! (the amount, or the amount plus the fee), zero, a balance or limit, or a number in the phone's
-//! status bar. Any other amount (an item list) leaves the page to the receipt rules.
+//! Confirmation mode fires only when the page is unambiguously ONE transaction:
+//! - it names a transfer, a payment, money received or a failure, prints no card-terminal word
+//!   (a slip stays a slip) and has a marker of a transaction page: a status word, a reference
+//!   label or an action button (a fee line alone is not one: receipts print fees too);
+//! - it has one transaction's structure: at most one amount label, one total, one headline and
+//!   one other labeled amount (a notification). A list (several dated or labeled rows, equal
+//!   amounts included) prints several of one of them and goes to the list rules, never merged;
+//! - every amount is one of: the amount (labeled `Amount`, `Transfer Amount`…, or a headline), a
+//!   fee, a total that is the amount plus the fee, zero, a balance or limit, a status-bar number,
+//!   or a repeat of the amount.
 //!
-//! The result is one row, the amount, noted [`TRANSFER_NOTE`] or [`PAYMENT_NOTE`], plus a fee
-//! row when a fee above zero is charged; every other amount is a recognized line with its
-//! reason (decision 33). Money received and failed transfers keep their rows unchecked.
+//! The result is one row, the amount, noted [`TRANSFER_NOTE`] or [`PAYMENT_NOTE`], plus a
+//! [`FEE_NOTE`] row when a fee above zero is charged; every other amount is a recognized line
+//! (decision 33). A total equal to the labeled amount with a fee above zero already includes the
+//! fee, and a total alone beside a fee is the amount plus the fee: the amount row is then the
+//! total minus the fee, so the rows add up to the money that left. Money received, failed
+//! transfers and screens before sending keep their rows unchecked.
+//!
+//! A page with one transaction's structure whose amounts do not fit ([`Reading::Unclear`]) is
+//! read by the receipt rules with every row unchecked: never the wrong money checked.
 
 use crate::dates;
 use crate::input::{CleanLine, OcrPage};
 use crate::note::collapse;
 use crate::parse::{
     median_score, purchase_date, Confirmation, ConfirmationKind, ConfirmationStatus, Info, Line, LineReason, Options,
-    Parse, Problem, Reconciliation, Row, RowFlag, RowKind, TotalSource, VatStatus, LABEL_TRIM, MIN_MEDIAN_SCORE,
-    PAYMENT_NOTE, TRANSFER_NOTE,
+    Parse, Problem, Reconciliation, Row, RowFlag, RowKind, TotalSource, VatStatus, FEE_NOTE, LABEL_TRIM,
+    MIN_MEDIAN_SCORE, PAYMENT_NOTE, TRANSFER_NOTE,
 };
 use crate::rows::Row as VisualRow;
 use crate::rules::has_word;
@@ -27,11 +38,35 @@ use crate::rules::has_word;
 const STATUS_BAR_SHARE: f64 = 0.04;
 
 const TRANSFER_WORDS: &[&str] = &["TRANSFER", "TRANSFERRED", "TRANSFERS", "SENT", "SEND", "INSTAPAY", "PESONET"];
-const PAYMENT_WORDS: &[&str] = &["PAID", "PAYMENT", "PURCHASED", "PURCHASE", "MERCHANT"];
+/// Words of a purchase from a merchant: such a page is a payment, whatever else it prints.
+const PAYMENT_WORDS: &[&str] = &["PAID", "PURCHASED", "PURCHASE", "MERCHANT"];
+/// Words that name a payment without making it a purchase ("Purpose: Payment" on a transfer).
+const PAYMENT_SIGNAL_WORDS: &[&str] = &["PAYMENT"];
 const FAILED_WORDS: &[&str] = &["FAILED", "UNSUCCESSFUL", "DECLINED", "REJECTED", "CANCELLED", "CANCELED"];
-const RECEIVED_WORDS: &[&str] = &["RECEIVED", "REFUND", "REFUNDED", "INCOMING", "CASHIN"];
+const RECEIVED_WORDS: &[&str] = &[
+    "RECEIVED",
+    "RECEIVE",
+    "REFUND",
+    "REFUNDED",
+    "REVERSAL",
+    "REVERSED",
+    "INCOMING",
+    "CREDITED",
+    "DEPOSITED",
+    "CASHIN",
+];
 /// Two-word forms of money received ("Cash in", "Money in").
 const RECEIVED_PAIRS: &[(&str, &str)] = &[("CASH", "IN"), ("MONEY", "IN")];
+/// Words that say the money left: without one (and without a reference) the page is a screen
+/// before sending.
+const SUCCESS_WORDS: &[&str] =
+    &["SUCCESSFUL", "SUCCESSFULLY", "SUCCESS", "COMPLETED", "TRANSFERRED", "SENT", "PURCHASED", "APPROVED"];
+/// Buttons of a screen before sending.
+const ACTION_WORDS: &[&str] = &["CONFIRM", "NEXT", "PROCEED", "CONTINUE", "REVIEW", "SLIDE", "SWIPE"];
+/// A reference label: the word itself, or a record word followed by `ID`, `NO` or `NUMBER`.
+const REFERENCE_WORDS: &[&str] = &["REFERENCE", "REF"];
+const RECORD_WORDS: &[&str] = &["TRANSACTION", "PAYMENT", "CONFIRMATION", "INVOICE", "TRACE"];
+const NUMBER_WORDS: &[&str] = &["ID", "NO", "NUMBER"];
 /// Words only a card terminal's slip prints: such a page stays a receipt slip.
 const CARD_SLIP_WORDS: &[&str] = &["TERMINAL", "BATCH", "TRACE", "APPROVAL", "APPR"];
 /// A fee printed with one of these words is not charged ("PHP 15.00 FREE").
@@ -40,6 +75,9 @@ const FEE_WORDS: &[&str] = &["FEE", "FEES"];
 const BALANCE_WORDS: &[&str] = &["BALANCE", "LIMIT"];
 /// Currency words a label may end with ("Amount (PHP)").
 const CURRENCY_WORDS: &[&str] = &["PHP", "P"];
+/// One transaction prints at most this many of each: amount labels, totals, headlines and other
+/// labeled amounts (a notification).
+const MAX_PER_TRANSACTION: usize = 1;
 const AMOUNT_LABELS: &[&str] = &[
     "AMOUNT",
     "TRANSFERAMOUNT",
@@ -55,8 +93,6 @@ const AMOUNT_LABELS: &[&str] = &[
     "PAIDTOMERCHANT",
     "PURCHASEAMOUNT",
     "TRANSACTIONAMOUNT",
-    "YOUSENT",
-    "YOUPAID",
 ];
 const TOTAL_LABELS: &[&str] = &[
     "TOTAL",
@@ -95,12 +131,42 @@ struct Field {
     waived: bool,
 }
 
+impl Field {
+    fn token(&self) -> (usize, usize) {
+        (self.row, self.index)
+    }
+
+    /// A headline: an amount with no label of its own, not a fee, total or balance.
+    fn is_headline(&self) -> bool {
+        self.headline && self.class == Class::Other && self.magnitude > 0
+    }
+
+    /// Another amount with a label of its own (a notification line, a name, an item).
+    fn is_other_labeled(&self) -> bool {
+        !self.headline && self.class == Class::Other && self.magnitude > 0
+    }
+
+    fn charged_fee(&self) -> bool {
+        self.class == Class::Fee && !self.waived && self.magnitude > 0
+    }
+}
+
 /// What a token becomes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Use {
     Amount,
     Fee,
     Line(LineReason),
+}
+
+/// How the page reads.
+pub(crate) enum Reading {
+    /// A confirmation (or a form before sending with no amount).
+    Confirmed(Box<Parse>),
+    /// One transaction whose amounts do not fit: the receipt rules read it, every row unchecked.
+    Unclear,
+    /// Not a confirmation: the receipt and list rules read it.
+    Other,
 }
 
 /// The uppercase words of a text (letters and digits).
@@ -168,95 +234,114 @@ fn fields(rows: &[VisualRow], infos: &[Info], status_limit: f64) -> Vec<Field> {
     out
 }
 
-/// The one distinct value of a class above zero; `Err` when there are several (not a
-/// confirmation), `Ok(None)` when there is none.
-fn single(fields: &[&Field], wanted: impl Fn(&Field) -> bool) -> Result<Option<i64>, ()> {
-    let mut values: Vec<i64> =
-        fields.iter().filter(|field| wanted(field) && field.magnitude > 0).map(|field| field.magnitude).collect();
-    values.sort_unstable();
-    values.dedup();
-    match values.as_slice() {
-        [] => Ok(None),
-        [value] => Ok(Some(*value)),
-        _ => Err(()),
-    }
-}
-
+/// What the page's words say.
 struct Signals {
     kind: ConfirmationKind,
     status: ConfirmationStatus,
+    /// A status word, a reference label or an action button: a transaction page, not a receipt
+    /// that mentions a transfer.
+    marked: bool,
+}
+
+fn is_reference(words: &[String]) -> bool {
+    words.iter().any(|word| REFERENCE_WORDS.contains(&word.as_str()))
+        || words.windows(2).any(|pair| match pair {
+            [first, second] => RECORD_WORDS.contains(&first.as_str()) && NUMBER_WORDS.contains(&second.as_str()),
+            _ => false,
+        })
 }
 
 fn signals(rows: &[VisualRow]) -> Option<Signals> {
-    let all: Vec<String> = rows.iter().flat_map(|row| words(&row.text())).collect();
+    let lines: Vec<Vec<String>> = rows.iter().map(|row| words(&row.text())).collect();
+    let all: Vec<&String> = lines.iter().flatten().collect();
     let any = |list: &[&str]| all.iter().any(|word| list.contains(&word.as_str()));
-    let pair = all.windows(2).any(|window| match window {
-        [first, second] => RECEIVED_PAIRS.iter().any(|(one, two)| first == one && second == two),
-        _ => false,
-    });
     if any(CARD_SLIP_WORDS) {
         return None;
     }
+    let pair = all.windows(2).any(|window| match window {
+        [first, second] => RECEIVED_PAIRS.iter().any(|(one, two)| first.as_str() == *one && second.as_str() == *two),
+        _ => false,
+    });
     let transfer = any(TRANSFER_WORDS);
-    let payment = any(PAYMENT_WORDS);
+    let purchase = any(PAYMENT_WORDS);
     let failed = any(FAILED_WORDS);
     let received = any(RECEIVED_WORDS) || pair;
-    if !(transfer || payment || failed || received) {
+    if !(transfer || purchase || any(PAYMENT_SIGNAL_WORDS) || failed || received) {
         return None;
     }
-    let kind = if !transfer && payment { ConfirmationKind::Payment } else { ConfirmationKind::Transfer };
+    let success = any(SUCCESS_WORDS);
+    let reference = lines.iter().any(|line| is_reference(line));
+    let kind = if purchase { ConfirmationKind::Payment } else { ConfirmationKind::Transfer };
     let status = if failed {
         ConfirmationStatus::Failed
     } else if received {
         ConfirmationStatus::Received
+    } else if !success && !reference {
+        ConfirmationStatus::NotCompleted
     } else {
         ConfirmationStatus::Spent
     };
-    Some(Signals { kind, status })
+    let marked = success || reference || failed || received || any(ACTION_WORDS);
+    Some(Signals { kind, status, marked })
+}
+
+/// One transaction's structure: at most one amount label, total, headline and other labeled
+/// amount (a notification). A list prints several of one of them, equal amounts included.
+fn one_transaction(fields: &[&Field]) -> bool {
+    let count = |wanted: &dyn Fn(&Field) -> bool| fields.iter().filter(|field| wanted(field)).count();
+    [
+        count(&|field| field.class == Class::Amount),
+        count(&|field| field.class == Class::Total),
+        count(&Field::is_headline),
+        count(&Field::is_other_labeled),
+    ]
+    .iter()
+    .all(|found| *found <= MAX_PER_TRANSACTION)
 }
 
 struct Plan {
+    /// The amount spent, without the fee.
     amount: i64,
+    /// The printed amount the amount row is read from (a total that includes the fee, or the
+    /// amount itself).
+    printed: i64,
     fee: Option<i64>,
     total: Option<i64>,
     uses: Vec<Use>,
 }
 
-/// Where each field goes, or `None` when an amount fits no part of a confirmation.
+/// Where each field goes, or `None` when an amount fits no part of one transaction.
 fn plan(fields: &[Field]) -> Option<Plan> {
     let live: Vec<&Field> = fields.iter().filter(|field| !field.status_bar).collect();
-    let labeled = single(&live, |field| field.class == Class::Amount).ok()?;
-    let fee = single(&live, |field| field.class == Class::Fee && !field.waived).ok()?;
-    let total = single(&live, |field| field.class == Class::Total).ok()?;
-    let headline = live.iter().find(|field| field.headline && field.class == Class::Other && field.magnitude > 0);
+    let labeled = live.iter().find(|field| field.class == Class::Amount && field.magnitude > 0);
+    let headline = live.iter().find(|field| field.is_headline());
+    let fee_field = live.iter().find(|field| field.charged_fee());
+    let total_field = live.iter().find(|field| field.class == Class::Total && field.magnitude > 0);
+    let fee = fee_field.map_or(0, |field| field.magnitude);
     let has_fee_line = live.iter().any(|field| field.class == Class::Fee);
-    let amount = match (labeled, headline) {
-        (Some(amount), _) => amount,
-        (None, Some(field)) => field.magnitude,
-        (None, None) if has_fee_line && fee.is_none() => total?,
-        (None, None) => return None,
+    let (source, amount) = match (labeled.or(headline), total_field) {
+        (Some(field), Some(total)) if fee > 0 && total.magnitude == field.magnitude => {
+            (field, field.magnitude.checked_sub(fee)?)
+        }
+        (Some(field), _) => (field, field.magnitude),
+        (None, Some(total)) if has_fee_line => (total, total.magnitude.checked_sub(fee)?),
+        (None, _) => return None,
     };
-    let charged = fee.unwrap_or(0);
-    let with_fee = amount.checked_add(charged)?;
-    let primary = live
-        .iter()
-        .find(|field| field.class == Class::Amount && field.magnitude == amount)
-        .or_else(|| {
-            live.iter().find(|field| field.headline && field.class == Class::Other && field.magnitude == amount)
-        })
-        .or_else(|| live.iter().find(|field| field.class == Class::Total && field.magnitude == amount))
-        .map(|field| (field.row, field.index))?;
-    let fee_token = fee.and_then(|charged| {
-        live.iter()
-            .find(|field| field.class == Class::Fee && !field.waived && field.magnitude == charged)
-            .map(|field| (field.row, field.index))
-    });
+    if amount <= 0 {
+        return None;
+    }
+    let paid = amount.checked_add(fee)?;
+    if total_field.is_some_and(|total| total.magnitude != paid) {
+        return None;
+    }
+    let fee_token = fee_field.map(|field| field.token());
+    let total_token = total_field.map(|field| field.token());
     let mut uses = Vec::with_capacity(fields.len());
     for field in fields {
-        let token = Some((field.row, field.index));
+        let token = Some(field.token());
         let used = if field.status_bar {
             Use::Line(LineReason::StatusBar)
-        } else if token == Some(primary) {
+        } else if field.token() == source.token() {
             Use::Amount
         } else if token == fee_token {
             Use::Fee
@@ -266,20 +351,22 @@ fn plan(fields: &[Field]) -> Option<Plan> {
             Use::Line(LineReason::Waived)
         } else if field.class == Class::Balance {
             Use::Line(LineReason::Balance)
-        } else if field.class == Class::Total && Some(field.magnitude) == total {
+        } else if token == total_token || (fee > 0 && field.magnitude == paid && field.class == Class::Other) {
             Use::Line(LineReason::Total)
-        } else if field.magnitude == amount {
-            Use::Line(LineReason::Repeated)
-        } else if charged > 0 && field.magnitude == with_fee {
-            Use::Line(LineReason::Total)
-        } else if field.class == Class::Fee && Some(field.magnitude) == fee {
+        } else if field.class == Class::Other && (field.magnitude == amount || field.magnitude == source.magnitude) {
             Use::Line(LineReason::Repeated)
         } else {
             return None;
         };
         uses.push(used);
     }
-    Some(Plan { amount, fee, total, uses })
+    Some(Plan {
+        amount,
+        printed: source.magnitude,
+        fee: fee_field.map(|field| field.magnitude),
+        total: total_field.map(|field| field.magnitude),
+        uses,
+    })
 }
 
 /// A form before sending: a balance or a limit (and the status bar), but no amount yet. Every
@@ -303,23 +390,67 @@ fn form(fields: &[Field]) -> Option<Plan> {
             })
         })
         .collect();
-    Some(Plan { amount: 0, fee: None, total: None, uses })
+    Some(Plan { amount: 0, printed: 0, fee: None, total: None, uses })
 }
 
-/// The page read as a confirmation, or `None` when it is not one.
+/// How the page reads: a confirmation, one unclear transaction, or anything else.
 pub(crate) fn read(
     page: &OcrPage,
     lines: &[CleanLine],
     rows: &[VisualRow],
     infos: &[Info],
     options: &Options,
-) -> Option<Parse> {
-    let signals = signals(rows)?;
+) -> Reading {
+    let Some(signals) = signals(rows) else { return Reading::Other };
     let status_limit = STATUS_BAR_SHARE * page_height(page, lines);
     let fields = fields(rows, infos, status_limit);
-    let plan = plan(&fields).or_else(|| form(&fields))?;
+    let live: Vec<&Field> = fields.iter().filter(|field| !field.status_bar).collect();
+    if !signals.marked {
+        return Reading::Other;
+    }
     let content_start = rows.iter().position(|row| row.center_y >= status_limit).unwrap_or(rows.len());
     let content = rows.get(content_start..).unwrap_or_default();
+    if !one_transaction(&live) {
+        return Reading::Other;
+    }
+    if let Some(plan) = plan(&fields).or_else(|| form(&fields)) {
+        return Reading::Confirmed(Box::new(confirmed(&signals, &plan, &fields, lines, content, infos, options)));
+    }
+    let transaction_field =
+        live.iter().any(|field| matches!(field.class, Class::Amount | Class::Fee) || field.is_headline());
+    if transaction_field {
+        Reading::Unclear
+    } else {
+        Reading::Other
+    }
+}
+
+/// The receipt rules' reading of an unclear transaction: nothing checked, no store name (it
+/// would be a name from the page), and the notice.
+pub(crate) fn unclear(parsed: &mut Parse) {
+    for row in parsed.rows.iter_mut() {
+        if row.included {
+            row.included = false;
+            row.flags.push(RowFlag::UnparsedLine);
+        }
+    }
+    parsed.store_name = None;
+    parsed.slip = false;
+    parsed.reconciliation.rows_sum_minor = Some(0);
+    parsed.reconciliation.rows_match_total = false;
+    parsed.problems.retain(|problem| *problem != Problem::RowsDifferFromTotal);
+    parsed.problems.push(Problem::UnclearTransaction);
+}
+
+fn confirmed(
+    signals: &Signals,
+    plan: &Plan,
+    fields: &[Field],
+    lines: &[CleanLine],
+    content: &[VisualRow],
+    infos: &[Info],
+    options: &Options,
+) -> Parse {
     let purchase = purchase_date(content, options.today);
     let date = purchase.map(|(date, _)| date);
     let time = purchase.and_then(|(_, index)| content.get(index)).and_then(|row| dates::time(&row.text()));
@@ -327,16 +458,18 @@ pub(crate) fn read(
         ConfirmationStatus::Spent => Vec::new(),
         ConfirmationStatus::Received => vec![RowFlag::MoneyReceived],
         ConfirmationStatus::Failed => vec![RowFlag::TransferFailed],
+        ConfirmationStatus::NotCompleted => vec![RowFlag::NotCompleted],
     };
     let note = match signals.kind {
         ConfirmationKind::Transfer => TRANSFER_NOTE,
         ConfirmationKind::Payment => PAYMENT_NOTE,
     };
-    let row_of = |kind: RowKind, text: &str, amount_minor: i64, repaired: bool| Row {
+    let row_of = |kind: RowKind, text: &str, amount_minor: i64, printed_minor: i64, repaired: bool| Row {
         kind,
         name: text.to_string(),
         note: text.to_string(),
         amount_minor,
+        printed_minor,
         quantity: None,
         quantity_matches: None,
         date,
@@ -355,8 +488,8 @@ pub(crate) fn read(
         let info = infos.get(field.row);
         let repaired = info.is_some_and(|info| info.repaired);
         match used {
-            Use::Amount => amount_row = Some(row_of(RowKind::Item, note, plan.amount, repaired)),
-            Use::Fee => fee_row = Some(row_of(RowKind::Service, &field.label, field.magnitude, repaired)),
+            Use::Amount => amount_row = Some(row_of(RowKind::Item, note, plan.amount, plan.printed, repaired)),
+            Use::Fee => fee_row = Some(row_of(RowKind::Service, FEE_NOTE, field.magnitude, field.magnitude, repaired)),
             Use::Line(reason) => {
                 let minor = info.and_then(|info| info.amounts.get(field.index)).map_or(0, |amount| amount.minor);
                 let label = if field.label.is_empty() {
@@ -373,7 +506,6 @@ pub(crate) fn read(
     let spent = signals.status == ConfirmationStatus::Spent;
     let printed = plan.total.is_some();
     let total_minor = plan.total.or_else(|| plan.amount.checked_add(plan.fee.unwrap_or(0))).filter(|total| *total > 0);
-    let rows_match_total = printed && spent && rows_sum.is_some() && rows_sum == plan.total;
     let mut problems = Vec::new();
     if lines.is_empty() || median_score(lines).is_none_or(|score| score < MIN_MEDIAN_SCORE) {
         problems.push(Problem::Unreadable);
@@ -383,16 +515,14 @@ pub(crate) fn read(
     } else if date.is_none() {
         problems.push(Problem::NoDate);
     }
-    if printed && spent && !rows_match_total {
-        problems.push(Problem::RowsDifferFromTotal);
-    }
     match signals.status {
         _ if out.is_empty() => {}
         ConfirmationStatus::Spent => {}
         ConfirmationStatus::Received => problems.push(Problem::MoneyReceived),
         ConfirmationStatus::Failed => problems.push(Problem::TransferFailed),
+        ConfirmationStatus::NotCompleted => problems.push(Problem::NotCompleted),
     }
-    Some(Parse {
+    Parse {
         rows: out,
         date,
         time,
@@ -407,7 +537,7 @@ pub(crate) fn read(
             total_minor,
             total_source: total_minor.map(|_| if printed { TotalSource::Printed } else { TotalSource::RowsSum }),
             cash_minus_change_minor: None,
-            rows_match_total,
+            rows_match_total: printed && spent && rows_sum.is_some() && rows_sum == plan.total,
         },
         discounts: Vec::new(),
         slip: false,
@@ -420,7 +550,7 @@ pub(crate) fn read(
             fee_minor: plan.fee,
             total_minor: plan.total,
         }),
-    })
+    }
 }
 
 #[cfg(test)]
@@ -435,7 +565,7 @@ mod tests {
         for label in ["Fee", "Transfer Fee", "Transaction Fee", "Service fee:", "Delivery fee 7"] {
             assert_eq!(class_of(label), Class::Fee, "{label}");
         }
-        for label in ["Total", "Total Amount", "Total Amount Deducted", "Amount deducted"] {
+        for label in ["Total", "Total Amount", "Total Amount Deducted", "Amount deducted", "Total Amount Sent"] {
             assert_eq!(class_of(label), Class::Total, "{label}");
         }
         for label in ["Available Balance:", "Transfer Limit:"] {
@@ -443,6 +573,16 @@ mod tests {
         }
         for label in ["Transfer Successful!", "JUAN DELA CRUZ", "", "Reference Number"] {
             assert_eq!(class_of(label), Class::Other, "{label}");
+        }
+    }
+
+    #[test]
+    fn reference_labels_are_a_reference_word_or_a_record_number() {
+        for label in ["Reference Number", "InstaPay Ref. No", "Transaction ID", "Payment ID", "Confirmation No."] {
+            assert!(is_reference(&words(label)), "{label}");
+        }
+        for label in ["Transaction Fee", "Payment successful", "Confirm", "Notes (optional)"] {
+            assert!(!is_reference(&words(label)), "{label}");
         }
     }
 }

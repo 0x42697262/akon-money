@@ -1074,6 +1074,206 @@ pub fn transfer_form() -> Layout {
         .segments(&[left(340.0, "Next")])
 }
 
+/// A charged fee that the printed amount already includes: "Amount" equals "Total".
+pub fn transfer_fee_included() -> Layout {
+    Layout::new("transfer-fee-included")
+        .segments(&[left(280.0, "Transfer Successful")])
+        .item("Amount", "PHP 515.00")
+        .item("Fee", "PHP 15.00")
+        .item("Total", "PHP 515.00")
+        .item("Reference No.", "REF111222")
+        .item("Date", "01 Mar 2026, 09:15")
+}
+
+/// Only the fee and the total amount sent are printed: the amount is the total minus the fee.
+pub fn transfer_total_sent_fee() -> Layout {
+    Layout::new("transfer-total-sent-fee")
+        .segments(&[left(280.0, "Transfer Successful")])
+        .text("01 Mar 2026")
+        .item("Transfer Fee", "P15.00")
+        .item("Total Amount Sent", "P515.00")
+        .item("Reference No.", "REF333444")
+}
+
+/// A review screen before sending: amount, fee and total, then a Confirm button.
+pub fn transfer_review_before_sending() -> Layout {
+    Layout::new("transfer-review-before-sending")
+        .text("Review transfer")
+        .text("Send to JUAN DELA CRUZ")
+        .item("Amount", "PHP 500.00")
+        .item("Fee", "PHP 15.00")
+        .item("Total", "PHP 515.00")
+        .segments(&[left(330.0, "Confirm")])
+}
+
+/// A send-money form with the amount typed in, the balance and a Next button.
+pub fn transfer_send_form_with_amount() -> Layout {
+    Layout::new("transfer-send-form-with-amount")
+        .text("Send Money")
+        .item("Amount", "PHP 500.00")
+        .text("Available Balance: PHP 5,040.73")
+        .segments(&[left(350.0, "Next")])
+}
+
+/// Money credited to the account: an incoming transfer.
+pub fn transfer_credited() -> Layout {
+    Layout::new("transfer-credited")
+        .text("Money credited to your account")
+        .item("Amount", "PHP 500.00")
+        .item("Reference No.", "778899")
+        .item("Date", "02 Mar 2026, 10:00")
+}
+
+/// A "Receive money" page of a transfer from someone.
+pub fn transfer_receive_money() -> Layout {
+    Layout::new("transfer-receive-money")
+        .text("Receive money")
+        .text("Transfer from PEDRO SANTOS")
+        .item("Amount", "PHP 500.00")
+        .item("Ref No.", "665544")
+}
+
+/// A payment to a merchant whose name has the word "Transfer" in it.
+pub fn payment_named_transfer() -> Layout {
+    Layout::new("payment-named-transfer")
+        .segments(&[left(280.0, "Payment successful")])
+        .item("Paid to", "TRANSFER CAFE")
+        .item("Amount", "PHP 180.00")
+        .item("Reference ID", "AB12 CD34")
+}
+
+/// A fee named after a bank: the fee row's note stays the generic word.
+pub fn transfer_bank_named_fee() -> Layout {
+    Layout::new("transfer-bank-named-fee")
+        .segments(&[left(280.0, "Transfer Successful")])
+        .item("Amount", "PHP 1,000.00")
+        .item("SOMEBANK Fee", "PHP 25.00")
+        .item("Total", "PHP 1,025.00")
+        .item("Reference Number", "445566")
+}
+
+/// A transaction history with two equal transfers, each label on the line above its amount.
+pub fn transfer_list_equal_label_above() -> Layout {
+    Layout::new("transfer-list-equal-label-above")
+        .text("Transaction history")
+        .text("Transfer to JUAN")
+        .text("-PHP 500.00")
+        .text("Mar 1, 2026")
+        .text("Transfer to ANA")
+        .text("-PHP 500.00")
+        .text("Mar 2, 2026")
+}
+
+/// Two equal amounts as bare headlines, each with its own date.
+pub fn transfer_list_equal_headlines() -> Layout {
+    Layout::new("transfer-list-equal-headlines")
+        .text("Sent")
+        .text("-P500.00")
+        .text("Mar 1, 2026")
+        .text("-P500.00")
+        .text("Mar 2, 2026")
+}
+
+/// Two equal "Amount" rows, each followed by its own date.
+pub fn transfer_list_equal_amounts() -> Layout {
+    Layout::new("transfer-list-equal-amounts")
+        .text("Transfers")
+        .item("Amount", "500.00")
+        .text("Mar 1")
+        .item("Amount", "500.00")
+        .text("Mar 2")
+}
+
+/// Two fees of different values beside one amount: not sure which money left.
+pub fn transfer_two_fees() -> Layout {
+    Layout::new("transfer-two-fees")
+        .segments(&[left(280.0, "Transfer Successful")])
+        .item("Amount", "PHP 500.00")
+        .item("Service Fee", "PHP 10.00")
+        .item("InstaPay Fee", "PHP 15.00")
+        .item("Reference No.", "123123")
+}
+
+/// A cashback line beside the amount and a total that is neither.
+pub fn payment_cashback() -> Layout {
+    Layout::new("payment-cashback")
+        .segments(&[left(280.0, "Payment successful")])
+        .item("Amount", "PHP 500.00")
+        .item("Cashback", "PHP 5.00")
+        .item("Total", "PHP 495.00")
+        .item("Reference ID", "CB1 CB2")
+}
+
+/// Points earned beside the amount.
+pub fn payment_points() -> Layout {
+    Layout::new("payment-points")
+        .segments(&[left(280.0, "Payment successful")])
+        .item("Paid to merchant", "PHP 300.00")
+        .item("Points earned", "3.00")
+        .item("Reference ID", "PT1 PT2")
+}
+
+/// A one-item receipt paid by transfer: it stays a receipt with its item name.
+pub fn receipt_paid_by_transfer() -> Layout {
+    Layout::new("receipt-paid-by-transfer")
+        .text("KAPE SHOP")
+        .item("LATTE", "150.00")
+        .item("Amount", "150.00")
+        .text("Paid via transfer")
+}
+
+/// A card-terminal slip with an "Amount" line, a merchant and a reference: still a slip.
+pub fn slip_with_amount_and_reference() -> Layout {
+    Layout::new("slip-with-amount-and-reference")
+        .text("SARI BAY TRADING")
+        .text("MERCHANT ID: 000012345678")
+        .text("TERMINAL ID: 77881122")
+        .text("BATCH NO: 000123  TRACE NO: 004567")
+        .text("SALE")
+        .item("AMOUNT", "PHP 1,250.00")
+        .text("REF NO: 556677")
+        .text("APPROVAL CODE: 123456")
+}
+
+/// A notification above the page repeats the amount in a sentence ("You sent ₱500.00 to …").
+pub fn transfer_you_sent_notification() -> Layout {
+    Layout::new("transfer-you-sent-notification")
+        .segments(&[left(LEFT, "Transfer successful"), right(RIGHT, "Just now")])
+        .text("You sent P500.00 to ANA R*** at Some Wallet")
+        .segments(&[left(330.0, "Transferred")])
+        .segments(&[left(330.0, "P500.00")])
+        .item("Amount", "₱500.00")
+        .item("Fee", "P0.00")
+        .item("Total", "₱500.00")
+        .item("Reference No.", "IT0111222333")
+        .item("Date", "15 Nov 2026 at 11:20 AM")
+}
+
+/// A total that is neither the amount nor the amount plus the fee.
+pub fn transfer_total_mismatch() -> Layout {
+    Layout::new("transfer-total-mismatch")
+        .segments(&[left(280.0, "Transfer Successful")])
+        .item("Amount", "PHP 500.00")
+        .item("Fee", "PHP 15.00")
+        .item("Total", "PHP 600.00")
+        .item("Reference No.", "998877")
+}
+
+/// Confirmation look-alikes that are lists, unclear or receipts (decision 33: never merged).
+pub fn not_confirmations() -> Vec<Layout> {
+    vec![
+        transfer_list_equal_label_above(),
+        transfer_list_equal_headlines(),
+        transfer_list_equal_amounts(),
+        transfer_two_fees(),
+        payment_cashback(),
+        payment_points(),
+        transfer_total_mismatch(),
+        receipt_paid_by_transfer(),
+        slip_with_amount_and_reference(),
+    ]
+}
+
 pub fn confirmations() -> Vec<Layout> {
     vec![
         transfer_bank_free_fee(),
@@ -1089,6 +1289,15 @@ pub fn confirmations() -> Vec<Layout> {
         transfer_failed(),
         transfer_received(),
         transfer_form(),
+        transfer_fee_included(),
+        transfer_total_sent_fee(),
+        transfer_review_before_sending(),
+        transfer_send_form_with_amount(),
+        transfer_credited(),
+        transfer_receive_money(),
+        payment_named_transfer(),
+        transfer_bank_named_fee(),
+        transfer_you_sent_notification(),
     ]
 }
 
@@ -1165,5 +1374,6 @@ pub fn all() -> Vec<Layout> {
     ]
     .into_iter()
     .chain(confirmations())
+    .chain(not_confirmations())
     .collect()
 }

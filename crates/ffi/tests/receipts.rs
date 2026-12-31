@@ -5,8 +5,8 @@
 use akon_ffi::error::FfiError;
 use akon_ffi::receipts::{
     parse_receipt, receipt_note, receipt_shared_note_max_chars, DuplicateMatchOut, DuplicateQueryInput, OcrLineInput,
-    OcrPageInput, OcrPointInput, ReceiptLineOut, ReceiptLineReasonOut, ReceiptProblemOut, ReceiptRowFlagOut,
-    ReceiptRowKindOut, ReceiptTotalSourceOut, TagMatchOut,
+    OcrPageInput, OcrPointInput, ReceiptConfirmationOut, ReceiptLineOut, ReceiptLineReasonOut, ReceiptProblemOut,
+    ReceiptRowFlagOut, ReceiptRowKindOut, ReceiptTotalSourceOut, TagMatchOut,
 };
 use akon_ffi::records::NewExpenseInput;
 use akon_ffi::store_object::Store;
@@ -306,15 +306,14 @@ fn a_transfer_confirmation_crosses_as_one_row_and_a_fee_row() {
         parsed.rows.iter().map(|row| (row.kind, row.note.as_str(), row.amount_minor, row.included)).collect();
     assert_eq!(
         rows,
-        [
-            (ReceiptRowKindOut::Item, "Transfer", 125_000, true),
-            (ReceiptRowKindOut::Service, "Transfer Fee", 1_500, true)
-        ]
+        [(ReceiptRowKindOut::Item, "Transfer", 125_000, true), (ReceiptRowKindOut::Service, "Fee", 1_500, true)]
     );
     let reasons: Vec<_> = parsed.lines.iter().map(|line| (line.amount_minor, line.reason)).collect();
     assert_eq!(reasons, [(125_000, ReceiptLineReasonOut::Repeated), (126_500, ReceiptLineReasonOut::Total)]);
     assert!(parsed.total_printed && parsed.rows_match_total);
     assert_eq!(parsed.store_name, None);
+    assert_eq!(parsed.confirmation, Some(ReceiptConfirmationOut::Transfer));
+    assert_eq!(parse_receipt(page(), MANILA.into(), "PHP".into()).unwrap().confirmation, None);
 }
 
 #[test]

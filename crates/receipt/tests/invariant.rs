@@ -28,7 +28,7 @@ fn assert_accounted(page: &OcrPage) -> Result<(), TestCaseError> {
         parsed
             .rows
             .iter()
-            .map(|row| row.amount_minor)
+            .map(|row| row.printed_minor)
             .chain(parsed.lines.iter().map(|line| line.amount_minor.unsigned_abs() as i64))
             .collect(),
     );
@@ -40,6 +40,11 @@ fn assert_accounted(page: &OcrPage) -> Result<(), TestCaseError> {
         parsed.lines
     );
     prop_assert_eq!(tokens, placed);
+    let fee = parsed.confirmation.and_then(|confirmation| confirmation.fee_minor).unwrap_or(0);
+    for row in &parsed.rows {
+        let read_from_a_total = fee > 0 && row.amount_minor.checked_add(fee) == Some(row.printed_minor);
+        prop_assert!(row.amount_minor == row.printed_minor || read_from_a_total, "{:?}", row);
+    }
     Ok(())
 }
 

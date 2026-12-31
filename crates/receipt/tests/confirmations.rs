@@ -10,7 +10,7 @@ mod support;
 use chrono::NaiveDate;
 use receipt::parse::{
     Confirmation, ConfirmationKind, ConfirmationStatus, LineReason, Problem, Row, RowFlag, RowKind, TotalSource,
-    PAYMENT_NOTE, TRANSFER_NOTE,
+    FEE_NOTE, PAYMENT_NOTE, TRANSFER_NOTE,
 };
 use receipt::{parse, Options, Parse};
 
@@ -38,6 +38,10 @@ fn ymd(year: i32, month: u32, day: u32) -> Option<NaiveDate> {
 
 fn spent(kind: ConfirmationKind, amount_minor: i64, fee_minor: Option<i64>, total_minor: Option<i64>) -> Confirmation {
     Confirmation { kind, status: ConfirmationStatus::Spent, amount_minor, fee_minor, total_minor }
+}
+
+fn checked_amounts(parsed: &Parse) -> Vec<i64> {
+    checked(parsed).iter().map(|row| row.amount_minor).collect()
 }
 
 fn checked(parsed: &Parse) -> Vec<&Row> {
@@ -92,7 +96,7 @@ fn a_fee_above_zero_is_its_own_row_beside_the_headline_amount() {
     let parsed = run(&support::transfer_headline_fee());
     assert_eq!(
         rows(&parsed),
-        [(RowKind::Item, TRANSFER_NOTE, 150_000, true), (RowKind::Service, "Transfer Fee", 1_500, true)]
+        [(RowKind::Item, TRANSFER_NOTE, 150_000, true), (RowKind::Service, FEE_NOTE, 1_500, true)]
     );
     assert!(parsed.lines.is_empty(), "{:?}", parsed.lines);
     assert_eq!(parsed.confirmation, Some(spent(ConfirmationKind::Transfer, 150_000, Some(1_500), None)));
@@ -134,7 +138,10 @@ fn the_total_deducted_alone_is_the_amount_when_the_fee_is_zero() {
 #[test]
 fn a_total_of_amount_plus_fee_reconciles_and_is_not_a_row() {
     let parsed = run(&support::transfer_fee_in_total());
-    assert_eq!(rows(&parsed), [(RowKind::Item, TRANSFER_NOTE, 100_000, true), (RowKind::Service, "Fee", 1_500, true)]);
+    assert_eq!(
+        rows(&parsed),
+        [(RowKind::Item, TRANSFER_NOTE, 100_000, true), (RowKind::Service, FEE_NOTE, 1_500, true)]
+    );
     assert_eq!(reasons(&parsed), [(101_500, LineReason::Total), (101_500, LineReason::Total)]);
     assert_eq!(parsed.confirmation, Some(spent(ConfirmationKind::Transfer, 100_000, Some(1_500), Some(101_500))));
     assert_eq!(parsed.reconciliation.total_minor, Some(101_500));
@@ -193,8 +200,9 @@ fn a_confirmation_note_names_no_one_and_no_account() {
     for layout in support::confirmations() {
         let parsed = run(&layout);
         for row in &parsed.rows {
-            let allowed = [TRANSFER_NOTE, PAYMENT_NOTE, "Transfer Fee", "Fee"];
+            let allowed = [TRANSFER_NOTE, PAYMENT_NOTE, FEE_NOTE];
             assert!(allowed.contains(&row.note.as_str()), "{}: {:?}", layout.name, row.note);
+            assert_eq!(row.name, row.note, "{}", layout.name);
         }
         assert_eq!(parsed.store_name, None, "{}", layout.name);
     }
@@ -273,4 +281,144 @@ proptest::proptest! {
             parsed.rows.len() + parsed.lines.len()
         );
     }
+}
+
+#[test]
+fn a_list_of_equal_transfers_is_never_one_expense() {
+    for layout in [support::transfer_list_equal_label_above(), support::transfer_list_equal_headlines()] {
+        let parsed = run(&layout);
+        assert_eq!(parsed.confirmation, None, "{}", layout.name);
+        assert_eq!(checked_amounts(&parsed), [50_000, 50_000], "{}: {:?}", layout.name, parsed.rows);
+    }
+    let parsed = run(&support::transfer_list_equal_amounts());
+    assert_eq!(parsed.confirmation, None);
+    assert!(parsed.lines.iter().all(|line| line.reason != LineReason::Repeated), "{:?}", parsed.lines);
+    let found = parsed.rows.iter().filter(|row| row.amount_minor == 50_000).count()
+        + parsed.lines.iter().filter(|line| line.amount_minor == 50_000).count();
+    assert_eq!(found, 2);
+}
+
+#[test]
+fn an_amount_equal_to_the_total_already_includes_the_fee() {
+    let parsed = run(&support::transfer_fee_included());
+    assert_eq!(
+        rows(&parsed),
+        [(RowKind::Item, TRANSFER_NOTE, 50_000, true), (RowKind::Service, FEE_NOTE, 1_500, true)]
+    );
+    assert_eq!(parsed.rows[0].printed_minor, 51_500);
+    assert_eq!(reasons(&parsed), [(51_500, LineReason::Total)]);
+    assert_eq!(parsed.confirmation, Some(spent(ConfirmationKind::Transfer, 50_000, Some(1_500), Some(51_500))));
+    assert_eq!(parsed.reconciliation.rows_sum_minor, Some(51_500));
+    assert!(parsed.reconciliation.rows_match_total);
+    assert!(parsed.problems.is_empty(), "{:?}", parsed.problems);
+}
+
+#[test]
+fn a_total_amount_sent_with_a_fee_is_the_amount_plus_the_fee() {
+    let parsed = run(&support::transfer_total_sent_fee());
+    assert_eq!(
+        rows(&parsed),
+        [(RowKind::Item, TRANSFER_NOTE, 50_000, true), (RowKind::Service, FEE_NOTE, 1_500, true)]
+    );
+    assert_eq!(parsed.rows[0].printed_minor, 51_500);
+    assert!(parsed.lines.is_empty(), "{:?}", parsed.lines);
+    assert!(parsed.reconciliation.rows_match_total);
+    assert_eq!(parsed.date, ymd(2026, 3, 1));
+}
+
+#[test]
+fn a_screen_before_sending_checks_nothing() {
+    for layout in [support::transfer_review_before_sending(), support::transfer_send_form_with_amount()] {
+        let parsed = run(&layout);
+        assert!(checked(&parsed).is_empty(), "{}: {:?}", layout.name, parsed.rows);
+        assert!(!parsed.rows.is_empty(), "{}", layout.name);
+        assert!(
+            parsed.rows.iter().all(|row| row.flags == [RowFlag::NotCompleted]),
+            "{}: {:?}",
+            layout.name,
+            parsed.rows
+        );
+        assert!(parsed.problems.contains(&Problem::NotCompleted), "{}: {:?}", layout.name, parsed.problems);
+        assert_eq!(parsed.confirmation.map(|found| found.status), Some(ConfirmationStatus::NotCompleted));
+    }
+}
+
+#[test]
+fn credited_and_received_money_is_never_checked() {
+    for layout in [support::transfer_credited(), support::transfer_receive_money()] {
+        let parsed = run(&layout);
+        assert!(checked(&parsed).is_empty(), "{}: {:?}", layout.name, parsed.rows);
+        assert_eq!(
+            parsed.confirmation.map(|found| found.status),
+            Some(ConfirmationStatus::Received),
+            "{}",
+            layout.name
+        );
+        assert!(parsed.problems.contains(&Problem::MoneyReceived), "{}", layout.name);
+    }
+}
+
+#[test]
+fn a_merchant_payment_is_a_payment_whatever_the_merchant_is_called() {
+    let parsed = run(&support::payment_named_transfer());
+    assert_eq!(rows(&parsed), [(RowKind::Item, PAYMENT_NOTE, 18_000, true)]);
+}
+
+#[test]
+fn a_fee_row_never_carries_a_bank_name() {
+    let parsed = run(&support::transfer_bank_named_fee());
+    assert_eq!(
+        rows(&parsed),
+        [(RowKind::Item, TRANSFER_NOTE, 100_000, true), (RowKind::Service, FEE_NOTE, 2_500, true)]
+    );
+    assert!(parsed.rows.iter().all(|row| !row.name.contains("SOMEBANK")));
+}
+
+#[test]
+fn a_transaction_whose_amounts_do_not_fit_checks_nothing_and_says_so() {
+    for layout in [
+        support::transfer_two_fees(),
+        support::payment_cashback(),
+        support::payment_points(),
+        support::transfer_total_mismatch(),
+    ] {
+        let parsed = run(&layout);
+        assert_eq!(parsed.confirmation, None, "{}", layout.name);
+        assert!(checked(&parsed).is_empty(), "{}: {:?}", layout.name, parsed.rows);
+        assert!(!parsed.rows.is_empty(), "{}", layout.name);
+        assert!(parsed.rows.iter().all(|row| !row.flags.is_empty()), "{}: {:?}", layout.name, parsed.rows);
+        assert!(parsed.problems.contains(&Problem::UnclearTransaction), "{}: {:?}", layout.name, parsed.problems);
+        assert!(!parsed.problems.contains(&Problem::RowsDifferFromTotal), "{}: {:?}", layout.name, parsed.problems);
+        assert_eq!(parsed.store_name, None, "{}", layout.name);
+    }
+}
+
+#[test]
+fn a_receipt_paid_by_transfer_keeps_its_item() {
+    let parsed = run(&support::receipt_paid_by_transfer());
+    assert_eq!(parsed.confirmation, None);
+    assert!(parsed.rows.iter().any(|row| row.note == "LATTE" && row.amount_minor == 15_000 && row.included));
+}
+
+#[test]
+fn a_card_slip_with_an_amount_and_a_reference_stays_a_slip() {
+    let parsed = run(&support::slip_with_amount_and_reference());
+    assert_eq!(parsed.confirmation, None);
+    assert_eq!(parsed.store_name.as_deref(), Some("SARI BAY TRADING"));
+    assert!(!parsed.problems.contains(&Problem::UnclearTransaction));
+}
+
+#[test]
+fn a_notification_that_repeats_the_amount_in_a_sentence_is_a_repeat() {
+    let parsed = run(&support::transfer_you_sent_notification());
+    assert_eq!(rows(&parsed), [(RowKind::Item, TRANSFER_NOTE, 50_000, true)]);
+    assert_eq!(
+        reasons(&parsed),
+        [
+            (0, LineReason::Zero),
+            (50_000, LineReason::Repeated),
+            (50_000, LineReason::Repeated),
+            (50_000, LineReason::Total)
+        ]
+    );
 }

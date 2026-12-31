@@ -3,7 +3,7 @@
 //! Money crosses as `*_minor` integers; problems are codes.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use receipt::parse::{LineReason, Problem, RowFlag, RowKind, TotalSource, VatStatus};
+use receipt::parse::{ConfirmationKind, LineReason, Problem, RowFlag, RowKind, TotalSource, VatStatus};
 use receipt::{OcrLine, OcrPage, Point};
 use store::error::ErrorCode;
 use store::models::{DuplicateMatch, DuplicateQuery, TagMatch};
@@ -95,6 +95,16 @@ pub enum ReceiptProblemOut {
     PossibleBalances,
     MoneyReceived,
     TransferFailed,
+    NotCompleted,
+    UnclearTransaction,
+}
+
+/// A single-transaction confirmation (ADR 0032): its rows' notes are generic words, not printed
+/// text.
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptConfirmationOut {
+    Transfer,
+    Payment,
 }
 
 /// Why a row is kept unchecked (decision 33): the review shows it flagged for the owner to decide.
@@ -109,6 +119,7 @@ pub enum ReceiptRowFlagOut {
     VatInside,
     MoneyReceived,
     TransferFailed,
+    NotCompleted,
 }
 
 /// Why a money token on the page is not a row.
@@ -194,6 +205,8 @@ pub struct ReceiptParseOut {
     /// Every money token that is not a row, with its reason ("Not used").
     pub lines: Vec<ReceiptLineOut>,
     pub slip: bool,
+    /// The page is a bank or e-wallet confirmation of one transfer or payment.
+    pub confirmation: Option<ReceiptConfirmationOut>,
     pub problems: Vec<ReceiptProblemOut>,
 }
 
@@ -236,6 +249,7 @@ fn flag_out(flag: RowFlag) -> ReceiptRowFlagOut {
         RowFlag::VatInside => ReceiptRowFlagOut::VatInside,
         RowFlag::MoneyReceived => ReceiptRowFlagOut::MoneyReceived,
         RowFlag::TransferFailed => ReceiptRowFlagOut::TransferFailed,
+        RowFlag::NotCompleted => ReceiptRowFlagOut::NotCompleted,
     }
 }
 
@@ -272,6 +286,15 @@ fn problem_out(problem: Problem) -> ReceiptProblemOut {
         Problem::PossibleBalances => ReceiptProblemOut::PossibleBalances,
         Problem::MoneyReceived => ReceiptProblemOut::MoneyReceived,
         Problem::TransferFailed => ReceiptProblemOut::TransferFailed,
+        Problem::NotCompleted => ReceiptProblemOut::NotCompleted,
+        Problem::UnclearTransaction => ReceiptProblemOut::UnclearTransaction,
+    }
+}
+
+fn confirmation_out(kind: ConfirmationKind) -> ReceiptConfirmationOut {
+    match kind {
+        ConfirmationKind::Transfer => ReceiptConfirmationOut::Transfer,
+        ConfirmationKind::Payment => ReceiptConfirmationOut::Payment,
     }
 }
 
@@ -320,6 +343,7 @@ fn into_out(parsed: receipt::Parse, currency_code: &str) -> ReceiptParseOut {
             .map(|discount| ReceiptDiscountOut { label: discount.label, amount_minor: discount.amount_minor })
             .collect(),
         slip: parsed.slip,
+        confirmation: parsed.confirmation.map(|confirmation| confirmation_out(confirmation.kind)),
         lines: parsed
             .lines
             .into_iter()
@@ -600,6 +624,7 @@ mod tests {
             RowFlag::VatInside,
             RowFlag::MoneyReceived,
             RowFlag::TransferFailed,
+            RowFlag::NotCompleted,
         ];
         let reasons = [
             LineReason::Total,
@@ -630,6 +655,8 @@ mod tests {
             Problem::PossibleBalances,
             Problem::MoneyReceived,
             Problem::TransferFailed,
+            Problem::NotCompleted,
+            Problem::UnclearTransaction,
         ];
         for flag in flags {
             assert_eq!(format!("{:?}", flag_out(flag)), format!("{flag:?}"));

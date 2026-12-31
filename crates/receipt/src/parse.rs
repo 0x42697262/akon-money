@@ -116,6 +116,9 @@ pub struct Row {
     /// The row's own note: the name and the quantity part ("CHKN ADOBO · 2 × ₱195").
     pub note: String,
     pub amount_minor: i64,
+    /// The printed amount this row was read from: `amount_minor`, except a confirmation's amount
+    /// read from a printed total that includes the fee (amount = printed − fee, ADR 0032).
+    pub printed_minor: i64,
     pub quantity: Option<Quantity>,
     /// Whether quantity × unit price is the amount (to the minor unit); `None` without a quantity.
     pub quantity_matches: Option<bool>,
@@ -160,6 +163,8 @@ pub enum RowFlag {
     MoneyReceived,
     /// A transaction confirmation of a transfer or payment that failed: nothing was sent.
     TransferFailed,
+    /// A screen before sending (review, confirm, a form with the amount typed): nothing was sent yet.
+    NotCompleted,
 }
 
 /// Where the total came from.
@@ -230,6 +235,11 @@ pub enum Problem {
     MoneyReceived,
     /// A transaction confirmation of a failed transfer or payment: its rows are kept unchecked.
     TransferFailed,
+    /// A screen before sending: its rows are kept unchecked.
+    NotCompleted,
+    /// One transfer or payment whose amounts do not fit together (an extra fee, cashback,
+    /// points): every row is kept unchecked.
+    UnclearTransaction,
 }
 
 /// Why a money token on the page is not an expense row (decision 33's bucket b).
@@ -284,6 +294,8 @@ pub enum ConfirmationStatus {
     Received,
     /// A failed transfer or payment: not an expense.
     Failed,
+    /// A screen before sending (no success word, no reference): not an expense yet.
+    NotCompleted,
 }
 
 /// A bank or e-wallet confirmation of one transaction: a "label → value" page with one amount,
@@ -304,6 +316,8 @@ pub struct Confirmation {
 pub const TRANSFER_NOTE: &str = "Transfer";
 /// The note of a confirmation's amount row for a purchase from a merchant (decision 38).
 pub const PAYMENT_NOTE: &str = "Payment";
+/// The note of a confirmation's fee row (decision 38: no bank name from the printed label).
+pub const FEE_NOTE: &str = "Fee";
 
 /// A recognized non-expense money token, with its printed label.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1217,9 +1231,11 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let rows = group(&lines);
     let mut infos: Vec<Info> = rows.iter().map(|row| row_info(row, exponent)).collect();
     mark_columns(&rows, &mut infos);
-    if let Some(confirmed) = crate::confirm::read(page, &lines, &rows, &infos, options) {
-        return confirmed;
-    }
+    let unclear = match crate::confirm::read(page, &lines, &rows, &infos, options) {
+        crate::confirm::Reading::Confirmed(confirmed) => return *confirmed,
+        crate::confirm::Reading::Unclear => true,
+        crate::confirm::Reading::Other => false,
+    };
     let mut roles: Vec<Option<(Role, &'static str)>> = infos
         .iter()
         .map(|info| {
@@ -1521,6 +1537,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 name: item.name.clone(),
                 note: row_note(&item.name, part.as_deref()),
                 amount_minor: item.amount,
+                printed_minor: item.amount,
                 quantity: item.quantity,
                 quantity_matches: item.quantity.and_then(|quantity| quantity_matches(quantity, item.amount)),
                 date: date.or(purchase_date),
@@ -1536,6 +1553,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         name: collapse(label),
         note: collapse(label),
         amount_minor: minor,
+        printed_minor: minor,
         quantity: None,
         quantity_matches: None,
         date: purchase_date,
@@ -1576,6 +1594,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 name: store.clone().unwrap_or_default(),
                 note: String::new(),
                 amount_minor: minor,
+                printed_minor: minor,
                 quantity: None,
                 quantity_matches: None,
                 date: purchase_date,
@@ -1620,6 +1639,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 note: name.clone(),
                 name,
                 amount_minor: magnitude,
+                printed_minor: magnitude,
                 quantity: None,
                 quantity_matches: None,
                 date,
@@ -1670,7 +1690,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         .filter(|line| line.reason == LineReason::Discount)
         .map(|line| Discount { label: line.label.clone(), amount_minor: line.amount_minor })
         .collect();
-    Parse {
+    let mut parsed = Parse {
         rows: out,
         date,
         time,
@@ -1692,5 +1712,9 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         problems,
         lines: recognized,
         confirmation: None,
+    };
+    if unclear {
+        crate::confirm::unclear(&mut parsed);
     }
+    parsed
 }
