@@ -18,6 +18,11 @@ object AddButtonDimens {
     val DialOptionEnd: Dp = 22.dp
     val DialIconGap: Dp = 10.dp
     val DialElevation: Dp = 3.dp
+    val TabSpacing: Dp = 8.dp
+    val IndicatorWidth: Dp = 56.dp
+    val IndicatorHeight: Dp = 32.dp
+    val IndicatorTop: Dp = 12.dp
+    val PillClearance: Dp = 4.dp
 }
 
 object AddButtonMotion {

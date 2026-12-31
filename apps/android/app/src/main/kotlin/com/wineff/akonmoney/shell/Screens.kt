@@ -6,10 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -28,6 +25,7 @@ import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import com.wineff.akonmoney.gallery.ComponentGallery
 import com.wineff.akonmoney.ui.core.components.addbutton.TabFrame
+import com.wineff.akonmoney.ui.core.components.addbutton.rememberAddDialState
 import com.wineff.akonmoney.ui.core.navigation.AppTabs
 import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
@@ -90,28 +88,25 @@ data object TabsScreen : Screen {
         val selected = LocalSelectedTab.current
         val navigator = LocalRouteNavigator.current
         val style = LocalAddButtonStyle.current
-        var dialOpen by rememberSaveable { mutableStateOf(false) }
         TabNavigator(tabOf(selected.value)) { tabNavigator ->
-            LaunchedEffect(selected.value) {
-                tabNavigator.current = tabOf(selected.value)
-                dialOpen = false
-            }
+            LaunchedEffect(selected.value) { tabNavigator.current = tabOf(selected.value) }
             BackHandler(enabled = selected.value != Route.Home) { selected.value = Route.Home }
             val bottomBarHidden = LocalBottomBarHidden.current
+            val dial = rememberAddDialState(selected.value, !bottomBarHidden.value)
             TabFrame(
                 selected = selected.value,
                 onSelect = { selected.value = it },
                 barVisible = !bottomBarHidden.value,
-                dialOpen = dialOpen,
+                dialOpen = dial.open,
                 onAdd = {
                     when (style) {
                         AddButtonStyle.Sheet -> navigator.navigate(Route.AddChooser)
-                        AddButtonStyle.SpeedDial -> dialOpen = true
+                        AddButtonStyle.SpeedDial -> dial.open = true
                     }
                 },
-                onDismissDial = { dialOpen = false },
+                onDismissDial = { dial.open = false },
                 onOption = { option ->
-                    dialOpen = false
+                    dial.open = false
                     navigator.navigate(option.route)
                 },
                 modifier = Modifier.fillMaxSize(),

@@ -1,5 +1,7 @@
 package com.wineff.akonmoney
 
+import android.os.Bundle
+import android.os.Parcel
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -91,14 +93,28 @@ class AddButtonShellTest {
     @Test
     fun theButtonComesAfterTheContentAndBeforeTheTabs() {
         launch()
-        val button = traversalIndexOf(TestTags.ADD_BUTTON)
-        val bar = traversalIndexOf(TestTags.NAV_HOME)
+        val node = compose.onNodeWithTag(TestTags.ADD_BUTTON, useUnmergedTree = true).fetchSemanticsNode()
+        val button = node.config.getOrNull(SemanticsProperties.TraversalIndex)
+        val bar = groupIndexOf(TestTags.NAV_HOME)
         val contentTag =
             listOf(TestTags.HOME_EMPTY, TestTags.HOME_PAGER).first {
                 compose.onAllNodesWithTag(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
             }
-        val content = traversalIndexOf(contentTag)
-        assertTrue(content < button && button < bar, "content $content, button $button, tabs $bar")
+        val content = groupIndexOf(contentTag)
+        assertTrue(button != null && content < button && button < bar, "content $content, button $button, tabs $bar")
+    }
+
+    @Test
+    fun theSpeedDialIsClosedAfterRecreation() {
+        launch(AddButtonStyle.SpeedDial)
+        compose.onNodeWithTag(TestTags.ADD_BUTTON).performClick()
+        compose.waitForTag(TestTags.ADD_DIAL_SCAN)
+
+        recreate()
+
+        compose.waitForTag(TestTags.ADD_BUTTON)
+        assertTrue(compose.onAllNodesWithTag(TestTags.ADD_DIAL_SCAN).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag(TestTags.ADD_BUTTON).assertContentDescriptionEquals(text(R.string.add_button_add))
     }
 
     @Test
@@ -191,14 +207,40 @@ class AddButtonShellTest {
 
     private fun tabBounds(): List<Rect> = TAB_TAGS.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
 
-    private fun traversalIndexOf(tag: String): Float {
+    private fun groupIndexOf(tag: String): Float {
         var node: SemanticsNode? = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
         while (node != null) {
-            val index = node.config.getOrNull(SemanticsProperties.TraversalIndex)
-            if (index != null && index != 0f) return index
+            if (node.config.getOrNull(SemanticsProperties.IsTraversalGroup) == true) {
+                return node.config.getOrNull(SemanticsProperties.TraversalIndex) ?: 0f
+            }
             node = node.parent
         }
         return 0f
+    }
+
+    private fun recreate() {
+        val current = checkNotNull(controller)
+        val saved = Bundle()
+        current.pause().stop().saveInstanceState(saved).destroy()
+        val out = Parcel.obtain()
+        val bytes =
+            try {
+                out.writeBundle(saved)
+                out.marshall()
+            } finally {
+                out.recycle()
+            }
+        val input = Parcel.obtain()
+        val restored =
+            try {
+                input.unmarshall(bytes, 0, bytes.size)
+                input.setDataPosition(0)
+                checkNotNull(input.readBundle(MainActivity::class.java.classLoader))
+            } finally {
+                input.recycle()
+            }
+        controller = Robolectric.buildActivity(MainActivity::class.java).setup(restored)
+        compose.waitForIdle()
     }
 
     private fun text(id: Int): String = ApplicationProvider.getApplicationContext<TestApplication>().getString(id)
