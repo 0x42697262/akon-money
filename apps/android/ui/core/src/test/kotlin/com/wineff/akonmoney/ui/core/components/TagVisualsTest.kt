@@ -44,10 +44,45 @@ class TagVisualsTest {
     }
 
     @Test
-    fun `a car inside a longer word still names a vehicle`() {
-        assertIcon(AkonIcons.DirectionsCar, "Carwash", "Custom")
-        assertIcon(AkonIcons.DirectionsCar, "Gasoline", "Bills")
-        assertIcon(AkonIcons.Coffee, "Coffeeshop-run", "Food")
+    fun `a keyword inside a longer word does not name a vehicle or a drink`() {
+        assertIcon(AkonIcons.MedicalServices, "Healthcare", "Health")
+        assertIcon(AkonIcons.ShoppingCart, "Skincare", "Shopping")
+        assertIcon(AkonIcons.MedicalServices, "Cardio", "Health")
+        assertIcon(AkonIcons.ShoppingCart, "Scarf", "Shopping")
+        assertIcon(AkonIcons.AccountBalance, "Credit Card", "Banking")
+        assertIcon(AkonIcons.Label, "Pet Care", "Custom")
+        assertIcon(AkonIcons.Label, "Vegas Trip", "Custom")
+    }
+
+    @Test
+    fun `keywords match whole words whatever their case or punctuation`() {
+        assertIcon(AkonIcons.DirectionsCar, "CAR wash", "Custom")
+        assertIcon(AkonIcons.DirectionsCar, "Grab/Taxi", "Custom")
+        assertIcon(AkonIcons.Coffee, "Morning-coffee", "Food")
+        assertIcon(AkonIcons.Coffee, "Cafe", "Food")
+    }
+
+    @Test
+    fun `every legacy seed tag keeps its icon`() {
+        val food = listOf("Daily Food", "Grocery", "Snacks", "Eating Out", "Cats")
+        val bills =
+            listOf("Rent", "Water", "Electricity", "Laundry", "Internet", "Medicine", "Hygiene", "Miscellaneous")
+        val shopping =
+            listOf(
+                "Shopping", "Gifts", "Personal", "Gadgets", "Clothes", "Good Services", "Fun", "Date",
+                "Subscriptions", "Appliances",
+            )
+        val banking = listOf("Bank", "ATM Fees", "Savings", "CC Payment", "Bank Fee")
+        val giving = listOf("Give", "Debt", "Loan", "Lent", "Documents")
+        food.forEach { assertIcon(AkonIcons.Restaurant, it, "Food") }
+        bills.forEach { assertIcon(AkonIcons.ReceiptLong, it, "Bills") }
+        listOf("Transport", "Gas").forEach { assertIcon(AkonIcons.DirectionsCar, it, "Bills") }
+        shopping.forEach { assertIcon(AkonIcons.ShoppingCart, it, "Shopping") }
+        listOf("Investment", "Stocks").forEach { assertIcon(AkonIcons.Savings, it, "Investment") }
+        assertIcon(AkonIcons.MedicalServices, "Health", "Health")
+        banking.forEach { assertIcon(AkonIcons.AccountBalance, it, "Banking") }
+        giving.forEach { assertIcon(AkonIcons.VolunteerActivism, it, "Giving") }
+        listOf("Loss", "Untracked").forEach { assertIcon(AkonIcons.Label, it, "Other") }
     }
 
     @Test

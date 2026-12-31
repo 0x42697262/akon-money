@@ -48,13 +48,9 @@ private val categoryIcons: Map<String, () -> ImageVector> =
 
 private val nameWordSeparator = Regex("[^\\p{L}\\p{N}]+")
 
-private val falseFriendWords: Set<String> = setOf("card", "cards", "care")
-
 fun tagIcon(name: String, category: String): ImageVector {
-    val nameWords = name.lowercase().split(nameWordSeparator).filterNot { it in falseFriendWords }
-    nameIcons
-        .firstOrNull { (keys, _) -> keys.any { key -> nameWords.any { it.contains(key) } } }
-        ?.let { return it.second() }
+    val nameWords = name.lowercase().split(nameWordSeparator).toSet()
+    nameIcons.firstOrNull { (keys, _) -> keys.any { it in nameWords } }?.let { return it.second() }
     return categoryIcons[category.trim().lowercase()]?.invoke() ?: AkonIcons.Label
 }
 
