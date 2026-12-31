@@ -153,6 +153,92 @@ fn the_legacy_seed_option_starts_with_the_original_seed_and_no_category_list() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+fn names_and_colors(conn: &Connection) -> Vec<(i64, String, String)> {
+    let mut statement = conn.prepare("SELECT id, name, color FROM tags ORDER BY id").unwrap();
+    statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+fn categories_rows(conn: &Connection) -> i64 {
+    if !has_table(conn, "app_state") {
+        return 0;
+    }
+    count(conn, &format!("SELECT COUNT(*) FROM app_state WHERE key = '{CATEGORIES_KEY}'"))
+}
+
+fn default_tag_rows(conn: &Connection) -> i64 {
+    if !has_table(conn, "tags") {
+        return 0;
+    }
+    count(conn, "SELECT COUNT(*) FROM tags WHERE name IN ('Groceries', 'Public Transit', 'Card Payment')")
+}
+
+const PRE_V1_SCHEMA: &str = "
+CREATE TABLE expenses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, amount_minor INTEGER NOT NULL, spent_at TEXT NOT NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE tags (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, color TEXT NOT NULL DEFAULT '#8E8E93',
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+INSERT INTO tags (id, name, color, created_at, updated_at) VALUES (5, 'Mine', '#123456', '2026-11-14', '2026-11-14');
+";
+
+#[test]
+fn a_file_with_app_tables_at_version_0_keeps_exactly_its_tags_and_gets_no_defaults() {
+    let dir = scratch_dir("starter-pre-v1");
+    let path = dir.join("akon-money.db");
+    Connection::open(&path).unwrap().execute_batch(PRE_V1_SCHEMA).unwrap();
+
+    drop(store::db::open(path.to_str().unwrap(), now()));
+
+    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    assert_eq!(names_and_colors(&conn), vec![(5, "Mine".to_string(), "#123456".to_string())]);
+    assert_eq!(categories_rows(&conn), 0);
+    drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_file_with_only_other_tables_at_version_0_is_not_treated_as_new() {
+    let dir = scratch_dir("starter-other-tables");
+    let path = dir.join("akon-money.db");
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("CREATE TABLE notes (body TEXT); INSERT INTO notes VALUES ('kept');")
+        .unwrap();
+
+    drop(store::db::open(path.to_str().unwrap(), now()));
+
+    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    assert_eq!(default_tag_rows(&conn), 0);
+    assert_eq!(categories_rows(&conn), 0);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM notes WHERE body = 'kept'"), 1);
+    drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_file_with_a_version_above_0_and_no_table_gets_no_defaults() {
+    for version in [5, 8] {
+        let dir = scratch_dir(&format!("starter-versioned-empty-{version}"));
+        let path = dir.join("akon-money.db");
+        Connection::open(&path).unwrap().pragma_update(None, "user_version", version).unwrap();
+
+        drop(store::db::open(path.to_str().unwrap(), now()));
+
+        let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        assert_eq!(default_tag_rows(&conn), 0, "version {version}");
+        assert_eq!(categories_rows(&conn), 0, "version {version}");
+        drop(conn);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
 fn all_rows(conn: &Connection, table: &str, columns: &[String]) -> Vec<Vec<Value>> {
     let sql = format!("SELECT {} FROM {table} ORDER BY rowid", columns.join(", "));
     let mut statement = conn.prepare(&sql).unwrap();
