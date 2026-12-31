@@ -215,10 +215,11 @@ private fun ReorderableCollectionItemScope.CategoryHeader(
             .padding(start = MaterialTheme.padding.medium, top = HeaderTopPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val transfers = stringResource(R.string.tags_transfers_word)
         Text(
             text =
-            if (section.allTransfers) {
-                stringResource(R.string.tags_category_transfers, section.category)
+            if (section.allTransfers && !section.category.trim().equals(transfers, ignoreCase = true)) {
+                stringResource(R.string.tags_category_transfers, section.category, transfers)
             } else {
                 section.category
             },

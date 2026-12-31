@@ -10,7 +10,8 @@
     <string name="tags_empty_message">Tags group your expenses. Add one with New tag.</string>
     <string name="tags_no_match_title">No tags match</string>
     <string name="tags_no_match_message">Try another name or category.</string>
-    <string name="tags_category_transfers">%1$s · transfers</string>
+    <string name="tags_category_transfers">%1$s · %2$s</string>
+    <string name="tags_transfers_word">transfers</string>
     <plurals name="tags_row_meta">
         <item quantity="one">#%1$d · %2$s use</item>
         <item quantity="other">#%1$d · %2$s uses</item>

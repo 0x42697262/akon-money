@@ -594,7 +594,7 @@ mod tests {
     #[test]
     fn the_report_crosses_in_minor_units_with_codes_and_leaves_out_the_current_month() {
         let path = tmp("report.db");
-        let store = Store::open(path.to_string_lossy().into_owned()).unwrap();
+        let store = Store::open_with_legacy_seed(path.to_string_lossy().into_owned()).unwrap();
         let coffee = tag_id(&store, "Eating Out");
         let rent = tag_id(&store, "Rent");
         for (amount, date, tag) in [

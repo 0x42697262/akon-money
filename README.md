@@ -106,6 +106,20 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   **Automatic (from the category)**). Tags can be dragged to reorder.
 - A tag marked **Transfer** is not counted as spending (savings, loans, gifts).
 - **Categories** only organize tags. You can add, rename and delete them, and Insights can group by them.
+- A new install starts with 30 default tags in 8 categories (ADR 0033), all editable:
+
+  | Category | Tags |
+  |---|---|
+  | Food | Groceries, Dining Out, Coffee & Snacks, Food Delivery |
+  | Transport | Public Transit, Taxi & Ride-hailing, Fuel, Parking & Tolls |
+  | Housing & Bills | Rent, Electricity, Water, Internet, Phone |
+  | Shopping | Clothes, Electronics, Household, Gifts |
+  | Health | Medicine, Doctor, Personal Care |
+  | Fun | Entertainment, Subscriptions, Travel |
+  | Other | Education, Fees, Miscellaneous |
+  | Transfers (not counted as spending) | Savings, Investments, Card Payment, Loan Payment |
+
+  Updating the app never changes the tags you already have.
 
 ### Currencies and exchange rates
 - Each expense keeps its own currency and an exact amount in the **Main currency** (PHP by default).

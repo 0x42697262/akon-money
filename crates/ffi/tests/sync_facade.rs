@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use akon_ffi::error::FfiError;
-use akon_ffi::records::NewExpenseInput;
+use akon_ffi::records::{NewExpenseInput, NewTagInput};
 use akon_ffi::store_object::Store;
 use akon_ffi::sync::client::SyncClient;
 use akon_ffi::sync::http::{HttpFailure, HttpHeaderRecord, HttpRequestRecord, HttpResponseRecord, HttpSender};
@@ -305,6 +305,46 @@ fn sign_up_then_a_fresh_phone_joins_and_both_converge_and_the_recovery_key_is_co
     let devices = first.client.devices().unwrap();
     assert_eq!(devices.len(), 2);
     assert_eq!(devices.iter().filter(|device| device.current).count(), 1);
+}
+
+fn tag_rows(phone: &Phone) -> Vec<(i64, String, String, String, bool)> {
+    let mut rows: Vec<_> = phone
+        .store
+        .list_tags()
+        .unwrap()
+        .into_iter()
+        .map(|tag| (tag.id, tag.name, tag.category, tag.color, tag.is_transfer))
+        .collect();
+    rows.sort();
+    rows
+}
+
+#[test]
+fn a_new_phone_with_its_untouched_default_tags_joins_without_a_confirmation_and_takes_the_accounts_tags() {
+    let server = server();
+    let (first, _) = signed_up(&server, "t-defaults");
+    let custom = NewTagInput {
+        id: None,
+        name: "Board Games".into(),
+        color: "#123456".into(),
+        category: "Fun".into(),
+        is_transfer: false,
+    };
+    first.store.create_tag(custom).unwrap();
+    first.store.put_app_state("akon-money.categories".into(), r#"["Fun","Food"]"#.into()).unwrap();
+    first.client.sync_now().unwrap();
+    let second = phone(&server, "second-defaults", "203.0.113.40");
+    assert_eq!(second.store.list_tags().unwrap().len(), 30);
+    assert!(second.store.list_tags().unwrap().iter().all(|tag| tag.name != "Board Games"));
+
+    let joined = second.sign_in(PASSPHRASE, SignInConfirmations::default()).unwrap();
+
+    assert!(matches!(joined, SignInOut::Joined { backup_path: None }));
+    assert!(second.client.automatic_backups().is_empty());
+    assert_eq!(tag_rows(&second), tag_rows(&first));
+    let categories = second.store.list_app_state().unwrap();
+    let categories = categories.iter().find(|entry| entry.key == "akon-money.categories").unwrap();
+    assert_eq!(categories.value, r#"["Fun","Food"]"#);
 }
 
 #[test]
