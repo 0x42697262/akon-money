@@ -43,6 +43,7 @@ New decisions get the next number here instead of a planning-note ID.
 | [0030](0030-sync-server-on-cloudflare.md) | The sync server: host-neutral rules in `crates/sync-server`, a thin Cloudflare adapter (built, not deployed) |
 | [0031](0031-self-host-first.md) | Self-host first: `akon-sync` on a home server behind Cloudflare Tunnel, registration modes and one-time invites (built, not deployed) |
 | [0032](0032-receipt-import-parser-first.md) | Receipt import: one expense per printed row, read by on-device OCR and a Rust parser, no schema change, tags from history (M1a built) |
+| [0033](0033-generic-default-tags-for-new-installs.md) | Generic default tags and categories for new installs, written when the database is created; existing databases keep their tags, no migration |
 
 ## Planning IDs cited in commits and tracked files
 

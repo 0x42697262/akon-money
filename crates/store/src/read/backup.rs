@@ -133,7 +133,7 @@ mod tests {
     fn stats_and_validation_accept_a_real_db() {
         let path = tmp("ok.db");
         let path_text = path.to_str().unwrap();
-        let conn = crate::db::open(path_text, fixed_now()).unwrap();
+        let conn = crate::db::open_with(path_text, fixed_now(), crate::db::StarterTags::LegacySeed).unwrap();
         let db_stats = stats(&conn, path_text).unwrap();
         assert!(db_stats.tag_count >= 40);
         assert!(db_stats.size_bytes > 0);
@@ -164,7 +164,8 @@ mod tests {
     fn snapshot_writes_a_valid_copy_including_app_state() {
         let path = tmp("snapshot-live.db");
         let dest = tmp("snapshot-copy.db");
-        let mut conn = crate::db::open(path.to_str().unwrap(), fixed_now()).unwrap();
+        let mut conn =
+            crate::db::open_with(path.to_str().unwrap(), fixed_now(), crate::db::StarterTags::LegacySeed).unwrap();
         crate::write::app_state::put(&mut conn, "akon-money:income:v1", "{}", fixed_now()).unwrap();
         remove_if_present(&dest);
 

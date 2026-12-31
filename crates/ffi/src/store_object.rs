@@ -108,6 +108,15 @@ fn date_of(text: &str) -> Result<NaiveDate, FfiError> {
         .ok_or_else(|| FfiError::invalid(ErrorCode::ReportDateInvalid { value: text.to_string() }))
 }
 
+#[cfg(test)]
+impl Store {
+    /// A store whose brand-new database starts with the legacy seed, for the tests written against it.
+    pub(crate) fn open_with_legacy_seed(path: String) -> Result<Self, FfiError> {
+        let conn = store::db::open_with(&path, now(), store::db::StarterTags::LegacySeed)?;
+        Ok(Self { conn: Mutex::new(conn), path: Mutex::new(path) })
+    }
+}
+
 #[uniffi::export]
 impl Store {
     #[uniffi::constructor]
@@ -829,7 +838,34 @@ mod tests {
 
     fn new_store(name: &str) -> (Store, PathBuf) {
         let path = tmp(name);
-        (Store::open(path.to_string_lossy().into_owned()).unwrap(), path)
+        (Store::open_with_legacy_seed(path.to_string_lossy().into_owned()).unwrap(), path)
+    }
+
+    #[test]
+    fn a_brand_new_database_opens_with_the_generic_default_tags_and_their_category_order() {
+        let path = tmp("starter.db");
+        let store = Store::open(path.to_string_lossy().into_owned()).unwrap();
+
+        let tags = store.list_tags().unwrap();
+        let expected: Vec<(i64, &str, &str, &str, bool)> = store::starter::DEFAULT_TAGS
+            .iter()
+            .map(|tag| (tag.id, tag.name, tag.category, tag.color, tag.is_transfer))
+            .collect();
+        let mut actual: Vec<(i64, &str, &str, &str, bool)> = tags
+            .iter()
+            .map(|tag| (tag.id, tag.name.as_str(), tag.category.as_str(), tag.color.as_str(), tag.is_transfer))
+            .collect();
+        actual.sort_unstable_by_key(|tag| tag.0);
+        assert_eq!(actual, expected);
+        let state = store.list_app_state().unwrap();
+        assert_eq!(state.len(), 1);
+        assert_eq!(state[0].key, store::starter::CATEGORIES_KEY);
+        assert_eq!(state[0].value, store::starter::default_categories_value().unwrap());
+
+        drop(store);
+        for suffix in ["", "-wal", "-shm"] {
+            remove_if_present(format!("{}{suffix}", path.display()));
+        }
     }
 
     fn expense(amount: i64, date: &str, tags: &[i64]) -> NewExpenseInput {
