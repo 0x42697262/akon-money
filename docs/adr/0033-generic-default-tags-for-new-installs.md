@@ -28,8 +28,8 @@ tag counts as data, and the join then asks for confirmation and writes a backup 
   Shopping 30–33, Health 40–42, Fun 50–52, Other 60–62, Transfers 70–73), like the legacy seed, so
   each category has room for more. Each category has one color from the tag editor's palette:
   Food `#FF9500`, Transport `#2B6FF0`, Housing & Bills `#30B0C7`, Shopping `#AF52DE`, Health
-  `#FF3B30`, Fun `#FF2D55`, Other `#8E8E93`, Transfers `#5856D6`. The owner's request said 28
-  tags; the approved table lists 30, and the table is what was built.
+  `#FF3B30`, Fun `#FF2D55`, Other `#8E8E93`, Transfers `#5856D6`. There are 30 tags, exactly
+  the owner's approved table.
 - **Only a brand-new database gets them, at creation.** `db::open` checks, in one `BEGIN
   IMMEDIATE` transaction, that the file has `user_version` 0 and no table. If so, it runs every
   migration's SQL without the legacy seed, inserts the defaults and the category order, and sets
@@ -63,10 +63,14 @@ tag counts as data, and the join then asks for confirmation and writes a backup 
   written against the legacy seed use it too (and `Store::open_with_legacy_seed` in the FFI
   crate's own tests). `db::migrate` on an empty connection still writes the legacy seed.
 - **Icons** (`:ui:core` `TagVisuals`): Transport uses the car, Housing & Bills the house, Fun the
-  celebration icon and Transfers `sync_alt`. Other keeps the plain label, as before. The name rules
-  now read whole words, minus "card", "cards" and "care", so "Card Payment" and "Personal Care"
-  are no longer shown as a car. Every other name gets the same icon as before, because a keyword
-  never crosses a space or a punctuation mark.
+  celebration icon and Transfers `sync_alt`. Other keeps the plain label, as before.
+- **Name keywords match whole words**, ignoring case. A tag name is split at every character
+  that is not a letter or a digit, and a keyword ("car", "gas", "coffee", "taxi" and the rest)
+  counts only when a whole word equals it. Before, a keyword counted anywhere inside the name, so
+  "Card Payment", "Personal Care", "Healthcare", "Skincare", "Cardio" and "Scarf" all showed a car.
+- **A transfers-only category named "Transfers"** shows its name once. Before, the header added the
+  "· transfers" suffix to it ("Transfers · transfers"). Other transfers-only categories keep the
+  suffix ("Banking · transfers").
 
 ## Consequences
 
@@ -81,3 +85,13 @@ tag counts as data, and the join then asks for confirmation and writes a backup 
   as it is. A new set must also be accepted by `tags_are_seed`, or the phones that already have it
   would count it as data at a join.
 - Tests that need the legacy seed must ask for it. `db::open` on a fresh path now gives the defaults.
+- Whole-word matching also fixes wrong icons on existing custom tags. A tag with no chosen icon
+  whose name only contains a keyword inside a longer word now shows its category's icon instead of
+  the car or the cup: for example "Credit Card", "Gift Card", "Pet Care", "Healthcare", "Cardio",
+  "Scarf" or "Vegas Trip". A name that only had the keyword inside a longer word, such as "Carwash"
+  or "Gasoline", also loses the car. Every legacy seed tag keeps its icon (`TagVisualsTest`); only
+  "Transport" and "Gas" use a name icon there, and both are whole words. A tag with a chosen icon
+  is not affected.
+- The checks that decide a database is brand-new are pinned by tests. A file with tables at
+  `user_version` 0 (an old file, or someone else's) is never treated as new and gets no
+  defaults, and neither is a file with a version but no tables.
