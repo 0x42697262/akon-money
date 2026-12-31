@@ -74,7 +74,7 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 
 ## Add expense (keypad sheet)
 
-- [ ] Tap **Add** (+). The sheet shows `0`, date chips **Today** / **Yesterday** / **Pick…**,
+- [ ] Tap the Add button (the round receipt button), then **Add expense**. The sheet shows `0`, date chips **Today** / **Yesterday** / **Pick…**,
   "Tags · most used", **All tags**, and "Repeat a recent one" (up to 5 items).
 - [ ] Type `120+35×2`: the line below shows `= ₱190.00`-style result. Use ÷, −, `( )`, `.`, `00` and
   backspace; an unbalanced or invalid expression shows "Check the amount" and Save stays disabled.
