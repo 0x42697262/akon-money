@@ -58,8 +58,8 @@ private class FakeCsvExportRepository : CsvExportRepository {
     val saved = MutableStateFlow<List<CsvPreset>>(emptyList())
     var failure: DomainError? = null
 
-    override suspend fun defaultHeaders(): Map<CsvColumnKey, String> =
-        CsvColumnKey.entries.associateWith { it.name.lowercase() }
+    override suspend fun defaultHeaders(columns: List<CsvColumn>): List<String> =
+        columns.map { if (it.mainAmountDivided) "main_amount" else it.key.name.lowercase() }
 
     override suspend fun summary(request: CsvExportRequest): CsvExportSummary {
         summaries += request
@@ -278,6 +278,20 @@ class CsvExportViewModelTest {
 
         assertEquals(listOf("Old", "New"), repository.saved.value.map { it.name })
         assertEquals(old, repository.saved.value.first())
+    }
+
+    @Test
+    fun `the default headers follow the format, so a divided main amount reads main_amount`() = runTest(dispatcher) {
+        val viewModel = started()
+
+        viewModel.choosePreset(CsvBuiltInPreset.MainCurrencyOnly)
+        advanceUntilIdle()
+        assertEquals("main_amount", viewModel.state.value.defaultHeaders[CsvColumnKey.MainAmountMinor])
+        assertEquals(CsvColumnKey.entries.size, viewModel.state.value.defaultHeaders.size)
+
+        viewModel.setAmountsDivided(false)
+        advanceUntilIdle()
+        assertEquals("mainamountminor", viewModel.state.value.defaultHeaders[CsvColumnKey.MainAmountMinor])
     }
 
     @Test

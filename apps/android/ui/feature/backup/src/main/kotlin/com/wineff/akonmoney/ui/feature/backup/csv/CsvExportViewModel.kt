@@ -26,8 +26,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
@@ -74,7 +74,11 @@ class CsvExportViewModel(
         }
 
     private val defaultHeaders: Flow<Map<CsvColumnKey, String>> =
-        flow { emit(export.defaultHeaders()) }.catchDomainError { emptyMap() }
+        draft
+            .map { it.layout.allColumns() }
+            .distinctUntilChanged()
+            .mapLatest { columns -> columns.map { it.key }.zip(export.defaultHeaders(columns)).toMap() }
+            .catchDomainError { emptyMap() }
     private val ui = combine(sheet, busy, presets, defaultHeaders, ::Ui)
 
     val state: StateFlow<CsvExportState> =

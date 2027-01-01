@@ -16,16 +16,18 @@ data class CsvFormat(
 data class CsvLayout(val columns: List<CsvColumnChoice>, val format: CsvFormat) {
     val enabledKeys: List<CsvColumnKey> get() = columns.filter { it.enabled }.map { it.key }
 
-    fun exportColumns(): List<CsvColumn> = columns.filter { it.enabled }.map { choice ->
-        CsvColumn(
-            key = choice.key,
-            header = choice.header.trim(),
-            tagsAsIds = choice.key == CsvColumnKey.Tags && format.tagsAsIds,
-            amountMinorDivided = choice.key == CsvColumnKey.AmountMinor && format.amountsDivided,
-            spentAtDateOnly = choice.key == CsvColumnKey.SpentAt && format.dateOnly,
-            mainAmountDivided = choice.key == CsvColumnKey.MainAmountMinor && format.amountsDivided,
-        )
-    }
+    fun exportColumns(): List<CsvColumn> = columns.filter { it.enabled }.map(::columnOf)
+
+    fun allColumns(): List<CsvColumn> = columns.map(::columnOf)
+
+    private fun columnOf(choice: CsvColumnChoice): CsvColumn = CsvColumn(
+        key = choice.key,
+        header = choice.header.trim(),
+        tagsAsIds = choice.key == CsvColumnKey.Tags && format.tagsAsIds,
+        amountMinorDivided = choice.key == CsvColumnKey.AmountMinor && format.amountsDivided,
+        spentAtDateOnly = choice.key == CsvColumnKey.SpentAt && format.dateOnly,
+        mainAmountDivided = choice.key == CsvColumnKey.MainAmountMinor && format.amountsDivided,
+    )
 
     fun toggle(key: CsvColumnKey): CsvLayout =
         copy(columns = columns.map { if (it.key == key) it.copy(enabled = !it.enabled) else it })

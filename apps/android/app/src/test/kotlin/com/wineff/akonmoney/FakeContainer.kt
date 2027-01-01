@@ -686,7 +686,7 @@ class FakeBackupRepository : BackupRepository {
 }
 
 class FakeCsvExportRepository : CsvExportRepository {
-    override suspend fun defaultHeaders(): Map<CsvColumnKey, String> = emptyMap()
+    override suspend fun defaultHeaders(columns: List<CsvColumn>): List<String> = columns.map { it.header }
 
     override suspend fun summary(request: CsvExportRequest): CsvExportSummary = CsvExportSummary("", 0, 0, emptyList())
 

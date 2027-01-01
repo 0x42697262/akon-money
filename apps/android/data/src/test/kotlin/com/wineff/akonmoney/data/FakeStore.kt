@@ -186,6 +186,8 @@ open class FakeStore : StoreInterface {
 
     override fun exportCsv(columns: List<CsvColumnConfigOut>, zoneId: String): ByteArray = unsupported()
 
+    override fun defaultCsvHeaders(columns: List<CsvColumnConfigOut>): List<String> = unsupported()
+
     override fun exportCsvFiltered(
         columns: List<CsvColumnConfigOut>,
         filter: CsvExportFilterInput,

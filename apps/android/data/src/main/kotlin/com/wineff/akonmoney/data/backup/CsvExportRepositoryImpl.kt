@@ -3,7 +3,7 @@ package com.wineff.akonmoney.data.backup
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.preferences.PreferenceKeys
 import com.wineff.akonmoney.data.preferences.appStateValues
-import com.wineff.akonmoney.domain.model.CsvColumnKey
+import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.CsvExportFilter
 import com.wineff.akonmoney.domain.model.CsvExportRequest
 import com.wineff.akonmoney.domain.model.CsvExportSummary
@@ -27,8 +27,8 @@ internal class CsvExportRepositoryImpl(
     private val shareDir: File,
     private val shareUris: ShareUris,
 ) : CsvExportRepository {
-    override suspend fun defaultHeaders(): Map<CsvColumnKey, String> =
-        runner.call { store.defaultCsvColumns().map { it.toDomain() }.associate { it.key to it.header } }
+    override suspend fun defaultHeaders(columns: List<CsvColumn>): List<String> =
+        runner.call { store.defaultCsvHeaders(columns.map { it.toInput() }) }
 
     override suspend fun summary(request: CsvExportRequest): CsvExportSummary = runner.call {
         val summary =

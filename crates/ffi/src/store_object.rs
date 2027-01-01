@@ -401,6 +401,12 @@ impl Store {
         Ok(store::read::csv_export::csv_bytes(&conn, &config, &zone)?)
     }
 
+    pub fn default_csv_headers(&self, columns: Vec<CsvColumnConfigOut>) -> Vec<String> {
+        let config: Vec<store::models::CsvColumnConfig> =
+            columns.into_iter().map(store::models::CsvColumnConfig::from).collect();
+        store::read::csv_export::default_headers(&config)
+    }
+
     pub fn export_csv_filtered(
         &self,
         columns: Vec<CsvColumnConfigOut>,
@@ -2203,6 +2209,30 @@ mod tests {
             code_of(store.csv_export_summary(spreadsheet_columns(), bad, CsvSeparatorInput::Comma, MANILA.into())),
             ErrorCode::ReportDateInvalid { value: "April".into() }
         );
+        drop(store);
+        remove_if_present(path);
+    }
+
+    #[test]
+    fn the_default_headers_follow_each_columns_flags() {
+        let (store, path) = new_store("csv-default-headers.db");
+        let column = |key: CsvColumnKeyInput, divided: bool| CsvColumnConfigOut {
+            key,
+            header: "Renamed".into(),
+            tags_as_ids: false,
+            amount_minor_divided: divided,
+            spent_at_date_only: divided,
+            main_amount_divided: divided,
+        };
+
+        let headers = store.default_csv_headers(vec![
+            column(CsvColumnKeyInput::MainAmountMinor, true),
+            column(CsvColumnKeyInput::MainAmountMinor, false),
+            column(CsvColumnKeyInput::AmountMinor, true),
+            column(CsvColumnKeyInput::SpentAt, true),
+        ]);
+
+        assert_eq!(headers, vec!["main_amount", "main_amount_minor", "amount_minor", "spent_at"]);
         drop(store);
         remove_if_present(path);
     }

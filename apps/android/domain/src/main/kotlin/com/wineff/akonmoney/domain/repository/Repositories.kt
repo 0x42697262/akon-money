@@ -3,7 +3,6 @@ package com.wineff.akonmoney.domain.repository
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
-import com.wineff.akonmoney.domain.model.CsvColumnKey
 import com.wineff.akonmoney.domain.model.CsvExportRequest
 import com.wineff.akonmoney.domain.model.CsvExportSummary
 import com.wineff.akonmoney.domain.model.CsvImportResult
@@ -248,7 +247,7 @@ interface BackupRepository {
 }
 
 interface CsvExportRepository {
-    suspend fun defaultHeaders(): Map<CsvColumnKey, String>
+    suspend fun defaultHeaders(columns: List<CsvColumn>): List<String>
 
     suspend fun summary(request: CsvExportRequest): CsvExportSummary
 

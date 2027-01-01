@@ -72,13 +72,19 @@ impl CsvColumnKey {
 }
 
 impl CsvColumnConfig {
-    fn default_header(&self) -> &'static str {
+    /// The header written when the column's own header is blank; it follows the column's flags.
+    pub fn default_header(&self) -> &'static str {
         if self.key == CsvColumnKey::MainAmountMinor && self.main_amount_divided {
             CSV_HEADER_MAIN_AMOUNT
         } else {
             self.key.default_header()
         }
     }
+}
+
+/// The header each column writes when its own header is blank.
+pub fn default_headers(columns: &[CsvColumnConfig]) -> Vec<String> {
+    columns.iter().map(|column| column.default_header().to_string()).collect()
 }
 
 /// The full column set in default order, with default headers.
