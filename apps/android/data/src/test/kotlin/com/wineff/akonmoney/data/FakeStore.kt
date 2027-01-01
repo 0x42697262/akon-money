@@ -188,8 +188,8 @@ open class FakeStore : StoreInterface {
         return usualNext
     }
 
-    override fun dismissUsuallyNext(group: String, member: String, today: String, zoneId: String) {
-        usualNextDismissed += listOf(group, member, today, zoneId)
+    override fun dismissUsuallyNext(member: String, today: String, zoneId: String) {
+        usualNextDismissed += listOf(member, today, zoneId)
     }
 
     override fun findDuplicates(rows: List<DuplicateQueryInput>, zoneId: String): List<ReceiptDuplicateOut> =

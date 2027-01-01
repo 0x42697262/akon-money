@@ -27,7 +27,6 @@ private val TODAY: LocalDate = LocalDate.of(2026, 11, 15)
 class UsuallyNextRepositoryTest {
     private val fee =
         UsualNextOut(
-            group = "00000000000000ab",
             member = "00000000000000cd",
             note = "Fee · InstaPay",
             amountMinor = 1_000,
@@ -50,7 +49,6 @@ class UsuallyNextRepositoryTest {
         assertEquals(
             listOf(
                 UsualNext(
-                    group = "00000000000000ab",
                     member = "00000000000000cd",
                     note = "Fee · InstaPay",
                     amountMinor = 1_000,
@@ -78,7 +76,7 @@ class UsuallyNextRepositoryTest {
         repository.dismiss(found, TODAY)
 
         assertEquals(
-            listOf(listOf("00000000000000ab", "00000000000000cd", "2026-11-15", "Asia/Manila")),
+            listOf(listOf("00000000000000cd", "2026-11-15", "Asia/Manila")),
             store.usualNextDismissed,
         )
     }
@@ -92,7 +90,7 @@ class UsuallyNextRepositoryTest {
         val collected = async { repository.predictions(TODAY).take(2).toList() }
         advanceUntilIdle()
 
-        repository.dismiss(UsualNext("g", "m", "", 0, Currency("PHP", "₱", 2, true), emptyList(), 0, ""), TODAY)
+        repository.dismiss(UsualNext("m", "", 0, Currency("PHP", "₱", 2, true), emptyList(), 0, ""), TODAY)
 
         assertEquals(
             listOf(emptyList(), listOf("Fee · InstaPay")),

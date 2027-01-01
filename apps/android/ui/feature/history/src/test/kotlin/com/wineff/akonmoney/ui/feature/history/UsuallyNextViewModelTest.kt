@@ -49,7 +49,6 @@ private val TODAYS =
     )
 
 private fun usual(member: String, note: String, minor: Long, currency: Currency = PHP, vararg tagIds: Long) = UsualNext(
-    group = "00000000000000ab",
     member = member,
     note = note,
     amountMinor = minor,

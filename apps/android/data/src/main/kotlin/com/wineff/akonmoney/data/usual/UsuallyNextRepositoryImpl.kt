@@ -25,12 +25,11 @@ internal class UsuallyNextRepositoryImpl(private val runner: CoreRunner) : Usual
         }
 
     override suspend fun dismiss(prediction: UsualNext, today: LocalDate) = runner.write {
-        store.dismissUsuallyNext(prediction.group, prediction.member, today.toString(), zoneId())
+        store.dismissUsuallyNext(prediction.member, today.toString(), zoneId())
     }
 }
 
 private fun UsualNextOut.toDomain(currencies: CurrencyTable): UsualNext = UsualNext(
-    group = group,
     member = member,
     note = note,
     amountMinor = amountMinor,
