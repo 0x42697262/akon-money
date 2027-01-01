@@ -35,9 +35,7 @@ remembered must sync without weakening ADR 0029.
   sessions (`MIN_TOGETHER`) and more than half of them ("usually", the same share as ADR 0034's
   usual tags), the most shared first, at most 5 (`MAX_GROUP_MEMBERS` 6 with the member). The member
   and its companions are its group. A member's id is a 64-bit FNV-1a hash of its key (an
-  identifier, not a secret), and a group's id is the id of the member saved today that starts it,
-  so dismissals and a stop follow that member when its companions change (a companion that
-  drops out or a new one that comes in leaves a stopped group stopped). A coffee bought every
+  identifier, not a secret). A coffee bought every
   day with a croissant on 3 of 6 days predicts nothing; every croissant came with a coffee, so a
   croissant predicts the coffee.
 - **Predictions** (`UsualNext`): when a member was saved today (the device zone's date), its
@@ -51,26 +49,34 @@ remembered must sync without weakening ADR 0029.
   the ones that end before today's first expense, so what is saved today never changes the
   counts. A member two saved members predict keeps the larger count. Nothing is predicted from
   fewer than 3 shared sessions, from a day with nothing saved, or for a member saved today.
-- **Dismissals** (decision 57), the synced `app_state` key `akon-money:usually-next-dismissals:v1`
-  (`crates/store/src/usually_next_json.rs`): a compact JSON list, the latest group first,
-  `[{"group":"<16 hex>","date":"YYYY-MM-DD","streak":1,"hidden":["<16 hex>"]}]`. ✕ hides that
-  member for the day (any group predicting it). Three dismissals in a row stop the group
-  (`STOP_AFTER`): one dismissal a day counts, and a day on which a member of the group was saved
-  without a dismissal breaks the row (the streak starts again at 1). A stopped group stays stopped,
-  whatever its companions become.
-  The value is typed: anything that is not exactly this shape (an unknown field, a repeated group,
-  a streak outside 1 to 3, a date not written `YYYY-MM-DD`, more than 32 groups or 5 hidden members,
-  more than 8 KiB) reads as no dismissals. A 33rd group forgets the oldest stopped group (the
-  oldest date, then the lowest id), else the oldest group by date, never the record just written. The full list stays under 8 KiB, far under the 64 KiB sync op limit. A dismissal that is
-  no longer one of today's predictions writes nothing. The write runs in one transaction with its
+- **Dismissals** (decision 57; per predicted member, the coordinator's decision in review round
+  3), the synced `app_state` key `akon-money:usually-next-dismissals:v1`
+  (`crates/store/src/usually_next_json.rs`): a compact JSON list, the latest record first,
+  `[{"member":"<16 hex>","date":"YYYY-MM-DD","streak":1}]`, one record per predicted member (the
+  suggested expense's note words, or its tag set for a generic note), whatever saved expense
+  predicts it. ✕ hides that member for the day, from every trigger. Three dismissals in a row stop
+  that member (`STOP_AFTER`): it is never suggested again, by any trigger. One dismissal a day
+  counts, and only a day on which the member itself was saved (accepted, by ＋ or by hand) breaks
+  its row (the streak starts again at 1). Accepting or dismissing another member changes nothing
+  for it: ✕ on "Fee · InstaPay" on three days in a row, with ＋ on "Fee · Pag-IBIG MP2" each day,
+  stops only InstaPay, even when the MP2 fee is then saved and would predict it, and the MP2 fee
+  stays suggested. (Rounds 1 and 2 counted per group, then per trigger: a stop either swept the
+  accepted fee along or came back through a second trigger saved the same day.) The value is
+  typed: anything that is not exactly this shape (an unknown field, a repeated member, a streak
+  outside 1 to 3, a date not written `YYYY-MM-DD`, more than 32 records, more than 8 KiB) reads as
+  no dismissals. A 33rd record forgets the oldest stopped member (the oldest date, then the
+  lowest id), else the oldest record by date, never the record just written (even when it is
+  older than the rest, as a record from a device whose clock is behind). The full list stays under
+  3 KiB, far under the 64 KiB sync op limit. A dismissal of a member that is not predicted today,
+  or already dismissed today, writes nothing. The write runs in one transaction with its
   sync capture, like every setting; it syncs as its exact string (`docs/sync-app-state.md`) and
   the last writer wins. Two devices dismissing offline keep the later list (the list caveat
   there): one ✕ or one streak step is lost, so a row comes back once or a stop comes a day later.
-  A device that was offline for long and writes its old copy replaces the whole list, so groups
-  stopped on the other device predict again until they are stopped again. No expense is at risk;
+  A device that was offline for long and writes its old copy replaces the whole list, so members
+  stopped on the other device are suggested again until they are stopped again. No expense is at risk;
   the owner accepted last writer wins for this setting (review round 2). Ids hash note words and,
-  for generic notes, tag ids: a renamed note or a renumbered tag makes a new member, whose group
-  starts without dismissals.
+  for generic notes, tag ids: a renamed note or a renumbered tag makes a new member, which starts
+  without dismissals.
 - **Index and budget**: `NextIndex` is built in one pass over every expense (members, sessions);
   the FFI `Store` keeps it in a `Cache` with ADR 0034's stamp (the TEMP write counter and
   `PRAGMA data_version`), so it is rebuilt only after an expense or tag write or another
@@ -80,7 +86,7 @@ remembered must sync without weakening ADR 0029.
   the 5 ms budget in a release build and ten times it in a debug build, so a loaded machine does
   not make it flake (`docs/facts.md` F-95).
 - **FFI**: `Store::usually_next(today, zone_id, payee_mode)` and
-  `Store::dismiss_usually_next(group, member, today, zone_id)`; a bad date is
+  `Store::dismiss_usually_next(member, today, zone_id)`; a bad date is
   `ReportDateInvalid`, a bad zone `ZoneUnknown`.
 - **History** (`:ui:feature:history`): the predictions are ghost rows right under the Today header
   of the Timeline: a dashed primary outline, the first tag's icon dimmed, the note, "Usually next ·"
