@@ -13,10 +13,10 @@ use crate::extended::{ExtendedOptionsInput, ExtendedReportOut, Units};
 use crate::impulse::{ImpulseOptionsInput, ImpulseOut};
 use crate::momentum::{MomentumOptionsInput, MomentumOut};
 use crate::records::{
-    AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvImportOut, CurrencyOut, CurrencyRateInput,
-    DateRangeInput, DaySummaryOut, DbStatsOut, DrillFilterInput, DrillPartInput, ExpensePageOut, ExpenseQueryInput,
-    ExpenseRecordOut, GroupByInput, NewExpenseInput, NewTagInput, RateInputRecord, RateNeedOut, RestoreOutcomeOut,
-    StoredRateOut, TagOut, TagUsageOut, UndatedExpenseOut,
+    AppStateEntryOut, BackupSummaryOut, CsvColumnConfigOut, CsvExportFilterInput, CsvExportSummaryOut, CsvImportOut,
+    CsvSeparatorInput, CurrencyOut, CurrencyRateInput, DateRangeInput, DaySummaryOut, DbStatsOut, DrillFilterInput,
+    DrillPartInput, ExpensePageOut, ExpenseQueryInput, ExpenseRecordOut, GroupByInput, NewExpenseInput, NewTagInput,
+    RateInputRecord, RateNeedOut, RestoreOutcomeOut, StoredRateOut, TagOut, TagUsageOut, UndatedExpenseOut,
 };
 use crate::reports::{
     AnalyticsReportOut, CategorySeriesOut, DrillDownOut, IncomeStepInput, LifestyleInflationOut, MonthCurveOut,
@@ -108,6 +108,16 @@ fn now() -> DateTime<Utc> {
 fn date_of(text: &str) -> Result<NaiveDate, FfiError> {
     analytics::calendar::parse_date(text)
         .ok_or_else(|| FfiError::invalid(ErrorCode::ReportDateInvalid { value: text.to_string() }))
+}
+
+fn csv_filter_of(input: CsvExportFilterInput) -> Result<store::models::CsvExportFilter, FfiError> {
+    Ok(store::models::CsvExportFilter {
+        from: input.from.as_deref().map(date_of).transpose()?,
+        to: input.to.as_deref().map(date_of).transpose()?,
+        include_tag_ids: input.include_tag_ids,
+        exclude_tag_ids: input.exclude_tag_ids,
+        currency_code: input.currency_code,
+    })
 }
 
 #[cfg(test)]
@@ -389,6 +399,36 @@ impl Store {
         let config: Vec<store::models::CsvColumnConfig> =
             columns.into_iter().map(store::models::CsvColumnConfig::from).collect();
         Ok(store::read::csv_export::csv_bytes(&conn, &config, &zone)?)
+    }
+
+    pub fn export_csv_filtered(
+        &self,
+        columns: Vec<CsvColumnConfigOut>,
+        filter: CsvExportFilterInput,
+        separator: CsvSeparatorInput,
+        zone_id: String,
+    ) -> Result<Vec<u8>, FfiError> {
+        let zone = zone_of(&zone_id)?;
+        let filter = csv_filter_of(filter)?;
+        let conn = self.conn()?;
+        let config: Vec<store::models::CsvColumnConfig> =
+            columns.into_iter().map(store::models::CsvColumnConfig::from).collect();
+        Ok(store::read::csv_export::filtered_csv_bytes(&conn, &config, &filter, separator.into(), &zone)?)
+    }
+
+    pub fn csv_export_summary(
+        &self,
+        columns: Vec<CsvColumnConfigOut>,
+        filter: CsvExportFilterInput,
+        separator: CsvSeparatorInput,
+        zone_id: String,
+    ) -> Result<CsvExportSummaryOut, FfiError> {
+        let zone = zone_of(&zone_id)?;
+        let filter = csv_filter_of(filter)?;
+        let conn = self.conn()?;
+        let config: Vec<store::models::CsvColumnConfig> =
+            columns.into_iter().map(store::models::CsvColumnConfig::from).collect();
+        Ok(store::read::csv_export::summary(&conn, &config, &filter, separator.into(), &zone)?.into())
     }
 
     pub fn import_csv(&self, bytes: Vec<u8>) -> Result<i64, FfiError> {
@@ -834,8 +874,8 @@ mod tests {
     use crate::impulse::{ImpulseDayPartOut, ImpulseOptionsInput, ImpulseTrendOut};
     use crate::momentum::{MomentumOptionsInput, MomentumVerdictOut};
     use crate::records::{
-        CsvColumnConfigOut, CsvColumnKeyInput, DrillFilterInput, ExpenseQueryInput, GroupByInput, NewExpenseInput,
-        NewTagInput, SortInput,
+        CsvColumnConfigOut, CsvColumnKeyInput, CsvExportFilterInput, CsvSeparatorInput, DrillFilterInput,
+        ExpenseQueryInput, GroupByInput, NewExpenseInput, NewTagInput, SortInput,
     };
     use crate::reports::IncomeStepInput;
     use crate::store_object::Store;
@@ -2089,6 +2129,78 @@ mod tests {
 
         assert_eq!(exported(BERLIN), vec!["2026/04/01"]);
         assert_eq!(exported("Z"), vec!["2026/03/31"]);
+        drop(store);
+        remove_if_present(path);
+    }
+
+    fn spreadsheet_columns() -> Vec<CsvColumnConfigOut> {
+        [CsvColumnKeyInput::SpentAt, CsvColumnKeyInput::CurrencyCode, CsvColumnKeyInput::AmountMinor]
+            .into_iter()
+            .map(|key| CsvColumnConfigOut {
+                key,
+                header: String::new(),
+                tags_as_ids: false,
+                amount_minor_divided: true,
+                spent_at_date_only: true,
+            })
+            .collect()
+    }
+
+    fn no_filter() -> CsvExportFilterInput {
+        CsvExportFilterInput {
+            from: None,
+            to: None,
+            include_tag_ids: vec![],
+            exclude_tag_ids: vec![],
+            currency_code: None,
+        }
+    }
+
+    #[test]
+    fn a_filtered_csv_export_keeps_the_zone_dates_tags_and_currency_it_is_given() {
+        let (store, path) = new_store("csv-filtered.db");
+        let food = store
+            .create_tag(NewTagInput {
+                id: None,
+                name: "Filter food".into(),
+                color: "#FF9500".into(),
+                category: "Food".into(),
+                is_transfer: false,
+            })
+            .unwrap();
+        let tagged = |amount: i64, spent_at: &str, tags: Vec<i64>| NewExpenseInput {
+            tag_ids: tags,
+            ..expense_at(amount, spent_at)
+        };
+        store.create_expense(tagged(1_000, "2026-03-31T22:30:00Z", vec![food.id]), MANILA.into()).unwrap();
+        store.create_expense(tagged(2_050, "2026-03-15T10:00:00+08:00", vec![]), MANILA.into()).unwrap();
+        store.create_expense(tagged(3_000, "2026-02-27T10:00:00+08:00", vec![food.id]), MANILA.into()).unwrap();
+        let april =
+            CsvExportFilterInput { from: Some("2026-04-01".into()), to: Some("2026-04-30".into()), ..no_filter() };
+        let hide_food = CsvExportFilterInput { exclude_tag_ids: vec![food.id], ..no_filter() };
+
+        let text = |filter: CsvExportFilterInput, separator: CsvSeparatorInput| {
+            let bytes = store.export_csv_filtered(spreadsheet_columns(), filter, separator, MANILA.into()).unwrap();
+            String::from_utf8(bytes).unwrap().lines().skip(1).map(str::to_string).collect::<Vec<_>>()
+        };
+
+        assert_eq!(text(april, CsvSeparatorInput::Comma), vec!["2026/04/01,PHP,10.00"]);
+        assert_eq!(text(hide_food, CsvSeparatorInput::Semicolon), vec!["2026/03/15;PHP;20.50"]);
+        let summary = store
+            .csv_export_summary(spreadsheet_columns(), no_filter(), CsvSeparatorInput::Tab, MANILA.into())
+            .unwrap();
+        assert_eq!(summary.row_count, 3);
+        assert_eq!(summary.currencies, vec!["PHP".to_string()]);
+        assert_eq!(summary.preview, "spent_at\tcurrency_code\tamount_minor\n2026/04/01\tPHP\t10.00\n2026/03/15\tPHP\t20.50\n2026/02/27\tPHP\t30.00");
+        let bytes = store
+            .export_csv_filtered(spreadsheet_columns(), no_filter(), CsvSeparatorInput::Tab, MANILA.into())
+            .unwrap();
+        assert_eq!(summary.size_bytes, bytes.len() as u64);
+        let bad = CsvExportFilterInput { from: Some("April".into()), ..no_filter() };
+        assert_eq!(
+            code_of(store.csv_export_summary(spreadsheet_columns(), bad, CsvSeparatorInput::Comma, MANILA.into())),
+            ErrorCode::ReportDateInvalid { value: "April".into() }
+        );
         drop(store);
         remove_if_present(path);
     }
