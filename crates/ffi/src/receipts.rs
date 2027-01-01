@@ -202,6 +202,9 @@ pub struct ReceiptRowOut {
     pub currency_unsure: bool,
     /// The same purchase printed in the main currency: the row's exact main amount.
     pub main_amount_minor: Option<i64>,
+    /// `main_amount_minor` came from an unmarked amount (rule 3 of decision 53): the review keeps
+    /// it only when `receipt_main_amount_plausible` accepts it at the day's rate.
+    pub main_amount_candidate: bool,
     /// The manual rate that converts `amount_minor` to exactly `main_amount_minor`, for the save.
     pub exact_rate: Option<String>,
 }
@@ -382,6 +385,7 @@ fn into_out(parsed: receipt::Parse, main: &store::currency::Currency) -> Receipt
                     .main_minor
                     .and_then(|main_minor| exact_rate_of(row.amount_minor, &row.currency.code, main_minor, main)),
                 main_amount_minor: row.main_minor,
+                main_amount_candidate: row.main_candidate,
                 currency_source: source_of(row.currency.source),
                 currency_unsure: row.currency.unsure,
                 currency_code: row.currency.code,
@@ -464,6 +468,32 @@ pub fn parse_receipt(
         .local_date(&now().to_rfc3339())
         .ok_or_else(|| FfiError::invalid(ErrorCode::ZoneUnknown { zone_id: zone_id.clone() }))?;
     parse_on(page, today, &currency_code, &dollar_code)
+}
+
+/// Whether a scanned row's candidate main amount fits the day's `rate`: within
+/// `receipt::currency::PAIR_RATE_TOLERANCE_PERCENT` % of the amount converted at it (rule 3 of
+/// decision 53). False for an unknown currency or an invalid rate.
+#[uniffi::export]
+pub fn receipt_main_amount_plausible(
+    amount_minor: i64,
+    currency_code: String,
+    main_minor: i64,
+    main_code: String,
+    rate: String,
+) -> bool {
+    let (Some(currency), Some(main)) = (store::currency::lookup(&currency_code), store::currency::lookup(&main_code))
+    else {
+        return false;
+    };
+    let (Ok(amount), Ok(main_minor)) = (u64::try_from(amount_minor), u64::try_from(main_minor)) else { return false };
+    store::expression::within_percent(
+        amount,
+        currency.exponent,
+        main_minor,
+        main.exponent,
+        &rate,
+        receipt::currency::PAIR_RATE_TOLERANCE_PERCENT,
+    )
 }
 
 /// The dollars a bare "$" may be, in the order the review's menu lists them.
@@ -966,6 +996,29 @@ mod tests {
         );
         assert_eq!(totals.row_main_minor, [Some(24_500), Some(89_900), Some(44_640), Some(744_580)]);
         assert_eq!(totals.main_minor, Some(903_620));
+    }
+
+    #[test]
+    fn an_unmarked_main_side_crosses_as_a_candidate_checked_against_the_days_rate() {
+        let page = OcrPageInput {
+            width: 800,
+            height: 300,
+            lines: vec![
+                line("Dec 27, 2026", 0, 40.0),
+                line("Lunch", 1, 40.0),
+                line("PHP 250.00", 1, 580.0),
+                line("NETFLIX.COM USD 15.49", 2, 40.0),
+                line("899.00", 2, 652.0),
+            ],
+        };
+        let parsed = parse_on(page, NaiveDate::from_ymd_opt(2026, 12, 30).unwrap(), "PHP", "USD").unwrap();
+        let netflix = parsed.rows.iter().find(|row| row.currency_code == "USD").unwrap();
+        assert_eq!((netflix.amount_minor, netflix.main_amount_minor), (1_549, Some(89_900)));
+        assert!(netflix.main_amount_candidate);
+        assert_eq!(netflix.exact_rate.as_deref(), Some("58.0374"));
+        assert!(receipt_main_amount_plausible(1_549, "USD".into(), 89_900, "PHP".into(), "58.15".into()));
+        assert!(!receipt_main_amount_plausible(1_200, "EUR".into(), 1_320, "PHP".into(), "63.10".into()));
+        assert!(!receipt_main_amount_plausible(1_549, "XYZ".into(), 89_900, "PHP".into(), "58.15".into()));
     }
 
     #[test]
