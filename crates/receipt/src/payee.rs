@@ -13,7 +13,8 @@
 //! masked account, a line with a bank or wallet word or a `/` (`East West Bank`, `G-Xchange /
 //! GCash`), a line that is only a bank or wallet name (`BDO Unibank`, `Land Bank of the
 //! Philippines`, `GCash`: a named list used only to keep them out), a label line. A trailing
-//! chevron (`>`), a `(QR Code)` mark, a trailing bank name (` - BDO`, `(BPI)`), trailing numbers
+//! chevron (`>`), a `(QR Code)` mark, a trailing bank name (` - BDO`, `(BPI)`, or a bare `BPI` after
+//! at least one name word), trailing numbers
 //! (`KAPE CORNER 7408`) and masked account or phone fragments (`***456`, `+63 9** ***`) are left
 //! out; a masked name (`J** D***`) stays as printed. With only a bank left, there is no payee.
 
@@ -122,8 +123,8 @@ const BANK_FILLER: &[&str] = &[
 ];
 /// A bank name spans at most this many words (`Land Bank of the Philippines` is one name plus filler).
 const MAX_BANK_NAME_WORDS: usize = 3;
-/// A trailing bank name is dropped only when at least this many words of the name stay.
-const MIN_NAME_WORDS_LEFT: usize = 3;
+/// A trailing bank or wallet word is dropped when at least this many words of the name stay.
+const MIN_NAME_WORDS_LEFT: usize = 1;
 /// First words of the other fields of a confirmation: the payee's lines end there.
 const FIELD_WORDS: &[&str] = &[
     "FROM", "DATE", "TIME", "NOTE", "NOTES", "PURPOSE", "ACCOUNT", "ACCT", "MOBILE", "STATUS", "METHOD", "CHANNEL",
@@ -223,17 +224,30 @@ fn bank_only(text: &str) -> bool {
             .all(|(word, slot)| *slot || word.ends_with(BANK_SUFFIX) || BANK_FILLER.contains(&word.as_str()))
 }
 
+/// A bank or wallet from the list, with only filler beside it (`BPI`, `Land Bank`, `GCash`); a
+/// generic `Savings Bank` is not one, so `Some Savings Bank` stays a whole institution line.
+fn listed_bank(text: &str) -> bool {
+    let found: Vec<String> = words(text).into_iter().filter(|word| word.chars().count() > 1).collect();
+    let covered = bank_words(&found);
+    covered.iter().any(|slot| *slot)
+        && found.iter().zip(&covered).all(|(word, slot)| *slot || BANK_FILLER.contains(&word.as_str()))
+}
+
 /// A piece of an account or phone number after a name: digits and mask marks only.
 fn fragment(token: &str) -> bool {
     token.chars().all(|ch| ch.is_ascii_digit() || FRAGMENT_CHARS.contains(&ch))
         && token.chars().any(|ch| ch.is_ascii_digit() || FRAGMENT_MARKS.contains(&ch))
 }
 
-/// The name without a trailing bank name when enough of the name stays (`JUAN DELA CRUZ BPI`).
+/// The name without a trailing bare bank or wallet word, when a word of the name stays
+/// (`ANA REYES BPI`, `ANA GCash`).
 fn without_trailing_bank(name: &str) -> Option<String> {
-    let (head, last) = name.rsplit_once(' ')?;
-    let enough = head.split_whitespace().count() >= MIN_NAME_WORDS_LEFT;
-    (enough && bank_only(last)).then(|| head.trim_end().to_string())
+    let all: Vec<&str> = name.split_whitespace().collect();
+    (1..=MAX_BANK_NAME_WORDS).rev().find_map(|length| {
+        let keep = all.len().checked_sub(length).filter(|keep| *keep >= MIN_NAME_WORDS_LEFT)?;
+        let tail = all.get(keep..)?.join(" ");
+        listed_bank(&tail).then(|| all.get(..keep).map(|head| head.join(" ")))?
+    })
 }
 
 /// The printed name without a trailing chevron, `(QR Code)` mark, bank name (` - BDO`, `(BPI)`)
@@ -291,8 +305,9 @@ fn line(text: &str, has_amount: bool) -> Line {
     }
     let found = words(&name);
     let country = found.windows(COUNTRY_PHRASE.len()).any(|window| window == COUNTRY_PHRASE);
-    if name.contains('/')
+    if text.contains('/')
         || country
+        || bank_only(&text)
         || bank_only(&name)
         || found.iter().any(|word| INSTITUTION_WORDS.contains(&word.as_str()) || word.ends_with(BANK_SUFFIX))
     {

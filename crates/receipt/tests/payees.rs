@@ -204,6 +204,9 @@ fn a_bank_or_wallet_name_is_never_the_payee() {
         (vec!["JUAN DELA CRUZ - BDO"], Some("JUAN DELA CRUZ")),
         (vec!["JUAN DELA CRUZ (BPI)"], Some("JUAN DELA CRUZ")),
         (vec!["JUAN DELA CRUZ BPI 1234"], Some("JUAN DELA CRUZ")),
+        (vec!["ANA REYES BPI"], Some("ANA REYES")),
+        (vec!["ANA GCash"], Some("ANA")),
+        (vec!["ANA REYES Land Bank"], Some("ANA REYES")),
         (vec!["MERALCO"], Some("MERALCO")),
         (vec!["MAYA SANTOS"], Some("MAYA SANTOS")),
     ];
