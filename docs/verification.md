@@ -268,10 +268,10 @@ InstaPay). Names are made up.
   the tags and the note filled in; Cancel keeps the ghost row, Save replaces it.
 - [ ] ✕ on a row: it goes for today. Tomorrow, after saving the transfer again, it is back.
 - [ ] With the group saved on 7 earlier days (a day that saves only the transfer counts as a
-  session without the fees, so with only 3 the fees stop being "usual" by themselves), dismiss
-  the group's rows on three days in a row (each day: save the transfer, ✕ the rows):
-  on the fourth day nothing is predicted. With a day in between on which the fees were saved
-  (no ✕), the row starts again and the group keeps predicting.
+  session without the fees, so with only 3 the fees stop being "usual" by themselves), on three
+  days in a row save the transfer, ＋ "Fee · Pag-IBIG MP2" and ✕ "Fee · InstaPay": on the fourth
+  day only the MP2 fee is suggested, and saving it by hand does not bring InstaPay back. With a
+  day in between on which the InstaPay fee was saved, its row starts again.
 - [ ] Search "fee", filter a tag, sort by amount, group by week, drill into a day or long-press a
   row: no ghost rows; clear it: they return.
 - [ ] Only two earlier days of the group, or the fees saved 31 minutes after the transfer: nothing
@@ -282,8 +282,8 @@ InstaPay). Names are made up.
   tap ＋ twice quickly: the row goes with the first tap and only one expense is saved.
 - [ ] Leave History open past midnight (or change the phone's date), then return to the app: the
   new day's predictions show under that day's header, not yesterday's.
-- [ ] Stop a group (three days of ✕), then keep saving the transfer with only one of its fees for
-  a couple of weeks: that fee is still not suggested (a stop follows the saved member).
+- [ ] Stop both fees (three days of ✕ on each), then keep saving the transfer with only the MP2
+  fee for a couple of weeks: neither fee is suggested again (a stop is per suggested expense).
 - [ ] Settings → Tags → "Suggested tags from a payee" → "Most used tag only": each ghost row shows
   one tag; "Most common combination": the exact set used most often.
 - [ ] A fee in USD (a foreign currency with online rates): ＋ saves it with today's rate; offline
