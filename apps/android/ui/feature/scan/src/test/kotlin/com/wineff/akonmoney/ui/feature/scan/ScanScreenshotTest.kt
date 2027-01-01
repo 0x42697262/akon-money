@@ -1,12 +1,17 @@
 package com.wineff.akonmoney.ui.feature.scan
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.error.ErrorCode
@@ -41,6 +46,10 @@ import com.wineff.akonmoney.ui.feature.scan.processing.ProcessingContent
 import com.wineff.akonmoney.ui.feature.scan.processing.ProcessingState
 import com.wineff.akonmoney.ui.feature.scan.processing.ProcessingStep
 import com.wineff.akonmoney.ui.feature.scan.review.AdjustContent
+import com.wineff.akonmoney.ui.feature.scan.review.CurrencyChoice
+import com.wineff.akonmoney.ui.feature.scan.review.CurrencyChoiceKind
+import com.wineff.akonmoney.ui.feature.scan.review.CurrencyMenuActions
+import com.wineff.akonmoney.ui.feature.scan.review.CurrencyMenuItems
 import com.wineff.akonmoney.ui.feature.scan.review.DuplicateChoice
 import com.wineff.akonmoney.ui.feature.scan.review.DuplicateUi
 import com.wineff.akonmoney.ui.feature.scan.review.NewTagActions
@@ -53,6 +62,8 @@ import com.wineff.akonmoney.ui.feature.scan.review.ReviewDialog
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewLoad
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewRowUi
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewState
+import com.wineff.akonmoney.ui.feature.scan.review.RowConversion
+import com.wineff.akonmoney.ui.feature.scan.review.SelectionCurrencyContent
 import com.wineff.akonmoney.ui.feature.scan.review.SetDateContent
 import com.wineff.akonmoney.ui.feature.scan.settings.ScanningActions
 import com.wineff.akonmoney.ui.feature.scan.settings.ScanningSettingsContent
@@ -153,6 +164,71 @@ internal fun reviewState() = ReviewState(
     duplicateCount = 1,
     untaggedCount = 1,
 )
+
+internal fun currencyState() = ReviewState(
+    load = ReviewLoad.Content,
+    requestKey = "scan-3",
+    today = TODAY,
+    headerDate = RECEIPT_DATE,
+    savedCount = 5,
+    sumText = "₱394.00 + $15.49 + ¥1,200 + €118.00",
+    severalCurrencies = true,
+    mainTotalText = "₱9,185.20",
+    rows =
+    listOf(
+        uiRow(1, "Grab", "₱245.00"),
+        uiRow(2, "Netflix", "$15.49").copy(conversion = RowConversion.Exact("₱899.00")),
+        uiRow(3, "Spotify", "₱149.00"),
+        uiRow(4, "Steam", "¥1,200").copy(conversion = RowConversion.AtRate("₱446.40", RECEIPT_DATE)),
+        uiRow(5, "Hotel Paris", "€118.00").copy(conversion = RowConversion.AtRate("₱7,445.80", null)),
+    ),
+)
+
+internal fun dollarState() = ReviewState(
+    load = ReviewLoad.Content,
+    requestKey = "scan-4",
+    today = TODAY,
+    headerDate = RECEIPT_DATE,
+    savedCount = 2,
+    sumText = "$16.50",
+    mainTotalText = "₱959.48",
+    rows =
+    listOf(
+        uiRow(1, "Burger", "$12.50").copy(
+            conversion = RowConversion.AtRate("₱726.88", RECEIPT_DATE),
+            unsureDollar = true,
+        ),
+        uiRow(
+            2,
+            "Fries",
+            "$4.00",
+        ).copy(conversion = RowConversion.AtRate("₱232.60", RECEIPT_DATE), unsureDollar = true),
+    ),
+)
+
+private val FOUND_CHOICES =
+    listOf(
+        CurrencyChoice("EUR", "€", CurrencyChoiceKind.Found, selected = true),
+        CurrencyChoice("PHP", "₱", CurrencyChoiceKind.Main, selected = false),
+        CurrencyChoice("USD", "$", CurrencyChoiceKind.Recent, selected = false),
+        CurrencyChoice("JPY", "¥", CurrencyChoiceKind.Recent, selected = false),
+    )
+
+private val DOLLAR_CHOICES =
+    listOf(
+        CurrencyChoice("USD", "$", CurrencyChoiceKind.MostUsedDollar, selected = true),
+        CurrencyChoice("SGD", "S$", CurrencyChoiceKind.Dollar, selected = false),
+        CurrencyChoice("AUD", "A$", CurrencyChoiceKind.Dollar, selected = false),
+        CurrencyChoice("HKD", "HK$", CurrencyChoiceKind.Dollar, selected = false),
+    )
+
+private val SELECTION_CHOICES =
+    listOf(
+        CurrencyChoice("PHP", "₱", CurrencyChoiceKind.Main, selected = false),
+        CurrencyChoice("USD", "$", CurrencyChoiceKind.Recent, selected = false),
+        CurrencyChoice("EUR", "€", CurrencyChoiceKind.Recent, selected = false),
+        CurrencyChoice("JPY", "¥", CurrencyChoiceKind.Recent, selected = false),
+    )
 
 internal fun transferState(failed: Boolean = false) = ReviewState(
     load = ReviewLoad.Content,
@@ -388,6 +464,92 @@ class ScanScreenshotTest {
             ReviewActions(),
             SnackbarHostState(),
         )
+    }
+
+    @Test
+    @Config(qualifiers = TALL_QUALIFIERS)
+    fun reviewCurrencies() = capture("review-currencies") {
+        ReviewContent(currencyState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    @Config(qualifiers = TALL_QUALIFIERS)
+    fun reviewCurrenciesDark() = capture("review-currencies-dark", ThemeMode.Dark) {
+        ReviewContent(currencyState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun reviewCurrenciesLargeText() = capture("review-currencies-200") {
+        ReviewContent(currencyState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    fun reviewBareDollar() = capture("review-dollar") {
+        ReviewContent(dollarState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    fun reviewBareDollarDark() = capture("review-dollar-dark", ThemeMode.Dark) {
+        ReviewContent(dollarState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun reviewBareDollarLargeText() = capture("review-dollar-200") {
+        ReviewContent(dollarState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    fun currencyMenu() = capture("menu-currency") { MenuCard(FOUND_CHOICES) }
+
+    @Test
+    fun currencyMenuDark() = capture("menu-currency-dark", ThemeMode.Dark) { MenuCard(FOUND_CHOICES) }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun currencyMenuLargeText() = capture("menu-currency-200") { MenuCard(FOUND_CHOICES) }
+
+    @Test
+    fun dollarMenu() = capture("menu-currency-dollar") { MenuCard(DOLLAR_CHOICES) }
+
+    @Test
+    fun dollarMenuDark() = capture("menu-currency-dollar-dark", ThemeMode.Dark) { MenuCard(DOLLAR_CHOICES) }
+
+    @Test
+    fun selectionCurrencySheet() = capture("sheet-currency-selection") { SelectionSheet() }
+
+    @Test
+    fun selectionCurrencySheetDark() = capture("sheet-currency-selection-dark", ThemeMode.Dark) { SelectionSheet() }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun selectionCurrencySheetLargeText() = capture("sheet-currency-selection-200") { SelectionSheet() }
+
+    @Composable
+    private fun MenuCard(choices: List<CurrencyChoice>) {
+        Box(modifier = Modifier.fillMaxSize()) { MenuSurface(choices) }
+    }
+
+    @Composable
+    private fun MenuSurface(choices: List<CurrencyChoice>) {
+        Surface(
+            shape = MaterialTheme.shapes.extraSmall,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = MENU_ELEVATION.dp,
+            modifier = Modifier.padding(MENU_MARGIN.dp).width(MENU_WIDTH.dp),
+        ) {
+            Column(modifier = Modifier.padding(vertical = MENU_PADDING.dp)) {
+                CurrencyMenuItems(choices, CurrencyMenuActions())
+            }
+        }
+    }
+
+    @Composable
+    private fun SelectionSheet() {
+        AdaptiveSheetContent(isTabletUi = false, enableImplicitDismiss = true, onDismissRequest = {}) {
+            SelectionCurrencyContent(2, SELECTION_CHOICES, {}, {})
+        }
     }
 
     @Test
@@ -633,6 +795,10 @@ class ScanScreenshotTest {
     }
 
     private companion object {
+        const val MENU_ELEVATION = 3
+        const val MENU_MARGIN = 16
+        const val MENU_WIDTH = 240
+        const val MENU_PADDING = 8
         const val PREVIEW_INK = -0xcccccd
         const val PREVIEW_PAPER = -0x0b0b0c
         const val PREVIEW_TABLE = -0xa5a5a6

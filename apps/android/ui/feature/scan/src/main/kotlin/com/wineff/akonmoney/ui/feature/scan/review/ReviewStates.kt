@@ -23,7 +23,10 @@ internal data class ReviewInputs(
     val currencies: List<Currency>,
     val sharedMax: Int,
     val today: LocalDate,
+    val menus: CurrencyMenus = CurrencyMenus(),
 )
+
+internal data class CurrencyMenus(val recent: List<String> = emptyList(), val dollars: List<String> = emptyList())
 
 internal object ReviewStates {
     private val NOTICES =
@@ -54,8 +57,9 @@ internal object ReviewStates {
             today = inputs.today,
             headerDate = headerDate,
             savedCount = saved.size,
-            sumText = money(totals?.sumMinor ?: 0, pageCurrency),
-            otherCurrencyCount = totals?.otherCurrencyCount ?: 0,
+            sumText = sumText(inputs, pageCurrency),
+            severalCurrencies = (totals?.byCurrency?.size ?: 0) > 1,
+            mainTotalText = mainTotalText(inputs, saved),
             reconciliation = reconciliation(review, totals, pageCurrency),
             sharedNote = review.sharedNote,
             sharedNoteOpen = review.sharedNoteOpen,
@@ -82,8 +86,109 @@ internal object ReviewStates {
             tagGroups = inputs.groups,
             categories = inputs.categories,
             picker = inputs.flags.picker,
+            currencyChoices = currencyChoices(inputs),
+            allCurrencies = allCurrencies(inputs),
         )
     }
+
+    private fun sumText(inputs: ReviewInputs, page: Currency): String {
+        val totals = inputs.derived.totals
+        val parts = totals?.byCurrency.orEmpty()
+        if (parts.isEmpty()) return money(totals?.sumMinor ?: 0, page)
+        return parts.joinToString(SUM_SEPARATOR) { part ->
+            money(part.sumMinor ?: 0, currencyOf(inputs.currencies, part.currencyCode))
+        }
+    }
+
+    private fun mainTotalText(inputs: ReviewInputs, saved: List<SavedRow>): String? {
+        val main = inputs.review.mainCurrency
+        val total = inputs.derived.totals?.mainMinor
+        return total?.takeIf { saved.any { it.currencyCode != main } }?.let {
+            money(it, currencyOf(inputs.currencies, main))
+        }
+    }
+
+    private fun conversionOf(inputs: ReviewInputs, row: SavedRow): RowConversion? {
+        val main = inputs.review.mainCurrency
+        if (row.currencyCode == main) return null
+        val key = ReviewViewModel.RateKey(row.currencyCode, row.date ?: inputs.today)
+        val mainMinor = inputs.derived.mains[row.id]
+        val mainText = mainMinor?.let { money(it, currencyOf(inputs.currencies, main)) }
+        return when {
+            mainText != null && row.mainAmountMinor != null -> RowConversion.Exact(mainText)
+
+            mainText != null ->
+                RowConversion.AtRate(
+                    mainText,
+                    (row.exchangeRate?.date ?: inputs.derived.rates[key]?.date)?.takeIf { it != inputs.today },
+                )
+
+            inputs.derived.rates.containsKey(key) -> RowConversion.NoRate(row.currencyCode)
+
+            else -> null
+        }
+    }
+
+    private fun currencyChoices(inputs: ReviewInputs): List<CurrencyChoice> {
+        val review = inputs.review
+        return when (val open = inputs.flags.dialog) {
+            is ReviewDialog.CurrencyMenu -> {
+                val row = review.rows.firstOrNull { it.id == open.rowId } ?: return emptyList()
+                if (row.unsure) dollarChoices(inputs, row) else rowChoices(inputs, row)
+            }
+
+            is ReviewDialog.SelectionCurrency ->
+                (
+                    listOf(review.mainCurrency to CurrencyChoiceKind.Main) +
+                        inputs.menus.recent.map { it to CurrencyChoiceKind.Recent }
+                    )
+                    .distinctBy { it.first }
+                    .map { (code, kind) -> choice(inputs, code, kind, selected = false) }
+
+            else -> emptyList()
+        }
+    }
+
+    private fun rowChoices(inputs: ReviewInputs, row: SavedRow): List<CurrencyChoice> {
+        val listed =
+            (
+                listOfNotNull(row.foundCurrency?.let { it to CurrencyChoiceKind.Found }) +
+                    listOf(inputs.review.mainCurrency to CurrencyChoiceKind.Main) +
+                    inputs.menus.recent.map { it to CurrencyChoiceKind.Recent }
+                )
+                .distinctBy { it.first }
+        val withCurrent =
+            if (listed.any { it.first == row.currencyCode }) {
+                listed
+            } else {
+                listOf(row.currencyCode to CurrencyChoiceKind.None) + listed
+            }
+        return withCurrent.map { (code, kind) -> choice(inputs, code, kind, code == row.currencyCode) }
+    }
+
+    private fun dollarChoices(inputs: ReviewInputs, row: SavedRow): List<CurrencyChoice> {
+        val mostUsed = row.foundCurrency ?: row.currencyCode
+        return (listOf(mostUsed) + inputs.menus.dollars).distinct().take(ScanConstants.DOLLAR_MENU_SIZE).map { code ->
+            val kind = if (code == mostUsed) CurrencyChoiceKind.MostUsedDollar else CurrencyChoiceKind.Dollar
+            choice(inputs, code, kind, code == row.currencyCode)
+        }
+    }
+
+    private fun allCurrencies(inputs: ReviewInputs): List<CurrencyChoice> {
+        val open = inputs.flags.dialog as? ReviewDialog.AllCurrencies ?: return emptyList()
+        val chosen = inputs.review.rows.filter { it.id in open.rowIds }.map { it.currencyCode }.distinct()
+        return inputs.currencies.map { currency ->
+            CurrencyChoice(
+                currency.code,
+                currency.symbol,
+                CurrencyChoiceKind.None,
+                chosen.singleOrNull() == currency.code,
+            )
+        }
+    }
+
+    private fun choice(inputs: ReviewInputs, code: String, kind: CurrencyChoiceKind, selected: Boolean) =
+        CurrencyChoice(code, currencyOf(inputs.currencies, code).symbol, kind, selected)
 
     private fun rowUi(inputs: ReviewInputs, row: SavedRow, headerDate: LocalDate?): ReviewRowUi {
         val tagsById = inputs.tags.associateBy { it.id }
@@ -105,6 +210,8 @@ internal object ReviewStates {
             duplicate = found?.takeIf { row.duplicate != DuplicateChoice.Kept }?.let { DuplicateUi(it, row.duplicate) },
             noteShortened = row.customNote == null && inputs.derived.notes[row.id]?.shortened == true,
             selected = inputs.flags.selection?.contains(row.id) == true,
+            conversion = conversionOf(inputs, row),
+            unsureDollar = row.unsure,
         )
     }
 
@@ -141,6 +248,8 @@ internal object ReviewStates {
 
     private fun currencyOf(currencies: List<Currency>, code: String): Currency =
         currencies.firstOrNull { it.code == code } ?: Currency(code, code, ScanConstants.DEFAULT_EXPONENT, false)
+
+    private const val SUM_SEPARATOR = " + "
 
     private fun money(minor: Long, currency: Currency): String =
         formatMoney(minor, currency.format(), FractionMode.Always)

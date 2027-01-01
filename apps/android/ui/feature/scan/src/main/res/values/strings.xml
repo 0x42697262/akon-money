@@ -60,10 +60,6 @@
         <item quantity="one">%1$d expense · %2$s</item>
         <item quantity="other">%1$d expenses · %2$s</item>
     </plurals>
-    <plurals name="review_other_currency">
-        <item quantity="one">%d row in another currency is not in this total</item>
-        <item quantity="other">%d rows in other currencies are not in this total</item>
-    </plurals>
     <string name="review_shared_note">Note for every row</string>
     <string name="review_shared_note_remove">Remove the note for every row</string>
     <string name="review_shared_note_example">Each note becomes “%1$s”</string>
@@ -92,6 +88,31 @@
     <string name="review_gesture_hint">Tap a row to edit. Swipe to delete. Long-press to select.</string>
     <string name="review_gesture_hint_no_swipe">Tap a row to edit. Long-press to select.</string>
     <string name="review_no_note">No note</string>
+    <string name="review_main_total">≈ %1$s in your main currency</string>
+    <string name="review_rate_today">≈ %1$s at today\'s rate</string>
+    <string name="review_rate_on">≈ %1$s at the %2$s rate</string>
+    <string name="review_rate_exact">= %1$s from the screenshot (exact)</string>
+    <string name="review_rate_missing">No %1$s rate yet · tap the row to set one</string>
+    <string name="review_unsure_dollar">\"$\" could be another dollar · tap the amount</string>
+    <string name="review_currency_amount">%1$s, change the currency</string>
+    <string name="review_currency_found">Found on the screenshot</string>
+    <string name="review_currency_main">Main currency</string>
+    <string name="review_currency_recent">Recent</string>
+    <string name="review_currency_most_used_dollar">Your most used dollar</string>
+    <string name="review_currency_all">All currencies…</string>
+    <string name="review_currency_row">%1$s · %2$s</string>
+    <string name="review_set_currency">Set currency</string>
+    <string name="review_currency_selection_text">Only the selected rows change.</string>
+    <string name="review_all_currencies_title">All currencies</string>
+    <string name="review_dollar_usd">US dollar</string>
+    <string name="review_dollar_sgd">Singapore dollar</string>
+    <string name="review_dollar_aud">Australian dollar</string>
+    <string name="review_dollar_hkd">Hong Kong dollar</string>
+    <string name="review_dollar_cad">Canadian dollar</string>
+    <string name="review_dollar_nzd">New Zealand dollar</string>
+    <string name="review_dollar_twd">New Taiwan dollar</string>
+    <string name="review_dollar">Dollar</string>
+    <string name="review_reason_converted">Same amount in your main currency</string>
     <string name="review_kind_tax">Tax</string>
     <string name="review_kind_service">Service</string>
     <string name="review_no_date">%1$s · no date found</string>
@@ -141,6 +162,18 @@
         <item quantity="other">%d rows have no tag</item>
     </plurals>
     <string name="review_show">Show</string>
+    <plurals name="review_currency_title_rows">
+        <item quantity="one">Currency for %d row</item>
+        <item quantity="other">Currency for %d rows</item>
+    </plurals>
+    <plurals name="review_currency_set">
+        <item quantity="one">Currency set on %d row</item>
+        <item quantity="other">Currency set on %d rows</item>
+    </plurals>
+    <plurals name="review_save_rows">
+        <item quantity="one">Save %d expense</item>
+        <item quantity="other">Save %d expenses</item>
+    </plurals>
     <plurals name="review_save">
         <item quantity="one">Save %1$d expense · %2$s</item>
         <item quantity="other">Save %1$d expenses · %2$s</item>

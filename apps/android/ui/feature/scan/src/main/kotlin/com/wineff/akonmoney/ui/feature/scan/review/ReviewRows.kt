@@ -2,18 +2,24 @@ package com.wineff.akonmoney.ui.feature.scan.review
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,12 +32,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
@@ -54,6 +67,11 @@ private val BoxShape = RoundedCornerShape(12.dp)
 private val BadgeShape = RoundedCornerShape(6.dp)
 private val ClearSize = 48.dp
 private val ClearIconSize = 18.dp
+private val AmountShape = RoundedCornerShape(6.dp)
+private val AmountPadding = 4.dp
+private val DottedStroke = 1.dp
+private val DottedGap = 2.dp
+private val SymbolWidth = 28.dp
 private const val SKIPPED_ALPHA = 0.6f
 private const val UNCHECKED_ALPHA = 0.75f
 
@@ -72,10 +90,25 @@ class ReviewRowActions(
     val onSkip: (Long) -> Unit = {},
     val onKeep: (Long) -> Unit = {},
     val onDelete: (Long) -> Unit = {},
+    val onCurrency: (Long) -> Unit = {},
+    val menu: CurrencyMenuActions = CurrencyMenuActions(),
+)
+
+@Stable
+class CurrencyMenuActions(
+    val onPick: (String) -> Unit = {},
+    val onAll: () -> Unit = {},
+    val onDismiss: () -> Unit = {},
 )
 
 @Composable
-fun ReviewRowItem(row: ReviewRowUi, selecting: Boolean, highlighted: Boolean, actions: ReviewRowActions) {
+fun ReviewRowItem(
+    row: ReviewRowUi,
+    selecting: Boolean,
+    highlighted: Boolean,
+    actions: ReviewRowActions,
+    menu: List<CurrencyChoice>? = null,
+) {
     val skipped = row.duplicate?.choice == DuplicateChoice.Skipped
     val background by animateColorAsState(
         if (highlighted) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background,
@@ -118,7 +151,8 @@ fun ReviewRowItem(row: ReviewRowUi, selecting: Boolean, highlighted: Boolean, ac
                 ),
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
         ) {
-            TitleLine(row, skipped)
+            TitleLine(row, skipped, selecting, actions, menu)
+            CurrencyLines(row)
             MetaLine(row)
             if (row.flag != null && row.flag != ScanRowFlag.VatInside) WarmText(stringResource(flagText(row.flag)))
             if (row.flag == ScanRowFlag.VatInside) VatLine(row, actions)
@@ -129,7 +163,13 @@ fun ReviewRowItem(row: ReviewRowUi, selecting: Boolean, highlighted: Boolean, ac
 }
 
 @Composable
-private fun TitleLine(row: ReviewRowUi, skipped: Boolean) {
+private fun TitleLine(
+    row: ReviewRowUi,
+    skipped: Boolean,
+    selecting: Boolean,
+    actions: ReviewRowActions,
+    menu: List<CurrencyChoice>?,
+) {
     Row(verticalAlignment = Alignment.Top) {
         FlowRow(
             modifier = Modifier.weight(1f),
@@ -144,13 +184,146 @@ private fun TitleLine(row: ReviewRowUi, skipped: Boolean) {
             )
             kindLabel(row.kind)?.let { Badge(stringResource(it)) }
         }
-        Text(
-            text = row.amountText,
-            style = MaterialTheme.typography.bodyLarge,
-            textDecoration = if (skipped) TextDecoration.LineThrough else null,
-            modifier = Modifier.padding(start = MaterialTheme.padding.small),
+        Box(modifier = Modifier.padding(start = MaterialTheme.padding.small)) {
+            Amount(row, skipped, onClick = {
+                if (selecting) actions.onToggleSelected(row.id) else actions.onCurrency(row.id)
+            })
+            CurrencyMenu(menu, actions.menu)
+        }
+    }
+}
+
+@Composable
+private fun Amount(row: ReviewRowUi, skipped: Boolean, onClick: () -> Unit) {
+    val warn = MaterialTheme.akonColors.warn
+    val description = stringResource(R.string.review_currency_amount, row.amountText)
+    Text(
+        text = row.amountText,
+        style = MaterialTheme.typography.bodyLarge,
+        color = if (row.unsureDollar) warn else Color.Unspecified,
+        textDecoration = if (skipped) TextDecoration.LineThrough else null,
+        modifier =
+        Modifier
+            .outdent(AmountPadding)
+            .clip(AmountShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
+            .then(if (row.unsureDollar) Modifier.dottedUnderline(warn) else Modifier)
+            .padding(horizontal = AmountPadding)
+            .testTag(TestTags.SCAN_REVIEW_AMOUNT_PREFIX + row.id),
+    )
+}
+
+private fun Modifier.outdent(horizontal: Dp): Modifier = layout { measurable, constraints ->
+    val inset = horizontal.roundToPx()
+    val placeable = measurable.measure(constraints)
+    layout((placeable.width - inset - inset).coerceAtLeast(0), placeable.height) { placeable.place(-inset, 0) }
+}
+
+private fun Modifier.dottedUnderline(color: Color): Modifier = drawBehind {
+    val y = size.height - DottedStroke.toPx()
+    drawLine(
+        color = color,
+        start = Offset(AmountPadding.toPx(), y),
+        end = Offset(size.width - AmountPadding.toPx(), y),
+        strokeWidth = DottedStroke.toPx(),
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(DottedStroke.toPx(), DottedGap.toPx())),
+    )
+}
+
+@Composable
+private fun CurrencyMenu(choices: List<CurrencyChoice>?, actions: CurrencyMenuActions) {
+    DropdownMenu(expanded = choices != null, onDismissRequest = actions.onDismiss) {
+        CurrencyMenuItems(choices.orEmpty(), actions)
+    }
+}
+
+@Composable
+fun CurrencyMenuItems(choices: List<CurrencyChoice>, actions: CurrencyMenuActions) {
+    choices.forEach { choice ->
+        DropdownMenuItem(
+            text = {
+                Column {
+                    Text(text = choice.code, style = MaterialTheme.typography.bodyLarge)
+                    choiceLabel(choice)?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            onClick = { actions.onPick(choice.code) },
+            leadingIcon = {
+                Text(
+                    text = choice.symbol.trim(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.widthIn(min = SymbolWidth),
+                )
+            },
+            trailingIcon = {
+                if (choice.selected) Icon(AkonIcons.Check, contentDescription = null)
+            },
+            modifier = Modifier.testTag(TestTags.SCAN_REVIEW_CURRENCY_PREFIX + choice.code),
         )
     }
+    HorizontalDivider()
+    DropdownMenuItem(
+        text = { Text(text = stringResource(R.string.review_currency_all)) },
+        onClick = actions.onAll,
+        leadingIcon = { Icon(AkonIcons.Search, contentDescription = null) },
+        modifier = Modifier.testTag(TestTags.SCAN_REVIEW_ALL_CURRENCIES),
+    )
+}
+
+@Composable
+internal fun choiceLabel(choice: CurrencyChoice): String? = when (choice.kind) {
+    CurrencyChoiceKind.Found -> stringResource(R.string.review_currency_found)
+    CurrencyChoiceKind.Main -> stringResource(R.string.review_currency_main)
+    CurrencyChoiceKind.Recent -> stringResource(R.string.review_currency_recent)
+    CurrencyChoiceKind.MostUsedDollar -> stringResource(R.string.review_currency_most_used_dollar)
+    CurrencyChoiceKind.Dollar -> stringResource(DOLLAR_NAMES[choice.code] ?: R.string.review_dollar)
+    CurrencyChoiceKind.None -> null
+}
+
+private val DOLLAR_NAMES: Map<String, Int> =
+    mapOf(
+        "USD" to R.string.review_dollar_usd,
+        "SGD" to R.string.review_dollar_sgd,
+        "AUD" to R.string.review_dollar_aud,
+        "HKD" to R.string.review_dollar_hkd,
+        "CAD" to R.string.review_dollar_cad,
+        "NZD" to R.string.review_dollar_nzd,
+        "TWD" to R.string.review_dollar_twd,
+    )
+
+@Composable
+private fun CurrencyLines(row: ReviewRowUi) {
+    val locale = currentLocale()
+    when (val conversion = row.conversion) {
+        is RowConversion.Exact -> SubtleText(stringResource(R.string.review_rate_exact, conversion.mainText))
+
+        is RowConversion.AtRate -> {
+            val day = conversion.rateDate
+            SubtleText(
+                if (day == null) {
+                    stringResource(R.string.review_rate_today, conversion.mainText)
+                } else {
+                    stringResource(
+                        R.string.review_rate_on,
+                        conversion.mainText,
+                        DateFormats.format(day, DateSkeleton.Day, locale),
+                    )
+                },
+            )
+        }
+
+        is RowConversion.NoRate -> WarmText(stringResource(R.string.review_rate_missing, conversion.currencyCode))
+
+        null -> Unit
+    }
+    if (row.unsureDollar) WarmText(stringResource(R.string.review_unsure_dollar))
 }
 
 @Composable

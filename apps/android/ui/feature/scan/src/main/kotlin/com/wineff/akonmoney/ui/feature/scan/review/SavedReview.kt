@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.scan.review
 
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.RateOrigin
+import com.wineff.akonmoney.domain.model.ScanCurrencySource
 import com.wineff.akonmoney.domain.model.ScanLineReason
 import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowFlag
@@ -35,6 +36,10 @@ data class SavedRow(
     val reason: TagReason? = null,
     val payee: String? = null,
     val dismissed: Boolean = false,
+    val foundCurrency: String? = null,
+    val unsure: Boolean = false,
+    val mainAmountMinor: Long? = null,
+    val exactRate: String? = null,
 ) : Serializable {
     val saved: Boolean get() = included && duplicate != DuplicateChoice.Skipped
 
@@ -47,6 +52,14 @@ data class SavedRow(
 
     fun withRate(value: ExchangeRate?): SavedRow =
         copy(rate = value?.rate, rateSource = value?.source, rateDate = value?.date)
+
+    fun inCurrency(code: String, amount: Long): SavedRow = copy(
+        currencyCode = code,
+        amountMinor = amount,
+        unsure = false,
+        mainAmountMinor = null,
+        exactRate = null,
+    ).withRate(null)
 
     private companion object {
         private const val serialVersionUID: Long = 1L
@@ -76,7 +89,10 @@ data class SavedReview(
     val lines: ArrayList<SavedLine>,
     val nextId: Long,
     val confirmation: Boolean = false,
+    val mainCode: String? = null,
 ) : Serializable {
+    val mainCurrency: String get() = mainCode ?: currencyCode
+
     fun withRows(next: List<SavedRow>): SavedReview = copy(rows = ArrayList(next))
 
     fun mapRows(change: (SavedRow) -> SavedRow): SavedReview = withRows(rows.map(change))
@@ -95,13 +111,14 @@ data class SavedReview(
                         charge =
                         row.kind != ScanRowKind.Item,
                     )
+                    val code = row.currencyCode ?: parse.currencyCode
                     SavedRow(
                         id = index.toLong() + 1,
                         kind = row.kind,
                         ownNote = row.note,
                         customNote = null,
                         amountMinor = row.amountMinor,
-                        currencyCode = parse.currencyCode,
+                        currencyCode = code,
                         date = row.date,
                         time = if (row.date != null && row.date == parse.date) parse.time else null,
                         tagIds = ArrayList(best.map { it.tagId }),
@@ -110,6 +127,10 @@ data class SavedReview(
                         flags = ArrayList(row.flags),
                         reason = best.firstOrNull()?.reason,
                         payee = parse.payee.takeIf { parse.confirmation != null },
+                        foundCurrency = code.takeIf { row.currencySource != ScanCurrencySource.Main },
+                        unsure = row.currencySource == ScanCurrencySource.Dollar,
+                        mainAmountMinor = row.mainAmountMinor,
+                        exactRate = row.exactRate,
                     )
                 }
             val store = parse.storeName?.trim().orEmpty()
@@ -129,6 +150,7 @@ data class SavedReview(
                 lines = ArrayList(parse.lines.map { SavedLine(it.label, it.amountMinor, it.reason) }),
                 nextId = rows.size.toLong() + 1,
                 confirmation = parse.confirmation != null,
+                mainCode = parse.mainCurrencyCode,
             )
         }
     }
