@@ -8,6 +8,8 @@ object DataConstants {
     const val TEMP_DB_SUFFIX = ".db"
     const val TEMP_CSV_SUFFIX = ".csv"
     const val OUTPUT_MODE_TRUNCATE = "wt"
+    const val CSV_SHARE_DIR = "csv-share"
+    const val CSV_SHARE_AUTHORITY = ".csv-share"
     val SQLITE_SIDE_FILE_SUFFIXES: List<String> = listOf("-wal", "-shm", "-journal")
 }
 

@@ -165,5 +165,5 @@ private fun CsvColumnConfigOut.toDomain(): CsvColumn = CsvColumn(
     spentAtDateOnly = spentAtDateOnly,
 )
 
-private fun CsvColumn.toInput(): CsvColumnConfigOut =
+internal fun CsvColumn.toInput(): CsvColumnConfigOut =
     CsvColumnConfigOut(csvKeys.getValue(key), header, tagsAsIds, amountMinorDivided, spentAtDateOnly)
