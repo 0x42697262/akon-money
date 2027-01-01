@@ -259,8 +259,9 @@ and only a release or preview build is shrunk by R8, which crashed every read in
 - [ ] A card statement without any ₱ mark: "NETFLIX.COM USD 15.49" with 899.00 in the amount
   column, then "JOLLIBEE 245.00". Online (or with a saved USD rate for that day): Netflix is ONE
   row, $15.49, "= ₱899.00 from the screenshot (exact)", and Jollibee is ₱245.00, not amber.
-  Offline with no saved rate: Netflix is $899.00, amber (tap the amount to fix it), the 15.49 is
-  an unchecked row, and Jollibee is still ₱245.00.
+  Offline with no saved rate: Netflix is $15.49, amber, with "No rate yet to check the amount
+  in your main currency · it is under Not used"; **Not used** lists ₱899.00 "Same amount in your
+  main currency"; Jollibee is ₱245.00, amber ("Other rows name another currency").
 - [ ] A foreign receipt "Pasta €12.00 / 13.20": the row is €13.20 (amber), never "exact ₱13.20".
   "Kopi 1.80, Toast 3.50, TOTAL S$5.30": both rows S$, not amber (they add up to the marked
   total); with "TOTAL S$6.00" they are pesos, amber. "Cable 3 @ USD 4.99 14.97": $14.97, note

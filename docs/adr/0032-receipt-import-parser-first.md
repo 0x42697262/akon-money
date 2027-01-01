@@ -188,7 +188,7 @@ so its numbers are an upper bound until a held-out set is labeled.
     from marks on checked rows, totals, unit-price columns (`3 @ USD 4.99`) and a declaration;
     marks on lines left unparsed or unchecked (a promotion "Win a trip worth US$500", a loyalty
     line "1 pt per $1") never count. **Main evidence**: a main mark on that evidence (₱, PHP, Php,
-    peso), a declared main currency, or an accepted pair. A **declaration** is a code in
+    peso), a declared main currency, or an accepted pair (a pair without a rate is not). A **declaration** is a code in
     parentheses or after IN or CURRENCY on a line without amounts and with a header word
     (AMOUNT, AMT, PRICE, PRICES, TOTAL, CURRENCY); "(RON)" alone or "DINE IN USD" declare nothing.
 
@@ -196,7 +196,8 @@ so its numbers are an upper bound until a held-out set is labeled.
     |---|---|---|---|
     | its own mark (or its unit price's mark, for a quantity) | that currency | `Line` | no |
     | a pair accepted: a foreign-marked and an unmarked amount on one row, the implied rate within 20 % of the store's day rate | the foreign amount, with the unmarked one as its exact main amount | `Line` | no |
-    | a pair rejected, or no day rate | the unmarked amount in the pair's foreign currency | `Rows` | yes |
+    | a pair rejected (a day rate that disagrees) | the unmarked amount in the pair's foreign currency | `Rows` | yes |
+    | a pair with no day rate (offline, or a manual-only currency without a stored rate) | the printed foreign amount; the unmarked one is a Not used line, "Same amount in your main currency" | `Line` | yes |
     | unmarked, the page declares a currency | that currency | `Page` | no |
     | unmarked, a foreign-marked total the rows add up to | that currency | `Rows` | no |
     | unmarked, a foreign-marked total the rows do not add up to | main | `Main` | yes |
@@ -223,7 +224,9 @@ so its numbers are an upper bound until a held-out set is labeled.
     alone with its mark on the line below) is ONE row in the foreign currency with the peso amount
     as its exact main amount and a `Converted` line; an accepted unmarked pair (above) is the same.
     A rejected pair keeps the unmarked amount (the one paid) as the row, in the foreign currency,
-    amber, so a tax, tip or discount column is never lost. The FFI hands the review the manual
+    amber, so a tax, tip or discount column is never lost. A pair with no rate to check it keeps
+    the printed foreign amount as the row, amber, and offers the unmarked amount under Not used
+    (gate G1d, L10), so a peso column is never read as dollars and the owner can still add it. The FFI hands the review the manual
     rate that converts a row to exactly its main amount (`store::expression::exact_rate`, the
     shortest decimal that does, at most 18 decimals), so it is saved through the existing rate
     fields: no schema change.
