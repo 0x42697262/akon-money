@@ -2,11 +2,13 @@ package com.wineff.akonmoney.ui.core.components.tagpicker
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -21,19 +23,28 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagFilterState
 import com.wineff.akonmoney.ui.core.R
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
@@ -55,6 +66,7 @@ private val CheckBorder = 2.dp
 private val ChipIconSize = 18.dp
 private val PickerSpacing = 8.dp
 private val SectionTopPadding = 12.dp
+private const val HIDDEN_ICON_ALPHA = 0.55f
 
 @Stable
 class TagPickerActions(
@@ -66,6 +78,8 @@ class TagPickerActions(
     val onDismiss: () -> Unit = {},
 )
 
+enum class TagPickMode { Pick, Filter }
+
 @Composable
 fun TagPickerSheet(
     title: String,
@@ -73,9 +87,10 @@ fun TagPickerSheet(
     state: TagPickerState,
     actions: TagPickerActions,
     emptyLabel: String = stringResource(R.string.tag_picker_empty),
+    mode: TagPickMode = TagPickMode.Pick,
 ) {
     AdaptiveSheet(onDismissRequest = actions.onDismiss) {
-        TagPickerContent(title, groups, state, actions, emptyLabel = emptyLabel)
+        TagPickerContent(title, groups, state, actions, emptyLabel = emptyLabel, mode = mode)
     }
 }
 
@@ -87,9 +102,11 @@ fun TagPickerContent(
     actions: TagPickerActions,
     modifier: Modifier = Modifier,
     emptyLabel: String = stringResource(R.string.tag_picker_empty),
+    mode: TagPickMode = TagPickMode.Pick,
 ) {
     val sections = pickerSections(groups, state)
     val picked = pickedTags(groups, state)
+    val hidden = if (mode == TagPickMode.Filter) excludedTags(groups, state) else emptyList()
     Column(
         modifier =
         modifier
@@ -116,8 +133,16 @@ fun TagPickerContent(
             leadingIcon = { Icon(AkonIcons.Search, contentDescription = null) },
             placeholder = { Text(text = stringResource(R.string.tag_picker_search)) },
         )
+        if (mode == TagPickMode.Filter) {
+            Text(
+                text = stringResource(R.string.tag_picker_filter_legend),
+                modifier = Modifier.testTag(TestTags.TAG_PICKER_LEGEND),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         CategoryChips(pickerCategories(groups), state.category, actions.onCategory)
-        if (picked.isNotEmpty()) SelectedTagChips(picked, actions.onRemove)
+        if (picked.isNotEmpty() || hidden.isNotEmpty()) SelectedTagChips(picked, actions.onRemove, hidden = hidden)
         LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
             if (sections.isEmpty()) {
                 item {
@@ -138,7 +163,10 @@ fun TagPickerContent(
                     )
                 }
                 items(section.tags, key = { "tag_" + it.id }) { tag ->
-                    PickerRow(tag, tag.id in state.selected) { actions.onToggle(tag.id) }
+                    when (mode) {
+                        TagPickMode.Pick -> PickerRow(tag, tag.id in state.selected) { actions.onToggle(tag.id) }
+                        TagPickMode.Filter -> FilterRow(tag, state.filterState(tag.id)) { actions.onToggle(tag.id) }
+                    }
                 }
             }
         }
@@ -174,27 +202,53 @@ fun SelectedTagChips(
     onRemove: (Long) -> Unit,
     modifier: Modifier = Modifier,
     chipTestTagPrefix: String = TestTags.TAG_PICKER_PINNED_PREFIX,
-    trailing: @Composable () -> Unit = {},
+    hidden: List<Tag> = emptyList(),
+    trailing: @Composable FlowRowScope.() -> Unit = {},
 ) {
     FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(PickerSpacing)) {
-        picked.forEach { tag ->
-            InputChip(
-                selected = true,
-                onClick = { onRemove(tag.id) },
-                modifier = Modifier.testTag(chipTestTagPrefix + tag.id),
-                label = { Text(text = tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { TagChipIcon(tag) },
-                trailingIcon = {
-                    Icon(
-                        AkonIcons.Close,
-                        contentDescription = stringResource(R.string.tag_picker_remove, tag.name),
-                        modifier = Modifier.size(ChipIconSize),
-                    )
-                },
-            )
-        }
+        picked.forEach { tag -> TagFilterChip(tag, hidden = false, onRemove, chipTestTagPrefix) }
+        hidden.forEach { tag -> TagFilterChip(tag, hidden = true, onRemove, chipTestTagPrefix) }
         trailing()
     }
+}
+
+@Composable
+fun TagFilterChip(tag: Tag, hidden: Boolean, onRemove: (Long) -> Unit, testTagPrefix: String) {
+    val colors = MaterialTheme.colorScheme
+    InputChip(
+        selected = true,
+        onClick = { onRemove(tag.id) },
+        modifier = Modifier.testTag(testTagPrefix + tag.id),
+        label = {
+            Text(
+                text = tag.name,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (hidden) TextDecoration.LineThrough else null,
+            )
+        },
+        leadingIcon = {
+            Box(modifier = Modifier.alpha(if (hidden) HIDDEN_ICON_ALPHA else 1f)) { TagChipIcon(tag) }
+        },
+        trailingIcon = {
+            Icon(
+                AkonIcons.Close,
+                contentDescription = stringResource(R.string.tag_picker_remove, tag.name),
+                modifier = Modifier.size(ChipIconSize),
+            )
+        },
+        colors =
+        if (hidden) {
+            InputChipDefaults.inputChipColors(
+                selectedContainerColor = colors.errorContainer,
+                selectedLabelColor = colors.onErrorContainer,
+                selectedTrailingIconColor = colors.onErrorContainer,
+            )
+        } else {
+            InputChipDefaults.inputChipColors()
+        },
+        border = if (hidden) null else InputChipDefaults.inputChipBorder(enabled = true, selected = true),
+    )
 }
 
 @Composable
@@ -225,6 +279,65 @@ private fun PickerRow(tag: Tag, selected: Boolean, onToggle: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
         )
         CheckCircle(selected)
+    }
+}
+
+@Composable
+private fun FilterRow(tag: Tag, state: TagFilterState, onCycle: () -> Unit) {
+    val color = tag.color()
+    val description =
+        stringResource(
+            when (state) {
+                TagFilterState.Include -> R.string.tag_picker_state_only
+                TagFilterState.Exclude -> R.string.tag_picker_state_hidden
+                TagFilterState.Off -> R.string.tag_picker_state_off
+            },
+        )
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = PickerRowHeight)
+            .clickable(role = Role.Button, onClick = onCycle)
+            .semantics { stateDescription = description }
+            .testTag(TestTags.TAG_PICKER_ROW_PREFIX + tag.id),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+    ) {
+        TagAvatar(
+            color = color,
+            icon = tag.glyph(),
+            size = PickerAvatarSize,
+            iconSize = PickerGlyphSize,
+            tint = pillTextColor(color).color(),
+        )
+        Text(
+            text = tag.name,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        when (state) {
+            TagFilterState.Include -> FilledCircle(AkonIcons.Check, MaterialTheme.colorScheme.primary)
+            TagFilterState.Exclude -> FilledCircle(AkonIcons.Close, MaterialTheme.colorScheme.error)
+            TagFilterState.Off -> CheckCircle(selected = false)
+        }
+    }
+}
+
+@Composable
+private fun FilledCircle(icon: ImageVector, background: Color) {
+    Box(
+        modifier = Modifier.size(CheckSize).background(background, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(CheckGlyphSize),
+            tint = contentColorFor(background),
+        )
     }
 }
 

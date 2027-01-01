@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.core.components.tagpicker
 
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagFilterState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -64,5 +65,31 @@ class TagPickerTest {
     fun `the saved picker survives a round trip`() {
         val state = TagPickerState(listOf(3, 1), "co", "Food")
         assertEquals(state, SavedTagPicker.of(state).toState())
+    }
+
+    @Test
+    fun `in a filter a tap cycles off then only these then hide these then off`() {
+        val start = TagPickerState(emptyList())
+
+        val only = start.cycle(COFFEE.id)
+        val hidden = only.cycle(COFFEE.id)
+        val off = hidden.cycle(COFFEE.id)
+
+        assertEquals(TagFilterState.Include, only.filterState(COFFEE.id))
+        assertEquals(TagFilterState.Exclude, hidden.filterState(COFFEE.id))
+        assertEquals(TagFilterState.Off, off.filterState(COFFEE.id))
+        assertEquals(listOf(COFFEE.id), only.selected)
+        assertEquals(emptyList(), hidden.selected)
+        assertEquals(listOf(COFFEE.id), hidden.excluded)
+        assertEquals(start, off)
+    }
+
+    @Test
+    fun `removing a chip turns a shown or hidden tag off and the hidden tags keep their order`() {
+        val state = TagPickerState(listOf(FOOD.id), excluded = listOf(POWER.id, CONDO.id))
+
+        assertEquals(listOf(POWER, CONDO), excludedTags(GROUPS, state))
+        assertEquals(TagPickerState(listOf(FOOD.id), excluded = listOf(CONDO.id)), state.remove(POWER.id))
+        assertEquals(TagPickerState(emptyList(), excluded = listOf(POWER.id, CONDO.id)), state.remove(FOOD.id))
     }
 }

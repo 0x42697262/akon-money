@@ -2,17 +2,35 @@ package com.wineff.akonmoney.ui.core.components.tagpicker
 
 import androidx.compose.runtime.Immutable
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagFilterState
 import java.io.Serializable
 
 @Immutable
 data class TagGroup(val category: String, val tags: List<Tag>)
 
 @Immutable
-data class TagPickerState(val selected: List<Long>, val query: String = "", val category: String? = null) {
+data class TagPickerState(
+    val selected: List<Long>,
+    val query: String = "",
+    val category: String? = null,
+    val excluded: List<Long> = emptyList(),
+) {
     fun toggle(tagId: Long): TagPickerState =
         copy(selected = if (tagId in selected) selected - tagId else selected + tagId)
 
-    fun remove(tagId: Long): TagPickerState = copy(selected = selected - tagId)
+    fun cycle(tagId: Long): TagPickerState = when (filterState(tagId)) {
+        TagFilterState.Off -> copy(selected = selected + tagId)
+        TagFilterState.Include -> copy(selected = selected - tagId, excluded = excluded + tagId)
+        TagFilterState.Exclude -> copy(excluded = excluded - tagId)
+    }
+
+    fun filterState(tagId: Long): TagFilterState = when (tagId) {
+        in selected -> TagFilterState.Include
+        in excluded -> TagFilterState.Exclude
+        else -> TagFilterState.Off
+    }
+
+    fun remove(tagId: Long): TagPickerState = copy(selected = selected - tagId, excluded = excluded - tagId)
 
     fun withQuery(text: String): TagPickerState = copy(query = text)
 
@@ -52,6 +70,11 @@ fun pickerSections(groups: List<TagGroup>, state: TagPickerState): List<TagGroup
                 },
             )
         }.filter { it.tags.isNotEmpty() }
+}
+
+fun excludedTags(groups: List<TagGroup>, state: TagPickerState): List<Tag> {
+    val byId = groups.flatMap { it.tags }.associateBy { it.id }
+    return state.excluded.mapNotNull { byId[it] }
 }
 
 fun pickedTags(groups: List<TagGroup>, state: TagPickerState): List<Tag> {
