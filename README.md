@@ -53,6 +53,13 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   inside the prices) stay **unchecked** with a short reason; nothing is dropped. Amounts the reader
   recognized but did not use (totals, cash, change, discounts) are listed under **Not used** and can
   be added as a row.
+- Each row keeps **its own currency** (0.13.0): a code, currency word or symbol next to its amount
+  (USD 15.49, ¥1,200, 118.00 EUR), else the currency the page names ("Prices in SGD") or every
+  marked amount uses, else your main currency. A bare "$" is your most used dollar, shown amber
+  until you confirm it. A purchase printed in two currencies is one row with the printed peso
+  amount as its exact main amount. Tap an amount to change its currency, or long-press rows and
+  **Set currency**; the header sums each currency and shows the total in your main currency. A row
+  with a date but no printed time is saved at the time you save the review.
 - Tags are suggested as dashed chips with the reason (**Suggested · your tag name**, **you used
   this for Meralco (3 times)**, **same item as Dec 20**): tap to accept, ✕ to dismiss. They come
   from one suggestion core shared with the Add sheet (ADR 0034): a payee or note word that is a tag

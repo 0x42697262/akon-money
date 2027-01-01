@@ -163,6 +163,55 @@ so its numbers are an upper bound until a held-out set is labeled.
     transaction pages (one of them a form with no amount) and 9 that must not be read as one
     (lists of equal amounts, unclear amounts, a receipt paid by transfer, a card slip with an
     amount and a reference).
+- **Each row's currency comes from its own line** (decisions 53, 54 and 61; 0.13.0), in
+  `receipt::currency` (the named tables) and `receipt::settle`:
+  - **Marks**: ISO codes the app knows (the same table as `store::currency::CURRENCIES`, a store
+    test keeps them equal), currency words (yen, dollar(s), euro(s), pound(s), won, yuan, RMB,
+    baht, ringgit, rupiah, dong, rupee(s), dirham, riyal, franc(s), peso(s)) and symbols (¥ 円 元 €
+    £ ₩ ฿ ₫ ₹ ₱, US$ S$ HK$ A$ C$ NT$ NZ$ CN¥ RM Rp, $). A mark counts only right next to its
+    number, in the amount's box or the one beside it; a word counts only after the number (before
+    it, "QUARTER POUND" is an item name); a mark followed by another number belongs to that
+    number. A code or word beats a symbol, one currency beats any dollar, and ¥ is the yuan on a
+    page that prints 元 or RMB. Marks are cut from the notes.
+  - **Whole numbers** (`¥1,200`, `1,200円`, `₱245`, `Rp 15.000`) are amounts only with a mark in
+    the same box, never beside `/` or `:` (a date or a time); the decision-33 token count uses
+    the same scan, so the invariant still holds.
+  - **A row without a mark** takes the currency the page names ("Prices in SGD", a column header
+    "Amount (USD)": a code in parentheses or after IN or CURRENCY, on a line without amounts),
+    else the one currency every marked amount on the page uses (a total's `S$` included), else
+    the main currency. A **bare "$"** is the page's dollar when the page names one or every
+    marked amount uses one, otherwise the user's most used dollar (the store's
+    `most_used_dollar`: most expenses, the latest on a tie, USD without any), flagged unsure
+    (`Source::Dollar`); the review shows it amber.
+  - **A row in another exponent** is rescaled exactly (`¥1,200` is 1,200 yen); an amount the
+    currency cannot hold keeps the main currency. The page's totals, charges and lines follow the
+    page's currency the same way, and `rows_sum_minor` adds only the rows in the page's currency.
+  - **One purchase in two currencies** ("USD 15.49 · PHP 899.00" on one row, or the peso amount
+    alone with its mark on the line below) is ONE row in the foreign currency; the main amount is
+    its exact main amount and a `Converted` line. The FFI hands the review the manual rate that
+    converts the row to exactly that amount (`store::expression::exact_rate`, the shortest decimal
+    that does, at most 18 decimals), so it is saved through the existing rate fields: no schema
+    change.
+  - **"Amount − fee = total to bank"** (a wallet paying out to a bank): when no other reading
+    fits, an amount equal to the labeled amount minus the fee is the transfer row, the fee its own
+    row and the labeled amount a total line; the two rows add up to the amount.
+  - **The review** (Kotlin) has no currency chips: tapping a row's amount opens a menu anchored at
+    it (the currency found ✓, the main currency, the three most recent, **All currencies…**; for
+    an unsure "$", the most used dollar and the other dollars), and a long-press selection has
+    **Set currency**. The header sums each currency apart and shows "≈ … in your main currency";
+    each foreign row shows "≈ … at the <day> rate" or "= … from the screenshot (exact)". The
+    conversions and the sums are Rust (`receipt_review_totals` with each row's rate or printed
+    main amount); a foreign row is saved at its day's rate (the editor's lookup), and a row with
+    no rate at all is not saved (`RateRequired`).
+  - **Measured**: the 23 receipts and the 40 redacted transfers read exactly as before on every
+    scored metric, with 0 rows read in another currency on either set; two promotional
+    whole-number amounts with a peso mark are new unchecked rows on the transfer set (7 → 9 unchecked in
+    all). Committed tests: the mockup's six samples and five more layouts
+    (`crates/receipt/tests/currencies.rs`).
+- **The time of entry** (decision 56): a row with a date but no printed time is saved at the
+  moment the review is saved, in the device zone (to the minute); a time printed with the row's
+  date still wins. Before 0.13.0 such rows were saved at 12:00 (`ScanConstants.DEFAULT_TIME`, now
+  gone).
 - **Money is integer minor units from the OCR text on** (no floats); every sum is checked; the
   crate follows the `store` no-panic and checked-arithmetic lints (it runs in the `.so`).
 - **No English from Rust:** problems are codes (`Unreadable`, `NoRows`, `NoDate`,
@@ -345,9 +394,13 @@ so its numbers are an upper bound until a held-out set is labeled.
 - Jaccard ≥ ½ on item words misses a re-scan of a row whose note was edited at save time
   ("Chicken adobo" against "CHKN ADOBO"); that is the price of not flagging different items from
   one store. Revisit if a missed duplicate is reported.
-- Amounts are read only with exactly two printed decimals (`1,200.00`). A receipt in a currency
-  printed without them (JPY `¥1,200`) or with three decimals reads no amount: nothing wrong is
-  saved, and the review shows "No expenses found". Non-PHP main currencies need a rule first.
+- Amounts are read with exactly two printed decimals (`1,200.00`), or as a whole number with a
+  currency mark beside it (`¥1,200`, since 0.13.0). A whole number without a mark, or an amount
+  with three decimals, reads no amount: nothing wrong is saved. A promotional whole number with a mark
+  (a "save ₱50" banner) is now an unchecked row.
+- Marks are heuristics too: a code that is also an English word right next to a number
+  ("TRY 15.00") reads as that currency, and a row the owner knows better is changed with one tap
+  on its amount.
 - The parse is bounded (2,000 lines of 256 characters, a step budget per match) but a maximal
   garbage page takes about 3.4 s in a release build on the PC (a real receipt: well under 0.1 s),
   so M1b runs it off the main thread.

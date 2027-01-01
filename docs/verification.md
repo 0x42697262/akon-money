@@ -136,7 +136,8 @@ and only a release or preview build is shrunk by R8, which crashed every read in
 - [ ] Review: every printed item is a row with its printed price (quantity in the note, "2 ×
   ₱195"); a printed service charge is its own row; VAT inside the prices is unchecked "Already in the
   prices, so it is not saved" with **Include anyway**. The header shows the receipt date and "N
-  expenses · ₱X"; the reconciliation line compares the rows with the printed total.
+  expenses · ₱X" (one sum per currency when the rows have several); the reconciliation line
+  compares the rows with the printed total.
 - [ ] Rows the reader is unsure about are **unchecked** with a reason (e.g. "May be a total line");
   check one: the count and the sum follow. **Not used** lists the total, cash and change; **Add as a
   row** adds one.
@@ -224,6 +225,39 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   fee, cashback, points): nothing checked and the notice "… its amounts don’t fit together".
 - [ ] Scan a paper receipt and a card purchases list again after the transfers: the same rows as
   before (the transfer rules never apply to them).
+- [ ] Currency per row (0.13.0). Scan (or screenshot) a list with marks on each line, e.g.
+  "Grab ₱245.00", "Netflix USD 15.49", "Spotify PHP 149.00", "Steam ¥1,200", "Hotel Paris
+  118.00 EUR": each row shows its own currency ($15.49, ¥1,200, €118.00) with no mark left in
+  the note, and there are no currency chips. The header reads "5 expenses · ₱394.00 + $15.49 +
+  ¥1,200 + €118.00" and "≈ ₱… in your main currency"; each foreign row shows "≈ ₱… at the
+  <day> rate" (or "at today's rate"), and the save button reads **Save 5 expenses**. There is
+  no ⓘ line.
+- [ ] A card purchase printed twice ("USD 15.49" with "PHP 899.00" on the line below, or on
+  one line): ONE row, $15.49, "= ₱899.00 from the screenshot (exact)"; after saving, History
+  shows ₱899.00 as its main amount exactly, and **Not used** lists the peso amount as "Same amount
+  in your main currency".
+- [ ] A page that says "Prices in SGD" (or a column header "Amount (USD)") with unmarked prices:
+  every row is in SGD. A receipt whose only marked amount is "TOTAL S$8.70": its rows are in
+  SGD. A page without any mark: every row is in the main currency.
+- [ ] A receipt with only "$" (e.g. "Burger $12.50"): the amount is amber with a dotted
+  underline and the line ""$" could be another dollar · tap the amount". Tap it: a menu at the
+  amount lists your most used dollar first ("Your most used dollar"), then Singapore, Australian
+  and Hong Kong dollars, then **All currencies…**. Pick SGD: the row turns S$12.50, no longer
+  amber. After saving a few SGD expenses, a new "$" scan starts in SGD.
+- [ ] Tap any other amount: the menu lists the currency found ✓ ("Found on the screenshot"),
+  your main currency ("Main currency") and up to three recent ones ("Recent"); **All
+  currencies…** opens the full list. ¥1,200 changed to USD reads $1,200.00.
+- [ ] Long-press two rows, **Set currency**: "Currency for 2 rows · Only the selected rows
+  change." with the main and recent currencies; pick one: both rows change ("Currency set on 2
+  rows").
+- [ ] A foreign row offline with no saved rate for its day: "No USD rate yet · tap the row to set
+  one"; **Save** says a rate is needed; tap the row, set a rate in Edit expense, then save.
+- [ ] A USD wallet payout to a bank ("Transfer amount $640.00 USD", "Fee $6.40 USD", "Total to
+  bank $633.60 USD"): **Transfer $633.60** and **Fee $6.40**, both checked, adding up to $640.00;
+  the $640.00 is "Total" under **Not used**.
+- [ ] Time of entry: scan a receipt with a date but no printed time and save it at, say, 21:07:
+  History shows it at 21:07 on the printed date (not 12:00). A receipt that prints its time
+  (e.g. 19:45) keeps 19:45.
 - [ ] **Keep using the app** while reading: Home with "Reading in the background…"; Android 13+
   asks for notifications once. When ready, a "Ready: N rows to review" notification (app in the
   background) or snackbar (app open); tapping it opens Review.
