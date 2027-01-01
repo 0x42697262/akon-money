@@ -759,7 +759,7 @@ pub struct ReceiptDuplicateOut {
     pub expense: ExpenseRecordOut,
 }
 
-fn zone_of(zone_id: &str) -> Result<zone::DeviceZone, FfiError> {
+pub(crate) fn zone_of(zone_id: &str) -> Result<zone::DeviceZone, FfiError> {
     zone::DeviceZone::parse(zone_id)
         .ok_or_else(|| FfiError::invalid(ErrorCode::ZoneUnknown { zone_id: zone_id.to_string() }))
 }

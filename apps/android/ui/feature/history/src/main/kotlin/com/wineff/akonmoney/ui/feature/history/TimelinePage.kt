@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,7 @@ import java.time.YearMonth
 private const val ROW_CONTENT_TYPE = "row"
 private const val DAY_CONTENT_TYPE = "day"
 private const val SUMMARY_CONTENT_TYPE = "summary"
+private const val USUAL_CONTENT_TYPE = "usual"
 private const val SUMMARY_CARD_KEY = "summary_card"
 private val HeaderIconSize = 16.dp
 
@@ -96,13 +98,7 @@ internal fun TimelinePage(
                             SummaryRowItem(entry.row, actions.onDrill)
                         }
 
-                    is TimelineEntry.Day ->
-                        stickyHeader(
-                            key = entryListKey(entry),
-                            contentType = DAY_CONTENT_TYPE,
-                        ) {
-                            GroupHeader(entry, state.headerTapFilter, actions)
-                        }
+                    is TimelineEntry.Day -> dayItems(entry, state, actions)
 
                     is TimelineEntry.Row ->
                         item(key = entryListKey(entry), contentType = ROW_CONTENT_TYPE) {
@@ -110,6 +106,18 @@ internal fun TimelinePage(
                         }
                 }
             }
+        }
+    }
+}
+
+private fun LazyListScope.dayItems(entry: TimelineEntry.Day, state: HistoryState, actions: HistoryActions) {
+    stickyHeader(key = entryListKey(entry), contentType = DAY_CONTENT_TYPE) {
+        GroupHeader(entry, state.headerTapFilter, actions)
+    }
+    if (entry.kind != TimelineGroup.Timeline || entry.date != state.usuallyNextDay) return
+    state.usuallyNext.forEach { row ->
+        item(key = HistoryConstants.USUAL_KEY_PREFIX + row.member, contentType = USUAL_CONTENT_TYPE) {
+            UsuallyNextRow(row, actions, Modifier.animateItem())
         }
     }
 }

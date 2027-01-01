@@ -50,7 +50,7 @@ private val DashOff = 3.dp
 private val NewIconSize = 18.dp
 private const val HALF = 2f
 
-private fun Modifier.dashedOutline(color: Color, corner: Dp): Modifier = drawBehind {
+fun Modifier.dashedOutline(color: Color, corner: Dp): Modifier = drawBehind {
     val inset = DashWidth.toPx() / HALF
     drawRoundRect(
         color = color,

@@ -257,6 +257,7 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
         currency = container.currency,
         preferences = container.preferences,
         clock = clock,
+        usuallyNext = container.usuallyNext,
     )
 
     private fun add(extras: CreationExtras, route: Route.AddExpense) = AddViewModel(

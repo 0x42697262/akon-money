@@ -304,6 +304,48 @@ and only a release or preview build is shrunk by R8, which crashed every read in
 - [ ] **Delete** removes the selected rows at once, with no dialog; snackbar
   "3 expenses deleted" + **UNDO**; **UNDO** restores all three.
 
+## Usually next (History, 0.13.0)
+
+Setup: on three earlier days, save "Transfer · Pag-IBIG MP2" ₱5,000 (MP2, Savings), then within
+30 minutes "Fee · Pag-IBIG MP2" ₱15 (Bank Fees, MP2) and "Fee · InstaPay" ₱10 (Bank Fees,
+InstaPay). Names are made up.
+
+- [ ] Today save only the transfer: History → Timeline shows two dashed rows right under **Today**,
+  above the transfer: the fee note, "Usually next ·" with the tag chips, the amount, ✕ and ＋. The
+  amounts and tags are the usual ones (change one past fee to ₱20: still ₱15).
+- [ ] TalkBack reads a row as "Usually next: Fee · InstaPay, ₱10. Saved with Transfer · Pag-IBIG MP2
+  3 times.", ✕ as "Hide Fee · InstaPay for today" and ＋ as "Add Fee · InstaPay now"; both are easy
+  48 dp targets.
+- [ ] ＋ on one row: it goes at once and a real row with today's date and the current time, the
+  note, amount and tags appears under Today; with sync on, More shows a change waiting to sync.
+- [ ] Tap the other row (or long-press its ＋): Add expense opens with the amount, currency, today,
+  the tags and the note filled in; Cancel keeps the ghost row, Save replaces it.
+- [ ] ✕ on a row: it goes for today. Tomorrow, after saving the transfer again, it is back.
+- [ ] With the group saved on 7 earlier days (a day that saves only the transfer counts as a
+  session without the fees, so with only 3 the fees stop being "usual" by themselves), on three
+  days in a row save the transfer, ＋ "Fee · Pag-IBIG MP2" and ✕ "Fee · InstaPay": on the fourth
+  day only the MP2 fee is suggested, and saving it by hand does not bring InstaPay back. With a
+  day in between on which the InstaPay fee was saved, its row starts again.
+- [ ] Search "fee", filter a tag, sort by amount, group by week, drill into a day or long-press a
+  row: no ghost rows; clear it: they return.
+- [ ] Only two earlier days of the group, or the fees saved 31 minutes after the transfer: nothing
+  is predicted. Something else saved just before the transfer (an errand 25 minutes earlier) does
+  not change the prediction; an expense 2 hours and a second after the first of a chain of
+  expenses each under 30 minutes apart starts a new session.
+- [ ] On a slow connection, with a USD prediction and no saved rate for today (online rates on):
+  tap ＋ twice quickly: the row goes with the first tap and only one expense is saved.
+- [ ] Leave History open past midnight (or change the phone's date), then return to the app: the
+  new day's predictions show under that day's header, not yesterday's.
+- [ ] Stop both fees (three days of ✕ on each), then keep saving the transfer with only the MP2
+  fee for a couple of weeks: neither fee is suggested again (a stop is per suggested expense).
+- [ ] Settings → Tags → "Suggested tags from a payee" → "Most used tag only": each ghost row shows
+  one tag; "Most common combination": the exact set used most often.
+- [ ] A fee in USD (a foreign currency with online rates): ＋ saves it with today's rate; offline
+  and without a saved rate, ＋ opens Add expense to type the rate.
+- [ ] Sign in on two devices: a ✕ on one hides the row on the other after a sync
+  (`akon-money:usually-next-dismissals:v1`).
+- [ ] Largest font size: the amount, ✕ and ＋ move to a second line; nothing is cut.
+
 ## History filters and grouping
 
 - [ ] Type in "Search notes and tags…": results update about 300 ms after you stop typing; clearing

@@ -17,6 +17,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
@@ -67,6 +69,7 @@ fun HistoryScreen() {
         pendingSeed.value = null
         pagerState.scrollToPage(HistoryPage.Timeline.ordinal)
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshDay() }
     SelectionEffects(state.selection != null, viewModel::clearSelection)
     BackHandler(
         enabled = state.selection == null && state.filter.drillSteps.isNotEmpty(),
@@ -106,6 +109,7 @@ private fun HistoryEventEffect(
     snackbarHostState: SnackbarHostState,
 ) {
     val undo = LocalExpenseUndo.current
+    val navigator = LocalRouteNavigator.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(viewModel) {
@@ -126,6 +130,8 @@ private fun HistoryEventEffect(
 
                 is HistoryEvent.SaveFailed ->
                     scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
+
+                is HistoryEvent.OpenAdd -> navigator.navigate(Route.AddExpense(event.seed))
             }
         }
     }
@@ -174,6 +180,9 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             onGroup = viewModel::setGroup,
             onDrill = viewModel::drillInto,
             onRetry = viewModel::retry,
+            onAddUsual = viewModel::addUsual,
+            onDismissUsual = viewModel::dismissUsual,
+            onOpenUsual = viewModel::openUsual,
         )
     }
 }
