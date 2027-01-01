@@ -7,13 +7,15 @@
 //! also keys on its tag set, so "Transfer" to Savings and "Transfer" to MP2 are two members; an
 //! expense with neither words nor tags is no member.
 //!
-//! **Sessions.** Expenses with a time, oldest first: a session starts at an expense and holds every
-//! later one within [`SESSION_WINDOW_MINUTES`] of it (both ends in). A bare date has no time and
-//! joins no session.
+//! **Sessions.** Expenses with a time, oldest first: an expense joins the current session when it
+//! is within [`SESSION_WINDOW_MINUTES`] of the previous one (both ends in) and within
+//! [`MAX_SESSION_SPAN_MINUTES`] of the session's first, so a busy day never chains into one
+//! session; otherwise it starts a new one. A bare date has no time and joins no session.
 //!
 //! **Groups.** A member's usual companions are the members that shared at least
 //! [`MIN_TOGETHER`] of its past sessions, and more than half of them ("usually"), the most shared
-//! first, at most [`MAX_GROUP_MEMBERS`] with it. The member and its companions are its group.
+//! first, at most [`MAX_GROUP_MEMBERS`] with it. The member and its companions are its group; the
+//! group's id is the member's own id, so a stop stays when its companions change.
 //!
 //! **Predictions.** When a member was saved today (device zone), its companions not saved today
 //! are predicted: the latest note, the most common amount of the last [`AMOUNT_WINDOW`] saves (the
@@ -44,6 +46,8 @@ pub use crate::read::tag_suggestions::GENERIC_WORDS;
 
 /// Expenses saved within this many minutes of a session's first one share it (decision 57).
 pub const SESSION_WINDOW_MINUTES: i64 = 30;
+/// A session spans at most this many minutes from its first expense.
+pub const MAX_SESSION_SPAN_MINUTES: i64 = 120;
 /// A companion shared at least this many past sessions (decision 57).
 pub const MIN_TOGETHER: u32 = 3;
 /// …and more than `1 / USUAL_SHARE` of them.
@@ -59,7 +63,6 @@ const SECONDS_PER_MINUTE: i64 = 60;
 const TODAY_LOOKBACK_DAYS: i64 = 2;
 const TAG_KEY_MARK: char = '#';
 const TAG_KEY_SEPARATOR: &str = ",";
-const GROUP_KEY_SEPARATOR: &str = "\n";
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
@@ -229,14 +232,18 @@ impl NextIndex {
 
     fn sessions_of(&self) -> Vec<Session> {
         let window = SESSION_WINDOW_MINUTES.saturating_mul(SECONDS_PER_MINUTE);
+        let span = MAX_SESSION_SPAN_MINUTES.saturating_mul(SECONDS_PER_MINUTE);
         let mut sessions: Vec<Session> = Vec::new();
         let mut start: Option<i64> = None;
+        let mut previous = i64::MIN;
         let mut current = Session { last: 0, members: Vec::new() };
         for (position, saved) in self.saves.iter().enumerate() {
             let Some(instant) = saved.instant else { continue };
+            let joins = instant.saturating_sub(previous) <= window;
+            previous = instant;
             let offset = start.map(|first| instant.saturating_sub(first));
             let offset = match offset {
-                Some(within) if within <= window => within,
+                Some(within) if joins && within <= span => within,
                 _ => {
                     if start.is_some() {
                         sessions.push(std::mem::replace(&mut current, Session { last: 0, members: Vec::new() }));
@@ -317,10 +324,7 @@ impl NextIndex {
         if companions.is_empty() {
             return None;
         }
-        let mut keys: Vec<&str> = companions.iter().map(|(other, _, _)| self.key(*other)).collect();
-        keys.push(&found.key);
-        keys.sort_unstable();
-        Some(Trigger { member, group: fnv(&keys.join(GROUP_KEY_SEPARATOR)), companions })
+        Some(Trigger { member, group: found.id, companions })
     }
 
     fn key(&self, member: usize) -> &str {

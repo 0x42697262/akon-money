@@ -146,16 +146,90 @@ fn fewer_than_three_sessions_together_predict_nothing() {
 }
 
 #[test]
-fn a_session_holds_what_was_saved_within_thirty_minutes_of_its_first_expense() {
+fn an_expense_joins_a_session_within_thirty_minutes_of_the_previous_one_in_it() {
     let mut conn = fresh();
     for day in 1..=3 {
         add(&mut conn, "Coffee", &at(day, "09:00:00"), 15_000, &[COFFEE]);
         add(&mut conn, "Croissant", &at(day, "09:30:00"), 9_000, &[SNACKS]);
-        add(&mut conn, "Water", &at(day, "09:30:01"), 3_000, &[SNACKS]);
+        add(&mut conn, "Water", &at(day, "10:00:00"), 3_000, &[SNACKS]);
+        add(&mut conn, "Juice", &at(day, "10:30:01"), 3_000, &[SNACKS]);
     }
     add(&mut conn, "Coffee", &at(20, "07:00:00"), 15_000, &[COFFEE]);
 
-    assert_eq!(notes(&predict(&conn, 20)), ["Croissant"], "09:30:00 is in, 09:30:01 is out");
+    assert_eq!(notes(&predict(&conn, 20)), ["Croissant", "Water"], "a gap of 30:00 is in, 30:01 is out");
+}
+
+#[test]
+fn something_saved_just_before_a_habit_does_not_split_it() {
+    let mut conn = fresh();
+    for (day, errand) in [(1, "Parking"), (2, "Load"), (3, "Bus fare"), (4, "Printing"), (5, "Tricycle"), (6, "Snacks")]
+    {
+        add(&mut conn, errand, &at(day, "11:40:00"), 2_000, &[EXTRA]);
+        add(&mut conn, "Lunch", &at(day, "12:05:00"), 20_000, &[SNACKS]);
+        add(&mut conn, "Coffee", &at(day, "12:15:00"), 15_000, &[COFFEE]);
+    }
+    add(&mut conn, "Lunch", &at(20, "12:00:00"), 20_000, &[SNACKS]);
+
+    assert_eq!(notes(&predict(&conn, 20)), ["Coffee"]);
+}
+
+#[test]
+fn a_session_spans_at_most_two_hours_from_its_first_expense() {
+    let mut conn = fresh();
+    for day in 1..=3 {
+        add(&mut conn, "Coffee", &at(day, "09:00:00"), 15_000, &[COFFEE]);
+        for (minute, filler) in
+            [("09:25:00", "Emails"), ("09:50:00", "Meeting"), ("10:15:00", "Standup"), ("10:40:00", "Review")]
+        {
+            add(&mut conn, filler, &at(day, minute), 100, &[EXTRA]);
+        }
+        add(&mut conn, "Croissant", &at(day, "11:00:00"), 9_000, &[SNACKS]);
+        add(&mut conn, "Water", &at(day, "11:00:01"), 3_000, &[SNACKS]);
+    }
+    add(&mut conn, "Coffee", &at(20, "07:00:00"), 15_000, &[COFFEE]);
+
+    let predicted = predict(&conn, 20);
+    let found = notes(&predicted);
+    assert!(found.contains(&"Croissant"), "{found:?}: two hours exactly is in");
+    assert!(!found.contains(&"Water"), "{found:?}: a second more starts a new session");
+    assert_eq!(usually_next::MAX_SESSION_SPAN_MINUTES, 120);
+}
+
+#[test]
+fn only_past_sessions_count_so_what_is_saved_today_never_lowers_the_share() {
+    let mut conn = fresh();
+    for day in 1..=3 {
+        habit(&mut conn, day);
+    }
+    for day in 4..=5 {
+        add(&mut conn, TRANSFER, &at(day, "09:00:00"), 500_000, &[MP2, SAVINGS]);
+    }
+    add(&mut conn, TRANSFER, &at(20, "08:00:00"), 500_000, &[MP2, SAVINGS]);
+
+    assert_eq!(notes(&predict(&conn, 20)), [FEE_MP2, FEE_INSTAPAY], "3 of 5 past sessions");
+}
+
+#[test]
+fn a_stopped_suggestion_stays_stopped_when_its_group_changes() {
+    let mut conn = fresh();
+    for day in 1..=10 {
+        habit(&mut conn, day);
+    }
+    for day in 11..=13 {
+        add(&mut conn, TRANSFER, &at(day, "08:00:00"), 500_000, &[MP2, SAVINGS]);
+        for found in predict(&conn, day) {
+            dismiss(&mut conn, day, &found);
+        }
+    }
+    add(&mut conn, TRANSFER, &at(14, "08:00:00"), 500_000, &[MP2, SAVINGS]);
+    assert_eq!(predict(&conn, 14), [], "stopped");
+    for day in 14..=25 {
+        add(&mut conn, TRANSFER, &at(day, "07:59:00"), 500_000, &[MP2, SAVINGS]);
+        add(&mut conn, FEE_MP2, &at(day, "08:05:00"), 1_500, &[BANK_FEES, MP2]);
+    }
+    add(&mut conn, TRANSFER, &at(26, "08:00:00"), 500_000, &[MP2, SAVINGS]);
+
+    assert_eq!(predict(&conn, 26), [], "the group is now the transfer and its own fee: still stopped");
 }
 
 #[test]
@@ -406,27 +480,51 @@ fn the_dismissals_value_stays_bounded() {
 }
 
 #[test]
-fn a_full_list_forgets_the_oldest_group_still_predicting_first() {
-    let mut list = Dismissals {
+fn a_full_list_forgets_the_oldest_stopped_group_first_and_never_the_record_just_written() {
+    let full = |stopped: &dyn Fn(u64) -> bool| Dismissals {
         groups: (0..usually_next_json::MAX_GROUPS as u64)
             .map(|group| Dismissal {
                 group: group + 1,
                 date: date(1 + u32::try_from(group % 20).unwrap()),
-                streak: if group == 0 { 3 } else { 1 },
+                streak: if stopped(group) { 3 } else { 1 },
                 hidden: Vec::new(),
             })
             .collect(),
     };
-    list.record(Dismissal { group: 999, date: date(25), streak: 1, hidden: vec![7] });
+    let new = || Dismissal { group: 999, date: date(25), streak: 1, hidden: vec![7] };
 
-    assert_eq!(list.groups.len(), usually_next_json::MAX_GROUPS);
-    assert_eq!(list.groups[0].group, 999, "the latest first");
-    assert!(list.groups.iter().any(|kept| kept.group == 1), "a stopped group stays");
-    assert!(!list.groups.iter().any(|kept| kept.group == 21), "the oldest still predicting goes");
+    let mut all_stopped = full(&|_| true);
+    all_stopped.record(new());
+    assert_eq!(all_stopped.groups.len(), usually_next_json::MAX_GROUPS);
+    assert_eq!(all_stopped.groups[0].group, 999, "the latest first, kept");
+    assert!(all_stopped.hides(7, date(25)));
+    assert!(!all_stopped.groups.iter().any(|kept| kept.group == 1), "the oldest stopped one goes");
+    assert!(all_stopped.groups.iter().any(|kept| kept.group == 21), "a later stopped one stays");
+
+    let mut some_stopped = full(&|group| group == 5);
+    some_stopped.record(new());
+    assert!(!some_stopped.groups.iter().any(|kept| kept.group == 6), "a stopped group goes before older ones");
+    assert!(some_stopped.groups.iter().any(|kept| kept.group == 1));
+
+    let mut none_stopped = full(&|_| false);
+    none_stopped.record(new());
+    assert!(!none_stopped.groups.iter().any(|kept| kept.group == 1), "then the oldest by date");
+    assert!(none_stopped.groups.iter().any(|kept| kept.group == 21));
+    assert_eq!(none_stopped.groups[0].group, 999);
 }
 
-/// With the index built, one prediction takes at most this long with 10,000 expenses.
+/// With the index built, one prediction takes at most this long with 10,000 expenses (release).
 const PREDICTION_BUDGET_MICROS: u128 = 5_000;
+/// A debug build (no optimizations, a loaded test machine) gets this many times the budget.
+const DEBUG_BUDGET_FACTOR: u128 = 10;
+
+fn prediction_budget_micros() -> u128 {
+    if cfg!(debug_assertions) {
+        PREDICTION_BUDGET_MICROS * DEBUG_BUDGET_FACTOR
+    } else {
+        PREDICTION_BUDGET_MICROS
+    }
+}
 const BENCH_EXPENSES: u32 = 10_000;
 const BENCH_ROUNDS: u32 = 50;
 
@@ -477,7 +575,7 @@ fn one_prediction_stays_under_five_milliseconds_with_ten_thousand_expenses() {
         }
         let per_prediction = started.elapsed().as_micros() / u128::from(BENCH_ROUNDS);
         eprintln!("usually next ({mode:?}): {per_prediction} µs per prediction");
-        assert!(per_prediction < PREDICTION_BUDGET_MICROS, "{mode:?}: {per_prediction} µs");
+        assert!(per_prediction < prediction_budget_micros(), "{mode:?}: {per_prediction} µs");
     }
     assert_eq!(cache.builds(), 1);
 }

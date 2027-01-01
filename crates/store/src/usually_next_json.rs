@@ -60,8 +60,8 @@ impl Dismissals {
         self.groups.iter().any(|kept| kept.date == date && kept.hidden.contains(&member))
     }
 
-    /// Puts a group's new record first; with more than [`MAX_GROUPS`], forgets the oldest group
-    /// still predicting (then the oldest stopped one).
+    /// Puts a group's new record first; with more than [`MAX_GROUPS`], forgets the oldest stopped
+    /// group, then the oldest by date, never the record just written.
     pub fn record(&mut self, dismissal: Dismissal) {
         self.groups.retain(|kept| kept.group != dismissal.group);
         self.groups.insert(0, dismissal);
@@ -70,7 +70,8 @@ impl Dismissals {
                 .groups
                 .iter()
                 .enumerate()
-                .min_by_key(|(_, kept)| (kept.stopped(), kept.date, kept.group))
+                .skip(1)
+                .min_by_key(|(_, kept)| (!kept.stopped(), kept.date, kept.group))
                 .map(|(position, _)| position);
             match oldest {
                 Some(position) => {
