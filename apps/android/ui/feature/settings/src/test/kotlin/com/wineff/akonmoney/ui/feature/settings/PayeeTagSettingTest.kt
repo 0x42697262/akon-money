@@ -24,16 +24,25 @@ class PayeeTagSettingTest {
     private fun text(id: Int) = RuntimeEnvironment.getApplication().getString(id)
 
     @Test
+    fun `the usual tags line names the core's window`() {
+        val state = SettingsState(load = LoadState.Content, preferences = Preferences(), payeeUsualWindow = 30)
+        composeRule.setContent { AkonTheme { TagsSettingsContent(state, SettingsActions()) } }
+
+        composeRule.onNodeWithText(text(R.string.settings_payee_tags)).performClick()
+        composeRule.onNodeWithText("Every tag on more than half of the last 30 expenses").assertExists()
+    }
+
+    @Test
     fun `tags offers usual tags by default and each mode with its description`() {
         val chosen = mutableListOf<PayeeTagMode>()
-        val state = SettingsState(load = LoadState.Content, preferences = Preferences())
+        val state = SettingsState(load = LoadState.Content, preferences = Preferences(), payeeUsualWindow = 20)
         composeRule.setContent {
             AkonTheme { TagsSettingsContent(state, SettingsActions(onPayeeTagMode = { chosen += it })) }
         }
 
         composeRule.onNodeWithText(text(R.string.settings_payee_tags_usual)).assertExists()
         composeRule.onNodeWithText(text(R.string.settings_payee_tags)).performClick()
-        composeRule.onNodeWithText(text(R.string.settings_payee_tags_usual_summary)).assertExists()
+        composeRule.onNodeWithText("Every tag on more than half of the last 20 expenses").assertExists()
         composeRule.onNodeWithText(text(R.string.settings_payee_tags_most_used_summary)).assertExists()
         composeRule.onNodeWithText(text(R.string.settings_payee_tags_common_set_summary)).assertExists()
         composeRule.onNodeWithText(text(R.string.settings_payee_tags_common_set)).performClick()

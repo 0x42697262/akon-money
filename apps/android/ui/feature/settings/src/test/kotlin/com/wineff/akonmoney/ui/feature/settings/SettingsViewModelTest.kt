@@ -52,6 +52,8 @@ import kotlin.test.assertTrue
 
 private const val SYNTHETIC_LOG_FAILURE = "synthetic log failure"
 
+private const val WIDE_WINDOW = 30
+
 class SettingsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val preferences = FakePreferencesRepository()
@@ -207,6 +209,15 @@ class SettingsViewModelTest {
         viewModel.setAddButtonStyle(AddButtonStyle.SpeedDial)
         advanceUntilIdle()
         assertEquals(AddButtonStyle.SpeedDial, viewModel.state.value.preferences.addButtonStyle)
+    }
+
+    @Test
+    fun `the tags page takes how many expenses make a payee's usual tags from the core`() = runTest(dispatcher) {
+        val viewModel = SettingsViewModel(preferences, currency, FakeTagRepository(window = WIDE_WINDOW))
+        assertEquals(WIDE_WINDOW, viewModel.state.value.payeeUsualWindow)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(WIDE_WINDOW, viewModel.state.value.payeeUsualWindow)
     }
 
     @Test

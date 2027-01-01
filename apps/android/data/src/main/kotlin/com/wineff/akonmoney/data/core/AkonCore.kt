@@ -31,6 +31,7 @@ import com.wineff.akonmoney.ffi.isKnownZone as ffiIsKnownZone
 import com.wineff.akonmoney.ffi.legacyMajorToMinor as ffiLegacyMajorToMinor
 import com.wineff.akonmoney.ffi.minorToLegacyMajor as ffiMinorToLegacyMajor
 import com.wineff.akonmoney.ffi.parseReceipt as ffiParseReceipt
+import com.wineff.akonmoney.ffi.payeeUsualWindow as ffiPayeeUsualWindow
 import com.wineff.akonmoney.ffi.receiptNote as ffiReceiptNote
 import com.wineff.akonmoney.ffi.receiptReviewTotals as ffiReceiptReviewTotals
 import com.wineff.akonmoney.ffi.receiptSharedNoteMaxChars as ffiReceiptSharedNoteMaxChars
@@ -85,6 +86,8 @@ internal interface AkonCore : AutoCloseable {
     fun receiptNote(sharedNote: String, rowNote: String): ReceiptNoteOut = ffiReceiptNote(sharedNote, rowNote)
 
     fun receiptSharedNoteMaxChars(): Int = ffiReceiptSharedNoteMaxChars().toInt()
+
+    fun payeeUsualWindow(): Int = ffiPayeeUsualWindow().toInt()
 
     fun receiptReviewTotals(
         rows: List<ReviewAmountInput>,

@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private val LOADED = SettingsState(load = LoadState.Content, preferences = Preferences())
+private val LOADED = SettingsState(load = LoadState.Content, preferences = Preferences(), payeeUsualWindow = 20)
 
 private val LOG_LINES =
     listOf(
@@ -113,7 +113,7 @@ class SettingsScreenshotTest {
             title = stringResource(R.string.settings_payee_tags),
             value = PayeeTagMode.UsualTags,
             entries = payeeTagEntries(),
-            entrySummaries = payeeTagSummaries(),
+            entrySummaries = payeeTagSummaries(LOADED.payeeUsualWindow),
             onValueChange = {},
             onDismissRequest = {},
         )

@@ -248,8 +248,8 @@ internal fun payeeTagEntries(): Map<PayeeTagMode, String> = mapOf(
 )
 
 @Composable
-internal fun payeeTagSummaries(): Map<PayeeTagMode, String> = mapOf(
-    PayeeTagMode.UsualTags to stringResource(R.string.settings_payee_tags_usual_summary),
+internal fun payeeTagSummaries(window: Int): Map<PayeeTagMode, String> = mapOf(
+    PayeeTagMode.UsualTags to pluralStringResource(R.plurals.settings_payee_tags_usual_summary, window, window),
     PayeeTagMode.MostUsedTag to stringResource(R.string.settings_payee_tags_most_used_summary),
     PayeeTagMode.MostCommonSet to stringResource(R.string.settings_payee_tags_common_set_summary),
 )
@@ -455,7 +455,7 @@ fun TagsSettingsContent(state: SettingsState, actions: SettingsActions) {
                 title = stringResource(R.string.settings_payee_tags),
                 value = prefs.payeeTagMode,
                 entries = payeeTagEntries(),
-                entrySummaries = payeeTagSummaries(),
+                entrySummaries = payeeTagSummaries(state.payeeUsualWindow),
                 onValueChange = actions.onPayeeTagMode,
             ),
         )

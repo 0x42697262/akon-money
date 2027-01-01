@@ -89,6 +89,7 @@ data class SettingsState(
     val tagIds: Set<Long> = emptySet(),
     val scenarioRules: ScenarioRules? = null,
     val sync: SyncSettings = SyncSettings.Hidden,
+    val payeeUsualWindow: Int = 0,
 ) {
     val momentum: MomentumRow
         get() {
@@ -165,6 +166,7 @@ class SettingsViewModel(
 
     val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
     private val loadRetry = LoadRetry()
+    private val payeeUsualWindow = tags.payeeUsualWindow()
 
     private val syncSettings: Flow<SyncSettings> =
         sync?.takeIf { it.configured }?.let { repository ->
@@ -188,12 +190,13 @@ class SettingsViewModel(
                 tagIds = tagIds,
                 scenarioRules = scenarioRules,
                 sync = syncShown,
+                payeeUsualWindow = payeeUsualWindow,
             )
-        }.recoverLoad(loadRetry) { SettingsState(load = LoadState.Error) }
+        }.recoverLoad(loadRetry) { SettingsState(load = LoadState.Error, payeeUsualWindow = payeeUsualWindow) }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
-                SettingsState(),
+                SettingsState(payeeUsualWindow = payeeUsualWindow),
             )
 
     fun retry() = loadRetry.retry()

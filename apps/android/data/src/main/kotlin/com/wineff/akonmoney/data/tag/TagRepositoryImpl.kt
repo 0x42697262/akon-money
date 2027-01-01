@@ -11,6 +11,8 @@ import com.wineff.akonmoney.ffi.NewTagInput
 import kotlinx.coroutines.flow.Flow
 
 internal class TagRepositoryImpl(private val runner: CoreRunner) : TagRepository {
+    private val usualWindow: Int by lazy { runner.onSession { core.payeeUsualWindow() } }
+
     override fun tags(): Flow<List<Tag>> = runner.observe { store.listTags().map { it.toDomain() } }
 
     override fun mostUsed(limit: Int): Flow<List<Tag>> =
@@ -24,6 +26,8 @@ internal class TagRepositoryImpl(private val runner: CoreRunner) : TagRepository
             .orEmpty()
             .mapNotNull { it.toDomain() }
     }
+
+    override fun payeeUsualWindow(): Int = usualWindow
 
     override suspend fun renameCategory(from: String, to: String): Int =
         runner.write { store.renameCategory(from, to).toInt() }

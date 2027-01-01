@@ -61,6 +61,8 @@ class FakeTagRepository(initial: List<Tag> = SAMPLE_TAGS, usage: Map<Long, Long>
 
     override fun mostUsed(limit: Int): Flow<List<Tag>> = flowOf(items.value.take(limit))
 
+    override fun payeeUsualWindow(): Int = 20
+
     override fun usage(): Flow<Map<Long, Long>> = uses
 
     override suspend fun renameCategory(from: String, to: String): Int {

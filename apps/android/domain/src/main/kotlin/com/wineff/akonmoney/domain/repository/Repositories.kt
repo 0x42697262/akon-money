@@ -121,6 +121,8 @@ interface TagRepository {
 
     suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion>
 
+    fun payeeUsualWindow(): Int
+
     suspend fun renameCategory(from: String, to: String): Int
 
     suspend fun create(draft: TagDraft): Tag
