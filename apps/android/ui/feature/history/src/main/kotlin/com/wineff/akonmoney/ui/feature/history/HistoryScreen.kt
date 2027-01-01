@@ -17,6 +17,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerActions
@@ -67,6 +69,7 @@ fun HistoryScreen() {
         pendingSeed.value = null
         pagerState.scrollToPage(HistoryPage.Timeline.ordinal)
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshDay() }
     SelectionEffects(state.selection != null, viewModel::clearSelection)
     BackHandler(
         enabled = state.selection == null && state.filter.drillSteps.isNotEmpty(),

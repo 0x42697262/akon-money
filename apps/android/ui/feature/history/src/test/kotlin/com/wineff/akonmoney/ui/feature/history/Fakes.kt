@@ -48,6 +48,7 @@ import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UsuallyNextRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -336,6 +337,7 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
 
 class FakeCurrencyRepository(var resolution: RateResolution = RateResolution.Same) : CurrencyRepository {
     val asked = mutableListOf<Pair<String, LocalDate>>()
+    var gate: CompletableDeferred<Unit>? = null
 
     override suspend fun currencies(): List<Currency> = listOf(PHP)
 
@@ -347,6 +349,7 @@ class FakeCurrencyRepository(var resolution: RateResolution = RateResolution.Sam
 
     override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution {
         asked += currencyCode to date
+        gate?.await()
         return resolution
     }
 
@@ -366,10 +369,13 @@ class FakeCurrencyRepository(var resolution: RateResolution = RateResolution.Sam
 class FakeUsuallyNextRepository(initial: List<UsualNext> = emptyList()) : UsuallyNextRepository {
     val found = MutableStateFlow(initial)
     val dismissed = mutableListOf<Pair<UsualNext, LocalDate>>()
+    val days = mutableListOf<LocalDate>()
     var failing = false
 
-    override fun predictions(today: LocalDate): Flow<List<UsualNext>> =
-        found.map { if (failing) throw DomainError.Storage(FAILURE_DETAIL) else it }
+    override fun predictions(today: LocalDate): Flow<List<UsualNext>> {
+        days += today
+        return found.map { if (failing) throw DomainError.Storage(FAILURE_DETAIL) else it }
+    }
 
     override suspend fun dismiss(prediction: UsualNext, today: LocalDate) {
         dismissed += prediction to today

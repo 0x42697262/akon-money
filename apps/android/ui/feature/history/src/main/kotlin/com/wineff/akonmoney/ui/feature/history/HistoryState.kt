@@ -206,6 +206,7 @@ data class HistoryState(
     val dialog: HistoryDialog? = null,
     val tagPicker: BulkTagPicker? = null,
     val usuallyNext: List<UsualNextRow> = emptyList(),
+    val usuallyNextDay: LocalDate = today,
 )
 
 sealed interface HistoryEvent {

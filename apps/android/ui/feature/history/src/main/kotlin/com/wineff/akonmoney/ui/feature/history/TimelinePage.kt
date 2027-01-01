@@ -114,7 +114,7 @@ private fun LazyListScope.dayItems(entry: TimelineEntry.Day, state: HistoryState
     stickyHeader(key = entryListKey(entry), contentType = DAY_CONTENT_TYPE) {
         GroupHeader(entry, state.headerTapFilter, actions)
     }
-    if (entry.kind != TimelineGroup.Timeline || entry.date != state.today) return
+    if (entry.kind != TimelineGroup.Timeline || entry.date != state.usuallyNextDay) return
     state.usuallyNext.forEach { row ->
         item(key = HistoryConstants.USUAL_KEY_PREFIX + row.member, contentType = USUAL_CONTENT_TYPE) {
             UsuallyNextRow(row, actions, Modifier.animateItem())

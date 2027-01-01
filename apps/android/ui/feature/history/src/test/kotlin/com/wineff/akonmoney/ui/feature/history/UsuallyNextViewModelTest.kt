@@ -9,23 +9,27 @@ import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.UsualNext
+import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.core.state.LoadState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -57,6 +61,14 @@ private fun usual(member: String, note: String, minor: Long, currency: Currency 
 
 private val FEE = usual("0000000000000001", "Fee · Pag-IBIG MP2", 1_500, PHP, FOOD.id, COFFEE.id)
 private val INSTAPAY = usual("0000000000000002", "Fee · InstaPay", 1_000, PHP, TRANSPORT.id)
+
+private class SettableClock(var now: Instant, private val offset: ZoneOffset) : Clock() {
+    override fun getZone(): ZoneId = offset
+
+    override fun withZone(zone: ZoneId): Clock = this
+
+    override fun instant(): Instant = now
+}
 
 class UsuallyNextViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -120,9 +132,66 @@ class UsuallyNextViewModelTest {
         viewModel.resetFilters()
         advanceUntilIdle()
         assertEquals(2, viewModel.state.value.usuallyNext.size)
+        viewModel.setGroup(HistoryGroup.Week)
+        advanceUntilIdle()
+        assertEquals(emptyList(), viewModel.state.value.usuallyNext, "grouped by week")
+        viewModel.setGroup(HistoryGroup.None)
+        viewModel.drillInto(TimelineGroup.Day, TODAY, TODAY)
+        advanceUntilIdle()
+        assertEquals(emptyList(), viewModel.state.value.usuallyNext, "drilled into today")
+        viewModel.drillBack()
+        advanceUntilIdle()
+        assertEquals(2, viewModel.state.value.usuallyNext.size)
         viewModel.toggleSelection(viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().first().item)
         advanceUntilIdle()
         assertEquals(emptyList(), viewModel.state.value.usuallyNext)
+    }
+
+    @Test
+    fun `a second plus while the rate is fetched never saves twice`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        currency.gate = gate
+        currency.resolution = RateResolution.Resolved(ExchangeRate("56.1", RateOrigin.Ecb, TODAY))
+        predictions.found.value = listOf(usual("0000000000000003", "Spotify", 1_299, USD, COFFEE.id))
+        val viewModel = started()
+
+        viewModel.addUsual("0000000000000003")
+        runCurrent()
+        assertEquals(emptyList(), viewModel.state.value.usuallyNext, "the row leaves with the first tap")
+        viewModel.addUsual("0000000000000003")
+        runCurrent()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, expenses.created.size)
+    }
+
+    @Test
+    fun `History asks for the new day's predictions when it resumes after midnight`() = runTest(dispatcher) {
+        val clock = SettableClock(Instant.parse("2026-11-14T15:00:00Z"), ZoneOffset.ofHours(8))
+        val viewModel =
+            HistoryViewModel(
+                SavedStateHandle(),
+                expenses,
+                FakeTagRepository(),
+                currency,
+                FakePreferencesRepository(),
+                clock,
+                predictions,
+            )
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+
+        clock.now = Instant.parse("2026-11-15T01:00:00Z")
+        viewModel.refreshDay()
+        advanceUntilIdle()
+        viewModel.dismissUsual(FEE.member)
+        advanceUntilIdle()
+
+        val tomorrow = TODAY.plusDays(1)
+        assertEquals(listOf(TODAY, tomorrow), predictions.days)
+        assertEquals(tomorrow, viewModel.state.value.usuallyNextDay)
+        assertEquals(listOf(FEE to tomorrow), predictions.dismissed)
     }
 
     @Test
@@ -167,6 +236,13 @@ class UsuallyNextViewModelTest {
                 )
             }
             assertEquals(1, expenses.created.size)
+            assertEquals(
+                listOf("0000000000000004"),
+                viewModel.state.value.usuallyNext.map {
+                    it.member
+                },
+                "it comes back",
+            )
         }
 
     @Test
