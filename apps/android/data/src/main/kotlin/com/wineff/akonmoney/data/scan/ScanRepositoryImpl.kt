@@ -131,6 +131,7 @@ internal fun ReceiptParseOut.toDomain(mainCode: String = currencyCode): ScanPars
             flags = row.flags.map { sameNamed<ScanRowFlag>(it) },
             currencyCode = row.currencyCode,
             currencySource = sameNamed<ScanCurrencySource>(row.currencySource),
+            currencyUnsure = row.currencyUnsure,
             mainAmountMinor = row.mainAmountMinor,
             exactRate = row.exactRate,
         )

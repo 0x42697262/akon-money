@@ -22,6 +22,7 @@ enum class ScanRowFlag {
     MoneyReceived,
     TransferFailed,
     NotCompleted,
+    FractionNotHeld,
 }
 
 enum class ScanLineReason {
@@ -75,6 +76,7 @@ data class ScanRow(
     val flags: List<ScanRowFlag>,
     val currencyCode: String? = null,
     val currencySource: ScanCurrencySource = ScanCurrencySource.Main,
+    val currencyUnsure: Boolean = false,
     val mainAmountMinor: Long? = null,
     val exactRate: String? = null,
 )
