@@ -5,10 +5,11 @@ use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use rusqlite::Connection;
 
 use crate::constants::{
-    ACCEPTED_BARE_DATE_FORMATS, BARE_DATE_FORMAT, BOM_CHAR, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
-    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_MAIN_AMOUNT, CSV_HEADER_MAIN_AMOUNT_MINOR,
-    CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES, CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT,
-    CSV_HEADER_TAGS, CSV_IMPORT_SEPARATORS, DECIMAL_BASE, MAX_CURRENCY_EXPONENT,
+    ACCEPTED_BARE_DATE_FORMATS, BARE_DATE_FORMAT, BOM_CHAR, CSV_COMMA, CSV_HEADER_AMOUNT_MINOR,
+    CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_MAIN_AMOUNT,
+    CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES, CSV_HEADER_RATE_DATE,
+    CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, CSV_IMPORT_SEPARATORS, DECIMAL_BASE,
+    MAX_CURRENCY_EXPONENT,
 };
 use crate::currency::{lookup, Currency};
 use crate::error::{as_param, ErrorCode, StoreError};
@@ -442,30 +443,53 @@ fn field_required<'a>(row: &'a [String], index: usize, name: &str, line: i64) ->
         .ok_or_else(|| StoreError::Validation(ErrorCode::CsvFieldRequired { line, column: name.to_string() }))
 }
 
-/// The separator of a file: whichever of comma, semicolon and tab appears most often outside quotes
-/// in its header line (comma on a tie or when none does).
+/// The separator of a file, read from its header line: a separator whose split of the header
+/// finds `amount_minor` wins; among those (or, when none does, among all), the one that appears
+/// most often outside quotes, comma then semicolon then tab on a tie.
 fn separator_of(input: &str) -> char {
-    let mut counts = [0_usize; 3];
-    let mut in_quotes = false;
-    for ch in input.chars() {
-        if !in_quotes && (ch == '\r' || ch == '\n') {
-            break;
-        }
-        if ch == '"' {
-            in_quotes = !in_quotes;
-        } else if !in_quotes {
-            for (count, separator) in counts.iter_mut().zip(CSV_IMPORT_SEPARATORS) {
-                if ch == separator {
-                    *count = count.saturating_add(1);
-                }
-            }
-        }
-    }
+    let header = header_line(input);
+    let counts = CSV_IMPORT_SEPARATORS.map(|separator| header_fields(header, separator).len());
+    let finds_amount = CSV_IMPORT_SEPARATORS.map(|separator| {
+        header_fields(header, separator).iter().any(|field| {
+            field.trim().trim_start_matches(BOM_CHAR).trim_matches('"').eq_ignore_ascii_case(CSV_HEADER_AMOUNT_MINOR)
+        })
+    });
+    let any_finds = finds_amount.contains(&true);
     CSV_IMPORT_SEPARATORS
         .into_iter()
         .zip(counts)
-        .fold((',', 0), |best, (separator, count)| if count > best.1 { (separator, count) } else { best })
+        .zip(finds_amount)
+        .filter(|(_, finds)| *finds || !any_finds)
+        .fold((CSV_COMMA, 0), |best, ((separator, count), _)| if count > best.1 { (separator, count) } else { best })
         .0
+}
+
+fn header_line(input: &str) -> &str {
+    let mut in_quotes = false;
+    for (at, ch) in input.char_indices() {
+        if ch == '"' {
+            in_quotes = !in_quotes;
+        } else if !in_quotes && (ch == '\r' || ch == '\n') {
+            return input.get(..at).unwrap_or(input);
+        }
+    }
+    input
+}
+
+fn header_fields(header: &str, separator: char) -> Vec<&str> {
+    let mut fields = Vec::new();
+    let mut in_quotes = false;
+    let mut start = 0;
+    for (at, ch) in header.char_indices() {
+        if ch == '"' {
+            in_quotes = !in_quotes;
+        } else if ch == separator && !in_quotes {
+            fields.push(header.get(start..at).unwrap_or_default());
+            start = at.saturating_add(ch.len_utf8());
+        }
+    }
+    fields.push(header.get(start..).unwrap_or_default());
+    fields
 }
 
 fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, StoreError> {
@@ -1304,5 +1328,24 @@ mod tests {
                 .unwrap_err();
             assert_eq!(err.to_string(), "CSV requires 'amount_minor' column", "main currency only {separator:?}");
         }
+    }
+
+    #[test]
+    fn a_tie_between_separators_goes_to_comma_then_semicolon() {
+        assert_eq!(separator_of("a,b;c\r\n1,2;3"), ',');
+        assert_eq!(separator_of("a;b\tc"), ';');
+        assert_eq!(separator_of("a\tb,c;d"), ',');
+        assert_eq!(separator_of("alone"), ',');
+        assert_eq!(separator_of("\"a;b;c\",d\r\n"), ',');
+    }
+
+    #[test]
+    fn the_separator_that_finds_amount_minor_wins_over_a_more_frequent_one() {
+        let csv = "amount_minor,spent_at,tags,a;b;c;d;e\r\n125.50,2026-01-05,Coffee,x\r\n";
+        let mut target = mem();
+
+        assert_eq!(separator_of(csv), ',');
+        assert_eq!(import_text(&mut target, csv).unwrap().imported, 1);
+        assert_eq!(separator_of("spent_at;tags;amount_minor;x,y,z,w"), ';');
     }
 }
