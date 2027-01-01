@@ -90,6 +90,7 @@ every device (decided 2026-12-25), so these values sync as their exact strings l
 | `akon-money:impulse:settings:v1` | Impulse settings (`tag_ids`) | Kotlin | yes | yes |
 | `akon-money:scenarios:settings:v1` | Scenarios settings | Kotlin | | yes |
 | `akon-money:scan-suggest-tags:v1` | Scanning: suggest tags from history (`true`/`false`, default on) | Kotlin | | yes |
+| `akon-money:payee-tag-mode:v1` | Settings → Tags: suggested tags from a payee, for Scan and the editor: `usual` (the default), `most-used` or `most-common-set`; any other value reads as `usual` | Kotlin | | yes |
 | `akon-money:scan-reader:v1` | Scanning: the text reader (`auto`, `small` or `tiny`), a per-phone choice (speed and memory differ by phone) | Kotlin | | **no: device-only** |
 | `akon-money:sync-schedule:v1` | sync schedule (`{"sync_on_open":…,"background_check":…,"upload_after_edit":…,"mobile_data":…,"only_while_charging":…}`) | Kotlin | | **no: device-only** |
 | `akon-money:add-button-style:v1` | what the Add button opens: `sheet` (the default) or `speed-dial`; any other value reads as `sheet` | Kotlin | | **no: device-only** |

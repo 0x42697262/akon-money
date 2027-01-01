@@ -227,6 +227,19 @@ pub struct SuggestQuery {
     pub exclude_expense_id: Option<i64>,
 }
 
+/// What a payee's history suggests (decision 50, the setting `akon-money:payee-tag-mode:v1`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum PayeeTagMode {
+    /// Every tag on more than half of the payee's last tagged expenses, at most a few; else the
+    /// one most used tag.
+    #[default]
+    UsualTags,
+    /// The 0.12.0 rule: the payee's tags, most used first.
+    MostUsedTag,
+    /// The exact tag set used most often for the payee, the latest on a tie.
+    MostCommonSet,
+}
+
 /// Why a tag is suggested: a code with the values its sentence needs (no English in Rust).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SuggestReason {
@@ -234,10 +247,12 @@ pub enum SuggestReason {
     /// row, the tag's name says fee, tax or service ("Fees").
     TagName,
     /// The payee's past expenses carry this tag `count` times ("you used this for Meralco (3
-    /// times)").
-    LearnedPayee { payee: String, count: u32 },
-    /// The payee's past fee, tax or service rows carry this tag `count` times.
-    LearnedPayeeFee { payee: String, count: u32 },
+    /// times)"); with `set`, this tag is one of a set that goes together, and every tag of the set
+    /// was used at least `count` times ("you used these for Meralco (3 times)"): the least used
+    /// tag's count for usual tags, the exact set's uses for the most common combination.
+    LearnedPayee { payee: String, count: u32, set: bool },
+    /// The payee's past fee, tax or service rows carry this tag (or this set) `count` times.
+    LearnedPayeeFee { payee: String, count: u32, set: bool },
     /// A part of a past note has the same words; `date` is that expense's local date.
     SameItem { date: chrono::NaiveDate },
     /// A part of a past note shares at least half of the words; `note` is that part as printed.

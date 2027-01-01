@@ -100,6 +100,7 @@ internal fun settingsActions(viewModel: SettingsViewModel, navigator: RouteNavig
     onRepeatLabel = viewModel::setRepeatLabel,
     onChartSelectMode = viewModel::setChartSelectMode,
     onAddButtonStyle = viewModel::setAddButtonStyle,
+    onPayeeTagMode = viewModel::setPayeeTagMode,
     onBreakdownGroupBy = viewModel::setBreakdownGroupBy,
     onEmptyNoteMode = viewModel::setEmptyNoteMode,
     onEmptyNoteText = viewModel::setEmptyNoteText,

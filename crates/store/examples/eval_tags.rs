@@ -4,7 +4,7 @@
 //! note or a tag name, and opens the file read-only (a `.db` backup stays as it is).
 //!
 //! ```sh
-//! cargo run --release -p store --example eval_tags -- path/to/backup.db [Asia/Manila]
+//! cargo run --release -p store --example eval_tags -- path/to/backup.db [Asia/Manila] [usual|most-used|most-common-set]
 //! ```
 //!
 //! The history grows in steps of [`STEP`] expenses (the index is rebuilt per step), so expenses of
@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use rusqlite::{params, Connection, OpenFlags};
-use store::models::{SuggestKind, SuggestQuery, SuggestReason};
+use store::models::{PayeeTagMode, SuggestKind, SuggestQuery, SuggestReason};
 use store::read::tag_suggestions::TagIndex;
 
 const STEP: usize = 50;
@@ -160,9 +160,15 @@ fn print_row(label: &str, score: &Score) {
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let path = args.next().unwrap_or_else(|| fail("usage: eval_tags <database.db> [zone]"));
+    let path = args.next().unwrap_or_else(|| fail("usage: eval_tags <database.db> [zone] [mode]"));
     let zone_id = args.next().unwrap_or_else(|| DEFAULT_ZONE.into());
     let zone = zone::DeviceZone::parse(&zone_id).unwrap_or_else(|| fail("unknown zone"));
+    let mode = match args.next().as_deref() {
+        None | Some("usual") => PayeeTagMode::UsualTags,
+        Some("most-used") => PayeeTagMode::MostUsedTag,
+        Some("most-common-set") => PayeeTagMode::MostCommonSet,
+        Some(_) => fail("the mode is usual, most-used or most-common-set"),
+    };
     let source = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .unwrap_or_else(|_| fail("cannot open the database read-only"));
     let past = history(&source);
@@ -181,7 +187,7 @@ fn main() {
         for expense in chunk.iter().filter(|expense| !expense.notes.trim().is_empty()) {
             let (wanted, kind) = query(&expense.notes);
             let started = Instant::now();
-            let found = index.suggest(&wanted, None, &zone);
+            let found = index.suggest(&wanted, None, &zone, mode);
             suggest_time += started.elapsed();
             let top1 = found.first().is_some_and(|first| expense.tags.contains(&first.tag_id));
             let top3 = found.iter().take(TOP).any(|found| expense.tags.contains(&found.tag_id));

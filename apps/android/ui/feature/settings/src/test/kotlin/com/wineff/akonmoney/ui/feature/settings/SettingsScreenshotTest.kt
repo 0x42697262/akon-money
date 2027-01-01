@@ -7,6 +7,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
@@ -27,7 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private val LOADED = SettingsState(load = LoadState.Content, preferences = Preferences())
+private val LOADED = SettingsState(load = LoadState.Content, preferences = Preferences(), payeeUsualWindow = 20)
 
 private val LOG_LINES =
     listOf(
@@ -104,6 +105,19 @@ class SettingsScreenshotTest {
 
     @Test
     fun tagsSettings() = capture("tags") { TagsSettingsContent(LOADED, SettingsActions()) }
+
+    @Test
+    fun payeeTagDialog() = capture("tags-payee-dialog") {
+        TagsSettingsContent(LOADED, SettingsActions())
+        ListPreferenceDialog(
+            title = stringResource(R.string.settings_payee_tags),
+            value = PayeeTagMode.UsualTags,
+            entries = payeeTagEntries(),
+            entrySummaries = payeeTagSummaries(LOADED.payeeUsualWindow),
+            onValueChange = {},
+            onDismissRequest = {},
+        )
+    }
 
     @Test
     fun advanced() = capture("advanced") {

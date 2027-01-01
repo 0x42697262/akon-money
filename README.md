@@ -58,7 +58,9 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   from one suggestion core shared with the Add sheet (ADR 0034): a payee or note word that is a tag
   name, the tags you used for the same payee or item, a similar item, the same store. Generic words
   (Transfer, Payment, Fee) never match past notes; a fee row suggests your tag named for fees and
-  then learns per payee. With no match, **＋ New tag: <payee>** creates a tag (name and category
+  then learns per payee. Since 0.12.1 a payee suggests its usual tags as a set (every tag on more
+  than half of its last 20 expenses; Settings → Tags → **Suggested tags from a payee** also offers
+  **Most used tag only** and **Most common combination**). With no match, **＋ New tag: <payee>** creates a tag (name and category
   editable) for that row and the other rows with the same payee; nothing is created on its own.
   The memory is your tagged expenses, on the phone; it syncs with them. Rows that
   look already added show **Skip** / **Keep both**. The rows' total is compared with the printed

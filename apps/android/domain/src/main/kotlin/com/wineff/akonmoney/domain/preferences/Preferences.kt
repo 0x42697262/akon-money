@@ -87,6 +87,12 @@ enum class AddButtonStyle {
     SpeedDial,
 }
 
+enum class PayeeTagMode {
+    UsualTags,
+    MostUsedTag,
+    MostCommonSet,
+}
+
 enum class HistoryGroup {
     None,
     Day,
@@ -138,6 +144,7 @@ data class Preferences(
     val repeatLabel: RepeatLabel = RepeatLabel.FirstTag,
     val chartSelectMode: ChartSelectMode = ChartSelectMode.Multi,
     val addButtonStyle: AddButtonStyle = AddButtonStyle.Sheet,
+    val payeeTagMode: PayeeTagMode = PayeeTagMode.UsualTags,
     val recentColors: List<String> = emptyList(),
     val momentum: MomentumSettings = MomentumSettings.DEFAULT,
     val impulse: ImpulseSettings = ImpulseSettings.DEFAULT,

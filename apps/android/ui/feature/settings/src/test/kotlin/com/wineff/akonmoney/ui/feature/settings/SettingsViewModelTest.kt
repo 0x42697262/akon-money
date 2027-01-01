@@ -13,6 +13,7 @@ import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.ImpulseSettings
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
@@ -50,6 +51,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 private const val SYNTHETIC_LOG_FAILURE = "synthetic log failure"
+
+private const val WIDE_WINDOW = 30
 
 class SettingsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -206,6 +209,24 @@ class SettingsViewModelTest {
         viewModel.setAddButtonStyle(AddButtonStyle.SpeedDial)
         advanceUntilIdle()
         assertEquals(AddButtonStyle.SpeedDial, viewModel.state.value.preferences.addButtonStyle)
+    }
+
+    @Test
+    fun `the tags page takes how many expenses make a payee's usual tags from the core`() = runTest(dispatcher) {
+        val viewModel = SettingsViewModel(preferences, currency, FakeTagRepository(window = WIDE_WINDOW))
+        assertEquals(WIDE_WINDOW, viewModel.state.value.payeeUsualWindow)
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        assertEquals(WIDE_WINDOW, viewModel.state.value.payeeUsualWindow)
+    }
+
+    @Test
+    fun `tags writes what a payee's history suggests`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(PayeeTagMode.UsualTags, viewModel.state.value.preferences.payeeTagMode)
+        viewModel.setPayeeTagMode(PayeeTagMode.MostCommonSet)
+        advanceUntilIdle()
+        assertEquals(PayeeTagMode.MostCommonSet, viewModel.state.value.preferences.payeeTagMode)
     }
 
     @Test

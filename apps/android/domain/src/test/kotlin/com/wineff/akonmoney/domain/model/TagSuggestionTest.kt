@@ -34,6 +34,23 @@ class TagSuggestionTest {
         assertEquals(emptyList(), emptyList<TagSuggestion>().bestGroup(charge = false))
     }
 
+    @Test
+    fun `a payee set is taken whole on every row, and only the set`() {
+        val set = TagReason.LearnedPayee("Zed", 7, set = true)
+        val found =
+            listOf(
+                TagSuggestion(FEES, set),
+                TagSuggestion(BANK_FEES, set),
+                TagSuggestion(OTHER, TagReason.Similar("Zed Cruz")),
+            )
+        assertEquals(listOf(FEES, BANK_FEES), found.bestGroup(charge = false).map { it.tagId })
+        val fee = TagReason.LearnedPayeeFee("Zed", 2, set = true)
+        val fees = listOf(TagSuggestion(FEES, fee), TagSuggestion(BANK_FEES, fee))
+        assertEquals(listOf(FEES, BANK_FEES), fees.bestGroup(charge = true).map { it.tagId })
+        val single = listOf(TagSuggestion(FEES, TagReason.LearnedPayee("Zed", 7)), TagSuggestion(OTHER, set))
+        assertEquals(listOf(FEES), single.bestGroup(charge = false).map { it.tagId })
+    }
+
     private companion object {
         const val FEES = 1L
         const val BANK_FEES = 2L

@@ -62,6 +62,8 @@ object TestTags {
     const val SCAN_REVIEW_CHECK_PREFIX = "scan_review_check_"
     const val SCAN_REVIEW_TAG_PREFIX = "scan_review_tag_"
     const val SCAN_REVIEW_DISMISS_PREFIX = "scan_review_dismiss_"
+    const val SCAN_REVIEW_DISMISS_TAG_PREFIX = "scan_review_dismiss_tag_"
+    const val SCAN_REVIEW_DISMISS_TAG_SEPARATOR = "_"
     const val SCAN_REVIEW_NEW_TAG_PREFIX = "scan_review_new_tag_"
     const val SCAN_REVIEW_NEW_TAG_NAME = "scan_review_new_tag_name"
     const val SCAN_REVIEW_NEW_TAG_CREATE = "scan_review_new_tag_create"

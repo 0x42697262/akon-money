@@ -34,6 +34,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
@@ -119,6 +120,8 @@ interface TagRepository {
     fun usage(): Flow<Map<Long, Long>>
 
     suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion>
+
+    fun payeeUsualWindow(): Int
 
     suspend fun renameCategory(from: String, to: String): Int
 
@@ -341,6 +344,8 @@ interface PreferencesRepository {
     suspend fun setChartSelectMode(value: ChartSelectMode)
 
     suspend fun setAddButtonStyle(value: AddButtonStyle)
+
+    suspend fun setPayeeTagMode(value: PayeeTagMode)
 
     suspend fun setBreakdownGroupBy(groupBy: GroupBy)
 

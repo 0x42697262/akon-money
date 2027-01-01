@@ -100,6 +100,7 @@ private fun reviewActions(viewModel: ReviewViewModel) = ReviewActions(
         onTag = viewModel::openTags,
         onAccept = viewModel::acceptSuggestion,
         onDismissSuggestion = viewModel::dismissSuggestion,
+        onDismissSuggestedTag = viewModel::dismissSuggestedTag,
         onRemoveTags = viewModel::removeTags,
         onNewTag = viewModel::openNewTag,
         onSkip = viewModel::skipDuplicate,

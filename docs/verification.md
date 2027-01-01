@@ -84,6 +84,9 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
   is picked for you. Keep typing: a chip that stays suggested keeps its place; tap one and it turns
   solid. Clear the note: the dashed chips go. A word that is a tag's name (e.g. "grocery run" with a
   "Groceries" tag) suggests that tag. The sheet never stutters while typing.
+- [ ] Save two expenses noted "Payment · Meralco" with the same two tags (e.g. Electricity and
+  Bills), then type "Meralco": both tags come first in "Tags · most used" as dashed **Suggested**
+  chips, the set ahead of any other suggestion; none is picked for you.
 - [ ] "Write a note" key: the counter stops at 64 characters. **Save**: the sheet
   closes and the expense shows in **Home → Today** and atop **History** with the evaluated amount.
 - [ ] Tap the currency symbol, pick another currency from "Currency" (e.g. USD). The code chip
@@ -176,6 +179,26 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   in the Transfers category). **Cancel** creates nothing. The ✕ next to a chip is easy to hit.
   Save it, scan another transfer to the same payee: **Suggested · you used this for <payee> (1
   time)**.
+- [ ] Payee tag sets (0.12.1): save two transfers to the same payee, each with the same two tags
+  (e.g. Rent and Family), then scan a third: the row shows BOTH as dashed chips, each with its own
+  ✕, and one line **Suggested · you used these for <payee> (2 times)**. Tap ✕ on one: only that
+  chip goes and the other keeps its own ✕; tap ✕ on the other: the row shows **+ Tag** and nothing
+  comes back. Tap a chip instead: both turn solid. Save a transfer to another payee with [A,B,X]
+  and one with [A,B,Y]: the next scan suggests only A and B. Three transfers to one payee tagged
+  [A,B], [B,C] and [A,C] suggest A, B and C with **(2 times)**, never "0 times".
+- [ ] A receipt item whose last purchase had two tags (e.g. "CHKN ADOBO" saved with Food and
+  Lunch) shows each chip with its own ✕ too, with **Suggested · same item as <date>** (in **Most
+  used tag only**) or **you used these for CHKN ADOBO (N times)** (the set modes).
+- [ ] Settings → Tags → **Suggested tags from a payee** → the **Usual tags** line reads "Every tag
+  on more than half of the last 20 expenses".
+- [ ] Settings → Tags → **Suggested tags from a payee** shows **Usual tags** by default; the dialog
+  lists **Usual tags**, **Most used tag only** and **Most common combination**, each with a line
+  under it. Pick **Most used tag only**: the scan above suggests one chip (**you used this for
+  <payee> (2 times)**), as in 0.12.0. Pick **Most common combination**: the exact set used most
+  often. With sync on, the choice reaches the other phone.
+- [ ] A fee to a payee saved twice with two tags (e.g. Bank Fees and Electricity) suggests both
+  (**you used these for <payee> fees (2 times)**); a fee with no history still suggests ONE tag
+  by name.
 - [ ] A transfer with a fee above zero (e.g. "Transfer Fee ₱15.00"): a second checked row,
   **Fee · <payee>** with the **Service** badge (never the bank's name); with a tag named for fees
   (e.g. "Fees") it shows **Suggested · your tag name** with ONE chip even when several tags say

@@ -5,8 +5,9 @@
 use akon_ffi::error::FfiError;
 use akon_ffi::receipts::{
     parse_receipt, receipt_note, receipt_shared_note_max_chars, DuplicateMatchOut, DuplicateQueryInput, OcrLineInput,
-    OcrPageInput, OcrPointInput, ReceiptConfirmationOut, ReceiptLineOut, ReceiptLineReasonOut, ReceiptProblemOut,
-    ReceiptRowFlagOut, ReceiptRowKindOut, ReceiptTotalSourceOut, SuggestKindInput, SuggestQueryInput, SuggestReasonOut,
+    OcrPageInput, OcrPointInput, PayeeTagModeInput, ReceiptConfirmationOut, ReceiptLineOut, ReceiptLineReasonOut,
+    ReceiptProblemOut, ReceiptRowFlagOut, ReceiptRowKindOut, ReceiptTotalSourceOut, SuggestKindInput,
+    SuggestQueryInput, SuggestReasonOut,
 };
 use akon_ffi::records::{NewExpenseInput, NewTagInput};
 use akon_ffi::store_object::Store;
@@ -102,6 +103,8 @@ fn the_row_note_puts_the_shared_note_first_and_shortens_only_the_row() {
 }
 
 const LIMIT: u32 = 3;
+/// The 0.12.0 rule: every test written before decision 50 pins it.
+const OLD: PayeeTagModeInput = PayeeTagModeInput::MostUsedTag;
 
 fn item(note: &str) -> SuggestQueryInput {
     SuggestQueryInput { note: note.into(), payee: None, kind: SuggestKindInput::Item, exclude_expense_id: None }
@@ -112,15 +115,16 @@ fn tags_and_duplicates_come_from_the_history() {
     let store = store("history");
     let past = store.create_expense(draft(39_000, "Kusina Verde · CHKN ADOBO", vec![0, 72]), MANILA.into()).unwrap();
 
-    let tags =
-        store.suggest_tags(vec![item("CHKN ADOBO · 2 × ₱195"), item("HALO-HALO")], None, MANILA.into(), LIMIT).unwrap();
+    let tags = store
+        .suggest_tags(vec![item("CHKN ADOBO · 2 × ₱195"), item("HALO-HALO")], None, MANILA.into(), LIMIT, OLD)
+        .unwrap();
     let same: Vec<_> = tags[0].iter().map(|found| (found.tag_id, found.reason.clone())).collect();
     let date = SuggestReasonOut::SameItem { date: "2026-12-28".into() };
     assert_eq!(same, [(0, date.clone()), (72, date)]);
     assert!(tags[1].is_empty());
     assert!(past.id > 0);
     let by_store =
-        store.suggest_tags(vec![item("HALO-HALO")], Some("Kusina Verde".into()), MANILA.into(), LIMIT).unwrap();
+        store.suggest_tags(vec![item("HALO-HALO")], Some("Kusina Verde".into()), MANILA.into(), LIMIT, OLD).unwrap();
     assert_eq!(by_store[0][0].reason, SuggestReasonOut::Store);
 
     let query = |spent_at: &str| DuplicateQueryInput {
@@ -356,17 +360,20 @@ fn a_scanned_fee_learns_per_payee_and_every_reason_crosses_as_a_code() {
         kind: SuggestKindInput::Item,
         exclude_expense_id: None,
     };
-    let first = store.suggest_tags(vec![fee(), amount.clone()], None, MANILA.into(), LIMIT).unwrap();
+    let first = store.suggest_tags(vec![fee(), amount.clone()], None, MANILA.into(), LIMIT, OLD).unwrap();
     assert_eq!((first[0][0].tag_id, first[0][0].reason.clone()), (fees.id, SuggestReasonOut::TagName));
     assert_eq!((first[1][0].tag_id, first[1][0].reason.clone()), (mp2.id, SuggestReasonOut::TagName));
     assert!(first.iter().all(|row| row.len() <= LIMIT as usize));
 
     store.create_expense(draft(1_500, "Fee · Pag-IBIG MP2", vec![bank.id]), MANILA.into()).unwrap();
     store.create_expense(draft(1_500, "Fee · Pag-IBIG MP2", vec![bank.id]), MANILA.into()).unwrap();
-    let learned = store.suggest_tags(vec![fee()], None, MANILA.into(), LIMIT).unwrap();
+    let learned = store.suggest_tags(vec![fee()], None, MANILA.into(), LIMIT, OLD).unwrap();
     assert_eq!(learned[0][0].tag_id, bank.id);
-    assert_eq!(learned[0][0].reason, SuggestReasonOut::LearnedPayeeFee { payee: "Pag-IBIG MP2".into(), count: 2 });
-    let zone = store.suggest_tags(vec![fee()], None, "Mars/Olympus".into(), LIMIT).unwrap_err();
+    assert_eq!(
+        learned[0][0].reason,
+        SuggestReasonOut::LearnedPayeeFee { payee: "Pag-IBIG MP2".into(), count: 2, set: false }
+    );
+    let zone = store.suggest_tags(vec![fee()], None, "Mars/Olympus".into(), LIMIT, OLD).unwrap_err();
     assert_eq!(code(zone), ErrorCode::ZoneUnknown { zone_id: "Mars/Olympus".into() });
 }
 
@@ -389,7 +396,7 @@ fn a_restored_backup_is_what_the_next_suggestion_reads() {
     let internet = 23;
     store.create_expense(draft(312_000, "Meralco", vec![electricity]), MANILA.into()).unwrap();
     let ids = |store: &Store| -> Vec<i64> {
-        store.suggest_tags(vec![item("Meralco")], None, MANILA.into(), LIMIT).unwrap()[0]
+        store.suggest_tags(vec![item("Meralco")], None, MANILA.into(), LIMIT, OLD).unwrap()[0]
             .iter()
             .map(|found| found.tag_id)
             .collect()
@@ -408,4 +415,45 @@ fn a_restored_backup_is_what_the_next_suggestion_reads() {
     assert_eq!(ids(&store)[0], internet);
     store.restore_db(backup).unwrap();
     assert_eq!(ids(&store), [electricity], "the kept index never outlives a restore");
+}
+
+#[test]
+fn the_usual_window_crosses_for_the_settings_text() {
+    assert_eq!(akon_ffi::receipts::payee_usual_window(), 20);
+    assert_eq!(
+        usize::try_from(akon_ffi::receipts::payee_usual_window()).unwrap(),
+        store::read::tag_suggestions::USUAL_WINDOW
+    );
+}
+
+#[test]
+fn a_payee_set_crosses_whole_with_its_count_in_every_mode() {
+    let store = store("payee-sets");
+    let ids: Vec<i64> = ["Zed Rent", "Zed Family", "Zed Housing", "Zed Monthly"]
+        .into_iter()
+        .map(|name| store.create_tag(tag(name)).unwrap().id)
+        .collect();
+    for _ in 0..2 {
+        store.create_expense(draft(900_000, "Transfer · Zed Cruz", ids.clone()), MANILA.into()).unwrap();
+    }
+    store.create_expense(draft(900_000, "Transfer · Zed Cruz", ids[..1].to_vec()), MANILA.into()).unwrap();
+    let query = || SuggestQueryInput {
+        note: "Transfer · Zed Cruz".into(),
+        payee: Some("Zed Cruz".into()),
+        kind: SuggestKindInput::Item,
+        exclude_expense_id: None,
+    };
+    let found = |mode| store.suggest_tags(vec![query()], None, MANILA.into(), LIMIT, mode).unwrap().remove(0);
+    let usual = found(PayeeTagModeInput::UsualTags);
+    assert_eq!(
+        usual.iter().map(|found| found.tag_id).collect::<Vec<_>>(),
+        ids,
+        "a limit of {LIMIT} never cuts the set"
+    );
+    let set = SuggestReasonOut::LearnedPayee { payee: "Zed Cruz".into(), count: 2, set: true };
+    assert!(usual.iter().all(|found| found.reason == set), "{usual:?}");
+    assert_eq!(found(PayeeTagModeInput::MostCommonSet), usual);
+    let old = found(OLD);
+    assert_eq!(old.len(), LIMIT as usize);
+    assert_eq!(old[0].reason, SuggestReasonOut::LearnedPayee { payee: "Zed Cruz".into(), count: 3, set: false });
 }

@@ -13,6 +13,7 @@ import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
@@ -88,6 +89,7 @@ data class SettingsState(
     val tagIds: Set<Long> = emptySet(),
     val scenarioRules: ScenarioRules? = null,
     val sync: SyncSettings = SyncSettings.Hidden,
+    val payeeUsualWindow: Int = 0,
 ) {
     val momentum: MomentumRow
         get() {
@@ -164,6 +166,7 @@ class SettingsViewModel(
 
     val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
     private val loadRetry = LoadRetry()
+    private val payeeUsualWindow = tags.payeeUsualWindow()
 
     private val syncSettings: Flow<SyncSettings> =
         sync?.takeIf { it.configured }?.let { repository ->
@@ -187,12 +190,13 @@ class SettingsViewModel(
                 tagIds = tagIds,
                 scenarioRules = scenarioRules,
                 sync = syncShown,
+                payeeUsualWindow = payeeUsualWindow,
             )
-        }.recoverLoad(loadRetry) { SettingsState(load = LoadState.Error) }
+        }.recoverLoad(loadRetry) { SettingsState(load = LoadState.Error, payeeUsualWindow = payeeUsualWindow) }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(SettingsConstants.STOP_TIMEOUT_MILLIS),
-                SettingsState(),
+                SettingsState(payeeUsualWindow = payeeUsualWindow),
             )
 
     fun retry() = loadRetry.retry()
@@ -251,6 +255,8 @@ class SettingsViewModel(
     fun setChartSelectMode(value: ChartSelectMode) = launch { preferences.setChartSelectMode(value) }
 
     fun setAddButtonStyle(value: AddButtonStyle) = launch { preferences.setAddButtonStyle(value) }
+
+    fun setPayeeTagMode(value: PayeeTagMode) = launch { preferences.setPayeeTagMode(value) }
 
     fun setBreakdownGroupBy(groupBy: GroupBy) = launch { preferences.setBreakdownGroupBy(groupBy) }
 

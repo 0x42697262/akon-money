@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
@@ -39,6 +40,7 @@ class SettingsActions(
     val onRepeatLabel: (RepeatLabel) -> Unit = {},
     val onChartSelectMode: (ChartSelectMode) -> Unit = {},
     val onAddButtonStyle: (AddButtonStyle) -> Unit = {},
+    val onPayeeTagMode: (PayeeTagMode) -> Unit = {},
     val onBreakdownGroupBy: (GroupBy) -> Unit = {},
     val onEmptyNoteMode: (EmptyNoteMode) -> Unit = {},
     val onEmptyNoteText: (String) -> Unit = {},

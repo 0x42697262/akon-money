@@ -35,8 +35,10 @@ class TagSuggestionMappingTest {
         val cases =
             listOf(
                 SuggestReasonOut.TagName to TagReason.TagName,
-                SuggestReasonOut.LearnedPayee("Meralco", 3u) to TagReason.LearnedPayee("Meralco", 3),
-                SuggestReasonOut.LearnedPayeeFee("MP2", 4u) to TagReason.LearnedPayeeFee("MP2", 4),
+                SuggestReasonOut.LearnedPayee("Meralco", 3u, false) to TagReason.LearnedPayee("Meralco", 3),
+                SuggestReasonOut.LearnedPayeeFee("MP2", 4u, false) to TagReason.LearnedPayeeFee("MP2", 4),
+                SuggestReasonOut.LearnedPayee("Zed", 7u, true) to TagReason.LearnedPayee("Zed", 7, set = true),
+                SuggestReasonOut.LearnedPayeeFee("Zed", 2u, true) to TagReason.LearnedPayeeFee("Zed", 2, set = true),
                 SuggestReasonOut.SameItem("2026-12-20") to TagReason.SameItem(LocalDate.of(2026, 12, 20)),
                 SuggestReasonOut.Similar("Iced tea large") to TagReason.Similar("Iced tea large"),
                 SuggestReasonOut.Store to TagReason.Store,

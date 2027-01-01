@@ -19,6 +19,7 @@ import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.InsightsRange
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.PreferenceDefaults
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
@@ -91,6 +92,7 @@ object PreferenceKeys {
     const val IMPULSE_SETTINGS = "akon-money:impulse:settings:v1"
     const val SCENARIOS_SETTINGS = "akon-money:scenarios:settings:v1"
     const val ADD_BUTTON_STYLE = "akon-money:add-button-style:v1"
+    const val PAYEE_TAG_MODE = "akon-money:payee-tag-mode:v1"
 }
 
 internal object PreferenceFields {
@@ -160,6 +162,13 @@ object PreferenceCodec {
         mapOf(SwipeDelete.Left to "left", SwipeDelete.Right to "right", SwipeDelete.Off to "off")
     private val chartSelectModes = mapOf(ChartSelectMode.Multi to "multi", ChartSelectMode.Tri to "tri")
     private val addButtonStyles = mapOf(AddButtonStyle.Sheet to "sheet", AddButtonStyle.SpeedDial to "speed-dial")
+    private val payeeTagModes =
+        mapOf(
+            PayeeTagMode.UsualTags to "usual",
+            PayeeTagMode.MostUsedTag to "most-used",
+            PayeeTagMode.MostCommonSet to "most-common-set",
+        )
+    private val defaultPayeeTagMode = Preferences().payeeTagMode
     private val repeatLabels = mapOf(RepeatLabel.FirstTag to "tag", RepeatLabel.Note to "note")
     private val rowStyles = mapOf(RowStyle.TagsFirst to "tags", RowStyle.NotesFirst to "notes")
     private val tagIconsModes =
@@ -229,6 +238,7 @@ object PreferenceCodec {
             PreferenceKeys.REPEAT_LABEL to repeatLabels.accepts(),
             PreferenceKeys.CHART_SELECT_MODE to chartSelectModes.accepts(),
             PreferenceKeys.ADD_BUTTON_STYLE to addButtonStyles.accepts(),
+            PreferenceKeys.PAYEE_TAG_MODE to payeeTagModes.accepts(),
             PreferenceKeys.RECENT_COLORS to ::isColorArray,
             PreferenceKeys.MOMENTUM_SETTINGS to ::isMomentumSettings,
             PreferenceKeys.IMPULSE_SETTINGS to ::isImpulseSettings,
@@ -291,6 +301,7 @@ object PreferenceCodec {
             repeatLabel = repeatLabels.decode(raw[PreferenceKeys.REPEAT_LABEL], defaults.repeatLabel),
             chartSelectMode = chartSelectModes.decode(raw[PreferenceKeys.CHART_SELECT_MODE], defaults.chartSelectMode),
             addButtonStyle = addButtonStyles.decode(raw[PreferenceKeys.ADD_BUTTON_STYLE], defaults.addButtonStyle),
+            payeeTagMode = decodePayeeTagMode(raw[PreferenceKeys.PAYEE_TAG_MODE]),
             recentColors = decodeColors(raw[PreferenceKeys.RECENT_COLORS]),
             momentum = decodeMomentumSettings(raw[PreferenceKeys.MOMENTUM_SETTINGS]),
             impulse = decodeImpulseSettings(raw[PreferenceKeys.IMPULSE_SETTINGS]),
@@ -345,6 +356,10 @@ object PreferenceCodec {
     fun encodeChartSelectMode(value: ChartSelectMode): String = chartSelectModes.getValue(value)
 
     fun encodeAddButtonStyle(value: AddButtonStyle): String = addButtonStyles.getValue(value)
+
+    fun encodePayeeTagMode(value: PayeeTagMode): String = payeeTagModes.getValue(value)
+
+    fun decodePayeeTagMode(raw: String?): PayeeTagMode = payeeTagModes.decode(raw, defaultPayeeTagMode)
 
     fun encodeBreakdownGroup(groupBy: GroupBy): String = groupings.getValue(groupBy)
 

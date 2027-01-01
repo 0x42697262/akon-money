@@ -12,6 +12,7 @@ import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.TagQuery
 import com.wineff.akonmoney.domain.model.TagSuggestion
+import com.wineff.akonmoney.domain.model.payeeSet
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.components.tagpicker.SavedTagPicker
@@ -357,8 +358,11 @@ abstract class DraftViewModel(
 internal fun normalizedRate(text: String): String = text.trim()
 
 internal fun keepPlaces(shown: List<TagSuggestion>, next: List<TagSuggestion>): List<TagSuggestion> {
-    val byId = next.associateBy { it.tagId }
+    val set = next.payeeSet()
+    val setIds = set.map { it.tagId }.toSet()
+    val rest = next.filterNot { it.tagId in setIds }
+    val byId = rest.associateBy { it.tagId }
     val kept = shown.mapNotNull { byId[it.tagId] }
     val keptIds = kept.map { it.tagId }.toSet()
-    return kept + next.filterNot { it.tagId in keptIds }
+    return set + kept + rest.filterNot { it.tagId in keptIds }
 }

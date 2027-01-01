@@ -6,10 +6,13 @@
 mod support;
 
 use rusqlite::Connection;
-use store::models::{NewExpense, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag};
+use store::models::{NewExpense, PayeeTagMode, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag};
 use store::read::tag_suggestions::{self, Cache};
 use store::write::expenses;
 use support::{mem, now, scratch_dir, MANILA};
+
+/// The 0.12.0 rule: every test written before decision 50 pins it.
+const OLD: PayeeTagMode = PayeeTagMode::MostUsedTag;
 
 const MP2: i64 = 1;
 const FEES: i64 = 2;
@@ -72,7 +75,7 @@ fn scanned(note: &str, payee: &str, kind: SuggestKind) -> SuggestQuery {
 }
 
 fn suggest(conn: &Connection, query: SuggestQuery) -> Vec<SuggestedTag> {
-    tag_suggestions::suggest(conn, &[query], None, &zone()).unwrap().remove(0)
+    tag_suggestions::suggest(conn, &[query], None, &zone(), OLD).unwrap().remove(0)
 }
 
 fn first(conn: &Connection, query: SuggestQuery) -> Option<(i64, SuggestReason)> {
@@ -135,7 +138,7 @@ fn a_fee_row_suggests_the_tag_named_for_fees_and_then_learns_per_payee() {
     for day in 1..=4 {
         add(&mut conn, "Fee · Pag-IBIG MP2", &format!("2026-12-0{day}"), &[BANK_FEES]);
     }
-    let learned = SuggestReason::LearnedPayeeFee { payee: "Pag-IBIG MP2".into(), count: 4 };
+    let learned = SuggestReason::LearnedPayeeFee { payee: "Pag-IBIG MP2".into(), count: 4, set: false };
     assert_eq!(first(&conn, fee()), Some((BANK_FEES, learned)));
 
     let other = first(&conn, scanned("Fee · Meralco", "Meralco", SuggestKind::Fee));
@@ -160,9 +163,9 @@ fn a_payee_suggests_the_tag_used_for_it_most_with_the_count() {
 
     let found = suggest(&conn, scanned("Payment · Meralco", "Meralco", SuggestKind::Item));
     assert_eq!(found[0].tag_id, ELECTRICITY);
-    assert_eq!(found[0].reason, SuggestReason::LearnedPayee { payee: "Meralco".into(), count: 3 });
+    assert_eq!(found[0].reason, SuggestReason::LearnedPayee { payee: "Meralco".into(), count: 3, set: false });
     assert_eq!(found[1].tag_id, SHOPPING);
-    assert_eq!(found[1].reason, SuggestReason::LearnedPayee { payee: "Meralco".into(), count: 1 });
+    assert_eq!(found[1].reason, SuggestReason::LearnedPayee { payee: "Meralco".into(), count: 1, set: false });
 }
 
 #[test]
@@ -184,7 +187,8 @@ fn the_last_tags_used_for_the_same_item_are_suggested() {
     add(&mut conn, "chkn adobo", "2026-10-01T12:00:00+08:00", &[14]);
 
     let found =
-        tag_suggestions::suggest(&conn, &[item("CHKN ADOBO · 2 × ₱195"), item("GARLIC RICE")], None, &zone()).unwrap();
+        tag_suggestions::suggest(&conn, &[item("CHKN ADOBO · 2 × ₱195"), item("GARLIC RICE")], None, &zone(), OLD)
+            .unwrap();
 
     let date = chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
     let same: Vec<(i64, SuggestReason, Option<i64>)> =
@@ -216,8 +220,8 @@ fn the_store_name_is_the_fallback_and_untagged_expenses_are_never_suggested() {
     let store = add(&mut conn, "Kusina Verde · Halo-halo", "2026-12-01", &[72]);
     add(&mut conn, "Lechon kawali", "2026-12-05", &[]);
 
-    let found =
-        tag_suggestions::suggest(&conn, &[item("LECHON KAWALI"), item("")], Some("KUSINA VERDE"), &zone()).unwrap();
+    let found = tag_suggestions::suggest(&conn, &[item("LECHON KAWALI"), item("")], Some("KUSINA VERDE"), &zone(), OLD)
+        .unwrap();
 
     for row in &found {
         assert_eq!(
@@ -233,18 +237,18 @@ fn the_cache_sees_every_write_and_gives_what_a_fresh_build_gives() {
     let mut conn = fresh();
     let mut cache = Cache::default();
     let query = || [scanned("Payment · Meralco", "Meralco", SuggestKind::Item)];
-    assert_eq!(cache.suggest(&conn, &query(), None, &zone()).unwrap(), [vec![]]);
+    assert_eq!(cache.suggest(&conn, &query(), None, &zone(), OLD).unwrap(), [vec![]]);
 
     let id = add(&mut conn, "Payment · Meralco", "2026-12-01", &[ELECTRICITY]);
-    let cached = cache.suggest(&conn, &query(), None, &zone()).unwrap();
+    let cached = cache.suggest(&conn, &query(), None, &zone(), OLD).unwrap();
     assert_eq!(ids(&cached[0]), [ELECTRICITY]);
-    assert_eq!(cached, tag_suggestions::suggest(&conn, &query(), None, &zone()).unwrap());
+    assert_eq!(cached, tag_suggestions::suggest(&conn, &query(), None, &zone(), OLD).unwrap());
 
     conn.execute("UPDATE expense_tags SET tag_id = ?1 WHERE expense_id = ?2", rusqlite::params![SHOPPING, id]).unwrap();
-    assert_eq!(ids(&cache.suggest(&conn, &query(), None, &zone()).unwrap()[0]), [SHOPPING]);
+    assert_eq!(ids(&cache.suggest(&conn, &query(), None, &zone(), OLD).unwrap()[0]), [SHOPPING]);
     conn.execute("UPDATE tags SET name = 'Meralco' WHERE id = ?1", [GROCERIES]).unwrap();
-    let renamed = cache.suggest(&conn, &query(), None, &zone()).unwrap();
-    assert_eq!(renamed, tag_suggestions::suggest(&conn, &query(), None, &zone()).unwrap());
+    let renamed = cache.suggest(&conn, &query(), None, &zone(), OLD).unwrap();
+    assert_eq!(renamed, tag_suggestions::suggest(&conn, &query(), None, &zone(), OLD).unwrap());
     assert!(ids(&renamed[0]).contains(&GROCERIES), "{renamed:?}");
 }
 
@@ -283,11 +287,11 @@ proptest::proptest! {
                 SuggestQuery { note: query.clone(), payee: None, kind, exclude_expense_id: None },
                 SuggestQuery { note: format!("{generic} · {query}"), payee: Some(query.clone()), kind, exclude_expense_id: None },
             ];
-            let once = tag_suggestions::suggest(&conn, &queries, Some("grab"), &zone()).unwrap();
-            let twice = tag_suggestions::suggest(&conn, &queries, Some("grab"), &zone()).unwrap();
+            let once = tag_suggestions::suggest(&conn, &queries, Some("grab"), &zone(), OLD).unwrap();
+            let twice = tag_suggestions::suggest(&conn, &queries, Some("grab"), &zone(), OLD).unwrap();
             proptest::prop_assert_eq!(&once, &twice);
             let mut cache = Cache::default();
-            proptest::prop_assert_eq!(&cache.suggest(&conn, &queries, Some("grab"), &zone()).unwrap(), &once);
+            proptest::prop_assert_eq!(&cache.suggest(&conn, &queries, Some("grab"), &zone(), OLD).unwrap(), &once);
             for row in &once {
                 let mut seen = std::collections::HashSet::new();
                 proptest::prop_assert!(row.iter().all(|found| seen.insert(found.tag_id)), "{:?}", row);
@@ -336,16 +340,20 @@ fn one_suggestion_stays_under_five_milliseconds_with_ten_thousand_expenses() {
     let mut cache = Cache::default();
     #[allow(clippy::disallowed_methods)]
     let built = std::time::Instant::now();
-    cache.suggest(&conn, &queries[..1], Some("Shop 3"), &zone()).unwrap();
+    cache.suggest(&conn, &queries[..1], Some("Shop 3"), &zone(), PayeeTagMode::default()).unwrap();
     let build = built.elapsed();
-    #[allow(clippy::disallowed_methods)]
-    let started = std::time::Instant::now();
-    let found = cache.suggest(&conn, &queries, Some("Shop 3"), &zone()).unwrap();
-    let per_query = started.elapsed().as_micros() / BENCH_QUERIES as u128;
+    eprintln!("tag suggestions: index build {build:?} for {BENCH_EXPENSES} expenses");
+    for mode in [PayeeTagMode::UsualTags, PayeeTagMode::MostUsedTag, PayeeTagMode::MostCommonSet] {
+        #[allow(clippy::disallowed_methods)]
+        let started = std::time::Instant::now();
+        let found = cache.suggest(&conn, &queries, Some("Shop 3"), &zone(), mode).unwrap();
+        let per_query = started.elapsed().as_micros() / BENCH_QUERIES as u128;
 
-    eprintln!("tag suggestions: index build {build:?} for {BENCH_EXPENSES} expenses, {per_query} µs per suggestion");
-    assert!(found.iter().take(4).all(|row| !row.is_empty()));
-    assert!(per_query < SUGGESTION_BUDGET_MICROS, "{per_query} µs per suggestion");
+        eprintln!("tag suggestions ({mode:?}): {per_query} µs per suggestion");
+        assert!(found.iter().take(4).all(|row| !row.is_empty()));
+        assert!(per_query < SUGGESTION_BUDGET_MICROS, "{mode:?}: {per_query} µs per suggestion");
+    }
+    assert_eq!(cache.builds(), 1);
 }
 
 fn add_tag(conn: &Connection, id: i64, name: &str) {
@@ -388,7 +396,7 @@ fn a_fee_tax_or_service_row_suggests_exactly_one_tag() {
     for day in 1..=4 {
         add(&mut conn, "Fee · Pag-IBIG MP2", &format!("2026-12-0{day}"), &[BANK_FEES]);
     }
-    let learned = SuggestReason::LearnedPayeeFee { payee: "Pag-IBIG MP2".into(), count: 4 };
+    let learned = SuggestReason::LearnedPayeeFee { payee: "Pag-IBIG MP2".into(), count: 4, set: false };
     assert_eq!(one(&conn, fee()), [(BANK_FEES, learned)]);
     let streaming = one(&conn, item("Streaming Service"));
     assert!(streaming.iter().all(|(tag, _)| *tag != FEES), "{streaming:?}");
@@ -419,7 +427,10 @@ fn a_suggestion_never_comes_from_the_expense_being_edited() {
     let last = add(&mut conn, "Payment · Meralco", "2026-11-04", &[ELECTRICITY]);
     let payee =
         SuggestQuery { exclude_expense_id: Some(last), ..scanned("Payment · Meralco", "Meralco", SuggestKind::Item) };
-    assert_eq!(suggest(&conn, payee)[0].reason, SuggestReason::LearnedPayee { payee: "Meralco".into(), count: 3 });
+    assert_eq!(
+        suggest(&conn, payee)[0].reason,
+        SuggestReason::LearnedPayee { payee: "Meralco".into(), count: 3, set: false }
+    );
     assert!(suggest(&conn, SuggestQuery { exclude_expense_id: Some(older), ..item("grab to office") })
         .iter()
         .all(|found| found.expense_id != Some(older)));
@@ -430,21 +441,21 @@ fn the_index_is_rebuilt_only_after_an_expense_or_tag_write() {
     let mut conn = fresh();
     let mut cache = Cache::default();
     let query = [item("Meralco")];
-    cache.suggest(&conn, &query, None, &zone()).unwrap();
+    cache.suggest(&conn, &query, None, &zone(), OLD).unwrap();
     assert_eq!(cache.builds(), 1);
     store::write::app_state::put(&mut conn, "akon-money:home-last-page:v1", "pace", now()).unwrap();
-    cache.suggest(&conn, &query, None, &zone()).unwrap();
+    cache.suggest(&conn, &query, None, &zone(), OLD).unwrap();
     assert_eq!(cache.builds(), 1, "a setting write keeps the index");
     let id = add(&mut conn, "Meralco", "2026-12-01", &[ELECTRICITY]);
-    assert_eq!(ids(&cache.suggest(&conn, &query, None, &zone()).unwrap()[0]), [ELECTRICITY]);
+    assert_eq!(ids(&cache.suggest(&conn, &query, None, &zone(), OLD).unwrap()[0]), [ELECTRICITY]);
     assert_eq!(cache.builds(), 2);
     conn.execute("UPDATE expense_tags SET tag_id = ?1 WHERE expense_id = ?2", rusqlite::params![SHOPPING, id]).unwrap();
-    assert_eq!(ids(&cache.suggest(&conn, &query, None, &zone()).unwrap()[0]), [SHOPPING]);
+    assert_eq!(ids(&cache.suggest(&conn, &query, None, &zone(), OLD).unwrap()[0]), [SHOPPING]);
     conn.execute("UPDATE tags SET name = 'Meralco' WHERE id = ?1", [GROCERIES]).unwrap();
-    cache.suggest(&conn, &query, None, &zone()).unwrap();
+    cache.suggest(&conn, &query, None, &zone(), OLD).unwrap();
     conn.execute("UPDATE expenses SET notes = 'Veco' WHERE id = ?1", [id]).unwrap();
-    let after = cache.suggest(&conn, &query, None, &zone()).unwrap();
-    assert_eq!(after, tag_suggestions::suggest(&conn, &query, None, &zone()).unwrap());
+    let after = cache.suggest(&conn, &query, None, &zone(), OLD).unwrap();
+    assert_eq!(after, tag_suggestions::suggest(&conn, &query, None, &zone(), OLD).unwrap());
     assert_eq!(cache.builds(), 5);
 }
 
@@ -457,13 +468,13 @@ fn a_write_from_another_connection_rebuilds_the_index() {
     let mut second = store::db::open(path, now()).unwrap();
     let mut cache = Cache::default();
     let query = [item("Meralco")];
-    assert!(cache.suggest(&first, &query, None, &zone()).unwrap()[0].is_empty());
+    assert!(cache.suggest(&first, &query, None, &zone(), OLD).unwrap()[0].is_empty());
     add(&mut second, "Meralco", "2026-12-01", &[21]);
-    let found = cache.suggest(&first, &query, None, &zone()).unwrap();
+    let found = cache.suggest(&first, &query, None, &zone(), OLD).unwrap();
     assert_eq!(ids(&found[0]), [21]);
-    assert_eq!(found, tag_suggestions::suggest(&first, &query, None, &zone()).unwrap());
+    assert_eq!(found, tag_suggestions::suggest(&first, &query, None, &zone(), OLD).unwrap());
     store::write::app_state::put(&mut first, "akon-money:home-last-page:v1", "pace", now()).unwrap();
-    cache.suggest(&first, &query, None, &zone()).unwrap();
+    cache.suggest(&first, &query, None, &zone(), OLD).unwrap();
     assert_eq!(cache.builds(), 2, "this connection's setting write keeps the index");
 }
 
@@ -484,13 +495,362 @@ fn a_suggestion_changes_nothing_a_sign_in_counts() {
     let before = conn.total_changes();
     let mut cache = Cache::default();
     let query = [item("Meralco")];
-    assert_eq!(ids(&cache.suggest(&conn, &query, None, &zone()).unwrap()[0]), [ELECTRICITY]);
+    assert_eq!(ids(&cache.suggest(&conn, &query, None, &zone(), OLD).unwrap()[0]), [ELECTRICITY]);
     assert_eq!(conn.total_changes(), before, "the first suggestion");
-    cache.suggest(&conn, &query, None, &zone()).unwrap();
+    cache.suggest(&conn, &query, None, &zone(), OLD).unwrap();
     assert_eq!(conn.total_changes(), before, "a kept index");
     add(&mut conn, "Meralco", "2026-12-02", &[SHOPPING]);
     let written = conn.total_changes();
-    cache.suggest(&conn, &query, None, &zone()).unwrap();
+    cache.suggest(&conn, &query, None, &zone(), OLD).unwrap();
     assert_eq!(conn.total_changes(), written, "a rebuild after a write");
     assert_eq!(cache.builds(), 2);
+}
+
+const USUAL: PayeeTagMode = PayeeTagMode::UsualTags;
+const COMMON_SET: PayeeTagMode = PayeeTagMode::MostCommonSet;
+const ZED: &str = "Zed Cruz";
+/// Decision 50: the last this many tagged expenses of a payee decide its usual tags.
+const USUAL_WINDOW: usize = 20;
+const USUAL_MAX: usize = 4;
+
+fn with_mode(conn: &Connection, query: SuggestQuery, mode: PayeeTagMode) -> Vec<SuggestedTag> {
+    tag_suggestions::suggest(conn, &[query], None, &zone(), mode).unwrap().remove(0)
+}
+
+fn to_zed() -> SuggestQuery {
+    scanned(&format!("Transfer · {ZED}"), ZED, SuggestKind::Item)
+}
+
+/// The leading tags a payee's history gave, with their reasons.
+fn learned(found: &[SuggestedTag]) -> Vec<(i64, SuggestReason)> {
+    found
+        .iter()
+        .take_while(|found| {
+            matches!(found.reason, SuggestReason::LearnedPayee { .. } | SuggestReason::LearnedPayeeFee { .. })
+        })
+        .map(|found| (found.tag_id, found.reason.clone()))
+        .collect()
+}
+
+fn zed(count: u32, set: bool) -> SuggestReason {
+    SuggestReason::LearnedPayee { payee: ZED.into(), count, set }
+}
+
+#[test]
+fn usual_tags_are_the_tags_on_more_than_half_of_the_payee_expenses() {
+    let mut conn = fresh();
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-01", &[ELECTRICITY, SHOPPING, GROCERIES, DINING]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-02", &[ELECTRICITY, SHOPPING, SNACKS, MP2]);
+    assert_eq!(learned(&with_mode(&conn, to_zed(), USUAL)), [(ELECTRICITY, zed(2, true)), (SHOPPING, zed(2, true))]);
+}
+
+#[test]
+fn a_tag_on_only_some_expenses_stays_out_of_the_usual_tags() {
+    let mut conn = fresh();
+    for day in 1..=5 {
+        add(&mut conn, &format!("Transfer · {ZED}"), &format!("2026-11-0{day}"), &[ELECTRICITY]);
+    }
+    for day in 1..=2 {
+        add(&mut conn, &format!("Transfer · {ZED}"), &format!("2026-12-0{day}"), &[ELECTRICITY, SHOPPING]);
+    }
+    assert_eq!(learned(&with_mode(&conn, to_zed(), USUAL)), [(ELECTRICITY, zed(7, false))]);
+}
+
+#[test]
+fn one_past_expense_gives_all_its_tags_and_at_most_four() {
+    let mut conn = fresh();
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-01", &[ELECTRICITY, SHOPPING, GROCERIES]);
+    assert_eq!(
+        learned(&with_mode(&conn, to_zed(), USUAL)),
+        [(ELECTRICITY, zed(1, true)), (SHOPPING, zed(1, true)), (GROCERIES, zed(1, true))]
+    );
+    let mut conn = fresh();
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-01", &[DINING, SNACKS, ELECTRICITY, SHOPPING, GROCERIES]);
+    assert_eq!(
+        learned(&with_mode(&conn, to_zed(), USUAL)),
+        [(ELECTRICITY, zed(1, true)), (SHOPPING, zed(1, true)), (GROCERIES, zed(1, true)), (DINING, zed(1, true))]
+    );
+}
+
+#[test]
+fn with_no_tag_on_more_than_half_the_usual_tags_are_the_most_used_one() {
+    let mut conn = fresh();
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-01", &[ELECTRICITY]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-02", &[SHOPPING]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-03", &[GROCERIES]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-04", &[ELECTRICITY]);
+    assert_eq!(learned(&with_mode(&conn, to_zed(), USUAL)), [(ELECTRICITY, zed(2, false))]);
+}
+
+#[test]
+fn only_the_last_twenty_tagged_expenses_make_the_usual_tags() {
+    let mut conn = fresh();
+    for day in 1..=25 {
+        add(&mut conn, &format!("Transfer · {ZED}"), &format!("2026-10-{day:02}"), &[ELECTRICITY]);
+    }
+    for day in 1..=11 {
+        add(&mut conn, &format!("Transfer · {ZED}"), &format!("2026-12-{day:02}"), &[SHOPPING]);
+    }
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-24", &[]);
+    assert_eq!(learned(&with_mode(&conn, to_zed(), USUAL)), [(SHOPPING, zed(11, false))]);
+}
+
+#[test]
+fn the_most_common_combination_is_the_exact_set_used_most_the_latest_on_a_tie() {
+    let mut conn = fresh();
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-11-01", &[ELECTRICITY, SHOPPING]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-11-02", &[SHOPPING, ELECTRICITY]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-11-03", &[ELECTRICITY]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-11-04", &[ELECTRICITY]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-11-05", &[ELECTRICITY, GROCERIES, SHOPPING]);
+    assert_eq!(learned(&with_mode(&conn, to_zed(), COMMON_SET)), [(ELECTRICITY, zed(2, false))]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-11-06", &[ELECTRICITY, SHOPPING]);
+    assert_eq!(
+        learned(&with_mode(&conn, to_zed(), COMMON_SET)),
+        [(ELECTRICITY, zed(3, true)), (SHOPPING, zed(3, true))]
+    );
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-10-01", &[ELECTRICITY]);
+    assert_eq!(
+        learned(&with_mode(&conn, to_zed(), COMMON_SET)),
+        [(ELECTRICITY, zed(3, true)), (SHOPPING, zed(3, true))],
+        "the latest set wins a tie"
+    );
+}
+
+#[test]
+fn a_fee_row_takes_the_payee_set_and_one_tag_only_by_name() {
+    let mut conn = fresh();
+    let fee = || scanned(&format!("Fee · {ZED}"), ZED, SuggestKind::Fee);
+    assert_eq!(ids(&with_mode(&conn, fee(), USUAL)), [FEES], "by name: one tag");
+    for day in 1..=3 {
+        add(&mut conn, &format!("Fee · {ZED}"), &format!("2026-12-0{day}"), &[BANK_FEES, ELECTRICITY]);
+    }
+    let set = |count| SuggestReason::LearnedPayeeFee { payee: ZED.into(), count, set: true };
+    let usual = with_mode(&conn, fee(), USUAL);
+    assert_eq!(learned(&usual), [(BANK_FEES, set(3)), (ELECTRICITY, set(3))]);
+    assert_eq!(usual.len(), 2, "{usual:?}");
+    assert_eq!(learned(&with_mode(&conn, fee(), COMMON_SET)), [(BANK_FEES, set(3)), (ELECTRICITY, set(3))]);
+    let old = SuggestReason::LearnedPayeeFee { payee: ZED.into(), count: 3, set: false };
+    assert_eq!(learned(&with_mode(&conn, fee(), OLD)), [(BANK_FEES, old)]);
+}
+
+#[test]
+fn a_typed_note_learns_from_the_notes_with_the_same_part() {
+    let mut conn = fresh();
+    for day in 1..=3 {
+        add(&mut conn, "Payment · Meralco", &format!("2026-12-0{day}"), &[ELECTRICITY, SHOPPING]);
+    }
+    let meralco = |count| SuggestReason::LearnedPayee { payee: "Meralco".into(), count, set: true };
+    assert_eq!(learned(&with_mode(&conn, item("Meralco"), USUAL)), [(ELECTRICITY, meralco(3)), (SHOPPING, meralco(3))]);
+    assert_eq!(learned(&with_mode(&conn, item("meralco"), COMMON_SET)).len(), 2);
+    assert_eq!(learned(&with_mode(&conn, item("Meralco"), OLD)), [], "0.12.0 learned only from a scan's payee");
+}
+
+#[test]
+fn a_limit_never_cuts_a_payee_set() {
+    let mut conn = fresh();
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-01", &[ELECTRICITY, SHOPPING, GROCERIES, DINING]);
+    let found = with_mode(&conn, to_zed(), USUAL);
+    assert_eq!(ids(&tag_suggestions::limited(found.clone(), 3)), [ELECTRICITY, SHOPPING, GROCERIES, DINING]);
+    let old = with_mode(&conn, to_zed(), OLD);
+    assert_eq!(tag_suggestions::limited(old, 3).len(), 3);
+    assert_eq!(tag_suggestions::limited(found, 0), []);
+}
+
+/// The 0.12.0 output for a fixed history, in every rule: the "most used tag only" mode keeps it.
+#[test]
+fn the_most_used_tag_mode_keeps_the_old_output() {
+    let mut conn = fresh();
+    for day in 1..=3 {
+        add(&mut conn, "Payment · Meralco", &format!("2026-11-0{day}"), &[ELECTRICITY, SHOPPING]);
+    }
+    add(&mut conn, "Payment · Meralco", "2026-12-01", &[GROCERIES, ELECTRICITY]);
+    add(&mut conn, "Fee · Meralco", "2026-12-02", &[BANK_FEES, BILLS_FEE]);
+    add(&mut conn, "Meralco bill", "2026-12-03", &[DINING]);
+    let reasons =
+        |found: Vec<SuggestedTag>| found.into_iter().map(|found| (found.tag_id, found.reason)).collect::<Vec<_>>();
+    let meralco = |count| SuggestReason::LearnedPayee { payee: "Meralco".into(), count, set: false };
+    assert_eq!(
+        reasons(with_mode(&conn, scanned("Payment · Meralco", "Meralco", SuggestKind::Item), OLD)),
+        [
+            (ELECTRICITY, meralco(4)),
+            (SHOPPING, meralco(3)),
+            (GROCERIES, meralco(1)),
+            (DINING, SuggestReason::Similar { note: "Meralco bill".into() }),
+        ]
+    );
+    assert_eq!(
+        reasons(with_mode(&conn, scanned("Fee · Meralco", "Meralco", SuggestKind::Fee), OLD)),
+        [(BANK_FEES, SuggestReason::LearnedPayeeFee { payee: "Meralco".into(), count: 1, set: false })]
+    );
+    let date = chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    assert_eq!(
+        reasons(with_mode(&conn, item("Meralco"), OLD)),
+        [
+            (GROCERIES, SuggestReason::SameItem { date }),
+            (ELECTRICITY, SuggestReason::SameItem { date }),
+            (DINING, SuggestReason::Similar { note: "Meralco bill".into() }),
+        ]
+    );
+}
+
+const POOL: &[i64] = &[ELECTRICITY, SHOPPING, GROCERIES, DINING, SNACKS, MP2];
+
+/// The 0.12.0 ranking of a payee's tags: most used first, the latest first on a tie, then the id.
+fn old_ranking(history: &[(Vec<i64>, u32)]) -> Vec<(i64, u32)> {
+    let mut latest_first: Vec<(usize, &(Vec<i64>, u32))> = history.iter().enumerate().collect();
+    latest_first.sort_by_key(|(id, (_, day))| std::cmp::Reverse((*day, *id)));
+    let mut counts: Vec<(i64, u32, usize)> = Vec::new();
+    for (position, (_, (tags, _))) in latest_first.iter().filter(|(_, (tags, _))| !tags.is_empty()).enumerate() {
+        for tag in tags {
+            match counts.iter_mut().find(|(known, _, _)| known == tag) {
+                Some((_, count, _)) => *count += 1,
+                None => counts.push((*tag, 1, position)),
+            }
+        }
+    }
+    counts.sort_by_key(|(tag, count, latest)| (std::cmp::Reverse(*count), *latest, *tag));
+    counts.into_iter().map(|(tag, count, _)| (tag, count)).collect()
+}
+
+fn tag_sets() -> impl proptest::strategy::Strategy<Value = Vec<(Vec<i64>, u32)>> {
+    proptest::collection::vec((proptest::sample::subsequence(POOL, 0..=POOL.len()), 1_u32..29), 1..30)
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+    /// Usual tags come from the payee's history, each on more than half of its last twenty tagged
+    /// expenses (or the one most used tag when none is), at most four; the "most used tag only"
+    /// mode gives the 0.12.0 ranking; the most common combination is a set the payee used.
+    #[test]
+    fn payee_modes_keep_their_promises(history in tag_sets()) {
+        let mut conn = fresh();
+        for (tags, day) in &history {
+            add(&mut conn, &format!("Transfer · {ZED}"), &format!("2026-12-{day:02}"), tags);
+        }
+        let old: Vec<(i64, u32)> = learned(&with_mode(&conn, to_zed(), OLD))
+            .into_iter()
+            .map(|(tag, reason)| match reason {
+                SuggestReason::LearnedPayee { count, set: false, .. } => (tag, count),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let expected = old_ranking(&history);
+        proptest::prop_assert_eq!(&old, &expected);
+
+        let mut latest_first: Vec<(usize, &(Vec<i64>, u32))> =
+            history.iter().enumerate().filter(|(_, (tags, _))| !tags.is_empty()).collect();
+        latest_first.sort_by_key(|(id, (_, day))| std::cmp::Reverse((*day, *id)));
+        let window: Vec<&Vec<i64>> = latest_first.iter().take(USUAL_WINDOW).map(|(_, (tags, _))| tags).collect();
+        let on = |tag: i64| window.iter().filter(|tags| tags.contains(&tag)).count();
+        let union: std::collections::HashSet<i64> = history.iter().flat_map(|(tags, _)| tags.iter().copied()).collect();
+
+        let usual = learned(&with_mode(&conn, to_zed(), USUAL));
+        proptest::prop_assert!(usual.len() <= USUAL_MAX, "{:?}", usual);
+        proptest::prop_assert!(usual.iter().all(|(tag, _)| union.contains(tag)), "{:?}", usual);
+        let clearing = usual.iter().all(|(tag, _)| on(*tag) * 2 > window.len());
+        let fallback = usual.len() == 1 && POOL.iter().all(|tag| on(*tag) * 2 <= window.len())
+            && usual.first().map(|(tag, _)| *tag) == expected.first().map(|(tag, _)| *tag);
+        proptest::prop_assert!(union.is_empty() || clearing || fallback, "{:?} over {:?}", usual, window);
+        proptest::prop_assert_eq!(union.is_empty(), usual.is_empty());
+
+        let common = learned(&with_mode(&conn, to_zed(), COMMON_SET));
+        let mut picked: Vec<i64> = common.iter().map(|(tag, _)| *tag).collect();
+        picked.sort_unstable();
+        let used = history.iter().any(|(tags, _)| {
+            let mut sorted = tags.clone();
+            sorted.sort_unstable();
+            sorted == picked
+        });
+        proptest::prop_assert!(union.is_empty() || used, "{:?}", common);
+    }
+}
+
+#[test]
+fn a_usual_set_counts_the_uses_of_its_least_used_tag() {
+    let mut conn = fresh();
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-01", &[ELECTRICITY, SHOPPING]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-02", &[SHOPPING, GROCERIES]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-03", &[ELECTRICITY, GROCERIES]);
+    let usual = learned(&with_mode(&conn, to_zed(), USUAL));
+    assert_eq!(
+        usual,
+        [(ELECTRICITY, zed(2, true)), (GROCERIES, zed(2, true)), (SHOPPING, zed(2, true))],
+        "no expense has all three, yet each was used twice"
+    );
+
+    let mut conn = fresh();
+    for day in 1..=3 {
+        add(&mut conn, &format!("Transfer · {ZED}"), &format!("2026-12-0{day}"), &[ELECTRICITY, SHOPPING]);
+    }
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-04", &[ELECTRICITY]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-05", &[SHOPPING, GROCERIES]);
+    assert_eq!(
+        learned(&with_mode(&conn, to_zed(), USUAL)),
+        [(SHOPPING, zed(4, true)), (ELECTRICITY, zed(4, true))],
+        "each tag on 4 of the 5 expenses, both on only 3"
+    );
+}
+
+#[test]
+fn the_twenty_first_latest_expense_is_outside_the_window() {
+    let mut conn = fresh();
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-11-01", &[ELECTRICITY]);
+    let newest: Vec<&[i64]> = [
+        vec![&[ELECTRICITY, SHOPPING][..]; 9],
+        vec![&[ELECTRICITY][..]; 1],
+        vec![&[SHOPPING][..]; 2],
+        vec![&[GROCERIES][..]; 8],
+    ]
+    .concat();
+    assert_eq!(newest.len(), USUAL_WINDOW);
+    for (day, tags) in newest.iter().enumerate() {
+        add(&mut conn, &format!("Transfer · {ZED}"), &format!("2026-12-{:02}", day + 1), tags);
+    }
+    assert_eq!(
+        learned(&with_mode(&conn, to_zed(), USUAL)),
+        [(SHOPPING, zed(11, false))],
+        "Electricity is on exactly half of the last twenty; the twenty-first would make it more"
+    );
+}
+
+#[test]
+fn a_typed_note_takes_its_first_part_with_a_memory_as_the_payee_in_the_set_modes() {
+    let mut conn = fresh();
+    for day in 1..=3 {
+        add(&mut conn, "Lunch", &format!("2026-12-0{day}"), &[DINING, SNACKS]);
+        add(&mut conn, &format!("Transfer · {ZED}"), &format!("2026-12-1{day}"), &[ELECTRICITY, SHOPPING]);
+    }
+    let reasons = |found: Vec<SuggestedTag>| {
+        found.into_iter().take(4).map(|found| (found.tag_id, found.reason)).collect::<Vec<_>>()
+    };
+    let lunch = SuggestReason::LearnedPayee { payee: "Lunch".into(), count: 3, set: true };
+    let zed_day = SuggestReason::SameItem { date: chrono::NaiveDate::from_ymd_opt(2026, 12, 13).unwrap() };
+    let typed = item(&format!("Lunch · {ZED}"));
+    for mode in [USUAL, COMMON_SET] {
+        assert_eq!(
+            reasons(with_mode(&conn, typed.clone(), mode)),
+            [
+                (DINING, lunch.clone()),
+                (SNACKS, lunch.clone()),
+                (ELECTRICITY, zed_day.clone()),
+                (SHOPPING, zed_day.clone())
+            ],
+            "{mode:?}"
+        );
+    }
+    let lunch_day = SuggestReason::SameItem { date: chrono::NaiveDate::from_ymd_opt(2026, 12, 3).unwrap() };
+    assert_eq!(
+        reasons(with_mode(&conn, typed, OLD)),
+        [(DINING, lunch_day.clone()), (SNACKS, lunch_day), (ELECTRICITY, zed_day.clone()), (SHOPPING, zed_day)],
+        "0.12.0 named the same item"
+    );
+    let receipt_row = tag_suggestions::suggest(&conn, &[item("LUNCH")], Some("Kusina Verde"), &zone(), USUAL).unwrap();
+    let row_reason = SuggestReason::LearnedPayee { payee: "LUNCH".into(), count: 3, set: true };
+    assert_eq!(
+        receipt_row[0].iter().take(2).map(|found| (found.tag_id, found.reason.clone())).collect::<Vec<_>>(),
+        [(DINING, row_reason.clone()), (SNACKS, row_reason)],
+        "a receipt's item row learns the same way"
+    );
 }

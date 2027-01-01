@@ -6,7 +6,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use receipt::parse::{ConfirmationKind, LineReason, Problem, RowFlag, RowKind, TotalSource, VatStatus};
 use receipt::{OcrLine, OcrPage, Point};
 use store::error::ErrorCode;
-use store::models::{DuplicateMatch, DuplicateQuery, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag};
+use store::models::{
+    DuplicateMatch, DuplicateQuery, PayeeTagMode, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag,
+};
 
 use crate::error::FfiError;
 use crate::records::{ExpenseRecordOut, NewExpenseInput};
@@ -402,6 +404,12 @@ pub fn receipt_note(shared_note: String, row_note: String) -> ReceiptNoteOut {
     ReceiptNoteOut { text: composed.text, shortened: composed.shortened, fits: composed.fits }
 }
 
+/// How many of a payee's latest tagged expenses decide its usual tags (decision 50).
+#[uniffi::export]
+pub fn payee_usual_window() -> u32 {
+    u32::try_from(store::read::tag_suggestions::USUAL_WINDOW).unwrap_or(u32::MAX)
+}
+
 /// The longest "note for every row" that leaves room for every row's note.
 #[uniffi::export]
 pub fn receipt_shared_note_max_chars() -> u32 {
@@ -449,6 +457,24 @@ pub fn receipt_review_totals(
     }
 }
 
+/// What a payee's history suggests (decision 50): the setting `akon-money:payee-tag-mode:v1`.
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PayeeTagModeInput {
+    UsualTags,
+    MostUsedTag,
+    MostCommonSet,
+}
+
+impl From<PayeeTagModeInput> for PayeeTagMode {
+    fn from(input: PayeeTagModeInput) -> Self {
+        match input {
+            PayeeTagModeInput::UsualTags => Self::UsualTags,
+            PayeeTagModeInput::MostUsedTag => Self::MostUsedTag,
+            PayeeTagModeInput::MostCommonSet => Self::MostCommonSet,
+        }
+    }
+}
+
 /// What a row is to the tag suggestions (decision 45).
 #[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SuggestKindInput {
@@ -474,13 +500,16 @@ pub struct SuggestQueryInput {
 #[derive(uniffi::Enum, Debug, Clone, PartialEq, Eq)]
 pub enum SuggestReasonOut {
     TagName,
+    /// `set`: one tag of a set that goes together, used `count` times.
     LearnedPayee {
         payee: String,
         count: u32,
+        set: bool,
     },
     LearnedPayeeFee {
         payee: String,
         count: u32,
+        set: bool,
     },
     /// `date` is `YYYY-MM-DD` in the device zone.
     SameItem {
@@ -520,8 +549,12 @@ impl From<SuggestedTag> for SuggestedTagOut {
             tag_id: found.tag_id,
             reason: match found.reason {
                 SuggestReason::TagName => SuggestReasonOut::TagName,
-                SuggestReason::LearnedPayee { payee, count } => SuggestReasonOut::LearnedPayee { payee, count },
-                SuggestReason::LearnedPayeeFee { payee, count } => SuggestReasonOut::LearnedPayeeFee { payee, count },
+                SuggestReason::LearnedPayee { payee, count, set } => {
+                    SuggestReasonOut::LearnedPayee { payee, count, set }
+                }
+                SuggestReason::LearnedPayeeFee { payee, count, set } => {
+                    SuggestReasonOut::LearnedPayeeFee { payee, count, set }
+                }
                 SuggestReason::SameItem { date } => {
                     SuggestReasonOut::SameItem { date: date.format(DATE_FORMAT).to_string() }
                 }
@@ -568,20 +601,27 @@ fn zone_of(zone_id: &str) -> Result<zone::DeviceZone, FfiError> {
 #[uniffi::export]
 impl Store {
     /// The one tag-suggestion core (decision 48) for every entry path: for each query, at most
-    /// `limit` tags, best first, each with its reason; `store_name` is the receipt's "note for
-    /// every row". The index is kept between calls and rebuilt after any write.
+    /// `limit` tags (never cutting a payee's set), best first, each with its reason; `store_name` is the receipt's "note for
+    /// every row". `payee_mode` says what a payee's history suggests (decision 50). The index is
+    /// kept between calls and rebuilt after any write.
     pub fn suggest_tags(
         &self,
         queries: Vec<SuggestQueryInput>,
         store_name: Option<String>,
         zone_id: String,
         limit: u32,
+        payee_mode: PayeeTagModeInput,
     ) -> Result<Vec<Vec<SuggestedTagOut>>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let queries: Vec<SuggestQuery> = queries.into_iter().map(SuggestQuery::from).collect();
-        let found = self.suggest_with(&queries, store_name.as_deref(), &zone)?;
+        let found = self.suggest_with(&queries, store_name.as_deref(), &zone, payee_mode.into())?;
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-        Ok(found.into_iter().map(|row| row.into_iter().take(limit).map(SuggestedTagOut::from).collect()).collect())
+        Ok(found
+            .into_iter()
+            .map(|row| {
+                store::read::tag_suggestions::limited(row, limit).into_iter().map(SuggestedTagOut::from).collect()
+            })
+            .collect())
     }
 
     /// The rows that look already added (same amount and currency, a date within one day; likely

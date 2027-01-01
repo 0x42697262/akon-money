@@ -729,9 +729,10 @@ impl Store {
         queries: &[store::models::SuggestQuery],
         store_name: Option<&str>,
         zone: &zone::DeviceZone,
+        mode: store::models::PayeeTagMode,
     ) -> Result<Vec<Vec<store::models::SuggestedTag>>, FfiError> {
         let conn = self.conn()?;
-        Ok(self.suggestions().suggest(&conn, queries, store_name, zone)?)
+        Ok(self.suggestions().suggest(&conn, queries, store_name, zone, mode)?)
     }
 
     pub(crate) fn conn(&self) -> Result<MutexGuard<'_, Connection>, FfiError> {

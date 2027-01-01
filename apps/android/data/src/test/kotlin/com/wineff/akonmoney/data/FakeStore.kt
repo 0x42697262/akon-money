@@ -37,6 +37,7 @@ import com.wineff.akonmoney.ffi.MonthPaceOut
 import com.wineff.akonmoney.ffi.NewExpenseInput
 import com.wineff.akonmoney.ffi.NewTagInput
 import com.wineff.akonmoney.ffi.OverviewOut
+import com.wineff.akonmoney.ffi.PayeeTagModeInput
 import com.wineff.akonmoney.ffi.RateInputRecord
 import com.wineff.akonmoney.ffi.RateNeedOut
 import com.wineff.akonmoney.ffi.ReceiptDuplicateOut
@@ -86,6 +87,7 @@ val TEST_TIERS =
 
 open class FakeStore : StoreInterface {
     val appState = linkedMapOf<String, String>()
+    val payeeModes = mutableListOf<PayeeTagModeInput>()
     val rates = mutableMapOf<Triple<String, String, String>, StoredRateOut>()
     var mainCode = "PHP"
 
@@ -164,7 +166,11 @@ open class FakeStore : StoreInterface {
         storeName: String?,
         zoneId: String,
         limit: UInt,
-    ): List<List<SuggestedTagOut>> = unsupported()
+        payeeMode: PayeeTagModeInput,
+    ): List<List<SuggestedTagOut>> {
+        payeeModes += payeeMode
+        return queries.map { emptyList() }
+    }
 
     override fun findDuplicates(rows: List<DuplicateQueryInput>, zoneId: String): List<ReceiptDuplicateOut> =
         unsupported()

@@ -270,6 +270,42 @@ class AddViewModelTest {
     }
 
     @Test
+    fun `a payee's set of tags goes first in the row, ahead of the suggestions that kept their places`() =
+        runTest(dispatcher) {
+            val set = TagReason.LearnedPayee("Zed", 7, set = true)
+            val tags =
+                FakeTagRepository(
+                    suggestions =
+                    mapOf(
+                        "Ze" to
+                            listOf(
+                                TagSuggestion(COFFEE.id, TagReason.TagName),
+                                TagSuggestion(TRANSPORT.id, TagReason.SameItem(TODAY)),
+                            ),
+                        "Zed" to
+                            listOf(
+                                TagSuggestion(FOOD.id, set),
+                                TagSuggestion(TRANSPORT.id, set),
+                                TagSuggestion(COFFEE.id, TagReason.Similar("Zed")),
+                            ),
+                    ),
+                )
+            val viewModel =
+                AddViewModel(SavedStateHandle(), ExpenseSeed(), expenses, tags, currency, preferences, CLOCK)
+            collecting(viewModel)
+            viewModel.loaded()
+            viewModel.setNote("Ze")
+            advanceUntilIdle()
+            assertEquals(listOf(COFFEE, TRANSPORT, FOOD), viewModel.state.value.chipTags)
+
+            viewModel.setNote("Zed")
+            advanceUntilIdle()
+            assertEquals(listOf(FOOD, TRANSPORT, COFFEE), viewModel.state.value.chipTags)
+            assertEquals(setOf(FOOD.id, TRANSPORT.id, COFFEE.id), viewModel.state.value.suggestedIds)
+            assertTrue(viewModel.state.value.draft!!.tagIds.isEmpty(), "a set is never picked for the user")
+        }
+
+    @Test
     fun `a note used before pre-selects its tags`() = runTest(dispatcher) {
         val viewModel = viewModel()
         collecting(viewModel)

@@ -40,7 +40,7 @@ use rusqlite::Connection;
 use zone::DeviceZone;
 
 use crate::error::StoreError;
-use crate::models::{SuggestKind, SuggestQuery, SuggestReason, SuggestedTag};
+use crate::models::{PayeeTagMode, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag};
 
 /// Words that say what kind of money moved, not to whom or for what: never matched against past
 /// notes (decision 40).
@@ -279,15 +279,23 @@ impl TagIndex {
 
     /// The ranked tags for one query; `store` is the receipt's store name, `zone` dates the
     /// same-item reason.
-    pub fn suggest(&self, query: &SuggestQuery, store: Option<&str>, zone: &DeviceZone) -> Vec<SuggestedTag> {
+    pub fn suggest(
+        &self,
+        query: &SuggestQuery,
+        store: Option<&str>,
+        zone: &DeviceZone,
+        mode: PayeeTagMode,
+    ) -> Vec<SuggestedTag> {
         let (note_parts, note_charge) = split(&query.note);
         let charge = query.kind != SuggestKind::Item || note_charge;
         let payee = query.payee.as_deref().map(collapse).filter(|payee| !payee.is_empty());
         let payee_key = payee.as_deref().map(name_key).filter(|found| !found.is_empty());
         let mut out = Ranked { exclude: query.exclude_expense_id, ..Ranked::default() };
-        if let (Some(payee), Some(payee_key)) = (&payee, &payee_key) {
-            self.learned(&mut out, charge, payee, payee_key);
-        }
+        let scanned = payee.as_deref().zip(payee_key.as_deref());
+        let learned = match (&payee, scanned) {
+            (Some(_), None) => 0,
+            _ => self.learned(&mut out, charge, scanned, &note_parts, mode),
+        };
         for part in note_parts.iter().filter(|part| Some(&part.key) != payee_key.as_ref()) {
             self.same_item(&mut out, charge, part, zone);
         }
@@ -301,7 +309,8 @@ impl TagIndex {
             self.store(&mut out, store);
         }
         if charge {
-            out.tags.truncate(CHARGE_SUGGESTIONS);
+            let set = if mode == PayeeTagMode::MostUsedTag { 0 } else { learned };
+            out.tags.truncate(set.max(CHARGE_SUGGESTIONS));
         }
         out.tags
     }
@@ -315,25 +324,46 @@ impl TagIndex {
             .filter(move |(_, entry)| Some(entry.id) != exclude)
     }
 
-    fn learned(&self, out: &mut Ranked, charge: bool, payee: &str, payee_key: &str) {
-        let Some(memory) = self.memories.get(&(charge, payee_key.to_string())) else { return };
-        let mut counts = Vec::new();
-        for (position, entry) in self.live(memory, out.exclude) {
-            for tag_id in &entry.tag_ids {
-                bump(&mut counts, *tag_id, position);
+    /// Rule 1 (decision 50): what the payee's history suggests in `mode`; the tags pushed. Without
+    /// a scan's payee, a set mode takes the first part of the note with a memory of the class as
+    /// the payee (the editor); the "most used tag only" mode keeps the 0.12.0 rule.
+    fn learned(
+        &self,
+        out: &mut Ranked,
+        charge: bool,
+        payee: Option<(&str, &str)>,
+        note: &[Part],
+        mode: PayeeTagMode,
+    ) -> usize {
+        let from_note = || {
+            note.iter().find_map(|part| {
+                self.memories.get(&(charge, part.key.clone())).map(|memory| (part.text.as_str(), memory))
+            })
+        };
+        let found = match payee {
+            Some((payee, payee_key)) => {
+                self.memories.get(&(charge, payee_key.to_string())).map(|memory| (payee, memory))
             }
+            None if mode == PayeeTagMode::MostUsedTag => None,
+            None => from_note(),
+        };
+        let Some((payee, memory)) = found else { return 0 };
+        let entries: Vec<(usize, &Entry)> = self.live(memory, out.exclude).collect();
+        let ranking = ranked_counts(entries.iter().copied());
+        let (tags, count, set) = match mode {
+            PayeeTagMode::MostUsedTag => {
+                for (tag_id, count, _) in &ranking {
+                    out.push(*tag_id, learned_reason(charge, payee, *count, false), None);
+                }
+                return ranking.len();
+            }
+            PayeeTagMode::UsualTags => usual_tags(&entries, &ranking),
+            PayeeTagMode::MostCommonSet => most_common_set(&entries, &ranking),
+        };
+        for tag_id in &tags {
+            out.push(*tag_id, learned_reason(charge, payee, count, set), None);
         }
-        counts.sort_by_key(|(tag, count, latest)| (Reverse(*count), *latest, *tag));
-        for (tag_id, count, _) in &counts {
-            let payee = payee.to_string();
-            let count = *count;
-            let reason = if charge {
-                SuggestReason::LearnedPayeeFee { payee, count }
-            } else {
-                SuggestReason::LearnedPayee { payee, count }
-            };
-            out.push(*tag_id, reason, None);
-        }
+        tags.len()
     }
 
     fn same_item(&self, out: &mut Ranked, charge: bool, part: &Part, zone: &DeviceZone) {
@@ -440,6 +470,102 @@ impl TagIndex {
             out.push(*tag_id, SuggestReason::Store, Some(entry.id));
         }
     }
+}
+
+/// A payee's usual tags come from its last this many tagged expenses (decision 50).
+pub const USUAL_WINDOW: usize = 20;
+/// A payee suggests at most this many usual tags (decision 50).
+pub const USUAL_MAX: usize = 4;
+/// A usual tag is on more than `1 / USUAL_SHARE` of the window.
+const USUAL_SHARE: usize = 2;
+
+fn learned_reason(charge: bool, payee: &str, count: u32, set: bool) -> SuggestReason {
+    let payee = payee.to_string();
+    if charge {
+        SuggestReason::LearnedPayeeFee { payee, count, set }
+    } else {
+        SuggestReason::LearnedPayee { payee, count, set }
+    }
+}
+
+/// The tags of some entries (latest first) with their counts and latest positions, most used
+/// first, the latest first on a tie, then the tag id (the 0.12.0 rule).
+fn ranked_counts<'a>(entries: impl Iterator<Item = (usize, &'a Entry)>) -> Vec<(i64, u32, usize)> {
+    let mut counts = Vec::new();
+    for (position, entry) in entries {
+        for tag_id in &entry.tag_ids {
+            bump(&mut counts, *tag_id, position);
+        }
+    }
+    counts.sort_by_key(|(tag, count, latest)| (Reverse(*count), *latest, *tag));
+    counts
+}
+
+/// A set of one tag is that tag, with its own count.
+fn grouped(tags: Vec<i64>, count: u32) -> (Vec<i64>, u32, bool) {
+    let set = tags.len() > 1;
+    (tags, count, set)
+}
+
+/// Every tag on more than half of the last [`USUAL_WINDOW`] entries, at most [`USUAL_MAX`], most
+/// used first, then the latest; none: the one most used tag of the whole history. A set's count is
+/// its least used tag's count in the window: each tag was used at least that often, never 0.
+fn usual_tags(entries: &[(usize, &Entry)], ranking: &[(i64, u32, usize)]) -> (Vec<i64>, u32, bool) {
+    let window: Vec<(usize, &Entry)> = entries.iter().take(USUAL_WINDOW).copied().collect();
+    let total = window.len();
+    let usual: Vec<(i64, u32, usize)> = ranked_counts(window.iter().copied())
+        .into_iter()
+        .filter(|(_, count, _)| usize::try_from(*count).unwrap_or(usize::MAX).saturating_mul(USUAL_SHARE) > total)
+        .take(USUAL_MAX)
+        .collect();
+    match usual.as_slice() {
+        [] => ranking.first().map_or((Vec::new(), 0, false), |(tag, count, _)| (vec![*tag], *count, false)),
+        [(tag, count, _)] => (vec![*tag], *count, false),
+        _ => {
+            let tags: Vec<i64> = usual.iter().map(|(tag, _, _)| *tag).collect();
+            let least = usual.iter().map(|(_, count, _)| *count).min().unwrap_or(0);
+            grouped(tags, least)
+        }
+    }
+}
+
+/// The exact tag set used most often, the latest on a tie; its tags in the payee's ranking order.
+fn most_common_set(entries: &[(usize, &Entry)], ranking: &[(i64, u32, usize)]) -> (Vec<i64>, u32, bool) {
+    let mut sets: Vec<(Vec<i64>, u32)> = Vec::new();
+    for (_, entry) in entries {
+        let mut key = entry.tag_ids.clone();
+        key.sort_unstable();
+        key.dedup();
+        match sets.iter_mut().find(|(known, _)| *known == key) {
+            Some((_, count)) => *count = count.saturating_add(1),
+            None => sets.push((key, 1)),
+        }
+    }
+    let Some((best, count)) = sets
+        .into_iter()
+        .enumerate()
+        .min_by_key(|(first, (_, count))| (Reverse(*count), *first))
+        .map(|(_, found)| found)
+    else {
+        return (Vec::new(), 0, false);
+    };
+    let tags: Vec<i64> = ranking.iter().map(|(tag, _, _)| *tag).filter(|tag| best.contains(tag)).collect();
+    grouped(tags, count)
+}
+
+/// At most `limit` of a query's tags, but never part of a leading payee set (decision 50).
+pub fn limited(found: Vec<SuggestedTag>, limit: usize) -> Vec<SuggestedTag> {
+    let set = found
+        .iter()
+        .take_while(|found| {
+            matches!(
+                found.reason,
+                SuggestReason::LearnedPayee { set: true, .. } | SuggestReason::LearnedPayeeFee { set: true, .. }
+            )
+        })
+        .count();
+    let keep = if limit == 0 { 0 } else { limit.max(set) };
+    found.into_iter().take(keep).collect()
 }
 
 /// A fee, tax or service row suggests this many tags (decisions 45 and M1: one chip).
@@ -580,6 +706,7 @@ impl Cache {
         queries: &[SuggestQuery],
         store: Option<&str>,
         zone: &DeviceZone,
+        mode: PayeeTagMode,
     ) -> Result<Vec<Vec<SuggestedTag>>, StoreError> {
         let now = stamp(conn)?;
         let index = match (self.built.take(), now) {
@@ -589,7 +716,7 @@ impl Cache {
                 TagIndex::build(conn)?
             }
         };
-        let out = queries.iter().map(|query| index.suggest(query, store, zone)).collect();
+        let out = queries.iter().map(|query| index.suggest(query, store, zone, mode)).collect();
         self.built = match now {
             Some(now) => Some((now, index)),
             None => Some((stamp(conn)?.ok_or(StoreError::Corrupt)?, index)),
@@ -614,9 +741,10 @@ pub fn suggest(
     queries: &[SuggestQuery],
     store: Option<&str>,
     zone: &DeviceZone,
+    mode: PayeeTagMode,
 ) -> Result<Vec<Vec<SuggestedTag>>, StoreError> {
     let index = TagIndex::build(conn)?;
-    Ok(queries.iter().map(|query| index.suggest(query, store, zone)).collect())
+    Ok(queries.iter().map(|query| index.suggest(query, store, zone, mode)).collect())
 }
 
 #[cfg(test)]

@@ -17,13 +17,13 @@ sealed interface TagReason : Serializable {
         private const val serialVersionUID: Long = 1L
     }
 
-    data class LearnedPayee(val payee: String, val count: Int) : TagReason {
+    data class LearnedPayee(val payee: String, val count: Int, val set: Boolean = false) : TagReason {
         private companion object {
             private const val serialVersionUID: Long = 1L
         }
     }
 
-    data class LearnedPayeeFee(val payee: String, val count: Int) : TagReason {
+    data class LearnedPayeeFee(val payee: String, val count: Int, val set: Boolean = false) : TagReason {
         private companion object {
             private const val serialVersionUID: Long = 1L
         }
@@ -48,11 +48,24 @@ sealed interface TagReason : Serializable {
 
 data class TagSuggestion(val tagId: Long, val reason: TagReason)
 
+val TagReason.isPayeeSet: Boolean
+    get() = (this is TagReason.LearnedPayee && set) || (this is TagReason.LearnedPayeeFee && set)
+
+fun List<TagSuggestion>.payeeSet(): List<TagSuggestion> {
+    val first = firstOrNull()?.takeIf { it.reason.isPayeeSet } ?: return emptyList()
+    return takeWhile { it.reason == first.reason }
+}
+
 fun List<TagSuggestion>.bestGroup(charge: Boolean): List<TagSuggestion> {
+    val set = payeeSet()
     val best = firstOrNull() ?: return emptyList()
     val oneExpense =
         best.reason is TagReason.SameItem || best.reason is TagReason.Similar || best.reason == TagReason.Store
-    return if (charge || !oneExpense) listOf(best) else takeWhile { it.reason == best.reason }
+    return when {
+        set.isNotEmpty() -> set
+        charge || !oneExpense -> listOf(best)
+        else -> takeWhile { it.reason == best.reason }
+    }
 }
 
 fun ScanRowKind.tagKind(confirmation: Boolean): TagRowKind = when (this) {

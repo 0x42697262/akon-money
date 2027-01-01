@@ -28,6 +28,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
@@ -175,6 +176,8 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
 
     override suspend fun setAddButtonStyle(value: AddButtonStyle) = prefs.update { it.copy(addButtonStyle = value) }
 
+    override suspend fun setPayeeTagMode(value: PayeeTagMode) = prefs.update { it.copy(payeeTagMode = value) }
+
     override suspend fun setBreakdownGroupBy(groupBy: GroupBy) = prefs.update { it.copy(breakdownGroupBy = groupBy) }
 
     override suspend fun setRecentColors(colors: List<String>) = prefs.update { it.copy(recentColors = colors) }
@@ -253,7 +256,8 @@ class FakeCurrencyRepository(main: Currency = PHP) : CurrencyRepository {
 val RENT_TAG = Tag(36L, "Rent", "#8E8E93", "Bills", isTransfer = false)
 val BILLS_TAG = Tag(37L, "Bills", "#8E8E93", "Bills", isTransfer = false)
 
-class FakeTagRepository(initial: List<Tag> = listOf(RENT_TAG, BILLS_TAG)) : TagRepository {
+class FakeTagRepository(initial: List<Tag> = listOf(RENT_TAG, BILLS_TAG), private val window: Int = 20) :
+    TagRepository {
     override suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion> = emptyList()
 
     val items = MutableStateFlow(initial)
@@ -261,6 +265,8 @@ class FakeTagRepository(initial: List<Tag> = listOf(RENT_TAG, BILLS_TAG)) : TagR
     override fun tags(): Flow<List<Tag>> = items
 
     override fun mostUsed(limit: Int): Flow<List<Tag>> = items.map { it.take(limit) }
+
+    override fun payeeUsualWindow(): Int = window
 
     override fun usage(): Flow<Map<Long, Long>> = flowOf(emptyMap())
 
