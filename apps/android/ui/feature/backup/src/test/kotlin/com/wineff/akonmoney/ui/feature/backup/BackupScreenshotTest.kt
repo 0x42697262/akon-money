@@ -16,10 +16,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private const val CSV_SIZE = 186_400L
-
 private val LOADED =
-    BackupState(load = LoadState.Content, stats = DbStats(1_258_291, 2_814, 48, 7), defaultCsvSize = CSV_SIZE)
+    BackupState(load = LoadState.Content, stats = DbStats(1_258_291, 2_814, 48, 7))
 
 private const val LARGE_TEXT_SCALE = 2f
 

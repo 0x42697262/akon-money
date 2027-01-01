@@ -3,7 +3,6 @@ package com.wineff.akonmoney.ui.feature.backup
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
-import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.repository.BackupRepository
@@ -23,7 +22,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -46,12 +44,10 @@ class BackupViewModel(
     val events: Flow<BackupEvent> = eventChannel.receiveAsFlow()
 
     private val stats = backup.stats()
-    private val defaultSize =
-        stats.mapLatest { sizeOf(backup.defaultCsvColumns()) }.onStart { emit(null) }
 
     private val database =
-        combine(stats, defaultSize) { stats, size -> Database(LoadState.Content, stats, size) }
-            .recoverLoad(loadRetry) { Database(LoadState.Error, stats = null, csvSize = null) }
+        stats.map { Database(LoadState.Content, it) }
+            .recoverLoad(loadRetry) { Database(LoadState.Error, stats = null) }
 
     private val syncSection: Flow<BackupSync?> = syncSection()
     private val signedIn: Flow<Boolean> = signedIn()
@@ -63,7 +59,6 @@ class BackupViewModel(
             BackupState(
                 load = database.load,
                 stats = database.stats,
-                defaultCsvSize = database.csvSize,
                 task = task,
                 dialog = dialog,
                 sync = section,
@@ -131,12 +126,6 @@ class BackupViewModel(
         deleting.value = null
     }
 
-    private suspend fun sizeOf(columns: List<CsvColumn>): Long? = try {
-        backup.exportCsv(columns).size.toLong()
-    } catch (_: DomainError) {
-        null
-    }
-
     private fun today(): String = LocalDate.now(clock).toString()
 
     private fun perform(kind: BackupTask, block: suspend () -> Unit) {
@@ -167,7 +156,7 @@ class BackupViewModel(
         return repository.status().map { it.state in SIGNED_IN_STATES }.catchDomainError { true }
     }
 
-    private data class Database(val load: LoadState, val stats: DbStats?, val csvSize: Long?)
+    private data class Database(val load: LoadState, val stats: DbStats?)
 }
 
 private val SIGNED_IN_STATES = setOf(SyncState.SignedIn, SyncState.Resuming, SyncState.IdentityUnknown)

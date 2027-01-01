@@ -36,7 +36,6 @@ data class BackupSync(val signedIn: Boolean, val backups: List<AutomaticBackup>,
 data class BackupState(
     val load: LoadState = LoadState.Loading,
     val stats: DbStats? = null,
-    val defaultCsvSize: Long? = null,
     val task: BackupTask? = null,
     val dialog: BackupDialog? = null,
     val sync: BackupSync? = null,

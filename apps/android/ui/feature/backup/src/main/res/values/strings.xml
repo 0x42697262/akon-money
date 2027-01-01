@@ -7,7 +7,6 @@
     <string name="backup_csv_header">CSV</string>
     <string name="backup_csv_export">Export CSV…</string>
     <string name="backup_csv_export_summary">Filters, presets, preview and sharing</string>
-    <string name="backup_csv_export_summary_size">Filters, presets, preview and sharing · %1$s</string>
     <string name="backup_csv_import">Import CSV…</string>
     <string name="backup_csv_import_summary">Adds rows; all or nothing</string>
     <string name="backup_database_header">Database</string>

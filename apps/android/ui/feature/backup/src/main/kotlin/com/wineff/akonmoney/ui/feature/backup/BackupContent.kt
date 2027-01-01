@@ -102,11 +102,7 @@ fun BackupContent(state: BackupState, actions: BackupActions, snackbarHostState:
                 TextPreferenceWidget(
                     modifier = Modifier.testTag(TestTags.BACKUP_CSV_EXPORT),
                     title = stringResource(R.string.backup_csv_export),
-                    subtitle =
-                    state.defaultCsvSize?.let {
-                        stringResource(R.string.backup_csv_export_summary_size, formatBytes(it))
-                    }
-                        ?: stringResource(R.string.backup_csv_export_summary),
+                    subtitle = stringResource(R.string.backup_csv_export_summary),
                     icon = DataIcons.UploadFile,
                     enabled = !state.busy,
                     onPreferenceClick = actions.onOpenCsvExport,

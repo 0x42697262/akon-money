@@ -77,12 +77,18 @@ class BackupViewModelTest {
     }
 
     @Test
-    fun `the screen shows the database stats and the default csv size`() = runTest(dispatcher) {
+    fun `the screen shows the database stats`() = runTest(dispatcher) {
         val viewModel = started()
         val state = viewModel.state.value
         assertEquals(LoadState.Content, state.load)
         assertEquals(2_169, state.stats?.expenseCount)
-        assertEquals(FakeBackupRepository.sizeFor(DEFAULT_COLUMNS).toLong(), state.defaultCsvSize)
+    }
+
+    @Test
+    fun `opening Backup renders no CSV export to measure it`() = runTest(dispatcher) {
+        started()
+
+        assertEquals(emptyList(), backup.sized)
     }
 
     @Test
