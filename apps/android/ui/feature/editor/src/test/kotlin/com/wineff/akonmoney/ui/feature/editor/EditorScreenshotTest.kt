@@ -162,6 +162,17 @@ internal val PICKER_GROUPS =
         TagGroup("Other", listOf(TRANSPORT, DATE)),
     )
 
+private val POWER_BILL = Tag(9, "Electricity", "#30B0C7", "Bills", false)
+
+private fun suggestedAddState() = s3State().copy(
+    draft = s3State().draft?.copy(expression = "3120", tagIds = emptyList(), note = "Meralco"),
+    amount = AmountPreview.Value(312_000, "₱3,120.00"),
+    chipTags = listOf(POWER_BILL, TRANSPORT, FOOD, COFFEE),
+    suggestedIds = setOf(POWER_BILL.id),
+)
+
+private fun suggestedEditState() = s4State(showIds = false).copy(suggestedTags = listOf(COFFEE, POWER_BILL))
+
 private fun noteRepeatState() = s3State().copy(
     recent =
     listOf(
@@ -181,6 +192,56 @@ class EditorScreenshotTest {
     @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
     fun s3AddSheetLargeText() = capture("s3-add-sheet-font-200") {
         Sheet { AddContent(state = s3State(), actions = AddActions()) }
+    }
+
+    @Test
+    fun addSuggested() = capture("add-suggested") {
+        Sheet { AddContent(state = suggestedAddState(), actions = AddActions()) }
+    }
+
+    @Test
+    fun addSuggestedLight() = capture("add-suggested-light", ThemeMode.Light) {
+        Sheet { AddContent(state = suggestedAddState(), actions = AddActions()) }
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun addSuggestedLargeText() = capture("add-suggested-200") {
+        Sheet { AddContent(state = suggestedAddState(), actions = AddActions()) }
+    }
+
+    @Test
+    fun editSuggested() = capture("edit-suggested") {
+        EditContent(
+            state = suggestedEditState(),
+            actions = EditActions(),
+            snackbarHostState = remember {
+                SnackbarHostState()
+            },
+        )
+    }
+
+    @Test
+    fun editSuggestedLight() = capture("edit-suggested-light", ThemeMode.Light) {
+        EditContent(
+            state = suggestedEditState(),
+            actions = EditActions(),
+            snackbarHostState = remember {
+                SnackbarHostState()
+            },
+        )
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun editSuggestedLargeText() = capture("edit-suggested-200") {
+        EditContent(
+            state = suggestedEditState(),
+            actions = EditActions(),
+            snackbarHostState = remember {
+                SnackbarHostState()
+            },
+        )
     }
 
     @Test
@@ -281,9 +342,9 @@ class EditorScreenshotTest {
         }
     }
 
-    private fun capture(name: String, content: @Composable () -> Unit) {
+    private fun capture(name: String, theme: ThemeMode = ThemeMode.Dark, content: @Composable () -> Unit) {
         captureRoboImage("src/test/screenshots/$name.png") {
-            AkonTheme(themeMode = ThemeMode.Dark) {
+            AkonTheme(themeMode = theme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
             }
         }

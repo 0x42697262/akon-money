@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
@@ -67,6 +68,7 @@ data class AddState(
     val conversion: Conversion? = null,
     val dateChoice: DateChoice = DateChoice.Today,
     val chipTags: List<Tag> = emptyList(),
+    val suggestedIds: Set<Long> = emptySet(),
     val tagGroups: List<TagGroup> = emptyList(),
     val currencies: List<Currency> = emptyList(),
     val recent: List<RepeatItem> = emptyList(),
@@ -107,8 +109,11 @@ class AddViewModel(
                 TagData(count, mostUsed, all, tagGroups(all, prefs.categories))
             }
         }
+    private val suggestions =
+        noteSuggestions(tags).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val preview = combine(draft, amount, rate, mainCurrency, conversion, ::Preview)
-    private val lists = combine(allCurrencies, recentExpenses, tagData, preferences.preferences(), ::Lists)
+    private val lists =
+        combine(allCurrencies, recentExpenses, tagData, preferences.preferences(), suggestions, ::Lists)
     private val flags = combine(dialog, saving, loadError, ::Triple)
 
     val state: StateFlow<AddState> =
@@ -127,7 +132,8 @@ class AddViewModel(
                 rate = preview.rate,
                 conversion = preview.conversion,
                 dateChoice = dateChoiceOf(current.date),
-                chipTags = chipTags(current.tagIds, lists.tags),
+                chipTags = chipTags(current.tagIds, lists.tags, lists.suggestions),
+                suggestedIds = lists.suggestions.map { it.tagId }.toSet(),
                 tagGroups = lists.tags.groups,
                 currencies =
                 orderedCurrencies(main, lists.currencies, lists.recent, lists.prefs.addSheetCurrencies(main.code)),
@@ -253,13 +259,15 @@ class AddViewModel(
         else -> DateChoice.Other
     }
 
-    private fun chipTags(selected: List<Long>, data: TagData): List<Tag> {
+    private fun chipTags(selected: List<Long>, data: TagData, suggested: List<TagSuggestion>): List<Tag> {
         val byId = data.all.associateBy { it.id }
         val usedIds = data.mostUsed.map { it.id }.toSet()
         val fallback = data.groups.flatMap { it.tags }.filterNot { it.id in usedIds }
         val base = (data.mostUsed + fallback).take(data.count)
         val extra = selected.filter { id -> base.none { it.id == id } }.mapNotNull { byId[it] }
-        return extra + base
+        val first = suggested.mapNotNull { byId[it.tagId] }
+        val firstIds = first.map { it.id }.toSet()
+        return first + (extra + base).filterNot { it.id in firstIds }
     }
 
     private data class TagData(val count: Int, val mostUsed: List<Tag>, val all: List<Tag>, val groups: List<TagGroup>)
@@ -277,6 +285,7 @@ class AddViewModel(
         val recent: List<Expense>,
         val tags: TagData,
         val prefs: Preferences,
+        val suggestions: List<TagSuggestion>,
     )
 }
 

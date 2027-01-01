@@ -10,6 +10,8 @@ object EditorConstants {
     const val DIALOG_STATE_KEY = "dialog"
     const val TAGS_TOUCHED_STATE_KEY = "tags_touched"
     const val PICKER_STATE_KEY = "tag_picker"
+    const val SUGGEST_DEBOUNCE_MILLIS = 400L
+    const val SUGGESTION_LIMIT = 3
     const val DOUBLE_ZERO = "00"
     const val DECIMAL_POINT = '.'
     const val OPEN_PAREN = '('

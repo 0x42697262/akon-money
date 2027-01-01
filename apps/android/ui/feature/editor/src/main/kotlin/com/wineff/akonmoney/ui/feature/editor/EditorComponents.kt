@@ -38,6 +38,7 @@ import com.wineff.akonmoney.ui.core.util.currentLocale
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.OffsetDateTime
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 @Composable
 internal fun TagChip(tag: Tag, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -47,6 +48,16 @@ internal fun TagChip(tag: Tag, selected: Boolean, onClick: () -> Unit, modifier:
         modifier = modifier.testTag(TestTags.TAG_CHIP_PREFIX + tag.id),
         label = { Text(text = tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { TagChipIcon(tag) },
+    )
+}
+
+@Composable
+internal fun SuggestedLabel(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(CoreR.string.tag_suggested),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
     )
 }
 

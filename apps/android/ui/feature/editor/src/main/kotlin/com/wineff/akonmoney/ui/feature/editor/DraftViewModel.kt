@@ -10,7 +10,10 @@ import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.ExpenseDraft
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
+import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.components.tagpicker.SavedTagPicker
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.FractionMode
@@ -24,12 +27,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -91,6 +96,21 @@ abstract class DraftViewModel(
         combine(amount, rate, draft.filterNotNull().map { it.currency }, mainCurrency, ::ConversionKey)
             .distinctUntilChanged()
             .mapLatest(::conversionFor)
+
+    protected fun noteSuggestions(tags: TagRepository): Flow<List<TagSuggestion>> = draft
+        .filterNotNull()
+        .map { it.note.trim() }
+        .distinctUntilChanged()
+        .debounce { note -> if (note.isEmpty()) 0L else EditorConstants.SUGGEST_DEBOUNCE_MILLIS }
+        .mapLatest { note -> if (note.isEmpty()) emptyList() else suggestQuietly(tags, note) }
+        .runningFold(emptyList<TagSuggestion>()) { shown, next -> keepPlaces(shown, next) }
+        .distinctUntilChanged()
+
+    private suspend fun suggestQuietly(tags: TagRepository, note: String): List<TagSuggestion> = try {
+        tags.suggest(TagQuery(note), EditorConstants.SUGGESTION_LIMIT)
+    } catch (error: DomainError) {
+        emptyList()
+    }
 
     init {
         viewModelScope.launch {
@@ -333,3 +353,10 @@ abstract class DraftViewModel(
 }
 
 internal fun normalizedRate(text: String): String = text.trim()
+
+internal fun keepPlaces(shown: List<TagSuggestion>, next: List<TagSuggestion>): List<TagSuggestion> {
+    val byId = next.associateBy { it.tagId }
+    val kept = shown.mapNotNull { byId[it.tagId] }
+    val keptIds = kept.map { it.tagId }.toSet()
+    return kept + next.filterNot { it.tagId in keptIds }
+}

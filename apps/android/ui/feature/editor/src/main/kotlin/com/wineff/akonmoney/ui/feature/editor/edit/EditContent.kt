@@ -47,6 +47,7 @@ import com.wineff.akonmoney.ui.core.components.DropdownMenu
 import com.wineff.akonmoney.ui.core.components.ErrorScreen
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.Scaffold
+import com.wineff.akonmoney.ui.core.components.SuggestedTagChip
 import com.wineff.akonmoney.ui.core.components.TagChipIcon
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.state.LoadState
@@ -58,6 +59,7 @@ import com.wineff.akonmoney.ui.feature.editor.Draft
 import com.wineff.akonmoney.ui.feature.editor.EditorDialog
 import com.wineff.akonmoney.ui.feature.editor.NoteField
 import com.wineff.akonmoney.ui.feature.editor.R
+import com.wineff.akonmoney.ui.feature.editor.SuggestedLabel
 import com.wineff.akonmoney.ui.feature.editor.amountMedium
 import com.wineff.akonmoney.ui.feature.editor.conversionColor
 import com.wineff.akonmoney.ui.feature.editor.conversionText
@@ -79,6 +81,7 @@ class EditActions(
     val onCurrency: () -> Unit = {},
     val onEditRate: () -> Unit = {},
     val onRemoveTag: (Long) -> Unit = {},
+    val onAddSuggested: (Long) -> Unit = {},
     val onAddTag: () -> Unit = {},
     val onNote: (String) -> Unit = {},
     val onPickDate: () -> Unit = {},
@@ -365,6 +368,16 @@ private fun TagsSection(state: EditState, actions: EditActions) {
                             modifier = Modifier.size(SmallIconSize),
                         )
                     },
+                )
+            }
+            if (state.suggestedTags.isNotEmpty()) {
+                SuggestedLabel(Modifier.align(Alignment.CenterVertically))
+            }
+            state.suggestedTags.forEach { tag ->
+                SuggestedTagChip(
+                    tag = tag,
+                    onClick = { actions.onAddSuggested(tag.id) },
+                    modifier = Modifier.align(Alignment.CenterVertically),
                 )
             }
             AssistChip(
