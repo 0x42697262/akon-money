@@ -97,8 +97,7 @@ impl Page {
             .chain(evidence_lines().filter_map(|line| line.mark))
             .collect();
         let is_main = |mark: &Mark| mark.code(yuan) == Some(main);
-        let paired =
-            infos.iter().flat_map(|info| info.set_aside.iter()).any(|(_, _, reason)| *reason == LineReason::Converted);
+        let paired = infos.iter().any(|info| info.paired);
         let foreign_marks: Vec<&Mark> =
             marks.iter().filter(|mark| !is_main(mark) && !(mark.names == Names::Dollar && is_dollar(main))).collect();
         let mut named: Vec<&'static str> = foreign_marks.iter().filter_map(|mark| mark.code(yuan)).collect();
@@ -187,6 +186,7 @@ pub(crate) fn settle(parsed: &mut Parse, rows: &[VisualRow], infos: &[Info], opt
     let from = options.exponent;
     for row in &mut parsed.rows {
         let (code, source, unsure) = page.of(row.mark, row.inherited);
+        let unsure = unsure || row.unrated;
         if row.inexact {
             flag_unheld(row);
         }

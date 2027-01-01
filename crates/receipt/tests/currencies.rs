@@ -290,7 +290,8 @@ fn page(name: &'static str) -> Layout {
 /// a date).
 fn day_rates() -> Vec<DayRate> {
     let days = [NaiveDate::from_ymd_opt(2026, 12, 27).unwrap(), NaiveDate::from_ymd_opt(2027, 1, 2).unwrap()];
-    let rates = [("USD", "58.15"), ("EUR", "63.10"), ("SGD", "43.20"), ("JPY", "0.372"), ("MYR", "12.40")];
+    let rates =
+        [("USD", "58.15"), ("EUR", "63.10"), ("SGD", "43.20"), ("JPY", "0.372"), ("MYR", "12.40"), ("AED", "15.80")];
     days.iter()
         .flat_map(|date| {
             rates.iter().map(|(code, rate)| DayRate { code: (*code).into(), date: *date, rate: (*rate).into() })
@@ -325,11 +326,7 @@ fn probes() -> Vec<(Layout, Rates, Vec<Want>)> {
         (
             statement("g1-h1-statement-offline"),
             Offline,
-            vec![
-                want("NETFLIX.COM", 89_900, "USD", Rows).unsure(),
-                want("JOLLIBEE", 24_500, "PHP", Main),
-                want("NETFLIX.COM", 1_549, "USD", Line).unchecked(),
-            ],
+            vec![want("NETFLIX.COM", 1_549, "USD", Line).unsure(), want("JOLLIBEE", 24_500, "PHP", Main).unsure()],
         ),
         (
             statement("g1c-h3-statement-total").item("TOTAL", "1,144.00"),
@@ -607,6 +604,18 @@ fn probes() -> Vec<(Layout, Rates, Vec<Want>)> {
             ],
         ),
         (
+            page("g1d-n1-aed-statement").item("LULU HYPERMARKET AED 50.00", "790.00").item("7-ELEVEN", "120.00"),
+            Stored,
+            vec![want("LULU HYPERMARKET", 5_000, "AED", Line).main(79_000), want("7-ELEVEN", 12_000, "PHP", Main)],
+        ),
+        (
+            page("g1d-l10-aed-statement-without-rate")
+                .item("LULU HYPERMARKET AED 50.00", "790.00")
+                .item("7-ELEVEN", "120.00"),
+            Offline,
+            vec![want("LULU HYPERMARKET", 5_000, "AED", Line).unsure(), want("7-ELEVEN", 12_000, "PHP", Main).unsure()],
+        ),
+        (
             page("g1c-l9-perfume").priced("Perfume", "USD 50.00", "45.00").item("TOTAL", "PHP 2,610.00"),
             Stored,
             vec![want("Perfume", 4_500, "USD", Rows).unsure(), want("Perfume", 5_000, "USD", Line).unchecked()],
@@ -638,4 +647,29 @@ fn a_pair_needs_the_rate_of_its_currency_on_its_day() {
         parsed.rate_needs,
         [receipt::parse::RateNeed { code: "USD".into(), date: NaiveDate::from_ymd_opt(2026, 12, 27).unwrap() }]
     );
+}
+
+#[test]
+fn a_pair_without_a_rate_keeps_the_printed_foreign_amount_and_offers_the_main_one_as_not_used() {
+    let parsed = parse(&page("l10").item("NETFLIX.COM USD 15.49", "899.00").page(), &options_with("USD"));
+    assert_eq!(got(&parsed), [want("NETFLIX.COM", 1_549, "USD", Source::Line).unsure()]);
+    let converted: Vec<(&str, i64)> = parsed
+        .lines
+        .iter()
+        .filter(|line| line.reason == LineReason::Converted)
+        .map(|line| (line.label.as_str(), line.amount_minor))
+        .collect();
+    assert_eq!(converted, [("NETFLIX.COM", 89_900)]);
+}
+
+#[test]
+fn only_a_rate_of_the_pairs_own_currency_and_day_decides_it() {
+    let other_day =
+        DayRate { code: "USD".into(), date: NaiveDate::from_ymd_opt(2026, 12, 10).unwrap(), rate: "58.15".into() };
+    let other_code =
+        DayRate { code: "EUR".into(), date: NaiveDate::from_ymd_opt(2026, 12, 27).unwrap(), rate: "58.15".into() };
+    let mut options = options_with("USD");
+    options.day_rates = vec![other_day, other_code];
+    let parsed = parse(&page("l12").item("NETFLIX.COM USD 15.49", "899.00").page(), &options);
+    assert_eq!(got(&parsed), [want("NETFLIX.COM", 1_549, "USD", Source::Line).unsure()]);
 }

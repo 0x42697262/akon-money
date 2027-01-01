@@ -561,6 +561,10 @@ fn confirmed(
             .get(field.row)
             .and_then(|info| info.amounts.get(field.index))
             .and_then(|amount| amount.inherited),
+        unrated: infos
+            .get(field.row)
+            .and_then(|info| info.amounts.get(field.index))
+            .is_some_and(|amount| amount.unrated),
     };
     let mut amount_row = None;
     let mut fee_row = None;
