@@ -477,8 +477,13 @@ fn a_pair_is_decided_by_the_stored_rate_of_its_day() {
     let parsed = offline.read_receipt(statement(), MANILA.into()).unwrap();
     let rows: Vec<_> =
         parsed.rows.iter().map(|row| (row.amount_minor, row.currency_code.as_str(), row.included)).collect();
-    assert_eq!(rows, [(89_900, "USD", true), (24_500, "PHP", true), (1_549, "USD", false)]);
-    assert!(parsed.rows[0].currency_unsure);
+    assert_eq!(rows, [(1_549, "USD", true), (24_500, "PHP", true)]);
+    assert!(parsed.rows[0].currency_unsure, "no rate checked the pair: the printed dollars stand, amber");
+    assert_eq!(parsed.rows[0].main_amount_minor, None);
+    assert!(parsed
+        .lines
+        .iter()
+        .any(|line| line.reason == ReceiptLineReasonOut::Converted && line.amount_minor == 89_900));
     assert_eq!(parsed.rate_needs.len(), 1);
     assert_eq!(
         (parsed.rate_needs[0].from_code.as_str(), parsed.rate_needs[0].rate_date.as_str()),
