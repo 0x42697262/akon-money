@@ -134,11 +134,12 @@ class DataLayer internal constructor(
     val previews: ReportPreviewRepository = ReportPreviewRepositoryImpl(runner)
     val backup: BackupRepository =
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)
-    val csvExport: CsvExportRepository =
+    private val csvExportImpl =
         CsvExportRepositoryImpl(runner, streams, File(appContext.cacheDir, DataConstants.CSV_SHARE_DIR)) { file ->
             FileProvider.getUriForFile(appContext, appContext.packageName + DataConstants.CSV_SHARE_AUTHORITY, file)
                 .toString()
         }
+    val csvExport: CsvExportRepository = csvExportImpl
     val debugLog: DebugLogRepository = log
     val scans: ScanRepository = ScanRepositoryImpl(runner)
     val scanImages: ScanImages by lazy { AndroidScanImages(appContext, dispatcher, clock::millis) }
@@ -173,6 +174,7 @@ class DataLayer internal constructor(
 
     init {
         syncAfterLocalWrites(runner.localWrites, syncImpl::onLocalWrite, scope)
+        scope.launch(dispatcher) { csvExportImpl.clearShares() }
     }
 
     fun recordProcessExits() {

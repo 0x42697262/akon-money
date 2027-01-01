@@ -3,11 +3,15 @@ package com.wineff.akonmoney.data.backup
 import com.wineff.akonmoney.data.FakeStore
 import com.wineff.akonmoney.data.MANILA
 import com.wineff.akonmoney.data.fakeRunner
+import com.wineff.akonmoney.data.preferences.PreferenceKeys
+import com.wineff.akonmoney.domain.model.CsvBuiltInPreset
 import com.wineff.akonmoney.domain.model.CsvColumn
 import com.wineff.akonmoney.domain.model.CsvColumnKey
 import com.wineff.akonmoney.domain.model.CsvExportFilter
 import com.wineff.akonmoney.domain.model.CsvExportRequest
 import com.wineff.akonmoney.domain.model.CsvExportSummary
+import com.wineff.akonmoney.domain.model.CsvPreset
+import com.wineff.akonmoney.domain.model.CsvPresets
 import com.wineff.akonmoney.domain.model.CsvSeparator
 import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.ffi.CsvColumnConfigOut
@@ -15,6 +19,7 @@ import com.wineff.akonmoney.ffi.CsvColumnKeyInput
 import com.wineff.akonmoney.ffi.CsvExportFilterInput
 import com.wineff.akonmoney.ffi.CsvExportSummaryOut
 import com.wineff.akonmoney.ffi.CsvSeparatorInput
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import java.io.File
@@ -126,6 +131,50 @@ class CsvExportRepositoryTest {
         assertEquals(listOf("akon-money-2026-11-15.csv"), dir.list()?.toList())
         assertEquals(BYTES.toList(), File(dir, "akon-money-2026-11-15.csv").readBytes().toList())
         assertEquals(false, stale.exists())
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun `saving and deleting a preset read the stored value in the same write and keep a newer app's preset`() =
+        runTest {
+            val store = FilterRecordingStore()
+            val future = """{"version":2,"name":"Future"}"""
+            store.putAppState(PreferenceKeys.CSV_PRESETS, "[$future]")
+            val dir = Files.createTempDirectory("csv-presets").toFile()
+            val repository =
+                CsvExportRepositoryImpl(
+                    fakeRunner(store, StandardTestDispatcher(testScheduler)),
+                    MemoryStreams(),
+                    dir,
+                ) {
+                    it.name
+                }
+            val taxes = CsvPreset("Taxes", CsvPresets.layout(CsvBuiltInPreset.MainCurrencyOnly))
+
+            repository.savePreset(taxes)
+            assertEquals(listOf(taxes), repository.presets().first())
+            repository.deletePreset("Taxes")
+
+            assertEquals("[$future]", store.listAppState().single { it.key == PreferenceKeys.CSV_PRESETS }.value)
+            dir.deleteRecursively()
+        }
+
+    @Test
+    fun `clearing shares empties the share folder`() = runTest {
+        val dir = Files.createTempDirectory("csv-clear").toFile()
+        File(dir, "akon-money-2026-10-01.csv").writeText("old")
+        val repository =
+            CsvExportRepositoryImpl(
+                fakeRunner(FilterRecordingStore(), StandardTestDispatcher(testScheduler)),
+                MemoryStreams(),
+                dir,
+            ) {
+                it.name
+            }
+
+        repository.clearShares()
+
+        assertEquals(emptyList(), dir.list()?.toList())
         dir.deleteRecursively()
     }
 }

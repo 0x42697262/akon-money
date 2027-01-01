@@ -696,7 +696,9 @@ class FakeCsvExportRepository : CsvExportRepository {
 
     override fun presets(): Flow<List<CsvPreset>> = flowOf(emptyList())
 
-    override suspend fun savePresets(presets: List<CsvPreset>) = Unit
+    override suspend fun savePreset(preset: CsvPreset) = Unit
+
+    override suspend fun deletePreset(name: String) = Unit
 }
 
 class FakeDebugLog : DebugLogRepository {

@@ -23,6 +23,7 @@ import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.testing.afterProcessDeath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -76,10 +77,16 @@ private class FakeCsvExportRepository : CsvExportRepository {
         return SHARE_URI
     }
 
-    override fun presets(): Flow<List<CsvPreset>> = saved
+    var loaded = true
 
-    override suspend fun savePresets(presets: List<CsvPreset>) {
-        saved.value = presets
+    override fun presets(): Flow<List<CsvPreset>> = if (loaded) saved else MutableSharedFlow()
+
+    override suspend fun savePreset(preset: CsvPreset) {
+        saved.value = saved.value.filterNot { it.name == preset.name } + preset
+    }
+
+    override suspend fun deletePreset(name: String) {
+        saved.value = saved.value.filterNot { it.name == name }
     }
 }
 
@@ -256,6 +263,21 @@ class CsvExportViewModelTest {
         viewModel.savePreset("   ")
         advanceUntilIdle()
         assertEquals(emptyList(), repository.saved.value)
+    }
+
+    @Test
+    fun `a preset saved before the saved ones have loaded keeps them`() = runTest(dispatcher) {
+        val old = CsvPreset("Old", CsvPresets.layout(CsvBuiltInPreset.Reimportable))
+        repository.saved.value = listOf(old)
+        repository.loaded = false
+        val viewModel = started()
+
+        viewModel.savePreset("New")
+        viewModel.deletePreset("Missing")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Old", "New"), repository.saved.value.map { it.name })
+        assertEquals(old, repository.saved.value.first())
     }
 
     @Test

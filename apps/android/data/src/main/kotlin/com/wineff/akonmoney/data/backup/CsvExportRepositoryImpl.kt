@@ -71,8 +71,22 @@ internal class CsvExportRepositoryImpl(
     override fun presets(): Flow<List<CsvPreset>> =
         runner.observe { CsvPresetCodec.decode(appStateValues()[PreferenceKeys.CSV_PRESETS]) }.distinctUntilChanged()
 
-    override suspend fun savePresets(presets: List<CsvPreset>) {
-        runner.write { store.putAppState(PreferenceKeys.CSV_PRESETS, CsvPresetCodec.encode(presets)) }
+    suspend fun clearShares() {
+        runner.io { shareDir.listFiles()?.forEach { it.delete() } }
+    }
+
+    override suspend fun savePreset(preset: CsvPreset) {
+        runner.write {
+            val stored = appStateValues()[PreferenceKeys.CSV_PRESETS]
+            store.putAppState(PreferenceKeys.CSV_PRESETS, CsvPresetCodec.withSaved(stored, preset))
+        }
+    }
+
+    override suspend fun deletePreset(name: String) {
+        runner.write {
+            val stored = appStateValues()[PreferenceKeys.CSV_PRESETS]
+            store.putAppState(PreferenceKeys.CSV_PRESETS, CsvPresetCodec.withoutName(stored, name))
+        }
     }
 
     private suspend fun bytesOf(request: CsvExportRequest): ByteArray = runner.call {

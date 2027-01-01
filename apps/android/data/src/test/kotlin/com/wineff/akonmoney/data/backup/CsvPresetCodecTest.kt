@@ -13,7 +13,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private const val TAXES_JSON =
-    """[{"name":"Taxes","columns":[{"key":"spent_at","header":"Date"},{"key":"main_amount_minor","header":""}],""" +
+    """[{"version":1,"name":"Taxes",""" +
+        """"columns":[{"key":"spent_at","header":"Date"},{"key":"main_amount_minor","header":""}],""" +
         """"amounts_divided":false,"date_only":true,"tags_as_ids":true,"separator":"semicolon"}]"""
 
 class CsvPresetCodecTest {
@@ -66,13 +67,15 @@ class CsvPresetCodecTest {
         val good = TAXES_JSON.removePrefix("[").removeSuffix("]")
         val broken =
             listOf(
-                """{"name":"","columns":[{"key":"notes","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
-                """{"name":"B","columns":[],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
-                """{"name":"C","columns":[{"key":"nope","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
-                """{"name":"D","columns":[{"key":"notes","header":""},{"key":"notes","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
-                """{"name":"E","columns":[{"key":"notes","header":""}],"amounts_divided":"yes","date_only":true,"tags_as_ids":false,"separator":"comma"}""",
-                """{"name":"F","columns":[{"key":"notes","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"pipe"}""",
-                """{"name":"Taxes","columns":[{"key":"notes","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
+                """{"version":1,"name":"","columns":[{"key":"notes","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
+                """{"version":1,"name":"B","columns":[],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
+                """{"version":1,"name":"C","columns":[{"key":"nope","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
+                """{"version":1,"name":"D","columns":[{"key":"notes","header":""},{"key":"notes","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
+                """{"version":1,"name":"E","columns":[{"key":"notes","header":""}],"amounts_divided":"yes","date_only":true,"tags_as_ids":false,"separator":"comma"}""",
+                """{"version":1,"name":"F","columns":[{"key":"notes","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"pipe"}""",
+                """{"version":1,"name":"Taxes","columns":[{"key":"notes","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
+                """{"name":"G","columns":[{"key":"notes","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
+                """{"version":"1","name":"H","columns":[{"key":"notes","header":""}],"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma"}""",
             )
 
         assertEquals(listOf(taxes), CsvPresetCodec.decode("[" + (listOf(good) + broken).joinToString(",") + "]"))
@@ -89,5 +92,34 @@ class CsvPresetCodecTest {
             PreferenceCodec.malformedKeys(mapOf(PreferenceKeys.CSV_PRESETS to "[1]")),
         )
         assertEquals(emptySet(), PreferenceCodec.malformedKeys(mapOf(PreferenceKeys.CSV_PRESETS to TAXES_JSON)))
+    }
+
+    @Test
+    fun `a preset from a newer app is not shown but survives saving and deleting here`() {
+        val future =
+            """{"version":2,"name":"Future","columns":[{"key":"category","header":""}],"rounding":"up"}"""
+        val extra =
+            """{"version":1,"name":"Extra","columns":[{"key":"notes","header":"","width":9}],""" +
+                """"amounts_divided":true,"date_only":true,"tags_as_ids":false,"separator":"comma","bom":false}"""
+        val stored = "[$future,${TAXES_JSON.removePrefix("[").removeSuffix("]")},$extra]"
+        val extraPreset =
+            CsvPreset(
+                "Extra",
+                CsvLayout.of(listOf(CsvColumnKey.Notes), CsvFormat(amountsDivided = true, dateOnly = true)),
+            )
+        val renamed = taxes.copy(layout = taxes.layout.rename(CsvColumnKey.SpentAt, "Day"))
+
+        assertEquals(listOf(taxes, extraPreset), CsvPresetCodec.decode(stored))
+        assertTrue(CsvPresetCodec.isValid(stored))
+
+        val saved = CsvPresetCodec.withSaved(stored, renamed)
+        assertTrue(future in saved, saved)
+        assertEquals(listOf(extraPreset, renamed), CsvPresetCodec.decode(saved))
+
+        val deleted = CsvPresetCodec.withoutName(saved, "Extra")
+        assertTrue(future in deleted, deleted)
+        assertEquals(listOf(renamed), CsvPresetCodec.decode(deleted))
+        assertEquals(CsvPresetCodec.encode(listOf(taxes)), CsvPresetCodec.withSaved(null, taxes))
+        assertEquals(CsvPresetCodec.encode(listOf(taxes)), CsvPresetCodec.withSaved("{", taxes))
     }
 }

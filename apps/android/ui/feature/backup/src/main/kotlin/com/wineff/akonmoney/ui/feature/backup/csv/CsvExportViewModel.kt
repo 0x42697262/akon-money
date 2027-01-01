@@ -168,15 +168,14 @@ class CsvExportViewModel(
         if (trimmed.isEmpty()) return
         sheet.value = null
         perform {
-            val saved = CsvPreset(trimmed, draft.value.layout)
-            export.savePresets(presets.value.filterNot { it.name == trimmed } + saved)
+            export.savePreset(CsvPreset(trimmed, draft.value.layout))
             edit { it.copy(preset = CsvPresetChoice.Saved(trimmed)) }
             eventChannel.send(CsvExportEvent.PresetSaved(trimmed))
         }
     }
 
     fun deletePreset(name: String) = perform {
-        export.savePresets(presets.value.filterNot { it.name == name })
+        export.deletePreset(name)
         if (draft.value.preset == CsvPresetChoice.Saved(name)) edit { it.copy(preset = CsvPresetChoice.Custom) }
     }
 

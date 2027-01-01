@@ -258,7 +258,9 @@ interface CsvExportRepository {
 
     fun presets(): Flow<List<CsvPreset>>
 
-    suspend fun savePresets(presets: List<CsvPreset>)
+    suspend fun savePreset(preset: CsvPreset)
+
+    suspend fun deletePreset(name: String)
 }
 
 interface CurrencyRepository {

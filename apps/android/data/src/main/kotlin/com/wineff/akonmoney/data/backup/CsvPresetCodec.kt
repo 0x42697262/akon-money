@@ -12,8 +12,11 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 
 object CsvPresetCodec {
+    private const val VERSION = "version"
+    private const val CURRENT_VERSION = 1
     private const val NAME = "name"
     private const val COLUMNS = "columns"
     private const val KEY = "key"
@@ -51,16 +54,32 @@ object CsvPresetCodec {
         return decoded.filterIndexed { index, preset -> decoded.indexOfFirst { it.name == preset.name } == index }
     }
 
+    fun withSaved(raw: String?, preset: CsvPreset): String =
+        JsonArray(entriesNot(raw, preset.name) + encodeOne(preset)).toString()
+
+    fun withoutName(raw: String?, name: String): String = JsonArray(entriesNot(raw, name)).toString()
+
     fun isValid(raw: String): Boolean {
         val entries = parseArray(raw) ?: return false
-        val decoded = entries.map(::decodeOne)
-        return decoded.none { it == null } && decoded.map { it?.name }.distinct().size == decoded.size
+        val current = entries.filterNot(::isFuture)
+        val decoded = current.mapNotNull(::decodeOne)
+        return decoded.size == current.size && decoded.map { it.name }.distinct().size == decoded.size
+    }
+
+    private fun entriesNot(raw: String?, name: String): List<JsonElement> =
+        parseArray(raw).orEmpty().filterNot { (it as? JsonObject)?.text(NAME) == name }
+
+    private fun isFuture(element: JsonElement): Boolean {
+        val saved = element as? JsonObject ?: return false
+        val version = saved.version() ?: return false
+        return version > CURRENT_VERSION && saved.text(NAME) != null
     }
 
     private fun encodeOne(preset: CsvPreset): JsonObject {
         val layout = preset.layout
         return JsonObject(
             mapOf(
+                VERSION to JsonPrimitive(CURRENT_VERSION),
                 NAME to JsonPrimitive(preset.name),
                 COLUMNS to
                     JsonArray(
@@ -82,7 +101,7 @@ object CsvPresetCodec {
     }
 
     private fun decodeOne(element: JsonElement): CsvPreset? {
-        val saved = element as? JsonObject
+        val saved = (element as? JsonObject)?.takeIf { it.version() == CURRENT_VERSION }
         val name = saved?.text(NAME)?.takeIf { it.isNotBlank() }
         val columns = (saved?.get(COLUMNS) as? JsonArray)?.map(::decodeColumn)
         val format = saved?.let(::formatOf)
@@ -112,6 +131,8 @@ object CsvPresetCodec {
 
     private fun JsonObject.text(field: String): String? =
         (get(field) as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    private fun JsonObject.version(): Int? = (get(VERSION) as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
 
     private fun JsonObject.flag(field: String): Boolean? =
         (get(field) as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
