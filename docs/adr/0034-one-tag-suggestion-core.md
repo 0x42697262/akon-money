@@ -70,14 +70,23 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
     pins it, and a golden test pins one history's whole output).
   - **Most common combination**: the exact tag set used most often for the payee, the latest on a
     tie, its tags in the payee's ranking order.
-  A set of two or more tags carries `set: true` and, as `count`, how often the set was used (the
-  expenses of the window with every tag of it; the uses of the exact set); one tag carries
-  `set: false` and its own count. Kotlin says "you used these for Zed (7 times)" for a set and
-  "you used this…" for one tag. A fee, tax or service row follows the mode too: the one-tag rule
-  (M1) stays only for the tag-name match. Without a scan's payee (the editor, a receipt's item
-  rows), a set mode takes the first part of the note with a memory of the class as the payee, so
-  typing "Meralco" suggests Meralco's usual tags; "most used tag only" keeps 0.12.0's editor.
-  `limited` never cuts a leading set: the editor's limit of three returns a set of four whole.
+  A set of two or more tags carries `set: true` and a `count` that every tag of it reached: for
+  usual tags, the least used tag's count in the window (so [A,B], [B,C] and [A,C] give A, B and C
+  with count 2, though no expense has all three; never 0); for the most common combination, the
+  uses of the exact set. One tag carries `set: false` and its own count. Kotlin says "you used
+  these for Zed (7 times)" for a set and "you used this…" for one tag. A fee, tax or service row
+  follows the mode too: the one-tag rule (M1) stays only for the tag-name match. `limited` never
+  cuts a leading set: the editor's limit of three returns a set of four whole. Settings reads the
+  window from the core (FFI `payee_usual_window`), so its "last 20 expenses" follows the constant.
+- **A note part is a payee** (decision 48, one core everywhere, confirmed by the coordinator in
+  0.12.1): in the two set modes, a query without a scan's payee takes the first part of its note
+  that has a memory of its class as the payee. This covers the editor (Add expense, Edit) and a
+  receipt's item rows, which never carry a payee. So it reaches every typed item, not only billers:
+  with 3× "Lunch" [A,B] and 3× "Transfer · Zed Cruz" [C,D] in the history, typing
+  "Lunch · Zed Cruz" suggests [A,B] as "you used these for Lunch (3 times)", then [C,D] as the
+  same item as Zed Cruz's latest; a receipt row "LUNCH" suggests [A,B] the same way. "Most used
+  tag only" keeps 0.12.0's rule there: no note part is a payee, and "Lunch" is a same-item match
+  (`a_typed_note_takes_its_first_part_with_a_memory_as_the_payee_in_the_set_modes`).
 - **Memory = the tagged expenses** (decision 49): the index is derived from the expenses and their
   tags, nothing else: no table, no `app_state` key, no op and no `format_version` change. Sync
   carries the memory because it carries the expenses and their notes. Untagged expenses never
@@ -100,10 +109,13 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   name prefilled and editable and a category; Create and use tags this row and the other item rows
   with the same payee (never a row added by hand). A tag is never created without that tap. The new
   tag takes the chosen category's color and is a transfer only when every tag of that category
-  is one (the Transfers category). A payee's set is applied whole on any row, as dashed chips
-  each with its own ✕ (which drops only that tag; the last one dismisses the suggestion) and one
-  reason line; otherwise a fee, tax or service row applies one suggested tag, an item row one tag
-  or the tag set of one past expense (same item, similar, store). The info note about the notes is
+  is one (the Transfers category). A payee's set is applied whole on any row; otherwise a fee,
+  tax or service row applies one suggested tag, an item row one tag or the tag set of one past
+  expense (same item, similar, store). Every suggestion of two or more tags, whatever its reason
+  (a payee's set, the tags of one past expense), shows dashed chips each with its own ✕, which
+  drops only that tag (the last one dismisses the suggestion), and one reason line; a payee's set
+  keeps that layout down to its last tag. A one-tag suggestion keeps the single ✕ after its
+  reason. The info note about the notes is
   gone (decision 44). A fee row is asked as a fee, a receipt's service charge as a service row.
 - **Editor** (Add expense, Edit): while the note is typed, after a 400 ms pause
   (`EditorConstants.SUGGEST_DEBOUNCE_MILLIS`), the best three suggestions go first in the
