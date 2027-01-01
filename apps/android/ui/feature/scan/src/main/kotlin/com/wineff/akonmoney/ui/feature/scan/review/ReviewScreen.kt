@@ -233,22 +233,26 @@ private fun ReviewDialogs(state: ReviewState, viewModel: ReviewViewModel) {
             )
         }
 
-        is ReviewDialog.NewTag ->
-            AdaptiveSheet(onDismissRequest = viewModel::dismissDialog) {
-                NewTagContent(
-                    sheet = dialog,
-                    categories = state.categories,
-                    actions =
-                    NewTagActions(
-                        onName = viewModel::setNewTagName,
-                        onCategory = viewModel::setNewTagCategory,
-                        onCreate = viewModel::createNewTag,
-                        onCancel = viewModel::dismissDialog,
-                    ),
-                )
-            }
+        is ReviewDialog.NewTag -> NewTagDialog(dialog, state.categories, viewModel)
 
         null -> Unit
+    }
+}
+
+@Composable
+private fun NewTagDialog(dialog: ReviewDialog.NewTag, categories: List<String>, viewModel: ReviewViewModel) {
+    AdaptiveSheet(onDismissRequest = viewModel::dismissDialog) {
+        NewTagContent(
+            sheet = dialog,
+            categories = categories,
+            actions =
+            NewTagActions(
+                onName = viewModel::setNewTagName,
+                onCategory = viewModel::setNewTagCategory,
+                onCreate = viewModel::createNewTag,
+                onCancel = viewModel::dismissDialog,
+            ),
+        )
     }
 }
 

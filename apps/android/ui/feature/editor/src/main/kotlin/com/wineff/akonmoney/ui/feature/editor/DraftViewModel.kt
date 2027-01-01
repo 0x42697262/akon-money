@@ -34,7 +34,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -62,6 +61,7 @@ abstract class DraftViewModel(
     protected val eventChannel = Channel<EditorEvent>(Channel.BUFFERED)
     protected val mainCurrency: Flow<Currency> = currencyRepository.mainCurrency()
     private var saveAfterRate = false
+    private var shownSuggestions: List<TagSuggestion> = emptyList()
 
     val events: Flow<EditorEvent> = eventChannel.receiveAsFlow()
 
@@ -103,12 +103,12 @@ abstract class DraftViewModel(
         .distinctUntilChanged()
         .debounce { note -> if (note.isEmpty()) 0L else EditorConstants.SUGGEST_DEBOUNCE_MILLIS }
         .mapLatest { note -> if (note.isEmpty()) emptyList() else suggestQuietly(tags, note) }
-        .runningFold(emptyList<TagSuggestion>()) { shown, next -> keepPlaces(shown, next) }
+        .map { next -> keepPlaces(shownSuggestions, next).also { shownSuggestions = it } }
         .distinctUntilChanged()
 
     private suspend fun suggestQuietly(tags: TagRepository, note: String): List<TagSuggestion> = try {
         tags.suggest(TagQuery(note), EditorConstants.SUGGESTION_LIMIT)
-    } catch (error: DomainError) {
+    } catch (_: DomainError) {
         emptyList()
     }
 

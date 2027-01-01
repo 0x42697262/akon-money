@@ -202,23 +202,7 @@ private fun TagLine(row: ReviewRowUi, selecting: Boolean, actions: ReviewRowActi
                     modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
                 )
 
-            row.suggested -> {
-                row.tags.forEach { tag ->
-                    SuggestedTagChip(
-                        tag = tag,
-                        onClick = act(actions.onAccept),
-                        modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    row.reason?.let { SubtleText(suggestedReasonText(it), Modifier.weight(1f, fill = false)) }
-                    ClearButton(
-                        description = stringResource(CoreR.string.tag_dismiss_suggestion),
-                        onClick = act(actions.onDismissSuggestion),
-                        tag = TestTags.SCAN_REVIEW_DISMISS_PREFIX + row.id,
-                    )
-                }
-            }
+            row.suggested -> SuggestedTags(row, act(actions.onAccept), act(actions.onDismissSuggestion))
 
             else -> {
                 row.tags.forEach { tag ->
@@ -237,6 +221,25 @@ private fun TagLine(row: ReviewRowUi, selecting: Boolean, actions: ReviewRowActi
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SuggestedTags(row: ReviewRowUi, onAccept: () -> Unit, onDismiss: () -> Unit) {
+    row.tags.forEach { tag ->
+        SuggestedTagChip(
+            tag = tag,
+            onClick = onAccept,
+            modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
+        )
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        row.reason?.let { SubtleText(suggestedReasonText(it), Modifier.weight(1f, fill = false)) }
+        ClearButton(
+            description = stringResource(CoreR.string.tag_dismiss_suggestion),
+            onClick = onDismiss,
+            tag = TestTags.SCAN_REVIEW_DISMISS_PREFIX + row.id,
+        )
     }
 }
 
