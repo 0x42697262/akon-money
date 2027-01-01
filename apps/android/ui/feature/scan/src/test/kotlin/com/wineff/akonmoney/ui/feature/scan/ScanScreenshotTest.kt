@@ -232,7 +232,12 @@ internal val SET_TAGS = listOf(RENT, FAMILY)
 private const val SET_PAYEE = "Zed Cruz"
 private const val SET_USES = 7
 
-internal fun setSuggestionState() = ReviewState(
+internal val SET_DATE: LocalDate = LocalDate.of(2026, 12, 20)
+
+internal fun setSuggestionState(
+    reason: TagReason = TagReason.LearnedPayee(SET_PAYEE, SET_USES, set = true),
+    tags: List<Tag> = SET_TAGS,
+) = ReviewState(
     load = ReviewLoad.Content,
     requestKey = "scan-5",
     today = TODAY,
@@ -245,9 +250,9 @@ internal fun setSuggestionState() = ReviewState(
             1,
             "Transfer · $SET_PAYEE",
             "₱9,000.00",
-            tags = SET_TAGS,
+            tags = tags,
             suggested = true,
-            reason = TagReason.LearnedPayee(SET_PAYEE, SET_USES, set = true),
+            reason = reason,
         ),
     ),
 )
@@ -301,6 +306,11 @@ class ScanScreenshotTest {
     @Test
     fun reviewSuggestedSet() = capture("review-suggested-set") {
         ReviewContent(setSuggestionState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    fun reviewSuggestedSameItemSet() = capture("review-suggested-same-item-set") {
+        ReviewContent(setSuggestionState(TagReason.SameItem(SET_DATE)), ReviewActions(), SnackbarHostState())
     }
 
     @Test

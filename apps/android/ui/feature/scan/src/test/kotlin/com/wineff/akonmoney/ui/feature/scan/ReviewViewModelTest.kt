@@ -279,6 +279,23 @@ class ReviewViewModelTest {
         }
 
     @Test
+    fun `the tags of one past expense are suggested together, and each can be dismissed alone`() = runTest(dispatcher) {
+        val same = TagReason.SameItem(PAST_DATE)
+        scans.suggestions =
+            mapOf(
+                "CHKN ADOBO · 2 × ₱195" to
+                    listOf(TagSuggestion(EATING_OUT.id, same), TagSuggestion(DRINKS.id, same)),
+            )
+        val viewModel = loaded()
+        val row = viewModel.state.value.rows.first()
+        assertEquals(listOf(EATING_OUT, DRINKS) to same, row.tags to row.reason)
+        viewModel.dismissSuggestedTag(row.id, DRINKS.id)
+        advanceUntilIdle()
+        val left = viewModel.state.value.rows.first()
+        assertEquals(Triple(listOf(EATING_OUT), true, same), Triple(left.tags, left.suggested, left.reason))
+    }
+
+    @Test
     fun `a fee row shows one suggested tag even when several tags are named for fees`() = runTest(dispatcher) {
         scans.parse =
             receipt(listOf(row("Transfer · ANA", 50_000), row("Fee · ANA", 1_500, ScanRowKind.Service)), null)

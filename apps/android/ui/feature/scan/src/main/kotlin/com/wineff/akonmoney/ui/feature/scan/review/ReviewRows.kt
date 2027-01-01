@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
+import com.wineff.akonmoney.domain.model.isPayeeSet
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.NewTagChip
 import com.wineff.akonmoney.ui.core.components.SuggestedTagChip
@@ -203,7 +204,8 @@ private fun TagLine(row: ReviewRowUi, selecting: Boolean, actions: ReviewRowActi
                     modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
                 )
 
-            row.suggested && row.tags.size > 1 -> SuggestedSet(row, selecting, actions)
+            row.suggested && (row.tags.size > 1 || row.reason?.isPayeeSet == true) ->
+                SuggestedSet(row, selecting, actions)
 
             row.suggested -> SuggestedTags(row, act(actions.onAccept), act(actions.onDismissSuggestion))
 

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wineff.akonmoney.domain.model.TagReason
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewActions
@@ -44,6 +45,37 @@ class ReviewTouchTargetTest {
                 .assertWidthIsAtLeast(MinTouchTarget)
                 .assertHeightIsAtLeast(MinTouchTarget)
         }
+    }
+
+    @Test
+    fun `the tags of one past expense each have their own cross too`() {
+        composeRule.setContent {
+            AkonTheme {
+                ReviewContent(setSuggestionState(TagReason.SameItem(SET_DATE)), ReviewActions(), SnackbarHostState())
+            }
+        }
+        for (tag in SET_TAGS) {
+            composeRule
+                .onNodeWithTag(
+                    TestTags.SCAN_REVIEW_DISMISS_TAG_PREFIX + 1L + TestTags.SCAN_REVIEW_DISMISS_TAG_SEPARATOR + tag.id,
+                )
+                .assertWidthIsAtLeast(MinTouchTarget)
+        }
+    }
+
+    @Test
+    fun `a payee set left with one tag keeps that tag's own cross`() {
+        composeRule.setContent {
+            AkonTheme {
+                ReviewContent(setSuggestionState(tags = SET_TAGS.take(1)), ReviewActions(), SnackbarHostState())
+            }
+        }
+        composeRule
+            .onNodeWithTag(
+                TestTags.SCAN_REVIEW_DISMISS_TAG_PREFIX + 1L + TestTags.SCAN_REVIEW_DISMISS_TAG_SEPARATOR +
+                    SET_TAGS.first().id,
+            )
+            .assertWidthIsAtLeast(MinTouchTarget)
     }
 
     @Test
