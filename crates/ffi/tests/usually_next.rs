@@ -90,13 +90,11 @@ fn a_dismissal_hides_the_prediction_for_the_day_and_lands_in_the_synced_key() {
     let (fees, mp2) = (tag(&store, "Bank Fees"), tag(&store, "MP2"));
     let found = habit(&store, fees, mp2);
 
-    store
-        .dismiss_usually_next(found[0].group.clone(), found[0].member.clone(), "2026-12-20".into(), MANILA.into())
-        .unwrap();
+    store.dismiss_usually_next(found[0].member.clone(), "2026-12-20".into(), MANILA.into()).unwrap();
 
     assert_eq!(predict(&store, "2026-12-20"), []);
     let stored = store.list_app_state().unwrap().into_iter().find(|entry| entry.key == KEY).unwrap();
-    assert!(stored.value.contains(&found[0].group), "{}", stored.value);
+    assert!(stored.value.contains(&found[0].member), "{}", stored.value);
 }
 
 #[test]
@@ -107,7 +105,7 @@ fn a_bad_date_or_zone_is_a_validation_code() {
     let bad_zone =
         store.usually_next("2026-12-20".into(), "Mars/Base".into(), PayeeTagModeInput::UsualTags).unwrap_err();
     assert!(matches!(code(bad_zone), ErrorCode::ZoneUnknown { .. }));
-    let dismissed = store.dismiss_usually_next("x".into(), "y".into(), "nope".into(), MANILA.into()).unwrap_err();
+    let dismissed = store.dismiss_usually_next("y".into(), "nope".into(), MANILA.into()).unwrap_err();
     assert!(matches!(code(dismissed), ErrorCode::ReportDateInvalid { .. }));
 }
 

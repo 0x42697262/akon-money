@@ -14,8 +14,7 @@
 //!
 //! **Groups.** A member's usual companions are the members that shared at least
 //! [`MIN_TOGETHER`] of its past sessions, and more than half of them ("usually"), the most shared
-//! first, at most [`MAX_GROUP_MEMBERS`] with it. The member and its companions are its group; the
-//! group's id is the member's own id, so a stop stays when its companions change.
+//! first, at most [`MAX_GROUP_MEMBERS`] with it. The member and its companions are its group.
 //!
 //! **Predictions.** When a member was saved today (device zone), its companions not saved today
 //! are predicted: the latest note, the most common amount of the last [`AMOUNT_WINDOW`] saves (the
@@ -24,7 +23,8 @@
 //! before today's first expense. A member two triggers predict keeps the larger count.
 //!
 //! **Dismissals** (`akon-money:usually-next-dismissals:v1`, [`crate::usually_next_json`]): a
-//! dismissed member is hidden for the day; three dismissals in a row stop its group.
+//! dismissed member is hidden for the day and three dismissals in a row stop it, per predicted
+//! member, whatever saved expense predicts it.
 //!
 //! The index is derived from the expenses alone; [`Cache`] keeps it until an expense or tag write
 //! (the tag suggestions' stamp).
@@ -40,11 +40,11 @@ use zone::DeviceZone;
 use crate::error::StoreError;
 use crate::models::{PayeeTagMode, UsualNext};
 use crate::read::tag_suggestions::{is_generic, recency, stamp, usual_set, Stamp, USUAL_WINDOW};
-use crate::usually_next_json::{self, id_text, Dismissals, MAX_HIDDEN};
+use crate::usually_next_json::{self, id_text, Dismissals};
 
 pub use crate::read::tag_suggestions::GENERIC_WORDS;
 
-/// Expenses saved within this many minutes of a session's first one share it (decision 57).
+/// An expense saved within this many minutes of the previous one in a session joins it (decision 57).
 pub const SESSION_WINDOW_MINUTES: i64 = 30;
 /// A session spans at most this many minutes from its first expense.
 pub const MAX_SESSION_SPAN_MINUTES: i64 = 120;
@@ -53,9 +53,9 @@ pub const MIN_TOGETHER: u32 = 3;
 /// …and more than `1 / USUAL_SHARE` of them.
 const USUAL_SHARE: u32 = 2;
 /// A group holds at most this many members, the one saved today included.
-pub const MAX_GROUP_MEMBERS: usize = MAX_HIDDEN + 1;
+pub const MAX_GROUP_MEMBERS: usize = MAX_PREDICTIONS + 1;
 /// At most this many predictions a day.
-pub const MAX_PREDICTIONS: usize = MAX_HIDDEN;
+pub const MAX_PREDICTIONS: usize = 5;
 /// The usual amount comes from a member's last this many saves (the payee tag window).
 pub const AMOUNT_WINDOW: usize = USUAL_WINDOW;
 const SECONDS_PER_MINUTE: i64 = 60;
@@ -165,7 +165,6 @@ fn rows(conn: &Connection) -> Result<Vec<Raw>, StoreError> {
 /// A member saved today and its group.
 struct Trigger {
     member: usize,
-    group: u64,
     /// Companions with the sessions shared and the seconds from it in the latest one.
     companions: Vec<(usize, u32, i64)>,
 }
@@ -183,7 +182,6 @@ struct Candidate {
     count: u32,
     offset: i64,
     trigger: usize,
-    group: u64,
 }
 
 impl NextIndex {
@@ -324,7 +322,7 @@ impl NextIndex {
         if companions.is_empty() {
             return None;
         }
-        Some(Trigger { member, group: found.id, companions })
+        Some(Trigger { member, companions })
     }
 
     fn key(&self, member: usize) -> &str {
@@ -354,21 +352,12 @@ impl NextIndex {
         let Some(day) = self.today(today, zone) else { return Vec::new() };
         let mut best: Vec<Candidate> = Vec::new();
         for trigger in &day.triggers {
-            if dismissals.of(trigger.group).is_some_and(usually_next_json::Dismissal::stopped) {
-                continue;
-            }
             for (member, count, offset) in &trigger.companions {
                 let hidden = self.members.get(*member).is_some_and(|found| dismissals.hides(found.id, today));
                 if day.saved.contains(member) || hidden {
                     continue;
                 }
-                let candidate = Candidate {
-                    member: *member,
-                    count: *count,
-                    offset: *offset,
-                    trigger: trigger.member,
-                    group: trigger.group,
-                };
+                let candidate = Candidate { member: *member, count: *count, offset: *offset, trigger: trigger.member };
                 match best.iter_mut().find(|kept| kept.member == *member) {
                     Some(kept) if kept.count < *count => *kept = candidate,
                     Some(_) => {}
@@ -418,7 +407,6 @@ impl NextIndex {
             .filter_map(|position| self.saves.get(*position))
             .find(|saved| saved.member == candidate.trigger)?;
         Some(UsualNext {
-            group: id_text(candidate.group),
             member: id_text(member.id),
             note: latest.notes.clone(),
             amount_minor,
@@ -430,35 +418,29 @@ impl NextIndex {
         })
     }
 
-    /// The group `group` a member saved today starts, when `member` is one of its members not saved
-    /// today: the group's members (for the dismissal's "in a row").
-    pub(crate) fn dismissable(&self, group: u64, member: u64, today: NaiveDate, zone: &DeviceZone) -> Option<Group> {
+    /// The member with id `member` when something saved today predicts it (dismissals aside) and
+    /// it was not saved today: where its past saves end (for the dismissal's "in a row").
+    pub(crate) fn dismissable(&self, member: u64, today: NaiveDate, zone: &DeviceZone) -> Option<Dismissable> {
         let day = self.today(today, zone)?;
-        let trigger = day.triggers.iter().find(|trigger| trigger.group == group)?;
-        let predicted = trigger.companions.iter().any(|(other, _, _)| {
-            !day.saved.contains(other) && self.members.get(*other).is_some_and(|found| found.id == member)
-        });
-        let mut members: Vec<usize> = trigger.companions.iter().map(|(other, _, _)| *other).collect();
-        members.push(trigger.member);
-        predicted.then_some(Group { members, first_today: day.saves.first().copied().unwrap_or(0) })
+        let predicted =
+            day.triggers.iter().flat_map(|trigger| trigger.companions.iter()).find_map(|(other, _, _)| {
+                (!day.saved.contains(other) && self.members.get(*other).is_some_and(|found| found.id == member))
+                    .then_some(*other)
+            })?;
+        Some(Dismissable { member: predicted, first_today: day.saves.first().copied().unwrap_or(0) })
     }
 
-    /// The latest day before today any of the group's members was saved.
-    pub(crate) fn last_day_before(&self, group: &Group, zone: &DeviceZone) -> Option<NaiveDate> {
-        group
-            .members
-            .iter()
-            .filter_map(|member| self.members.get(*member))
-            .filter_map(|member| member.saves.iter().rev().find(|position| **position < group.first_today))
-            .filter_map(|position| self.saves.get(*position))
-            .filter_map(|saved| zone.local_date(&saved.spent_at))
-            .max()
+    /// The latest day before today the member was saved (accepted, by ＋ or by hand).
+    pub(crate) fn last_saved_before(&self, found: &Dismissable, zone: &DeviceZone) -> Option<NaiveDate> {
+        let member = self.members.get(found.member)?;
+        let position = member.saves.iter().rev().find(|position| **position < found.first_today)?;
+        zone.local_date(&self.saves.get(*position)?.spent_at)
     }
 }
 
-/// A group being dismissed.
-pub(crate) struct Group {
-    members: Vec<usize>,
+/// A predicted member being dismissed.
+pub(crate) struct Dismissable {
+    member: usize,
     first_today: usize,
 }
 
@@ -527,14 +509,13 @@ impl Cache {
     pub fn dismiss(
         &mut self,
         conn: &mut Connection,
-        group: &str,
         member: &str,
         today: NaiveDate,
         zone: &DeviceZone,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<(), StoreError> {
         let index = self.index(conn)?;
-        crate::write::usually_next::dismiss(conn, index, group, member, today, zone, now)
+        crate::write::usually_next::dismiss(conn, index, member, today, zone, now)
     }
 
     /// How many times the index was built (a test and benchmark probe).

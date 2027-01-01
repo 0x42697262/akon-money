@@ -8,10 +8,9 @@ use crate::error::FfiError;
 use crate::receipts::{zone_of, PayeeTagModeInput};
 use crate::store_object::{date_of, now, Store};
 
-/// One prediction. `group` and `member` are opaque ids to pass back to `dismiss_usually_next`.
+/// One prediction. `member` is the opaque id to pass back to `dismiss_usually_next`.
 #[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
 pub struct UsualNextOut {
-    pub group: String,
     pub member: String,
     /// The member's latest note, as saved.
     pub note: String,
@@ -29,7 +28,6 @@ pub struct UsualNextOut {
 impl From<UsualNext> for UsualNextOut {
     fn from(found: UsualNext) -> Self {
         Self {
-            group: found.group,
             member: found.member,
             note: found.note,
             amount_minor: found.amount_minor,
@@ -59,18 +57,12 @@ impl Store {
         Ok(found.into_iter().map(UsualNextOut::from).collect())
     }
 
-    /// Dismisses one of today's predictions: hidden for the day; three in a row stop its group. A
-    /// prediction that is no longer one of today's writes nothing.
-    pub fn dismiss_usually_next(
-        &self,
-        group: String,
-        member: String,
-        today: String,
-        zone_id: String,
-    ) -> Result<(), FfiError> {
+    /// Dismisses one of today's predictions, per predicted member: hidden for the day, whatever
+    /// predicts it; three in a row stop it. A member that is not predicted today writes nothing.
+    pub fn dismiss_usually_next(&self, member: String, today: String, zone_id: String) -> Result<(), FfiError> {
         let today = date_of(&today)?;
         let zone = zone_of(&zone_id)?;
         let mut conn = self.conn()?;
-        Ok(self.next().dismiss(&mut conn, &group, &member, today, &zone, now())?)
+        Ok(self.next().dismiss(&mut conn, &member, today, &zone, now())?)
     }
 }

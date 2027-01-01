@@ -1,6 +1,6 @@
 //! "Usually next" (decisions 57, 58, 62): expenses saved within 30 minutes of each other at least 3
 //! times form a group; when part of a group was saved today, the rest is predicted with its usual
-//! amount and tag set. A dismissal hides a prediction for the day; three in a row stop the group.
+//! amount and tag set. A dismissal hides a predicted member for the day; three in a row stop it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -103,7 +103,7 @@ fn notes(found: &[UsualNext]) -> Vec<&str> {
 
 fn dismiss(conn: &mut Connection, day: u32, found: &UsualNext) {
     let index = NextIndex::build(conn).unwrap();
-    store::write::usually_next::dismiss(conn, &index, &found.group, &found.member, date(day), &zone(), now()).unwrap();
+    store::write::usually_next::dismiss(conn, &index, &found.member, date(day), &zone(), now()).unwrap();
 }
 
 fn stored(conn: &Connection) -> Option<String> {
@@ -127,9 +127,8 @@ fn a_group_saved_three_times_predicts_its_missing_members_with_their_usual_amoun
     assert_eq!((fee.count, fee.with_note.as_str()), (3, TRANSFER));
     assert_eq!(found[1].tag_ids, [BANK_FEES, INSTAPAY]);
     assert_eq!(found[1].amount_minor, 1_000);
-    assert_eq!(fee.group, found[1].group, "one group");
     assert_ne!(fee.member, found[1].member);
-    assert!(fee.group.len() == 16 && fee.group.chars().all(|digit| digit.is_ascii_hexdigit()));
+    assert!(fee.member.len() == 16 && fee.member.chars().all(|digit| digit.is_ascii_hexdigit()));
 }
 
 #[test]
@@ -192,6 +191,26 @@ fn a_session_spans_at_most_two_hours_from_its_first_expense() {
     assert!(!found.contains(&"Water"), "{found:?}: a second more starts a new session");
     assert_eq!(found.len(), 4, "{found:?}: three fillers and the croissant, under the cap of five");
     assert_eq!(usually_next::MAX_SESSION_SPAN_MINUTES, 120);
+}
+
+#[test]
+fn a_dismissed_member_stops_for_every_trigger_while_an_accepted_one_stays_suggested() {
+    let mut conn = fresh();
+    for day in 1..=10 {
+        habit(&mut conn, day);
+    }
+    for day in 11..=13 {
+        add(&mut conn, TRANSFER, &at(day, "08:00:00"), 500_000, &[MP2, SAVINGS]);
+        let found = predict(&conn, day);
+        assert_eq!(notes(&found), [FEE_MP2, FEE_INSTAPAY], "day {day}");
+        add(&mut conn, FEE_MP2, &at(day, "08:05:00"), 1_500, &[BANK_FEES, MP2]);
+        dismiss(&mut conn, day, &found[1]);
+    }
+    add(&mut conn, TRANSFER, &at(14, "08:00:00"), 500_000, &[MP2, SAVINGS]);
+
+    assert_eq!(notes(&predict(&conn, 14)), [FEE_MP2], "the accepted fee stays suggested");
+    add(&mut conn, FEE_MP2, &at(14, "08:05:00"), 1_500, &[BANK_FEES, MP2]);
+    assert_eq!(predict(&conn, 14), [], "the MP2 fee as the trigger does not bring InstaPay back");
 }
 
 #[test]
@@ -374,11 +393,11 @@ fn a_dismissal_hides_that_prediction_for_the_day_only() {
     add(&mut conn, TRANSFER, &at(21, "08:00:00"), 500_000, &[MP2, SAVINGS]);
     assert_eq!(notes(&predict(&conn, 21)), [FEE_MP2, FEE_INSTAPAY]);
     let value = stored(&conn).unwrap();
-    assert_eq!(usually_next_json::decode(&value).groups.len(), 1);
+    assert_eq!(usually_next_json::decode(&value).members.len(), 1);
 }
 
 #[test]
-fn three_dismissals_in_a_row_stop_the_group() {
+fn three_dismissals_in_a_row_stop_that_member() {
     let mut conn = fresh();
     for day in 1..=10 {
         habit(&mut conn, day);
@@ -388,17 +407,22 @@ fn three_dismissals_in_a_row_stop_the_group() {
         let found = predict(&conn, day);
         assert_eq!(found.len(), 2, "day {day}");
         dismiss(&mut conn, day, &found[0]);
+        dismiss(&mut conn, day, &found[0]);
         dismiss(&mut conn, day, &found[1]);
     }
     add(&mut conn, TRANSFER, &at(23, "08:00:00"), 500_000, &[MP2, SAVINGS]);
 
     assert_eq!(predict(&conn, 23), []);
     let value = usually_next_json::decode(&stored(&conn).unwrap());
-    assert_eq!(value.groups[0].streak, 3, "two dismissals on one day count once");
+    assert_eq!(
+        value.members.iter().map(|kept| kept.streak).collect::<Vec<_>>(),
+        [3, 3],
+        "two dismissals on one day count once"
+    );
 }
 
 #[test]
-fn a_day_the_group_came_up_without_a_dismissal_breaks_the_row() {
+fn a_day_the_member_was_saved_breaks_its_row() {
     let mut conn = fresh();
     for day in 1..=10 {
         habit(&mut conn, day);
@@ -416,7 +440,7 @@ fn a_day_the_group_came_up_without_a_dismissal_breaks_the_row() {
     add(&mut conn, TRANSFER, &at(25, "08:00:00"), 500_000, &[MP2, SAVINGS]);
 
     assert_eq!(predict(&conn, 25).len(), 2);
-    assert_eq!(usually_next_json::decode(&stored(&conn).unwrap()).groups[0].streak, 2);
+    assert_eq!(usually_next_json::decode(&stored(&conn).unwrap()).members[0].streak, 2);
 }
 
 #[test]
@@ -426,35 +450,40 @@ fn a_dismissal_of_nothing_predicted_today_writes_nothing() {
         habit(&mut conn, day);
     }
     let index = NextIndex::build(&conn).unwrap();
-    let write = |conn: &mut Connection, group: &str, member: &str| {
-        store::write::usually_next::dismiss(conn, &index, group, member, date(20), &zone(), now()).unwrap();
+    let write = |conn: &mut Connection, member: &str| {
+        store::write::usually_next::dismiss(conn, &index, member, date(20), &zone(), now()).unwrap();
     };
-    write(&mut conn, "00000000000000ff", "00000000000000aa");
-    write(&mut conn, "not hex", "");
+    write(&mut conn, "00000000000000aa");
+    write(&mut conn, "not hex");
     assert_eq!(stored(&conn), None);
 }
 
 #[test]
 fn the_dismissals_value_round_trips_and_anything_else_reads_as_empty() {
-    let value =
-        Dismissals { groups: vec![Dismissal { group: 0xab, date: date(20), streak: 2, hidden: vec![0x1, u64::MAX] }] };
+    let value = Dismissals {
+        members: vec![
+            Dismissal { member: 0xab, date: date(20), streak: 2 },
+            Dismissal { member: u64::MAX, date: date(19), streak: 3 },
+        ],
+    };
     let text = usually_next_json::encode(&value);
     assert_eq!(
         text,
-        r#"[{"group":"00000000000000ab","date":"2026-12-20","streak":2,"hidden":["0000000000000001","ffffffffffffffff"]}]"#
+        r#"[{"member":"00000000000000ab","date":"2026-12-20","streak":2},{"member":"ffffffffffffffff","date":"2026-12-19","streak":3}]"#
     );
     assert_eq!(usually_next_json::decode(&text), value);
     for corrupt in [
         "",
         "{}",
         "[{]",
-        r#"[{"group":"ab","date":"2026-12-20","streak":2,"hidden":[]}]"#,
-        r#"[{"group":"00000000000000AB","date":"2026-12-20","streak":2,"hidden":[]}]"#,
-        r#"[{"group":"00000000000000ab","date":"2026-13-20","streak":2,"hidden":[]}]"#,
-        r#"[{"group":"00000000000000ab","date":"2026-12-20","streak":0,"hidden":[]}]"#,
-        r#"[{"group":"00000000000000ab","date":"2026-12-20","streak":4,"hidden":[]}]"#,
-        r#"[{"group":"00000000000000ab","date":"2026-12-20","streak":1,"hidden":[],"extra":1}]"#,
-        r#"[{"group":"00000000000000ab","date":"2026-12-20","streak":1,"hidden":[]},{"group":"00000000000000ab","date":"2026-12-21","streak":1,"hidden":[]}]"#,
+        r#"[{"member":"ab","date":"2026-12-20","streak":2}]"#,
+        r#"[{"member":"00000000000000AB","date":"2026-12-20","streak":2}]"#,
+        r#"[{"member":"00000000000000ab","date":"2026-13-20","streak":2}]"#,
+        r#"[{"member":"00000000000000ab","date":"2026-12-20","streak":0}]"#,
+        r#"[{"member":"00000000000000ab","date":"2026-12-20","streak":4}]"#,
+        r#"[{"member":"00000000000000ab","date":"2026-12-20","streak":1,"extra":1}]"#,
+        r#"[{"group":"00000000000000ab","date":"2026-12-20","streak":1,"hidden":[]}]"#,
+        r#"[{"member":"00000000000000ab","date":"2026-12-20","streak":1},{"member":"00000000000000ab","date":"2026-12-21","streak":1}]"#,
     ] {
         assert_eq!(usually_next_json::decode(corrupt), Dismissals::default(), "{corrupt}");
     }
@@ -462,54 +491,57 @@ fn the_dismissals_value_round_trips_and_anything_else_reads_as_empty() {
 
 #[test]
 fn the_dismissals_value_stays_bounded() {
-    let hidden: Vec<u64> = (0..usually_next_json::MAX_HIDDEN as u64).map(|member| u64::MAX - member).collect();
     let full = Dismissals {
-        groups: (0..usually_next_json::MAX_GROUPS as u64)
-            .map(|group| Dismissal { group: u64::MAX - group, date: date(20), streak: 3, hidden: hidden.clone() })
+        members: (0..usually_next_json::MAX_RECORDS as u64)
+            .map(|member| Dismissal { member: u64::MAX - member, date: date(20), streak: 3 })
             .collect(),
     };
     let text = usually_next_json::encode(&full);
     assert!(text.len() <= usually_next_json::MAX_BYTES, "{}", text.len());
     assert_eq!(usually_next_json::decode(&text), full);
     let mut over = full.clone();
-    over.groups.push(Dismissal { group: 1, date: date(20), streak: 1, hidden: Vec::new() });
+    over.members.push(Dismissal { member: 1, date: date(20), streak: 1 });
     assert_eq!(usually_next_json::decode(&usually_next_json::encode(&over)), Dismissals::default());
     let padded = format!("{text}{}", " ".repeat(usually_next_json::MAX_BYTES));
     assert_eq!(usually_next_json::decode(&padded), Dismissals::default());
 }
 
 #[test]
-fn a_full_list_forgets_the_oldest_stopped_group_first_and_never_the_record_just_written() {
+fn a_full_list_forgets_the_oldest_stopped_member_first_and_never_the_record_just_written() {
     let full = |stopped: &dyn Fn(u64) -> bool| Dismissals {
-        groups: (0..usually_next_json::MAX_GROUPS as u64)
-            .map(|group| Dismissal {
-                group: group + 1,
-                date: date(1 + u32::try_from(group % 20).unwrap()),
-                streak: if stopped(group) { 3 } else { 1 },
-                hidden: Vec::new(),
+        members: (0..usually_next_json::MAX_RECORDS as u64)
+            .map(|member| Dismissal {
+                member: member + 1,
+                date: date(2 + u32::try_from(member % 20).unwrap()),
+                streak: if stopped(member) { 3 } else { 1 },
             })
             .collect(),
     };
-    let new = || Dismissal { group: 999, date: date(25), streak: 1, hidden: vec![7] };
+    let new = || Dismissal { member: 999, date: date(25), streak: 1 };
 
     let mut all_stopped = full(&|_| true);
     all_stopped.record(new());
-    assert_eq!(all_stopped.groups.len(), usually_next_json::MAX_GROUPS);
-    assert_eq!(all_stopped.groups[0].group, 999, "the latest first, kept");
-    assert!(all_stopped.hides(7, date(25)));
-    assert!(!all_stopped.groups.iter().any(|kept| kept.group == 1), "the oldest stopped one goes");
-    assert!(all_stopped.groups.iter().any(|kept| kept.group == 21), "a later stopped one stays");
+    assert_eq!(all_stopped.members.len(), usually_next_json::MAX_RECORDS);
+    assert_eq!(all_stopped.members[0].member, 999, "the latest first, kept");
+    assert!(all_stopped.hides(999, date(25)));
+    assert!(!all_stopped.members.iter().any(|kept| kept.member == 1), "the oldest stopped one goes");
+    assert!(all_stopped.members.iter().any(|kept| kept.member == 21), "a later stopped one stays");
 
-    let mut some_stopped = full(&|group| group == 5);
+    let mut some_stopped = full(&|member| member == 5);
     some_stopped.record(new());
-    assert!(!some_stopped.groups.iter().any(|kept| kept.group == 6), "a stopped group goes before older ones");
-    assert!(some_stopped.groups.iter().any(|kept| kept.group == 1));
+    assert!(!some_stopped.members.iter().any(|kept| kept.member == 6), "a stopped member goes before older ones");
+    assert!(some_stopped.members.iter().any(|kept| kept.member == 1));
 
     let mut none_stopped = full(&|_| false);
     none_stopped.record(new());
-    assert!(!none_stopped.groups.iter().any(|kept| kept.group == 1), "then the oldest by date");
-    assert!(none_stopped.groups.iter().any(|kept| kept.group == 21));
-    assert_eq!(none_stopped.groups[0].group, 999);
+    assert!(!none_stopped.members.iter().any(|kept| kept.member == 1), "then the oldest by date");
+    assert!(none_stopped.members.iter().any(|kept| kept.member == 21));
+    assert_eq!(none_stopped.members[0].member, 999);
+
+    let mut behind = full(&|_| false);
+    behind.record(Dismissal { member: 998, date: date(1), streak: 1 });
+    assert_eq!(behind.members[0].member, 998, "a record older than all the others is still kept");
+    assert!(!behind.members.iter().any(|kept| kept.member == 1));
 }
 
 /// With the index built, one prediction takes at most this long with 10,000 expenses (release).
@@ -590,7 +622,7 @@ fn the_kept_index_rebuilds_after_an_expense_write_and_not_after_a_dismissal() {
     add(&mut conn, TRANSFER, &at(20, "08:00:00"), 500_000, &[MP2, SAVINGS]);
     let found = cache.predict(&conn, date(20), &zone(), PayeeTagMode::UsualTags).unwrap();
     assert_eq!(found.len(), 2);
-    cache.dismiss(&mut conn, &found[0].group, &found[0].member, date(20), &zone(), now()).unwrap();
+    cache.dismiss(&mut conn, &found[0].member, date(20), &zone(), now()).unwrap();
 
     assert_eq!(notes(&cache.predict(&conn, date(20), &zone(), PayeeTagMode::UsualTags).unwrap()), [FEE_INSTAPAY]);
     assert_eq!(cache.builds(), 2);

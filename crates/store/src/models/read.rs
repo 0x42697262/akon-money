@@ -274,9 +274,7 @@ pub struct SuggestedTag {
 /// today, missing today, with its usual amount and tag set.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsualNext {
-    /// The group's id (16 hex digits): what a dismissal counts against.
-    pub group: String,
-    /// The predicted member's id (16 hex digits): what a dismissal hides for the day.
+    /// The predicted member's id (16 hex digits): what a dismissal counts against.
     pub member: String,
     /// The member's latest note, as saved.
     pub note: String,
