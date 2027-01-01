@@ -8,7 +8,7 @@ use crate::constants::{
     ACCEPTED_BARE_DATE_FORMATS, BARE_DATE_FORMAT, BOM_CHAR, CSV_COMMA, CSV_HEADER_AMOUNT_MINOR,
     CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_MAIN_AMOUNT,
     CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES, CSV_HEADER_RATE_DATE,
-    CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, CSV_IMPORT_SEPARATORS, DECIMAL_BASE,
+    CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, CSV_IMPORT_SEPARATORS, CSV_MINUS_SIGN, DECIMAL_BASE,
     MAX_CURRENCY_EXPONENT,
 };
 use crate::currency::{lookup, Currency};
@@ -40,6 +40,11 @@ pub struct CsvImportExpense {
     /// The `main_amount` column (the main amount divided by the main currency's exponent), read
     /// in that exponent when the row is imported.
     pub main_amount_divided: Option<String>,
+    /// The amount was written with a minus sign (a row kept from an old backup); `amount_minor` is
+    /// its size. Only a main-currency row may be negative.
+    pub amount_negative: bool,
+    /// The main amount was written with a minus sign; `main_amount_minor` is its size.
+    pub main_amount_negative: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +92,9 @@ pub fn import_rows_summary(
             }));
         }
         let rate = match row.currency.filter(|currency| currency.code != main.code) {
+            Some(_) if row.amount_negative => {
+                return Err(StoreError::Validation(ErrorCode::CsvAmountInvalid { line: as_param(row.line) }));
+            }
             Some(currency) => Some(foreign_rate(&row, currency, main)?),
             None => {
                 check_main_row(&row, main)?;
@@ -102,7 +110,10 @@ pub fn import_rows_summary(
             currency_code: row.currency.map(|currency| currency.code.to_string()),
             rate,
         };
-        let record = write::expenses::create_in(&tx, &expense, now)?;
+        let mut record = write::expenses::create_in(&tx, &expense, now)?;
+        if row.amount_negative {
+            record = write::expenses::negate_in(&tx, record.id)?;
+        }
         let mismatch = row.main_amount_minor.filter(|expected| {
             expense.rate.is_some() && i64::try_from(*expected).ok() != Some(record.main_amount_minor)
         });
@@ -126,9 +137,10 @@ fn with_divided_main_amount(row: CsvImportExpense, main: &'static Currency) -> R
     };
     let line = as_param(row.line);
     let exponent = row.main_currency.unwrap_or(main).exponent;
-    let parsed = parse_amount_minor(text, exponent, line)
+    let (negative, size) = signed(text);
+    let parsed = parse_amount_minor(size, exponent, line)
         .map_err(|_| StoreError::Validation(ErrorCode::CsvMainAmountInvalid { line }))?;
-    Ok(CsvImportExpense { main_amount_minor: Some(parsed), ..row })
+    Ok(CsvImportExpense { main_amount_minor: Some(parsed), main_amount_negative: negative, ..row })
 }
 
 fn check_main_row(row: &CsvImportExpense, main: &'static Currency) -> Result<(), StoreError> {
@@ -140,15 +152,34 @@ fn check_main_row(row: &CsvImportExpense, main: &'static Currency) -> Result<(),
             main: main.code.to_string(),
         }));
     }
-    if let Some(expected) = row.main_amount_minor.filter(|expected| *expected != row.amount_minor) {
+    let differs = |expected: &u64| *expected != row.amount_minor || row.main_amount_negative != row.amount_negative;
+    if let Some(expected) = row.main_amount_minor.filter(differs) {
         return Err(StoreError::Validation(ErrorCode::CsvMainAmountNotAmount {
             line,
-            main_amount: as_param(expected),
-            amount: as_param(row.amount_minor),
+            main_amount: signed_param(expected, row.main_amount_negative),
+            amount: signed_param(row.amount_minor, row.amount_negative),
             main: main.code.to_string(),
         }));
     }
     Ok(())
+}
+
+/// A field's minus sign and the rest of it.
+fn signed(raw: &str) -> (bool, &str) {
+    let trimmed = raw.trim().trim_start_matches(BOM_CHAR);
+    match trimmed.strip_prefix(CSV_MINUS_SIGN) {
+        Some(size) => (true, size),
+        None => (false, trimmed),
+    }
+}
+
+fn signed_param(size: u64, negative: bool) -> i64 {
+    let value = as_param(size);
+    if negative {
+        value.saturating_neg()
+    } else {
+        value
+    }
 }
 
 fn foreign_rate(
@@ -285,8 +316,8 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
             None => None,
         };
         let exponent = exponent_for(currency, declared_exponent, line)?;
-        let amount_minor =
-            parse_amount_minor(field_required(row, amount_idx, CSV_HEADER_AMOUNT_MINOR, line)?, exponent, line)?;
+        let (amount_negative, amount_size) = signed(field_required(row, amount_idx, CSV_HEADER_AMOUNT_MINOR, line)?);
+        let amount_minor = parse_amount_minor(amount_size, exponent, line)?;
         let spent_at =
             write::expenses::normalize_spent_at(field_required(row, spent_at_idx, CSV_HEADER_SPENT_AT, line)?)
                 .ok_or(StoreError::Validation(ErrorCode::CsvDateInvalid { line }))?;
@@ -306,11 +337,15 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
             })?),
             None => None,
         };
-        let main_amount_minor = match non_blank(field(row, rate_columns.main_amount)) {
+        let (main_amount_negative, main_amount_minor) = match non_blank(field(row, rate_columns.main_amount)) {
             Some(raw) => {
-                Some(raw.parse::<u64>().map_err(|_| StoreError::Validation(ErrorCode::CsvMainAmountInvalid { line }))?)
+                let (negative, size) = signed(raw);
+                let parsed = size
+                    .parse::<u64>()
+                    .map_err(|_| StoreError::Validation(ErrorCode::CsvMainAmountInvalid { line }))?;
+                (negative, Some(parsed))
             }
-            None => None,
+            None => (false, None),
         };
 
         expenses.push(CsvImportExpense {
@@ -325,6 +360,8 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
             main_currency,
             main_amount_minor,
             main_amount_divided: non_blank(field(row, rate_columns.main_amount_divided)).map(str::to_string),
+            amount_negative,
+            main_amount_negative,
         });
     }
     Ok(expenses)
@@ -1347,5 +1384,57 @@ mod tests {
         assert_eq!(separator_of(csv), ',');
         assert_eq!(import_text(&mut target, csv).unwrap().imported, 1);
         assert_eq!(separator_of("spent_at;tags;amount_minor;x,y,z,w"), ';');
+    }
+
+    fn negative_pesos() -> Connection {
+        let conn = mem();
+        for (amount, spent_at) in [(-5_i64, "2026-07-07T10:00:00+08:00"), (-12_345, "2026-07-08T11:30:00+08:00")] {
+            conn.execute(
+                "INSERT INTO expenses (amount_minor, notes, spent_at, created_at, updated_at, main_amount_minor)
+                 VALUES (?1, 'refund', ?2, '2026-07-07', '2026-07-07', ?1)",
+                rusqlite::params![amount, spent_at],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    #[test]
+    fn negative_main_currency_rows_round_trip_with_minor_and_divided_amounts() {
+        let source = negative_pesos();
+        let mut divided = crate::read::csv_export::default_columns();
+        for column in &mut divided {
+            column.amount_minor_divided = true;
+            column.main_amount_divided = true;
+            column.header.clear();
+        }
+
+        for columns in [crate::read::csv_export::default_columns(), divided] {
+            for separator in SEPARATORS {
+                let csv = export_with(&source, &columns, separator);
+                let mut target = mem();
+
+                import_text(&mut target, &csv).unwrap_or_else(|err| panic!("{err}: {csv}"));
+
+                assert_eq!(kept(&target), kept(&source), "{csv}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_negative_amount_needs_the_same_negative_main_amount_and_the_main_currency() {
+        let header = "tags,spent_at,amount_minor,currency_code,exchange_rate,rate_source,rate_date,main_amount,main_currency_code";
+        for (row, message) in [
+            (",2026-07-07,-20.00,USD,63.813,manual,2026-07-07,-1276.26,PHP", "line 2: amount_minor is invalid"),
+            (
+                ",2026-07-07,-0.05,PHP,1,same,,0.05,PHP",
+                "line 2: main_amount_minor does not match amount_minor of a PHP row; check its currency_code",
+            ),
+        ] {
+            let mut target = mem();
+            let err = import_text(&mut target, &format!("{header}\r\n{row}\r\n")).unwrap_err();
+            assert_eq!(err.to_string(), message, "{row}");
+            assert_eq!(count(&target), 0, "{row}");
+        }
     }
 }

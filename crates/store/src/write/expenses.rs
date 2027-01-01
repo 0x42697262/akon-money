@@ -19,6 +19,16 @@ pub fn create(conn: &mut Connection, new: &NewExpense, now: DateTime<Utc>) -> Re
     Ok(rec)
 }
 
+/// Flip the sign of a row's amount and main amount, for a negative row read back from a CSV
+/// export (rows kept negative by a restore of an old backup).
+pub(crate) fn negate_in(conn: &Connection, id: i64) -> Result<ExpenseRecord, StoreError> {
+    conn.execute(
+        "UPDATE expenses SET amount_minor = -amount_minor, main_amount_minor = -main_amount_minor WHERE id = ?1",
+        params![id],
+    )?;
+    read::expenses::get(conn, id)
+}
+
 pub(crate) fn create_in(conn: &Connection, new: &NewExpense, now: DateTime<Utc>) -> Result<ExpenseRecord, StoreError> {
     let spent_at = validate(new)?;
     let conversion =
