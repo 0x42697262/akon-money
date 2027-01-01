@@ -192,7 +192,6 @@ class ReviewViewModel(
         viewModelScope.launch {
             review.filterNotNull().map { current -> rateBook.keys(current) }.distinctUntilChanged().collect { keys ->
                 rateBook.resolve(keys)
-                checkCandidates()
             }
         }
     }
@@ -481,16 +480,6 @@ class ReviewViewModel(
         val seeded = seededTimes.remove(id)
         change { current -> current.mapRow(id) { it.merged(result, custom, seeded, today) } }
         flash(id, ReviewMessage.RowUpdated)
-    }
-
-    private suspend fun checkCandidates() {
-        val current = review.value ?: return
-        val verdicts =
-            rateBook.verdicts(current) { row, main, rate ->
-                scans.mainAmountPlausible(row.amountMinor, row.currencyCode, main, current.mainCurrency, rate)
-            }
-        if (verdicts.isEmpty()) return
-        review.update { latest -> latest?.mapRows { row -> verdicts[row.id]?.let { row.checked(it) } ?: row } }
     }
 
     fun addLine(index: Int) {

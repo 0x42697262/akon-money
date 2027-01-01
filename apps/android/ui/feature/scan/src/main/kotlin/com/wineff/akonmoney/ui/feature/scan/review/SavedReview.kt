@@ -41,7 +41,6 @@ data class SavedRow(
     val mainAmountMinor: Long? = null,
     val exactRate: String? = null,
     val inherited: Boolean = false,
-    val candidate: Boolean = false,
 ) : Serializable {
     val saved: Boolean get() = included && duplicate != DuplicateChoice.Skipped
 
@@ -60,7 +59,6 @@ data class SavedRow(
         amountMinor = amount,
         unsure = false,
         inherited = false,
-        candidate = false,
         mainAmountMinor = null,
         exactRate = null,
     ).withRate(null)
@@ -136,7 +134,6 @@ data class SavedReview(
                         inherited = row.currencyUnsure && row.currencySource != ScanCurrencySource.Dollar,
                         mainAmountMinor = row.mainAmountMinor,
                         exactRate = row.exactRate,
-                        candidate = row.mainAmountCandidate && row.mainAmountMinor != null,
                     )
                 }
             val store = parse.storeName?.trim().orEmpty()

@@ -28,10 +28,6 @@ internal fun SavedRow.merged(result: DraftResult, custom: String?, seeded: Local
 
 private fun SavedRow.moneyChanged(code: String, result: DraftResult, today: LocalDate): Boolean {
     val exact = exactRate?.let { ExchangeRate(it, RateOrigin.Manual, date ?: today) }
-    val typed = result.rate?.takeIf { it.source == RateOrigin.Manual }
-    val rateChanged = typed != null && typed != exact
+    val rateChanged = result.rateTyped && result.rate != exact
     return amountMinor != result.amountMinor || code != currencyCode || rateChanged
 }
-
-internal fun SavedRow.checked(plausible: Boolean): SavedRow =
-    if (plausible) copy(candidate = false) else copy(candidate = false, mainAmountMinor = null, exactRate = null)

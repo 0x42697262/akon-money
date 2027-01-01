@@ -108,11 +108,13 @@ class ReviewCurrencyTest {
         change: (ExpenseSeed) -> ExpenseSeed,
         amountMinor: Long,
         rate: ExchangeRate? = null,
+        typed: Boolean = false,
     ) {
         viewModel.events.test {
             viewModel.editRow(1)
             val route = assertIs<Route.NewExpenseForm>(assertIs<ReviewEvent.Navigate>(awaitItem()).route)
-            viewModel.onDraftResult(DraftResult(requireNotNull(route.target), change(route.seed), amountMinor, rate))
+            val target = requireNotNull(route.target)
+            viewModel.onDraftResult(DraftResult(target, change(route.seed), amountMinor, rate, rateTyped = typed))
             assertEquals(ReviewEvent.Message(ReviewMessage.RowUpdated), awaitItem())
         }
         advanceUntilIdle()
@@ -150,7 +152,7 @@ class ReviewCurrencyTest {
     fun `a rate set in edit expense wins over the exact rate`() = runTest(dispatcher) {
         val viewModel = loaded(netflixExact())
         val manual = ExchangeRate("60", RateOrigin.Manual, RECEIPT_DATE)
-        editedInEditExpense(viewModel, { it }, 1_549, manual)
+        editedInEditExpense(viewModel, { it }, 1_549, manual, typed = true)
         viewModel.save()
         advanceUntilIdle()
         assertEquals(manual, scans.saved.single().single().rate)
@@ -169,32 +171,14 @@ class ReviewCurrencyTest {
         }
 
     @Test
-    fun `an unmarked main side is kept as exact when the day's rate agrees`() = runTest(dispatcher) {
-        val candidate = netflixExact().single().copy(mainAmountCandidate = true)
-        val viewModel = loaded(listOf(candidate))
+    fun `a stored manual rate the editor returns without typing keeps the exact main amount`() = runTest(dispatcher) {
+        val viewModel = loaded(netflixExact())
+        val stored = ExchangeRate("58.10", RateOrigin.Manual, RECEIPT_DATE)
+        editedInEditExpense(viewModel, { it.copy(note = "Netflix family") }, 1_549, stored)
         assertEquals(RowConversion.Exact("₱899.00"), viewModel.state.value.rows.single().conversion)
         viewModel.save()
         advanceUntilIdle()
         assertEquals(NETFLIX_EXACT, scans.saved.single().single().rate)
-    }
-
-    @Test
-    fun `an unmarked main side the day's rate contradicts is dropped`() = runTest(dispatcher) {
-        val pasta = foreign("Pasta", 1_200, "EUR", main = 1_320, exactRate = "1.1").copy(mainAmountCandidate = true)
-        val viewModel = loaded(listOf(pasta))
-        assertEquals(RowConversion.AtRate("₱757.20", RECEIPT_DATE), viewModel.state.value.rows.single().conversion)
-        viewModel.save()
-        advanceUntilIdle()
-        assertEquals(ExchangeRate("63.10", RateOrigin.Ecb, RECEIPT_DATE), scans.saved.single().single().rate)
-    }
-
-    @Test
-    fun `an unmarked main side without any rate to check it is dropped`() = runTest(dispatcher) {
-        currency.rates = emptyMap()
-        val pasta = foreign("Pasta", 1_200, "EUR", main = 1_320, exactRate = "1.1").copy(mainAmountCandidate = true)
-        val viewModel = loaded(listOf(pasta))
-        assertEquals(RowConversion.NoRate("EUR"), viewModel.state.value.rows.single().conversion)
-        assertNull(viewModel.state.value.mainTotalText)
     }
 
     @Test
