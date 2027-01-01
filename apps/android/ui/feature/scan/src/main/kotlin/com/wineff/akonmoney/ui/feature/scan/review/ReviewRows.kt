@@ -200,7 +200,7 @@ private fun TitleLine(
 @Composable
 private fun Amount(row: ReviewRowUi, skipped: Boolean, onClick: () -> Unit) {
     val warn = MaterialTheme.akonColors.warn
-    val unsure = row.unsureDollar || row.unsureInherited
+    val unsure = row.unsureDollar || row.unsureInherited || row.unsureMain || row.unsureUnrated
     val description = stringResource(R.string.review_currency_amount, row.amountText)
     Box(
         modifier =
@@ -342,6 +342,8 @@ private fun CurrencyLines(row: ReviewRowUi) {
     }
     if (row.unsureDollar) WarmText(stringResource(R.string.review_unsure_dollar))
     if (row.unsureInherited) WarmText(stringResource(R.string.review_unsure_inherited))
+    if (row.unsureMain) WarmText(stringResource(R.string.review_unsure_main))
+    if (row.unsureUnrated) WarmText(stringResource(R.string.review_unsure_unrated))
 }
 
 @Composable

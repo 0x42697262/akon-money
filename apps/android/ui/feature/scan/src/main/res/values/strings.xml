@@ -95,6 +95,8 @@
     <string name="review_rate_missing">No %1$s rate yet · tap the row to set one</string>
     <string name="review_flag_fraction">Has more decimals than its currency uses: check the amount and the currency</string>
     <string name="review_unsure_inherited">Currency taken from the other rows · tap the amount</string>
+    <string name="review_unsure_main">Other rows name another currency · tap the amount</string>
+    <string name="review_unsure_unrated">No rate yet to check the amount in your main currency · it is under Not used</string>
     <string name="review_unsure_dollar">\"$\" could be another dollar · tap the amount</string>
     <string name="review_currency_amount">%1$s, change the currency</string>
     <string name="review_currency_found">Found on the screenshot</string>

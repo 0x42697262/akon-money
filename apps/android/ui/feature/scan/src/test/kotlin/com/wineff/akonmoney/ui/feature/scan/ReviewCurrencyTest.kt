@@ -217,6 +217,22 @@ class ReviewCurrencyTest {
     }
 
     @Test
+    fun `an unchecked pair and an assumed main currency are amber with their own lines`() = runTest(dispatcher) {
+        val unrated = foreign("Netflix", 1_549, "USD").copy(currencyUnsure = true)
+        val assumed = row("Snacks", 5_000).copy(currencyUnsure = true)
+        val viewModel = loaded(listOf(unrated, assumed))
+        val rows = viewModel.state.value.rows
+        assertEquals(listOf(true, false), rows.map { it.unsureUnrated })
+        assertEquals(listOf(false, true), rows.map { it.unsureMain })
+        assertEquals(listOf(false, false), rows.map { it.unsureInherited })
+        viewModel.openCurrencyMenu(1)
+        advanceUntilIdle()
+        viewModel.setCurrency("USD")
+        advanceUntilIdle()
+        assertEquals(false, viewModel.state.value.rows.first().unsureUnrated)
+    }
+
+    @Test
     fun `a currency taken from the other rows is amber with its own line and the usual menu`() = runTest(dispatcher) {
         val inherited = foreign("Teh tarik", 220, "SGD", ScanCurrencySource.Rows).copy(currencyUnsure = true)
         val viewModel = loaded(listOf(foreign("Laksa", 650, "SGD"), inherited))

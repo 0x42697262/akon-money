@@ -49,6 +49,8 @@ data class ReviewRowUi(
     val conversion: RowConversion? = null,
     val unsureDollar: Boolean = false,
     val unsureInherited: Boolean = false,
+    val unsureMain: Boolean = false,
+    val unsureUnrated: Boolean = false,
 )
 
 @Immutable

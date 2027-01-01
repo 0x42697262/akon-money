@@ -337,7 +337,14 @@ class ReviewViewModel(
                     latest.mapRows { row ->
                         when {
                             row.id !in ids -> row
-                            row.currencyCode == code -> row.copy(unsure = false, inherited = false)
+
+                            row.currencyCode == code -> row.copy(
+                                unsure = false,
+                                inherited = false,
+                                assumed = false,
+                                unrated = false,
+                            )
+
                             else -> changed[row.id]?.let { amount -> row.inCurrency(code, amount) } ?: row
                         }
                     }

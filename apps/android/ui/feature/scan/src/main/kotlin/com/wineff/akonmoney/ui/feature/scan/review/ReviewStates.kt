@@ -213,6 +213,8 @@ internal object ReviewStates {
             conversion = conversionOf(inputs, row),
             unsureDollar = row.unsure,
             unsureInherited = row.inherited,
+            unsureMain = row.assumed,
+            unsureUnrated = row.unrated,
         )
     }
 
