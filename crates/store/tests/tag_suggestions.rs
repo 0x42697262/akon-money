@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use store::models::{NewExpense, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag};
 use store::read::tag_suggestions::{self, Cache};
 use store::write::expenses;
-use support::{mem, now, MANILA};
+use support::{mem, now, scratch_dir, MANILA};
 
 const MP2: i64 = 1;
 const FEES: i64 = 2;
@@ -64,11 +64,11 @@ fn zone() -> zone::DeviceZone {
 }
 
 fn item(note: &str) -> SuggestQuery {
-    SuggestQuery { note: note.into(), payee: None, kind: SuggestKind::Item }
+    SuggestQuery { note: note.into(), payee: None, kind: SuggestKind::Item, exclude_expense_id: None }
 }
 
 fn scanned(note: &str, payee: &str, kind: SuggestKind) -> SuggestQuery {
-    SuggestQuery { note: note.into(), payee: Some(payee.into()), kind }
+    SuggestQuery { note: note.into(), payee: Some(payee.into()), kind, exclude_expense_id: None }
 }
 
 fn suggest(conn: &Connection, query: SuggestQuery) -> Vec<SuggestedTag> {
@@ -94,11 +94,21 @@ fn generic_words_never_match_past_notes() {
     assert_eq!(suggest(&conn, item("Transfer")), []);
     assert_eq!(suggest(&conn, scanned("Payment · SPX Express", "SPX Express", SuggestKind::Item)), []);
     assert_eq!(suggest(&conn, item("Payment")), []);
-    let fee = suggest(&conn, SuggestQuery { note: "Fee".into(), payee: None, kind: SuggestKind::Fee });
+    let fee = suggest(
+        &conn,
+        SuggestQuery { note: "Fee".into(), payee: None, kind: SuggestKind::Fee, exclude_expense_id: None },
+    );
     assert!(fee.iter().all(|found| found.reason == SuggestReason::TagName), "{fee:?}");
     assert!(!ids(&fee).contains(&GROCERIES), "{fee:?}");
-    let service =
-        suggest(&conn, SuggestQuery { note: "Service charge".into(), payee: None, kind: SuggestKind::Service });
+    let service = suggest(
+        &conn,
+        SuggestQuery {
+            note: "Service charge".into(),
+            payee: None,
+            kind: SuggestKind::Service,
+            exclude_expense_id: None,
+        },
+    );
     assert!(!ids(&service).contains(&DINING), "{service:?}");
 }
 
@@ -132,7 +142,10 @@ fn a_fee_row_suggests_the_tag_named_for_fees_and_then_learns_per_payee() {
     assert_eq!(other, Some((FEES, SuggestReason::TagName)), "the memory is per payee");
     let amount = first(&conn, scanned("Transfer · Pag-IBIG MP2", "Pag-IBIG MP2", SuggestKind::Item));
     assert_eq!(amount, Some((MP2, SuggestReason::TagName)), "a fee's memory never tags the amount row");
-    let tax = first(&conn, SuggestQuery { note: "VAT".into(), payee: None, kind: SuggestKind::Tax });
+    let tax = first(
+        &conn,
+        SuggestQuery { note: "VAT".into(), payee: None, kind: SuggestKind::Tax, exclude_expense_id: None },
+    );
     assert_eq!(tax, Some((TAXES, SuggestReason::TagName)));
 }
 
@@ -264,11 +277,11 @@ proptest::proptest! {
             add(&mut conn, &note, &format!("2026-12-{day:02}"), &tags);
         }
         for kind in [SuggestKind::Item, SuggestKind::Fee, SuggestKind::Tax, SuggestKind::Service] {
-            let lone = suggest(&conn, SuggestQuery { note: generic.into(), payee: None, kind });
+            let lone = suggest(&conn, SuggestQuery { note: generic.into(), payee: None, kind, exclude_expense_id: None });
             proptest::prop_assert!(lone.iter().all(|found| found.reason == SuggestReason::TagName), "{:?}", lone);
             let queries = [
-                SuggestQuery { note: query.clone(), payee: None, kind },
-                SuggestQuery { note: format!("{generic} · {query}"), payee: Some(query.clone()), kind },
+                SuggestQuery { note: query.clone(), payee: None, kind, exclude_expense_id: None },
+                SuggestQuery { note: format!("{generic} · {query}"), payee: Some(query.clone()), kind, exclude_expense_id: None },
             ];
             let once = tag_suggestions::suggest(&conn, &queries, Some("grab"), &zone()).unwrap();
             let twice = tag_suggestions::suggest(&conn, &queries, Some("grab"), &zone()).unwrap();
@@ -333,4 +346,123 @@ fn one_suggestion_stays_under_five_milliseconds_with_ten_thousand_expenses() {
     eprintln!("tag suggestions: index build {build:?} for {BENCH_EXPENSES} expenses, {per_query} µs per suggestion");
     assert!(found.iter().take(4).all(|row| !row.is_empty()));
     assert!(per_query < SUGGESTION_BUDGET_MICROS, "{per_query} µs per suggestion");
+}
+
+fn add_tag(conn: &Connection, id: i64, name: &str) {
+    conn.execute(
+        "INSERT INTO tags (id, name, color, category, is_transfer, created_at, updated_at)
+         VALUES (?1, ?2, '#8E8E93', 'Other', 0, '2026-01-01', '2026-01-01')",
+        rusqlite::params![id, name],
+    )
+    .unwrap();
+}
+
+fn charge(note: &str, payee: Option<&str>, kind: SuggestKind) -> SuggestQuery {
+    SuggestQuery { note: note.into(), payee: payee.map(String::from), kind, exclude_expense_id: None }
+}
+
+const STREAMING: i64 = 11;
+const PHONE_CHARGES: i64 = 12;
+const CUSTOMER_SERVICE: i64 = 13;
+const SERVICE_CHARGE: i64 = 14;
+
+#[test]
+fn a_fee_tax_or_service_row_suggests_exactly_one_tag() {
+    let mut conn = fresh();
+    add_tag(&conn, STREAMING, "Streaming Service");
+    add_tag(&conn, PHONE_CHARGES, "Phone Charges");
+    add_tag(&conn, CUSTOMER_SERVICE, "Customer Service");
+    let one = |conn: &Connection, query: SuggestQuery| {
+        suggest(conn, query).into_iter().map(|found| (found.tag_id, found.reason)).collect::<Vec<_>>()
+    };
+    let fee = || charge("Fee · Pag-IBIG MP2", Some("Pag-IBIG MP2"), SuggestKind::Fee);
+    assert_eq!(one(&conn, fee()), [(FEES, SuggestReason::TagName)]);
+    assert_eq!(one(&conn, charge("Service charge", None, SuggestKind::Service)), [(FEES, SuggestReason::TagName)]);
+    assert_eq!(one(&conn, charge("VAT", None, SuggestKind::Tax)), [(TAXES, SuggestReason::TagName)]);
+    add_tag(&conn, SERVICE_CHARGE, "Service Charge");
+    assert_eq!(
+        one(&conn, charge("Service charge", None, SuggestKind::Service)),
+        [(SERVICE_CHARGE, SuggestReason::TagName)]
+    );
+    assert_eq!(one(&conn, fee()), [(FEES, SuggestReason::TagName)], "a fee is not a service charge");
+    for day in 1..=4 {
+        add(&mut conn, "Fee · Pag-IBIG MP2", &format!("2026-12-0{day}"), &[BANK_FEES]);
+    }
+    let learned = SuggestReason::LearnedPayeeFee { payee: "Pag-IBIG MP2".into(), count: 4 };
+    assert_eq!(one(&conn, fee()), [(BANK_FEES, learned)]);
+    let streaming = one(&conn, item("Streaming Service"));
+    assert!(streaming.iter().all(|(tag, _)| *tag != FEES), "{streaming:?}");
+}
+
+#[test]
+fn the_row_kind_alone_makes_a_charge() {
+    let conn = fresh();
+    assert_eq!(ids(&suggest(&conn, charge("SVC CHG", None, SuggestKind::Service))), [FEES]);
+    assert_eq!(ids(&suggest(&conn, charge("TX 12%", None, SuggestKind::Tax))), [TAXES]);
+    assert_eq!(ids(&suggest(&conn, charge("CONV", None, SuggestKind::Fee))), [FEES]);
+    assert!(suggest(&conn, item("SVC CHG")).is_empty());
+}
+
+#[test]
+fn a_suggestion_never_comes_from_the_expense_being_edited() {
+    let mut conn = fresh();
+    let older = add(&mut conn, "Grab to office", "2026-11-01", &[GROCERIES]);
+    let edited = add(&mut conn, "Grab to office", "2026-12-01", &[SHOPPING]);
+    let query = |exclude| SuggestQuery { exclude_expense_id: exclude, ..item("Grab to office") };
+    assert_eq!(suggest(&conn, query(None))[0].expense_id, Some(edited));
+    let found = suggest(&conn, query(Some(edited)));
+    assert_eq!(found.first().map(|found| (found.tag_id, found.expense_id)), Some((GROCERIES, Some(older))));
+    assert!(!ids(&found).contains(&SHOPPING), "{found:?}");
+    for day in 1..=3 {
+        add(&mut conn, "Payment · Meralco", &format!("2026-11-0{day}"), &[ELECTRICITY]);
+    }
+    let last = add(&mut conn, "Payment · Meralco", "2026-11-04", &[ELECTRICITY]);
+    let payee =
+        SuggestQuery { exclude_expense_id: Some(last), ..scanned("Payment · Meralco", "Meralco", SuggestKind::Item) };
+    assert_eq!(suggest(&conn, payee)[0].reason, SuggestReason::LearnedPayee { payee: "Meralco".into(), count: 3 });
+    assert!(suggest(&conn, SuggestQuery { exclude_expense_id: Some(older), ..item("grab to office") })
+        .iter()
+        .all(|found| found.expense_id != Some(older)));
+}
+
+#[test]
+fn the_index_is_rebuilt_only_after_an_expense_or_tag_write() {
+    let mut conn = fresh();
+    let mut cache = Cache::default();
+    let query = [item("Meralco")];
+    cache.suggest(&conn, &query, None, &zone()).unwrap();
+    assert_eq!(cache.builds(), 1);
+    store::write::app_state::put(&mut conn, "akon-money:home-last-page:v1", "pace", now()).unwrap();
+    cache.suggest(&conn, &query, None, &zone()).unwrap();
+    assert_eq!(cache.builds(), 1, "a setting write keeps the index");
+    let id = add(&mut conn, "Meralco", "2026-12-01", &[ELECTRICITY]);
+    assert_eq!(ids(&cache.suggest(&conn, &query, None, &zone()).unwrap()[0]), [ELECTRICITY]);
+    assert_eq!(cache.builds(), 2);
+    conn.execute("UPDATE expense_tags SET tag_id = ?1 WHERE expense_id = ?2", rusqlite::params![SHOPPING, id]).unwrap();
+    assert_eq!(ids(&cache.suggest(&conn, &query, None, &zone()).unwrap()[0]), [SHOPPING]);
+    conn.execute("UPDATE tags SET name = 'Meralco' WHERE id = ?1", [GROCERIES]).unwrap();
+    cache.suggest(&conn, &query, None, &zone()).unwrap();
+    conn.execute("UPDATE expenses SET notes = 'Veco' WHERE id = ?1", [id]).unwrap();
+    let after = cache.suggest(&conn, &query, None, &zone()).unwrap();
+    assert_eq!(after, tag_suggestions::suggest(&conn, &query, None, &zone()).unwrap());
+    assert_eq!(cache.builds(), 5);
+}
+
+#[test]
+fn a_write_from_another_connection_rebuilds_the_index() {
+    let dir = scratch_dir("tag_suggestions_other_connection");
+    let path = dir.join("akon.db");
+    let path = path.to_str().unwrap();
+    let mut first = store::db::open(path, now()).unwrap();
+    let mut second = store::db::open(path, now()).unwrap();
+    let mut cache = Cache::default();
+    let query = [item("Meralco")];
+    assert!(cache.suggest(&first, &query, None, &zone()).unwrap()[0].is_empty());
+    add(&mut second, "Meralco", "2026-12-01", &[21]);
+    let found = cache.suggest(&first, &query, None, &zone()).unwrap();
+    assert_eq!(ids(&found[0]), [21]);
+    assert_eq!(found, tag_suggestions::suggest(&first, &query, None, &zone()).unwrap());
+    store::write::app_state::put(&mut first, "akon-money:home-last-page:v1", "pace", now()).unwrap();
+    cache.suggest(&first, &query, None, &zone()).unwrap();
+    assert_eq!(cache.builds(), 2, "this connection's setting write keeps the index");
 }

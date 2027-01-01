@@ -466,6 +466,8 @@ pub struct SuggestQueryInput {
     pub note: String,
     pub payee: Option<String>,
     pub kind: SuggestKindInput,
+    /// The expense being edited, left out of the memory.
+    pub exclude_expense_id: Option<i64>,
 }
 
 /// Why a tag is suggested: a code with its values; Kotlin builds the sentence.
@@ -501,6 +503,7 @@ impl From<SuggestQueryInput> for SuggestQuery {
         Self {
             note: input.note,
             payee: input.payee,
+            exclude_expense_id: input.exclude_expense_id,
             kind: match input.kind {
                 SuggestKindInput::Item => SuggestKind::Item,
                 SuggestKindInput::Fee => SuggestKind::Fee,

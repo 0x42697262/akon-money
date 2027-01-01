@@ -223,6 +223,8 @@ pub struct SuggestQuery {
     /// The payee or biller a scan read (decision 39); `None` in the editor.
     pub payee: Option<String>,
     pub kind: SuggestKind,
+    /// The expense being edited: its own note and tags never suggest (the Edit form).
+    pub exclude_expense_id: Option<i64>,
 }
 
 /// Why a tag is suggested: a code with the values its sentence needs (no English in Rust).

@@ -104,7 +104,7 @@ fn the_row_note_puts_the_shared_note_first_and_shortens_only_the_row() {
 const LIMIT: u32 = 3;
 
 fn item(note: &str) -> SuggestQueryInput {
-    SuggestQueryInput { note: note.into(), payee: None, kind: SuggestKindInput::Item }
+    SuggestQueryInput { note: note.into(), payee: None, kind: SuggestKindInput::Item, exclude_expense_id: None }
 }
 
 #[test]
@@ -348,11 +348,13 @@ fn a_scanned_fee_learns_per_payee_and_every_reason_crosses_as_a_code() {
         note: "Fee · Pag-IBIG MP2".into(),
         payee: Some("Pag-IBIG MP2".into()),
         kind: SuggestKindInput::Fee,
+        exclude_expense_id: None,
     };
     let amount = SuggestQueryInput {
         note: "Transfer · Pag-IBIG MP2".into(),
         payee: Some("Pag-IBIG MP2".into()),
         kind: SuggestKindInput::Item,
+        exclude_expense_id: None,
     };
     let first = store.suggest_tags(vec![fee(), amount.clone()], None, MANILA.into(), LIMIT).unwrap();
     assert_eq!((first[0][0].tag_id, first[0][0].reason.clone()), (fees.id, SuggestReasonOut::TagName));
@@ -378,4 +380,32 @@ fn a_failed_transfer_and_money_received_cross_unchecked_with_their_codes() {
         assert!(parsed.rows.iter().all(|row| !row.included && row.flags == [flag]), "{status}");
         assert!(parsed.problems.contains(&problem), "{status}: {:?}", parsed.problems);
     }
+}
+
+#[test]
+fn a_restored_backup_is_what_the_next_suggestion_reads() {
+    let store = store("restore-cache");
+    let electricity = 21;
+    let internet = 23;
+    store.create_expense(draft(312_000, "Meralco", vec![electricity]), MANILA.into()).unwrap();
+    let ids = |store: &Store| -> Vec<i64> {
+        store.suggest_tags(vec![item("Meralco")], None, MANILA.into(), LIMIT).unwrap()[0]
+            .iter()
+            .map(|found| found.tag_id)
+            .collect()
+    };
+    assert_eq!(ids(&store), [electricity]);
+    let dir = std::env::temp_dir().join(format!("akon_ffi_receipts_{}_restore-cache-copy", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let backup = dir.join("backup.db").to_string_lossy().to_string();
+    if std::path::Path::new(&backup).exists() {
+        std::fs::remove_file(&backup).unwrap();
+    }
+    store.snapshot_db(backup.clone()).unwrap();
+    for _ in 0..3 {
+        store.create_expense(draft(150_000, "Meralco", vec![internet]), MANILA.into()).unwrap();
+    }
+    assert_eq!(ids(&store)[0], internet);
+    store.restore_db(backup).unwrap();
+    assert_eq!(ids(&store), [electricity], "the kept index never outlives a restore");
 }

@@ -96,12 +96,21 @@ fn query(notes: &str) -> (SuggestQuery, &'static str) {
     let head = head.trim().to_lowercase();
     let payee = (!rest.trim().is_empty()).then(|| rest.trim().to_string());
     if FEE_WORDS.contains(&head.as_str()) {
-        return (SuggestQuery { note: notes.into(), payee, kind: SuggestKind::Fee }, "fee rows (scan)");
+        return (
+            SuggestQuery { note: notes.into(), payee, kind: SuggestKind::Fee, exclude_expense_id: None },
+            "fee rows (scan)",
+        );
     }
     if PAYEE_WORDS.contains(&head.as_str()) && payee.is_some() {
-        return (SuggestQuery { note: notes.into(), payee, kind: SuggestKind::Item }, "payee rows (scan)");
+        return (
+            SuggestQuery { note: notes.into(), payee, kind: SuggestKind::Item, exclude_expense_id: None },
+            "payee rows (scan)",
+        );
     }
-    (SuggestQuery { note: notes.into(), payee: None, kind: SuggestKind::Item }, "typed notes (editor)")
+    (
+        SuggestQuery { note: notes.into(), payee: None, kind: SuggestKind::Item, exclude_expense_id: None },
+        "typed notes (editor)",
+    )
 }
 
 fn reason_name(reason: &SuggestReason) -> &'static str {
