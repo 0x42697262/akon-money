@@ -186,3 +186,85 @@ proptest::proptest! {
         }
     }
 }
+
+fn payee_of(lines: &[&str]) -> (Option<String>, Vec<String>) {
+    let parsed = run(&to_page(lines));
+    (parsed.payee.clone(), parsed.rows.iter().map(|row| row.note.clone()).collect())
+}
+
+#[test]
+fn a_bank_or_wallet_name_is_never_the_payee() {
+    let cases: Vec<(Vec<&str>, Option<&str>)> = vec![
+        (vec!["BDO Unibank", "JUAN DELA CRUZ", "XXXXXX1234"], Some("JUAN DELA CRUZ")),
+        (vec!["LANDBANK OF THE PHILIPPINES", "ANA REYES"], Some("ANA REYES")),
+        (vec!["Land Bank of the Philippines", "PEDRO SANTOS"], Some("PEDRO SANTOS")),
+        (vec!["Metrobank"], None),
+        (vec!["GCash"], None),
+        (vec!["Security Bank"], None),
+        (vec!["JUAN DELA CRUZ - BDO"], Some("JUAN DELA CRUZ")),
+        (vec!["JUAN DELA CRUZ (BPI)"], Some("JUAN DELA CRUZ")),
+        (vec!["JUAN DELA CRUZ BPI 1234"], Some("JUAN DELA CRUZ")),
+        (vec!["MERALCO"], Some("MERALCO")),
+        (vec!["MAYA SANTOS"], Some("MAYA SANTOS")),
+    ];
+    for (lines, wanted) in cases {
+        let (payee, notes) = payee_of(&lines);
+        assert_eq!(payee.as_deref(), wanted, "{lines:?}");
+        let word = wanted.map_or_else(|| "Transfer".to_string(), |name| format!("Transfer · {name}"));
+        assert_eq!(notes.first(), Some(&word), "{lines:?}");
+    }
+}
+
+#[test]
+fn an_unlabeled_bank_line_above_the_account_is_never_the_payee() {
+    let layout = support::Layout::new("unlabeled-bank")
+        .segments(&[support::left(260.0, "BANK TRANSFER")])
+        .segments(&[support::left(280.0, "SUCCESSFUL")])
+        .segments(&[support::left(300.0, "BPI Family Savings")])
+        .segments(&[support::left(300.0, "XXXXXXX1234")])
+        .segments(&[support::left(300.0, "Amounting to")])
+        .segments(&[support::left(260.0, "PHP 4,100.00")])
+        .item("Transaction Fee", "PHP 0.00")
+        .item("Total Amount Deducted", "PHP 4,100.00")
+        .segments(&[support::left(300.0, "Reference Number")])
+        .segments(&[support::left(300.0, "PF886533")]);
+    let parsed = run(&layout);
+    assert_eq!(parsed.payee, None);
+    assert_eq!(notes(&parsed), ["Transfer"]);
+}
+
+#[test]
+fn numbers_and_masked_fragments_beside_a_name_never_reach_the_note() {
+    let cases: Vec<(Vec<&str>, Option<&str>)> = vec![
+        (vec!["JUAN DELA CRUZ 0917-123-4567"], Some("JUAN DELA CRUZ")),
+        (vec!["JUAN 09171234567 CRUZ"], None),
+        (vec!["GoTyme", "xxxxxxxxx672"], None),
+        (vec!["xxxxxxxxx672", "SOMEONE ELSE"], None),
+        (vec!["ANA REYES ***456"], Some("ANA REYES")),
+        (vec!["ANA REYES •••• 456"], Some("ANA REYES")),
+        (vec!["J** D*** +63 9** *** 4567"], Some("J** D***")),
+    ];
+    for (lines, wanted) in cases {
+        let (payee, notes) = payee_of(&lines);
+        assert_eq!(payee.as_deref(), wanted, "{lines:?}");
+        for note in notes {
+            assert!(!note.chars().any(|ch| ch.is_ascii_digit() || ch == '•'), "{lines:?}: {note}");
+            assert!(!note.contains("672") && !note.contains("+63"), "{lines:?}: {note}");
+        }
+    }
+}
+
+#[test]
+fn the_sender_block_is_never_the_payee() {
+    let layout = support::Layout::new("sender-only")
+        .segments(&[support::left(280.0, "Transfer Successful!")])
+        .text("From")
+        .text("JUAN DELA CRUZ")
+        .text("XXXXXXX1234")
+        .item("Transfer Amount", "PHP 1,000.00")
+        .item("Reference Number", "584172")
+        .item("Date", "20 Jun 2026, 16:17");
+    let parsed = run(&layout);
+    assert_eq!(parsed.payee, None);
+    assert_eq!(notes(&parsed), ["Transfer"]);
+}

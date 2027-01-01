@@ -11,8 +11,11 @@
 //!
 //! Never a payee: a line with four digits in a row (an account, a phone, a reference, a date), a
 //! masked account, a line with a bank or wallet word or a `/` (`East West Bank`, `G-Xchange /
-//! GCash`), a label line. A trailing chevron (`>`), a `(QR Code)` mark and trailing numbers
-//! (`KAPE CORNER 7408`) are left out.
+//! GCash`), a line that is only a bank or wallet name (`BDO Unibank`, `Land Bank of the
+//! Philippines`, `GCash`: a named list used only to keep them out), a label line. A trailing
+//! chevron (`>`), a `(QR Code)` mark, a trailing bank name (` - BDO`, `(BPI)`), trailing numbers
+//! (`KAPE CORNER 7408`) and masked account or phone fragments (`***456`, `+63 9** ***`) are left
+//! out; a masked name (`J** D***`) stays as printed. With only a bank left, there is no payee.
 
 use crate::confirm::{class_of, is_reference, is_status_word, words, Class};
 use crate::note::collapse;
@@ -49,12 +52,88 @@ const PREFIX_LABELS: &[[&str; PREFIX_WORDS]] =
 const SENDER_LABELS: &[&str] = &["FROM", "TRANSFERFROM", "SENDER", "SOURCE", "SOURCEACCOUNT"];
 /// Words of a bank, wallet or company that holds the account, not the person.
 const INSTITUTION_WORDS: &[&str] = &["BANK", "BANCO", "BANKING", "CORPORATION", "CORP", "WALLET", "COOPERATIVE"];
+/// A word ending like this names a bank (`LANDBANK`, `METROBANK`, `UNIBANK`).
+const BANK_SUFFIX: &str = "BANK";
+/// `Land Bank of the Philippines`, `Maya Philippines`: the words of an institution's name.
+const COUNTRY_PHRASE: &[&str] = &["OF", "THE", "PHILIPPINES"];
+/// Bank, e-wallet and transfer-network names, letters and digits only, uppercase: used only to keep
+/// them OUT of a payee (decision 39), never to read a page.
+const BANK_NAMES: &[&str] = &[
+    "BDO",
+    "UNIBANK",
+    "BPI",
+    "LANDBANK",
+    "METROBANK",
+    "PNB",
+    "RCBC",
+    "UNIONBANK",
+    "SECURITYBANK",
+    "CHINABANK",
+    "EASTWEST",
+    "PSBANK",
+    "AUB",
+    "MAYBANK",
+    "CIMB",
+    "SEABANK",
+    "GOTYME",
+    "MARIBANK",
+    "TONIK",
+    "UNO",
+    "ING",
+    "GCASH",
+    "GXCHANGE",
+    "MAYA",
+    "SHOPEEPAY",
+    "GRABPAY",
+    "COINSPH",
+    "VYBE",
+    "PAYMAYA",
+    "INSTAPAY",
+    "PESONET",
+    "QRPH",
+    "DISKARTECH",
+    "NETBANK",
+    "OWNBANK",
+    "STARPAY",
+    "PALAWANPAY",
+];
+/// Words that may stand beside a bank name in its full name (`BPI Family Savings`).
+const BANK_FILLER: &[&str] = &[
+    "BANK",
+    "BANKING",
+    "SAVINGS",
+    "FAMILY",
+    "CORPORATION",
+    "CORP",
+    "INC",
+    "OF",
+    "THE",
+    "PHILIPPINES",
+    "PHILS",
+    "PH",
+    "RURAL",
+    "THRIFT",
+    "DIGITAL",
+    "WALLET",
+    "CO",
+    "LTD",
+    "AND",
+    "APP",
+];
+/// A bank name spans at most this many words (`Land Bank of the Philippines` is one name plus filler).
+const MAX_BANK_NAME_WORDS: usize = 3;
+/// A trailing bank name is dropped only when at least this many words of the name stay.
+const MIN_NAME_WORDS_LEFT: usize = 3;
 /// First words of the other fields of a confirmation: the payee's lines end there.
 const FIELD_WORDS: &[&str] = &[
     "FROM", "DATE", "TIME", "NOTE", "NOTES", "PURPOSE", "ACCOUNT", "ACCT", "MOBILE", "STATUS", "METHOD", "CHANNEL",
     "SHARE", "DONE", "PRODUCT", "MESSAGE",
 ];
 const MASK_CHARS: &[char] = &['X', 'x', '*', '•', '●'];
+/// Characters of a masked or spelled-out account or phone fragment after a name (`***456`,
+/// `+63`, `0917-123-4567`).
+const FRAGMENT_CHARS: &[char] = &['X', 'x', '*', '•', '●', '+', '-', '.', '(', ')'];
+const FRAGMENT_MARKS: &[char] = &['*', '•', '●'];
 const CHEVRONS: &[char] = &['>', '›', '»'];
 const QR_MARK: &str = "QR";
 const MIN_LETTERS: usize = 2;
@@ -114,21 +193,77 @@ fn is_sender_label(text: &str) -> bool {
     SENDER_LABELS.contains(&joined(text).as_str())
 }
 
-/// The printed name without a trailing chevron, `(QR Code)` mark or numbers.
+/// Which words of a line are part of a bank or wallet name (one to three words joined).
+fn bank_words(found: &[String]) -> Vec<bool> {
+    let mut covered = vec![false; found.len()];
+    for start in 0..found.len() {
+        for length in 1..=MAX_BANK_NAME_WORDS {
+            let Some(end) = start.checked_add(length) else { continue };
+            let Some(window) = found.get(start..end) else { continue };
+            if BANK_NAMES.contains(&window.concat().as_str()) {
+                for slot in covered.iter_mut().skip(start).take(length) {
+                    *slot = true;
+                }
+            }
+        }
+    }
+    covered
+}
+
+/// A line that is only a bank or wallet name (`BDO Unibank`, `Land Bank of the Philippines`,
+/// `BPI Family Savings`, `GCash`); `Maya Santos` is a person.
+fn bank_only(text: &str) -> bool {
+    let found: Vec<String> = words(text).into_iter().filter(|word| word.chars().count() > 1).collect();
+    let covered = bank_words(&found);
+    let named = covered.iter().any(|slot| *slot) || found.iter().any(|word| word.ends_with(BANK_SUFFIX));
+    named
+        && found
+            .iter()
+            .zip(&covered)
+            .all(|(word, slot)| *slot || word.ends_with(BANK_SUFFIX) || BANK_FILLER.contains(&word.as_str()))
+}
+
+/// A piece of an account or phone number after a name: digits and mask marks only.
+fn fragment(token: &str) -> bool {
+    token.chars().all(|ch| ch.is_ascii_digit() || FRAGMENT_CHARS.contains(&ch))
+        && token.chars().any(|ch| ch.is_ascii_digit() || FRAGMENT_MARKS.contains(&ch))
+}
+
+/// The name without a trailing bank name when enough of the name stays (`JUAN DELA CRUZ BPI`).
+fn without_trailing_bank(name: &str) -> Option<String> {
+    let (head, last) = name.rsplit_once(' ')?;
+    let enough = head.split_whitespace().count() >= MIN_NAME_WORDS_LEFT;
+    (enough && bank_only(last)).then(|| head.trim_end().to_string())
+}
+
+/// The printed name without a trailing chevron, `(QR Code)` mark, bank name (` - BDO`, `(BPI)`)
+/// or account and phone fragments (`***456`, `+63 9** ***`).
 fn tidy(text: &str) -> String {
     let mut name = collapse(text);
     loop {
         let before = name.clone();
         name = name.trim_end_matches(CHEVRONS).trim_matches(LABEL_TRIM).to_string();
-        if let Some((head, mark)) = name.rsplit_once('(') {
+        if let Some((head, mark)) = name.strip_suffix(')').and_then(|open| open.rsplit_once('(')) {
+            if mark.to_uppercase().contains(QR_MARK) || bank_only(mark) {
+                name = head.trim_end().to_string();
+            }
+        } else if let Some((head, mark)) = name.rsplit_once('(') {
             if mark.to_uppercase().contains(QR_MARK) {
                 name = head.trim_end().to_string();
             }
         }
-        if let Some((head, last)) = name.rsplit_once(' ') {
-            if last.chars().all(|ch| ch.is_ascii_digit()) {
+        if let Some((head, tail)) = name.rsplit_once(" - ") {
+            if bank_only(tail) {
                 name = head.trim_end().to_string();
             }
+        }
+        if let Some((head, last)) = name.rsplit_once(' ') {
+            if fragment(last) {
+                name = head.trim_end().to_string();
+            }
+        }
+        if let Some(shorter) = without_trailing_bank(&name) {
+            name = shorter;
         }
         if name == before {
             return name;
@@ -154,8 +289,13 @@ fn line(text: &str, has_amount: bool) -> Line {
     if digit_run(&name) > MAX_DIGIT_RUN {
         return Line::Stop;
     }
-    let found = words(&text);
-    if text.contains('/') || found.iter().any(|word| INSTITUTION_WORDS.contains(&word.as_str())) {
+    let found = words(&name);
+    let country = found.windows(COUNTRY_PHRASE.len()).any(|window| window == COUNTRY_PHRASE);
+    if name.contains('/')
+        || country
+        || bank_only(&name)
+        || found.iter().any(|word| INSTITUTION_WORDS.contains(&word.as_str()) || word.ends_with(BANK_SUFFIX))
+    {
         return Line::Institution;
     }
     if letters(&name) < MIN_LETTERS {
