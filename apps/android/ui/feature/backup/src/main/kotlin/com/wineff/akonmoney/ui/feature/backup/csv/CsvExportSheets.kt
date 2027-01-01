@@ -1,13 +1,14 @@
 package com.wineff.akonmoney.ui.feature.backup.csv
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,6 +16,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.CsvColumnChoice
 import com.wineff.akonmoney.domain.model.CsvColumnKey
@@ -108,13 +114,16 @@ internal fun ColumnsSheetContent(state: CsvExportState, actions: CsvExportAction
     ) {
         SheetTitle(stringResource(R.string.csv_columns))
         LazyColumn(state = listState, modifier = Modifier.heightIn(max = ColumnsMaxHeight)) {
-            items(columns, key = { it.key }) { column ->
+            itemsIndexed(columns, key = { _, column -> column.key }) { index, column ->
                 ReorderableItem(reorderState, key = column.key) { dragging ->
                     val colors = MaterialTheme.colorScheme
                     Surface(
                         color = if (dragging) colors.surfaceContainerHigh else colors.surface,
                         shadowElevation = if (dragging) MaterialTheme.padding.extraSmall else 0.dp,
-                    ) { ColumnRow(column, state.defaultHeaders, actions) }
+                    ) {
+                        val neighbors = Neighbors(columns.getOrNull(index - 1)?.key, columns.getOrNull(index + 1)?.key)
+                        ColumnRow(column, neighbors, state.defaultHeaders, actions)
+                    }
                 }
             }
         }
@@ -130,15 +139,25 @@ internal fun ColumnsSheetContent(state: CsvExportState, actions: CsvExportAction
 @Composable
 private fun ReorderableCollectionItemScope.ColumnRow(
     column: CsvColumnChoice,
+    neighbors: Neighbors,
     defaults: Map<CsvColumnKey, String>,
     actions: CsvExportActions,
 ) {
     val name = stringResource(column.key.label())
+    val moves = moveActions(column.key, neighbors, actions)
     Row(
         modifier =
         Modifier
             .fillMaxWidth()
             .heightIn(min = ColumnRowHeight)
+            .semantics {
+                customActions = moves.map {
+                    CustomAccessibilityAction(it.label) {
+                        it.run()
+                        true
+                    }
+                }
+            }
             .testTag(TestTags.CSV_COLUMN_PREFIX + column.key.name),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -165,6 +184,7 @@ private fun ReorderableCollectionItemScope.ColumnRow(
             onClick = { actions.onOpenSheet(CsvExportSheet.Rename(column.key)) },
             modifier = Modifier.testTag(TestTags.CSV_RENAME_PREFIX + column.key.name),
         ) { Icon(AkonIcons.Edit, contentDescription = stringResource(R.string.csv_column_rename, name)) }
+        MoveMenu(column.key, name, moves)
         Icon(
             AkonIcons.DragHandle,
             contentDescription = stringResource(R.string.csv_column_move, name),
@@ -175,6 +195,44 @@ private fun ReorderableCollectionItemScope.ColumnRow(
                 .draggableHandle(),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+data class Neighbors(val above: CsvColumnKey?, val below: CsvColumnKey?)
+
+private class MoveAction(val label: String, val tag: String, val run: () -> Unit)
+
+@Composable
+private fun moveActions(key: CsvColumnKey, neighbors: Neighbors, actions: CsvExportActions): List<MoveAction> {
+    val up = stringResource(R.string.csv_move_up)
+    val down = stringResource(R.string.csv_move_down)
+    return listOfNotNull(
+        neighbors.above?.let { target -> MoveAction(up, TestTags.CSV_MOVE_UP) { actions.onMoveColumn(key, target) } },
+        neighbors.below?.let { target ->
+            MoveAction(down, TestTags.CSV_MOVE_DOWN) { actions.onMoveColumn(key, target) }
+        },
+    )
+}
+
+@Composable
+private fun MoveMenu(key: CsvColumnKey, name: String, moves: List<MoveAction>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag(TestTags.CSV_COLUMN_MENU_PREFIX + key.name)) {
+            Icon(AkonIcons.MoreVert, contentDescription = stringResource(R.string.csv_column_more, name))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            moves.forEach { move ->
+                DropdownMenuItem(
+                    text = { Text(text = move.label) },
+                    onClick = {
+                        open = false
+                        move.run()
+                    },
+                    modifier = Modifier.testTag(move.tag),
+                )
+            }
+        }
     }
 }
 

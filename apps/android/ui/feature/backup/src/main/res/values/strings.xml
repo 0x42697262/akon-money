@@ -71,10 +71,13 @@
     <string name="csv_columns">Columns</string>
     <string name="csv_columns_summary">%1$d of %2$d · %3$s</string>
     <string name="csv_columns_more">%1$s…</string>
-    <string name="csv_columns_hint">Drag ≡ to reorder. ✎ renames the header.</string>
+    <string name="csv_columns_hint">Drag ≡ or use ⋮ to reorder. ✎ renames the header.</string>
     <string name="csv_column_header">header: %1$s</string>
     <string name="csv_column_rename">Rename %1$s</string>
     <string name="csv_column_move">Move %1$s</string>
+    <string name="csv_column_more">More for %1$s</string>
+    <string name="csv_move_up">Move up</string>
+    <string name="csv_move_down">Move down</string>
     <string name="csv_column_id">ID</string>
     <string name="csv_column_amount_display">Amount as shown</string>
     <string name="csv_column_amount">Amount</string>

@@ -2,6 +2,7 @@ package com.wineff.akonmoney.ui.feature.backup.csv
 
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -164,6 +165,30 @@ class CsvExportScreenshotTest {
             ),
             calls,
         )
+    }
+
+    @Test
+    fun `a column moves from its menu and from the screen reader's actions without dragging`() {
+        val moves = mutableListOf<Pair<CsvColumnKey, CsvColumnKey>>()
+        composeRule.setContent {
+            AkonTheme(themeMode = ThemeMode.Light) {
+                ColumnsSheetContent(READY, CsvExportActions(onMoveColumn = { from, to -> moves += from to to }))
+            }
+        }
+        val notes = TestTags.CSV_COLUMN_PREFIX + CsvColumnKey.Notes.name
+        val first = TestTags.CSV_COLUMN_PREFIX + CsvColumnKey.SpentAt.name
+
+        composeRule.onNodeWithTag(TestTags.CSV_COLUMN_MENU_PREFIX + CsvColumnKey.Notes.name).performClick()
+        composeRule.onNodeWithTag(TestTags.CSV_MOVE_DOWN).performClick()
+        val actions = composeRule.onNodeWithTag(notes).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        composeRule.runOnIdle { actions.first { it.label == "Move up" }.action() }
+        val firstActions = composeRule.onNodeWithTag(first).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+
+        assertEquals(
+            listOf(CsvColumnKey.Notes to CsvColumnKey.AmountMinor, CsvColumnKey.Notes to CsvColumnKey.SpentAt),
+            moves,
+        )
+        assertEquals(listOf("Move down"), firstActions.map { it.label })
     }
 
     @Test
