@@ -2,6 +2,8 @@
 
 use chrono::NaiveDate;
 use chrono::{DateTime, Utc};
+use std::path::PathBuf;
+
 use rusqlite::Connection;
 use store::models::{CsvColumnConfig, CsvColumnKey, CsvExportFilter, CsvSeparator};
 use zone::DeviceZone;
@@ -17,13 +19,24 @@ fn golden_path(name: &str) -> String {
     format!("{}/tests/goldens/{name}", env!("CARGO_MANIFEST_DIR"))
 }
 
-fn synthetic(tag: &str) -> Connection {
+struct Synthetic {
+    conn: Connection,
+    dir: PathBuf,
+}
+
+impl Drop for Synthetic {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.dir).ok();
+    }
+}
+
+fn synthetic(tag: &str) -> Synthetic {
     let dir = std::env::temp_dir().join(format!("akon_csv_golden_{}_{tag}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("akon-money.db");
     std::fs::copy(fixture("synthetic-v8.db"), &path).unwrap();
     let now: DateTime<Utc> = FIXED_NOW.parse().unwrap();
-    store::db::open(path.to_str().unwrap(), now).unwrap()
+    Synthetic { conn: store::db::open(path.to_str().unwrap(), now).unwrap(), dir }
 }
 
 fn check_golden(name: &str, bytes: &[u8]) {
@@ -49,32 +62,33 @@ fn every_flag() -> Vec<CsvColumnConfig> {
 
 #[test]
 fn the_default_export_of_the_synthetic_database_keeps_its_bytes() {
-    let conn = synthetic("default");
+    let copy = synthetic("default");
     let zone = DeviceZone::parse("Asia/Manila").unwrap();
 
-    let bytes = store::read::csv_export::csv_bytes(&conn, &store::read::csv_export::default_columns(), &zone).unwrap();
+    let bytes =
+        store::read::csv_export::csv_bytes(&copy.conn, &store::read::csv_export::default_columns(), &zone).unwrap();
 
     check_golden("csv-export-default.csv", &bytes);
 }
 
 #[test]
 fn the_export_with_every_column_flag_keeps_its_bytes() {
-    let conn = synthetic("flags");
+    let copy = synthetic("flags");
     let zone = DeviceZone::parse("Asia/Manila").unwrap();
 
-    let bytes = store::read::csv_export::csv_bytes(&conn, &every_flag(), &zone).unwrap();
+    let bytes = store::read::csv_export::csv_bytes(&copy.conn, &every_flag(), &zone).unwrap();
 
     check_golden("csv-export-flags.csv", &bytes);
 }
 
 #[test]
 fn the_default_filter_with_commas_writes_the_golden_bytes() {
-    let conn = synthetic("filtered");
+    let copy = synthetic("filtered");
     let zone = DeviceZone::parse("Asia/Manila").unwrap();
     let none = CsvExportFilter::default();
 
     let default_bytes = store::read::csv_export::filtered_csv_bytes(
-        &conn,
+        &copy.conn,
         &store::read::csv_export::default_columns(),
         &none,
         CsvSeparator::Comma,
@@ -82,7 +96,8 @@ fn the_default_filter_with_commas_writes_the_golden_bytes() {
     )
     .unwrap();
     let flag_bytes =
-        store::read::csv_export::filtered_csv_bytes(&conn, &every_flag(), &none, CsvSeparator::Comma, &zone).unwrap();
+        store::read::csv_export::filtered_csv_bytes(&copy.conn, &every_flag(), &none, CsvSeparator::Comma, &zone)
+            .unwrap();
 
     check_golden("csv-export-default.csv", &default_bytes);
     check_golden("csv-export-flags.csv", &flag_bytes);
@@ -90,7 +105,7 @@ fn the_default_filter_with_commas_writes_the_golden_bytes() {
 
 #[test]
 fn the_summary_counts_and_sizes_exactly_the_file_it_describes() {
-    let conn = synthetic("summary");
+    let copy = synthetic("summary");
     let zone = DeviceZone::parse("Asia/Manila").unwrap();
     let filters = [
         CsvExportFilter::default(),
@@ -106,8 +121,8 @@ fn the_summary_counts_and_sizes_exactly_the_file_it_describes() {
         for separator in [CsvSeparator::Comma, CsvSeparator::Semicolon, CsvSeparator::Tab] {
             let columns = every_flag();
             let bytes =
-                store::read::csv_export::filtered_csv_bytes(&conn, &columns, &filter, separator, &zone).unwrap();
-            let summary = store::read::csv_export::summary(&conn, &columns, &filter, separator, &zone).unwrap();
+                store::read::csv_export::filtered_csv_bytes(&copy.conn, &columns, &filter, separator, &zone).unwrap();
+            let summary = store::read::csv_export::summary(&copy.conn, &columns, &filter, separator, &zone).unwrap();
             let text = String::from_utf8(bytes.clone()).unwrap();
 
             assert_eq!(summary.size_bytes, bytes.len() as u64);
@@ -116,4 +131,14 @@ fn the_summary_counts_and_sizes_exactly_the_file_it_describes() {
             assert!(summary.row_count > 0, "{filter:?}");
         }
     }
+}
+
+#[test]
+fn the_synthetic_copy_is_removed_once_the_test_is_done() {
+    let dir = {
+        let copy = synthetic("cleanup");
+        copy.dir.clone()
+    };
+
+    assert!(!dir.exists(), "{} is left behind", dir.display());
 }
