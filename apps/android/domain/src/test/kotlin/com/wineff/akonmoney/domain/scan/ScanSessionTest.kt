@@ -115,6 +115,10 @@ private class FakeScans(var result: ScanParse) : ScanRepository {
         ScanTotals(rows.size, 0, 0, null, false)
 
     override suspend fun saveAll(drafts: List<ExpenseDraft>): List<Expense> = emptyList()
+
+    override fun dollarCodes(): List<String> = emptyList()
+
+    override suspend fun recentCurrencies(): List<String> = emptyList()
 }
 
 private class FakeSettings(initial: ScanSettings = ScanSettings()) : ScanSettingsRepository {
