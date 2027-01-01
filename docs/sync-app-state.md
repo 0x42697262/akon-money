@@ -25,6 +25,7 @@ These never sync; each device keeps its own value (`DEVICE_ONLY_KEYS`,
 | `akon-money:history-last-page:v1` | the last History page viewed | same |
 | `akon-money:dynamic-color:v1` | wallpaper colors (Android 12+) | depends on each device's wallpaper and Android version |
 | `akon-money:sync-schedule:v1` | this device's sync schedule (Settings → General → Sync) | each phone decides when it may use its network and battery; syncing it would change the other phone's background checks |
+| `akon-money:usually-next-dismissals:v1` | "Usually next" (0.13.0, ADR 0035): the dismissed predictions, a compact JSON list, the latest group first: `[{"group":"<16 hex>","date":"YYYY-MM-DD","streak":1,"hidden":["<16 hex>"]}]` (a group's last dismissal day, its dismissals in a row up to 3, the members hidden that day); at most 32 groups and 8 KiB; anything else reads as no dismissals | Rust | | yes |
 | `akon-money:scan-reader:v1` | Scanning: the text reader | speed and memory differ by phone |
 | `akon-money:add-button-style:v1` | what the Add button opens (Settings → General → Add button opens), 0.10.0 | a per-phone habit, like the screen size it is used on |
 
