@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.ExpenseSort
 import com.wineff.akonmoney.domain.model.TagFilterState
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.navigation.HistorySeed
 import java.io.Serializable
 import java.time.LocalDate
@@ -57,23 +58,16 @@ data class HistoryFilter(
                 weekdays.isNotEmpty() ||
                 sort != ExpenseSort.Newest
 
-    fun tagState(tagId: Long): TagFilterState = when (tagId) {
-        in includeTagIds -> TagFilterState.Include
-        in excludeTagIds -> TagFilterState.Exclude
-        else -> TagFilterState.Off
-    }
+    fun tagState(tagId: Long): TagFilterState = tagPicker().filterState(tagId)
 
-    fun cycleTag(tagId: Long): HistoryFilter = when (tagState(tagId)) {
-        TagFilterState.Off -> copy(includeTagIds = ArrayList(includeTagIds + tagId))
+    fun cycleTag(tagId: Long): HistoryFilter = withTags(tagPicker().cycle(tagId))
 
-        TagFilterState.Include ->
-            copy(includeTagIds = ArrayList(includeTagIds - tagId), excludeTagIds = ArrayList(excludeTagIds + tagId))
+    fun withoutTag(tagId: Long): HistoryFilter = withTags(tagPicker().remove(tagId))
 
-        TagFilterState.Exclude -> copy(excludeTagIds = ArrayList(excludeTagIds - tagId))
-    }
+    private fun tagPicker(): TagPickerState = TagPickerState(includeTagIds, excluded = excludeTagIds)
 
-    fun withoutTag(tagId: Long): HistoryFilter =
-        copy(includeTagIds = ArrayList(includeTagIds - tagId), excludeTagIds = ArrayList(excludeTagIds - tagId))
+    private fun withTags(picker: TagPickerState): HistoryFilter =
+        copy(includeTagIds = ArrayList(picker.selected), excludeTagIds = ArrayList(picker.excluded))
 
     fun withPeriod(next: Period, from: LocalDate? = null, to: LocalDate? = null): HistoryFilter =
         copy(period = next, from = from, to = to, groupOverride = null, drillSteps = emptyList())

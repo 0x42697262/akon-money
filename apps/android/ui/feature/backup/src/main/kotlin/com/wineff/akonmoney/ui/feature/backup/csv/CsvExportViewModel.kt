@@ -15,6 +15,7 @@ import com.wineff.akonmoney.domain.model.FileLocation
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.repository.CsvExportRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
 import com.wineff.akonmoney.ui.core.state.catchDomainError
 import com.wineff.akonmoney.ui.feature.backup.BackupConstants
@@ -125,26 +126,9 @@ class CsvExportViewModel(
 
     fun setCurrency(code: String?) = edit { it.copy(currencyCode = code) }
 
-    fun cycleTag(tagId: Long) = edit { current ->
-        when (tagId) {
-            in current.includeTagIds ->
-                current.copy(
-                    includeTagIds = ArrayList(current.includeTagIds - tagId),
-                    excludeTagIds = ArrayList(current.excludeTagIds + tagId),
-                )
+    fun cycleTag(tagId: Long) = editTags { it.cycle(tagId) }
 
-            in current.excludeTagIds -> current.copy(excludeTagIds = ArrayList(current.excludeTagIds - tagId))
-
-            else -> current.copy(includeTagIds = ArrayList(current.includeTagIds + tagId))
-        }
-    }
-
-    fun removeTag(tagId: Long) = edit {
-        it.copy(
-            includeTagIds = ArrayList(it.includeTagIds - tagId),
-            excludeTagIds = ArrayList(it.excludeTagIds - tagId),
-        )
-    }
+    fun removeTag(tagId: Long) = editTags { it.remove(tagId) }
 
     fun toggleColumn(key: CsvColumnKey) = editLayout { it.toggle(key) }
 
@@ -220,6 +204,11 @@ class CsvExportViewModel(
 
     private fun edit(change: (CsvDraft) -> CsvDraft) {
         savedState[CsvExportConstants.DRAFT_STATE_KEY] = change(draft.value)
+    }
+
+    private fun editTags(change: (TagPickerState) -> TagPickerState) = edit { current ->
+        val next = change(TagPickerState(current.includeTagIds, excluded = current.excludeTagIds))
+        current.copy(includeTagIds = ArrayList(next.selected), excludeTagIds = ArrayList(next.excluded))
     }
 
     private fun editLayout(change: (CsvLayout) -> CsvLayout) =
