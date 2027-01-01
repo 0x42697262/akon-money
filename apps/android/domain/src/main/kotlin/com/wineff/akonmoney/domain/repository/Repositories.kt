@@ -23,6 +23,7 @@ import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.model.TagQuery
 import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.model.UndatedExpense
+import com.wineff.akonmoney.domain.model.UsualNext
 import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
@@ -104,6 +105,12 @@ interface ExpenseRepository {
     suspend fun restoreMany(deleted: List<Expense>): List<Expense>
 
     suspend fun retag(expenseIds: List<Long>, addTagIds: List<Long>, removeTagIds: List<Long>): Int
+}
+
+interface UsuallyNextRepository {
+    fun predictions(today: LocalDate): Flow<List<UsualNext>>
+
+    suspend fun dismiss(prediction: UsualNext, today: LocalDate)
 }
 
 interface DateRepairRepository {

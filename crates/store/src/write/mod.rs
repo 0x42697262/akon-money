@@ -11,3 +11,4 @@ pub mod currency;
 pub mod expenses;
 pub mod saved_scenarios;
 pub mod tags;
+pub mod usually_next;

@@ -89,6 +89,12 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
 - Long-press rows to select several, then **Add tags**, **Remove tags** or **Delete** them. Delete
   happens at once, with no dialog, and offers **UNDO**.
 - Swipe to delete (direction set in Settings). Deletes from History or the editor offer **UNDO**.
+- **Usually next** (0.13.0, ADR 0035): expenses you saved within 30 minutes of each other, with
+  the same note words (or the same tags when the note has none), at least 3 times and in most of
+  their sessions, form a group. When part of a group was saved today, the rest show as dashed
+  "ghost" rows at the top of Today with their usual amount and usual tag set (Settings → Tags →
+  "Suggested tags from a payee"). ＋ adds one now, a tap opens Add expense prefilled, ✕ hides it for
+  today; three dismissals in a row stop that suggestion (only that one, whatever it comes with). Not shown while a search or filter is active.
 
 ### Insights
 - Tabs: **Overview**, **Categories**, **Trends**, **Days**, **Reports**.

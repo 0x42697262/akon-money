@@ -89,6 +89,7 @@ class HistoryViewModelTest {
                 FakeCurrencyRepository(),
                 refusing,
                 CLOCK,
+                FakeUsuallyNextRepository(),
             )
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
@@ -117,6 +118,7 @@ class HistoryViewModelTest {
                 FakeCurrencyRepository(),
                 refusing,
                 CLOCK,
+                FakeUsuallyNextRepository(),
             )
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
@@ -138,7 +140,15 @@ class HistoryViewModelTest {
                 override fun mainCurrency(): Flow<Currency> = failure.guard(fake.mainCurrency())
             }
         val viewModel =
-            HistoryViewModel(SavedStateHandle(), expenses, FakeTagRepository(), currency, preferences, CLOCK)
+            HistoryViewModel(
+                SavedStateHandle(),
+                expenses,
+                FakeTagRepository(),
+                currency,
+                preferences,
+                CLOCK,
+                FakeUsuallyNextRepository(),
+            )
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         assertEquals(LoadState.Error, viewModel.state.value.load)
@@ -156,6 +166,7 @@ class HistoryViewModelTest {
         FakeCurrencyRepository(),
         preferences,
         CLOCK,
+        FakeUsuallyNextRepository(),
     )
 
     private fun TestScope.started(handle: SavedStateHandle = SavedStateHandle()): HistoryViewModel {
@@ -615,7 +626,15 @@ class HistoryViewModelTest {
                     override fun mainCurrency(): Flow<Currency> = flowOf(usd)
                 }
             val viewModel =
-                HistoryViewModel(SavedStateHandle(), expenses, FakeTagRepository(), dollars, preferences, CLOCK)
+                HistoryViewModel(
+                    SavedStateHandle(),
+                    expenses,
+                    FakeTagRepository(),
+                    dollars,
+                    preferences,
+                    CLOCK,
+                    FakeUsuallyNextRepository(),
+                )
             backgroundScope.launch { viewModel.state.collect {} }
             advanceUntilIdle()
             val rows = viewModel.state.value.entries.filterIsInstance<TimelineEntry.Row>().map { it.item }

@@ -166,3 +166,9 @@ file and symbol names are the stable part. Paths are relative to the repo root.
 | ID | Fact | Source | Consequence |
 |----|------|--------|-------------|
 | F-94 | With the same 10,000 tagged expenses, one suggestion takes 319 µs (usual tags), 318 µs (most used tag only) and 427 µs (most common combination) with a 627 ms index build in a debug build; 34 µs, 33 µs and 46 µs with a 47 ms build in release (budget: 5 ms, decision 48). The mode changes no index: one build serves all three. | `one_suggestion_stays_under_five_milliseconds_with_ten_thousand_expenses` in `crates/store/tests/tag_suggestions.rs` (`cargo test [--release] -p store --test tag_suggestions one_suggestion -- --nocapture`) | The setting costs nothing to switch and every mode stays well inside the budget. |
+
+## "Usually next" (0.13.0)
+
+| ID | Fact | Source | Consequence |
+|----|------|--------|-------------|
+| F-95 | With 10,000 expenses (five a day over 2,000 days, two sessions a day), one "Usually next" prediction with the index built takes 83 µs (usual tags), 89 µs (most used tag only) and 142 µs (most common combination) with a 13 ms first build and prediction in release; 1.5 to 1.9 ms with a 156 ms build in a debug build on a loaded machine (1.0 to 1.3 ms and 66 ms unloaded). Budget: 5 ms, asserted in release; a debug build is held to ten times it. Sliding sessions (review round 2) cost nothing measurable. A dismissal writes a settings row, which leaves the index's stamp as it was. | `one_prediction_stays_under_five_milliseconds_with_ten_thousand_expenses` and `the_kept_index_rebuilds_after_an_expense_write_and_not_after_a_dismissal` in `crates/store/tests/usually_next.rs` (`cargo test [--release] -p store --test usually_next one_prediction -- --nocapture`) | History can ask on every change signal; only the first prediction after an expense or tag write pays the build. |

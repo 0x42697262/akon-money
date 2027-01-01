@@ -16,6 +16,7 @@ object HistoryConstants {
     const val TAG_PICKER_STATE_KEY = "history_tag_picker"
     const val DAY_KEY_PREFIX = "day:"
     const val ROW_KEY_PREFIX = "row:"
+    const val USUAL_KEY_PREFIX = "usual:"
     const val SUMMARY_KEY_PREFIX = "summary:"
     const val MONTH_KEY_PREFIX = "month:"
     const val RANGE_SEPARATOR = " – "

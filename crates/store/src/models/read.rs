@@ -270,6 +270,26 @@ pub struct SuggestedTag {
     pub expense_id: Option<i64>,
 }
 
+/// One "Usually next" prediction (decisions 57, 58, 62): an expense usually saved with one saved
+/// today, missing today, with its usual amount and tag set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsualNext {
+    /// The predicted member's id (16 hex digits): what a dismissal counts against.
+    pub member: String,
+    /// The member's latest note, as saved.
+    pub note: String,
+    /// The most common amount of its recent saves (the latest on a tie), in its own currency.
+    pub amount_minor: i64,
+    pub currency_code: String,
+    pub currency_exponent: u32,
+    /// The usual tag set in the payee tag mode (decision 58).
+    pub tag_ids: Vec<i64>,
+    /// How many past sessions held both it and the expense saved today.
+    pub count: u32,
+    /// The note of the expense saved today that it usually comes with.
+    pub with_note: String,
+}
+
 /// One imported row to check against existing expenses.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct DuplicateQuery {
