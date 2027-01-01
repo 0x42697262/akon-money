@@ -99,16 +99,18 @@ pub enum Source {
 pub struct RowCurrency {
     pub code: String,
     pub source: Source,
+    /// A guess the owner should check (shown amber): a bare `$` read as the most used dollar, or
+    /// a currency taken from the other rows on a page that also prints unmarked amounts.
+    pub unsure: bool,
 }
 
 impl RowCurrency {
     pub(crate) fn main(code: &str) -> Self {
-        Self { code: code.to_string(), source: Source::Main }
+        Self { code: code.to_string(), source: Source::Main, unsure: false }
     }
 
-    /// A bare `$` read as a guess: the owner should check it.
     pub fn unsure(&self) -> bool {
-        self.source == Source::Dollar
+        self.unsure
     }
 }
 
@@ -194,8 +196,13 @@ const WORDS: &[(&str, Names)] = &[
     ("PESOS", Names::Code("PHP")),
 ];
 
-/// Currency symbols, exactly as printed; longer ones first so `US$` is never read as `$`.
+/// Currency symbols, exactly as printed; longer ones first so `US$` is never read as `$`. A
+/// dollar's prefix may sit one space away from its sign (OCR spacing: `US $12.00`).
 const SYMBOLS: &[(&str, Names)] = &[
+    ("US $", Names::Code("USD")),
+    ("SG $", Names::Code("SGD")),
+    ("HK $", Names::Code("HKD")),
+    ("NT $", Names::Code("TWD")),
     ("US$", Names::Code("USD")),
     ("SG$", Names::Code("SGD")),
     ("HK$", Names::Code("HKD")),
@@ -204,6 +211,9 @@ const SYMBOLS: &[(&str, Names)] = &[
     ("NT$", Names::Code("TWD")),
     ("NZ$", Names::Code("NZD")),
     ("CN¥", Names::Code(YUAN)),
+    ("S $", Names::Code("SGD")),
+    ("A $", Names::Code("AUD")),
+    ("C $", Names::Code("CAD")),
     ("S$", Names::Code("SGD")),
     ("A$", Names::Code("AUD")),
     ("C$", Names::Code("CAD")),
@@ -223,8 +233,12 @@ const SYMBOLS: &[(&str, Names)] = &[
 ];
 
 /// What tells a page's own currency: a code in parentheses ("Amount (USD)") or after one of these
-/// words ("Prices in SGD", "Currency: JPY").
+/// words ("Prices in SGD", "Currency: JPY"), on a line with a header word.
 const PAGE_CUES: &[&str] = &["IN", "CURRENCY"];
+
+/// A line declares the page's currency only with one of these words ("(RON)" alone is a name,
+/// "DINE IN USD" an order type).
+const HEADER_WORDS: &[&str] = &["AMOUNT", "AMT", "PRICE", "PRICES", "TOTAL", "CURRENCY"];
 
 /// Text that makes `¥` the yuan.
 const YUAN_SIGNS: &[&str] = &["元", "RMB"];
@@ -322,6 +336,12 @@ pub(crate) fn after(text: &[char]) -> Option<(Mark, usize)> {
 /// The page's own currency from a line without amounts: a known code in parentheses or after a
 /// cue word ("Prices in SGD", "Amount (USD)").
 pub(crate) fn declared(text: &str) -> Option<&'static str> {
+    let headed = text
+        .split(|ch: char| !ch.is_alphabetic())
+        .any(|word| HEADER_WORDS.iter().any(|header| header.eq_ignore_ascii_case(word)));
+    if !headed {
+        return None;
+    }
     let chars: Vec<char> = text.chars().collect();
     let mut found: Option<&'static str> = None;
     let mut previous: Option<String> = None;
@@ -382,6 +402,9 @@ mod tests {
         assert_eq!(code_before("Nasi lemak RM"), Some((Some("MYR"), Strength::Symbol, 2)));
         assert_eq!(code_before("Burger $"), Some((None, Strength::Symbol, 1)));
         assert_eq!(code_before("Grab ₱ "), Some((Some("PHP"), Strength::Symbol, 2)));
+        assert_eq!(code_before("Taxi US $"), Some((Some("USD"), Strength::Symbol, 4)));
+        assert_eq!(code_before("Kopi S $"), Some((Some("SGD"), Strength::Symbol, 3)));
+        assert_eq!(code_before("DOGS $"), Some((None, Strength::Symbol, 1)), "a word ending in S is not S$");
     }
 
     #[test]
@@ -437,6 +460,9 @@ mod tests {
         assert_eq!(declared("TRY OUR NEW MENU"), None);
         assert_eq!(declared("Pay in USD or (EUR)"), None);
         assert_eq!(declared("Thank you"), None);
+        assert_eq!(declared("(RON)"), None, "a code alone in parentheses is a name");
+        assert_eq!(declared("DINE IN USD"), None, "a cue word needs a header word");
+        assert_eq!(declared("All prices in SGD"), Some("SGD"));
     }
 
     #[test]

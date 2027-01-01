@@ -65,6 +65,8 @@ enum Column {
 }
 const MILLI: u64 = 1_000;
 const MILLI_DIGITS: usize = 3;
+/// Signs a removed mark leaves at the end of a label (`Refund -USD 12.00`, `Refund (USD 12.00)`).
+const STRAY_SIGNS: &[char] = &['-', '(', ' '];
 /// Characters a label loses at both ends.
 pub(crate) const LABEL_TRIM: &[char] = &[' ', '|', ':'];
 /// Store-name candidates have at most this many digits (addresses, phone numbers and TINs more).
@@ -143,6 +145,8 @@ pub struct Row {
     /// row's exact main amount, in the main currency's minor units.
     pub main_minor: Option<i64>,
     pub(crate) mark: Option<Mark>,
+    /// The printed amount had more decimals than the scan's minor units hold.
+    pub(crate) inexact: bool,
 }
 
 impl Row {
@@ -177,6 +181,9 @@ pub enum RowFlag {
     TransferFailed,
     /// A screen before sending (review, confirm, a form with the amount typed): nothing was sent yet.
     NotCompleted,
+    /// The amount has more decimals than its currency holds (`¥800.50` on a page in yen, `KWD 0.375`
+    /// read in a two-decimal main currency): check the amount and the currency (decision 53).
+    FractionNotHeld,
 }
 
 /// Where the total came from.
@@ -422,6 +429,7 @@ pub(crate) struct Amount {
     pub(crate) mark: Option<Mark>,
     /// Its main-currency amount printed beside it (decision 53).
     pub(crate) main_minor: Option<i64>,
+    pub(crate) inexact: bool,
 }
 
 pub(crate) struct Info {
@@ -622,7 +630,10 @@ fn inner_mark(text: &[char], start: usize, end: usize) -> Option<Mark> {
 fn strip_before(label: &str) -> (String, Option<Mark>) {
     let text = chars(label);
     match crate::currency::before(&text) {
-        Some((mark, len)) => (slice(&text, 0, text.len().saturating_sub(len)), Some(mark)),
+        Some((mark, len)) => {
+            let kept = slice(&text, 0, text.len().saturating_sub(len));
+            (kept.trim_end_matches(STRAY_SIGNS).to_string(), Some(mark))
+        }
         None => (label.to_string(), None),
     }
 }
@@ -630,7 +641,9 @@ fn strip_before(label: &str) -> (String, Option<Mark>) {
 /// One purchase printed in two currencies on one row ("USD 15.49 · PHP 899.00", decision 53):
 /// the main-currency amount becomes the foreign amount's exact main amount and a
 /// [`LineReason::Converted`] line; the foreign amount keeps the name and takes the main amount's
-/// place in the amount column.
+/// place in the amount column. An unmarked amount right of an amount with a named foreign
+/// currency is that main-currency side (a card statement's peso column), never a foreign amount,
+/// unless it is a multiple of it (a quantity row).
 fn pair_converted(
     amounts: &mut Vec<Amount>,
     pairs: &mut Vec<(String, i64)>,
@@ -639,11 +652,15 @@ fn pair_converted(
 ) {
     let is_main = |amount: &Amount| amount.mark.and_then(|mark| mark.code(false)) == Some(main);
     let is_foreign = |amount: &Amount| amount.mark.is_some_and(|mark| mark.code(false) != Some(main));
+    let named_foreign =
+        |amount: &Amount| amount.mark.and_then(|mark| mark.code(false)).is_some_and(|code| code != main);
     let found = (1..amounts.len()).find_map(|second| {
         let first = second.checked_sub(1)?;
         let (one, two) = (amounts.get(first)?, amounts.get(second)?);
         let positive = one.minor > 0 && two.minor > 0 && !one.credit && !two.credit;
-        match (is_foreign(one) && is_main(two), is_main(one) && is_foreign(two)) {
+        let quantity = two.minor.checked_rem(one.minor) == Some(0);
+        let unmarked_main = named_foreign(one) && two.mark.is_none() && !quantity;
+        match ((is_foreign(one) && is_main(two)) || unmarked_main, is_main(one) && is_foreign(two)) {
             (true, _) if positive => Some((first, second)),
             (_, true) if positive => Some((second, first)),
             _ => None,
@@ -768,7 +785,15 @@ fn row_info(row: &VisualRow, exponent: u32, main: &str) -> Info {
             let credit = plus_sign_before(&part_chars, token.start)
                 || credit_mark_after(&part_chars, token.end)
                 || (rest_is_blank && next_is_credit_mark);
-            amounts.push(Amount { minor, right_x: *right_x, center_x: *center_x, credit, mark, main_minor: None });
+            amounts.push(Amount {
+                minor,
+                right_x: *right_x,
+                center_x: *center_x,
+                credit,
+                mark,
+                main_minor: None,
+                inexact: token.inexact,
+            });
             pairs.push((trim_label(&label), minor));
             pending.clear();
         }
@@ -1369,6 +1394,11 @@ fn token_mark(infos: &[Info], (row, index): Token) -> (Option<Mark>, Option<i64>
         .map_or((None, None), |amount| (amount.mark, amount.main_minor))
 }
 
+/// Whether a token's printed decimals were cut.
+fn token_inexact(infos: &[Info], (row, index): Token) -> bool {
+    infos.get(row).and_then(|info| info.amounts.get(index)).is_some_and(|amount| amount.inexact)
+}
+
 fn item_of(info: &Info, token: Token, amount: i64, flags: Vec<RowFlag>) -> Item {
     Item {
         name: collapse(&info.label),
@@ -1715,6 +1745,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 currency: RowCurrency::main(&options.currency),
                 main_minor,
                 mark,
+                inexact: token_inexact(&infos, item.token),
             }
         })
         .collect();
@@ -1734,6 +1765,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         currency: RowCurrency::main(&options.currency),
         main_minor: token_mark(&infos, token).1,
         mark: token_mark(&infos, token).0,
+        inexact: token_inexact(&infos, token),
     };
     let charge_flags = || if slip_includes_charges { vec![RowFlag::MaybeDuplicateLine] } else { Vec::new() };
     if let Some((label, minor, token)) = &summary.service {
@@ -1778,6 +1810,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 currency: RowCurrency::main(&options.currency),
                 main_minor: token_mark(&infos, token).1,
                 mark: token_mark(&infos, token).0,
+                inexact: token_inexact(&infos, token),
             },
         );
     }
@@ -1826,6 +1859,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 currency: RowCurrency::main(&options.currency),
                 main_minor: amount.main_minor,
                 mark: amount.mark,
+                inexact: amount.inexact,
             });
         }
     }

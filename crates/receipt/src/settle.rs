@@ -9,14 +9,19 @@
 //!    otherwise it is the user's most used dollar, unsure. A page whose only marks are bare `$`
 //!    reads its unmarked rows the same way.
 //!
+//! Only marks on amounts that became rows count for "the currency the other rows use", and never
+//! on a page that also prints a main-currency amount (a pair's peso side included). A row that
+//! takes that currency on a page with other unmarked amounts (an unmarked total) is unsure.
+//!
 //! A row in a currency with another exponent is rescaled exactly (`¥1,200` read as `120000`
-//! hundredths is `1200` yen); an amount the currency cannot hold keeps the main currency. The
+//! hundredths is `1200` yen); `¥` with cents anywhere on the page is the yuan. An amount its
+//! currency cannot hold keeps the main currency's units, unchecked with `FractionNotHeld`. The
 //! page's own amounts (totals, charges, lines) follow the page's currency the same way, or all
 //! stay in the main one.
 
-use crate::currency::{is_dollar, lookup, Mark, RowCurrency, Source, DEFAULT_DOLLAR};
+use crate::currency::{is_dollar, lookup, Mark, Names, RowCurrency, Source, DEFAULT_DOLLAR};
 use crate::note::{quantity_part, row_note};
-use crate::parse::{Info, Options, Parse};
+use crate::parse::{Info, LineReason, Options, Parse, Row, RowFlag};
 use crate::rows::Row as VisualRow;
 
 const DECIMAL_BASE: i64 = 10;
@@ -38,19 +43,27 @@ pub(crate) fn rescale_between(minor: i64, from: u32, to: u32) -> Option<i64> {
 struct Page {
     /// The currency the page names.
     declared: Option<&'static str>,
-    /// The one currency every marked amount names.
+    /// The one currency every marked row names, on a page without a main-currency amount.
     marked: Option<&'static str>,
-    /// Some amounts are marked only with a bare `$`, none with a currency.
+    /// Some rows are marked only with a bare `$`, none with a currency.
     only_dollars: bool,
     yuan: bool,
+    /// Unmarked amounts on the page that are not rows (an unmarked total): a currency taken from
+    /// the other rows is then a guess.
+    loose: bool,
     dollar: String,
     main: String,
 }
 
 impl Page {
-    fn read(rows: &[VisualRow], infos: &[Info], options: &Options) -> Self {
+    fn read(rows: &[VisualRow], infos: &[Info], parsed: &[Row], options: &Options) -> Self {
         let text = rows.iter().map(VisualRow::text).collect::<Vec<_>>().join(" ");
-        let yuan = crate::currency::yuan_sign(&text);
+        let amounts = || infos.iter().flat_map(|info| info.amounts.iter());
+        let yen_cents = amounts().any(|amount| {
+            amount.mark.is_some_and(|mark| mark.names == Names::Yen)
+                && rescale_between(amount.minor, options.exponent, 0).is_none()
+        });
+        let yuan = crate::currency::yuan_sign(&text) || yen_cents;
         let mut declared: Vec<&'static str> = rows
             .iter()
             .zip(infos)
@@ -58,11 +71,18 @@ impl Page {
             .filter_map(|(row, _)| crate::currency::declared(&row.text()))
             .collect();
         declared.dedup();
-        let marks: Vec<Mark> =
-            infos.iter().flat_map(|info| info.amounts.iter().filter_map(|amount| amount.mark)).collect();
+        let main = options.currency.as_str();
+        let main_seen = amounts().any(|amount| amount.mark.and_then(|mark| mark.code(yuan)) == Some(main))
+            || infos
+                .iter()
+                .flat_map(|info| info.set_aside.iter())
+                .any(|(_, _, reason)| *reason == LineReason::Converted);
+        let marks: Vec<Mark> = parsed.iter().filter_map(|row| row.mark).collect();
         let mut codes: Vec<&'static str> = marks.iter().filter_map(|mark| mark.code(yuan)).collect();
         codes.sort_unstable();
         codes.dedup();
+        let unmarked_tokens = amounts().filter(|amount| amount.mark.is_none() && amount.minor != 0).count();
+        let unmarked_rows = parsed.iter().filter(|row| row.mark.is_none()).count();
         let dollar = if is_dollar(&options.dollar) { options.dollar.clone() } else { DEFAULT_DOLLAR.to_string() };
         Self {
             declared: match declared.as_slice() {
@@ -70,11 +90,12 @@ impl Page {
                 _ => None,
             },
             marked: match codes.as_slice() {
-                [one] => Some(*one),
+                [one] if !main_seen => Some(*one),
                 _ => None,
             },
-            only_dollars: codes.is_empty() && !marks.is_empty(),
+            only_dollars: codes.is_empty() && !marks.is_empty() && !main_seen,
             yuan,
+            loose: unmarked_tokens > unmarked_rows,
             dollar,
             main: options.currency.clone(),
         }
@@ -111,17 +132,34 @@ impl Page {
             },
         }
     }
+
+    fn unsure(&self, source: Source) -> bool {
+        source == Source::Dollar || (source == Source::Rows && self.loose)
+    }
 }
 
-/// Gives every row its currency and the page its own, rescaling amounts between exponents.
+/// A row whose printed decimals its currency cannot hold: unchecked, with the reason.
+fn flag_unheld(row: &mut Row) {
+    if !row.has(RowFlag::FractionNotHeld) {
+        row.flags.push(RowFlag::FractionNotHeld);
+    }
+    row.included = false;
+}
+
+/// Gives every row its currency and the page its own, rescaling amounts between exponents. An
+/// amount its currency cannot hold keeps the main currency's units, flagged and unchecked.
 pub(crate) fn settle(parsed: &mut Parse, rows: &[VisualRow], infos: &[Info], options: &Options) {
-    let page = Page::read(rows, infos, options);
+    let page = Page::read(rows, infos, &parsed.rows, options);
     let from = options.exponent;
     for row in &mut parsed.rows {
         let (code, source) = page.of(row.mark);
+        let unsure = page.unsure(source);
+        if row.inexact {
+            flag_unheld(row);
+        }
         let currency = lookup(&code).filter(|_| code != options.currency);
         let Some(currency) = currency else {
-            row.currency = RowCurrency { code: options.currency.clone(), source };
+            row.currency = RowCurrency { code: options.currency.clone(), source, unsure };
             row.main_minor = None;
             continue;
         };
@@ -130,6 +168,7 @@ pub(crate) fn settle(parsed: &mut Parse, rows: &[VisualRow], infos: &[Info], opt
         let (Some(amount), false) = (amount, unit.is_some_and(|unit| unit.is_none())) else {
             row.currency = RowCurrency::main(&options.currency);
             row.main_minor = None;
+            flag_unheld(row);
             continue;
         };
         row.amount_minor = amount;
@@ -138,7 +177,7 @@ pub(crate) fn settle(parsed: &mut Parse, rows: &[VisualRow], infos: &[Info], opt
             let part = quantity_part(quantity.milli, unit, currency.exponent, currency.symbol);
             row.note = row_note(&row.name, Some(&part));
         }
-        row.currency = RowCurrency { code: currency.code.to_string(), source };
+        row.currency = RowCurrency { code: currency.code.to_string(), source, unsure };
     }
     let (page_code, _) = page.unmarked();
     settle_page(parsed, &page_code, options);

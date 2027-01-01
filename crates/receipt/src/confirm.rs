@@ -553,6 +553,10 @@ fn confirmed(
             .and_then(|info| info.amounts.get(field.index))
             .and_then(|amount| amount.main_minor),
         mark: infos.get(field.row).and_then(|info| info.amounts.get(field.index)).and_then(|amount| amount.mark),
+        inexact: infos
+            .get(field.row)
+            .and_then(|info| info.amounts.get(field.index))
+            .is_some_and(|amount| amount.inexact),
     };
     let mut amount_row = None;
     let mut fee_row = None;

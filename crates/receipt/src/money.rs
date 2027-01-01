@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use crate::currency::{Mark, Strength};
 use crate::pattern::{alt, cap, chars, lit, one, opt, plus, rep, seq, space, Found, Pat};
 
 /// The decimals a printed amount has (`1,234.50`); the token is then scaled to the currency's
@@ -10,6 +11,8 @@ use crate::pattern::{alt, cap, chars, lit, one, opt, plus, rep, seq, space, Foun
 pub const PRINTED_DECIMALS: u32 = 2;
 const DECIMAL_BASE: i64 = 10;
 const THOUSANDS_GROUP: usize = 3;
+/// The decimals of a three-decimal currency (`KWD 1.250`).
+const THREE_DECIMALS: u32 = 3;
 /// A whole number beside one of these is part of a date or a time (`12/28`, `10:15`).
 const DATE_TIME_SEPARATORS: &[char] = &['/', ':'];
 
@@ -19,6 +22,9 @@ pub struct MoneyToken {
     pub minor: i64,
     pub start: usize,
     pub end: usize,
+    /// The printed amount has more decimals than the minor units hold (`KWD 0.375` read in
+    /// centavos): `minor` is cut toward zero and the row is flagged.
+    pub inexact: bool,
 }
 
 fn not_number_char(ch: char) -> bool {
@@ -98,7 +104,12 @@ pub(crate) fn scan_chars(text: &[char], exponent: u32) -> Vec<MoneyToken> {
         .all(text)
         .iter()
         .filter_map(|found| {
-            value_of(text, found, exponent).map(|minor| MoneyToken { minor, start: found.start, end: found.end })
+            value_of(text, found, exponent).map(|minor| MoneyToken {
+                minor,
+                start: found.start,
+                end: found.end,
+                inexact: false,
+            })
         })
         .collect();
     let decimals = tokens.clone();
@@ -141,7 +152,9 @@ fn whole_number_end(text: &[char], start: usize) -> Option<usize> {
 }
 
 /// Whole numbers with a currency mark right beside them (`¥1,200`, `1,200円`, `₱245`, `JPY 1200`):
-/// an amount without decimals only counts with its mark.
+/// an amount without decimals only counts with its mark. A code or word mark counts only when no
+/// word follows in the box ("1 Pound Cake", "TRY 2 FOR" are item names); a symbol always does.
+/// With the mark of a three-decimal currency, one group is its decimals (`KWD 1.250`).
 fn marked_whole_numbers(text: &[char], exponent: u32) -> Vec<MoneyToken> {
     let mut out = Vec::new();
     let mut index = 0;
@@ -152,20 +165,44 @@ fn marked_whole_numbers(text: &[char], exponent: u32) -> Vec<MoneyToken> {
             index = index.saturating_add(1);
             continue;
         };
-        let marked = crate::currency::before(text.get(..index).unwrap_or_default()).is_some()
-            || crate::currency::after(text.get(end..).unwrap_or_default()).is_some();
-        let whole: String = text.get(index..end).unwrap_or_default().iter().filter(|ch| ch.is_ascii_digit()).collect();
-        let minor = whole
-            .parse::<i64>()
-            .ok()
-            .and_then(|value| value.checked_mul(DECIMAL_BASE.checked_pow(PRINTED_DECIMALS)?))
-            .and_then(|hundredths| rescale(hundredths, exponent));
-        if let Some(minor) = minor.filter(|_| marked) {
-            out.push(MoneyToken { minor, start: index, end });
+        let wordless = |from: usize| !text.get(from..).unwrap_or_default().iter().any(|ch| ch.is_alphabetic());
+        let beside = |mark: Mark, rest_from: usize| mark.strength == Strength::Symbol || wordless(rest_from);
+        let before = crate::currency::before(text.get(..index).unwrap_or_default())
+            .map(|(mark, _)| mark)
+            .filter(|mark| beside(*mark, end));
+        let after = crate::currency::after(text.get(end..).unwrap_or_default())
+            .filter(|(mark, len)| beside(*mark, end.saturating_add(*len)))
+            .map(|(mark, _)| mark);
+        if let Some(mark) = Mark::best(before, after) {
+            if let Some((minor, inexact)) = whole_value(text.get(index..end).unwrap_or_default(), mark, exponent) {
+                out.push(MoneyToken { minor, start: index, end, inexact });
+            }
         }
         index = end.max(index.saturating_add(1));
     }
     out
+}
+
+/// A marked whole number in minor units of `exponent`, and whether a decimal was cut.
+fn whole_value(number: &[char], mark: Mark, exponent: u32) -> Option<(i64, bool)> {
+    let digits: String = number.iter().filter(|ch| ch.is_ascii_digit()).collect();
+    let value = digits.parse::<i64>().ok()?;
+    let separators = number.iter().filter(|ch| group_separator(**ch)).count();
+    let own_exponent = mark.code(false).and_then(crate::currency::lookup).map(|known| known.exponent);
+    if separators == 1 && own_exponent == Some(THREE_DECIMALS) {
+        return scaled(value, THREE_DECIMALS, exponent);
+    }
+    Some((rescale(value.checked_mul(DECIMAL_BASE.checked_pow(PRINTED_DECIMALS)?)?, exponent)?, false))
+}
+
+/// `value` with `from` decimals in minor units of `to` decimals, cut toward zero, and whether a
+/// digit was cut.
+fn scaled(value: i64, from: u32, to: u32) -> Option<(i64, bool)> {
+    if to >= from {
+        return Some((value.checked_mul(DECIMAL_BASE.checked_pow(to.checked_sub(from)?)?)?, false));
+    }
+    let divisor = DECIMAL_BASE.checked_pow(from.checked_sub(to)?)?;
+    Some((value.checked_div(divisor)?, value.checked_rem(divisor)? != 0))
 }
 
 /// `minor` with `symbol`, thousands grouped, the fraction left out when it is zero:
