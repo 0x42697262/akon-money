@@ -178,9 +178,7 @@ fn a_session_spans_at_most_two_hours_from_its_first_expense() {
     let mut conn = fresh();
     for day in 1..=3 {
         add(&mut conn, "Coffee", &at(day, "09:00:00"), 15_000, &[COFFEE]);
-        for (minute, filler) in
-            [("09:25:00", "Emails"), ("09:50:00", "Meeting"), ("10:15:00", "Standup"), ("10:40:00", "Review")]
-        {
+        for (minute, filler) in [("09:30:00", "Emails"), ("10:00:00", "Meeting"), ("10:30:00", "Standup")] {
             add(&mut conn, filler, &at(day, minute), 100, &[EXTRA]);
         }
         add(&mut conn, "Croissant", &at(day, "11:00:00"), 9_000, &[SNACKS]);
@@ -192,6 +190,7 @@ fn a_session_spans_at_most_two_hours_from_its_first_expense() {
     let found = notes(&predicted);
     assert!(found.contains(&"Croissant"), "{found:?}: two hours exactly is in");
     assert!(!found.contains(&"Water"), "{found:?}: a second more starts a new session");
+    assert_eq!(found.len(), 4, "{found:?}: three fillers and the croissant, under the cap of five");
     assert_eq!(usually_next::MAX_SESSION_SPAN_MINUTES, 120);
 }
 
