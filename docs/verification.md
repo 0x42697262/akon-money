@@ -552,7 +552,8 @@ and only a release or preview build is shrunk by R8, which crashed every read in
 
 ## CSV
 
-- [ ] **Export CSV…** opens the "Export CSV" screen on **Spreadsheet** and **This month**; the
+- [ ] On Backup, **Export CSV…** reads "Filters, presets, preview and sharing" (no size). It opens
+  the "Export CSV" screen on **Spreadsheet** and **This month**; the
   preview shows the header and three rows, and **Save N rows · size** matches the month's count.
 - [ ] Each preset changes the preview's header: **Re-importable** (amount_minor … main_currency_code,
   amounts in minor units, full timestamps), **Main currency only** (spent_at, notes, tags,
@@ -561,10 +562,17 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   the rows are on the dates History shows them on in the device zone.
 - [ ] **Tags** field → "Filter by tags": ✓ one tag keeps only rows with any ✓ tag; ✕ another drops
   every row with it. **Currency** (shown with more than one currency in use): USD keeps only USD rows.
-- [ ] **Columns**: untick, drag ≡, and ✎ rename a header ("Rename header", empty = the default):
-  the preview follows. Untick every column: "Choose at least one column." and both buttons are off.
+- [ ] **Columns**: untick, drag ≡, ⋮ **Move up** / **Move down**, and ✎ rename a header ("Rename
+  header", empty = the default): the preview follows. With TalkBack, a column row offers the actions
+  "Move up" and "Move down". Untick every column: "Choose at least one column." and both buttons are off.
 - [ ] **Format**: **Amounts as 1234.50**, **Date only**, **Tag numbers instead of names**, and
   **Separator** Semicolon or Tab change the preview; a note with the separator is quoted.
+  **Main currency only** writes `main_amount` as 1234.50; with **Amounts as 1234.50** off it writes
+  `main_amount_minor` in minor units.
+- [ ] Export **Re-importable** with Semicolon and with Tab, delete the rows and **Import CSV…** each
+  file: every row comes back. The same for **Spreadsheet** with main-currency rows.
+- [ ] With TalkBack in the tag field or "Filter by tags": a ✓ chip or row reads "Only these", a ✕
+  one "Hidden", an unpicked row "Not selected".
 - [ ] **Save as preset** → name "Taxes" → "Preset “Taxes” saved"; a **Taxes** chip appears and
   brings the same columns back after another preset; **Delete preset** removes it. On a second
   signed-in device the preset appears after a sync.
@@ -572,7 +580,8 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   matches the preview and the count.
 - [ ] **Share** opens the Android share sheet with `akon-money-<today>.csv` (e.g. to Drive or
   email); the receiving app can read it. Share again: only the newest file stays in the app cache
-  (`adb shell run-as com.wineff.akonmoney.next ls cache/csv-share` lists one file).
+  (`adb shell run-as com.wineff.akonmoney.next ls cache/csv-share` lists one file). Force-stop and
+  reopen the app: the folder is empty.
 - [ ] No filter, **Custom** with every default column (all ticked, defaults order) and commas: the
   file equals an export made with the previous release.
 - [ ] With **Date only** on, an expense from the old app spent 00:00–07:59 Manila time

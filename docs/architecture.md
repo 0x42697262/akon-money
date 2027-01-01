@@ -226,17 +226,17 @@ rate lookup.
    `\n`-joined), the row count, the exact file size and the currencies in use. **Save** →
    `export(request, target)` → `export_csv_filtered` → `filtered_csv_bytes`: UTF-8 BOM + RFC 4180 rows
    (a field holding `"`, the separator, CR or LF is quoted), `\r\n` line ends; written via `openOutput`.
-   **Share** writes the same bytes to `cacheDir/csv-share/` (emptied first) and returns a `FileProvider`
+   **Share** writes the same bytes to `cacheDir/csv-share/` (emptied first, and when `DataLayer` starts) and returns a `FileProvider`
    URI for `ACTION_SEND`. `csv_bytes` (the Backup row's size and the old FFI `export_csv`) is the same
    export with no filter and commas, pinned by goldens.
    `spent_at` is written as stored (also for a row that needs a date); with `spent_at_date_only` it is the device-zone local date
    (`DeviceZone::local_date`, the same date History and `spent_on` show) as `YYYY/MM/DD`, and text
    with no readable date is written as it is. The rate columns are the stored `exchange_rate` text,
    `rate_source` code (`same`, `ecb`, `ecb_provisional`, `manual`), `rate_date`, and
-   `main_amount_minor` (always integer minor units) with `main_currency_code`; a main-currency row
+   `main_amount_minor` (integer minor units, or with `main_amount_divided` the main amount divided by the main currency's exponent under the default header `main_amount`, which import reads as a decimal) with `main_currency_code`; a main-currency row
    writes `1,same,,<amount>,<main>`.
 3. Import: `importCsv(uri)` reads the document bytes → `store.importCsvSummary(bytes)` → FFI requires UTF-8 →
-   `write::csv_import::expenses_from_csv` (all parsing in Rust): required `amount_minor`, `spent_at`, `tags`
+   `write::csv_import::expenses_from_csv` (all parsing in Rust; the separator is the comma, semicolon or tab seen most often outside quotes in the header line, comma on a tie): required `amount_minor`, `spent_at`, `tags`
    (any order); optional `notes`, `currency_code`, `currency_exponent` and the five rate columns; other
    columns are ignored. Each refusal below is a `Csv*` `ErrorCode` carrying its line and values; the
    quoted texts are its debug detail. A `currency_code` must be a known code (else `line N: unknown currency`), and a
