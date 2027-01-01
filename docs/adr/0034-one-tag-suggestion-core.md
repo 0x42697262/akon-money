@@ -28,9 +28,11 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   digits in a row (accounts, phones, references, dates), a masked account, a line with a bank or
   wallet word (`Bank`, any word ending in `bank`, "of the Philippines") or a `/`, a line that is
   only a bank or wallet name (BDO, BPI, Landbank, Metrobank, GCash, Maya, GoTyme, InstaPay…: a
-  named list used only to keep them out, never to read a page), a label. A trailing ` - <bank>`,
-  `(<bank>)` or bank name, and masked account or phone fragments after a name (`***456`,
-  `+63 9** ***`), are left out; a masked name (`J** D***`) stays as printed; a merchant such as
+  named list used only to keep them out, never to read a page), a label. A trailing ` - <bank>` or
+  `(<bank>)`, a bare listed bank or wallet name after at least one name word (`ANA REYES BPI` →
+  `ANA REYES`, `ANA GCash` → `ANA`; a generic `Savings Bank` is not stripped but makes the line an
+  institution), and masked account or phone fragments after a name (`***456`, `+63 9** ***`), are
+  left out; a masked name (`J** D***`) stays as printed; a merchant such as
   Meralco stays. With only a bank left, the note keeps the generic word. Within 64 characters the payee shortens with "…" and the generic
   word stays. Without a payee the note stays the generic word. On the owner's 34 redacted
   transfer expenses, 32 got a payee, all 32 the labeled recipient, none with a number or a bank
@@ -61,7 +63,9 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
 - **Index and budget** (decision 48): `TagIndex` is built in one pass (part keys → expenses,
   tokens → expenses latest first, tag name words). The FFI `Store` keeps it in a `Cache` and
   rebuilds it only after a write to `expenses`, `expense_tags` or `tags` on its connection (a
-  counter kept by TEMP triggers: connection-only, never in the file, a backup or sync) or a commit
+  counter kept by TEMP triggers: connection-only, never in the file, a backup or sync; creating it
+  writes no row, so a suggestion never moves `total_changes()`, which the sign-in check reads) or a
+  commit
   from another connection (`PRAGMA data_version`); a settings or rate write keeps it, and
   `restore_db` clears it. The Edit form leaves the edited expense out. A test (`crates/store/tests/tag_suggestions.rs`) holds one
   suggestion under 5 ms with 10,000 expenses: 261 µs per suggestion and a 560 ms build in a debug
