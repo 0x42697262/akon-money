@@ -40,6 +40,7 @@ data class SavedRow(
     val unsure: Boolean = false,
     val mainAmountMinor: Long? = null,
     val exactRate: String? = null,
+    val inherited: Boolean = false,
 ) : Serializable {
     val saved: Boolean get() = included && duplicate != DuplicateChoice.Skipped
 
@@ -57,6 +58,7 @@ data class SavedRow(
         currencyCode = code,
         amountMinor = amount,
         unsure = false,
+        inherited = false,
         mainAmountMinor = null,
         exactRate = null,
     ).withRate(null)
@@ -129,6 +131,7 @@ data class SavedReview(
                         payee = parse.payee.takeIf { parse.confirmation != null },
                         foundCurrency = code.takeIf { row.currencySource != ScanCurrencySource.Main },
                         unsure = row.currencySource == ScanCurrencySource.Dollar,
+                        inherited = row.currencyUnsure && row.currencySource != ScanCurrencySource.Dollar,
                         mainAmountMinor = row.mainAmountMinor,
                         exactRate = row.exactRate,
                     )

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.ScanRowFlag
@@ -72,6 +74,8 @@ private val AmountPadding = 4.dp
 private val DottedStroke = 1.dp
 private val DottedGap = 2.dp
 private val SymbolWidth = 28.dp
+private val AmountTouchTarget = 48.dp
+private val MenuMinWidth = 280.dp
 private const val SKIPPED_ALPHA = 0.6f
 private const val UNCHECKED_ALPHA = 0.75f
 
@@ -196,36 +200,45 @@ private fun TitleLine(
 @Composable
 private fun Amount(row: ReviewRowUi, skipped: Boolean, onClick: () -> Unit) {
     val warn = MaterialTheme.akonColors.warn
+    val unsure = row.unsureDollar || row.unsureInherited
     val description = stringResource(R.string.review_currency_amount, row.amountText)
-    Text(
-        text = row.amountText,
-        style = MaterialTheme.typography.bodyLarge,
-        color = if (row.unsureDollar) warn else Color.Unspecified,
-        textDecoration = if (skipped) TextDecoration.LineThrough else null,
+    Box(
         modifier =
         Modifier
-            .outdent(AmountPadding)
+            .touchTarget(AmountTouchTarget, AmountPadding)
             .clip(AmountShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
-            .then(if (row.unsureDollar) Modifier.dottedUnderline(warn) else Modifier)
-            .padding(horizontal = AmountPadding)
-            .testTag(TestTags.SCAN_REVIEW_AMOUNT_PREFIX + row.id),
-    )
+            .testTag(TestTags.SCAN_REVIEW_AMOUNT_PREFIX + row.id)
+            .wrapContentSize(Alignment.Center),
+    ) {
+        Text(
+            text = row.amountText,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (unsure) warn else Color.Unspecified,
+            textDecoration = if (skipped) TextDecoration.LineThrough else null,
+            modifier = if (unsure) Modifier.dottedUnderline(warn) else Modifier,
+        )
+    }
 }
 
-private fun Modifier.outdent(horizontal: Dp): Modifier = layout { measurable, constraints ->
-    val inset = horizontal.roundToPx()
-    val placeable = measurable.measure(constraints)
-    layout((placeable.width - inset - inset).coerceAtLeast(0), placeable.height) { placeable.place(-inset, 0) }
+private fun Modifier.touchTarget(min: Dp, inset: Dp): Modifier = layout { measurable, constraints ->
+    val textWidth = measurable.maxIntrinsicWidth(Constraints.Infinity)
+    val textHeight = measurable.minIntrinsicHeight(textWidth)
+    val width = maxOf(textWidth + inset.roundToPx() * 2, min.roundToPx())
+    val height = maxOf(textHeight, min.roundToPx())
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(textWidth.coerceAtMost(constraints.maxWidth), textHeight.coerceAtMost(constraints.maxHeight)) {
+        placeable.place((textWidth - width) / 2, (textHeight - height) / 2)
+    }
 }
 
 private fun Modifier.dottedUnderline(color: Color): Modifier = drawBehind {
     val y = size.height - DottedStroke.toPx()
     drawLine(
         color = color,
-        start = Offset(AmountPadding.toPx(), y),
-        end = Offset(size.width - AmountPadding.toPx(), y),
+        start = Offset(0f, y),
+        end = Offset(size.width, y),
         strokeWidth = DottedStroke.toPx(),
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(DottedStroke.toPx(), DottedGap.toPx())),
     )
@@ -233,7 +246,11 @@ private fun Modifier.dottedUnderline(color: Color): Modifier = drawBehind {
 
 @Composable
 private fun CurrencyMenu(choices: List<CurrencyChoice>?, actions: CurrencyMenuActions) {
-    DropdownMenu(expanded = choices != null, onDismissRequest = actions.onDismiss) {
+    DropdownMenu(
+        expanded = choices != null,
+        onDismissRequest = actions.onDismiss,
+        modifier = Modifier.widthIn(min = MenuMinWidth),
+    ) {
         CurrencyMenuItems(choices.orEmpty(), actions)
     }
 }
@@ -324,6 +341,7 @@ private fun CurrencyLines(row: ReviewRowUi) {
         null -> Unit
     }
     if (row.unsureDollar) WarmText(stringResource(R.string.review_unsure_dollar))
+    if (row.unsureInherited) WarmText(stringResource(R.string.review_unsure_inherited))
 }
 
 @Composable
@@ -550,6 +568,7 @@ internal fun flagText(flag: ScanRowFlag): Int = when (flag) {
     ScanRowFlag.MoneyReceived -> R.string.review_flag_received
     ScanRowFlag.TransferFailed -> R.string.review_flag_failed
     ScanRowFlag.NotCompleted -> R.string.review_flag_not_completed
+    ScanRowFlag.FractionNotHeld -> R.string.review_flag_fraction
 }
 
 private const val HIGHLIGHT_LABEL = "highlight"

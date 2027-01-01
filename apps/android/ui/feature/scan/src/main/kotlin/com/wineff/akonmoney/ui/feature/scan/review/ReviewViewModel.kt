@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseDraft
+import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.ScanAmount
 import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
 import com.wineff.akonmoney.domain.model.ScanNote
@@ -78,6 +79,7 @@ class ReviewViewModel(
     private val rateBook = ReviewRates(currency, { today }) { code -> eventChannel.send(ReviewEvent.Error(code)) }
     private val recent = MutableStateFlow<List<String>>(emptyList())
     private var undoSnapshot: SavedReview? = null
+    private val seededTimes = mutableMapOf<Long, LocalTime>()
     private var lastNotes: Map<Long, ScanNote> = emptyMap()
     private val eventChannel = Channel<ReviewEvent>(Channel.BUFFERED)
     private val sharedMax: Int = scans.sharedNoteMaxChars()
@@ -336,7 +338,7 @@ class ReviewViewModel(
                     latest.mapRows { row ->
                         when {
                             row.id !in ids -> row
-                            row.currencyCode == code -> row.copy(unsure = false)
+                            row.currencyCode == code -> row.copy(unsure = false, inherited = false)
                             else -> changed[row.id]?.let { amount -> row.inCurrency(code, amount) } ?: row
                         }
                     }
@@ -421,12 +423,14 @@ class ReviewViewModel(
         val index = current.rows.indexOfFirst { it.id == id }
         val row = current.rows.getOrNull(index) ?: return
         val minor = currencyOf(row.currencyCode)
+        val time = timeOf(current, row, entryTime())
+        seededTimes[id] = time
         val seed =
             ExpenseSeed(
                 expression = ReviewStates.input(row.amountMinor, minor),
                 currencyCode = row.currencyCode,
                 date = row.date ?: today,
-                time = timeOf(current, row, entryTime()),
+                time = time,
                 tagIds = row.tagIds.toList(),
                 note = composedNote(row),
             )
@@ -474,21 +478,35 @@ class ReviewViewModel(
         val row = review.value?.rows?.firstOrNull { it.id == id } ?: return
         val typed = result.seed.note.trim()
         val custom = if (typed == composedNote(row)) row.customNote else typed
-        change { current ->
-            current.mapRow(id) {
-                it.copy(
-                    customNote = custom,
-                    amountMinor = result.amountMinor,
-                    currencyCode = result.seed.currencyCode ?: it.currencyCode,
-                    date = result.seed.date ?: it.date,
-                    time = result.seed.time ?: it.time,
-                    tagIds = ArrayList(result.seed.tagIds),
-                    suggested = it.suggested && result.seed.tagIds == it.tagIds.toList(),
-                    included = true,
-                ).withRate(result.rate)
-            }
-        }
+        val seeded = seededTimes.remove(id)
+        change { current -> current.mapRow(id) { merged(it, result, custom, seeded) } }
         flash(id, ReviewMessage.RowUpdated)
+    }
+
+    private fun merged(row: SavedRow, result: DraftResult, custom: String?, seeded: LocalTime?): SavedRow {
+        val code = result.seed.currencyCode ?: row.currencyCode
+        val edited =
+            row.copy(
+                customNote = custom,
+                amountMinor = result.amountMinor,
+                currencyCode = code,
+                date = result.seed.date ?: row.date,
+                time = result.seed.time?.takeIf { it != seeded } ?: row.time,
+                tagIds = ArrayList(result.seed.tagIds),
+                suggested = row.suggested && result.seed.tagIds == row.tagIds.toList(),
+                included = true,
+            )
+        return when {
+            moneyChanged(row, code, result) -> edited.inCurrency(code, result.amountMinor).withRate(result.rate)
+            row.exactRate != null -> edited
+            else -> edited.withRate(result.rate)
+        }
+    }
+
+    private fun moneyChanged(row: SavedRow, code: String, result: DraftResult): Boolean {
+        val exact = row.exactRate?.let { ExchangeRate(it, RateOrigin.Manual, row.date ?: today) }
+        val rateChanged = result.rate != null && result.rate != exact
+        return result.amountMinor != row.amountMinor || code != row.currencyCode || rateChanged
     }
 
     fun addLine(index: Int) {

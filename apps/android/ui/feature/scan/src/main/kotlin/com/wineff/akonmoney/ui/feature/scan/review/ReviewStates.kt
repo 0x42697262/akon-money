@@ -212,6 +212,7 @@ internal object ReviewStates {
             selected = inputs.flags.selection?.contains(row.id) == true,
             conversion = conversionOf(inputs, row),
             unsureDollar = row.unsure,
+            unsureInherited = row.inherited,
         )
     }
 

@@ -189,9 +189,10 @@ internal fun dollarState() = ReviewState(
     requestKey = "scan-4",
     today = TODAY,
     headerDate = RECEIPT_DATE,
-    savedCount = 2,
-    sumText = "$16.50",
-    mainTotalText = "₱959.48",
+    savedCount = 3,
+    sumText = "$16.50 + S$2.20",
+    severalCurrencies = true,
+    mainTotalText = "₱1,054.52",
     rows =
     listOf(
         uiRow(1, "Burger", "$12.50").copy(
@@ -203,6 +204,10 @@ internal fun dollarState() = ReviewState(
             "Fries",
             "$4.00",
         ).copy(conversion = RowConversion.AtRate("₱232.60", RECEIPT_DATE), unsureDollar = true),
+        uiRow(3, "Teh tarik", "S$2.20").copy(
+            conversion = RowConversion.AtRate("₱95.04", RECEIPT_DATE),
+            unsureInherited = true,
+        ),
     ),
 )
 
@@ -797,7 +802,7 @@ class ScanScreenshotTest {
     private companion object {
         const val MENU_ELEVATION = 3
         const val MENU_MARGIN = 16
-        const val MENU_WIDTH = 240
+        const val MENU_WIDTH = 280
         const val MENU_PADDING = 8
         const val PREVIEW_INK = -0xcccccd
         const val PREVIEW_PAPER = -0x0b0b0c

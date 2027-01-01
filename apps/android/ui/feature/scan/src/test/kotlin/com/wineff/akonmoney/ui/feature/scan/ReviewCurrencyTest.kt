@@ -10,6 +10,9 @@ import com.wineff.akonmoney.domain.model.ScanCrop
 import com.wineff.akonmoney.domain.model.ScanCurrencySource
 import com.wineff.akonmoney.domain.model.ScanRow
 import com.wineff.akonmoney.domain.scan.ScanSession
+import com.wineff.akonmoney.ui.core.navigation.DraftResult
+import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
+import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.feature.scan.review.CurrencyChoice
 import com.wineff.akonmoney.ui.feature.scan.review.CurrencyChoiceKind
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewDialog
@@ -40,6 +43,15 @@ import kotlin.test.assertTrue
 
 private val MANILA = ZoneId.of("Asia/Manila")
 private val ENTRY_CLOCK = Clock.fixed(Instant.parse("2026-12-30T01:23:45Z"), MANILA)
+private val NETFLIX_EXACT = ExchangeRate("58.0374", RateOrigin.Manual, RECEIPT_DATE)
+
+private class MovingClock(var now: Instant) : Clock() {
+    override fun getZone(): ZoneId = MANILA
+
+    override fun withZone(zone: ZoneId?): Clock = this
+
+    override fun instant(): Instant = now
+}
 
 private fun foreign(
     name: String,
@@ -66,7 +78,11 @@ class ReviewCurrencyTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.loaded(rows: List<ScanRow>, time: LocalTime? = null): ReviewViewModel {
+    private fun TestScope.loaded(
+        rows: List<ScanRow>,
+        time: LocalTime? = null,
+        clock: Clock = ENTRY_CLOCK,
+    ): ReviewViewModel {
         scans.parse = receipt(rows, total = null).copy(time = time)
         val session = ScanSession(FakeImages(), scans, FakeSettings(), { "PHP" }, QuietNotifications, this) { 0L }
         session.start("/cache/scan/capture-1.jpg", ScanCrop.Full)
@@ -80,11 +96,120 @@ class ReviewCurrencyTest {
                 fakeTags(),
                 fakePreferences(),
                 currency,
-                ENTRY_CLOCK,
+                clock,
             )
         backgroundScope.launch { viewModel.state.collect {} }
         advanceUntilIdle()
         return viewModel
+    }
+
+    private suspend fun TestScope.editedInEditExpense(
+        viewModel: ReviewViewModel,
+        change: (ExpenseSeed) -> ExpenseSeed,
+        amountMinor: Long,
+        rate: ExchangeRate? = null,
+    ) {
+        viewModel.events.test {
+            viewModel.editRow(1)
+            val route = assertIs<Route.NewExpenseForm>(assertIs<ReviewEvent.Navigate>(awaitItem()).route)
+            viewModel.onDraftResult(DraftResult(requireNotNull(route.target), change(route.seed), amountMinor, rate))
+            assertEquals(ReviewEvent.Message(ReviewMessage.RowUpdated), awaitItem())
+        }
+        advanceUntilIdle()
+    }
+
+    private fun netflixExact() = listOf(foreign("Netflix", 1_549, "USD", main = 89_900, exactRate = "58.0374"))
+
+    @Test
+    fun `an amount edited in edit expense drops the screenshot's exact main amount`() = runTest(dispatcher) {
+        val viewModel = loaded(netflixExact())
+        editedInEditExpense(viewModel, { it.copy(expression = "15.94") }, 1_594)
+        assertEquals(RowConversion.AtRate("₱926.91", RECEIPT_DATE), viewModel.state.value.rows.single().conversion)
+        viewModel.save()
+        advanceUntilIdle()
+        val draft = scans.saved.single().single()
+        assertEquals(DraftAmount.Minor(1_594), draft.amount)
+        assertEquals(ExchangeRate("58.15", RateOrigin.Ecb, RECEIPT_DATE), draft.rate)
+    }
+
+    @Test
+    fun `a currency changed in edit expense saves at that currency's rate, never the old exact rate`() =
+        runTest(dispatcher) {
+            val viewModel = loaded(netflixExact())
+            val euro = ExchangeRate("63.10", RateOrigin.Ecb, RECEIPT_DATE)
+            editedInEditExpense(viewModel, { it.copy(currencyCode = "EUR") }, 1_549, euro)
+            assertEquals(RowConversion.AtRate("₱977.42", RECEIPT_DATE), viewModel.state.value.rows.single().conversion)
+            viewModel.save()
+            advanceUntilIdle()
+            val draft = scans.saved.single().single()
+            assertEquals("EUR", draft.currencyCode)
+            assertEquals(euro, draft.rate)
+        }
+
+    @Test
+    fun `a rate set in edit expense wins over the exact rate`() = runTest(dispatcher) {
+        val viewModel = loaded(netflixExact())
+        val manual = ExchangeRate("60", RateOrigin.Manual, RECEIPT_DATE)
+        editedInEditExpense(viewModel, { it }, 1_549, manual)
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(manual, scans.saved.single().single().rate)
+    }
+
+    @Test
+    fun `the exact rate itself back from edit expense keeps the exact main amount`() = runTest(dispatcher) {
+        val viewModel = loaded(netflixExact())
+        editedInEditExpense(viewModel, { it }, 1_549, NETFLIX_EXACT)
+        assertEquals(RowConversion.Exact("₱899.00"), viewModel.state.value.rows.single().conversion)
+    }
+
+    @Test
+    fun `a row opened in edit expense is still saved at the time the review is saved`() = runTest(dispatcher) {
+        val clock = MovingClock(Instant.parse("2026-12-30T01:23:45Z"))
+        val viewModel = loaded(listOf(row("Chicken Adobo", 39_000)), clock = clock)
+        editedInEditExpense(viewModel, { it }, 39_000)
+        clock.now = Instant.parse("2026-12-30T02:05:10Z")
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(LocalTime.of(10, 5), scans.saved.single().single().spentAt.toLocalTime())
+    }
+
+    @Test
+    fun `a time set in edit expense is kept`() = runTest(dispatcher) {
+        val clock = MovingClock(Instant.parse("2026-12-30T01:23:45Z"))
+        val viewModel = loaded(listOf(row("Chicken Adobo", 39_000)), clock = clock)
+        editedInEditExpense(viewModel, { it.copy(time = LocalTime.of(8, 0)) }, 39_000)
+        clock.now = Instant.parse("2026-12-30T02:05:10Z")
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(LocalTime.of(8, 0), scans.saved.single().single().spentAt.toLocalTime())
+    }
+
+    @Test
+    fun `confirming the offered dollar settles the amber amount and keeps its rate`() = runTest(dispatcher) {
+        val viewModel = loaded(listOf(foreign("Burger", 1_250, "USD", ScanCurrencySource.Dollar)))
+        assertTrue(viewModel.state.value.rows.single().unsureDollar)
+        viewModel.openCurrencyMenu(1)
+        advanceUntilIdle()
+        viewModel.setCurrency("USD")
+        advanceUntilIdle()
+        val burger = viewModel.state.value.rows.single()
+        assertEquals(false, burger.unsureDollar)
+        assertEquals(RowConversion.AtRate("₱726.88", RECEIPT_DATE), burger.conversion)
+    }
+
+    @Test
+    fun `a currency taken from the other rows is amber with its own line and the usual menu`() = runTest(dispatcher) {
+        val inherited = foreign("Teh tarik", 220, "SGD", ScanCurrencySource.Rows).copy(currencyUnsure = true)
+        val viewModel = loaded(listOf(foreign("Laksa", 650, "SGD"), inherited))
+        assertEquals(listOf(false, true), viewModel.state.value.rows.map { it.unsureInherited })
+        assertEquals(listOf(false, false), viewModel.state.value.rows.map { it.unsureDollar })
+        viewModel.openCurrencyMenu(2)
+        advanceUntilIdle()
+        assertEquals(CurrencyChoiceKind.Found, viewModel.state.value.currencyChoices.first().kind)
+        viewModel.setCurrency("PHP")
+        advanceUntilIdle()
+        assertEquals(false, viewModel.state.value.rows[1].unsureInherited)
     }
 
     private fun mixed() = listOf(

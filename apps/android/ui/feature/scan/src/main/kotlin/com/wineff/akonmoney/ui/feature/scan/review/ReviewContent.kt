@@ -109,9 +109,7 @@ fun ReviewContent(
 private fun ReviewTopBar(state: ReviewState, actions: ReviewActions) {
     if (state.selecting) {
         TopAppBar(
-            title = {
-                Text(text = pluralStringResource(R.plurals.review_selected, state.selectedCount, state.selectedCount))
-            },
+            title = { Text(text = stringResource(R.string.review_title)) },
             navigationIcon = {
                 IconButton(onClick = actions.onEndSelection) {
                     Icon(AkonIcons.Close, contentDescription = stringResource(R.string.scan_close))
@@ -229,7 +227,8 @@ private fun SelectionBar(state: ReviewState, actions: ReviewActions) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
     ) {
         Row(
-            modifier = Modifier.padding(start = MaterialTheme.padding.medium),
+            modifier =
+            Modifier.padding(start = MaterialTheme.padding.medium, end = MaterialTheme.padding.small),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -242,9 +241,6 @@ private fun SelectionBar(state: ReviewState, actions: ReviewActions) {
                 enabled = state.selectedCount > 0,
                 modifier = Modifier.testTag(TestTags.SCAN_REVIEW_SELECT_CURRENCY),
             ) { Text(text = stringResource(R.string.review_set_currency)) }
-            IconButton(onClick = actions.onEndSelection) {
-                Icon(AkonIcons.Close, contentDescription = stringResource(R.string.scan_close))
-            }
         }
     }
 }

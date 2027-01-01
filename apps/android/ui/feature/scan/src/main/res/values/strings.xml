@@ -93,6 +93,8 @@
     <string name="review_rate_on">≈ %1$s at the %2$s rate</string>
     <string name="review_rate_exact">= %1$s from the screenshot (exact)</string>
     <string name="review_rate_missing">No %1$s rate yet · tap the row to set one</string>
+    <string name="review_flag_fraction">Has more decimals than its currency uses: check the amount and the currency</string>
+    <string name="review_unsure_inherited">Currency taken from the other rows · tap the amount</string>
     <string name="review_unsure_dollar">\"$\" could be another dollar · tap the amount</string>
     <string name="review_currency_amount">%1$s, change the currency</string>
     <string name="review_currency_found">Found on the screenshot</string>
