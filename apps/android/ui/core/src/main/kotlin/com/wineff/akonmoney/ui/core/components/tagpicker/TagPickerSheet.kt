@@ -126,7 +126,9 @@ fun TagPickerContent(
         )
         if (mode == TagPickMode.Filter) FilterLegend()
         CategoryChips(pickerCategories(groups), state.category, actions.onCategory)
-        if (picked.isNotEmpty() || hidden.isNotEmpty()) SelectedTagChips(picked, actions.onRemove, hidden = hidden)
+        if (picked.isNotEmpty() || hidden.isNotEmpty()) {
+            SelectedTagChips(picked, actions.onRemove, hidden = hidden, mode = mode)
+        }
         LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
             if (sections.isEmpty()) {
                 item {
@@ -211,22 +213,35 @@ fun SelectedTagChips(
     modifier: Modifier = Modifier,
     chipTestTagPrefix: String = TestTags.TAG_PICKER_PINNED_PREFIX,
     hidden: List<Tag> = emptyList(),
+    mode: TagPickMode = TagPickMode.Pick,
     trailing: @Composable FlowRowScope.() -> Unit = {},
 ) {
+    val filtering = mode == TagPickMode.Filter
     FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(PickerSpacing)) {
-        picked.forEach { tag -> TagFilterChip(tag, hidden = false, onRemove, chipTestTagPrefix) }
-        hidden.forEach { tag -> TagFilterChip(tag, hidden = true, onRemove, chipTestTagPrefix) }
+        val only = if (filtering) stringResource(R.string.tag_picker_state_only) else null
+        val off = if (filtering) stringResource(R.string.tag_picker_state_hidden) else null
+        picked.forEach { tag -> TagFilterChip(tag, hidden = false, onRemove, chipTestTagPrefix, only) }
+        hidden.forEach { tag -> TagFilterChip(tag, hidden = true, onRemove, chipTestTagPrefix, off) }
         trailing()
     }
 }
 
 @Composable
-fun TagFilterChip(tag: Tag, hidden: Boolean, onRemove: (Long) -> Unit, testTagPrefix: String) {
+fun TagFilterChip(
+    tag: Tag,
+    hidden: Boolean,
+    onRemove: (Long) -> Unit,
+    testTagPrefix: String,
+    stateLabel: String? = null,
+) {
     val colors = MaterialTheme.colorScheme
     InputChip(
         selected = true,
         onClick = { onRemove(tag.id) },
-        modifier = Modifier.testTag(testTagPrefix + tag.id),
+        modifier =
+        Modifier
+            .testTag(testTagPrefix + tag.id)
+            .then(if (stateLabel == null) Modifier else Modifier.semantics { stateDescription = stateLabel }),
         label = {
             Text(
                 text = tag.name,

@@ -54,6 +54,7 @@ fun TagField(
                 onRemove = onRemove,
                 chipTestTagPrefix = TestTags.TAG_FIELD_CHIP_PREFIX,
                 hidden = hidden,
+                mode = mode,
             ) {
                 if (empty) {
                     val placeholder = if (mode ==

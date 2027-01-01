@@ -70,7 +70,7 @@
     <string name="tag_picker_filter_legend">Tap a tag: ✓ only these → ✕ hide these → off</string>
     <string name="tag_picker_state_only">Only these</string>
     <string name="tag_picker_state_hidden">Hidden</string>
-    <string name="tag_picker_state_off">Off</string>
+    <string name="tag_picker_state_off">Not selected</string>
     <string name="tag_field_choose">Choose tags</string>
     <string name="tag_field_all">All tags</string>
     <string name="tag_field_none">No tags</string>

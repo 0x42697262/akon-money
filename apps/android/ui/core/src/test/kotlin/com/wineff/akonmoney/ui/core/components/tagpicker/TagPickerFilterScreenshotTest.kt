@@ -11,6 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties.StateDescription
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -137,5 +140,57 @@ class TagPickerFilterScreenshotTest {
                 Surface(color = MaterialTheme.colorScheme.surface) { content() }
             }
         }
+    }
+
+    @Test
+    fun `filter rows and chips announce only these, hidden and not selected`() {
+        composeRule.setContent {
+            var state by remember { mutableStateOf(TagPickerState(emptyList())) }
+            AkonTheme(themeMode = ThemeMode.Light) {
+                Column {
+                    TagField(
+                        pickedTags(GROUPS, state),
+                        excludedTags(GROUPS, state),
+                        TagPickMode.Filter,
+                        {},
+                        { state = state.remove(it) },
+                    )
+                    TagPickerContent(
+                        title = "Filter by tags",
+                        groups = GROUPS,
+                        state = state,
+                        actions = TagPickerActions(onToggle = { state = state.cycle(it) }),
+                        mode = TagPickMode.Filter,
+                    )
+                }
+            }
+        }
+        val row = TestTags.TAG_PICKER_ROW_PREFIX + POWER.id
+
+        composeRule.onNodeWithTag(row).assert(SemanticsMatcher.expectValue(StateDescription, "Not selected"))
+        composeRule.onNodeWithTag(row).performClick()
+        composeRule.onNodeWithTag(row).assert(SemanticsMatcher.expectValue(StateDescription, "Only these"))
+        composeRule.onNodeWithTag(TestTags.TAG_FIELD_CHIP_PREFIX + POWER.id)
+            .assert(SemanticsMatcher.expectValue(StateDescription, "Only these"))
+        composeRule.onNodeWithTag(TestTags.TAG_PICKER_PINNED_PREFIX + POWER.id)
+            .assert(SemanticsMatcher.expectValue(StateDescription, "Only these"))
+        composeRule.onNodeWithTag(row).performClick()
+        composeRule.onNodeWithTag(row).assert(SemanticsMatcher.expectValue(StateDescription, "Hidden"))
+        composeRule.onNodeWithTag(TestTags.TAG_FIELD_CHIP_PREFIX + POWER.id)
+            .assert(SemanticsMatcher.expectValue(StateDescription, "Hidden"))
+        composeRule.onNodeWithTag(TestTags.TAG_PICKER_PINNED_PREFIX + POWER.id)
+            .assert(SemanticsMatcher.expectValue(StateDescription, "Hidden"))
+    }
+
+    @Test
+    fun `chips in pick mode announce no filter state`() {
+        composeRule.setContent {
+            AkonTheme(themeMode = ThemeMode.Light) {
+                TagPickerContent("Tags", GROUPS, TagPickerState(listOf(POWER.id)), TagPickerActions())
+            }
+        }
+
+        composeRule.onNodeWithTag(TestTags.TAG_PICKER_PINNED_PREFIX + POWER.id)
+            .assert(SemanticsMatcher.keyNotDefined(StateDescription))
     }
 }
