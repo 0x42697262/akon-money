@@ -173,6 +173,10 @@ pub struct CsvColumnConfig {
     pub amount_minor_divided: bool,
     #[serde(default)]
     pub spent_at_date_only: bool,
+    /// Write the main amount divided by the main currency's exponent, under the default header
+    /// `main_amount` so an import reads it back as a decimal.
+    #[serde(default)]
+    pub main_amount_divided: bool,
 }
 
 /// Which expenses a CSV export keeps: local dates in the device zone (inclusive), any of the

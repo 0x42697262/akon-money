@@ -466,6 +466,7 @@ pub struct CsvColumnConfigOut {
     pub tags_as_ids: bool,
     pub amount_minor_divided: bool,
     pub spent_at_date_only: bool,
+    pub main_amount_divided: bool,
 }
 
 impl From<models::CsvColumnConfig> for CsvColumnConfigOut {
@@ -476,6 +477,7 @@ impl From<models::CsvColumnConfig> for CsvColumnConfigOut {
             tags_as_ids: config.tags_as_ids,
             amount_minor_divided: config.amount_minor_divided,
             spent_at_date_only: config.spent_at_date_only,
+            main_amount_divided: config.main_amount_divided,
         }
     }
 }
@@ -488,6 +490,7 @@ impl From<CsvColumnConfigOut> for models::CsvColumnConfig {
             tags_as_ids: config.tags_as_ids,
             amount_minor_divided: config.amount_minor_divided,
             spent_at_date_only: config.spent_at_date_only,
+            main_amount_divided: config.main_amount_divided,
         }
     }
 }

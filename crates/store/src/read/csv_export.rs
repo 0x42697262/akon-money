@@ -9,9 +9,10 @@ use zone::DeviceZone;
 
 use crate::constants::{
     CSV_COMMA, CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
-    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_ID, CSV_HEADER_MAIN_AMOUNT_MINOR,
-    CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES, CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT,
-    CSV_HEADER_TAGS, CSV_MINUS_SIGN, CSV_PREVIEW_ROWS, CSV_SEMICOLON, CSV_TAB, SLASH_DATE_FORMAT, UTF8_BOM,
+    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_ID, CSV_HEADER_MAIN_AMOUNT,
+    CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES, CSV_HEADER_RATE_DATE,
+    CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS, CSV_MINUS_SIGN, CSV_PREVIEW_ROWS, CSV_SEMICOLON,
+    CSV_TAB, SLASH_DATE_FORMAT, UTF8_BOM,
 };
 use crate::error::{ErrorCode, StoreError};
 use crate::models::{CsvColumnConfig, CsvColumnKey, CsvExportFilter, CsvExportSummary, CsvSeparator, ExpenseRecord};
@@ -61,8 +62,21 @@ impl CsvColumnKey {
             Self::ExchangeRate => expense.exchange_rate.clone(),
             Self::RateSource => expense.rate_source.clone(),
             Self::RateDate => expense.rate_date.clone(),
+            Self::MainAmountMinor if config.main_amount_divided => {
+                divide_minor_by_exponent(expense.main_amount_minor, expense.main_currency_exponent)
+            }
             Self::MainAmountMinor => expense.main_amount_minor.to_string(),
             Self::MainCurrencyCode => expense.main_currency_code.clone(),
+        }
+    }
+}
+
+impl CsvColumnConfig {
+    fn default_header(&self) -> &'static str {
+        if self.key == CsvColumnKey::MainAmountMinor && self.main_amount_divided {
+            CSV_HEADER_MAIN_AMOUNT
+        } else {
+            self.key.default_header()
         }
     }
 }
@@ -91,6 +105,7 @@ pub fn default_columns() -> Vec<CsvColumnConfig> {
         tags_as_ids: false,
         amount_minor_divided: false,
         spent_at_date_only: false,
+        main_amount_divided: false,
     })
     .collect()
 }
@@ -200,7 +215,7 @@ fn header_line(columns: &[CsvColumnConfig], separator: CsvSeparator) -> Result<S
         .iter()
         .map(|column| {
             let header = column.header.trim();
-            escape_field_with(if header.is_empty() { column.key.default_header() } else { header }, delimiter)
+            escape_field_with(if header.is_empty() { column.default_header() } else { header }, delimiter)
         })
         .collect::<Vec<_>>()
         .join(&delimiter.to_string()))
@@ -323,6 +338,7 @@ mod tests {
             tags_as_ids: false,
             amount_minor_divided: false,
             spent_at_date_only: false,
+            main_amount_divided: false,
         }
     }
 
@@ -792,5 +808,25 @@ mod tests {
                 .unwrap();
 
         assert_eq!(bytes, b"\xEF\xBB\xBFdate\r\n2026-11-01\r\n".to_vec());
+    }
+
+    #[test]
+    fn the_main_amount_divides_by_the_main_exponent_under_its_own_header_only_when_asked() {
+        let mut divided = col(CsvColumnKey::MainAmountMinor, "");
+        divided.main_amount_divided = true;
+        let yen_main =
+            ExpenseRecord { main_currency_code: "JPY".into(), main_currency_exponent: 0, ..rec(7_100, "", vec![]) };
+        let rows = [rec(7_100, "", vec![]), rec(-5, "", vec![]), yen_main];
+
+        let csv =
+            expenses_to_csv_with_columns(&rows, &[divided.clone(), col(CsvColumnKey::MainAmountMinor, "")], &manila())
+                .unwrap();
+
+        assert_eq!(
+            csv.lines().collect::<Vec<_>>(),
+            vec!["main_amount,main_amount_minor", "71.00,7100", "-0.05,-5", "7100,7100"]
+        );
+        let renamed = CsvColumnConfig { header: "PHP".into(), ..divided };
+        assert_eq!(expenses_to_csv_with_columns(&rows[..1], &[renamed], &manila()).unwrap(), "PHP\r\n71.00\r\n");
     }
 }

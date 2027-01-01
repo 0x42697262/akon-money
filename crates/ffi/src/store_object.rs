@@ -2120,6 +2120,7 @@ mod tests {
                 tags_as_ids: false,
                 amount_minor_divided: false,
                 spent_at_date_only: true,
+                main_amount_divided: false,
             }]
         };
         let exported = |zone: &str| -> Vec<String> {
@@ -2142,6 +2143,7 @@ mod tests {
                 tags_as_ids: false,
                 amount_minor_divided: true,
                 spent_at_date_only: true,
+                main_amount_divided: false,
             })
             .collect()
     }
@@ -2203,6 +2205,58 @@ mod tests {
         );
         drop(store);
         remove_if_present(path);
+    }
+
+    #[test]
+    fn a_divided_main_amount_crosses_the_ffi_and_comes_back_on_import() {
+        let (store, path) = new_store("csv-main-divided.db");
+        store.create_expense(expense_at(7_100, "2026-03-15T10:00:00+08:00"), MANILA.into()).unwrap();
+        let columns = vec![
+            CsvColumnConfigOut {
+                key: CsvColumnKeyInput::AmountMinor,
+                header: String::new(),
+                tags_as_ids: false,
+                amount_minor_divided: true,
+                spent_at_date_only: false,
+                main_amount_divided: false,
+            },
+            CsvColumnConfigOut {
+                key: CsvColumnKeyInput::MainAmountMinor,
+                header: String::new(),
+                tags_as_ids: false,
+                amount_minor_divided: false,
+                spent_at_date_only: false,
+                main_amount_divided: true,
+            },
+            CsvColumnConfigOut {
+                key: CsvColumnKeyInput::SpentAt,
+                header: String::new(),
+                tags_as_ids: false,
+                amount_minor_divided: false,
+                spent_at_date_only: false,
+                main_amount_divided: false,
+            },
+            CsvColumnConfigOut {
+                key: CsvColumnKeyInput::Tags,
+                header: String::new(),
+                tags_as_ids: false,
+                amount_minor_divided: false,
+                spent_at_date_only: false,
+                main_amount_divided: false,
+            },
+        ];
+
+        let bytes =
+            store.export_csv_filtered(columns, no_filter(), CsvSeparatorInput::Semicolon, MANILA.into()).unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert_eq!(text.lines().nth(1), Some("71.00;71.00;2026-03-15T10:00:00+08:00;"));
+        assert!(text.contains("amount_minor;main_amount;spent_at;tags"));
+        let (other, other_path) = new_store("csv-main-divided-import.db");
+        assert_eq!(other.import_csv(bytes).unwrap(), 1);
+        drop(store);
+        drop(other);
+        remove_if_present(path);
+        remove_if_present(other_path);
     }
 
     const NEEDS_A_DATE: [&str; 6] = [

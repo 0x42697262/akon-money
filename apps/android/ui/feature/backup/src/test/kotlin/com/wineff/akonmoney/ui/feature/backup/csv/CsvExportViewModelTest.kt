@@ -158,7 +158,7 @@ class CsvExportViewModelTest {
         val request = repository.summaries.last()
         assertEquals(
             listOf(
-                CsvColumn(CsvColumnKey.MainAmountMinor, ""),
+                CsvColumn(CsvColumnKey.MainAmountMinor, "", mainAmountDivided = true),
                 CsvColumn(CsvColumnKey.SpentAt, "", spentAtDateOnly = true),
                 CsvColumn(CsvColumnKey.Notes, "Memo"),
             ),

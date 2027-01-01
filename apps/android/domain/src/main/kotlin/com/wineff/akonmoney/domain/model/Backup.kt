@@ -36,4 +36,5 @@ data class CsvColumn(
     val tagsAsIds: Boolean = false,
     val amountMinorDivided: Boolean = false,
     val spentAtDateOnly: Boolean = false,
+    val mainAmountDivided: Boolean = false,
 )

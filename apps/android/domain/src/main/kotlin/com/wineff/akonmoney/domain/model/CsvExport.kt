@@ -23,6 +23,7 @@ data class CsvLayout(val columns: List<CsvColumnChoice>, val format: CsvFormat) 
             tagsAsIds = choice.key == CsvColumnKey.Tags && format.tagsAsIds,
             amountMinorDivided = choice.key == CsvColumnKey.AmountMinor && format.amountsDivided,
             spentAtDateOnly = choice.key == CsvColumnKey.SpentAt && format.dateOnly,
+            mainAmountDivided = choice.key == CsvColumnKey.MainAmountMinor && format.amountsDivided,
         )
     }
 

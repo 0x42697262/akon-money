@@ -68,7 +68,11 @@ private class MemoryStreams : DocumentStreams {
 class CsvExportRepositoryTest {
     private val request =
         CsvExportRequest(
-            columns = listOf(CsvColumn(CsvColumnKey.SpentAt, "date", spentAtDateOnly = true)),
+            columns =
+            listOf(
+                CsvColumn(CsvColumnKey.SpentAt, "date", spentAtDateOnly = true),
+                CsvColumn(CsvColumnKey.MainAmountMinor, "", mainAmountDivided = true),
+            ),
             filter =
             CsvExportFilter(
                 from = LocalDate.of(2026, 11, 1),
@@ -97,7 +101,10 @@ class CsvExportRepositoryTest {
         assertEquals(BYTES.toList(), streams.written.getValue("content://out").toList())
         assertEquals(List(2) { Triple(expectedFilter, CsvSeparatorInput.SEMICOLON, MANILA.id) }, store.calls)
         assertEquals(
-            listOf(CsvColumnConfigOut(CsvColumnKeyInput.SPENT_AT, "date", false, false, true)),
+            listOf(
+                CsvColumnConfigOut(CsvColumnKeyInput.SPENT_AT, "date", false, false, true, false),
+                CsvColumnConfigOut(CsvColumnKeyInput.MAIN_AMOUNT_MINOR, "", false, false, false, true),
+            ),
             store.columns.single(),
         )
         dir.deleteRecursively()

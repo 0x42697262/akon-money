@@ -163,7 +163,8 @@ internal fun CsvColumnConfigOut.toDomain(): CsvColumn = CsvColumn(
     tagsAsIds = tagsAsIds,
     amountMinorDivided = amountMinorDivided,
     spentAtDateOnly = spentAtDateOnly,
+    mainAmountDivided = mainAmountDivided,
 )
 
 internal fun CsvColumn.toInput(): CsvColumnConfigOut =
-    CsvColumnConfigOut(csvKeys.getValue(key), header, tagsAsIds, amountMinorDivided, spentAtDateOnly)
+    CsvColumnConfigOut(csvKeys.getValue(key), header, tagsAsIds, amountMinorDivided, spentAtDateOnly, mainAmountDivided)

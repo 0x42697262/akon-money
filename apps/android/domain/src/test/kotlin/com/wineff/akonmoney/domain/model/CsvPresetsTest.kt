@@ -33,6 +33,29 @@ class CsvPresetsTest {
     }
 
     @Test
+    fun `amounts as 1234_50 divide both amount columns and the main currency preset uses it`() {
+        val columns = CsvPresets.layout(CsvBuiltInPreset.MainCurrencyOnly).exportColumns()
+        val undivided =
+            CsvLayout.of(
+                listOf(CsvColumnKey.AmountMinor, CsvColumnKey.MainAmountMinor),
+                CsvFormat(amountsDivided = false),
+            )
+
+        assertEquals(CsvColumn(CsvColumnKey.MainAmountMinor, "", mainAmountDivided = true), columns.last())
+        assertEquals(
+            listOf(CsvColumn(CsvColumnKey.AmountMinor, ""), CsvColumn(CsvColumnKey.MainAmountMinor, "")),
+            undivided.exportColumns(),
+        )
+        assertEquals(
+            listOf(
+                CsvColumn(CsvColumnKey.AmountMinor, "", amountMinorDivided = true),
+                CsvColumn(CsvColumnKey.MainAmountMinor, "", mainAmountDivided = true),
+            ),
+            undivided.copy(format = CsvFormat(amountsDivided = true)).exportColumns(),
+        )
+    }
+
+    @Test
     fun `the main currency preset exports date note tags and the main amount`() {
         assertEquals(
             listOf(CsvColumnKey.SpentAt, CsvColumnKey.Notes, CsvColumnKey.Tags, CsvColumnKey.MainAmountMinor),
@@ -64,7 +87,7 @@ class CsvPresetsTest {
             listOf(
                 CsvColumn(CsvColumnKey.Notes, "Memo"),
                 CsvColumn(CsvColumnKey.Tags, "", tagsAsIds = true),
-                CsvColumn(CsvColumnKey.MainAmountMinor, ""),
+                CsvColumn(CsvColumnKey.MainAmountMinor, "", mainAmountDivided = true),
             ),
             layout.exportColumns(),
         )

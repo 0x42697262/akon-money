@@ -6,9 +6,9 @@ use rusqlite::Connection;
 
 use crate::constants::{
     ACCEPTED_BARE_DATE_FORMATS, BARE_DATE_FORMAT, BOM_CHAR, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
-    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_MAIN_AMOUNT_MINOR,
+    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_MAIN_AMOUNT, CSV_HEADER_MAIN_AMOUNT_MINOR,
     CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES, CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT,
-    CSV_HEADER_TAGS, DECIMAL_BASE, MAX_CURRENCY_EXPONENT,
+    CSV_HEADER_TAGS, CSV_IMPORT_SEPARATORS, DECIMAL_BASE, MAX_CURRENCY_EXPONENT,
 };
 use crate::currency::{lookup, Currency};
 use crate::error::{as_param, ErrorCode, StoreError};
@@ -36,6 +36,9 @@ pub struct CsvImportExpense {
     pub main_currency: Option<&'static Currency>,
     /// The `main_amount_minor` column the exporter wrote.
     pub main_amount_minor: Option<u64>,
+    /// The `main_amount` column (the main amount divided by the main currency's exponent), read
+    /// in that exponent when the row is imported.
+    pub main_amount_divided: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,6 +77,7 @@ pub fn import_rows_summary(
     let main = write::currency::main_currency(&tx)?;
     let mut summary = CsvImportSummary { imported: 0, created_tags: 0 };
     for row in rows {
+        let row = with_divided_main_amount(row, main)?;
         if let Some(row_main) = row.main_currency.filter(|row_main| row_main.code != main.code) {
             return Err(StoreError::Validation(ErrorCode::CsvMainCurrencyMismatch {
                 line: as_param(row.line),
@@ -113,6 +117,17 @@ pub fn import_rows_summary(
     crate::sync::capture::flush(&tx, now)?;
     tx.commit()?;
     Ok(summary)
+}
+
+fn with_divided_main_amount(row: CsvImportExpense, main: &'static Currency) -> Result<CsvImportExpense, StoreError> {
+    let Some(text) = row.main_amount_divided.as_deref().filter(|_| row.main_amount_minor.is_none()) else {
+        return Ok(row);
+    };
+    let line = as_param(row.line);
+    let exponent = row.main_currency.unwrap_or(main).exponent;
+    let parsed = parse_amount_minor(text, exponent, line)
+        .map_err(|_| StoreError::Validation(ErrorCode::CsvMainAmountInvalid { line }))?;
+    Ok(CsvImportExpense { main_amount_minor: Some(parsed), ..row })
 }
 
 fn check_main_row(row: &CsvImportExpense, main: &'static Currency) -> Result<(), StoreError> {
@@ -246,6 +261,7 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
         source: optional_header_index(headers, CSV_HEADER_RATE_SOURCE),
         date: optional_header_index(headers, CSV_HEADER_RATE_DATE),
         main_amount: optional_header_index(headers, CSV_HEADER_MAIN_AMOUNT_MINOR),
+        main_amount_divided: optional_header_index(headers, CSV_HEADER_MAIN_AMOUNT),
         main_currency: optional_header_index(headers, CSV_HEADER_MAIN_CURRENCY_CODE),
     };
 
@@ -307,6 +323,7 @@ pub fn expenses_from_csv(input: &str) -> Result<Vec<CsvImportExpense>, StoreErro
             rate,
             main_currency,
             main_amount_minor,
+            main_amount_divided: non_blank(field(row, rate_columns.main_amount_divided)).map(str::to_string),
         });
     }
     Ok(expenses)
@@ -317,6 +334,7 @@ struct RateColumns {
     source: Option<usize>,
     date: Option<usize>,
     main_amount: Option<usize>,
+    main_amount_divided: Option<usize>,
     main_currency: Option<usize>,
 }
 
@@ -424,7 +442,34 @@ fn field_required<'a>(row: &'a [String], index: usize, name: &str, line: i64) ->
         .ok_or_else(|| StoreError::Validation(ErrorCode::CsvFieldRequired { line, column: name.to_string() }))
 }
 
+/// The separator of a file: whichever of comma, semicolon and tab appears most often outside quotes
+/// in its header line (comma on a tie or when none does).
+fn separator_of(input: &str) -> char {
+    let mut counts = [0_usize; 3];
+    let mut in_quotes = false;
+    for ch in input.chars() {
+        if !in_quotes && (ch == '\r' || ch == '\n') {
+            break;
+        }
+        if ch == '"' {
+            in_quotes = !in_quotes;
+        } else if !in_quotes {
+            for (count, separator) in counts.iter_mut().zip(CSV_IMPORT_SEPARATORS) {
+                if ch == separator {
+                    *count = count.saturating_add(1);
+                }
+            }
+        }
+    }
+    CSV_IMPORT_SEPARATORS
+        .into_iter()
+        .zip(counts)
+        .fold((',', 0), |best, (separator, count)| if count > best.1 { (separator, count) } else { best })
+        .0
+}
+
 fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, StoreError> {
+    let separator = separator_of(input);
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut field = String::new();
@@ -440,7 +485,7 @@ fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, StoreError> {
                 chars.next();
             }
             '"' => in_quotes = !in_quotes,
-            ',' if !in_quotes => {
+            _ if ch == separator && !in_quotes => {
                 row.push(std::mem::take(&mut field));
             }
             '\r' if !in_quotes => {
@@ -1116,6 +1161,148 @@ mod tests {
                 crate::read::expenses::all(&target).unwrap().into_iter().map(|row| row.spent_at).collect();
             dates.sort();
             assert_eq!(dates, vec!["0000-01-01", "9999-12-31"], "{zone_id}");
+        }
+    }
+
+    fn columns_of(
+        keys: &[crate::models::CsvColumnKey],
+        divided: bool,
+        date_only: bool,
+    ) -> Vec<crate::models::CsvColumnConfig> {
+        keys.iter()
+            .map(|key| crate::models::CsvColumnConfig {
+                key: *key,
+                header: String::new(),
+                tags_as_ids: false,
+                amount_minor_divided: divided && *key == crate::models::CsvColumnKey::AmountMinor,
+                spent_at_date_only: date_only && *key == crate::models::CsvColumnKey::SpentAt,
+                main_amount_divided: divided && *key == crate::models::CsvColumnKey::MainAmountMinor,
+            })
+            .collect()
+    }
+
+    fn export_with(
+        conn: &Connection,
+        columns: &[crate::models::CsvColumnConfig],
+        separator: crate::models::CsvSeparator,
+    ) -> String {
+        let bytes = crate::read::csv_export::filtered_csv_bytes(
+            conn,
+            columns,
+            &crate::models::CsvExportFilter::default(),
+            separator,
+            &zone::DeviceZone::parse("Asia/Manila").unwrap(),
+        )
+        .unwrap();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    const SEPARATORS: [crate::models::CsvSeparator; 3] =
+        [crate::models::CsvSeparator::Comma, crate::models::CsvSeparator::Semicolon, crate::models::CsvSeparator::Tab];
+
+    #[test]
+    fn a_divided_main_amount_is_read_back_in_the_main_currency_exponent() {
+        let source = usd_jpy_and_peso();
+        let mut columns = crate::read::csv_export::default_columns();
+        for column in &mut columns {
+            column.amount_minor_divided = true;
+            column.main_amount_divided = true;
+            column.header.clear();
+        }
+        let csv = export_with(&source, &columns, crate::models::CsvSeparator::Comma);
+        assert!(csv.contains(",main_amount,"), "{csv}");
+        let mut target = mem();
+
+        import_text(&mut target, &csv).unwrap();
+
+        assert_eq!(kept(&target), kept(&source));
+    }
+
+    #[test]
+    fn a_divided_main_amount_that_is_not_a_decimal_of_the_main_currency_is_refused() {
+        let header = "tags,spent_at,amount_minor,currency_code,exchange_rate,rate_source,rate_date,main_amount,main_currency_code";
+        for row in [
+            ",2026-07-07,20.00,USD,63.813,manual,2026-07-07,1276.261,PHP",
+            ",2026-07-07,20.00,USD,63.813,manual,2026-07-07,abc,PHP",
+        ] {
+            let mut target = mem();
+            let err = import_text(&mut target, &format!("{header}\r\n{row}\r\n")).unwrap_err();
+            assert_eq!(err.to_string(), "line 2: main_amount_minor is invalid", "{row}");
+        }
+    }
+
+    #[test]
+    fn semicolon_and_tab_files_import_like_comma_files() {
+        for separator in [";", "\t"] {
+            let csv = ["amount_minor", "spent_at", "tags", "notes"].join(separator)
+                + "\r\n"
+                + &["125.50", "2026-01-05", "\"Coffee, Snacks\"", "a, b"].join(separator)
+                + "\r\n";
+            let mut target = mem();
+
+            let summary = import_text(&mut target, &csv).unwrap();
+
+            assert_eq!(summary.imported, 1, "{separator:?}");
+            let row = crate::read::expenses::all(&target).unwrap().remove(0);
+            assert_eq!((row.amount_minor, row.notes.as_str()), (12_550, "a, b"), "{separator:?}");
+            assert_eq!(row.tags.len(), 2, "{separator:?}");
+        }
+    }
+
+    #[test]
+    fn every_importable_preset_round_trips_with_every_separator() {
+        use crate::models::CsvColumnKey as Key;
+        let reimportable = [
+            Key::AmountMinor,
+            Key::CurrencyCode,
+            Key::CurrencyExponent,
+            Key::Notes,
+            Key::SpentAt,
+            Key::Tags,
+            Key::ExchangeRate,
+            Key::RateSource,
+            Key::RateDate,
+            Key::MainAmountMinor,
+            Key::MainCurrencyCode,
+        ];
+        let spreadsheet = [Key::SpentAt, Key::Notes, Key::AmountMinor, Key::CurrencyCode, Key::Tags];
+        let main_only = [Key::SpentAt, Key::Notes, Key::Tags, Key::MainAmountMinor];
+        let mut pesos = mem();
+        for (amount, note, spent_at) in
+            [(12_345, "Lunch; with \"friends\"", "2026-07-09T12:00:00+08:00"), (99, "Tab\there", "2026-07-10")]
+        {
+            let expense = NewExpense {
+                amount_minor: amount,
+                notes: note.into(),
+                spent_at: spent_at.into(),
+                ..Default::default()
+            };
+            crate::write::expenses::create(&mut pesos, &expense, fixed_now()).unwrap();
+        }
+        let source = usd_jpy_and_peso();
+        let dated = |conn: &Connection| -> Vec<(String, i64, String, String)> {
+            let mut rows: Vec<_> = crate::read::expenses::all(conn)
+                .unwrap()
+                .into_iter()
+                .map(|row| (row.currency_code, row.amount_minor, row.notes, row.spent_at.chars().take(10).collect()))
+                .collect();
+            rows.sort();
+            rows
+        };
+
+        for separator in SEPARATORS {
+            let mut target = mem();
+            import_text(&mut target, &export_with(&source, &columns_of(&reimportable, false, false), separator))
+                .unwrap();
+            assert_eq!(kept(&target), kept(&source), "re-importable {separator:?}");
+
+            let mut target = mem();
+            import_text(&mut target, &export_with(&pesos, &columns_of(&spreadsheet, true, true), separator)).unwrap();
+            assert_eq!(dated(&target), dated(&pesos), "spreadsheet {separator:?}");
+
+            let err = import_text(&mut mem(), &export_with(&pesos, &columns_of(&main_only, true, true), separator))
+                .unwrap_err();
+            assert_eq!(err.to_string(), "CSV requires 'amount_minor' column", "main currency only {separator:?}");
         }
     }
 }
