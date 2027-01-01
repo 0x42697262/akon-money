@@ -522,6 +522,9 @@ struct Stamp {
 }
 
 const STAMP_TABLE: &str = "akon_tag_index_writes";
+/// The counter's one row, written only by the triggers: creating the counter writes no row, so a
+/// suggestion never moves `total_changes()` (the sign-in check in `ffi::sync::client` reads it).
+const STAMP_ROW: i64 = 1;
 const STAMP_TRIGGER_PREFIX: &str = "akon_tag_index_";
 const STAMPED_TABLES: [&str; 3] = ["expenses", "expense_tags", "tags"];
 const STAMPED_EVENTS: [&str; 3] = ["INSERT", "UPDATE", "DELETE"];
@@ -537,16 +540,15 @@ fn ensure_stamp(conn: &Connection) -> Result<bool, StoreError> {
     if present == STAMP_TRIGGERS {
         return Ok(false);
     }
-    let mut sql = format!(
-        "CREATE TEMP TABLE IF NOT EXISTS {STAMP_TABLE} (writes INTEGER NOT NULL);
-         INSERT INTO {STAMP_TABLE} (writes) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM {STAMP_TABLE});"
-    );
+    let mut sql =
+        format!("CREATE TEMP TABLE IF NOT EXISTS {STAMP_TABLE} (id INTEGER PRIMARY KEY, writes INTEGER NOT NULL);");
     for table in STAMPED_TABLES {
         for event in STAMPED_EVENTS {
             let name = format!("{STAMP_TRIGGER_PREFIX}{table}_{}", event.to_lowercase());
             sql.push_str(&format!(
                 "CREATE TEMP TRIGGER IF NOT EXISTS {name} AFTER {event} ON main.{table}
-                 BEGIN UPDATE {STAMP_TABLE} SET writes = writes + 1; END;"
+                 BEGIN INSERT INTO {STAMP_TABLE} (id, writes) VALUES ({STAMP_ROW}, 1)
+                 ON CONFLICT (id) DO UPDATE SET writes = writes + 1; END;"
             ));
         }
     }
@@ -557,7 +559,8 @@ fn ensure_stamp(conn: &Connection) -> Result<bool, StoreError> {
 /// The current stamp, or `None` when the counter had to be (re)created (the index is stale).
 fn stamp(conn: &Connection) -> Result<Option<Stamp>, StoreError> {
     let created = ensure_stamp(conn)?;
-    let writes: i64 = conn.query_row(&format!("SELECT writes FROM {STAMP_TABLE}"), [], |row| row.get(0))?;
+    let writes: i64 =
+        conn.query_row(&format!("SELECT coalesce(max(writes), 0) FROM {STAMP_TABLE}"), [], |row| row.get(0))?;
     let data_version: i64 = conn.query_row("PRAGMA data_version", [], |row| row.get(0))?;
     Ok((!created).then_some(Stamp { writes, data_version }))
 }

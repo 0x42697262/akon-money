@@ -476,3 +476,21 @@ fn between_equal_fee_names_the_one_with_the_note_word_wins() {
     assert_eq!(ids(&suggest(&conn, item("InstaPay fee"))), [79]);
     assert_eq!(ids(&suggest(&conn, item("ATM fees"))), [71]);
 }
+
+#[test]
+fn a_suggestion_changes_nothing_a_sign_in_counts() {
+    let mut conn = fresh();
+    add(&mut conn, "Meralco", "2026-12-01", &[ELECTRICITY]);
+    let before = conn.total_changes();
+    let mut cache = Cache::default();
+    let query = [item("Meralco")];
+    assert_eq!(ids(&cache.suggest(&conn, &query, None, &zone()).unwrap()[0]), [ELECTRICITY]);
+    assert_eq!(conn.total_changes(), before, "the first suggestion");
+    cache.suggest(&conn, &query, None, &zone()).unwrap();
+    assert_eq!(conn.total_changes(), before, "a kept index");
+    add(&mut conn, "Meralco", "2026-12-02", &[SHOPPING]);
+    let written = conn.total_changes();
+    cache.suggest(&conn, &query, None, &zone()).unwrap();
+    assert_eq!(conn.total_changes(), written, "a rebuild after a write");
+    assert_eq!(cache.builds(), 2);
+}
