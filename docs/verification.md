@@ -79,6 +79,11 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 - [ ] Type `120+35×2`: the line below shows `= ₱190.00`-style result. Use ÷, −, `( )`, `.`, `00` and
   backspace; an unbalanced or invalid expression shows "Check the amount" and Save stays disabled.
 - [ ] Tap a most-used tag; **All tags** → search, pick more, **Done**; chosen tags show on the sheet.
+- [ ] Type a note you have tagged before (e.g. a biller or an item): after a short pause the
+  tags you used for it come first in "Tags · most used" after **Suggested**, as dashed chips; none
+  is picked for you. Keep typing: a chip that stays suggested keeps its place; tap one and it turns
+  solid. Clear the note: the dashed chips go. A word that is a tag's name (e.g. "grocery run" with a
+  "Groceries" tag) suggests that tag. The sheet never stutters while typing.
 - [ ] "Write a note" key: the counter stops at 64 characters. **Save**: the sheet
   closes and the expense shows in **Home → Today** and atop **History** with the evaluated amount.
 - [ ] Tap the currency symbol, pick another currency from "Currency" (e.g. USD). The code chip
@@ -89,6 +94,8 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 ## Edit, delete, undo
 
 - [ ] Tap a **History** row → "Edit expense" (Amount, tags, Note, Date, Time, `#id · added …`); edit, **Save**.
+- [ ] In Edit, the tags suggested for the note show after the chosen tags as dashed chips after
+  **Suggested**; a chosen tag is never suggested again; tapping one adds it.
 - [ ] Change a field, press Back: "Discard changes?" with **Keep editing** / **Discard**.
 - [ ] **Duplicate** opens the Add sheet with the same amount, tags and note, dated today.
 - [ ] **Delete** in Edit closes the screen; snackbar "Expense deleted" with **UNDO**. **UNDO**
@@ -137,7 +144,11 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   **Save** adds a highlighted row; nothing is saved to History yet.
 - [ ] Long-press a row, select two more, **Set tag**: all three get the tag. Swipe a row: "Row
   deleted" with **Undo**. **Set one date for every row → Yesterday**: "Every row dated …" with **Undo**.
-- [ ] Tags suggested from history show **Suggested · from your history**; picking a tag confirms it.
+- [ ] A suggested tag is a dashed chip followed by its reason: **Suggested · same item as Dec 20**,
+  **Suggested · similar to "…"**, **Suggested · your tag name**, **Suggested · same store as
+  before**. Tap the chip: it turns solid (accepted) with a ✕ that removes it. Tap ✕ on a
+  suggestion: the row shows **+ Tag** and the suggestion does not come back (also after turning
+  **Suggest tags** off and on). There is no info banner about notes or tags.
   With untagged rows, "N rows have no tag · Show" scrolls to the first one.
 - [ ] **Save N expenses · ₱X**: Home with "Saved N expenses" and **Undo**; the expenses are in
   History with the composed notes ("Store · item"). Scan the same receipt again: the rows show "Looks
@@ -149,15 +160,26 @@ and only a release or preview build is shrunk by R8, which crashed every read in
 - [ ] Gallery: a screenshot of a sent transfer (a bank or e-wallet "Transfer successful" page).
   Review shows exactly one checked row, **Transfer** with the transfer amount, and no other
   checked row; the headline and the total are under **Not used** ("Same amount again", "Total"),
-  and a number from the phone's status bar is "Phone status bar". The **Note for every row** is
-  empty (no name, account or reference anywhere in the notes), and the banner says "Notes say
-  Transfer, Payment or Fee, never a name or an account".
+  and a number from the phone's status bar is "Phone status bar". The row reads **Transfer ·
+  <the recipient as printed>**; no account number, reference number or bank name is anywhere in
+  the notes, and the **Note for every row** is empty. A page that names only the bank (e.g. "Bank
+  Transfer To" and the bank) keeps **Transfer**.
+- [ ] With a tag whose name is in the payee (e.g. "MP2" for "Pag-IBIG MP2"): **Suggested · your tag
+  name** on the transfer row. With none: **＋ New tag: <payee>** and **Pick a tag**; the chip opens
+  "New tag" with the name prefilled (editable) and the categories; **Create and use** tags the row
+  ("Tag "…" created and used") and the Tags screen has the new tag. **Cancel** creates nothing.
+  Save it, scan another transfer to the same payee: **Suggested · you used this for <payee> (1
+  time)**.
 - [ ] A transfer with a fee above zero (e.g. "Transfer Fee ₱15.00"): a second checked row,
-  **Fee** with the **Service** badge (never the bank's name); the header sum is amount + fee, and a printed total
+  **Fee · <payee>** with the **Service** badge (never the bank's name); with a tag named for fees
+  (e.g. "Fees") it shows **Suggested · your tag name**, never the payee's tag. Save the fee as
+  another tag (e.g. "Bank Fees") twice, then scan a fee to the same payee: **Suggested · you used
+  this for <payee> fees (2 times)**; the header sum is amount + fee, and a printed total
   shows "Rows match the printed total". A fee printed "FREE" or ₱0.00 adds no row ("Free" or
   "Zero" under **Not used**).
 - [ ] A QR or merchant payment screenshot ("Paid to merchant", "Purchased from"): one checked
-  row, **Payment**. Type a **Note for every row**: the saved note is "<your note> · Payment".
+  row, **Payment · <merchant as printed>** (a store number after the name is left out). Type a
+  **Note for every row**: the saved note is "<your note> · Payment · <merchant>".
 - [ ] A failed transfer screenshot ("Transfer Failed"): the row is unchecked with "Failed
   transfer" and the notice "This looks like a failed transfer. Nothing was sent, so nothing is
   checked."; **Save** is disabled until a row is checked. A screenshot of money received: the
@@ -184,7 +206,7 @@ and only a release or preview build is shrunk by R8, which crashed every read in
 - [ ] Discard a Review opened from the "Ready" snackbar while Settings was open: one step back
   (Settings stays).
 - [ ] With **Swipe to delete** off in General, the Review hint has no "Swipe to delete"; with
-  **Suggest tags** off, the banner says only "Notes as printed.".
+  **Suggest tags** off, no row shows a dashed chip and there is no banner about notes.
 - [ ] Two phones signed in: **Text reader → Fast** on one leaves the other on its own choice.
 - [ ] After a scan, the app's cache has no photo left (`Settings → Apps → Akon Money → Storage`:
   the cache does not grow per scan).

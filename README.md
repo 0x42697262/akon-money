@@ -32,6 +32,8 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
 - The Add sheet has a calculator keypad. Amounts accept arithmetic (`120+35*2`, parentheses),
   evaluated exactly in the Rust core.
 - Pick a date (Today, Yesterday, Pick…), tags (**Tags · most used** or **All tags**), a note, and a currency.
+- While you type a note, the tags the app suggests for it (since 0.12.0) come first in **Tags · most used**
+  as dashed **Suggested** chips; tap one to pick it. The full form shows them after its chosen tags.
 - **Repeat a recent one** fills the sheet from one of the last five distinct expenses.
 - **Open the full form** switches to the full editor (amount, tags, note, date, time), which asks
   before discarding changes. Editing an existing expense (tap a History row) also offers
@@ -51,13 +53,22 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   inside the prices) stay **unchecked** with a short reason; nothing is dropped. Amounts the reader
   recognized but did not use (totals, cash, change, discounts) are listed under **Not used** and can
   be added as a row.
-- Tags are suggested from your past expenses for the same item or store (**Suggested**). Rows that
+- Tags are suggested as dashed chips with the reason (**Suggested · your tag name**, **you used
+  this for Meralco (3 times)**, **same item as Dec 20**): tap to accept, ✕ to dismiss. They come
+  from one suggestion core shared with the Add sheet (ADR 0034): a payee or note word that is a tag
+  name, the tags you used for the same payee or item, a similar item, the same store. Generic words
+  (Transfer, Payment, Fee) never match past notes; a fee row suggests your tag named for fees and
+  then learns per payee. With no match, **＋ New tag: <payee>** creates a tag (name and category
+  editable) for that row and the other rows with the same payee; nothing is created on its own.
+  The memory is your tagged expenses, on the phone; it syncs with them. Rows that
   look already added show **Skip** / **Keep both**. The rows' total is compared with the printed
   total; discount lines are ignored and prices are used as printed.
 - A bank or e-wallet **transfer or payment screenshot** (since 0.11.0) is one expense, **Transfer**
   or **Payment**, plus a **Fee** row only when a fee is charged (the rows add up to what left the
   account); money received, failed transfers and screens before sending are never checked, a
-  history list stays one row per transfer, and no name, account or reference goes into the note.
+  history list stays one row per transfer. Since 0.12.0 the note names the payee or biller as
+  printed (**Transfer · MARIA SANTOS**, **Fee · MARIA SANTOS**); never an account, reference or
+  bank name.
 - **Note for every row** (prefilled with the store name) goes before each row's note, **Set one
   date for every row** dates them all, long-press selects rows to set one tag, swipe deletes a row,
   tap a row to edit it in the usual editor, and **+ Add row** opens the usual Add sheet. Nothing is
