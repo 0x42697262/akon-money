@@ -766,3 +766,91 @@ proptest::proptest! {
         proptest::prop_assert!(union.is_empty() || used, "{:?}", common);
     }
 }
+
+#[test]
+fn a_usual_set_counts_the_uses_of_its_least_used_tag() {
+    let mut conn = fresh();
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-01", &[ELECTRICITY, SHOPPING]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-02", &[SHOPPING, GROCERIES]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-03", &[ELECTRICITY, GROCERIES]);
+    let usual = learned(&with_mode(&conn, to_zed(), USUAL));
+    assert_eq!(
+        usual,
+        [(ELECTRICITY, zed(2, true)), (GROCERIES, zed(2, true)), (SHOPPING, zed(2, true))],
+        "no expense has all three, yet each was used twice"
+    );
+
+    let mut conn = fresh();
+    for day in 1..=3 {
+        add(&mut conn, &format!("Transfer · {ZED}"), &format!("2026-12-0{day}"), &[ELECTRICITY, SHOPPING]);
+    }
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-04", &[ELECTRICITY]);
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-12-05", &[SHOPPING, GROCERIES]);
+    assert_eq!(
+        learned(&with_mode(&conn, to_zed(), USUAL)),
+        [(SHOPPING, zed(4, true)), (ELECTRICITY, zed(4, true))],
+        "each tag on 4 of the 5 expenses, both on only 3"
+    );
+}
+
+#[test]
+fn the_twenty_first_latest_expense_is_outside_the_window() {
+    let mut conn = fresh();
+    add(&mut conn, &format!("Transfer · {ZED}"), "2026-11-01", &[ELECTRICITY]);
+    let newest: Vec<&[i64]> = [
+        vec![&[ELECTRICITY, SHOPPING][..]; 9],
+        vec![&[ELECTRICITY][..]; 1],
+        vec![&[SHOPPING][..]; 2],
+        vec![&[GROCERIES][..]; 8],
+    ]
+    .concat();
+    assert_eq!(newest.len(), USUAL_WINDOW);
+    for (day, tags) in newest.iter().enumerate() {
+        add(&mut conn, &format!("Transfer · {ZED}"), &format!("2026-12-{:02}", day + 1), tags);
+    }
+    assert_eq!(
+        learned(&with_mode(&conn, to_zed(), USUAL)),
+        [(SHOPPING, zed(11, false))],
+        "Electricity is on exactly half of the last twenty; the twenty-first would make it more"
+    );
+}
+
+#[test]
+fn a_typed_note_takes_its_first_part_with_a_memory_as_the_payee_in_the_set_modes() {
+    let mut conn = fresh();
+    for day in 1..=3 {
+        add(&mut conn, "Lunch", &format!("2026-12-0{day}"), &[DINING, SNACKS]);
+        add(&mut conn, &format!("Transfer · {ZED}"), &format!("2026-12-1{day}"), &[ELECTRICITY, SHOPPING]);
+    }
+    let reasons = |found: Vec<SuggestedTag>| {
+        found.into_iter().take(4).map(|found| (found.tag_id, found.reason)).collect::<Vec<_>>()
+    };
+    let lunch = SuggestReason::LearnedPayee { payee: "Lunch".into(), count: 3, set: true };
+    let zed_day = SuggestReason::SameItem { date: chrono::NaiveDate::from_ymd_opt(2026, 12, 13).unwrap() };
+    let typed = item(&format!("Lunch · {ZED}"));
+    for mode in [USUAL, COMMON_SET] {
+        assert_eq!(
+            reasons(with_mode(&conn, typed.clone(), mode)),
+            [
+                (DINING, lunch.clone()),
+                (SNACKS, lunch.clone()),
+                (ELECTRICITY, zed_day.clone()),
+                (SHOPPING, zed_day.clone())
+            ],
+            "{mode:?}"
+        );
+    }
+    let lunch_day = SuggestReason::SameItem { date: chrono::NaiveDate::from_ymd_opt(2026, 12, 3).unwrap() };
+    assert_eq!(
+        reasons(with_mode(&conn, typed, OLD)),
+        [(DINING, lunch_day.clone()), (SNACKS, lunch_day), (ELECTRICITY, zed_day.clone()), (SHOPPING, zed_day)],
+        "0.12.0 named the same item"
+    );
+    let receipt_row = tag_suggestions::suggest(&conn, &[item("LUNCH")], Some("Kusina Verde"), &zone(), USUAL).unwrap();
+    let row_reason = SuggestReason::LearnedPayee { payee: "LUNCH".into(), count: 3, set: true };
+    assert_eq!(
+        receipt_row[0].iter().take(2).map(|found| (found.tag_id, found.reason.clone())).collect::<Vec<_>>(),
+        [(DINING, row_reason.clone()), (SNACKS, row_reason)],
+        "a receipt's item row learns the same way"
+    );
+}

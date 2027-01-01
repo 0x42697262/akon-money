@@ -418,6 +418,15 @@ fn a_restored_backup_is_what_the_next_suggestion_reads() {
 }
 
 #[test]
+fn the_usual_window_crosses_for_the_settings_text() {
+    assert_eq!(akon_ffi::receipts::payee_usual_window(), 20);
+    assert_eq!(
+        usize::try_from(akon_ffi::receipts::payee_usual_window()).unwrap(),
+        store::read::tag_suggestions::USUAL_WINDOW
+    );
+}
+
+#[test]
 fn a_payee_set_crosses_whole_with_its_count_in_every_mode() {
     let store = store("payee-sets");
     let ids: Vec<i64> = ["Zed Rent", "Zed Family", "Zed Housing", "Zed Monthly"]

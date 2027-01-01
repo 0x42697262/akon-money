@@ -404,6 +404,12 @@ pub fn receipt_note(shared_note: String, row_note: String) -> ReceiptNoteOut {
     ReceiptNoteOut { text: composed.text, shortened: composed.shortened, fits: composed.fits }
 }
 
+/// How many of a payee's latest tagged expenses decide its usual tags (decision 50).
+#[uniffi::export]
+pub fn payee_usual_window() -> u32 {
+    u32::try_from(store::read::tag_suggestions::USUAL_WINDOW).unwrap_or(u32::MAX)
+}
+
 /// The longest "note for every row" that leaves room for every row's note.
 #[uniffi::export]
 pub fn receipt_shared_note_max_chars() -> u32 {

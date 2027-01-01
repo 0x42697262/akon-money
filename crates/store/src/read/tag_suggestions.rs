@@ -501,12 +501,6 @@ fn ranked_counts<'a>(entries: impl Iterator<Item = (usize, &'a Entry)>) -> Vec<(
     counts
 }
 
-/// How many of the entries carry every one of the tags.
-fn carrying(entries: &[(usize, &Entry)], tags: &[i64]) -> u32 {
-    let found = entries.iter().filter(|(_, entry)| tags.iter().all(|tag| entry.tag_ids.contains(tag))).count();
-    u32::try_from(found).unwrap_or(u32::MAX)
-}
-
 /// A set of one tag is that tag, with its own count.
 fn grouped(tags: Vec<i64>, count: u32) -> (Vec<i64>, u32, bool) {
     let set = tags.len() > 1;
@@ -514,7 +508,8 @@ fn grouped(tags: Vec<i64>, count: u32) -> (Vec<i64>, u32, bool) {
 }
 
 /// Every tag on more than half of the last [`USUAL_WINDOW`] entries, at most [`USUAL_MAX`], most
-/// used first, then the latest; none: the one most used tag of the whole history.
+/// used first, then the latest; none: the one most used tag of the whole history. A set's count is
+/// its least used tag's count in the window: each tag was used at least that often, never 0.
 fn usual_tags(entries: &[(usize, &Entry)], ranking: &[(i64, u32, usize)]) -> (Vec<i64>, u32, bool) {
     let window: Vec<(usize, &Entry)> = entries.iter().take(USUAL_WINDOW).copied().collect();
     let total = window.len();
@@ -528,8 +523,8 @@ fn usual_tags(entries: &[(usize, &Entry)], ranking: &[(i64, u32, usize)]) -> (Ve
         [(tag, count, _)] => (vec![*tag], *count, false),
         _ => {
             let tags: Vec<i64> = usual.iter().map(|(tag, _, _)| *tag).collect();
-            let count = carrying(&window, &tags);
-            grouped(tags, count)
+            let least = usual.iter().map(|(_, count, _)| *count).min().unwrap_or(0);
+            grouped(tags, least)
         }
     }
 }

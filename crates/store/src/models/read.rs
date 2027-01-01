@@ -247,8 +247,9 @@ pub enum SuggestReason {
     /// row, the tag's name says fee, tax or service ("Fees").
     TagName,
     /// The payee's past expenses carry this tag `count` times ("you used this for Meralco (3
-    /// times)"); with `set`, this tag is one of a set that goes together, and `count` is how
-    /// often the set was used ("you used these for Meralco (3 times)").
+    /// times)"); with `set`, this tag is one of a set that goes together, and every tag of the set
+    /// was used at least `count` times ("you used these for Meralco (3 times)"): the least used
+    /// tag's count for usual tags, the exact set's uses for the most common combination.
     LearnedPayee { payee: String, count: u32, set: bool },
     /// The payee's past fee, tax or service rows carry this tag (or this set) `count` times.
     LearnedPayeeFee { payee: String, count: u32, set: bool },
