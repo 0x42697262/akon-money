@@ -182,9 +182,15 @@ and only a release or preview build is shrunk by R8, which crashed every read in
 - [ ] Payee tag sets (0.12.1): save two transfers to the same payee, each with the same two tags
   (e.g. Rent and Family), then scan a third: the row shows BOTH as dashed chips, each with its own
   ✕, and one line **Suggested · you used these for <payee> (2 times)**. Tap ✕ on one: only that
-  chip goes; tap ✕ on the other: the row shows **+ Tag** and nothing comes back. Tap a chip
-  instead: both turn solid. Save a transfer to another payee with [A,B,X] and one with [A,B,Y]:
-  the next scan suggests only A and B.
+  chip goes and the other keeps its own ✕; tap ✕ on the other: the row shows **+ Tag** and nothing
+  comes back. Tap a chip instead: both turn solid. Save a transfer to another payee with [A,B,X]
+  and one with [A,B,Y]: the next scan suggests only A and B. Three transfers to one payee tagged
+  [A,B], [B,C] and [A,C] suggest A, B and C with **(2 times)**, never "0 times".
+- [ ] A receipt item whose last purchase had two tags (e.g. "CHKN ADOBO" saved with Food and
+  Lunch) shows each chip with its own ✕ too, with **Suggested · same item as <date>** (in **Most
+  used tag only**) or **you used these for CHKN ADOBO (N times)** (the set modes).
+- [ ] Settings → Tags → **Suggested tags from a payee** → the **Usual tags** line reads "Every tag
+  on more than half of the last 20 expenses".
 - [ ] Settings → Tags → **Suggested tags from a payee** shows **Usual tags** by default; the dialog
   lists **Usual tags**, **Most used tag only** and **Most common combination**, each with a line
   under it. Pick **Most used tag only**: the scan above suggests one chip (**you used this for
