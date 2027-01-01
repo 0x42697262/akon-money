@@ -247,17 +247,31 @@ and only a release or preview build is shrunk by R8, which crashed every read in
 - [ ] Tap any other amount: the menu lists the currency found ✓ ("Found on the screenshot"),
   your main currency ("Main currency") and up to three recent ones ("Recent"); **All
   currencies…** opens the full list. ¥1,200 changed to USD reads $1,200.00.
-- [ ] Long-press two rows, **Set currency**: "Currency for 2 rows · Only the selected rows
-  change." with the main and recent currencies; pick one: both rows change ("Currency set on 2
-  rows").
+- [ ] Long-press two rows: the top bar keeps **Review** (with **All** and **Set tag**) and the bar
+  under the header reads "2 selected · Set currency". **Set currency**: "Currency for 2 rows ·
+  Only the selected rows change." with the main and recent currencies; pick one: both rows
+  change ("Currency set on 2 rows").
 - [ ] A foreign row offline with no saved rate for its day: "No USD rate yet · tap the row to set
   one"; **Save** says a rate is needed; tap the row, set a rate in Edit expense, then save.
 - [ ] A USD wallet payout to a bank ("Transfer amount $640.00 USD", "Fee $6.40 USD", "Total to
   bank $633.60 USD"): **Transfer $633.60** and **Fee $6.40**, both checked, adding up to $640.00;
   the $640.00 is "Total" under **Not used**.
+- [ ] A card statement screenshot with "NETFLIX.COM USD 15.49" and 899.00 in the amount column,
+  then "JOLLIBEE 245.00": Netflix is ONE row, $15.49 "= ₱899.00 from the screenshot (exact)",
+  and Jollibee stays ₱245.00 (never USD). A receipt whose one row says "S$6.50" with an
+  unmarked "2.20" row and an unmarked total: the 2.20 row is S$2.20, amber, with "Currency taken
+  from the other rows · tap the amount".
+- [ ] "Tea ¥12.50 / Cake ¥8.00": both rows are CN¥ (the yuan). "Prices in JPY" with 800.50:
+  the row is unchecked with "Has more decimals than its currency uses…". "1 Pound Cake 150.00"
+  keeps "Pound Cake" as its note. "US $12.00" is $12.00 (USD, not amber). "KWD 1.250" is KWD
+  1.250. A receipt that prints "(RON)" or "DINE IN USD" stays in your main currency.
+- [ ] Tap Netflix (exact ₱899.00), change the amount to 15.94 in Edit expense, **Save**: the row
+  now shows "≈ ₱… at the <day> rate", not the screenshot's amount. Open an amount's menu: every
+  item is easy to hit (48 dp), and the rows do not move.
 - [ ] Time of entry: scan a receipt with a date but no printed time and save it at, say, 21:07:
-  History shows it at 21:07 on the printed date (not 12:00). A receipt that prints its time
-  (e.g. 19:45) keeps 19:45.
+  History shows it at 21:07 on the printed date (not 12:00), also when a row was opened in Edit
+  expense earlier without changing its time. A receipt that prints its time (e.g. 19:45) keeps
+  19:45.
 - [ ] **Keep using the app** while reading: Home with "Reading in the background…"; Android 13+
   asks for notifications once. When ready, a "Ready: N rows to review" notification (app in the
   background) or snackbar (app open); tapping it opens Review.

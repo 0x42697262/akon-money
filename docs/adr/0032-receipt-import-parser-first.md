@@ -168,27 +168,42 @@ so its numbers are an upper bound until a held-out set is labeled.
   - **Marks**: ISO codes the app knows (the same table as `store::currency::CURRENCIES`, a store
     test keeps them equal), currency words (yen, dollar(s), euro(s), pound(s), won, yuan, RMB,
     baht, ringgit, rupiah, dong, rupee(s), dirham, riyal, franc(s), peso(s)) and symbols (¥ 円 元 €
-    £ ₩ ฿ ₫ ₹ ₱, US$ S$ HK$ A$ C$ NT$ NZ$ CN¥ RM Rp, $). A mark counts only right next to its
-    number, in the amount's box or the one beside it; a word counts only after the number (before
-    it, "QUARTER POUND" is an item name); a mark followed by another number belongs to that
-    number. A code or word beats a symbol, one currency beats any dollar, and ¥ is the yuan on a
-    page that prints 元 or RMB. Marks are cut from the notes.
+    £ ₩ ฿ ₫ ₹ ₱, US$ S$ HK$ A$ C$ NT$ NZ$ CN¥ RM Rp, $; a dollar's prefix may sit one space from
+    its sign, `US $12.00`). A mark counts only right next to its number, in the amount's box or
+    the one beside it; a word counts only after the number (before it, "QUARTER POUND" is an item
+    name); a mark followed by another number belongs to that number. A code or word beats a
+    symbol, one currency beats any dollar, and ¥ is the yuan on a page that prints 元 or RMB or
+    prints ¥ with cents anywhere (the yen has no minor unit). Marks are cut from the notes, with a
+    sign they leave behind (`Refund -USD 12.00` is "Refund").
   - **Whole numbers** (`¥1,200`, `1,200円`, `₱245`, `Rp 15.000`) are amounts only with a mark in
-    the same box, never beside `/` or `:` (a date or a time); the decision-33 token count uses
+    the same box, never beside `/` or `:` (a date or a time). A code or word beside one counts
+    only when no word follows in its box, so "1 Pound Cake", "2 Dollar Socks" and "TRY 2 FOR"
+    keep their names; a symbol always counts. With the mark of a three-decimal currency (KWD),
+    one group is its decimals: `KWD 1.250` is 1.250 dinars (never 1,250). When the main currency
+    has fewer decimals than such an amount needs (`KWD 0.375` read in centavos) the amount is cut
+    toward zero and the row is unchecked with `FractionNotHeld`. The decision-33 token count uses
     the same scan, so the invariant still holds.
   - **A row without a mark** takes the currency the page names ("Prices in SGD", a column header
-    "Amount (USD)": a code in parentheses or after IN or CURRENCY, on a line without amounts),
-    else the one currency every marked amount on the page uses (a total's `S$` included), else
-    the main currency. A **bare "$"** is the page's dollar when the page names one or every
-    marked amount uses one, otherwise the user's most used dollar (the store's
-    `most_used_dollar`: most expenses, the latest on a tie, USD without any), flagged unsure
-    (`Source::Dollar`); the review shows it amber.
-  - **A row in another exponent** is rescaled exactly (`¥1,200` is 1,200 yen); an amount the
-    currency cannot hold keeps the main currency. The page's totals, charges and lines follow the
+    "Amount (USD)": a code in parentheses or after IN or CURRENCY, on a line without amounts and
+    with a header word, AMOUNT, AMT, PRICE, PRICES, TOTAL or CURRENCY; "(RON)" alone or "DINE IN
+    USD" declare nothing), else the one currency every marked **row** names (a mark on a total
+    line does not count), else the main currency. That inheritance never happens on a page that
+    also prints a main-currency amount (a pair's peso side included), and a row that inherits on
+    a page with other unmarked amounts (an unmarked total) is unsure, shown amber (gate G1: a card
+    statement's unmarked peso column must never turn foreign). A **bare "$"** is the page's
+    dollar when the page names one or every marked row uses one, otherwise the user's most used
+    dollar (the store's `most_used_dollar`: most expenses, the latest on a tie, USD without any),
+    flagged unsure (`Source::Dollar`); the review shows it amber.
+  - **A row in another exponent** is rescaled exactly (`¥1,200` is 1,200 yen); an amount its
+    currency cannot hold (`Prices in JPY` with `800.50`) keeps the main currency's units and is
+    unchecked with `FractionNotHeld` ("Has more decimals than its currency uses"), never silently
+    saved in the main currency. The page's totals, charges and lines follow the
     page's currency the same way (a line keeps the token as read in `printed_minor`, which the
     decision-33 accounting compares), and `rows_sum_minor` adds only the rows in the page's currency.
-  - **One purchase in two currencies** ("USD 15.49 · PHP 899.00" on one row, or the peso amount
-    alone with its mark on the line below) is ONE row in the foreign currency; the main amount is
+  - **One purchase in two currencies** ("USD 15.49 · PHP 899.00" on one row, the peso amount
+    alone with its mark on the line below, or an unmarked amount right of an amount with a named
+    foreign currency on the same row, a card statement's peso column, unless it is a multiple of
+    it) is ONE row in the foreign currency; the main amount is
     its exact main amount and a `Converted` line. The FFI hands the review the manual rate that
     converts the row to exactly that amount (`store::expression::exact_rate`, the shortest decimal
     that does, at most 18 decimals), so it is saved through the existing rate fields: no schema
@@ -203,15 +218,20 @@ so its numbers are an upper bound until a held-out set is labeled.
     each foreign row shows "≈ … at the <day> rate" or "= … from the screenshot (exact)". The
     conversions and the sums are Rust (`receipt_review_totals` with each row's rate or printed
     main amount); a foreign row is saved at its day's rate (the editor's lookup), and a row with
-    no rate at all is not saved (`RateRequired`).
+    no rate at all is not saved (`RateRequired`). An amount, currency or rate changed in Edit
+    expense drops the screenshot's exact main amount and the amber doubt (the exact rate itself
+    coming back keeps it). The amount's tap target is 48 × 48 dp, laid out at the text's size
+    so the row does not move.
   - **Measured**: the 23 receipts and the 40 redacted transfers read exactly as before on every
     scored metric, with 0 rows read in another currency on either set; two promotional
     whole-number amounts with a peso mark are new unchecked rows on the transfer set (7 → 9 unchecked in
-    all). Committed tests: the mockup's six samples and five more layouts
-    (`crates/receipt/tests/currencies.rs`).
+    all). After gate G1 (peso columns, yen cents, marks inside names, three decimals, header
+    words) both sets are still identical. Committed tests: the mockup's six samples and 19 more
+    layouts (`crates/receipt/tests/currencies.rs`).
 - **The time of entry** (decision 56): a row with a date but no printed time is saved at the
-  moment the review is saved, in the device zone (to the minute); a time printed with the row's
-  date still wins. Before 0.13.0 such rows were saved at 12:00 (`ScanConstants.DEFAULT_TIME`, now
+  moment the review is saved, in the device zone (to the minute), also after the row was opened
+  in Edit expense (the time the editor showed is kept only when it was changed there); a time
+  printed with the row's date still wins. Before 0.13.0 such rows were saved at 12:00 (`ScanConstants.DEFAULT_TIME`, now
   gone).
 - **Money is integer minor units from the OCR text on** (no floats); every sum is checked; the
   crate follows the `store` no-panic and checked-arithmetic lints (it runs in the `.so`).
@@ -395,9 +415,10 @@ so its numbers are an upper bound until a held-out set is labeled.
 - Jaccard ≥ ½ on item words misses a re-scan of a row whose note was edited at save time
   ("Chicken adobo" against "CHKN ADOBO"); that is the price of not flagging different items from
   one store. Revisit if a missed duplicate is reported.
-- Amounts are read with exactly two printed decimals (`1,200.00`), or as a whole number with a
-  currency mark beside it (`¥1,200`, since 0.13.0). A whole number without a mark, or an amount
-  with three decimals, reads no amount: nothing wrong is saved. A promotional whole number with a mark
+- Amounts are read with exactly two printed decimals (`1,200.00`), as a whole number with a
+  currency mark beside it (`¥1,200`, since 0.13.0), or with three decimals after the mark of a
+  three-decimal currency (`KWD 1.250`). A whole number without a mark, or three decimals without
+  such a mark, reads no amount: nothing wrong is saved. A promotional whole number with a mark
   (a "save ₱50" banner) is now an unchecked row.
 - Marks are heuristics too: a code that is also an English word right next to a number
   ("TRY 15.00") reads as that currency, and a row the owner knows better is changed with one tap
