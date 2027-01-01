@@ -6,6 +6,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -21,9 +22,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 private val MinTouchTarget = 48.dp
+private const val TIMELINE_HEADER = "timeline_"
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -75,5 +79,28 @@ class UsuallyNextRowTest {
             listOf("add $FEE_MEMBER", "dismiss $INSTAPAY_MEMBER", "open $INSTAPAY_MEMBER", "open $INSTAPAY_MEMBER"),
             calls,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp")
+    fun `after a new day the rows sit under that day's header, not the stale today's`() {
+        val state = usualState().let { it.copy(today = it.today.minusDays(1), usuallyNextDay = it.today) }
+        composeRule.setContent {
+            AkonTheme {
+                HistoryContent(
+                    state = state,
+                    pagerState = rememberPagerState(initialPage = HistoryPage.Timeline.ordinal) { HistoryPage.entries.size },
+                    listState = rememberLazyListState(),
+                    actions = HistoryActions(),
+                    snackbarHostState = remember { SnackbarHostState() },
+                )
+            }
+        }
+        val top = { tag: String -> composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top }
+        val header = { date: LocalDate -> TestTags.HISTORY_HEADER_PREFIX + TIMELINE_HEADER + date }
+        val ghost = top(TestTags.HISTORY_USUAL_PREFIX + FEE_MEMBER)
+
+        assertTrue(ghost > top(header(state.usuallyNextDay)), "below the new day's header")
+        assertTrue(ghost < top(header(state.today)), "above the stale today's header")
     }
 }

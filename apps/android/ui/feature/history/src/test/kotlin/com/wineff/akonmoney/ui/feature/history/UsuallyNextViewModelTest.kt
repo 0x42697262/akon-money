@@ -2,6 +2,8 @@ package com.wineff.akonmoney.ui.feature.history
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.wineff.akonmoney.domain.error.DomainError
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
@@ -39,6 +41,7 @@ import kotlin.test.assertTrue
 
 private val CLOCK = Clock.fixed(Instant.parse("2026-11-14T15:00:00Z"), ZoneOffset.ofHours(8))
 private val TODAY = LocalDate.of(2026, 11, 14)
+private const val REFUSED = "synthetic refused save"
 private const val WITH = "Transfer · Pag-IBIG MP2"
 private val USD = Currency("USD", "$", 2, true)
 
@@ -243,6 +246,20 @@ class UsuallyNextViewModelTest {
                 "it comes back",
             )
         }
+
+    @Test
+    fun `a failed save brings the row back and says why`() = runTest(dispatcher) {
+        expenses.refuseCreate = DomainError.Storage(REFUSED)
+        val viewModel = started()
+
+        viewModel.events.test {
+            viewModel.addUsual(INSTAPAY.member)
+            advanceUntilIdle()
+            assertEquals(HistoryEvent.Error(ErrorCode.StorageFailed), awaitItem())
+        }
+
+        assertEquals(listOf(FEE.member, INSTAPAY.member), viewModel.state.value.usuallyNext.map { it.member })
+    }
 
     @Test
     fun `the cross dismisses it for today and the row goes at once`() = runTest(dispatcher) {

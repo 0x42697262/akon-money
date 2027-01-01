@@ -127,8 +127,10 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
         items.value.firstOrNull { it.id == id } ?: throw DomainError.NotFound("expense $id")
 
     val created = mutableListOf<ExpenseDraft>()
+    var refuseCreate: DomainError? = null
 
     override suspend fun create(draft: ExpenseDraft): Expense {
+        refuseCreate?.let { throw it }
         created += draft
         val saved = expense(nextId++, draft.spentAt.toLocalDate().toString(), 0, draft.notes)
         items.update { list -> listOf(saved) + list }
