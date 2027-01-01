@@ -70,9 +70,9 @@ object CsvPresetCodec {
         parseArray(raw).orEmpty().filterNot { (it as? JsonObject)?.text(NAME) == name }
 
     private fun isFuture(element: JsonElement): Boolean {
-        val saved = element as? JsonObject ?: return false
-        val version = saved.version() ?: return false
-        return version > CURRENT_VERSION && saved.text(NAME) != null
+        val saved = element as? JsonObject
+        val version = saved?.version() ?: CURRENT_VERSION
+        return version > CURRENT_VERSION && saved?.text(NAME) != null
     }
 
     private fun encodeOne(preset: CsvPreset): JsonObject {
