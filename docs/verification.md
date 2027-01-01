@@ -267,7 +267,9 @@ InstaPay). Names are made up.
 - [ ] Tap the other row (or long-press its ＋): Add expense opens with the amount, currency, today,
   the tags and the note filled in; Cancel keeps the ghost row, Save replaces it.
 - [ ] ✕ on a row: it goes for today. Tomorrow, after saving the transfer again, it is back.
-- [ ] Dismiss the group's rows on three days in a row (each day: save the transfer, ✕ the rows):
+- [ ] With the group saved on 7 earlier days (a day that saves only the transfer counts as a
+  session without the fees, so with only 3 the fees stop being "usual" by themselves), dismiss
+  the group's rows on three days in a row (each day: save the transfer, ✕ the rows):
   on the fourth day nothing is predicted. With a day in between on which the fees were saved
   (no ✕), the row starts again and the group keeps predicting.
 - [ ] Search "fee", filter a tag, sort by amount, group by week, drill into a day or long-press a
