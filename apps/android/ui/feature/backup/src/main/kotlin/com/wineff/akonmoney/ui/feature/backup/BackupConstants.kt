@@ -9,6 +9,4 @@ object BackupConstants {
     const val BACKUP_MIME_TYPE = "application/vnd.sqlite3"
     const val CSV_MIME_TYPE = "text/csv"
     const val ANY_DOCUMENT = "*/*"
-    const val MOVE_UP = -1
-    const val MOVE_DOWN = 1
 }

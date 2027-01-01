@@ -157,7 +157,7 @@ private val csvKeys: Map<CsvColumnKey, CsvColumnKeyInput> =
         CsvColumnKey.MainCurrencyCode to CsvColumnKeyInput.MAIN_CURRENCY_CODE,
     )
 
-private fun CsvColumnConfigOut.toDomain(): CsvColumn = CsvColumn(
+internal fun CsvColumnConfigOut.toDomain(): CsvColumn = CsvColumn(
     key = csvKeys.entries.first { it.value == key }.key,
     header = header,
     tagsAsIds = tagsAsIds,

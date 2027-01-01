@@ -29,7 +29,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.wineff.akonmoney.domain.model.CsvColumnKey
 import com.wineff.akonmoney.domain.model.DbStats
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
@@ -69,11 +68,6 @@ class BackupActions(
     val onOpenCsvExport: () -> Unit = {},
     val onImportCsv: () -> Unit = {},
     val onDismiss: () -> Unit = {},
-    val onToggleColumn: (CsvColumnKey) -> Unit = {},
-    val onRenameColumn: (CsvColumnKey, String) -> Unit = { _, _ -> },
-    val onMoveColumn: (CsvColumnKey, Int) -> Unit = { _, _ -> },
-    val onFlag: (CsvColumnKey, CsvFlag, Boolean) -> Unit = { _, _, _ -> },
-    val onExportCsv: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onExportAutomatic: (String) -> Unit = {},
     val onDeleteAutomatic: (String) -> Unit = {},
@@ -145,8 +139,6 @@ private fun BackupDialogs(state: BackupState, actions: BackupActions) {
                 onDismiss = actions.onDismiss,
                 signedIn = state.signedIn,
             )
-
-        is BackupDialog.CsvExport -> CsvExportDialog(dialog, actions)
 
         is BackupDialog.DeleteAutomatic -> DeleteAutomaticDialog(dialog.fileName, actions)
 

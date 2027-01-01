@@ -10,6 +10,7 @@ import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.RouteExtras
 import com.wineff.akonmoney.ui.core.navigation.ScanSource
 import com.wineff.akonmoney.ui.feature.backup.BackupViewModel
+import com.wineff.akonmoney.ui.feature.backup.csv.CsvExportViewModel
 import com.wineff.akonmoney.ui.feature.editor.add.AddViewModel
 import com.wineff.akonmoney.ui.feature.editor.edit.EditViewModel
 import com.wineff.akonmoney.ui.feature.history.HistoryViewModel
@@ -42,6 +43,7 @@ import com.wineff.akonmoney.ui.feature.sync.recover.RecoverViewModel
 import com.wineff.akonmoney.ui.feature.sync.reset.ResetServerViewModel
 import com.wineff.akonmoney.ui.feature.sync.signin.SignInViewModel
 import com.wineff.akonmoney.ui.feature.tags.TagsViewModel
+import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.LocalDate
 
@@ -88,6 +90,15 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
             AdvancedViewModel::class.java to { _, _ -> AdvancedViewModel(container.backup, container.debugLog) },
             DebugLogViewModel::class.java to { _, _ -> DebugLogViewModel(container.debugLog) },
             BackupViewModel::class.java to { _, _ -> BackupViewModel(container.backup, clock, container.sync) },
+            CsvExportViewModel::class.java to { extras, _ ->
+                CsvExportViewModel(
+                    extras.createSavedStateHandle(),
+                    container.csvExport,
+                    container.tags,
+                    container.preferences.preferences().map { it.categories },
+                    clock,
+                )
+            },
             InsightsViewModel::class.java to { extras, _ ->
                 InsightsViewModel(
                     extras.createSavedStateHandle(),

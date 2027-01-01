@@ -38,10 +38,6 @@ fun BackupScreen() {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
             it?.let { uri -> viewModel.onRestorePicked(uri.toString()) }
         }
-    val createCsv =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupConstants.CSV_MIME_TYPE)) {
-            it?.let { uri -> viewModel.exportCsv(uri.toString()) }
-        }
     val pickCsv =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
             it?.let { uri -> viewModel.importCsv(uri.toString()) }
@@ -59,14 +55,9 @@ fun BackupScreen() {
                 onCreate = { createBackup.launch(viewModel.backupFileName()) },
                 onRestore = { pickBackup.launch(arrayOf(BackupConstants.ANY_DOCUMENT)) },
                 onConfirmRestore = viewModel::confirmRestore,
-                onOpenCsvExport = viewModel::openCsvExport,
+                onOpenCsvExport = { navigator.navigate(Route.CsvExport) },
                 onImportCsv = { pickCsv.launch(arrayOf(BackupConstants.ANY_DOCUMENT)) },
                 onDismiss = viewModel::dismiss,
-                onToggleColumn = viewModel::toggleColumn,
-                onRenameColumn = viewModel::renameColumn,
-                onMoveColumn = viewModel::moveColumn,
-                onFlag = viewModel::setFlag,
-                onExportCsv = { createCsv.launch(viewModel.csvFileName()) },
                 onRetry = viewModel::retry,
                 onExportAutomatic = exportAutomatic,
                 onDeleteAutomatic = viewModel::askDeleteAutomatic,
@@ -100,11 +91,6 @@ internal fun messageOf(event: BackupEvent, resources: Resources): String = when 
     )
 
     BackupEvent.Restored -> resources.getString(R.string.backup_restored)
-
-    is BackupEvent.CsvExported -> resources.getString(
-        R.string.backup_csv_exported,
-        formatBytes(event.sizeBytes, resources),
-    )
 
     is BackupEvent.CsvImported -> importedMessage(event, resources)
 

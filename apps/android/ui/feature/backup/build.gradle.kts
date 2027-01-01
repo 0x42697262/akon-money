@@ -56,6 +56,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.viewmodel.savedstate)
     implementation(libs.coroutines.android)
+    implementation(libs.reorderable)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(testFixtures(project(":ui:core")))
