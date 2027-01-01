@@ -4,14 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
-import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseDraft
-import com.wineff.akonmoney.domain.model.RateOrigin
-import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.ScanAmount
 import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
 import com.wineff.akonmoney.domain.model.ScanNote
@@ -78,7 +75,7 @@ class ReviewViewModel(
     private val saving = MutableStateFlow(false)
     private val closed = MutableStateFlow(false)
     private val currencies = MutableStateFlow<List<Currency>>(emptyList())
-    private val rates = MutableStateFlow<Map<RateKey, ExchangeRate?>>(emptyMap())
+    private val rateBook = ReviewRates(currency, { today }) { code -> eventChannel.send(ReviewEvent.Error(code)) }
     private val recent = MutableStateFlow<List<String>>(emptyList())
     private var undoSnapshot: SavedReview? = null
     private var lastNotes: Map<Long, ScanNote> = emptyMap()
@@ -100,8 +97,8 @@ class ReviewViewModel(
             }.onStart { emit(emptyMap()) }
 
     private val totals: Flow<ScanTotals?> =
-        combine(review.filterNotNull(), rates) { current, known ->
-            current.rows.filter { it.saved }.map { amountOf(current, it, known) } to current
+        combine(review.filterNotNull(), rateBook.rates) { current, known ->
+            current.rows.filter { it.saved }.map { rateBook.amountOf(current, it, known) } to current
         }
             .distinctUntilChanged { old, new -> old.first == new.first }
             .mapLatest<Pair<List<ScanAmount>, SavedReview>, ScanTotals?> { (amounts, current) ->
@@ -109,8 +106,8 @@ class ReviewViewModel(
             }.onStart { emit(null) }
 
     private val conversions: Flow<Map<Long, Long?>> =
-        combine(review.filterNotNull(), rates) { current, known ->
-            current.rows.map { it.id to amountOf(current, it, known) } to current.currencyCode
+        combine(review.filterNotNull(), rateBook.rates) { current, known ->
+            current.rows.map { it.id to rateBook.amountOf(current, it, known) } to current.currencyCode
         }
             .distinctUntilChanged()
             .mapLatest { (rows, page) ->
@@ -129,7 +126,7 @@ class ReviewViewModel(
         TagData(all, tagGroups(all, prefs.categories), prefs.categories)
     }
 
-    private val derived = combine(notes, totals, duplicates, conversions, rates, ::Derived)
+    private val derived = combine(notes, totals, duplicates, conversions, rateBook.rates, ::Derived)
     private val ui =
         combine(selection, dialog, picker, highlighted, saving) { selected, open, pick, flash, busy ->
             UiFlags(selected, open, pick, flash, busy)
@@ -192,35 +189,11 @@ class ReviewViewModel(
                 }
         }
         viewModelScope.launch {
-            review.filterNotNull().map { current -> rateKeys(current) }.distinctUntilChanged().collect { keys ->
-                keys.filterNot { it in rates.value }.forEach { key -> rates.update { it + (key to lookUp(key)) } }
+            review.filterNotNull().map { current -> rateBook.keys(current) }.distinctUntilChanged().collect { keys ->
+                rateBook.resolve(keys)
             }
         }
     }
-
-    private fun rateKeys(current: SavedReview): Set<RateKey> = current.rows
-        .filter { it.currencyCode != current.mainCurrency && it.exactRate == null && it.exchangeRate == null }
-        .map { RateKey(it.currencyCode, it.date ?: today) }
-        .toSet()
-
-    private suspend fun lookUp(key: RateKey): ExchangeRate? = try {
-        (currency.rateFor(key.code, key.date) as? RateResolution.Resolved)?.rate
-    } catch (error: DomainError) {
-        eventChannel.send(ReviewEvent.Error(error.code))
-        null
-    }
-
-    private fun rateOf(current: SavedReview, row: SavedRow, known: Map<RateKey, ExchangeRate?>): ExchangeRate? {
-        val date = row.date ?: today
-        return when {
-            row.currencyCode == current.mainCurrency -> null
-            row.exactRate != null -> ExchangeRate(row.exactRate, RateOrigin.Manual, date)
-            else -> row.exchangeRate ?: known[RateKey(row.currencyCode, date)]
-        }
-    }
-
-    private fun amountOf(current: SavedReview, row: SavedRow, known: Map<RateKey, ExchangeRate?>) =
-        ScanAmount(row.amountMinor, row.currencyCode, rateOf(current, row, known)?.rate, row.mainAmountMinor)
 
     private fun restoreOrTake(): SavedReview? = savedState.get<SavedReview>(ScanConstants.REVIEW_KEY)
         ?: session.take()?.let(SavedReview::of)?.let { taken ->
@@ -356,9 +329,17 @@ class ReviewViewModel(
         viewModelScope.launch {
             try {
                 val changed =
-                    current.rows.filter { it.id in ids }.associate { row -> row.id to convertedAmount(row, target) }
+                    current.rows
+                        .filter { it.id in ids && it.currencyCode != code }
+                        .associate { row -> row.id to convertedAmount(row, target) }
                 change { latest ->
-                    latest.mapRows { row -> changed[row.id]?.let { amount -> row.inCurrency(code, amount) } ?: row }
+                    latest.mapRows { row ->
+                        when {
+                            row.id !in ids -> row
+                            row.currencyCode == code -> row.copy(unsure = false)
+                            else -> changed[row.id]?.let { amount -> row.inCurrency(code, amount) } ?: row
+                        }
+                    }
                 }
                 if (fromSelection) {
                     selection.value = null
@@ -700,16 +681,8 @@ class ReviewViewModel(
             spentAt = OffsetDateTime.of(date, time, clock.zone.rules.getOffset(date.atTime(time))),
             tagIds = row.tagIds.toList(),
             currencyCode = row.currencyCode,
-            rate = saveRate(current, row, date),
+            rate = rateBook.forSave(current, row, date),
         )
-    }
-
-    private suspend fun saveRate(current: SavedReview, row: SavedRow, date: LocalDate): ExchangeRate? {
-        if (row.currencyCode == current.mainCurrency) return null
-        val key = RateKey(row.currencyCode, date)
-        val known =
-            rateOf(current, row, rates.value) ?: lookUp(key)?.also { found -> rates.update { it + (key to found) } }
-        return known ?: throw DomainError.Validation(ErrorCode.RateRequired(row.currencyCode), row.currencyCode)
     }
 
     private fun entryTime(): LocalTime = LocalTime.now(clock).truncatedTo(ChronoUnit.MINUTES)
@@ -748,8 +721,6 @@ class ReviewViewModel(
         val closed: Boolean,
         val recent: List<String>,
     )
-
-    internal data class RateKey(val code: String, val date: LocalDate)
 
     internal data class Derived(
         val notes: Map<Long, ScanNote>,

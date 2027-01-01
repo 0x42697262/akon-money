@@ -111,7 +111,7 @@ internal object ReviewStates {
     private fun conversionOf(inputs: ReviewInputs, row: SavedRow): RowConversion? {
         val main = inputs.review.mainCurrency
         if (row.currencyCode == main) return null
-        val key = ReviewViewModel.RateKey(row.currencyCode, row.date ?: inputs.today)
+        val key = RateKey(row.currencyCode, row.date ?: inputs.today)
         val mainMinor = inputs.derived.mains[row.id]
         val mainText = mainMinor?.let { money(it, currencyOf(inputs.currencies, main)) }
         return when {

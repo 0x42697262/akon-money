@@ -140,6 +140,16 @@ class ReviewCurrencyTest {
     }
 
     @Test
+    fun `picking the currency a row already has keeps its exact main amount`() = runTest(dispatcher) {
+        val viewModel = loaded(listOf(foreign("Netflix", 1_549, "USD", main = 89_900, exactRate = "58.0374")))
+        viewModel.openCurrencyMenu(1)
+        advanceUntilIdle()
+        viewModel.setCurrency("USD")
+        advanceUntilIdle()
+        assertEquals(RowConversion.Exact("₱899.00"), viewModel.state.value.rows.single().conversion)
+    }
+
+    @Test
     fun `a foreign row is saved at the rate of its day`() = runTest(dispatcher) {
         val viewModel = loaded(mixed())
         viewModel.save()
