@@ -255,6 +255,12 @@ impl Store {
         Ok(store::write::currency::main_currency(&conn)?.into())
     }
 
+    /// The dollar the user saves most: a scan reads a bare "$" as it (decision 53).
+    pub fn most_used_dollar(&self) -> Result<String, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::currency::most_used_dollar(&conn)?)
+    }
+
     pub fn remember_rate(&self, from_code: String, to_code: String, rate: RateInputRecord) -> Result<(), FfiError> {
         let conn = self.conn()?;
         Ok(store::write::currency::remember_rate(&conn, &from_code, &to_code, &rate.into(), now())?)

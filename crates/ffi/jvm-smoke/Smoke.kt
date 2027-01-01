@@ -150,7 +150,7 @@ fun main(args: Array<String>) {
             800u, 300u,
             listOf(ocrLine("HALO-HALO", 0, 40.0), ocrLine("120.00", 0, 652.0), ocrLine("TOTAL", 1, 40.0), ocrLine("120.00", 1, 652.0))
         ),
-        "Asia/Manila", "PHP"
+        "Asia/Manila", "PHP", "USD"
     )
     check(receipt.rows.single().amountMinor == 12_000L && receipt.rowsMatchTotal) { receipt }
     val drafts = store.saveExpenseDrafts(
