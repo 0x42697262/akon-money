@@ -185,7 +185,8 @@ so its numbers are an upper bound until a held-out set is labeled.
     (`Source::Dollar`); the review shows it amber.
   - **A row in another exponent** is rescaled exactly (`¥1,200` is 1,200 yen); an amount the
     currency cannot hold keeps the main currency. The page's totals, charges and lines follow the
-    page's currency the same way, and `rows_sum_minor` adds only the rows in the page's currency.
+    page's currency the same way (a line keeps the token as read in `printed_minor`, which the
+    decision-33 accounting compares), and `rows_sum_minor` adds only the rows in the page's currency.
   - **One purchase in two currencies** ("USD 15.49 · PHP 899.00" on one row, or the peso amount
     alone with its mark on the line below) is ONE row in the foreign currency; the main amount is
     its exact main amount and a `Converted` line. The FFI hands the review the manual rate that
