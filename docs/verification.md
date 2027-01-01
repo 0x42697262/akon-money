@@ -250,6 +250,38 @@ and only a release or preview build is shrunk by R8, which crashed every read in
 - [ ] **Delete** removes the selected rows at once, with no dialog; snackbar
   "3 expenses deleted" + **UNDO**; **UNDO** restores all three.
 
+## Usually next (History, 0.13.0)
+
+Setup: on three earlier days, save "Transfer · Pag-IBIG MP2" ₱5,000 (MP2, Savings), then within
+30 minutes "Fee · Pag-IBIG MP2" ₱15 (Bank Fees, MP2) and "Fee · InstaPay" ₱10 (Bank Fees,
+InstaPay). Names are made up.
+
+- [ ] Today save only the transfer: History → Timeline shows two dashed rows right under **Today**,
+  above the transfer: the fee note, "Usually next ·" with the tag chips, the amount, ✕ and ＋. The
+  amounts and tags are the usual ones (change one past fee to ₱20: still ₱15).
+- [ ] TalkBack reads a row as "Usually next: Fee · InstaPay, ₱10. Saved with Transfer · Pag-IBIG MP2
+  3 times.", ✕ as "Hide Fee · InstaPay for today" and ＋ as "Add Fee · InstaPay now"; both are easy
+  48 dp targets.
+- [ ] ＋ on one row: it goes at once and a real row with today's date and the current time, the
+  note, amount and tags appears under Today; with sync on, More shows a change waiting to sync.
+- [ ] Tap the other row (or long-press its ＋): Add expense opens with the amount, currency, today,
+  the tags and the note filled in; Cancel keeps the ghost row, Save replaces it.
+- [ ] ✕ on a row: it goes for today. Tomorrow, after saving the transfer again, it is back.
+- [ ] Dismiss the group's rows on three days in a row (each day: save the transfer, ✕ the rows):
+  on the fourth day nothing is predicted. With a day in between on which the fees were saved
+  (no ✕), the row starts again and the group keeps predicting.
+- [ ] Search "fee", filter a tag, sort by amount, group by week, drill into a day or long-press a
+  row: no ghost rows; clear it: they return.
+- [ ] Only two earlier days of the group, or the fees saved 31 minutes after the transfer: nothing
+  is predicted.
+- [ ] Settings → Tags → "Suggested tags from a payee" → "Most used tag only": each ghost row shows
+  one tag; "Most common combination": the exact set used most often.
+- [ ] A fee in USD (a foreign currency with online rates): ＋ saves it with today's rate; offline
+  and without a saved rate, ＋ opens Add expense to type the rate.
+- [ ] Sign in on two devices: a ✕ on one hides the row on the other after a sync
+  (`akon-money:usually-next-dismissals:v1`).
+- [ ] Largest font size: the amount, ✕ and ＋ move to a second line; nothing is cut.
+
 ## History filters and grouping
 
 - [ ] Type in "Search notes and tags…": results update about 300 ms after you stop typing; clearing
