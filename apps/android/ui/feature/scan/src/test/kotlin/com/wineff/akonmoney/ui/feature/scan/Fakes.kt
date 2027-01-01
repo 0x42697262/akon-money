@@ -209,8 +209,8 @@ object QuietNotifications : ScanNotifications {
     override fun clear() = Unit
 }
 
-class FakeTags : TagRepository by unused<TagRepository>() {
-    val all = MutableStateFlow(listOf(EATING_OUT, DRINKS, TAXES))
+class FakeTags(initial: List<Tag> = listOf(EATING_OUT, DRINKS, TAXES)) : TagRepository by unused<TagRepository>() {
+    val all = MutableStateFlow(initial)
     val created = mutableListOf<TagDraft>()
     var createFailure: DomainError? = null
 

@@ -461,7 +461,11 @@ class ReviewViewModel(
         if (missing.isEmpty()) return
         val queries = missing.map { TagQuery(it.ownNote, it.payee, it.kind.tagKind(current.confirmation)) }
         val found = scans.suggestTags(queries, current.storeName)
-        val byId = missing.mapIndexed { index, row -> row.id to found.getOrNull(index).orEmpty().bestGroup() }.toMap()
+        val byId =
+            missing
+                .mapIndexed { index, row ->
+                    row.id to found.getOrNull(index).orEmpty().bestGroup(charge = row.kind != ScanRowKind.Item)
+                }.toMap()
         change { latest ->
             latest.mapRows { row ->
                 val best = byId[row.id].orEmpty()
@@ -509,14 +513,10 @@ class ReviewViewModel(
         val name = open.name.trim().takeIf { it.isNotEmpty() } ?: return
         viewModelScope.launch {
             try {
-                val sibling = tags.tags().first().firstOrNull { it.category == open.category }
-                val draft =
-                    TagDraft(
-                        name,
-                        sibling?.color ?: ScanConstants.NEW_TAG_COLOR,
-                        open.category,
-                        sibling?.isTransfer == true,
-                    )
+                val siblings = tags.tags().first().filter { it.category == open.category }
+                val transfers = siblings.isNotEmpty() && siblings.all { it.isTransfer }
+                val color = siblings.firstOrNull()?.color ?: ScanConstants.NEW_TAG_COLOR
+                val draft = TagDraft(name, color, open.category, transfers)
                 val tag = tags.create(draft)
                 val payee = review.value?.rows?.firstOrNull { it.id == open.rowId }?.payee
                 change { current ->

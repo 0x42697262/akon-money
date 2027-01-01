@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagQuery
 import com.wineff.akonmoney.domain.model.TagReason
 import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.preferences.Preferences
@@ -128,6 +129,7 @@ class EditViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf(TRANSPORT), viewModel.state.value.selectedTags)
         assertEquals(listOf(COFFEE), viewModel.state.value.suggestedTags, "a chosen tag is not offered again")
+        assertEquals(listOf(TagQuery("Grab to office", excludeExpenseId = GRAB_ID)), tags.asked)
         viewModel.toggleTag(COFFEE.id)
         advanceUntilIdle()
         assertEquals(listOf(TRANSPORT, COFFEE), viewModel.state.value.selectedTags)

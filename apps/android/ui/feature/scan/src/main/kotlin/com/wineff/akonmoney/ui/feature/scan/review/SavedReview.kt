@@ -91,7 +91,10 @@ data class SavedReview(
             val parse = result.parse
             val rows =
                 parse.rows.mapIndexed { index, row ->
-                    val best = result.suggestions.getOrNull(index).orEmpty().bestGroup()
+                    val best = result.suggestions.getOrNull(index).orEmpty().bestGroup(
+                        charge =
+                        row.kind != ScanRowKind.Item,
+                    )
                     SavedRow(
                         id = index.toLong() + 1,
                         kind = row.kind,

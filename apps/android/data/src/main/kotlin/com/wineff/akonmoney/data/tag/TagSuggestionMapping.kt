@@ -20,6 +20,7 @@ internal fun TagQuery.toInput(): SuggestQueryInput = SuggestQueryInput(
         TagRowKind.Tax -> SuggestKindInput.TAX
         TagRowKind.Service -> SuggestKindInput.SERVICE
     },
+    excludeExpenseId = excludeExpenseId,
 )
 
 internal fun SuggestedTagOut.toDomain(): TagSuggestion? = reason.toDomain()?.let { TagSuggestion(tagId, it) }

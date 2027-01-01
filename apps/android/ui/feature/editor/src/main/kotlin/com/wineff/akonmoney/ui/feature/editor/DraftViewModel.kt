@@ -97,17 +97,19 @@ abstract class DraftViewModel(
             .distinctUntilChanged()
             .mapLatest(::conversionFor)
 
-    protected fun noteSuggestions(tags: TagRepository): Flow<List<TagSuggestion>> = draft
+    protected fun noteSuggestions(tags: TagRepository, editing: Long? = null): Flow<List<TagSuggestion>> = draft
         .filterNotNull()
         .map { it.note.trim() }
         .distinctUntilChanged()
         .debounce { note -> if (note.isEmpty()) 0L else EditorConstants.SUGGEST_DEBOUNCE_MILLIS }
-        .mapLatest { note -> if (note.isEmpty()) emptyList() else suggestQuietly(tags, note) }
+        .mapLatest { note ->
+            if (note.isEmpty()) emptyList() else suggestQuietly(tags, TagQuery(note, excludeExpenseId = editing))
+        }
         .map { next -> keepPlaces(shownSuggestions, next).also { shownSuggestions = it } }
         .distinctUntilChanged()
 
-    private suspend fun suggestQuietly(tags: TagRepository, note: String): List<TagSuggestion> = try {
-        tags.suggest(TagQuery(note), EditorConstants.SUGGESTION_LIMIT)
+    private suspend fun suggestQuietly(tags: TagRepository, query: TagQuery): List<TagSuggestion> = try {
+        tags.suggest(query, EditorConstants.SUGGESTION_LIMIT)
     } catch (_: DomainError) {
         emptyList()
     }

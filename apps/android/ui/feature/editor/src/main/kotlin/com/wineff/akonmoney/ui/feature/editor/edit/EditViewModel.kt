@@ -100,7 +100,7 @@ class EditViewModel(
             Preview(draft, amount, rate, main, extra.first, extra.second)
         }
     private val suggestions =
-        noteSuggestions(tags).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        noteSuggestions(tags, expenseId).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val extras =
         combine(combine(tagData, suggestions, ::Pair), allCurrencies, info, dialog, saving) {
                 tagInfo,

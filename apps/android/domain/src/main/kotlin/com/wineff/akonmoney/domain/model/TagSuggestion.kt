@@ -5,7 +5,12 @@ import java.time.LocalDate
 
 enum class TagRowKind { Item, Fee, Tax, Service }
 
-data class TagQuery(val note: String, val payee: String? = null, val kind: TagRowKind = TagRowKind.Item)
+data class TagQuery(
+    val note: String,
+    val payee: String? = null,
+    val kind: TagRowKind = TagRowKind.Item,
+    val excludeExpenseId: Long? = null,
+)
 
 sealed interface TagReason : Serializable {
     data object TagName : TagReason {
@@ -43,9 +48,11 @@ sealed interface TagReason : Serializable {
 
 data class TagSuggestion(val tagId: Long, val reason: TagReason)
 
-fun List<TagSuggestion>.bestGroup(): List<TagSuggestion> {
-    val best = firstOrNull()?.reason ?: return emptyList()
-    return takeWhile { it.reason == best }
+fun List<TagSuggestion>.bestGroup(charge: Boolean): List<TagSuggestion> {
+    val best = firstOrNull() ?: return emptyList()
+    val oneExpense =
+        best.reason is TagReason.SameItem || best.reason is TagReason.Similar || best.reason == TagReason.Store
+    return if (charge || !oneExpense) listOf(best) else takeWhile { it.reason == best.reason }
 }
 
 fun ScanRowKind.tagKind(confirmation: Boolean): TagRowKind = when (this) {

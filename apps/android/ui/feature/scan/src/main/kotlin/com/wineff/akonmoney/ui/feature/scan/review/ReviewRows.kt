@@ -51,7 +51,7 @@ import com.wineff.akonmoney.ui.core.R as CoreR
 
 private val BoxShape = RoundedCornerShape(12.dp)
 private val BadgeShape = RoundedCornerShape(6.dp)
-private val ClearSize = 32.dp
+private val ClearSize = 48.dp
 private val ClearIconSize = 18.dp
 private const val SKIPPED_ALPHA = 0.6f
 private const val UNCHECKED_ALPHA = 0.75f

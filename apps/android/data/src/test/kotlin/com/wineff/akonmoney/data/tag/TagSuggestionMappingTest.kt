@@ -20,9 +20,10 @@ class TagSuggestionMappingTest {
     @Test
     fun `a query crosses with its payee and its kind`() {
         assertEquals(
-            SuggestQueryInput("Fee · MARIA", "MARIA", SuggestKindInput.FEE),
+            SuggestQueryInput("Fee · MARIA", "MARIA", SuggestKindInput.FEE, null),
             TagQuery("Fee · MARIA", "MARIA", TagRowKind.Fee).toInput(),
         )
+        assertEquals(2814L, TagQuery("Grab to office", excludeExpenseId = 2814L).toInput().excludeExpenseId)
         assertEquals(TagRowKind.entries.size, SuggestKindInput.entries.size)
         TagRowKind.entries.forEach { kind ->
             assertEquals(kind.name.uppercase(), TagQuery("", null, kind).toInput().kind.name)
