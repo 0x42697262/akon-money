@@ -275,7 +275,15 @@ InstaPay). Names are made up.
 - [ ] Search "fee", filter a tag, sort by amount, group by week, drill into a day or long-press a
   row: no ghost rows; clear it: they return.
 - [ ] Only two earlier days of the group, or the fees saved 31 minutes after the transfer: nothing
-  is predicted.
+  is predicted. Something else saved just before the transfer (an errand 25 minutes earlier) does
+  not change the prediction; an expense 2 hours and a second after the first of a chain of
+  expenses each under 30 minutes apart starts a new session.
+- [ ] On a slow connection, with a USD prediction and no saved rate for today (online rates on):
+  tap ＋ twice quickly: the row goes with the first tap and only one expense is saved.
+- [ ] Leave History open past midnight (or change the phone's date), then return to the app: the
+  new day's predictions show under that day's header, not yesterday's.
+- [ ] Stop a group (three days of ✕), then keep saving the transfer with only one of its fees for
+  a couple of weeks: that fee is still not suggested (a stop follows the saved member).
 - [ ] Settings → Tags → "Suggested tags from a payee" → "Most used tag only": each ghost row shows
   one tag; "Most common combination": the exact set used most often.
 - [ ] A fee in USD (a foreign currency with online rates): ＋ saves it with today's rate; offline
