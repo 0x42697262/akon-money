@@ -19,6 +19,7 @@ import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.model.TagQuery
 import com.wineff.akonmoney.domain.model.TagSuggestion
+import com.wineff.akonmoney.domain.model.UsualNext
 import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
@@ -46,6 +47,7 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.repository.UsuallyNextRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -123,7 +125,14 @@ class FakeExpenseRepository(initial: List<Expense> = emptyList()) : ExpenseRepos
     override suspend fun get(id: Long): Expense =
         items.value.firstOrNull { it.id == id } ?: throw DomainError.NotFound("expense $id")
 
-    override suspend fun create(draft: ExpenseDraft): Expense = error("not used")
+    val created = mutableListOf<ExpenseDraft>()
+
+    override suspend fun create(draft: ExpenseDraft): Expense {
+        created += draft
+        val saved = expense(nextId++, draft.spentAt.toLocalDate().toString(), 0, draft.notes)
+        items.update { list -> listOf(saved) + list }
+        return saved
+    }
 
     override suspend fun update(id: Long, draft: ExpenseDraft): Expense = error("not used")
 
@@ -325,7 +334,9 @@ class FakePreferencesRepository(initial: Preferences = Preferences()) : Preferen
     override suspend fun setTagIcon(tagId: Long, icon: String?) = Unit
 }
 
-class FakeCurrencyRepository : CurrencyRepository {
+class FakeCurrencyRepository(var resolution: RateResolution = RateResolution.Same) : CurrencyRepository {
+    val asked = mutableListOf<Pair<String, LocalDate>>()
+
     override suspend fun currencies(): List<Currency> = listOf(PHP)
 
     override fun mainCurrency(): Flow<Currency> = flowOf(PHP)
@@ -334,7 +345,10 @@ class FakeCurrencyRepository : CurrencyRepository {
 
     override suspend fun convertAmount(amountMinor: Long, fromCode: String, rate: String, toCode: String): Long = 0
 
-    override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution = RateResolution.Same
+    override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution {
+        asked += currencyCode to date
+        return resolution
+    }
 
     override suspend fun setManualRate(currencyCode: String, date: LocalDate, rate: String): ExchangeRate =
         ExchangeRate(rate, RateOrigin.Manual, date)
@@ -347,4 +361,21 @@ class FakeCurrencyRepository : CurrencyRepository {
         currencyCode: String,
         manualRates: Map<RateNeed, String>,
     ): Flow<MainCurrencyChange> = emptyFlow()
+}
+
+class FakeUsuallyNextRepository(initial: List<UsualNext> = emptyList()) : UsuallyNextRepository {
+    val found = MutableStateFlow(initial)
+    val dismissed = mutableListOf<Pair<UsualNext, LocalDate>>()
+    var failing = false
+
+    override fun predictions(today: LocalDate): Flow<List<UsualNext>> =
+        found.map { if (failing) throw DomainError.Storage(FAILURE_DETAIL) else it }
+
+    override suspend fun dismiss(prediction: UsualNext, today: LocalDate) {
+        dismissed += prediction to today
+    }
+
+    private companion object {
+        const val FAILURE_DETAIL = "synthetic usually next failure"
+    }
 }

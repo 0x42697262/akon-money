@@ -26,6 +26,7 @@ import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.model.TagQuery
 import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.model.UndatedExpense
+import com.wineff.akonmoney.domain.model.UsualNext
 import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
@@ -104,6 +105,7 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
+import com.wineff.akonmoney.domain.repository.UsuallyNextRepository
 import com.wineff.akonmoney.domain.scan.ScanImages
 import com.wineff.akonmoney.domain.scan.ScanRepository
 import com.wineff.akonmoney.domain.scan.ScanSession
@@ -172,6 +174,12 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val expenses = FakeExpenseRepository(sampleExpenses(today))
     override val dateRepair: DateRepairRepository = FakeDateRepairRepository()
     override val tags: TagRepository = FakeTagRepository()
+    override val usuallyNext: UsuallyNextRepository =
+        object : UsuallyNextRepository {
+            override fun predictions(today: LocalDate): Flow<List<UsualNext>> = flowOf(emptyList())
+
+            override suspend fun dismiss(prediction: UsualNext, today: LocalDate) = Unit
+        }
     override val reports: ReportRepository = FakeReportRepository()
     override val currency: CurrencyRepository = FakeCurrencyRepository()
     override val preferences = FakePreferencesRepository()

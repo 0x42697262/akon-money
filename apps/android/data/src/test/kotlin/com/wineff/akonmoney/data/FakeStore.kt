@@ -52,6 +52,7 @@ import com.wineff.akonmoney.ffi.TagComparisonOut
 import com.wineff.akonmoney.ffi.TagOut
 import com.wineff.akonmoney.ffi.TagUsageOut
 import com.wineff.akonmoney.ffi.UndatedExpenseOut
+import com.wineff.akonmoney.ffi.UsualNextOut
 import com.wineff.akonmoney.ffi.WhatIfBaselineRecord
 import com.wineff.akonmoney.ffi.WhatIfEditInput
 import com.wineff.akonmoney.ffi.WhatIfGoalOut
@@ -88,6 +89,9 @@ val TEST_TIERS =
 open class FakeStore : StoreInterface {
     val appState = linkedMapOf<String, String>()
     val payeeModes = mutableListOf<PayeeTagModeInput>()
+    var usualNext: List<UsualNextOut> = emptyList()
+    val usualNextAsked = mutableListOf<Triple<String, String, PayeeTagModeInput>>()
+    val usualNextDismissed = mutableListOf<List<String>>()
     val rates = mutableMapOf<Triple<String, String, String>, StoredRateOut>()
     var mainCode = "PHP"
 
@@ -170,6 +174,15 @@ open class FakeStore : StoreInterface {
     ): List<List<SuggestedTagOut>> {
         payeeModes += payeeMode
         return queries.map { emptyList() }
+    }
+
+    override fun usuallyNext(today: String, zoneId: String, payeeMode: PayeeTagModeInput): List<UsualNextOut> {
+        usualNextAsked += Triple(today, zoneId, payeeMode)
+        return usualNext
+    }
+
+    override fun dismissUsuallyNext(group: String, member: String, today: String, zoneId: String) {
+        usualNextDismissed += listOf(group, member, today, zoneId)
     }
 
     override fun findDuplicates(rows: List<DuplicateQueryInput>, zoneId: String): List<ReceiptDuplicateOut> =

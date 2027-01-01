@@ -11,6 +11,7 @@ import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.CurrencyFormat
 import com.wineff.akonmoney.ui.core.format.DayLabel
+import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.core.state.LoadState
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -204,6 +205,7 @@ data class HistoryState(
     val selection: Selection? = null,
     val dialog: HistoryDialog? = null,
     val tagPicker: BulkTagPicker? = null,
+    val usuallyNext: List<UsualNextRow> = emptyList(),
 )
 
 sealed interface HistoryEvent {
@@ -214,4 +216,6 @@ sealed interface HistoryEvent {
     data class Error(val code: ErrorCode) : HistoryEvent
 
     data class SaveFailed(val code: ErrorCode) : HistoryEvent
+
+    data class OpenAdd(val seed: ExpenseSeed) : HistoryEvent
 }

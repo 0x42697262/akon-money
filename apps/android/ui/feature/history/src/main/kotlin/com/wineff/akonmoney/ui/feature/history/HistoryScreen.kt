@@ -106,6 +106,7 @@ private fun HistoryEventEffect(
     snackbarHostState: SnackbarHostState,
 ) {
     val undo = LocalExpenseUndo.current
+    val navigator = LocalRouteNavigator.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(viewModel) {
@@ -126,6 +127,8 @@ private fun HistoryEventEffect(
 
                 is HistoryEvent.SaveFailed ->
                     scope.launch { snackbarHostState.showSnackbar(resources.getString(CoreR.string.error_save)) }
+
+                is HistoryEvent.OpenAdd -> navigator.navigate(Route.AddExpense(event.seed))
             }
         }
     }
@@ -174,6 +177,9 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             onGroup = viewModel::setGroup,
             onDrill = viewModel::drillInto,
             onRetry = viewModel::retry,
+            onAddUsual = viewModel::addUsual,
+            onDismissUsual = viewModel::dismissUsual,
+            onOpenUsual = viewModel::openUsual,
         )
     }
 }
