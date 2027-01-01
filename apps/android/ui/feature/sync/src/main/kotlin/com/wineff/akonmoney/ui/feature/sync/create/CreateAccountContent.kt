@@ -294,4 +294,5 @@ private fun screenName(screen: SettingScreen): Int = when (screen) {
     SettingScreen.Momentum -> R.string.sync_screen_momentum
     SettingScreen.Impulse -> R.string.sync_screen_impulse
     SettingScreen.LifestyleInflation -> R.string.sync_screen_inflation
+    SettingScreen.CsvExport -> R.string.sync_screen_csv_export
 }

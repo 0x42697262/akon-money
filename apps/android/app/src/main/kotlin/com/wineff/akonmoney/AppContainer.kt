@@ -10,6 +10,7 @@ import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.logName
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CompareRepository
+import com.wineff.akonmoney.domain.repository.CsvExportRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
@@ -56,6 +57,7 @@ interface AppContainer {
     val scenarios: ScenariosRepository
     val previews: ReportPreviewRepository
     val backup: BackupRepository
+    val csvExport: CsvExportRepository
     val debugLog: DebugLogRepository
     val sync: SyncRepository
     val rateRefresher: ProvisionalRateRefresher
@@ -99,6 +101,7 @@ class DataAppContainer(context: Context, syncConfiguration: SyncConfiguration?) 
     override val scenarios: ScenariosRepository get() = data.scenarios
     override val previews: ReportPreviewRepository get() = data.previews
     override val backup: BackupRepository get() = data.backup
+    override val csvExport: CsvExportRepository get() = data.csvExport
     override val sync: SyncRepository get() = data.sync
     override val scans: ScanRepository get() = data.scans
     override val scanImages: ScanImages get() = data.scanImages

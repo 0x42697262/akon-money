@@ -56,6 +56,7 @@ enum class SettingScreen {
     Momentum,
     Impulse,
     LifestyleInflation,
+    CsvExport,
 }
 
 data class OversizedValue(

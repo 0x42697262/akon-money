@@ -78,8 +78,12 @@ class HistoryFlowTest {
         compose.onNodeWithTag(TestTags.NAV_PREFIX + HISTORY_TAB).performClick()
         compose.waitForTag(TestTags.HISTORY_FILTER)
         compose.onNodeWithTag(TestTags.HISTORY_FILTER).performClick()
-        compose.waitForTag(TestTags.HISTORY_FILTER_TAG_PREFIX + food.id)
-        compose.onNodeWithTag(TestTags.HISTORY_FILTER_TAG_PREFIX + food.id).performClick()
+        compose.waitForTag(TestTags.TAG_FIELD_CHOOSE)
+        compose.onNodeWithTag(TestTags.TAG_FIELD_CHOOSE).performClick()
+        compose.waitForTag(TestTags.TAG_PICKER_ROW_PREFIX + food.id)
+        compose.onNodeWithTag(TestTags.TAG_PICKER_ROW_PREFIX + food.id).performClick()
+        compose.onNodeWithTag(TestTags.TAG_PICKER_DONE).performClick()
+        compose.waitForTag(TestTags.HISTORY_SHOW_RESULTS)
         compose.onNodeWithTag(TestTags.HISTORY_SHOW_RESULTS).performClick()
         compose.waitUntil(TIMEOUT_MILLIS) {
             compose.onAllNodesWithTag(TestTags.EXPENSE_ROW_PREFIX + grab.id).fetchSemanticsNodes().isEmpty() &&

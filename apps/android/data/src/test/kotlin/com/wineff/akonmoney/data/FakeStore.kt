@@ -10,7 +10,10 @@ import com.wineff.akonmoney.ffi.AppStateEntryOut
 import com.wineff.akonmoney.ffi.BackupSummaryOut
 import com.wineff.akonmoney.ffi.CategorySeriesOut
 import com.wineff.akonmoney.ffi.CsvColumnConfigOut
+import com.wineff.akonmoney.ffi.CsvExportFilterInput
+import com.wineff.akonmoney.ffi.CsvExportSummaryOut
 import com.wineff.akonmoney.ffi.CsvImportOut
+import com.wineff.akonmoney.ffi.CsvSeparatorInput
 import com.wineff.akonmoney.ffi.CurrencyOut
 import com.wineff.akonmoney.ffi.CurrencyRateInput
 import com.wineff.akonmoney.ffi.DateRangeInput
@@ -202,6 +205,22 @@ open class FakeStore : StoreInterface {
     override fun renameCategory(from: String, to: String): Long = unsupported()
 
     override fun exportCsv(columns: List<CsvColumnConfigOut>, zoneId: String): ByteArray = unsupported()
+
+    override fun defaultCsvHeaders(columns: List<CsvColumnConfigOut>): List<String> = unsupported()
+
+    override fun exportCsvFiltered(
+        columns: List<CsvColumnConfigOut>,
+        filter: CsvExportFilterInput,
+        separator: CsvSeparatorInput,
+        zoneId: String,
+    ): ByteArray = unsupported()
+
+    override fun csvExportSummary(
+        columns: List<CsvColumnConfigOut>,
+        filter: CsvExportFilterInput,
+        separator: CsvSeparatorInput,
+        zoneId: String,
+    ): CsvExportSummaryOut = unsupported()
 
     override fun getExpense(id: Long, zoneId: String): ExpenseRecordOut = unsupported()
 

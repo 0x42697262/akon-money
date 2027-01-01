@@ -30,12 +30,15 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import java.io.ByteArrayInputStream
+import java.io.ObjectInputStream
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneOffset
+import java.util.Base64
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -62,6 +65,19 @@ private val SAMPLE =
     )
 
 private const val MALFORMED_SETTING = "synthetic malformed setting"
+private const val SAVED_FILTER_V3 =
+    "rO0ABXNyADVjb20ud2luZWZmLmFrb25tb25leS51aS5mZWF0dXJlLmhpc3RvcnkuSGlzdG9yeUZpbHRlcgAAAAAAAAADAgAMTAAK" +
+        "ZHJpbGxTdGVwc3QAEExqYXZhL3V0aWwvTGlzdDtMAA1leGNsdWRlVGFnSWRzcQB+AAFMAARmcm9tdAAVTGphdmEvdGltZS9Mb2Nh" +
+        "bERhdGU7TAANZ3JvdXBPdmVycmlkZXQAN0xjb20vd2luZWZmL2Frb25tb25leS91aS9mZWF0dXJlL2hpc3RvcnkvVGltZWxpbmVH" +
+        "cm91cDtMAA1pbmNsdWRlVGFnSWRzcQB+AAFMAA5tYXhBbW91bnRNaW5vcnQAEExqYXZhL2xhbmcvTG9uZztMAA5taW5BbW91bnRN" +
+        "aW5vcnEAfgAETAAGcGVyaW9kdAAwTGNvbS93aW5lZmYvYWtvbm1vbmV5L3VpL2ZlYXR1cmUvaGlzdG9yeS9QZXJpb2Q7TAAGc2Vh" +
+        "cmNodAASTGphdmEvbGFuZy9TdHJpbmc7TAAEc29ydHQAL0xjb20vd2luZWZmL2Frb25tb25leS9kb21haW4vbW9kZWwvRXhwZW5z" +
+        "ZVNvcnQ7TAACdG9xAH4AAkwACHdlZWtkYXlzcQB+AAF4cHNyABxrb3RsaW4uY29sbGVjdGlvbnMuRW1wdHlMaXN0mW/H0KfgYDIC" +
+        "AAB4cHNyABNqYXZhLnV0aWwuQXJyYXlMaXN0eIHSHZnHYZ0DAAFJAARzaXpleHAAAAABdwQAAAABc3IADmphdmEubGFuZy5Mb25n" +
+        "O4vkkMyPI98CAAFKAAV2YWx1ZXhyABBqYXZhLmxhbmcuTnVtYmVyhqyVHQuU4IsCAAB4cAAAAAAAAAADeHBwc3EAfgALAAAAAncE" +
+        "AAAAAnNxAH4ADQAAAAAAAAABc3EAfgANAAAAAAAAAAR4cHB+cgAuY29tLndpbmVmZi5ha29ubW9uZXkudWkuZmVhdHVyZS5oaXN0" +
+        "b3J5LlBlcmlvZAAAAAAAAAAAEgAAeHIADmphdmEubGFuZy5FbnVtAAAAAAAAAAASAAB4cHQACVRoaXNNb250aHB+cgAtY29tLndp" +
+        "bmVmZi5ha29ubW9uZXkuZG9tYWluLm1vZGVsLkV4cGVuc2VTb3J0AAAAAAAAAAASAAB4cQB+ABR0AAZOZXdlc3RwcQB+AAo="
 
 class HistoryViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -877,7 +893,7 @@ class HistoryViewModelTest {
     }
 
     @Test
-    fun `the start page and quick tags come from preferences and usage`() = runTest(dispatcher) {
+    fun `the start page comes from preferences and the filter tag field lists the chosen tags`() = runTest(dispatcher) {
         preferences.prefs.value = Preferences(historyStartPage = HistoryPage.Months)
         val viewModel = started()
         viewModel.cycleTag(COFFEE.id)
@@ -885,9 +901,56 @@ class HistoryViewModelTest {
 
         val state = viewModel.state.value
         assertEquals(HistoryPage.Months, state.startPage)
-        assertEquals(listOf(COFFEE, FOOD, TRANSPORT, SAVINGS), state.options.quickTags)
+        assertEquals(listOf(COFFEE), state.options.includeTags)
+        assertEquals(emptyList(), state.options.excludeTags)
         assertEquals(listOf("Food", "Banking", "Other"), state.options.groups.map { it.category })
-        assertEquals(4, state.options.tagCount)
+    }
+
+    @Test
+    fun `the filter picker cycles a tag through only and hide and its chip turns it off`() = runTest(dispatcher) {
+        val viewModel = started()
+        viewModel.openFilter()
+        viewModel.openFilterTags()
+        viewModel.filterTagsQuery("fo")
+        viewModel.filterTagsCategory("Food")
+        viewModel.cycleTag(FOOD.id)
+        advanceUntilIdle()
+        assertEquals(HistoryDialog.FilterTags("fo", "Food"), viewModel.state.value.dialog)
+        assertEquals(listOf(FOOD), viewModel.state.value.options.includeTags)
+        assertEquals(setOf(1L, 4L, 5L, 8L), viewModel.state.value.rowIds().toSet())
+
+        viewModel.cycleTag(FOOD.id)
+        advanceUntilIdle()
+        assertEquals(emptyList(), viewModel.state.value.options.includeTags)
+        assertEquals(listOf(FOOD), viewModel.state.value.options.excludeTags)
+        assertEquals(setOf(2L, 3L, 6L, 7L, 9L), viewModel.state.value.rowIds().toSet())
+
+        viewModel.removeFilterTag(FOOD.id)
+        viewModel.closeFilterTags()
+        advanceUntilIdle()
+        assertEquals(emptyList(), viewModel.state.value.options.excludeTags)
+        assertEquals(HistoryDialog.Filter, viewModel.state.value.dialog)
+        assertEquals(SAMPLE.size, viewModel.state.value.rowIds().size)
+    }
+
+    @Test
+    fun `a filter saved before the picker loads its shown and hidden tags unchanged`() = runTest(dispatcher) {
+        val bytes = Base64.getDecoder().decode(SAVED_FILTER_V3)
+        val saved = ObjectInputStream(ByteArrayInputStream(bytes)).use { it.readObject() } as HistoryFilter
+        val viewModel = started(SavedStateHandle(mapOf(HistoryConstants.FILTER_STATE_KEY to saved)))
+
+        val state = viewModel.state.value
+        assertEquals(Period.ThisMonth, state.filter.period)
+        assertEquals(listOf(FOOD, COFFEE), state.options.includeTags)
+        assertEquals(listOf(SAVINGS), state.options.excludeTags)
+        assertEquals(
+            mapOf(
+                FOOD.id to TagFilterState.Include,
+                COFFEE.id to TagFilterState.Include,
+                SAVINGS.id to TagFilterState.Exclude,
+            ),
+            expenses.queries.last().tagFilters,
+        )
     }
 
     @Test

@@ -298,8 +298,13 @@ InstaPay). Names are made up.
   the search updates immediately. A search with no hits shows "No expenses match" + **Clear filters**.
 - [ ] **Filter** sheet → **Period**: All, This month, Last month, 3 months, Custom (**Pick dates**
   range picker). The button reads "Show N expenses" and N matches the list.
-- [ ] **Tags**: tap a tag once = "only these", twice = "hide these", third time = off. **All N** /
-  **Fewer** expands the list. Active filters show as chips; each chip's "Remove filter" drops it.
+- [ ] **Tags** shows the tag field ("All tags" + **＋ Choose tags**). Tap it: "Filter by tags"
+  opens the same picker as the editor, with "Tap a tag: ✓ only these → ✕ hide these → off". Tap a
+  row once = blue ✓, twice = red ✕ (the chip's name struck through), a third time = off; the list
+  and "Show N expenses" follow each tap. **Done** returns to the filter, where the field shows the
+  chips and "Blue ✓ = only these · Red ✕ = hide these"; ✕ on a chip turns that tag off. Active
+  filters show as chips; each chip's "Remove filter" drops it. Rotate the phone with tags chosen:
+  they stay.
 - [ ] **Amount** range slider limits rows to the chosen range (chip `₱a – ₱b` or `₱a+`).
 - [ ] **Sort** Newest/Oldest/Highest/Lowest reorders the list.
 - [ ] **Group** Month: summary rows (label, expense and day counts, a bar, total, chevron) under a
@@ -589,20 +594,49 @@ InstaPay). Names are made up.
 
 ## CSV
 
-- [ ] **Export CSV…** opens "CSV export": toggle columns, rename headers, **Move column up/down**,
-  flags **Use tag IDs**, **Divide by exponent**, **Use YYYY/MM/DD**; "Export file size" updates.
-  **Export CSV** saves `akon-money-<today>.csv` → "CSV exported · <size>"; the file matches the choices.
-- [ ] With **Use YYYY/MM/DD** on, an expense from the old app spent 00:00–07:59 Manila time
+- [ ] On Backup, **Export CSV…** reads "Filters, presets, preview and sharing" (no size). It opens
+  the "Export CSV" screen on **Spreadsheet** and **This month**; the
+  preview shows the header and three rows, and **Save N rows · size** matches the month's count.
+- [ ] Each preset changes the preview's header: **Re-importable** (amount_minor … main_currency_code,
+  amounts in minor units, full timestamps), **Main currency only** (spent_at, notes, tags,
+  main_amount_minor). Change any column or format option: the chip moves to **Custom**.
+- [ ] **Last month**, **This year**, **All time** and **Custom…** (a date range) change the count;
+  the rows are on the dates History shows them on in the device zone.
+- [ ] **Tags** field → "Filter by tags": ✓ one tag keeps only rows with any ✓ tag; ✕ another drops
+  every row with it. **Currency** (shown with more than one currency in use): USD keeps only USD rows.
+- [ ] **Columns**: untick, drag ≡, ⋮ **Move up** / **Move down**, and ✎ rename a header ("Rename
+  header", empty = the default): the preview follows. With TalkBack, a column row offers the actions
+  "Move up" and "Move down". Untick every column: "Choose at least one column." and both buttons are off.
+- [ ] **Format**: **Amounts as 1234.50**, **Date only**, **Tag numbers instead of names**, and
+  **Separator** Semicolon or Tab change the preview; a note with the separator is quoted.
+  **Main currency only** writes `main_amount` as 1234.50; with **Amounts as 1234.50** off it writes
+  `main_amount_minor` in minor units.
+- [ ] Export **Re-importable** with Semicolon and with Tab, delete the rows and **Import CSV…** each
+  file: every row comes back. With **Main currency only** chosen, **Columns** shows
+  `header: main_amount` for Main amount; with **Amounts as 1234.50** off, `main_amount_minor`. The same for **Spreadsheet** with main-currency rows.
+- [ ] With TalkBack in the tag field or "Filter by tags": a ✓ chip or row reads "Only these", a ✕
+  one "Hidden", an unpicked row "Not selected".
+- [ ] **Save as preset** → name "Taxes" → "Preset “Taxes” saved"; a **Taxes** chip appears and
+  brings the same columns back after another preset; **Delete preset** removes it. On a second
+  signed-in device the preset appears after a sync.
+- [ ] **Save N rows · size** saves `akon-money-<today>.csv` → "CSV exported · <size>"; the file
+  matches the preview and the count.
+- [ ] **Share** opens the Android share sheet with `akon-money-<today>.csv` (e.g. to Drive or
+  email); the receiving app can read it. Share again: only the newest file stays in the app cache
+  (`adb shell run-as com.wineff.akonmoney.next ls cache/csv-share` lists one file). Force-stop and
+  reopen the app: the folder is empty.
+- [ ] No filter, **Custom** with every default column (all ticked, defaults order) and commas: the
+  file equals an export made with the previous release.
+- [ ] With **Date only** on, an expense from the old app spent 00:00–07:59 Manila time
   (stored in UTC) exports under the same date History shows it on, not the day before.
 - [ ] Import a file with header `amount_minor,spent_at,tags,notes` and two rows, one with a new tag
   name (e.g. `125.50,2026-01-05,"Coffee, Brand New Tag",test`): "Imported 2 expenses, created 1
   tag". The new tag exists in **Tags**; existing names match case-insensitively.
 - [ ] Import a file with an unknown numeric tag ID or a bad date: an error is shown and no rows are
   added (all or nothing).
-- [ ] The CSV export dialog lists `exchange_rate`, `rate_source`, `rate_date`, `main_amount_minor` and
-  `main_currency_code` last, all on, under the line "Keep the exchange rate and main amount columns to
-  import foreign-currency rows again." With one PHP, one USD and one JPY expense, export with the
-  defaults, delete the three expenses, and import the file: "Imported 3 expenses"; each row shows the
+- [ ] The **Re-importable** preset ends with `exchange_rate`, `rate_source`, `rate_date`,
+  `main_amount_minor` and `main_currency_code`. With one PHP, one USD and one JPY expense, export it
+  with **All time**, delete the three expenses, and import the file: "Imported 3 expenses"; each row shows the
   same amount, currency, main amount and rate (Saved rates is unchanged).
 - [ ] Turn the rate columns off, export, and import that file: an error `Line N: USD rows need an
   exchange rate; only PHP rows can be imported` is shown and no rows are added.

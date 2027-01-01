@@ -28,6 +28,7 @@ object ScreenNames {
     const val UNUSUAL_SPENDING = "unusual_spending"
     const val ABOUT = "about"
     const val BACKUP = "backup"
+    const val CSV_EXPORT = "csv_export"
     const val NEEDS_DATE = "needs_date"
     const val ADD_EXPENSE = "add_expense"
     const val EDIT_EXPENSE = "edit_expense"
@@ -71,6 +72,7 @@ private val screenNames: Map<Route, String> =
         Route.UnusualSpending to ScreenNames.UNUSUAL_SPENDING,
         Route.About to ScreenNames.ABOUT,
         Route.Backup to ScreenNames.BACKUP,
+        Route.CsvExport to ScreenNames.CSV_EXPORT,
         Route.NeedsDate to ScreenNames.NEEDS_DATE,
         Route.Sync to ScreenNames.SYNC,
         Route.SyncCreateAccount to ScreenNames.SYNC_CREATE_ACCOUNT,

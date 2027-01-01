@@ -466,6 +466,7 @@ pub struct CsvColumnConfigOut {
     pub tags_as_ids: bool,
     pub amount_minor_divided: bool,
     pub spent_at_date_only: bool,
+    pub main_amount_divided: bool,
 }
 
 impl From<models::CsvColumnConfig> for CsvColumnConfigOut {
@@ -476,6 +477,7 @@ impl From<models::CsvColumnConfig> for CsvColumnConfigOut {
             tags_as_ids: config.tags_as_ids,
             amount_minor_divided: config.amount_minor_divided,
             spent_at_date_only: config.spent_at_date_only,
+            main_amount_divided: config.main_amount_divided,
         }
     }
 }
@@ -488,6 +490,52 @@ impl From<CsvColumnConfigOut> for models::CsvColumnConfig {
             tags_as_ids: config.tags_as_ids,
             amount_minor_divided: config.amount_minor_divided,
             spent_at_date_only: config.spent_at_date_only,
+            main_amount_divided: config.main_amount_divided,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct CsvExportFilterInput {
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub include_tag_ids: Vec<i64>,
+    pub exclude_tag_ids: Vec<i64>,
+    pub currency_code: Option<String>,
+}
+
+#[derive(uniffi::Enum, Clone, Copy)]
+pub enum CsvSeparatorInput {
+    Comma,
+    Semicolon,
+    Tab,
+}
+
+impl From<CsvSeparatorInput> for models::CsvSeparator {
+    fn from(input: CsvSeparatorInput) -> Self {
+        match input {
+            CsvSeparatorInput::Comma => models::CsvSeparator::Comma,
+            CsvSeparatorInput::Semicolon => models::CsvSeparator::Semicolon,
+            CsvSeparatorInput::Tab => models::CsvSeparator::Tab,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct CsvExportSummaryOut {
+    pub preview: String,
+    pub row_count: u64,
+    pub size_bytes: u64,
+    pub currencies: Vec<String>,
+}
+
+impl From<models::CsvExportSummary> for CsvExportSummaryOut {
+    fn from(summary: models::CsvExportSummary) -> Self {
+        Self {
+            preview: summary.preview,
+            row_count: summary.row_count,
+            size_bytes: summary.size_bytes,
+            currencies: summary.currencies,
         }
     }
 }

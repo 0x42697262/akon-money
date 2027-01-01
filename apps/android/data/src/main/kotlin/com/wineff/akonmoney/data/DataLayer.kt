@@ -1,10 +1,12 @@
 package com.wineff.akonmoney.data
 
 import android.content.Context
+import androidx.core.content.FileProvider
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import com.wineff.akonmoney.data.backup.BackupRepositoryImpl
 import com.wineff.akonmoney.data.backup.ContentResolverStreams
+import com.wineff.akonmoney.data.backup.CsvExportRepositoryImpl
 import com.wineff.akonmoney.data.compare.CompareRepositoryImpl
 import com.wineff.akonmoney.data.core.AkonCore
 import com.wineff.akonmoney.data.core.CoreRunner
@@ -46,6 +48,7 @@ import com.wineff.akonmoney.data.unusual.UnusualRepositoryImpl
 import com.wineff.akonmoney.data.usual.UsuallyNextRepositoryImpl
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CompareRepository
+import com.wineff.akonmoney.domain.repository.CsvExportRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
@@ -134,6 +137,12 @@ class DataLayer internal constructor(
     val previews: ReportPreviewRepository = ReportPreviewRepositoryImpl(runner)
     val backup: BackupRepository =
         BackupRepositoryImpl(runner, streams, appContext.cacheDir)
+    private val csvExportImpl =
+        CsvExportRepositoryImpl(runner, streams, File(appContext.cacheDir, DataConstants.CSV_SHARE_DIR)) { file ->
+            FileProvider.getUriForFile(appContext, appContext.packageName + DataConstants.CSV_SHARE_AUTHORITY, file)
+                .toString()
+        }
+    val csvExport: CsvExportRepository = csvExportImpl
     val debugLog: DebugLogRepository = log
     val scans: ScanRepository = ScanRepositoryImpl(runner)
     val scanImages: ScanImages by lazy { AndroidScanImages(appContext, dispatcher, clock::millis) }
@@ -168,6 +177,7 @@ class DataLayer internal constructor(
 
     init {
         syncAfterLocalWrites(runner.localWrites, syncImpl::onLocalWrite, scope)
+        scope.launch(dispatcher) { csvExportImpl.clearShares() }
     }
 
     fun recordProcessExits() {

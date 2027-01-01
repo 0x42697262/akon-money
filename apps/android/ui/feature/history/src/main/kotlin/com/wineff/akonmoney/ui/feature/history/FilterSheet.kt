@@ -1,11 +1,9 @@
 package com.wineff.akonmoney.ui.feature.history
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,7 +13,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
@@ -38,12 +35,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.ExpenseSort
-import com.wineff.akonmoney.domain.model.Tag
-import com.wineff.akonmoney.domain.model.TagFilterState
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AdaptiveSheet
 import com.wineff.akonmoney.ui.core.components.AmountText
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagField
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickMode
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerContent
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.formatMoney
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
@@ -59,7 +58,6 @@ private val LabelSpacing = 8.dp
 private val ChipSpacing = 8.dp
 private val SortSpacing = 4.dp
 private val ChipIconSize = 18.dp
-private val LegendIconSize = 14.dp
 private val SheetBottomPadding = 16.dp
 
 private val PERIODS = listOf(Period.All, Period.ThisMonth, Period.LastMonth, Period.ThreeMonths)
@@ -76,7 +74,6 @@ internal fun FilterSheet(state: HistoryState, actions: HistoryActions) {
 
 @Composable
 fun FilterSheetContent(state: HistoryState, actions: HistoryActions, modifier: Modifier = Modifier) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
     var pickingDates by rememberSaveable { mutableStateOf(false) }
     Column(
         modifier =
@@ -97,7 +94,7 @@ fun FilterSheetContent(state: HistoryState, actions: HistoryActions, modifier: M
             TextButton(onClick = actions.onReset) { Text(text = stringResource(R.string.history_filter_reset)) }
         }
         PeriodSection(state.filter, state.today, onCustom = { pickingDates = true }, actions = actions)
-        TagSection(state, expanded, onToggleExpanded = { expanded = !expanded }, actions = actions)
+        TagSection(state, actions)
         if (state.options.maxAmountMinor > 0) AmountSection(state, actions)
         if (state.filter.isGrouped) GroupSection(state.group, actions)
         SortSection(state.filter.sort, actions)
@@ -165,104 +162,41 @@ private fun PeriodSection(filter: HistoryFilter, today: LocalDate, onCustom: () 
 }
 
 @Composable
-private fun TagSection(state: HistoryState, expanded: Boolean, onToggleExpanded: () -> Unit, actions: HistoryActions) {
-    val options = state.options
+private fun TagSection(state: HistoryState, actions: HistoryActions) {
     Column {
         SectionLabel(stringResource(R.string.history_tags))
-        if (expanded) {
-            options.groups.forEach { group ->
-                Text(
-                    text = group.category,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(ChipSpacing)) {
-                    group.tags.forEach { tag -> TriStateChip(tag, state.filter.tagState(tag.id), actions) }
-                }
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(ChipSpacing)) {
-            if (!expanded) {
-                options.quickTags.forEach { tag ->
-                    TriStateChip(tag, state.filter.tagState(tag.id), actions)
-                }
-            }
-            FilterChip(
-                selected = false,
-                onClick = onToggleExpanded,
-                label = {
-                    Text(
-                        text =
-                        if (expanded) {
-                            stringResource(R.string.history_fewer_tags)
-                        } else {
-                            stringResource(R.string.history_all_tags, options.tagCount)
-                        },
-                    )
-                },
-                modifier = Modifier.testTag(TestTags.HISTORY_FILTER_ALL_TAGS),
-                leadingIcon = { Icon(AkonIcons.ExpandMore, contentDescription = null, Modifier.size(ChipIconSize)) },
-            )
-        }
-        TagLegend()
+        TagField(
+            picked = state.options.includeTags,
+            hidden = state.options.excludeTags,
+            mode = TagPickMode.Filter,
+            onOpen = actions.onOpenFilterTags,
+            onRemove = actions.onRemoveFilterTag,
+        )
     }
 }
 
 @Composable
-private fun TriStateChip(tag: Tag, state: TagFilterState, actions: HistoryActions) {
-    val exclude = state == TagFilterState.Exclude
-    val error = MaterialTheme.colorScheme.error
-    FilterChip(
-        selected = state == TagFilterState.Include,
-        onClick = { actions.onCycleTag(tag.id) },
-        label = { Text(text = tag.name) },
-        modifier = Modifier.testTag(TestTags.HISTORY_FILTER_TAG_PREFIX + tag.id),
-        leadingIcon =
-        when (state) {
-            TagFilterState.Include -> {
-                { Icon(AkonIcons.Check, contentDescription = null, Modifier.size(ChipIconSize)) }
-            }
+internal fun FilterTagPickerSheet(dialog: HistoryDialog.FilterTags, state: HistoryState, actions: HistoryActions) {
+    AdaptiveSheet(onDismissRequest = actions.filterTagPicker.onDismiss) {
+        FilterTagPickerContent(dialog, state, actions)
+    }
+}
 
-            TagFilterState.Exclude -> {
-                { Icon(AkonIcons.Block, contentDescription = null, Modifier.size(ChipIconSize), tint = error) }
-            }
-
-            TagFilterState.Off -> null
-        },
-        colors = if (exclude) {
-            FilterChipDefaults.filterChipColors(
-                labelColor = error,
-            )
-        } else {
-            FilterChipDefaults.filterChipColors()
-        },
-        border =
-        if (exclude) {
-            BorderStroke(1.dp, error)
-        } else {
-            FilterChipDefaults.filterChipBorder(enabled = true, selected = state == TagFilterState.Include)
-        },
+@Composable
+internal fun FilterTagPickerContent(dialog: HistoryDialog.FilterTags, state: HistoryState, actions: HistoryActions) {
+    TagPickerContent(
+        title = stringResource(CoreR.string.tag_picker_filter_title),
+        groups = state.options.groups,
+        state =
+        TagPickerState(
+            selected = state.filter.includeTagIds,
+            query = dialog.query,
+            category = dialog.category,
+            excluded = state.filter.excludeTagIds,
+        ),
+        actions = actions.filterTagPicker,
+        mode = TagPickMode.Filter,
     )
-}
-
-@Composable
-private fun TagLegend() {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LabelSpacing)) {
-        Icon(AkonIcons.Check, contentDescription = null, Modifier.size(LegendIconSize))
-        Text(text = stringResource(R.string.history_legend_include), style = MaterialTheme.typography.labelSmall)
-        Spacer(Modifier.size(LabelSpacing))
-        Icon(
-            AkonIcons.Block,
-            contentDescription = null,
-            Modifier.size(LegendIconSize),
-            tint = MaterialTheme.colorScheme.error,
-        )
-        Text(
-            text = stringResource(R.string.history_legend_exclude),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.error,
-        )
-    }
 }
 
 @Composable
